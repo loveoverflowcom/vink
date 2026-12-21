@@ -1,3 +1,4 @@
+import { holdEditorDebounce } from './editor-autosave.mjs';
 import { openPanel } from './editor-panel.mjs';
 import { deepStrictEqual } from 'node:assert';
 
@@ -89,7 +90,19 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.capture('empty-desk-' + theme, {requiredTargets: ['#create-draft', '[data-testid=draft-empty]']});
   await page.click('#create-draft');
   await page.waitFor(CM, 'new local buffer');
+  await page.eval("delete document.documentElement.dataset.text");
+  await openPanel(page);
+  check(await page.eval(`[...document.querySelectorAll('.vk-options-preview li')].map(el => el.textContent).join('|') === 'Dạng bài|Chủ đề|Công khai' &&
+    !document.querySelector('.vk-options-preview :is(button,input,select,a), #work-info, #publication, #save') &&
+    document.querySelector('.vk-options-preview p').textContent.includes('Viết tiêu đề')`), 'empty draft previews three unavailable options without actions');
+  await page.capture('draft-options-empty-' + theme, {requiredTargets: ['.vk-options-preview']});
+  await holdEditorDebounce(page);
   await page.typeInBody('# Mưa đầu mùa');
+  await page.waitStatus('unsaved');
+  check(await page.eval(`document.querySelector('#save')?.textContent === 'Lưu nháp' &&
+    document.querySelector('.vk-options-preview p').textContent.includes('khi bản nháp được lưu')`), 'typing changes the hint and offers a private save');
+  await page.capture('draft-options-dirty-' + theme, {requiredTargets: ['.vk-options-preview', '#save']});
+  await page.eval("window.__restoreEditorClock(); document.documentElement.dataset.text = '200'");
   await page.click('.vk-editor-heading__back');
   await page.waitFor("document.querySelector('#leave-editor[open] #leave-save:enabled')", 'real unsaved title offers save and leave');
   await checkLeaveTone(page, check, true, false);
@@ -101,6 +114,7 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.waitFor(`${CM}.hasFocus`, 'Escape returns to the editor');
   await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves');
   const id = await page.eval("location.pathname.split('/').pop()");
+  check(await page.eval("!document.querySelector('.vk-options-preview') && document.querySelector('#work-info')"), 'confirmed draft replaces unavailable options');
   const created = await page.draft(id);
   check(created.version === 1 && created.title === 'Mưa đầu mùa' && created.document.source === '# Mưa đầu mùa',
     '#1189 version one already has the authored title');
@@ -177,6 +191,15 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.waitFor("document.querySelector('[data-testid=desk-tab-empty] svg[data-illustration=works]')", 'empty published tab uses the shared illustration');
   check(await page.eval(`document.querySelector('[data-testid=desk-tab-empty] .vk-empty-state__text').childElementCount === 1 &&
     document.querySelector('#desk-tab-elsewhere').textContent.includes('1 bản nháp')`), 'single sentence and a link to existing drafts');
+  check(await page.eval(`(() => {
+    const totals = [...document.querySelectorAll('.vk-desk-tabs__count')];
+    return totals.length === 2 && totals.every(el => {
+      const label = document.createRange();
+      label.selectNodeContents(el.parentNode);
+      label.setEndBefore(el);
+      return el.getBoundingClientRect().left - label.getBoundingClientRect().right >= 3;
+    });
+  })()`), 'tab totals have space after the label');
   await page.capture('empty-published-' + theme, {requiredTargets: ['#create-draft', '#desk-tab-elsewhere']});
   await page.click('#desk-tab-elsewhere');
   await expectPrivate('Mưa đầu mùa', 1, 'created');
@@ -603,9 +626,15 @@ async function outlineOffsets(page, { args, check }) {
     expected_version: 2, document: { format: 'markdown', source: '# Bản khác\n\nMới hơn.' },
   });
   check(advanced.status === 200 && advanced.body.version === 3, '#257 separate write advances the scratch draft version');
+  // Undo restored the confirmed source. Make a real change after the last heading
+  // so the conflict exercises a write without changing heading offsets.
+  const extra = '\nGhi chú của tôi.';
+  const local = source + extra;
+  await page.eval(`${CM}.dispatch({changes: {from: ${CM}.state.doc.length, insert: ${JSON.stringify(extra)}}, userEvent: 'input'})`);
+  await page.waitStatus('unsaved');
   await page.click(SAVE);
   await page.waitStatus('conflict');
-  check(await page.eval(`${SAME_VIEW} && ${SOURCE} === ${JSON.stringify(source)}`), '#257 a version conflict preserves the local source and editor');
+  check(await page.eval(`${SAME_VIEW} && ${SOURCE} === ${JSON.stringify(local)}`), '#257 a version conflict preserves the local source and editor');
   await openPanel(page, 'outline');
   await page.waitFor(at(tail), 'the local outline remains usable during a save conflict');
   await page.click('#save-recovery-jump');
@@ -616,7 +645,7 @@ async function outlineOffsets(page, { args, check }) {
   await page.waitFor(CM, 'resolved draft reloads');
   await openPanel(page, 'outline');
   await checkReadyOutline();
-  check(await page.eval(`${SOURCE} === ${JSON.stringify(source)}`), '#257 reload restores full source and rebuilds the tail outline after explicit conflict recovery');
+  check(await page.eval(`${SOURCE} === ${JSON.stringify(local)}`), '#257 reload restores full source and rebuilds the tail outline after explicit conflict recovery');
   await page.capture('markdown-outline-reopened', {
     scenario: 'editor.outline-headings', target: '#editor-tab-outline',
     state: 'saved Markdown reopened, full AST with four headings',

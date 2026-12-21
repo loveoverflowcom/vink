@@ -5,7 +5,7 @@
 ## LayoutSpec hợp nhất
 
 ```text
-LayoutSpec: Single Live Preview + Mục lục Cách 1 + Nút Gửi/Lưu (#1141)
+LayoutSpec: Single Live Preview + Mục lục Cách 1 + Nút lưu nháp (#1141)
 Context: Tác giả soạn/sửa bản thảo Markdown tại /desk và /desk/:id trên Vink Web.
 Intent: Giữ mặt viết yên tĩnh, một EditorView duy nhất bảo toàn nguồn và undo/IME, tách rõ nút hành động chính theo trạng thái phiên bản.
 Sources: origin/develop@fd4cb980; apps/vink-web/src/pages/desk.rs, apps/vink-web/src/editor.rs, apps/vink-web/editor/src/editor.ts, apps/vink-web/style/vink.css, packages/ui-system/shared/tokens.json.
@@ -29,8 +29,8 @@ Screen #ban-viet-editor (/desk/:id — DraftEditor)
       Slot #save-slot[data-status=saved|unsaved|saving|failed|conflict|loading][data-quiet]
         Readout [data-testid="save-status"] (rỗng khi clean hoặc autosave bình thường, #593; trạng thái chưa lưu/lỗi/xung đột khi cần xử lý)
         Action #save (ButtonVariant::Filled khi bẩn, Tonal khi Retry):
-          - Version 1 (chưa gửi): SVG Send (Lucide 18×18 stroke, cách chữ 8px) + "Gửi" | khi pending: Spinner 18×18 + "Đang gửi…"
-          - Version >= 2 (đã gửi): SVG Save (Lucide 18×18 stroke, cách chữ 8px) + "Lưu" | khi pending: Spinner 18×18 + "Đang lưu…"
+          - Chưa có phiên bản được xác nhận: SVG Save (Lucide 18×18 stroke, cách chữ 8px) + "Lưu nháp" | khi pending: Spinner 18×18 + "Đang lưu…"
+          - Đã xác nhận phiên bản >= 1: SVG Save (Lucide 18×18 stroke, cách chữ 8px) + "Lưu" | khi pending: Spinner 18×18 + "Đang lưu…"
       Actions: Native <details id="editor-save-details"> ("Thêm")
     Region .vk-editor-recovery (chỉ hiện khi failed hoặc conflict)
     Region #editor-markdown-toolbar (role="group", aria-label="Công cụ Markdown")
@@ -64,7 +64,7 @@ Responsive: <1024px hoặc chữ 200%, #editor-outline-panel chuyển thành pan
 Scroll: Thanh định dạng bám đỉnh vùng cuộn của giấy trên desktop và của trang trên màn hẹp. Chế độ Tập trung ẩn thanh này. Cuối bài chừa 35dvh để tác giả có thể cuộn dòng cuối lên cao. Nhảy mục lục dùng scrollIntoView({ y: "center" }) trên EditorView.
 Overlays: #md-heading-menu dùng role="menu" gọn dưới #md-heading-tool (Escape trả focus về #md-heading-tool).
 Themes: Light/Dark dùng chung token --vk-surface, --vk-surface-container, --vk-primary, --vk-primary-container, --vk-on-primary-container, --vk-on-surface-variant.
-States: phân biệt rõ loading, clean (yên lặng từ #593), dirty ("Gửi"/"Lưu"), pending ("Đang gửi…"/"Đang lưu…"), failed/uncertain, conflict, outline empty/partial/ready, và conversion blocked khi composing/saving/conflict.
+States: phân biệt rõ loading, clean (yên lặng từ #593), dirty ("Lưu nháp"/"Lưu"), pending ("Đang lưu…"), failed/uncertain, conflict, outline empty/partial/ready, và conversion blocked khi composing/saving/conflict.
 Interaction: Caret vào dòng heading lộ dấu # với class .cm-markdown-marker, rời dòng ẩn dấu bằng Decoration.replace({}); chạm vùng **đậm**/*nghiêng*/[liên kết](url) lộ cú pháp cục bộ; khi view.composing/compositionStarted chỉ map decoration theo changes để bảo vệ IME tiếng Việt; mọi lệnh H/B/I/Liên kết kiểm tra generation/composing/readOnly và ghi một bước Undo.
 Accessibility: 1 H1 trang (#editor-heading), aria-current="location" trên mục đang viết, vùng bấm ≥48px, aria-busy và aria-disabled trên #save khi đang gửi/lưu, vòng focus visible 2px.
 Invariants:

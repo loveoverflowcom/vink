@@ -2654,8 +2654,18 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 aria-labelledby="editor-tab-options"
                                 hidden=move || panel_tab.get() != EditorPanelTab::Options
                             >
-                                <Show when=move || persisted.get() fallback=|| view! {
-                                    <p class="vk-muted">"Viết tiêu đề hoặc nội dung để thêm thẻ và gửi duyệt."</p>
+                                <Show when=move || persisted.get() fallback=move || view! {
+                                    <div class="vk-options-preview">
+                                        <ul class="m-0 p-0 list-none" aria-label="Tùy chọn chưa khả dụng">
+                                            {["Dạng bài", "Chủ đề", "Công khai"].map(|label| view! {
+                                                <li>
+                                                    <span>{label}</span>
+                                                    <Icon name=IconName::LockOutline size=IconSize::Small />
+                                                </li>
+                                            })}
+                                        </ul>
+                                        <p class="m-0 vk-muted">{move || new_draft_hint(status())}</p>
+                                    </div>
                                 }>
                                 <div on:focusin=move |_| last_field.set_value(Field::Tags)>
                                     {view! {
@@ -3002,7 +3012,6 @@ fn render_editor_icon(icon: EditorIcon) -> AnyView {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DraftActionIcon {
-    Send,
     Save,
     Spin,
 }
@@ -3010,19 +3019,14 @@ enum DraftActionIcon {
 impl DraftActionIcon {
     fn id(self) -> &'static str {
         match self {
-            Self::Send => "send",
             Self::Save => "save",
             Self::Spin => "spin",
         }
     }
 
-    /// 24-unit stroke paths of the primary Send / Save action (nut-gui-luu).
+    /// 24-unit stroke paths of the draft save action.
     fn paths(self) -> &'static [&'static str] {
         match self {
-            Self::Send => &[
-                "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",
-                "m21.854 2.147-10.94 10.939",
-            ],
             Self::Save => &[
                 "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
                 "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7",
@@ -3221,20 +3225,23 @@ enum SaveSlotAction {
 }
 
 impl SaveSlotAction {
-    /// The idle save button: “Gửi” until the first version is acknowledged, then “Lưu”.
-    fn save_or_send(first_send: bool) -> Self {
-        if first_send {
-            Self::Save {
-                label: "Gửi",
-                pending: false,
-                icon: DraftActionIcon::Send,
-            }
-        } else {
-            Self::Save {
-                label: "Lưu",
-                pending: false,
-                icon: DraftActionIcon::Save,
-            }
+    fn save(first: bool) -> Self {
+        Self::Save {
+            label: if first { "Lưu nháp" } else { "Lưu" },
+            pending: false,
+            icon: DraftActionIcon::Save,
+        }
+    }
+}
+
+fn new_draft_hint(status: SaveStatus) -> &'static str {
+    match status {
+        SaveStatus::Saved { .. } => {
+            "Viết tiêu đề hoặc nội dung. Vink sẽ tự lưu nháp và mở các tùy chọn này."
+        }
+        SaveStatus::Unsaved | SaveStatus::Saving => "Các tùy chọn sẽ mở khi bản nháp được lưu.",
+        SaveStatus::Failed(_) | SaveStatus::Conflict { .. } => {
+            "Xem trạng thái lưu ở thanh trên để tiếp tục."
         }
     }
 }
@@ -3351,7 +3358,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
 
     use SaveSlotAction::{Recover, Retry, Save};
     let text_dirty = facts.text == SaveStatus::Unsaved;
-    let save = SaveSlotAction::save_or_send(facts.first_send && text_dirty);
+    let save = SaveSlotAction::save(facts.first_send && text_dirty);
     let retry = Retry {
         label: "Thử lưu lại",
         pending: false,
@@ -3373,7 +3380,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
     let recover = |label, target| Recover { label, target };
     // Normal text autosave of an acknowledged draft with confirmed tags shows nothing (#593
     // AC-12): an edit waiting for the timer keeps its Save action, a quick send shows no
-    // progress. First Gửi, tag changes and every problem stay visible below.
+    // progress. First save, tag changes and every problem stay visible below.
     let quiet = facts.quiet_autosave
         && !facts.first_send
         && matches!(facts.tags, Some(TagStatus::Saved { .. }));
@@ -3384,23 +3391,16 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         (SaveStatus::Unsaved, Some(TagStatus::Saved { .. })) if quiet => {
             ("", "unsaved", None, save)
         }
-        (SaveStatus::Saving, _) | (_, Some(TagStatus::Saving)) => {
-            let first = facts.first_send && facts.text == SaveStatus::Saving;
-            (
-                "Đang lưu",
-                "saving",
-                None,
-                Save {
-                    label: if first {
-                        "Đang gửi…"
-                    } else {
-                        "Đang lưu…"
-                    },
-                    pending: true,
-                    icon: DraftActionIcon::Spin,
-                },
-            )
-        }
+        (SaveStatus::Saving, _) | (_, Some(TagStatus::Saving)) => (
+            "Đang lưu",
+            "saving",
+            None,
+            Save {
+                label: "Đang lưu…",
+                pending: true,
+                icon: DraftActionIcon::Spin,
+            },
+        ),
         (SaveStatus::Conflict { .. }, _) => {
             let action =
                 tags_only.unwrap_or(recover("Xử lý xung đột", RecoveryTarget::TextConflict));
@@ -3773,7 +3773,7 @@ mod editor_presentation_tests {
     }
 
     #[test]
-    fn first_send_uses_gui_label_until_creation_is_acknowledged() {
+    fn first_save_names_the_private_draft_until_creation_is_acknowledged() {
         let send_idle = project_save_slot(&SaveSlotFacts {
             first_send: true,
             ..facts(SaveStatus::Unsaved, None)
@@ -3781,9 +3781,9 @@ mod editor_presentation_tests {
         assert_eq!(
             send_idle.action,
             SaveSlotAction::Save {
-                label: "Gửi",
+                label: "Lưu nháp",
                 pending: false,
-                icon: DraftActionIcon::Send,
+                icon: DraftActionIcon::Save,
             }
         );
 
@@ -3795,7 +3795,7 @@ mod editor_presentation_tests {
         assert_eq!(
             send_pending.action,
             SaveSlotAction::Save {
-                label: "Đang gửi…",
+                label: "Đang lưu…",
                 pending: true,
                 icon: DraftActionIcon::Spin,
             }
@@ -3926,7 +3926,7 @@ mod editor_presentation_tests {
         );
         assert_eq!(
             waiting.action,
-            SaveSlotAction::save_or_send(false),
+            SaveSlotAction::save(false),
             "manual Lưu stays available while the timer waits"
         );
         assert!(waiting.detail_text.contains("chưa được lưu"));
@@ -3952,10 +3952,10 @@ mod editor_presentation_tests {
         let blocked = project_save_slot(&facts(SaveStatus::Unsaved, saved_tags.clone()));
         assert_eq!(blocked.status_text, "Chưa lưu");
 
-        // First Gửi is always explicit.
+        // First save is always explicit.
         let first = quiet(SaveStatus::Unsaved, saved_tags.clone(), true);
         assert_eq!(first.status_text, "Chưa lưu");
-        assert_eq!(first.action, SaveSlotAction::save_or_send(true));
+        assert_eq!(first.action, SaveSlotAction::save(true));
         let first_pending = quiet(SaveStatus::Saving, saved_tags.clone(), true);
         assert_eq!(first_pending.status_text, "Đang lưu");
 

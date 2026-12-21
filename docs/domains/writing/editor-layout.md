@@ -12,8 +12,10 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
 ## Bố cục và nguồn dữ liệu
 
 - Route `/ban-viet/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,
-  tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. “Gửi” ở bản mới vẫn là lưu nháp
-  theo projection hiện có. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
+  tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. Trước lần lưu đầu,
+  nút “Lưu nháp” dùng biểu tượng lưu. Các lần sửa sau dùng “Lưu”. Khi chờ phản hồi, nút hiện
+  “Đang lưu…” nếu tiến trình cần hiển thị. Nút lưu chính trong giao diện tối dùng cặp màu
+  `primary-fixed` và `on-primary-fixed`. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
 - Mặt giấy dùng `bg-content`, cột bên rộng 17rem (nới tới 19rem chỉ bằng phần giấy 48rem không dùng,
   #593) và giấy tối đa 48rem. Dòng chữ trên giấy dài tối đa bằng dòng Reader
   ([#1013](https://github.com/loveoverflowcom/vink/issues/1013), mục
@@ -29,6 +31,10 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   chỗ: đo ở 1440 px, cột bên vẫn rộng 300 px và giấy vẫn 768 px, chỉ chiều cao bảng giảm còn 48 px.
   Đổi bố cục khi gập là việc riêng, cần spec.
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
+- Trước lần lưu đầu, Tùy chọn liệt kê Dạng bài, Chủ đề và Công khai với biểu tượng khóa cùng
+  một cột bên phải. Ba dòng chỉ để đọc. Lời nhắc dưới danh sách đổi theo trạng thái trống,
+  có chữ hoặc đang lưu, và sự cố lưu. Chỉ tải thẻ và thông tin xuất bản khi máy chủ xác nhận
+  đã tạo nháp. Hai tab Đã đăng và Bản nháp trên Bàn viết cách số lượng một khoảng `space-1`.
 - Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
   trống thay vì divider. Hai select Dạng bài và Định dạng dùng `SelectVariant::Underline` theo
   [R1-PR2 (#921)](../../../packages/ui-system/shared/components.md#adoption-product-web-r1-pr2--921).

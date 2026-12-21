@@ -5864,6 +5864,7 @@ async function markdownLivePreview(page) {
   await page.waitFor(`document.querySelector('#create-draft') && !document.querySelector('#create-draft-format') && document.documentElement.dataset.hydrated === 'true'`, 'direct write on Desk');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'created markdown draft editor');
+  await holdEditorDebounce(page);
   let workId;
   check(await page.eval(`document.querySelector('.vk-editor')?.dataset.format === 'markdown' && Boolean(document.querySelector('#editor-markdown-toolbar')) && !document.querySelector('#draft-title')`), 'created Markdown draft opens directly in Markdown Live Preview');
   await page.eval(`window.__mdView = ${cmView}; true`);
@@ -5875,7 +5876,7 @@ async function markdownLivePreview(page) {
 
   await writingFocusLayout(page);
 
-  // Verify v1 Gửi button (nut-gui-luu): 18px Lucide send icon + 8px gap + label "Gửi".
+  // Verify first save button (nut-gui-luu): 18px save icon + 8px gap + label "Lưu nháp".
   const v1Metrics = await page.eval(`(() => {
     const btn = document.querySelector('#save');
     const content = btn.querySelector('.vk-draft-action-content');
@@ -5893,8 +5894,8 @@ async function markdownLivePreview(page) {
       else root.dataset.text = saved;
     }
   })()`);
-  check(v1Metrics.every(m => m.text === 'Gửi' && m.icon === 'send' && m.gap === '8px' && m.width === 18 && m.height === 18),
-    `v1 primary action renders Gửi with 18px send icon and 8px gap at both text scales (${JSON.stringify(v1Metrics)})`);
+  check(v1Metrics.every(m => m.text === 'Lưu nháp' && m.icon === 'save' && m.gap === '8px' && m.width === 18 && m.height === 18),
+    `v1 primary action renders Lưu nháp with 18px save icon and 8px gap at both text scales (${JSON.stringify(v1Metrics)})`);
 
   const gate = new SaveGate(page);
   try {
@@ -5902,15 +5903,15 @@ async function markdownLivePreview(page) {
     await page.click('#save');
     const firstPut = await gate.next();
     await page.waitStatus('saving');
-    check(await page.eval(`document.querySelector('#save')?.textContent === 'Đang gửi…' && document.querySelector('#save .vk-draft-action-content')?.dataset.draftIcon === 'spin' && document.querySelector('[data-testid=save-status]')?.textContent === 'Đang lưu'`),
-      'v1 pending state switches to Đang gửi… with spinner icon');
+    check(await page.eval(`document.querySelector('#save')?.textContent === 'Đang lưu…' && document.querySelector('#save .vk-draft-action-content')?.dataset.draftIcon === 'spin' && document.querySelector('[data-testid=save-status]')?.textContent === 'Đang lưu'`),
+      'v1 pending state switches to Đang lưu… with spinner icon');
     await gate.release(firstPut);
     await page.waitStatus('saved');
     check(await page.eval(`document.querySelector('[data-testid=save-status]')?.textContent.trim() === '' && !document.querySelector('#save')`), 'clean acknowledgment returns the toolbar to its quiet saved state');
     workId = await page.eval(`location.pathname.split('/').pop()`);
     const savedV2 = await page.draft(workId);
     check(savedV2.version === 1 && savedV2.title === 'Tiếng mưa qua hiên' && savedV2.document.format === 'markdown',
-      'v1 Gửi commits Markdown draft and derives title from first H1');
+      'first save commits Markdown draft and derives title from first H1');
     await writingFocus(page, { check, setEditorScene, shift: SHIFT, format: 'markdown', filled: true });
 
     // v2 edit transitions to Lưu + save floppy icon -> Đang lưu…
@@ -5927,6 +5928,7 @@ async function markdownLivePreview(page) {
     await page.waitStatus('saved');
   } finally {
     await gate.disable();
+    await page.eval("window.__restoreEditorClock()");
   }
 
   // #256 Live Preview: reveal ## when caret enters H2 line, hide when moving back to paragraph.
@@ -6076,8 +6078,7 @@ async function markdownLivePreview(page) {
       ['100', '150', '200'].flatMap(scale => ['light', 'dark'].map(theme => ({
         width, scale, theme,
       }))))) {
-      await page.viewport(scene.width, 900);
-      await page.eval(`document.documentElement.dataset.text = '${scene.scale}'; document.documentElement.dataset.theme = '${scene.theme}'; new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+      await setEditorScene(page, { ...scene, height: 900 });
       await openPanel(page, 'outline');
       const overlay = await outlineNeedsSheet(page);
       if (scene.width === 320 || (scene.width === 1440 && scene.scale === '100')) {
@@ -6131,7 +6132,7 @@ async function markdownLivePreview(page) {
       'Escape closes mobile Mục lục sheet and restores focus to the panel trigger');
   } finally {
     await page.viewport(1440, 900);
-    await page.eval(`delete document.documentElement.dataset.text; document.documentElement.dataset.theme = 'light'; scrollTo(0, 0)`);
+    await page.eval(`document.documentElement.style.fontSize = ''; document.documentElement.dataset.theme = 'light'; scrollTo(0, 0)`);
   }
 
 
@@ -6147,7 +6148,7 @@ async function markdownLivePreview(page) {
   await waitForPageAccount(page);
   await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-text input:checked')`, 'Cài đặt opens from the saved editor');
   try {
-    for (const scale of [100, 150]) {
+    for (const scale of [100, 125]) {
       await chooseTextSize(page, scale);
       await page.viewport(1023, 900);
       await page.goto(`${args.base}/desk/${closingWork}`);
@@ -6158,7 +6159,7 @@ async function markdownLivePreview(page) {
         const modal = await outlineNeedsSheet(page);
         await page.waitFor(`(() => {
           const root = document.documentElement, panel = document.querySelector('#editor-panel-content[open]');
-          const expectedText = ${scale === 150 ? "'150'" : 'undefined'};
+          const expectedText = ${scale === 125 ? "'125'" : 'undefined'};
           return root.dataset.text === expectedText && !root.style.fontSize &&
             getComputedStyle(root).fontSize === '${16 * scale / 100}px' && root.scrollWidth <= innerWidth &&
             panel && panel.matches(':modal') === ${modal} &&
@@ -6166,12 +6167,12 @@ async function markdownLivePreview(page) {
             panel.getAttribute('role') === ${modal ? 'null' : "'group'"};
         })()`, `Mục lục at ${width}px with the app's ${scale}% text preference`);
       }
-      if (scale === 150) {
+      if (scale === 125) {
         await page.viewport(390, 844);
         await openPanel(page, 'outline');
         await page.key('Escape');
         await page.waitFor(`!document.querySelector('#editor-panel-content').open && document.activeElement?.id === 'editor-mobile-panel-toggle'`,
-          'Escape returns focus to Mục lục at Lớn 150%');
+          'Escape returns focus to Mục lục at Lớn 125%');
       }
       await page.viewport(1440);
       await page.click(RAIL_ME);

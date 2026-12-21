@@ -22,18 +22,18 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.waitFor("document.querySelector('#create-draft')", 'desk for autosave');
   await page.click('#create-draft');
   await page.waitFor(ready, 'private autosave fixture');
+  await page.typeInBody('# Thử lưu tự động\n\n');
+  await page.waitFor("location.pathname !== '/desk/new'", 'first autosave creates the draft');
+  await page.waitStatus('saved');
   const path = await page.eval('location.pathname');
   const id = path.split('/').pop();
-  await page.typeInBody('# Thử lưu tự động\n\n');
-  await sleep(1800);
-  check((await page.draft(id)).version === 1 && await page.status() === 'unsaved' &&
-    await page.eval(`${label} === 'Chưa lưu' && document.querySelector('#save')?.textContent === 'Gửi'`), 'first Gửi waits for the author, visibly');
-  await page.click('#save'); await page.waitStatus('saved');
-  check((await page.draft(id)).version === 2 && await page.eval(silent), 'acknowledged first Gửi leaves no success readout');
+  const created = await page.draft(id);
+  check(created.version === 1 && created.title === 'Thử lưu tự động' && await page.eval(silent),
+    'first autosave creates one private draft and leaves no success readout');
   await page.click('#back-to-desk'); await page.waitFor("location.pathname === '/desk'", 'clean exit');
   await page.goto(base + path); await page.waitFor(ready, 'clean reopen');
   await sleep(1800);
-  check((await page.draft(id)).version === 2 && await page.status() === 'saved' && await page.eval(silent), 'mount and reopen do not write and stay silent');
+  check((await page.draft(id)).version === 1 && await page.status() === 'saved' && await page.eval(silent), 'mount and reopen do not write and stay silent');
 
   const gate = new SaveGate(page);
   await gate.enable();
@@ -49,14 +49,14 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   check((await page.draft(id)).document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.', 'first ACK confirms only its own body');
   await gate.release(await gate.next()); await page.waitStatus('saved');
   const stored = await page.draft(id);
-  check(stored.version === 4 && stored.document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
+  check(stored.version === 3 && stored.document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
   check(await page.eval(silent), 'acknowledged autosave is silent');
   await gate.disable();
 
   await page.eval("{const v=document.querySelector('.cm-content').cmTile.root.view;v.focus();v.dispatch({selection:{anchor:v.state.doc.line(1).to}})}");
   await page.send('Input.imeSetComposition', {text:'ư', selectionStart:1, selectionEnd:1});
   await sleep(1800);
-  check((await page.draft(id)).version === 4, 'open title composition cannot autosave');
+  check((await page.draft(id)).version === 3, 'open title composition cannot autosave');
   await page.send('Input.insertText', {text:'ưa'});
   await page.waitStatus('saved');
   check((await page.draft(id)).title === await page.eval("document.querySelector('.cm-content').cmTile.root.view.state.doc.line(1).text.slice(2).trim().normalize('NFC')"), 'committed title autosaves without a second input');
