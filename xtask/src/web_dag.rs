@@ -144,6 +144,7 @@ const WEB_BOUNDARY_SPEC: WebArtifactSpec = WebArtifactSpec {
         "packages/vink-intl/Cargo.toml",
         "services/vink-app/Cargo.toml",
         "services/vink-identity/Cargo.toml",
+        "services/vink-media/Cargo.toml",
         "services/vink-notifications/Cargo.toml",
         "xtask/Cargo.toml",
         "xtask/src/web_boundary.rs",

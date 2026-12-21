@@ -1,0 +1,18 @@
+[package]
+name = "vink-media"
+version = "0.1.0"
+description = "Internal media object identity, store contract, and immutable local filesystem store"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sha2 = "0.11.3"
+uuid = { workspace = true, features = ["v7"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

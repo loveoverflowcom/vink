@@ -463,6 +463,12 @@ mod tests {
                 "-p vink-work-view-policy --lib --",
             ),
             (
+                &["verify", "unit", "media"],
+                &[Tool::Rust],
+                &[],
+                "-p vink-media --lib --",
+            ),
+            (
                 &["verify", "postgres", "store", "--filter", "fresh_database"],
                 &[Tool::Rust],
                 &["VINK_TEST_DATABASE_URL"],

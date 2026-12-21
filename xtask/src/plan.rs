@@ -39,9 +39,10 @@ pub enum UnitOwner {
     PublicUrl,
     ReadLifecycle,
     Admin,
+    Media,
 }
 impl UnitOwner {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::App,
         Self::Identity,
         Self::Store,
@@ -59,6 +60,7 @@ impl UnitOwner {
         Self::PublicUrl,
         Self::ReadLifecycle,
         Self::Admin,
+        Self::Media,
     ];
 
     pub fn name(self) -> &'static str {
@@ -80,6 +82,7 @@ impl UnitOwner {
             Self::PublicUrl => "public-url",
             Self::ReadLifecycle => "read-lifecycle",
             Self::Admin => "admin",
+            Self::Media => "media",
         }
     }
 
@@ -120,6 +123,7 @@ impl UnitOwner {
             Self::PublicUrl => "vink-public-url",
             Self::ReadLifecycle => "vink-read-lifecycle",
             Self::Admin => "vink-admin-web",
+            Self::Media => "vink-media",
         }
     }
 }

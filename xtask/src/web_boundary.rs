@@ -159,6 +159,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         ("App core", &["-p", "vink-app-core"]),
         ("App default", &["-p", "vink-app"]),
         ("Identity", &["-p", "vink-identity"]),
+        ("Media", &["-p", "vink-media", "--all-features"]),
         ("Notifications", &["-p", "vink-notifications"]),
     ] {
         if !include_test_consumers && label == "Preview CSR" {
@@ -215,6 +216,9 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         }
         if label == "Read lifecycle" {
             read_lifecycle_graph(&String::from_utf8_lossy(&output.stdout))?;
+        }
+        if label == "Media" {
+            media_graph(&String::from_utf8_lossy(&output.stdout))?;
         }
         if label.starts_with("Web auth") {
             web_auth_graph(&String::from_utf8_lossy(&output.stdout))
@@ -336,6 +340,50 @@ fn read_lifecycle_graph(tree: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err("vink-read-lifecycle graph has no root".into())
+    }
+}
+
+/// Internal media library (#1213): stays independent of App, other services, SQLx, Axum,
+/// Leptos, Tokio, Protobuf tooling and UI crates across its entire resolved normal graph.
+fn media_graph(tree: &str) -> Result<(), String> {
+    let mut root = false;
+    for line in tree.lines().filter(|line| !line.trim().is_empty()) {
+        let Some(package) = line.split_whitespace().next() else {
+            continue;
+        };
+        if package == "vink-media" {
+            root = true;
+            continue;
+        }
+        if package.starts_with("vink-")
+            || package == "leptos"
+            || package.starts_with("leptos_")
+            || package.starts_with("leptos-")
+            || package == "sqlx"
+            || package.starts_with("sqlx-")
+            || matches!(
+                package,
+                "axum"
+                    | "axum-core"
+                    | "tower"
+                    | "tower-http"
+                    | "tokio"
+                    | "hyper"
+                    | "prost"
+                    | "tonic"
+                    | "wasm-bindgen"
+                    | "web-sys"
+            )
+        {
+            return Err(format!(
+                "vink-media normal graph contains forbidden dependency {line}"
+            ));
+        }
+    }
+    if root {
+        Ok(())
+    } else {
+        Err("vink-media graph has no root".into())
     }
 }
 
