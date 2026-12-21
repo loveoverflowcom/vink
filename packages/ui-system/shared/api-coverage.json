@@ -996,7 +996,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk/works.rs",
         "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
-        "families": "#draft-results #draft-scope #draft-search-help .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-panel .vk-desk-tabs .vk-desk-tabs__count .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-sort-help .vk-draft-tools .vk-drafts-region"
+        "families": "#draft-results #draft-scope #draft-search-help .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-panel .vk-desk-tabs .vk-desk-tabs__count .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-tools .vk-drafts-region"
       },
       {
         "owner": "apps/vink-web/src/pages/desk_review.rs",

@@ -16,7 +16,7 @@ Screen #desk — Bàn viết riêng
       draft-empty — WebP FirstDraft · Chưa có tác phẩm nào.
       desk-tab-empty — SVG NoPublicWorks · Chưa có tác phẩm đã đăng. / Chưa có bản nháp nào.
         Nút xem các tác phẩm ở tab còn lại kèm số lượng
-      draft-no-results — WebP NoResults · Thử đổi tên tìm kiếm hoặc trạng thái.
+      draft-no-results — WebP NoResults · Không tìm thấy tác phẩm phù hợp.
         Nút Xem tất cả tác phẩm
     Region #draft-results / #draft-continuation — giữ danh sách, phân trang và thử lại
 ```

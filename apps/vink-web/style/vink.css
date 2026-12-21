@@ -1601,7 +1601,7 @@ a {
   background: var(--vk-surface-container-low);
 }
 .vk-draft-search .vk-ui-input { block-size: 48px; min-block-size: 48px; padding-block: 0; }
-#draft-scope, .vk-draft-sort-help { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
+#draft-scope { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 #draft-scope[data-refreshing="true"] { opacity: 0; }
 
 /* R5 Quiet Editor: Borderless tonal layering, floating pill toolbar, collapsible notebook panel & focus mode. */

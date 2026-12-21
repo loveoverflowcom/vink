@@ -671,6 +671,7 @@
   padding-inline: calc(var(--vk-space-4) + var(--vk-space-1));
   padding-block-end: var(--vk-space-4);
 }
+.vk-author-work__edit { --vk-ui-control-radius: var(--vk-radius-full); }
 .vk-author-work__actions:empty { display: none; }
 .vk-author-work__actions .vk-ui-button { padding-inline: min(var(--vk-space-6), 24px); }
 @container vk-author-work (min-width: 38rem) {

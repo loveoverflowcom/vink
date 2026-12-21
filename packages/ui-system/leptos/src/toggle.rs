@@ -315,6 +315,9 @@ pub fn ToggleAction(
     /// pair). Pending, uncertain and unknown keep the confirmed glyph: nothing optimistic.
     #[prop(optional)]
     selected_icon: Option<IconName>,
+    /// A filled leading glyph signals selection on its own. Keep the busy slot stable.
+    #[prop(optional)]
+    hide_check: bool,
     #[prop(into)] on_set: Callback<bool>,
     #[prop(into)] on_recover: Callback<RecoveryIntent>,
     /// A separate non-mutating intent, for example authentication before a toggle.
@@ -490,7 +493,7 @@ pub fn ToggleAction(
                         if v.busy {
                             Some(view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any())
                         } else {
-                            (v.pressed == Some(true)).then(|| {
+                            (!hide_check && v.pressed == Some(true)).then(|| {
                                 view! { <Icon name=IconName::Check size=IconSize::Small /> }.into_any()
                             })
                         }

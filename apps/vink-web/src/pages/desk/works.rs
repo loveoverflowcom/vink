@@ -572,8 +572,7 @@ fn AuthorWorkListView(
             && !first_use.get()
             && (load_error.with(Option::is_some)
                 || page_error.with(Option::is_some)
-                || no_results.get()
-                || filtered.get()
+                || (filtered.get() && !no_results.get())
                 || list.with(|s| {
                     s.pages.chain.pages > 1
                         || s.pages.chain.next_cursor.is_some()
@@ -617,9 +616,6 @@ fn AuthorWorkListView(
                             on_select=on_sort />
                     </Show>
                 </div>
-                <Show when=move || show_tools.get() && tab.get().filters() && sort.get() == DraftSort::Title>
-                    <p class="vk-draft-sort-help vk-muted basis-full text-end">"Bỏ qua dấu khi sắp xếp."</p>
-                </Show>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
                     <Show when=move || tab.get().filters()>{name_filter.run()}</Show>
                     <p id="draft-scope" class="vk-muted"
@@ -671,7 +667,7 @@ fn AuthorWorkListView(
             </Show>
             <Show when=move || no_results.get()>
                 <div data-testid="draft-no-results">
-                    <EmptyState artwork=EmptyArtwork::NoResults message="Thử đổi tên tìm kiếm hoặc trạng thái.">
+                    <EmptyState artwork=EmptyArtwork::NoResults message="Không tìm thấy tác phẩm phù hợp.">
                         <Button variant=ButtonVariant::Tonal id="clear-draft-search" on_press=move |_| clear.run(())>"Xem tất cả tác phẩm"</Button>
                     </EmptyState>
                 </div>

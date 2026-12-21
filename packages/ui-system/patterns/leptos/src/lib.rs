@@ -1305,7 +1305,8 @@ impl EndorsementKind {
     /// the outline/filled pair keeps “Ưng” readable without colour.
     pub const fn icon(self, selected: bool) -> IconName {
         match (self, selected) {
-            (Self::Work, _) => IconName::PenFlight,
+            (Self::Work, false) => IconName::PenFlight,
+            (Self::Work, true) => IconName::PenFlightFilled,
             (Self::Comment, false) => IconName::HeartOutline,
             (Self::Comment, true) => IconName::Heart,
         }
@@ -1342,9 +1343,8 @@ pub struct EndorsementFacts {
 }
 
 /// The endorsement control for one target. A press emits the desired selection; the adapter
-/// owns `command_key`, `expected_order`, session fencing and late answers. “Thấm” keeps the
-/// decorative Pen Flight R2 in every phase (CHOICE-07 A); “Ưng” shows an outline heart until
-/// the confirmed value is on, then a filled one. Confirmation keeps its own trailing slot.
+/// owns `command_key`, `expected_order`, session fencing and late answers. “Thấm” and “Ưng” fill
+/// their leading glyph only after confirmation. Only “Ưng” also shows a trailing check.
 #[component]
 pub fn EndorsementAction(
     /// Presentation only; confirmed facts and authority remain with the adapter.
@@ -1411,6 +1411,7 @@ pub fn EndorsementAction(
                 pressed_semantics=true
                 icon=kind.icon(false)
                 selected_icon=kind.icon(true)
+                hide_check=matches!(kind, EndorsementKind::Work)
                 value=Signal::derive(move || facts.get().value)
                 phase=Signal::derive(move || facts.get().phase)
                 count=Signal::derive(move || facts.get().count)
@@ -2051,7 +2052,9 @@ mod tests {
         assert!(
             work.contains("aria-label=\"Thấm\"")
                 && work.contains("aria-pressed=\"true\"")
-                && work.contains(">Thấm<"),
+                && work.contains(">Thấm<")
+                && work.contains("data-icon=\"pen-flight-filled\"")
+                && !work.contains("data-icon=\"check\""),
             "{work}"
         );
         assert!(
