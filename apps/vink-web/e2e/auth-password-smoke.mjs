@@ -1,3 +1,4 @@
+import { guestLanguage, legacyLanguage, memberLanguage, pinGuestLanguage, retainedLanguage } from './reading-language-smoke.mjs';
 import { openSettings } from './auth-smoke.mjs';
 // AUTH-PASSWORD-WEB-01: real Chrome, App, native Identity, separate scratch PostgreSQL.
 // The mail carrier is a local outbox. Faults delay/drop a real response or inject a refusal.
@@ -275,7 +276,7 @@ async function matrix(page, scenario, anchor, check) {
   const boundary = scenario === 'closed' ? 'App (sign-in disabled) + scratch PostgreSQL' :
     'native Identity + App + scratch PostgreSQL';
   const widths = guest ? [320, 390, 834, 1440] : [320, 390, 1280];
-  for (const width of widths) for (const theme of ['light', 'dark']) for (const scale of authMode ? [100, 150, 200] : [100, 200]) {
+  for (const width of widths) for (const theme of ['light', 'dark']) for (const scale of authMode ? [100, 125, 200] : [100, 200]) {
     await page.viewport(width, width === 834 ? 600 : width === 390 && scenario === 'registration-complete' ? 844 : 900);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await page.eval("document.documentElement.style.fontSize = ''");
@@ -283,7 +284,7 @@ async function matrix(page, scenario, anchor, check) {
     await page.waitFor(APPEARANCE_SETTLED, 'Auth appearance colours settle');
     const endTarget = actions?.at(-1) ?? anchor;
     const measured = await page.eval(`(async () => {
-      if (${scale} === 150) document.documentElement.dataset.text = '150';
+      if (${scale} === 125) document.documentElement.dataset.text = '125';
       if (${scale} === 200) document.documentElement.style.fontSize = '200%';
       const panel = ${q(PANEL)}, section = document.querySelector(${path});
       if (${guest}) scrollTo({top: 0, behavior: 'instant'});
@@ -356,7 +357,7 @@ async function matrix(page, scenario, anchor, check) {
         });
       }
     }
-    if (authMode && scale === 150) await page.eval("delete document.documentElement.dataset.text");
+    if (authMode && scale === 125) await page.eval("delete document.documentElement.dataset.text");
     if (guest && width <= 390 && scale === 200) {
       check(await page.eval(`(() => {
         const nav = document.querySelector('#bottom-navigation'), barTop = nav?.getClientRects().length ? nav.getBoundingClientRect().top : innerHeight;
@@ -381,7 +382,7 @@ const MISSING_APPEARANCE = `!${q('#page-appearance, #auth-appearance, a[href="#p
 const ROOT_DEFAULTS = `['theme', 'text', 'rail'].every(name => !document.documentElement.dataset[name])
   && getComputedStyle(document.documentElement).fontSize === '16px'`;
 const DARK_LARGE_COMPACT = `document.documentElement.dataset.theme === 'dark' &&
-  document.documentElement.dataset.text === '150' && document.documentElement.dataset.rail === 'compact'`;
+  document.documentElement.dataset.text === '125' && document.documentElement.dataset.rail === 'compact'`;
 
 async function expectDefaultAppearance(page, check, state) {
   await page.waitFor(`${MISSING_APPEARANCE} && ${ROOT_DEFAULTS}`, `${state}: system defaults and no appearance controls`);
@@ -443,12 +444,12 @@ async function nativeAccountZoom(page, openPage, check, member) {
     await settings.eval('chrome.settingsPrivate.setDefaultZoom(2)');
     check(await settings.eval(defaultZoom) === 2, 'Chrome native zoom is 200%');
     await page.send('Page.bringToFront');
-    const expectedSize = member ? '24px' : '16px';
+    const expectedSize = member ? '20px' : '16px';
     await page.waitFor(`innerWidth === 720 && devicePixelRatio === 2 &&
       getComputedStyle(document.documentElement).fontSize === '${expectedSize}'`, 'real zoom halves CSS width and doubles pixel ratio');
-    check(await page.eval(`${member ? q('#page-appearance') + " && document.documentElement.dataset.text === '150'" : MISSING_APPEARANCE} &&
+    check(await page.eval(`${member ? q('#page-appearance') + " && document.documentElement.dataset.text === '125'" : MISSING_APPEARANCE} &&
       document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`),
-    member ? 'member app text remains 150% at browser zoom 200%' : 'guest email form keeps 100% app text at browser zoom 200%');
+    member ? 'member app text remains 125% at browser zoom 200%' : 'guest email form keeps 100% app text at browser zoom 200%');
   } finally {
     await settings.eval('chrome.settingsPrivate?.setDefaultZoom(1)').catch(() => {});
     await page.cdp.send('Target.closeTarget', {targetId: targetInfo.targetId});
@@ -1059,6 +1060,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(await page.eval(`(() => { const p=${q(LOGIN + '-password')}; return p.type === 'password' && p.name === 'password' && p.autocomplete === 'current-password' &&
     !p.hasAttribute('maxlength') && p.getAttribute('aria-required') === 'true' && ${q(LOGIN + '-username')}.autocomplete === 'username'; })()`), 'native login field names and autocomplete, with no raw maxlength');
 
+  await legacyLanguage(page, check);
   await seedLegacyAppearance(page);
   await firstPaintAppearance(page, base, check, 'ssr');
   await openAccount(page, base, 'anonymous');
@@ -1312,16 +1314,16 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(`document.querySelectorAll('#page-appearance').length === 1 && ${ROOT_DEFAULTS}`,
     'new native member gets one settings region and ignores unowned legacy keys');
   await chooseAppearance(page, 'theme', 'dark');
-  await chooseAppearance(page, 'text', 150);
+  await chooseAppearance(page, 'text', 125);
   await chooseAppearance(page, 'rail', 'compact');
   await page.waitFor(DARK_LARGE_COMPACT, 'real A account applies theme, text and rail from Tôi');
   await page.waitFor(`${q('#profile-privacy-link')} && ${q('#account-management-link')}`, '#602/#718 real account settings and the management entry');
-  for (const [width, scale] of [[320, 200], [390, 100], [390, 150], [834, 100], [834, 150], [1440, 100]]) {
+  for (const [width, scale] of [[320, 200], [390, 100], [390, 125], [834, 100], [834, 125], [1440, 100]]) {
     const height = width === 834 && scale === 100 ? 1112 : width === 390 ? 844 : 900;
     await page.viewport(width, height);
     for (const theme of ['light', 'dark']) {
       await chooseAppearance(page, 'theme', theme);
-      await chooseAppearance(page, 'text', scale === 150 ? 150 : 100);
+      await chooseAppearance(page, 'text', scale === 125 ? 125 : 100);
       await page.eval(`document.documentElement.style.fontSize = '${scale === 200 ? '200%' : ''}'`);
       await page.waitFor(`document.documentElement.dataset.theme === '${theme}' &&
         getComputedStyle(document.documentElement).fontSize === '${16 * scale / 100}px' &&
@@ -1330,7 +1332,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
       await checkAccountSettingsGeometry(page, check, width >= 834 && scale === 100,
         `${width}px/${scale}% ${theme}`);
       const capture = { textScale: scale, textScaleLane: scale === 200
-        ? 'dom-override-geometry-only' : scale === 150 ? 'app-appearance-control' : 'default-100' };
+        ? 'dom-override-geometry-only' : scale === 125 ? 'app-appearance-control' : 'default-100' };
       if (width === 834 && scale === 100) {
         await page.eval("window.scrollTo({top: 0, behavior: 'instant'})");
         await page.capture(`account-tablet-ssr-${theme}-100`, { ...capture, requiredTargets: ['#me'] });
@@ -1360,7 +1362,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(await page.eval("document.activeElement?.matches('#page-text input:checked')"),
     '#602 Tab moves from the selected theme to the selected text size');
   await chooseAppearance(page, 'theme', 'dark');
-  await chooseAppearance(page, 'text', 150);
+  await chooseAppearance(page, 'text', 125);
   await nativeAccountZoom(page, openPage, check, true);
   await firstPaintAppearance(page, base, check, 'ssr', 'active');
   await openAccount(page, base, 'active');
@@ -1871,6 +1873,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
 // Same Chrome driver and real password/editor journeys against the standalone host.
 export async function standalone(page, {args, check, openPage}) {
   const base = args.base;
+  await guestLanguage(page, {base, check, openPage});
   await canonicalUrlRedirectsAndNav(page, { base, check, ssr: false });
   await page.goto(base + '/settings/account/delete');
   await page.waitFor(`${STANDING} === 'anonymous' && ${q('#open-account-deletion')}`,
@@ -2017,6 +2020,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.eval('delete window.resizeLogin');
   await checkAuthR31(page, check, 'standalone /toi');
   await checkModeSwitches(page, check, 'standalone /toi');
+  await pinGuestLanguage(page, check);
   await page.click('#use-registration');
   // Hold a real resend after the server queues it. Going back keeps the new address step
   // even when the previous mailbox's response reaches the still-mounted registration form.
@@ -2114,6 +2118,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(`${STANDING} === 'active'`, 'CSR account confirmation');
   await openSettings(page);
   await page.waitFor(q('#page-appearance'), 'CSR native member settings');
+  await memberLanguage(page, check);
   const memberViewport = await page.eval('({ width: innerWidth, height: innerHeight })');
   await page.viewport(834, 1112);
   await chooseAppearance(page, 'theme', 'light');
@@ -2125,15 +2130,15 @@ export async function standalone(page, {args, check, openPage}) {
   await page.capture('account-tablet-csr-light-100', { requiredTargets: ['#me', '#account-settings-title'] });
   await page.viewport(memberViewport.width, memberViewport.height);
   await chooseAppearance(page, 'theme', 'dark');
-  await chooseAppearance(page, 'text', 150);
+  await chooseAppearance(page, 'text', 125);
   await page.waitFor(`document.documentElement.dataset.theme === 'dark' &&
-    document.documentElement.dataset.text === '150'`, 'native member applies CSR choices');
-  await page.capture('appearance-csr-native-active', {textScale: 150, textScaleLane: 'app-appearance-control'});
+    document.documentElement.dataset.text === '125'`, 'native member applies CSR choices');
+  await page.capture('appearance-csr-native-active', {textScale: 125, textScaleLane: 'app-appearance-control'});
   await firstPaintAppearance(page, base, check, 'csr', 'active');
   await page.goto(base + '/me');
   await page.waitFor(`${STANDING} === 'active'`, 'CSR account confirmation');
   await page.waitFor(`document.documentElement.dataset.theme === 'dark' &&
-    document.documentElement.dataset.text === '150'`, 'CSR applies saved choices after mount and confirmation');
+    document.documentElement.dataset.text === '125'`, 'CSR applies saved choices after mount and confirmation');
   const author = await read(page, '/api/v1/me/profile');
   check(author.status === 200 && Boolean(author.data?.handle), 'new author has a public handle');
   await privacyNavigation(page, { base, check, mode: 'csr' });
@@ -2285,6 +2290,7 @@ export async function standalone(page, {args, check, openPage}) {
   const result = await read(page, '/api/v1/drafts/' + id);
   check(result.status === 401, 'logout revokes the private draft read on the same origin');
   await expectDefaultAppearance(page, check, 'CSR logout');
+  await retainedLanguage(page, check, false);
   await page.waitFor(q('#use-registration'), 'account switch');
   await page.click('#use-registration');
   await registrationProof(page, args.outbox, randomUUID() + '@example.test');
@@ -2293,6 +2299,7 @@ export async function standalone(page, {args, check, openPage}) {
   await setPenName(page, 'Bạn đọc SPA');
   await openSettings(page);
   await page.waitFor(`${q('#page-appearance')} && ${ROOT_DEFAULTS}`, 'CSR second native member gets its own defaults');
+  await retainedLanguage(page, check, true);
   check((await read(page, '/api/v1/drafts/' + id)).status === 404,
     'the second account cannot read the first account’s private draft');
   await page.goto(base + '/@' + encodeURIComponent(author.data.handle));

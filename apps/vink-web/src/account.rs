@@ -515,6 +515,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
             </Show>
             {children()}
             <div id="account-session" class="vk-account-session w-full min-w-0" data-standing=move || standing.with(standing_id)>
+                {crate::shell::language_trigger("language-mobile")}
                 <AuthEntry />
                 {move || {
                     // Rebuild sensitive forms on every auth change, even if two sessions have
@@ -662,6 +663,7 @@ fn AccountAppearance() -> impl IntoView {
         <section id="page-appearance" class="vk-appearance-card grid min-w-0 gap-vk-3" aria-labelledby="page-appearance-title">
             <crate::appearance::AppearanceTitle id="page-appearance-title" />
             <crate::appearance::AppearanceChoices prefix="page" />
+            {crate::shell::language_trigger("language-settings")}
         </section>
     }
 }

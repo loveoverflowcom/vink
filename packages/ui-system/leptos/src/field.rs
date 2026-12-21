@@ -1199,6 +1199,27 @@ pub fn RadioGroup(
     }
 }
 
+/// A native option for a group with rich, reactive labels. Give siblings the
+/// same name and an accessible group label. Activation includes reselecting
+/// the current value (for example to confirm a temporary default).
+#[component]
+pub fn RadioOption(
+    #[prop(into)] name: String,
+    #[prop(into)] value: String,
+    #[prop(into)] selected: Signal<bool>,
+    #[prop(into)] on_select: Callback<()>,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <label class="relative">
+            <input type="radio" name=name value=value class="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+                checked=selected.get_untracked() prop:checked=selected
+                on:click=move |_| on_select.run(()) />
+            {children()}
+        </label>
+    }
+}
+
 /// A radio button with caller-provided visual content. The surrounding group owns focus
 /// movement and the checked value. Its label is independent of the rendered artwork.
 #[component]
@@ -1860,6 +1881,29 @@ mod segmented_tests {
             }
             .into_any()
         })
+    }
+
+    #[test]
+    fn radio_option_keeps_native_selection_and_language_of_its_label() {
+        let html = render(|| {
+            view! {
+                <RadioOption name="locale" value="vi" selected=Signal::stored(true) on_select=|_| {}>
+                    <span lang="vi">"Tiếng Việt"</span>
+                </RadioOption>
+            }
+            .into_any()
+        });
+        for needle in [
+            "<label",
+            r#"type="radio""#,
+            r#"name="locale""#,
+            r#"value="vi""#,
+            "checked",
+            r#"lang="vi""#,
+            "Tiếng Việt",
+        ] {
+            assert!(html.contains(needle), "{needle}: {html}");
+        }
     }
 
     #[test]

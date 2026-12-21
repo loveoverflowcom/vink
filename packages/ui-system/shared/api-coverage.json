@@ -197,6 +197,12 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/field.rs",
+      "symbol": "RadioOption",
+      "entry": "field.radio"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "RadioTile",
       "entry": "field.radio"
     },
@@ -888,9 +894,14 @@
   "retained_css": {
     "apps/vink-web/style/vink.css": [
       {
+        "owner": "apps/vink-web/src/shell/language.rs",
+        "reason": "Vị trí nút theo rail và khổ màn, trạng thái radio, cuộn trong hộp thoại ngôn ngữ.",
+        "families": ".vk-language-trigger .vk-language-settings .vk-language-dialog .vk-language-choice .vk-language-mark"
+      },
+      {
         "owner": "apps/vink-web/src/account.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#account-session #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-appearance-card .vk-auth-entry .vk-auth-exit .vk-muted"
+        "families": "#account-session #language-mobile #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-appearance-card .vk-auth-entry .vk-auth-exit .vk-muted"
       },
       {
         "owner": "apps/vink-web/src/account/forms.rs",

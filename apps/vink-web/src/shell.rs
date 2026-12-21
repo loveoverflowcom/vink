@@ -2,6 +2,20 @@
 //! rendered with the UI system's navigation primitives (shared/navigation.md). Independent of the
 //! route's lifetime and of draft/save state: changing the frame never remounts `#noi-dung`.
 
+#[cfg(feature = "csr")]
+mod language;
+
+pub(crate) fn language_trigger(id: &'static str) -> impl IntoView {
+    #[cfg(feature = "csr")]
+    {
+        language::trigger(id)
+    }
+    #[cfg(not(feature = "csr"))]
+    {
+        let _ = id;
+    }
+}
+
 use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
@@ -188,6 +202,11 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
         navigation.set_overlay(move |reason| close_notifications(reason) || close_rail(reason));
     on_cleanup(move || navigation.clear_overlay(overlay_closer));
 
+    #[cfg(feature = "csr")]
+    let language_dialog = language::provide(overlays, page_scroll, close_rail);
+    #[cfg(not(feature = "csr"))]
+    let language_dialog = ViewFn::default();
+
     let open_notifications = Callback::new(move |()| {
         #[cfg(feature = "browser")]
         {
@@ -301,6 +320,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         utility=move || view! { <RailBell current=notifications_active.into() open=popover_open.into()
                             page_only on_open=open_notifications /> }
                         account=move || view! {
+                            {language_trigger("language-rail")}
                             <AccountLink guest=guest.into() current=active(Destination::Me) />
                         }
                     />
@@ -326,6 +346,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
             }
             overlays=move || view! {
                 <div class="contents" data-nosnippet="">
+                    {language_dialog.run()}
                     <span class="vk-notif-text-probe" aria-hidden="true" node_ref=text_probe></span>
                     <ShellDialog id=POPOVER class="vk-notif-popover" label="Thông báo"
                         labelledby="notification-popover-title"
@@ -344,6 +365,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                             on_toggle=Callback::new(move |()| { close_rail(CloseReason::Dismiss); })
                             destinations=primary(true)
                             account=move || view! {
+                                {language_trigger("language-expanded")}
                                 <AccountLink guest=guest.into()
                                     current=Signal::derive(move || rail_open.get() && current.get() == Some(Destination::Me)) />
                             }
@@ -440,12 +462,15 @@ fn ShellDialog(
     class: &'static str,
     label: &'static str,
     #[prop(optional)] labelledby: Option<&'static str>,
+    #[prop(optional)] describedby: Option<&'static str>,
+    #[prop(optional)] lang: Option<Signal<&'static str>>,
     dialog: NodeRef<html::Dialog>,
     on_close: Callback<CloseReason>,
     children: Children,
 ) -> impl IntoView {
     view! {
         <dialog id=id class=class aria-label=labelledby.is_none().then_some(label) aria-labelledby=labelledby data-testid=id node_ref=dialog
+            aria-describedby=describedby lang=move || lang.map(|lang| lang.get())
             on:keydown=move |event| trap_dialog_tab(event, dialog)
             on:cancel=move |event: leptos::ev::Event| {
                 event.prevent_default();

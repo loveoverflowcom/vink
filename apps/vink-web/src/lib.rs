@@ -31,6 +31,8 @@ pub mod publication_state;
 pub mod read_cache;
 pub mod read_events;
 pub mod read_lifecycle;
+#[cfg(any(feature = "csr", test))]
+mod reading_language;
 pub mod routes;
 pub mod saved_state;
 pub mod search;
@@ -313,7 +315,13 @@ pub fn mount() {
         }
     }
     console_error_panic_hook::set_once();
-    leptos::mount::mount_to_body(App);
+    let language = reading_language::browser::bootstrap();
+    leptos::mount::mount_to_body(move || {
+        if let Some(language) = language {
+            provide_context(RwSignal::new(language));
+        }
+        App()
+    });
 }
 
 #[cfg(test)]

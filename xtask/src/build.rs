@@ -124,6 +124,10 @@ fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), S
     let pkg = site.join("_v").join(&revision).join("pkg");
     // These public presentation hints never grant access. The API enforces its own flags.
     let mut features = String::new();
+    // Only the isolated CSR verification host exercises the bilingual picker (#1161).
+    if scratch {
+        features.push_str(r#"<meta name="vink-reading-language" content="picker">"#);
+    }
     for (key, name) in [
         ("VINK_SPA_SIGN_IN", "vink-sign-in"),
         ("VINK_SPA_FOLLOWING_FEED", "vink-following-feed"),

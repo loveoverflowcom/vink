@@ -39,6 +39,7 @@ url = "2.5.9"
 leptos_axum = { workspace = true, optional = true }
 html-escape = { version = "0.2.15", optional = true }
 # Browser-only.
+icu_locale_core = { version = "2.4.0", features = ["alloc"], optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 console_error_panic_hook = { version = "0.1.7", optional = true }
 gloo-net = { version = "0.7.0", optional = true, default-features = false, features = ["http", "json"] }
@@ -64,6 +65,7 @@ futures-channel = { version = "0.3.34", optional = true }
 http = { version = "1.6.0", optional = true }
 
 [dev-dependencies]
+icu_locale_core = { version = "2.4.0", features = ["alloc"] }
 any_spawner = { version = "0.3.0", features = ["futures-executor"] }
 proptest = "1.12.0"
 
@@ -71,7 +73,7 @@ proptest = "1.12.0"
 wasm-split = []
 # Browser qualification only: counters plus synthetic public storage adapter probes.
 perf-probe = ["hydrate"]
-csr = ["leptos/csr", "browser"]
+csr = ["leptos/csr", "browser", "dep:icu_locale_core"]
 hydrate = ["leptos/hydrate", "browser"]
 browser = ["vink-web-auth/browser", "dep:wasm-bindgen", "dep:console_error_panic_hook", "dep:gloo-net", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen-futures", "dep:send_wrapper", "dep:futures-channel"]
 ssr = ["leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr", "dep:leptos_axum", "dep:http", "dep:html-escape"]
