@@ -223,19 +223,26 @@ fn place_tooltip(
         let x = (rect.left() + (rect.width() - size.width()) / 2.0)
             .max(8.0)
             .min((width - size.width() - 8.0).max(8.0));
-        let fits_above = rect.top() >= size.height() + 8.0;
-        let fits_below = rect.bottom() + size.height() <= height - 8.0;
+        // Keep a grouped disclosure clear of adjacent controls even when the
+        // group wraps. Stay horizontally aligned with the actual invoker.
+        let bounds = anchor
+            .closest("[data-tooltip-group]")
+            .ok()
+            .flatten()
+            .map_or(rect, |group| group.get_bounding_client_rect());
+        let fits_above = bounds.top() >= size.height() + 8.0;
+        let fits_below = bounds.bottom() + size.height() <= height - 8.0;
         if strict_fit && !fits_above && !fits_below {
             return false;
         }
         let above = fits_above
             && (prefer_above
                 || (strict_fit && !fits_below)
-                || rect.bottom() + size.height() > height);
+                || bounds.bottom() + size.height() > height);
         let y = if above {
-            rect.top() - size.height()
+            bounds.top() - size.height()
         } else {
-            rect.bottom()
+            bounds.bottom()
         };
         let style = web_sys::HtmlElement::style(&tip);
         let _ = style.set_property("left", &format!("{x}px"));
