@@ -4058,6 +4058,9 @@ async function draftDashboard(page) {
   check(await page.eval(`document.activeElement.id==='draft-search'`), 'submitting a server query preserves focus');
   await page.waitFor(`document.querySelector('[data-testid=draft-result-count]').textContent.trim()==='Không có kết quả'`, 'one settled no-result announcement');
   check(await page.eval(`window.__resultAnnouncements.length>=3 && document.querySelectorAll('#drafts [role=status]').length===1`), 'one live result status reports each completed server query');
+  check(await page.eval(`document.querySelector('#draft-scope').getBoundingClientRect().width <= 1 &&
+    document.querySelector('[data-testid=draft-no-results]').innerText.includes('Không tìm thấy tác phẩm phù hợp.')`),
+    'the empty state alone shows the miss while the live region announces it');
   await page.eval(`window.__resultObserver.disconnect()`);
   check(await page.eval(`!document.querySelector('[data-testid=draft-empty]') && !!document.querySelector('#create-draft') && !!document.querySelector('#draft-search')`), 'filtered miss is not first-use; create and search remain reachable');
   await page.viewport(390);
