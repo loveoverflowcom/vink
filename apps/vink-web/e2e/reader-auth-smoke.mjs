@@ -754,12 +754,26 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       ${q(ROOT_SEND)}.classList.contains('vk-ui-button--tonal')`) && comments.count() === 0,
       '#809 only explicit Send opens Auth; focus, newline and whitespace send nothing');
     await fill(page, ROOT_EDITOR, ROOT_TEXT);
+    // #1168: only an explicit Send commits the last syllable and opens guest Auth.
+    await page.eval(`(() => {
+      const field = ${q(ROOT_EDITOR)};
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.addEventListener('compositionstart', () => { field.imePhase = 'composing'; }, {once:true});
+      field.addEventListener('compositionend', () => {
+        field.imePhase = (${isOpen}) ? 'auth-before-commit' : 'committed';
+      }, {once:true});
+    })()`);
     await page.send('Input.imeSetComposition', { text: 'đ', selectionStart: 1, selectionEnd: 1 });
-    await page.waitFor(`!${enabled(ROOT_SEND)} && ${q(ROOT_SEND+'-note')}?.textContent.includes('Hoàn tất nhập chữ')`,
-      'uncommitted input blocks the send intent');
-    await page.eval(`${q(ROOT_SEND)}.click()`);
-    check(await page.eval('!' + isOpen) && comments.count() === 0, '#328 in-progress IME does not open Auth or send');
-    await page.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+    const intact = `${q(ROOT_EDITOR)}.value === ${JSON.stringify(ROOT_TEXT + 'đ')}`;
+    check(await page.eval(`${q(ROOT_EDITOR)}.imePhase === 'composing' && ${intact} &&
+      !(${isOpen}) && ${enabled(ROOT_SEND)}`) && comments.count() === 0,
+      '#328 in-progress IME alone does not open Auth or send');
+    await page.click(ROOT_SEND);
+    await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'explicit Send opens guest Auth');
+    check(await page.eval(`${q(ROOT_EDITOR)}.imePhase === 'committed' && ${intact}`) && comments.count() === 0,
+      '#1168 Send commits Vietnamese before Auth and posts no guest comment');
+    await page.key('Escape');
+    await page.waitFor(`!(${isOpen}) && ${intact}`, 'closing Auth preserves the committed syllable');
     await fill(page, ROOT_EDITOR, ROOT_TEXT);
     await page.waitFor(enabled(ROOT_SEND), 'committed guest text enables Send');
     check(await page.eval(`!${isOpen} && ${q(ROOT_SEND)}.classList.contains('vk-ui-button--filled')`), '#328 typing valid text leaves the dialog closed until Send');
