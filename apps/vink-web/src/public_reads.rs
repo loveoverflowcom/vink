@@ -58,13 +58,15 @@ impl Snapshot {
         }
     }
 
-    fn carries_linked_attribution(&self) -> bool {
+    fn needs_authority_check(&self) -> bool {
         use crate::contract::AuthorProjection;
         match self {
             Self::Works(list) => list.works.iter().any(|card| {
-                card.author
-                    .as_ref()
-                    .is_some_and(AuthorProjection::is_linked)
+                card.stats.is_some()
+                    || card
+                        .author
+                        .as_ref()
+                        .is_some_and(AuthorProjection::is_linked)
             }),
             Self::Publication(publication) => publication
                 .author
@@ -1232,7 +1234,7 @@ mod browser {
 
     pub fn follow(key: PublicKey, initial: Snapshot) -> Memo<Option<Status<Snapshot>>> {
         let at = now();
-        let has_linked_attribution = initial.carries_linked_attribution();
+        let needs_authority_check = initial.needs_authority_check();
         with(|owner| {
             #[cfg(not(feature = "csr"))]
             owner
@@ -1246,9 +1248,9 @@ mod browser {
         // with the server HTML.
         let mounted = key.clone();
         Effect::new(move |_| {
-            // Only a link requires an immediate authority read on reentry. Unlinked
-            // labels and tombstones follow the normal public snapshot schedule.
-            let trigger = if has_linked_attribution && cached_unverified(&mounted) {
+            // Links and card stats (VIEW-07) stay hidden until the server confirms
+            // the cached result, even when the card has no linked author.
+            let trigger = if needs_authority_check && cached_unverified(&mounted) {
                 Trigger::Manual
             } else {
                 Trigger::Signal
@@ -1531,12 +1533,27 @@ mod tests {
     }
 
     #[test]
+    fn cached_numbers_require_confirmation_even_without_a_profile_link() {
+        let mut snapshot = sample_list(&["w1"]);
+        assert!(!snapshot.needs_authority_check());
+        let Snapshot::Works(list) = &mut snapshot else {
+            unreachable!()
+        };
+        list.works[0].stats = Some(crate::contract::PublicWorkStatsDto {
+            tham: 0,
+            comments: 0,
+            views: None,
+        });
+        assert!(snapshot.needs_authority_check());
+    }
+
+    #[test]
     fn author_contract_cache_counts_ref_bytes_and_fences_retained_attribution() {
         use crate::contract::{AuthorProjection, PublicAuthorRef};
         let key = PublicKey::Works(ExploreQuery::default());
         let mut stale = sample_list(&["w1"]);
         let legacy_size = super::snapshot_weight_bytes(&stale);
-        assert!(!stale.carries_linked_attribution());
+        assert!(!stale.needs_authority_check());
         let mut unavailable = stale.clone();
         let Snapshot::Works(list) = &mut unavailable else {
             unreachable!()
@@ -1544,7 +1561,7 @@ mod tests {
         list.works[0].author = Some(AuthorProjection::Unavailable {
             label: "Bút danh cũ".into(),
         });
-        assert!(!unavailable.carries_linked_attribution());
+        assert!(!unavailable.needs_authority_check());
         let Snapshot::Works(list) = &mut stale else {
             unreachable!()
         };
@@ -1557,7 +1574,7 @@ mod tests {
         };
         let reference_bytes = author.pen_name.len() + author.handle.len() + author.href.len();
         list.works[0].author = Some(AuthorProjection::Linked(Box::new(author)));
-        assert!(stale.carries_linked_attribution());
+        assert!(stale.needs_authority_check());
         assert!(super::snapshot_weight_bytes(&stale) >= legacy_size + reference_bytes);
 
         let mut read = Coordinator::new(Policy::V1);
