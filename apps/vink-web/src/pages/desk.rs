@@ -2724,6 +2724,11 @@ fn Editor(draft: Draft) -> impl IntoView {
                 matches!(status(), SaveStatus::Conflict { .. })
                     || matches!(tag_status.get(), Some(TagStatus::Conflict { .. }))
             };
+            let keeps_saved = move || {
+                empty_edit.get()
+                    && matches!(status(), SaveStatus::Unsaved)
+                    && !session.with(|s| s.tags.as_ref().is_some_and(|t| t.has_unsaved()))
+            };
             let leave_context = Signal::derive(move || {
                 if empty_edit.get() {
                     let mut message = match status() {
@@ -2769,11 +2774,16 @@ fn Editor(draft: Draft) -> impl IntoView {
                         />
                     }
                     actions=move || view! {
-                        <Button variant=ButtonVariant::DangerText
+                        <Button
                             id="leave-discard"
+                            variant=Signal::derive(move || if keeps_saved() {
+                                ButtonVariant::Text
+                            } else {
+                                ButtonVariant::DangerText
+                            })
                             on_press=move |_| discard_and_leave()
                         >
-                            {move || if empty_edit.get() && matches!(status(), SaveStatus::Unsaved) {
+                            {move || if keeps_saved() {
                                 "Giữ bản cũ và rời đi"
                             } else {
                                 "Bỏ thay đổi"

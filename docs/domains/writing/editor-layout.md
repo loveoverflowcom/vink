@@ -41,7 +41,10 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   và không còn lần ghi đang chờ hoặc chưa rõ kết quả.
   Xóa trắng nháp đã lưu giữ nguyên bản trên máy chủ. Hộp thoại cho chọn “Ở lại viết”
   hoặc “Giữ bản cũ và rời đi”. Nếu còn chữ chưa lưu, chọn “Bỏ thay đổi” hoặc
-  “Lưu và rời đi”. Nút đóng nằm cuối hàng tiêu đề. Nút này và Escape đều trở về vùng viết.
+  “Lưu và rời đi”. Khi còn thẻ chưa lưu, cảnh báo mất thẻ và dùng “Bỏ thay đổi”.
+  Nút phụ cùng hàng dùng chữ. Khi xếp dọc, “Giữ bản cũ và rời đi” dùng nền trung tính,
+  “Bỏ thay đổi” dùng nền cảnh báo nhẹ. Nút chính giữ nền đặc.
+  Nút đóng nằm cuối hàng tiêu đề. Nút này và Escape đều trở về vùng viết.
 - Lưu yên lặng (#593 AC-12–14, [#1009](https://github.com/loveoverflowcom/vink/issues/1009),
   [VDR-EDITOR-SAVE-PROJECTION@r3](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml)
   `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”.

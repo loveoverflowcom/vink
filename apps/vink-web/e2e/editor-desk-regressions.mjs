@@ -4,6 +4,23 @@ import { deepStrictEqual } from 'node:assert';
 const CM = "document.querySelector('.cm-content')?.cmTile?.root?.view";
 const SAVE = '#save';
 
+async function checkLeaveTone(page, check, destructive, stacked) {
+  const colors = await page.eval(`(async () => {
+    const button = document.querySelector('#leave-discard');
+    await Promise.all(button.getAnimations().map(animation => animation.finished));
+    const probe = document.createElement('span');
+    const tone = ${destructive} ? 'error' : 'secondary';
+    probe.style.backgroundColor = ${stacked} ? 'var(--vk-' + tone + '-container)' : 'transparent';
+    probe.style.color = ${stacked} ? 'var(--vk-on-' + tone + '-container)' : ${destructive} ? 'var(--vk-error)' : 'var(--vk-primary)';
+    button.after(probe);
+    const style = getComputedStyle(button), expected = getComputedStyle(probe);
+    const matches = style.backgroundColor === expected.backgroundColor && style.color === expected.color;
+    probe.remove();
+    return matches;
+  })()`);
+  check(colors, `leave action tone matches destructive=${destructive}, stacked=${stacked}`);
+}
+
 export async function firstDraftFormat(page, { args, check }) {
   const format = 'markdown';
   const theme = args['first-theme'];
@@ -75,10 +92,13 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.typeInBody('# Mưa đầu mùa');
   await page.click('.vk-editor-heading__back');
   await page.waitFor("document.querySelector('#leave-editor[open] #leave-save:enabled')", 'real unsaved title offers save and leave');
+  await checkLeaveTone(page, check, true, false);
   await page.capture('leave-unsaved-' + theme, {requiredTargets: ['#leave-close', '#leave-discard', '#leave-save']});
+  await page.viewport(320, 900);
+  await checkLeaveTone(page, check, true, true);
+  await page.capture('leave-unsaved-mobile-' + theme, {requiredTargets: ['#leave-discard', '#leave-save']});
   await page.key('Escape');
   await page.waitFor(`${CM}.hasFocus`, 'Escape returns to the editor');
-  await page.viewport(320, 900);
   await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves');
   const id = await page.eval("location.pathname.split('/').pop()");
   const created = await page.draft(id);
@@ -197,7 +217,11 @@ export async function firstDraftFormat(page, { args, check }) {
       && dialog.scrollWidth <= dialog.clientWidth + 1 && !dialog.querySelector('#leave-save')
       && dialog.querySelector('#leave-stay').innerText.includes('Ở lại viết');
   })()`), 'close sits beside the title and empty text cannot be saved');
+  await checkLeaveTone(page, check, false, true);
   await page.capture('leave-empty-' + theme, {requiredTargets: ['#leave-close', '#leave-discard', '#leave-stay']});
+  await page.viewport(1440, 900);
+  await checkLeaveTone(page, check, false, false);
+  await page.viewport(320, 900);
   await page.click('#leave-close');
   await page.waitFor("!document.querySelector('#leave-editor[open]')", 'staying protects the local edit');
   check(await page.eval(`${CM}.state.doc.length === 0`), '#1189 no server text silently replaces the empty buffer');

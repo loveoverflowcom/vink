@@ -1960,6 +1960,14 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   scroll-margin-top: var(--vk-space-3);
 }
 
+/* Retaining the confirmed draft is a neutral choice in the stacked dialog. */
+@container vk-overlay (max-width: 24rem) {
+  #leave-discard.vk-ui-button--text {
+    background-color: var(--vk-secondary-container);
+    color: var(--vk-on-secondary-container);
+  }
+}
+
 /* Workspace: borderless floating canvas + right collapsible panel */
 .vk-editor-workspace {
   flex: 1 1 auto;
