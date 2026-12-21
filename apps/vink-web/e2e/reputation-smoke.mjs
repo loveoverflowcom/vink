@@ -690,6 +690,17 @@ async function shortBoards(page, base, check) {
         return state.innerText.includes('${calendar === 'month' ? 'tháng này' : 'tuần này'}')
           && !state.querySelector('button') && !state.querySelector('[data-illustration=ranking]');
       })()`), 'incomplete is neither an empty result nor a retryable network fault');
+      payload = { state: 'unavailable' };
+      await page.goto(url);
+      const retry = '.vk-rep-board__state button';
+      await page.waitFor(`document.querySelector('${retry}')?.innerText.trim() === 'Thử lại'
+        && !document.querySelector('.vk-rep-board__state [data-illustration]')`, '503 offers a retry without the empty or calendar artwork');
+      payload = { state: 'incomplete' };
+      const beforeRetry = requests;
+      await page.click(retry);
+      await page.waitFor("document.querySelector('[data-illustration=ranking-calendar]')", 'retry rechecks the same board');
+      check(requests === beforeRetry + 1 && await page.eval(`!document.querySelector('${retry}') && location.href === ${JSON.stringify(url)}`),
+        '409 after retry keeps the selected period and removes the action');
       for (const entries of [[], example.entries]) {
         payload = { ...example, calendar, entries, next_cursor: null,
           period_ends_at: new Date(Date.now() + 3600000).toISOString() };

@@ -652,6 +652,16 @@ async fn collections_public_snapshot_cursor_pub02_and_retirement(pool: PgPool) {
     }
     approve(&app, id, 1).await;
     let (_, first) = get(&app, &public(id), None).await;
+    let mine = get(&app, MINE, Some(OWNER)).await.1;
+    let long = mine["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["collection_id"] == id.to_string())
+        .unwrap();
+    // 22 owner members include a draft, independent of the 12-row UI and 20-row public pages.
+    assert_eq!(long["member_count"], 22);
+    assert!(first.get("member_count").is_none());
     assert_eq!(first["readable_count"], 21);
     assert_eq!(first["members"]["items"].as_array().unwrap().len(), 20);
     assert_eq!(

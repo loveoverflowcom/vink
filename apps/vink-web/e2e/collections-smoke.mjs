@@ -5,7 +5,7 @@ import { splitJourney } from './web-split-performance.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
-import { holdAnswer } from './auth-browser-network.mjs';
+import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 import { requestBytes } from './protobuf-request.mjs';
 import { EDITOR_READY, fill, HYDRATED, openSettings } from './auth-smoke.mjs';
@@ -564,6 +564,75 @@ async function captureCollectionRegion(page, name, anchor, prepare) {
   await page.viewport(original.width, original.height);
 }
 
+// Exercise native input, history and touch paths while the real owner form is mounted.
+async function verifyCreateDismissal(page, check) {
+  const name = '#new-collection-name';
+  const draftName = 'Bên hiên mưa – chữ Việt'.normalize('NFD');
+  const original = await page.eval('({width:innerWidth,height:innerHeight})');
+  const writes = captureRequest(page, 'POST', OWN);
+  const keep = async how => {
+    await page.waitFor("document.querySelector('#collection-discard')?.matches(':modal')", how + ' asks before discarding');
+    await choose(page, 'Tiếp tục nhập');
+    await page.waitFor(`location.pathname === '${DESK}' && document.querySelector('#collection-create')?.matches(':modal')
+      && !document.querySelector('#collection-discard').open && document.querySelector('${name}').value === ${JSON.stringify(draftName)}`,
+      how + ' preserves decomposed Vietnamese and stays on the owner list');
+  };
+  try {
+    await page.eval(`(() => {
+      const field = document.querySelector('${name}');
+      field.focus();
+      field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
+      field.value = ${JSON.stringify(draftName)};
+      field.dispatchEvent(new InputEvent('input', {bubbles:true, isComposing:true}));
+      field.form.requestSubmit();
+    })()`);
+    await page.eval(`document.querySelector('${name}').dispatchEvent(new CompositionEvent('compositionend', {bubbles:true}))`);
+    await page.click('#collection-create-close');
+    await keep('X');
+    await page.viewport(1280, 900);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', {type, button:'left', clickCount:1, x:2, y:2});
+    }
+    await keep('backdrop');
+    await page.viewport(390, 844);
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});
+    try {
+      await swipeSheet(page, '#collection-create-title');
+      await keep('swipe');
+    } finally {
+      await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+    }
+    await page.eval('history.back()');
+    await keep('Back');
+    check(writes.count() === 0, 'composition and canceled dismissals send no create command');
+    // Submit a value rejected by the real App while the UTF-8 byte budget still fits.
+    const invalid = draftName + '\0';
+    await page.eval(`(() => {
+      const field = document.querySelector('${name}');
+      field.value = ${JSON.stringify(invalid)};
+      field.dispatchEvent(new InputEvent('input', {bubbles:true}));
+    })()`);
+    await choose(page, 'Tạo');
+    await page.waitFor(`document.querySelector('#collection-create [role=alert]')?.innerText.includes('Hãy kiểm tra tên')
+      && !document.querySelector('${name}').readOnly && document.querySelector('${name}').value === ${JSON.stringify(invalid)}`,
+      'validation failure keeps the rejected text editable in the open dialog');
+    check(writes.count() === 1, 'only the explicit creation attempt reached the App');
+  } finally {
+    writes.close();
+    await page.viewport(original.width, original.height);
+  }
+}
+
+async function swipeSheet(page, title) {
+  const start = await page.eval(`(() => { const r = document.querySelector('${title}').getBoundingClientRect();
+    return {x:r.x + 20, y:r.y + r.height / 2}; })()`);
+  await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[start]});
+  for (const dy of [30, 60, 100, 140]) {
+    await page.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:start.x, y:start.y + dy}]});
+  }
+  await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+}
+
 async function metadataLayouts(page, check, prefix) {
   const original = await page.eval(`({width:innerWidth, height:innerHeight,
     font:document.documentElement.style.fontSize, theme:document.documentElement.dataset.theme ?? null})`);
@@ -924,6 +993,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('#collection-discard')?.open", 'Escape protects unfinished text');
   await choose(author, 'Tiếp tục nhập');
   await author.waitFor("document.activeElement?.id === 'new-collection-name' && document.activeElement.value === 'Tên đang nhập'", 'discard cancellation restores the name and focus');
+  await verifyCreateDismissal(author, check);
   await choose(author, 'Hủy');
   await choose(author, 'Bỏ nội dung');
   await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có tuyển tập.') && document.activeElement?.id === 'new-collection'",
@@ -963,6 +1033,10 @@ export async function collections(author, { args, check, openPage }) {
     && [...document.querySelector('#new-collection-name').form.querySelectorAll('button')].every(button => button.getAttribute('aria-disabled') === 'true')`),
     '#985 create form inputs and actions are locked while the commit reply is pending');
   await lost.finish(true);
+  await author.waitFor("document.querySelector('#collection-retry-write')?.checkVisibility()", 'lost create response offers reconciliation');
+  await author.key('Escape');
+  check(await author.eval(`document.querySelector('#collection-create').open && !document.querySelector('#collection-discard').open
+    && document.querySelector('#new-collection-name').value === ${JSON.stringify(NAME)}`), 'uncertain create stays locked with the original text');
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'private default after idempotent retry');
   await expectSnackbar(author, 'Đã tạo tuyển tập', check);
@@ -1117,13 +1191,7 @@ export async function collections(author, { args, check, openPage }) {
     await author.viewport(390, 844);
     await author.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
     try {
-      const start = await author.eval(`(() => { const r = document.querySelector('#collection-add-works-title').getBoundingClientRect();
-        return {x:r.x + 20, y:r.y + r.height / 2}; })()`);
-      await author.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[start] });
-      for (const dy of [30, 60, 100, 140]) {
-        await author.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{ x:start.x, y:start.y + dy }] });
-      }
-      await author.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+      await swipeSheet(author, '#collection-add-works-title');
       await addDialogClosed(author, 'a downward swipe on the sheet');
     } finally {
       await author.send('Emulation.setTouchEmulationEnabled', { enabled:false });
