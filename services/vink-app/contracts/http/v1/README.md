@@ -38,9 +38,9 @@ Các route của chủ tài khoản nhận credential Product (cookie phiên ho�
 
 `GET /api/v1/me/saved-works` đọc danh sách; `GET/PUT/DELETE /api/v1/me/saved-works/{work_id}` đọc hoặc đặt trạng thái của chính mình. [Hợp đồng Lưu bài](saved-works.md) quy định tham số, ACK, cursor, fence, quyền, lỗi và cache riêng của các route. Mức triển khai là `persistence-api` (#387).
 
-## Bộ sưu tập cá nhân
+## Tuyển tập cá nhân
 
-[Hợp đồng Bộ sưu tập](collections.md) mô tả lệnh owner, trang công khai, ngữ cảnh Reader
+[Hợp đồng Tuyển tập](collections.md) mô tả lệnh owner, trang công khai, ngữ cảnh Reader
 và hàng chờ metadata Moderation của App.
 
 ## User Report V1 (#800)
