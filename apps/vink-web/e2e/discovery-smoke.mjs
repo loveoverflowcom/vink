@@ -297,6 +297,10 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   check(await page.eval("!document.querySelector('.vk-empty-state__art') && performance.getEntriesByType('resource').filter(r=>r.name.includes('/pkg/empty/')).every(r=>r.name.endsWith('vink-empty-no-results.webp'))"), '#258 ready branch mounts no artwork and never fetches unrelated illustrations');
   await page.waitFor("document.querySelector('#open-tag-filters')", 'public tag catalog ready');
 
+  // VIEW-07 hides numbers on the retained list after clearing search. Start the
+  // DISC-CARD-01 layout matrix with a server-confirmed list, including its stats.
+  await goto('/');
+  await page.waitFor("document.querySelector('#open-tag-filters') && document.querySelector('.vk-public-row [data-testid=public-work-stats]')", 'confirmed public cards and catalog ready');
   await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:5});
   for (const theme of ['light', 'dark']) {
     await page.eval("document.documentElement.dataset.theme="+JSON.stringify(theme));

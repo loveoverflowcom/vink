@@ -1560,6 +1560,8 @@ async function cacheFirstPublicReads(page, note) {
     const back = await timed('#reader-return', ROWS.replace('/mau-mua-tren-pho-cu', ''));
     await sleep(300);
     check(count(worksPath) === 1 && !back.loading, `returning within the stale threshold renders the snapshot at once with no request and no loading state (${back.ms} ms to rows)`);
+    check(await page.eval("!document.querySelector('.vk-public-row [data-testid=public-work-stats]')"),
+      'VIEW-07 hides numbers on retained cards until the server confirms them');
     console.log(`  ..  time to rows: first client visit ${first.ms} ms (network), return ${back.ms} ms (tab snapshot)`);
 
     await page.eval(`document.querySelector('.vk-public-row').__kept = true; document.querySelector('.vk-public-row__link').focus()`);
