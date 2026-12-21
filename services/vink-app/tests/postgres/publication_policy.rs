@@ -25,7 +25,7 @@ async fn policy_ledger(pool: &PgPool) -> Vec<i64> {
 }
 
 async fn submit(vink: &Vink<PgStore>) -> (WorkId, RevisionId) {
-    let work = crate::create_test_draft(&vink, author())
+    let work = crate::create_test_draft(vink, author())
         .await
         .unwrap()
         .work_id;
