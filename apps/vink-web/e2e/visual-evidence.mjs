@@ -181,7 +181,7 @@ export function classifyTextScaleLane({ rootInlineFontSize, dataText, explicitLa
   }
   if (dataText === '200') return 'dom-override-geometry-only';
   if (explicitLane) return explicitLane;
-  if (dataText === '150') return 'app-appearance-control';
+  if (dataText === '125') return 'app-appearance-control';
   return 'default-100';
 }
 

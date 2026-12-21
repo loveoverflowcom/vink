@@ -827,10 +827,10 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'open Reader for the R3 reflow matrix');
     for (const [width, height] of [[320, 800], [390, 844], [834, 1112], [1440, 900]]) {
       await page.viewport(width, height);
-      for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
+      for (const theme of ['light', 'dark']) for (const scale of [100, 125, 200]) {
         await page.eval(`(async () => {
           document.documentElement.dataset.theme = '${theme}';
-          document.documentElement.dataset.text = '${scale === 150 ? 150 : 100}';
+          document.documentElement.dataset.text = '${scale === 125 ? 125 : 100}';
           document.documentElement.style.fontSize = '${scale === 200 ? '200%' : ''}';
           await document.fonts.ready;
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

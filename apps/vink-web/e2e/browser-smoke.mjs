@@ -1949,7 +1949,7 @@ async function r4PageColumns(page) {
     const desk = await left('#desk-title');
     check(Math.abs(explore - desk) <= 1, `#402 AC-03 ${width}px: the Khám phá logo and Bàn viết title share a left edge (${explore} / ${desk} CSS px)`);
   }
-  for (const width of [320, 390]) for (const scale of [100, 150, 200]) {
+  for (const width of [320, 390]) for (const scale of [100, 125, 200]) {
     await page.viewport(width);
 
     const gutters = {};
@@ -2432,17 +2432,17 @@ async function accountAppearance(page) {
     checked.length === 3 && ['Hệ thống', 'Mặc định', 'Tự động'].every(name => checked.some(node => node.name?.value === name)),
     'Chrome AX exposes the three /me native radio groups with Mặc định / Lớn and checked state');
 
-  await page.click('#page-text label:has([value="150"])');
+  await page.click('#page-text label:has([value="125"])');
   await page.click('#page-rail label:has([value="compact"])');
-  await page.waitFor(`document.querySelector('#page-text input:checked')?.value === '150' &&
+  await page.waitFor(`document.querySelector('#page-text input:checked')?.value === '125' &&
     document.querySelector('#page-rail input:checked')?.value === 'compact' &&
-    getComputedStyle(document.documentElement).fontSize === '24px' &&
-    ${RAIL_WIDTH} === 96`, '/me updates text size (1.5x -> 24px) and rail immediately');
+    getComputedStyle(document.documentElement).fontSize === '20px' &&
+    ${RAIL_WIDTH} === 96`, '/me updates text size (1.25x -> 20px) and rail immediately');
   await page.reload();
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
-    document.querySelector('#page-text input:checked')?.value === '150' &&
+    document.querySelector('#page-text input:checked')?.value === '125' &&
     document.querySelector('#page-rail input:checked')?.value === 'compact' &&
-    getComputedStyle(document.documentElement).fontSize === '24px'`, 'Lớn (150%) and rail choices survive reload');
+    getComputedStyle(document.documentElement).fontSize === '20px'`, 'Lớn (125%) and rail choices survive reload');
   await waitForPageAccount(page);
   await page.click('#page-text label:has([value="100"])');
   await page.waitFor(`!document.documentElement.dataset.text && getComputedStyle(document.documentElement).fontSize === '16px' &&
@@ -2485,15 +2485,15 @@ async function accountAppearance(page) {
   await page.send('Emulation.setEmulatedMedia', { features: [LIGHT_SYSTEM] });
 
   await chooseTheme(page, 'light', 'page-theme');
-  await page.click('#page-text label:has([value="150"])');
-  await page.waitFor(`document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px' && Object.entries(localStorage).some(([key, value]) => /^vink[.]ui[.]member[.].+[.]text$/.test(key) && value === '150')`, 'real Lớn (150%) control applies root font scale 1.5x on /me');
+  await page.click('#page-text label:has([value="125"])');
+  await page.waitFor(`document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px' && Object.entries(localStorage).some(([key, value]) => /^vink[.]ui[.]member[.].+[.]text$/.test(key) && value === '125')`, 'real Lớn (125%) control applies root font scale 1.25x on /me');
   const meOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript()));
-  check(meOverflow.ok, `AC-03 real-control 150% /me has no unintended overflow (${meOverflow.reasons.join('; ')})`);
+  check(meOverflow.ok, `AC-03 real-control 125% /me has no unintended overflow (${meOverflow.reasons.join('; ')})`);
   await page.click('.vk-ui-rail a[href="/"]');
-  await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists across client route to /');
+  await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, '125% preference persists across client route to /');
   await page.waitFor("document.querySelector('#open-tag-filters')", 'catalog exposes Lọc thẻ on the signed-in Explore route');
   const exploreOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript()));
-  check(exploreOverflow.ok, `AC-03 real-control 150% / has no unintended overflow (${exploreOverflow.reasons.join('; ')})`);
+  check(exploreOverflow.ok, `AC-03 real-control 125% / has no unintended overflow (${exploreOverflow.reasons.join('; ')})`);
   for (const width of [320, 390]) {
     await page.viewport(width);
     await editorLayoutReady(page);
@@ -2512,32 +2512,32 @@ async function accountAppearance(page) {
     })()`);
     check(layout.visible && layout.oneRow && layout.filterVisible && layout.tabs.length >= 2 &&
       layout.tabs.every(height => height >= 48) && layout.overflow <= 0,
-      `AC-07 ${width}px at Lớn 150% keeps the search and logo in one row with a reachable filter and every mode reachable (${JSON.stringify(layout)})`);
+      `AC-07 ${width}px at Lớn 125% keeps the search and logo in one row with a reachable filter and every mode reachable (${JSON.stringify(layout)})`);
   }
   await page.viewport(1440);
   await page.click('.vk-ui-rail a[href="/desk"]');
-  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft') && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists across client route to /desk');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft') && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, '125% preference persists across client route to /desk');
   await page.reload();
-  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference survives reload on /desk');
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, '125% preference survives reload on /desk');
   await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
-  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists to reader route');
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, '125% preference persists to reader route');
   await page.click(RAIL_ME);
-  await page.waitFor(`location.pathname === '/me' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, 'returning to /me preserves Lớn (150%)');
+  await page.waitFor(`location.pathname === '/me' && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, 'returning to /me preserves Lớn (125%)');
   await waitForPageAccount(page);
   check(await page.eval(`(() => {
     const checked = document.querySelector('#page-text input:checked');
     const face = checked?.closest('label');
-    return checked?.value === '150' && Boolean(face) && getComputedStyle(face, '::after').opacity === '1';
+    return checked?.value === '125' && Boolean(face) && getComputedStyle(face, '::after').opacity === '1';
   })()`), '/me preserves selected Lớn control and visible ::after check after multi-route persistence and reload');
   const meAx = await page.send('Accessibility.getFullAXTree');
   check(meAx.nodes.some(node => !node.ignored && node.role?.value === 'radio' && node.name?.value === 'Lớn' &&
     node.properties?.some(prop => prop.name === 'checked' && String(prop.value?.value) === 'true')),
     'Chrome AX exposes checked=true on Lớn radio after multi-route persistence and reload');
-  await page.capture('appearance-control-150-me', {
+  await page.capture('appearance-control-125-me', {
     scenario: 'AC-03-app-appearance-control',
-    state: 'text-150-route-persisted',
+    state: 'text-125-route-persisted',
     textScaleLane: 'app-appearance-control',
-    requestedScene: { width: 1440, height: 900, scale: 150, theme: 'light' },
+    requestedScene: { width: 1440, height: 900, scale: 125, theme: 'light' },
     requiredTargets: ['#account-settings-title', '#page-text'],
     boundary: 'real-local-postgresql-with-fixture-identity',
   });
@@ -3077,22 +3077,22 @@ async function adaptiveShell(page) {
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const method of ['getItem','setItem','removeItem']) Storage.prototype[method] = () => { throw new DOMException('Storage denied', 'SecurityError'); };` });
   await page.reload();
   await chooseTheme(page, 'dark', 'page-theme');
-  await chooseTextSize(page, 150, 'page-text');
+  await chooseTextSize(page, 125, 'page-text');
   await page.viewport(1440);
   await page.click('#page-rail label:has([value="compact"])');
   await page.waitFor(`document.documentElement.dataset.theme === 'dark' &&
     document.documentElement.dataset.rail === 'compact' &&
-    document.documentElement.dataset.text === '150' &&
-    getComputedStyle(document.documentElement).fontSize === '24px'`, 'storage-denied theme, text 150% and rail still work in memory');
+    document.documentElement.dataset.text === '125' &&
+    getComputedStyle(document.documentElement).fontSize === '20px'`, 'storage-denied theme, text 125% and rail still work in memory');
   await assertBrand(page, 'dark');
   // Client navigation retains the session preference even while storage is unavailable.
   await page.click('#navigation-primary a[href="/"]');
-  await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, 'storage-denied host keeps session text scale');
+  await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, 'storage-denied host keeps session text scale');
   await page.click(RAIL_ME);
   await waitForPageAccount(page);
   await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-theme input:checked')?.value === 'dark' &&
-    document.querySelector('#page-text input:checked')?.value === '150' &&
-    document.querySelector('#page-rail input:checked')?.value === 'compact'`, 'storage-denied dark, 150% and compact rail survive client navigation');
+    document.querySelector('#page-text input:checked')?.value === '125' &&
+    document.querySelector('#page-rail input:checked')?.value === 'compact'`, 'storage-denied dark, 125% and compact rail survive client navigation');
   await page.capture('appearance-storage-denied-page-dark');
   await chooseTheme(page, 'system', 'page-theme');
   await chooseTextSize(page, 100, 'page-text');
@@ -3113,7 +3113,7 @@ async function adaptiveShell(page) {
     for (const theme of ['system', 'light', 'dark']) {
       await chooseTheme(page, theme, 'page-theme');
       if (width === 1440 && theme !== 'system') await textContrast(page, theme, 'me');
-      for (const scale of [100, 150]) {
+      for (const scale of [100, 125]) {
         await chooseTextSize(page, scale, 'page-text');
         await page.eval(`scrollTo(0, 0)`);
         await bottomNavigationAlignment(page, `shell ${width}px/${scale}%/${theme}`);
@@ -3150,7 +3150,7 @@ async function adaptiveShell(page) {
         check(meOverflow.ok, `${width}px/${scale}% ${theme}: /me has no unintended or hidden overflow (${meOverflow.reasons.join('; ')})`);
         check(await page.eval(`document.documentElement.scrollWidth <= innerWidth`), `${width}px/${scale}% ${theme}: no horizontal overflow`);
         check(await appearanceRows(page, 'page'), `${width}px/${scale}% ${theme}: appearance choices keep whole labels and touch targets`);
-        if (width < 760 && scale === 150) {
+        if (width < 760 && scale === 125) {
           await page.eval(`document.querySelector('#page-theme-title').scrollIntoView({ block: 'start' })`);
           await page.capture(`${width}-me-${theme}-text${scale}-appearance`, {
             ...meMeta,
@@ -3223,15 +3223,15 @@ async function adaptiveShell(page) {
   });
   await page.eval(`document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
   await page.click('.vk-ui-bottom-nav a[href="/me"]');
-  await page.waitFor(`location.pathname === '/me'`, 'mobile Tôi to set Lớn 150%');
+  await page.waitFor(`location.pathname === '/me'`, 'mobile Tôi to set Lớn 125%');
   await waitForPageAccount(page);
-  await chooseTextSize(page, 150, 'page-text');
+  await chooseTextSize(page, 125, 'page-text');
   await page.click('.vk-ui-bottom-nav a[href="/"]');
   await page.waitFor(`location.pathname === '/' && document.querySelector('#discovery-tools .vk-brand') && document.querySelector('#open-tag-filters')`, 'mobile discovery destination');
   await assertBrandPlacement(page);
   await page.eval(`document.querySelector('.vk-ui-skip-link').focus()`);
   await page.key('Tab');
-  check(await page.eval(`document.activeElement.matches('.vk-brand:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'at 320px / 150% Lớn text, Tab reaches the Explore brand first with a visible focus ring');
+  check(await page.eval(`document.activeElement.matches('.vk-brand:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'at 320px / 125% Lớn text, Tab reaches the Explore brand first with a visible focus ring');
   await page.key('Tab');
   check(await page.eval(`document.activeElement.matches('#open-public-search:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the search icon after the brand');
   await page.eval("document.querySelector('.vk-explore-modes a:last-of-type').focus()");
@@ -7278,14 +7278,14 @@ async function discussionReadingAndWrites(page) {
     await page.click('#reply-to-' + rootId);
     await page.waitFor(`document.activeElement?.matches('${editorSelector}')`, '#616 long-name composer root selection');
     for (const [width, height, scale, theme] of [
-      [1440, 900, 100, 'light'], [834, 900, 150, 'light'], [390, 844, 100, 'dark'],
+      [1440, 900, 100, 'light'], [834, 900, 125, 'light'], [390, 844, 100, 'dark'],
       [320, 800, 200, 'dark'], [320, 800, 200, 'light'],
     ]) {
       await page.viewport(width, height);
       const facts = await page.eval(`(async () => {
         const doc = document.documentElement;
         doc.dataset.theme = '${theme}';
-        doc.dataset.text = '${scale === 150 ? 150 : 100}';
+        doc.dataset.text = '${scale === 125 ? 125 : 100}';
         doc.style.fontSize = '${scale === 200 ? '200%' : ''}';
         await document.fonts.ready;
         const linked = [['${rootId}', '${longHandle}'], ['${replyId}', '${replyHandle}']].map(([id, expectedHandle]) => {
