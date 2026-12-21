@@ -98,9 +98,19 @@ class ReaderRemoteTest {
     fun requestTimeoutIsTransientButCallerCancellationEscapes() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val started = CompletableDeferred<Unit>()
-        server.createContext("/") { started.complete(Unit) }
+        server.createContext("/") { exchange ->
+            if (exchange.requestURI.path.contains(hidden.value)) {
+                exchange.use { it.sendResponseHeaders(404, -1) }
+            } else {
+                started.complete(Unit)
+            }
+        }
         server.start()
-        val remote = ReaderRemote("http://127.0.0.1:${server.address.port}", readerClient(500))
+        val base = "http://127.0.0.1:${server.address.port}"
+        // Cold client startup must not race the 500 ms timeout before the server
+        // signals that the request to cancel is actually in flight.
+        val remote = ReaderRemote(base)
+        val expiring = ReaderRemote(base, readerClient(500))
         try {
             withTimeout(5000) {
                 var returned = false
@@ -109,9 +119,12 @@ class ReaderRemoteTest {
                 flight.cancel()
                 assertFailsWith<CancellationException> { flight.await() }
                 assertTrue(!returned)
-                assertEquals(ReadFailure.Unavailable, remote.read(work))
+                // Cancelling one call must leave the same client usable.
+                assertEquals(ReadFailure.NotFound, remote.read(hidden))
+                assertEquals(ReadFailure.Unavailable, expiring.read(work))
             }
         } finally {
+            expiring.close()
             remote.close()
             server.stop(0)
         }
