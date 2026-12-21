@@ -231,6 +231,14 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
     assert_eq!(a.0, StatusCode::CREATED, "{a:?}");
     let first = id(&a.1);
     let second = make(&app, "Thư thứ hai").await;
+    let mine = get(&app, MINE, Some(OWNER)).await.1;
+    assert!(
+        mine["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["member_count"] == 0)
+    );
     assert_eq!(
         get(&app, &owner(first), Some(OWNER)).await.1["requested_audience"],
         "private"
@@ -256,6 +264,19 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
     assert_eq!(receipt.0, StatusCode::OK, "{receipt:?}");
     add(&app, second, WORK).await;
     add(&app, first, draft).await;
+    let mine = get(&app, MINE, Some(OWNER)).await.1;
+    let entries = mine["items"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for item in entries {
+        assert_eq!(
+            item["member_count"],
+            if item["collection_id"] == first.to_string() {
+                2
+            } else {
+                1
+            }
+        );
+    }
     assert_eq!(
         accepted(&app, first, add_work.clone()).await["applied"],
         false
@@ -536,6 +557,7 @@ async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
     let empty = get(&app, &public(id), None).await;
     assert_eq!(empty.0, StatusCode::OK, "{empty:?}");
     assert_eq!(empty.1["readable_count"], 0);
+    assert!(empty.1.get("member_count").is_none());
     assert_eq!(empty.1["members"], json!({"items":[],"next_cursor":null}));
     accepted(
         &app,

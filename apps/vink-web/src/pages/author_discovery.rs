@@ -356,6 +356,8 @@ fn AuthorResults(
                 children=move |row| {
                     let author = row.author;
                     let handle = author.handle.clone();
+                    #[cfg(feature = "browser")]
+                    let pen_name = author.pen_name.clone();
                     let id = format!("search-author-{handle}");
                     let identity = q.with_value(|q| search_author_identity(author, id, q));
                     view! {
@@ -363,7 +365,7 @@ fn AuthorResults(
                             {identity}
                             {
                                 #[cfg(feature = "browser")]
-                                { view! { <browser::AuthorFollow handle membership own_handle on_refresh /> } }
+                                { view! { <browser::AuthorFollow handle pen_name membership own_handle on_refresh /> } }
                                 #[cfg(not(feature = "browser"))]
                                 { let _ = handle; }
                             }

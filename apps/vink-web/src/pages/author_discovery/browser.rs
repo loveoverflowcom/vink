@@ -1,5 +1,7 @@
 use leptos::{prelude::*, task::spawn_local};
-use vink_ui::{ActionState, Button, ButtonVariant};
+use vink_ui::{
+    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, Icon, IconName, IconSize,
+};
 use wasm_bindgen::JsValue;
 
 use super::{RESULTS_HEADING, SearchResults, rows};
@@ -305,12 +307,14 @@ pub(super) fn enhance(
 #[component]
 pub(super) fn AuthorFollow(
     handle: String,
+    pen_name: String,
     membership: Signal<Option<Membership>>,
     own_handle: Signal<Option<String>>,
     on_refresh: Callback<()>,
 ) -> impl IntoView {
     let session = Session::current();
     let target = StoredValue::new(handle);
+    let pen_name = StoredValue::new(pen_name);
     let guest_action = move || {
         matches!(
             session.standing.get(),
@@ -339,7 +343,7 @@ pub(super) fn AuthorFollow(
                     aria-describedby=target.with_value(|handle| format!("search-author-{handle}"))
                     data-profile-return="true"
                     href=target.with_value(|handle| super::super::follow::encode_next_target(handle))>
-                    <span class="vk-ui-button__label">"Theo dõi"</span>
+                    <span class="vk-ui-button__label"><Icon name=IconName::Add size=IconSize::Small />"Theo dõi"</span>
                 </a>
             </div>
         </Show>
@@ -347,12 +351,13 @@ pub(super) fn AuthorFollow(
             <span data-nosnippet="" class="vk-author-search__self">"Bạn"</span>
         </Show>
         <For each={move || scope.get().into_iter().collect::<Vec<_>>()} key=Clone::clone
-            children=move |scope| view! { <ActiveAuthorFollow target scope membership on_refresh /> } />
+            children=move |scope| view! { <ActiveAuthorFollow target pen_name scope membership on_refresh /> } />
     }
 }
 
 #[component]
 fn ActiveAuthorFollow(
+    pen_name: StoredValue<String>,
     target: StoredValue<String>,
     scope: String,
     membership: Signal<Option<Membership>>,
@@ -429,7 +434,19 @@ fn ActiveAuthorFollow(
             }
         });
     };
-    let press = move |()| {
+    let confirm = RwSignal::new(false);
+    let can_unfollow = move || {
+        controller.with(|owner| {
+            matches!(owner.phase(),
+        FollowPhase::Ready { state, can_follow: true, .. } if state.following)
+        })
+    };
+    Effect::new(move |_| {
+        if !can_unfollow() {
+            confirm.set(false);
+        }
+    });
+    let press = move |confirmed: bool| {
         if !active() {
             return;
         }
@@ -440,11 +457,15 @@ fn ActiveAuthorFollow(
             reconcile(command);
             return;
         }
+        if can_unfollow() != confirmed {
+            confirm.set(!confirmed);
+            return;
+        }
         let Some(command_id) = generate_command_id() else {
             return;
         };
         let Some(request) = controller
-            .try_update(|owner| owner.begin_intent(command_id.clone(), None))
+            .try_update(|owner| owner.begin_intent(command_id.clone(), Some(!confirmed)))
             .flatten()
         else {
             return;
@@ -521,15 +542,29 @@ fn ActiveAuthorFollow(
     view! {
         <div data-nosnippet="" class="vk-author-search__follow" data-phase=phase>
             <FollowSizer />
-            <Button variant state on_press=press
+            <Button variant state on_press=move |()| press(false)
                 id=target.with_value(|handle| format!("search-follow-{handle}"))
                 described_by=target.with_value(|handle| format!("search-author-{handle}"))>
                 {move || controller.with(|owner| match owner.phase() {
-                    FollowPhase::Reconciling { .. } => "Đối chiếu",
-                    _ if following.get() => "Bỏ theo dõi",
-                    _ => "Theo dõi",
+                    FollowPhase::Reconciling { .. } => view! { "Đối chiếu" }.into_any(),
+                    _ if following.get() => view! { <Icon name=IconName::Check size=IconSize::Small />"Đang theo dõi" }.into_any(),
+                    _ => view! { <Icon name=IconName::Add size=IconSize::Small />"Theo dõi" }.into_any(),
                 })}
             </Button>
+            <Dialog id=format!("search-unfollow-{}", target.get_value()) open=confirm
+                title=format!("Bỏ theo dõi {}?", pen_name.get_value())
+                role=DialogRole::AlertDialog dismiss=DismissPolicy::EscapeAndOutside
+                on_dismiss=move |_| confirm.set(false)
+                actions=move || view! {
+                    <Button variant=ButtonVariant::Text autofocus=true
+                        on_press=move |()| confirm.set(false)>"Hủy"</Button>
+                    <Button variant=ButtonVariant::Filled on_press=move |()| {
+                        if confirm.get_untracked() {
+                            confirm.set(false);
+                            press(true);
+                        }
+                    }>"Bỏ theo dõi"</Button>
+                } />
             // One persistent live region per row: the button label already shows a confirmed
             // state, so a success ACK is announced only; errors stay visible beside the action.
             <p role="status" class="vk-author-search__follow-status"
@@ -542,13 +577,13 @@ fn ActiveAuthorFollow(
 }
 
 /// Reserves the inline size of the longest Follow label in the shared action column, so
-/// Theo dõi, Bỏ theo dõi, Đối chiếu, pending and hover never change the button's geometry.
+/// Theo dõi, Đang theo dõi, Đối chiếu, pending and hover never change the button's geometry.
 #[component]
 fn FollowSizer() -> impl IntoView {
     view! {
         <span data-nosnippet="" class=format!("vk-author-search__follow-sizer {}", ButtonVariant::Outlined.classes())
             aria-hidden="true">
-            <span class="vk-ui-button__label">"Bỏ theo dõi"</span>
+            <span class="vk-ui-button__label"><Icon name=IconName::Check size=IconSize::Small />"Đang theo dõi"</span>
         </span>
     }
 }

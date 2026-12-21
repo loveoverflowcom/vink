@@ -9,10 +9,10 @@ hỗ trợ. Câu mô tả, tiêu đề và thao tác vẫn là HTML. Lỗi, yêu
 khả dụng giữ cách trình bày riêng.
 
 - SVG lớn rộng tối đa 160 px, dưới 760 px còn 128 px. Vùng `region` giữ hình lớn trong luồng
-  của mục, kể cả Đã lưu, chi tiết bộ sưu tập rỗng, bảng xếp hạng và Nhận xét.
+  của mục, kể cả Đã lưu, chi tiết tuyển tập rỗng, bảng xếp hạng và Nhận xét.
 - Vùng `compact` như hộp thoại và hộp thư thu gọn dùng SVG tối đa 96 px.
   Hai hàng xem trước ở [Tài khoản](../domains/accounts/personal-library.md) dùng khung vuông 40 px.
-- Khi danh sách chỉ hết trang, giữ điều hướng phân trang. Chi tiết bộ sưu tập chỉ hiện hình khi
+- Khi danh sách chỉ hết trang, giữ điều hướng phân trang. Chi tiết tuyển tập chỉ hiện hình khi
   trang đầu không còn cursor tiếp, không có dòng và số tác phẩm đọc được bằng 0.
 
 ## Khám phá
@@ -80,7 +80,7 @@ kiểm focus/GET riêng. OS IME, named screen reader và thiết bị thật là
 
 ## Hồ sơ công khai (#587)
 
-Trang `/@handle` dùng SVG trang viết cho Tác phẩm và chồng sách cho Bộ sưu tập.
+Trang `/@handle` dùng SVG trang viết cho Tác phẩm và chồng sách cho Tuyển tập.
 Vùng Tác phẩm chỉ dùng `EmptyState region` khi trang đầu rỗng, không cursor và không `next_cursor`, hoặc khi thiếu `publications` và
 `has_public_works=false`. Biểu tượng chỉ để trang trí. Không thêm thao tác.
 Giữ thông báo trong luồng của từng mục, cùng trục với tiêu đề, không thêm thẻ hay viền.

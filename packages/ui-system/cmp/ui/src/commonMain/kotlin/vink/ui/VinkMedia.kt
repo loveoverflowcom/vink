@@ -118,7 +118,7 @@ fun VinkAvatar(
     val c = LocalVink.current.colors
     val diameter = size.at(narrow)
     val collection = kind == AvatarKind.Collection
-    val label = name?.takeIf { it.isNotBlank() } ?: if (collection) "Bộ sưu tập chưa có tên" else "Chưa có tên hiển thị"
+    val label = name?.takeIf { it.isNotBlank() } ?: if (collection) "Tuyển tập chưa có tên" else "Chưa có tên hiển thị"
     val shape = if (collection) RoundedCornerShape(28) else CircleShape
     val semantics = if (decorative) {
         Modifier.clearAndSetSemantics {}

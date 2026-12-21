@@ -63,6 +63,8 @@ message Summary {
   string collection_id = 1;
   string name = 2;
   optional string description = 3;
+  // Only in the private owner's SummaryPage. Absent on legacy servers and all public views.
+  optional uint64 member_count = 4;
 }
 
 // Answer of `GET /api/v1/me/collections`.

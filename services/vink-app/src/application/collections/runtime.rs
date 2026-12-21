@@ -154,6 +154,12 @@ pub struct Receipt {
 }
 
 #[derive(Clone, Debug)]
+pub struct OwnerListing {
+    pub summary: CollectionSummary,
+    pub member_count: usize,
+}
+
+#[derive(Debug, Clone)]
 pub struct CollectionSummary {
     pub id: CollectionId,
     pub metadata: Metadata,
@@ -236,7 +242,7 @@ pub trait CollectionRepository: Send + Sync {
         owner: PrincipalId,
         session: [u8; 32],
         cursor: Option<&str>,
-    ) -> impl Future<Output = Result<Page<CollectionSummary>, CollectionError>> + Send;
+    ) -> impl Future<Output = Result<Page<OwnerListing>, CollectionError>> + Send;
 
     fn public_collection(
         &self,

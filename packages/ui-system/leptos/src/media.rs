@@ -195,7 +195,7 @@ impl AvatarKind {
     const fn unnamed(self) -> &'static str {
         match self {
             Self::Author | Self::Account => "Chưa có tên hiển thị",
-            Self::Collection => "Bộ sưu tập chưa có tên",
+            Self::Collection => "Tuyển tập chưa có tên",
         }
     }
 }
@@ -627,7 +627,7 @@ mod tests {
         // Named but not decorative: the collection fallback name, not a person's.
         let html = render(|| view! { <Avatar kind=AvatarKind::Collection /> }.into_any());
         assert!(
-            html.contains("aria-label=\"Bộ sưu tập chưa có tên\""),
+            html.contains("aria-label=\"Tuyển tập chưa có tên\""),
             "{html}"
         );
     }

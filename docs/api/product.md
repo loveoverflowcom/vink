@@ -174,14 +174,14 @@ Cookie challenge và mã email.
 
 ## `GET /api/v1/authors/{handle}/collections`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.author_list` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/collections/{collection_id}`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.public_detail` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
@@ -189,42 +189,42 @@ Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
 
 ## `GET /api/v1/me/collections`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.owner_list` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/me/collections`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.create` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/me/collections/{collection_id}`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.owner_detail` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/me/collections/{collection_id}/commands`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.change` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/works/{work_id}/collections`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.related` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/works/{work_id}/collections/{collection_id}/context`
 
-Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+Quyền theo thao tác tuyển tập; ghi qua Origin Product.
 
 - `product.collections.context` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`

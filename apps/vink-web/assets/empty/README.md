@@ -55,7 +55,7 @@ vẽ trực tiếp bằng đường nét SVG cho Vink. Bản nháp PNG không n�
 Lời giải thích và thao tác thuộc về từng màn hình.
 
 - `EmptyArtwork::NoPublicWorks` dùng trang viết và bút cho hồ sơ, Khám phá và bảng tin chưa có bài từ tác giả đã theo dõi.
-- `EmptyArtwork::NoCollections` dùng chồng sách và dấu trang cho hồ sơ, danh sách bộ sưu tập ở Bàn viết và bộ công khai chưa có bài đọc được.
+- `EmptyArtwork::NoCollections` dùng chồng sách và dấu trang cho hồ sơ, danh sách tuyển tập ở Bàn viết và bộ công khai chưa có bài đọc được.
 - `Following` dùng máy bay giấy bay khỏi trang sách cho danh sách quan hệ, gợi ý tác giả và bảng tin khi chưa theo dõi ai.
 - `Saved`, `Inbox`, `Discussion`, `Endorsers` và `Ranking` lần lượt dùng sổ có ruy băng, phong thư, hai tách trà, giọt mực và vòng nguyệt quế.
 - `RecentPreview` và `SavedPreview` có nét vẽ riêng trong khung 40 × 40 cho hai hàng ở Tài khoản.

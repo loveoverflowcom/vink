@@ -1,4 +1,4 @@
-# Bộ sưu tập · LayoutSpec R3.2
+# Tuyển tập · LayoutSpec R3.2
 
 CTA do owner chọn ngày 03/12/2026, chưa vào kho quyết định và đã được CHOICE-A của [VDR-COLLECTIONS-R4@r1](../../decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml) (`PENDING`) thay · các quyết định mỹ thuật khác DESIGN_PROPOSED · #814 · baseline c21625a10230d29a183d67b613822150b272ef06. Source R3 gốc 1JC1SqpR0Vz6v5NpMrHQkcJC7mTiQSzlg, MD5 7f8b6989e345589fc44e0394d1a88a81. R3.1 dùng các hàng êm, tên bài là nội dung chính, bán kính theo token gần 15px, không bóng. Mẫu trong concept chỉ phục vụ bố cục.
 

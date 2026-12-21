@@ -128,9 +128,11 @@ vink() { podman exec vink-prod_app_1 vink-app "$@"; }
 | Bề mặt | Ngay sau backfill + mở đọc | Từ ranh giới đầy đủ đầu tiên |
 | --- | --- | --- |
 | Ấn trên hồ sơ | Điểm hiện hành từ các Thấm/Ưng hợp lệ đã có (backfill tính lại từ nguồn, maturity và quyền hiện hành). Tác giả chưa nhận gì có mốc 1.000. | Không đổi |
-| Đánh giá cao (Rating, tuần) | `409 incomplete` → “Bảng kỳ này chưa đầy đủ.” | Từ 00:00 thứ Hai (UTC+07) kế tiếp, worker dựng snapshot trong vài phút |
+| Đánh giá cao (Rating, tuần) | `409 incomplete` → “Chưa đủ dữ liệu để xếp hạng tuần này” | Từ 00:00 thứ Hai (UTC+07) kế tiếp, worker dựng snapshot trong vài phút |
 | Đang lên · Tuần này | `incomplete` | Từ 00:00 thứ Hai kế tiếp; bảng có thể rỗng thật cho tới khi tác giả có ít nhất 3 người Thấm/Ưng ròng dương trong kỳ |
 | Đang lên · Tháng này | `incomplete` | Từ 00:00 ngày 1 của tháng kế tiếp |
+
+Khi nhận `409 incomplete`, Web giữ bộ lọc và giải thích kỳ thiếu dữ liệu bằng hình lịch, không đề nghị thử lại. Lỗi mạng hoặc `503 unavailable` vẫn cho phép thử lại.
 
 Không có dữ liệu tăng trưởng nào trước activation; kỳ chưa đủ không được hiển thị như kỳ có điểm 0.
 Khi còn event của chính tác giả đang chờ worker, API điểm của tác giả đó trả `503 unavailable`. Khi
@@ -185,7 +187,7 @@ Diễn tập ngày 06/12/2026 trên runtime `38a6a1ba`, binary debug `vink-app` 
 | Tắt cửa đọc | Điểm `503 disabled`; SSR mất tab và meta; `/?mode=ranking` vẫn `200` |
 | Restore bản dump sau kích hoạt vào DB mới | `serve` bị hàng rào khôi phục chặn; sau `recovery export`/`reapply`/`open reapplied` App `ready`, điểm `200`, 0 hồ sơ lệch, không có gap mới |
 | Worker rảnh rồi một Thấm | Điểm `503` trong 0,6–10,5 giây (bốn lượt) theo nhịp poll tối đa 10 giây |
-| Chrome trên App khách, cửa đọc bật | Tab Xếp hạng; Đang lên, Đánh giá cao, Tuần này/Tháng này đổi URL đúng; Back/Forward và URL trực tiếp qua SSR giữ chế độ; bảng hiện “Bảng kỳ này chưa đầy đủ.”; hồ sơ hiện Ấn, khi `unavailable` hiện “Chưa tải được Ấn lúc này.” và “Thử lại” tải lại được điểm; mobile 375 px, nền tối, chữ 200% không tràn ngang |
+| Chrome trên App khách, cửa đọc bật | Tab Xếp hạng; Đang lên, Đánh giá cao, Tuần này/Tháng này đổi URL đúng; Back/Forward và URL trực tiếp qua SSR giữ chế độ; bảng hiện “Chưa đủ dữ liệu để xếp hạng tuần này”; hồ sơ hiện Ấn, khi `unavailable` hiện “Chưa tải được Ấn lúc này.” và “Thử lại” tải lại được điểm; mobile 375 px, nền tối, chữ 200% không tràn ngang |
 | Chrome trên App khách, cửa đọc tắt | Không có tab Xếp hạng; `/?mode=ranking` hiện Tất cả; hồ sơ ẩn Ấn và không gọi API Ấn |
 
 Chưa diễn tập trên runtime thật trong lượt này: bảng có hàng sau ranh giới tuần đầy đủ đầu tiên và

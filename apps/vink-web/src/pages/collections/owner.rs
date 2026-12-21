@@ -13,14 +13,14 @@ pub fn DeskCollections() -> AnyView {
     super::super::ResponseStatus::capture().set_private_headers();
     let session = Session::current();
     view! {
-        <Title text="Bộ sưu tập · Bàn viết — Vink" />
+        <Title text="Tuyển tập · Bàn viết — Vink" />
         <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
-        <section class="vk-collections vk-collections--desk" aria-label="Bộ sưu tập của bạn">
+        <section class="vk-collections vk-collections--desk" aria-label="Tuyển tập của bạn">
             <Show when=move || session.profile_scope.with(Option::is_none)>
                 <DeskBack />
                 <WorkspaceTitle />
                 <super::super::desk::DeskSession session />
-                <noscript><p>"Bộ sưu tập riêng cần JavaScript."</p></noscript>
+                <noscript><p>"Tuyển tập riêng cần JavaScript."</p></noscript>
             </Show>
             <For each=move || session.profile_scope.get() key=Clone::clone
                 children=move |scope| private_workspace(session, scope) />
@@ -31,7 +31,7 @@ pub fn DeskCollections() -> AnyView {
 
 #[component]
 fn WorkspaceTitle() -> impl IntoView {
-    view! { <h1 id="desk-collections-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Bộ sưu tập"</h1> }
+    view! { <h1 id="desk-collections-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Tuyển tập"</h1> }
 }
 
 #[component]
@@ -96,15 +96,15 @@ fn audience_line(audience: &Audience, review: &Review) -> AudienceLine {
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 fn receipt_notice(command: Option<&Command>, applied: bool) -> Option<&'static str> {
     if !applied {
-        return Some("Bộ sưu tập đã ở trạng thái yêu cầu.");
+        return Some("Tuyển tập đã ở trạng thái yêu cầu.");
     }
     match command {
-        None => Some("Đã tạo bộ sưu tập"),
+        None => Some("Đã tạo tuyển tập"),
         Some(Command::Edit { .. }) => Some("Đã lưu tên và mô tả"),
         Some(Command::Reorder { .. }) => Some("Đã đổi thứ tự"),
-        Some(Command::Add { .. }) => Some("Đã thêm vào bộ"),
-        Some(Command::Remove { .. }) => Some("Đã bỏ khỏi bộ"),
-        Some(Command::Delete) => Some("Đã xóa bộ sưu tập"),
+        Some(Command::Add { .. }) => Some("Đã thêm vào tuyển tập"),
+        Some(Command::Remove { .. }) => Some("Đã bỏ khỏi tuyển tập"),
+        Some(Command::Delete) => Some("Đã xóa tuyển tập"),
         Some(Command::MakePrivate) => Some("Đã chuyển về Chỉ mình tôi"),
         Some(Command::RequestPublic { .. }) => None,
     }
@@ -164,7 +164,7 @@ fn collection_options(
         );
     }
     items.push(
-        MenuItem::new("delete", "Xóa bộ sưu tập…", CollectionOption::Delete)
+        MenuItem::new("delete", "Xóa tuyển tập…", CollectionOption::Delete)
             .icon(IconName::DeleteOutline)
             .danger()
             .separated()
@@ -178,9 +178,9 @@ fn collection_options(
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 fn delete_scope(members: usize) -> String {
     if members == 0 {
-        "Bộ chưa có tác phẩm nào.".into()
+        "Tuyển tập chưa có tác phẩm nào.".into()
     } else {
-        format!("Bộ và thứ tự bị xóa. {members} tác phẩm vẫn còn trên Bàn viết.")
+        format!("Tuyển tập và thứ tự bị xóa. {members} tác phẩm vẫn còn trên Bàn viết.")
     }
 }
 
@@ -223,7 +223,7 @@ impl PickState {
         match self {
             Self::Addable => None,
             Self::Added => Some("Đã thêm"),
-            Self::AlreadyIn => Some("Đã trong bộ"),
+            Self::AlreadyIn => Some("Đã có trong tuyển tập"),
         }
     }
 }
@@ -250,8 +250,35 @@ fn pick_empty(query: &str) -> String {
     }
 }
 
+#[cfg(any(feature = "browser", test))]
+fn listing_description(description: Option<String>, count: Option<usize>) -> Option<String> {
+    description
+        .filter(|text| !text.trim().is_empty())
+        .or_else(|| {
+            count.map(|n| match n {
+                0 => "Chưa có tác phẩm".to_owned(),
+                _ => format!("{n} tác phẩm"),
+            })
+        })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn owner_description_precedes_count_and_missing_is_not_zero() {
+        use super::listing_description as line;
+        assert_eq!(
+            line(Some("Vô đề".into()), Some(1)).as_deref(),
+            Some("Vô đề")
+        );
+        assert_eq!(line(None, None), None);
+        assert_eq!(line(None, Some(0)).as_deref(), Some("Chưa có tác phẩm"));
+        assert_eq!(
+            line(Some(" ".into()), Some(3)).as_deref(),
+            Some("3 tác phẩm")
+        );
+    }
+
     use super::*;
     use crate::contract::collections::Metadata;
 
@@ -292,7 +319,7 @@ mod tests {
     fn each_confirmed_write_names_its_own_operation() {
         let work = || "work-1".to_string();
         let cases = [
-            (None, "Đã tạo bộ sưu tập"),
+            (None, "Đã tạo tuyển tập"),
             (
                 Some(Command::Edit {
                     expected_metadata_version: 1,
@@ -310,16 +337,22 @@ mod tests {
                 }),
                 "Đã đổi thứ tự",
             ),
-            (Some(Command::Add { work_id: work() }), "Đã thêm vào bộ"),
-            (Some(Command::Remove { work_id: work() }), "Đã bỏ khỏi bộ"),
-            (Some(Command::Delete), "Đã xóa bộ sưu tập"),
+            (
+                Some(Command::Add { work_id: work() }),
+                "Đã thêm vào tuyển tập",
+            ),
+            (
+                Some(Command::Remove { work_id: work() }),
+                "Đã bỏ khỏi tuyển tập",
+            ),
+            (Some(Command::Delete), "Đã xóa tuyển tập"),
             (Some(Command::MakePrivate), "Đã chuyển về Chỉ mình tôi"),
         ];
         for (command, sentence) in &cases {
             assert_eq!(receipt_notice(command.as_ref(), true), Some(*sentence));
             assert_eq!(
                 receipt_notice(command.as_ref(), false),
-                Some("Bộ sưu tập đã ở trạng thái yêu cầu."),
+                Some("Tuyển tập đã ở trạng thái yêu cầu."),
                 "a receipt that changed nothing keeps one sentence"
             );
         }
@@ -348,7 +381,10 @@ mod tests {
             "a press before the App confirms keeps the (locked) add button"
         );
         assert_eq!(PickState::of(true, true).label(), Some("Đã thêm"));
-        assert_eq!(PickState::of(true, false).label(), Some("Đã trong bộ"));
+        assert_eq!(
+            PickState::of(true, false).label(),
+            Some("Đã có trong tuyển tập")
+        );
         assert_eq!(PickState::Addable.label(), None);
     }
 
@@ -389,7 +425,7 @@ mod tests {
     fn options_menu_follows_the_review_state() {
         assert_eq!(
             options(Audience::Private, Review::Idle, false),
-            ["Gửi duyệt để công khai", "—", "Xóa bộ sưu tập… [danger]"]
+            ["Gửi duyệt để công khai", "—", "Xóa tuyển tập… [danger]"]
         );
         assert_eq!(
             options(Audience::Public, Review::Pending, false),
@@ -398,7 +434,7 @@ mod tests {
                 "Chuyển về Chỉ mình tôi",
                 "Tải lại trạng thái",
                 "—",
-                "Xóa bộ sưu tập… [danger]",
+                "Xóa tuyển tập… [danger]",
             ],
             "a request in review keeps its item, disabled, and offers a re-read"
         );
@@ -408,13 +444,13 @@ mod tests {
                 "Kiểm tra lại yêu cầu công khai",
                 "Chuyển về Chỉ mình tôi",
                 "—",
-                "Xóa bộ sưu tập… [danger]",
+                "Xóa tuyển tập… [danger]",
             ]
         );
         for review in [Review::Rejected, Review::Retryable] {
             assert_eq!(
                 options(Audience::Private, review, false),
-                ["Gửi lại để duyệt", "—", "Xóa bộ sưu tập… [danger]"]
+                ["Gửi lại để duyệt", "—", "Xóa tuyển tập… [danger]"]
             );
         }
         assert_eq!(
@@ -423,7 +459,7 @@ mod tests {
                 "Gửi duyệt để công khai [disabled]",
                 "Chuyển về Chỉ mình tôi [disabled]",
                 "—",
-                "Xóa bộ sưu tập… [disabled] [danger]",
+                "Xóa tuyển tập… [disabled] [danger]",
             ],
             "a write in flight or an open edit locks every item without hiding it"
         );
@@ -460,9 +496,9 @@ mod tests {
     fn delete_dialog_names_what_stays() {
         assert_eq!(
             delete_scope(3),
-            "Bộ và thứ tự bị xóa. 3 tác phẩm vẫn còn trên Bàn viết."
+            "Tuyển tập và thứ tự bị xóa. 3 tác phẩm vẫn còn trên Bàn viết."
         );
-        assert_eq!(delete_scope(0), "Bộ chưa có tác phẩm nào.");
+        assert_eq!(delete_scope(0), "Tuyển tập chưa có tác phẩm nào.");
     }
 
     #[test]

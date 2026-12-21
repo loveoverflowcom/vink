@@ -419,7 +419,7 @@ impl CollectionRepository for PgStore {
         owner: PrincipalId,
         session: [u8; 32],
         cursor: Option<&str>,
-    ) -> Result<Page<CollectionSummary>, CollectionError> {
+    ) -> Result<Page<OwnerListing>, CollectionError> {
         reads::owner_collections(self, owner, session, cursor).await
     }
 

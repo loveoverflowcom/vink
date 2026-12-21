@@ -189,7 +189,7 @@ pub(super) fn Members(
             </div>
             <Show when=move || size.get() == 0>
                 <crate::ui::empty_state::EmptyState compact=true icon=IconName::BookmarkBorder
-                    message="Bộ sưu tập chưa có tác phẩm." />
+                    message="Tuyển tập chưa có tác phẩm." />
             </Show>
             <ol class="vk-collections__items" start=move || offset.get() + 1>
                 <For each=move || detail.with(|value| value.as_ref().map(|value| {
@@ -288,7 +288,7 @@ fn MemberRow(
                 )
         })
     });
-    // #989 (CHOICE-C): Lên, Xuống, then Bỏ khỏi bộ after a separator. An item a write or the
+    // #989 (CHOICE-C): Lên, Xuống, then Bỏ khỏi tuyển tập after a separator. An item a write or the
     // list edge forbids stays in the menu, disabled.
     let items = Signal::derive(move || {
         let lock = locked.get();
@@ -302,7 +302,7 @@ fn MemberRow(
             MenuItem::new("down", "Xuống", MemberAction::Down)
                 .icon(IconName::ArrowDownward)
                 .disabled(lock || last),
-            MenuItem::new("remove", "Bỏ khỏi bộ", MemberAction::Remove)
+            MenuItem::new("remove", "Bỏ khỏi tuyển tập", MemberAction::Remove)
                 .icon(IconName::Close)
                 .danger()
                 .separated()
@@ -393,7 +393,7 @@ fn AddWorks(
         let _ = editor.quiet.try_set(false);
     });
     view! {
-        <Dialog id=ADD_DIALOG open title="Thêm vào bộ" kind=DialogKind::Sheet focus_title=true
+        <Dialog id=ADD_DIALOG open title="Thêm vào tuyển tập" kind=DialogKind::Sheet focus_title=true
             dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| close.run(())
             header_action=move || view! { <IconButton id="collection-add-close" label="Đóng"
                 icon=IconName::Close on_press=close /> }>
@@ -522,53 +522,8 @@ fn AddWorksBody(
         }
     });
 
-    // Swipe down on the bottom sheet closes it. Touch events still end after the browser takes
-    // a pan; coordinates come from the event object, so no extra web-sys feature is needed.
-    let swipe = StoredValue::new(None::<(f64, f64)>);
-    let sheet = move || {
-        window()
-            .match_media("(max-width: 759.98px)")
-            .ok()
-            .flatten()
-            .is_some_and(|query| query.matches())
-    };
-    let dialog_at_top = move || {
-        document()
-            .get_element_by_id(ADD_DIALOG)
-            .is_some_and(|dialog| dialog.scroll_top() <= 0)
-    };
-    let touch_start = window_event_listener(leptos::ev::touchstart, move |event| {
-        use wasm_bindgen::JsCast;
-        let inside = event
-            .target()
-            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-            .is_some_and(|el| {
-                el.closest(&format!("#{ADD_DIALOG}"))
-                    .ok()
-                    .flatten()
-                    .is_some()
-            });
-        let point = touch_point(&event, "touches");
-        swipe.set_value(
-            (inside && sheet() && dialog_at_top())
-                .then_some(point)
-                .flatten(),
-        );
-    });
-    let touch_end = window_event_listener(leptos::ev::touchend, move |event| {
-        let Some(Some((x, y))) = swipe.try_update_value(Option::take) else {
-            return;
-        };
-        if let Some((end_x, end_y)) = touch_point(&event, "changedTouches") {
-            let (dx, dy) = (end_x - x, end_y - y);
-            if dy >= SWIPE_CLOSE && dy > 2.0 * dx.abs() && dialog_at_top() {
-                close.run(());
-            }
-        }
-    });
+    use_sheet_swipe(ADD_DIALOG, close);
     on_cleanup(move || {
-        touch_start.remove();
-        touch_end.remove();
         if let Some(Some(handle)) = timer.try_update_value(Option::take) {
             handle.clear();
         }
@@ -721,4 +676,55 @@ fn PickRow(
             }}
         </li>
     }
+}
+
+pub(super) fn use_sheet_swipe(dialog_id: &'static str, close: Callback<()>) {
+    // Swipe down on the bottom sheet closes it. Touch events still end after the browser takes
+    // a pan; coordinates come from the event object, so no extra web-sys feature is needed.
+    let swipe = StoredValue::new(None::<(f64, f64)>);
+    let sheet = move || {
+        window()
+            .match_media("(max-width: 759.98px)")
+            .ok()
+            .flatten()
+            .is_some_and(|query| query.matches())
+    };
+    let dialog_at_top = move || {
+        document()
+            .get_element_by_id(dialog_id)
+            .is_some_and(|dialog| dialog.scroll_top() <= 0)
+    };
+    let touch_start = window_event_listener(leptos::ev::touchstart, move |event| {
+        use wasm_bindgen::JsCast;
+        let inside = event
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+            .is_some_and(|el| {
+                el.closest(&format!("#{dialog_id}"))
+                    .ok()
+                    .flatten()
+                    .is_some()
+            });
+        let point = touch_point(&event, "touches");
+        swipe.set_value(
+            (inside && sheet() && dialog_at_top())
+                .then_some(point)
+                .flatten(),
+        );
+    });
+    let touch_end = window_event_listener(leptos::ev::touchend, move |event| {
+        let Some(Some((x, y))) = swipe.try_update_value(Option::take) else {
+            return;
+        };
+        if let Some((end_x, end_y)) = touch_point(&event, "changedTouches") {
+            let (dx, dy) = (end_x - x, end_y - y);
+            if dy >= SWIPE_CLOSE && dy > 2.0 * dx.abs() && dialog_at_top() {
+                close.run(());
+            }
+        }
+    });
+    on_cleanup(move || {
+        touch_start.remove();
+        touch_end.remove();
+    });
 }

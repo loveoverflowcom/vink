@@ -214,7 +214,7 @@ fn render_profile(
             let profile_handle = author.handle.clone();
             let score_handle = profile_handle.clone();
             let description = super::metadata::introduction(bio.as_deref(), || {
-                format!("Tác phẩm và bộ sưu tập của {} trên Vink.", author.pen_name)
+                format!("Tác phẩm và tuyển tập của {} trên Vink.", author.pen_name)
             });
             let href = author.href.clone();
             let canonical = move || crate::canonical_url(&href);
@@ -358,7 +358,7 @@ fn ProfileTabs(
                 selected=Signal::derive(move || collections.get()) controls="author-collections-panel".to_owned()
                 tab_index=Signal::derive(move || if collections.get() { 0 } else { -1 })
                 on_press=Callback::new(move |()| collections.set(true))>
-                "Bộ sưu tập"{collections_count}
+                "Tuyển tập"{collections_count}
             </Button>
         </div>
     }.into_any();

@@ -1,6 +1,6 @@
 # Social Graph Web · LayoutSpec r2
 
-> Theo [đích Web #1117](../accounts/personal-library.md), hồ sơ tác giả giữ tác phẩm và bộ sưu tập công khai. Chủ có nút Chỉnh hồ sơ kèm bút. Danh sách Đã lưu chỉ xuất hiện trong khu vực riêng của Tài khoản.
+> Theo [đích Web #1117](../accounts/personal-library.md), hồ sơ tác giả giữ tác phẩm và tuyển tập công khai. Chủ có nút Chỉnh hồ sơ kèm bút. Danh sách Đã lưu chỉ xuất hiện trong khu vực riêng của Tài khoản.
 
 **18/11/2026 · [#289](https://github.com/loveoverflowcom/vink/issues/289) · `DESIGN_PROPOSED`.**
 Người đọc tìm đúng tác giả từ bút danh hoặc Khám phá, mở hồ sơ, Theo dõi, đọc bài và trở
@@ -176,15 +176,15 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   cả cụm Ấn và Hạng vắng khỏi header. Loading và lỗi có thể thử lại giữ trạng thái riêng. Chỉ chủ thấy
   biểu tượng khóa hoặc quả địa cầu outlined cạnh số Đang theo dõi, với tên tiếp cận “Chỉ mình tôi”
   hoặc “Công khai”. Theo dõi lẫn nhau hiện ở dòng riêng.
-  Hai tab **Tác phẩm** và **Bộ sưu tập** nằm cách thẻ hồ sơ 24 px, cách nội dung 20 px.
+  Hai tab **Tác phẩm** và **Tuyển tập** nằm cách thẻ hồ sơ 24 px, cách nội dung 20 px.
   Tab cao tối thiểu 48 px, chữ sans 15 px, căn trái trên desktop và chia đều dưới 760 px.
   Gạch chân đánh dấu tab hiện tại. Phím trái/phải đổi tab, Home/End đến tab đầu/cuối.
-  Mặc định mở Tác phẩm, trừ đường dẫn có con trỏ bộ sưu tập. Giữ cả hai danh sách đã tải
+  Mặc định mở Tác phẩm, trừ đường dẫn có con trỏ tuyển tập. Giữ cả hai danh sách đã tải
   khi đổi tab. Trang đầu ghi số mục công khai, kèm dấu + nếu còn trang sau. Bỏ số khi
   chưa biết tổng ở trang tiếp theo hoặc khi tải lỗi. Tiêu đề tác phẩm dùng serif 18 px
   (16 px trên mobile), ngày 12 px, trích đoạn serif 15 px với giãn dòng 1,5. Trang đầu thực sự
   rỗng dùng minh hoạ căn giữa trên tiêu đề và lời nhắc. Tác phẩm dùng trang viết và bút,
-  Bộ sưu tập dùng chồng sách và dấu trang. Hình rộng 160 px, giảm còn 128 px dưới 760 px. Các trạng
+  Tuyển tập dùng chồng sách và dấu trang. Hình rộng 160 px, giảm còn 128 px dưới 760 px. Các trạng
   thái tải, lỗi và trang tiếp tục rỗng vẫn có thông tin riêng. Danh sách tác phẩm giữ typography
   văn học và bố cục hàng phẳng. Các nhóm chỉ số và liên kết reflow ở 320/390/834/1440 CSS px,
   chữ 100/200%, với focus nhìn thấy rõ trên cả nền sáng và tối. Khách dùng CTA Theo dõi từ SSR,
@@ -376,6 +376,9 @@ Các khung R1 là concept `DESIGN_PROPOSED / NO_APPROVED_REFERENCE`.
   semibold tối đa hai dòng theo #605. Handle dùng chữ caption và một dòng, tên
   truy cập của link giữ toàn bộ bút danh và Handle. Kết quả bút danh và exact
   Handle dùng cùng cấu trúc, tô phần khớp ở đúng vị trí.
+<a name="following-search-confirm"></a>
+
+- **Xác nhận bỏ theo dõi.** Tác giả đề xuất và hai thẻ Tất cả, Tác giả dùng chung “+ Theo dõi” và “✓ Đang theo dõi”. Chọn nút thứ hai mở “Bỏ theo dõi {bút danh}?” với tiêu điểm ở “Hủy”. Đóng hoặc hủy giữ quan hệ. Chỉ khi xác nhận mới gửi yêu cầu bỏ theo dõi cho đúng tài khoản trong phiên hiện tại. Nếu quan hệ mất hiệu lực, đóng xác nhận. Giữ nhãn “Bạn” cho bản thân và “Đối chiếu” cho thao tác chưa rõ kết quả.
 - **Tương tác trên hàng R5.** Link hồ sơ và Theo dõi đứng riêng, diện tích chạm
   tối thiểu 44px. Link có lớp màu nhẹ khi hover/nhấn và focus ring. CTA có thể
   xuống hàng khi chữ lớn hoặc khung hẹp. Kiểm Light/Dark, text 100/150% và stress
