@@ -1,7 +1,7 @@
-# M2 · Bộ sưu tập cá nhân
+# M2 · Tuyển tập cá nhân
 
 [Đặc tả COL-01..06 và Q1–Q9](../../../../docs/domains/collections/specification.md).
-`collections.qnt` là model duy nhất của policy này. Miền hữu hạn gồm một owner, hai bộ,
+`collections.qnt` là model duy nhất của policy này. Miền hữu hạn gồm một owner, hai tuyển tập,
 ba WorkId của owner và một bài người khác; tối đa tám id lượt duyệt. Mỗi bước là một commit
 đã tuần tự hóa. Quyền đọc body và policy của work do Publication cấp; model dùng các giá trị
 biểu diễn public pointer hiện hành hoặc trạng thái không đọc được.
@@ -22,8 +22,8 @@ Lane chung `cargo xtask verify discussion` cũng giữ các kiểm tra này.
 | --- | --- |
 | `permission_order_and_context` · 44 bước | Owner, non-owner, membership, public và private, public pointer còn hợp lệ, reorder/CAS, filtered cursor và context |
 | `metadata_and_lifecycle` · 31 bước | Pending, từ chối, retry, khóa version/attempt/policy, đóng, xóa, retirement |
-| `mutatedOrStep` · bước 3 | OR thay AND làm lộ membership của bộ riêng tư |
-| `mutatedPendingStep` · bước 2 | Công khai bộ khi metadata đang chờ |
+| `mutatedOrStep` · bước 3 | OR thay AND làm lộ membership của tuyển tập riêng tư |
+| `mutatedPendingStep` · bước 2 | Công khai tuyển tập khi metadata đang chờ |
 | `mutatedStaleStep` · bước 5 | Approval metadata cũ được áp lên metadata mới |
 
 Runner typecheck, mô phỏng 1.000 mẫu với seed 41 và tối đa 40 transition, kiểm drift vector,

@@ -463,6 +463,8 @@ function pngPixels(png) {
 // of the title's text box after each switch in both directions.
 async function verifyTitleInk(page, check, state) {
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
+  const titleSelector = state === 'creating' ? '#collection-create-title' : '#desk-collections-title';
+  const expectedTitle = state === 'creating' ? 'Tạo tuyển tập' : 'Tuyển tập';
   try {
     for (const width of [320, 390, 1280]) {
       await page.viewport(width, 900);
@@ -471,7 +473,7 @@ async function verifyTitleInk(page, check, state) {
           {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
         ]});
         const box = await page.eval(`(async () => {
-          const title = document.querySelector('#desk-collections-title');
+          const title = document.querySelector('${titleSelector}');
           if (!title?.checkVisibility()) return null;
           title.scrollIntoView({block:'center'});
           await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -480,12 +482,12 @@ async function verifyTitleInk(page, check, state) {
           const r = range.getBoundingClientRect();
           const parse = value => value.match(/[0-9.]+/g).slice(0, 3).map(Number);
           return {x:r.x, y:r.y, width:r.width, height:r.height, text:title.innerText.trim(),
-            ink:parse(getComputedStyle(title).color), page:parse(getComputedStyle(document.body).backgroundColor),
+            ink:parse(getComputedStyle(title).color), page:parse(getComputedStyle(title.closest('dialog') ?? document.body).backgroundColor),
             dark:matchMedia('(prefers-color-scheme: dark)').matches,
             titles:[...document.querySelectorAll('main h1')].filter(el => el.checkVisibility()).length};
         })()`);
         const where = `${state} ${width}px ${theme}`;
-        if (!box || box.text !== 'Tuyển tập' || box.titles !== 1 || box.width < 1 || box.dark !== (theme === 'dark')) {
+        if (!box || box.text !== expectedTitle || box.titles !== 1 || box.width < 1 || box.dark !== (theme === 'dark')) {
           throw Error('#984 title missing at ' + where + ' ' + JSON.stringify(box));
         }
         const { data } = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false,
@@ -501,7 +503,7 @@ async function verifyTitleInk(page, check, state) {
         // Glyph strokes of a 22–28px title cover well over 3% of their text box.
         if (contrast < 4.5 || ink < w * h * .03) {
           const diagnosis = await page.eval(`(async () => {
-            const title = document.querySelector('#desk-collections-title');
+            const title = document.querySelector('${titleSelector}');
             const chain = () => { const out = []; for (let el = title; el; el = el.parentElement) out.push(el.tagName + ' ' + getComputedStyle(el).color); return out; };
             const animations = () => document.getAnimations().map(a => ({kind:a.constructor.name, property:a.transitionProperty ?? a.animationName,
               target:a.effect?.target?.tagName + '#' + (a.effect?.target?.id ?? '') + '.' + String(a.effect?.target?.className ?? '').slice(0, 40),
@@ -633,9 +635,13 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       reads.push(pathname);
     }
   };
-  const open = async (expected) => {
+  const open = async (expected, total) => {
     await author.goto(base + DESK);
     reads.length = 0;
+    await author.waitFor(`[...document.querySelectorAll('.vk-collections__choice')].some(row =>
+      row.querySelector('strong')?.innerText === ${JSON.stringify(name)}
+      && row.querySelector('.vk-collections__description')?.innerText === '${total} tác phẩm')`,
+      'the owner list shows the work count for an absent description');
     await openCollection(author, name);
     await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() ===
       ${JSON.stringify(expected.join())}`, 'the authorized detail renders all visible titles');
@@ -645,7 +651,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
 
   author.cdp.listeners.push(record);
   try {
-    await open([HIDDEN]);
+    await open([HIDDEN], 1);
 
     // Save through the actual editor, then verify the owner detail projects the
     // new title when reopened. This also exercises draft save/return navigation.
@@ -671,7 +677,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       more.push(member);
       await add((await draft(author, member)).id);
     }
-    await open([saved.title, ...more.slice(0, 11)]);
+    await open([saved.title, ...more.slice(0, 11)], 1 + more.length);
     // #988: twelve recent works, then “Xem thêm” continues the same list from its cursor.
     await openAddWorks(author);
     await author.waitFor(`${PICK_ROWS}.length === 12 && !!document.querySelector('#collection-add-more')`,
@@ -890,10 +896,6 @@ export async function collections(author, { args, check, openPage }) {
   await initialRead.finish(true);
   await author.waitFor(buttonExpression('Thử lại'), 'recoverable read error on entering from Bàn viết');
   await captureCollectionRegion(author, 'read-error', '#desk-collections-title');
-  await choose(author, 'Tạo tuyển tập');
-  await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name')",
-    '#985 opening create form hides the header button');
-  await fill(author, '#new-collection-name', 'Tên đang nhập');
   const retryRead = await holdAnswer(author, 'GET', OWN);
   let retryCount = 0;
   const countRetry = event => {
@@ -904,7 +906,10 @@ export async function collections(author, { args, check, openPage }) {
   try {
     await author.eval(`(() => { const retry = ${buttonExpression('Thử lại')}; retry.click(); retry.click(); })()`);
     check(await retryRead.held() === 200, 'the recovery GET reaches the real App');
-    await author.eval("document.querySelector('#new-collection-name').focus()");
+    await choose(author, 'Tạo tuyển tập');
+    await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name')",
+      '#985 opening create form hides the header button');
+    await fill(author, '#new-collection-name', 'Tên đang nhập');
     await retryRead.finish(false, true);
     await author.waitFor("!document.querySelector('main').innerText.includes('Không tải được tuyển tập') && !document.querySelector('main').innerText.includes('Đang tải danh sách')", 'real read recovers while create form stays open');
     check(await author.eval("!document.querySelector('main').innerText.includes('Bạn chưa có tuyển tập.')"),
