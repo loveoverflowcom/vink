@@ -313,13 +313,19 @@ export async function webPush(page, { args, check, controlled, push }) {
   await page.waitFor(`navigator.serviceWorker.getRegistration('/').then(r => r.getNotifications({ tag: 'vink-inbox' }))
     .then(list => list.length === 1 && list[0].title === 'Vink' && list[0].body === 'Bạn có thông báo mới')`,
     'AC-03 foreground push shows the neutral notification');
-  await page.goto('about:blank');
-  await pushes.send('{"v":9,"title":"Tên riêng"}');
-  await pushes.send('');
-  await open();
-  check(await page.eval(`navigator.serviceWorker.getRegistration('/').then(r => r.getNotifications({ tag: 'vink-inbox' }))
-    .then(list => list.length >= 1 && list.every(n => n.title === 'Vink' && n.body === 'Bạn có thông báo mới'))`),
-    'AC-03 push with no Vink page and an unknown or empty payload keeps the fallback copy');
+  // CDP delivery can finish before showNotification. Observe each fallback
+  // independently so neither the foreground push nor the previous case can pass it.
+  const inbox = `navigator.serviceWorker.getRegistration('/').then(r => r.getNotifications({tag:'vink-inbox'}))`;
+  for (const data of ['{"v":9,"title":"Tên riêng"}', '']) {
+    await page.eval(`${inbox}.then(list => list.forEach(n => n.close()))`);
+    await page.waitFor(`${inbox}.then(list => list.length === 0)`, 'previous push is gone');
+    await page.goto('about:blank');
+    await pushes.send(data);
+    await open();
+    await page.waitFor(`${inbox}.then(list => list.length === 1 && list[0].data?.v === 0 &&
+      list[0].title === 'Vink' && list[0].body === 'Bạn có thông báo mới')`,
+      'AC-03 neutral background push with ' + (data ? 'unknown version' : 'empty payload'));
+  }
   check(calls().every(call => call.op === 'config'), 'AC-03 a push reaches no Vink API');
   await page.eval(`navigator.serviceWorker.getRegistration('/').then(r => r.getNotifications()).then(list => list.forEach(n => n.close()))`);
 
