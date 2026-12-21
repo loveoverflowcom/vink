@@ -1462,7 +1462,8 @@ async function toggles(page) {
         const glyph = b.querySelector('.vk-ui-toggle__glyph svg');
         const kind = b.closest('.vk-endorsement')?.dataset.kind;
         const on = b.dataset.pressed === 'true';
-        const expectedGlyph = kind === 'work' ? 'pen-flight' : on ? 'heart' : 'heart-outline';
+        const expectedGlyph = kind === 'work' ? (on ? 'pen-flight-filled' : 'pen-flight') : on ? 'heart' : 'heart-outline';
+        if (kind === 'work' && b.querySelector('[data-icon=check]')) return false;
         const label = kind === 'work' ? 'Thấm' : 'Ưng';
         return (kind === 'work' || kind === 'comment') && glyph?.dataset.icon === expectedGlyph
           && glyph.getAttribute('aria-hidden') === 'true' && b.getAttribute('aria-label') === label
