@@ -22,14 +22,17 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.waitFor("document.querySelector('#create-draft')", 'desk for autosave');
   await page.click('#create-draft');
   await page.waitFor(ready, 'private autosave fixture');
-  await page.typeInBody('# Thử lưu tự động\n\n');
-  await page.waitFor("location.pathname !== '/desk/new'", 'first autosave creates the draft');
+  // #1192 opens a local editor. Only the first successful autosave gives it a server URL.
+  check(await page.eval("location.pathname === '/desk/new'"), 'empty draft starts locally');
+  const source = '# Thử lưu tự động\n\n';
+  await page.typeInBody(source);
+  await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves without a click');
   await page.waitStatus('saved');
   const path = await page.eval('location.pathname');
   const id = path.split('/').pop();
   const created = await page.draft(id);
-  check(created.version === 1 && created.title === 'Thử lưu tự động' && await page.eval(silent),
-    'first autosave creates one private draft and leaves no success readout');
+  check(created.version === 1 && created.title === 'Thử lưu tự động' && created.document.source === source && await page.eval(silent),
+    'first autosave persists the exact title and stays silent');
   await page.click('#back-to-desk'); await page.waitFor("location.pathname === '/desk'", 'clean exit');
   await page.goto(base + path); await page.waitFor(ready, 'clean reopen');
   await sleep(1800);

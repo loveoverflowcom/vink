@@ -619,7 +619,7 @@ pub(crate) fn Unavailable(
         }
     });
     view! {
-        <div data-nosnippet="" data-testid="public-unavailable" role="alert" lang=move || reading_language::current_code()>
+        <div data-nosnippet="" data-testid="public-unavailable" role="alert" lang=reading_language::current_code>
             <StatePanel heading content=panel>
                 {on_retry.map(|on_retry| view! {
                     <vink_ui::Button id="retry-public" leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal

@@ -1195,10 +1195,15 @@ export async function reputation(page, { args, check }) {
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-profile-score__number'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
     const measurements = {};
-    for (const placement of ['middle', 'lower', 'top', 'between', 'behind-nav']) {
+    for (const placement of ['middle', 'lower', 'top', 'between', 'behind-nav', 'middle125', 'lower125', 'top125']) {
+      const position = placement.replace(/125$/, '');
+      if (placement === 'middle125') {
+        await page.eval("document.documentElement.dataset.text='125'");
+        await page.eval('document.fonts.ready');
+      }
       await page.eval(`document.activeElement.blur(); document.querySelector('${help}').focus()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : ${JSON.stringify(placement)} === 'top' ? 32 : ${JSON.stringify(placement)} === 'between' ? 84 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
+      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(position)} === 'middle' ? innerHeight/2 : ${JSON.stringify(position)} === 'lower' ? nav.top-r.height/2-4 : ${JSON.stringify(position)} === 'top' ? 32 : ${JSON.stringify(position)} === 'between' ? 84 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       if (placement === 'between') {
         await page.eval(`(() => { const all=[...document.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(e=>e.getClientRects().length); all[all.indexOf(document.querySelector('${help}'))-1].focus({preventScroll:true}); })()`);
@@ -1243,7 +1248,22 @@ export async function reputation(page, { args, check }) {
         measurements.between={initial,dialog};
         continue;
       }
-      await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
+      // At 200% the rank can wrap underneath the score. Test the dialog
+      // only when the real tooltip cannot fit on either side of the metrics.
+      const room = await page.eval(`(() => {
+        const group = document.querySelector('.vk-author-social__facts').getBoundingClientRect();
+        const nav = document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect();
+        const tip = document.querySelector('${tooltip}');
+        if (tip.hidden || !tip.offsetHeight) throw new Error("cannot measure profile help");
+        return Math.max(group.top, nav.top - group.bottom) >= tip.getBoundingClientRect().height + 8;
+      })()`);
+      if (room) {
+        await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
+      } else {
+        await page.waitFor(`document.querySelector('${help}').getAttribute('aria-haspopup') === 'dialog' &&
+          getComputedStyle(document.querySelector('${tooltip}')).visibility === 'hidden' &&
+          !document.querySelector('#profile-an-help-dialog').open`, placement + ' no room beside the metrics');
+      }
       measurements[placement] = await page.eval(`(() => {
         const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-rank'), nav=document.querySelector('.vk-ui-bottom-nav');
         const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
@@ -1255,9 +1275,18 @@ export async function reputation(page, { args, check }) {
           contentFit:tip.left>=0&&tip.top>=0&&tip.right<=document.documentElement.clientWidth&&tip.bottom<=innerHeight&&t.scrollHeight<=t.clientHeight+1,
           navClear:!overlap(tip,navBox), triggerClear:!overlap(tip,trigger), triggerHit:!!hit&&(hit===h||h.contains(hit)), hitOwner, linkOverlap:overlap(tip,link), linkVisible, linkHitOpen:linkVisible?!!linkHit&&(linkHit===l||l.contains(linkHit)):null,
           scrollHeight:t.scrollHeight,clientHeight:t.clientHeight,focused:document.activeElement===h}; })()`);
+      measurements[placement].room = room;
+      if (!room && position !== 'behind-nav') {
+        await page.key('Enter');
+        await page.waitFor(`document.querySelector('#profile-an-help-dialog').open &&
+          document.querySelector('#profile-an-help-dialog').contains(document.activeElement)`, placement + ' activates help without covering the link on focus');
+      }
       const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
-      writeFileSync(join(dirname(args.state), 'rep-profile-help-320-200-' + placement + '.png'), Buffer.from(data, 'base64'));
+      writeFileSync(join(dirname(args.state), `rep-profile-help-320-${placement.endsWith('125') ? 125 : 200}-${position}.png`), Buffer.from(data, 'base64'));
       await page.key('Escape');
+      if (!room && position !== 'behind-nav') {
+        await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, placement + ' returns focus');
+      }
       measurements[placement].closedHit = await page.eval(`(() => { const h=document.querySelector('${help}'), r=h.getBoundingClientRect(), e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return {trigger:!!e&&(e===h||h.contains(e)), owner:e?.closest('[class]')?.className?.toString() ?? e?.tagName ?? null}; })()`);
     }
     await page.key('Escape');
@@ -1270,7 +1299,17 @@ export async function reputation(page, { args, check }) {
     check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside the facts at 320/200');
     check(Math.abs((measurements.middle.trigger.top + measurements.middle.trigger.bottom)/2-160)<=2, 'trigger is centered in 320x320 viewport');
     check(Math.abs(measurements.lower.nav.top-measurements.lower.trigger.bottom-4)<=2, 'lower trigger is immediately above usable viewport boundary');
-    for (const placement of ['lower', 'middle', 'top']) {
+    for (const placement of ['lower', 'middle', 'top', 'lower125', 'middle125', 'top125']) {
+      const result = measurements[placement];
+      const linkCenter = (result.link.top + result.link.bottom) / 2;
+      if (linkCenter >= 0 && linkCenter < result.nav.top) {
+        check(result.linkHitOpen, placement + ' visible rank receives pointer input with help focused');
+      }
+      if (!result.room) {
+        check(!placement.endsWith('125') && result.focused && result.triggerHit && result.closedHit.trigger,
+          placement + ' constrained disclosure preserves the trigger');
+        continue;
+      }
       check(measurements[placement].contrast>=4.5, placement + ' tooltip contrast is at least 4.5:1');
       check(measurements[placement].contentFit, placement + ' tooltip content fits viewport');
       check(measurements[placement].navClear, placement + ' tooltip does not cover bottom navigation');

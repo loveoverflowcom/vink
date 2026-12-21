@@ -1,4 +1,5 @@
 import { pagedWake } from './paged-wake.mjs';
+import { collectElementAccessibility } from './visual-evidence.mjs';
 import { profileWake } from './profile-wake.mjs';
 // #294 Social Follow Graph E2E: real Chrome, password sessions, App and scratch PostgreSQL.
 import { randomUUID } from 'node:crypto';
@@ -43,8 +44,8 @@ async function privateRelationshipLayouts(guest, nonOwner, base, handle, { check
   const profile = '/@' + handle;
   const matrix = [
     [390, 900, 'light', 100], [390, 900, 'dark', 100],
-    [320, 320, 'light', 150], [320, 320, 'dark', 200],
-    [834, 900, 'dark', 150], [1440, 900, 'light', 200], [1440, 900, 'dark', 100],
+    [320, 320, 'light', 125], [320, 320, 'dark', 200],
+    [834, 900, 'dark', 125], [1440, 900, 'light', 200], [1440, 900, 'dark', 100],
   ];
   await guest.send('Page.bringToFront');
   try {
@@ -330,7 +331,7 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
   const capture = async (width, theme, scale, state, direction, target) => {
     await page.viewport(width, 900);
     await page.goto(`${base}/@${handle}/${direction}`);
-    const actualScale = scale === 200 ? 150 : scale;
+    const actualScale = scale === 200 ? 125 : scale;
     await page.waitFor(`${q('#rel-back-profile')} && ${q(target)} && ${q('.vk-rel-directions [aria-current=page]')} &&
       document.documentElement.dataset.hydrated === 'true' &&
       document.documentElement.dataset.theme === '${theme}' &&
@@ -416,7 +417,7 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
     ];
     for (const theme of ['light', 'dark']) {
       await chooseAppearance(page, 'theme', theme);
-      for (const scale of [100, 150]) {
+      for (const scale of [100, 125]) {
         await chooseAppearance(page, 'text', scale);
         for (const width of [390, 1440]) {
           for (const state of states) await capture(width, theme, scale, ...state);
@@ -440,7 +441,7 @@ export async function profileUnavailablePlacement(page, check, url, action) {
   await page.send('Page.bringToFront');
   for (const [width, height, theme, scale] of [
     [1280, 900, 'light', 100], [390, 900, 'light', 100],
-    [834, 900, 'dark', 150], [320, 360, 'dark', 200],
+    [834, 900, 'dark', 125], [320, 360, 'dark', 200],
   ]) {
     await page.viewport(width, height);
     await page.goto(url);
@@ -1524,6 +1525,16 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     await page.viewport(320, 900);
     await page.goto(base + listPath);
     await page.waitFor(q('#relationship-title'), 'long unbroken bút danh from Product SSR');
+    // Once the session resolves, ListSyncHost replaces SSR with Loading and
+    // fetches the first page. Measure the live H1 after that read completes.
+    await page.waitFor(`performance.getEntriesByType('resource').some(entry => {
+      const url = new URL(entry.name);
+      return url.pathname === '${listAPI}' && !url.searchParams.has('cursor') && entry.responseStatus === 200;
+    })`, '#714 signed-in list refresh completes');
+    await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
+      ${q('#relationship-title')}?.textContent.trim() === ${JSON.stringify(unbroken)}`,
+      '#714 the hydrated H1 keeps the complete pen name');
+    await page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
     const identity = await page.eval(`(() => {
       const heading = ${q('#relationship-title')};
       const lineHeight = parseFloat(getComputedStyle(heading).lineHeight);
@@ -1534,9 +1545,13 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     check(identity.name === unbroken && identity.label.startsWith(unbroken + ' · ') &&
       identity.height >= identity.lineHeight * 2 && identity.contentHeight <= identity.height + 1 && identity.overflow <= 1,
       '#714 long unbroken Vietnamese name wraps in full without page overflow');
+    await page.send('Accessibility.enable');
+    const {present, ax} = await collectElementAccessibility(page, '#relationship-title');
     const { nodes } = await page.send('Accessibility.getFullAXTree');
-    check(nodes.some(node => node.role?.value === 'heading' && node.name?.value === identity.label),
-      '#714 the wrapped name remains complete in the accessibility tree');
+    check(present && !ax.ignored && ax.role === 'heading' && ax.states.level === 1 && ax.name === identity.label &&
+      nodes.some(node => node.nodeId === ax.nodeId && !node.ignored &&
+        node.role?.value === 'heading' && node.name?.value === identity.label),
+      `#714 the wrapped name remains complete in the accessibility tree (${JSON.stringify(ax)})`);
   } finally {
     rename(profB.pen_name);
   }

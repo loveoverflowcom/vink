@@ -181,7 +181,7 @@ async function accountR5Layouts(page, check) {
     await page.viewport(width);
     for (const theme of ['light', 'dark']) {
       await choose('theme', theme);
-      for (const scale of ['100', '150']) {
+      for (const scale of ['100', '125']) {
         await choose('text', scale);
         await page.waitFor(`document.documentElement.dataset.theme === '${theme}' &&
           (document.documentElement.dataset.text || '100') === '${scale}'`,
@@ -754,12 +754,17 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await guest.waitFor("document.documentElement.dataset.hydrated==='true'", 'public profile hydrated');
   // #587: one editorial row per work. The title link is the only target, its overlay covers the
   // row, and only the public facts the fixture has appear: the form tag, the exact first public
-  // time that the pointer insert recorded (read back from the public API) and the excerpt.
+  // time, excerpt and the public counters from DISC-CARD-01 (#1191).
   const row = await guest.eval(`(async () => {
     const link = ${q(selector('profile-work-' + ids.a))}, item = link?.closest('li');
     if (!item) return {};
     const api = await fetch(${JSON.stringify(profileApi)}).then(r => r.json());
-    const first = api.publications?.works?.find(w => w.work_id === ${JSON.stringify(ids.a)})?.first_published_at ?? null;
+    const work = api.publications?.works?.find(w => w.work_id === ${JSON.stringify(ids.a)});
+    const first = work?.first_published_at ?? null;
+    const stats = work?.stats;
+    const expected = stats ? [[stats.tham, 'Thấm'], [stats.comments, 'nhận xét']] : [];
+    if (stats?.views) expected.push([stats.views.count, 'lượt xem']);
+    const counters = [...item.querySelectorAll('[data-testid=public-work-stats] .vk-work-stat')];
     item.scrollIntoView({block:'center'});
     const meta = item.querySelector('.vk-profile-work__meta'), excerpt = item.querySelector('.vk-profile-work__excerpt');
     const title = item.querySelector('h3'), r = excerpt?.getBoundingClientRect();
@@ -776,13 +781,18 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
       above: !!meta && meta.getBoundingClientRect().bottom <= title.getBoundingClientRect().top + 1,
       whole: hit === link, chevron: !!document.querySelector('.vk-author-works .vk-ui-link'),
       noByline: !item.textContent.includes(${JSON.stringify(SAME_NAME)}),
-      noCounters: !item.textContent.includes('Thấm') && !item.textContent.includes('nhận xét'),
+      publicCounters: !!stats && counters.length === expected.length && expected.every(([count, name], i) => {
+        const label = (count === 0 ? 'Chưa có' : count) + ' ' + name;
+        const counter = counters[i];
+        return counter.title.split(', tính từ ')[0] === label &&
+          counter.querySelector('.vk-ui-visually-hidden')?.textContent === counter.title;
+      }),
     };
   })()`);
   check(row.row && row.heading && row.name === 'Tác phẩm thứ nhất của riêng người viết A' &&
     row.href === readerPath && row.back === 'true' && row.targets === 1 &&
     row.date && row.meta === 'Tản văn · ' + row.label && row.excerpt === 'Mưa bên bậc cửa rồi lặng.' &&
-    row.above && row.whole && !row.chevron && row.noByline && row.noCounters,
+    row.above && row.whole && !row.chevron && row.noByline && row.publicCounters,
     `#587 editorial row keeps one link and shows only public facts ${JSON.stringify(row)}`);
   await guest.capture('author-public-desktop', {scenario:'guest with Bio and works', textScale:100});
   check(await guest.eval("!document.querySelector('#profile-an') && !document.querySelector('.vk-author-social__facts a[href*=ranking]')"),

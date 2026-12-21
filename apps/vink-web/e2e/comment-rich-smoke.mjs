@@ -70,9 +70,12 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
     await page.waitFor("document.querySelector('#root-composer-rich .cm-writing-bold')",'caret-aware preview on previous line');
     check(requests.length===0,'Enter and editing generated no POST');
     const held=await holdAnswer(page,'POST',endpoint+'/comments');
+    const beforeIme = await source(root);
+    await page.send('Input.imeSetComposition',{text:'ơ',selectionStart:1,selectionEnd:1});
+    check(requests.length === 0, 'the final syllable does not send before the press');
     await page.click(root+'-send');
     check(await held.held()===201,'real root commit');
-    check(requests.length === 1 && requests[0].body.startsWith('đêm\n'),
+    check(requests.length === 1 && requests[0].body.startsWith('đêm\n') && requests[0].body === beforeIme + 'ơ',
       'explicit Send posts the committed Vietnamese syllable exactly once');
     await page.click(root+'-rich .cm-content'); await enter('nháp mới');
     const newer=await source(root);

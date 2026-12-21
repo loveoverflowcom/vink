@@ -307,6 +307,8 @@ export async function returnedToDesk(page, work, what = 'the submission') {
   return page.eval(`({
     review: Boolean(document.querySelector('#desk-review[open]')),
     editor: Boolean(document.querySelector('.cm-editor, #publication')),
+    published: document.querySelector('#desk-tab-published')?.getAttribute('aria-selected') === 'true',
+    note: document.querySelector('#draft-row-${work} [data-testid=author-work-note]')?.innerText ?? '',
     status: document.querySelector('#draft-row-${work} .vk-author-work__status')?.innerText ?? '',
   })`);
 }
@@ -934,28 +936,47 @@ export async function publicationAuthor(page, { args, check, openPage }) {
     (await call(staffEntry, '/api/v1/staff/moderation/automation')).status === 401,
     'the Moderator Product session opens neither Staff session nor Staff data');
 
+  const textBefore = await author.draft(work);
+  const tagsBefore = (await call(author, `/api/v1/drafts/${work}/tags`)).body;
+  const wire = new Wire(author);
+  const writes = () => ({
+    text: wire.count('PUT', `/drafts/${work}`),
+    tags: wire.count('PUT', `/drafts/${work}/tags`),
+    snapshot: wire.count('POST', '/snapshots'),
+    submit: wire.count('POST', '/publication/request-public'),
+  });
   await pickFormTag(author);
   await author.waitFor(`document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'the region has read the state');
   check((await primary(author)) === null, 'a private draft offers no action before the author chooses');
   const before = await stateOf(author, work);
   check(before.audience === 'private' && before.revisions.length === 0 && !before.pointer, 'the server shows a private draft with no revision before the submission');
+  // This case submits both dirty fields. Hold only the text debounce until
+  // the press. editorAutosave separately verifies the real 1.5 s timer.
+  await holdEditorDebounce(author);
   await author.typeInBody(BODY_1);
   await choose(author, 'public');
   await author.waitFor(`document.querySelector('#publication-primary')?.innerText === 'Lưu và gửi duyệt'`, 'unsaved text and tags: the action says it saves first');
   check(await author.status() === 'unsaved' && await primary(author) === 'Lưu và gửi duyệt', 'the save state and action identify the unsaved revision');
-  const wire = new Wire(author);
+  const readsBeforePress = wire.count('GET', '/publication/state');
+  const early = writes();
+  check(Object.values(early).every(count => count === 0), `no writes before the press ${JSON.stringify(early)}`);
   await author.click('#publication-primary');
+  await author.eval('window.__restoreEditorClock?.()');
   const landed = await returnedToDesk(author, work, 'the first submission');
   check(!landed.review && !landed.editor && landed.status.includes('chờ duyệt'), '#1153 AC-01 the acknowledged submission lands on Bàn viết with the pending status, without opening Kiểm duyệt');
   await sleep(500);
-  check(await author.eval("location.pathname === '/desk'") && wire.count('GET', '/publication/state') === 0, '#1153 AC-01 it returns once and does not wait for the review or reread the state');
+  check(await author.eval("location.pathname === '/desk'") && wire.count('GET', '/publication/state') === readsBeforePress, '#1153 AC-01 it returns once and does not wait for the review or reread the state');
   await author.eval('history.back()');
   await author.waitFor(`location.pathname === '/desk/${work}' && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, '#1153 Back reopens the editor');
   check(wire.count('POST', '/publication/request-public') === 1 && wire.count('POST', '/snapshots') === 1, '#1153 AC-01 Back does not send the work again');
   const submitted = await stateOf(author, work);
   const draft = await author.draft(work);
   const tagsNow = (await call(author, `/api/v1/drafts/${work}/tags`)).body;
-  check(wire.count('PUT', `/drafts/${work}`) === 1 && wire.count('PUT', `/drafts/${work}/tags`) === 1 && wire.count('POST', '/snapshots') === 1 && wire.count('POST', '/publication/request-public') === 1, 'one press: one text save, one tag save, one snapshot, one request-public');
+  const total = writes();
+  check(Object.values(total).every(count => count === 1),
+    `one press: one text save, one tag save, one snapshot, one request-public ${JSON.stringify(total)}`);
+  check(draft.version === textBefore.version + 1 && tagsNow.version === tagsBefore.version + 1,
+    `one version step each: text ${textBefore.version} → ${draft.version}, tags ${tagsBefore.version} → ${tagsNow.version}`);
   for (const suffix of [`/drafts/${work}`, `/drafts/${work}/tags`, '/snapshots', '/publication/request-public']) {
     check(wire.requests.some((request) => request.path.endsWith(suffix) && request.contentType === 'application/protobuf'),
       `browser sends Protobuf for ${suffix}`);
@@ -1055,7 +1076,8 @@ async function rest(env) {
   check((await primary(author)) === 'Lưu và gửi duyệt', 'a work that is public still offers to send a new version, saving first');
   await author.click('#publication-primary');
   const sentNew = await returnedToDesk(author, work, 'Gửi bản mới');
-  check(!sentNew.review && sentNew.status.includes('Đã đăng') && sentNew.status.includes('chờ duyệt'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
+  check(!sentNew.review && !sentNew.editor && sentNew.published &&
+    sentNew.note.startsWith('Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
   await author.eval('history.back()');
   await author.waitFor(`location.pathname === '/desk/${work}' && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'Back reopens the editor of r2');
   const two = await stateOf(author, work);

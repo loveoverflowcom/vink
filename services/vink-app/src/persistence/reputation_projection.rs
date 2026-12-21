@@ -1496,6 +1496,9 @@ pub async fn correct(
             .await
             .map_err(classify)?;
     if let Some(existing) = existing {
+        // Dropping a SQLx transaction only queues rollback. Release the
+        // projection lock before a caller can immediately try to refresh.
+        tx.rollback().await.map_err(classify)?;
         return Ok(if existing == code {
             CorrectionOutcome::AlreadyApplied
         } else {

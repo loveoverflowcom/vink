@@ -6033,7 +6033,7 @@ async function markdownLivePreview(page) {
   await page.waitFor("!document.querySelector('#work-options').getAnimations().length", 'expanded drawer settles');
   // A focused hint must follow the control while the text preference changes.
   try {
-    for (const scale of [150, 200]) {
+    for (const scale of [125, 200]) {
       await page.eval(`document.documentElement.dataset.text = '${scale}'`);
       await editorLayoutReady(page);
       check(await page.eval(`(() => {
@@ -6080,7 +6080,7 @@ async function markdownLivePreview(page) {
 
   try {
     for (const scene of [320, 390, 834, 1023, 1024, 1440].flatMap(width =>
-      ['100', '150', '200'].flatMap(scale => ['light', 'dark'].map(theme => ({
+      ['100', '125', '200'].flatMap(scale => ['light', 'dark'].map(theme => ({
         width, scale, theme,
       }))))) {
       await setEditorScene(page, { ...scene, height: 900 });
@@ -6109,7 +6109,7 @@ async function markdownLivePreview(page) {
         `Markdown + Mục lục scene ${scene.width}/${scene.scale}/${scene.theme} has no horizontal overflow (${JSON.stringify(layout)})`);
       if ((scene.width === 320 && scene.scale === '200' && scene.theme === 'dark') ||
           (scene.width === 1440 && scene.scale === '100' && scene.theme === 'light') ||
-          (scene.width === 1024 && scene.scale === '150' && scene.theme === 'light')) {
+          (scene.width === 1024 && scene.scale === '125' && scene.theme === 'light')) {
         await page.waitFor(APPEARANCE_SETTLED, 'outline theme and highlight colors settled');
         await textContrast(page, scene.theme, 'outline');
         await page.capture('markdown-outline-' + [scene.width, scene.scale, scene.theme].join('-'), {

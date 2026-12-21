@@ -118,7 +118,10 @@ pub fn format_vi_compact(count: u64) -> String {
     let scaled = |unit: u64, suffix: &str| {
         let whole = count / unit;
         if whole >= 10 {
-            return format!("{} {suffix}", format_vi_count(i64::try_from(whole).unwrap_or(i64::MAX)));
+            return format!(
+                "{} {suffix}",
+                format_vi_count(i64::try_from(whole).unwrap_or(i64::MAX))
+            );
         }
         match (count % unit) / (unit / 10) {
             0 => format!("{whole} {suffix}"),

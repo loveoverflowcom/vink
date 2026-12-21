@@ -314,8 +314,14 @@ pub async fn open_groups(pool: &PgPool) -> i64 {
         .unwrap()
 }
 
+// Keep HTTP reads and ingestion on the same clock as the events. Otherwise
+// the 30-day retention window eventually hides even freshly seeded groups.
+fn fixture_router(pool: PgPool, scope: Scope, uid: u32) -> Router {
+    router(NotificationState::new(pool, scope, Some(uid)).with_clock(std::sync::Arc::new(|| T0)))
+}
+
 pub fn app(pool: PgPool, scope: Scope) -> Router {
-    router(NotificationState::new(pool, scope, Some(CALLER)))
+    fixture_router(pool, scope, CALLER)
         .layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })))
 }
 
@@ -418,13 +424,7 @@ async fn rpc_fixtures_match_provider_routes(pool: PgPool) {
         );
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
-    let router = |scope| {
-        router(
-            NotificationState::new(pool.clone(), scope, Some(CALLER))
-                .with_clock(std::sync::Arc::new(|| T0)),
-        )
-        .layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })))
-    };
+    let router = |scope| app(pool.clone(), scope);
     let inbox = router(Scope::Inbox);
     let base = "/v1/inboxes/22222222-2222-4222-8222-22222222222b";
     for route in ["count", "groups"] {

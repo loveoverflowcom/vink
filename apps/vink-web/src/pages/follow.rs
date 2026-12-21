@@ -262,7 +262,7 @@ pub(super) fn ProfileSocial(
             <p class="vk-ui-identity-handle">{display_handle}</p>
           </div>
           {bio.map(|text| view! { <p class="vk-author-bio">{text}</p> })}
-          <div class="vk-author-social__facts">
+          <div class="vk-author-social__facts" data-tooltip-group="">
             <ProfileRelationships public own=own_relationships.read_only()
                 on_retry=Callback::new(move |()| on_summary.run(None)) />
             {children.map(|score| score())}
