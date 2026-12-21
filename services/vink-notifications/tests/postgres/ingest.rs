@@ -839,22 +839,11 @@ async fn protobuf_ingest_and_inbox_replay_across_unix_socket_and_rollback(pool: 
 
     let ingest_srv = serve_socket(
         &ingest_sock,
-        router(NotificationState::new(
-            pool.clone(),
-            Scope::Ingest,
-            Some(uid),
-        )),
+        fixture_router(pool.clone(), Scope::Ingest, uid),
     )
     .await;
-    let inbox_srv = serve_socket(
-        &inbox_sock,
-        router(NotificationState::new(
-            pool.clone(),
-            Scope::Inbox,
-            Some(uid),
-        )),
-    )
-    .await;
+    let inbox_srv =
+        serve_socket(&inbox_sock, fixture_router(pool.clone(), Scope::Inbox, uid)).await;
 
     let ev = event_id();
     let owner = id(OWNER);
@@ -973,11 +962,7 @@ async fn protobuf_ingest_and_inbox_replay_across_unix_socket_and_rollback(pool: 
     let wrong_sock = dir.join("w.sock");
     let wrong_srv = serve_socket(
         &wrong_sock,
-        router(NotificationState::new(
-            pool.clone(),
-            Scope::Ingest,
-            Some(uid.wrapping_add(1)),
-        )),
+        fixture_router(pool.clone(), Scope::Ingest, uid.wrapping_add(1)),
     )
     .await;
     let (status, _) = unix_post(
