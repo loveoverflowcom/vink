@@ -332,7 +332,7 @@ pub(super) fn AuthorFollow(
     });
     view! {
         <Show when=guest_action>
-            <div class="vk-author-search__follow">
+            <div data-nosnippet="" class="vk-author-search__follow">
                 <FollowSizer />
                 <a id=target.with_value(|handle| format!("search-follow-{handle}"))
                     class=ButtonVariant::Tonal.classes()
@@ -344,7 +344,7 @@ pub(super) fn AuthorFollow(
             </div>
         </Show>
         <Show when=is_self>
-            <span class="vk-author-search__self">"Bạn"</span>
+            <span data-nosnippet="" class="vk-author-search__self">"Bạn"</span>
         </Show>
         <For each={move || scope.get().into_iter().collect::<Vec<_>>()} key=Clone::clone
             children=move |scope| view! { <ActiveAuthorFollow target scope membership on_refresh /> } />
@@ -519,7 +519,7 @@ fn ActiveAuthorFollow(
         });
     });
     view! {
-        <div class="vk-author-search__follow" data-phase=phase>
+        <div data-nosnippet="" class="vk-author-search__follow" data-phase=phase>
             <FollowSizer />
             <Button variant state on_press=press
                 id=target.with_value(|handle| format!("search-follow-{handle}"))
@@ -546,7 +546,7 @@ fn ActiveAuthorFollow(
 #[component]
 fn FollowSizer() -> impl IntoView {
     view! {
-        <span class=format!("vk-author-search__follow-sizer {}", ButtonVariant::Outlined.classes())
+        <span data-nosnippet="" class=format!("vk-author-search__follow-sizer {}", ButtonVariant::Outlined.classes())
             aria-hidden="true">
             <span class="vk-ui-button__label">"Bỏ theo dõi"</span>
         </span>

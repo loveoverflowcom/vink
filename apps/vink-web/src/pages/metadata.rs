@@ -3,6 +3,13 @@ use leptos::prelude::*;
 use leptos_meta::{Link, Meta, Script};
 use serde_json::Value;
 
+/// A public introduction may be longer than the space available on a share card.
+pub(super) fn introduction(text: Option<&str>, fallback: impl FnOnce() -> String) -> String {
+    text.map(crate::document::excerpt)
+        .filter(|excerpt| !excerpt.is_empty())
+        .unwrap_or_else(fallback)
+}
+
 #[component]
 pub(super) fn PublicHead(
     title: String,

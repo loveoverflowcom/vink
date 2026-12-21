@@ -49,7 +49,7 @@
     "title": "Chỉ đọc",
     "source": "Chỉ đọc\n=======\n\n[Liên kết HTTPS](https://preview-network.invalid/link) · [Khám phá](/) · [Mảnh](#muc-1).\n\n[Nhãn script](JaVaScRiPt:void%280%29) · [Nhãn data](data:text/plain,abc) · [Nhãn mạng](//preview-network.invalid/link) · [Nhãn điều khiển](jav&#x09;ascript:void%280%29) · [Nhãn relative](guide.html).\n\n![Ảnh *bên ngoài*](https://preview-network.invalid/image.png) ![](https://preview-network.invalid/empty.png)\n\nChữ <vink-inline data-probe=\"literal\">đứng yên</vink-inline>.\n\n<img src=\"https://preview-network.invalid/raw.png\" alt=\"Chữ trong HTML\">\n</script><vink-raw data-probe=\"literal\"></vink-raw>\n",
     "first_h1": true,
-    "description": "Liên kết HTTPS · Khám phá · Mảnh.",
+    "description": "Liên kết HTTPS · Khám phá · Mảnh. Nhãn script · Nhãn data · Nhãn mạng · Nhãn điều khiển · Nhãn relative. Ảnh bên ngoài Chữ đứng yên.",
     "html_tags": [
       "h1",
       "a",
@@ -80,7 +80,7 @@
     "title": "Tên riêng",
     "source": "# Dấu thăng vẫn là chữ\r\n  Mái ngói cũ ❤️‍🔥\r\n\r\n\r\n\tViệt <b>literal</b>\n",
     "first_h1": false,
-    "description": "# Dấu thăng vẫn là chữ",
+    "description": "# Dấu thăng vẫn là chữ / Mái ngói cũ ❤️‍🔥 Việt <b>literal</b>",
     "html_tags": [
       "p"
     ],

@@ -46,7 +46,7 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
     view! {
         <section class="vk-rep-board" data-growth=growth.then_some("true") aria-label="Xếp hạng tác giả">
             <Show when=move || !rows.with(Vec::is_empty)>
-                <div class="vk-rep-board__header" aria-hidden="true">
+                <div data-nosnippet="" class="vk-rep-board__header" aria-hidden="true">
                     <span class="vk-rep-board__header-score">"Ấn"</span>
                     {growth.then(|| view! { <span class="vk-rep-board__header-growth">"Tăng trưởng"</span> })}
                 </div>
@@ -62,18 +62,18 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                         };
                         view! {
                             <li class="vk-rep-board__row">
-                                <span class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{i + 1}</span>
+                                <span data-nosnippet="" class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{i + 1}</span>
                                 <AuthorIdentity author size=AvatarSize::Medium />
                                 <dl class="vk-rep-board__values">
-                                    <div><dt>"Ấn"</dt><dd>{vink_intl::format_vi_count(row.score)}</dd></div>
-                                    {row.growth_tenths.map(|g| view! { <div><dt>"Tăng trưởng"</dt>
+                                    <div data-nosnippet=""><dt>"Ấn"</dt><dd>{vink_intl::format_vi_count(row.score)}</dd></div>
+                                    {row.growth_tenths.map(|g| view! { <div data-nosnippet=""><dt>"Tăng trưởng"</dt>
                                         <dd class="vk-rep-growth">{growth_label(g)}</dd></div> })}
                                 </dl>
                             </li>
                         }
                     } />
             </ol>
-            <div class="vk-rep-board__state" data-footer=move || rows.with(|r| !r.is_empty()).then_some("true")>
+            <div data-nosnippet="" class="vk-rep-board__state" data-footer=move || rows.with(|r| !r.is_empty()).then_some("true")>
                 {move || match status.get() {
                     Status::Loading if rows.with(Vec::is_empty) => view! {
                         <crate::ui::PendingRead label="Đang tải bảng xếp hạng" shape=vink_ui::SkeletonShape::ListItem />

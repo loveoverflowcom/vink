@@ -38,7 +38,7 @@ pub(crate) fn RefreshProgress(active: Signal<bool>) -> impl IntoView {
     let gate = use_loading_gate(active, Clock::Browser);
     view! {
         <Show when=move || gate.visible.get()>
-            <div class="vk-refresh-progress">
+            <div data-nosnippet="" class="vk-refresh-progress">
                 <LoadingView variant=LoadingVariant::Edge label="Đang làm mới" />
                 <Show when=move || gate.slow.get()><span role="status">"Vẫn đang làm mới…"</span></Show>
             </div>

@@ -727,7 +727,7 @@ pub fn AdaptiveScaffold(
             data-compact-rail=move || context.get().compact_rail.then_some("")
             data-hide-bar=move || context.get().hide_bar.then_some("")
         >
-            <a class="vk-ui-skip-link" href=skip lang=move || skip_lang.map(|lang| lang.get()) on:click=skip_click>{move || skip_label.get()}</a>
+            <a class="vk-ui-skip-link" href=skip lang=move || skip_lang.map(|lang| lang.get()) on:click=skip_click><span data-nosnippet="">{move || skip_label.get()}</span></a>
             {rail.run()}
             <div class="vk-ui-scaffold__content">
                 {top_bar.run()}

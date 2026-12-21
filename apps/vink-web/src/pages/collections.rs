@@ -230,8 +230,8 @@ fn PublicPage(
                     let name = summary.name;
                     let items = collection.members.items;
                     let canonical = crate::canonical_url(&crate::routes::Page::Collection.href(&id,Some(&name)));
-                    let description = summary.description.clone().filter(|s| !s.trim().is_empty())
-                        .unwrap_or_else(|| format!("Bộ sưu tập {name} trên Vink."));
+                    let description = super::metadata::introduction(summary.description.as_deref(),
+                        || format!("Bộ sưu tập {name} trên Vink."));
                     view! {
                         <Title text=format!("{name} · Vink") />
                         <super::PublicHead title=name.clone() description canonical />
@@ -243,13 +243,13 @@ fn PublicPage(
                                 <h1 id="collection-title" tabindex="-1" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
                             </div>
                             {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
-                            <p class="vk-muted">{count_label(count)}</p>
+                            <p class="vk-muted"><span data-nosnippet="">{count_label(count)}</span></p>
                             </header>
                             {if items.is_empty() && !continued && collection.members.next_cursor.is_none() && count == 0 {
                                 view! { <EmptyState region=true artwork=EmptyArtwork::NoCollections
                                     message="Chưa có tác phẩm có thể đọc trong bộ này." /> }.into_any()
                             } else if items.is_empty() {
-                                view! { <p data-nosnippet="">"Trang này không có tác phẩm để đọc."</p> }.into_any()
+                                view! { <p><span data-nosnippet="">"Trang này không có tác phẩm để đọc."</span></p> }.into_any()
                             } else {
                                 view! { <ol class="vk-collections__items">
                                     {items.into_iter().map(|item| {
@@ -271,7 +271,7 @@ fn PublicPage(
                     view! {
                         <section class="vk-collections vk-collections--region"
                             class:vk-profile-section=is_profile aria-labelledby="collections-title">
-                            <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-ui-visually-hidden=is_profile>{heading}</h2>
+                            <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-ui-visually-hidden=is_profile><span data-nosnippet="">{heading}</span></h2>
                             {if page.items.is_empty() && is_profile && !continued && page.next_cursor.is_none() {
                                 view! {
                                     <EmptyState region=true artwork=EmptyArtwork::NoCollections
@@ -281,7 +281,7 @@ fn PublicPage(
                             } else if page.items.is_empty() {
                                 let message = if is_profile { "Trang này không còn bộ sưu tập." }
                                     else { "Chưa có bộ sưu tập công khai." };
-                                view! { <p class="vk-muted">{message}</p> }.into_any()
+                                view! { <p class="vk-muted"><span data-nosnippet="">{message}</span></p> }.into_any()
                             } else {
                                 view! { <ul class="vk-collections__items">
                                     {page.items.into_iter().map(|listing| view! { <ListingItem listing /> }).collect_view()}
@@ -305,7 +305,7 @@ fn PublicPage(
                         status.set(if restart { 422 } else { 503 });
                     }
                     view! {
-                        <section class="vk-collections vk-collections--region"
+                        <section data-nosnippet="" class="vk-collections vk-collections--region"
                             class:vk-profile-section=is_profile aria-label="Bộ sưu tập">
                             {if restart {
                                 view! { <h2 id="collections-error" class="vk-ui-heading">"Danh sách đã thay đổi"</h2>
@@ -349,12 +349,12 @@ fn PublicPaging(next: Option<String>, continued: bool) -> AnyView {
         <nav class="vk-collections__actions" aria-label="Trang bộ sưu tập">
             {continued.then(|| view! {
                 <Link variant=LinkVariant::Standalone href=page_href(&path, &search, None)>
-                    "Về trang đầu"
+                    <span data-nosnippet="">"Về trang đầu"</span>
                 </Link>
             })}
             {next.map(|next| view! {
                 <Link variant=LinkVariant::Standalone href=page_href(&path, &search, Some(&next))>
-                    "Trang tiếp"
+                    <span data-nosnippet="">"Trang tiếp"</span>
                 </Link>
             })}
         </nav>
@@ -417,7 +417,7 @@ fn ListingItem(listing: Listing) -> impl IntoView {
             <div class="vk-collections__listing-body">
                 <Link href=crate::routes::Page::Collection.href(&summary.collection_id,Some(&summary.name)) variant=LinkVariant::Standalone>{summary.name}</Link>
                 {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
-                <p class="vk-muted">{count_label(listing.readable_count)}</p>
+                <p class="vk-muted"><span data-nosnippet="">{count_label(listing.readable_count)}</span></p>
             </div>
         </li>
     }

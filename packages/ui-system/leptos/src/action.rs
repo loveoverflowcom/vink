@@ -460,7 +460,7 @@ pub fn BackLink(
         <Link href variant=LinkVariant::Standalone attr:aria-label=name
             class:vk-ui-back-link=true attr:data-full-label=show_destination.then_some("true")>
             <Icon name=IconName::ArrowBack />
-            <span>{text}</span>
+            <span data-nosnippet="">{text}</span>
         </Link>
     }
 }

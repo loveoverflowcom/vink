@@ -275,7 +275,8 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     'CommonMark structure, line breaks and unsupported extensions match the shared corpus');
 
     check(equal(beforeWasm, afterWasm), 'SSR and hydrated Reader have identical projections');
-    const expectedTitle = JSON.stringify(poem.title + ' — Vink');
+    const byline = await page.eval("document.querySelector('#reader-header .vk-ui-byline__name').textContent");
+    const expectedTitle = JSON.stringify(poem.title + ' — ' + byline + ' | Vink');
     check(await page.eval(`new DOMParser().parseFromString(${JSON.stringify(ssr.text)}, 'text/html').title === ${expectedTitle}
       && document.title === ${expectedTitle}
       && document.querySelector('meta[property="og:title"]').content === ${JSON.stringify(poem.title)}

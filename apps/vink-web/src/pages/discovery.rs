@@ -560,8 +560,8 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                     </div>
                     <Show when=move || mode.get() == ExploreMode::Ranking>
                         <nav id="ranking-scroll-context" class="vk-ranking-context" aria-label="Ngữ cảnh xếp hạng">
-                            <span class="vk-ranking-context__summary">{move || ranking_summary.get()}</span>
-                            <a id="ranking-context-all" class="vk-ranking-context__all" href="/">"Tất cả"</a>
+                            <span data-nosnippet="" class="vk-ranking-context__summary">{move || ranking_summary.get()}</span>
+                            <a id="ranking-context-all" class="vk-ranking-context__all" href="/"><span data-nosnippet="">"Tất cả"</span></a>
                         </nav>
                     </Show>
                     <div data-nosnippet="" class=DISCOVERY_TOOLBAR_CLASS>
@@ -840,7 +840,7 @@ fn TagDiscovery(context: ExploreContext) -> impl IntoView {
             <div class=EXPLORE_TOP_CLASS>
                 <vink_ui::BackLink href="/" label="Khám phá" show_destination=true />
                 <Suspense fallback=|| view! { <header id="explore-heading" class=EXPLORE_HEADING_CLASS>
-                    <Heading level=HeadingLevel::H1 role=TypeRole::Title>"Đang mở thẻ…"</Heading>
+                    <Heading level=HeadingLevel::H1 role=TypeRole::Title><span data-nosnippet="">"Đang mở thẻ…"</span></Heading>
                 </header> }>
                     {heading}
                 </Suspense>
@@ -1351,7 +1351,7 @@ fn DiscoveryFilters(
 
 fn work_group_heading() -> impl IntoView {
     view! {
-        <div class="vk-search-group-heading">
+        <div data-nosnippet="" class="vk-search-group-heading">
             <Heading id="work-search-results-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Tác phẩm"</Heading>
         </div>
     }
@@ -1387,7 +1387,7 @@ fn WorkResults(
                 <AppliedFilters context=pending.clone() read=FilterRead::Loading />
                 {combined.then(work_group_heading)}
                 {loading_tags.then(|| view! {
-                    <div class="vk-tag-loading-card" aria-hidden="true"><vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Text { lines: 2 }) /></div>
+                    <div data-nosnippet="" class="vk-tag-loading-card" aria-hidden="true"><vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Text { lines: 2 }) /></div>
                 })}
                 <crate::ui::PendingRead label="Đang tải kết quả…" shape=vink_ui::SkeletonShape::Card
                     attr:aria-busy="true" attr:data-testid="discovery-loading" />
@@ -1520,8 +1520,8 @@ fn DiscoveryHeader(
                 return view! { <Meta name="robots" content="noindex" /> }.into_any();
             }
             let url=tag.as_ref().map(|t|crate::canonical_url(&crate::routes::Page::Tag.href(&t.tag_id,Some(&t.label)))).unwrap_or_else(||url.clone());
-            let description = tag.map(|t| t.description.filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| format!("Đọc tác phẩm mang thẻ {} trên Vink.", t.label)))
+            let description = tag.map(|t| super::metadata::introduction(t.description.as_deref(),
+                || format!("Đọc tác phẩm mang thẻ {} trên Vink.", t.label)))
                 .unwrap_or_else(|| "Tìm tác phẩm công khai theo tên, tác giả và thẻ trên Vink.".into());
             view! { <super::PublicHead title=title.get() description canonical=url.clone() /> }.into_any()
         }}
@@ -1536,8 +1536,8 @@ fn DiscoveryHeader(
                         let tag = filter.tag;
                         view! {
                             {tag.as_ref().and_then(|t| t.description.clone()).map(|text| view! { <p>{text}</p> })}
-                            {retired.then(|| view! { <p>"Thẻ đã ngừng dùng; không còn dùng để tìm tác phẩm công khai."</p> })}
-                            {tag.and_then(|t| t.successor).map(|next| view! { <a class="vk-ui-link" href=crate::routes::Page::Tag.href(&next.tag_id,Some(&next.label))>{format!("Xem thẻ {}", next.label)}</a> })}
+                            {retired.then(|| view! { <p><span data-nosnippet="">"Thẻ đã ngừng dùng; không còn dùng để tìm tác phẩm công khai."</span></p> })}
+                            {tag.and_then(|t| t.successor).map(|next| view! { <a class="vk-ui-link" href=crate::routes::Page::Tag.href(&next.tag_id,Some(&next.label))><span data-nosnippet="">{format!("Xem thẻ {}", next.label)}</span></a> })}
                         }.into_any()
                     }
                     None => ().into_any(),
@@ -2540,7 +2540,7 @@ fn PublicResults(
                         } else {
                             view! {
                                 <p class="[font-size:var(--vk-type-caption-size)] vk-muted vk-public-scope" class:vk-ui-visually-hidden=!show_inline_scope role="status" aria-atomic="true">
-                                    {move || format!("{} tác phẩm", row_entries.read().len())}
+                                    <span data-nosnippet="">{move || format!("{} tác phẩm", row_entries.read().len())}</span>
                                 </p>
                                 <ul class=EXPLORE_WORK_LIST_CLASS role="list">
                                     <For each=move || row_entries.get() key=|(work_id, context)| (work_id.clone(), context.query.cursor.clone())
@@ -2553,7 +2553,7 @@ fn PublicResults(
                         // Continuation uses the same page that supplies the visible rows.
                         <Show when=move || combined && !unavailable_tag.get()
                             && data.with(|list| list.works.len() > SEARCH_GROUP_LIMIT || list.next_cursor.is_some())>
-                            <a id="search-more-works" class="vk-ui-link vk-search-more" href=more_href.get_value()>"Xem thêm tác phẩm"</a>
+                            <a id="search-more-works" class="vk-ui-link vk-search-more" href=more_href.get_value()><span data-nosnippet="">"Xem thêm tác phẩm"</span></a>
                         </Show>
                         <Show when=move || !combined && (
                             effective_next_cursor.with(Option::is_some)
@@ -2586,7 +2586,7 @@ fn PublicResults(
                                     let next_context = page_context.clone();
                                     view! {
                                         <Show when=move || show_next.get()>
-                                            <div class="flex flex-wrap items-center gap-vk-3">
+                                            <div data-nosnippet="" class="flex flex-wrap items-center gap-vk-3">
                                                 <a id="public-next" class="vk-ui-link"
                                                     aria-disabled=move || (refreshing.get() || appended.with(|state| state.appending)).then_some("true")
                                                     href={
@@ -2631,7 +2631,7 @@ fn PublicResults(
                                         .then(|| {
                                             let mut first = page_context.clone();
                                             first.query.cursor = None;
-                                            view! { <a id="public-first" class="vk-ui-link" href=first.href(None)>"Về trang đầu"</a> }
+                                            view! { <a id="public-first" class="vk-ui-link" href=first.href(None)><span data-nosnippet="">"Về trang đầu"</span></a> }
                                         })
                                 }
                             </nav>
@@ -2755,10 +2755,10 @@ fn WorkCardRow(
                                 }>{highlighted_text(&work.title, &query)}</a>
                             </h2>
                             {(primary_tag.is_some() || date.is_some()).then(|| view! {
-                                <p class="vk-public-row__eyebrow wrap-anywhere">
+                                <div data-nosnippet="" class="vk-public-row__eyebrow wrap-anywhere">
                                     {primary_tag.map(|tag| view! { <span class="vk-public-row__tag">{tag}</span> })}
                                     {date}
-                                </p>
+                                </div>
                             })}
                             {excerpt.map(|text| view! { <p class="[max-inline-size:58ch] wrap-anywhere whitespace-pre-wrap vk-public-row__excerpt">{text}</p> })}
                             {stats}
@@ -2799,7 +2799,7 @@ pub(super) fn PublicTags(
     let tags = reader_tags(tags, child_tags);
     // A work without tags renders nothing, so the footer keeps no empty gap (#711).
     (!tags.is_empty()).then(|| view! { <ul class="vk-reader-tags flex flex-wrap [list-style:none] m-0 p-0 gap-vk-2" aria-label="Thẻ tác phẩm">
-        {tags.into_iter().map(|tag| view! { <li class="flex min-w-0"><a class="vk-reader-tag" href=crate::routes::Page::Tag.href(&tag.tag_id,Some(&tag.label))>{tag.label.clone()}</a></li> }).collect_view()}
+        {tags.into_iter().map(|tag| view! { <li class="flex min-w-0"><a class="vk-reader-tag" href=crate::routes::Page::Tag.href(&tag.tag_id,Some(&tag.label))><span data-nosnippet="">{tag.label.clone()}</span></a></li> }).collect_view()}
     </ul> })
 }
 
