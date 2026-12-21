@@ -9,7 +9,7 @@ pub struct Metadata {
     #[prost(string, optional, tag = "2")]
     pub description: ::core::option::Option<::prost::alloc::string::String>,
 }
-/// `edit`: new metadata against the version the owner last read.
+/// `edit`: new metadata against the version and audience the owner last read.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct EditCommand {
     #[prost(int64, optional, tag = "1")]
@@ -18,6 +18,8 @@ pub struct EditCommand {
     pub name: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "3")]
     pub description: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "4")]
+    pub expected_audience: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// `add` / `remove`: one work.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -33,20 +35,31 @@ pub struct ReorderCommand {
     #[prost(string, repeated, tag = "2")]
     pub work_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
-/// `request_public`: against the metadata version the owner last read.
+/// Deprecated (#1201): `request_public` was removed from `CommandRequest`; kept only for
+/// wire-baseline continuity.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RequestPublicCommand {
     #[prost(int64, optional, tag = "1")]
     pub expected_metadata_version: ::core::option::Option<i64>,
 }
-/// A command without data (`delete`, `make_private`).
+/// `set_audience`: switch directly between `private` and `public` against the metadata version
+/// the owner last read (#1201).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SetAudienceCommand {
+    #[prost(int64, optional, tag = "1")]
+    pub expected_metadata_version: ::core::option::Option<i64>,
+    #[prost(string, optional, tag = "2")]
+    pub audience: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// A command without data (`delete`).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct BareCommand {}
 /// Request of `POST /api/v1/me/collections/{collection_id}/commands` (`command` in JSON). An
-/// empty `command` is a validation failure.
+/// empty `command` is a validation failure. Retired commands `request_public` and `make_private`
+/// remain reserved so stale tabs cannot trigger direct publication or unversioned toggles.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CommandRequest {
-    #[prost(oneof = "command_request::Command", tags = "1, 2, 3, 4, 5, 6, 7")]
+    #[prost(oneof = "command_request::Command", tags = "1, 2, 3, 4, 5, 8")]
     pub command: ::core::option::Option<command_request::Command>,
 }
 /// Nested message and enum types in `CommandRequest`.
@@ -63,10 +76,8 @@ pub mod command_request {
         Remove(super::WorkCommand),
         #[prost(message, tag = "5")]
         Reorder(super::ReorderCommand),
-        #[prost(message, tag = "6")]
-        RequestPublic(super::RequestPublicCommand),
-        #[prost(message, tag = "7")]
-        MakePrivate(super::BareCommand),
+        #[prost(message, tag = "8")]
+        SetAudience(super::SetAudienceCommand),
     }
 }
 /// Answer of both collection commands.
@@ -105,22 +116,20 @@ pub struct OwnerMember {
     #[prost(string, optional, tag = "3")]
     pub title: ::core::option::Option<::prost::alloc::string::String>,
 }
-/// Answer of `GET /api/v1/me/collections/{collection_id}`. `requested_audience` is `private` or
-/// `public`; `review` is `idle`, `pending`, `approved`, `rejected` or `retryable`.
+/// Answer of `GET /api/v1/me/collections/{collection_id}`. `audience` is `private` or `public`.
+/// Legacy review fields `requested_audience` (2) and `review` (3) are reserved (#1201).
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct OwnerCollection {
     #[prost(message, optional, tag = "1")]
     pub summary: ::core::option::Option<Summary>,
-    #[prost(string, tag = "2")]
-    pub requested_audience: ::prost::alloc::string::String,
-    #[prost(string, tag = "3")]
-    pub review: ::prost::alloc::string::String,
     #[prost(int64, tag = "4")]
     pub metadata_version: i64,
     #[prost(int64, tag = "5")]
     pub order_version: i64,
     #[prost(message, repeated, tag = "6")]
     pub members: ::prost::alloc::vec::Vec<OwnerMember>,
+    #[prost(string, tag = "7")]
+    pub audience: ::prost::alloc::string::String,
 }
 /// A public collection with the number of works the public can read.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

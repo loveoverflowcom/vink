@@ -42,7 +42,6 @@ pub enum ApiError {
         current: i64,
         field: &'static str,
     },
-    CollectionReviewStale,
     CollectionForbidden,
     CommentsClosed,
     HiddenReadOnly,
@@ -201,7 +200,6 @@ impl ApiError {
             | Self::SavedWorksLimitReached
             | Self::CollectionLimit
             | Self::CollectionConflict { .. }
-            | Self::CollectionReviewStale
             | Self::DiscussionConflict { .. }
             | Self::PublicationConflict { .. }
             | Self::RevisionRejected
@@ -279,7 +277,6 @@ impl ApiError {
             Self::CollectionKeyReused => ("idempotency_key_reused", "Khóa đã được dùng cho một lệnh khác.".into(), None, Some("idempotency_key")),
             Self::CollectionLimit => ("collection_limit_reached", "Đã đạt giới hạn bộ sưu tập hoặc số tác phẩm trong bộ.".into(), None, None),
             Self::CollectionConflict { current, field } => ("version_conflict", "Bộ sưu tập đã thay đổi. Hãy tải lại dữ liệu.".into(), Some(*current), Some(*field)),
-            Self::CollectionReviewStale => ("collection_review_stale", "Yêu cầu duyệt đã thay đổi hoặc hết hiệu lực.".into(), None, None),
             Self::CollectionForbidden => ("forbidden", "Phiên hiện tại không có quyền thực hiện thao tác này.".into(), None, None),
             Self::SavedWorkConflict(current) => ("version_conflict", "saved work generation changed".into(), Some(*current), Some("expected_generation")),
             Self::SavedWorksLimitReached => ("saved_works_limit_reached", "Danh sách Đã lưu đã đầy. Bỏ lưu một bài để lưu thêm.".into(), None, None),

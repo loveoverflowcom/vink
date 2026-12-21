@@ -18,8 +18,8 @@ design_proposal = "Tên ≤ 80 ký tự, mô tả tùy chọn; tên không cần
 [[section.requirement]]
 id = "COL-02"
 title = "Phạm vi người đọc bộ sưu tập"
-statement = "Bộ có hai audience: Chỉ mình tôi (mặc định) / Công khai. Yêu cầu công khai và sửa metadata công khai cần duyệt tên và mô tả."
-acceptance = "Audience là ý định theo metadata đã gửi duyệt. Thêm, bỏ và đổi thứ tự bài không tạo lượt duyệt metadata."
+statement = "Bộ có hai audience: **Chỉ mình tôi** (mặc định) / **Công khai**. Tác giả tự đổi trực tiếp giữa hai mức và sửa tên/mô tả của bộ công khai có hiệu lực ngay, không qua kiểm duyệt bộ sưu tập. Tên bắt buộc khác khoảng trắng, không NUL, trong giới hạn lưu trữ 8.192 byte UTF-8 mỗi trường; mô tả tùy chọn và cho trùng tên."
+acceptance = "Không gửi duyệt, không tự phê duyệt hay gọi evaluator cho tên/mô tả bộ sưu tập. Đổi audience hoặc sửa tên/mô tả của bộ không đổi quyền đọc, intent hoặc pointer của tác phẩm bên trong; bộ công khai có 0 bài đọc được vẫn mở được với readable_count = 0."
 
 [[section.requirement]]
 id = "COL-03"

@@ -62,21 +62,11 @@ pub enum PublicProjection {
     Context(ReadingContext),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Audience {
     Private,
     Public,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Review {
-    Idle,
-    Pending,
-    Approved,
-    Rejected,
-    Retryable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -90,8 +80,7 @@ pub struct OwnerMember {
 pub struct OwnerCollection {
     #[serde(flatten)]
     pub summary: Summary,
-    pub requested_audience: Audience,
-    pub review: Review,
+    pub audience: Audience,
     pub metadata_version: i64,
     pub order_version: i64,
     pub members: Vec<OwnerMember>,
@@ -108,6 +97,7 @@ pub struct Metadata {
 pub enum Command {
     Edit {
         expected_metadata_version: i64,
+        expected_audience: Audience,
         #[serde(flatten)]
         metadata: Metadata,
     },
@@ -122,10 +112,10 @@ pub enum Command {
         expected_order_version: i64,
         work_ids: Vec<String>,
     },
-    RequestPublic {
+    SetAudience {
         expected_metadata_version: i64,
+        audience: Audience,
     },
-    MakePrivate,
 }
 
 #[derive(Clone, Debug, Deserialize)]

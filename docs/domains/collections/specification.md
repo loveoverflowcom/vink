@@ -1,35 +1,37 @@
 # Bộ sưu tập cá nhân
 
-Yêu cầu [COL-01..06](README.md#col-01), AUD-01/02 và PUB-02/04/05/07. USER-09 và D-10/D-16 giữ phạm vi tác phẩm ngắn của chính tác giả. Ngày 30/11/2026, chủ sản phẩm chốt Q1–Q9 chọn A trong [Epic #693](https://github.com/loveoverflowcom/vink/issues/693). Đây là xác nhận nghiệp vụ. Các proposal của [registry](../../decisions/README.md#bộ-sưu-tập-cá-nhân) giữ `PENDING` đến khi có signoff cho đúng revision và SHA-256.
+Yêu cầu [COL-01..06](README.md#col-01), AUD-01/02 và PUB-02/04/05/07. USER-09 và D-10/D-16 giữ phạm vi tác phẩm ngắn của chính tác giả. Ngày 30/11/2026, chủ sản phẩm chốt Q1–Q9 chọn A trong [Epic #693](https://github.com/loveoverflowcom/vink/issues/693). Ngày 21/12/2026, chủ sản phẩm đổi Q4 và Q8 trong [#1201](https://github.com/loveoverflowcom/vink/issues/1201) để gỡ kiểm duyệt tên/mô tả bộ sưu tập, chỉ kiểm tra tên đơn giản và giữ nguyên kiểm duyệt từng tác phẩm. Các proposal của [registry](../../decisions/README.md#bộ-sưu-tập-cá-nhân) (`VDR-PERSONAL-COLLECTIONS@r2`, `VDR-COLLECTIONS-R4@r2`) giữ `PENDING` đến khi có signoff cho đúng revision và SHA-256.
 
 ## Luật sản phẩm
 
-| Câu | Lựa chọn A |
+| Câu | Luật hiện hành |
 | --- | --- |
 | Q1 · O-01 | Một WorkId có thể nằm trong nhiều bộ. Mỗi cặp CollectionId–WorkId duy nhất; bộ tham chiếu cùng tác phẩm và cùng lượt xem, nhận xét, Thấm, điểm uy tín. |
 | Q2 · O-02 | Mỗi bộ có thứ tự tác giả đặt. Bài mới vào cuối. Giao diện hỗ trợ kéo thả và thao tác lên/xuống, kể cả trên mobile. Lọc quyền trước khi đánh vị trí độc giả. |
 | Q3 | Tác giả thêm tác phẩm còn tồn tại của mình, kể cả nháp, riêng tư, chờ duyệt. Độc giả chỉ thấy quyền đọc body của bản công khai hiện hành. |
-| Q4 | Bộ mới mặc định **Chỉ mình tôi**. Yêu cầu công khai gắn metadata đang gửi duyệt; việc này độc lập với audience, intent và pointer của tác phẩm. |
+| Q4 (sửa 21/12/2026, #1201) | Bộ mới mặc định **Chỉ mình tôi**. Tác giả tự đổi trực tiếp **Chỉ mình tôi ↔ Công khai** bằng một thao tác; độc lập với audience, intent và pointer của tác phẩm. |
 | Q5 | Bộ công khai đủ điều kiện mở được khi không có bài nào đọc được. Hiển thị trạng thái rỗng và số đếm 0. |
 | Q6 | V1 dùng Hồ sơ tác giả, Bàn viết và Reader; feed, Khám phá, search toàn hệ thống và bảng xếp hạng vẫn hoạt động theo miền hiện hành. |
 | Q7 | Đọc trong một bộ dùng thứ tự đã lọc của chính bộ đó. Đọc độc lập chỉ hiện các bộ đủ quyền, không tự chọn bộ chính. |
-| Q8 | Duyệt tên và mô tả khi xin công khai và khi đổi metadata công khai. Membership và reorder không tạo lượt duyệt metadata. Tái dùng kiến trúc evaluator hiện hành; ngoại lệ mock production giữ phạm vi tác phẩm. |
+| Q8 (sửa 21/12/2026, #1201) | Bỏ kiểm duyệt tên và mô tả bộ sưu tập (khi công khai lẫn khi sửa bộ đang công khai). Không gửi duyệt, không tự phê duyệt, không gọi AI evaluator và bỏ quyền duyệt metadata khỏi Staff API. Chỉ kiểm tra đầu vào đơn giản: tên không rỗng/toàn khoảng trắng, không NUL, mỗi trường ≤ 8.192 byte UTF-8, mô tả tùy chọn, cho trùng tên, giữ nguyên Unicode và hiển thị văn bản thuần. Quyền đọc và kiểm duyệt từng bài vẫn do Publication và Moderation quyết định. |
 | Q9 | Hiện tên, mô tả tùy chọn và số bài đọc được. V1 không có ảnh bìa. |
+
+Lịch sử Q4/Q8 cũ (#693, 30/11/2026: duyệt tên và mô tả khi xin công khai hoặc sửa bộ công khai) được lưu nguyên vẹn ở [`VDR-PERSONAL-COLLECTIONS@r1`](../../decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) và migration đã áp dụng `20261214000000_personal_collections.sql`.
 
 ## Quyền và projection
 
-`membership(work, collection) ∧ can_read_collection(viewer, collection) ∧ can_read_work_body_now(viewer, work)`
+`membership(work, collection) ∧ can_read_collection(viewer, collection) ∧ can_read_post(viewer, work)`
 
-Cột bộ công khai giả định bộ còn hoạt động, owner còn đủ điều kiện và metadata được duyệt theo policy hiện hành. Publication là nguồn quyền đọc body. Kết quả đọc chỉ tính `Published(PublicWork)`, kể cả r1 còn hợp lệ khi r2 đang chờ duyệt hoặc bị từ chối (PUB-02). Hidden, AuthorDeleted, ReviewWithdrawn và tombstone không tạo item công khai, dù một route trả HTTP 200.
+Cột bộ công khai giả định bộ đang ở `audience = public`, chưa bị xóa, owner còn đủ điều kiện (không retired, không xóa tài khoản, không đang bị đình chỉ tạm thời). Không còn phụ thuộc vào trạng thái duyệt metadata hay `collection_metadata_policy`. Publication là nguồn quyền đọc body. Kết quả đọc chỉ tính `Published(PublicWork)`, kể cả r1 còn hợp lệ khi r2 đang chờ duyệt hoặc bị từ chối (PUB-02). Hidden, AuthorDeleted, ReviewWithdrawn và tombstone không tạo item công khai, dù một route trả HTTP 200.
 
 | Bộ sưu tập | Tác phẩm | Bộ trong Reader độc lập | Item trong bộ | Body độc lập |
 | --- | --- | --- | --- | --- |
 | Công khai | Đọc được | Có | Có | Có |
 | Công khai | Không đọc được | Không hiện membership của bài | Không | Không |
-| Riêng tư hoặc chưa đủ điều kiện | Đọc được | Không | Không | Có |
-| Riêng tư hoặc chưa đủ điều kiện | Không đọc được | Không | Không | Không |
+| Riêng tư hoặc owner không đủ điều kiện | Đọc được | Không | Không | Có |
+| Riêng tư hoặc owner không đủ điều kiện | Không đọc được | Không | Không | Không |
 
-Khách và người khác nhận cùng NotFound khi bộ thiếu, riêng tư, bị xóa, owner đã retired hoặc metadata chưa đủ điều kiện. Không dựng ID, tên, số đếm, link hay hint membership trên route công khai cho các bộ đó. Đường owner xử lý metadata đang soạn, audience đã yêu cầu, thứ tự quản lý và quy trình duyệt của chính mình qua phiên hợp lệ; không dùng cache dùng chung hoặc export IDs tổ chức thành DTO công khai. Owner có thể tổ chức tác phẩm nháp/riêng tư còn hợp lệ theo quyền của mình; đọc tác phẩm vẫn do owner Publication/Draft xử lý. Không đưa nội dung đã xóa hoặc bị kiểm duyệt gỡ vào projection đọc.
+Khách và người khác nhận cùng NotFound khi bộ thiếu, riêng tư, bị xóa hoặc owner không đủ điều kiện (retired, đã xóa tài khoản, đang đình chỉ). Không dựng ID, tên, số đếm, link, canonical hay hint membership trên route công khai, URL cũ hoặc sitemap cho các bộ đó. Đường owner xử lý metadata, audience hiện hành và thứ tự quản lý của chính mình qua phiên hợp lệ; không dùng cache dùng chung hoặc export IDs tổ chức thành DTO công khai. Owner có thể tổ chức tác phẩm nháp/riêng tư còn hợp lệ theo quyền của mình; đọc tác phẩm vẫn do owner Publication/Draft xử lý. Không đưa nội dung đã xóa hoặc bị kiểm duyệt gỡ vào projection đọc.
 
 Số đếm, vị trí hiển thị và trước/sau dùng danh sách hiện hành đã lọc theo thứ tự tác giả. Khi context không mở được hoặc work không còn thuộc projection, Reader về chế độ độc lập và thực hiện lại quyền riêng của WorkId. Trang danh sách có giới hạn ở adapter; xác minh cursor thuộc bộ, có cùng thứ tự các bài đọc được và anchor vẫn đọc được trong lần đọc đó. Thay đổi chỉ tác động membership ẩn không làm cursor công khai mất hiệu lực. Bộ đóng trả NotFound trước khi xử lý cursor. Cursor lệch trả một lỗi chung để đọc lại trang đầu. Snapshot chỉ sống trong request; requests sau kiểm quyền lại.
 
@@ -37,39 +39,24 @@ Số đếm, vị trí hiển thị và trước/sau dùng danh sách hiện hà
 
 | Thao tác | Điều kiện và ảnh hưởng |
 | --- | --- |
-| Tạo, sửa, xóa | Principal Active lấy từ phiên và kiểm lại tại commit. Xóa/hàng rào retirement đóng quyền tức thì; xóa bộ không đổi Work. |
+| Tạo, xóa | Principal Active lấy từ phiên và kiểm lại tại commit. Tạo mặc định **Chỉ mình tôi** (`metadata_version = 1`, `order_version = 1`). Xóa/hàng rào retirement đóng quyền tức thì; xóa bộ không đổi Work. |
 | Thêm/bỏ membership | Cùng chủ và WorkId còn sống khi thêm, kiểm lại cả hai owner ở commit. Thêm trùng hoặc bỏ mục đã vắng không đổi state. Bỏ rồi thêm lại vào cuối. Adapter giữ receipt bền cho retry xuyên qua thao tác đối nghịch, để một add cũ không tự khôi phục mục đã bỏ. |
-| Reorder | CAS theo version thứ tự; add/remove cũng đổi version. Lệnh phải là hoán vị đúng toàn bộ membership lưu bền. Stale writer tải lại; không partial merge danh sách. |
-| Sửa metadata | CAS theo version metadata. Lưu nháp metadata và yêu cầu duyệt là hai thao tác; mỗi lượt duyệt chứa đúng snapshot bất biến. |
-| Yêu cầu công khai | Phiên Active của owner, target, version metadata và policy hiện hành. Tách intent Công khai khỏi trạng thái pending/rejected/retryable/approved. Pending hoặc approved cùng policy không sinh job thứ hai. |
-| Áp quyết định metadata | Authority được xác minh ở Moderation; khóa target, version, digest, generation, EvaluationId, policy, standing và intent tại commit. Lỗi/từ chối không mở bộ. Callback cũ, sai scope, claim mất hiệu lực hoặc đến sau đóng/xóa/retirement không có quyền. |
-| Đóng hoặc retirement | Chuyển riêng tư hủy intent hiện tại và quyền công khai. Adapter xử lý idempotency của lệnh ý định để retry cũ không mở lại bộ. Account deletion gắn hàng rào ở owner App, trước dọn theo batch; tài khoản mới không dùng lại principal. |
+| Reorder | CAS theo `order_version`; add/remove cũng đổi `order_version`. Lệnh phải là hoán vị đúng toàn bộ membership lưu bền. Độc lập với `metadata_version` và `audience`. |
+| Sửa metadata (`edit`) | CAS theo `metadata_version` **và** `expected_audience` (ngăn tab cũ vốn kỳ vọng sửa sẽ ẩn bộ vô tình công khai nội dung mới). Sửa hợp lệ giữ nguyên `audience`, cập nhật ngay sau commit và tăng `metadata_version`. Trùng metadata không tăng version. |
+| Đổi quyền (`set_audience`) | Principal Active của owner, target và CAS theo `metadata_version`. Đổi trực tiếp `private ↔ public`, tăng `metadata_version` khi thay đổi thật (`applied = true`); nếu đã ở đúng mức thì `applied = false` và không tăng version. Lệnh cũ `request_public` và `make_private` bị từ chối `422` (không diễn giải `request_public` thành công khai ngay). |
+| Đóng hoặc retirement | Chuyển riêng tư có hiệu lực ngay sau commit; receipt bền theo khóa lệnh và digest để retry cũ không đảo ngược thay đổi mới hơn. Receipt chỉ xác nhận lệnh ban đầu; client đọc lại detail để biết quyền hiện tại. Account deletion gắn hàng rào ở owner App, trước dọn theo batch; tài khoản mới không dùng lại principal. |
 
-## Chính sách còn chờ và tích hợp
+## Dữ liệu nâng cấp và chính sách còn chờ
 
-- Khi sửa một bộ công khai, Q8 đã yêu cầu duyệt metadata mới. Quyền giữ lại projection **đã duyệt trước đó** trong lúc review chưa được xác nhận. Lõi tạm rút projection khi edit và chặn mọi candidate. Lát 02 có thể làm phần độc lập. Trước khi mở hành vi sửa bộ đang công khai, cần xác nhận giữ bản cũ hay rút khi chờ. Lát 01 không mở runtime.
-- Chỉ gửi snapshot được author chủ động yêu cầu review vào đường authority đã được phép. Q8 và hợp đồng này chưa cấp quyền gửi metadata candidate tới nhà cung cấp bên ngoài. Lát 02 cần xác định policy và capability theo [owner Moderation](../moderation/implementation.md) trước khi mở đường outbound; giữ evaluator chỉ là nguồn đề xuất, với quyết định authoritative và fencing do owner moderation chịu trách nhiệm.
-- Ngưỡng tên 1–80 ký tự, mô tả tối đa 500 ký tự, trùng tên, bulk add, URL/chia sẻ, quota và purge membership là đề xuất hoặc quyết định kỹ thuật cần xác định trước khi dùng. Lõi chỉ yêu cầu tên có nội dung và giữ nguyên text. Lát 02 phải xác định giới hạn input, cấu trúc thứ tự, transaction, indices và bounded query; không coi đề xuất đó là phê duyệt quyền hay retention.
-- Account: gắn với [vòng đời xóa tài khoản](../accounts/account-deletion.md), `persistence::account_deletion` và `persistence::principal::require_active`, không chờ đến lúc purge. `CollectionFacts` là dữ liệu riêng của persistence; `Collection::restore` kiểm version, membership và binding trước khi chiếu. Publication: dùng authority từ [owner xuất bản](../publication/README.md) và `ReaderWork` trong App. Moderation: đánh giá tại commit từ `application::moderation`, `persistence::evaluation` và adapter hoặc typed target có scope Collections. Không ghép Collections vào work revision, work moderation case hay mock gate chỉ vì chúng đã tồn tại.
-- Lát [#695](https://github.com/loveoverflowcom/vink/issues/695) phải chứng minh authority tại commit, rollback/race, reads sau thay đổi quyền, pagination hữu hạn, cursor/context và lifecycle bằng PostgreSQL/API thật. Lát [#696](https://github.com/loveoverflowcom/vink/issues/696) sở hữu LayoutSpec và hành trình Product Web, SSR/CSR, accessibility và revalidation xuyên các bề mặt.
+- **Nâng cấp từ schema trước #1201 (`20270105000000_collections_direct_audience.sql`):** trước khi đổi view `public_personal_collections`, migration khóa `personal_collections`, `collection_metadata_policy` và `collection_metadata_decisions`, đối chiếu đầy đủ điều kiện đọc cũ (kể cả `sha256` digest khớp Rust `Metadata::digest()`). Bộ đang công khai hợp lệ giữ `audience = 'public'` (kể cả trường hợp owner đang bị đình chỉ tạm thời: vẫn bị view ẩn khi đang đình chỉ và tự hiện lại khi gỡ đình chỉ). Mọi bộ `public` còn lại (`idle` sau edit, `pending`, `rejected`, `retryable`, policy cũ, thiếu/sai decision hoặc digest, tên toàn khoảng trắng) được đưa về `audience = 'private'` để tác giả tự công khai lại.
+- Bảo toàn ID, tên, mô tả, thành viên, thứ tự, `metadata_version`, `order_version`, receipt, `cursor_key` và toàn bộ lịch sử bảng `collection_metadata_decisions` / `collection_metadata_policy` cho đến khi có quy tắc lưu giữ riêng. Các cột legacy trên `personal_collections` giữ mặc định `review_generation = 0`, `review_status = 'idle'`, con trỏ còn lại `NULL` và được xóa con trỏ (không xóa audit) khi sửa metadata hoặc chuyển về riêng tư để rollback không vi phạm CHECK hay `InvalidStoredState`.
+- Giới hạn tên ≤ 80 ký tự hoặc quota sản phẩm mới vẫn là đề xuất chưa có signoff; hiện giữ giới hạn kỹ thuật lưu trữ 8.192 byte UTF-8 mỗi trường, không NUL, tên không toàn khoảng trắng, mô tả tùy chọn, cho trùng tên, 100 bộ/owner và 256 mục/bộ.
+- Account: gắn với [vòng đời xóa tài khoản](../accounts/account-deletion.md), `persistence::account_deletion` và `persistence::principal::require_active`, không chờ đến lúc purge. Publication: dùng authority từ [owner xuất bản](../publication/README.md) và `ReaderWork` trong App.
+- Lát [#695](https://github.com/loveoverflowcom/vink/issues/695) và [#696](https://github.com/loveoverflowcom/vink/issues/696) đã hoàn tất baseline trước đó; [#1201](https://github.com/loveoverflowcom/vink/issues/1201) là delta gỡ kiểm duyệt bộ sưu tập.
 
 ## Phạm vi triển khai và bằng chứng
 
-Lát [#694](https://github.com/loveoverflowcom/vink/issues/694) sở hữu
-[Domain](../../../services/vink-app/src/domain/collections.rs), [hợp đồng Application](../../../services/vink-app/src/application/collections.rs)
-và [Quint/replay](../../../services/vink-app/behavior/collections/README.md). Đây là lõi thuần và hợp đồng cho adapter. Bằng chứng cấp này không chứng minh transaction SQL, HTTP, provider, cache hay browser.
+[Domain](../../../services/vink-app/src/domain/collections.rs), [hợp đồng Application](../../../services/vink-app/src/application/collections.rs) và [Quint/replay](../../../services/vink-app/behavior/collections/README.md) áp dụng mô hình đổi quyền trực tiếp không có trạng thái duyệt metadata. PostgreSQL, [HTTP v1](../../../services/vink-app/contracts/http/v1/collections.md) và Protobuf (`collections.proto`) dùng lệnh `set_audience` (tag 8, digest tag 9) và `edit` kèm `expected_audience` (field 4); hai field cũ `request_public` (6) / `make_private` (7) và `requested_audience` (2) / `review` (3) đã `reserved`. Hai route Staff `/api/v1/staff/moderation/collection-metadata*` đã gỡ khỏi router và catalog.
 
-Lát [#695](https://github.com/loveoverflowcom/vink/issues/695) nối PostgreSQL vào App và
-[HTTP v1](../../../services/vink-app/contracts/http/v1/collections.md). Projection công khai
-đọc pointer Publication trong một snapshot PostgreSQL. Thứ tự dùng vị trí nguyên, tối đa
-256 membership mỗi bộ. Đổi thứ tự ghi theo lô trong cùng transaction và chỉ cập nhật dòng
-đổi vị trí. Receipt nằm cùng transaction để retry trả kết quả ban đầu.
-
-Metadata gửi duyệt vào hàng chờ riêng theo binding của Collections. Ghế admin của Moderation
-được kiểm lại khi ghi kết luận. Tác giả sửa xong cần gửi metadata mới, và projection tạm rút
-theo baseline kín. Đường provider chờ policy/capability và đề xuất giữ projection cũ vẫn chờ
-quyết định nghiệp vụ. Trạng thái revision trong registry theo đúng bản ghi hiện hành.
-
-Bàn viết dùng [LayoutSpec R4](web-layout-r4.md) của redesign #981 cho danh sách, chi tiết,
-thêm tác phẩm, Tùy chọn và xóa bộ.
+Bàn viết dùng [LayoutSpec R4](web-layout-r4.md) (đã cập nhật theo #1201) cho danh sách, chi tiết, thêm tác phẩm, Tùy chọn và xóa bộ.
 Trang công khai, Hồ sơ và Reader tiếp tục theo [LayoutSpec R3.2](web-layout-r3.md).

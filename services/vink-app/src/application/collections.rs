@@ -7,11 +7,8 @@ use sha2::{Digest, Sha256};
 
 use super::{PublicWork, ReaderWork};
 use crate::domain::{
-    collections::{
-        Change, Collection, Error, PublicView, ReadingContext, ReviewBinding, ReviewOutcome,
-    },
+    collections::{Collection, PublicView, ReadingContext},
     ids::{CollectionId, RevisionId, WorkId},
-    moderation::PolicyVersion,
 };
 
 /// A successful public body read, bound to the returned work and canonical revision.
@@ -54,22 +51,10 @@ impl ReadableWork {
 pub fn public_view<'a>(
     collection: &'a Collection,
     owner_eligible: bool,
-    policy: PolicyVersion,
     readable: &[ReadableWork],
 ) -> Option<PublicView<'a>> {
     let readable: BTreeSet<_> = readable.iter().map(|work| work.id).collect();
-    collection.public_view(owner_eligible, policy, |id| readable.contains(id))
-}
-
-/// Use only after verifying active Moderation authority and loading current facts at commit.
-pub fn apply_metadata_decision(
-    collection: &mut Collection,
-    binding: ReviewBinding,
-    outcome: ReviewOutcome,
-    current_policy: PolicyVersion,
-    owner_eligible: bool,
-) -> Result<Change, Error> {
-    collection.resolve_review(binding, outcome, current_policy, owner_eligible)
+    collection.public_view(owner_eligible, |id| readable.contains(id))
 }
 
 /// A cursor decoded and authenticated by transport. The stamp fences changes to the public

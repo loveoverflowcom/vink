@@ -21,18 +21,11 @@ struct SummaryRow {
     name: String,
     description: Option<String>,
     cursor_key: Uuid,
-    metadata_digest: Option<Vec<u8>>,
 }
 
 impl SummaryRow {
     fn summary(self) -> Result<CollectionSummary, CollectionError> {
         let meta = metadata(self.name, self.description).map_err(|_| invalid_row())?;
-        if self
-            .metadata_digest
-            .is_some_and(|digest| digest.as_slice() != meta.digest())
-        {
-            return Err(invalid_row().into());
-        }
         Ok(CollectionSummary {
             id: CollectionId::from_uuid(self.id),
             metadata: meta,
@@ -95,8 +88,7 @@ pub(super) async fn owner_collection(
         },
         metadata_version: view.metadata_version,
         order_version: view.order_version,
-        requested_audience: view.requested_audience,
-        review: view.review,
+        audience: view.audience,
         members,
     })
 }
@@ -212,7 +204,7 @@ async fn public_row(
     id: CollectionId,
 ) -> Result<Option<(SummaryRow, Uuid)>, StoreError> {
     sqlx::query_as::<_, PublicSummaryRow>(
-        "SELECT id, name, description, cursor_key, metadata_digest, owner_id
+        "SELECT id, name, description, cursor_key, owner_id
            FROM public_personal_collections WHERE id = $1",
     )
     .bind(id.as_uuid())
@@ -346,12 +338,7 @@ async fn summaries(
     // The identifiers below are closed constants from Scope. Values always bind separately.
     let (column, value) = scope.scope();
     let table = scope.table();
-    let fields = match scope {
-        Scope::Owner(..) => {
-            "c.id, c.name, c.description, c.cursor_key, NULL::bytea AS metadata_digest"
-        }
-        _ => "c.id, c.name, c.description, c.cursor_key, c.metadata_digest",
-    };
+    let fields = "c.id, c.name, c.description, c.cursor_key";
     let start = if let Some(raw) = cursor {
         let (raw_id, signature) = parse_cursor(raw, "cl1.")?;
         let id = Uuid::try_parse(raw_id).map_err(|_| CollectionError::InvalidCursor)?;

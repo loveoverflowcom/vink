@@ -811,8 +811,7 @@ impl TryFrom<collections_pb::OwnerCollection> for OwnerCollection {
     fn try_from(pb: collections_pb::OwnerCollection) -> Result<Self, Refusal> {
         Ok(Self {
             summary: required(pb.summary, "missing collection summary")?.into(),
-            requested_audience: token(pb.requested_audience)?,
-            review: token(pb.review)?,
+            audience: token(pb.audience)?,
             metadata_version: pb.metadata_version,
             order_version: pb.order_version,
             members: pb
@@ -863,14 +862,20 @@ impl WireEncode for Command {
         let work = |work_id: &String| collections_pb::WorkCommand {
             work_id: Some(work_id.clone()),
         };
+        let audience_token = |audience: &crate::contract::collections::Audience| match audience {
+            crate::contract::collections::Audience::Private => "private".to_string(),
+            crate::contract::collections::Audience::Public => "public".to_string(),
+        };
         let command = match self {
             Self::Edit {
                 expected_metadata_version,
+                expected_audience,
                 metadata,
             } => Pb::Edit(collections_pb::EditCommand {
                 expected_metadata_version: Some(*expected_metadata_version),
                 name: Some(metadata.name.clone()),
                 description: metadata.description.clone(),
+                expected_audience: Some(audience_token(expected_audience)),
             }),
             Self::Delete => Pb::Delete(collections_pb::BareCommand {}),
             Self::Add { work_id } => Pb::Add(work(work_id)),
@@ -882,12 +887,13 @@ impl WireEncode for Command {
                 expected_order_version: Some(*expected_order_version),
                 work_ids: work_ids.clone(),
             }),
-            Self::RequestPublic {
+            Self::SetAudience {
                 expected_metadata_version,
-            } => Pb::RequestPublic(collections_pb::RequestPublicCommand {
+                audience,
+            } => Pb::SetAudience(collections_pb::SetAudienceCommand {
                 expected_metadata_version: Some(*expected_metadata_version),
+                audience: Some(audience_token(audience)),
             }),
-            Self::MakePrivate => Pb::MakePrivate(collections_pb::BareCommand {}),
         };
         collections_pb::CommandRequest {
             command: Some(command),

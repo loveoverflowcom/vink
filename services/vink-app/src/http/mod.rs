@@ -423,7 +423,6 @@ fn routes(state: &AppState) -> Router<AppState> {
             .merge(reports::staff_routes())
             .merge(appeals::staff_routes())
             .merge(moderation_history::staff_routes())
-            .merge(collections::staff_routes())
             .route_layer(
                 axum::middleware::from_extractor_with_state::<StaffAdmin, _>(state.clone()),
             );
@@ -449,7 +448,7 @@ fn request_span<B>(request: &axum::http::Request<B>) -> tracing::Span {
         || path.starts_with("/api/v1/staff/feedback/")
     {
         "/api/v1/{report_route}"
-    } else if path.contains("/collections") || path.contains("/collection-metadata") {
+    } else if path.contains("/collections") {
         "/api/v1/{collections_route}"
     } else {
         path

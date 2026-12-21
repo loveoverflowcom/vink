@@ -1892,34 +1892,6 @@ pub const STAFF_MODERATION_CLAIM_CASE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
-pub const STAFF_MODERATION_COLLECTION_DECISION: OperationMeta = OperationMeta {
-    operation_id: "staff.moderation.collection_decision",
-    domain: "moderation",
-    surface: "staff",
-    method: "POST",
-    path_template: "/api/v1/staff/moderation/collection-metadata/decisions",
-    proto_schema: "vink/staff/moderation/v1/moderation.proto",
-    proto_request: Some("vink.staff.moderation.v1.DecideCollectionMetadata"),
-    proto_response: "vink.staff.common.v1.Empty",
-    proto_error: "vink.staff.common.v1.ErrorEnvelope",
-    max_request_bytes: Some(106496),
-    cacheable: false,
-};
-
-pub const STAFF_MODERATION_COLLECTION_METADATA: OperationMeta = OperationMeta {
-    operation_id: "staff.moderation.collection_metadata",
-    domain: "moderation",
-    surface: "staff",
-    method: "GET",
-    path_template: "/api/v1/staff/moderation/collection-metadata",
-    proto_schema: "vink/staff/moderation/v1/moderation.proto",
-    proto_request: None,
-    proto_response: "vink.staff.moderation.v1.PendingCollectionMetadata",
-    proto_error: "vink.staff.common.v1.ErrorEnvelope",
-    max_request_bytes: None,
-    cacheable: false,
-};
-
 pub const STAFF_MODERATION_COMMENT_DECISION: OperationMeta = OperationMeta {
     operation_id: "staff.moderation.comment_decision",
     domain: "moderation",

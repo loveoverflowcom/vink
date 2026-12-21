@@ -6,9 +6,7 @@ use uuid::Uuid;
 use crate::{
     application::{Vink, ports::StoreError},
     domain::{
-        collections::{
-            Error as DomainError, Metadata, MetadataReviewStatus, ReadingContext, ReviewBinding,
-        },
+        collections::{Error as DomainError, Metadata, ReadingContext},
         ids::{CollectionId, PrincipalId, RevisionId, WorkId},
         principal::SubjectKey,
         publication::Audience,
@@ -70,13 +68,12 @@ pub fn metadata(name: String, description: Option<String>) -> Result<Metadata, C
 #[derive(Debug)]
 pub enum Command {
     Create(Metadata),
-    Edit(CollectionId, i64, Metadata),
+    Edit(CollectionId, i64, Audience, Metadata),
     Delete(CollectionId),
     Add(CollectionId, WorkId),
     Remove(CollectionId, WorkId),
     Reorder(CollectionId, i64, Vec<WorkId>),
-    RequestPublic(CollectionId, i64),
-    MakePrivate(CollectionId),
+    SetAudience(CollectionId, i64, Audience),
 }
 
 impl Command {
@@ -89,8 +86,7 @@ impl Command {
             | Add(id, _)
             | Remove(id, _)
             | Reorder(id, ..)
-            | RequestPublic(id, _)
-            | MakePrivate(id) => Some(*id),
+            | SetAudience(id, ..) => Some(*id),
         }
     }
 
@@ -98,6 +94,7 @@ impl Command {
         use Command::*;
         let mut hash = Sha256::new();
         hash.update(b"vink-collection-command-v1");
+        // Tags 7 (RequestPublic) and 8 (MakePrivate) are permanently retired (#1201).
         hash.update([match self {
             Create(_) => 1,
             Edit(..) => 2,
@@ -105,36 +102,40 @@ impl Command {
             Add(..) => 4,
             Remove(..) => 5,
             Reorder(..) => 6,
-            RequestPublic(..) => 7,
-            MakePrivate(_) => 8,
+            SetAudience(..) => 9,
         }]);
         if let Some(target) = self.target() {
             hash.update(target.as_uuid().as_bytes());
         }
         match self {
-            Edit(_, version, _) | Reorder(_, version, _) | RequestPublic(_, version) => {
+            Edit(_, version, _, _) | Reorder(_, version, _) | SetAudience(_, version, _) => {
                 hash.update(version.to_be_bytes());
             }
             _ => {}
         }
         match self {
-            Create(metadata) | Edit(_, _, metadata) => hash.update(metadata.digest()),
+            Create(metadata) => hash.update(metadata.digest()),
+            Edit(_, _, audience, metadata) => {
+                hash.update([audience_byte(*audience)]);
+                hash.update(metadata.digest());
+            }
             Add(_, work) | Remove(_, work) => hash.update(work.as_uuid().as_bytes()),
             Reorder(_, _, works) => {
                 for work in works {
                     hash.update(work.as_uuid().as_bytes());
                 }
             }
-            _ => {}
+            SetAudience(_, _, audience) => hash.update([audience_byte(*audience)]),
+            Delete(_) => {}
         }
         hash.finalize().into()
     }
 
     fn validate(&self) -> Result<(), CollectionError> {
         match self {
-            Self::Edit(_, version, _)
+            Self::Edit(_, version, ..)
             | Self::Reorder(_, version, _)
-            | Self::RequestPublic(_, version)
+            | Self::SetAudience(_, version, _)
                 if *version < 1 =>
             {
                 Err(CollectionError::Invalid("expected_version"))
@@ -144,6 +145,13 @@ impl Command {
             }
             _ => Ok(()),
         }
+    }
+}
+
+fn audience_byte(audience: Audience) -> u8 {
+    match audience {
+        Audience::Private => 0,
+        Audience::Public => 1,
     }
 }
 
@@ -163,8 +171,7 @@ pub struct OwnerCollection {
     pub summary: CollectionSummary,
     pub metadata_version: i64,
     pub order_version: i64,
-    pub requested_audience: Audience,
-    pub review: MetadataReviewStatus,
+    pub audience: Audience,
     pub members: Vec<OwnerMember>,
 }
 
@@ -206,17 +213,6 @@ pub enum PublicScope<'a> {
     Work(WorkId),
 }
 
-pub struct PendingMetadata {
-    pub binding: ReviewBinding,
-    pub metadata: Metadata,
-}
-
-#[derive(Clone, Copy)]
-pub enum MetadataVerdict {
-    Approve,
-    Reject,
-}
-
 pub trait CollectionRepository: Send + Sync {
     fn collection_command(
         &self,
@@ -255,18 +251,6 @@ pub trait CollectionRepository: Send + Sync {
         scope: PublicScope<'_>,
         cursor: Option<&str>,
     ) -> impl Future<Output = Result<Page<PublicListing>, CollectionError>> + Send;
-
-    fn pending_collection_metadata(
-        &self,
-        actor: PrincipalId,
-    ) -> impl Future<Output = Result<Vec<PendingMetadata>, CollectionError>> + Send;
-
-    fn decide_collection_metadata(
-        &self,
-        authority: &dyn WriteAuthority,
-        binding: ReviewBinding,
-        verdict: MetadataVerdict,
-    ) -> impl Future<Output = Result<(), CollectionError>> + Send;
 }
 
 impl<S: CollectionRepository> Vink<S> {

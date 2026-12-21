@@ -292,8 +292,6 @@ const STAFF_ROUTES: &[(&str, &str, bool)] = &[
     ("GET", "/moderation/appeals/page", false),
     ("GET", "/moderation/appeals/{id}", false),
     ("POST", "/moderation/appeals/{id}/conclude", false),
-    ("GET", "/moderation/collection-metadata", false),
-    ("POST", "/moderation/collection-metadata/decisions", false),
 ];
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -419,6 +417,28 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
         let (status, cache, _) = call(&app, "GET", &path, Some(admin), None, None).await;
         assert_eq!(status, StatusCode::OK, "Staff admin {path}");
         assert_eq!(cache.as_deref(), Some("no-store"));
+    }
+    for (method, path) in [
+        ("GET", "/api/v1/staff/moderation/collection-metadata"),
+        (
+            "POST",
+            "/api/v1/staff/moderation/collection-metadata/decisions",
+        ),
+        ("GET", "/api/v1/moderation/collection-metadata"),
+        ("POST", "/api/v1/moderation/collection-metadata/decisions"),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::ORIGIN, STAFF_ORIGIN)
+            .header(header::COOKIE, staff_admin.as_str())
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            exchange(&app, request).await.status(),
+            StatusCode::NOT_FOUND,
+            "retired collection review route must stay unmounted: {method} {path}"
+        );
     }
     let (status, _, _) = call(&app, "GET", "/api/v1/staff/drafts", Some(admin), None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

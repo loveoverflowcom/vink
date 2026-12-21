@@ -1,11 +1,10 @@
-//! Collection ownership, ordered memberships and metadata publication (COL-01..06).
+//! Collection ownership, ordered memberships and direct audience visibility (COL-01..06).
 //! Callers supply current authority facts and persist decisions under the same transaction fence.
 
 use sha2::{Digest, Sha256};
 
 use super::{
-    ids::{CollectionId, EvaluationId, PrincipalId, WorkId},
-    moderation::PolicyVersion,
+    ids::{CollectionId, PrincipalId, WorkId},
     publication::Audience,
 };
 
@@ -16,7 +15,7 @@ pub struct Metadata {
 }
 
 impl Metadata {
-    /// Caps and display normalization belong to the pending input policy. Preserve exact text.
+    /// Caps and NUL checks belong to application input validation. Preserve exact text.
     pub fn new(name: String, description: Option<String>) -> Option<Self> {
         if name.trim().is_empty() {
             return None;
@@ -46,46 +45,6 @@ impl Metadata {
         }
         hash.finalize().into()
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReviewBinding {
-    pub collection: CollectionId,
-    pub metadata_version: i64,
-    pub generation: i64,
-    pub evaluation: EvaluationId,
-    pub metadata_digest: [u8; 32],
-    pub policy: PolicyVersion,
-}
-
-/// The exact metadata authorized for an explicit review request. Keep inside moderation I/O.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReviewSubmission {
-    pub binding: ReviewBinding,
-    pub metadata: Metadata,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MetadataReviewStatus {
-    Idle,
-    Pending,
-    Approved,
-    Rejected,
-    Retryable,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReviewOutcome {
-    Approved,
-    Rejected,
-    Retryable,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MetadataReview {
-    Idle,
-    Pending(ReviewBinding),
-    Resolved(ReviewBinding, ReviewOutcome),
 }
 
 /// Facts from the Work owner, read under the collection mutation's commit fence.
@@ -118,8 +77,6 @@ pub enum Error {
     InvalidOrder,
     #[error("collection version exhausted")]
     VersionExhausted,
-    #[error("metadata decision does not match current authority and intent")]
-    StaleReview,
     #[error("invalid stored collection facts")]
     InvalidStoredState,
 }
@@ -135,8 +92,6 @@ pub struct CollectionFacts {
     pub metadata: Metadata,
     pub metadata_version: i64,
     pub audience: Audience,
-    pub review: MetadataReview,
-    pub review_generation: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,8 +109,6 @@ impl Collection {
             metadata,
             metadata_version: 1,
             audience: Audience::Private,
-            review: MetadataReview::Idle,
-            review_generation: 0,
         })
     }
 
@@ -163,24 +116,12 @@ impl Collection {
     pub fn restore(facts: CollectionFacts) -> Result<Self, Error> {
         if facts.order_version < 1
             || facts.metadata_version < 1
-            || facts.review_generation < 0
             || (facts.deleted && (facts.audience != Audience::Private || !facts.members.is_empty()))
         {
             return Err(Error::InvalidStoredState);
         }
         let mut unique = std::collections::BTreeSet::new();
         if !facts.members.iter().all(|member| unique.insert(member)) {
-            return Err(Error::InvalidStoredState);
-        }
-        if let MetadataReview::Pending(binding) | MetadataReview::Resolved(binding, _) =
-            facts.review
-            && (facts.audience != Audience::Public
-                || facts.review_generation == 0
-                || binding.collection != facts.id
-                || binding.generation != facts.review_generation
-                || binding.metadata_version != facts.metadata_version
-                || binding.metadata_digest != facts.metadata.digest())
-        {
             return Err(Error::InvalidStoredState);
         }
         Ok(Self(facts))
@@ -204,20 +145,7 @@ impl Collection {
         Ok(OwnerView {
             metadata: &self.0.metadata,
             metadata_version: self.0.metadata_version,
-            requested_audience: self.0.audience,
-            review: match self.0.review {
-                MetadataReview::Idle => MetadataReviewStatus::Idle,
-                MetadataReview::Pending(_) => MetadataReviewStatus::Pending,
-                MetadataReview::Resolved(_, ReviewOutcome::Approved) => {
-                    MetadataReviewStatus::Approved
-                }
-                MetadataReview::Resolved(_, ReviewOutcome::Rejected) => {
-                    MetadataReviewStatus::Rejected
-                }
-                MetadataReview::Resolved(_, ReviewOutcome::Retryable) => {
-                    MetadataReviewStatus::Retryable
-                }
-            },
+            audience: self.0.audience,
             members: &self.0.members,
             order_version: self.0.order_version,
         })
@@ -277,112 +205,54 @@ impl Collection {
         Ok(Change::Applied)
     }
 
+    /// Edits name/description immediately while keeping the current audience.
+    /// The caller supplies both the version and audience it observed so stale intents conflict.
     pub fn edit_metadata(
         &mut self,
         actor: PrincipalId,
-        expected: i64,
+        expected_version: i64,
+        expected_audience: Audience,
         metadata: Metadata,
     ) -> Result<Change, Error> {
         self.require_owner(actor)?;
-        self.require_metadata_version(expected)?;
+        self.require_metadata_version(expected_version)?;
+        if self.0.audience != expected_audience {
+            return Err(Error::MetadataConflict {
+                current: self.0.metadata_version,
+            });
+        }
         if self.0.metadata == metadata {
             return Ok(Change::Unchanged);
         }
         self.0.metadata_version = next_version(self.0.metadata_version)?;
         self.0.metadata = metadata;
-        // Fail closed pending the policy for previously approved metadata during a public edit.
-        self.0.review = MetadataReview::Idle;
         Ok(Change::Applied)
     }
 
-    /// Explicit owner intent for this metadata. An approved or in-flight snapshot for the
-    /// same policy and metadata does not start another evaluation.
-    pub fn request_public(
+    /// Direct owner visibility switch gated by `metadata_version` so concurrent edits or toggles
+    /// from another tab cannot silently overwrite each other.
+    pub fn set_audience(
         &mut self,
         actor: PrincipalId,
-        expected_metadata: i64,
-        evaluation: EvaluationId,
-        policy: PolicyVersion,
-    ) -> Result<Option<ReviewSubmission>, Error> {
+        expected_version: i64,
+        audience: Audience,
+    ) -> Result<Change, Error> {
         self.require_owner(actor)?;
-        self.require_metadata_version(expected_metadata)?;
-        match self.0.review {
-            MetadataReview::Pending(current)
-            | MetadataReview::Resolved(current, ReviewOutcome::Approved)
-                if current.policy == policy =>
-            {
-                return Ok(None);
-            }
-            MetadataReview::Resolved(current, _) if current.evaluation == evaluation => {
-                return Ok(None);
-            }
-            _ => {}
+        self.require_metadata_version(expected_version)?;
+        if self.0.audience == audience {
+            return Ok(Change::Unchanged);
         }
-        let generation = next_version(self.0.review_generation)?;
-        let binding = ReviewBinding {
-            collection: self.0.id,
-            metadata_version: self.0.metadata_version,
-            generation,
-            evaluation,
-            metadata_digest: self.0.metadata.digest(),
-            policy,
-        };
-        self.0.audience = Audience::Public;
-        self.0.review_generation = generation;
-        self.0.review = MetadataReview::Pending(binding);
-        Ok(Some(ReviewSubmission {
-            binding,
-            metadata: self.0.metadata.clone(),
-        }))
-    }
-
-    pub fn make_private(&mut self, actor: PrincipalId) -> Result<Change, Error> {
-        self.require_owner(actor)?;
-        let change = if self.0.audience == Audience::Private {
-            Change::Unchanged
-        } else {
-            Change::Applied
-        };
-        self.0.audience = Audience::Private;
-        self.0.review = MetadataReview::Idle;
-        Ok(change)
+        self.0.metadata_version = next_version(self.0.metadata_version)?;
+        self.0.audience = audience;
+        Ok(Change::Applied)
     }
 
     pub fn delete(&mut self, actor: PrincipalId) -> Result<(), Error> {
-        self.make_private(actor)?;
+        self.require_owner(actor)?;
+        self.0.audience = Audience::Private;
         self.0.deleted = true;
         self.0.members.clear();
         Ok(())
-    }
-
-    /// Apply a decision already authorized by Moderation. A raw evaluator answer must never
-    /// reach this entry point. The adapter rechecks claim, current policy and owner at commit.
-    pub(crate) fn resolve_review(
-        &mut self,
-        binding: ReviewBinding,
-        decision: ReviewOutcome,
-        current_policy: PolicyVersion,
-        owner_eligible: bool,
-    ) -> Result<Change, Error> {
-        if self.0.deleted
-            || !owner_eligible
-            || self.0.audience != Audience::Public
-            || binding.policy != current_policy
-        {
-            return Err(Error::StaleReview);
-        }
-        match self.0.review {
-            MetadataReview::Pending(pending) if pending == binding => {
-                self.0.review = MetadataReview::Resolved(binding, decision);
-                Ok(Change::Applied)
-            }
-            MetadataReview::Resolved(resolved, outcome)
-                if resolved == binding && outcome == decision =>
-            {
-                Ok(Change::Unchanged)
-            }
-            _ => Err(Error::StaleReview),
-        }
     }
 
     /// Computes the ordered public projection using current body access facts from Publication.
@@ -390,30 +260,22 @@ impl Collection {
     pub(crate) fn public_view(
         &self,
         owner_eligible: bool,
-        current_policy: PolicyVersion,
         can_read_body: impl FnMut(&WorkId) -> bool,
     ) -> Option<PublicView<'_>> {
         if self.0.deleted || !owner_eligible || self.0.audience != Audience::Public {
             return None;
         }
-        match self.0.review {
-            MetadataReview::Resolved(binding, ReviewOutcome::Approved)
-                if binding.policy == current_policy =>
-            {
-                Some(PublicView {
-                    id: self.0.id,
-                    metadata: &self.0.metadata,
-                    members: self
-                        .0
-                        .members
-                        .iter()
-                        .copied()
-                        .filter(can_read_body)
-                        .collect(),
-                })
-            }
-            _ => None,
-        }
+        Some(PublicView {
+            id: self.0.id,
+            metadata: &self.0.metadata,
+            members: self
+                .0
+                .members
+                .iter()
+                .copied()
+                .filter(can_read_body)
+                .collect(),
+        })
     }
 
     fn require_owner(&self, actor: PrincipalId) -> Result<(), Error> {
@@ -440,8 +302,7 @@ fn next_version(current: i64) -> Result<i64, Error> {
 pub struct OwnerView<'a> {
     pub metadata: &'a Metadata,
     pub metadata_version: i64,
-    pub requested_audience: Audience,
-    pub review: MetadataReviewStatus,
+    pub audience: Audience,
     /// Organizational IDs, including currently inaccessible members. Revalidate work access
     /// through the owner authority before turning an ID into an owner-facing item.
     pub members: &'a [WorkId],

@@ -1,7 +1,7 @@
 import { ledger, burst } from './profile-wake.mjs';
 import { publicHeadMatrix } from './public-head.mjs';
 import { splitJourney } from './web-split-performance.mjs';
-// Product Web and v1 Collections across separate native sessions; local outbox and test verdicts.
+// Product Web and v1 Collections across separate native sessions; direct visibility without review (#1201).
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
@@ -726,7 +726,7 @@ async function verifyDelete(page, { id, check }) {
   };
   const closed = how => page.waitFor(`!document.querySelector('${DELETE}')?.open && document.activeElement?.id === 'collection-options-trigger'`,
     `#990 ${how} closes the delete Dialog and returns focus to ⋮ Tùy chọn`);
-  await verifyOptions(page, ['Gửi duyệt để công khai', '—', OPTION_DELETE], 'once private again (the App resets the review)', check);
+  await verifyOptions(page, ['Chuyển sang Công khai', '—', OPTION_DELETE], 'while private', check);
   await openDelete();
   const anatomy = await page.eval(`(() => {
     const dialog = document.querySelector('${DELETE}');
@@ -837,13 +837,6 @@ async function seatAdmin(principal, account, ctx) {
     } });
   }
   return staff;
-}
-
-async function decide(admin, principal, id, verdict, check) {
-  const review = (await accepted(admin, QUEUE)).find(row => row.binding.collection_id === id);
-  check(Boolean(review), 'the real admin queue contains the exact pending metadata binding');
-  await accepted(admin, QUEUE + '/decisions', { method:'POST', principal, body:{ binding:review.binding, verdict } }, 204);
-  return review.binding;
 }
 
 export async function collections(author, { args, check, openPage }) {
@@ -984,7 +977,7 @@ export async function collections(author, { args, check, openPage }) {
   const deepLinkHtml = await documentAt(base, ownerHref);
   check(deepLinkHtml.cache === 'no-store' && !deepLinkHtml.html.includes(NAME), 'owner deep-link SSR carries no private title');
   await captureCollectionRegion(author, 'owner-options-r4', '#edit-collection-heading', () => openCollectionOptions(author));
-  await verifyOptions(author, ['Gửi duyệt để công khai', '—', OPTION_DELETE], 'while private and never sent', check);
+  await verifyOptions(author, ['Chuyển sang Công khai', '—', OPTION_DELETE], 'while private', check);
 
   // #988 (CHOICE-E): Thêm tác phẩm opens a Dialog with search, Gần đây and one + per work.
   const workReads = [];
@@ -1330,31 +1323,31 @@ export async function collections(author, { args, check, openPage }) {
   await choose(author, 'Hủy');
 
   await openCollectionOptions(author);
-  await choose(author, 'Gửi duyệt để công khai');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chờ duyệt để công khai'", 'pending owner message');
-  await verifyOptions(author, ['Gửi duyệt để công khai [disabled]', 'Chuyển về Chỉ mình tôi', 'Tải lại trạng thái', '—', OPTION_DELETE],
-    'while in review', check);
+  await choose(author, 'Chuyển sang Công khai');
+  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Công khai'", 'direct public switch confirmed after detail re-read');
+  await expectSnackbar(author, 'Đã chuyển sang Công khai', check);
+  await verifyOptions(author, ['Chuyển về Chỉ mình tôi', '—', OPTION_DELETE], 'once public', check);
   check(await author.eval(`(() => {
     const status = document.querySelector('.vk-collections__detail-status');
-    const chip = status.querySelector('[data-testid=collection-audience]');
-    const style = getComputedStyle(chip);
-    return chip.classList.contains('vk-collections__review-chip') && chip.getAttribute('role') === 'status'
-      && /^\\d+ tác phẩm/.test(status.innerText) && !status.innerText.includes('·')
-      && !status.innerText.replace('Chờ duyệt để công khai', '').toLowerCase().includes('công khai')
-      && style.backgroundColor !== getComputedStyle(document.body).backgroundColor;
-  })()`), '#987 a request in review is a chip after the count and never reads Công khai');
-  await author.capture('collections-review-pending-r4-dark', {
-    scenario:'collections-review-pending', boundary:'Product Web, App, Identity, PostgreSQL; real appearance controls',
+    const label = status.querySelector('[data-testid=collection-audience]');
+    return !label.classList.contains('vk-collections__review-chip')
+      && /^\\d+ tác phẩm · Công khai$/.test(status.innerText.trim());
+  })()`), '#1201 public status line shows plain “N tác phẩm · Công khai” with no review chip');
+  await author.capture('collections-public-r4-dark', {
+    scenario:'collections-public-status', boundary:'Product Web, App, Identity, PostgreSQL; real appearance controls',
   });
-  check((await request(author, QUEUE)).status === 401, 'the author’s Product cookie cannot read the Staff collection queue');
-  check((await request(adminProduct, QUEUE)).status === 401, 'the same seated account needs its Staff cookie for the queue');
+  check((await request(author, QUEUE)).status === 404, 'retired Staff collection queue returns 404 for Product session');
+  check((await request(adminProduct, QUEUE)).status === 404, 'retired Staff collection queue returns 404 without Staff cookie');
+  check((await request(admin, QUEUE)).status === 404, 'retired Staff collection queue returns 404 even for seated Staff Admin');
+  check((await request(admin, QUEUE + '/decisions', { method:'POST', principal:reviewer, body:{} })).status === 404, 'retired Staff decision route returns 404 even for seated Staff Admin');
   check((await request(adminProduct, '/api/v1/moderation/collection-metadata')).status === 404, 'the old queue path is retired');
-  check((await request(author, publicApi)).status === 404, 'pending is absent even when the caller owns the collection');
-  const originalBinding = await decide(admin, reviewer, id, 'approve', check);
-  await openCollectionOptions(author);
-  await choose(author, 'Tải lại trạng thái');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Công khai'", '#990 Tải lại trạng thái reads the approval');
-  await verifyOptions(author, ['Kiểm tra lại yêu cầu công khai', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE], 'once approved', check);
+  const currentMeta = await accepted(author, OWN + '/' + id);
+  check((await request(author, OWN + '/' + id + '/commands', { method:'POST', principal:owner, key:randomUUID(),
+    body:{ command:'request_public', expected_metadata_version:currentMeta.metadata_version } })).status === 422, 'retired request_public is refused with 422');
+  check((await request(author, OWN + '/' + id + '/commands', { method:'POST', principal:owner, key:randomUUID(),
+    body:{ command:'make_private' } })).status === 422, 'retired make_private is refused with 422');
+  check((await request(author, OWN + '/' + id + '/commands', { method:'POST', principal:owner, key:randomUUID(),
+    body:{ command:'edit', expected_metadata_version:currentMeta.metadata_version, name:'Không hợp lệ' } })).status === 422, 'legacy edit without expected_audience is refused with 422');
   await publicHeadMatrix(guest, base, {
     work: '/w/' + first.id + '/anh-den-dau-ngo', profile: '/@' + handle,
     collection: detailHref(id), tag: '/tags/' + formTag.tag_id + '/tan-van',
@@ -1499,28 +1492,32 @@ export async function collections(author, { args, check, openPage }) {
   })`), '#921 pending metadata edit keeps the native fields selectable and read-only');
   await lostEdit.finish(true);
   await choose(author, 'Thử lại thao tác');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Đang ẩn') && !document.querySelector('#edit-collection-name')",
-    'authoritative ACK closes editing and the refreshed detail shows withdrawal');
+  await author.waitFor(`document.querySelector('[data-testid=collection-audience]')?.innerText === 'Công khai' && document.querySelector('#edit-collection-heading')?.innerText === ${JSON.stringify(CANDIDATE)} && !document.querySelector('#edit-collection-name')`,
+    'authoritative ACK closes editing, keeps Công khai and updates metadata immediately');
   await expectSnackbar(author, 'Đã lưu tên và mô tả', check);
-  const withdrawn = await documentAt(base, detailHref(id));
-  check(withdrawn.status === 404 && !withdrawn.html.includes(NAME) && !withdrawn.html.includes(CANDIDATE), 'edited metadata withdraws the whole public projection');
-  check((await request(admin, QUEUE + '/decisions', { method:'POST', principal:reviewer, body:{ binding:originalBinding, verdict:'approve' } })).status === 409, 'stale approval cannot restore the collection');
-  await assertReader(guest, base + firstHref(first.id,id), "document.querySelector('#reader-paper')", NAME);
-  check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'closed context falls back to independent Reader');
+  const oldSlugRes = await fetch(base + detailHref(id), { redirect: 'manual' });
+  const updatedLocation = oldSlugRes.headers.get('location') ?? '';
+  check(oldSlugRes.status === 301 && updatedLocation.startsWith(`/collections/${id}/`) && updatedLocation !== detailHref(id),
+    'renamed public collection redirects the old slug to the new canonical slug');
+  const updatedHtml = await documentAt(base, updatedLocation);
+  check(updatedHtml.status === 200 && updatedHtml.html.includes(CANDIDATE), 'renamed public collection renders updated metadata immediately');
+  check((await request(admin, QUEUE + '/decisions', { method:'POST', principal:reviewer, body:{} })).status === 404, 'retired decision endpoint returns 404');
 
-  await verifyOptions(author, ['Gửi duyệt để công khai', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE],
-    'while public is requested and the edit hid it', check, false);
-  await choose(author, 'Gửi duyệt để công khai');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chờ duyệt để công khai'", 'edited metadata is pending before the reviewer concludes');
-  check(await author.eval("!document.querySelector('.vk-ui-snackbar')"), '#986 a confirmed review request shows its pending status, not a snackbar');
-  await decide(admin, reviewer, id, 'reject', check);
-  await openCollectionOptions(author);
-  await choose(author, 'Tải lại trạng thái');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Tên hoặc mô tả chưa được duyệt'", 'author sees real rejection');
-  await verifyOptions(author, ['Gửi lại để duyệt', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE], 'after a rejection', check, false);
+  await verifyOptions(author, ['Chuyển về Chỉ mình tôi', '—', OPTION_DELETE],
+    'while public after immediate edit', check, false);
   await choose(author, 'Chuyển về Chỉ mình tôi');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'author withdrawal confirmed');
   await expectSnackbar(author, 'Đã chuyển về Chỉ mình tôi', check);
+  const closedOld = await fetch(base + detailHref(id), { redirect: 'manual' });
+  const closedBody = await closedOld.text();
+  check(closedOld.status === 404 && !closedOld.headers.get('location') && !closedBody.includes(NAME) && !closedBody.includes(CANDIDATE),
+    'switching to private returns 404 without revealing Location or name');
+  const closedSitemap = await fetch(base + '/sitemap-collections.xml');
+  const closedSitemapBody = closedSitemap.status === 200 ? await closedSitemap.text() : '';
+  check(!closedSitemapBody.includes(id) && !closedSitemapBody.includes(CANDIDATE),
+    'private collection is absent from sitemap-collections.xml');
+  await assertReader(guest, base + firstHref(first.id,id), "document.querySelector('#reader-paper')", NAME);
+  check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'closed context falls back to independent Reader');
   await openMemberActions(author, HIDDEN);
   await choose(author, 'Bỏ khỏi bộ');
   await author.waitFor(`![...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(HIDDEN)})`, 'member removal');
@@ -1539,8 +1536,7 @@ export async function collections(author, { args, check, openPage }) {
       body:{ name:`Tập thử nghiệm ${String(index + 1).padStart(2, '0')}`, description:null } }, 201);
     const item = await accepted(author, OWN + '/' + receipt.collection_id);
     await accepted(author, OWN + '/' + receipt.collection_id + '/commands', { method:'POST',
-      principal:owner, key:randomUUID(), body:{ command:'request_public', expected_metadata_version:item.metadata_version } });
-    await decide(admin, reviewer, receipt.collection_id, 'approve', check);
+      principal:owner, key:randomUUID(), body:{ command:'set_audience', expected_metadata_version:item.metadata_version, audience:'public' } });
     corpus.push(receipt.collection_id);
   }
   // Deliver a stale cursor to the real App on owner page two. Only the request URL
@@ -1628,5 +1624,5 @@ export async function collections(author, { args, check, openPage }) {
   console.log('Collections measurements (loopback, 21 empty approved collections, five warm list GETs, browser Resource Timing): ' +
     JSON.stringify({ profileFirstPageMs:samples.map(ms => Math.round(ms * 10) / 10),
       firstHydrateWasm, reopenedHydrateWasm, standaloneWasm }));
-  console.log('Collections: real HTTP, App/Identity/PostgreSQL, Product Web SSR/hydration/CSR; admin conclusions were test verdicts.');
+  console.log('Collections: real HTTP, App/Identity/PostgreSQL, Product Web SSR/hydration/CSR; direct audience switching without metadata review (#1201).');
 }

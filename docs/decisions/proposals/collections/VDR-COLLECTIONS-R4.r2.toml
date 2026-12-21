@@ -1,0 +1,34 @@
+version = 1
+id = "VDR-COLLECTIONS-R4"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "568079a81d7ee66badcb1cdf96e89f9f98e91dfe5cb3f53aecd0777d3071aed6"
+
+[content]
+kind = "product"
+domain = "collections"
+title = "Bộ sưu tập R4: giữ CHOICE-A..E, đổi menu và dòng phụ sang đổi quyền trực tiếp"
+resolution = """
+Giữ nguyên CHOICE-A..E của r1 (https://github.com/loveoverflowcom/vink/issues/981) và cập nhật theo chỉ đạo ngày 21/12/2026 tại https://github.com/loveoverflowcom/vink/issues/1201:
+- CHOICE-A: Nút tạo tonal + dấu cộng, ẩn khi form mở.
+- CHOICE-B: Avatar chữ của bộ hình bán vuông, phân biệt với avatar người hình tròn.
+- CHOICE-C: Menu neo vào ⋮ cho từng bài và Tùy chọn bộ. Ở Tùy chọn bộ, bỏ các mục gửi duyệt/gửi lại/kiểm tra lại/tải lại trạng thái; menu chỉ còn “Chuyển sang Công khai” (icon public) hoặc “Chuyển về Chỉ mình tôi” (icon khóa), ngăn cách rồi “Xóa bộ sưu tập…”.
+- CHOICE-D: Xác nhận xóa bằng Dialog.
+- CHOICE-E: Thêm tác phẩm bằng Dialog/bottom sheet có tìm kiếm và mục Gần đây; đóng bằng X, tách khỏi nút + từng hàng.
+Dòng phụ trang chi tiết chỉ còn “N tác phẩm · Chỉ mình tôi” hoặc “N tác phẩm · Công khai”, không còn chip duyệt. Bố cục và lời từng màn ở docs/domains/collections/web-layout-r4.md vẫn DESIGN_PROPOSED; trang công khai, Hồ sơ và Reader theo LayoutSpec R3.2.
+"""
+rationale = "Cập nhật tham chiếu và luồng menu Tùy chọn của VDR-COLLECTIONS-R4@r1 theo delta bỏ duyệt bộ sưu tập (#1201). Giữ nguyên r1 và lịch sử #981; proposal mới ở PENDING cho tới khi chủ sản phẩm ký đúng SHA-256."
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-PERSONAL-COLLECTIONS@r2",
+]
+related_ids = [
+    "COL-01",
+    "COL-02",
+    "COL-03",
+    "COL-04",
+    "COL-05",
+    "COL-06",
+]

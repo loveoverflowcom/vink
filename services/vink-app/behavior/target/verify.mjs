@@ -407,36 +407,38 @@ const models = [
     ],
   },
   {
-    file: '../collections/collections.qnt', safe: 'collectionsSafe', bounds: 'works=4, collections=2, tickets=1..8',
-    fields: ['workState', 'shelf', 'views', 'opened', 'related', 'page', 'context', 'active', 'policy'],
-    scenarios: [['permission_order_and_context', 'privacyStep', 44], ['metadata_and_lifecycle', 'reviewStep', 31]],
-    check([privacy, review]) {
-      reached(privacy, ['not_found', 'created', 'foreign_work', 'requested', 'approved', 'stale_review',
+    file: '../collections/collections.qnt', safe: 'collectionsSafe', bounds: 'works=4, collections=2, audiences=private/public',
+    fields: ['workState', 'shelf', 'views', 'opened', 'related', 'page', 'context', 'active'],
+    scenarios: [['permission_order_and_context', 'privacyStep', 40], ['audience_and_lifecycle', 'audienceStep', 23]],
+    check([privacy, audience]) {
+      reached(privacy, ['not_found', 'created', 'foreign_work', 'published',
         'reordered', 'order_conflict', 'invalid_order', 'cursor_invalid', 'page', 'end', 'deleted'], 'collections');
-      reached(review, ['metadata_conflict', 'rejected', 'retryable', 'retired', 'policy_changed', 'stale_review'],
-        'collections metadata');
-      assert.deepEqual(privacy[20].state.context, [1, 2, 0, 3]);
-      assert.deepEqual(privacy[21].state.context, []);
-      assert.deepEqual(privacy[25].state.context, [2, 2, 3, 0]);
-      assert.deepEqual(privacy[31].state.opened, [1]);
-      assert.deepEqual(privacy[31].state.views[1], []);
-      assert.deepEqual(privacy[36].state.related[1], [1, 2]);
-      assert.deepEqual(review[6].state.opened, []);
-      assert.deepEqual(review[22].state.opened, [1]);
-      assert.deepEqual(review[27].state.opened, []);
+      reached(audience, ['metadata_conflict', 'unchanged', 'edited', 'published', 'closed', 'deleted', 'retired'],
+        'collections audience');
+      assert.deepEqual(privacy[17].state.context, [1, 2, 0, 3]);
+      assert.deepEqual(privacy[18].state.context, []);
+      assert.deepEqual(privacy[22].state.context, [2, 2, 3, 0]);
+      assert.deepEqual(privacy[28].state.opened, [1]);
+      assert.deepEqual(privacy[28].state.views[1], []);
+      assert.deepEqual(privacy[33].state.related[1], [1, 2]);
+      assert.deepEqual(audience[3].state.opened, [1]);
+      assert.deepEqual(audience[8].state.opened, [1]);
+      assert.deepEqual(audience[11].state.opened, []);
+      assert.deepEqual(audience[15].state.opened, [1]);
+      assert.deepEqual(audience[20].state.opened, []);
     },
     mutants: [
       ['collections-or-counterexample.json', 'mutatedOrStep', 3, 'closedCollectionLeaksNothing', steps => {
         assert.deepEqual(steps.at(-1).state.views[1], [1]);
         assert.deepEqual(steps.at(-1).state.related[1], [1]);
       }],
-      ['collections-pending-counterexample.json', 'mutatedPendingStep', 2, 'approvedMetadataOnly', steps => {
-        assert.equal(steps.at(-1).state.shelf[1].review, 'pending');
+      ['collections-private-leak-counterexample.json', 'mutatedPrivateLeakStep', 1, 'publicAudienceOnly', steps => {
+        assert.equal(steps.at(-1).state.shelf[1].audience, 'private');
         assert.deepEqual(steps.at(-1).state.opened, [1]);
       }],
-      ['collections-stale-counterexample.json', 'mutatedStaleStep', 5, 'approvedMetadataOnly', steps => {
+      ['collections-stale-audience-counterexample.json', 'mutatedAudienceStep', 3, 'editRequiresMatchedFence', steps => {
         const collection = steps.at(-1).state.shelf[1];
-        assert.deepEqual([collection.version, collection.approvedVersion], [2, 1]);
+        assert.deepEqual([collection.audience, collection.version, collection.metadata], ['public', 3, 2]);
       }],
     ],
   },

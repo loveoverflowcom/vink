@@ -9,27 +9,21 @@ use axum::{
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
-use super::auth::staff::StaffAdmin;
-use super::proto::{ReadingContextAnswer, vink::staff::moderation::v1 as staff_pb};
-use super::wire::{
-    FromProto, ToProto, WireBody, WireBodyRejection, Wired, required, required_uuid,
-};
+use super::proto::ReadingContextAnswer;
+use super::wire::{WireBody, WireBodyRejection, Wired};
 use super::{
     Actor, ApiError, AppState, PrivateSession, contract::collections as wire, drafts::decode,
 };
 use crate::{
     application::collections::{
-        CollectionError, CollectionRepository, Command, CommitIdentity, MetadataVerdict,
-        PublicScope, WriteAuthority, metadata,
+        CollectionError, CollectionRepository, Command, CommitIdentity, PublicScope,
+        WriteAuthority, metadata,
     },
     domain::{
         collections::Error,
         ids::{CollectionId, PrincipalId, WorkId},
     },
-    identity::{
-        CommitCredential, IdentityResolver, StaffCredential, StaffPresented, presented_credential,
-        presented_staff_credential,
-    },
+    identity::{CommitCredential, IdentityResolver, presented_credential},
 };
 
 pub(super) fn routes() -> Router<AppState> {
@@ -50,13 +44,6 @@ pub(super) fn routes() -> Router<AppState> {
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ))
-}
-
-pub(super) fn staff_routes() -> Router<AppState> {
-    Router::new()
-        .route("/moderation/collection-metadata", get(pending))
-        .route("/moderation/collection-metadata/decisions", post(decide))
-        .layer(DefaultBodyLimit::max(104 * 1024))
 }
 
 struct CollectionSession {
@@ -93,29 +80,6 @@ impl FromRequestParts<AppState> for CollectionSession {
     }
 }
 
-struct StaffCollectionSession {
-    resolver: Arc<dyn IdentityResolver>,
-    credential: String,
-    principal: PrincipalId,
-}
-
-impl FromRequestParts<AppState> for StaffCollectionSession {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        let StaffAdmin { principal, .. } = StaffAdmin::from_request_parts(parts, state).await?;
-        check_write_principal(&parts.headers, principal)?;
-        let StaffPresented::Cookie(credential) = presented_staff_credential(parts) else {
-            return Err(ApiError::Unauthenticated);
-        };
-        Ok(Self {
-            resolver: state.identity.clone(),
-            principal,
-            credential: credential.to_owned(),
-        })
-    }
-}
-
 fn check_write_principal(headers: &HeaderMap, principal: PrincipalId) -> Result<(), ApiError> {
     let expected = header_uuid(headers, "x-vink-expected-principal", "expected_principal")?;
     if principal.as_uuid() != expected {
@@ -138,25 +102,6 @@ impl WriteAuthority for CollectionSession {
                     .verify_for_commit(&self.request, self.peer)
                     .await,
             )
-        })
-    }
-}
-
-impl WriteAuthority for StaffCollectionSession {
-    fn principal(&self) -> PrincipalId {
-        self.principal
-    }
-
-    fn verify(
-        &self,
-    ) -> Pin<Box<dyn Future<Output = Result<CommitIdentity, CollectionError>> + Send + '_>> {
-        Box::pin(async move {
-            let verified = match self.resolver.verify_staff(&self.credential).await {
-                StaffCredential::Subject(facts) => CommitCredential::Subject(facts.subject),
-                StaffCredential::Rejected => CommitCredential::Rejected,
-                StaffCredential::Unavailable => CommitCredential::Unavailable,
-            };
-            commit_identity(verified)
         })
     }
 }
@@ -201,7 +146,6 @@ impl From<CollectionError> for ApiError {
                     field: "expected_metadata_version",
                 },
                 Error::InvalidOrder => invalid("work_ids"),
-                Error::StaleReview => Self::CollectionReviewStale,
                 Error::VersionExhausted | Error::InvalidStoredState => Self::Internal,
             },
         }
@@ -258,6 +202,24 @@ fn wire_body<T>(payload: Result<WireBody<T>, WireBodyRejection>) -> Result<T, Ap
     }
 }
 
+/// Matches JSON unknown-command rejections (including retired `request_public`/`make_private`)
+/// to Protobuf's `field = "command"` validation refusal.
+fn wire_command_body(
+    payload: Result<WireBody<wire::CommandRequest>, WireBodyRejection>,
+) -> Result<wire::CommandRequest, ApiError> {
+    match payload {
+        Ok(WireBody(value)) => Ok(value),
+        Err(WireBodyRejection::Json(rejection)) => {
+            if rejection.body_text().contains("unknown variant `") {
+                Err(invalid("command"))
+            } else {
+                Err(invalid("body"))
+            }
+        }
+        Err(WireBodyRejection::Api(error)) => Err(error),
+    }
+}
+
 async fn create(
     State(app): State<AppState>,
     session: CollectionSession,
@@ -281,12 +243,23 @@ async fn change(
 ) -> Result<Wired<wire::CommandReceipt>, ApiError> {
     use wire::CommandRequest as Input;
     let id = collection_id(&raw)?;
-    let command = match wire_body(payload)? {
+    let command = match wire_command_body(payload)? {
         Input::Edit {
             expected_metadata_version,
+            expected_audience,
             name,
             description,
-        } => Command::Edit(id, expected_metadata_version, metadata(name, description)?),
+        } => {
+            let expected_audience = expected_audience
+                .ok_or_else(|| invalid("expected_audience"))?
+                .into();
+            Command::Edit(
+                id,
+                expected_metadata_version,
+                expected_audience,
+                metadata(name, description)?,
+            )
+        }
         Input::Delete => Command::Delete(id),
         Input::Add { work_id } => Command::Add(id, WorkId::from_uuid(work_id)),
         Input::Remove { work_id } => Command::Remove(id, WorkId::from_uuid(work_id)),
@@ -298,10 +271,10 @@ async fn change(
             expected_order_version,
             work_ids.into_iter().map(WorkId::from_uuid).collect(),
         ),
-        Input::RequestPublic {
+        Input::SetAudience {
             expected_metadata_version,
-        } => Command::RequestPublic(id, expected_metadata_version),
-        Input::MakePrivate => Command::MakePrivate(id),
+            audience,
+        } => Command::SetAudience(id, expected_metadata_version, audience.into()),
     };
     Ok(Wired(
         app.vink
@@ -413,90 +386,4 @@ async fn context(
             .await?
             .map(Into::into),
     )))
-}
-
-async fn pending(
-    State(app): State<AppState>,
-    StaffAdmin {
-        principal: actor, ..
-    }: StaffAdmin,
-    headers: HeaderMap,
-) -> Result<Wired<Vec<wire::PendingMetadata>>, ApiError> {
-    check_read_principal(&headers, actor)?;
-    Ok(Wired(
-        app.vink
-            .store()
-            .pending_collection_metadata(actor)
-            .await?
-            .into_iter()
-            .map(Into::into)
-            .collect(),
-    ))
-}
-
-async fn decide(
-    State(app): State<AppState>,
-    session: StaffCollectionSession,
-    payload: Result<WireBody<wire::MetadataDecision>, WireBodyRejection>,
-) -> Result<StatusCode, ApiError> {
-    let decision = wire_body(payload)?;
-    let verdict = match decision.verdict {
-        wire::Verdict::Approve => MetadataVerdict::Approve,
-        wire::Verdict::Reject => MetadataVerdict::Reject,
-    };
-    app.vink
-        .store()
-        .decide_collection_metadata(&session, decision.binding.binding()?, verdict)
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-impl FromProto for wire::MetadataDecision {
-    type Proto = staff_pb::DecideCollectionMetadata;
-
-    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
-        let verdict = match staff_pb::MetadataVerdict::try_from(value.verdict) {
-            Ok(staff_pb::MetadataVerdict::Approve) => wire::Verdict::Approve,
-            Ok(staff_pb::MetadataVerdict::Reject) => wire::Verdict::Reject,
-            _ => return Err(invalid("verdict")),
-        };
-        let binding = required(value.binding, "binding")?;
-        Ok(Self {
-            binding: wire::MetadataBinding {
-                collection_id: required_uuid(binding.collection_id, "collection_id")?,
-                metadata_version: required(binding.metadata_version, "metadata_version")?,
-                review_generation: required(binding.review_generation, "review_generation")?,
-                evaluation_id: required_uuid(binding.evaluation_id, "evaluation_id")?,
-                metadata_digest: required(binding.metadata_digest, "metadata_digest")?,
-                policy_version: required(binding.policy_version, "policy_version")?,
-            },
-            verdict,
-        })
-    }
-}
-
-impl ToProto for Vec<wire::PendingMetadata> {
-    type Proto = staff_pb::PendingCollectionMetadata;
-
-    fn to_proto(&self) -> Self::Proto {
-        staff_pb::PendingCollectionMetadata {
-            items: self
-                .iter()
-                .map(|item| staff_pb::CollectionMetadataReview {
-                    binding: Some(staff_pb::CollectionMetadataBinding {
-                        collection_id: Some(item.binding.collection_id.to_string()),
-                        metadata_version: Some(item.binding.metadata_version),
-                        review_generation: Some(item.binding.review_generation),
-                        evaluation_id: Some(item.binding.evaluation_id.to_string()),
-                        metadata_digest: Some(item.binding.metadata_digest.clone()),
-                        policy_version: Some(item.binding.policy_version),
-                    }),
-                    metadata: Some(staff_pb::ProposedCollectionMetadata {
-                        name: item.metadata.name.clone(),
-                        description: item.metadata.description.clone(),
-                    }),
-                })
-                .collect(),
-        }
-    }
 }
