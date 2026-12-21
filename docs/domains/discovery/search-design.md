@@ -82,8 +82,9 @@ xử lý điều kiện lọc riêng. Trang kế rỗng, thẻ không khả dụ
 khoảng đệm trên 16 CSS px như header (`min(--vk-space-4, 16px)`, không phình theo cỡ chữ),
 khi mở qua nút tìm hoặc URL trực tiếp.
 Hành động Theo dõi ở hàng tác giả (Search Tất cả, Tác giả, gợi ý) giữ một cột ổn định: độ rộng
-bằng nhãn dài nhất “Bỏ theo dõi” ở mọi trạng thái idle/pending/ACK/đối chiếu, chỉ chuyển màu theo
-token. Ghi chú pending ngắn chỉ nằm trong mô tả trợ năng; ACK thành công chỉ được announce qua
+theo nhãn dài nhất “✓ Đang theo dõi” ở mọi trạng thái, kể cả khi đang gửi hoặc đối chiếu.
+Nút “+ Theo dõi” dùng nền nhẹ. Nút “✓ Đang theo dõi” có viền và mở [xác nhận bỏ theo dõi](../social-graph/social-profile-design.md#following-search-confirm).
+Vùng chạm tối thiểu 44px. Ghi chú pending ngắn chỉ nằm trong mô tả trợ năng; ACK thành công chỉ được announce qua
 một live region bền của hàng. Lỗi và trạng thái đối chiếu vẫn hiện cạnh nút để thử lại.
 
 Điều kiện hiện mode và URL trực tiếp Đang theo dõi (#704) thuộc [LayoutSpec Khám phá](../../design-system/application-layout.md#4-khám-phá).

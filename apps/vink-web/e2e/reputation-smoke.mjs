@@ -670,7 +670,7 @@ async function shortBoards(page, base, check) {
     if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
     requests++;
     void page.send('Fetch.fulfillRequest', {
-      requestId: event.params.requestId, responseCode: payload.state ? 503 : 200,
+      requestId: event.params.requestId, responseCode: payload.state === 'incomplete' ? 409 : payload.state ? 503 : 200,
       responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
       body: Buffer.from(JSON.stringify(payload)).toString('base64'),
     });
@@ -682,6 +682,14 @@ async function shortBoards(page, base, check) {
       const example = JSON.parse(readFileSync(new URL(
         `../../../services/vink-app/contracts/http/v1/fixtures/reputation-${board}.json`, import.meta.url), 'utf8'));
       const url = base + ranking + (board === 'rating' ? '' : '&board=growth&calendar=' + calendar);
+      payload = { state: 'incomplete' };
+      await page.goto(url);
+      await page.waitFor("document.querySelector('[data-illustration=ranking-calendar]')", 'incomplete period gets the calendar');
+      check(await page.eval(`(() => {
+        const state = document.querySelector('.vk-rep-board__state');
+        return state.innerText.includes('${calendar === 'month' ? 'tháng này' : 'tuần này'}')
+          && !state.querySelector('button') && !state.querySelector('[data-illustration=ranking]');
+      })()`), 'incomplete is neither an empty result nor a retryable network fault');
       for (const entries of [[], example.entries]) {
         payload = { ...example, calendar, entries, next_cursor: null,
           period_ends_at: new Date(Date.now() + 3600000).toISOString() };

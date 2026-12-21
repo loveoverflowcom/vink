@@ -31,6 +31,7 @@ enum Status {
 #[component]
 pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl IntoView {
     let growth = metric == "growth";
+    let month = calendar == "month";
     let rows = RwSignal::new(Vec::<Row>::new());
     let status = RwSignal::new(Status::Loading);
     let more = RwSignal::new(false);
@@ -82,9 +83,11 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                         <LoadingView size=LoadingSize::Lg label="Đang tải thêm tác giả" />
                     }.into_any(),
                     Status::Failed(Fault::Disabled | Fault::Hidden) => view! { <p role="status">"Xếp hạng chưa mở."</p> }.into_any(),
+                    Status::Failed(Fault::Incomplete) => view! {
+                        <IncompleteRanking growth month />
+                    }.into_any(),
                     Status::Failed(fault) => {
                         let message = match fault {
-                            Fault::Incomplete => "Bảng kỳ này chưa đầy đủ.",
                             Fault::Network if more.get() => "Chưa tải thêm được tác giả.",
                             _ => "Bảng xếp hạng tạm chưa sẵn sàng.",
                         };
@@ -100,6 +103,37 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
             </div>
             <div node_ref=sentinel aria-hidden="true" class="vk-rep-sentinel"></div>
         </section>
+    }
+}
+
+#[component]
+fn IncompleteRanking(growth: bool, month: bool) -> impl IntoView {
+    let title = if month {
+        "Chưa đủ dữ liệu để xếp hạng tháng này"
+    } else {
+        "Chưa đủ dữ liệu để xếp hạng tuần này"
+    };
+    let hint = match (growth, month) {
+        (true, true) => "Bạn có thể chọn “Tuần này” để xem kỳ khác.",
+        (true, false) => "Bạn có thể chọn “Tháng này” để xem kỳ khác.",
+        (false, _) => "Bảng Đánh giá cao cần dữ liệu của cả kỳ.",
+    };
+    view! {
+        <div class="vk-ranking-incomplete" role="status">
+            <svg width="134" height="94" viewBox="0 0 134 94" aria-hidden="true" data-illustration="ranking-calendar">
+                <path fill="currentColor" opacity=".12" d="M8 57C6 35 33 8 58 14c26 5 59-12 68 25 10 38-35 47-60 48S11 80 8 57"/>
+                <g transform="rotate(-7 65 45)" stroke="currentColor" stroke-linecap="round" fill="none">
+                    <rect x="31" y="16" width="71" height="62" rx="11" stroke-width="2.5"/>
+                    <path d="M32 34h69" stroke-width="2"/>
+                    <path d="M47 10v13M86 10v13" stroke-width="5"/>
+                    <path d="M48 64V56m13 8V48m13 16v-9" stroke-width="7" opacity=".7"/>
+                </g>
+                <circle cx="99" cy="68" r="16" fill="currentColor"/>
+                <path d="M99 67v8m0-14v.4" stroke="var(--vk-on-primary)" stroke-linecap="round" stroke-width="3"/>
+            </svg>
+            <h3>{title}</h3>
+            <p>{hint}</p>
+        </div>
     }
 }
 
@@ -222,6 +256,20 @@ fn load(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn incomplete_ranking_offers_only_available_periods_without_retry() {
+        for (growth, month, period, other) in [
+            (true, true, "tháng này", "Tuần này"),
+            (true, false, "tuần này", "Tháng này"),
+            (false, false, "tuần này", "Đánh giá cao"),
+        ] {
+            let html = view! { <IncompleteRanking growth month /> }.to_html();
+            assert!(html.contains(period) && html.contains(other), "{html}");
+            assert!(html.contains("ranking-calendar") && !html.contains("<button"));
+            assert_eq!(html.contains("chọn"), growth);
+        }
+    }
+
     #[test]
     fn reputation_growth_uses_signed_vietnamese_tenths() {
         assert_eq!(growth_label(152), "+15,2");
