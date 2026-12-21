@@ -1351,7 +1351,9 @@ async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(
-        html.contains("<title>[Mẫu] Mưa trên phố cũ — Vink</title>"),
+        html.contains(
+            "<title>[Mẫu] Mưa trên phố cũ — Tác giả mẫu (dữ liệu phát triển) | Vink</title>"
+        ),
         "{html}"
     );
     assert!(html.contains(r#"rel="canonical""#));

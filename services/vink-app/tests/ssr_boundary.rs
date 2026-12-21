@@ -176,7 +176,14 @@ async fn reader_async_waits_for_secondary_before_committing_headers() {
             serde_json::from_str(schema).unwrap_or_else(|error| panic!("{error}: {schema}"));
         assert_eq!(schema["@type"], "CreativeWork");
         assert_eq!(schema["name"], title);
-        assert_eq!(schema["description"], "Phố cũ mưa giăng sợi mỏng,");
+        let description =
+            "Phố cũ mưa giăng sợi mỏng, / mái ngói rêu xanh lặng thầm. đã theo mưa về rất lâu.";
+        assert_eq!(schema["description"], description);
+        assert_eq!(
+            head.matches(&format!(r#"content="{description}""#)).count(),
+            2
+        );
+        assert!(head.contains(" — Tác giả mẫu (dữ liệu phát triển) | Vink</title>"));
         for property in ["title", "type", "url", "description", "site_name", "image"] {
             assert_eq!(
                 head.matches(&format!("property=\"og:{property}\"")).count(),

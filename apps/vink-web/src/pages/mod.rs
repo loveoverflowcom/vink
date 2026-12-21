@@ -316,7 +316,7 @@ fn ReplacementView(
     view! {
         <Title text=move || format!("{} — Vink", reading_language::copy(notice_key)) />
         <Meta name="robots" content="noindex" />
-        <div id="reader" class=READER_PAGE_CLASS data-state=state>
+        <div id="reader" class=READER_PAGE_CLASS data-state=state data-nosnippet="">
             <vink_ui::Link attr:id="reader-return" attr:lang=move || ui_lang.get() variant=vink_ui::LinkVariant::Standalone href=return_href>
                 <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || {
                     let key = if context.get().query.q.is_empty() { CopyKey::NavExplore } else { CopyKey::NavResults };
@@ -381,13 +381,15 @@ fn PublicationContent(
             return view! { <Title text="Tác phẩm — Vink" /><Meta name="robots" content="noindex" /> }.into_any();
         }
         let mut work = creative_work.clone();
-        author.with(|byline| {
-            if !byline.neutral {
-                work["author"] = serde_json::json!({"@type": "Person", "name": byline.name});
+        let page_title = author.with(|byline| {
+            if byline.neutral || byline.name.trim().is_empty() {
+                return format!("{share_title} — Vink");
             }
+            work["author"] = serde_json::json!({"@type": "Person", "name": byline.name});
+            format!("{share_title} — {} | Vink", byline.name)
         });
         view! {
-            <Title text=format!("{} — Vink", share_title) />
+            <Title text=page_title />
             <PublicHead title=share_title.clone() description=description.clone() canonical=canonical.clone() kind="article" />
             <StructuredData value=work />
         }.into_any()
@@ -457,7 +459,7 @@ fn PublicationContent(
                 <discovery::PublicTags tags=publication.tags child_tags=publication.child_tags />
                 // SSR resolves the summary before HTML. On a client read, the fallback
                 // reserves the pair and the inline affordance inside the same footer group.
-                <div id="work-endorsement" tabindex="-1" class="vk-reader-endorsement min-w-0">
+                <div data-nosnippet="" id="work-endorsement" tabindex="-1" class="vk-reader-endorsement min-w-0">
                     <Suspense fallback=|| view! {
                         <crate::ui::patterns::ActionPairPlaceholder />
                     }>
@@ -472,9 +474,11 @@ fn PublicationContent(
                 </div>
             </footer>
         </article>
-        <collections::ReaderCollections work=discussion_work.clone() />
-        <discussion::ReaderDiscussion work_id=discussion_work />
-        <discussion::ReaderAuthDialog host=reader_auth />
+        <div class="contents" data-nosnippet="">
+            <collections::ReaderCollections work=discussion_work.clone() />
+            <discussion::ReaderDiscussion work_id=discussion_work />
+            <discussion::ReaderAuthDialog host=reader_auth />
+        </div>
         </div>
     }
 }

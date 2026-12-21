@@ -11,6 +11,8 @@ const security = corpus.find(c => c.id === 'network_and_html');
 // Keep the historical Reader fixture intact. New drafts derive their title from a leading H1 (#1106).
 const [epigraph, heading, ...body] = poem.source.split('\n\n');
 const source = [heading, epigraph, ...body].join('\n\n') + '\n' + security.source;
+// With the H1 moved first, the epigraph and stanza now share the opening section.
+const opening = poem.description + ' Dòng đầu ❤️‍🔥 / dòng tiếp. / Dòng ngắt / Dòng cuối.';
 const privateTitle = 'Nhịp mưa trong nháp mới';
 const privateMarker = 'Dòng chỉ thuộc revision thứ hai.';
 const networkHost = 'preview-network.invalid';
@@ -275,11 +277,12 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     'CommonMark structure, line breaks and unsupported extensions match the shared corpus');
 
     check(equal(beforeWasm, afterWasm), 'SSR and hydrated Reader have identical projections');
-    const expectedTitle = JSON.stringify(poem.title + ' — Vink');
+    const byline = live.data.author_display_name;
+    const expectedTitle = JSON.stringify(poem.title + ' — ' + byline + ' | Vink');
     check(await page.eval(`new DOMParser().parseFromString(${JSON.stringify(ssr.text)}, 'text/html').title === ${expectedTitle}
       && document.title === ${expectedTitle}
       && document.querySelector('meta[property="og:title"]').content === ${JSON.stringify(poem.title)}
-      && document.querySelector('meta[name="description"]').content === ${JSON.stringify(poem.description)}
+      && document.querySelector('meta[name="description"]').content === ${JSON.stringify(opening)}
       && document.querySelector('link[rel="canonical"]').href === ${JSON.stringify(reviewer + r1Reader)}
       && document.querySelector('#reader-paper').dataset.revision === ${JSON.stringify(r1.data.revision_id)}`),
     'SSR and hydration expose the title, plain description, canonical URL and the approved revision');

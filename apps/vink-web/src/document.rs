@@ -92,28 +92,61 @@ enum ReadingBody<'a> {
     Markdown(markdown::Markdown),
 }
 
-fn excerpt(line: &str) -> String {
-    let mut output = String::new();
-    let mut remaining = 160;
-    for word in line.split_whitespace() {
-        let length = word.chars().take(remaining + 1).count() + usize::from(!output.is_empty());
-        if length > remaining {
-            break;
-        }
-        if !output.is_empty() {
-            output.push(' ');
-        }
-        output.push_str(word);
-        remaining -= length;
-    }
-    output
+/// Keep a complete opening paragraph or stanza when it fits. Short blocks can
+/// share the description. Never split a word (including combining marks or emoji).
+#[derive(Default)]
+struct Snippet {
+    text: String,
+    length: usize,
+    new_block: bool,
 }
 
-fn first_default_line(source: &str) -> Option<&str> {
-    source
-        .lines()
-        .flat_map(|line| line.split('\r'))
-        .find(|line| !line.trim().is_empty())
+impl Snippet {
+    const TARGET: usize = 120;
+    const MAX: usize = 160;
+
+    fn append(&mut self, source: &str) -> bool {
+        for line in source.lines().flat_map(|line| line.split('\r')) {
+            if line.trim().is_empty() {
+                self.new_block = true;
+                continue;
+            }
+            // Prefer the last whole line to a fragment of the next one.
+            if self.length >= Self::TARGET
+                && (self.new_block
+                    || self.length + 3 + line.trim().chars().take(Self::MAX).count() > Self::MAX)
+            {
+                return false;
+            }
+            let mut separator = if self.text.is_empty() {
+                ""
+            } else if self.new_block {
+                " "
+            } else {
+                " / "
+            };
+            self.new_block = false;
+            for word in line.split_whitespace() {
+                let length =
+                    separator.len() + word.chars().take(Self::MAX - self.length + 1).count();
+                if self.length + length > Self::MAX {
+                    return false;
+                }
+                self.text.push_str(separator);
+                self.text.push_str(word);
+                self.length += length;
+                separator = " ";
+            }
+        }
+        self.new_block = true;
+        self.length < Self::TARGET
+    }
+}
+
+pub(crate) fn excerpt(source: &str) -> String {
+    let mut snippet = Snippet::default();
+    snippet.append(source);
+    snippet.text
 }
 
 fn count_default_blocks(source: &str) -> usize {
@@ -341,9 +374,7 @@ impl<'a> ReadingDocument<'a> {
 
     pub(crate) fn description(&self) -> String {
         match &self.body {
-            ReadingBody::Default(source) => {
-                first_default_line(source).map(excerpt).unwrap_or_default()
-            }
+            ReadingBody::Default(source) => excerpt(source),
             ReadingBody::Markdown(markdown) => markdown.description(),
         }
     }
@@ -379,6 +410,33 @@ mod tests {
                 .description()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn snippet_reads_verse_and_short_paragraphs_in_both_formats() {
+        let verse = "Phố cũ mưa giăng từng sợi mỏng,\nmái ngói rêu xanh vẫn lặng thầm.\nAi để quên chiếc ô màu vàng\nbên hiên quán nước ven sông.";
+        let expected = verse.replace('\n', " / ");
+        assert!((120..=160).contains(&expected.chars().count()));
+        for doc in [
+            default_document(&format!(
+                "  \r\n{}\r\n \r\nKhổ sau",
+                verse.replace('\n', "\r\n")
+            )),
+            markdown_document(&format!(
+                "# Tựa đề\n\n**{}**\n\nKhổ sau",
+                verse.replace('\n', "  \n")
+            )),
+        ] {
+            assert_eq!(ReadingDocument::new(&doc).description(), expected);
+        }
+        let prose = "Một câu ngắn.\n\nĐoạn tiếp theo.";
+        for doc in [default_document(prose), markdown_document(prose)] {
+            assert_eq!(
+                ReadingDocument::new(&doc).description(),
+                "Một câu ngắn. Đoạn tiếp theo."
+            );
+        }
+        assert_eq!(excerpt(&"mưa ".repeat(100)), "mưa ".repeat(40).trim_end());
     }
 
     #[cfg(feature = "ssr")]
@@ -654,7 +712,11 @@ mod tests {
         let poem = "Phố cũ mưa giăng,\r\n  mái ngói rêu.\n\n\tVie\u{0323}\u{0302}t 👩‍👩‍👧‍👦 <script>alert(1)</script> & \"quote\" </p><img src=x>";
         let doc = default_document(poem);
         let reading = ReadingDocument::new(&doc);
-        assert_eq!(reading.description(), "Phố cũ mưa giăng,");
+        assert!(
+            reading
+                .description()
+                .starts_with("Phố cũ mưa giăng, / mái ngói rêu.")
+        );
         assert!(!reading.title_in_body());
 
         let mut html = String::new();

@@ -101,7 +101,7 @@ pub fn WorkByline(
         <div class="vk-work-byline grid [row-gap:min(var(--vk-space-1),4px)] min-w-0 wrap-anywhere" data-size=size.id()>
             <AuthorIdentity author id=profile_id size />
             // Outside the profile link: time is metadata of the work, not of the person.
-            <span class="vk-work-byline__date"><Timestamp instant=published_at disclosure=true /></span>
+            <span data-nosnippet="" class="vk-work-byline__date"><Timestamp instant=published_at disclosure=true /></span>
         </div>
     }
 }
@@ -152,7 +152,7 @@ pub fn ReaderHeader(
             {(!title_in_body).then(|| view! { <Heading level=HeadingLevel::H1 role=TypeRole::Display attr:id=title_id>{title}</Heading> })}
             <div class="vk-reader__byline-row">
                 {move || view! { <WorkByline author=author.get() profile_id=Some("reader-author".into()) size=AvatarSize::Reader /> }}
-                {byline_action.map(|action| view! { <div class="vk-reader__byline-action">{action}</div> })}
+                {byline_action.map(|action| view! { <div data-nosnippet="" class="vk-reader__byline-action">{action}</div> })}
             </div>
         </header>
     }
@@ -502,7 +502,7 @@ fn PublicWorkStat(
     let title = full.clone();
     let zero = shown.is_none().then_some("true");
     view! {
-        <span class="vk-work-stat inline-flex items-center" title=title data-zero=zero>
+        <span data-nosnippet="" class="vk-work-stat inline-flex items-center" title=title data-zero=zero>
             <Icon name=icon />
             {shown.map(|n| view! { <span aria-hidden="true">{n}</span> })}
             <span class="vk-ui-visually-hidden">{full}</span>
