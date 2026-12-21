@@ -20,7 +20,7 @@ const HIDDEN = 'Bản nháp không xuất hiện công khai';
 const FIRST = 'Ánh đèn đầu ngõ';
 const LAST = 'Buổi sớm ngoài hiên';
 const NAME = 'Những ngã rẽ có mưa';
-const CANDIDATE = 'Chữ mới đang đợi xét — ỹ ỷ ữ ợ';
+const CANDIDATE = 'Chữ mới công khai — ỹ ỷ ữ ợ';
 const UI_CONTEXT = '[data-testid="collection-reader-context"]';
 const MEMBER = '.vk-collections__member-title';
 const contextHref = (work, id) => `/w/${work}?collection=${id}`;
@@ -181,7 +181,7 @@ async function openCollectionOptions(page) {
   return menu.items;
 }
 
-// #990 AC-01: the items, their order, disabled state and tone for one review state.
+// #990 AC-01: the items, their order, disabled state and tone for one audience.
 async function verifyOptions(page, expected, state, check, close = true) {
   const items = await openCollectionOptions(page);
   check(items.join(' | ') === expected.join(' | '), `#990 Tùy chọn ${state}: ${items.join(' | ')}`);
@@ -1260,7 +1260,6 @@ export async function collections(author, { args, check, openPage }) {
   await author.click('#collection-order-notice-close');
   await author.waitFor(`!document.querySelector('[data-testid=collection-order-notice]') && document.activeElement?.id === 'collection-members-title'`,
     '#989 closing the notice returns focus to Tác phẩm');
-  await sibling.send('Page.close');
 
   await author.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme',value:'light'}] });
   await author.eval("document.querySelector('#collection-members-title').scrollIntoView({block:'start'})");
@@ -1322,6 +1321,35 @@ export async function collections(author, { args, check, openPage }) {
   await author.viewport(1280, 1000);
   await choose(author, 'Hủy');
 
+  // A lost public-switch response may be retried after another tab has made the collection private.
+  intents.length = 0;
+  author.cdp.listeners.push(recordIntent);
+  try {
+    const lostSwitch = await holdAnswer(author, 'POST', commands);
+    await openCollectionOptions(author);
+    await choose(author, 'Chuyển sang Công khai');
+    check(await lostSwitch.held() === 200 && !(await snackbar(author)),
+      'no public confirmation while the receipt is missing');
+    const published = await accepted(sibling, OWN + '/' + id);
+    check(published.audience === 'public', 'another tab sees the committed public switch');
+    await accepted(sibling, commands, { method:'POST', principal:owner, key:randomUUID(), body:{
+      command:'set_audience', expected_metadata_version:published.metadata_version, audience:'private',
+    } });
+    await lostSwitch.finish(true);
+    const freshDetail = await holdAnswer(author, 'GET', OWN + '/' + id);
+    await choose(author, 'Thử lại thao tác');
+    check(await freshDetail.held() === 200 && !(await snackbar(author)),
+      'the replayed receipt alone does not confirm an audience');
+    await freshDetail.finish();
+    await expectSnackbar(author, 'Lệnh trước đã xử lý. Hiện bộ đang ở Chỉ mình tôi.', check);
+    check(intents.length === 2 && Boolean(intents[0].key && intents[0].payload) &&
+      intents[0].key === intents[1].key && intents[0].payload === intents[1].payload &&
+      (await fetch(base + '/api/v1/collections/' + id)).status === 404,
+      'the same switch key and payload replay without reopening the private collection');
+  } finally {
+    author.cdp.listeners = author.cdp.listeners.filter(listener => listener !== recordIntent);
+    await sibling.send('Page.close');
+  }
   await openCollectionOptions(author);
   await choose(author, 'Chuyển sang Công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Công khai'", 'direct public switch confirmed after detail re-read');
@@ -1352,7 +1380,7 @@ export async function collections(author, { args, check, openPage }) {
     work: '/w/' + first.id + '/anh-den-dau-ngo', profile: '/@' + handle,
     collection: detailHref(id), tag: '/tags/' + formTag.tag_id + '/tan-van',
   }, check);
-  await guest.waitFor(`${HYDRATED} && document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`, 'approved public collection');
+  await guest.waitFor(`${HYDRATED} && document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`, 'public collection');
   await guest.viewport(1280, 900);
   await guest.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme',value:'light'}] });
   check(await guest.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'public collection fits the desktop viewport');
@@ -1396,8 +1424,8 @@ export async function collections(author, { args, check, openPage }) {
 
   await standalone.goto(csr + detailHref(id));
   await standalone.waitFor(`document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`,
-    'approved collection deep link in CSR');
-  await (await splitJourney(standalone)).expect('approved public collection', 'collection');
+    'public collection deep link in CSR');
+  await (await splitJourney(standalone)).expect('public collection', 'collection');
   await standalone.send('Page.bringToFront');
   await standalone.eval("performance.clearResourceTimings(); window.linkNode = document.querySelector('.vk-collections__items a'); linkNode.focus()");
   await standalone.eval(burst);
@@ -1461,6 +1489,12 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.activeElement?.id === 'edit-collection-name'", 'owner edit field receives focus');
   await author.send('Page.bringToFront');
   await metadataLayouts(author, check, 'edit-collection');
+  const paddedName = '\u00a0' + NAME + ' ';
+  await fill(author, '#edit-collection-name', paddedName);
+  await choose(author, 'Về Bộ sưu tập');
+  await author.waitFor(`document.querySelector('#edit-collection-name')?.value === ${JSON.stringify(paddedName)}
+    && document.querySelector('main').innerText.includes('Hãy lưu hoặc hủy')`,
+    'Back preserves an edit consisting only of surrounding Unicode spaces');
   await fill(author, '#edit-collection-name', 'Chữ chưa lưu — ỹ ỷ ữ ợ');
   await choose(author, 'Về Bộ sưu tập');
   await author.waitFor("location.search.startsWith('?bo=') && document.querySelector('#edit-collection-name')?.value === 'Chữ chưa lưu — ỹ ỷ ữ ợ'",
@@ -1499,6 +1533,12 @@ export async function collections(author, { args, check, openPage }) {
   const updatedLocation = oldSlugRes.headers.get('location') ?? '';
   check(oldSlugRes.status === 301 && updatedLocation.startsWith(`/collections/${id}/`) && updatedLocation !== detailHref(id),
     'renamed public collection redirects the old slug to the new canonical slug');
+  const legacy = await fetch(base + '/bo-suu-tap/' + id, { redirect:'manual' });
+  check(legacy.status === 301 && legacy.headers.get('location') === updatedLocation,
+    'legacy URL follows the renamed collection');
+  const publicSitemap = await fetch(base + '/sitemap-collections.xml');
+  check(publicSitemap.status === 200 && (await publicSitemap.text()).includes(updatedLocation),
+    'the public sitemap includes the renamed collection');
   const updatedHtml = await documentAt(base, updatedLocation);
   check(updatedHtml.status === 200 && updatedHtml.html.includes(CANDIDATE), 'renamed public collection renders updated metadata immediately');
   check((await request(admin, QUEUE + '/decisions', { method:'POST', principal:reviewer, body:{} })).status === 404, 'retired decision endpoint returns 404');
@@ -1512,9 +1552,12 @@ export async function collections(author, { args, check, openPage }) {
   const closedBody = await closedOld.text();
   check(closedOld.status === 404 && !closedOld.headers.get('location') && !closedBody.includes(NAME) && !closedBody.includes(CANDIDATE),
     'switching to private returns 404 without revealing Location or name');
+  const closedLegacy = await fetch(base + '/bo-suu-tap/' + id, { redirect:'manual' });
+  check(closedLegacy.status === 404 && !closedLegacy.headers.has('location') && !(await closedLegacy.text()).includes(CANDIDATE),
+    'legacy URL hides private metadata and the canonical slug');
   const closedSitemap = await fetch(base + '/sitemap-collections.xml');
-  const closedSitemapBody = closedSitemap.status === 200 ? await closedSitemap.text() : '';
-  check(!closedSitemapBody.includes(id) && !closedSitemapBody.includes(CANDIDATE),
+  const closedSitemapBody = await closedSitemap.text();
+  check([200, 404].includes(closedSitemap.status) && !closedSitemapBody.includes(id) && !closedSitemapBody.includes(CANDIDATE),
     'private collection is absent from sitemap-collections.xml');
   await assertReader(guest, base + firstHref(first.id,id), "document.querySelector('#reader-paper')", NAME);
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'closed context falls back to independent Reader');
@@ -1528,7 +1571,7 @@ export async function collections(author, { args, check, openPage }) {
   check((await request(author, OWN + '/' + id)).status === 404 && (await request(author, '/api/v1/drafts/' + hidden.id)).status === 200
     && (await request(guest, '/api/v1/works/' + first.id + '/publication')).status === 200, 'deleting a collection preserves its WorkIds and publication independently');
   await checkOwnerTitleBatch(author, { base, owner, work:hidden, check });
-  // Approved empty is a valid 200. More than one API page exercises cursor, sort and the
+  // Public empty is a valid 200. More than one API page exercises cursor, sort and the
   // bounded browser load against a real database. The backend query plan is measured separately.
   const corpus = [];
   for (let index = 0; index < 21; index++) {
@@ -1566,7 +1609,7 @@ export async function collections(author, { args, check, openPage }) {
 
   const empty = await documentAt(base, detailHref(corpus[0]));
   check(empty.status === 200 && empty.html.includes('0 tác phẩm') &&
-    empty.html.includes('data-illustration="collections"'), 'approved empty collection has count zero and artwork in SSR');
+    empty.html.includes('data-illustration="collections"'), 'public empty collection has count zero and artwork in SSR');
   const profilePath = '/api/v1/authors/' + handle + '/collections';
   const head = await accepted(guest, profilePath);
   const tail = await accepted(guest, profilePath + '?cursor=' + encodeURIComponent(head.next_cursor));
@@ -1621,7 +1664,7 @@ export async function collections(author, { args, check, openPage }) {
   check([firstHydrateWasm, standaloneWasm, reopenedHydrateWasm].every(records => records.length === 1) &&
     [firstHydrateWasm, standaloneWasm].every(records => records[0].bytes > 0),
     'Resource Timing records both WASM hosts with transferred payload in the cache-disabled cases');
-  console.log('Collections measurements (loopback, 21 empty approved collections, five warm list GETs, browser Resource Timing): ' +
+  console.log('Collections measurements (loopback, 21 empty public collections, five warm list GETs, browser Resource Timing): ' +
     JSON.stringify({ profileFirstPageMs:samples.map(ms => Math.round(ms * 10) / 10),
       firstHydrateWasm, reopenedHydrateWasm, standaloneWasm }));
   console.log('Collections: real HTTP, App/Identity/PostgreSQL, Product Web SSR/hydration/CSR; direct audience switching without metadata review (#1201).');

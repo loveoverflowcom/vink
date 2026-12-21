@@ -418,27 +418,36 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
         assert_eq!(status, StatusCode::OK, "Staff admin {path}");
         assert_eq!(cache.as_deref(), Some("no-store"));
     }
-    for (method, path) in [
-        ("GET", "/api/v1/staff/moderation/collection-metadata"),
+    // Use each route's own origin and session so the write-origin guard cannot mask a mounted route.
+    for (prefix, origin, header, credential) in [
         (
-            "POST",
-            "/api/v1/staff/moderation/collection-metadata/decisions",
+            "/api/v1/staff",
+            STAFF_ORIGIN,
+            "cookie",
+            staff_admin.as_str(),
         ),
-        ("GET", "/api/v1/moderation/collection-metadata"),
-        ("POST", "/api/v1/moderation/collection-metadata/decisions"),
+        (
+            "/api/v1",
+            ORIGIN,
+            "x-test-principal",
+            product_admin.as_str(),
+        ),
     ] {
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::ORIGIN, STAFF_ORIGIN)
-            .header(header::COOKIE, staff_admin.as_str())
-            .body(Body::empty())
-            .unwrap();
-        assert_eq!(
-            exchange(&app, request).await.status(),
-            StatusCode::NOT_FOUND,
-            "retired collection review route must stay unmounted: {method} {path}"
-        );
+        for (method, suffix) in [("GET", ""), ("POST", "/decisions")] {
+            let path = format!("{prefix}/moderation/collection-metadata{suffix}");
+            let request = Request::builder()
+                .method(method)
+                .uri(&path)
+                .header(header::ORIGIN, origin)
+                .header(header, credential)
+                .body(Body::empty())
+                .unwrap();
+            assert_eq!(
+                exchange(&app, request).await.status(),
+                StatusCode::NOT_FOUND,
+                "retired collection review route must stay unmounted: {method} {path}"
+            );
+        }
     }
     let (status, _, _) = call(&app, "GET", "/api/v1/staff/drafts", Some(admin), None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

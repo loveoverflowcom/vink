@@ -481,7 +481,10 @@ fn quint_collection_counterexamples_are_refused_by_core() {
         );
         if expect_open {
             // Refused stale edit must preserve the original metadata.
-            assert_eq!(collection.owner_view(principal(1)).unwrap().metadata, &metadata(1));
+            assert_eq!(
+                collection.owner_view(principal(1)).unwrap().metadata,
+                &metadata(1)
+            );
         }
     }
 }
@@ -571,10 +574,16 @@ fn command_digest_keeps_existing_tags_and_never_reuses_retired_tags() {
     legacy_tag7.update([7u8]);
     legacy_tag7.update(id.as_uuid().as_bytes());
     legacy_tag7.update(1i64.to_be_bytes());
-    assert_ne!(set_public.digest(), <[u8; 32]>::from(legacy_tag7.finalize()));
+    assert_ne!(
+        set_public.digest(),
+        <[u8; 32]>::from(legacy_tag7.finalize())
+    );
     let mut legacy_tag8 = sha2::Sha256::new();
     legacy_tag8.update(b"vink-collection-command-v1");
     legacy_tag8.update([8u8]);
     legacy_tag8.update(id.as_uuid().as_bytes());
-    assert_ne!(set_private.digest(), <[u8; 32]>::from(legacy_tag8.finalize()));
+    assert_ne!(
+        set_private.digest(),
+        <[u8; 32]>::from(legacy_tag8.finalize())
+    );
 }

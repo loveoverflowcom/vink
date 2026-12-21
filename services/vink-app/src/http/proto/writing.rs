@@ -593,7 +593,10 @@ impl FromProto for wire::MetadataInput {
     }
 }
 
-fn parse_audience(raw: Option<String>, field: &'static str) -> Result<wire::CollectionAudience, ApiError> {
+fn parse_audience(
+    raw: Option<String>,
+    field: &'static str,
+) -> Result<wire::CollectionAudience, ApiError> {
     match required(raw, field)?.as_str() {
         "private" => Ok(wire::CollectionAudience::Private),
         "public" => Ok(wire::CollectionAudience::Public),

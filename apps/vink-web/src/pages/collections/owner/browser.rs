@@ -257,15 +257,19 @@ fn error_text(error: ApiError) -> &'static str {
             "Hãy kiểm tra lại phiên đăng nhập và quyền của bạn."
         }
         ApiError::CollectionLimit => "Đã đạt giới hạn lưu trữ của bộ sưu tập.",
-        ApiError::Invalid { field: Some(ref field) } if field == "name" => {
+        ApiError::Invalid {
+            field: Some(ref field),
+        } if field == "name" => {
             "Tên bộ sưu tập chưa hợp lệ. Không để trống, không chứa ký tự NUL và tối đa 8.192 byte."
         }
-        ApiError::Invalid { field: Some(ref field) } if field == "description" => {
+        ApiError::Invalid {
+            field: Some(ref field),
+        } if field == "description" => {
             "Mô tả bộ sưu tập chưa hợp lệ. Không chứa ký tự NUL và tối đa 8.192 byte."
         }
-        ApiError::Invalid { field: Some(ref field) }
-            if field == "command" || field == "expected_audience" =>
-        {
+        ApiError::Invalid {
+            field: Some(ref field),
+        } if field == "command" || field == "expected_audience" => {
             "Phiên bản trang đã cũ. Hãy tải lại trước khi thao tác."
         }
         ApiError::Invalid { .. } => "Hãy kiểm tra tên, mô tả và danh sách tác phẩm.",
@@ -625,14 +629,8 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
     let metadata_dirty = Memo::new(move |_| {
         detail.with(|value| {
             value.as_ref().is_some_and(|value| {
-                name.get().trim() != value.summary.name
-                    || description.get().trim()
-                        != value
-                            .summary
-                            .description
-                            .as_deref()
-                            .unwrap_or_default()
-                            .trim()
+                name.get() != value.summary.name
+                    || description.get() != value.summary.description.as_deref().unwrap_or_default()
             })
         })
     });
@@ -898,7 +896,8 @@ fn MetadataForm(
     let name_error = move || {
         if name_limit.get() {
             Some("Tên vượt giới hạn lưu trữ.".to_string())
-        } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "name") {
+        } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "name")
+        {
             Some("Hãy kiểm tra lại tên bộ sưu tập.".to_string())
         } else {
             None
@@ -907,14 +906,16 @@ fn MetadataForm(
     let description_error = move || {
         if description_limit.get() {
             Some("Mô tả vượt giới hạn lưu trữ.".to_string())
-        } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "description") {
+        } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "description")
+        {
             Some("Hãy kiểm tra lại mô tả bộ sưu tập.".to_string())
         } else {
             None
         }
     };
     let clear_field_error = move |target: &'static str| {
-        if matches!(error.get_untracked(), Some(ApiError::Invalid { field: Some(ref field) }) if field == target) {
+        if matches!(error.get_untracked(), Some(ApiError::Invalid { field: Some(ref field) }) if field == target)
+        {
             error.set(None);
         }
     };
@@ -932,7 +933,7 @@ fn MetadataForm(
                 && !name_limit.get_untracked() && !description_limit.get_untracked() {
                 let name = name.get_untracked();
                 let text = description.get_untracked();
-                submit.run(Metadata { name, description: (!text.trim().is_empty()).then_some(text) });
+                submit.run(Metadata { name, description: (!text.is_empty()).then_some(text) });
             }
         }>
             <TextField id=format!("{prefix}-name") label="Tên bộ sưu tập" value=name required=true mode

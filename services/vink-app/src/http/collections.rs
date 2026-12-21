@@ -202,24 +202,6 @@ fn wire_body<T>(payload: Result<WireBody<T>, WireBodyRejection>) -> Result<T, Ap
     }
 }
 
-/// Matches JSON unknown-command rejections (including retired `request_public`/`make_private`)
-/// to Protobuf's `field = "command"` validation refusal.
-fn wire_command_body(
-    payload: Result<WireBody<wire::CommandRequest>, WireBodyRejection>,
-) -> Result<wire::CommandRequest, ApiError> {
-    match payload {
-        Ok(WireBody(value)) => Ok(value),
-        Err(WireBodyRejection::Json(rejection)) => {
-            if rejection.body_text().contains("unknown variant `") {
-                Err(invalid("command"))
-            } else {
-                Err(invalid("body"))
-            }
-        }
-        Err(WireBodyRejection::Api(error)) => Err(error),
-    }
-}
-
 async fn create(
     State(app): State<AppState>,
     session: CollectionSession,
@@ -243,7 +225,8 @@ async fn change(
 ) -> Result<Wired<wire::CommandReceipt>, ApiError> {
     use wire::CommandRequest as Input;
     let id = collection_id(&raw)?;
-    let command = match wire_command_body(payload)? {
+    let command = match wire_body(payload)? {
+        Input::Unknown => return Err(invalid("command")),
         Input::Edit {
             expected_metadata_version,
             expected_audience,

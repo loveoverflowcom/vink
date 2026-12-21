@@ -54,6 +54,12 @@ Số đếm, vị trí hiển thị và trước/sau dùng danh sách hiện hà
 - Account: gắn với [vòng đời xóa tài khoản](../accounts/account-deletion.md), `persistence::account_deletion` và `persistence::principal::require_active`, không chờ đến lúc purge. Publication: dùng authority từ [owner xuất bản](../publication/README.md) và `ReaderWork` trong App.
 - Lát [#695](https://github.com/loveoverflowcom/vink/issues/695) và [#696](https://github.com/loveoverflowcom/vink/issues/696) đã hoàn tất baseline trước đó; [#1201](https://github.com/loveoverflowcom/vink/issues/1201) là delta gỡ kiểm duyệt bộ sưu tập.
 
+## Chuyển đổi và khôi phục
+
+1. Chặn ghi bộ sưu tập, kể cả kết luận Staff, và chờ mọi giao dịch của App cũ kết thúc. Sao lưu và kiểm tra khả năng phục hồi trước khi chạy migration. Khóa bảng chỉ bảo vệ giao dịch nâng cấp. Sau khi nhả khóa, lệnh xin duyệt của App cũ có thể ghi `public` và làm lộ bộ ngay qua view mới.
+2. Chạy migration, đối chiếu tập bộ đọc được, sitemap và URL rồi đưa App mới vào phục vụ trước Web mới. Tab cũ gặp lỗi 422 khi đổi quyền hoặc sửa thông tin phải tải lại. Không định tuyến Web mới về App cũ vì App cũ không hiểu lệnh đổi quyền và trả detail theo hợp đồng cũ.
+3. Nếu kiểm tra thất bại trước khi mở ghi, phục hồi bản sao trước nâng cấp cùng App và Web tương ứng. Sau khi đã mở ghi, dừng ghi và giữ dữ liệu mới. Ưu tiên sửa tiếp trên schema hiện tại. Nếu cần quay lại cơ chế duyệt, dùng migration bù và bản App tương thích với lịch sử migration để khôi phục view cũ có `metadata_digest`, điều kiện duyệt và các chỉ mục cũ. Kiểm tra lại đường đọc và giữ kín các bản sửa chưa duyệt trước khi mở lại. Chỉ đổi binary hoặc phục hồi bản sao cũ sau khi đã có ghi mới có thể làm lộ bộ hoặc làm mất thay đổi của tác giả.
+
 ## Phạm vi triển khai và bằng chứng
 
 [Domain](../../../services/vink-app/src/domain/collections.rs), [hợp đồng Application](../../../services/vink-app/src/application/collections.rs) và [Quint/replay](../../../services/vink-app/behavior/collections/README.md) áp dụng mô hình đổi quyền trực tiếp không có trạng thái duyệt metadata. PostgreSQL, [HTTP v1](../../../services/vink-app/contracts/http/v1/collections.md) và Protobuf (`collections.proto`) dùng lệnh `set_audience` (tag 8, digest tag 9) và `edit` kèm `expected_audience` (field 4); hai field cũ `request_public` (6) / `make_private` (7) và `requested_audience` (2) / `review` (3) đã `reserved`. Hai route Staff `/api/v1/staff/moderation/collection-metadata*` đã gỡ khỏi router và catalog.

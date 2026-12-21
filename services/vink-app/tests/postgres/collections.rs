@@ -438,7 +438,7 @@ async fn collections_validation_preserves_unicode_and_enforces_exact_utf8_limits
     assert_eq!(detail["description"], max_desc);
 
     // Duplicate names and omitted/null description allowed; NFD/NFC Unicode preserved verbatim.
-    let nfd_name = "  Mùa mưa — ỹ ỷ ữ ợ  ".to_string();
+    let nfd_name = "  Mu\u{0300}a mưa — ỹ ỷ ữ ợ  ".to_string();
     let dup1 = make(&app, &nfd_name).await;
     let dup2 = make(&app, &nfd_name).await;
     assert_ne!(dup1, dup2);
@@ -457,8 +457,14 @@ async fn collections_validation_preserves_unicode_and_enforces_exact_utf8_limits
         (json!({"name": "   \t\n\u{00A0}\u{2003}"}), "name"),
         (json!({"name": "Tên\0lỗi"}), "name"),
         (json!({"name": over_name}), "name"),
-        (json!({"name": "Hợp lệ", "description": "Mô tả\0lỗi"}), "description"),
-        (json!({"name": "Hợp lệ", "description": over_desc}), "description"),
+        (
+            json!({"name": "Hợp lệ", "description": "Mô tả\0lỗi"}),
+            "description",
+        ),
+        (
+            json!({"name": "Hợp lệ", "description": over_desc}),
+            "description",
+        ),
     ] {
         let (status, err) = post(&app, MINE, OWNER, Uuid::new_v4(), bad_body.clone()).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad_body}");
@@ -603,13 +609,19 @@ async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPo
             "GET",
             QUEUE,
             STAFF_ORIGIN,
-            (header::COOKIE, format!("{STAFF_SESSION_COOKIE}=staff-{ADMIN}")),
+            (
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{ADMIN}"),
+            ),
         ),
         (
             "POST",
             "/api/v1/staff/moderation/collection-metadata/decisions",
             STAFF_ORIGIN,
-            (header::COOKIE, format!("{STAFF_SESSION_COOKIE}=staff-{ADMIN}")),
+            (
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{ADMIN}"),
+            ),
         ),
         (
             "GET",
@@ -625,7 +637,11 @@ async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPo
             .header(cookie_or_auth.0, cookie_or_auth.1)
             .body(Body::empty())
             .unwrap();
-        assert_eq!(exchange(&app, req).await.status(), StatusCode::NOT_FOUND, "{method} {path}");
+        assert_eq!(
+            exchange(&app, req).await.status(),
+            StatusCode::NOT_FOUND,
+            "{method} {path}"
+        );
     }
 
     // Retired JSON commands and legacy edit without expected_audience fail closed (422) without
@@ -636,6 +652,11 @@ async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPo
             "command",
         ),
         (json!({"command":"make_private"}), "command"),
+        (json!({"command":"unknown_command"}), "command"),
+        (
+            json!({"command":"set_audience","expected_metadata_version":1,"audience":"unknown"}),
+            "body",
+        ),
         (
             json!({"command":"edit","expected_metadata_version":1,"name":"Tên cũ"}),
             "expected_audience",
@@ -677,10 +698,17 @@ async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPo
             "expected_audience",
         ),
     ] {
-        let (status, bytes) =
-            post_pb(&app, &format!("{MINE}/{id}/commands"), OWNER, Uuid::new_v4(), raw).await;
+        let (status, bytes) = post_pb(
+            &app,
+            &format!("{MINE}/{id}/commands"),
+            OWNER,
+            Uuid::new_v4(),
+            raw,
+        )
+        .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        let env = vink_app::http::proto::common_pb::ErrorEnvelope::decode(bytes.as_slice()).unwrap();
+        let env =
+            vink_app::http::proto::common_pb::ErrorEnvelope::decode(bytes.as_slice()).unwrap();
         let err = env.error.unwrap();
         assert_eq!(err.code, "validation_failed");
         assert_eq!(err.field.as_deref(), Some(field));
@@ -822,11 +850,11 @@ async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPo
         .unwrap();
     assert!(keys.contains(&(id.to_string(), "Tên công khai mới".into())));
 
-    // Check actual HTTP URL redirect for old slug and sitemap XML.
+    // Probe canonical redirects through the same host and method as the Edge.
     let old_url = exchange(
         &app,
-        Request::get(format!("/collections/{id}/ten-cu"))
-            .header(header::HOST, "vink.test")
+        Request::head(format!("/collections/{id}/ten-cu"))
+            .header(header::HOST, "127.0.0.1:3000")
             .header("x-vink-document", "1")
             .body(Body::empty())
             .unwrap(),
@@ -851,8 +879,8 @@ async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPo
     );
     let closed_url = exchange(
         &app,
-        Request::get(format!("/collections/{id}/ten-cong-khai-moi"))
-            .header(header::HOST, "vink.test")
+        Request::head(format!("/collections/{id}/ten-cong-khai-moi"))
+            .header(header::HOST, "127.0.0.1:3000")
             .header("x-vink-document", "1")
             .body(Body::empty())
             .unwrap(),
@@ -1297,23 +1325,31 @@ async fn collections_direct_audience_migration_classifies_legacy_rows_without_le
     .await
     .unwrap();
 
-    // Helper to insert a collection with optional matching decision row.
-    async fn seed_row(
-        pool: &PgPool,
+    // Vary one legacy fact at a time around a valid public row.
+    #[derive(Clone, Copy)]
+    struct Legacy {
         owner: Uuid,
-        name: &str,
-        desc: Option<&str>,
+        desc: Option<&'static str>,
         meta_ver: i64,
         order_ver: i64,
-        audience: &str,
+        audience: &'static str,
         rev_gen: i64,
-        status: &str,
+        status: &'static str,
         policy: Option<i64>,
-        digest: Option<Vec<u8>>,
-        decision: Option<(i64, &str)>,
-    ) -> Uuid {
+        verdict: Option<&'static str>,
+        bad_digest: bool,
+        decision_version: Option<i64>,
+    }
+    async fn seed_row(pool: &PgPool, name: &str, row: Legacy) -> Uuid {
         let id = Uuid::new_v4();
-        let eval = (status != "idle").then(Uuid::new_v4);
+        let eval = (row.status != "idle").then(Uuid::new_v4);
+        let digest = eval.map(|_| {
+            if row.bad_digest {
+                vec![0xAB; 32]
+            } else {
+                rust_metadata_digest(name, row.desc)
+            }
+        });
         sqlx::query(
             "INSERT INTO personal_collections
               (id, owner_id, name, description, metadata_version, order_version, audience,
@@ -1321,21 +1357,21 @@ async fn collections_direct_audience_migration_classifies_legacy_rows_without_le
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
         )
         .bind(id)
-        .bind(owner)
+        .bind(row.owner)
         .bind(name)
-        .bind(desc)
-        .bind(meta_ver)
-        .bind(order_ver)
-        .bind(audience)
-        .bind(rev_gen)
+        .bind(row.desc)
+        .bind(row.meta_ver)
+        .bind(row.order_ver)
+        .bind(row.audience)
+        .bind(row.rev_gen)
         .bind(eval)
         .bind(digest.as_deref())
-        .bind(policy)
-        .bind(status)
+        .bind(row.policy)
+        .bind(row.status)
         .execute(pool)
         .await
         .unwrap();
-        if let (Some(eval_id), Some(d), Some((d_policy, verdict))) = (eval, digest, decision) {
+        if let (Some(eval_id), Some(d), Some(verdict)) = (eval, digest, row.verdict) {
             sqlx::query(
                 "INSERT INTO collection_metadata_decisions
                   (evaluation_id, collection_id, moderator_id, metadata_version,
@@ -1345,10 +1381,10 @@ async fn collections_direct_audience_migration_classifies_legacy_rows_without_le
             .bind(eval_id)
             .bind(id)
             .bind(ADMIN)
-            .bind(meta_ver)
-            .bind(rev_gen)
+            .bind(row.decision_version.unwrap_or(row.meta_ver))
+            .bind(row.rev_gen)
             .bind(d.as_slice())
-            .bind(d_policy)
+            .bind(row.policy)
             .bind(verdict)
             .execute(pool)
             .await
@@ -1357,60 +1393,136 @@ async fn collections_direct_audience_migration_classifies_legacy_rows_without_le
         id
     }
 
-    let private_idle = seed_row(&pool, OWNER, "Riêng tư", None, 1, 1, "private", 0, "idle", None, None, None).await;
+    let approved = Legacy {
+        owner: OWNER,
+        desc: None,
+        meta_ver: 1,
+        order_ver: 1,
+        audience: "public",
+        rev_gen: 1,
+        status: "approved",
+        policy: Some(1),
+        verdict: Some("approved"),
+        bad_digest: false,
+        decision_version: None,
+    };
+    let idle = Legacy {
+        status: "idle",
+        policy: None,
+        verdict: None,
+        ..approved
+    };
+    let private_idle = seed_row(
+        &pool,
+        "Riêng tư",
+        Legacy {
+            audience: "private",
+            rev_gen: 0,
+            ..idle
+        },
+    )
+    .await;
     let valid_desc_name = "Công khai hợp lệ — tiếng Việt";
     let valid_desc = "Mô tả có dấu ỹ ỷ ữ ợ";
-    let valid_digest = rust_metadata_digest(valid_desc_name, Some(valid_desc));
     let valid_public = seed_row(
-        &pool, OWNER, valid_desc_name, Some(valid_desc), 3, 4, "public", 2, "approved",
-        Some(1), Some(valid_digest.clone()), Some((1, "approved")),
-    ).await;
+        &pool,
+        valid_desc_name,
+        Legacy {
+            desc: Some(valid_desc),
+            meta_ver: 3,
+            order_ver: 4,
+            rev_gen: 2,
+            ..approved
+        },
+    )
+    .await;
     sqlx::query("INSERT INTO personal_collection_members (collection_id, work_id, position) VALUES ($1, $2, 0)")
         .bind(valid_public).bind(WORK).execute(&pool).await.unwrap();
-
-    let empty_name = "Công khai rỗng";
-    let empty_public = seed_row(
-        &pool, OWNER, empty_name, None, 1, 1, "public", 1, "approved",
-        Some(1), Some(rust_metadata_digest(empty_name, None)), Some((1, "approved")),
-    ).await;
-
+    let empty_public = seed_row(&pool, "Công khai rỗng", approved).await;
     let susp_name = "Tạm đình chỉ";
     let suspended_valid = seed_row(
-        &pool, suspended_owner, susp_name, None, 2, 1, "public", 1, "approved",
-        Some(1), Some(rust_metadata_digest(susp_name, None)), Some((1, "approved")),
-    ).await;
-
-    let public_idle = seed_row(&pool, OWNER, "Đã sửa chờ gửi", None, 2, 1, "public", 1, "idle", None, None, None).await;
-    let public_pending = seed_row(
-        &pool, OWNER, "Đang chờ", None, 1, 1, "public", 1, "pending",
-        Some(1), Some(rust_metadata_digest("Đang chờ", None)), None,
-    ).await;
+        &pool,
+        susp_name,
+        Legacy {
+            owner: suspended_owner,
+            meta_ver: 2,
+            ..approved
+        },
+    )
+    .await;
+    let public_idle = seed_row(
+        &pool,
+        "Đã sửa chờ gửi",
+        Legacy {
+            meta_ver: 2,
+            ..idle
+        },
+    )
+    .await;
+    let pending = Legacy {
+        status: "pending",
+        verdict: None,
+        ..approved
+    };
+    let public_pending = seed_row(&pool, "Đang chờ", pending).await;
     let public_rejected = seed_row(
-        &pool, OWNER, "Bị từ chối", None, 1, 1, "public", 1, "rejected",
-        Some(1), Some(rust_metadata_digest("Bị từ chối", None)), Some((1, "rejected")),
-    ).await;
+        &pool,
+        "Bị từ chối",
+        Legacy {
+            status: "rejected",
+            verdict: Some("rejected"),
+            ..approved
+        },
+    )
+    .await;
     let public_retryable = seed_row(
-        &pool, OWNER, "Thử lại", None, 1, 1, "public", 1, "retryable",
-        Some(1), Some(rust_metadata_digest("Thử lại", None)), None,
-    ).await;
+        &pool,
+        "Thử lại",
+        Legacy {
+            status: "retryable",
+            ..pending
+        },
+    )
+    .await;
     let stale_policy = seed_row(
-        &pool, OWNER, "Policy cũ", None, 1, 1, "public", 1, "approved",
-        Some(2), Some(rust_metadata_digest("Policy cũ", None)), Some((2, "approved")),
-    ).await;
+        &pool,
+        "Policy cũ",
+        Legacy {
+            policy: Some(2),
+            ..approved
+        },
+    )
+    .await;
     let missing_decision = seed_row(
-        &pool, OWNER, "Thiếu quyết định", None, 1, 1, "public", 1, "approved",
-        Some(1), Some(rust_metadata_digest("Thiếu quyết định", None)), None,
-    ).await;
-    // Matches SQL decision join, but Rust SHA-256 digest mismatches!
+        &pool,
+        "Thiếu quyết định",
+        Legacy {
+            verdict: None,
+            ..approved
+        },
+    )
+    .await;
+    let mismatched = seed_row(
+        &pool,
+        "Sai phiên bản",
+        Legacy {
+            meta_ver: 2,
+            decision_version: Some(1),
+            ..approved
+        },
+    )
+    .await;
+    // Both SQL records agree on the digest, but it does not match the stored text.
     let bad_digest = seed_row(
-        &pool, OWNER, "Sai digest", None, 1, 1, "public", 1, "approved",
-        Some(1), Some(vec![0xAB; 32]), Some((1, "approved")),
-    ).await;
-    let blank_name = " \u{00A0}\u{2003}";
-    let blank_approved = seed_row(
-        &pool, OWNER, blank_name, None, 1, 1, "public", 1, "approved",
-        Some(1), Some(rust_metadata_digest(blank_name, None)), Some((1, "approved")),
-    ).await;
+        &pool,
+        "Sai digest",
+        Legacy {
+            bad_digest: true,
+            ..approved
+        },
+    )
+    .await;
+    let blank_approved = seed_row(&pool, " \u{00A0}\u{2003}", approved).await;
 
     // Seed an existing add receipt so we prove receipts survive upgrade unchanged.
     let kept_key = Uuid::new_v4();
@@ -1431,6 +1543,12 @@ async fn collections_direct_audience_migration_classifies_legacy_rows_without_le
     .await
     .unwrap();
 
+    let cursor_key: Uuid =
+        sqlx::query_scalar("SELECT cursor_key FROM personal_collections WHERE id=$1")
+            .bind(valid_public)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     // Run upgrade migration (#1201).
     vink_app::persistence::migrate(&pool).await.unwrap();
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Current);
@@ -1457,52 +1575,89 @@ async fn collections_direct_audience_migration_classifies_legacy_rows_without_le
         public_retryable,
         stale_policy,
         missing_decision,
+        mismatched,
         bad_digest,
         blank_approved,
     ] {
-        assert_eq!(audience_of(hidden).await, "private", "row {hidden} must stay private");
+        assert_eq!(
+            audience_of(hidden).await,
+            "private",
+            "row {hidden} must stay private"
+        );
     }
 
     // Check public view, sitemap and redirect helper before lifting suspension.
-    let visible: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM public_personal_collections ORDER BY id")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+    let visible: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM public_personal_collections ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     let mut expected_visible = vec![valid_public, empty_public];
     expected_visible.sort();
     assert_eq!(visible, expected_visible);
     let store = PgStore::new(pool.clone());
     assert_eq!(
-        store.public_collection_name(valid_public).await.unwrap().as_deref(),
+        store
+            .public_collection_name(valid_public)
+            .await
+            .unwrap()
+            .as_deref(),
         Some(valid_desc_name)
     );
-    assert_eq!(store.public_collection_name(bad_digest).await.unwrap(), None);
-    assert_eq!(store.public_collection_name(suspended_valid).await.unwrap(), None);
+    assert_eq!(
+        store.public_collection_name(bad_digest).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        store.public_collection_name(suspended_valid).await.unwrap(),
+        None
+    );
 
     // Lifting temporary suspension restores visibility of the previously valid public collection.
-    sqlx::query("UPDATE principal_suspensions SET lifted_at = clock_timestamp() WHERE principal_id = $1")
-        .bind(suspended_owner)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE principal_suspensions SET lifted_at = clock_timestamp() WHERE principal_id = $1",
+    )
+    .bind(suspended_owner)
+    .execute(&pool)
+    .await
+    .unwrap();
     assert_eq!(
-        store.public_collection_name(suspended_valid).await.unwrap().as_deref(),
+        store
+            .public_collection_name(suspended_valid)
+            .await
+            .unwrap()
+            .as_deref(),
         Some(susp_name)
     );
 
     // Verify IDs, versions, members, receipts and historical decision audit rows were preserved.
-    let (meta_ver, order_ver): (i64, i64) =
-        sqlx::query_as("SELECT metadata_version, order_version FROM personal_collections WHERE id=$1")
-            .bind(valid_public)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let (meta_ver, order_ver): (i64, i64) = sqlx::query_as(
+        "SELECT metadata_version, order_version FROM personal_collections WHERE id=$1",
+    )
+    .bind(valid_public)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!((meta_ver, order_ver), (3, 4));
     let decisions: i64 = sqlx::query_scalar("SELECT count(*) FROM collection_metadata_decisions")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(decisions, 7);
+    assert_eq!(decisions, 8);
+    let preserved: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT FROM personal_collections c JOIN personal_collection_members m ON m.collection_id=c.id
+            WHERE c.id=$1 AND c.cursor_key=$2 AND c.description=$3 AND m.work_id=$4 AND m.position=0
+        )",
+    )
+    .bind(valid_public)
+    .bind(cursor_key)
+    .bind(valid_desc)
+    .bind(WORK)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(preserved);
     let (app, _) = collections_app_seeded(&pool).await;
     let replayed = command(
         &app,
@@ -1513,6 +1668,20 @@ async fn collections_direct_audience_migration_classifies_legacy_rows_without_le
     .await;
     assert_eq!(replayed.0, StatusCode::OK);
     assert_eq!(replayed.1["applied"], true);
+
+    // A post-upgrade write clears the old approval pointer and keeps the audit row.
+    set_private(&app, valid_public, 3).await;
+    let reset: bool = sqlx::query_scalar(
+        "SELECT review_status='idle' AND evaluation_id IS NULL AND metadata_digest IS NULL
+                AND policy_version IS NULL AND review_generation=2 AND order_version=4
+                AND EXISTS (SELECT FROM collection_metadata_decisions WHERE collection_id=$1)
+           FROM personal_collections WHERE id=$1",
+    )
+    .bind(valid_public)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(reset);
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

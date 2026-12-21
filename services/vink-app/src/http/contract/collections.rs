@@ -69,6 +69,9 @@ pub enum CommandRequest {
         expected_metadata_version: i64,
         audience: CollectionAudience,
     },
+    // Only the command tag gets this fallback. Malformed fields still fail deserialization.
+    #[serde(other, skip_serializing)]
+    Unknown,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
