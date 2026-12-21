@@ -84,6 +84,7 @@ tasks.named("check") { dependsOn(verifyDependencyGraph) }
 // reruns the JVM tests, and no copy can drift from the oracle.
 val readLifecycleVectors = layout.projectDirectory.dir("../../vink-web/behavior")
 val canonicalUrlFixtures = layout.projectDirectory.file("../../../docs/architecture/canonical-urls-fixtures.json")
+val readingLanguageVectors = layout.projectDirectory.file("../../../docs/domains/public-reading/reading-language-vectors.json")
 tasks.named<Test>("jvmTest") {
     testLogging {
         events(TestLogEvent.FAILED)
@@ -99,8 +100,12 @@ tasks.named<Test>("jvmTest") {
     inputs.file(canonicalUrlFixtures)
         .withPropertyName("canonicalUrlFixtures")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(readingLanguageVectors)
+        .withPropertyName("readingLanguageVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("vink.readLifecycleVectors", readLifecycleVectors.asFile.absolutePath)
     systemProperty("vink.canonicalUrlFixtures", canonicalUrlFixtures.asFile.absolutePath)
+    systemProperty("vink.readingLanguageVectors", readingLanguageVectors.asFile.absolutePath)
     listOf("vink.pbt.seed", "vink.pbt.cases", "vink.pbt.maxSteps").forEach { key ->
         val value = providers.systemProperty(key).orElse(providers.gradleProperty(key)).orNull
         if (value != null) {

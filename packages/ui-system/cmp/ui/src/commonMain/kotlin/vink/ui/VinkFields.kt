@@ -6,14 +6,17 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardActionScope
@@ -41,16 +44,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -354,7 +365,10 @@ fun VinkSwitch(
     enabled: Boolean = true,
 ) = Toggle(true, label, checked, onChange, modifier, help, null, enabled)
 
-/** One of several options in a selectable group; each row is one target. */
+/** Visual style of [VinkRadioGroup]: standard radio rows or rounded full-width selection tiles. */
+enum class RadioVariant { Standard, Tiles }
+
+/** One of several options in a selectable group; each row or tile is one target. */
 @Composable
 fun VinkRadioGroup(
     legend: String,
@@ -366,33 +380,131 @@ fun VinkRadioGroup(
     error: String? = null,
     required: Boolean = false,
     enabled: Boolean = true,
+    variant: RadioVariant = RadioVariant.Standard,
+    optionStateDescription: ((ChoiceOption) -> String?)? = null,
 ) {
-    val c = LocalVink.current.colors
+    val vink = LocalVink.current
+    val c = vink.colors
     val shown = error.present()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1)) {
-        Row(Modifier.semantics(mergeDescendants = true) {}) {
-            VinkText(legend, role = TypeRole.Label)
-            if (required) VinkText(" (bắt buộc)", role = TypeRole.Caption, tone = TextTone.Muted)
+    val requesters = remember(options.map { it.value }) { List(options.size) { FocusRequester() } }
+    fun moveSelection(fromIndex: Int, step: Int): Boolean {
+        if (options.isEmpty()) return false
+        var idx = fromIndex
+        repeat(options.size) {
+            idx = (idx + step + options.size) % options.size
+            val candidate = options[idx]
+            if (enabled && !candidate.disabled) {
+                onChange(candidate.value)
+                runCatching { requesters[idx].requestFocus() }
+                return true
+            }
         }
-        Column(Modifier.selectableGroup().semantics { if (shown != null) error(shown) }) {
-            options.forEach { option ->
+        return false
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1)) {
+        if (legend.isNotBlank()) {
+            Row(Modifier.semantics(mergeDescendants = true) {}) {
+                VinkText(legend, role = TypeRole.Label)
+                if (required) VinkText(" (bắt buộc)", role = TypeRole.Caption, tone = TextTone.Muted)
+            }
+        }
+        Column(
+            Modifier.selectableGroup().semantics { if (shown != null) error(shown) },
+            verticalArrangement = Arrangement.spacedBy(if (variant == RadioVariant.Tiles) 6.dp else 0.dp),
+        ) {
+            options.forEachIndexed { index, option ->
+                val selected = option.value == value
                 val on = enabled && !option.disabled
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = maxOf(48.dp, VinkDimens.DensityControlHeight))
-                        .selectable(option.value == value, enabled = on, role = Role.RadioButton) { onChange(option.value) },
-                    horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        option.value == value,
-                        onClick = null,
-                        enabled = on,
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = c[ColorRole.Primary],
-                            unselectedColor = if (shown != null) c[ColorRole.Error] else c[ColorRole.Outline],
-                        ),
-                    )
-                    VinkText(option.label, tone = if (on) TextTone.Default else TextTone.Muted)
+                val hiddenState = optionStateDescription?.invoke(option)?.present()
+                val keyNav = Modifier.onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown || !on) {
+                        false
+                    } else {
+                        when (event.key) {
+                            Key.DirectionDown, Key.DirectionRight -> moveSelection(index, +1)
+                            Key.DirectionUp, Key.DirectionLeft -> moveSelection(index, -1)
+                            else -> false
+                        }
+                    }
+                }
+                if (variant == RadioVariant.Tiles) {
+                    val shape = RoundedCornerShape(16.dp)
+                    val containerColor = when {
+                        !on -> c[ColorRole.DisabledContainer]
+                        selected -> c[ColorRole.Primary]
+                        else -> c[ColorRole.SurfaceContainerHighest]
+                    }
+                    val contentColor = when {
+                        !on -> c[ColorRole.DisabledContent]
+                        selected -> c[ColorRole.OnPrimary]
+                        else -> c[ColorRole.OnSurface]
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                            .clip(shape)
+                            .background(containerColor)
+                            .focusRequester(requesters[index])
+                            .then(keyNav)
+                            .selectable(selected, enabled = on, role = Role.RadioButton) { onChange(option.value) }
+                            .semantics {
+                                if (hiddenState != null) stateDescription = hiddenState
+                            }
+                            .padding(horizontal = VinkDimens.Space4, vertical = VinkDimens.Space2),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(22.dp).clip(CircleShape)
+                                .then(
+                                    if (selected) {
+                                        Modifier.background(if (on) c[ColorRole.OnPrimary] else c[ColorRole.DisabledContent])
+                                    } else {
+                                        Modifier.border(
+                                            2.dp,
+                                            if (shown != null && on) c[ColorRole.Error] else c[ColorRole.Outline],
+                                            CircleShape,
+                                        )
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                VinkIcon(
+                                    IconName.Check,
+                                    Modifier.size(16.dp),
+                                    tint = if (on) c[ColorRole.Primary] else c[ColorRole.DisabledContainer],
+                                )
+                            }
+                        }
+                        Text(
+                            option.label,
+                            style = vink.text(VinkTextRoles.Body).copy(fontWeight = FontWeight.SemiBold),
+                            color = contentColor,
+                        )
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = maxOf(48.dp, VinkDimens.DensityControlHeight))
+                            .focusRequester(requesters[index])
+                            .then(keyNav)
+                            .selectable(selected, enabled = on, role = Role.RadioButton) { onChange(option.value) }
+                            .semantics {
+                                if (hiddenState != null) stateDescription = hiddenState
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected,
+                            onClick = null,
+                            enabled = on,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = c[ColorRole.Primary],
+                                unselectedColor = if (shown != null) c[ColorRole.Error] else c[ColorRole.Outline],
+                            ),
+                        )
+                        VinkText(option.label, tone = if (on) TextTone.Default else TextTone.Muted)
+                    }
                 }
             }
         }

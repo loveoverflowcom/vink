@@ -41,6 +41,7 @@ fun ReaderRoute(
     onOpenTag: ((PublicTag) -> Unit)? = null,
     clockMillis: (() -> Long)? = null,
     loadingPolicy: LoadingPolicy = LoadingPolicy(),
+    language: ReaderLanguageUi? = null,
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnOpenHref by rememberUpdatedState(onOpenHref)
@@ -85,6 +86,7 @@ fun ReaderRoute(
             onOpenTag = openTagCallback,
             clockMillis = clockMillis,
             loadingPolicy = loadingPolicy,
+            language = language,
         )
     }
 }

@@ -29,7 +29,8 @@ internal data class ReplacementCopy(
     val tag: String,
 )
 
-internal fun displayTitle(rawTitle: String): String = rawTitle.trim().ifEmpty { "Chưa đặt tên" }
+internal fun displayTitle(rawTitle: String, copy: ReaderCopy = ReaderCopy.Vi): String =
+    rawTitle.trim().ifEmpty { copy.untitled }
 
 internal fun formatUtcDate(rfc3339: String): String {
     val parts = rfc3339.take(10).split('-')
@@ -40,7 +41,7 @@ internal fun formatUtcDate(rfc3339: String): String {
     }
 }
 
-internal fun resolveAuthorUi(publication: Publication): ReaderAuthorUi = when (val auth = publication.author) {
+internal fun resolveAuthorUi(publication: Publication, copy: ReaderCopy = ReaderCopy.Vi): ReaderAuthorUi = when (val auth = publication.author) {
     is AuthorProjection.Linked -> ReaderAuthorUi(
         name = auth.author.penName.ifBlank { publication.authorDisplayName },
         identityKey = auth.author.handle.ifBlank { null },
@@ -48,7 +49,7 @@ internal fun resolveAuthorUi(publication: Publication): ReaderAuthorUi = when (v
         isModerator = auth.author.isModerator == true,
     )
     is AuthorProjection.Deleted -> ReaderAuthorUi(
-        name = auth.label.ifBlank { "Tài khoản đã xóa" },
+        name = auth.label.ifBlank { copy.deletedAccount },
         identityKey = null,
         linked = null,
         isModerator = false,
@@ -60,7 +61,7 @@ internal fun resolveAuthorUi(publication: Publication): ReaderAuthorUi = when (v
         isModerator = false,
     )
     AuthorProjection.Unsupported -> ReaderAuthorUi(
-        name = "Chưa xác nhận được tác giả",
+        name = copy.unknownAuthor,
         identityKey = null,
         linked = null,
         isModerator = false,
@@ -73,45 +74,45 @@ internal fun resolveAuthorUi(publication: Publication): ReaderAuthorUi = when (v
     )
 }
 
-internal fun replacementCopy(outcome: ReaderOutcome.Replacement): ReplacementCopy = when (outcome) {
+internal fun replacementCopy(outcome: ReaderOutcome.Replacement, copy: ReaderCopy = ReaderCopy.Vi): ReplacementCopy = when (outcome) {
     is ReaderOutcome.Hidden -> ReplacementCopy(
-        badge = "Không hiển thị",
+        badge = copy.hiddenBadge,
         authorName = null,
-        heading = "Nội dung đã được ẩn",
-        detail = "Tác phẩm này không còn hiển thị với người đọc.",
+        heading = copy.hiddenTitle,
+        detail = copy.hiddenDetail,
         tag = "reader-hidden",
     )
     is ReaderOutcome.AuthorDeleted -> ReplacementCopy(
-        badge = "Đã xóa",
+        badge = copy.deletedBadge,
         authorName = null,
-        heading = "Tác phẩm đã bị xóa",
-        detail = "Tác giả đã xóa tác phẩm này.",
+        heading = copy.deletedTitle,
+        detail = copy.deletedDetail,
         tag = "reader-author-deleted",
     )
     is ReaderOutcome.ReviewWithdrawn -> ReplacementCopy(
-        badge = "Gỡ sau kiểm duyệt",
+        badge = copy.withdrawnBadge,
         authorName = outcome.authorName.takeIf { it.isNotBlank() },
-        heading = "Bản này đã bị gỡ sau khi kiểm duyệt.",
-        detail = "Bản công khai của tác phẩm đã được rút sau khi kiểm duyệt.",
+        heading = copy.withdrawnTitle,
+        detail = copy.withdrawnDetail,
         tag = "reader-review-withdrawn",
     )
 }
 
-internal fun failureProblem(failure: ReadFailure): Problem = when (failure) {
+internal fun failureProblem(failure: ReadFailure, copy: ReaderCopy = ReaderCopy.Vi): Problem = when (failure) {
     ReadFailure.NotFound -> Problem(
         kind = ProblemKind.NotFound,
-        title = "Không tìm thấy trang này.",
-        message = "Hãy kiểm tra lại đường dẫn.",
+        title = copy.notFoundTitle,
+        message = copy.notFoundMessage,
     )
     ReadFailure.Unavailable -> Problem(
         kind = ProblemKind.Unavailable,
-        title = "Tạm thời chưa đọc được nội dung.",
-        message = "Chưa thể tải nội dung lúc này.",
-    ).withAction(RecoveryIntent.Retry, "Thử lại")!!
+        title = copy.unavailableTitle,
+        message = copy.unavailableMessage,
+    ).withAction(RecoveryIntent.Retry, copy.retry)!!
     ReadFailure.Unreadable -> Problem(
         kind = ProblemKind.Unknown,
-        title = "Chưa thể hiển thị tác phẩm này.",
-        message = "Phiên bản ứng dụng hiện tại chưa đọc được dữ liệu trả về.",
+        title = copy.unreadableTitle,
+        message = copy.unreadableMessage,
     )
 }
 
@@ -127,9 +128,9 @@ internal fun regionStateFor(state: ReaderState, slow: Boolean): RegionState = if
     RegionState(Content.Present(), phase)
 }
 
-internal fun pendingRecoveryFor(state: ReaderState): PendingRecovery? =
+internal fun pendingRecoveryFor(state: ReaderState, copy: ReaderCopy = ReaderCopy.Vi): PendingRecovery? =
     if (state.content == null && state.inFlight != null && state.failure == ReadFailure.Unavailable) {
-        PendingRecovery(RecoveryIntent.Retry, "Đang tải…")
+        PendingRecovery(RecoveryIntent.Retry, copy.loadingRetry)
     } else {
         null
     }
