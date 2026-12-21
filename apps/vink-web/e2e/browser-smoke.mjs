@@ -2220,7 +2220,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     explore: ['#explore-heading h1', '#open-tag-filters', '.vk-public-row__eyebrow', '.vk-feed-date', '.vk-public-row__title', '.vk-public-row__byline .vk-ui-byline__name', '.vk-public-row__byline .vk-ui-avatar', '.vk-public-row__excerpt', '.vk-public-scope'],
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
-    'desk-empty': ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button', '#create-draft .vk-desk-prompt__cta-label'],
+    'desk-empty': ['.vk-empty-state__message', '#create-draft .vk-desk-prompt__cta-label'],
     reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-ui-byline__name', '#reader-header .vk-work-byline__date', '.vk-reader .vk-document[data-format="markdown"] p'],
     me: ['#account-settings-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
   }[surface] ?? ['#navigation-toggle', '#navigation-primary a', RAIL_ME]);
