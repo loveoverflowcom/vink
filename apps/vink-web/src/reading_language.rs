@@ -2,6 +2,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Language {
     Vi,
+    #[cfg_attr(not(any(feature = "csr", test)), allow(dead_code))]
     En,
 }
 
@@ -191,6 +192,18 @@ pub(crate) enum CopyKey {
     ReaderWithdrawnBadge,
     ReaderWithdrawnTitle,
     ReaderWithdrawnDetail,
+}
+
+/// Only the scratch CSR host provides this context, including when Vietnamese is selected.
+pub(crate) fn pilot_enabled() -> bool {
+    #[cfg(feature = "csr")]
+    {
+        leptos::prelude::use_context::<leptos::prelude::RwSignal<ReadingLanguage>>().is_some()
+    }
+    #[cfg(not(feature = "csr"))]
+    {
+        false
+    }
 }
 
 #[inline]

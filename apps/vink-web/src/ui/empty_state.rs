@@ -156,7 +156,7 @@ pub(crate) fn NotFoundContent(
     #[prop(optional)] reader_copy: bool,
 ) -> impl IntoView {
     use crate::reading_language::{self, CopyKey, Language};
-    if reader_copy {
+    if reader_copy && reading_language::pilot_enabled() {
         let lang = Signal::derive(reading_language::current_code);
         let title =
             TextProp::from(move || reading_language::copy(CopyKey::ReaderNotFound).to_owned());
