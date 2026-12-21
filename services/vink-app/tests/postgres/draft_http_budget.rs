@@ -137,7 +137,11 @@ async fn draft_http_budget_accepts_client_corpus_and_preserves_authority(pool: P
     }
     cases.push((
         "crlf-byte-limit".into(),
-        source("markdown", &"\r\n".repeat(MAX_SOURCE_BYTES / 2)),
+        // Keep the exact byte boundary while including a visible, two-byte letter.
+        source(
+            "markdown",
+            &format!("ơ{}", "\r\n".repeat(MAX_SOURCE_BYTES / 2 - 1)),
+        ),
     ));
     cases.push((
         "markdown-derived-title".into(),
