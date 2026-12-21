@@ -1090,12 +1090,12 @@
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/list.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__fact .vk-saved-row__meta .vk-saved-row__neutral .vk-saved-skeleton"
+        "families": "#saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta .vk-saved-row__neutral .vk-saved-skeleton"
       },
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-byline .vk-library-card .vk-library-empty .vk-library-eyebrow .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
+        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-body .vk-library-byline .vk-library-card .vk-library-empty .vk-library-excerpt .vk-library-eyebrow .vk-library-form .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/draft_read.rs",
@@ -1242,7 +1242,7 @@
       {
         "owner": "packages/ui-system/leptos/src/feedback.rs",
         "reason": "Dialog, lớp phủ, trạng thái và chuyển động phản hồi.",
-        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-arc__track .vk-ui-dialog .vk-ui-dialog--large .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__icon .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__label .vk-ui-edge__track .vk-ui-notice .vk-ui-panel .vk-ui-panel__actions .vk-ui-panel__code .vk-ui-panel__message .vk-ui-panel__symbol .vk-ui-region .vk-ui-region__progress .vk-ui-region__skeleton .vk-ui-region__unlawful .vk-ui-skeleton .vk-ui-skeleton--block .vk-ui-skeleton--text .vk-ui-skeleton__avatar .vk-ui-skeleton__line .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__action .vk-ui-snackbar__close .vk-ui-snackbar__text"
+        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-arc__track .vk-ui-dialog .vk-ui-dialog--large .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__header-action .vk-ui-dialog__icon .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__label .vk-ui-edge__track .vk-ui-notice .vk-ui-panel .vk-ui-panel__actions .vk-ui-panel__code .vk-ui-panel__message .vk-ui-panel__symbol .vk-ui-region .vk-ui-region__progress .vk-ui-region__skeleton .vk-ui-region__unlawful .vk-ui-skeleton .vk-ui-skeleton--block .vk-ui-skeleton--text .vk-ui-skeleton__avatar .vk-ui-skeleton__line .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__action .vk-ui-snackbar__close .vk-ui-snackbar__text"
       },
       {
         "owner": "packages/ui-system/leptos/src/field.rs",
