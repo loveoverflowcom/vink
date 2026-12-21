@@ -600,6 +600,26 @@ mod tests {
     }
 
     #[test]
+    fn media_rejects_transitive_service_runtime_and_ui_dependencies() {
+        let tree = "vink-media v0.1.0\nsha2 v0.11.3\nrustix v1.1.6";
+        assert!(media_graph(tree).is_ok());
+        assert!(media_graph("uuid v1").is_err());
+        for package in [
+            "vink-app",
+            "vink-ui",
+            "sqlx-core",
+            "axum",
+            "tokio",
+            "leptos",
+        ] {
+            assert!(
+                media_graph(&format!("{tree}\n{package} v0.1")).is_err(),
+                "{package}"
+            );
+        }
+    }
+
+    #[test]
     fn read_lifecycle_rejects_any_dependency() {
         let lawful = "vink-read-lifecycle v0.1.0 (/w/packages/read-lifecycle)";
         assert!(read_lifecycle_graph(lawful).is_ok());
