@@ -85,6 +85,12 @@ Phần trong ngoặc nhọn là dữ liệu chèn dưới dạng văn bản.
 | nav.results | Về kết quả tìm kiếm | Back to search results |
 | nav.back | Quay lại | Back |
 | nav.signIn | Đăng nhập | Sign in |
+| reader.slow | Vẫn đang tải… | Still loading… |
+| reader.checkLink | Hãy kiểm tra lại đường dẫn. | Check the link and try again. |
+| reader.contentError | Chưa thể tải nội dung lúc này. | Couldn’t load this content right now. |
+| reader.listError | Chưa thể tải danh sách lúc này. | Couldn’t load this list right now. |
+| reader.retryRequiresJs | Cần JavaScript để thử lại. | JavaScript is required to retry. |
+| reader.errorTitle | Chưa tải được tác phẩm | Couldn’t load this work. |
 | reader.loading | Đang mở tác phẩm… | Opening work… |
 | reader.refresh | Làm mới | Refresh |
 | reader.refreshing | Đang tải… | Loading… |

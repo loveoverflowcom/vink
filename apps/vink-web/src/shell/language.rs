@@ -116,7 +116,7 @@ fn choice(state: State, mode: Option<Language>) -> impl IntoView {
             })}
                 {mode.is_none().then(|| view! {
                     <span class="vk-ui-visually-hidden">
-                        {move || language().text(" (hiện là ", " (currently ")}
+                        {move || language().result_prefix()}
                         <span lang=automatic.code()>{automatic.name()}</span>")"
                     </span>
                 })}
@@ -140,7 +140,7 @@ pub(super) fn trigger(id: &'static str) -> Option<impl IntoView> {
                         let automatic = state.get().automatic();
                         view! {
                             <span class="vk-ui-visually-hidden">
-                                {move || language().text(" (hiện là ", " (currently ")}
+                                {move || language().result_prefix()}
                                 <span lang=automatic.code()>{automatic.name()}</span>")"
                             </span>
                         }

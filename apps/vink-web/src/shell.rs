@@ -299,7 +299,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
 
     let ui_lang = Signal::derive(reading_language::current_code);
     let skip_label = TextProp::from(move || reading_language::copy(CopyKey::NavSkip).to_owned());
-    let nav_label = TextProp::from(move || reading_language::copy(CopyKey::NavMain).to_owned());
+    let nav_label = || reading_language::copy(CopyKey::NavMain);
     let item_label = Callback::new(move |key: String| match key.as_str() {
         "explore" => reading_language::copy(CopyKey::NavExplore).to_owned(),
         "desk" => "Bàn viết".to_owned(),
@@ -323,7 +323,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                     <NavigationRail
                         id="navigation"
                         label="Không gian Vink"
-                        nav_label=nav_label.clone()
+                        nav_label=nav_label
                         nav_lang=ui_lang
                         expanded=Signal::derive(move || match window_class.get() {
                             WindowClass::Medium => rail_open.get(),
@@ -379,7 +379,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         <NavigationRail
                             id="navigation-expanded"
                             label="Không gian Vink"
-                            nav_label=nav_label.clone()
+                            nav_label=nav_label
                             nav_lang=ui_lang
                             expanded=Signal::stored(true)
                             expand_label="Mở rộng điều hướng"

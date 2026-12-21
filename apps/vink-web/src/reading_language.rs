@@ -18,6 +18,12 @@ impl Language {
         self.text("Tiếng Việt", "English")
     }
 
+    #[cfg(any(feature = "csr", test))]
+    pub(crate) fn result_prefix(self) -> &'static str {
+        self.text(" (hiện là ", " (currently ")
+    }
+
+    #[cfg(any(feature = "csr", test))]
     pub(crate) fn text(self, vi: &'static str, en: &'static str) -> &'static str {
         match self {
             Self::Vi => vi,
@@ -61,6 +67,18 @@ impl Language {
             (Self::En, CopyKey::NavBack) => "Back",
             (Self::Vi, CopyKey::NavSignIn) => "Đăng nhập",
             (Self::En, CopyKey::NavSignIn) => "Sign in",
+            (Self::Vi, CopyKey::ReaderSlow) => "Vẫn đang tải…",
+            (Self::En, CopyKey::ReaderSlow) => "Still loading…",
+            (Self::Vi, CopyKey::ReaderCheckLink) => "Hãy kiểm tra lại đường dẫn.",
+            (Self::En, CopyKey::ReaderCheckLink) => "Check the link and try again.",
+            (Self::Vi, CopyKey::ReaderContentError) => "Chưa thể tải nội dung lúc này.",
+            (Self::En, CopyKey::ReaderContentError) => "Couldn’t load this content right now.",
+            (Self::Vi, CopyKey::ReaderListError) => "Chưa thể tải danh sách lúc này.",
+            (Self::En, CopyKey::ReaderListError) => "Couldn’t load this list right now.",
+            (Self::Vi, CopyKey::ReaderRetryRequiresJs) => "Cần JavaScript để thử lại.",
+            (Self::En, CopyKey::ReaderRetryRequiresJs) => "JavaScript is required to retry.",
+            (Self::Vi, CopyKey::ReaderErrorTitle) => "Chưa tải được tác phẩm",
+            (Self::En, CopyKey::ReaderErrorTitle) => "Couldn’t load this work.",
             (Self::Vi, CopyKey::ReaderLoading) => "Đang mở tác phẩm…",
             (Self::En, CopyKey::ReaderLoading) => "Opening work…",
             (Self::Vi, CopyKey::ReaderRefresh) => "Làm mới",
@@ -148,6 +166,12 @@ pub(crate) enum CopyKey {
     NavResults,
     NavBack,
     NavSignIn,
+    ReaderSlow,
+    ReaderCheckLink,
+    ReaderContentError,
+    ReaderListError,
+    ReaderRetryRequiresJs,
+    ReaderErrorTitle,
     ReaderLoading,
     ReaderRefresh,
     ReaderRefreshing,
@@ -173,6 +197,7 @@ pub(crate) enum CopyKey {
 pub(crate) fn current() -> Language {
     #[cfg(any(feature = "csr", test))]
     {
+        use leptos::prelude::Get;
         leptos::prelude::use_context::<leptos::prelude::RwSignal<ReadingLanguage>>()
             .map_or(Language::Vi, |state| state.get().effective())
     }
@@ -286,7 +311,7 @@ pub(crate) mod browser {
         })
     }
 
-    /// Only the verification host declares the complete *picker* scope. No Reader rollout.
+    /// Only the scratch CSR host opts into the picker and Reader pilot.
     pub(crate) fn bootstrap() -> Option<ReadingLanguage> {
         let marker = document()
             .query_selector("head meta[name='vink-reading-language']")
@@ -425,6 +450,12 @@ mod tests {
             ("nav.results", CopyKey::NavResults),
             ("nav.back", CopyKey::NavBack),
             ("nav.signIn", CopyKey::NavSignIn),
+            ("reader.slow", CopyKey::ReaderSlow),
+            ("reader.checkLink", CopyKey::ReaderCheckLink),
+            ("reader.contentError", CopyKey::ReaderContentError),
+            ("reader.listError", CopyKey::ReaderListError),
+            ("reader.retryRequiresJs", CopyKey::ReaderRetryRequiresJs),
+            ("reader.errorTitle", CopyKey::ReaderErrorTitle),
             ("reader.loading", CopyKey::ReaderLoading),
             ("reader.refresh", CopyKey::ReaderRefresh),
             ("reader.refreshing", CopyKey::ReaderRefreshing),
@@ -449,25 +480,32 @@ mod tests {
         const INTERPOLATED: &[&str] = &["picker.trigger (ẩn)", "picker.result (ẩn)"];
 
         let spec = include_str!("../../../docs/domains/public-reading/reading-language.md");
-        let rows: std::collections::BTreeMap<&str, (&str, &str)> = spec
+        let mut rows = std::collections::BTreeMap::new();
+        let (_, table) = spec.split_once("| Khóa | Tiếng Việt | English |").unwrap();
+        for line in table
             .lines()
-            .filter_map(|line| {
-                let mut cols = line.strip_prefix('|')?.strip_suffix('|')?.split('|');
-                let key = cols.next()?.trim();
-                let vi = cols.next()?.trim();
-                let en = cols.next()?.trim();
-                if key.starts_with("picker.")
-                    || key.starts_with("action.")
-                    || key.starts_with("nav.")
-                    || key.starts_with("reader.")
-                {
-                    Some((key, (vi, en)))
-                } else {
-                    None
-                }
-            })
-            .collect();
-
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+        {
+            let cells = line
+                .trim()
+                .strip_prefix('|')
+                .unwrap()
+                .strip_suffix('|')
+                .unwrap();
+            let mut cols = cells.split('|').map(str::trim);
+            let key = cols.next().unwrap();
+            let pair = (cols.next().unwrap(), cols.next().unwrap());
+            assert!(cols.next().is_none(), "extra column for {key}");
+            assert!(rows.insert(key, pair).is_none(), "duplicate spec key {key}");
+        }
+        assert_eq!(
+            rows.len(),
+            TABLE.len() + MOBILE_ONLY.len() + INTERPOLATED.len()
+        );
+        for key in MOBILE_ONLY.iter().chain(INTERPOLATED) {
+            assert!(rows.contains_key(key), "missing spec key {key}");
+        }
         let mut seen = std::collections::BTreeSet::new();
         for &(spec_key, copy_key) in TABLE {
             assert!(seen.insert(spec_key), "duplicate key mapping {spec_key}");
@@ -496,7 +534,26 @@ mod tests {
                 "unmapped pilot key in reading-language.md: {spec_key}"
             );
         }
-        assert_eq!(picker_trigger_label(Language::Vi), "Ngôn ngữ · Language: Tiếng Việt");
-        assert_eq!(picker_trigger_label(Language::En), "Ngôn ngữ · Language: English");
+        for (language, trigger, result) in [
+            (
+                Language::Vi,
+                rows["picker.trigger (ẩn)"].0,
+                rows["picker.result (ẩn)"].0,
+            ),
+            (
+                Language::En,
+                rows["picker.trigger (ẩn)"].1,
+                rows["picker.result (ẩn)"].1,
+            ),
+        ] {
+            assert_eq!(
+                picker_trigger_label(language),
+                trigger.replace("{tên}", language.name())
+            );
+            assert_eq!(
+                format!("{}{{tên}})", language.result_prefix().trim_start()),
+                result
+            );
+        }
     }
 }

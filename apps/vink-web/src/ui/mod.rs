@@ -18,6 +18,7 @@ pub(crate) fn PendingRead(
 ) -> impl IntoView {
     let gate = use_loading_gate(Signal::stored(true), Clock::Browser);
     let slow_label = slow_label.unwrap_or_else(|| "Vẫn đang tải…".into());
+    let slow_label = Signal::derive(move || slow_label.get());
     view! {
         <span data-nosnippet="" class="vk-pending-read" role="status" lang=move || lang.map(|lang| lang.get())>
             <span class="vk-ui-visually-hidden">{move || label.get()}</span>

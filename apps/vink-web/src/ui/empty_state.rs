@@ -158,13 +158,10 @@ pub(crate) fn NotFoundContent(
     use crate::reading_language::{self, CopyKey, Language};
     if reader_copy {
         let lang = Signal::derive(reading_language::current_code);
-        let title = TextProp::from(move || reading_language::copy(CopyKey::ReaderNotFound).to_owned());
-        let message = TextProp::from(move || {
-            reading_language::current().text(
-                "Hãy kiểm tra lại đường dẫn.",
-                "Check the link and try again.",
-            )
-        });
+        let title =
+            TextProp::from(move || reading_language::copy(CopyKey::ReaderNotFound).to_owned());
+        let message =
+            TextProp::from(move || reading_language::current().copy(CopyKey::ReaderCheckLink));
         let label = TextProp::from(move || {
             match reading_language::current() {
                 Language::Vi => "Về Khám phá",

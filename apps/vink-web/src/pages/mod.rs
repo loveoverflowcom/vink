@@ -128,7 +128,7 @@ fn ReaderScope(id: String) -> impl IntoView {
         <Suspense fallback=|| view! {
             <crate::ui::PendingRead
                 label=TextProp::from(move || reading_language::copy(CopyKey::ReaderLoading).to_owned())
-                slow_label=TextProp::from(move || reading_language::current().text("Vẫn đang tải…", "Still loading…").to_owned())
+                slow_label=TextProp::from(move || reading_language::current().copy(CopyKey::ReaderSlow).to_owned())
                 lang=Signal::derive(reading_language::current_code)
                 shape=vink_ui::SkeletonShape::Text { lines: 6 } />
         }>
@@ -150,7 +150,7 @@ fn ReaderScope(id: String) -> impl IntoView {
                         Err(_) => {
                             status.set(503);
                             view! {
-                                <Title text=move || format!("{} — Vink", reading_language::current().text("Chưa tải được tác phẩm", "Couldn’t load this work.")) />
+                                <Title text=move || format!("{} — Vink", reading_language::current().copy(CopyKey::ReaderErrorTitle)) />
                                 <Meta name="robots" content="noindex" />
                                 <Unavailable return_href=return_href.get_untracked() heading=HeadingLevel::H1
                                     on_retry=Some(Callback::new(move |()| reader.refetch())) />
@@ -288,7 +288,8 @@ fn ReplacementView(
     // The replacement keeps eligible comments and their public summaries. Its discussion
     // only renders confirmed counts and never exposes endorsement write controls.
     endorsement::Endorsements::provide(work_id.clone(), Callback::new(|()| {}));
-    let (badge_key, notice_key, detail_key, state, test_id) = match (deleted, author_name.is_some()) {
+    let (badge_key, notice_key, detail_key, state, test_id) = match (deleted, author_name.is_some())
+    {
         (true, _) => (
             CopyKey::ReaderDeletedBadge,
             CopyKey::ReaderDeletedTitle,
@@ -328,7 +329,7 @@ fn ReplacementView(
                         <Icon name=IconName::VisibilityOff size=vink_ui::IconSize::Small />
                         <span>{move || reading_language::copy(badge_key)}</span>
                     </p>
-                    {author_name.map(|name| view! { <span lang="vi"><Text role=TypeRole::Caption tone=TextTone::Muted>{name}</Text></span> })}
+                    {author_name.map(|name| view! { <Text attr:lang="vi" role=TypeRole::Caption tone=TextTone::Muted>{name}</Text> })}
                     <Heading level=HeadingLevel::H1 role=TypeRole::Title>
                         {move || reading_language::copy(notice_key)}
                     </Heading>
@@ -427,35 +428,23 @@ fn PublicationContent(
             </Show>
             <Show when=move || update.get()>
                 <div class=READER_FRESHNESS_NOTICE_CLASS data-testid="reader-update">
-                    {move || {
-                        let lang = reading_language::current();
-                        view! {
-                            <InlineNotice tone=Tone::Info title=lang.copy(CopyKey::ReaderUpdated)
-                                message=lang.copy(CopyKey::ReaderUpdateHint)
-                                action=RecoveryAction { intent: RecoveryIntent::Reconcile, label: lang.copy(CopyKey::ReaderShowUpdate).into() }
-                                on_recover=move |_| {
-                                    shown.set(latest.get_untracked());
-                                    focus_recovery("noi-dung");
-                                } />
-                        }
-                    }}
+                    <InlineNotice tone=Tone::Info title=move || reading_language::copy(CopyKey::ReaderUpdated)
+                        message=move || reading_language::copy(CopyKey::ReaderUpdateHint)
+                        action=RecoveryAction { intent: RecoveryIntent::Reconcile, label: Language::Vi.copy(CopyKey::ReaderShowUpdate).into() }
+                        action_label=move || reading_language::copy(CopyKey::ReaderShowUpdate)
+                        on_recover=move |_| {
+                            shown.set(latest.get_untracked());
+                            focus_recovery("noi-dung");
+                        } />
                 </div>
             </Show>
             <Show when=move || failed.get() && !update.get()>
                 <div class=READER_FRESHNESS_NOTICE_CLASS data-testid="reader-refresh-failed">
-                    {
-                        let live = live.clone();
-                        move || {
-                            let lang = reading_language::current();
-                            let live = live.clone();
-                            view! {
-                                <InlineNotice tone=Tone::Warning
-                                    message=lang.copy(CopyKey::ReaderRefreshError)
-                                    action=RecoveryAction { intent: RecoveryIntent::Retry, label: lang.copy(CopyKey::ActionRetry).into() }
-                                    on_recover=move |_| live.refresh() />
-                            }
-                        }
-                    }
+                    <InlineNotice tone=Tone::Warning
+                        message=move || reading_language::copy(CopyKey::ReaderRefreshError)
+                        action=RecoveryAction { intent: RecoveryIntent::Retry, label: Language::Vi.copy(CopyKey::ActionRetry).into() }
+                        action_label=move || reading_language::copy(CopyKey::ActionRetry)
+                        on_recover={let live = live.clone(); move |_| live.refresh()} />
                 </div>
             </Show>
         </div>
@@ -617,15 +606,9 @@ pub(crate) fn Unavailable(
     let panel = Signal::derive(move || {
         let lang = reading_language::current();
         let message = if has_return {
-            lang.text(
-                "Chưa thể tải nội dung lúc này.",
-                "Couldn’t load this content right now.",
-            )
+            lang.copy(CopyKey::ReaderContentError)
         } else {
-            lang.text(
-                "Chưa thể tải danh sách lúc này.",
-                "Couldn’t load this list right now.",
-            )
+            lang.copy(CopyKey::ReaderListError)
         };
         PanelContent {
             kind: PanelKind::Error(ProblemKind::Unavailable),
@@ -655,7 +638,7 @@ pub(crate) fn Unavailable(
                         }>{move || reading_language::copy(CopyKey::ActionRetry)}</vink_ui::Button>
                 })}
                 {return_href.clone().map(|href| {
-                    let is_home = href == "/";
+                    let is_home = href.split('#').next() == Some("/");
                     view! {
                         <vink_ui::Link href variant=vink_ui::LinkVariant::Standalone>{move || match reading_language::current() {
                             Language::Vi => "Về Khám phá",
@@ -680,10 +663,7 @@ fn read_retry_state(ready: bool, lang: Language) -> vink_ui::ActionState {
     if ready {
         vink_ui::ActionState::Enabled
     } else {
-        vink_ui::ActionState::disabled(lang.text(
-            "Cần JavaScript để thử lại.",
-            "JavaScript is required to retry.",
-        ))
+        vink_ui::ActionState::disabled(lang.copy(CopyKey::ReaderRetryRequiresJs))
     }
 }
 
