@@ -3804,7 +3804,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   .vk-main:has(> .vk-reader-page) { padding-inline: 12px; }
   /* R4.2 (#404, #413): at enlarged text the title stays for assistive technology only, so the
    * icon actions and the logo share one row and the first work reaches the first screen. */
-  :root:is([data-text="125"], [data-text="150"], [data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top > .vk-explore__heading {
+  :root:is([data-text="125"], [data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top > .vk-explore__heading {
     position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
 }
