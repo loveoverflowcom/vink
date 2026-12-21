@@ -1,0 +1,27 @@
+version = 1
+id = "VDR-EDITOR-IMAGES"
+revision = 1
+
+[content]
+kind = "product"
+domain = "editor"
+title = "Ảnh minh họa xen giữa các đoạn trong Bàn viết, Web trước CMP Mobile"
+resolution = """
+Tác giả dán, thả hoặc chọn ảnh tĩnh ngay trong bài Markdown và tiếp tục viết khi đang tải. Hiện từng ảnh tại chỗ theo thứ tự tác giả đặt. Hủy, thử lại hoặc hoàn tác từng lượt mà không mất chữ, khổ thơ, vùng chọn hay bộ gõ tiếng Việt. Bảo vệ phần chưa lưu khi rời bài. Chỉ coi ảnh đã lưu khi máy chủ xác nhận phiên bản nháp có ảnh ấy. Giữ quy tắc có chữ để tạo nháp và gửi duyệt.
+Ảnh nháp thuộc tác giả. Bản gửi giữ đúng ảnh để kiểm duyệt. Quyền đọc ảnh theo đúng bản và quyền đọc tác phẩm hiện tại. Không tự gửi ảnh cho AI. Chưa mở gửi bài có ảnh khi người duyệt chưa xem được ảnh của bản đó. Giữ nguyên bình luận, avatar và lịch sử.
+Hoàn tất và nghiệm thu toàn bộ Web, kể cả trình duyệt di động, trước khi làm CMP Mobile. CMP đọc trước, thêm ảnh vào trình viết khi có host sản phẩm.
+"""
+rationale = """
+Chủ sản phẩm chốt hướng ngày 21/12/2026 trong phiên giao việc cho epic #1212, nhấn mạnh trải nghiệm tác giả và thứ tự nền tảng. Ảnh gắn với mạch kể và đi cùng bản được duyệt. Bàn viết giữ một nguồn Markdown, tránh để trạng thái tải tạm thành nội dung của tác giả.
+"""
+related_ids = [
+    "MOD-05",
+    "PUB-01",
+    "PUB-02",
+    "PUB-03",
+    "WR-01",
+    "WR-02",
+    "WR-03",
+    "WR-07",
+    "WR-08",
+]

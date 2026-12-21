@@ -39,7 +39,7 @@ Các vai trò tối thiểu: khách đọc, tác giả, người duyệt chính 
 
 ## 3. Viết và bản thảo
 
-Yêu cầu và điều kiện liên quan: [Bàn viết và trình soạn thảo (WR-01…WR-07)](../domains/writing/README.md#wr-01).
+Yêu cầu và điều kiện liên quan: [Bàn viết và trình soạn thảo (WR-01…WR-08)](../domains/writing/README.md#wr-01).
 
 Không cam kết cộng tác thời gian thực hoặc offline-first trong pilot. Local recovery, nếu có, phải phân biệt với bản đã lưu server, tách theo tài khoản và có cách xóa trên thiết bị dùng chung.
 
@@ -49,6 +49,11 @@ Tên là H1 mở đầu. Nhãn tự suy giúp nhận diện nháp và không đ�
 Nháp cũ giữ tên riêng và nghĩa nguyên văn khi lưu sang Markdown. Lịch sử và bản công khai giữ nguyên theo
 [pipeline đọc #264](../domains/writing/document-format-implementation.md#2-pipeline-đọc-web). Xem [contract và giới hạn cutover](../domains/writing/document-source-format.md) và
 [owner title, corpus và dependency #255](../domains/writing/title-authority.md).
+
+[Ảnh xen giữa các đoạn · WR-08](../domains/writing/editor-images.md) là hướng đã chọn trong
+[epic #1212](https://github.com/loveoverflowcom/vink/issues/1212). Tác giả vẫn viết trong lúc tải
+ảnh. Ảnh theo đúng bản gửi và quyền xem từng bản. Nghiệm thu Editor, Reader và Admin Web trước
+khi bắt đầu CMP Mobile. Tham chiếu ảnh không thay điều kiện có chữ của nháp và bản gửi.
 
 ## 4. Xuất bản và rút bài
 
