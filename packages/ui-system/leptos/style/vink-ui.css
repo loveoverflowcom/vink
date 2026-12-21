@@ -1652,9 +1652,10 @@ a.vk-ui-byline__identity:focus-visible {
   50% { stroke-dasharray: 31 56.5; stroke-dashoffset: -5; }
 }
 
+/* Travel one bar before the track and one full track across it. */
 @keyframes vk-ui-slide {
-  from { inset-inline-start: -35%; }
-  to { inset-inline-start: 100%; }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(calc(100% / var(--vk-edge-fraction))); }
 }
 
 /* MicroArc ------------------------------------------------------------------------------------- */
@@ -1716,13 +1717,15 @@ a.vk-ui-byline__identity:focus-visible {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  inline-size: 35%;
   border-radius: inherit;
   background-color: var(--vk-primary);
 }
 
+/* Keep the rounded ends and the same resting width when the loop stops. */
 .vk-ui-edge:where([data-mode="indeterminate"]) .vk-ui-edge__bar {
-  animation: vk-ui-slide var(--vk-duration-loop) var(--vk-ease-emphasized) var(--vk-loop-iterations);
+  --vk-edge-fraction: 0.35;
+  inline-size: calc(100% * var(--vk-edge-fraction));
+  animation: vk-ui-slide var(--vk-duration-loop) cubic-bezier(0.3, 0.2, 0.7, 0.8) var(--vk-loop-iterations);
 }
 
 .vk-ui-edge[data-mode="determinate"] .vk-ui-edge__bar {

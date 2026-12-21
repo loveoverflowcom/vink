@@ -3727,7 +3727,20 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-discovery #community-stream > :is([data-testid="discovery-loading"], [data-testid="public-invalid"], [data-testid="public-not-found"], [data-testid="public-unavailable"]),
 .vk-discovery .vk-feed-content > [data-feed-state="loading"] { margin-block: auto; }
 .vk-feed-content, .vk-discovery #public-collection { position: relative; }
-.vk-refresh-progress { position: absolute; inset: 0 0 auto; pointer-events: none; }
+.vk-refresh-progress { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; }
+.vk-refresh-progress .vk-ui-edge__track { block-size: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .vk-refresh-progress {
+    animation: vk-refresh-fade-in var(--vk-duration-short) ease-out;
+  }
+  @keyframes vk-refresh-fade-in {
+    from { opacity: 0; }
+  }
+}
+:where([data-motion="reduce"]) .vk-refresh-progress,
+.vk-refresh-progress:has(.vk-ui-edge[data-active="false"]) {
+  animation: none;
+}
 /* Auto inline margins disable flex stretch, so keep each owner's measure instead of shrinking to content. */
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading) > :is(.vk-desk--index, .vk-discovery, .vk-state-page) { inline-size: 100%; }
 .vk-main :is(#public-results, .vk-draft-list, .vk-desk-panel) > :has(> .vk-empty-state) { margin-block: auto; }
