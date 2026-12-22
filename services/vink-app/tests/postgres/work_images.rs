@@ -1,5 +1,8 @@
 //! WR-08 (#1215): private image upload over real loopback HTTP/1, a real private directory (or a
 //! scripted store) and disposable PostgreSQL.
+#[path = "draft_images.rs"]
+mod draft_images;
+
 use super::*;
 use axum::body::Bytes;
 use base64::Engine as _;
@@ -13,7 +16,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 use tokio::sync::mpsc;
 use vink_app::domain::work_image::UploadLimits;
-use vink_app::media::MediaUploads;
+use vink_app::media::{ImageFiles, MediaUploads, open_store};
 use vink_app::persistence::{reinstate_principal, suspend_principal};
 use vink_media::{
     DeleteOutcome, MediaStore, MemoryMediaStore, ObjectKey, ObjectReceipt, StoreError,
@@ -43,6 +46,7 @@ struct ScriptedStore {
     objects: MemoryMediaStore,
     refuse: AtomicUsize,
     lose_answer: AtomicUsize,
+    unreadable: AtomicUsize,
 }
 
 fn take(counter: &AtomicUsize) -> bool {
@@ -68,6 +72,11 @@ impl MediaStore for ScriptedStore {
         Ok(receipt)
     }
     fn read(&self, key: &ObjectKey) -> Result<Vec<u8>, StoreError> {
+        if take(&self.unreadable) {
+            return Err(StoreError::Unavailable {
+                detail: "scripted".into(),
+            });
+        }
         self.objects.read(key)
     }
     fn delete(&self, key: &ObjectKey) -> Result<DeleteOutcome, StoreError> {
@@ -95,7 +104,7 @@ async fn listen(app: Router) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     (address, server)
 }
 
-fn app_with(pool: &PgPool, media: Option<MediaUploads>) -> Router {
+fn app_with(pool: &PgPool, media: Option<MediaUploads>, files: Option<ImageFiles>) -> Router {
     router(
         AppState::new(
             Vink::new(PgStore::new(pool.clone())),
@@ -104,7 +113,8 @@ fn app_with(pool: &PgPool, media: Option<MediaUploads>) -> Router {
             std::path::Path::new("target/site"),
         )
         .with_staff(Some(staff_test_entrance()))
-        .with_media_uploads(media),
+        .with_media_uploads(media)
+        .with_image_files(files),
     )
 }
 
@@ -115,7 +125,7 @@ async fn host_with(pool: &PgPool, limits: UploadLimits, deadline: Option<Duratio
     if let Some(deadline) = deadline {
         media.body_deadline = deadline;
     }
-    let app = app_with(pool, Some(media));
+    let app = app_with(pool, Some(media), Some(ImageFiles::new(store.clone())));
     let (address, server) = listen(app.clone()).await;
     Host {
         app,
@@ -411,7 +421,7 @@ async fn only_the_author_of_a_saved_draft_gets_a_place(pool: PgPool) {
     assert!(host.store.objects.is_empty());
 
     // Off by default: the same author on an App without a media directory.
-    let (address, server) = listen(app_with(&pool, None)).await;
+    let (address, server) = listen(app_with(&pool, None, None)).await;
     let (status, _) = reserve_as(address, owner, dev_seed::SAMPLE_WORK, &command).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     server.abort();
@@ -793,7 +803,11 @@ async fn a_ready_image_survives_a_restart_and_stays_immutable(pool: PgPool) {
     let image = corpus("alpha.png");
     let command = command("anh-khoi-dong-1", PNG, &image);
     let owner = Some(dev_seed::SAMPLE_AUTHOR);
-    let open = || app_with(&pool, Some(MediaUploads::open(&root, &site).unwrap()));
+    let open = || {
+        let store = open_store(&root, &site).unwrap();
+        let media = MediaUploads::with_store(store, UploadLimits::TRIAL).unwrap();
+        app_with(&pool, Some(media), None)
+    };
 
     let (address, server) = listen(open()).await;
     let (_, body) = reserve_as(address, owner, dev_seed::SAMPLE_WORK, &command).await;

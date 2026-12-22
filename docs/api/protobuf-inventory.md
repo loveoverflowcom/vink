@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **226 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **227 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -12,19 +12,19 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | ---: |
 | Surface `identity-rpc` | 26 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 132 |
+| Surface `product` | 133 |
 | Surface `staff` | 55 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 39 |
 | Nhóm `PR-03` | 47 |
-| Nhóm `PR-04` | 38 |
+| Nhóm `PR-04` | 39 |
 | Nhóm `PR-05` | 45 |
 | Nhóm `PR-06` | 55 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 203 |
+| Trạng thái `protobuf_dual` | 204 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -136,6 +136,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.drafts.get_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
 | `product.drafts.list_author_works` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
 | `product.drafts.list_drafts` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
+| `product.drafts.read_image` | `product` | `vink-app` | `planned-web-1220` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
 | `product.drafts.receive_image` | `product` | `vink-app` | `planned-web-1218` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
 | `product.drafts.reserve_image` | `product` | `vink-app` | `planned-web-1218` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
 | `product.drafts.save_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |

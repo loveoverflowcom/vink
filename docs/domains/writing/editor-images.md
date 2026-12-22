@@ -10,8 +10,8 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `PARTIAL`, chưa có đường dùng cho tác giả. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). Gắn vào nháp, đọc ảnh, đối soát, duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
-| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
+| Triển khai | `PARTIAL`, chưa có đường dùng cho tác giả. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). Bài có ảnh chưa gửi được. Đối soát, duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
+| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215) và [#1216](https://github.com/loveoverflowcom/vink/issues/1216). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
 album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại ảnh hoặc quyền chuyển thể.
@@ -44,7 +44,8 @@ Chưa thêm tiến trình, DB, RPC hoặc SDK S3. Xem lại tách codec thành p
   số byte, hai chiều dương, digest của đầu ra và thời điểm cần đối soát. Thay nội dung
   tạo ID mới. Không dùng tên tệp hay mã băm làm bằng chứng sở hữu.
 - **Vị trí sử dụng** là nút ảnh trong [CommonMark](../../../packages/markdown-text/src/lib.rs).
-  Đề xuất `![Bến sông lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)`.
+  Cú pháp `![Bến sông lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)`, luật đọc ở
+  [phần gắn vào nháp](#gắn-vào-nháp-và-đọc-riêng-1216).
   Mô tả thuộc từng vị trí, cho phép dùng lại cùng ảnh trong bài. Đọc lại nút ảnh theo
   ngữ pháp đã kiểm thử, bỏ qua ví dụ trong mã và ký tự đã escape. Không lưu AST, chuỗi chờ,
   đường dẫn, dữ liệu base64, URL tạm hoặc URL nhà cung cấp vào nguồn.
@@ -80,14 +81,14 @@ Chưa thêm tiến trình, DB, RPC hoặc SDK S3. Xem lại tách codec thành p
 
 Theo [hợp đồng API](../../architecture/protobuf-api-contracts.md), App sở hữu catalog, Protobuf
 nghiệp vụ, fixture và mã sinh. Cách truyền byte và các lớp lỗi của bước 2–3 đã chốt ở
-[phần tiếp nhận](#tiếp-nhận-tại-app-1215). Không tăng [trần lưu nháp](draft-http-budget.md)
-để chứa ảnh. Tên trường và cú pháp của các bước còn lại là thiết kế đích.
+[phần tiếp nhận](#tiếp-nhận-tại-app-1215), của bước 4 ở [phần gắn vào nháp](#gắn-vào-nháp-và-đọc-riêng-1216). Không tăng [trần lưu nháp](draft-http-budget.md)
+để chứa ảnh. Tên trường của bước 5 là thiết kế đích.
 
 ## Tiếp nhận tại App (#1215)
 
 Bước 2 và 3 ở trên, chưa gồm gắn vào nháp. Đường ghi trả `404` cho tới khi máy chủ đặt
 `VINK_MEDIA_UPLOADS=enabled` cùng `VINK_MEDIA_ROOT` tuyệt đối. Chỉ bật ở môi trường thử cho đến
-khi có đối soát ([#1217](https://github.com/loveoverflowcom/vink/issues/1217)) và đường đọc riêng tư.
+khi có đối soát ([#1217](https://github.com/loveoverflowcom/vink/issues/1217)).
 Trường, mã trạng thái và fixture nằm ở [hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#ảnh-riêng-tư-của-nháp-1215).
 
 1. **Giữ chỗ** bằng lệnh nhỏ (Protobuf hoặc JSON): khóa lệnh, MIME, số byte, SHA-256 của tệp sẽ gửi.
@@ -151,6 +152,62 @@ do kho trả về, byte, tên tệp hoặc chữ của nháp. Lệnh không có 
   và bốn chỗ đợi, hai body mỗi tác giả để còn chỗ cho người khác. Khi mất kết nối, chỗ vẫn được giữ
   tới khi codec hoặc kho nhả dữ liệu. Số đo trên chỉ áp dụng cho bước nhận. Cần đo tải và bộ nhớ
   trên máy đích trước khi điều chỉnh các ngưỡng hoặc mở ghi thật.
+
+## Gắn vào nháp và đọc riêng (#1216)
+
+Bước 4 ở trên, cùng chốt chặn ở bước 5 khi chưa có đường duyệt ảnh. Trường và fixture nằm ở
+[hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#ảnh-gắn-vào-nháp-1216).
+
+**Cú pháp.** Chỉ một nút ảnh CommonMark có đích đúng bằng `vink-media:` cộng UUID chữ thường, đủ gạch nối
+mới là tham chiếu. Ảnh kiểu tham chiếu (`![ben]`) cũng là nút ảnh. Mã trong dòng, khối mã, ký tự đã escape,
+HTML thô và liên kết thường không phải. Đích dùng lược đồ này nhưng viết khác (viết hoa, thiếu gạch, kèm
+tham số, chuỗi chờ) là tham chiếu hỏng. Mọi đích khác là ảnh ngoài, giữ chữ mô tả như trước. Bộ
+[mẫu đúng và sai](../../../packages/markdown-text/fixtures/media-references.json) là hợp đồng cho Editor
+và Reader sau này. Nguồn, chữ của nháp, hàm băm và revision cũ giữ nguyên.
+
+**Lưu.** App đọc tập ảnh từ nguồn mới rồi ghi nguồn, phiên bản và liên kết trong một giao dịch.
+
+- Chỉ gắn ảnh `ready` của đúng tác phẩm và đúng tác giả. Tham chiếu **mới thêm** mà không gắn được làm cả
+  lượt lưu trả `422 image_reference_unusable`, bản đã lưu không đổi. Mã giả, ảnh đang tải, ảnh bị từ chối
+  và ảnh của bài khác nhận cùng một câu trả lời.
+- Tham chiếu **đã có sẵn** trong bản đang lưu mà chưa có liên kết (bản cũ, App đời trước) không chặn việc
+  sửa chữ. Nó vẫn là chữ mô tả, không có ảnh.
+- Phiên bản cũ trả `409` và người khác nhận `404` trước khi xét ảnh, nên không lộ gì về ảnh được nhắc.
+- Tạo nháp có nhắc ảnh luôn bị từ chối, vì ảnh chỉ tải được vào nháp đã lưu.
+- Ảnh và mô tả ảnh không được tính là chữ. Bài chỉ có ảnh không lưu được.
+- Bỏ hết vị trí của một ảnh rồi lưu thì liên kết mất. Hoàn tác rồi lưu lại thì gắn lại.
+
+**Đọc.** `GET` cùng địa chỉ đã gửi byte. Mỗi lượt kiểm phiên, chủ nháp, vòng đời và liên kết của phiên bản
+hiện tại trước khi so `If-None-Match`, trước khi mở tệp. Ảnh đã tải mà chưa gắn cũng trả `404`. Byte được
+so lại với digest đã ghi. Tệp mất hoặc khác trả `500`, kho không trả lời trả `503`, không thay bằng ảnh khác.
+Phản hồi mang `private, no-store`, `nosniff` và `Cross-Origin-Resource-Policy: same-origin`. `ETag` là ID ảnh,
+không phải digest. `VINK_MEDIA_ROOT` mở đường đọc. `VINK_MEDIA_UPLOADS` chỉ mở thêm việc nhận ảnh mới,
+nên có thể ngừng nhận mà tác giả vẫn đọc ảnh cũ.
+
+**Gửi duyệt.** Chụp revision và yêu cầu công khai trả `422 images_not_reviewable` khi nguồn nhắc tới ảnh
+nội bộ, kể cả tham chiếu hỏng. App xét nguồn, không xét liên kết, nên gọi thẳng API hay revision do App cũ
+chụp cũng bị chặn. Biên nhận của lệnh đã nhận trước đó vẫn trả lại như cũ. Bài chỉ có chữ không đổi.
+[#1221](https://github.com/loveoverflowcom/vink/issues/1221) thay chốt này bằng đường duyệt ảnh.
+
+**Khóa.** Lượt lưu khóa tư cách tác giả, hàng ảnh (`FOR SHARE`) rồi tới nháp. Bước dọn của
+[#1217](https://github.com/loveoverflowcom/vink/issues/1217) phải khóa hàng ảnh trước khi đọc liên kết. Khóa
+ngoại không cho xóa ảnh đang gắn hoặc gắn ảnh của bài khác.
+
+**`CHOICE-01`: một hàng cho mỗi ảnh khác nhau của nháp, không theo vị trí.** Vị trí, thứ tự và mô tả đã nằm
+trong nguồn. Ghi lại chúng là giữ hai bản của một sự thật, và mỗi lần gõ ở đầu bài phải sửa mọi hàng phía
+sau. Quyền đọc và việc dọn chỉ hỏi ảnh có được dùng hay không. Đo ngày 22/12/2026 trên PostgreSQL 17.11,
+Apple M4, 300 lượt lưu mỗi ca, lấy trung vị ba lần, WAL gồm cả lượt ghi nguồn:
+
+| Vị trí / ảnh khác nhau | Cách lưu | Hàng liên kết ghi mỗi lần gõ đầu bài | WAL mỗi lần gõ đầu bài | WAL mỗi lần gõ cuối bài |
+| --- | --- | ---: | ---: | ---: |
+| 3 / 3 | Tập ảnh (đã chọn) | 0 | 334 byte | 334 byte |
+| 3 / 3 | Theo vị trí | 3 | 747 byte | 517 byte |
+| 60 / 20 | Tập ảnh (đã chọn) | 0 | 335 byte | 335 byte |
+| 60 / 20 | Theo vị trí | 60 | ≈ 8.550 byte | ≈ 3.740 byte |
+| 60 / 60 | Tập ảnh (đã chọn) | 0 | 337 byte | 336 byte |
+| 60 / 60 | Theo vị trí | 60 | ≈ 8.600 byte | ≈ 3.730 byte |
+
+Đổi lại, muốn biết ảnh nằm ở đâu phải đọc nguồn. Editor và Reader vốn đã đọc nguồn để dựng bài.
 
 ## Ảnh hợp lệ và ảnh được phép đăng
 

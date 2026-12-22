@@ -52,6 +52,7 @@ Trên macOS phát triển, mọi lệnh `cargo` / `xtask` nặng cần đi qua l
    - Dùng `oneof` cho tagged union và `reserved <tag>; reserved "<name>";` khi bỏ trường.
    - Đặt `max_request_bytes` và `cacheable` chính xác trong [catalog.toml](../../services/vink-app/contracts/http/v1/catalog.toml).
    - Body là byte thô (tệp ảnh) thì khai báo `raw_request_types` và bỏ `proto_request`. Hai trường loại trừ nhau, `xtask` kiểm điều này. Không đặt tệp lớn vào trường `bytes`.
+   - Phản hồi là byte thô thì khai báo `raw_response_types` và bỏ `proto_response`. Operation này phải `cacheable = false`. Lỗi vẫn dùng `proto_error`.
 2. **Cập nhật `catalog.toml` & sinh mã:** Chuyển `wire_status = "protobuf_dual"` (hoặc `"protobuf_default"` ở bước phù hợp), điền `proto_schema`, `proto_request` (nếu có body), `proto_response`, `proto_error`, `proto_fixtures`, rồi chạy `cargo xtask proto generate && cargo xtask proto snapshot-baseline && cargo xtask proto check`.
 3. **Cài đặt phía Provider (`vink-app` / `vink-identity` / `vink-notifications`):**
    - Với GET/HEAD có cache: dùng `http::conditional::respond_negotiated(...)` cùng cặp converter JSON/Protobuf (đặt hậu tố `ETag` theo từng codec và trả `Vary: Accept`; kiểm quyền đọc **trước** `If-None-Match`).

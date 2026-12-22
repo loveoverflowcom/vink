@@ -8,7 +8,8 @@
 //! saves the body bytes. No content coding is applied, so the bytes hashed are the bytes sent;
 //! adding compression requires a per-coding tag (or a weak one) first.
 //!
-//! Only bounded public representations use this. Drafts, discussion and errors never do.
+//! Only bounded public representations use this. Drafts, discussion and errors never do. The bytes
+//! of a private image borrow only the `If-None-Match` grammar ([`holds`]), after their own check.
 
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -109,6 +110,12 @@ impl IfNoneMatch {
             Self::Absent | Self::Ignored => false,
         }
     }
+}
+
+/// Whether the request already holds the representation whose opaque tag is `current`. Ask only
+/// after the caller's right to that representation is settled.
+pub(super) fn holds(request: &HeaderMap, current: &str) -> bool {
+    IfNoneMatch::from_headers(request).matches(current.as_bytes())
 }
 
 /// `entity-tag = [ "W/" ] DQUOTE *etagc DQUOTE`; returns the opaque bytes and the remainder.

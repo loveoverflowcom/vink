@@ -364,6 +364,16 @@ pub async fn negotiate(request: axum::extract::Request, next: axum::middleware::
     response
 }
 
+/// Route layer of a route that answers raw bytes: `Accept` only picks the codec of a refusal, so an
+/// `Accept` that names the bytes' own type is not a `406`.
+pub async fn negotiate_refusals(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let format = negotiate_accept(request.headers(), WireFormat::Json).unwrap_or(WireFormat::Json);
+    NEGOTIATED.scope(format, next.run(request)).await
+}
+
 /// Keeps Staff error bindings and Product error bindings on their own surfaces.
 pub async fn negotiate_staff(
     request: axum::extract::Request,

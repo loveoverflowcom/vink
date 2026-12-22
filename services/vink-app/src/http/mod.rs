@@ -164,6 +164,8 @@ pub struct AppState {
     pub work_view_limiter: Arc<work_views::IngestLimiter>,
     /// Private work images (`VINK_MEDIA_UPLOADS`, #1215); `None` (the default) answers `404`.
     pub media: Option<crate::media::MediaUploads>,
+    /// Reading them back (`VINK_MEDIA_ROOT`, #1216); `None` (the default) answers `404`.
+    pub image_files: Option<crate::media::ImageFiles>,
 }
 
 #[cfg(feature = "legacy-ssr")]
@@ -218,11 +220,17 @@ impl AppState {
             work_view_digest_key: None,
             work_view_limiter: Arc::default(),
             media: None,
+            image_files: None,
         }
     }
 
     pub fn with_media_uploads(mut self, media: Option<crate::media::MediaUploads>) -> Self {
         self.media = media;
+        self
+    }
+
+    pub fn with_image_files(mut self, files: Option<crate::media::ImageFiles>) -> Self {
+        self.image_files = files;
         self
     }
 

@@ -186,6 +186,9 @@ pub struct Draft {
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
     pub document: DocumentData,
+    /// Images linked to exactly this version (WR-08); absent when there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<super::work_images::DraftImage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -212,6 +215,9 @@ pub struct SavedDraftResponse {
     pub version: i64,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    /// Images linked to exactly this version (WR-08); absent when there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub image_ids: Vec<String>,
 }
 
 /// Root page of a work's discussion, as seen by one viewer (never shared-cacheable).
@@ -1172,6 +1178,9 @@ pub struct ErrorBody {
     /// Follow `version_conflict` only: the actor's observed state, to reconcile from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follow: Option<FollowObservedDto>,
+    /// `image_reference_unusable` only: the refused images among those the request named.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asset_ids: Vec<String>,
 }
 
 /// Observed follow relationship returned on follow `version_conflict` and in receipts.
@@ -1331,6 +1340,7 @@ impl From<&WorkingDraft> for Draft {
             version: draft.version.get(),
             updated_at: draft.updated_at,
             document: draft.content.document().to_data(),
+            images: draft.images.iter().map(Into::into).collect(),
         }
     }
 }
@@ -1341,6 +1351,7 @@ impl From<&SavedDraft> for SavedDraftResponse {
             work_id: saved.work_id.to_string(),
             version: saved.version.get(),
             updated_at: saved.updated_at,
+            image_ids: saved.images.iter().map(ToString::to_string).collect(),
         }
     }
 }
@@ -2232,8 +2243,29 @@ mod tests {
             version: DraftVersion::new(3).unwrap(),
             content: content().into_markdown().unwrap(),
             updated_at: AT,
+            images: Vec::new(),
         };
         assert_twin("draft.get.json", &Draft::from(&draft));
+        let image = crate::domain::ids::AssetId::parse("019b8000-0000-7000-8000-000000000001");
+        let illustrated = WorkingDraft {
+            content: crate::domain::document::TitledDocument::author(
+                Document::new(
+                    crate::domain::document::DocumentFormat::Markdown,
+                    "# Bến cũ\n\nKhổ một\n\n![Bến sông lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)\n\nKhổ hai",
+                )
+                .unwrap(),
+                None,
+            )
+            .unwrap(),
+            images: vec![crate::domain::work_image::LinkedImage {
+                asset: image.unwrap(),
+                bytes: 100_452,
+                width: 1240,
+                height: 1754,
+            }],
+            ..draft.clone()
+        };
+        assert_twin("draft.get.images.json", &Draft::from(&illustrated));
         let card = DraftSummary {
             work_id: WorkId::parse("01a18d55-f7bc-7158-96c1-a0f27ecc82b1").unwrap(),
             version: DraftVersion::FIRST,
@@ -2277,10 +2309,18 @@ mod tests {
             work_id: work(),
             version: DraftVersion::new(4).unwrap(),
             updated_at: AT,
+            images: Vec::new(),
         };
         assert_twin(
             "draft.save.response.json",
             &SavedDraftResponse::from(&saved),
+        );
+        assert_twin(
+            "draft.save.images.response.json",
+            &SavedDraftResponse::from(&SavedDraft {
+                images: vec![image.unwrap()],
+                ..saved.clone()
+            }),
         );
         let request: SaveDraftRequest = parse("draft.save.request.json");
         assert_eq!(request.expected_version, 3);
@@ -3981,6 +4021,11 @@ mod tests {
                 (
                     "error.publication_key_reused.json",
                     ApiError::PublicationKeyReused,
+                    422,
+                ),
+                (
+                    "error.images_not_reviewable.json",
+                    ApiError::ImagesNotReviewable,
                     422,
                 ),
             ];

@@ -1184,6 +1184,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "12": {
+              "name": "asset_ids",
+              "wire_type": "String",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -8263,6 +8270,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "7": {
+              "name": "images",
+              "wire_type": ".vink.product.writing.v1.DraftImage",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -8534,6 +8548,13 @@
               "name": "updated_at_rfc3339",
               "wire_type": "String",
               "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "image_ids",
+              "wire_type": "String",
+              "label": "repeated",
               "proto3_optional": false,
               "oneof": null
             }

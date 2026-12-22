@@ -324,6 +324,7 @@ impl From<&ErrorEnvelope> for common_pb::ErrorEnvelope {
                     version: e.version,
                     order: e.order,
                 }),
+                asset_ids: b.asset_ids.clone(),
             }),
         }
     }

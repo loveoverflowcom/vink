@@ -55,6 +55,8 @@ message ErrorBody {
   optional StoredTags tags = 10;
   // Endorsement `version_conflict` only: the actor's current state, to reconcile from.
   optional EndorsementObserved endorsement = 11;
+  // `image_reference_unusable` only: the refused images among those the request named.
+  repeated string asset_ids = 12;
 }
 
 // Tag identities stored on a draft, form then themes in the author's order.

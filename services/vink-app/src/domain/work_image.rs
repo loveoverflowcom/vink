@@ -3,10 +3,16 @@
 //! An upload is one command: a key plus what the client declares it will send. The App reserves a
 //! place for it before any image byte arrives, and settles it exactly once: ready, rejected or
 //! failed. Every decision here is pure; the adapter loads the facts under its locks.
+//!
+//! A ready image joins the draft only through a save (#1216): the source names it, and the save
+//! links it to that exact version. [`link`] is that decision.
+
+use std::collections::BTreeSet;
 
 use time::Duration;
 
 use super::discussion::submission::CommandKey;
+use super::document::{Document, DocumentFormat};
 use super::ids::{AssetId, WorkId};
 
 /// Still formats an author may send. The server detects the real format on its own.
@@ -243,6 +249,82 @@ fn fits(bytes: u64, usage: Usage, limits: &UploadLimits) -> bool {
             .is_some_and(|total| total <= limits.owner_bytes)
 }
 
+/// The images one source names (WR-08). Naming an image proves nothing about it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ImageReferences {
+    assets: BTreeSet<AssetId>,
+    malformed: BTreeSet<String>,
+}
+
+impl ImageReferences {
+    /// Only Markdown has image nodes; the same text in a literal document stays text.
+    pub fn of(document: &Document) -> Self {
+        if document.format() != DocumentFormat::Markdown {
+            return Self::default();
+        }
+        let found = vink_markdown_text::media::media_references(document.source());
+        Self {
+            assets: found
+                .ids
+                .iter()
+                .filter_map(|id| AssetId::parse(id))
+                .collect(),
+            malformed: found.malformed.into_iter().collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.assets.is_empty() && self.malformed.is_empty()
+    }
+
+    pub fn assets(&self) -> impl Iterator<Item = AssetId> + '_ {
+        self.assets.iter().copied()
+    }
+}
+
+/// The save names images this draft may not have. The reason is never told apart: an unknown ID,
+/// another work's image and an unfinished upload look the same.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnusableImages {
+    /// Empty when only malformed references were refused; at most [`REPORTED_IMAGES`].
+    pub assets: Vec<AssetId>,
+}
+
+/// A source may name thousands of invented IDs; an answer stays small.
+pub const REPORTED_IMAGES: usize = 60;
+
+/// Decides the links of the next version. `usable` holds the ready images of this very work among
+/// `named`; `replaced` is what the stored source already named. A reference the author did not
+/// just add never blocks the text around it: it stays a description without an image.
+pub fn link(
+    named: &ImageReferences,
+    usable: &BTreeSet<AssetId>,
+    replaced: impl FnOnce() -> ImageReferences,
+) -> Result<BTreeSet<AssetId>, UnusableImages> {
+    let links = &named.assets & usable;
+    if links.len() < named.assets.len() || !named.malformed.is_empty() {
+        let replaced = replaced();
+        let assets: Vec<_> = named
+            .assets()
+            .filter(|asset| !links.contains(asset) && !replaced.assets.contains(asset))
+            .take(REPORTED_IMAGES)
+            .collect();
+        if !assets.is_empty() || !named.malformed.is_subset(&replaced.malformed) {
+            return Err(UnusableImages { assets });
+        }
+    }
+    Ok(links)
+}
+
+/// An image linked to the current version of a draft, as its author reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkedImage {
+    pub asset: AssetId,
+    pub bytes: u64,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use uuid::Uuid;
@@ -404,5 +486,60 @@ mod tests {
         for bad in [hex.to_uppercase(), hex[1..].to_owned(), "zz".repeat(32)] {
             assert_eq!(Sha256Digest::parse_hex(&bad), None, "{bad}");
         }
+    }
+
+    fn references(source: &str) -> ImageReferences {
+        ImageReferences::of(&Document::new(DocumentFormat::Markdown, source).unwrap())
+    }
+
+    fn asset(last: u8) -> AssetId {
+        AssetId::parse(&format!("019b8000-0000-7000-8000-0000000000{last:02x}")).unwrap()
+    }
+
+    fn node(last: u8) -> String {
+        format!("![Mưa](vink-media:{})", asset(last))
+    }
+
+    #[test]
+    fn a_save_links_only_usable_images_and_refuses_new_unusable_ones() {
+        let nothing = || ImageReferences::default();
+        let usable = BTreeSet::from([asset(1), asset(2)]);
+        let named = references(&format!("Mưa {} {} {}", node(2), node(1), node(2)));
+        assert_eq!(link(&named, &usable, nothing), Ok(usable.clone()));
+        // Usable but not named: removing the last position removes the link.
+        let named = references(&format!("Mưa {}", node(1)));
+        assert_eq!(
+            link(&named, &usable, || panic!("nothing to forgive")),
+            Ok(BTreeSet::from([asset(1)]))
+        );
+
+        let named = references(&format!("Mưa {} {}", node(1), node(3)));
+        assert_eq!(
+            link(&named, &usable, nothing),
+            Err(UnusableImages {
+                assets: vec![asset(3)]
+            })
+        );
+        // It was already there, without its image: the text around it can still be saved.
+        assert_eq!(
+            link(&named, &usable, || references(&node(3))),
+            Ok(BTreeSet::from([asset(1)]))
+        );
+        let malformed = references("Mưa ![a](vink-media:cho-tai-len)");
+        assert_eq!(
+            link(&malformed, &usable, nothing),
+            Err(UnusableImages::default())
+        );
+        assert_eq!(
+            link(&malformed, &usable, || malformed.clone()),
+            Ok(BTreeSet::new())
+        );
+    }
+
+    #[test]
+    fn a_literal_document_names_no_image() {
+        let literal = Document::new(DocumentFormat::Default, &node(1)).unwrap();
+        assert!(ImageReferences::of(&literal).is_empty());
+        assert!(!references(&node(1)).is_empty());
     }
 }

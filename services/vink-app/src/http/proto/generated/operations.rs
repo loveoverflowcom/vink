@@ -590,6 +590,20 @@ pub const PRODUCT_DRAFTS_LIST_DRAFTS: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_DRAFTS_READ_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.drafts.read_image",
+    domain: "drafts",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/drafts/{work_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/writing/v1/writing.proto",
+    proto_request: None,
+    proto_response: "",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_DRAFTS_RECEIVE_IMAGE: OperationMeta = OperationMeta {
     operation_id: "product.drafts.receive_image",
     domain: "drafts",

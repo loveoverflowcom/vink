@@ -2,6 +2,7 @@ use time::OffsetDateTime;
 
 use super::document::{Label, Title, TitledDocument};
 use super::ids::WorkId;
+use super::work_image::LinkedImage;
 
 /// Optimistic-concurrency version of a working draft. Starts at 1 and increases on every save.
 /// ```compile_fail
@@ -104,6 +105,9 @@ pub struct WorkingDraft {
     pub version: DraftVersion,
     pub content: TitledDocument,
     pub updated_at: OffsetDateTime,
+    /// Images linked to exactly this version (WR-08). A source may name others; those have only
+    /// their description.
+    pub images: Vec<LinkedImage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

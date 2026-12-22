@@ -114,6 +114,12 @@ fn revision_content(rev: &mut RevRow) -> Result<RevisionContent, StoreError> {
     Ok(content)
 }
 
+/// Read from the source, not from links: a revision has none, and one captured by an older App
+/// must be refused as well.
+fn names_images(content: &crate::domain::document::TitledDocument) -> bool {
+    !crate::domain::work_image::ImageReferences::of(content.document()).is_empty()
+}
+
 /// Commands/worker always load and validate full content, under their existing commit locks.
 pub(crate) async fn load_paired_state(
     conn: &mut PgConnection,
@@ -895,6 +901,11 @@ impl AuthorPublicationStore for PgStore {
             let rev_id = Uuid::now_v7();
             // The snapshot's title comes from the same saved version as its source.
             let draft_content = super::postgres::editable_content(draft.document, &draft.title)?;
+            // WR-08: a reviewer cannot see an image yet, so nothing that names one is captured.
+            if names_images(&draft_content) {
+                tx.rollback().await.map_err(classify)?;
+                return Ok(CaptureSnapshotOutcome::ImagesNotReviewable);
+            }
             // Standalone capture still accepts titled historical shapes. An untitled draft
             // cannot become a revision; return every structural issue for that exact version.
             if draft_content.title().is_empty() {
@@ -1077,6 +1088,10 @@ impl AuthorPublicationStore for PgStore {
                 tx.rollback().await.map_err(classify)?;
                 return Ok(RequestPublicOutcome::UnknownRevision);
             };
+            if names_images(revision.snapshot.content.content()) {
+                tx.rollback().await.map_err(classify)?;
+                return Ok(RequestPublicOutcome::ImagesNotReviewable);
+            }
             let issues =
                 crate::domain::revision::submission_issues(revision.snapshot.content.content());
             if !issues.is_empty() {
