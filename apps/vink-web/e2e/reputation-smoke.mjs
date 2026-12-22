@@ -1,3 +1,4 @@
+import { checkHover } from '../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { ledger, burst } from './profile-wake.mjs';
 // Public UI actions exercise the real App, worker and native Identity on isolated test data.
 import { dirname, join } from 'node:path';
@@ -256,8 +257,8 @@ function inspectRanking(growth, week, wide, { luminance, contrast }) {
       document.querySelectorAll('.vk-ranking-metrics :is(a,button,input)').length === 2 &&
       [growthTile, ratingTile].every(a => document.getElementById(a.getAttribute('aria-describedby'))?.getAttribute('role') === 'tooltip') &&
       ratingTile.getAttribute('aria-describedby') !== growthTile.getAttribute('aria-describedby') &&
-      document.getElementById(ratingTile.getAttribute('aria-describedby')).textContent === 'Theo Ấn hiện tại' &&
-      document.getElementById(growthTile.getAttribute('aria-describedby')).textContent === 'Theo tăng trưởng',
+      document.getElementById(ratingTile.getAttribute('aria-describedby')).textContent === 'Xếp theo Ấn hiện tại' &&
+      document.getElementById(growthTile.getAttribute('aria-describedby')).textContent === 'Xếp theo điểm từ Thấm và Ưng trong kỳ',
     'two equal calm tonal metric tiles without heavy outline': !!tile && !!otherTile &&
       near(rect(tile).width, rect(otherTile).width) &&
       near(rect(tile).height, rect(otherTile).height) &&
@@ -363,6 +364,13 @@ async function assertRankingKeyboard(page, check) {
 }
 
 async function assertRankingHelpKeyboard(page, check, args) {
+  await page.viewport(1280, 800);
+  await page.eval("document.activeElement.blur(); document.documentElement.dataset.text='100'");
+  const targets = ['#ranking-metric-growth', '#ranking-metric-rating'];
+  if (await page.eval("!!document.querySelector('.vk-ranking-period')")) {
+    targets.push('.vk-ranking-period a[aria-current]', '.vk-ranking-period a:not([aria-current])');
+  }
+  await checkHover(page, check, targets);
   for (const [width, height, scale] of [[1280, 800, '100'], [390, 800, '200'], [320, 800, '200'], [390, 641, '200'], [390, 640, '200'], [320, 641, '200'], [320, 640, '200'], [320, 320, '200']]) {
     await page.eval('document.activeElement.blur()');
     await page.viewport(width, height);

@@ -14,6 +14,7 @@ pub mod endorsement;
 pub mod follow;
 pub mod handle;
 pub mod ids;
+pub mod image_reclaim;
 pub mod moderation;
 pub mod moderation_queue;
 pub mod notification;

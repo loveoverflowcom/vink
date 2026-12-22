@@ -40,13 +40,15 @@ fn command(key: &str, mime: &str, bytes: &[u8]) -> Value {
     json!({"command_key": key, "mime": mime, "bytes": bytes.len(), "sha256": digest})
 }
 
-/// What the store does with the next writes, around a memory store that keeps the objects.
+/// What the store does with the next calls, around a store that keeps the objects.
 #[derive(Default)]
-struct ScriptedStore {
-    objects: MemoryMediaStore,
+struct ScriptedStore<S = MemoryMediaStore> {
+    objects: S,
     refuse: AtomicUsize,
     lose_answer: AtomicUsize,
     unreadable: AtomicUsize,
+    refuse_delete: AtomicUsize,
+    lose_delete: AtomicUsize,
 }
 
 fn take(counter: &AtomicUsize) -> bool {
@@ -57,11 +59,14 @@ fn take(counter: &AtomicUsize) -> bool {
         .is_ok()
 }
 
-impl MediaStore for ScriptedStore {
+fn down() -> StoreError {
+    StoreError::Unavailable {
+        detail: "scripted".into(),
+    }
+}
+
+impl<S: MediaStore> MediaStore for ScriptedStore<S> {
     fn put_new(&self, key: &ObjectKey, bytes: &[u8]) -> Result<ObjectReceipt, StoreError> {
-        let down = || StoreError::Unavailable {
-            detail: "scripted".into(),
-        };
         if take(&self.refuse) {
             return Err(down());
         }
@@ -73,25 +78,36 @@ impl MediaStore for ScriptedStore {
     }
     fn read(&self, key: &ObjectKey) -> Result<Vec<u8>, StoreError> {
         if take(&self.unreadable) {
-            return Err(StoreError::Unavailable {
-                detail: "scripted".into(),
-            });
+            return Err(down());
         }
         self.objects.read(key)
     }
+    fn size(&self, key: &ObjectKey) -> Result<u64, StoreError> {
+        if take(&self.unreadable) {
+            return Err(down());
+        }
+        self.objects.size(key)
+    }
     fn delete(&self, key: &ObjectKey) -> Result<DeleteOutcome, StoreError> {
-        self.objects.delete(key)
+        if take(&self.refuse_delete) {
+            return Err(down());
+        }
+        let outcome = self.objects.delete(key)?;
+        if take(&self.lose_delete) {
+            return Err(down());
+        }
+        Ok(outcome)
     }
 }
 
-struct Host {
+struct Host<S = MemoryMediaStore> {
     app: Router,
     address: SocketAddr,
-    store: Arc<ScriptedStore>,
+    store: Arc<ScriptedStore<S>>,
     server: tokio::task::JoinHandle<()>,
 }
 
-impl Drop for Host {
+impl<S> Drop for Host<S> {
     fn drop(&mut self) {
         self.server.abort();
     }
@@ -119,8 +135,17 @@ fn app_with(pool: &PgPool, media: Option<MediaUploads>, files: Option<ImageFiles
 }
 
 async fn host_with(pool: &PgPool, limits: UploadLimits, deadline: Option<Duration>) -> Host {
+    host_on(pool, ScriptedStore::default(), limits, deadline).await
+}
+
+async fn host_on<S: MediaStore + 'static>(
+    pool: &PgPool,
+    store: ScriptedStore<S>,
+    limits: UploadLimits,
+    deadline: Option<Duration>,
+) -> Host<S> {
     seed(pool).await;
-    let store = Arc::new(ScriptedStore::default());
+    let store = Arc::new(store);
     let mut media = MediaUploads::with_store(store.clone(), limits).unwrap();
     if let Some(deadline) = deadline {
         media.body_deadline = deadline;
@@ -233,7 +258,7 @@ async fn reserve_as(
     .await
 }
 
-async fn reserve(host: &Host, command: &Value) -> (StatusCode, Value) {
+async fn reserve<S>(host: &Host<S>, command: &Value) -> (StatusCode, Value) {
     reserve_as(
         host.address,
         Some(dev_seed::SAMPLE_AUTHOR),
@@ -244,7 +269,7 @@ async fn reserve(host: &Host, command: &Value) -> (StatusCode, Value) {
 }
 
 /// Reserves a new place and returns its asset.
-async fn place(host: &Host, command: &Value) -> String {
+async fn place<S>(host: &Host<S>, command: &Value) -> String {
     let (status, body) = reserve(host, command).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["state"], "awaiting_bytes", "{body}");
@@ -263,7 +288,7 @@ fn content<'a>(asset: &str, actor: Option<Uuid>, mime: &'a str) -> Call<'a> {
     }
 }
 
-async fn put(host: &Host, asset: &str, mime: &str, body: Body) -> (StatusCode, Value) {
+async fn put<S>(host: &Host<S>, asset: &str, mime: &str, body: Body) -> (StatusCode, Value) {
     content(asset, Some(dev_seed::SAMPLE_AUTHOR), mime)
         .send(host.address, body)
         .await

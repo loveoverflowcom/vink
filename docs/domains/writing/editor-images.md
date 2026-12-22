@@ -10,8 +10,8 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `PARTIAL`, chưa có đường dùng cho tác giả. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). Bài có ảnh chưa gửi được. Đối soát, duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
-| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215) và [#1216](https://github.com/loveoverflowcom/vink/issues/1216). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
+| Triển khai | `PARTIAL`, chưa có đường dùng cho tác giả. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. Bài có ảnh chưa gửi được. Duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
+| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
 album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại ảnh hoặc quyền chuyển thể.
@@ -87,8 +87,9 @@ nghiệp vụ, fixture và mã sinh. Cách truyền byte và các lớp lỗi c�
 ## Tiếp nhận tại App (#1215)
 
 Bước 2 và 3 ở trên, chưa gồm gắn vào nháp. Đường ghi trả `404` cho tới khi máy chủ đặt
-`VINK_MEDIA_UPLOADS=enabled` cùng `VINK_MEDIA_ROOT` tuyệt đối. Chỉ bật ở môi trường thử cho đến
-khi có đối soát ([#1217](https://github.com/loveoverflowcom/vink/issues/1217)).
+`VINK_MEDIA_UPLOADS=enabled` cùng `VINK_MEDIA_ROOT` tuyệt đối. Chỉ bật ở môi trường thử. Mở ghi ở
+production còn cần bật [dọn tạm](#đối-soát-và-dọn-tạm-1217) với thời gian chờ được chủ sản phẩm duyệt, và đo tải
+trên máy đích.
 Trường, mã trạng thái và fixture nằm ở [hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#ảnh-riêng-tư-của-nháp-1215).
 
 1. **Giữ chỗ** bằng lệnh nhỏ (Protobuf hoặc JSON): khóa lệnh, MIME, số byte, SHA-256 của tệp sẽ gửi.
@@ -108,7 +109,7 @@ Câu lệnh chuyển sang `ready` kiểm hạn lần cuối để thời gian ch
 
 **Lỗi giữa kho và DB.** Khi kho đã nhận tệp mà bước xác nhận không thành, không có biên nhận. Hàng vẫn
 giữ khóa kho, ở `pending` quá hạn hoặc `failed` (kho có byte khác dưới cùng khóa). Đó là hai nhóm mà
-bước đối soát phải xét. Hàng `ready` cũng không tự chứng minh tệp còn trong kho.
+[bước đối soát](#đối-soát-và-dọn-tạm-1217) xét. Hàng `ready` cũng không tự chứng minh tệp còn trong kho.
 
 | Giới hạn thử (`UploadLimits::TRIAL`) | Giá trị |
 | --- | ---: |
@@ -116,6 +117,7 @@ bước đối soát phải xét. Hàng `ready` cũng không tự chứng minh t
 | Ảnh trong một tác phẩm, gồm lượt đang giữ | 60 |
 | Tổng byte của một tác giả, gồm lượt đang giữ | 256 MiB |
 | Lượt đang giữ của một tác giả | 4 |
+| Tệp bị từ chối của một tác giả trong một hạn giữ chỗ | 30 |
 | Hạn giữ chỗ / thời gian nhận một body | 15 phút / 60 giây |
 | Body đang ở bộ nhớ, toàn App / một tác giả | 5 / 2 |
 
@@ -143,8 +145,9 @@ do kho trả về, byte, tên tệp hoặc chữ của nháp. Lệnh không có 
 **Các lựa chọn kỹ thuật của #1215**
 
 - **CHOICE-02** giữ kết quả `rejected` để trả lại đúng lỗi khi mất phản hồi. Không tính hàng này vào
-  quota ảnh vì không có tệp hợp lệ. Số hàng vẫn có thể tăng nhanh. [#1217](https://github.com/loveoverflowcom/vink/issues/1217)
-  cần xử lý tần suất và dọn hàng cùng quy tắc giữ biên nhận trước khi mở ghi ở production.
+  quota ảnh vì không có tệp hợp lệ. [#1217](https://github.com/loveoverflowcom/vink/issues/1217) chặn số hàng
+  tăng nhanh bằng trần 30 tệp bị từ chối trong 15 phút (`503 image_upload_busy` cho lệnh mới, lệnh cũ vẫn
+  nhận lại đúng lỗi) và [dọn biên nhận](#đối-soát-và-dọn-tạm-1217) sau thời gian chờ.
 - **CHOICE-03** dùng chung `409 image_upload_closed`. Sau lỗi này ở `PUT`, gửi lại lệnh giữ chỗ cũ.
   Nếu lệnh đó cũng trả mã này, khóa cũ cần đối soát và client dùng khóa mới. Như vậy client xác định
   được bước tiếp theo mà không cần biết tình trạng nội bộ của kho.
@@ -189,9 +192,8 @@ nội bộ, kể cả tham chiếu hỏng. App xét nguồn, không xét liên k
 chụp cũng bị chặn. Biên nhận của lệnh đã nhận trước đó vẫn trả lại như cũ. Bài chỉ có chữ không đổi.
 [#1221](https://github.com/loveoverflowcom/vink/issues/1221) thay chốt này bằng đường duyệt ảnh.
 
-**Khóa.** Lượt lưu khóa tư cách tác giả, hàng ảnh (`FOR SHARE`) rồi tới nháp. Bước dọn của
-[#1217](https://github.com/loveoverflowcom/vink/issues/1217) phải khóa hàng ảnh trước khi đọc liên kết. Khóa
-ngoại không cho xóa ảnh đang gắn hoặc gắn ảnh của bài khác.
+**Khóa.** Lượt lưu khóa tư cách tác giả, hàng ảnh (`FOR SHARE`) rồi tới nháp.
+[Bước dọn](#đối-soát-và-dọn-tạm-1217) khóa hàng ảnh trước khi đọc liên kết. Khóa ngoại không cho xóa ảnh đang gắn hoặc gắn ảnh của bài khác.
 
 **`CHOICE-01`: một hàng cho mỗi ảnh khác nhau của nháp, không theo vị trí.** Vị trí, thứ tự và mô tả đã nằm
 trong nguồn. Ghi lại chúng là giữ hai bản của một sự thật, và mỗi lần gõ ở đầu bài phải sửa mọi hàng phía
@@ -208,6 +210,82 @@ Apple M4, 300 lượt lưu mỗi ca, lấy trung vị ba lần, WAL gồm cả l
 | 60 / 60 | Theo vị trí | 60 | ≈ 8.600 byte | ≈ 3.730 byte |
 
 Đổi lại, muốn biết ảnh nằm ở đâu phải đọc nguồn. Editor và Reader vốn đã đọc nguồn để dựng bài.
+
+## Đối soát và dọn tạm (#1217)
+
+Worker so từng hàng `work_images` với kho mỗi 15 phút khi có `VINK_MEDIA_ROOT`. Luật nằm ở
+[`image_reclaim`](../../../services/vink-app/src/domain/image_reclaim.rs) của App, Worker giữ vòng chạy và kho.
+Một lượt gồm hai nửa. **Lập kế hoạch** chỉ đọc và phân loại. **Thực hiện** xóa đúng những gì kế hoạch nêu,
+kiểm lại từng ảnh trước khi xóa. Chạy thử là chỉ chạy nửa đầu.
+
+| Biến | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `VINK_WORKER_MEDIA` | `report` | `report` chỉ báo cáo, `reclaim` được dọn, `disabled` tắt việc này. |
+| `VINK_WORKER_MEDIA_TEMPORARY_HOURS` | không có | Số giờ dữ liệu tạm phải chờ (1–8.760). Chưa đặt thì `reclaim` cũng chỉ báo cáo dữ liệu tạm. |
+
+Chưa có con số nào được duyệt làm thời hạn sản phẩm. Người vận hành đặt giá trị là áp dụng có chủ ý.
+
+| Tình huống | Nhận ra bằng | Xử lý |
+| --- | --- | --- |
+| Tệp tạm trong `.staging/` | Tuổi tệp, vì không có hàng nào nói thay | Chưa đủ 1 giờ thì không báo. Dọn sau thời gian chờ. |
+| Lượt chưa xong: chưa gửi, hoặc kho đã ghi mà mất phản hồi | `pending` quá hạn hoặc `failed`, rồi hỏi kho | Báo riêng số lượt đã có tệp. Dọn sau thời gian chờ. Lượt còn hạn thì giữ. |
+| Ảnh không còn dùng | `ready`, không có liên kết, không bản nào của bài nhắc tới | Dọn sau thời gian chờ, tính từ lần lưu nháp gần nhất. |
+| Ảnh rời nháp nhưng bản đã gửi còn nhắc | Đọc nguồn của nháp và mọi revision | Giữ. |
+| Ảnh của bài đã xóa hoặc bị gỡ | Vòng đời của tác phẩm | Giữ, chờ [O-08](../../decisions/proposals/publication/O-08.r2.toml). |
+| Ảnh của tài khoản đã xóa | Việc xóa tài khoản đã xóa chữ xong | Dọn sau 1 giờ, không cần đặt thời gian chờ, theo [DEL-04](../accounts/account-deletion.md). |
+| Biên nhận: tệp bị từ chối, ảnh đã dọn | `rejected`, `purged` | Xóa hàng sau thời gian chờ. |
+| Thiếu tệp, tệp khác nội dung | Kho trả lời rõ là không có, hoặc khác kích thước hay digest | Báo lỗi, `media-audit` nêu ID từng ảnh. Không sửa, không xóa hàng. |
+| Kho không trả lời | Mọi lỗi đọc khác | Đếm riêng. Không coi là thiếu, không dọn ảnh đó. |
+
+Một giờ là sàn kỹ thuật: lâu hơn mọi lượt ghi còn có thể tới kho (60 giây nhận, 10 giây codec, một lần ghi).
+Nếu trong một lượt có ảnh đã ghi nhận mà không tìm thấy tệp nào, Worker coi là nhầm volume và không xóa gì.
+
+**Thứ tự dọn một ảnh**
+
+1. Khóa hàng ảnh (`FOR UPDATE SKIP LOCKED`), đọc lại liên kết, nguồn và quyền trong ảnh chụp mới, quyết định
+   lại rồi ghi `purging`. Từ lúc này ảnh không gắn, không đọc được và không chiếm hạn mức. Ai đang lưu thì
+   Worker bỏ qua ngay, không chờ.
+2. Xóa tệp. Xóa lại nhiều lần cho cùng kết quả.
+3. Ghi `purged`. Hàng còn lại làm biên nhận để lệnh cũ nhận `409 image_upload_closed`.
+4. Sau thời gian chờ, xóa tệp dưới khóa đó thêm một lần để bắt lượt ghi đến rất muộn, rồi xóa hàng.
+
+Dừng ở bất kỳ bước nào thì lượt sau, hoặc Worker khác, làm tiếp từ trạng thái trong DB. Hạn mức được tính
+từ các hàng `ready` và `pending`, không có bộ đếm riêng, nên không thể trừ hai lần. PostgreSQL chặn mọi
+bước tắt, gồm cả dọn ảnh đang gắn.
+
+**Khóa.** Ai thêm một nơi dùng ảnh phải giữ hàng ảnh tối thiểu `FOR SHARE` cho tới khi commit. Lượt lưu nháp
+đã làm vậy. [#1221](https://github.com/loveoverflowcom/vink/issues/1221) phải làm vậy khi chụp bản gửi, và thay
+việc đọc nguồn revision bằng liên kết của revision.
+
+**Kiểm toàn bộ.** `vink-worker media-audit` đọc mọi hàng và mọi tệp, so digest, in JSON rồi thoát: `0` khi mọi
+ảnh nguyên vẹn, `1` khi có ảnh thiếu hoặc hỏng, `2` khi không kết luận được. Lệnh không ghi gì và chạy được
+khi [hàng rào khôi phục](../publication/implementation.md#hàng-rào-khôi-phục) đang đóng. Tệp không có hàng nào nhắc tới chỉ được đếm. Cách
+dùng khi mount sai, đầy đĩa và sau restore nằm ở [hướng dẫn vận hành](../../../services/vink-media/README.md#hướng-dẫn-vận-hành-trên-vps-vink_media_root).
+
+Log và báo cáo chỉ có số đếm, dung lượng và ID ảnh, không có khóa kho, đường dẫn, digest hay chữ.
+
+**Ranh giới.** Việc này không đặt thời hạn xóa tác phẩm, không coi [lịch sử sáng tác](writing-history.md) đã
+chạy. Khi lịch sử có mốc giữ ảnh, mốc phải là một nơi dùng theo hợp đồng khóa ở trên.
+
+**`CHOICE-01`: quét có giới hạn trên chính bảng ảnh, không có hàng đợi riêng.** Tìm tệp thiếu
+buộc phải hỏi kho cho **mọi** ảnh `ready`, nên hàng đợi có lease không bỏ được lượt quét. Nó chỉ thêm một nơi
+giữ trạng thái phải khớp với bảng ảnh, và một lượt ghi vào đường lưu nháp. Trạng thái `purging` đã đủ để làm
+tiếp sau khi dừng, khóa hàng đã đủ để hai Worker không tranh nhau. Đo ngày 22/12/2026 trên PostgreSQL 17.11,
+Linux x86-64, 100.000 ảnh của 5.000 nháp và 500 tác giả, 6 KB chữ mỗi nháp, dữ liệu đã nằm trong bộ nhớ:
+
+| Phép đo | Kết quả |
+| --- | ---: |
+| Một trang 200 hàng, trung vị / chậm nhất | 1,95 ms / 12,5 ms, ≈ 870 buffer |
+| Đọc hết bảng theo trang (98.000 hàng) | 956 ms |
+| Tìm ứng viên của cả bảng trong một câu, không giới hạn | 130 ms, đọc 100.000 hàng ảnh và 90.000 liên kết |
+| Tìm chữ nhắc tới một ảnh không dùng (nháp, chưa có revision) | 0,5 ms |
+| Một lượt của Worker: 5.000 hàng, hỏi kho 4.692 tệp trên tmpfs (bản debug, chưa đo ổ VPS) | ≈ 0,6 giây |
+| WAL để dọn một ảnh, không / có hàng đợi | 1.111 / 1.453 byte |
+
+Câu tìm ứng viên nhanh hơn nhưng không thấy tệp thiếu, và số hàng nó đọc tăng theo cả bảng. Mỗi lượt đọc tối
+đa 5.000 hàng rồi lượt sau đi tiếp, nên 100.000 ảnh cần khoảng 5 giờ để xem hết một vòng. Khi số ảnh làm vòng
+này quá dài, tăng số hàng mỗi lượt trước khi nghĩ tới hàng đợi. Hai Worker cùng kế hoạch được kiểm trong
+`media_reconcile`: mỗi ảnh chỉ được đếm một lần và người thua không chờ khóa.
 
 ## Ảnh hợp lệ và ảnh được phép đăng
 

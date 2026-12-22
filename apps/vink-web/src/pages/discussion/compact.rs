@@ -42,6 +42,32 @@ pub(super) fn CompactField(
     let folded = RwSignal::new(false);
     let cancel_id = format!("{id}-cancel");
     let activate_id = format!("{id}-format");
+    // The composer may unmount with a label update queued after a formatting action.
+    let format_label = Signal::derive(move || {
+        if format_open.try_get().unwrap_or(false) {
+            "Ẩn công cụ định dạng"
+        } else {
+            "Hiện công cụ định dạng"
+        }
+        .to_owned()
+    });
+    // Only the upgraded editor installs Mod-B/I/K. Native selection keeps the textarea.
+    let format_hint = move |action: &'static str, key: &'static str| {
+        Signal::derive(move || {
+            #[cfg(feature = "browser")]
+            if active.try_get().unwrap_or(false) {
+                let modifier = if crate::editor::uses_command_key() {
+                    "⌘"
+                } else {
+                    "Ctrl"
+                };
+                return format!("{action} ({modifier}+{key})");
+            }
+            #[cfg(not(feature = "browser"))]
+            let _ = key;
+            action.to_owned()
+        })
+    };
     let rich_id = format!("{id}-rich");
     let label_id = format!("{id}-rich-label");
     // Keep the native field's current value during hydration. Publishing it to the
@@ -570,29 +596,41 @@ pub(super) fn CompactField(
             <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
             // #976: Aa precedes the toolbar it discloses, in reading and focus order.
             <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
-                <span title="Định dạng văn bản" aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
-                    <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
-                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
-                </span>
+                <vink_ui::PlainTooltip id=format!("{activate_id}-tooltip") text=format_label prefer_above=true>
+                    <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
+                        <Button id=activate_id variant=ButtonVariant::Text accessible_label=format_label
+                            expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
+                    </span>
+                </vink_ui::PlainTooltip>
             </div>
             <div class="vk-comment-toolbar" role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
                 on:mousedown=|event| event.prevent_default()>
-                {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
-                    <span data-format-action=kind title=name>
-                        <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
-                            pressed=Signal::derive(move || format_active.try_get().unwrap_or(0) & bit != 0)
-                            on_press=move |_| command(kind)>{text}</Button>
-                    </span>
-                }).collect_view()}
-                <span data-format-action="link" title="Liên kết">
-                    <Button variant=ButtonVariant::Text accessible_label="Liên kết".to_string()
-                        on_press=move |_| command("link")>"Liên kết"</Button>
+                {[("bold","Đậm","In đậm","B",1_u8),("italic","Nghiêng","In nghiêng","I",2_u8)]
+                    .into_iter().map(|(kind,name,action,key,bit)| {
+                        let tip = format!("{}-{kind}-tooltip", field_id.get_value());
+                        view! {
+                            <span data-format-action=kind>
+                                <vink_ui::PlainTooltip id=tip.clone() text=format_hint(action, key) prefer_above=true>
+                                    <Button variant=ButtonVariant::Text accessible_label=name.to_owned() described_by=tip
+                                        pressed=Signal::derive(move || format_active.try_get().unwrap_or(0) & bit != 0)
+                                        on_press=move |_| command(kind)>{key}</Button>
+                                </vink_ui::PlainTooltip>
+                            </span>
+                        }
+                    }).collect_view()}
+                <span data-format-action="link">
+                    <vink_ui::PlainTooltip id=format!("{}-link-tooltip", field_id.get_value())
+                        text=format_hint("Chèn liên kết", "K") prefer_above=true>
+                        <Button variant=ButtonVariant::Text accessible_label="Liên kết".to_string()
+                            described_by=format!("{}-link-tooltip", field_id.get_value())
+                            on_press=move |_| command("link")>"Liên kết"</Button>
+                    </vink_ui::PlainTooltip>
                 </span>
                 <Button variant=ButtonVariant::Text accessible_label="Thêm định dạng".to_string()
                     expanded=Signal::derive(move || format_more.try_get().unwrap_or(false)) on_press=move |_| format_more.update(|more| *more = !*more)>"⋯"</Button>
                 <Show when=move || format_more.try_get().unwrap_or(false)>
                     {[("quote","Trích dẫn","❝"),("list","Danh sách","•")].into_iter().map(|(kind,name,text)| view! {
-                        <span data-format-action=kind title=name>
+                        <span data-format-action=kind>
                             <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
                                 on_press=move |_| command(kind)>{text}</Button>
                         </span>

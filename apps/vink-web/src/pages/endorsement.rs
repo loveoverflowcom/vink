@@ -561,8 +561,13 @@ mod tests {
     }
 
     #[test]
-    fn work_count_is_a_sibling_destination_only_for_confirmed_positive_totals() {
-        for (count, linked) in [(Some(0), false), (Some(2), true), (None, false)] {
+    fn work_count_is_a_sibling_destination_for_every_known_total() {
+        for (count, linked) in [
+            (Some(0), true),
+            (Some(1), true),
+            (Some(1_000), true),
+            (None, false),
+        ] {
             let html = render(None, count.map(|n| summaries("r1", n)));
             let (_, toggle) = html.split_once("id=\"endorse-work\"").unwrap();
             let (button, rest) = toggle.split_once("</button>").unwrap();
@@ -572,7 +577,19 @@ mod tests {
             if let Some(count) = count {
                 let (split, _) = rest.split_once("id=\"save-work\"").unwrap();
                 assert!(split.contains("id=\"endorse-work-count\""));
-                assert!(split.contains(&format!(">{count}<")));
+                let digits = if count == 1_000 {
+                    "1.000".to_owned()
+                } else {
+                    count.to_string()
+                };
+                let label = if count == 0 {
+                    "Xem danh sách người đã Thấm, chưa có lượt nào".to_owned()
+                } else {
+                    format!("Xem danh sách {digits} người đã Thấm")
+                };
+                assert!(split.contains(&format!(">{digits}<")));
+                assert!(split.contains(&format!("aria-label=\"{label}\"")));
+                assert!(split.contains("href=\"/notifications/works/w/endorsers/r1\""));
             }
         }
     }

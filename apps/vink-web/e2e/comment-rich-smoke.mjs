@@ -42,6 +42,11 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
       if (!await page.eval("document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label=\"Định dạng nhận xét\"]')?.checkVisibility()")) await page.click(root+'-format');
       if (kind === 'quote' && !await page.eval("document.querySelector('[data-format-action=quote]')?.checkVisibility()")) await page.click('.vk-compact-field:has(#root-composer) button[aria-label="Thêm định dạng"]');
       check(await page.eval('document.querySelector('+JSON.stringify(button)+').getAttribute("aria-label")')===label,'compact action '+label);
+      if (['bold', 'italic', 'link'].includes(kind)) {
+        const [verb, key] = {bold:['In đậm','B'], italic:['In nghiêng','I'], link:['Chèn liên kết','K']}[kind];
+        check(await page.eval(`document.getElementById(document.querySelector(${JSON.stringify(button)}).getAttribute('aria-describedby')).textContent`) ===
+          verb + ' (' + (page.mac ? '⌘' : 'Ctrl') + '+' + key + ')', '#1251 editor shortcut ' + key);
+      }
       await page.click(button);
       check((await source(root)).length>0,'command changes source '+kind);
       await page.key('z',page.mod);
@@ -241,6 +246,11 @@ export async function commentFormatState(page, {args, check}) {
     'pointer reveals actions without expanding an empty field ' + JSON.stringify({idle, pointer}));
   await page.capture('849-pointer-native-390', {target:root, boundary:'real-reader'});
   await page.key('Tab', 0);
+  await page.waitFor("document.querySelector('#root-composer-format-tooltip:not([hidden])')?.textContent === 'Hiện công cụ định dạng'", 'Tab reveals Aa hint');
+  check(await page.eval(`document.activeElement.id === 'root-composer-format' &&
+    document.activeElement.getAttribute('aria-label') === 'Hiện công cụ định dạng' &&
+    !document.activeElement.closest('[title]') && !document.activeElement.hasAttribute('aria-describedby')`),
+    '#1251 Aa uses one action name without duplicate description');
   await page.key('Tab', 8);
   await page.waitFor(`document.activeElement === document.querySelector('${root}')`, 'keyboard focus');
   const keyboard = await nativeLayout();
@@ -338,6 +348,8 @@ export async function commentFormatState(page, {args, check}) {
   await page.send('Input.insertText', {text:'mưa'});
   await page.key('Home', 8);
   await page.waitFor(`document.querySelector('${bold}')?.checkVisibility()`, 'rich selection toolbar');
+  check(await page.eval("document.querySelector('#root-composer-format').getAttribute('aria-label') === 'Ẩn công cụ định dạng'"),
+    '#1251 Aa names the action for the expanded toolbar');
   await page.click(bold);
   check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'true' &&
     document.activeElement?.classList.contains('cm-content') && document.querySelector('${root}').value === '**mưa**'`),
@@ -364,6 +376,7 @@ export async function commentFormatState(page, {args, check}) {
   await page.eval("document.querySelector('a[href=\"/\"]').click()");
   await page.waitFor("!document.querySelector('#root-composer')", 'Reader unmount');
   check(await page.eval("document.querySelectorAll('[data-vink-editor=comment], .vk-discussion-reply-composer').length === 0"), 'Reader unmount releases the comment editor and owner');
+  check(!page.errors.length, '#1251 leaving with Aa expanded does not read disposed labels');
 }
 
 // Focused lifecycle probe: real Reader, committed CDP input, no performance benchmark.

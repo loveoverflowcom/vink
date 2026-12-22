@@ -122,8 +122,14 @@ và query cùng một dòng; chỉ kính lúp/input/conditional clear trong shel
 help ngoài shell. ExternalLabel mặc định và các field khác không đổi. WorkCard/DraftRow
 dùng tonal surface và gap thay rules; ListEnd bỏ pseudo rules. [Delta hiện hành](../../../docs/domains/discovery/search-design.md).
 
-Web support API chung: `PlainTooltip { id, text, children }` chứa text thuần; trigger
-giữ tên riêng và tham chiếu ID bằng `aria-describedby`. Hover/focus duy trì (focus tự cuộn được đặt lại vị trí; Escape không tự mở lại), tooltip chỉ nhận pointer sau khi đã đặt đúng vị trí để không chặn click action. Pointer
+Trên Web, dùng `PlainTooltip` thay cho `title` trên nút và liên kết. Tooltip bổ sung kết quả
+thao tác, phím tắt thực sự dùng được trong trạng thái hiện tại hoặc giá trị đầy đủ.
+Bỏ tooltip chỉ lặp chữ đang hiện hay tên biểu tượng. Nút chỉ có biểu tượng vẫn cần tên
+truy cập. Lý do bị chặn, lỗi và cảnh báo phải có lời giải thích độc lập với tooltip.
+
+`PlainTooltip { id, text, children }` chứa chữ thuần. Trigger giữ tên riêng và chỉ tham chiếu
+ID bằng `aria-describedby` khi mô tả bổ sung thông tin cho tên truy cập. Chuỗi rỗng ẩn
+tooltip theo trạng thái mà vẫn giữ nguyên trigger. Hover/focus duy trì (focus tự cuộn được đặt lại vị trí; Escape không tự mở lại), tooltip chỉ nhận pointer sau khi đã đặt đúng vị trí để không chặn click action. Pointer
 có thể đi vào tooltip, Escape đóng tooltip mà không chuyển focus hoặc đóng panel cha.
 `TooltipIconButton { id, icon, label, tooltip?, surface?, state?, pressed?, on_press?, prefer_above?, fallback_dialog? }` ghép
 IconButton cùng tooltip `{id}-tooltip`; disabled/pending vẫn chặn action và giữ note. `prefer_above` chỉ ưu tiên phía trên khi đủ chỗ; mặc định giữ placement hiện hành. `fallback_dialog` là opt-in: khi không đủ chỗ đặt tooltip tránh trigger, focus không mở hộp; kích hoạt mới mở Dialog, Escape/Đóng trả focus, và chỉ một description hiện trong accessibility tree.
@@ -236,8 +242,10 @@ chặn/chưa rõ, phát lại đúng trạng thái đang hiện, hoặc uncertai
   cuối). Ghi nhận văn học dùng Pen Flight R2 A · Mềm (CHOICE-07), glyph Vink-owned
   có provenance/hash riêng trong `icons.json`, 20px trang trí. Gửi giữ mũi tên ngang. Không có glyph thì chữ bắt đầu sau padding 12, thẳng với Text button.
 
-- **Tùy chọn Web cho Lưu bài (#388, `toggle-contract-v1` không đổi).** Mặc định giữ nguyên với
-  Thấm/Ưng. `pressed_semantics` dùng cho nút có nhãn cố định như “Lưu”: tên truy cập luôn là
+- **Tùy chọn Web (`toggle-contract-v1` không đổi).** Khi có `count_action`, caller đặt đích
+  của `Known(n)` cạnh nút, kể cả khi n bằng 0. `off_tooltip` chỉ giải thích kết quả bật
+  khi nút tách số có thể gửi ý định bật. Xem [Thấm trên Reader](../../../docs/design-system/reader-and-discussion-actions.md).
+  `pressed_semantics` dùng cho nút có nhãn cố định như “Thấm”, “Ưng”, “Lưu”. Tên truy cập luôn là
   `label`, `aria-pressed` theo giá trị đã xác nhận và bỏ hẳn khi chưa rõ. Nút không đọc thành
   “Bỏ lưu, đã nhấn”. `failed_note` thay câu lỗi theo lý do, ví dụ hạn mức hoặc chiều bỏ lưu.
   `reading` giữ yên lặng giá trị chưa rõ khi owner đang đọc và ẩn Kiểm tra lại.

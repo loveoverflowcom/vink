@@ -980,6 +980,8 @@
   text-decoration: underline dotted;
   text-underline-offset: .2em;
 }
+.vk-author-work__note-link:hover,
+.vk-time-disclosure:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .vk-time-disclosure:focus-visible {
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: var(--vk-size-focus-offset);
@@ -1025,12 +1027,12 @@
   border-radius: var(--vk-radius-lg);
   padding: min(var(--vk-space-2), 8px) min(var(--vk-space-4), 16px);
   gap: min(var(--vk-space-2), 8px);
-  background: color-mix(in srgb, var(--vk-bg-content) 60%, var(--vk-bg-page));
+  background-color: color-mix(in srgb, var(--vk-bg-content) 60%, var(--vk-bg-page));
   color: var(--vk-on-surface-variant);
 }
 .vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice:is([aria-current="page"], [aria-pressed="true"]) {
   border-radius: var(--vk-radius-lg);
-  background: color-mix(in srgb, var(--vk-primary-container) 72%, var(--vk-bg-page));
+  background-color: color-mix(in srgb, var(--vk-primary-container) 72%, var(--vk-bg-page));
   color: var(--vk-on-primary-container);
 }
 .vk-ranking-period-row {
@@ -1056,16 +1058,19 @@
   min-block-size: var(--vk-size-hit-target);
   padding-inline: var(--vk-space-4);
   border-radius: var(--vk-radius-full);
-  background: transparent;
+  background-color: transparent;
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-label-size);
 }
 .vk-ranking-period > .vk-ranking-choice:is([aria-current="page"], [aria-pressed="true"]) {
-  background: var(--vk-primary);
+  background-color: var(--vk-primary);
   color: var(--vk-on-primary);
 }
 .vk-ranking-choice:is([aria-current="page"], [aria-pressed="true"]) { font-weight: var(--vk-type-section-weight); }
-.vk-ranking-choice:hover { background-image: linear-gradient(var(--vk-state-hover), var(--vk-state-hover)); }
+.vk-ranking-choice:hover {
+  --vk-ranking-hover: color-mix(in srgb, currentColor 8%, transparent);
+  background-image: linear-gradient(var(--vk-ranking-hover), var(--vk-ranking-hover));
+}
 @media (forced-colors: active) {
   .vk-ranking-period { border-color: CanvasText; }
   .vk-ranking-choice:is([aria-current="page"], [aria-pressed="true"]) {

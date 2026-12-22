@@ -1,9 +1,10 @@
 //! Unix store. Resolve each component relative to an open directory, never by
 //! re-opening a checked path. Publish a synced staging file with linkat (no replace).
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -11,7 +12,9 @@ use std::time::{Duration, SystemTime};
 #[cfg(test)]
 use std::sync::Mutex;
 
-use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, linkat, mkdirat, openat, statat, unlinkat};
+use rustix::fs::{
+    AtFlags, Dir, FileType, Mode, OFlags, Stat, fstatvfs, linkat, mkdirat, openat, statat, unlinkat,
+};
 use rustix::io::Errno;
 use uuid::Uuid;
 
@@ -55,6 +58,23 @@ impl LocalFsConfig {
     }
 }
 
+/// Free and total space of the volume that holds the store, as its unprivileged owner sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capacity {
+    pub total_bytes: u64,
+    pub available_bytes: u64,
+    pub total_inodes: u64,
+    pub available_inodes: u64,
+}
+
+/// Every published object of a store, for an operator's comparison with the database.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Inventory {
+    pub objects: Vec<ObjectKey>,
+    /// Entries this store never writes. They are counted, never opened or removed.
+    pub foreign: usize,
+}
+
 /// Immutable local filesystem implementation of [`MediaStore`].
 pub struct LocalFsStore {
     root: PathBuf,
@@ -76,12 +96,27 @@ impl LocalFsStore {
     /// Opens a private root or creates it under an existing, trusted parent.
     /// Neither media paths nor configured webroots may contain symlinks.
     pub fn open(config: LocalFsConfig) -> Result<Self, StoreError> {
+        Self::open_with(config, true)
+    }
+
+    /// Opens a store that must already exist and creates nothing. A volume that is not mounted is
+    /// then an error, not an empty store whose objects all look missing.
+    pub fn open_existing(config: LocalFsConfig) -> Result<Self, StoreError> {
+        Self::open_with(config, false)
+    }
+
+    fn open_with(config: LocalFsConfig, create: bool) -> Result<Self, StoreError> {
         let root = config.root;
         validate_layout(&root, &config.forbidden_prefixes)?;
-        let dir = open_root(&root, true)?;
+        let dir = open_root(&root, create)?;
         validate_layout(&root, &config.forbidden_prefixes)?;
-        ensure_dir(&dir, OsStr::new(OBJECTS_DIR))?;
-        ensure_dir(&dir, OsStr::new(STAGING_DIR))?;
+        for name in [OBJECTS_DIR, STAGING_DIR] {
+            if create {
+                ensure_dir(&dir, OsStr::new(name))?;
+            } else {
+                required_dir(&dir, OsStr::new(name))?;
+            }
+        }
         Ok(Self {
             root,
             identity: identity(&dir)?,
@@ -103,11 +138,20 @@ impl LocalFsStore {
 
     /// Removes old regular .part files only from the opened staging directory.
     pub fn prune_staging_older_than(&self, max_age: Duration) -> Result<usize, StoreError> {
+        self.sweep_staging(max_age, true)
+    }
+
+    /// Counts the files [`Self::prune_staging_older_than`] would remove, and removes none.
+    pub fn count_staging_older_than(&self, max_age: Duration) -> Result<usize, StoreError> {
+        self.sweep_staging(max_age, false)
+    }
+
+    fn sweep_staging(&self, max_age: Duration, remove: bool) -> Result<usize, StoreError> {
         let (root, _) = self.directories()?;
         let staging = required_dir(&root, OsStr::new(STAGING_DIR))?;
         let entries = Dir::read_from(&staging).map_err(io_error("read staging"))?;
         let now = SystemTime::now();
-        let mut removed = 0;
+        let mut found = 0;
         for entry in entries {
             let entry = entry.map_err(io_error("iterate staging"))?;
             let name = entry.file_name();
@@ -125,14 +169,53 @@ impl LocalFsStore {
             let modified = SystemTime::UNIX_EPOCH
                 + Duration::new(stat.st_mtime.max(0) as u64, stat.st_mtime_nsec as u32);
             if now.duration_since(modified).is_ok_and(|age| age >= max_age) {
-                match unlinkat(&staging, name, AtFlags::empty()) {
-                    Ok(()) => removed += 1,
-                    Err(Errno::NOENT) => {}
-                    Err(e) => return Err(io_error("remove staging entry")(e)),
+                if remove {
+                    match unlinkat(&staging, name, AtFlags::empty()) {
+                        Ok(()) => {}
+                        Err(Errno::NOENT) => continue,
+                        Err(e) => return Err(io_error("remove staging entry")(e)),
+                    }
+                }
+                found += 1;
+            }
+        }
+        Ok(found)
+    }
+
+    /// Space left on the volume, for monitoring.
+    pub fn capacity(&self) -> Result<Capacity, StoreError> {
+        let (root, _) = self.directories()?;
+        let stat = fstatvfs(&root).map_err(io_error("read volume capacity"))?;
+        Ok(Capacity {
+            total_bytes: stat.f_blocks.saturating_mul(stat.f_frsize),
+            available_bytes: stat.f_bavail.saturating_mul(stat.f_frsize),
+            total_inodes: stat.f_files,
+            available_inodes: stat.f_favail,
+        })
+    }
+
+    /// Lists every published object. An object written during the walk may be absent.
+    pub fn inventory(&self) -> Result<Inventory, StoreError> {
+        let (_, objects) = self.directories()?;
+        let mut found = Inventory::default();
+        for first in names(&objects)? {
+            let Some(first) = shard_dir(&objects, &first, &mut found)? else {
+                continue;
+            };
+            for second in names(&first)? {
+                let Some(shard) = shard_dir(&first, &second, &mut found)? else {
+                    continue;
+                };
+                for name in names(&shard)? {
+                    match name.to_str().and_then(|raw| ObjectKey::parse(raw).ok()) {
+                        Some(key) if object_exists(&shard, &key)? => found.objects.push(key),
+                        Some(_) => {} // deleted during the walk
+                        None => found.foreign += 1,
+                    }
                 }
             }
         }
-        Ok(removed)
+        Ok(found)
     }
 
     #[cfg(test)]
@@ -293,6 +376,15 @@ impl MediaStore for LocalFsStore {
         Ok(buf)
     }
 
+    fn size(&self, key: &ObjectKey) -> Result<u64, StoreError> {
+        let missing = StoreError::NotFound { key: *key };
+        let shard = self.existing_shard(key)?.ok_or_else(|| missing.clone())?;
+        match object_stat(&shard, key)? {
+            Some(stat) => u64::try_from(stat.st_size).map_err(|_| unsafe_path("negative size")),
+            None => Err(missing),
+        }
+    }
+
     fn delete(&self, key: &ObjectKey) -> Result<DeleteOutcome, StoreError> {
         let Some(shard) = self.existing_shard(key)? else {
             return Ok(DeleteOutcome::AlreadyAbsent);
@@ -323,13 +415,45 @@ impl Drop for StagingGuard {
     }
 }
 
-fn object_exists(shard: &File, key: &ObjectKey) -> Result<bool, StoreError> {
+fn object_stat(shard: &File, key: &ObjectKey) -> Result<Option<Stat>, StoreError> {
     match statat(shard, key.as_str(), AtFlags::SYMLINK_NOFOLLOW) {
-        Ok(stat) if FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile => Ok(true),
+        Ok(stat) if FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile => {
+            Ok(Some(stat))
+        }
         Ok(_) => Err(unsafe_path("object is not a regular file")),
-        Err(Errno::NOENT) => Ok(false),
+        Err(Errno::NOENT) => Ok(None),
         Err(e) => Err(io_error("stat object")(e)),
     }
+}
+
+fn object_exists(shard: &File, key: &ObjectKey) -> Result<bool, StoreError> {
+    Ok(object_stat(shard, key)?.is_some())
+}
+
+/// The entries of a directory, without `.` and `..`.
+fn names(dir: &File) -> Result<Vec<OsString>, StoreError> {
+    let mut found = Vec::new();
+    for entry in Dir::read_from(dir).map_err(io_error("read store directory"))? {
+        let entry = entry.map_err(io_error("iterate store directory"))?;
+        let name = entry.file_name().to_bytes();
+        if !matches!(name, b"." | b"..") {
+            found.push(OsStr::from_bytes(name).to_os_string());
+        }
+    }
+    Ok(found)
+}
+
+/// Opens a shard directory by its two hexadecimal digits; anything else is foreign.
+fn shard_dir(
+    parent: &File,
+    name: &OsStr,
+    found: &mut Inventory,
+) -> Result<Option<File>, StoreError> {
+    if name.len() != 2 || !name.as_bytes().iter().all(u8::is_ascii_hexdigit) {
+        found.foreign += 1;
+        return Ok(None);
+    }
+    private_dir(parent, name)
 }
 
 fn identity(dir: &File) -> Result<(u64, u64), StoreError> {
