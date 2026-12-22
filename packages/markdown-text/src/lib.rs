@@ -21,6 +21,7 @@
 //! the source is never rewritten. When the effective title is non-empty its block is the first H1
 //! in source order under either rule.
 
+pub mod media;
 pub mod name;
 pub mod submission;
 
