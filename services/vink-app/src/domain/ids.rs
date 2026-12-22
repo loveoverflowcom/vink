@@ -70,6 +70,11 @@ id_type!(
     RevisionId
 );
 id_type!(
+    /// One immutable image an author uploaded into a work (WR-08, #1215). The App issues it for
+    /// exactly one work; it is an identity, never proof of ownership or a storage location.
+    AssetId
+);
+id_type!(
     /// Discussion scope. Its binding to a work/chapter belongs to the future owner adapter.
     ThreadId
 );

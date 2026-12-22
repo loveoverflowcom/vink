@@ -1,0 +1,342 @@
+//! Upload reservations of private work images (WR-08, #1215).
+//!
+//! Lock order of every write: the work (`lock_work`), then the author's standing. An author's
+//! uploads are therefore serial at commit, so two requests never pass the same quota twice, and a
+//! suspension, a deletion or a removal is seen either wholly before or wholly after.
+
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+use super::PgStore;
+use super::moderation_write::lock_work;
+use super::postgres::{classify, integrity};
+use super::principal::require_active;
+use crate::application::ports::StoreError;
+use crate::application::work_images::{Reservation, WorkImageStore};
+use crate::domain::ids::{AssetId, PrincipalId, WorkId};
+use crate::domain::work_image::{
+    Admission, DeclaredImage, ImageFacts, Refusal, Rejection, Settlement, Sha256Digest, SourceMime,
+    StoredUpload, UploadCommand, UploadLimits, UploadState, Usage, admit, settle,
+};
+
+/// The author's draft of an active work: the only place an upload may belong to.
+macro_rules! own_draft {
+    () => {
+        "EXISTS (SELECT 1 FROM working_drafts d JOIN works w ON w.id = d.work_id
+    WHERE d.work_id = $1 AND w.owner_id = $2
+      AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+      AND NOT EXISTS (SELECT 1 FROM work_publications p
+                       WHERE p.work_id = w.id AND p.lifecycle <> 'active'))"
+    };
+}
+
+macro_rules! upload {
+    ($($tail:expr),+) => {
+        concat!(
+            "SELECT id, work_id, declared_mime, declared_bytes, declared_sha256, state,
+    rejection, lease_expires_at > clock_timestamp() AS live, object_key, bytes, width, height,
+    sha256 FROM work_images ",
+            $($tail),+
+        )
+    };
+}
+
+#[derive(sqlx::FromRow)]
+struct UploadRow {
+    id: Uuid,
+    work_id: Uuid,
+    declared_mime: String,
+    declared_bytes: i64,
+    declared_sha256: Vec<u8>,
+    state: String,
+    rejection: Option<String>,
+    live: bool,
+    object_key: Uuid,
+    bytes: Option<i64>,
+    width: Option<i32>,
+    height: Option<i32>,
+    sha256: Option<Vec<u8>>,
+}
+
+fn count(raw: i64) -> Result<u64, StoreError> {
+    u64::try_from(raw).map_err(|e| integrity("work image size", e))
+}
+
+fn stored_bytes(raw: u64) -> Result<i64, StoreError> {
+    i64::try_from(raw).map_err(|e| integrity("work image size", e))
+}
+
+fn digest(raw: &[u8]) -> Result<Sha256Digest, StoreError> {
+    raw.try_into()
+        .map(Sha256Digest)
+        .map_err(|e| integrity("work image digest", e))
+}
+
+impl UploadRow {
+    fn upload(&self) -> Result<StoredUpload, StoreError> {
+        let state = match self.state.as_str() {
+            "pending" => UploadState::Pending { live: self.live },
+            "failed" => UploadState::Failed,
+            "rejected" => self
+                .rejection
+                .as_deref()
+                .and_then(Rejection::parse)
+                .map(UploadState::Rejected)
+                .ok_or_else(|| integrity("work image rejection", "unknown"))?,
+            "ready" => {
+                let (Some(bytes), Some(width), Some(height), Some(sha256)) =
+                    (self.bytes, self.width, self.height, self.sha256.as_deref())
+                else {
+                    return Err(integrity("work image facts", "missing"));
+                };
+                let side = |raw: i32| {
+                    u32::try_from(raw).map_err(|e| integrity("work image dimensions", e))
+                };
+                UploadState::Ready(ImageFacts {
+                    bytes: count(bytes)?,
+                    width: side(width)?,
+                    height: side(height)?,
+                    digest: digest(sha256)?,
+                })
+            }
+            other => return Err(integrity("work image state", other)),
+        };
+        Ok(StoredUpload {
+            asset: AssetId::from_uuid(self.id),
+            work: WorkId::from_uuid(self.work_id),
+            image: DeclaredImage {
+                mime: SourceMime::parse(&self.declared_mime)
+                    .ok_or_else(|| integrity("work image type", "unknown"))?,
+                bytes: count(self.declared_bytes)?,
+                digest: digest(&self.declared_sha256)?,
+            },
+            state,
+        })
+    }
+}
+
+/// Takes the locks and answers whether the draft is still the author's to add images to.
+async fn fence(
+    tx: &mut Transaction<'_, Postgres>,
+    owner: PrincipalId,
+    work: WorkId,
+) -> Result<bool, StoreError> {
+    if lock_work(tx, work).await? != Some(owner) {
+        return Ok(false);
+    }
+    require_active(tx, owner).await?;
+    sqlx::query_scalar(concat!("SELECT ", own_draft!()))
+        .bind(work.as_uuid())
+        .bind(owner.as_uuid())
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(classify)
+}
+
+/// What the author holds besides `except`. Expired reservations hold nothing.
+async fn usage(
+    tx: &mut Transaction<'_, Postgres>,
+    owner: PrincipalId,
+    work: WorkId,
+    except: Option<AssetId>,
+) -> Result<Usage, StoreError> {
+    let (work_images, owner_bytes, owner_pending): (i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE work_id = $2),
+                coalesce(sum(coalesce(bytes, declared_bytes)), 0)::bigint,
+                count(*) FILTER (WHERE state = 'pending')
+           FROM work_images
+          WHERE owner_id = $1 AND id IS DISTINCT FROM $3
+            AND (state = 'ready' OR (state = 'pending' AND lease_expires_at > clock_timestamp()))",
+    )
+    .bind(owner.as_uuid())
+    .bind(work.as_uuid())
+    .bind(except.map(|asset| asset.as_uuid()))
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(classify)?;
+    Ok(Usage {
+        work_images: count(work_images)?,
+        owner_bytes: count(owner_bytes)?,
+        owner_pending: count(owner_pending)?,
+    })
+}
+
+impl WorkImageStore for PgStore {
+    async fn reserve_image(
+        &self,
+        owner: PrincipalId,
+        work: WorkId,
+        command: &UploadCommand,
+        limits: &UploadLimits,
+    ) -> Result<Option<Result<Reservation, Refusal>>, StoreError> {
+        let mut tx = self.pool().begin().await.map_err(classify)?;
+        if !fence(&mut tx, owner, work).await? {
+            return Ok(None);
+        }
+        let existing: Option<UploadRow> = sqlx::query_as(upload!(
+            "WHERE owner_id = $1 AND command_key = $2 FOR UPDATE"
+        ))
+        .bind(owner.as_uuid())
+        .bind(command.key.as_str())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+        let existing = existing.as_ref().map(UploadRow::upload).transpose()?;
+        let held = usage(&mut tx, owner, work, existing.map(|upload| upload.asset)).await?;
+        let lease = limits.lease.as_seconds_f64();
+        let reservation = match admit(existing.as_ref(), work, &command.image, held, limits) {
+            Admission::Refused(refusal) => return Ok(Some(Err(refusal))),
+            Admission::Ready(asset, facts) => {
+                return Ok(Some(Ok(Reservation {
+                    asset,
+                    ready: Some(facts),
+                    created: false,
+                })));
+            }
+            Admission::Renew(asset) => {
+                sqlx::query(
+                    "UPDATE work_images
+                        SET lease_expires_at = clock_timestamp() + make_interval(secs => $2)
+                      WHERE id = $1",
+                )
+                .bind(asset.as_uuid())
+                .bind(lease)
+                .execute(&mut *tx)
+                .await
+                .map_err(classify)?;
+                Reservation {
+                    asset,
+                    ready: None,
+                    created: false,
+                }
+            }
+            Admission::Reserve => {
+                let asset = AssetId::from_uuid(Uuid::now_v7());
+                sqlx::query(
+                    "INSERT INTO work_images (id, work_id, owner_id, command_key, declared_mime,
+                            declared_bytes, declared_sha256, object_key, lease_expires_at)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+                             clock_timestamp() + make_interval(secs => $9))",
+                )
+                .bind(asset.as_uuid())
+                .bind(work.as_uuid())
+                .bind(owner.as_uuid())
+                .bind(command.key.as_str())
+                .bind(command.image.mime.as_str())
+                .bind(stored_bytes(command.image.bytes)?)
+                .bind(&command.image.digest.0[..])
+                .bind(Uuid::now_v7())
+                .bind(lease)
+                .execute(&mut *tx)
+                .await
+                .map_err(classify)?;
+                Reservation {
+                    asset,
+                    ready: None,
+                    created: true,
+                }
+            }
+        };
+        tx.commit().await.map_err(classify)?;
+        Ok(Some(Ok(reservation)))
+    }
+
+    async fn open_image(
+        &self,
+        owner: PrincipalId,
+        work: WorkId,
+        asset: AssetId,
+    ) -> Result<Option<(StoredUpload, Uuid)>, StoreError> {
+        let row: Option<UploadRow> = sqlx::query_as(upload!(
+            "WHERE id = $3 AND work_id = $1 AND owner_id = $2 AND ",
+            own_draft!()
+        ))
+        .bind(work.as_uuid())
+        .bind(owner.as_uuid())
+        .bind(asset.as_uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(classify)?;
+        let Some(row) = row else { return Ok(None) };
+        // Refuses the bytes early. `confirm_image` decides under the lock.
+        let suspended: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM principal_suspensions
+                             WHERE principal_id = $1 AND lifted_at IS NULL)",
+        )
+        .bind(owner.as_uuid())
+        .fetch_one(self.pool())
+        .await
+        .map_err(classify)?;
+        if suspended {
+            return Err(StoreError::PrincipalSuspended);
+        }
+        Ok(Some((row.upload()?, row.object_key)))
+    }
+
+    async fn confirm_image(
+        &self,
+        owner: PrincipalId,
+        work: WorkId,
+        asset: AssetId,
+        facts: &ImageFacts,
+        limits: &UploadLimits,
+    ) -> Result<Option<Settlement>, StoreError> {
+        let mut tx = self.pool().begin().await.map_err(classify)?;
+        if !fence(&mut tx, owner, work).await? {
+            return Ok(None);
+        }
+        let row: Option<UploadRow> = sqlx::query_as(upload!(
+            "WHERE id = $1 AND work_id = $2 AND owner_id = $3 FOR UPDATE"
+        ))
+        .bind(asset.as_uuid())
+        .bind(work.as_uuid())
+        .bind(owner.as_uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+        let Some(row) = row else { return Ok(None) };
+        let held = usage(&mut tx, owner, work, Some(asset)).await?;
+        let settlement = settle(row.upload()?.state, facts, held, limits);
+        if settlement == Settlement::Confirm {
+            let side =
+                |raw: u32| i32::try_from(raw).map_err(|e| integrity("work image dimensions", e));
+            sqlx::query(
+                "UPDATE work_images
+                    SET state = 'ready', mime = 'image/webp', bytes = $2, width = $3, height = $4,
+                        sha256 = $5, settled_at = clock_timestamp()
+                  WHERE id = $1",
+            )
+            .bind(asset.as_uuid())
+            .bind(stored_bytes(facts.bytes)?)
+            .bind(side(facts.width)?)
+            .bind(side(facts.height)?)
+            .bind(&facts.digest.0[..])
+            .execute(&mut *tx)
+            .await
+            .map_err(classify)?;
+            tx.commit().await.map_err(classify)?;
+        }
+        Ok(Some(settlement))
+    }
+
+    async fn close_image(
+        &self,
+        owner: PrincipalId,
+        asset: AssetId,
+        rejection: Option<Rejection>,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE work_images
+                SET state = CASE WHEN $3::text IS NULL THEN 'failed' ELSE 'rejected' END,
+                    rejection = $3, settled_at = clock_timestamp()
+              WHERE id = $1 AND owner_id = $2 AND state = 'pending'",
+        )
+        .bind(asset.as_uuid())
+        .bind(owner.as_uuid())
+        .bind(rejection.map(Rejection::as_str))
+        .execute(self.pool())
+        .await
+        .map_err(classify)?;
+        Ok(())
+    }
+}

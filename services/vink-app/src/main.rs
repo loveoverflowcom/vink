@@ -1468,6 +1468,12 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         })
         .map_err(Failure::Usage)?
         .readiness();
+    let media = config
+        .media_root
+        .as_deref()
+        .map(|root| vink_app::media::MediaUploads::open(root, &config.site_root))
+        .transpose()
+        .map_err(|error| Failure::Runtime(format!("cannot open VINK_MEDIA_ROOT: {error}")))?;
     let state = AppState::new(
         Vink::new(PgStore::new(pool.clone()).with_evaluator(evaluator)),
         Arc::from(resolver),
@@ -1500,6 +1506,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     .with_search_samples(search_samples.clone())
     .with_reputation_reads(config.reputation_reads)
     .with_following_feed_enabled(config.following_feed_enabled)
+    .with_media_uploads(media)
     .with_trusted_proxies(config.trusted_proxies.clone())
     .with_identity_probe(probe.clone())
     .with_readiness_pool(readiness.clone())

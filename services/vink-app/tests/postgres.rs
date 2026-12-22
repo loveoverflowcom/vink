@@ -103,6 +103,7 @@ const ANALYTICS_ACCOUNTS_MIGRATION: i64 = 20270102000000;
 const DRAFT_LABEL_MIGRATION: i64 = 20270103110600;
 const RECENT_READS_MIGRATION: i64 = 20270104000000;
 const COLLECTIONS_DIRECT_AUDIENCE_MIGRATION: i64 = 20270105000000;
+const WORK_IMAGES_MIGRATION: i64 = 20270106000000;
 const ANALYTICS_SEARCH_MIGRATION: i64 = 20270101000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
@@ -228,6 +229,8 @@ mod taxonomy_bench;
 mod taxonomy_jobs;
 #[path = "postgres/taxonomy_v2.rs"]
 mod taxonomy_v2;
+#[path = "postgres/work_images.rs"]
+mod work_images;
 #[path = "postgres/work_moderation.rs"]
 mod work_moderation;
 #[path = "postgres/work_view.rs"]

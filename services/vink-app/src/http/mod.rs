@@ -36,6 +36,7 @@ mod staff_members;
 mod staff_system;
 mod taxonomy_playground;
 pub mod wire;
+pub mod work_images;
 mod work_views;
 
 use std::net::SocketAddr;
@@ -161,6 +162,8 @@ pub struct AppState {
     pub work_view_digest_key: Option<ViewDigestKey>,
     /// In-memory per-network view intake ceiling (`INGEST_LIMIT`, #343 CHOICE-06 A).
     pub work_view_limiter: Arc<work_views::IngestLimiter>,
+    /// Private work images (`VINK_MEDIA_UPLOADS`, #1215); `None` (the default) answers `404`.
+    pub media: Option<crate::media::MediaUploads>,
 }
 
 #[cfg(feature = "legacy-ssr")]
@@ -214,7 +217,13 @@ impl AppState {
             badges: Arc::default(),
             work_view_digest_key: None,
             work_view_limiter: Arc::default(),
+            media: None,
         }
+    }
+
+    pub fn with_media_uploads(mut self, media: Option<crate::media::MediaUploads>) -> Self {
+        self.media = media;
+        self
     }
 
     pub fn with_work_view_digest_key(mut self, key: Option<ViewDigestKey>) -> Self {

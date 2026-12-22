@@ -153,6 +153,8 @@ pub enum ApiError {
     NotAcceptable,
     UnsupportedMediaType,
     PayloadTooLarge,
+    /// A private work image was not accepted (WR-08, #1215).
+    Image(super::work_images::ImageRefusal),
 }
 
 impl From<crate::application::follow::FollowError> for ApiError {
@@ -177,6 +179,18 @@ impl From<crate::application::follow::FollowError> for ApiError {
 }
 
 impl ApiError {
+    /// `Retry-After` of a refusal that ends by itself.
+    pub fn retry_after_seconds(&self) -> Option<u32> {
+        match self {
+            Self::RateLimited {
+                retry_after_seconds,
+            } => *retry_after_seconds,
+            Self::ReportRateLimited(seconds) => Some(*seconds),
+            Self::Image(refusal) => refusal.retry_after_seconds(),
+            _ => None,
+        }
+    }
+
     pub fn status(&self) -> StatusCode {
         match self {
             Self::HandleRefused(_) => StatusCode::CONFLICT,
@@ -245,6 +259,7 @@ impl ApiError {
             Self::NotAcceptable => StatusCode::NOT_ACCEPTABLE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::Image(refusal) => refusal.status(),
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -602,6 +617,10 @@ impl ApiError {
                 None,
                 Some("body"),
             ),
+            Self::Image(refusal) => {
+                let (code, message, field) = refusal.describe();
+                (code, message.to_owned(), None, field)
+            }
             Self::Internal => ("internal", "internal error".to_string(), None, None),
         };
         ErrorEnvelope {
@@ -667,10 +686,7 @@ impl IntoResponse for ApiError {
             return super::wire::encode_error(super::wire::WireFormat::Protobuf, self, false);
         }
         let mut response = (self.status(), Json(self.envelope())).into_response();
-        if let Self::RateLimited {
-            retry_after_seconds: Some(seconds),
-        }
-        | Self::ReportRateLimited(seconds) = self
+        if let Some(seconds) = self.retry_after_seconds()
             && let Ok(value) = axum::http::HeaderValue::from_str(&seconds.to_string())
         {
             response

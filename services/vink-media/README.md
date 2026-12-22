@@ -34,7 +34,8 @@ và [VDR-MEDIA-STORAGE@r1](../../docs/decisions/proposals/content/VDR-MEDIA-STOR
   2. Ghi đủ byte, gọi `flush()` và `sync_all()`.
   3. Công bố nguyên tử sang `<root>/objects/<s1>/<s2>/<key>` bằng hard link (`linkat`). Nếu khóa
      đã tồn tại, nhân hệ điều hành trả `AlreadyExists` — không bao giờ ghi đè bản đã lưu; khi hai
-     writer đua cùng khóa chỉ một writer thắng.
+     writer đua cùng khóa chỉ một writer thắng. Thư mục cha được `sync_all()` trước khi trả
+     `AlreadyExists`, nên caller đọc lại và đối chiếu digest có thể coi tệp thấy được là bền vững.
   4. Gọi `sync_all()` trên thư mục cha rồi gỡ liên kết trong `.staging/`. Nếu lỗi giữa chừng,
      hết chỗ hoặc thua cuộc đua, `StagingGuard` tự xóa tệp `.part` nên lượt `read` không thấy
      tệp nửa chừng.
@@ -51,8 +52,9 @@ và [VDR-MEDIA-STORAGE@r1](../../docs/decisions/proposals/content/VDR-MEDIA-STOR
 App gửi byte vào `ImageWorkers::submit`, chờ `ImageTask`, rồi ghi `NormalizedImage` bằng `put_image`.
 Chỉ module này tạo được `NormalizedImage`, nên tệp bị từ chối không có đường vào kho. Kích thước,
 MIME, digest và `has_alpha` đọc lại từ đầu ra, không lấy từ client. App vẫn phải kiểm phiên, chủ
-bài và hạn mức trước khi gọi. Chưa có caller, phần nối App thuộc
-[#1215](https://github.com/loveoverflowcom/vink/issues/1215).
+bài và hạn mức trước khi gọi. Caller duy nhất là [host API của App](../vink-app/src/media.rs)
+([#1215](https://github.com/loveoverflowcom/vink/issues/1215), mặc định tắt). `vink-app-core` và Worker
+không kéo codec, `verify static repo` kiểm điều này.
 
 ### Chính sách
 

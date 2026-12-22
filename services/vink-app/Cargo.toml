@@ -14,7 +14,7 @@ workspace = true
 [features]
 recovery-fixture = []
 default = ["legacy-ssr"]
-api = ["dep:axum", "dep:tower", "dep:tower-http", "dep:form_urlencoded", "dep:hmac", "dep:sha2", "dep:vink-markdown-text"]
+api = ["dep:axum", "dep:tower", "dep:tower-http", "dep:form_urlencoded", "dep:hmac", "dep:sha2", "dep:vink-markdown-text", "dep:vink-media"]
 legacy-ssr = ["api", "dep:vink-web", "dep:leptos", "dep:leptos_axum", "vink-web/ssr"]
 
 [[bin]]
@@ -50,9 +50,12 @@ hmac = { version = "0.13.0", optional = true }
 form_urlencoded = { version = "1.2.2", optional = true }
 # Markdown title authority (#263): CommonMark AST, no HTML renderer or CLI features.
 vink-markdown-text = { path = "../../packages/markdown-text", optional = true }
+# Codecs and the image store: only the API host links them (WR-08), never app-core or the Worker.
+vink-media = { path = "../vink-media", optional = true }
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
+base64 = "0.23.1"
 vink-worker = { path = "../vink-worker" }
 axum.workspace = true
 unicode-normalization = "0.1.26"

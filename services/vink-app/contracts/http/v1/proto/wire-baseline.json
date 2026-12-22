@@ -8311,6 +8311,34 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "DraftImage": {
+          "fields": {
+            "1": {
+              "name": "asset_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "image",
+              "wire_type": ".vink.product.writing.v1.StoredImage",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "DraftList": {
           "fields": {
             "1": {
@@ -8423,6 +8451,41 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "ReserveDraftImageRequest": {
+          "fields": {
+            "1": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "mime",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "bytes",
+              "wire_type": "Uint64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "sha256",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "SaveDraftRequest": {
           "fields": {
             "1": {
@@ -8470,6 +8533,41 @@
             "3": {
               "name": "updated_at_rfc3339",
               "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StoredImage": {
+          "fields": {
+            "1": {
+              "name": "mime",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "width",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "height",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "bytes",
+              "wire_type": "Uint64",
               "label": "optional",
               "proto3_optional": false,
               "oneof": null

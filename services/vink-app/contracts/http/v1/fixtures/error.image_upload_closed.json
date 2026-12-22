@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "image_upload_closed",
+    "message": "this upload no longer accepts bytes; reserve it again"
+  }
+}

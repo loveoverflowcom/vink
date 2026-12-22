@@ -590,6 +590,34 @@ pub const PRODUCT_DRAFTS_LIST_DRAFTS: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_DRAFTS_RECEIVE_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.drafts.receive_image",
+    domain: "drafts",
+    surface: "product",
+    method: "PUT",
+    path_template: "/api/v1/drafts/{work_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/writing/v1/writing.proto",
+    proto_request: None,
+    proto_response: "vink.product.writing.v1.DraftImage",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(12582912),
+    cacheable: false,
+};
+
+pub const PRODUCT_DRAFTS_RESERVE_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.drafts.reserve_image",
+    domain: "drafts",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/drafts/{work_id}/images",
+    proto_schema: "vink/product/writing/v1/writing.proto",
+    proto_request: Some("vink.product.writing.v1.ReserveDraftImageRequest"),
+    proto_response: "vink.product.writing.v1.DraftImage",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
 pub const PRODUCT_DRAFTS_SAVE_DRAFT: OperationMeta = OperationMeta {
     operation_id: "product.drafts.save_draft",
     domain: "drafts",

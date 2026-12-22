@@ -4516,6 +4516,7 @@ name = "vink-app"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "form_urlencoded",
  "hmac",
  "http-body-util",
@@ -4544,6 +4545,7 @@ dependencies = [
  "vink-app-core",
  "vink-app-runtime",
  "vink-markdown-text",
+ "vink-media",
  "vink-public-url",
  "vink-store-postgres",
  "vink-web",

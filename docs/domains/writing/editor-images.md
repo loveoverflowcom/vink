@@ -10,8 +10,8 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `NOT_IMPLEMENTED` tại [develop@15296fb8](https://github.com/loveoverflowcom/vink/tree/15296fb87c392258391ab86bdbf8ee3efab12c7f). [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. Kho và bước chuẩn hóa ảnh đã có trong [thư viện media](../../../services/vink-media/README.md), chưa nối App. |
-| Kiểm chứng | Đã đối chiếu mã nguồn ở mốc trên. Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
+| Triển khai | `PARTIAL`, chưa có đường dùng cho tác giả. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). Gắn vào nháp, đọc ảnh, đối soát, duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
+| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
 album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại ảnh hoặc quyền chuyển thể.
@@ -79,9 +79,63 @@ Chưa thêm tiến trình, DB, RPC hoặc SDK S3. Xem lại tách codec thành p
    sau này, giữ và phục hồi cả liên kết của mốc còn hiệu lực.
 
 Theo [hợp đồng API](../../architecture/protobuf-api-contracts.md), App sở hữu catalog, Protobuf
-nghiệp vụ, fixture và mã sinh. Khi triển khai phải chốt cách truyền byte có giới hạn, phân
-biệt lỗi tạm, sai loại, quá lớn, xung đột và mất quyền. Không tăng [trần lưu nháp](draft-http-budget.md)
-để chứa ảnh. Mọi tên trường và cú pháp mới trên trang này là thiết kế đích.
+nghiệp vụ, fixture và mã sinh. Cách truyền byte và các lớp lỗi của bước 2–3 đã chốt ở
+[phần tiếp nhận](#tiếp-nhận-tại-app-1215). Không tăng [trần lưu nháp](draft-http-budget.md)
+để chứa ảnh. Tên trường và cú pháp của các bước còn lại là thiết kế đích.
+
+## Tiếp nhận tại App (#1215)
+
+Bước 2 và 3 ở trên, chưa gồm gắn vào nháp. Đường ghi trả `404` cho tới khi máy chủ đặt
+`VINK_MEDIA_UPLOADS=enabled` cùng `VINK_MEDIA_ROOT` tuyệt đối. Chỉ bật ở môi trường thử cho đến
+khi có đối soát ([#1217](https://github.com/loveoverflowcom/vink/issues/1217)) và đường đọc riêng tư.
+Trường, mã trạng thái và fixture nằm ở [hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#ảnh-riêng-tư-của-nháp-1215).
+
+1. **Giữ chỗ** bằng lệnh nhỏ (Protobuf hoặc JSON): khóa lệnh, MIME, số byte, SHA-256 của tệp sẽ gửi.
+   App kiểm phiên Product, Origin, tư cách, chủ nháp, vòng đời và hạn mức rồi mới ghi hàng
+   `work_images` ở trạng thái `pending`, kèm khóa kho do máy chủ sinh. Hàng có trước byte đầu tiên.
+2. **Gửi byte thô** vào đúng `asset_id`. App kiểm lại quyền, hạn giữ chỗ, `Content-Type` và chiều dài
+   khai báo trước khi đọc. Trong lúc đọc, dừng ngay khi vượt số byte đã giữ chỗ, kể cả body chunked.
+   Digest phải khớp lệnh. Chuẩn hóa và ghi kho chạy ngoài giao dịch.
+3. **Xác nhận** trong giao dịch ngắn theo thứ tự khóa tác phẩm rồi tư cách tác giả. Kiểm lại quyền,
+   nháp, vòng đời, hạn mức và hạn giữ chỗ. Đủ điều kiện mới chuyển `ready` và trả biên nhận.
+
+**Mất phản hồi.** Gửi lại đúng lệnh giữ chỗ trả cùng `asset_id`, và trả biên nhận đầu tiên nếu ảnh đã
+sẵn sàng. Gửi lại byte cho ảnh đã sẵn sàng trả biên nhận cũ mà không đọc body. Khóa dùng lại với tác
+phẩm hoặc dữ liệu khác bị từ chối. Lượt giữ chỗ hết hạn được gia hạn bằng chính lệnh cũ.
+
+**Lỗi giữa kho và DB.** Khi kho đã nhận tệp mà bước xác nhận không thành, không có biên nhận. Hàng vẫn
+giữ khóa kho, ở `pending` quá hạn hoặc `failed` (kho có byte khác dưới cùng khóa). Đó là hai nhóm mà
+bước đối soát phải xét. Hàng `ready` cũng không tự chứng minh tệp còn trong kho.
+
+| Giới hạn thử (`UploadLimits::TRIAL`) | Giá trị |
+| --- | ---: |
+| Một ảnh gửi lên | 12 MiB |
+| Ảnh trong một tác phẩm, gồm lượt đang giữ | 60 |
+| Tổng byte của một tác giả, gồm lượt đang giữ | 256 MiB |
+| Lượt đang giữ của một tác giả | 4 |
+| Hạn giữ chỗ / thời gian nhận một body | 15 phút / 60 giây |
+| Body đang ở bộ nhớ, toàn App / một tác giả | 5 / 2 |
+
+Đây là tham số thử của #1212, chưa phải cam kết sản phẩm. Byte giữ chỗ tính theo tệp khai báo, byte
+của ảnh sẵn sàng tính theo đầu ra đã chuẩn hóa. Lượt hết hạn, bị từ chối hoặc `failed` không chiếm hạn mức.
+
+**`CHOICE-01`: tách lệnh Protobuf khỏi luồng byte.** Một message chứa cả ảnh buộc App nhận hết tệp rồi
+mới biết khóa, loại và digest, nên không giữ chỗ trước được như [bước 2](#từ-lượt-dán-đến-bản-đã-lưu)
+yêu cầu. Tách ra cũng giữ đúng một bản byte trong bộ nhớ. Đo heap đỉnh ngày 22/12/2026 trên Apple M4,
+bản release, body 12 MiB chia khung 64 KiB, mọi lượt đến xen kẽ:
+
+| Cách gửi | 1 lượt | 2 lượt | 5 lượt |
+| --- | ---: | ---: | ---: |
+| Protobuf `bytes` theo mã sinh hiện tại (`Vec<u8>`) | 24,0 MiB | 48,0 MiB | 120,0 MiB |
+| Protobuf `bytes` không sao chép (`Bytes`) | 24,0 MiB | 36,0 MiB | 72,0 MiB |
+| Byte thô có giới hạn, băm khi nhận (đã chọn) | 12,1 MiB | 24,1 MiB | 60,1 MiB |
+
+Số đo chỉ gồm bước nhận và giải mã, chưa gồm codec ảnh. Đổi lại là hai lượt gọi cho mỗi ảnh và một
+ngoại lệ có tên (`raw_request_types`) trong [catalog API](../../architecture/protobuf-api-contracts.md).
+
+**Riêng tư.** Biên nhận chỉ có ID, MIME, hai chiều và số byte của ảnh đã chuẩn hóa. Khóa kho, đường dẫn,
+digest và URL không rời App. Log chỉ ghi khóa kho và loại lỗi, không ghi byte, tên tệp hoặc chữ của nháp.
+Lệnh không có trường tên tệp.
 
 ## Ảnh hợp lệ và ảnh được phép đăng
 

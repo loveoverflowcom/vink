@@ -193,6 +193,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(public)
         .merge(super::author_discovery::routes())
         .merge(drafts)
+        .merge(super::work_images::routes())
         .merge(super::handle::routes())
         .merge(super::profile::routes())
         .merge(super::reputation::routes())

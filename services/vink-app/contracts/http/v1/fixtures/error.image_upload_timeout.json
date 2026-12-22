@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "image_upload_timeout",
+    "message": "the image did not arrive in time; nothing was stored"
+  }
+}

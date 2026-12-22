@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "image_too_large",
+    "message": "the image is over the size limit",
+    "field": "bytes"
+  }
+}

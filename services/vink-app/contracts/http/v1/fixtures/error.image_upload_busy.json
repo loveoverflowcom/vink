@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "image_upload_busy",
+    "message": "too many images are being uploaded; try again later"
+  }
+}

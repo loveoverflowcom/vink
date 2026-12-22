@@ -123,6 +123,8 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
 | `POST /api/v1/drafts` | `201` tạo nháp có chữ ở phiên bản 1, hoặc nhận lại đúng lần tạo | `401`, `403`, `404`, `422`, `503` | [Lệnh](fixtures/draft.create.request.json), [kết quả](fixtures/draft.get.json) |
 | `GET /api/v1/drafts/{work_id}` | `200` the actor's draft | `401`, `404`, `503` | [draft.get.json](fixtures/draft.get.json) |
 | `PUT /api/v1/drafts/{work_id}` | `200` new version | `401`, `403`, `404`, `409`, `422`, `503` | [request](fixtures/draft.save.request.json), [response](fixtures/draft.save.response.json) |
+| `POST /api/v1/drafts/{work_id}/images` | `201` giữ chỗ cho một ảnh riêng tư, `200` khi gửi lại đúng lệnh. `state` là `awaiting_bytes` hoặc `ready` | `401`, `403`, `404`, `409`, `413`, `415`, `422`, `503` | [Lệnh](fixtures/draft.image.reserve.request.json), [đang chờ byte](fixtures/draft.image.awaiting.json), [đã sẵn sàng](fixtures/draft.image.ready.json) |
+| `PUT /api/v1/drafts/{work_id}/images/{asset_id}/content` | `200` biên nhận của ảnh đã chuẩn hóa. Body là byte thô đúng lệnh đã giữ chỗ | `401`, `403`, `404`, `408`, `409`, `413`, `415`, `422`, `503` | [Biên nhận](fixtures/draft.image.ready.json) |
 | `GET /api/v1/works/{work_id}/publication/state` | `200` the author's own state, `no-store`: `audience`, `lifecycle`, `generation`, `intent`, `pointer`, `revisions` (oldest first, each with `moderation`, `decision_version`, `decision_reason`, `can_appeal`), `open_ticket` | `401`, `403`, `404`, `503` | [public r1 + pending r2](fixtures/publication.state.public_r1_pending_r2.json), [rejected](fixtures/publication.state.public_rejected.json), [private](fixtures/publication.state.private.json) |
 | `GET /api/v1/works/{work_id}/publication/review` | `200` owner-only `{state, decisions, appeals}` from one snapshot, `no-store`. `state` has the shape of `/publication/state` and `appeals` has the shape of `/works/{work_id}/appeals`. Concluded `decisions` are sorted by revision ID then descending decision version and carry `revision_id`, `decision_version`, `outcome` (`approved` or `rejected`), `is_current`, `action_required`, `can_appeal`, author-visible `reason` (nullable), and `decided_at` (RFC 3339) | `401`, `404`, `503` | [review](fixtures/publication.review.json) |
 | `GET /api/v1/works/{work_id}/revisions/{revision_id}` | `200` owner-only, `no-store`: the immutable content of a revision the author submitted for review (PUB-SUBMITTED-READ-01), exactly `work_id`, `revision_id`, `title`, `document {format, source}` (same stored-content reader as `/publication`), `tags` (the bound metadata snapshot's public tags, as `/publication` projects them) and `created_at` (RFC 3339). Any decision, pointer or status: never; read `/publication/review` for those | `401`; `404` for a malformed id, not the owner, deleted account, inactive lifecycle, another work's revision or an unsubmitted snapshot (one indistinguishable body); `503` | [submitted revision](fixtures/publication.submitted_revision.json) |
@@ -276,6 +278,25 @@ See [bound, resource measurements and #285 integration](../../../../../docs/doma
 
 `POST` is not idempotent: a retried request after a lost response may create a second empty
 draft. Clients disable the button while a request is pending.
+
+### Ảnh riêng tư của nháp (#1215)
+
+Mặc định cả hai route trả `404`. Máy chủ mở bằng `VINK_MEDIA_UPLOADS=enabled` và `VINK_MEDIA_ROOT`.
+Quy tắc, hạn mức thử và lý do tách hai lượt gọi nằm ở
+[WR-08](../../../../../docs/domains/writing/editor-images.md#tiếp-nhận-tại-app-1215). Phản hồi mang
+`private, no-store`. Lượt sai Origin bị chặn trước route và mang `no-store`.
+
+- **Giữ chỗ.** `command_key` theo ngữ pháp chung 8–128 ký tự `A-Za-z0-9_-`, `mime` là `image/jpeg`,
+  `image/png` hoặc `image/webp`, `bytes` là độ dài chính xác, `sha256` gồm 64 chữ số hex thường. Body
+  tối đa 4.096 byte. Trường lạ như tên tệp bị từ chối.
+- **Gửi byte.** `Content-Type` đúng `mime` đã khai báo. Có `Content-Length` thì phải khớp `bytes`,
+  chunked bị dừng khi vượt `bytes`. Khách, người khác, phiên Staff, nháp chưa có, tác phẩm đã xóa hoặc
+  `asset_id` của bài khác bị từ chối trước khi đọc byte đầu tiên.
+- **Thử lại.** Mất phản hồi thì gửi lại đúng lệnh giữ chỗ. `ready` là biên nhận đầu tiên, không cần gửi
+  byte nữa. `awaiting_bytes` thì gửi lại byte. `503` và `408` giữ nguyên chỗ. `409 image_upload_closed`
+  khi lượt giữ chỗ đã hết hạn: gửi lại lệnh cũ để gia hạn. Nếu lệnh cũ cũng trả mã này thì dùng khóa mới.
+- **Biên nhận.** Chỉ có `asset_id`, `state` và dữ kiện của ảnh đã chuẩn hóa (`mime`, `width`, `height`,
+  `bytes`). Ảnh `ready` chưa thuộc nội dung nháp và chưa có đường đọc.
 
 ### Conditional public reads (READ-01)
 
@@ -846,11 +867,19 @@ code-specific members named below. Branch on `code`; `message` is developer text
 | 403 | `endorsement_not_permitted` | The actor has no current endorsement capability | [error.endorsement_not_permitted.json](fixtures/error.endorsement_not_permitted.json) |
 | 409 | `comments_closed` | The work's author closed comments (new comments and replies) | [error.comments_closed.json](fixtures/error.comments_closed.json) |
 | 409 | `target_unavailable` | Reply target missing, of another work or not public | [error.target_unavailable.json](fixtures/error.target_unavailable.json) |
-| 422 | `idempotency_key_reused` | Same `command_key`, different payload (comment submission or endorsement command); `field` is `command_key` | [comment](fixtures/error.idempotency_key_reused.json), [endorsement](fixtures/error.endorsement_key_reused.json) |
+| 422 | `idempotency_key_reused` | Same `command_key`, different payload (comment submission, endorsement command or image reservation); `field` is `command_key` | [comment](fixtures/error.idempotency_key_reused.json), [endorsement](fixtures/error.endorsement_key_reused.json), [image](fixtures/error.image_key_reused.json) |
 | 403 | `not_comment_writer` | Removing a visible comment written by someone else | [error.not_comment_writer.json](fixtures/error.not_comment_writer.json) |
 | 403 | `not_moderator` | No active moderator grant | [error.not_moderator.json](fixtures/error.not_moderator.json) |
 | 403 | `moderator_recused` | The moderator wrote the comment or owns the work | [error.moderator_recused.json](fixtures/error.moderator_recused.json) |
 | 409 | `comment_removed` | A decision on a removed comment | [error.comment_removed.json](fixtures/error.comment_removed.json) |
+| 415 | `image_type_unsupported` | Không phải JPEG, PNG hoặc WebP tĩnh, kể cả khi byte trái với `mime`. Kết quả cuối của lệnh này | [error.image_type_unsupported.json](fixtures/error.image_type_unsupported.json) |
+| 413 | `image_too_large` | Ảnh khai báo hoặc kích thước giải mã vượt trần | [error.image_too_large.json](fixtures/error.image_too_large.json) |
+| 422 | `image_unreadable` | Tệp ảnh hỏng hoặc thiếu. Kết quả cuối của lệnh này | [error.image_unreadable.json](fixtures/error.image_unreadable.json) |
+| 422 | `image_content_mismatch` | Byte nhận được không đúng độ dài hoặc digest đã khai báo. Chưa ghi gì, gửi lại được | [error.image_content_mismatch.json](fixtures/error.image_content_mismatch.json) |
+| 409 | `image_quota_exceeded` | Tác giả hoặc tác phẩm hết hạn mức ảnh, tính cả chỗ đang giữ | [error.image_quota_exceeded.json](fixtures/error.image_quota_exceeded.json) |
+| 409 | `image_upload_closed` | Lượt giữ chỗ hết hạn hoặc cần đối soát | [error.image_upload_closed.json](fixtures/error.image_upload_closed.json) |
+| 503 | `image_upload_busy` | Quá nhiều ảnh đang xử lý. Có `Retry-After` | [error.image_upload_busy.json](fixtures/error.image_upload_busy.json) |
+| 408 | `image_upload_timeout` | Byte không tới đủ trong thời hạn. Chưa ghi gì | [error.image_upload_timeout.json](fixtures/error.image_upload_timeout.json) |
 | 501 | `authority_not_configured` | Sign-in routes when no Identity authority resolves requests | [error.authority_not_configured.json](fixtures/error.authority_not_configured.json) |
 | 429 | `rate_limited` | A sign-in ceiling refused the request (this network, or Identity's per-address/account/global ceiling); `Retry-After` when known | [error.rate_limited.json](fixtures/error.rate_limited.json) |
 | 422 | `code_rejected` | Wrong sign-in code; `field` is `code`; retry allowed | [error.code_rejected.json](fixtures/error.code_rejected.json) |
