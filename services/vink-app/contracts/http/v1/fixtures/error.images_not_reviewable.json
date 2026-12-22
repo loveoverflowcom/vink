@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "images_not_reviewable",
+    "message": "works with images cannot be submitted yet; nothing was written"
+  }
+}

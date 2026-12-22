@@ -1,10 +1,15 @@
-//! Upload reservations of private work images (WR-08, #1215).
+//! Upload reservations of private work images (WR-08, #1215) and their links to a draft (#1216).
 //!
-//! Lock order of every write: the work (`lock_work`), then the author's standing. An author's
-//! uploads are therefore serial at commit, so two requests never pass the same quota twice, and a
-//! suspension, a deletion or a removal is seen either wholly before or wholly after.
+//! Lock order of every upload write: the work (`lock_work`), then the author's standing. An
+//! author's uploads are therefore serial at commit, so two requests never pass the same quota
+//! twice, and a suspension, a deletion or a removal is seen either wholly before or wholly after.
+//!
+//! A save (`save_draft`) takes the standing, then the images it links, then the draft row. Whoever
+//! removes a ready image (#1217) must lock that image's row before reading its links.
 
-use sqlx::{Postgres, Transaction};
+use std::collections::BTreeSet;
+
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::PgStore;
@@ -12,11 +17,12 @@ use super::moderation_write::lock_work;
 use super::postgres::{classify, integrity};
 use super::principal::require_active;
 use crate::application::ports::StoreError;
-use crate::application::work_images::{Reservation, WorkImageStore};
+use crate::application::work_images::{DraftImageStore, Reservation, WorkImageStore};
 use crate::domain::ids::{AssetId, PrincipalId, WorkId};
 use crate::domain::work_image::{
-    Admission, DeclaredImage, ImageFacts, Refusal, Rejection, Settlement, Sha256Digest, SourceMime,
-    StoredUpload, UploadCommand, UploadLimits, UploadState, Usage, admit, settle,
+    Admission, DeclaredImage, ImageFacts, ImageReferences, LinkedImage, Refusal, Rejection,
+    Settlement, Sha256Digest, SourceMime, StoredUpload, UploadCommand, UploadLimits, UploadState,
+    Usage, admit, settle,
 };
 
 /// The author's draft of an active work: the only place an upload may belong to.
@@ -66,6 +72,10 @@ fn stored_bytes(raw: u64) -> Result<i64, StoreError> {
     i64::try_from(raw).map_err(|e| integrity("work image size", e))
 }
 
+fn side(raw: i32) -> Result<u32, StoreError> {
+    u32::try_from(raw).map_err(|e| integrity("work image dimensions", e))
+}
+
 fn digest(raw: &[u8]) -> Result<Sha256Digest, StoreError> {
     raw.try_into()
         .map(Sha256Digest)
@@ -88,9 +98,6 @@ impl UploadRow {
                     (self.bytes, self.width, self.height, self.sha256.as_deref())
                 else {
                     return Err(integrity("work image facts", "missing"));
-                };
-                let side = |raw: i32| {
-                    u32::try_from(raw).map_err(|e| integrity("work image dimensions", e))
                 };
                 UploadState::Ready(ImageFacts {
                     bytes: count(bytes)?,
@@ -159,6 +166,103 @@ async fn usage(
         owner_bytes: count(owner_bytes)?,
         owner_pending: count(owner_pending)?,
     })
+}
+
+/// One link as `load_draft` reads it, in the same statement as the source.
+#[derive(serde::Deserialize)]
+pub(super) struct LinkedRow {
+    id: Uuid,
+    bytes: i64,
+    width: i32,
+    height: i32,
+}
+
+impl TryFrom<LinkedRow> for LinkedImage {
+    type Error = StoreError;
+
+    fn try_from(row: LinkedRow) -> Result<Self, StoreError> {
+        Ok(Self {
+            asset: AssetId::from_uuid(row.id),
+            bytes: count(row.bytes)?,
+            width: side(row.width)?,
+            height: side(row.height)?,
+        })
+    }
+}
+
+/// The ready images of this very work among those a source names. They are locked against removal
+/// until the caller's transaction ends.
+pub(super) async fn usable_images(
+    conn: &mut PgConnection,
+    owner: PrincipalId,
+    work: WorkId,
+    named: &ImageReferences,
+) -> Result<BTreeSet<AssetId>, StoreError> {
+    let named: Vec<Uuid> = named.assets().map(|asset| asset.as_uuid()).collect();
+    if named.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let usable: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM work_images
+          WHERE work_id = $1 AND owner_id = $2 AND state = 'ready' AND id = ANY ($3)
+          ORDER BY id FOR SHARE",
+    )
+    .bind(work.as_uuid())
+    .bind(owner.as_uuid())
+    .bind(named)
+    .fetch_all(conn)
+    .await
+    .map_err(classify)?;
+    Ok(usable.into_iter().map(AssetId::from_uuid).collect())
+}
+
+pub(super) async fn link_images(
+    conn: &mut PgConnection,
+    work: WorkId,
+    images: &[Uuid],
+) -> Result<(), StoreError> {
+    if images.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO working_draft_images (work_id, image_id) SELECT $1, unnest($2::uuid[])
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(work.as_uuid())
+    .bind(images)
+    .execute(conn)
+    .await
+    .map_err(classify)?;
+    Ok(())
+}
+
+impl DraftImageStore for PgStore {
+    async fn draft_image(
+        &self,
+        owner: PrincipalId,
+        work: WorkId,
+        asset: AssetId,
+    ) -> Result<Option<(Uuid, ImageFacts)>, StoreError> {
+        // The author, the living draft and the link in one snapshot, like the draft itself.
+        let row: Option<UploadRow> = sqlx::query_as(upload!(
+            "WHERE id = $3 AND work_id = $1 AND owner_id = $2
+               AND EXISTS (SELECT 1 FROM working_draft_images l
+                            WHERE l.work_id = $1 AND l.image_id = work_images.id)
+               AND ",
+            own_draft!()
+        ))
+        .bind(work.as_uuid())
+        .bind(owner.as_uuid())
+        .bind(asset.as_uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(classify)?;
+        let Some(row) = row else { return Ok(None) };
+        match row.upload()?.state {
+            UploadState::Ready(facts) => Ok(Some((row.object_key, facts))),
+            _ => Err(integrity("linked work image", "not ready")),
+        }
+    }
 }
 
 impl WorkImageStore for PgStore {

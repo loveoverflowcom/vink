@@ -52,6 +52,10 @@ struct Operation {
     /// refusal stay Protobuf.
     #[serde(default)]
     raw_request_types: Vec<String>,
+    /// Media types of a success answer that is raw bytes, not a message (#1216). Every refusal
+    /// stays Protobuf.
+    #[serde(default)]
+    raw_response_types: Vec<String>,
     proto_response: Option<String>,
     proto_error: Option<String>,
     #[serde(default)]
@@ -231,12 +235,22 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                 {
                     return Err(format!("{id}: missing proto schema `{schema}`"));
                 }
-                if op
+                let answers_message = op
                     .proto_response
                     .as_deref()
-                    .is_none_or(|s| s.trim().is_empty())
-                {
-                    return Err(format!("{id}: missing proto_response"));
+                    .is_some_and(|s| !s.trim().is_empty());
+                match (answers_message, op.raw_response_types.is_empty()) {
+                    (true, true) => {}
+                    (false, true) => return Err(format!("{id}: missing proto_response")),
+                    (true, false) => {
+                        return Err(format!(
+                            "{id}: an answer is either proto_response or raw_response_types"
+                        ));
+                    }
+                    (false, false) if op.cacheable == Some(true) => {
+                        return Err(format!("{id}: raw bytes are never cacheable"));
+                    }
+                    (false, false) => {}
                 }
                 if op
                     .proto_error
@@ -477,6 +491,14 @@ fn surface_page(catalog: &Catalog, surface: &str, label: &str) -> String {
                 "- Body là byte thô `{}`, tối đa {} byte. Kết quả và lỗi vẫn theo `Accept`.",
                 op.raw_request_types.join("`, `"),
                 op.max_request_bytes.unwrap_or_default()
+            )
+            .unwrap();
+        }
+        if !op.raw_response_types.is_empty() {
+            writeln!(
+                out,
+                "- Kết quả là byte thô `{}`. `Accept` chỉ chọn cách ghi lỗi.",
+                op.raw_response_types.join("`, `")
             )
             .unwrap();
         }
@@ -723,6 +745,38 @@ mod tests {
             assert_eq!(
                 validate(&root, &catalog).unwrap_err(),
                 format!("product.drafts.receive_image: {expected}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_raw_answer_is_private_and_never_also_a_message() {
+        let root = crate::root();
+        let mut catalog = load(&root).unwrap();
+        let index = catalog
+            .operation
+            .iter()
+            .position(|op| op.operation_id == "product.drafts.read_image")
+            .unwrap();
+        let raw = catalog.operation[index].clone();
+        type Edit = fn(&mut Operation);
+        let cases: [(Edit, &str); 3] = [
+            (
+                |op| op.cacheable = Some(true),
+                "raw bytes are never cacheable",
+            ),
+            (
+                |op| op.proto_response = Some("vink.product.writing.v1.DraftImage".into()),
+                "an answer is either proto_response or raw_response_types",
+            ),
+            (|op| op.raw_response_types.clear(), "missing proto_response"),
+        ];
+        for (edit, expected) in cases {
+            catalog.operation[index] = raw.clone();
+            edit(&mut catalog.operation[index]);
+            assert_eq!(
+                validate(&root, &catalog).unwrap_err(),
+                format!("product.drafts.read_image: {expected}")
             );
         }
     }

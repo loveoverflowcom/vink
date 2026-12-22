@@ -185,6 +185,8 @@ pub enum AuthorPublicationError {
     Stale { current_generation: i64 },
     #[error("publication submission lacks required content")]
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
+    #[error("submissions with images are not open yet")]
+    ImagesNotReviewable,
     #[error("revision was rejected")]
     RevisionRejected,
     #[error("unknown revision")]
@@ -265,6 +267,9 @@ where
             CaptureSnapshotOutcome::InvalidSubmission(issues) => {
                 Err(AuthorPublicationError::InvalidSubmission(issues))
             }
+            CaptureSnapshotOutcome::ImagesNotReviewable => {
+                Err(AuthorPublicationError::ImagesNotReviewable)
+            }
             CaptureSnapshotOutcome::Conflict {
                 current_draft_version,
                 current_metadata_version,
@@ -305,6 +310,9 @@ where
             }
             RequestPublicOutcome::InvalidSubmission(issues) => {
                 Err(AuthorPublicationError::InvalidSubmission(issues))
+            }
+            RequestPublicOutcome::ImagesNotReviewable => {
+                Err(AuthorPublicationError::ImagesNotReviewable)
             }
             RequestPublicOutcome::RevisionRejected => Err(AuthorPublicationError::RevisionRejected),
             RequestPublicOutcome::UnknownRevision => Err(AuthorPublicationError::UnknownRevision),

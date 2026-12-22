@@ -338,7 +338,7 @@ Phiên tác giả; ghi qua Origin Product; no-store.
 
 - `product.drafts.get_draft` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
-- Fixture: [draft.get.json](../../services/vink-app/contracts/http/v1/fixtures/draft.get.json)
+- Fixture: [draft.get.json](../../services/vink-app/contracts/http/v1/fixtures/draft.get.json), [draft.get.images.json](../../services/vink-app/contracts/http/v1/fixtures/draft.get.images.json)
 
 ## `PUT /api/v1/drafts/{work_id}`
 
@@ -346,7 +346,7 @@ Phiên tác giả; ghi qua Origin Product; no-store.
 
 - `product.drafts.save_draft` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
-- Fixture: [draft.save.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.request.json), [draft.save.response.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.response.json)
+- Fixture: [draft.save.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.request.json), [draft.save.response.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.response.json), [draft.save.images.response.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.images.response.json), [error.image_reference_unusable.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_reference_unusable.json)
 
 ## `POST /api/v1/drafts/{work_id}/images`
 
@@ -355,6 +355,15 @@ Phiên tác giả của nháp đã lưu; ghi qua Origin Product; private, no-sto
 - `product.drafts.reserve_image` · drafts · KEEP · [mã nguồn](../../services/vink-app/src/http/work_images.rs)
 - Bộ lọc test: `http::work_images::tests::`
 - Fixture: [draft.image.reserve.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.image.reserve.request.json), [draft.image.awaiting.json](../../services/vink-app/contracts/http/v1/fixtures/draft.image.awaiting.json), [draft.image.ready.json](../../services/vink-app/contracts/http/v1/fixtures/draft.image.ready.json), [error.image_quota_exceeded.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_quota_exceeded.json), [error.image_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_key_reused.json)
+
+## `GET /api/v1/drafts/{work_id}/images/{asset_id}/content`
+
+Phiên tác giả của nháp đang giữ liên kết tới ảnh; kiểm quyền trước cả 304; private, no-store. Trả 404 khi VINK_MEDIA_ROOT chưa đặt (mặc định).
+
+- `product.drafts.read_image` · drafts · KEEP · [mã nguồn](../../services/vink-app/src/http/work_images.rs)
+- Bộ lọc test: `http::work_images::tests::`
+- Fixture: [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+- Kết quả là byte thô `image/webp`. `Accept` chỉ chọn cách ghi lỗi.
 
 ## `PUT /api/v1/drafts/{work_id}/images/{asset_id}/content`
 
@@ -788,7 +797,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 - `product.publication.request_public` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `contract::tests::author_publication::command_messages_match_fixtures`
-- Fixture: [publication.request_public.request.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.request.json), [publication.request_public.response.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.json), [publication.request_public.response.replayed.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.replayed.json), [error.publication_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.publication_key_reused.json), [error.revision_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.revision_rejected.json), [error.generation_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.generation_conflict.json), [error.unknown_revision.json](../../services/vink-app/contracts/http/v1/fixtures/error.unknown_revision.json), [error.work_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.work_unavailable.json), [error.submission_validation_failed.json](../../services/vink-app/contracts/http/v1/fixtures/error.submission_validation_failed.json)
+- Fixture: [publication.request_public.request.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.request.json), [publication.request_public.response.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.json), [publication.request_public.response.replayed.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.replayed.json), [error.publication_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.publication_key_reused.json), [error.revision_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.revision_rejected.json), [error.generation_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.generation_conflict.json), [error.unknown_revision.json](../../services/vink-app/contracts/http/v1/fixtures/error.unknown_revision.json), [error.work_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.work_unavailable.json), [error.submission_validation_failed.json](../../services/vink-app/contracts/http/v1/fixtures/error.submission_validation_failed.json), [error.images_not_reviewable.json](../../services/vink-app/contracts/http/v1/fixtures/error.images_not_reviewable.json)
 
 ## `GET /api/v1/works/{work_id}/publication/review`
 
@@ -844,7 +853,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 - `product.publication.capture` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `contract::tests::author_publication::command_messages_match_fixtures`
-- Fixture: [snapshot.capture.request.json](../../services/vink-app/contracts/http/v1/fixtures/snapshot.capture.request.json), [snapshot.capture.response.json](../../services/vink-app/contracts/http/v1/fixtures/snapshot.capture.response.json), [error.snapshot_draft_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.snapshot_draft_conflict.json), [error.snapshot_metadata_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.snapshot_metadata_conflict.json), [error.submission_validation_failed.json](../../services/vink-app/contracts/http/v1/fixtures/error.submission_validation_failed.json)
+- Fixture: [snapshot.capture.request.json](../../services/vink-app/contracts/http/v1/fixtures/snapshot.capture.request.json), [snapshot.capture.response.json](../../services/vink-app/contracts/http/v1/fixtures/snapshot.capture.response.json), [error.snapshot_draft_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.snapshot_draft_conflict.json), [error.snapshot_metadata_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.snapshot_metadata_conflict.json), [error.submission_validation_failed.json](../../services/vink-app/contracts/http/v1/fixtures/error.submission_validation_failed.json), [error.images_not_reviewable.json](../../services/vink-app/contracts/http/v1/fixtures/error.images_not_reviewable.json)
 
 ## `GET /api/v1/works/{work}/appeals`
 

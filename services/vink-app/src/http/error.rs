@@ -155,6 +155,13 @@ pub enum ApiError {
     PayloadTooLarge,
     /// A private work image was not accepted (WR-08, #1215).
     Image(super::work_images::ImageRefusal),
+    /// The document newly names images this draft may not have (WR-08, #1216). One answer for an
+    /// unknown ID, another work's image and an unfinished upload.
+    ImageReferenceUnusable {
+        assets: Vec<crate::domain::ids::AssetId>,
+    },
+    /// The submission names stored images, which nobody can review yet.
+    ImagesNotReviewable,
 }
 
 impl From<crate::application::follow::FollowError> for ApiError {
@@ -194,9 +201,10 @@ impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::HandleRefused(_) => StatusCode::CONFLICT,
-            Self::Validation { .. } | Self::InvalidSubmission(_) => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
+            Self::Validation { .. }
+            | Self::InvalidSubmission(_)
+            | Self::ImageReferenceUnusable { .. }
+            | Self::ImagesNotReviewable => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::Forbidden
             | Self::CollectionForbidden
@@ -621,6 +629,20 @@ impl ApiError {
                 let (code, message, field) = refusal.describe();
                 (code, message.to_owned(), None, field)
             }
+            Self::ImageReferenceUnusable { .. } => (
+                "image_reference_unusable",
+                "the document names an image that is not a ready image of this work; nothing was \
+                 written"
+                    .to_string(),
+                None,
+                Some("document"),
+            ),
+            Self::ImagesNotReviewable => (
+                "images_not_reviewable",
+                "works with images cannot be submitted yet; nothing was written".to_string(),
+                None,
+                None,
+            ),
             Self::Internal => ("internal", "internal error".to_string(), None, None),
         };
         ErrorEnvelope {
@@ -671,6 +693,12 @@ impl ApiError {
                     Self::FollowConflict { observed } => Some(observed.clone().into()),
                     _ => None,
                 },
+                asset_ids: match self {
+                    Self::ImageReferenceUnusable { assets } => {
+                        assets.iter().map(ToString::to_string).collect()
+                    }
+                    _ => Vec::new(),
+                },
             },
         }
     }
@@ -720,6 +748,9 @@ impl From<DraftError> for ApiError {
                 current_version: current.get(),
             },
             DraftError::Invalid(invalid) => invalid.into(),
+            DraftError::UnusableImages(images) => Self::ImageReferenceUnusable {
+                assets: images.assets,
+            },
             DraftError::Unavailable => Self::DependencyUnavailable,
             DraftError::Internal => Self::Internal,
         }
@@ -902,6 +933,7 @@ impl From<AuthorPublicationError> for ApiError {
                 Self::PublicationConflict { current_generation }
             }
             AuthorPublicationError::InvalidSubmission(issues) => Self::InvalidSubmission(issues),
+            AuthorPublicationError::ImagesNotReviewable => Self::ImagesNotReviewable,
             AuthorPublicationError::RevisionRejected => Self::RevisionRejected,
             AuthorPublicationError::UnknownRevision => Self::UnknownRevision,
             AuthorPublicationError::WorkUnavailable => Self::WorkUnavailable,

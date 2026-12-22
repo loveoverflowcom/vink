@@ -4,6 +4,8 @@
 //! (short transaction), receive and store the bytes (none), confirm (short transaction that
 //! checks the author, the draft and the lease again). A step that fails in between leaves the
 //! reservation as the record to reconcile, never a receipt.
+//!
+//! Reading an image back (#1216) goes through the draft that links it, never through its ID alone.
 
 use std::future::Future;
 
@@ -134,6 +136,25 @@ pub trait WorkImageStore: Send + Sync {
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 }
 
+/// The links between a working draft and its images (#1216).
+pub trait DraftImageStore: Send + Sync {
+    /// The location and facts of an image linked to the current version of the actor's own living
+    /// draft. `None` covers every other case.
+    fn draft_image(
+        &self,
+        owner: PrincipalId,
+        work: WorkId,
+        asset: AssetId,
+    ) -> impl Future<Output = Result<Option<(Uuid, ImageFacts)>, StoreError>> + Send;
+}
+
+/// An image whose author may read it now. The bytes are still to be found and checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadableImage {
+    pub object: Uuid,
+    pub facts: ImageFacts,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepError {
     Rejected(Rejection),
@@ -229,6 +250,24 @@ fn command(input: ReserveImage) -> Result<UploadCommand, WorkImageError> {
             digest,
         },
     })
+}
+
+impl<S: DraftImageStore> Vink<S> {
+    /// Decides who may read an image before anything about it is answered.
+    pub async fn draft_image(
+        &self,
+        actor: Option<PrincipalId>,
+        work: WorkId,
+        asset: AssetId,
+    ) -> Result<ReadableImage, WorkImageError> {
+        let owner = actor.ok_or(WorkImageError::Unauthenticated)?;
+        let (object, facts) = self
+            .store
+            .draft_image(owner, work, asset)
+            .await?
+            .ok_or(WorkImageError::NotFound)?;
+        Ok(ReadableImage { object, facts })
+    }
 }
 
 impl<S: WorkImageStore> Vink<S> {

@@ -33,7 +33,7 @@ pub struct DraftList {
     pub next_cursor: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/drafts/{work_id}` and `POST /api/v1/drafts`.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Draft {
     #[prost(string, tag = "1")]
     pub work_id: ::prost::alloc::string::String,
@@ -49,6 +49,11 @@ pub struct Draft {
     /// Label inferred from this source (#1106); absent only from an older provider. Never a title.
     #[prost(string, optional, tag = "6")]
     pub label: ::core::option::Option<::prost::alloc::string::String>,
+    /// Images linked to exactly this version (WR-08), each `ready`, ordered by ID. Show an image only
+    /// when the source has its node AND it is listed here; otherwise show the description. Empty also
+    /// from an older provider.
+    #[prost(message, repeated, tag = "7")]
+    pub images: ::prost::alloc::vec::Vec<DraftImage>,
 }
 /// POST /drafts writes version 1 atomically. Retries keep the same UUID and source.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -62,6 +67,8 @@ pub struct CreateDraftRequest {
     pub expected_author: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// PUT /drafts accepts only Markdown. The leading H1 owns the title. A supplied title is refused.
+/// `![description](vink-media:UUID)` names a stored image of this work. The save links every image
+/// it names, or refuses the whole version when a newly named one is not a ready image of this work.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SaveDraftRequest {
     #[prost(int64, optional, tag = "1")]
@@ -80,6 +87,10 @@ pub struct SavedDraft {
     pub version: i64,
     #[prost(string, tag = "3")]
     pub updated_at_rfc3339: ::prost::alloc::string::String,
+    /// Images linked to exactly this version. An ID the source names but this list lacks is not part
+    /// of the draft yet, whatever its upload answered.
+    #[prost(string, repeated, tag = "4")]
+    pub image_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 /// Work views of one author work (#342). `count` and `counted_since_rfc3339` are present only in
 /// state `counted`; an unknown state must be treated as `unavailable`.
@@ -206,8 +217,9 @@ pub struct StoredImage {
     #[prost(uint64, tag = "4")]
     pub bytes: u64,
 }
-/// Answer of both image operations. `state` is `awaiting_bytes` or `ready`; `image` is present
-/// exactly when the image is ready. A ready image is private and not yet part of the draft.
+/// Answer of both image operations, and one linked image of a `Draft`. `state` is `awaiting_bytes`
+/// or `ready`; `image` is present exactly when the image is ready. A ready image is private, and
+/// part of the draft only once a save linked it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DraftImage {
     #[prost(string, tag = "1")]

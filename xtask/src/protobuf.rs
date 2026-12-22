@@ -79,6 +79,9 @@ struct CatalogOperation {
     mount: Option<String>,
     proto_schema: Option<String>,
     proto_request: Option<String>,
+    /// A success answer of raw bytes has no message; `api_reference` checks the two exclude.
+    #[serde(default)]
+    raw_response_types: Vec<String>,
     proto_response: Option<String>,
     proto_error: Option<String>,
     max_request_bytes: Option<usize>,
@@ -444,6 +447,9 @@ fn render_outputs(
                 ("proto_error", op.proto_error.as_deref()),
             ] {
                 let Some(fqn) = fqn else {
+                    if kind == "proto_response" && !op.raw_response_types.is_empty() {
+                        continue;
+                    }
                     return Err(format!("{}: missing {kind}", op.operation_id));
                 };
                 if !message_names.contains(fqn) {

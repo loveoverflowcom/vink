@@ -42,7 +42,7 @@ use crate::domain::endorsement::{
     EndorsementCommand, EndorsementCount, EndorsementFacts, EndorsementOutcome, EndorsementState,
     EndorsementTargetFacts,
 };
-use crate::domain::ids::{CommentId, PrincipalId, RevisionId, TagId, WorkId};
+use crate::domain::ids::{AssetId, CommentId, PrincipalId, RevisionId, TagId, WorkId};
 use crate::domain::moderation::EvaluationTicket;
 use crate::domain::principal::{PenName, Standing, SubjectKey};
 use crate::domain::publication::{AuthorOutcome, IntentGeneration};
@@ -53,6 +53,7 @@ use crate::domain::taxonomy::{
     OverrideKind, OverrideOutcome, OverrideVersion, SlugHolder, SlugKind, TagChange, TagLabel,
     TagOutcome, TagQuery, TagSlug, WorkTags,
 };
+use crate::domain::work_image::UnusableImages;
 use crate::domain::work_view::{EventDigest, ReaderDigest, ViewDecision, ViewEvent};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -72,12 +73,17 @@ pub enum StoreError {
     Integrity(String),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SaveOutcome {
     Saved {
         version: DraftVersion,
         updated_at: OffsetDateTime,
+        /// The images linked to exactly this version.
+        images: Vec<AssetId>,
     },
+    /// The owner's draft matched, but its new source names images it may not have; nothing was
+    /// written.
+    UnusableImages(UnusableImages),
     /// The owner's draft exists at a different version; nothing was written.
     Conflict { current: DraftVersion },
     /// No draft of this work is owned by the actor; nothing was written.
@@ -120,6 +126,7 @@ pub trait DraftStore: Send + Sync {
 
     /// Receives validated content, not raw transport data. Ownership and expected version must
     /// still be checked atomically with the write; a `DraftChange` is not an authority witness.
+    /// The images the source names are linked in the same transaction, or nothing is written.
     fn save_draft(
         &self,
         owner: PrincipalId,
@@ -240,6 +247,8 @@ pub struct AuthorSnapshotCapture {
 pub enum CaptureSnapshotOutcome {
     Saved(AuthorSnapshotCapture),
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
+    /// The draft names stored images, which nobody can review yet (WR-08).
+    ImagesNotReviewable,
     Conflict {
         current_draft_version: Option<DraftVersion>,
         current_metadata_version: Option<MetadataVersion>,
@@ -260,6 +269,8 @@ pub struct AuthorPublicRequestOutcome {
 pub enum RequestPublicOutcome {
     Accepted(AuthorPublicRequestOutcome),
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
+    /// As in [`CaptureSnapshotOutcome::ImagesNotReviewable`], for a revision captured earlier.
+    ImagesNotReviewable,
     Stale {
         current_generation: IntentGeneration,
     },

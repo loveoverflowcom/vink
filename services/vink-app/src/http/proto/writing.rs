@@ -89,6 +89,7 @@ impl ToProto for Draft {
             version: self.version,
             updated_at_rfc3339: rfc3339(self.updated_at),
             document: Some((&self.document).into()),
+            images: self.images.iter().map(ToProto::to_proto).collect(),
         }
     }
 }
@@ -100,6 +101,7 @@ impl ToProto for SavedDraftResponse {
             work_id: self.work_id.clone(),
             version: self.version,
             updated_at_rfc3339: rfc3339(self.updated_at),
+            image_ids: self.image_ids.clone(),
         }
     }
 }

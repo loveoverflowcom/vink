@@ -29,6 +29,8 @@ pub mod taxonomy_provider;
 pub mod work_images;
 pub mod work_view;
 
+use std::collections::BTreeSet;
+
 use time::OffsetDateTime;
 
 use crate::domain::document::{
@@ -36,8 +38,9 @@ use crate::domain::document::{
     TitledDocument,
 };
 use crate::domain::draft::{DraftChange, DraftSummary, DraftVersion, WorkingDraft};
-use crate::domain::ids::{PrincipalId, RevisionId, WorkId};
+use crate::domain::ids::{AssetId, PrincipalId, RevisionId, WorkId};
 use crate::domain::taxonomy::CatalogTag;
+use crate::domain::work_image::{ImageReferences, UnusableImages, link};
 use ports::{DraftStore, SaveOutcome, StoreError};
 
 /// Read model of the current public snapshot of a work.
@@ -151,11 +154,13 @@ pub struct SaveDraft {
     pub document: DocumentData,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedDraft {
     pub work_id: WorkId,
     pub version: DraftVersion,
     pub updated_at: OffsetDateTime,
+    /// The images linked to exactly this version (WR-08).
+    pub images: Vec<AssetId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -231,6 +236,9 @@ pub enum DraftError {
     VersionConflict { current: DraftVersion },
     #[error("invalid input: {0}")]
     Invalid(#[from] InvalidInput),
+    /// The source newly names images this draft may not have (WR-08); nothing was written.
+    #[error("the document names images this draft cannot use")]
+    UnusableImages(UnusableImages),
     #[error("storage unavailable")]
     Unavailable,
     #[error("stored data failed validation")]
@@ -299,6 +307,13 @@ where
     ) -> Result<WorkingDraft, DraftError> {
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
         let content = draft_content(document, None)?;
+        // Images are uploaded into a saved draft, so a first version cannot own any yet.
+        link(
+            &ImageReferences::of(content.document()),
+            &BTreeSet::new(),
+            ImageReferences::default,
+        )
+        .map_err(DraftError::UnusableImages)?;
         self.store
             .create_draft(owner, work_id, &content)
             .await?
@@ -337,11 +352,14 @@ where
             SaveOutcome::Saved {
                 version,
                 updated_at,
+                images,
             } => Ok(SavedDraft {
                 work_id: command.work_id,
                 version,
                 updated_at,
+                images,
             }),
+            SaveOutcome::UnusableImages(images) => Err(DraftError::UnusableImages(images)),
             SaveOutcome::Conflict { current } => Err(DraftError::VersionConflict { current }),
             SaveOutcome::NotFound => Err(DraftError::NotFound),
         }

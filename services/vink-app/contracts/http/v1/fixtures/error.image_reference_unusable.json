@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "image_reference_unusable",
+    "message": "the document names an image that is not a ready image of this work; nothing was written",
+    "field": "document",
+    "asset_ids": [
+      "019b8000-0000-7000-8000-000000000002"
+    ]
+  }
+}

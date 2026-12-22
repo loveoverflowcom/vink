@@ -60,9 +60,12 @@ pub struct Config {
     pub staff: Option<StaffSettings>,
     /// The Staff analytics read (#1029).
     pub staff_analytics: StaffAnalyticsSettings,
-    /// `VINK_MEDIA_UPLOADS` and `VINK_MEDIA_ROOT` (WR-08, #1215): the private directory of
-    /// author images. `None` (the default in every profile) keeps the upload routes at `404`.
+    /// `VINK_MEDIA_ROOT` (WR-08): the private directory of author images. Alone it only lets
+    /// authors read the images their drafts already hold (#1216). `None` (the default in every
+    /// profile) keeps every image route at `404`.
     pub media_root: Option<PathBuf>,
+    /// `VINK_MEDIA_UPLOADS` (#1215): take new images as well. Off by default; needs `media_root`.
+    pub media_uploads: bool,
     pub log_format: LogFormat,
 }
 
@@ -176,7 +179,8 @@ impl fmt::Debug for Config {
             )
             .field("staff", &self.staff)
             .field("staff_analytics", &self.staff_analytics)
-            .field("media_uploads_enabled", &self.media_root.is_some())
+            .field("media_reads_enabled", &self.media_root.is_some())
+            .field("media_uploads_enabled", &self.media_uploads)
             .field("log_format", &self.log_format)
             .finish()
     }
@@ -357,22 +361,23 @@ impl Config {
             }
         };
         let media_root = value("VINK_MEDIA_ROOT").map(PathBuf::from);
-        let media_root = match value("VINK_MEDIA_UPLOADS").as_deref().map(str::trim) {
-            None | Some("disabled") => None,
-            Some("enabled") => {
-                if !media_root.as_ref().is_some_and(|root| root.is_absolute()) {
-                    problems.push(
-                        "VINK_MEDIA_ROOT: `VINK_MEDIA_UPLOADS=enabled` needs an absolute directory outside VINK_SITE_ROOT"
-                            .into(),
-                    );
-                }
-                media_root
-            }
+        let media_uploads = match value("VINK_MEDIA_UPLOADS").as_deref().map(str::trim) {
+            None | Some("disabled") => false,
+            Some("enabled") => true,
             Some(_) => {
                 problems.push("VINK_MEDIA_UPLOADS: expected `enabled` or `disabled`".into());
-                None
+                false
             }
         };
+        if media_root
+            .as_ref()
+            .map_or(media_uploads, |root| !root.is_absolute())
+        {
+            problems.push(
+                "VINK_MEDIA_ROOT: expected an absolute directory outside VINK_SITE_ROOT; `VINK_MEDIA_UPLOADS=enabled` needs one"
+                    .into(),
+            );
+        }
         if sign_in_enabled && identity.is_none() && value("VINK_AUTH_SIGN_IN").is_some() {
             problems.push(
                 "VINK_AUTH_SIGN_IN: `enabled` needs VINK_IDENTITY_SOCKET (the Identity process)"
@@ -441,6 +446,7 @@ impl Config {
                 staff,
                 staff_analytics,
                 media_root,
+                media_uploads,
                 log_format,
             })
         } else {
@@ -937,16 +943,17 @@ mod tests {
             load(&pairs)
         };
         let root = ("VINK_MEDIA_ROOT", "/var/lib/vink-app/media");
-        assert_eq!(with(&[]).unwrap().media_root, None);
-        assert_eq!(with(&[root]).unwrap().media_root, None);
-        assert_eq!(
-            with(&[root, ("VINK_MEDIA_UPLOADS", "disabled")])
-                .unwrap()
-                .media_root,
-            None
-        );
+        let off = with(&[]).unwrap();
+        assert_eq!((off.media_root, off.media_uploads), (None, false));
+        // The directory alone keeps existing images readable while no new one is taken.
+        for extra in [&[root][..], &[root, ("VINK_MEDIA_UPLOADS", "disabled")]] {
+            let reads = with(extra).unwrap();
+            assert_eq!(reads.media_root, Some(PathBuf::from(root.1)));
+            assert!(!reads.media_uploads);
+        }
         let enabled = with(&[root, ("VINK_MEDIA_UPLOADS", "enabled")]).unwrap();
         assert_eq!(enabled.media_root, Some(PathBuf::from(root.1)));
+        assert!(enabled.media_uploads);
         assert!(!format!("{enabled:?}").contains(root.1));
         for extra in [
             &[("VINK_MEDIA_UPLOADS", "enabled")][..],
@@ -954,6 +961,7 @@ mod tests {
                 ("VINK_MEDIA_UPLOADS", "enabled"),
                 ("VINK_MEDIA_ROOT", "target/media"),
             ],
+            &[("VINK_MEDIA_ROOT", "target/media")],
         ] {
             let error = with(extra).unwrap_err().to_string();
             assert!(error.contains("VINK_MEDIA_ROOT"), "{error}");

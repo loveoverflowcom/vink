@@ -83,6 +83,9 @@ pub struct ErrorBody {
     /// Endorsement `version_conflict` only: the actor's current state, to reconcile from.
     #[prost(message, optional, tag = "11")]
     pub endorsement: ::core::option::Option<EndorsementObserved>,
+    /// `image_reference_unusable` only: the refused images among those the request named.
+    #[prost(string, repeated, tag = "12")]
+    pub asset_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 /// Tag identities stored on a draft, form then themes in the author's order.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

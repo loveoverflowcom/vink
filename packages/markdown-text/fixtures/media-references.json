@@ -1,0 +1,286 @@
+[
+  {
+    "name": "ảnh giữa hai khổ, mô tả có dấu",
+    "source": "# Bến cũ\n\nKhổ một\n\n![Bến sông lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)\n\nKhổ hai",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "hai vị trí dùng cùng một ảnh, mô tả khác nhau",
+    "source": "Mưa\n\n![Lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)\n\n![Lúc muộn](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "nhiều ảnh theo thứ tự xuất hiện lần đầu",
+    "source": "Mưa ![b](vink-media:019b8000-0000-7000-8000-00000000000b) và ![a](vink-media:019b8000-0000-7000-8000-000000000001) rồi ![b](vink-media:019b8000-0000-7000-8000-00000000000b)",
+    "ids": [
+      "019b8000-0000-7000-8000-00000000000b",
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "có tiêu đề ảnh và đích trong ngoặc nhọn",
+    "source": "Mưa ![a](<vink-media:019b8000-0000-7000-8000-000000000001> \"Chú thích\")",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ảnh kiểu tham chiếu",
+    "source": "Mưa ![Bến sông][ben]\n\n[ben]: vink-media:019b8000-0000-7000-8000-000000000001",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ảnh kiểu tham chiếu rút gọn",
+    "source": "Mưa ![ben]\n\n[ben]: vink-media:019b8000-0000-7000-8000-000000000001",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ký tự trong đích viết bằng thực thể",
+    "source": "Mưa ![a](vink&#45;media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "mô tả trống",
+    "source": "Mưa ![](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "mô tả NFD giữ nguyên nguồn",
+    "source": "Mưa ![Đêm](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ảnh trong liên kết",
+    "source": "Mưa [![a](vink-media:019b8000-0000-7000-8000-000000000001)](https://vink.test)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ảnh trong trích dẫn và danh sách",
+    "source": "> Mưa ![a](vink-media:019b8000-0000-7000-8000-000000000001)\n\n- ![b](vink-media:019b8000-0000-7000-8000-00000000000b)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001",
+      "019b8000-0000-7000-8000-00000000000b"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ảnh lồng trong mô tả của ảnh khác",
+    "source": "Mưa ![ngoài ![trong](vink-media:019b8000-0000-7000-8000-00000000000b)](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001",
+      "019b8000-0000-7000-8000-00000000000b"
+    ],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "chỉ có ảnh thì chưa đủ chữ",
+    "source": "![Bến sông lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": false
+  },
+  {
+    "name": "tiêu đề chỉ có ảnh thì chưa đủ chữ",
+    "source": "# ![Bến sông](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [],
+    "draft_text": false
+  },
+  {
+    "name": "hai ảnh và dòng trống thì chưa đủ chữ",
+    "source": "\n\n![a](vink-media:019b8000-0000-7000-8000-000000000001)\n\n> ![b](vink-media:019b8000-0000-7000-8000-00000000000b)\n",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001",
+      "019b8000-0000-7000-8000-00000000000b"
+    ],
+    "malformed": [],
+    "draft_text": false
+  },
+  {
+    "name": "dấu mở ảnh bị thoát",
+    "source": "Mưa \\![a](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ngoặc bị thoát",
+    "source": "Mưa !\\[a](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "mã trong dòng",
+    "source": "Mưa `![a](vink-media:019b8000-0000-7000-8000-000000000001)`",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "khối mã có rào",
+    "source": "Mưa\n\n```\n![a](vink-media:019b8000-0000-7000-8000-000000000001)\n```",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "khối mã thụt lề",
+    "source": "Mưa\n\n    ![a](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "HTML thô",
+    "source": "Mưa\n\n<img src=\"vink-media:019b8000-0000-7000-8000-000000000001\">\n\n<div>\n![a](vink-media:019b8000-0000-7000-8000-000000000001)\n</div>",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "chú thích HTML",
+    "source": "Mưa\n\n<!-- ![a](vink-media:019b8000-0000-7000-8000-000000000001) -->",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "liên kết thường tới ảnh nội bộ",
+    "source": "Mưa [a](vink-media:019b8000-0000-7000-8000-000000000001) <vink-media:019b8000-0000-7000-8000-000000000001>",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "đích trần trong chữ",
+    "source": "Mưa vink-media:019b8000-0000-7000-8000-000000000001",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "định nghĩa tham chiếu không được dùng",
+    "source": "Mưa\n\n[ben]: vink-media:019b8000-0000-7000-8000-000000000001",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "ảnh ngoài, đường dẫn tương đối và dữ liệu nhúng",
+    "source": "Mưa ![a](https://vink.test/a.webp) ![b](/a.webp) ![c](data:image/png;base64,AAAA) ![d](blob:https://vink.test/1)",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "mã ảnh nằm trong URL ngoài",
+    "source": "Mưa ![a](https://vink.test/vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "dấu cách trong đích không tạo nút ảnh",
+    "source": "Mưa ![a](vink-media: 019b8000-0000-7000-8000-000000000001)",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "mã giả",
+    "source": "Mưa ![a](vink-media:cho-tai-len) ![b](vink-media:)",
+    "ids": [],
+    "malformed": [
+      "vink-media:cho-tai-len",
+      "vink-media:"
+    ],
+    "draft_text": true
+  },
+  {
+    "name": "UUID viết hoa hoặc thiếu gạch",
+    "source": "Mưa ![a](vink-media:019B8000-0000-7000-8000-00000000000B) ![b](vink-media:019b8000000070008000000000000001)",
+    "ids": [],
+    "malformed": [
+      "vink-media:019B8000-0000-7000-8000-00000000000B",
+      "vink-media:019b8000000070008000000000000001"
+    ],
+    "draft_text": true
+  },
+  {
+    "name": "lược đồ viết hoa",
+    "source": "Mưa ![a](VINK-MEDIA:019b8000-0000-7000-8000-000000000001)",
+    "ids": [],
+    "malformed": [
+      "VINK-MEDIA:019b8000-0000-7000-8000-000000000001"
+    ],
+    "draft_text": true
+  },
+  {
+    "name": "mã đúng kèm tham số",
+    "source": "Mưa ![a](vink-media:019b8000-0000-7000-8000-000000000001?w=640) ![b](vink-media:019b8000-0000-7000-8000-000000000001)",
+    "ids": [
+      "019b8000-0000-7000-8000-000000000001"
+    ],
+    "malformed": [
+      "vink-media:019b8000-0000-7000-8000-000000000001?w=640"
+    ],
+    "draft_text": true
+  },
+  {
+    "name": "bài chỉ có chữ",
+    "source": "# Mưa\n\nChữ",
+    "ids": [],
+    "malformed": [],
+    "draft_text": true
+  },
+  {
+    "name": "nguồn trống",
+    "source": "",
+    "ids": [],
+    "malformed": [],
+    "draft_text": false
+  }
+]

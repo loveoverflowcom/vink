@@ -1,0 +1,23 @@
+{
+  "work_id": "33333333-3333-4333-8333-333333333333",
+  "title": "Bến cũ",
+  "label": "Bến cũ",
+  "version": 3,
+  "updated_at": "2026-10-30T08:00:00Z",
+  "document": {
+    "format": "markdown",
+    "source": "# Bến cũ\n\nKhổ một\n\n![Bến sông lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)\n\nKhổ hai"
+  },
+  "images": [
+    {
+      "asset_id": "019b8000-0000-7000-8000-000000000001",
+      "state": "ready",
+      "image": {
+        "mime": "image/webp",
+        "width": 1240,
+        "height": 1754,
+        "bytes": 100452
+      }
+    }
+  ]
+}

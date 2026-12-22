@@ -106,6 +106,7 @@ fn app() -> Vink<RecordingStore> {
     Vink::new(RecordingStore::new(Ok(SaveOutcome::Saved {
         version: DraftVersion::new(2).unwrap(),
         updated_at: AT,
+        images: Vec::new(),
     })))
 }
 
@@ -118,6 +119,7 @@ async fn save_passes_one_validated_change_to_the_store() {
             work_id: work(),
             version: DraftVersion::new(2).unwrap(),
             updated_at: AT,
+            images: Vec::new(),
         })
     );
     assert_eq!(
@@ -252,6 +254,19 @@ async fn invalid_raw_input_never_reaches_the_store() {
     assert!(vink.store().saves.lock().unwrap().is_empty());
 }
 
+/// WR-08: images are uploaded into a saved draft, so a first version cannot own one.
+#[tokio::test]
+async fn a_first_version_naming_an_image_never_reaches_the_store() {
+    let id = "019b8000-0000-7000-8000-000000000001";
+    for (target, assets) in [(id, vec![AssetId::parse(id).unwrap()]), ("cho", vec![])] {
+        let document = data("markdown", &format!("Mưa ![Bến](vink-media:{target})"));
+        assert_eq!(
+            app().create_draft(Some(actor()), work(), document).await,
+            Err(DraftError::UnusableImages(UnusableImages { assets }))
+        );
+    }
+}
+
 #[tokio::test]
 async fn authentication_and_validation_precedence_are_unchanged() {
     let vink = app();
@@ -296,6 +311,10 @@ async fn store_outcomes_remain_distinct() {
             DraftError::VersionConflict {
                 current: DraftVersion::new(7).unwrap(),
             },
+        ),
+        (
+            Ok(SaveOutcome::UnusableImages(UnusableImages::default())),
+            DraftError::UnusableImages(UnusableImages::default()),
         ),
         (
             Err(StoreError::UnknownPrincipal),

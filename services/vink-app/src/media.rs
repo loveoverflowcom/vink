@@ -1,6 +1,9 @@
 //! Image codec and store of the API host (WR-08, #1215). Only this composition root links
 //! `vink-media`; the rules and the database side live in `vink-app-core`, which the Worker shares
 //! without the codecs.
+//!
+//! Reading ([`ImageFiles`]) and writing ([`MediaUploads`]) are switched separately: an operator can
+//! stop taking new images while authors keep reading the ones their drafts hold.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -8,13 +11,14 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 use vink_media::image::{
     ImageError, ImageRejection, ImageWorkers, ImageWorkersConfig, NormalizedImage, put_image,
 };
 use vink_media::{ContentDigest, LocalFsConfig, LocalFsStore, MediaStore, ObjectKey, StoreError};
 
-use crate::application::work_images::{ImageVault, KeepError, ReceivedImage};
+use crate::application::work_images::{ImageVault, KeepError, ReadableImage, ReceivedImage};
 use crate::domain::ids::PrincipalId;
 use crate::domain::work_image::{ImageFacts, Rejection, Sha256Digest, UploadLimits};
 
@@ -23,6 +27,87 @@ const OWNER_BODIES: usize = 2;
 
 /// Longest time one body may take to arrive.
 const BODY_DEADLINE: Duration = Duration::from_secs(60);
+
+/// Opens the private directory `root`, which must stay apart from the static `site_root`.
+pub fn open_store(root: &Path, site_root: &Path) -> Result<Arc<dyn MediaStore>, String> {
+    let site_root = std::path::absolute(site_root)
+        .map_err(|error| format!("cannot resolve VINK_SITE_ROOT: {error}"))?;
+    let store = LocalFsStore::open(LocalFsConfig::new(root).with_forbidden_prefix(site_root))
+        .map_err(|error| error.to_string())?;
+    Ok(Arc::new(store))
+}
+
+/// Images read from disk and hashed at once. More readers wait for their turn.
+const CONCURRENT_READS: usize = 4;
+
+/// The read path of private work images. An App without it answers `404` on that route.
+#[derive(Clone)]
+pub struct ImageFiles {
+    store: Arc<dyn MediaStore>,
+    turns: Arc<Semaphore>,
+}
+
+impl fmt::Debug for ImageFiles {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImageFiles").finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadError {
+    /// The store cannot answer now; retrying later may succeed.
+    Unavailable,
+    /// The object is gone or is not the recorded image. No other bytes are served in its place.
+    Lost,
+}
+
+impl ImageFiles {
+    pub fn new(store: Arc<dyn MediaStore>) -> Self {
+        Self {
+            store,
+            turns: Arc::new(Semaphore::new(CONCURRENT_READS)),
+        }
+    }
+
+    /// Reads the bytes of an image its author may read, and checks them against the recorded
+    /// facts.
+    pub async fn load(&self, image: ReadableImage) -> Result<Vec<u8>, LoadError> {
+        let turn = Arc::clone(&self.turns)
+            .acquire_owned()
+            .await
+            .map_err(|_| LoadError::Unavailable)?;
+        let store = Arc::clone(&self.store);
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            load_exact(&*store, &image)
+        })
+        .await
+        .map_err(|_| {
+            tracing::error!("media store task failed");
+            LoadError::Unavailable
+        })?
+    }
+}
+
+fn load_exact(store: &dyn MediaStore, image: &ReadableImage) -> Result<Vec<u8>, LoadError> {
+    let bytes = store
+        .read(&ObjectKey::from_uuid(image.object))
+        .map_err(|error| {
+            tracing::error!(
+                reason = reason(&error),
+                "media store could not read an object"
+            );
+            match error {
+                StoreError::NotFound { .. } => LoadError::Lost,
+                _ => LoadError::Unavailable,
+            }
+        })?;
+    if ContentDigest::of_bytes(&bytes).as_bytes() != &image.facts.digest.0 {
+        tracing::error!("media object differs from its recorded digest");
+        return Err(LoadError::Lost);
+    }
+    Ok(bytes)
+}
 
 /// The write path of private work images. An App without it answers `404` on those routes.
 #[derive(Clone)]
@@ -43,15 +128,6 @@ impl fmt::Debug for MediaUploads {
 }
 
 impl MediaUploads {
-    /// Opens the private directory `root`, which must stay apart from the static `site_root`.
-    pub fn open(root: &Path, site_root: &Path) -> Result<Self, String> {
-        let site_root = std::path::absolute(site_root)
-            .map_err(|error| format!("cannot resolve VINK_SITE_ROOT: {error}"))?;
-        let store = LocalFsStore::open(LocalFsConfig::new(root).with_forbidden_prefix(site_root))
-            .map_err(|error| error.to_string())?;
-        Self::with_store(Arc::new(store), UploadLimits::TRIAL).map_err(|error| error.to_string())
-    }
-
     pub fn with_store(
         store: Arc<dyn MediaStore>,
         limits: UploadLimits,
@@ -175,16 +251,19 @@ fn keep_once(
 }
 
 fn unavailable(error: &StoreError) -> KeepError {
-    // The storage adapter's Display may contain object keys and filesystem details.
-    let reason = match error {
+    tracing::error!(reason = reason(error), "media store refused an object");
+    KeepError::Unavailable
+}
+
+/// The storage adapter's Display may contain object keys and filesystem details.
+fn reason(error: &StoreError) -> &'static str {
+    match error {
         StoreError::AlreadyExists { .. } => "already_exists",
         StoreError::NotFound { .. } => "not_found",
         StoreError::UnsafePath { .. } => "unsafe_path",
         StoreError::QuotaOrNoSpace { .. } => "no_space",
         StoreError::Unavailable { .. } => "unavailable",
-    };
-    tracing::error!(reason, "media store refused an object");
-    KeepError::Unavailable
+    }
 }
 
 fn refused(error: ImageError) -> KeepError {
@@ -250,8 +329,33 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vink-media-{}", Uuid::now_v7()));
         let site = std::fs::canonicalize(std::env::temp_dir()).unwrap();
         let root = site.join(dir.file_name().unwrap());
-        assert!(MediaUploads::open(&root, &site).is_err());
+        assert!(open_store(&root, &site).is_err());
         assert!(!root.exists());
-        assert!(MediaUploads::open(Path::new("relative/media"), &site).is_err());
+        assert!(open_store(Path::new("relative/media"), &site).is_err());
+    }
+
+    #[tokio::test]
+    async fn only_the_recorded_bytes_are_ever_read_back() {
+        let store = Arc::new(MemoryMediaStore::new());
+        let files = ImageFiles::new(store.clone());
+        let image = |object: u128, bytes: &[u8]| ReadableImage {
+            object: Uuid::from_u128(object),
+            facts: ImageFacts {
+                bytes: bytes.len() as u64,
+                width: 1,
+                height: 1,
+                digest: Sha256Digest(*ContentDigest::of_bytes(bytes).as_bytes()),
+            },
+        };
+        let key = ObjectKey::from_uuid(Uuid::from_u128(1));
+        store.put_new(&key, b"anh").unwrap();
+        assert_eq!(files.load(image(1, b"anh")).await, Ok(b"anh".to_vec()));
+        assert_eq!(files.load(image(1, b"khac")).await, Err(LoadError::Lost));
+        assert_eq!(files.load(image(2, b"anh")).await, Err(LoadError::Lost));
+        store.set_unavailable(Some("scripted".into()));
+        assert_eq!(
+            files.load(image(1, b"anh")).await,
+            Err(LoadError::Unavailable)
+        );
     }
 }

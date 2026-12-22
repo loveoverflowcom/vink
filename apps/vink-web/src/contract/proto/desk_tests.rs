@@ -74,6 +74,26 @@ fn draft_reads_and_writes_match_the_provider() {
     assert!(draft.document.source.contains("\n\n\n&#32;"));
     let _: DraftList = twin("drafts.page");
     let _: SavedDraft = twin("draft.save.response");
+    // #1216: this Web shows no image yet. A draft that links some keeps its exact source, and a
+    // refused reference is a refused document that keeps the text in the editor.
+    let draft: Draft = twin("draft.get.images");
+    assert!(draft.document.source.contains("](vink-media:"));
+    let _: SavedDraft = twin("draft.save.images.response");
+    for (stem, field) in [
+        (
+            "error.image_reference_unusable",
+            Some("document".to_owned()),
+        ),
+        ("error.images_not_reviewable", None),
+    ] {
+        let refused = refusal(&format!("{stem}.pb"), 422);
+        assert_eq!(
+            refused,
+            json_refusal(&format!("{stem}.json"), 422),
+            "{stem}"
+        );
+        assert_eq!(refused, ApiError::Invalid { field }, "{stem}");
+    }
     let request: SaveDraftRequest = json("draft.save.request.json");
     encodes("draft.save.request.pb", &request);
     encodes(

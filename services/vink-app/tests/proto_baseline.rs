@@ -187,6 +187,7 @@ fn measure_payload_and_cpu_baseline() {
                 pair_version: 2,
                 accepted_order: 2,
             })),
+            asset_ids: Vec::new(),
         },
     };
     let json_err = serde_json::to_vec(&conflict_err).unwrap();

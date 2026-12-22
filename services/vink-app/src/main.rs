@@ -1468,12 +1468,23 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         })
         .map_err(Failure::Usage)?
         .readiness();
-    let media = config
+    let media_store = config
         .media_root
         .as_deref()
-        .map(|root| vink_app::media::MediaUploads::open(root, &config.site_root))
+        .map(|root| vink_app::media::open_store(root, &config.site_root))
         .transpose()
         .map_err(|error| Failure::Runtime(format!("cannot open VINK_MEDIA_ROOT: {error}")))?;
+    let media = media_store
+        .clone()
+        .filter(|_| config.media_uploads)
+        .map(|store| {
+            vink_app::media::MediaUploads::with_store(
+                store,
+                vink_app::domain::work_image::UploadLimits::TRIAL,
+            )
+        })
+        .transpose()
+        .map_err(|error| Failure::Runtime(format!("cannot start image workers: {error}")))?;
     let state = AppState::new(
         Vink::new(PgStore::new(pool.clone()).with_evaluator(evaluator)),
         Arc::from(resolver),
@@ -1507,6 +1518,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     .with_reputation_reads(config.reputation_reads)
     .with_following_feed_enabled(config.following_feed_enabled)
     .with_media_uploads(media)
+    .with_image_files(media_store.map(vink_app::media::ImageFiles::new))
     .with_trusted_proxies(config.trusted_proxies.clone())
     .with_identity_probe(probe.clone())
     .with_readiness_pool(readiness.clone())

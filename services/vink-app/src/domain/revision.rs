@@ -134,6 +134,17 @@ mod tests {
     }
 
     #[test]
+    fn an_image_reference_is_hashed_as_the_text_it_always_was() {
+        // #1216 gave this syntax a meaning. A revision stored before then keeps its digest, the
+        // independent Python vector of those exact bytes: links are never part of the content.
+        const REFERENCE: &str = "06db05e25d48af228180d4f4358ae7a4c86d83083b6cd5d45ab0185ffc371290";
+        let source = "# Bến cũ\n\nKhổ một\n\n![Bến sông lúc sớm](vink-media:019b8000-0000-7000-8000-000000000001)\n\nKhổ hai";
+        let content = titled(DocumentFormat::Markdown, None, source);
+        assert_eq!(ContentHash::of(&content).as_str(), REFERENCE);
+        assert_eq!(content.document().source(), source);
+    }
+
+    #[test]
     fn r2_revision_with_a_nested_h1_keeps_its_title_and_hash() {
         // #1106: a revision captured under r2 named itself after an H1 inside a quote. It still
         // reads as stored, and its digest is the independent Python vector of those exact bytes.

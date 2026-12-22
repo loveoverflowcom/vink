@@ -1,12 +1,17 @@
 //! Private image upload into a saved draft (WR-08, #1215): reserve with a small Protobuf or JSON
 //! command, then send the raw bytes to the reserved asset. Session, `Origin`, ownership and quota
 //! are settled before the first image byte is read.
+//!
+//! The author reads an image back from the same address (#1216) while the draft links it. Every
+//! request decides that right anew, before a `304` as much as before a byte.
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
-use axum::routing::{post, put};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -17,7 +22,8 @@ use crate::application::work_images::{
     ImageReceipt, ImageReceiver, ReceivedImage, ReserveImage, WorkImageError,
 };
 use crate::domain::ids::AssetId;
-use crate::domain::work_image::{DeclaredImage, ImageFacts, Refusal, Rejection};
+use crate::domain::work_image::{DeclaredImage, ImageFacts, LinkedImage, Refusal, Rejection};
+use crate::media::LoadError;
 
 /// The reservation carries no image: a key, a type, a length and a digest.
 pub const MAX_RESERVE_BODY_BYTES: usize = 4096;
@@ -167,7 +173,8 @@ impl FromProto for ReserveImageRequest {
     }
 }
 
-/// The receipt. It carries no storage key, URL, digest or file name.
+/// The receipt, and one linked image of a draft. It carries no storage key, URL, digest or file
+/// name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DraftImage {
     pub asset_id: String,
@@ -186,18 +193,32 @@ pub struct StoredImage {
 
 impl DraftImage {
     fn new(asset: AssetId, ready: Option<ImageFacts>) -> Self {
-        Self {
-            asset_id: asset.to_string(),
-            state: if ready.is_some() {
-                "ready"
-            } else {
-                "awaiting_bytes"
-            },
-            image: ready.map(|facts| StoredImage {
-                mime: vink_media::image::NORMALIZED_MIME,
+        match ready {
+            Some(facts) => Self::from(&LinkedImage {
+                asset,
+                bytes: facts.bytes,
                 width: facts.width,
                 height: facts.height,
-                bytes: facts.bytes,
+            }),
+            None => Self {
+                asset_id: asset.to_string(),
+                state: "awaiting_bytes",
+                image: None,
+            },
+        }
+    }
+}
+
+impl From<&LinkedImage> for DraftImage {
+    fn from(image: &LinkedImage) -> Self {
+        Self {
+            asset_id: image.asset.to_string(),
+            state: "ready",
+            image: Some(StoredImage {
+                mime: vink_media::image::NORMALIZED_MIME,
+                width: image.width,
+                height: image.height,
+                bytes: image.bytes,
             }),
         }
     }
@@ -225,9 +246,9 @@ impl ToProto for DraftImage {
     }
 }
 
-pub(super) fn routes(enabled: bool) -> Router<AppState> {
+pub(super) fn routes(uploads: bool, reads: bool) -> Router<AppState> {
     // When disabled, neither resolve Identity nor extract the reservation body.
-    let (reserve_route, receive_route) = if enabled {
+    let (reserve_route, receive_route) = if uploads {
         (
             post(reserve).layer(DefaultBodyLimit::max(MAX_RESERVE_BODY_BYTES)),
             put(receive),
@@ -238,10 +259,23 @@ pub(super) fn routes(enabled: bool) -> Router<AppState> {
             put(|| async { ApiError::NotFound }),
         )
     };
+    let read_route = if reads {
+        get(read_image)
+    } else {
+        get(|| async { ApiError::NotFound })
+    };
+    let negotiated = || middleware::from_fn(super::wire::negotiate);
     Router::new()
-        .route("/drafts/{work_id}/images", reserve_route)
-        .route("/drafts/{work_id}/images/{asset_id}/content", receive_route)
-        .route_layer(middleware::from_fn(super::wire::negotiate))
+        .route(
+            "/drafts/{work_id}/images",
+            reserve_route.route_layer(negotiated()),
+        )
+        .route(
+            "/drafts/{work_id}/images/{asset_id}/content",
+            receive_route.route_layer(negotiated()).merge(
+                read_route.route_layer(middleware::from_fn(super::wire::negotiate_refusals)),
+            ),
+        )
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
@@ -307,6 +341,51 @@ async fn receive(
         .finish_work_image(upload, image, &seat, &media.limits)
         .await?;
     Ok(Wired(receipt.into()))
+}
+
+/// The bytes of one linked image, for the author of the draft only. Nothing here is a shared or
+/// lasting address: the answer is never stored, and the same URL is refused as soon as the image
+/// leaves the draft.
+async fn read_image(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+    Path((work, asset)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let files = state.image_files.as_ref().ok_or(ApiError::NotFound)?;
+    let owner = actor.ok_or(ApiError::Unauthenticated)?;
+    let work = api::work_id(&work)?;
+    let asset = AssetId::parse(&asset).ok_or(ApiError::NotFound)?;
+    let image = state.vink.draft_image(Some(owner), work, asset).await?;
+    // An asset is one immutable image, so its public ID is its validator. The digest stays inside.
+    let tag = asset.to_string();
+    let etag = HeaderValue::try_from(format!("\"{tag}\"")).map_err(|_| ApiError::Internal)?;
+    let mut response = if super::conditional::holds(&headers, &tag) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        let bytes = files.load(image).await.map_err(|error| match error {
+            LoadError::Unavailable => ApiError::DependencyUnavailable,
+            LoadError::Lost => ApiError::Internal,
+        })?;
+        let mut response = Body::from(bytes).into_response();
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static(vink_media::image::NORMALIZED_MIME),
+        );
+        response
+    };
+    let headers = response.headers_mut();
+    headers.insert(header::ETAG, etag);
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    // Another site can neither embed nor probe a private image with the author's cookie.
+    headers.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    Ok(response)
 }
 
 /// What the headers already contradict is refused without reading the body. A body without
@@ -429,6 +508,19 @@ mod tests {
             );
             assert_error(&format!("error.{name}.pb"), error);
         }
+        let asset = AssetId::parse("019b8000-0000-7000-8000-000000000002").unwrap();
+        for (name, error) in [
+            (
+                "image_reference_unusable",
+                ApiError::ImageReferenceUnusable {
+                    assets: vec![asset],
+                },
+            ),
+            ("images_not_reviewable", ApiError::ImagesNotReviewable),
+        ] {
+            assert_eq!(error.status().as_u16(), 422, "{name}");
+            assert_error(&format!("error.{name}.pb"), error);
+        }
     }
 
     #[test]
@@ -484,12 +576,18 @@ mod tests {
 
     #[tokio::test]
     async fn admission_is_settled_before_any_image_byte() {
-        for (method, path) in [("POST", RESERVE), ("PUT", CONTENT)] {
+        for (method, path) in [("POST", RESERVE), ("PUT", CONTENT), ("GET", CONTENT)] {
             for (media, signed_in, origin, expected) in [
-                // The write path is off until an operator turns it on.
+                // Each path is off until an operator turns it on.
                 (false, true, ORIGIN, 404),
                 (true, false, ORIGIN, 401),
-                (true, true, "https://la.example", 403),
+                // Only a write needs the Product `Origin`; a read answers no other site anyway.
+                (
+                    true,
+                    true,
+                    "https://la.example",
+                    if method == "GET" { 503 } else { 403 },
+                ),
                 // Admitted this far, the draft cannot be checked: no answer is guessed.
                 (true, true, ORIGIN, 503),
             ] {
@@ -532,13 +630,12 @@ mod tests {
         } else {
             std::sync::Arc::new(crate::identity::NoAuthority)
         };
-        let media = media_enabled.then(|| {
-            crate::media::MediaUploads::with_store(
-                std::sync::Arc::new(vink_media::MemoryMediaStore::new()),
-                UploadLimits::TRIAL,
-            )
-            .unwrap()
-        });
+        // Reads and uploads are switched apart; this request must not lean on the other switch.
+        let store = std::sync::Arc::new(vink_media::MemoryMediaStore::new());
+        let files = (media_enabled == (method == "GET"))
+            .then(|| crate::media::ImageFiles::new(store.clone()));
+        let media = (media_enabled == (method != "GET"))
+            .then(|| crate::media::MediaUploads::with_store(store, UploadLimits::TRIAL).unwrap());
         let router = crate::http::router(
             AppState::new(
                 crate::application::Vink::new(crate::persistence::PgStore::new(pool)),
@@ -546,7 +643,8 @@ mod tests {
                 ORIGIN,
                 std::path::Path::new("target/site"),
             )
-            .with_media_uploads(media),
+            .with_media_uploads(media)
+            .with_image_files(files),
         );
         let body = if media_enabled && method == "POST" {
             Body::from(json_fixture("draft.image.reserve.request.json").to_string())
@@ -557,6 +655,12 @@ mod tests {
             .method(method)
             .uri(path)
             .header(header::ORIGIN, origin)
+            // What an `<img>` sends: a refusal is still an answer, not a `406`.
+            .header(
+                header::ACCEPT,
+                if method == "GET" { "image/webp" } else { "*/*" },
+            )
+            .header(header::IF_NONE_MATCH, "*")
             .header(
                 header::CONTENT_TYPE,
                 if method == "POST" {
