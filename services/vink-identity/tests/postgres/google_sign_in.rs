@@ -29,6 +29,9 @@ use vink_identity::outcome::{
 use vink_identity::password::{Password, Username};
 use vink_identity::persistence::{MIGRATOR, SchemaState, migrate, schema_state};
 
+#[path = "google_sign_in/contention.rs"]
+mod contention;
+
 const DOWN_GOOGLE: &str =
     include_str!("../../migrations-rollback/20261222000000_google_sign_in.down.sql");
 const PASSWORD: &str = "mat-khau-google-2026";
@@ -166,6 +169,47 @@ async fn count(pool: &PgPool, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
 }
 
+/// Columns, constraints and indexes of the public schema, one readable line each.
+async fn schema_lines(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT line FROM (
+             SELECT format('column %s.%s %s not_null=%s', c.relname, a.attname,
+                           format_type(a.atttypid, a.atttypmod), a.attnotnull) AS line
+               FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+              WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+                AND a.attnum > 0 AND NOT a.attisdropped
+             UNION ALL
+             SELECT format('constraint %s %s %s', conrelid::regclass, conname,
+                           pg_get_constraintdef(oid))
+               FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+             UNION ALL
+             SELECT indexdef FROM pg_indexes WHERE schemaname = 'public'
+         ) AS described ORDER BY line",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Every stored row of the tables that existed before the migration.
+async fn existing_rows(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT line FROM (
+             SELECT 'accounts ' || t::text AS line FROM accounts t
+             UNION ALL SELECT 'account_emails ' || t::text FROM account_emails t
+             UNION ALL SELECT 'account_passwords ' || t::text FROM account_passwords t
+             UNION ALL SELECT 'account_deletions ' || t::text FROM account_deletions t
+             UNION ALL SELECT 'registration_sessions ' || t::text FROM registration_sessions t
+             UNION ALL SELECT 'sessions ' || t::text FROM sessions t
+             UNION ALL SELECT 'email_challenges ' || t::text FROM email_challenges t
+             UNION ALL SELECT 'mail_deliveries ' || t::text FROM mail_deliveries t
+         ) AS stored ORDER BY line",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
 /// AC-01: upgrade does not backfill links by email, preserves all existing accounts/sessions/mail,
 /// enforces schema invariants in both directions, rolls back cleanly keeping accounts and sessions,
 /// and migrates forward again cleanly.
@@ -228,15 +272,8 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
         panic!("pending challenge");
     };
 
-    let before_counts = (
-        count(&pool, "SELECT count(*) FROM accounts").await,
-        count(&pool, "SELECT count(*) FROM account_emails").await,
-        count(&pool, "SELECT count(*) FROM account_passwords").await,
-        count(&pool, "SELECT count(*) FROM account_deletions").await,
-        count(&pool, "SELECT count(*) FROM sessions").await,
-        count(&pool, "SELECT count(*) FROM email_challenges").await,
-        count(&pool, "SELECT count(*) FROM mail_deliveries").await,
-    );
+    let schema_before = schema_lines(&pool).await;
+    let rows_before = existing_rows(&pool).await;
 
     // Upgrade applies ONLY 20261222000000 and does not backfill any external links.
     assert_eq!(migrate(&pool).await.unwrap().applied, [20261222000000]);
@@ -245,18 +282,7 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
         0,
         "upgrade must never backfill links by email"
     );
-    assert_eq!(
-        (
-            count(&pool, "SELECT count(*) FROM accounts").await,
-            count(&pool, "SELECT count(*) FROM account_emails").await,
-            count(&pool, "SELECT count(*) FROM account_passwords").await,
-            count(&pool, "SELECT count(*) FROM account_deletions").await,
-            count(&pool, "SELECT count(*) FROM sessions").await,
-            count(&pool, "SELECT count(*) FROM email_challenges").await,
-            count(&pool, "SELECT count(*) FROM mail_deliveries").await,
-        ),
-        before_counts
-    );
+    assert_eq!(existing_rows(&pool).await, rows_before);
     assert_eq!(
         rig.store
             .verify_for(&pw_product.credential.encode(), SessionPurpose::Product)
@@ -365,6 +391,11 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
             .await
             .unwrap();
         assert!(!present, "{dropped} must be dropped on rollback");
+    }
+    assert_eq!(schema_lines(&pool).await, schema_before);
+    let rows_after = existing_rows(&pool).await;
+    for row in &rows_before {
+        assert!(rows_after.contains(row), "rollback changed an existing row");
     }
     assert_eq!(
         count(

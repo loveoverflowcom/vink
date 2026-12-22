@@ -199,6 +199,7 @@ impl AccountStore {
         {
             return expired;
         }
+        external::close_signup_proofs_for_address(&mut tx, &address).await?;
         let account_id = Uuid::now_v7();
         sqlx::query("INSERT INTO accounts (id) VALUES ($1)")
             .bind(account_id)
@@ -267,7 +268,6 @@ impl AccountStore {
         .bind(&address)
         .execute(&mut *tx)
         .await?;
-        external::close_signup_proofs_for_address(&mut tx, &address).await?;
 
         let session = self
             .issue_session(&mut tx, account_id, SessionPurpose::Product)
@@ -323,6 +323,7 @@ impl AccountStore {
                 PasswordRegistrationError::ChallengeClosed
             }));
         }
+        external::close_signup_proofs_for_address(&mut tx, address.as_str()).await?;
         let account_id = Uuid::now_v7();
         sqlx::query("INSERT INTO accounts (id) VALUES ($1)")
             .bind(account_id)
@@ -374,7 +375,6 @@ impl AccountStore {
         if !still_valid {
             return closed;
         }
-        external::close_signup_proofs_for_address(&mut tx, address.as_str()).await?;
         // Registration is a Product flow: no Staff account or session is ever self-registered.
         let session = self
             .issue_session(&mut tx, account_id, SessionPurpose::Product)
@@ -975,6 +975,8 @@ impl AccountStore {
         sqlx::query("SAVEPOINT address_change")
             .execute(&mut *tx)
             .await?;
+        external::close_proofs_for_account(&mut tx, session.account_id).await?;
+        external::close_signup_proofs_for_address(&mut tx, &address).await?;
         let updated = sqlx::query(
             "UPDATE account_emails SET address = $2, verified_at = now(), generation = generation + 1 WHERE account_id = $1",
         )
@@ -985,7 +987,8 @@ impl AccountStore {
         match updated {
             Ok(_) => {}
             Err(error) if is_unique_violation(&error) => {
-                // Keep the attempt (the code is spent), drop only the failed update.
+                // Keep the attempt (the code is spent), drop only the failed update and the
+                // proofs it would have closed.
                 sqlx::query("ROLLBACK TO SAVEPOINT address_change")
                     .execute(&mut *tx)
                     .await?;
@@ -996,8 +999,6 @@ impl AccountStore {
             }
             Err(error) => return Err(error.into()),
         }
-        external::close_proofs_for_account(&mut tx, session.account_id).await?;
-        external::close_signup_proofs_for_address(&mut tx, &address).await?;
         sqlx::query(
             "UPDATE sessions SET revoked_at = now(), revoked_reason = 'email_changed'
               WHERE account_id = $1 AND id <> $2 AND revoked_at IS NULL",

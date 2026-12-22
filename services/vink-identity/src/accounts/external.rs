@@ -7,6 +7,8 @@
 //! Global lock order shared with [`super`], [`super::deletion`] and [`super::recovery`]:
 //! `accounts` (ascending UUID) -> mailbox advisory lock -> `external_sign_ins` (ascending id) ->
 //! `external_link_proofs` / `email_challenges` (ascending id) -> `mail_deliveries` -> `sessions`.
+//! T3 waits for the unique address while it holds its sign-in, so a writer that claims an address
+//! closes the sign-up proofs of that address (sign-in rows) before it writes `account_emails`.
 //!
 //! Contention strategy (`#1241 CHOICE-01` Option A): follow the owner lock order without a
 //! separate `sub` lock, and retry T2 at most once after a confirmed rollback if a concurrent
@@ -1078,6 +1080,7 @@ pub(super) async fn close_proofs_for_account(
 
 /// Closes pending `google_sign_up` proofs for `address` when another flow claims that mailbox
 /// (`complete_email_change`, `complete_registration_with_token`, `register_password`, `retire`).
+/// Call it before writing the address: T3 holds the sign-in row while it waits for that write.
 pub(super) async fn close_signup_proofs_for_address(
     tx: &mut Transaction<'_, Postgres>,
     address: &str,
@@ -1098,8 +1101,10 @@ pub(super) async fn close_signup_proofs_for_address(
     close_proof_pairs(tx, &pairs).await
 }
 
-/// Records hash-only unlink fences for all external links of an account being retired, and closes
-/// any proofs targeting the account or its mailbox before `retire()` deletes `account_emails`.
+/// Records hash-only unlink fences for all external links of an account being retired, closes any
+/// proofs targeting the account or its mailbox before `retire()` deletes `account_emails`, and
+/// closes the sign-ins that issued its sessions before `retire()` deletes those (the foreign key
+/// writes the sign-in rows after the sessions, the reverse of cancel).
 pub(super) async fn retire_external_links(
     tx: &mut Transaction<'_, Postgres>,
     account_id: Uuid,
@@ -1143,14 +1148,33 @@ pub(super) async fn retire_external_links(
     if let Some(address) = address {
         close_signup_proofs_for_address(tx, &address).await?;
     }
+    sqlx::query(
+        "WITH issued AS MATERIALIZED (
+             SELECT i.id
+               FROM external_sign_ins i
+              WHERE i.issued_session_id IN (SELECT id FROM sessions WHERE account_id = $1)
+              ORDER BY i.id
+                FOR UPDATE OF i
+         )
+         UPDATE external_sign_ins s
+            SET cancelled_at = COALESCE(s.cancelled_at, clock_timestamp())
+           FROM issued
+          WHERE s.id = issued.id",
+    )
+    .bind(account_id)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
 /// Retention maintenance for external sign-ins and proofs (`accounts::prune`):
 /// 1. Immediately clears `nonce` and `pkce_verifier` on expired unconsumed sign-ins.
 /// 2. Immediately closes proofs whose sign-in or challenge expired/cancelled, cancelling pending
-///    mail while keeping `email_challenges` rows for anti-abuse rate-limit retention.
+///    mail while keeping `email_challenges` rows for anti-abuse rate-limit retention. Sign-ins
+///    are locked first; one in use by a callback, code or cancel is skipped until the next run.
 /// 3. Deletes `external_sign_ins` rows older than `retention` (default 1 day).
+/// 4. Forgets the subject digests of deleted accounts after the same period, once no callback
+///    started before the deletion can remain. Operator unlinks of living accounts stay as audit.
 pub(super) async fn prune_external(
     pool: &PgPool,
     sign_in_retention: time::Duration,
@@ -1174,7 +1198,7 @@ pub(super) async fn prune_external(
     .await?;
 
     let proofs_closed = sqlx::query(
-        "WITH expired_proofs AS (
+        "WITH expired_proofs AS MATERIALIZED (
              SELECT p.challenge_id, p.sign_in_id
                FROM external_link_proofs p
                JOIN external_sign_ins s ON s.id = p.sign_in_id
@@ -1183,6 +1207,8 @@ pub(super) async fn prune_external(
                  OR s.cancelled_at IS NOT NULL
                  OR c.expires_at <= clock_timestamp()
                  OR c.consumed_at IS NOT NULL
+              ORDER BY s.id
+                FOR UPDATE OF s SKIP LOCKED
          ),
          closed_challenges AS (
              UPDATE email_challenges c
@@ -1225,6 +1251,16 @@ pub(super) async fn prune_external(
     .execute(pool)
     .await?
     .rows_affected();
+
+    sqlx::query(
+        "DELETE FROM external_identity_unlinks u
+          USING accounts a
+          WHERE a.id = u.account_id AND a.retired
+            AND u.unlinked_at < now() - make_interval(secs => $1)",
+    )
+    .bind(sign_in_retention.as_seconds_f64())
+    .execute(pool)
+    .await?;
 
     Ok((sign_ins_deleted, proofs_closed))
 }
@@ -1393,8 +1429,7 @@ async fn close_single_proof(
                 code = NULL,
                 payload_fingerprint = NULL,
                 lease_token = NULL,
-                finished_at = clock_timestamp(),
-                last_error = COALESCE(last_error, 'cancelled')
+                finished_at = clock_timestamp()
           WHERE challenge_id = $1 AND state = 'pending'",
     )
     .bind(challenge_id)
