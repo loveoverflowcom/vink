@@ -383,9 +383,9 @@ PostgreSQL giữ bảng một-một `account_emails`. Khóa ngoại hoãn đến
 
 **Chuyển phiên bản và phục hồi.** Dừng nhận traffic trên App và Identity, chờ mọi request và worker gửi thư cũ kết thúc trước migration. Thư đã giao cho nhà cung cấp có thể đến muộn. Migration Identity `20261209000000` xóa challenge riêng của Enrollment cùng delivery liên quan, bỏ cột binding phiên riêng và giới hạn purpose ở cả hai bảng. Credential, phiên, email và dữ liệu App giữ nguyên. Khi khôi phục backup cũ, giữ dịch vụ và worker dừng, áp đầy đủ migration, kiểm schema hiện hành rồi mới chạy binary mới. Không chạy binary cũ trên bản khôi phục chưa qua cutover.
 
-### Google là credential của cùng tài khoản (đề xuất)
+### Google là credential của cùng tài khoản
 
-[Đặc tả đăng nhập Google](google-sign-in.md) đề xuất thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) đang `PENDING`, chưa có code và không đổi trạng thái `PROVISIONAL` của D-05.
+[Đặc tả đăng nhập Google](google-sign-in.md) thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) đã `PRODUCT_CONFIRMED` ngày 22/12/2026. Thiết kế kỹ thuật vẫn `DESIGN_PROPOSED`, chưa có code và không đổi trạng thái `PROVISIONAL` của D-05.
 
 ## Nguồn (truy cập 07/11/2026)
 

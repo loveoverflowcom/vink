@@ -6,11 +6,13 @@ không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PENDING`, chưa có signoff |
+| Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PRODUCT_CONFIRMED` ngày 22/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | `NOT_IMPLEMENTED`. Chưa có migration, RPC, route hay nút Google |
 | Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Chưa đăng nhập Google thật |
 
+<!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
+<!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r2 -->
 <!-- vdr: active USER-08@r2 -->
 <!-- vdr: active O-12@r2 -->
 <!-- vdr: active D-05@r1 -->
@@ -289,7 +291,7 @@ hay email vào log.
 
 | PR | Phạm vi | Điều kiện hoàn tất |
 | --- | --- | --- |
-| 1 | Đề xuất quyết định và đặc tả này | Chủ sản phẩm ký hoặc sửa hai VDR |
+| 1 | Quyết định sản phẩm và đặc tả này | Hai VDR đã ký, đặc tả được review |
 | 2 | Migration, rollback, transaction, `prune`, lệnh vận hành gỡ liên kết | Ca đồng thời chạy trên PostgreSQL thật |
 | 3 | `google.rs`, JWKS, RPC, `identity.proto`, fixture | Issuer giả: sai chữ ký, `aud`, `nonce`, hết hạn, xoay khóa, timeout |
 | 4 | Route App, cookie, giới hạn, `docs/api` | Chạy hai binary thật với issuer giả |
@@ -340,8 +342,8 @@ làm mất nhận xét đang gõ.
 
 1. **Mất cả Google lẫn hộp thư:** chưa có đường khôi phục, vì người vào bằng Google không có mật khẩu.
 2. **Google bị chiếm:** V1 chưa cho người dùng tự gỡ liên kết. PR 2 đề xuất lệnh vận hành gỡ liên kết và thu hồi phiên.
-3. **Sau khi ký:** cập nhật phát biểu ACC-03 trong [đặc tả miền](domain-specification.toml), vì hiện ACC-03 chỉ nêu mật khẩu và
-   mã email.
+3. **Quyết định liên quan chưa ký:** [VDR-AUTH-VERIFIED-EMAIL@r1](../../decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) và
+   [VDR-AUTH-PASSWORD-ENROLLMENT@r1](../../decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) vẫn `PENDING`.
 
 ## Nguồn (tra ngày 22/12/2026)
 

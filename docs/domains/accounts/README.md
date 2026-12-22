@@ -47,10 +47,10 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [Phương thức đăng nhập được đề xuất trước 10/11/2026](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r1` | Kiến trúc | PROVISIONAL | Lịch sử |
 | [Username + mật khẩu là chính](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r2` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Xóa tài khoản vĩnh viễn sau xác minh](../../../docs/decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) · `VDR-ACCOUNT-DELETION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Đăng nhập Product bằng Google và quy tắc liên kết tài khoản](../../../docs/decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) · `VDR-AUTH-GOOGLE-SIGN-IN@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Đăng nhập Product bằng Google và quy tắc liên kết tài khoản](../../../docs/decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) · `VDR-AUTH-GOOGLE-SIGN-IN@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) | Hiệu lực · mới nhất |
 | [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) · `VDR-AUTH-REGISTRATION-FLOW@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Đăng ký 3 bước, phiên đăng ký 30 phút, luồng đăng nhập thống nhất và ngoại lệ cho Google](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) · `VDR-AUTH-REGISTRATION-FLOW@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Đăng ký 3 bước, phiên đăng ký 30 phút, luồng đăng nhập thống nhất và ngoại lệ cho Google](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) · `VDR-AUTH-REGISTRATION-FLOW@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) | Hiệu lực · mới nhất |
 | [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) · `VDR-PERSONAL-LIBRARY@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) · `VDR-PERSONAL-LIBRARY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
@@ -84,7 +84,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 
 ### ACC-03 · Đăng nhập chính bằng username + mật khẩu
 
-**Username + mật khẩu** là đăng nhập chính. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Tài khoản đang hoạt động giữ các phương thức đã có. Username đăng nhập **khác** bút danh công khai; không yêu cầu trùng nhau. Đổi hướng không được bỏ session/rate-limit/security guard hiện có
+**Username + mật khẩu** là đăng nhập chính. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt username hay mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r1`, chưa triển khai). Tài khoản đang hoạt động giữ các phương thức đã có. Username đăng nhập **khác** bút danh công khai; không yêu cầu trùng nhau. Đổi hướng không được bỏ session/rate-limit/security guard hiện có
 
 - **Ưu tiên** — Must — Pilot (10/11/2026)
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
