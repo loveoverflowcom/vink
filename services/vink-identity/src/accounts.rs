@@ -32,8 +32,10 @@ use crate::outcome::{
 use crate::password::{Password, Username};
 
 mod deletion;
+mod external;
 mod recovery;
 pub use deletion::{LegacyReviewError, review_legacy_email_accounts};
+pub use external::unlink_external_identity;
 
 enum ChallengeScope {
     SignIn,
@@ -48,6 +50,11 @@ enum ChallengeScope {
         password_version: i32,
         email_generation: i64,
     },
+    /// Mailbox proof for creating a new account from Google sign-in (third-party mailbox).
+    GoogleSignUp,
+    /// Mailbox proof for linking Google to an existing Vink account; target lives on
+    /// `external_link_proofs`, not `email_challenges.account_id`.
+    GoogleLink,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -260,6 +267,7 @@ impl AccountStore {
         .bind(&address)
         .execute(&mut *tx)
         .await?;
+        external::close_signup_proofs_for_address(&mut tx, &address).await?;
 
         let session = self
             .issue_session(&mut tx, account_id, SessionPurpose::Product)
@@ -366,6 +374,7 @@ impl AccountStore {
         if !still_valid {
             return closed;
         }
+        external::close_signup_proofs_for_address(&mut tx, address.as_str()).await?;
         // Registration is a Product flow: no Staff account or session is ever self-registered.
         let session = self
             .issue_session(&mut tx, account_id, SessionPurpose::Product)
@@ -987,6 +996,8 @@ impl AccountStore {
             }
             Err(error) => return Err(error.into()),
         }
+        external::close_proofs_for_account(&mut tx, session.account_id).await?;
+        external::close_signup_proofs_for_address(&mut tx, &address).await?;
         sqlx::query(
             "UPDATE sessions SET revoked_at = now(), revoked_reason = 'email_changed'
               WHERE account_id = $1 AND id <> $2 AND revoked_at IS NULL",
@@ -1078,6 +1089,8 @@ impl AccountStore {
             ChallengeScope::RegisterPassword => (Purpose::RegisterPassword, None),
             ChallengeScope::DeleteAccount(account) => (Purpose::DeleteAccount, account),
             ChallengeScope::ChangeEmail(account) => (Purpose::ChangeEmail, Some(account)),
+            ChallengeScope::GoogleSignUp => (Purpose::GoogleSignUp, None),
+            ChallengeScope::GoogleLink => (Purpose::GoogleLink, None),
         };
         if let Some(account) = account {
             sqlx::query("SELECT 1 FROM accounts WHERE id = $1 FOR NO KEY UPDATE")
@@ -1390,6 +1403,8 @@ pub async fn disable_account(pool: &PgPool, account: Uuid) -> Result<AccountChan
                 .bind(account)
                 .execute(&mut *tx)
                 .await?;
+            // Close pending external link proofs before revoking sessions (global lock order).
+            external::close_proofs_for_account(&mut tx, account).await?;
             let revoked = sqlx::query(
                 "UPDATE sessions SET revoked_at = now(), revoked_reason = 'account_disabled'
                   WHERE account_id = $1 AND revoked_at IS NULL",
@@ -1421,26 +1436,32 @@ pub async fn revoke_purpose(pool: &PgPool, purpose: SessionPurpose) -> Result<u6
 }
 
 pub async fn enable_account(pool: &PgPool, account: Uuid) -> Result<AccountChange, StoreError> {
-    let updated = sqlx::query(
-        "UPDATE accounts SET disabled_at = NULL WHERE id = $1 AND disabled_at IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE account_id = $1)",
+    let mut tx = pool.begin().await?;
+    let row = sqlx::query(
+        "SELECT disabled_at IS NOT NULL AS disabled,
+                EXISTS (SELECT 1 FROM account_deletions WHERE account_id = $1) AS retired
+           FROM accounts WHERE id = $1 FOR UPDATE",
     )
     .bind(account)
-    .execute(pool)
+    .fetch_optional(&mut *tx)
     .await?;
-    if updated.rows_affected() == 1 {
-        return Ok(AccountChange::Changed {
-            sessions_revoked: 0,
-        });
+    let Some(row) = row else {
+        return Ok(AccountChange::UnknownAccount);
+    };
+    let disabled: bool = row.try_get("disabled")?;
+    let retired: bool = row.try_get("retired")?;
+    if !disabled || retired {
+        return Ok(AccountChange::Unchanged);
     }
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)")
+    sqlx::query("UPDATE accounts SET disabled_at = NULL WHERE id = $1")
         .bind(account)
-        .fetch_one(pool)
+        .execute(&mut *tx)
         .await?;
-    Ok(if exists {
-        AccountChange::Unchanged
-    } else {
-        AccountChange::UnknownAccount
+    // Close any external link proof issued while disabled so re-enabling cannot activate it.
+    external::close_proofs_for_account(&mut tx, account).await?;
+    tx.commit().await?;
+    Ok(AccountChange::Changed {
+        sessions_revoked: 0,
     })
 }
 
@@ -1451,6 +1472,8 @@ pub struct Retention {
     pub challenges: time::Duration,
     /// After a session closed: expiry or revocation, whichever is later.
     pub sessions: time::Duration,
+    /// After an external OAuth sign-in transaction expires.
+    pub external_sign_ins: time::Duration,
 }
 
 impl Default for Retention {
@@ -1458,6 +1481,7 @@ impl Default for Retention {
         Self {
             challenges: time::Duration::days(7),
             sessions: time::Duration::days(30),
+            external_sign_ins: time::Duration::days(1),
         }
     }
 }
@@ -1466,12 +1490,17 @@ impl Default for Retention {
 pub struct Pruned {
     pub challenges: u64,
     pub sessions: u64,
+    pub external_sign_ins: u64,
+    pub external_proofs_closed: u64,
 }
 
-/// Deletes expired challenges (and their deliveries) and long-closed sessions. Never touches an
-/// account, a verified address, an open session or a challenge that could still be answered.
-/// Idempotent; safe to run from several processes at once.
+/// Deletes expired challenges (and their deliveries), expired external sign-ins (clearing
+/// secrets and closing proofs immediately on expiry), and long-closed sessions. Never touches an
+/// account, a verified address, an external link, an open session or a challenge that could still
+/// be answered. Idempotent; safe to run from several processes at once.
 pub async fn prune(pool: &PgPool, retention: Retention) -> Result<Pruned, StoreError> {
+    let (external_sign_ins, external_proofs_closed) =
+        external::prune_external(pool, retention.external_sign_ins).await?;
     let challenges = sqlx::query(
         "DELETE FROM email_challenges WHERE expires_at < now() - make_interval(secs => $1)",
     )
@@ -1502,5 +1531,7 @@ pub async fn prune(pool: &PgPool, retention: Retention) -> Result<Pruned, StoreE
     Ok(Pruned {
         challenges,
         sessions,
+        external_sign_ins,
+        external_proofs_closed,
     })
 }

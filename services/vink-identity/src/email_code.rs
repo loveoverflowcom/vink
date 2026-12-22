@@ -71,6 +71,8 @@ const CHALLENGE_PREFIX: &str = "vink_c1.";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
     pub challenge_ttl: Duration,
+    /// Absolute lifetime of a single-use external OAuth sign-in transaction (max 10m in schema).
+    pub external_sign_in_ttl: Duration,
     /// Absolute lifetime of a verified-email registration session (Stage 2 → Stage 3); never sliding.
     pub registration_session_ttl: Duration,
     /// Wrong codes allowed per challenge; the next wrong code closes it.
@@ -114,6 +116,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             challenge_ttl: Duration::minutes(10),
+            external_sign_in_ttl: Duration::minutes(10),
             registration_session_ttl: Duration::minutes(30),
             max_attempts: 5,
             max_challenges_per_window: 3,

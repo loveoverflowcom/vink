@@ -245,6 +245,7 @@ async fn retire(
         .execute(&mut **tx)
         .await?;
     }
+    super::external::retire_external_links(tx, account).await?;
     for statement in [
         "DELETE FROM email_challenges WHERE account_id = $1 OR address IN
            (SELECT address FROM account_emails WHERE account_id = $1)",

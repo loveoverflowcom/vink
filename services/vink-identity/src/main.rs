@@ -20,12 +20,14 @@ use vink_identity::config::{
 use vink_identity::contract::SessionPurpose;
 use vink_identity::delivery::{self, DeliveryPolicy, Worker};
 use vink_identity::email_code::{Code, EmailAddress, Policy};
+use vink_identity::external::{ExternalProvider, ProviderSubject};
 use vink_identity::http::{IdentityState, router};
 use vink_identity::mail::{LocalOutbox, Message, Purpose, Resend, Transport};
+use vink_identity::outcome::ExternalIdentityUnlink;
 use vink_identity::server::{self, SocketError};
 use vink_identity::{persistence, runtime};
 
-const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity sessions revoke staff\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
+const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity account unlink google <subject-uuid> <provider-subject>\n       vink-identity sessions revoke staff\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
 
 /// How often `serve` prunes closed records.
 const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
@@ -35,6 +37,11 @@ const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
 enum AccountCommand {
     Disable(Uuid),
     Enable(Uuid),
+    Unlink {
+        provider: ExternalProvider,
+        account: Uuid,
+        subject: ProviderSubject,
+    },
 }
 
 /// `sessions revoke staff`: close every open session of a purpose (#744 rollback/restore).
@@ -47,14 +54,30 @@ fn parse_sessions(args: &[String]) -> Result<SessionPurpose, String> {
 }
 
 fn parse_account(args: &[String]) -> Result<AccountCommand, String> {
-    let subject = args
-        .get(1)
-        .filter(|_| args.len() == 2)
-        .and_then(|raw| Uuid::try_parse(raw).ok());
-    match (args.first().map(String::as_str), subject) {
-        (Some("disable"), Some(id)) => Ok(AccountCommand::Disable(id)),
-        (Some("enable"), Some(id)) => Ok(AccountCommand::Enable(id)),
-        _ => Err("expected `disable <subject-uuid>` or `enable <subject-uuid>`".into()),
+    match args {
+        [verb, raw_id] if verb == "disable" => Uuid::try_parse(raw_id)
+            .map(AccountCommand::Disable)
+            .map_err(|_| "expected `disable <subject-uuid>`".into()),
+        [verb, raw_id] if verb == "enable" => Uuid::try_parse(raw_id)
+            .map(AccountCommand::Enable)
+            .map_err(|_| "expected `enable <subject-uuid>`".into()),
+        [verb, raw_provider, raw_id, raw_sub] if verb == "unlink" => {
+            let provider = ExternalProvider::parse(raw_provider)
+                .ok_or_else(|| "expected `unlink google <subject-uuid> <provider-subject>`".to_string())?;
+            let account = Uuid::try_parse(raw_id)
+                .map_err(|_| "expected `unlink google <subject-uuid> <provider-subject>`".to_string())?;
+            let subject = ProviderSubject::parse(raw_sub)
+                .ok_or_else(|| "provider subject must be 1..=255 printable ASCII bytes".to_string())?;
+            Ok(AccountCommand::Unlink {
+                provider,
+                account,
+                subject,
+            })
+        }
+        _ => Err(
+            "expected `disable <subject-uuid>`, `enable <subject-uuid>`, or `unlink google <subject-uuid> <provider-subject>`"
+                .into(),
+        ),
     }
 }
 
@@ -215,21 +238,54 @@ async fn account(config: &OperatorConfig, command: AccountCommand) -> Result<(),
     let pool = persistence::connect(&config.database_url)
         .await
         .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
-    let (subject, result) = match command {
-        AccountCommand::Disable(id) => (id, accounts::disable_account(&pool, id).await),
-        AccountCommand::Enable(id) => (id, accounts::enable_account(&pool, id).await),
-    };
-    pool.close().await;
-    match result.map_err(|_| Failure::Runtime("account command failed".into()))? {
-        AccountChange::Changed { sessions_revoked } => {
-            println!("{subject}: changed; {sessions_revoked} session(s) revoked");
+    match command {
+        AccountCommand::Disable(id) | AccountCommand::Enable(id) => {
+            let result = match command {
+                AccountCommand::Disable(_) => accounts::disable_account(&pool, id).await,
+                AccountCommand::Enable(_) => accounts::enable_account(&pool, id).await,
+                AccountCommand::Unlink { .. } => unreachable!(),
+            };
+            pool.close().await;
+            match result.map_err(|_| Failure::Runtime("account command failed".into()))? {
+                AccountChange::Changed { sessions_revoked } => {
+                    println!("{id}: changed; {sessions_revoked} session(s) revoked");
+                }
+                AccountChange::Unchanged => {
+                    println!("{id}: already in that state; nothing changed");
+                }
+                AccountChange::UnknownAccount => {
+                    return Err(Failure::Usage(format!("{id}: no such account")));
+                }
+            }
+            Ok(())
         }
-        AccountChange::Unchanged => println!("{subject}: already in that state; nothing changed"),
-        AccountChange::UnknownAccount => {
-            return Err(Failure::Usage(format!("{subject}: no such account")));
+        AccountCommand::Unlink {
+            provider,
+            account,
+            subject,
+        } => {
+            let result =
+                accounts::unlink_external_identity(&pool, account, provider, &subject).await;
+            pool.close().await;
+            match result.map_err(|_| Failure::Runtime("account unlink failed".into()))? {
+                ExternalIdentityUnlink::Unlinked {
+                    audit_id,
+                    sessions_revoked,
+                    proofs_closed,
+                } => {
+                    println!(
+                        "{account}: unlinked {} (audit {audit_id}); {sessions_revoked} product session(s) revoked; {proofs_closed} pending proof(s) closed",
+                        provider.as_str()
+                    );
+                    Ok(())
+                }
+                ExternalIdentityUnlink::NotLinked => Err(Failure::Usage(format!(
+                    "{account}: no matching {} link",
+                    provider.as_str()
+                ))),
+            }
         }
     }
-    Ok(())
 }
 
 async fn revoke_purpose(config: &OperatorConfig, purpose: SessionPurpose) -> Result<(), Failure> {
@@ -252,8 +308,11 @@ async fn maintenance(config: &OperatorConfig, task: Maintenance) -> Result<(), F
             .await
             .map(|pruned| {
                 println!(
-                    "pruned {} expired challenge(s) with their deliveries and {} closed session(s)",
-                    pruned.challenges, pruned.sessions
+                    "pruned {} expired challenge(s) with their deliveries, {} closed session(s), {} external sign-in(s) and closed {} expired proof(s)",
+                    pruned.challenges,
+                    pruned.sessions,
+                    pruned.external_sign_ins,
+                    pruned.external_proofs_closed
                 );
             })
             .map_err(|_| Failure::Runtime("prune failed".into())),
@@ -472,6 +531,8 @@ async fn prune_periodically(pool: sqlx::PgPool, mut stopped: watch::Receiver<boo
             Ok(pruned) => tracing::info!(
                 challenges = pruned.challenges,
                 sessions = pruned.sessions,
+                external_sign_ins = pruned.external_sign_ins,
+                external_proofs_closed = pruned.external_proofs_closed,
                 "retention prune"
             ),
             Err(_) => tracing::warn!("retention prune could not reach the database"),
@@ -539,12 +600,27 @@ mod tests {
             parse_account(&args(&["enable", id])),
             Ok(AccountCommand::Enable(uuid))
         );
+        assert_eq!(
+            parse_account(&args(&["unlink", "google", id, "109876543210"])),
+            Ok(AccountCommand::Unlink {
+                provider: ExternalProvider::Google,
+                account: uuid,
+                subject: ProviderSubject::parse("109876543210").unwrap(),
+            })
+        );
         for bad in [
             &[][..],
             &["disable"][..],
             &["disable", "an@example.vn"][..],
             &["disable", id, "extra"][..],
             &["delete", id][..],
+            &["unlink"][..],
+            &["unlink", "google", id][..],
+            &["unlink", "github", id, "109876543210"][..],
+            &["unlink", "google", "not-a-uuid", "109876543210"][..],
+            &["unlink", "google", id, ""][..],
+            &["unlink", "google", id, "bad sub"][..],
+            &["unlink", "google", id, "109876543210", "extra"][..],
         ] {
             assert!(parse_account(&args(bad)).is_err(), "{bad:?}");
         }

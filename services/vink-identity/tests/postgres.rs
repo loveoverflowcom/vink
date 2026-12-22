@@ -20,6 +20,8 @@ const CALLER: u32 = 501;
 mod delivery;
 #[path = "postgres/email_code.rs"]
 mod email_code;
+#[path = "postgres/google_sign_in.rs"]
+mod google_sign_in;
 #[path = "postgres/password.rs"]
 mod password;
 #[path = "postgres/password_cutover.rs"]
@@ -76,6 +78,7 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261210000000,
             20261211000000,
             20261214000000,
+            20261222000000,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
@@ -115,9 +118,13 @@ async fn identity_owns_only_credential_and_session_tables(pool: PgPool) {
             "_sqlx_migrations",
             "account_deletions",
             "account_emails",
+            "account_external_identities",
             "account_passwords",
             "accounts",
             "email_challenges",
+            "external_identity_unlinks",
+            "external_link_proofs",
+            "external_sign_ins",
             "mail_deliveries",
             "password_login_attempts",
             "registration_sessions",
