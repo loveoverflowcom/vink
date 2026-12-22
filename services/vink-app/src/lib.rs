@@ -21,4 +21,6 @@ pub mod http;
 #[cfg(feature = "api")]
 pub mod identity;
 #[cfg(feature = "api")]
+pub mod media;
+#[cfg(feature = "api")]
 pub mod notification_inbox;

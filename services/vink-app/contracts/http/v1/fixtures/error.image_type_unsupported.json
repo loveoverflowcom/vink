@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "image_type_unsupported",
+    "message": "only still JPEG, PNG and WebP images are accepted",
+    "field": "mime"
+  }
+}

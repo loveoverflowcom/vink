@@ -675,6 +675,12 @@ mod tests {
         );
         let reopened = LocalFsStore::open(LocalFsConfig::new(root)).unwrap();
         assert_eq!(reopened.read(&key).unwrap(), b"complete");
+        // Finding the entry syncs it before reporting it: a caller may confirm these bytes.
+        reopened.inject_next_write_fault(WriteFault::DirectorySync);
+        assert!(matches!(
+            reopened.put_new(&key, b"complete"),
+            Err(StoreError::Unavailable { .. })
+        ));
         assert_eq!(
             reopened.put_new(&key, b"later"),
             Err(StoreError::AlreadyExists { key })

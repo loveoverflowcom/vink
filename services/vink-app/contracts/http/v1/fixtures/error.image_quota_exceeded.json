@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "image_quota_exceeded",
+    "message": "the author or the work has no room for this image"
+  }
+}

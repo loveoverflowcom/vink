@@ -734,6 +734,7 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             DRAFT_LABEL_MIGRATION,
             RECENT_READS_MIGRATION,
             COLLECTIONS_DIRECT_AUDIENCE_MIGRATION,
+            WORK_IMAGES_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

@@ -1547,6 +1547,7 @@ fn app_lanes(sel: &mut Selection, local: &str, path: &str) {
                 path,
             );
         }
+        "src/media.rs" => sel.add(pg, "image intake against a real store and cluster", path),
         l if l.starts_with("src/http/")
             || l.starts_with("src/application/")
             || l.starts_with("src/persistence/") =>

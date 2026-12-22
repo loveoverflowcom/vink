@@ -176,3 +176,44 @@ pub struct AuthorWorkList {
     #[prost(message, optional, tag = "3")]
     pub tab_counts: ::core::option::Option<AuthorWorkTabCounts>,
 }
+/// POST /drafts/{work_id}/images (WR-08, #1215). Reserves a place for one image before any image
+/// byte is sent. The key, the work and these declared facts are the command: repeating it answers
+/// the same asset, reusing the key for anything else is refused. The bytes themselves are not
+/// Protobuf. They follow as the raw body of PUT /drafts/{work_id}/images/{asset_id}/content.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReserveDraftImageRequest {
+    #[prost(string, optional, tag = "1")]
+    pub command_key: ::core::option::Option<::prost::alloc::string::String>,
+    /// image/jpeg, image/png or image/webp; also the Content-Type of the raw body.
+    #[prost(string, optional, tag = "2")]
+    pub mime: ::core::option::Option<::prost::alloc::string::String>,
+    /// Exact length of the raw body.
+    #[prost(uint64, optional, tag = "3")]
+    pub bytes: ::core::option::Option<u64>,
+    /// SHA-256 of the raw body, 64 lowercase hexadecimal digits.
+    #[prost(string, optional, tag = "4")]
+    pub sha256: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Facts of the image the server stored, never of the file the client sent.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct StoredImage {
+    #[prost(string, tag = "1")]
+    pub mime: ::prost::alloc::string::String,
+    #[prost(uint32, tag = "2")]
+    pub width: u32,
+    #[prost(uint32, tag = "3")]
+    pub height: u32,
+    #[prost(uint64, tag = "4")]
+    pub bytes: u64,
+}
+/// Answer of both image operations. `state` is `awaiting_bytes` or `ready`; `image` is present
+/// exactly when the image is ready. A ready image is private and not yet part of the draft.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DraftImage {
+    #[prost(string, tag = "1")]
+    pub asset_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub state: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub image: ::core::option::Option<StoredImage>,
+}

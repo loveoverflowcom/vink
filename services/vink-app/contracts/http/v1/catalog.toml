@@ -2807,6 +2807,52 @@ max_request_bytes = 8388608
 cacheable = false
 
 [[operation]]
+operation_id = "product.drafts.reserve_image"
+domain = "drafts"
+owner = "services/vink-app/src/http/work_images.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/drafts/{work_id}/images"
+admission = "Phiên tác giả của nháp đã lưu; ghi qua Origin Product; private, no-store. Trả 404 khi VINK_MEDIA_UPLOADS chưa bật (mặc định)"
+fixtures = ["draft.image.reserve.request.json", "draft.image.awaiting.json", "draft.image.ready.json", "error.image_quota_exceeded.json", "error.image_key_reused.json"]
+test_selector = "http::work_images::tests::"
+disposition = "KEEP"
+provider = "vink-app"
+callers = ["planned-web-1218"]
+migration_pr = "PR-04"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/writing/v1/writing.proto"
+proto_request = "vink.product.writing.v1.ReserveDraftImageRequest"
+proto_response = "vink.product.writing.v1.DraftImage"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["draft.image.reserve.request.pb", "draft.image.awaiting.pb", "draft.image.ready.pb", "error.image_quota_exceeded.pb", "error.image_key_reused.pb"]
+max_request_bytes = 4096
+cacheable = false
+
+[[operation]]
+operation_id = "product.drafts.receive_image"
+domain = "drafts"
+owner = "services/vink-app/src/http/work_images.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/drafts/{work_id}/images/{asset_id}/content"
+admission = "Như giữ chỗ, thêm lượt giữ chỗ còn hạn. Kiểm quyền trước khi đọc byte và kiểm lại khi xác nhận"
+fixtures = ["draft.image.ready.json", "error.image_type_unsupported.json", "error.image_too_large.json", "error.image_unreadable.json", "error.image_content_mismatch.json", "error.image_upload_closed.json", "error.image_upload_busy.json", "error.image_upload_timeout.json"]
+test_selector = "http::work_images::tests::"
+disposition = "KEEP"
+provider = "vink-app"
+callers = ["planned-web-1218"]
+migration_pr = "PR-04"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/writing/v1/writing.proto"
+raw_request_types = ["image/jpeg", "image/png", "image/webp"]
+proto_response = "vink.product.writing.v1.DraftImage"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["draft.image.ready.pb", "error.image_type_unsupported.pb", "error.image_too_large.pb", "error.image_unreadable.pb", "error.image_content_mismatch.pb", "error.image_upload_closed.pb", "error.image_upload_busy.pb", "error.image_upload_timeout.pb"]
+max_request_bytes = 12582912
+cacheable = false
+
+[[operation]]
 operation_id = "product.tags.get_draft_tags"
 domain = "tags"
 owner = "services/vink-app/src/http/api.rs"

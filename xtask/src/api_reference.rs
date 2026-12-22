@@ -48,6 +48,10 @@ struct Operation {
     wire_status_reason: Option<String>,
     proto_schema: Option<String>,
     proto_request: Option<String>,
+    /// Media types of a body that is raw bytes, not a message (#1215). The answer and every
+    /// refusal stay Protobuf.
+    #[serde(default)]
+    raw_request_types: Vec<String>,
     proto_response: Option<String>,
     proto_error: Option<String>,
     #[serde(default)]
@@ -241,12 +245,20 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                 {
                     return Err(format!("{id}: missing proto_error"));
                 }
-                if matches!(op.method.as_str(), "PUT" | "POST" | "PATCH")
-                    && op
-                        .proto_request
-                        .as_deref()
-                        .is_none_or(|s| s.trim().is_empty())
-                {
+                let message = op
+                    .proto_request
+                    .as_deref()
+                    .is_some_and(|s| !s.trim().is_empty());
+                if !op.raw_request_types.is_empty() {
+                    if message {
+                        return Err(format!(
+                            "{id}: a body is either proto_request or raw_request_types"
+                        ));
+                    }
+                    if op.max_request_bytes.is_none() {
+                        return Err(format!("{id}: a raw body needs max_request_bytes"));
+                    }
+                } else if matches!(op.method.as_str(), "PUT" | "POST" | "PATCH") && !message {
                     return Err(format!("{id}: missing proto_request for {}", op.method));
                 }
                 if let Some(max_bytes) = op.max_request_bytes
@@ -459,6 +471,15 @@ fn surface_page(catalog: &Catalog, surface: &str, label: &str) -> String {
         if !links.is_empty() {
             writeln!(out, "- Fixture: {}", links.join(", ")).unwrap();
         }
+        if !op.raw_request_types.is_empty() {
+            writeln!(
+                out,
+                "- Body là byte thô `{}`, tối đa {} byte. Kết quả và lỗi vẫn theo `Accept`.",
+                op.raw_request_types.join("`, `"),
+                op.max_request_bytes.unwrap_or_default()
+            )
+            .unwrap();
+        }
         if surface == "staff"
             && let (Some(schema), Some(response), Some(error)) =
                 (&op.proto_schema, &op.proto_response, &op.proto_error)
@@ -668,6 +689,42 @@ mod tests {
             err.contains("outside baseline allowlist"),
             "unexpected error: {err}"
         );
+    }
+
+    #[test]
+    fn a_raw_body_is_bounded_and_never_also_a_message() {
+        let root = crate::root();
+        let mut catalog = load(&root).unwrap();
+        validate(&root, &catalog).unwrap();
+        let index = catalog
+            .operation
+            .iter()
+            .position(|op| op.operation_id == "product.drafts.receive_image")
+            .unwrap();
+        let raw = catalog.operation[index].clone();
+        type Edit = fn(&mut Operation);
+        let cases: [(Edit, &str); 3] = [
+            (
+                |op| op.max_request_bytes = None,
+                "a raw body needs max_request_bytes",
+            ),
+            (
+                |op| op.proto_request = Some("vink.product.writing.v1.SaveDraftRequest".into()),
+                "a body is either proto_request or raw_request_types",
+            ),
+            (
+                |op| op.raw_request_types.clear(),
+                "missing proto_request for PUT",
+            ),
+        ];
+        for (edit, expected) in cases {
+            catalog.operation[index] = raw.clone();
+            edit(&mut catalog.operation[index]);
+            assert_eq!(
+                validate(&root, &catalog).unwrap_err(),
+                format!("product.drafts.receive_image: {expected}")
+            );
+        }
     }
 
     #[test]

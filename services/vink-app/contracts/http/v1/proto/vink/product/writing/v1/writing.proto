@@ -127,3 +127,33 @@ message AuthorWorkList {
   // Present on a head read with `tab=published|drafts` (no cursor); absent otherwise.
   optional AuthorWorkTabCounts tab_counts = 3;
 }
+
+// POST /drafts/{work_id}/images (WR-08, #1215). Reserves a place for one image before any image
+// byte is sent. The key, the work and these declared facts are the command: repeating it answers
+// the same asset, reusing the key for anything else is refused. The bytes themselves are not
+// Protobuf. They follow as the raw body of PUT /drafts/{work_id}/images/{asset_id}/content.
+message ReserveDraftImageRequest {
+  optional string command_key = 1;
+  // image/jpeg, image/png or image/webp; also the Content-Type of the raw body.
+  optional string mime = 2;
+  // Exact length of the raw body.
+  optional uint64 bytes = 3;
+  // SHA-256 of the raw body, 64 lowercase hexadecimal digits.
+  optional string sha256 = 4;
+}
+
+// Facts of the image the server stored, never of the file the client sent.
+message StoredImage {
+  string mime = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  uint64 bytes = 4;
+}
+
+// Answer of both image operations. `state` is `awaiting_bytes` or `ready`; `image` is present
+// exactly when the image is ready. A ready image is private and not yet part of the draft.
+message DraftImage {
+  string asset_id = 1;
+  string state = 2;
+  optional StoredImage image = 3;
+}

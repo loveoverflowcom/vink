@@ -118,6 +118,7 @@ GitHub Actions artifact; cấu hình CI không tự là bằng chứng một run
 | `VINK_AUTH_SIGN_IN` | `disabled` ở production | Mở đăng nhập ([auth operations](../domains/accounts/authentication-operations.md)) |
 | `VINK_STAFF_ORIGIN` | không có (không có route Staff) | Cửa quản trị nền tảng trên host khác Product ([phiên Staff](../domains/accounts/staff-session.md)) |
 | `VINK_STAFF_SIGN_IN` | `enabled` ở local, `disabled` ở production | Cho phép tạo phiên Staff mới; đọc phiên và đăng xuất không phụ thuộc |
+| `VINK_MEDIA_UPLOADS` / `VINK_MEDIA_ROOT` | `disabled` / không có | Mở tiếp nhận ảnh riêng tư của nháp. `enabled` cần thư mục tuyệt đối ngoài `VINK_SITE_ROOT` ([WR-08](../domains/writing/editor-images.md#tiếp-nhận-tại-app-1215), [cấp volume](../../services/vink-media/README.md#hướng-dẫn-vận-hành-trên-vps-vink_media_root)) |
 | `VINK_EVALUATOR` | mock bootstrap | `manual` gửi mọi job cho người, `openai-moderation` gọi API thật ([moderation runtime](../domains/moderation/implementation.md)) |
 | `VINK_LOG_FORMAT` | `text` | `json` cho log có cấu trúc; `RUST_LOG` chỉnh filter |
 

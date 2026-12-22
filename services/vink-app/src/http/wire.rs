@@ -275,13 +275,7 @@ pub fn encode_success<J: Serialize, P: Message>(
 pub fn encode_error(format: WireFormat, error: ApiError, vary_accept: bool) -> Response {
     let status = error.status();
     let envelope = error.envelope();
-    let retry_after = match error {
-        ApiError::RateLimited {
-            retry_after_seconds: Some(seconds),
-        }
-        | ApiError::ReportRateLimited(seconds) => Some(seconds),
-        _ => None,
-    };
+    let retry_after = error.retry_after_seconds();
 
     // 406 Not Acceptable always answers in canonical JSON so the caller can read the refusal.
     let actual_format = if status == StatusCode::NOT_ACCEPTABLE {

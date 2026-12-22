@@ -348,6 +348,23 @@ Phiên tác giả; ghi qua Origin Product; no-store.
 - Bộ lọc test: `http::catalog_tests::`
 - Fixture: [draft.save.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.request.json), [draft.save.response.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.response.json)
 
+## `POST /api/v1/drafts/{work_id}/images`
+
+Phiên tác giả của nháp đã lưu; ghi qua Origin Product; private, no-store. Trả 404 khi VINK_MEDIA_UPLOADS chưa bật (mặc định).
+
+- `product.drafts.reserve_image` · drafts · KEEP · [mã nguồn](../../services/vink-app/src/http/work_images.rs)
+- Bộ lọc test: `http::work_images::tests::`
+- Fixture: [draft.image.reserve.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.image.reserve.request.json), [draft.image.awaiting.json](../../services/vink-app/contracts/http/v1/fixtures/draft.image.awaiting.json), [draft.image.ready.json](../../services/vink-app/contracts/http/v1/fixtures/draft.image.ready.json), [error.image_quota_exceeded.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_quota_exceeded.json), [error.image_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_key_reused.json)
+
+## `PUT /api/v1/drafts/{work_id}/images/{asset_id}/content`
+
+Như giữ chỗ, thêm lượt giữ chỗ còn hạn. Kiểm quyền trước khi đọc byte và kiểm lại khi xác nhận.
+
+- `product.drafts.receive_image` · drafts · KEEP · [mã nguồn](../../services/vink-app/src/http/work_images.rs)
+- Bộ lọc test: `http::work_images::tests::`
+- Fixture: [draft.image.ready.json](../../services/vink-app/contracts/http/v1/fixtures/draft.image.ready.json), [error.image_type_unsupported.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_type_unsupported.json), [error.image_too_large.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_too_large.json), [error.image_unreadable.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_unreadable.json), [error.image_content_mismatch.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_content_mismatch.json), [error.image_upload_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_upload_closed.json), [error.image_upload_busy.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_upload_busy.json), [error.image_upload_timeout.json](../../services/vink-app/contracts/http/v1/fixtures/error.image_upload_timeout.json)
+- Body là byte thô `image/jpeg`, `image/png`, `image/webp`, tối đa 12582912 byte. Kết quả và lỗi vẫn theo `Accept`.
+
 ## `PUT /api/v1/works/{work_id}/discussion/comments/{comment_id}/endorsement/me`
 
 Phiên Product; ghi qua Origin Product; no-store.

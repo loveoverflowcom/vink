@@ -60,6 +60,9 @@ pub struct Config {
     pub staff: Option<StaffSettings>,
     /// The Staff analytics read (#1029).
     pub staff_analytics: StaffAnalyticsSettings,
+    /// `VINK_MEDIA_UPLOADS` and `VINK_MEDIA_ROOT` (WR-08, #1215): the private directory of
+    /// author images. `None` (the default in every profile) keeps the upload routes at `404`.
+    pub media_root: Option<PathBuf>,
     pub log_format: LogFormat,
 }
 
@@ -173,6 +176,7 @@ impl fmt::Debug for Config {
             )
             .field("staff", &self.staff)
             .field("staff_analytics", &self.staff_analytics)
+            .field("media_uploads_enabled", &self.media_root.is_some())
             .field("log_format", &self.log_format)
             .finish()
     }
@@ -352,6 +356,23 @@ impl Config {
                 false
             }
         };
+        let media_root = value("VINK_MEDIA_ROOT").map(PathBuf::from);
+        let media_root = match value("VINK_MEDIA_UPLOADS").as_deref().map(str::trim) {
+            None | Some("disabled") => None,
+            Some("enabled") => {
+                if !media_root.as_ref().is_some_and(|root| root.is_absolute()) {
+                    problems.push(
+                        "VINK_MEDIA_ROOT: `VINK_MEDIA_UPLOADS=enabled` needs an absolute directory outside VINK_SITE_ROOT"
+                            .into(),
+                    );
+                }
+                media_root
+            }
+            Some(_) => {
+                problems.push("VINK_MEDIA_UPLOADS: expected `enabled` or `disabled`".into());
+                None
+            }
+        };
         if sign_in_enabled && identity.is_none() && value("VINK_AUTH_SIGN_IN").is_some() {
             problems.push(
                 "VINK_AUTH_SIGN_IN: `enabled` needs VINK_IDENTITY_SOCKET (the Identity process)"
@@ -419,6 +440,7 @@ impl Config {
                 work_view_digest_key,
                 staff,
                 staff_analytics,
+                media_root,
                 log_format,
             })
         } else {
@@ -904,6 +926,40 @@ mod tests {
                 .contains("VINK_WORK_VIEW_DIGEST_KEY: expected 64 hexadecimal digits"),
             "{bad_key}"
         );
+    }
+
+    /// #1215: no profile accepts author images until an operator names a private directory.
+    #[test]
+    fn media_uploads_are_off_until_a_private_directory_is_named() {
+        let with = |extra: &[(&str, &str)]| {
+            let mut pairs = vec![("DATABASE_URL", URL), ("VINK_PROFILE", "local")];
+            pairs.extend_from_slice(extra);
+            load(&pairs)
+        };
+        let root = ("VINK_MEDIA_ROOT", "/var/lib/vink-app/media");
+        assert_eq!(with(&[]).unwrap().media_root, None);
+        assert_eq!(with(&[root]).unwrap().media_root, None);
+        assert_eq!(
+            with(&[root, ("VINK_MEDIA_UPLOADS", "disabled")])
+                .unwrap()
+                .media_root,
+            None
+        );
+        let enabled = with(&[root, ("VINK_MEDIA_UPLOADS", "enabled")]).unwrap();
+        assert_eq!(enabled.media_root, Some(PathBuf::from(root.1)));
+        assert!(!format!("{enabled:?}").contains(root.1));
+        for extra in [
+            &[("VINK_MEDIA_UPLOADS", "enabled")][..],
+            &[
+                ("VINK_MEDIA_UPLOADS", "enabled"),
+                ("VINK_MEDIA_ROOT", "target/media"),
+            ],
+        ] {
+            let error = with(extra).unwrap_err().to_string();
+            assert!(error.contains("VINK_MEDIA_ROOT"), "{error}");
+        }
+        let error = with(&[root, ("VINK_MEDIA_UPLOADS", "yes")]).unwrap_err();
+        assert!(error.to_string().contains("VINK_MEDIA_UPLOADS: expected"));
     }
 
     #[test]

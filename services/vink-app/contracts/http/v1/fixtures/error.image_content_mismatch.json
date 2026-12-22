@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "image_content_mismatch",
+    "message": "the body is not the declared image; nothing was stored",
+    "field": "body"
+  }
+}

@@ -192,6 +192,9 @@ impl MediaStore for LocalFsStore {
         let first = ensure_dir(&objects, OsStr::new(s1))?;
         let shard = ensure_dir(&first, OsStr::new(s2))?;
         if object_exists(&shard, key)? {
+            // An earlier attempt may have published this entry and failed before syncing it. A
+            // caller that finds its own bytes here will confirm them, so they must be durable.
+            self.sync_shard(&shard)?;
             return Err(StoreError::AlreadyExists { key: *key });
         }
         let name = format!("{}.part", Uuid::now_v7());
@@ -255,6 +258,7 @@ impl MediaStore for LocalFsStore {
             }
             Err(Errno::EXIST) => {
                 object_exists(&shard, key)?;
+                self.sync_shard(&shard)?;
                 Err(StoreError::AlreadyExists { key: *key })
             }
             Err(e) => Err(io_error("publish object")(e)),

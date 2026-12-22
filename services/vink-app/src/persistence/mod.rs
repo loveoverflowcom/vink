@@ -42,6 +42,7 @@ mod saved_works;
 pub mod sitemap;
 mod social_retirement;
 mod taxonomy;
+mod work_images;
 pub mod work_view;
 
 pub use crate::MIGRATOR;
