@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-COLLECTIONS-R4"
+revision = 2
+sha256 = "7a0fd40193d48210f09a62a63fd4331d12a1ecd230acc282df44f5a842ffb419"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-22"
+source = """
+Chủ sản phẩm ký trong phiên Claude Code ngày 22/12/2026, sau khi được báo hai revision này còn chờ chữ ký ở phần bàn giao PR https://github.com/loveoverflowcom/vink/pull/1211. Trả lời nguyên văn: “Quyết định: VDR-PERSONAL-COLLECTIONS@r2 và VDR-COLLECTIONS-R4@r2 vẫn chờ chủ sản phẩm ký => Tôi ký, chấp nhận, lưu giúp.” Phạm vi: đúng revision r2, SHA-256 7a0fd40193d48210f09a62a63fd4331d12a1ecd230acc282df44f5a842ffb419 (giữ CHOICE-A..E, menu Tùy chọn và dòng phụ theo đổi quyền trực tiếp. Bố cục và lời từng màn vẫn DESIGN_PROPOSED).
+"""

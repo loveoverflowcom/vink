@@ -3,11 +3,13 @@
 Bàn viết › Tuyển tập gồm danh sách của tác giả, chi tiết tuyển tập, thêm tác phẩm, Tùy chọn và
 xóa. Owner duyệt CHOICE-A..E ngày 10/12/2026 trong [Epic #981](https://github.com/loveoverflowcom/vink/issues/981);
 kho quyết định ghi chúng ở [VDR-COLLECTIONS-R4@r1](../../decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml)
-(`PENDING`, chưa signoff). Delta bỏ duyệt tuyển tập ([#1201](https://github.com/loveoverflowcom/vink/issues/1201),
+(lịch sử, chưa từng được ký). Delta bỏ duyệt tuyển tập ([#1201](https://github.com/loveoverflowcom/vink/issues/1201),
 21/12/2026) được ghi ở [VDR-COLLECTIONS-R4@r2](../../decisions/proposals/collections/VDR-COLLECTIONS-R4.r2.toml)
-(`PENDING`, chưa signoff). Bố cục và lời từng màn vẫn `DESIGN_PROPOSED`. Trang công khai, Hồ sơ và Reader theo
+(`PRODUCT_CONFIRMED`, signoff ngày 22/12/2026). Bố cục và lời từng màn vẫn `DESIGN_PROPOSED`. Trang công khai, Hồ sơ và Reader theo
 [LayoutSpec R3.2](web-layout-r3.md). Quyền đọc, vòng đời tác phẩm, thứ tự và lọc thành
 viên công khai theo [COL-01–06](README.md). Redesign chỉ đổi trình bày, không đổi luật.
+
+<!-- vdr: active VDR-COLLECTIONS-R4@r2 -->
 
 Thiết kế: [canvas Bộ sưu tập · Redesign R4](https://claude.ai/artifact/6ktW13x9ismpXgCvnM4f66)
 (Claude Design, riêng tư) · [ảnh review UX gốc](https://drive.google.com/drive/folders/1k5FsirzXc305TeoTqFp6nv_p5lBgMwsZ)
