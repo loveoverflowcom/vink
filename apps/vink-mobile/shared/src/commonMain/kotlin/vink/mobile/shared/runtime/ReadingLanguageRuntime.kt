@@ -24,6 +24,18 @@ interface ReadingLanguageStore {
     suspend fun write(operation: ReadingLanguageStoreOp): Boolean
 }
 
+/** Dedicated preferences file (Android) or defaults suite (iOS) for one install's choice. */
+const val READING_LANGUAGE_PREFS_NAME: String = "vink.reading_language"
+
+/** Canonical key matching Web's `vink.ui.reading-language` contract. */
+const val READING_LANGUAGE_PREF_KEY: String = "vink.ui.reading-language"
+
+/** Blocking key-value calls of one platform; its store runs them off the main thread. */
+internal interface ReadingLanguagePrefs {
+    fun readRaw(): ReadingLanguageReadResult
+    fun writeRaw(operation: ReadingLanguageStoreOp): Boolean
+}
+
 /** Finite wait before falling back provisionally when initial storage read is slow (`#1164`). */
 const val DEFAULT_READING_LANGUAGE_READ_TIMEOUT_MILLIS: Long = 250L
 

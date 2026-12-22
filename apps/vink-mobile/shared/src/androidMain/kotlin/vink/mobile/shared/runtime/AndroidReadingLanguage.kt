@@ -13,17 +13,6 @@ import kotlinx.coroutines.withContext
 import vink.mobile.core.reader.ReadingLanguageReadResult
 import vink.mobile.core.reader.ReadingLanguageStoreOp
 
-/** Dedicated preferences file for one install's reading-language choice (`#1164`). */
-const val READING_LANGUAGE_PREFS_NAME: String = "vink.reading_language"
-
-/** Canonical key matching Web's `vink.ui.reading-language` contract. */
-const val READING_LANGUAGE_PREF_KEY: String = "vink.ui.reading-language"
-
-internal interface ReadingLanguagePrefs {
-    fun readRaw(): ReadingLanguageReadResult
-    fun writeRaw(operation: ReadingLanguageStoreOp): Boolean
-}
-
 internal fun orderedLocaleTags(locales: List<Locale>): List<String> =
     locales.mapNotNull { locale -> locale.toLanguageTag().takeIf { it.isNotBlank() } }
 
