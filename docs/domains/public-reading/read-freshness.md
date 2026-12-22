@@ -263,6 +263,8 @@ request. Chỉ kết quả hiện hành mới được thay đổi nội dung. T
 gọi GET công khai `/api/v1/works/{work_id}/reader` với `Accept: application/protobuf`, không gửi
 validator. Chỉ giải mã 200 đúng MIME. Phản hồi 304 đi vào `Unreadable`, không tự lặp request.
 OkHttp (Android và Desktop) và Darwin (iOS) tắt cache và kho cookie. Mở lại màn luôn đọc mới.
+OkHttp không giữ kết nối rảnh và không tự gửi lại request. Mỗi lần đọc mở kết nối mới, nên không gặp
+kết nối server đã đóng. Darwin tự thay kết nối cũ, nhưng có thể gửi lại GET khi server ngắt sau khi nhận.
 Không áp dụng thời hạn cache thử nghiệm của Web.
 
 Trên Android #1062 và iOS #1063, host cấp `baseUrl` HTTP(S) tuyệt đối từ cấu hình tin cậy,
