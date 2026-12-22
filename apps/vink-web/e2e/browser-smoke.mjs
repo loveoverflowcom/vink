@@ -4887,6 +4887,7 @@ async function editorChrome(page) {
   await page.eval(`document.querySelector('#save').focus()`);
   await page.key('Tab');
   check(await page.eval("document.activeElement.id === 'editor-focus-toggle'"), 'Tab from Save reaches writing focus');
+  await page.waitFor("document.querySelector('#focus-tooltip:not([hidden])')?.textContent === 'Ẩn điều hướng và thanh công cụ'", 'writing focus explains what disappears');
   await page.key('Tab');
   check(await page.eval(`!document.querySelector('#preview, #draft-preview') &&
     document.activeElement.matches('#editor-work-actions-toggle') && document.activeElement.checkVisibility()`),
@@ -6028,6 +6029,10 @@ async function markdownLivePreview(page) {
   await openPanel(page);
   await page.click('#work-options-toggle');
   await page.waitFor("document.activeElement.id === 'editor-rail-expand' && document.querySelector('#work-options').dataset.panelState === 'rail'", 'collapse returns focus to rail');
+  const panelKeys = '(' + (page.mac ? '⌘' : 'Ctrl') + '+\\)';
+  check(await page.eval("document.querySelector('#rail-expand-tooltip').textContent") === 'Hiện bảng bên ' + panelKeys &&
+    await page.eval("document.querySelector('#panel-collapse-tooltip').textContent") === 'Ẩn bảng bên ' + panelKeys,
+    '#1251 both directions use the platform panel shortcut');
   await page.key('Enter');
   await page.waitFor("document.activeElement.id === 'work-options-toggle'", 'expand restores drawer focus');
   await page.waitFor("!document.querySelector('#work-options').getAnimations().length", 'expanded drawer settles');
@@ -6886,6 +6891,8 @@ async function discussionReadingAndWrites(page) {
     field.dispatchEvent(new MouseEvent('mouseup', {bubbles:true}));
   })()`);
   await page.waitFor(`document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label="Định dạng nhận xét"]')?.checkVisibility()`, 'selection opens native formatting');
+  check(await page.eval(`['bold', 'italic', 'link'].map(id => document.getElementById('root-composer-' + id + '-tooltip')?.textContent).join('|') === 'In đậm|In nghiêng|Chèn liên kết'`),
+    '#1251 native formatting never advertises editor shortcuts');
   // Synthetic composition/key events exercise the app's cancellation, not the OS IME.
   const imeEscape = await page.eval(`(() => {
     const field = document.querySelector('#root-composer'), oldValue = field.value;
@@ -6958,7 +6965,8 @@ async function discussionReadingAndWrites(page) {
       unsentDraft: text?.textContent === ${JSON.stringify(closingDraft)}
         && text !== own && own?.textContent.trim() !== text.textContent.trim(),
       noDuplicateReceipt: !slot,
-      privateSection: ownRegion?.querySelector('#own-comments-privacy')?.getAttribute('aria-describedby') === 'own-comments-privacy-tooltip'
+      privateSection: ownRegion?.querySelector('#own-comments-privacy')?.getAttribute('aria-label') === 'Chỉ bạn thấy cho đến khi được duyệt'
+        && !ownRegion.querySelector('#own-comments-privacy').hasAttribute('aria-describedby')
         && document.getElementById('own-comments-privacy-tooltip')?.textContent.includes('Chỉ bạn thấy cho đến khi được duyệt'),
       publicSectionFollows: !!publicHeading && !!ownRegion
         && !!(ownRegion.compareDocumentPosition(publicHeading) & Node.DOCUMENT_POSITION_FOLLOWING),

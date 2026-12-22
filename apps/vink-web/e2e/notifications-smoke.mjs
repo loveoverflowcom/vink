@@ -1,5 +1,6 @@
 // Runs the real routes and hydrated state owner. Only the API responses under test are
 // controlled by CDP so an old count/receipt can be delivered in a reproducible order.
+import { checkHover } from '../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import assert from 'node:assert/strict';
 import { collectElementAccessibility } from './visual-evidence.mjs';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -811,6 +812,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.key('Tab');
   check(await page.eval(focused(markButton)), '#602 Tab reaches the icon from the popover title');
   await page.waitFor(`(() => {
+    if (document.querySelector('${markButton}').hasAttribute('aria-describedby')) return false;
     const tip = document.querySelector('${markButton}-tooltip'), bounds = tip.getBoundingClientRect();
     return !tip.hidden && tip.textContent === '${markLabel}' &&
       document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest('[role=tooltip]') === tip;
@@ -1216,6 +1218,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     && workTimes.decision.label.includes('02:15, 24/11/2026') && workTimes.decision.interactive,
     `#1003 AC-01/02 Quyết định lúc under the result, Tạo lúc beside Xem bản đã gửi, no raw RevisionId ${JSON.stringify(workTimes)}`);
   const decisionTime = '#review-decided-at .vk-time-disclosure';
+  await checkHover(page, check, [decisionTime]);
   await page.eval(`document.querySelector('${decisionTime}').focus()`);
   await page.key('Enter');
   check(await page.eval(`(() => {

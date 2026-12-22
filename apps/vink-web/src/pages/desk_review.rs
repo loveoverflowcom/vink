@@ -144,6 +144,8 @@ pub(super) fn ReviewTrigger(
             #[cfg(not(feature = "browser"))]
             let _ = (event, review_pointer);
         }>
+            <vink_ui::PlainTooltip id=format!("{}-tooltip", trigger_id(&work_id))
+                text=Signal::derive(move || review.get().label().to_owned())>
             <Button
                 button_ref=button
                 id=trigger_id(&work_id)
@@ -160,10 +162,10 @@ pub(super) fn ReviewTrigger(
                     format!("Xem kiểm duyệt của {}{state}", title.get())
                 })
                 on_press=Callback::new(move |()| open.run(target.get_value()))
-                attr:title=move || review.get().label()
             >
                 <span class="vk-ui-visually-hidden">"Xem kiểm duyệt"</span>
             </Button>
+            </vink_ui::PlainTooltip>
         </div>
     }
 }

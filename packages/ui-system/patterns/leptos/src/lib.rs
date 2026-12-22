@@ -1416,6 +1416,8 @@ pub fn EndorsementAction(
                 phase=Signal::derive(move || facts.get().phase)
                 count=Signal::derive(move || facts.get().count)
                 count_action
+                off_tooltip=matches!(kind, EndorsementKind::Work)
+                    .then_some("Tên bạn sẽ hiện trong danh sách người đã Thấm")
                 blocked
                 blocked_description
                 on_set

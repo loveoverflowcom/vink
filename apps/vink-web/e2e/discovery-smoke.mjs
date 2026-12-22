@@ -1,3 +1,4 @@
+import { checkHover } from '../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { pagedWake } from './paged-wake.mjs';
 // TAG-PR-06. Real server reads unless a case explicitly says transport fixture.
 // SQL publications in the dedicated phase qualify public reading, never author publication.
@@ -676,6 +677,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     const url = new URL(choice.href);
     check(url.searchParams.get('q') === 'mua' && url.searchParams.getAll('tag').length === expected && !url.searchParams.has('cursor'), 'choice retains query and the other facet, and resets cursor');
   }
+  await checkHover(page, check, ['#applied-filters .vk-applied-tag']);
   const appliedLabels = "[...document.querySelectorAll('#applied-filters .vk-applied-tag')].map(a => a.getAttribute('aria-label'))";
   await page.eval('history.back()');
   await page.waitFor(`location.href === ${JSON.stringify(choices[0].href)} && JSON.stringify(${appliedLabels}) === ${JSON.stringify(JSON.stringify(['Bỏ lọc '+choices[0].label]))}`, 'Back restores first tag');

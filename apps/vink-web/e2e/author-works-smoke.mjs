@@ -1,3 +1,4 @@
+import { checkHover } from '../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 
 // #214 & #514 (Work Views Design r3). Real provider/Reader anchor check, then explicitly fabricated state/race/geometry/explainer cases.
@@ -167,8 +168,10 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         note.textContent.startsWith('Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.') &&
         note.querySelector('a')?.getAttribute('href') === '/desk?review=${works[0].work_id}' &&
         !row.querySelector('.vk-author-work__status').textContent.includes('Bản mới chờ duyệt') &&
+        !shield.hasAttribute('title') && document.getElementById(shield.id + '-tooltip')?.textContent === 'Xem kiểm duyệt: có bản đang chờ' &&
         shield.getAttribute('aria-label').endsWith(': có bản đang chờ') && shield.getBoundingClientRect().width >= 48;
     })()`), 'VDR-DESK-TABS Q1: the pending edit reads in the strip and on the shield, not as a badge');
+    await checkHover(page, check, ['#draft-row-' + works[0].work_id + ' .vk-author-work__note-link']);
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[0].work_id} .vk-author-work__note-link')`),
       'VDR-DESK-TABS Tab moves from the shield to the strip link');

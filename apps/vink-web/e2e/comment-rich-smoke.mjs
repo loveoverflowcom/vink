@@ -42,6 +42,11 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
       if (!await page.eval("document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label=\"Định dạng nhận xét\"]')?.checkVisibility()")) await page.click(root+'-format');
       if (kind === 'quote' && !await page.eval("document.querySelector('[data-format-action=quote]')?.checkVisibility()")) await page.click('.vk-compact-field:has(#root-composer) button[aria-label="Thêm định dạng"]');
       check(await page.eval('document.querySelector('+JSON.stringify(button)+').getAttribute("aria-label")')===label,'compact action '+label);
+      if (['bold', 'italic', 'link'].includes(kind)) {
+        const [verb, key] = {bold:['In đậm','B'], italic:['In nghiêng','I'], link:['Chèn liên kết','K']}[kind];
+        check(await page.eval(`document.getElementById(document.querySelector(${JSON.stringify(button)}).getAttribute('aria-describedby')).textContent`) ===
+          verb + ' (' + (page.mac ? '⌘' : 'Ctrl') + '+' + key + ')', '#1251 editor shortcut ' + key);
+      }
       await page.click(button);
       check((await source(root)).length>0,'command changes source '+kind);
       await page.key('z',page.mod);

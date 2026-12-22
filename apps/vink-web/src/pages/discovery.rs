@@ -761,13 +761,13 @@ pub(crate) fn ranking_content(ranking_stuck: RwSignal<bool>) -> impl IntoView {
         }}
         <div node_ref=controls_ref data-nosnippet="" class="vk-ranking-controls">
             <nav class="vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
-                <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true prefer_above=true>
+                <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Xếp theo điểm từ Thấm và Ưng trong kỳ".to_owned()) compact=true prefer_above=true>
                     <a id="ranking-metric-growth" class="vk-ranking-choice" href="/?mode=ranking&board=growth" aria-describedby="ranking-growth-tooltip"
                         aria-current=move || growth.get().then_some("page")>
                         <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
                     </a>
                 </vink_ui::PlainTooltip>
-                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
+                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Xếp theo Ấn hiện tại".to_owned()) compact=true>
                     <a id="ranking-metric-rating" class="vk-ranking-choice" href=ExploreMode::RANKING_HREF aria-describedby="ranking-rating-tooltip"
                         aria-current=move || (!growth.get()).then_some("page")>
                         <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>

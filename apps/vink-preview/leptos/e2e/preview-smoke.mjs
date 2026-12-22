@@ -9,6 +9,7 @@
 // Root font size 200% stands in for a user text-size setting. Captures are written for a person
 // to open; this script asserts structure and computed values, not visual quality.
 
+import { checkHover } from '../../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -677,6 +678,12 @@ async function components(page) {
   check(await page.eval(`!document.querySelector('#tooltip-back-tooltip').hidden && getComputedStyle(document.querySelector('#tooltip-back-tooltip')).visibility === 'visible'`), 'Tooltip: pointer can enter and remain over its text');
   await page.send('Input.dispatchMouseEvent', {type:'mouseMoved',x:1,y:1});
   await page.waitFor(`document.querySelector('#tooltip-back-tooltip').hidden`, 'tooltip ends when hover and focus leave');
+  await hover('#tooltip-back');
+  await page.waitFor("!document.querySelector('#tooltip-back-tooltip').hidden", 'hover before Escape');
+  await page.key('Escape');
+  check(await page.eval("document.querySelector('#tooltip-back-tooltip').hidden && !document.querySelector('#tooltip-back').matches(':focus')"),
+    '#1251 Escape dismisses the pointer-only tooltip without moving focus');
+  await checkHover(page, check, ['#support-details summary'], { root:'.vk-ui' });
   await page.eval(`document.querySelector('#support-details summary').focus()`);
   await page.key('Enter');
   check(await page.eval(`document.querySelector('#support-details').open && document.activeElement.matches('#support-details summary')`), 'Details: Enter opens in flow and keeps native summary focus');
@@ -1584,6 +1591,7 @@ async function states(page, cdp) {
   await press('snackbar-show-action');
   await press('snackbar-advance');
   check(await exists('.vk-ui-snackbar[data-dismiss=manual]'), 'a snackbar with an action waits for the person');
+  await checkHover(page, check, ['.vk-ui-snackbar__action', '.vk-ui-snackbar__close'], { root:'.vk-ui' });
   const snack = await lowestContrast(page, '.vk-ui-snackbar__text, .vk-ui-snackbar__action');
   check(snack >= 4.5, `snackbar contrast ≥ 4.5 (${snack.toFixed(2)})`);
 

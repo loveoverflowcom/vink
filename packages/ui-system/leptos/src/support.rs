@@ -9,7 +9,8 @@ use crate::{
 };
 
 /// A hoverable, persistent plain tooltip. The trigger keeps its own accessible name and
-/// references `id` with `aria-describedby`. Escape dismisses only this tooltip, without moving
+/// references `id` only for additional description. Empty text suppresses a state-dependent
+/// tooltip without replacing its trigger. Escape dismisses only this tooltip, without moving
 /// focus or closing an enclosing panel. Use [`SupportingDetails`] for interactive content.
 #[component]
 pub fn PlainTooltip(
@@ -31,8 +32,11 @@ pub fn PlainTooltip(
     let touched = RwSignal::new(false);
     let dismissed = RwSignal::new(false);
     let positioned = RwSignal::new(false);
-    let visible =
-        Memo::new(move |_| (hovered.get() || focused.get() || touched.get()) && !dismissed.get());
+    let visible = Memo::new(move |_| {
+        (hovered.get() || focused.get() || touched.get())
+            && !dismissed.get()
+            && text.with(|value| !value.is_empty())
+    });
     let anchor = NodeRef::<leptos::html::Span>::new();
     let tip = NodeRef::<leptos::html::Span>::new();
     let show = move || {
@@ -78,6 +82,19 @@ pub fn PlainTooltip(
                     dismissed.set(true);
                 }
             }
+        });
+        // Pointer-only disclosure also needs Escape when focus is elsewhere.
+        Effect::new(move |_| {
+            if !visible.get() {
+                return;
+            }
+            let escape = window_event_listener(leptos::ev::keydown, move |event| {
+                if event.key() == "Escape" && !event.is_composing() {
+                    touched.set(false);
+                    dismissed.set(true);
+                }
+            });
+            on_cleanup(move || escape.remove());
         });
         let resize = window_event_listener(leptos::ev::resize, move |_| dismissed.set(true));
         let scroll = window_event_listener(leptos::ev::scroll, move |_| {
@@ -162,7 +179,7 @@ pub fn PlainTooltip(
             on:focusin=move |_| { focused.set(true); show(); }
             on:focusout=move |_| focused.set(false)
             on:keydown=move |event| {
-                if event.key() == "Escape" && visible.get_untracked() {
+                if event.key() == "Escape" && !event.is_composing() && visible.get_untracked() {
                     touched.set(false);
                     dismissed.set(true);
                     event.prevent_default();
@@ -276,6 +293,7 @@ pub fn TooltipIconButton(
     let no_room = RwSignal::new(fallback_dialog);
     let tip_id = format!("{id}-tooltip");
     let text = tooltip.unwrap_or_else(|| label.clone());
+    let describe = text != label;
     let dialog_title = label.clone();
     let dialog_text = text.clone();
     let dialog_id = format!("{id}-dialog");
@@ -285,8 +303,8 @@ pub fn TooltipIconButton(
         .label(label)
         .surface(surface)
         .state(state)
-        .described_by(tip_id.clone())
         .build();
+    button.described_by = describe.then(|| tip_id.clone());
     button.pressed = pressed;
     button.on_press = on_press;
     button.describe_when = fallback_dialog.then_some(Signal::derive(move || !no_room.get()));
@@ -405,10 +423,13 @@ mod tests {
             }
             .into_any()
         });
+        assert!(
+            !html.contains("aria-describedby=\"refresh-tooltip\""),
+            "{html}"
+        );
         for expected in [
             "type=\"button\"",
             "aria-label=\"Tải lại\"",
-            "aria-describedby=\"refresh-tooltip\"",
             "id=\"refresh-tooltip\"",
             "role=\"tooltip\"",
             "<details",
@@ -463,7 +484,7 @@ mod tests {
     fn tooltip_passes_surface_and_state_to_its_only_native_target() {
         let html = render(|| {
             view! {
-            <TooltipIconButton id="tonal-tip" icon=IconName::Edit label="Sửa tiêu đề"
+            <TooltipIconButton id="tonal-tip" icon=IconName::Edit label="Sửa tiêu đề" tooltip="Đổi tên bản nháp"
                 surface=ActionSurface::Tonal pressed=false state=ActionState::pending("Đang lưu…") />
         }.into_any()
         });

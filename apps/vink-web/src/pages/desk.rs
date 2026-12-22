@@ -1953,13 +1953,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let is_mac = RwSignal::new(false);
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
-        let platform = js_sys::Reflect::get(&js_sys::global(), &"navigator".into())
-            .ok()
-            .and_then(|navigator| js_sys::Reflect::get(&navigator, &"platform".into()).ok())
-            .and_then(|value| value.as_string())
-            .unwrap_or_default();
-        let apple =
-            platform.contains("Mac") || platform.contains("iPhone") || platform.contains("iPad");
+        let apple = crate::editor::uses_command_key();
         is_mac.set(apple);
         shortcut.set(
             if apple {
@@ -2222,7 +2216,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                         </Show>
                     </div>
                     <span class="vk-editor-mobile-panel-btn">
-                        <PlainTooltip id="mobile-panel-tooltip" text=Signal::stored("Tùy chọn & Mục lục".to_owned())>
+                        <PlainTooltip id="mobile-panel-tooltip" text=Signal::stored("Xem thông tin bài viết và các tiêu đề trong bài".to_owned())>
                             <Button
                                 id="editor-mobile-panel-toggle"
                                 variant=ButtonVariant::Tonal
@@ -2243,7 +2237,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                         if writing_focus.get() {
                             "Thoát tập trung (Esc)".to_owned()
                         } else {
-                            "Tập trung".to_owned()
+                            "Ẩn điều hướng và thanh công cụ".to_owned()
                         }
                     })>
                         <Button
@@ -2331,7 +2325,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         }
                                     }
                                 >
-                                    <PlainTooltip prefer_above=true id="md-heading-tooltip" text=Signal::stored("Tiêu đề mục".to_owned())>
+                                    <PlainTooltip prefer_above=true id="md-heading-tooltip" text=Signal::stored("Chọn cấp tiêu đề cho dòng này".to_owned())>
                                         <Button
                                             id="md-heading-tool"
                                             variant=ButtonVariant::Text
@@ -2499,7 +2493,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                         class="vk-editor-rail"
                         hidden=move || panel_expanded.get() || writing_focus.get() || viewport_tier.get() == EditorViewport::Mobile
                     >
-                        <PlainTooltip id="rail-expand-tooltip" text=Signal::stored("Mở rộng bảng".to_owned())>
+                        <PlainTooltip id="rail-expand-tooltip" text=Signal::derive(move || format!("Hiện bảng bên ({}+\\)", if is_mac.get() { "⌘" } else { "Ctrl" }))>
                             <Button
                                 id="editor-rail-expand"
                                 variant=ButtonVariant::Tonal
@@ -2520,7 +2514,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 {render_editor_icon(EditorIcon::PanelRight)}
                             </Button>
                         </PlainTooltip>
-                        <PlainTooltip id="rail-options-tooltip" text=Signal::stored("Tùy chọn".to_owned())>
+                        <PlainTooltip id="rail-options-tooltip" text=Signal::stored("Xem thông tin bài viết và tùy chọn xuất bản".to_owned())>
                             <Button
                                 id="editor-rail-options"
                                 variant=ButtonVariant::Tonal
@@ -2538,7 +2532,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 {render_editor_icon(EditorIcon::Sliders)}
                             </Button>
                         </PlainTooltip>
-                        <PlainTooltip id="rail-outline-tooltip" text=Signal::stored("Mục lục".to_owned())>
+                        <PlainTooltip id="rail-outline-tooltip" text=Signal::stored("Xem các tiêu đề trong bài".to_owned())>
                             <Button
                                 id="editor-rail-outline"
                                 variant=ButtonVariant::Tonal
@@ -2632,7 +2626,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     "Mục lục"
                                 </Button>
                             </div>
-                            <PlainTooltip id="panel-collapse-tooltip" text=Signal::stored("Thu gọn bảng".to_owned())>
+                            <PlainTooltip id="panel-collapse-tooltip" text=Signal::derive(move || format!("Ẩn bảng bên ({}+\\)", if is_mac.get() { "⌘" } else { "Ctrl" }))>
                                 <Button
                                     id="work-options-toggle"
                                     variant=ButtonVariant::Tonal

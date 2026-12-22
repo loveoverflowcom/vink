@@ -1,3 +1,4 @@
+import { checkHover } from '../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
 
 async function checkPresets() {
@@ -96,6 +97,7 @@ async function checkPendingImports(page, args, check, sampleWork) {
     await page.goto(args.base + '/desk/' + sampleWork);
     await gate.held();
     await page.waitFor("document.querySelector('[data-testid=editor-body][data-state=loading]')", 'loading editor host');
+    if (!leave) await checkHover(page, check, ['#md-heading-tool', '#md-bold', '#md-italic', '#md-link', '#md-find'], { disabled:true });
     if (leave) {
       await page.eval(`(() => {
         const host = document.querySelector('[data-testid=editor-body]');
