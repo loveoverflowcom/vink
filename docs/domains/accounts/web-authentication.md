@@ -10,6 +10,9 @@ tài khoản hoặc dùng mã email. Cả hai đi qua bút danh nếu máy chủ
 Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp. Dùng [API Auth đã có](../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05).
 [Bố cục và tương tác](password-authentication-design.md) kế thừa trang Tôi.
 
+Từ 22/12/2026, [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
+đã `PRODUCT_CONFIRMED`, giữ luồng email và thêm [ngoại lệ Google](google-sign-in.md) chưa triển khai. Bảng dưới giữ trạng thái lịch sử.
+
 Đối soát tại base `7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`; snapshot registry SHA-256
 `70a6a63ebbf19622599853050ca0910a3dbd99fdca9b4ceab4f87bfede908107`:
 
