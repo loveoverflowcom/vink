@@ -1,0 +1,49 @@
+version = 1
+id = "VDR-AUTH-GOOGLE-SIGN-IN"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Đăng nhập Product bằng Google và quy tắc liên kết tài khoản"
+resolution = """
+Google là phương thức đăng nhập bổ sung cho Product. Tên đăng nhập + mật khẩu vẫn là phương thức chính (USER-08@r2);
+mã email vẫn là phương thức dự phòng. Vink Admin không nhận Google.
+
+Google là một credential của tài khoản Vink hiện có, không phải chủ thể mới. Vink nhận ra người dùng bằng định danh `sub`
+của Google, không bằng email. Mỗi tài khoản Vink liên kết tối đa một tài khoản Google và ngược lại.
+
+Quy tắc khi Google trả kết quả, xét theo thứ tự:
+1. `sub` đã liên kết: đăng nhập tài khoản đó, không xét email trong kết quả.
+2. Google chưa xác minh email: từ chối.
+3. Email đã thuộc một tài khoản Vink: gửi mã tới email đó, chỉ liên kết và đăng nhập khi người dùng nhập đúng mã.
+4. Email chưa có tài khoản và Google có thẩm quyền với địa chỉ (đuôi `@gmail.com`, hoặc Google Workspace có `hd`):
+   coi xác nhận của Google là bằng chứng quyền hộp thư, tạo tài khoản ngay.
+5. Email chưa có tài khoản và thuộc nhà cung cấp khác: gửi mã, chỉ tạo tài khoản khi người dùng nhập đúng mã.
+Không bao giờ liên kết chỉ vì trùng email. Trước khi mã được xác nhận, trường hợp 3 và 5 hiển thị giống nhau để không
+tiết lộ email đã có tài khoản. Tài khoản bị khóa hoặc đình chỉ không đăng nhập được bằng Google.
+
+Người mới chọn họ tên hoặc bút danh ở bước Hoàn thiện hồ sơ. Vink không lấy tên, ảnh hay liên hệ từ Google và chỉ xin
+quyền `openid email`. Hủy ở Google đưa người dùng về màn đăng nhập, không thay đổi dữ liệu. Đổi email Vink giữ liên kết;
+xóa tài khoản xóa liên kết. V1 đặt nút Google ở trang Tài khoản khi chưa đăng nhập, chưa đặt trong Reader, và chưa có
+thao tác tự gỡ liên kết.
+"""
+rationale = """
+Google ghi `sub` là định danh ổn định, còn email có thể đổi; với địa chỉ ngoài Gmail và Workspace, `email_verified` không
+chứng minh người dùng còn giữ hộp thư. Vì vậy trùng email không đủ để nối tài khoản. Bước mã email chỉ xảy ra một lần cho
+mỗi tài khoản. Giữ Google là credential của cùng tài khoản nên tác phẩm, bút danh, phiên và quyền không phải chuyển đổi.
+Đánh đổi: người mất cả tài khoản Google lẫn hộp thư chưa có đường khôi phục, và người mất quyền kiểm soát tài khoản Google
+cần người vận hành gỡ liên kết. Đặc tả: docs/domains/accounts/google-sign-in.md.
+"""
+requires = [
+    "USER-08@r2",
+    "VDR-AUTH-REGISTRATION-FLOW@r2",
+    "VDR-AUTH-VERIFIED-EMAIL@r1",
+]
+related_ids = [
+    "ACC-01",
+    "ACC-03",
+    "D-05",
+    "DEL-02",
+    "VDR-AUTH-PASSWORD-ENROLLMENT",
+]

@@ -127,6 +127,7 @@ Importer sổ D/ADR (`xtask/src/decision/decision_log.rs`) chỉ chép trạng t
 
 - [#607](https://github.com/loveoverflowcom/vink/issues/607): [VDR-AUTH-VERIFIED-EMAIL@r1](proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) (`PENDING`), [O-11@r3](proposals/account/O-11.r3.toml) (`PENDING`; `O-11@r1` vẫn hiện hành ở `OPEN`).
 - [#703](https://github.com/loveoverflowcom/vink/issues/703): [VDR-AUTH-PASSWORD-ENROLLMENT@r1](proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) (`PENDING`).
+- Đăng nhập Google ([đặc tả](../domains/accounts/google-sign-in.md)): [VDR-AUTH-GOOGLE-SIGN-IN@r1](proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) (`PENDING`) và [VDR-AUTH-REGISTRATION-FLOW@r2](proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) (`PENDING`; chỉ thêm ngoại lệ cho Google so với r1).
 
 <a name="điểm-vink-reputation-v1"></a>
 
