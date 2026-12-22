@@ -1,11 +1,13 @@
-//! `vink-media` — internal media object identity, storage contract, local filesystem
-//! backend, and migration/rollback verification helpers.
+//! `vink-media` — internal still-image normalization, media object identity, storage contract,
+//! local filesystem backend, and migration/rollback verification helpers.
 //!
 //! Callers interact with [`ObjectKey`] and [`MediaStore`] without knowing physical
 //! filesystem paths or concrete storage backends.
 
 pub mod conformance;
 pub mod domain;
+#[cfg(feature = "image")]
+pub mod image;
 #[cfg(unix)]
 pub mod local_fs;
 pub mod memory;

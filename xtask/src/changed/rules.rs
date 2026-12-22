@@ -250,6 +250,9 @@ const DOC_DIRS: [&str; 4] = ["docs/", ".agents/", ".claude/", ".codex/"];
 const EDITOR_DIR: &str = "apps/vink-web/editor/";
 /// Reproducible measurement scripts of the App (`services/vink-app/bench/`), run by hand.
 const BENCH_DIR: &str = "services/vink-app/bench/";
+/// Writes the image test corpus of the media crate, run by hand. The corpus itself is a
+/// compile input of the crate's tests.
+const IMAGE_CORPUS_GENERATOR: &str = "services/vink-media/fixtures/image_corpus.py";
 const EMPTY_ARTWORK_DIR: &str = "apps/vink-web/assets/empty/";
 /// CHOICE-01 B of #1123: Rust routes and the Edge Worker match one URL fixture. The Worker's
 /// Node oracle has no xtask selector, and `dev-server.mjs` imports the Worker's handlers.
@@ -1105,6 +1108,15 @@ fn other(sel: &mut Selection, path: &str) -> bool {
         sel.manual(
             "rerun the changed benchmark on a scratch PostgreSQL/host as its README describes",
             "reproducible measurement scripts; no lane executes them",
+            path,
+        );
+        return true;
+    }
+    if path == IMAGE_CORPUS_GENERATOR {
+        sel.owner(path, "media test corpus");
+        sel.manual(
+            "regenerate services/vink-media/fixtures/image-corpus.txt, then run verify unit media",
+            "corpus generator; no lane executes it",
             path,
         );
         return true;

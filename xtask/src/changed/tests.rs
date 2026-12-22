@@ -36,6 +36,21 @@ fn media_selects_repository_checks_and_its_own_unit_tests() {
 }
 
 #[test]
+fn image_corpus_runs_media_tests_and_its_generator_is_a_manual_step() {
+    let (selection, commands) = select(&["services/vink-media/fixtures/image-corpus.txt"]);
+    assert!(selection.fallback.is_empty());
+    assert!(
+        commands.iter().any(|c| c == "verify unit media"),
+        "{commands:?}"
+    );
+
+    let (selection, commands) = select(&["services/vink-media/fixtures/image_corpus.py"]);
+    assert!(selection.unknown.is_empty() && selection.fallback.is_empty());
+    assert!(commands.is_empty(), "{commands:?}");
+    assert!(!selection.manual.is_empty());
+}
+
+#[test]
 fn canonical_url_checks_cover_both_hosts_and_the_public_builder() {
     for (path, expected) in [
         (

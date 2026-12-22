@@ -1,7 +1,7 @@
 [package]
 name = "vink-media"
 version = "0.1.0"
-description = "Internal media object identity, store contract, and immutable local filesystem store"
+description = "Internal still-image normalization, media object identity, store contract, and immutable local filesystem store"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -10,9 +10,35 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["image"]
+# Codecs for the host that normalizes uploads. A host that only stores or deletes objects takes
+# `default-features = false` and keeps the codecs out of its build graph.
+image = [
+    "dep:fast_image_resize",
+    "dep:image-webp",
+    "dep:moxcms",
+    "dep:png",
+    "dep:webp",
+    "dep:zune-core",
+    "dep:zune-jpeg",
+]
+
 [dependencies]
+# Memory-safe Rust codecs decode untrusted bytes first. libwebp (C) encodes validated pixels and
+# gives a second opinion on a WebP frame the Rust decoder has already accepted.
+fast_image_resize = { version = "6.2.0", optional = true }
+image-webp = { version = "0.2.5", optional = true }
+moxcms = { version = "0.9.3", optional = true }
+png = { version = "0.18.1", optional = true }
 sha2 = "0.11.3"
 uuid = { workspace = true, features = ["v7"] }
+webp = { version = "0.3.1", default-features = false, optional = true }
+zune-core = { version = "0.5.5", optional = true }
+zune-jpeg = { version = "0.5.17", optional = true }
+
+[dev-dependencies]
+base64 = "0.23.1"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs", "process"] }
