@@ -135,6 +135,10 @@ việc của edge; App không chống DDoS thể tích), kiểm `VINK_TRUSTED_PR
 Thứ tự này quan trọng: disable ở Identity không fence được request App **đang chạy** (hai database,
 không có giao dịch xuyên owner); đình chỉ ở App thì có.
 
+Nếu chỉ tài khoản Google bị chiếm: `vink-identity account unlink google <subject> <sub của Google>` gỡ đúng cặp,
+đóng lượt đăng nhập Google đang dở và thu hồi mọi phiên Product, giữ phiên Staff. Sai cặp thì thoát `2` và không đổi gì.
+Lệnh không in `sub`, nhưng `sub` nằm trong tham số, nên xóa khỏi shell history. Dấu kiểm toán ở `external_identity_unlinks`.
+
 ### 6.4 Lộ API key mail
 Cấp key chỉ quyền gửi cho cùng domain/môi trường. Ghi file riêng `0600` đúng owner rồi
 thay atomically trong thư mục secret mount; worker đọc lại ở lần gửi kế tiếp. Nếu mount một
@@ -162,6 +166,8 @@ migrator/DBA) nếu nghi ngờ hash bị dùng sai.
 | --- | --- | --- |
 | Challenge + thư | 7 ngày sau hết hạn; mã xóa ngay khi thư tới trạng thái cuối | Identity `serve` (mỗi giờ), `vink-identity maintenance prune` |
 | Phiên | 30 ngày sau khi đóng (hết hạn/thu hồi) | như trên |
+| Lượt đăng nhập Google | 1 ngày sau hết hạn; nonce, verifier và proof xóa ở lần `prune` đầu tiên sau hết hạn | như trên |
+| Dấu gỡ liên kết Google (hash của `sub`) | Không xóa tự động; 1 ngày nếu tài khoản đã xóa | như trên |
 | Bộ đếm rate limit (khóa giả danh hóa) | 1 ngày sau cửa sổ | `vink-worker` (mỗi giờ), `vink-app maintenance prune` |
 | Tài khoản, địa chỉ đã xác minh, principal, binding | Không xóa tự động | — |
 

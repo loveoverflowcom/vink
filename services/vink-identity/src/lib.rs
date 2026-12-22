@@ -19,7 +19,7 @@
 //! | Level | Modules | Role |
 //! | --- | --- | --- |
 //! | 0 | `email_code`, `password`, `persistence` | Pure credential policy (incl. session purpose), migrator and pools |
-//! | 1 | `contract`, `mail` | Wire types; mail transports |
+//! | 1 | `contract`, `mail`, `external` | Wire types; mail transports; external identity policy |
 //! | 2 | `outcome`, `delivery`, `config` | Use-case outcomes; outbox and worker; configuration |
 //! | 3 | `accounts` | Transactions over the Identity database |
 //! | 4 | `authority` | Use cases: method gate and orchestration; the store stays inside |
@@ -35,6 +35,7 @@ pub mod config;
 pub mod contract;
 pub mod delivery;
 pub mod email_code;
+pub mod external;
 pub mod http;
 pub mod mail;
 pub mod outcome;
@@ -56,7 +57,8 @@ mod levels {
         ("contract", &["email_code", "password"]),
         ("proto", &["contract"]),
         ("mail", &["email_code"]),
-        ("outcome", &["contract", "email_code"]),
+        ("external", &["email_code"]),
+        ("outcome", &["contract", "email_code", "external"]),
         ("delivery", &["email_code", "mail"]),
         ("config", &["mail"]),
         (
@@ -65,6 +67,7 @@ mod levels {
                 "contract",
                 "delivery",
                 "email_code",
+                "external",
                 "mail",
                 "outcome",
                 "password",
@@ -94,11 +97,13 @@ mod levels {
     const SOURCES: &[(&str, &str)] = &[
         ("accounts", include_str!("accounts.rs")),
         ("accounts", include_str!("accounts/deletion.rs")),
+        ("accounts", include_str!("accounts/external.rs")),
         ("authority", include_str!("authority.rs")),
         ("config", include_str!("config.rs")),
         ("contract", include_str!("contract.rs")),
         ("delivery", include_str!("delivery.rs")),
         ("email_code", include_str!("email_code.rs")),
+        ("external", include_str!("external.rs")),
         ("http", include_str!("http.rs")),
         ("http", include_str!("http/deletion.rs")),
         ("http", include_str!("http/recovery.rs")),

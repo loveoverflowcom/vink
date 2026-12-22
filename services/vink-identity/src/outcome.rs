@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::contract::ChallengeRejection;
 use crate::email_code::{ChallengeHandle, RegistrationToken, SessionCredential};
+use crate::external::{ExternalSignInHandle, OAuthNonce, OAuthState, PkceVerifier};
 
 #[derive(Debug)]
 pub enum ChallengeOutcome {
@@ -174,4 +175,101 @@ pub enum DeletionRejection {
     /// The password (or the expected account) did not verify.
     InvalidCredentials,
     RateLimited,
+}
+
+/// Persisted single-use external OAuth sign-in transaction, returned before provider redirect.
+#[derive(Debug)]
+pub struct StartedExternalSignIn {
+    pub handle: ExternalSignInHandle,
+    pub state: OAuthState,
+    pub nonce: OAuthNonce,
+    pub pkce_verifier: PkceVerifier,
+    pub expires_at: OffsetDateTime,
+}
+
+/// Secrets returned once by T1 (`consume_external_sign_in`) to exchange the authorization code.
+#[derive(Debug)]
+pub struct ConsumedExternalSignIn {
+    pub sign_in_id: Uuid,
+    pub nonce: OAuthNonce,
+    pub pkce_verifier: PkceVerifier,
+}
+
+/// Outcome of T1 (`consume_external_sign_in`).
+#[derive(Debug)]
+pub enum ExternalSignInConsume {
+    Consumed(ConsumedExternalSignIn),
+    Closed,
+}
+
+/// Outcome of T2 (`complete_external_sign_in`) after verifying the provider's ID token.
+#[derive(Debug)]
+pub enum ExternalSignInOutcome {
+    /// Rules 1 or 4: a Product session was issued atomically.
+    Authenticated(NewSession),
+    /// Rules 3 (`google_link`) or 5 (`google_sign_up`): mailbox OTP required.
+    /// Deliberately indistinguishable before the code is verified.
+    ConfirmRequired {
+        challenge: ChallengeHandle,
+        expires_at: OffsetDateTime,
+    },
+    Rejected(ExternalSignInRejection),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalSignInRejection {
+    /// Missing, not past T1, cancelled, expired, already issued, unlinked in-flight, or
+    /// unresolved contention after bounded retry.
+    Closed,
+    /// Rule 2: `email_verified` is not `true`, or no valid email was supplied for an unlinked sub.
+    EmailUnverified,
+    /// Rule 1: the linked Vink account is disabled or retired.
+    AccountDisabled,
+    /// Rules 3 or 5: per-address or global OTP ceiling reached.
+    RateLimited(Throttle),
+}
+
+/// Outcome of T3 (`complete_external_link_challenge`).
+#[derive(Debug)]
+pub enum ExternalLinkOutcome {
+    Authenticated(NewSession),
+    Rejected(ExternalLinkRejection),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalLinkRejection {
+    /// Wrong 6-digit code; attempts remain.
+    InvalidCode,
+    /// Expired, consumed, out of attempts, cancelled, sign-in mismatch, email/generation changed,
+    /// email already owned on sign-up, or unlinked in-flight.
+    ChallengeClosed,
+    /// After a valid code, the target account already has another Google link or this `sub` is
+    /// already linked elsewhere.
+    AlreadyLinked,
+    /// After a valid code, the target account is disabled.
+    AccountDisabled,
+}
+
+/// Outcome of `cancel_external_sign_in`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalSignInCancel {
+    /// Handle matched; the sign-in is cancelled (idempotent).
+    Cancelled {
+        session_revoked: bool,
+        proof_closed: bool,
+    },
+    /// Handle id or secret did not match any row; nothing was modified.
+    NotFound,
+}
+
+/// Outcome of operator command `vink-identity account unlink google <subject-uuid> <sub >`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalIdentityUnlink {
+    Unlinked {
+        audit_id: Uuid,
+        sessions_revoked: u64,
+        proofs_closed: u64,
+    },
+    /// The account does not exist or does not hold that exact `(provider, provider_subject)` link.
+    NotLinked,
 }

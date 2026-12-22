@@ -29,6 +29,7 @@ session hay cookie với Cantos/VOT.
 | [src/outcome.rs](src/outcome.rs) | Kết quả use case dùng chung cho store, authority và HTTP, không phụ thuộc SQL hay Axum |
 | [src/email_code.rs](src/email_code.rs) | Chính sách thuần: chuẩn hóa địa chỉ, mã 6 số, handle, credential phiên, hash, quyết định một lần thử |
 | [src/accounts.rs](src/accounts.rs) | Giao dịch PostgreSQL: challenge và outbox nguyên tử, giới hạn gửi, tài khoản, phiên, đổi email, thêm credential, xóa tài khoản, disable/enable và retention |
+| [src/external.rs](src/external.rs), [src/accounts/external.rs](src/accounts/external.rs) | Chính sách thuần và giao dịch của đăng nhập Google: lượt OAuth dùng một lần, liên kết, mã xác nhận, hủy, gỡ liên kết ([đặc tả](../../docs/domains/accounts/google-sign-in.md)). Chưa có RPC gọi tới |
 | [src/password.rs](src/password.rs) | Chuẩn hóa O-12@r2, Argon2id và tương thích hash cũ khi đăng nhập |
 | [src/delivery.rs](src/delivery.rs) | Outbox `mail_deliveries`: chính sách retry thuần, claim `SKIP LOCKED` + lease, worker at-least-once |
 | [src/mail.rs](src/mail.rs) | Transport: Resend HTTPS API (TLS, API key đọc từ file mỗi lần gửi) và outbox cục bộ (file `0600`, chỉ dev) |
@@ -78,8 +79,10 @@ chạy bằng uid đã cấu hình. Chế độ mạng (ví dụ mTLS) chưa đ�
 
 `vink-identity account disable|enable <subject-uuid>` dùng `VINK_IDENTITY_DATABASE_URL` (role
 runtime): disable thu hồi mọi phiên của tài khoản trong cùng transaction; enable không khôi phục
-phiên đã thu hồi. Không thao tác contract nào làm việc này. `vink-identity maintenance prune` xóa
-challenge (kèm thư) quá hạn 7 ngày và phiên đã đóng quá 30 ngày (cũng chạy mỗi giờ trong `serve`);
+phiên đã thu hồi. `vink-identity account unlink google <subject-uuid> <sub>` gỡ đúng cặp liên kết, thu hồi phiên
+Product và giữ phiên Staff; sai cặp thì thoát `2`. Không thao tác contract nào làm các việc này.
+`vink-identity maintenance prune` xóa challenge (kèm thư) quá hạn 7 ngày, phiên đã đóng quá 30 ngày và lượt đăng nhập
+Google quá hạn 1 ngày (cũng chạy mỗi giờ trong `serve`);
 `vink-identity mail status` in số thư chờ, tuổi thư chờ lâu nhất và số thư lỗi trong giờ qua.
 `vink-identity mail test <địa-chỉ>` gửi một thư kiểm tra (không mã) qua đúng sender đã cấu hình,
 không cần database — kiểm egress/DNS/TLS/credential trước khi bật.

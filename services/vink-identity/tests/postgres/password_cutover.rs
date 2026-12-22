@@ -163,7 +163,8 @@ async fn cutover_fences_pending_mail_and_preserves_accounts_and_sessions(pool: P
             20261209000000,
             20261210000000,
             20261211000000,
-            20261214000000
+            20261214000000,
+            20261222000000
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

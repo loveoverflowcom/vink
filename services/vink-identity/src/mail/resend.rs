@@ -467,6 +467,8 @@ mod tests {
         for purpose in [
             Purpose::ChangeEmail,
             Purpose::RegisterPassword,
+            Purpose::GoogleSignUp,
+            Purpose::GoogleLink,
             Purpose::TransportCheck,
         ] {
             let mut code = message(purpose);

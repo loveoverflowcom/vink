@@ -29,6 +29,10 @@ pub enum Purpose {
     DeleteAccount,
     /// Second factor of a Staff sign-in (#747 Q14), mailed only after the password verified.
     StaffSignIn,
+    /// Mailbox proof before creating a new account from Google sign-in on a third-party mailbox.
+    GoogleSignUp,
+    /// Mailbox proof before linking a Google account to an existing Vink account.
+    GoogleLink,
     /// `vink-identity mail test`: proves the transport end to end. Never stored (the outbox
     /// schema accepts only the code purposes) and its text contains no usable code.
     TransportCheck,
@@ -43,6 +47,8 @@ impl Purpose {
             Purpose::ResetPassword => "reset_password",
             Purpose::DeleteAccount => "delete_account",
             Purpose::StaffSignIn => "staff_sign_in",
+            Purpose::GoogleSignUp => "google_sign_up",
+            Purpose::GoogleLink => "google_link",
             Purpose::TransportCheck => "transport_check",
         }
     }
@@ -55,6 +61,8 @@ impl Purpose {
             "reset_password" => Some(Purpose::ResetPassword),
             "delete_account" => Some(Purpose::DeleteAccount),
             "staff_sign_in" => Some(Purpose::StaffSignIn),
+            "google_sign_up" => Some(Purpose::GoogleSignUp),
+            "google_link" => Some(Purpose::GoogleLink),
             _ => None,
         }
     }
@@ -128,6 +136,8 @@ pub(crate) fn render(message: &Message) -> (String, String) {
         Purpose::ResetPassword => "đặt lại mật khẩu Vink",
         Purpose::DeleteAccount => "xác nhận xóa vĩnh viễn tài khoản Vink",
         Purpose::StaffSignIn => "đăng nhập Vink Admin",
+        Purpose::GoogleSignUp => "tạo tài khoản Vink bằng Google",
+        Purpose::GoogleLink => "liên kết Google với tài khoản Vink đang có",
         Purpose::TransportCheck => {
             return (
                 "Vink: thư kiểm tra đường gửi".into(),
@@ -146,8 +156,11 @@ pub(crate) fn render(message: &Message) -> (String, String) {
         Purpose::DeleteAccount => {
             "Nếu bạn không yêu cầu xóa tài khoản, hãy bỏ qua thư và giữ riêng mã này."
         }
-        Purpose::RegisterPassword => {
+        Purpose::RegisterPassword | Purpose::GoogleSignUp => {
             "Nếu bạn không yêu cầu mã này, hãy bỏ qua thư; tài khoản sẽ chỉ được tạo sau khi xác minh."
+        }
+        Purpose::GoogleLink => {
+            "Nếu bạn không yêu cầu mã này, hãy bỏ qua thư; tài khoản Google sẽ không được liên kết nếu không có mã."
         }
         Purpose::StaffSignIn => {
             "Mã này chỉ được gửi sau khi mật khẩu của bạn được nhập đúng. Nếu không phải bạn, hãy đổi mật khẩu ngay và giữ riêng mã này."
@@ -295,5 +308,33 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         std::fs::remove_dir_all(&dir).unwrap();
         std::fs::remove_dir_all(&open).unwrap();
+    }
+
+    #[test]
+    fn google_sign_up_and_google_link_emails_are_distinct_for_the_mailbox_owner() {
+        let mut sign_up = message("112233");
+        sign_up.purpose = Purpose::GoogleSignUp;
+        let mut link = message("445566");
+        link.purpose = Purpose::GoogleLink;
+
+        assert_eq!(
+            Purpose::from_label("google_sign_up"),
+            Some(Purpose::GoogleSignUp)
+        );
+        assert_eq!(
+            Purpose::from_label("google_link"),
+            Some(Purpose::GoogleLink)
+        );
+
+        let (sub_up, body_up) = render(&sign_up);
+        let (sub_link, body_link) = render(&link);
+        assert_ne!(sub_up, sub_link);
+        assert!(sub_up.contains("tạo tài khoản"), "{sub_up}");
+        assert!(body_up.contains("112233") && !sub_up.contains("112233"));
+        assert!(
+            sub_link.contains("liên kết Google với tài khoản Vink đang có"),
+            "{sub_link}"
+        );
+        assert!(body_link.contains("445566") && !sub_link.contains("445566"));
     }
 }
