@@ -1,92 +1,69 @@
 ---
 name: vink-specify
-description: Chuyển quyết định sản phẩm Vink thành đặc tả domain/UX/dữ liệu, cập nhật đúng tài liệu sở hữu và đối soát khi code hoặc yêu cầu thay đổi. Dùng sau khi chốt quyết định, khi viết đặc tả mới, sau khi triển khai làm đổi hiện trạng hoặc khi phát hiện tài liệu mâu thuẫn.
+description: Ghi quyết định sản phẩm Vink đã chốt vào đúng tài liệu sở hữu, viết đặc tả miền và đối soát tài liệu lệch với code hoặc với nhau. Không tự chốt quy tắc còn mở; phần đó dùng vink-shape.
 ---
 
 # Vink specify
 
-Chuyển các quyết định đã chốt thành đặc tả rõ ràng và giữ cho bộ tài liệu Vink luôn khớp với nhau
-cũng như khớp với hiện trạng code. Đọc [AGENTS.md](../../../AGENTS.md),
-[bản đồ tài liệu](../../../docs/README.md), [requirements](../../../docs/product/requirements.md),
-[kho quyết định TOML](../../../docs/decisions/README.md),
-[hướng dẫn phân quyền cập nhật](../../../docs/references/specification-ownership.md) và
-[mẫu đặc tả / kịch bản đối soát](references/spec-templates.md).
+Mỗi thông tin có một nguồn sở hữu. Tìm nguồn trong
+[bảng nguồn đặc tả](../../../docs/references/specification-ownership.md), sửa tại đó và dẫn link thay vì
+chép lại. Chỉ mở tài liệu của miền đang đổi.
 
-Nếu trong lúc viết hoặc đối soát đặc tả phát hiện câu hỏi sản phẩm chưa có lời giải (`open_product`),
-dùng [vink-shape](../vink-shape/SKILL.md) để làm rõ thay vì tự chốt quy tắc sản phẩm.
+| Việc | Làm |
+| --- | --- |
+| Hiện trạng triển khai hoặc bằng chứng đổi | Cập nhật sổ triển khai của miền và phần việc còn lại; sửa [feature map](../../../docs/engineering/feature-map.md) khi hành trình hoặc phép kiểm đổi. Không tạo revision quyết định |
+| Chủ sản phẩm vừa chốt hoặc đổi một quy tắc | [Ghi quyết định](#ghi-quyết-định), rồi cập nhật yêu cầu và đặc tả bị ảnh hưởng |
+| Viết đặc tả mới | [Viết đặc tả](#viết-đặc-tả) theo độ sâu phù hợp |
+| Code và tài liệu, hoặc hai tài liệu, nói khác nhau | [Đối soát](#đối-soát-khi-lệch) |
 
-## 1. Cập nhật đúng nơi sở hữu, không nhân bản nội dung
+Yêu cầu có ID nằm ở TOML của miền; ví dụ và ngoại lệ ở Markdown. Sau khi sửa TOML, chạy
+`cargo xtask specification render --write`, `cargo xtask specification validate` và đối chiếu bản đọc sinh ra.
 
-Theo [bảng nguồn đặc tả](../../../docs/references/specification-ownership.md), chọn TOML của miền cho yêu cầu có ID, Markdown cho ví dụ và ngoại lệ, sổ triển khai cho hành vi và bằng chứng. Khi đổi dữ liệu có cấu trúc, chạy `cargo xtask specification render --write` rồi `cargo xtask specification validate`. Đối chiếu bản đọc sinh ra với yêu cầu. Dùng [kho quyết định](../../../docs/decisions/README.md) cho ID đã nhập và [sổ kiến trúc](../../../docs/architecture/decision-log.md) cho D-01 và các spike.
+Gặp câu hỏi sản phẩm chưa có lời giải (`open_product`), ghi lại, hỏi theo cách của
+[vink-shape](../vink-shape/SKILL.md) và tiếp tục phần độc lập. Không tự chốt quy tắc sản phẩm.
 
-### Ghi quyết định đã chuyển
+## Ghi quyết định
 
-1. Dùng `cargo xtask decision query ID` để lấy trạng thái, revision đang tra cứu, head và SHA.
-2. Sau câu trả lời của chủ sản phẩm hoặc khi cần đưa một phương án ra review, soạn payload TOML
-   theo [hợp đồng](../../../docs/decisions/README.md). Giữ căn cứ và phạm vi được xác nhận trong
-   bàn giao. Dùng `decision propose ID REV:SHA256 INPUT.toml`, rồi `decision diff` để kiểm nội dung.
-3. Giữ nguyên bytes của payload đã ký, signoff và bundle đã ghim. Thay đổi nội dung bằng revision mới.
-   Revision mới ở `PENDING` trong kho. Chỉ chạy `decision signoff ID@rN SHA256 INPUT.toml` khi chủ
-   sản phẩm đã duyệt, từ chối hoặc ủy quyền quyết định cho đúng revision đó, trong phiên hiện tại
-   hoặc trong brief/issue do chủ sản phẩm viết. Trích nguyên văn lời đó trong `source`. Không suy
-   signoff từ việc được giao việc hay từ một review. Thiếu lời đó thì giữ `PENDING` và ghi phần còn
-   chờ. Sau signoff, đối chiếu tác động tới PRD/spec/code/evidence và cập nhật marker `active`.
-   Khi chỉ thay đổi hiện trạng hoặc bằng chứng, cập nhật registry phát triển. Với quyết định chưa
-   chuyển, ghi vào owner Markdown tương ứng.
-4. Commit và PR của thay đổi trích `Decision: ID@rN` và `Spec:` theo
-   [vink-git-workflow](../vink-git-workflow/SKILL.md). Câu chữ trong commit/PR giữ đúng trạng thái
-   registry: `PENDING` không viết thành đã chốt, merge không phải signoff hay `Accepted`.
+Dùng [kho TOML](../../../docs/decisions/README.md) cho ID đã nhập và
+[sổ kiến trúc](../../../docs/architecture/decision-log.md) cho D-01 và các spike. Quyết định chưa chuyển vào
+kho thì ghi ở Markdown sở hữu, theo [mẫu bản ghi](references/spec-templates.md#1-mẫu-bản-ghi-quyết-định-decision-record).
 
-## 2. Bảy phần cần có của một đặc tả (viết theo độ sâu phù hợp)
+1. `cargo xtask decision query <ID>` để lấy trạng thái, revision đang tra cứu, head và SHA.
+2. Soạn payload theo [hợp đồng proposal](../../../docs/decisions/README.md#đề-xuất-một-revision): câu hỏi, lựa
+   chọn, lý do, căn cứ, phần quyết định cũ bị thay và phần còn hiệu lực. Chạy
+   `decision propose <ID> REV:SHA256 INPUT.toml`, rồi `decision diff`. Revision mới ở `PENDING`.
+3. Chỉ chạy `decision signoff ID@rN SHA256 INPUT.toml`
+   ([định dạng signoff](../../../docs/decisions/README.md#ghi-signoff-của-chủ-sản-phẩm)) khi chủ sản phẩm đã duyệt,
+   từ chối hoặc ủy quyền quyết định cho **đúng revision đó**, trong phiên hiện tại hoặc trong brief/issue do chủ
+   sản phẩm viết. Trích nguyên văn lời đó trong `source`. Không suy signoff từ việc được giao việc hay từ một review. Thiếu lời đó
+   thì giữ `PENDING` và ghi phần còn chờ.
+4. Giữ nguyên bytes của payload đã ký, signoff và bundle đã ghim; đổi nội dung bằng revision mới.
+5. Sau signoff, đối chiếu tác động tới PRD, spec, code, evidence và cập nhật marker `active`.
 
-Một thay đổi nhỏ chỉ cần vài dòng hoặc một bảng ngắn; một tính năng mới hoặc luồng nhạy cảm (xuất
-bản, kiểm duyệt, xóa bài, tài khoản, AI) cần đủ 7 mặt sau (xem chi tiết tại
-[spec-templates.md](references/spec-templates.md)):
+Câu chữ trong tài liệu, commit và PR giữ đúng trạng thái registry: `PENDING` không viết thành đã chốt, merge
+không phải signoff hay `Accepted`.
 
-1. **Mục tiêu và điều kiện nghiệm thu:** gắn ID yêu cầu và hành vi quan sát được (cả thành công lẫn từ chối).
-2. **Thuật ngữ domain:** bảng ánh xạ *tên trong sản phẩm ↔ tên trong code/API ↔ khái niệm mới đề xuất*.
-3. **Quyền (`Actor × hành động × đối tượng × điều kiện × nguồn quyền`):** tách rõ quyền giả định
-   trong model với kiểm tra quyền bền vững tại thời điểm commit trong PostgreSQL.
-4. **Trạng thái và chuyển trạng thái:** điều kiện chuyển, version/generation fence, idempotency receipt
-   và các trạng thái không được gộp chung.
-5. **Trải nghiệm người dùng (UX contract):** hiển thị theo từng trạng thái, copy tiếng Việt, xử lý
-   chờ/lỗi/xung đột. *Khi thiết kế đi trước runtime:* bắt buộc ghi rõ (a) đâu là target UX vs hành
-   vi đang chạy, (b) đâu là dữ liệu mẫu vs API thật, và (c) các phụ thuộc runtime cần hoàn tất.
-6. **Dữ liệu và quyền riêng tư:** dữ liệu lưu trữ, retention/xóa, và đặc biệt với **AI provider**:
-   dữ liệu nào được phép gửi, chỉ gửi khi tác giả chủ động gửi duyệt (không gửi khi lưu nháp riêng),
-   gửi đúng snapshot đang xét, log những gì (không log nội dung riêng), lưu bao lâu và xử lý khi xóa
-   bài. Không suy quyền sử dụng dữ liệu chỉ vì struct/bảng đã có sẵn trường đó.
-7. **Triển khai và bằng chứng:** nơi sở hữu trong code và lane kiểm chứng tương ứng.
+## Viết đặc tả
 
-## 3. Tách bạch bốn chiều trạng thái và bảo toàn lịch sử
+Thay đổi nhỏ chỉ cần vài dòng hoặc một bảng ngắn. Tính năng mới hoặc luồng nhạy cảm (xuất bản, kiểm duyệt, xóa
+bài, tài khoản, AI) đi đủ bảy mặt trong [mẫu đặc tả](references/spec-templates.md#2-mẫu-đặc-tả-7-phần-theo-miền):
+nghiệm thu, thuật ngữ, quyền, trạng thái, UX, dữ liệu và quyền riêng tư, triển khai và bằng chứng.
 
-Không dùng một nhãn chung gây hiểu nhầm; luôn tách rõ bốn chiều:
+Giữ [bốn chiều trạng thái](../../../docs/README.md#bốn-chiều-trạng-thái) tách nhau. Khi thiết kế đi trước runtime,
+ghi rõ target UX và hành vi đang chạy, dữ liệu mẫu và API thật, cùng các phụ thuộc runtime cần hoàn tất.
 
-- **Quyết định sản phẩm:** `PRODUCT_CONFIRMED`, `DEFERRED`, hoặc `OPEN`.
-- **Quyết định kiến trúc:** `DESIGN_PROPOSED`, `Provisional`, hoặc `Accepted`.
-- **Mức triển khai:** `NOT_IMPLEMENTED`, `core`, `persistence-api`, `worker-provider`, `web`, `cmp`.
-- **Bằng chứng:** lệnh đã chạy (`model`, `unit/kani`, `postgres`, `web`, `cmp`), SHA và giới hạn.
+## Đối soát khi lệch
 
-Khi cập nhật tài liệu, phân biệt rõ: (1) **Quy tắc đang áp dụng**, (2) **Hiện trạng triển khai**,
-(3) **Lịch sử quyết định** (ghi rõ quyết định mới ngày nào thay thế phần nào của quyết định cũ, giữ
-lại phần còn hiệu lực), và (4) **Bằng chứng kiểm thử lịch sử** (giữ nguyên SHA và môi trường của lần
-chạy cũ; thêm kết quả mới ở mục riêng).
+- Phân biệt quy tắc đang áp dụng, hiện trạng triển khai, lịch sử quyết định và bằng chứng lịch sử. Giữ SHA và
+  môi trường của lần chạy cũ; ghi kết quả mới riêng.
+- Tra revision hiện hành để biết bên nào đúng. Không sửa PRD để hợp thức hóa code khi chủ sản phẩm chưa xác
+  nhận: ghi độ lệch ở mục hiện trạng và đưa vào câu hỏi cần chốt. Ví dụ, PRD ghi mật khẩu `≥ 10 ký tự` trong khi
+  code đếm byte được chốt bằng `O-12@r2` rồi mới sửa code.
+- Khi code sai so với quy tắc đã chốt, giữ nguyên tài liệu và sửa code nếu phạm vi cho phép.
+- Kiểm cả đầu lẫn cuối tài liệu và PRD với registry để không còn hai đoạn mâu thuẫn.
 
-**Khi code và tài liệu lệch nhau** (ví dụ trước 11/11/2026 PRD ghi mật khẩu `≥ 10 ký tự` nhưng
-`Password::parse` kiểm `10–128 byte`): tuyệt đối không tự ý sửa PRD để hợp thức hóa code khi chưa có
-xác nhận của chủ sản phẩm; hãy ghi rõ độ lệch tại mục hiện trạng/registry và đưa vào câu hỏi cần chốt
-khi làm phần liên quan. Ca này được chốt bằng `O-12@r2` (đếm ký tự sau NFKC) rồi mới sửa code.
+Khi việc chia thành nhiều PR hoặc phiên, chỉ định **một** nhánh sở hữu PRD/registry dùng chung, hoặc chốt đặc tả
+chung trước khi tách nhánh. Đối chiếu quyết định và PR đã merge từ phiên trước khi tiếp tục.
 
-## 4. Duy trì đặc tả ở năm thời điểm và khi làm nhiều phiên/PR
-
-1. **Khi bắt đầu việc:** kiểm tra tài liệu liên quan có khớp với nhánh `develop`/base hiện tại không.
-2. **Sau khi chủ sản phẩm trả lời:** ghi ID, câu hỏi, lựa chọn, lý do, căn cứ và quyết định bị thay.
-   Dùng luồng proposal cho ID đã chuyển. Ghi tình trạng xác nhận, tài liệu sở hữu bị ảnh hưởng và
-   các điểm còn mở trong bàn giao.
-3. **Sau khi code thay đổi:** cập nhật hiện trạng triển khai, feature map và phần việc còn lại.
-4. **Trước khi viết prompt hoặc mở PR:** kiểm tra không có thông tin tự mâu thuẫn ngay trong cùng
-   một tài liệu hoặc giữa PRD và registry.
-5. **Khi tiếp tục công việc trên nhánh mới:** đối chiếu các quyết định và PR đã merge từ phiên trước.
-
-Khi công việc chia thành nhiều PR hoặc nhiều phiên song song: chỉ định **một** nhánh sở hữu cập nhật
-PRD/registry dùng chung hoặc chốt đặc tả chung trước khi tách nhánh để tránh xung đột tài liệu.
+Kết thúc bằng tài liệu đã sửa, trạng thái xác nhận và các điểm còn mở. Khi sửa chính vink-shape hoặc
+vink-specify, thử lại [các tình huống mẫu](references/scenarios.md).
