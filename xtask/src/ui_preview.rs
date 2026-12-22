@@ -372,10 +372,10 @@ fn cmp_verify_tasks(env: &Env) -> Vec<&'static str> {
             ":diagnostics:iosSimulatorArm64Test",
             ":core:iosSimulatorArm64Test",
             ":core:compileKotlinIosArm64",
-            ":shared:compileTestKotlinIosSimulatorArm64",
+            ":shared:iosSimulatorArm64Test",
             ":shared:compileKotlinIosArm64",
             ":shared:compileDebugKotlinAndroid",
-            ":shared:compileDebugUnitTestKotlinAndroid",
+            ":shared:testDebugUnitTest",
         ]);
     }
     tasks

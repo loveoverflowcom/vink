@@ -145,6 +145,24 @@ không thêm history, đổi query, fragment hay cuộn trang. Mở trực tiế
 Giữ nguyên các nút DOM của form, Reader và trình soạn thảo, không thay vùng đang nhập khi IME hoạt động.
 Kiểm 1280, 390, 320 px, sáng và tối, chữ 100% và 200%, cả rail thu gọn.
 
+## Kho và ngôn ngữ máy trên CMP
+
+`ReadingLanguageController` nhận kho và danh sách ngôn ngữ từ adapter trong `:shared`
+([Android #1164](https://github.com/loveoverflowcom/vink/issues/1164),
+[iOS #1165](https://github.com/loveoverflowcom/vink/issues/1165)). Cả hai chỉ ghi `vi` hoặc `en`,
+xóa khóa khi chọn Tự động và coi giá trị sai kiểu là đọc lỗi.
+
+| Hệ | Kho riêng `vink.reading_language` | Danh sách ngôn ngữ máy | Hàm nối |
+| --- | --- | --- | --- |
+| Android | `SharedPreferences`, `commit()` báo lỗi ghi | `Configuration.locales` | `createAndroidReadingLanguageController` |
+| iOS | Suite `NSUserDefaults`, `synchronize()` rồi đọc lại để báo lỗi ghi | `NSLocale.preferredLanguages` | `createIosReadingLanguageController` |
+
+Host sản phẩm [#1062](https://github.com/loveoverflowcom/vink/issues/1062) và
+[#1063](https://github.com/loveoverflowcom/vink/issues/1063) giữ một controller theo vòng đời màn Đọc,
+truyền cờ pilot, gọi `updateDeviceLanguages` khi trở lại hoạt động hoặc đổi cấu hình và `dispose`
+khi rời. Mở liên kết không chạm tới controller. Host iOS khai báo `UserDefaults` trong privacy manifest.
+TalkBack, VoiceOver và nghiệm thu trên bản cài thuộc hai host này.
+
 ## Đối chiếu triển khai
 
 [Bộ tình huống](reading-language-vectors.json) dùng JSON vì Web đã có serde_json và
@@ -157,4 +175,5 @@ thử lại hoặc mở mới với danh sách khác. Chỉ `operation` mới ch
 
 Chạy `cargo xtask verify unit web` để phát lại trong Rust, `cargo xtask verify web --scenario standalone`
 cho CSR và `cargo xtask verify web --scenario password` cho đối chứng legacy.
-Kotlin thực thi ở #1163. Kết quả từng lần chạy thuộc PR.
+Kotlin thực thi ở #1163. `ReadingLanguageStoreScenarios` chạy cùng kịch bản mở lại, ghi liên tiếp
+và lỗi xóa trên adapter của hai hệ. Kết quả từng lần chạy thuộc PR.
