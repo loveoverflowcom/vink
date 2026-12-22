@@ -1240,6 +1240,10 @@ async function unifiedSearch(page, { args, check, textContrast }) {
   check(miss.status === 200 && (missHtml.match(/data-testid="search-all-no-results"/g) || []).length === 1
     && missHtml.includes('Không tìm thấy kết quả') && !missHtml.includes('id="author-search-empty"'),
     '#713 SSR confirms one global miss only when both sources are empty');
+  // Arm before navigation: Chrome can acknowledge Fetch.enable before its
+  // interception is active for the first request in the existing document.
+  const heldAuthor = await holdAnswer(page, 'GET', '/api/v1/authors',
+    url => url.searchParams.get('q') === query);
   await page.goto(base + '/');
   await page.waitFor(ready, 'Search SSR hydration');
   // This corpus runs with the loopback author. Hydration can precede session confirmation.
@@ -1265,7 +1269,6 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     check(await page.eval(`${qs('q')} === null && document.activeElement?.id === 'public-query'`),
       '#677 browser composition keeps q unpublished');
     await page.send('Input.insertText', { text: query });
-    const heldAuthor = await holdAnswer(page, 'GET', '/api/v1/authors');
     await page.key('Enter');
     check(await heldAuthor.held() === 200, '#677 authors reaches the scratch provider');
     await page.waitFor("document.querySelector('#public-results .vk-public-row') && document.querySelector('#author-search-loading')",
@@ -1292,6 +1295,9 @@ async function unifiedSearch(page, { args, check, textContrast }) {
       'Works scope keeps q without mounting authors');
     check(requests.slice(beforeWorks).every(request => request.path !== '/api/v1/authors'),
       '#677 Works scope issues no author request');
+    // Arm the miss before entering Authors; earlier query reads pass through.
+    const heldMiss = await holdAnswer(page, 'GET', '/api/v1/authors',
+      url => url.searchParams.get('q') === missing);
     const beforeAuthors = requests.length;
     await page.click(authorLink);
     await page.waitFor(`${qs('search')} === 'authors' && document.querySelector('#public-query').value === '${query}'
@@ -1347,7 +1353,6 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     }
     await page.eval("document.querySelector('#public-query').focus(); document.querySelector('#public-query').select()");
     await page.send('Input.insertText', {text: missing});
-    const heldMiss = await holdAnswer(page, 'GET', '/api/v1/authors');
     await page.key('Enter');
     check(await heldMiss.held() === 200, '#713 empty author response reaches the real provider');
     await page.waitFor("document.querySelector('#public-results') && document.querySelector('#author-search-loading')",
