@@ -1,0 +1,12 @@
+version = 1
+id = "VDR-AUTH-GOOGLE-SIGN-IN"
+revision = 1
+sha256 = "d8b6409e68aca2653b71ea171b38deba26994306794303d071a409d96230b77a"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-22"
+source = """
+Chủ sản phẩm trả lời “Duyệt cả hai VDR” trong phiên làm việc ngày 22/12/2026, cho câu hỏi “Bạn có duyệt
+VDR-AUTH-GOOGLE-SIGN-IN@r1 và VDR-AUTH-REGISTRATION-FLOW@r2 như trong PR không?”. PR là
+https://github.com/loveoverflowcom/vink/pull/1229, ghi SHA-256 của từng revision. Phạm vi: nội dung sản phẩm
+của đúng hai revision này; không gồm D-05, việc bật production hay các VDR được dẫn trong requires.
+"""

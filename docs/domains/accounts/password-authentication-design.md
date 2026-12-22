@@ -87,8 +87,9 @@ Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi 
 hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
 
-**Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** Theo đề xuất
-[VDR-AUTH-REGISTRATION-FLOW@r1](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) (`PENDING`) và
+**Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
+(`PRODUCT_CONFIRMED`) giữ luồng email của r1. [Ngoại lệ Google](google-sign-in.md) chưa triển khai và cần LayoutSpec riêng.
+Mức tối thiểu 15 ký tự dưới đây thuộc đề xuất
 [O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
 `PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):
 

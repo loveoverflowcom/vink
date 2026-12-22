@@ -13,8 +13,10 @@ cục bộ và đổi D-05 từ “Cần spike + lựa chọn” sang “Đề x
 §9”. Từ 10/11/2026 backend có **đường production**: thư qua outbox bền (đường gửi hiện hành:
 Resend HTTPS API, xem C1), giới hạn
 lạm dụng nhiều process, fence đình chỉ tại commit cho mọi lệnh ghi được bảo vệ, retention và
-rollback (§11). **Đăng nhập production vẫn bị khóa** (`VINK_AUTH_SIGN_IN` mặc định `disabled`):
-chưa có thư tới hộp thư thật từ domain Vink, UI đăng nhập Web mới được kiểm chứng trong môi trường
+rollback (§11). **Tại mốc 10/11/2026**, đăng nhập production còn khóa (`VINK_AUTH_SIGN_IN` mặc định `disabled`).
+[Runbook §3.1](authentication-operations.md#31-production-username-mật-khẩu-và-mã-email) ghi nhận đã mở mật khẩu và mã email ngày 22/11/2026.
+Các giới hạn sau thuộc mốc 10/11/2026.
+Chưa có thư tới hộp thư thật từ domain Vink, UI đăng nhập Web mới được kiểm chứng trong môi trường
 thử ([Auth Web](web-authentication.md); chưa HTTPS/nhiều trình duyệt/mobile), chưa review bảo
 mật độc lập, chưa có người chịu trách nhiệm vận hành auth.
 
@@ -215,7 +217,7 @@ Trạng thái sau §11 (10/11/2026): **đã xử lý trong code** = có implemen
 **còn mở** = chặn Accepted.
 
 1. **Đã trả lời 10/11/2026:** chủ sản phẩm **không** chọn UX chỉ-mã-email; yêu cầu username + mật
-   khẩu làm phương thức chính (§12). Web/App/Identity đã có luồng mật khẩu; production còn khóa.
+   khẩu làm phương thức chính (§12). Web/App/Identity đã có luồng mật khẩu. Xem [mốc mở production](authentication-operations.md#31-production-username-mật-khẩu-và-mã-email).
 2. **Một phần:** mail transport dùng Resend HTTPS API + outbox bền; **còn mở:** kiểm egress, giao thư thật
    qua API từ domain Vink, SPF/DKIM/DMARC, bounce/complaint và chi phí thật.
 3. **Một phần:** rate limit theo mạng nguồn (trusted proxy) + trần Identity, log giám sát; **còn
@@ -382,6 +384,10 @@ PostgreSQL giữ bảng một-một `account_emails`. Khóa ngoại hoãn đến
 [#168](https://github.com/loveoverflowcom/vink/pull/168) và [#178](https://github.com/loveoverflowcom/vink/pull/178) từng cho phép người dùng mã email thêm cách đăng nhập vào cùng subject. [#703](https://github.com/loveoverflowcom/vink/issues/703) bỏ luồng này để giản lược Tài khoản và chi phí duy trì proof. Đăng ký vẫn xác minh email theo [#607](https://github.com/loveoverflowcom/vink/issues/607). Trường nhập Auth R5 theo [#699](https://github.com/loveoverflowcom/vink/issues/699) giữ nguyên.
 
 **Chuyển phiên bản và phục hồi.** Dừng nhận traffic trên App và Identity, chờ mọi request và worker gửi thư cũ kết thúc trước migration. Thư đã giao cho nhà cung cấp có thể đến muộn. Migration Identity `20261209000000` xóa challenge riêng của Enrollment cùng delivery liên quan, bỏ cột binding phiên riêng và giới hạn purpose ở cả hai bảng. Credential, phiên, email và dữ liệu App giữ nguyên. Khi khôi phục backup cũ, giữ dịch vụ và worker dừng, áp đầy đủ migration, kiểm schema hiện hành rồi mới chạy binary mới. Không chạy binary cũ trên bản khôi phục chưa qua cutover.
+
+### Google là credential của cùng tài khoản
+
+[Đặc tả đăng nhập Google](google-sign-in.md) thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) đã `PRODUCT_CONFIRMED` ngày 22/12/2026. Thiết kế kỹ thuật vẫn `DESIGN_PROPOSED`, chưa có code và không đổi trạng thái `PROVISIONAL` của D-05.
 
 ## Nguồn (truy cập 07/11/2026)
 
