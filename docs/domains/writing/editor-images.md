@@ -10,7 +10,7 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `NOT_IMPLEMENTED` tại [develop@15296fb8](https://github.com/loveoverflowcom/vink/tree/15296fb87c392258391ab86bdbf8ee3efab12c7f). [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
+| Triển khai | `NOT_IMPLEMENTED` tại [develop@15296fb8](https://github.com/loveoverflowcom/vink/tree/15296fb87c392258391ab86bdbf8ee3efab12c7f). [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. Kho và bước chuẩn hóa ảnh đã có trong [thư viện media](../../../services/vink-media/README.md), chưa nối App. |
 | Kiểm chứng | Đã đối chiếu mã nguồn ở mốc trên. Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
@@ -90,6 +90,9 @@ Kiểm độc lập tại máy chủ. Thử JPEG, PNG, WebP tĩnh. Phát hiện 
 Giới hạn từng cạnh, số pixel, số khung, bộ nhớ, thời gian và số tác vụ. Kiểm tràn trước
 cấp phát lớn. Giải mã đầy đủ bằng định dạng cho phép, xoay đúng chiều, loại metadata riêng,
 xác minh đầu ra WebP. Không dựa riêng vào MIME, chữ ký đầu tệp hay kích thước do client gửi.
+
+[Chính sách, giới hạn thử và số đo phía máy chủ](../../../services/vink-media/README.md#chuẩn-hóa-ảnh-tĩnh)
+giữ alpha, chuyển màu về sRGB và không nén lại WebP client đã nén.
 
 Đo trên ảnh chụp, ảnh trang chữ dài, tranh và ảnh có alpha. Thử một lượt mỗi lần trên Web,
 cạnh dài 1.920 px và chất lượng 0,82 cho ảnh chụp. Đây là tham số thử. Cần đo độ rõ chữ

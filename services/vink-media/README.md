@@ -15,6 +15,8 @@ và [VDR-MEDIA-STORAGE@r1](../../docs/decisions/proposals/content/VDR-MEDIA-STOR
 - `src/migration.rs`: `copy_and_verify_object` (kiểm từng đối tượng bằng kích thước và SHA-256)
   và `FallbackMediaStore` cho cắt chuyển / quay lui không cần sửa nguồn Markdown.
 - `src/conformance.rs`: bộ kiểm hợp đồng dùng chung cho mọi adapter `MediaStore`.
+- `src/image/`: kiểm ảnh tĩnh và chuẩn hóa WebP trước khi vào kho, sau feature `image` (bật mặc
+  định). Host chỉ đọc hoặc xóa tệp dùng `default-features = false` để không kéo codec.
 
 ## Khóa bất biến và lựa chọn kỹ thuật `CHOICE-01`
 
@@ -43,6 +45,101 @@ và [VDR-MEDIA-STORAGE@r1](../../docs/decisions/proposals/content/VDR-MEDIA-STOR
   - **Nếu đồng bộ thư mục lỗi sau khi công bố hoặc xóa**, thao tác trả lỗi dù tên tệp có thể
     đã xuất hiện hoặc biến mất. Chưa xác nhận thành công trong DB. Kiểm tra lại kho, đối chiếu
     khóa, độ dài và digest trước khi phục hồi. Thử lại thao tác xóa kể cả khi tệp đã biến mất.
+
+## Chuẩn hóa ảnh tĩnh
+
+App gửi byte vào `ImageWorkers::submit`, chờ `ImageTask`, rồi ghi `NormalizedImage` bằng `put_image`.
+Chỉ module này tạo được `NormalizedImage`, nên tệp bị từ chối không có đường vào kho. Kích thước,
+MIME, digest và `has_alpha` đọc lại từ đầu ra, không lấy từ client. App vẫn phải kiểm phiên, chủ
+bài và hạn mức trước khi gọi. Chưa có caller, phần nối App thuộc
+[#1215](https://github.com/loveoverflowcom/vink/issues/1215).
+
+### Chính sách
+
+| Dữ kiện | Cách xử lý |
+| --- | --- |
+| Loại tệp | JPEG, PNG, WebP tĩnh. MIME khai báo phải khớp chữ ký và cấu trúc. SVG, GIF và loại khác nhận `UnsupportedType`, APNG và WebP động nhận `Animated`. Không tự chọn một khung hình. |
+| Kích thước | Xét số byte, cạnh, tổng pixel và bộ nhớ ước tính từ header, trước khi cấp phát bộ đệm pixel. |
+| Chiều ảnh | Đưa orientation 1–8 của EXIF vào pixel cho cả ba định dạng. Giá trị hỏng coi như ảnh đã đứng. |
+| Thu nhỏ | Giữ tỷ lệ, tối đa 1.920 × 1.920 pixel tính theo **diện tích**, không phóng lớn. |
+| Độ trong suốt | Giữ nguyên kênh alpha, nén không mất dữ liệu. Thu nhỏ trên màu đã nhân alpha để viền không bị đen. Alpha đặc hoàn toàn thì bỏ kênh. |
+| Màu | Đầu ra là sRGB không gắn profile. ICC RGB hoặc xám và `cICP` Display P3 được chuyển màu. CMYK, HDR, ICC không đọc được nhận `UnsupportedColor`. Ảnh không ghi màu coi là sRGB như trình duyệt, kể cả khi PNG chỉ có `gAMA`. |
+| Metadata | Đầu ra chỉ có `VP8 `, `VP8L` hoặc `VP8X` + `ALPH` + `VP8 `. EXIF, GPS, XMP, ICC, chú thích và phần nối sau ảnh đều bị bỏ. |
+
+Ảnh bìa opaque theo [quy ước ảnh nội dung](../../packages/ui-system/shared/content-images.md) không đổi.
+
+### Giới hạn mặc định
+
+`ImageLimits` là tham số thử của #1212, không phải cam kết sản phẩm.
+
+| Tham số | Giá trị |
+| --- | ---: |
+| Tệp gửi lên | 12 MiB |
+| Cạnh / tổng pixel nguồn | 8.192 / 25 triệu |
+| Bộ nhớ ước tính mỗi ảnh | 224 MiB |
+| Thời gian, gồm cả lúc chờ | 10 giây |
+| Số ảnh cùng lúc / số ảnh chờ | 1 / 4 |
+
+`ImageWorkers` chạy codec trên luồng hệ điều hành riêng, trả future không gắn runtime. Hết chỗ chờ
+thì nhận `Busy`. Bỏ `ImageTask` là hủy việc. JPEG và PNG thường dừng được giữa lúc giải mã. WebP, PNG
+đan dòng, bước thu nhỏ và mã hóa chạy hết rồi mới dừng, trong lúc đó luồng vẫn bị giữ nên trần đồng
+thời không bị vượt. Bộ nhớ tối đa vào khoảng `số luồng × 224 MiB + (số luồng + số chờ) × 12 MiB`.
+
+### `CHOICE-01` của #1214: giữ bitstream WebP, chỉ mã hóa khi cần
+
+WebP đã nén, đứng đúng chiều, là sRGB và vừa diện tích thì giữ nguyên bitstream, dựng lại container
+sạch. Các ảnh khác được giải mã rồi mã hóa đúng một lần (WebP q82, method 4). Chrome luôn gắn ICC vào
+WebP xuất từ canvas, nên profile được xét theo tác động lên màu (lệch tối đa 2/255), không theo việc
+có hay không có ICC. JPEG buộc phải qua một lượt nén mất dữ liệu nữa vì đầu ra là WebP.
+
+Codec Rust an toàn bộ nhớ đọc byte lạ trước. libwebp (C) mã hóa pixel đã kiểm, và xác nhận lại khung
+WebP mà codec Rust đã nhận. Bước này cần thiết vì codec Rust bỏ qua khung đọc lố vài bit ở cuối,
+trong khi trình duyệt báo ảnh hỏng. `libwebp-sys` 0.9.6 đã có bản vá CVE-2023-4863.
+
+Đo ngày 22/12/2026 trên Apple M4, macOS 26.5.2, bản release, mỗi ảnh một tiến trình:
+
+| Ảnh mẫu | Byte vào | Byte ra | Cách xử lý | Thời gian | RAM đỉnh |
+| --- | ---: | ---: | --- | ---: | ---: |
+| JPEG 5.712 × 4.284 | 9.473.299 | 191.012 | mã hóa | 322 ms | 128 MiB |
+| JPEG progressive 4.032 × 3.024 | 3.362.888 | 204.444 | mã hóa | 356 ms | 90 MiB |
+| Trang chữ PNG 1.240 × 1.754 | 182.703 | 100.452 | mã hóa | 85 ms | 22 MiB |
+| Trang chữ dài PNG 1.080 × 6.000 | 638.433 | 254.788 | mã hóa | 183 ms | 56 MiB |
+| Tranh PNG có alpha 2.400 × 2.400 | 747.641 | 154.212 | mã hóa | 603 ms | 113 MiB |
+| Ảnh 12 MP client đã nén | 96.188 | 95.706 | giữ bitstream | 56 ms | 14 MiB |
+| Trang chữ client đã nén | 100.924 | 100.442 | giữ bitstream | 35 ms | 11 MiB |
+| Tranh có alpha client đã nén | 149.296 | 148.832 | giữ bitstream | 86 ms | 53 MiB |
+
+- **Độ rõ** (PSNR đo bằng ffmpeg). Trang chữ so với PNG gốc: q75 45,2 dB, q82 46,4 dB, q90 47,5 dB, byte lần lượt 86.650,
+  100.452, 123.902. Nén lại trang client đã nén làm giảm từ 46,4 xuống 45,2 dB mà chỉ bớt 2% byte.
+  Giữ bitstream cho pixel trùng hoàn toàn. `sharp_yuv` thêm 0,7 dB nhưng gần gấp đôi thời gian, nên
+  chưa bật.
+- **Trang dài.** Cạnh dài 1.920 px ép trang 1.080 × 6.000 còn rộng 345 px. Trần diện tích giữ 814 px.
+  Phần client ở [#1218](https://github.com/loveoverflowcom/vink/issues/1218) nên tính theo diện tích.
+- **Đồng thời.** 12 ảnh trộn mất 3,6 / 1,9 / 1,0 giây với 1 / 2 / 4 luồng. RAM đỉnh của tiến trình là
+  241 / 486 / 766 MiB, gồm cả vùng đã giải phóng mà allocator macOS còn giữ.
+- **Ước tính bộ nhớ.** Byte Rust đang cấp phát ở các ca nặng (PNG alpha 25 MP 146 MiB, progressive
+  19 MP 111 MiB, WebP lossless 14 MP 106 MiB) đều dưới mức ước tính từ header.
+
+Chạy lại bằng ảnh của bạn. Truyền một tệp mỗi lần để RAM đỉnh thuộc về đúng ảnh đó:
+
+```sh
+VINK_IMAGE_SAMPLES=/duong/dan/anh.jpg VINK_IMAGE_OUT=/tmp \
+  /usr/bin/time -l cargo test --release -p vink-media --lib image::measure -- --ignored --nocapture
+```
+
+### Bộ ảnh kiểm thử
+
+[`fixtures/image-corpus.txt`](fixtures/image-corpus.txt) giữ ảnh dạng base64, sinh bằng
+[`image_corpus.py`](fixtures/image_corpus.py). Các dòng `chrome-*` là đầu ra canvas thật của Chrome 159.
+Test giải mã đầu ra bằng libwebp, còn pipeline dùng codec Rust.
+
+### Giới hạn đã biết
+
+- Ảnh chụp trong bảng là ảnh dựng có nhiễu, chưa phải ảnh máy ảnh thật. Chưa đo RAM trên Linux hay VPS.
+- JPEG bị cắt giữa lượt quét tinh chỉnh cuối rồi gắn lại dấu kết thúc vẫn được nhận. Ảnh đủ pixel, chỉ
+  thiếu vài bit chi tiết.
+- Byte thừa nằm bên trong chính chunk `VP8 ` không bị phát hiện khi giữ bitstream. Khi phục vụ cần
+  `Content-Type: image/webp` và `X-Content-Type-Options: nosniff`.
 
 ## Hướng dẫn vận hành trên VPS (`VINK_MEDIA_ROOT`)
 

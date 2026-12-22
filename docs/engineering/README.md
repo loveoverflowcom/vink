@@ -163,7 +163,7 @@ services/vink-app/        composition root của API, bin vink-app
   kani/; bench/ (benchmark PostgreSQL tái lập)
 services/vink-worker/     bin vink-worker, các consumer và relay tới socket Notifications
 services/vink-identity/   bin riêng trên Unix socket, database vink_identity
-services/vink-media/      lib nội bộ: khóa đối tượng bất biến, hợp đồng MediaStore và LocalFsStore
+services/vink-media/      lib nội bộ: chuẩn hóa ảnh tĩnh WebP, khóa đối tượng bất biến, hợp đồng MediaStore và LocalFsStore
 services/vink-notifications/ bin riêng, database vink_notifications
 services/postgres/        container, provision.sh, runbook
 xtask/                    command owner cho local và CI
