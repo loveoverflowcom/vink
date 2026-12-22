@@ -159,7 +159,7 @@ Nguồn: `PRODUCT-DECISIONS-20261110`; ánh xạ đầy đủ ở
 | Chủ đề | Đã chốt | Thay cho |
 | --- | --- | --- |
 | Định vị | Mạng xã hội bài viết ngắn/tản văn; tác giả tổ chức bài bằng **tuyển tập cá nhân** | Mục 2 “tiểu thuyết nhiều chương là hướng phát triển có chủ đích”; mục 10 “nhiều chương cơ bản” ở public beta: **hoãn**, không triển khai |
-| Riêng tư | Bài và tuyển tập có đúng hai mức: **Chỉ mình tôi** / **Công khai**. Công khai vẫn qua kiểm duyệt | Mục 8 “nhóm góp ý kín, liên kết không niêm yết… thiết kế quyền riêng trước khi mở”: không mở |
+| Riêng tư | Bài và tuyển tập có đúng hai mức: **Chỉ mình tôi** / **Công khai**. Công khai bài vẫn qua kiểm duyệt; tuyển tập đổi trực tiếp, không duyệt tên và mô tả ([#1201](https://github.com/loveoverflowcom/vink/issues/1201), 21/12/2026) | Mục 8 “nhóm góp ý kín, liên kết không niêm yết… thiết kế quyền riêng trước khi mở”: không mở |
 | Kiểm duyệt | **Trợ lý AI** là luồng duyệt mặc định cho bài và bình luận, có thể tự quyết định; **quản trị viên** (chủ sản phẩm) có quyền cao hơn và là nơi nhận phản đối. Hiện chỉ có đặc tả và mock; chưa có trợ lý thật, dashboard hay kênh gửi. Từ 25/11/2026 (#536), mock mặc định duyệt mọi bài gửi công khai hợp lệ, kể cả production, cho tới khi nối AI thật | Mục 7 “trong pilot, kết quả có thể chỉ là gợi ý cho người duyệt”; mục 5 “phải có người phụ trách cùng khung xử lý được thông báo”: không mặc định có người trực, không tự đặt thời hạn |
 | Xóa bài | Tác giả xóa bài đang công khai: nội dung biến mất khỏi mọi nơi phân phối; link cũ mở trang “Nội dung đã được tác giả xoá” và vẫn đọc được các bình luận hợp lệ | Mục 8 “rút bản xuất bản” chưa nói về bình luận |
 | Bình luận | Người viết được sửa bình luận của mình; bản sửa được kiểm duyệt và mang dấu “Đã sửa” | — |

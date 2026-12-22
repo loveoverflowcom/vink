@@ -26,7 +26,7 @@ Ví dụ, một tuyển tập có một bài công khai và hai bản nháp sẽ
 
 ## Quyền và projection
 
-`membership(work, collection) ∧ can_read_collection(viewer, collection) ∧ can_read_post(viewer, work)`
+`membership(work, collection) ∧ can_read_collection(viewer, collection) ∧ can_read_work_body_now(viewer, work)`
 
 Cột tuyển tập công khai giả định tuyển tập đang ở `audience = public`, chưa bị xóa, owner còn đủ điều kiện (không retired, không xóa tài khoản, không đang bị đình chỉ tạm thời). Không còn phụ thuộc vào trạng thái duyệt metadata hay `collection_metadata_policy`. Publication là nguồn quyền đọc body. Kết quả đọc chỉ tính `Published(PublicWork)`, kể cả r1 còn hợp lệ khi r2 đang chờ duyệt hoặc bị từ chối (PUB-02). Hidden, AuthorDeleted, ReviewWithdrawn và tombstone không tạo item công khai, dù một route trả HTTP 200.
 
