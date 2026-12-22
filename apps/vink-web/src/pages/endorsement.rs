@@ -10,17 +10,22 @@ use crate::contract::EndorsementSummaries;
 use crate::endorsement_state::{EndorsementController, Scope, TargetKey};
 use crate::ui::patterns::{ActionPair, CommentEndorsements, EndorsementAction, EndorsementKind};
 
+// A streamed SSR half can render after the Reader's owner was cleaned up, so these three facts
+// read with `try_*`: a disposed session or controller offers no sign-in and claims no wait.
 fn authentication_available(
     host: bool,
     session: Option<crate::account::Session>,
     controller: RwSignal<EndorsementController>,
 ) -> Signal<bool> {
     Signal::derive(move || {
-        host && controller.with(|owner| owner.scope().session.is_none())
+        host && controller.try_with(|owner| owner.scope().session.is_none()) == Some(true)
             && session.is_some_and(|session| {
                 matches!(
-                    session.standing.get(),
-                    crate::session::Standing::Anonymous | crate::session::Standing::NeedsPrincipal
+                    session.standing.try_get(),
+                    Some(
+                        crate::session::Standing::Anonymous
+                            | crate::session::Standing::NeedsPrincipal
+                    )
                 )
             })
     })
@@ -29,7 +34,10 @@ fn authentication_available(
 fn authentication_pending(host: bool, session: Option<crate::account::Session>) -> Signal<bool> {
     Signal::derive(move || {
         host && session.is_some_and(|session| {
-            matches!(session.standing.get(), crate::session::Standing::Unknown)
+            matches!(
+                session.standing.try_get(),
+                Some(crate::session::Standing::Unknown)
+            )
         })
     })
 }
@@ -37,7 +45,7 @@ fn authentication_pending(host: bool, session: Option<crate::account::Session>) 
 // A rejected private read and an unavailable session are not an anonymous reader.
 fn session_refusal(session: Option<crate::account::Session>) -> Signal<Option<String>> {
     Signal::derive(move || {
-        let message = match session.map(|s| s.standing.get()) {
+        let message = match session.and_then(|s| s.standing.try_get()) {
             Some(crate::session::Standing::Suspended) => "Tài khoản đang bị tạm khóa trên Vink.",
             _ => "Chưa xác nhận được phiên. Tải lại để kiểm tra.",
         };
@@ -484,6 +492,72 @@ mod tests {
                 view! { <WorkEndorsement revision_id="r1".to_string() summaries=None /> }.to_html();
             assert!(!html.contains("id=\"endorse-work\""), "{html}");
         });
+    }
+
+    /// Builds the streamed endorsement half, ends the Reader's owner, then uses the half while
+    /// its own owner is still alive.
+    #[cfg(feature = "ssr")]
+    fn after_reader_disposal<T>(build: impl FnOnce() -> T, use_late: impl FnOnce(T)) {
+        let request = Owner::new();
+        let reader = request.child();
+        let (session, auth, endorsements) = reader.with(|| {
+            provide_context(crate::server::SignInOpen(true));
+            (
+                crate::account::Session::provide(),
+                super::super::discussion::ReaderAuth::provide(),
+                Endorsements::provide("w".into(), Callback::new(|()| {})),
+            )
+        });
+        let streamed = request.child();
+        let half = streamed.with(|| {
+            provide_context(session);
+            provide_context(auth);
+            provide_context(endorsements);
+            build()
+        });
+        reader.cleanup();
+        streamed.with(|| use_late(half));
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn auth_facts_of_a_disposed_reader_are_unavailable_instead_of_a_panic() {
+        after_reader_disposal(
+            || {
+                let session = use_context::<crate::account::Session>();
+                let controller = Endorsements::current().unwrap().controller;
+                (
+                    authentication_available(true, session, controller),
+                    authentication_pending(true, session),
+                    session_refusal(session),
+                )
+            },
+            |(available, pending, refusal)| {
+                assert!(!available.get_untracked());
+                assert!(!pending.get_untracked());
+                assert_eq!(
+                    refusal.get_untracked().as_deref(),
+                    Some("Chưa xác nhận được phiên. Tải lại để kiểm tra.")
+                );
+            },
+        );
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_streamed_half_rendered_after_reader_disposal_offers_no_sign_in() {
+        after_reader_disposal(
+            || {
+                view! { <WorkEndorsement revision_id="r1".to_string() summaries=Some(summaries("r1", 12)) /> }
+            },
+            |view| {
+                let html = view.to_html();
+                let (_, toggle) = html.split_once("id=\"endorse-work\"").unwrap();
+                let (button, _) = toggle.split_once('>').unwrap();
+                assert!(button.contains("aria-disabled=\"true\""), "{button}");
+                assert!(!button.contains("aria-busy=\"true\""), "{button}");
+            },
+        );
     }
 
     #[test]
