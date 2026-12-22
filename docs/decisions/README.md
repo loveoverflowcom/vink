@@ -176,9 +176,9 @@ Bản trước [VDR-SAVED-WORKS@r1](proposals/saved-works/VDR-SAVED-WORKS.r1.tom
 
 ### Bộ sưu tập cá nhân
 
-[Epic #693](https://github.com/loveoverflowcom/vink/issues/693) ghi chấp thuận nghiệp vụ Q1–Q9 ngày 30/11/2026; [đặc tả Collections](../domains/collections/specification.md). `O-01`/`O-02` hiện hành ở r1 `OPEN`; các head `PENDING`: [O-01@r2](proposals/collections/O-01.r2.toml), [O-02@r2](proposals/collections/O-02.r2.toml), [VDR-PERSONAL-COLLECTIONS@r1](proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml).
+[Epic #693](https://github.com/loveoverflowcom/vink/issues/693) ghi chấp thuận nghiệp vụ Q1–Q9 ngày 30/11/2026; [đặc tả Collections](../domains/collections/specification.md). `O-01`/`O-02` hiện hành ở r1 `OPEN`; các head `PENDING`: [O-01@r2](proposals/collections/O-01.r2.toml), [O-02@r2](proposals/collections/O-02.r2.toml). [VDR-PERSONAL-COLLECTIONS@r2](proposals/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) là `PRODUCT_CONFIRMED` ngày 22/12/2026 ([signoff](signoffs/collections/VDR-PERSONAL-COLLECTIONS.r2.toml)): đổi trực tiếp Chỉ mình tôi ↔ Công khai, bỏ kiểm duyệt tên/mô tả ([#1201](https://github.com/loveoverflowcom/vink/issues/1201)); [@r1](proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) là lịch sử, chưa từng được ký.
 
-[Epic #981](https://github.com/loveoverflowcom/vink/issues/981) ghi hướng thiết kế owner duyệt ngày 10/12/2026 (chưa phải signoff): [VDR-COLLECTIONS-R4@r1](proposals/collections/VDR-COLLECTIONS-R4.r1.toml) (`PENDING`). Xem [LayoutSpec R4](../domains/collections/web-layout-r4.md).
+[Epic #981](https://github.com/loveoverflowcom/vink/issues/981) ghi hướng thiết kế owner duyệt ngày 10/12/2026: [VDR-COLLECTIONS-R4@r1](proposals/collections/VDR-COLLECTIONS-R4.r1.toml) (lịch sử, chưa từng được ký). [@r2](proposals/collections/VDR-COLLECTIONS-R4.r2.toml) giữ CHOICE-A..E và là `PRODUCT_CONFIRMED` ngày 22/12/2026 ([signoff](signoffs/collections/VDR-COLLECTIONS-R4.r2.toml)). Xem [LayoutSpec R4](../domains/collections/web-layout-r4.md).
 
 ### Quyền tác giả và giới hạn kiểm duyệt
 

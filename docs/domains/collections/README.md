@@ -24,9 +24,9 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Tu
 | [Thứ tự tác giả đặt theo từng bộ sưu tập](../../../docs/decisions/proposals/collections/O-02.r2.toml) · `O-02@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Bài ngắn và bộ sưu tập cá nhân](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L42) · `USER-09@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Bộ sưu tập R4: nút tạo tonal, avatar bộ, Menu neo, Dialog xóa và Dialog thêm tác phẩm](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml) · `VDR-COLLECTIONS-R4@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Bộ sưu tập R4: giữ CHOICE-A..E, đổi menu và dòng phụ sang đổi quyền trực tiếp](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r2.toml) · `VDR-COLLECTIONS-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Bộ sưu tập R4: giữ CHOICE-A..E, đổi menu và dòng phụ sang đổi quyền trực tiếp](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r2.toml) · `VDR-COLLECTIONS-R4@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/collections/VDR-COLLECTIONS-R4.r2.toml) | Hiệu lực · mới nhất |
 | [Quyền đọc, metadata và bề mặt Bộ sưu tập V1](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) · `VDR-PERSONAL-COLLECTIONS@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1 (bỏ duyệt tên/mô tả)](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) · `VDR-PERSONAL-COLLECTIONS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1 (bỏ duyệt tên/mô tả)](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) · `VDR-PERSONAL-COLLECTIONS@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) | Hiệu lực · mới nhất |
 
 ## 14.4. Tuyển tập cá nhân (COL)
 

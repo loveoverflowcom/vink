@@ -1,6 +1,8 @@
 # Tuyển tập cá nhân
 
-Yêu cầu [COL-01..06](README.md#col-01), AUD-01/02 và PUB-02/04/05/07. USER-09 và D-10/D-16 giữ phạm vi tác phẩm ngắn của chính tác giả. Ngày 30/11/2026, chủ sản phẩm chốt Q1–Q9 chọn A trong [Epic #693](https://github.com/loveoverflowcom/vink/issues/693). Ngày 21/12/2026, chủ sản phẩm đổi Q4 và Q8 trong [#1201](https://github.com/loveoverflowcom/vink/issues/1201) để gỡ kiểm duyệt tên/mô tả tuyển tập, chỉ kiểm tra tên đơn giản và giữ nguyên kiểm duyệt từng tác phẩm. Các proposal của [registry](../../decisions/README.md#bộ-sưu-tập-cá-nhân) (`VDR-PERSONAL-COLLECTIONS@r2`, `VDR-COLLECTIONS-R4@r2`) giữ `PENDING` đến khi có signoff cho đúng revision và SHA-256.
+Yêu cầu [COL-01..06](README.md#col-01), AUD-01/02 và PUB-02/04/05/07. USER-09 và D-10/D-16 giữ phạm vi tác phẩm ngắn của chính tác giả. Ngày 30/11/2026, chủ sản phẩm chốt Q1–Q9 chọn A trong [Epic #693](https://github.com/loveoverflowcom/vink/issues/693). Ngày 21/12/2026, chủ sản phẩm đổi Q4 và Q8 trong [#1201](https://github.com/loveoverflowcom/vink/issues/1201) để gỡ kiểm duyệt tên/mô tả tuyển tập, chỉ kiểm tra tên đơn giản và giữ nguyên kiểm duyệt từng tác phẩm. `VDR-PERSONAL-COLLECTIONS@r2` và `VDR-COLLECTIONS-R4@r2` là `PRODUCT_CONFIRMED` theo signoff ngày 22/12/2026 ([registry](../../decisions/README.md#bộ-sưu-tập-cá-nhân)); `O-01@r2` và `O-02@r2` vẫn `PENDING`.
+
+<!-- vdr: active VDR-PERSONAL-COLLECTIONS@r2 -->
 
 ## Luật sản phẩm
 
