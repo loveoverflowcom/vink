@@ -1,9 +1,7 @@
 # Tradeoffs, estimation and fitness functions
 
-Triggered reference for [vink-architect](../SKILL.md); open only the section the decision needs.
-Dependency metrics live in [physical design](physical-design.md#measuring); authority sequences
-live in [caller-first contract](caller-first-contract.md). Never impose mandatory numeric
-forecasts, invented SLOs, full workshops or unapproved CI gates.
+Open only the section the decision needs. None of them requires a numeric forecast, an invented SLO, a full
+workshop or a new CI gate.
 
 ## Quality scenarios and tradeoffs
 
@@ -35,9 +33,7 @@ stay qualitative and label unmeasured dimensions explicitly.
 1. **Observed baseline:** pin SHA, target, profile, features, cache state (cold/warm), host and
    workload/corpus. Reuse Vink owners
    ([local resource budget](../../../../docs/engineering/local-resource-budget.md),
-   [Web perf baseline](../../../../docs/engineering/web-performance-baseline.md),
-   [scoped workflows](../../../../docs/engineering/scoped-workflows.md); `#497` when landed)
-   instead of duplicating SRE handbooks.
+   [Web perf baseline](../../../../docs/engineering/web-performance-baseline.md); `#497` when landed).
 2. **Assumptions, range & abstraction cost:** state workload assumptions and a range with
    confidence (or `non-numeric / unmeasured`). Avoid false precision, ungrounded percentages and
    effort hours from LOC. Weigh every new crate, service, trait, queue or cache on **build**,
@@ -81,10 +77,3 @@ Reuse existing Vink fitness owners before proposing a new guard:
 A genuinely new guard proposal must state authority, scope (atomic/holistic), cadence
 (triggered/continuous), oracle, negative control, false-positive risk, cost and owner; CI/merge
 policy changes require explicit owner approval.
-
-## Background sources
-
-Optional provenance (not preload): SEI ATAM (Kazman, Klein, Clements); John Lakos, *Large-Scale C++
-Software Design* (1996, ch. 2–7); David L. Parnas (1972, information hiding); Neal Ford, Rebecca
-Parsons & Patrick Kua, *Building Evolutionary Architectures*; Robert C. Martin (`Ca`/`Ce`/`I`);
-Cargo Reference (`cargo tree`, `cargo --timings`); Agent Skills Specification (`agentskills.io`).

@@ -1,83 +1,55 @@
-# API contracts, surface isolation and compatibility
+# API contracts
 
-Use this reference when adding, changing or retiring HTTP v1 routes or private service RPCs.
-Keep domain policy independent of Axum, SQLx, Leptos and provider SDKs, and check real callers
-before changing wire shapes ([HTTP v1 README](../../../../services/vink-app/contracts/http/v1/README.md)).
+Open when adding, changing or retiring an HTTP v1 route or a private RPC.
+[API engineering](../../../../docs/engineering/api-engineering.md) owns the three surfaces,
+compatibility classes and delivery order. The
+[Protobuf guide](../../../../docs/engineering/protobuf-guide.md) owns schema and codegen commands.
 
-## Three isolated surfaces
+## Small additive change
 
-| Surface | Entrance & transport | Credential & Origin | Authority & cache |
-| --- | --- | --- | --- |
-| **Product HTTP** | `/api/v1/*` | Guest, Product Session (`__Host-vink_session`), or Product Bearer; unsafe methods require Product `Origin` | Active standing / ownership / Moderator capability (`Reviewer<false>`) resolved at commit; private reads use `no-store` |
-| **Staff HTTP** | `/api/v1/staff/*` (mounted only when `VINK_STAFF_ORIGIN` is set) | Staff Session (`__Host-vink_staff_session`, 2FA, 8h TTL); requests with `Origin` or unsafe methods require exact `VINK_STAFF_ORIGIN` | Business routes require `StaffAdmin`; designated sensitive operations also require sign-in within 5 minutes. Staff mutations recheck the seat at commit; all responses `no-store` |
-| **Private RPC** | Unix domain socket only (`vink-identity`, `vink-notifications`) | Peer UID (`VINK_IDENTITY_SERVER_UID` / configured caller) + per-call deadline | Never exposed over TCP, browser bundles or interactive Try-it docs |
+1. Search the [operation catalog](../../../../services/vink-app/contracts/http/v1/catalog.toml) by path
+   for the owner, fixtures and `test_selector`. Find every caller in `apps/`, `services/` and `xtask/`.
+2. Write one success and each refusal this caller can meet before naming a DTO. A new business
+   operation starts in Protobuf. An existing JSON operation keeps its serializer and fixtures until its
+   slice of the [migration](https://github.com/loveoverflowcom/vink/issues/884) is qualified.
+3. Implement domain outcome → use case → persistence → handler. Private and Staff responses are
+   `no-store`.
+4. Update provider fixtures, each consumer's decoder and the catalog together. Then run
+   `cargo xtask api-reference`, plus `cargo xtask proto generate` when a schema changed.
+5. Run `cargo xtask verify static api` and `cargo xtask verify api contract --domain <d>`. Add
+   `verify api pg --domain <d>` when the claim depends on commit-time authority, a lock or CAS, and
+   `verify api live --scenario <s>` when it crosses processes. Browser E2E comes after these.
 
-Do not cross-accept credentials between Product and Staff, fall back between surfaces on refusal,
-or rely on UI projections (`CurrentAccount`) as server authorization
-([staff router](../../../../docs/domains/moderation/staff-router.md),
-[staff session](../../../../docs/domains/accounts/staff-session.md)).
+## Open by condition
 
-## Canonical owners by data kind
-
-Use the following owner for each part of an operation's contract.
-
-- **Business semantics & authority rules:** owning specs in `docs/domains/` and effective records
-  in `docs/decisions/`.
-- **Wire shapes & fixtures:** for new and migrated business APIs, the providing service owns
-  the versioned `.proto` by surface and domain. Each consumer generates only its bindings and
-  maps wire types to local types in its adapter. For existing JSON operations, consult the provider
-  serializer, contract Markdown and JSON fixtures until that operation's migration is qualified.
-- **Static API reference:** generated/indexed views pointing to code owners, never edited into a
-  divergent spec.
-- **Runtime evidence:** unit/contract parity plus real PostgreSQL or multi-binary HTTP tests; schema
-  validation alone never proves commit-time locks, CAS or authorization.
-
-## API-first delivery sequence
-
-1. **Caller & refusals first:** trace the concrete caller journey and write the refusal matrix
-   (`Actor × Purpose × Carrier × Origin × Scope × Target × State`) before designing DTOs
-   ([caller-first contract](../../vink-architect/references/caller-first-contract.md)).
-2. **Schema and fixtures:** design new business operations in Protobuf from the start. For an
-   existing operation, use the [migration epic](https://github.com/loveoverflowcom/vink/issues/884)
-   to identify its slice, then trace the callers from the checkout. Keep the
-   [operation catalog](../../../../services/vink-app/contracts/http/v1/catalog.toml) aligned with
-   the mounted route or RPC. Account for compatibility aliases and non-business probes separately.
-   Specify success and typed refusals, then test provider output and each caller against binary
-   fixtures. Retain JSON fixtures for callers within the rollback window.
-3. **Provider implementation:** implement pure domain outcome, application port/use case,
-   PostgreSQL transaction/CAS/lock and HTTP/RPC adapter. Keep `no-store` on private/Staff responses
-   and verify conditional `ETag` invalidation on public reads.
-4. **Consumer parity:** regenerate affected bindings with the pinned toolchain, check for drift
-   and exercise failure mappings in the calling Web, Admin or RPC adapter. The caller imports
-   its local binding. Keep generators in development tooling and wire types outside domain
-   logic and reusable UI. [Physical design](../../vink-architect/references/physical-design.md)
-5. **Smallest scoped check:** run static doc/contract checks, unit/fixture parity, targeted
-   PostgreSQL (`--filter`) and headless live HTTP before browser E2E
-   ([verification guide](verification.md)).
-
-## Change classification & compatibility
-
-Keep published field numbers stable and reserve removed numbers and names. Model absent,
-default and explicit clear separately when they have different effects. Define how readers
-and commands handle unknown fields and enum values. Check old client/new provider and new
-client/old provider over the supported rollout window, including malformed and oversized bodies.
-
-For Product and Staff, negotiate HTTP representations via `Accept` and `Content-Type`, decode
-the response by its actual media type and preserve status, cookies, Origin and cache semantics.
-Check representation-specific validators and `Vary: Accept` when a cacheable route negotiates.
-After an uncertain write, reconcile by command ID, receipt or a fresh read before any retry.
-Never switch codec and resend the command on a timeout. Keep JSON only for documented compatibility
-and rollback callers. Follow the epic for tool selection and RPC transport qualification.
-
-| Change kind | Required check & rollout rule |
+| The change | Open |
 | --- | --- |
-| **Additive compatible** | Use dual-side fixtures to verify how existing consumers handle new optional fields and unknown enum values. |
-| **Behavioral correction** | Document the fixed bug, update affected fixtures/tests and confirm no caller relies on old behavior. |
-| **Breaking wire / semantics** | List all callers (`vink-web`, `vink-admin-web`, services), define rollout order (provider vs consumer), old/new compatibility, migration/down and rollback before editing. |
-| **Retire duplicate / unused** | Verify zero callers across `apps/`, `services/*/tests/`, `xtask/` and contracts; test `404` or `410` per policy. |
-| **Security fix** | Fail closed immediately; never preserve compatibility aliases that permit purpose, origin or authority bypass. |
+| Adds a credential, a surface or a privileged caller | [Caller-first contract](../../vink-architect/references/caller-first-contract.md): start from the refused case |
+| Differs in credential, Origin or cache between Product, Staff and RPC | [Three surfaces](../../../../docs/engineering/api-engineering.md#ba-bề-mặt); Staff permissions in the [Staff router](../../../../docs/domains/moderation/staff-router.md) |
+| Changes behavior, breaks a wire shape, retires a route or fixes a security hole | [Compatibility and order](../../../../docs/engineering/api-engineering.md#tương-thích-và-thứ-tự-triển-khai): callers, rollout and rollback before editing |
+| Adds or migrates a Protobuf operation | [Procedure](../../../../docs/engineering/protobuf-guide.md#3-quy-trình-thêm-hoặc-di-chuyển-một-thao-tác-sang-protobuf) |
 
-## Physical restraint
+## Rules a diff must keep
 
-Keep OpenAPI generators, static renderers and CLI helpers in `xtask/` or build/dev tooling—never add
-proc-macro schema crates to runtime services or WASM apps, and keep Staff HTTP on the dedicated Vink Admin origin and private RPC on service sockets.
+- **Surfaces.** Never accept a Product credential on Staff or the reverse, and never fall back to
+  another surface after a refusal. A UI projection such as `CurrentAccount` is not authority. Staff
+  mutations check the seat again at commit. Private RPC stays on Unix sockets, checks the peer UID and
+  never appears over TCP, in a browser bundle or in Try-it docs.
+- **Meaning.** Domain docs and effective decisions own business rules; the provider owns the schema and
+  fixtures; generated references are never edited by hand. Consumers map wire types to local types in
+  their adapter, so wire types stay out of domain logic and reusable UI.
+- **Evolution.** Published field numbers stay stable; removed numbers and names are reserved. Keep
+  absent, default and explicit clear separate when their effects differ. Define how each side treats
+  unknown fields and enum values. Test old client with new provider and the reverse across the rollout
+  window, including malformed and oversized bodies.
+- **Negotiation.** Product and Staff negotiate with `Accept` and `Content-Type`, decode by the actual
+  response type and keep status, cookies, Origin and cache semantics. A negotiated cacheable route sends
+  `Vary: Accept` and a validator per representation; check access before the `ETag`.
+- **Uncertain writes.** Reconcile by command ID, receipt or a fresh read before retrying. Never switch
+  codec and resend a command after a timeout.
+- **Retiring and security.** Prove zero callers, then test the documented `404` or `410`. A security fix
+  fails closed at once; no alias may keep a purpose, origin or authority bypass.
+- **Tooling.** Generators and renderers stay in `xtask/` or build tooling. No proc-macro schema crate in
+  a service or WASM app, no shared service-to-frontend DTO crate and no Vink–Cantos package.
+
+Schema validation and fixture parity never prove locks, CAS or authorization at commit.
