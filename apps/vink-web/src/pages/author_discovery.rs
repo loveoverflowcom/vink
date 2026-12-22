@@ -132,7 +132,7 @@ pub(crate) fn author_search_content(
             {(!combined).then(|| q.with_value(|q| results_heading(q)))}
             <Show when=move || return_notice.get()>
                 <p id="author-search-notice" role="status" class="vk-author-search__notice">
-                    "Một hồ sơ không còn truy cập được; danh sách đã cập nhật."
+                    <span data-nosnippet="">"Một hồ sơ không còn truy cập được; danh sách đã cập nhật."</span>
                 </p>
             </Show>
             <Transition fallback=move || view! {
@@ -165,7 +165,7 @@ pub(crate) fn author_search_content(
                     view! {
                         {combined.then(author_group_heading)}
                         {tag_scope_note.then(|| view! {
-                            <p id="author-search-tag-scope" class="vk-author-search__scope-note">"Bộ lọc thẻ chỉ áp dụng cho tác phẩm."</p>
+                            <p id="author-search-tag-scope" class="vk-author-search__scope-note"><span data-nosnippet="">"Bộ lọc thẻ chỉ áp dụng cho tác phẩm."</span></p>
                         })}
                         {content}
                     }.into_any()
@@ -177,7 +177,7 @@ pub(crate) fn author_search_content(
 
 fn author_group_heading() -> impl IntoView {
     view! {
-        <div class="vk-search-group-heading">
+        <div data-nosnippet="" class="vk-search-group-heading">
             <Heading id=RESULTS_HEADING level=HeadingLevel::H2 role=TypeRole::Title>"Tác giả"</Heading>
         </div>
     }
@@ -192,7 +192,7 @@ fn results_heading(q: &str) -> impl IntoView + use<> {
     };
     view! {
         <Heading id=RESULTS_HEADING level=HeadingLevel::H2 role=TypeRole::Title attr:tabindex="-1">
-            {title}
+            <span data-nosnippet="">{title}</span>
         </Heading>
     }
 }
@@ -340,9 +340,9 @@ fn AuthorResults(
     view! {
         <Show when=move || results.with(|state| state.rows.is_empty())>
             {if has_cursor || has_next {
-                view! { <p role="status">"Trang này chưa có tác giả."</p> }.into_any()
+                view! { <p role="status"><span data-nosnippet="">"Trang này chưa có tác giả."</span></p> }.into_any()
             } else if !source_empty {
-                view! { <p role="status">"Chưa thể hiển thị kết quả tác giả."</p> }.into_any()
+                view! { <p role="status"><span data-nosnippet="">"Chưa thể hiển thị kết quả tác giả."</span></p> }.into_any()
             } else if !combined {
                 view! { <SearchEmpty suggestions /> }.into_any()
             } else {
@@ -356,6 +356,8 @@ fn AuthorResults(
                 children=move |row| {
                     let author = row.author;
                     let handle = author.handle.clone();
+                    #[cfg(feature = "browser")]
+                    let pen_name = author.pen_name.clone();
                     let id = format!("search-author-{handle}");
                     let identity = q.with_value(|q| search_author_identity(author, id, q));
                     view! {
@@ -363,7 +365,7 @@ fn AuthorResults(
                             {identity}
                             {
                                 #[cfg(feature = "browser")]
-                                { view! { <browser::AuthorFollow handle membership own_handle on_refresh /> } }
+                                { view! { <browser::AuthorFollow handle pen_name membership own_handle on_refresh /> } }
                                 #[cfg(not(feature = "browser"))]
                                 { let _ = handle; }
                             }
@@ -373,9 +375,9 @@ fn AuthorResults(
             />
         </ul>
         {more_in_scope.then(|| view! {
-            <a id="search-more-authors" class="vk-ui-link vk-search-more" href=first_href>"Xem thêm tác giả"</a>
+            <a id="search-more-authors" class="vk-ui-link vk-search-more" href=first_href><span data-nosnippet="">"Xem thêm tác giả"</span></a>
         })}
-        <div class="grid justify-items-start gap-vk-2">
+        <div data-nosnippet="" class="grid justify-items-start gap-vk-2">
             {move || results.with(|state| state.append_error.as_ref().map(|error| {
                 let (message, restart) = match error {
                     LoadError::Invalid(InvalidRead::RestartCursor) =>
@@ -576,9 +578,9 @@ mod tests {
             };
             let matching = render(" @DO-ANH ");
             let plain = render("");
-            assert!(plain.contains("<span class=\"vk-ui-byline__handle vk-ui-identity-handle\">@do-anh</span>"));
+            assert!(plain.contains("<span data-nosnippet=\"\" class=\"vk-ui-byline__handle vk-ui-identity-handle\">@do-anh</span>"));
             assert!(matching.contains("<span class=\"vk-ui-byline__name vk-ui-identity-name\">Đỗ Ánh</span>"));
-            let marked = "<span class=\"vk-ui-byline__handle vk-ui-identity-handle\"><mark class=\"vk-search-mark\">@do-anh</mark></span>";
+            let marked = "<span data-nosnippet=\"\" class=\"vk-ui-byline__handle vk-ui-identity-handle\"><mark class=\"vk-search-mark\">@do-anh</mark></span>";
             assert!(matching.contains(marked));
             assert_eq!(matching.matches("<mark").count(), 1);
             for html in [&plain, &matching] {

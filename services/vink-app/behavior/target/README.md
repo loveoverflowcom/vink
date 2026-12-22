@@ -52,7 +52,7 @@ Runner, cho từng model:
    (`vink-target-spec-vectors-v1`): mỗi bước gồm command, outcome và state sau commit. JS chỉ
    chuyển kiểu ITF, không tính lại transition. Runner đòi đủ danh sách outcome và các điều kiện
    non-vacuity ghi trong `verify.mjs` (ví dụ: r1 vẫn công khai khi r2 bị từ chối; khách đọc đúng
-   bình luận đã duyệt trên tombstone; bốn dòng bảng chân trị của bộ sưu tập).
+   bình luận đã duyệt trên tombstone; bốn dòng bảng chân trị của tuyển tập).
 4. Negative control: action mutation chỉ bỏ **một** guard, chạy với invariant phải vi phạm; đòi
    exit 1, thông báo `Invariant violated`, ITF `violation` và nội dung counterexample cụ thể. Lỗi
    parse/type/runtime không được tính.

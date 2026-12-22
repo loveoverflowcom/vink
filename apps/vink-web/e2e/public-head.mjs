@@ -17,6 +17,31 @@ function inspectHead(doc) {
   };
 }
 
+// Only these three HTML elements carry Google's exclusion. Inspect text nodes
+// instead of visibility so closed dialogs and assistive labels are covered too.
+function inspectSnippet(doc, required) {
+  const excluded = 'div[data-nosnippet],span[data-nosnippet],section[data-nosnippet]';
+  const content = [
+    '#explore-heading h1', '#explore-heading p', '.vk-public-row__title',
+    '.vk-public-row__excerpt', '.vk-ui-byline__name', '#reader-header h1',
+    '.vk-document', '#author-profile-heading', '.vk-author-bio', '#collection-title',
+    '.vk-collections__description', '.vk-collections__listing-body > a', '.vk-collections__work-link',
+  ].join(',');
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const found = new Set();
+  const leaks = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const parent = node.parentElement;
+    if (!node.data.trim() || parent.closest('script,style,template,' + excluded)) continue;
+    if (!parent.closest(content)) leaks.push(parent.outerHTML.slice(0, 120));
+    for (const selector of required) {
+      if (parent.closest(selector)) found.add(selector);
+    }
+  }
+  return { leaks, missing: required.filter(selector => !found.has(selector)) };
+}
+
 export async function publicHeadMatrix(page, base, { work, profile, collection, tag }, check) {
   const inspect = '(' + inspectHead.toString() + ')';
   const read = () => page.eval(inspect + '(document)');
@@ -51,9 +76,13 @@ export async function publicHeadMatrix(page, base, { work, profile, collection, 
     check(published.includes(base + path), 'sitemap includes ' + path);
   }
   const matrix = [
-    ['/', 'WebSite'], [tag, null], [profile, null], [work, 'CreativeWork'], [collection, null],
+    ['/', 'WebSite', ['.vk-public-row__title', '.vk-ui-byline__name']],
+    [tag, null, ['#explore-heading h1', '.vk-public-row__title']],
+    [profile, null, ['#author-profile-heading', '.vk-profile-work__link']],
+    [work, 'CreativeWork', ['#reader-paper h1', '.vk-ui-byline__name', '.vk-document']],
+    [collection, null, ['#collection-title', '.vk-collections__work-link']],
   ];
-  for (const [path, schemaType] of matrix) {
+  for (const [path, schemaType, required] of matrix) {
     const url = base + path;
     const response = await fetch(url, { headers: { accept: 'text/html' } });
     check(response.status === 200, 'public HTML ' + path);
@@ -82,11 +111,18 @@ export async function publicHeadMatrix(page, base, { work, profile, collection, 
     }
     check(raw.schema.length === (schemaType ? 1 : 0) &&
       (!schemaType || raw.schema[0]['@type'] === schemaType && raw.schema[0].url === url), 'structured data ' + path);
+    async function checkSnippet(doc, stage) {
+      const result = await page.eval('(' + inspectSnippet.toString() + ')(' + doc + ',' + JSON.stringify(required) + ')');
+      check(!result.leaks.length && !result.missing.length, stage + ' snippet ' + path + ' ' + JSON.stringify(result));
+    }
+    await checkSnippet('new DOMParser().parseFromString(' + JSON.stringify(html) + ', "text/html")', 'SSR');
     await page.goto(url);
     await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'hydrated ' + path);
     if (path === work) {
-      check(await page.eval("!document.querySelector('.vk-document').closest('[data-nosnippet]') && !!document.querySelector('#navigation').closest('div[data-nosnippet]')"), 'article available to snippets, navigation excluded');
+      check(raw.schema[0].description === raw.description &&
+        raw.title === raw.card.title + ' — ' + raw.schema[0].author.name + ' | Vink', 'Reader byline and description agree with structured data');
     }
+    await checkSnippet('document', 'hydrated');
     check(JSON.stringify(await read()) === JSON.stringify(raw), 'raw HTML matches mounted head ' + path);
   }
   const before = await read();

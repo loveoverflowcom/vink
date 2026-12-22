@@ -1086,7 +1086,10 @@ mod desk {
         assert_pb(
             "collections.owner-list.pb",
             &wire::Page {
-                items: vec![summary("Vệt mưa")],
+                items: vec![wire::OwnerListing {
+                    summary: summary("Vệt mưa"),
+                    member_count: 2,
+                }],
                 next_cursor: Some("c1".into()),
             },
         );

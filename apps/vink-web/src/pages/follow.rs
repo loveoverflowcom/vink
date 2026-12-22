@@ -207,7 +207,7 @@ pub(super) fn ProfileSocial(
         <header class="vk-author-identity vk-author-social vk-profile-surface">
           <div class="vk-author-identity__top">
             <ProfileSeal pen_name=pen_name.get_value() image />
-            <div id="follow" class="vk-follow-region">
+            <div data-nosnippet="" id="follow" class="vk-follow-region">
             {move || match session.standing.get() {
                 // This native link carries no session authority. It is the SSR fallback while
                 // the browser is checking standing, and remains the guest action after hydration.
@@ -259,16 +259,16 @@ pub(super) fn ProfileSocial(
                 <h1 id="author-profile-heading" class="vk-ui-identity-name" tabindex="-1">{pen_name.get_value()}</h1>
                 {is_moderator.then(|| view! { <vink_ui::ModeratorBadge profile=true /> })}
             </div>
-            <p class="vk-ui-identity-handle">{display_handle}</p>
+            <p class="vk-ui-identity-handle"><span data-nosnippet="">{display_handle}</span></p>
           </div>
           {bio.map(|text| view! { <p class="vk-author-bio">{text}</p> })}
-          <div class="vk-author-social__facts" data-tooltip-group="">
+          <div data-nosnippet="" class="vk-author-social__facts" data-tooltip-group="">
             <ProfileRelationships public own=own_relationships.read_only()
                 on_retry=Callback::new(move |()| on_summary.run(None)) />
             {children.map(|score| score())}
           </div>
           <Show when=show_mutual>
-              <span id="follow-mutual" class="vk-follow-mutual">"Theo dõi lẫn nhau"</span>
+              <span data-nosnippet="" id="follow-mutual" class="vk-follow-mutual">"Theo dõi lẫn nhau"</span>
           </Show>
         </header>
     }
@@ -692,7 +692,7 @@ fn RelationshipResults(
                             {pen_name}
                         </Heading>
                         {public_handle.map(|handle| view! {
-                            <p class="vk-ui-identity-handle">{handle}</p>
+                            <p class="vk-ui-identity-handle"><span data-nosnippet="">{handle}</span></p>
                         })}
                     </div>
                 </div>
@@ -720,7 +720,7 @@ fn RelationshipResults(
                                     data-rel-cursor=row.return_cursor>
                                     <AuthorIdentity author id=Some(row_id) size=AvatarSize::Medium />
                                     {(is_own && row.mutual).then(|| view! {
-                                        <span class="vk-follow-mutual bg-transparent px-0 font-vk-ui text-vk-caption text-vk-on-surface-variant">
+                                        <span data-nosnippet="" class="vk-follow-mutual bg-transparent px-0 font-vk-ui text-vk-caption text-vk-on-surface-variant">
                                             "Theo dõi lẫn nhau"
                                         </span>
                                     })}
@@ -772,11 +772,11 @@ fn RelationshipResults(
                             on_first.run(());
                         }
                     }>
-                    "Về trang đầu"
+                    <span data-nosnippet="">"Về trang đầu"</span>
                 </UiLink>
             </Show>
             <Show when=move || cursor.with(Option::is_some)>
-                <div class="vk-rel-pagination grid justify-items-start gap-vk-2">
+                <div data-nosnippet="" class="vk-rel-pagination grid justify-items-start gap-vk-2">
                     <Show when=move || hydrated.get() fallback=move || {
                         cursor.get().map(|c| view! {
                             <UiLink variant=LinkVariant::Standalone attr:id="rel-next-link"
@@ -809,7 +809,7 @@ fn CurrentRelationshipDirection(
     #[prop(optional)] selected: bool,
 ) -> impl IntoView {
     view! {
-        <span class="vk-rel-direction" aria-current=selected.then_some("page")>
+        <span data-nosnippet="" class="vk-rel-direction" aria-current=selected.then_some("page")>
             <span class="min-w-0 wrap-anywhere">{direction_label(direction)}</span>
             {move || count.get().map(|count| view! {
                 <span id="relationship-count"
@@ -871,7 +871,7 @@ fn RelationshipDirections(
                                 attr:data-profile-return="true"
                                 attr:class="vk-rel-direction"
                                 href=expected.clone()>
-                                {direction_label(opposite)}
+                                <span data-nosnippet="">{direction_label(opposite)}</span>
                             </UiLink>
                         };
                         let (left, right) = match direction {
@@ -887,7 +887,7 @@ fn RelationshipDirections(
                     Some(Err(())) => view! {
                         <div>
                             <CurrentRelationshipDirection direction count />
-                            <div class=RELATIONSHIP_DIRECTIONS_CLASS>
+                            <div data-nosnippet="" class=RELATIONSHIP_DIRECTIONS_CLASS>
                                 <p class="m-0" role="status">"Chưa kiểm tra được danh sách theo dõi còn lại."</p>
                                 <Button id="rel-direction-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal
                                     on_press=Callback::new(move |()| advance.update(|n| *n += 1))>
@@ -913,7 +913,7 @@ fn RelationshipState(
     children: Children,
 ) -> impl IntoView {
     view! {
-        <section id="relationship-list" class="vk-state-page [--vk-type-title-font:var(--vk-font-ui)]"
+        <section data-nosnippet="" id="relationship-list" class="vk-state-page [--vk-type-title-font:var(--vk-font-ui)]"
             aria-labelledby="relationship-title">
             <div id=state_id class="vk-state-slot">
                 <EmptyState icon heading=HeadingLevel::H1 title title_id="relationship-title" message alert>
@@ -948,7 +948,7 @@ fn render_list_status(
                 &format!("/@{name}/{}", direction.web_segment()),
                 &href,
             );
-            view! { <UiLink href=href>"Mở địa chỉ hiện tại"</UiLink> }.into_any()
+            view! { <UiLink href=href><span data-nosnippet="">"Mở địa chỉ hiện tại"</span></UiLink> }.into_any()
         }
         LiveListState::Restart { author, direction } => {
             let list_url = format!("/@{}/{}", author.handle, direction.web_segment());

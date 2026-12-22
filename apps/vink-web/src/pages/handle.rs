@@ -213,10 +213,9 @@ fn render_profile(
             summary_update.set_value(Some(on_summary));
             let profile_handle = author.handle.clone();
             let score_handle = profile_handle.clone();
-            let description = bio.as_deref().filter(|s| !s.trim().is_empty()).map_or_else(
-                || format!("Tác phẩm và bộ sưu tập của {} trên Vink.", author.pen_name),
-                str::to_owned,
-            );
+            let description = super::metadata::introduction(bio.as_deref(), || {
+                format!("Tác phẩm và tuyển tập của {} trên Vink.", author.pen_name)
+            });
             let href = author.href.clone();
             let canonical = move || crate::canonical_url(&href);
             let name = author.pen_name.clone();
@@ -246,7 +245,8 @@ fn render_profile(
         }
         Ok(AuthorResolution::Alias { href }) => {
             redirect_alias(status, &format!("/@{name}"), &href);
-            return view! { <a href=href>"Mở địa chỉ hiện tại"</a> }.into_any();
+            return view! { <a href=href><span data-nosnippet="">"Mở địa chỉ hiện tại"</span></a> }
+                .into_any();
         }
         Ok(AuthorResolution::Gone) => (
             410,
@@ -347,7 +347,7 @@ fn ProfileTabs(
     // Keep the concrete tab controls out of the parent SSR future. In debug
     // builds the nested async view otherwise exceeds the default thread stack.
     let tabs = view! {
-        <div class="vk-profile-tabs" role="tablist" aria-label="Nội dung công khai" on:keydown=navigate>
+        <div data-nosnippet="" class="vk-profile-tabs" role="tablist" aria-label="Nội dung công khai" on:keydown=navigate>
             <Button id="author-works-tab" variant=ButtonVariant::Text role="tab"
                 selected=Signal::derive(move || !collections.get()) controls="author-works-panel".to_owned()
                 tab_index=Signal::derive(move || if collections.get() { -1 } else { 0 })
@@ -358,7 +358,7 @@ fn ProfileTabs(
                 selected=Signal::derive(move || collections.get()) controls="author-collections-panel".to_owned()
                 tab_index=Signal::derive(move || if collections.get() { 0 } else { -1 })
                 on_press=Callback::new(move |()| collections.set(true))>
-                "Bộ sưu tập"{collections_count}
+                "Tuyển tập"{collections_count}
             </Button>
         </div>
     }.into_any();
@@ -367,7 +367,7 @@ fn ProfileTabs(
         <section id="author-works-panel" role="tabpanel" aria-labelledby="author-works-tab"
             hidden=move || collections.get() tabindex="0"
             class="[&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
-            <h2 id="author-works-heading" class="vk-ui-visually-hidden">"Tác phẩm"</h2>
+            <h2 id="author-works-heading" class="vk-ui-visually-hidden"><span data-nosnippet="">"Tác phẩm"</span></h2>
             {works_region(publications, has_public_works, continued, href, move || retry.run(()))}
         </section>
         <div id="author-collections-panel" role="tabpanel" aria-labelledby="author-collections-tab"
@@ -404,21 +404,21 @@ fn works_region(
             };
             view! {
                 {body}
-                {next.map(|href| view! { <UiLink href>"Trang tiếp"</UiLink> })}
-                {continued.then(|| view! { <UiLink href>"Về trang đầu"</UiLink> })}
+                {next.map(|href| view! { <UiLink href><span data-nosnippet="">"Trang tiếp"</span></UiLink> })}
+                {continued.then(|| view! { <UiLink href><span data-nosnippet="">"Về trang đầu"</span></UiLink> })}
             }
             .into_any()
         }
         Some(ProfileWorks::Restart) => view! {
             <p role="alert"><span data-nosnippet="">"Trang tác phẩm không còn khớp với hồ sơ này."</span></p>
-            <UiLink href>"Về trang đầu"</UiLink>
+            <UiLink href><span data-nosnippet="">"Về trang đầu"</span></UiLink>
         }
         .into_any(),
         None if !has_public_works => no_public_works(),
         None => view! {
             <p role="alert"><span data-nosnippet="">"Chưa tải được danh sách tác phẩm."</span></p>
             <vink_ui::Button leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal
-                on_press=Callback::new(move |()| retry())>"Thử lại"</vink_ui::Button>
+                on_press=Callback::new(move |()| retry())><span data-nosnippet="">"Thử lại"</span></vink_ui::Button>
         }
         .into_any(),
     }
@@ -466,11 +466,11 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
     let separate = primary_tag.is_some() && date.is_some();
     let meta = (primary_tag.is_some() || date.is_some()).then(|| {
         view! {
-            <p class="vk-public-row__eyebrow vk-profile-work__meta">
+            <div data-nosnippet="" class="vk-public-row__eyebrow vk-profile-work__meta">
                 {primary_tag.map(|tag| view! { <span class="vk-public-row__tag">{tag}</span> })}
                 {separate.then_some(" · ")}
                 {date}
-            </p>
+            </div>
         }
     });
     // Line-broken text (verse, stanzas) keeps one more visible line than running prose.
@@ -907,11 +907,11 @@ mod tests {
         invalid.excerpt = Some("   ".into());
         let out = region(page(vec![dated, tagged, invalid], None), true, false);
         assert!(
-            out.contains("<p class=\"vk-public-row__eyebrow vk-profile-work__meta\"><time"),
+            out.contains("<div data-nosnippet=\"\" class=\"vk-public-row__eyebrow vk-profile-work__meta\"><time"),
             "{out}"
         );
         assert!(
-            out.contains("<span class=\"vk-public-row__tag\">Tản văn</span></p>"),
+            out.contains("<span class=\"vk-public-row__tag\">Tản văn</span></div>"),
             "{out}"
         );
         assert!(!out.contains(" · "), "{out}");

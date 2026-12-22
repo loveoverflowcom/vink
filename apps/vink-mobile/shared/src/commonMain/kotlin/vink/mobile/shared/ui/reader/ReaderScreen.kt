@@ -101,6 +101,7 @@ fun ReaderScreen(
 ) {
     val vink = LocalVink.current
     val showLanguage = language != null && language.state.enabled
+    val awaitingLanguage = showLanguage && language.state.awaitingInitialRead
     val copy = if (showLanguage) ReaderCopy.forLanguage(language.state.effective) else ReaderCopy.legacyVi
     val origin = remember { TimeSource.Monotonic.markNow() }
     val resolvedClock: () -> Long = clockMillis ?: remember(origin) {
@@ -120,7 +121,8 @@ fun ReaderScreen(
     // The owner generation survives coalesced navigation and removal/republication.
     // Initial content and in-place refresh never take focus away from a host control.
     var shownScope by remember { mutableStateOf(scopeKey) }
-    LaunchedEffect(scopeKey, state.content != null) {
+    LaunchedEffect(scopeKey, state.content != null, awaitingLanguage) {
+        if (awaitingLanguage) return@LaunchedEffect
         if (state.content != null && shownScope != scopeKey) {
             shownScope = scopeKey
             activeScroll.scrollTo(0)
@@ -141,6 +143,13 @@ fun ReaderScreen(
     ) {
         val narrow = maxWidth < 600.dp
         val horizontalPadding = if (narrow) VinkDimens.Space4 else VinkDimens.Space6
+
+        if (awaitingLanguage) {
+            // Keep the first frame neutral while storage resolves (bounded by controller timeout)
+            // so locale-dependent labels never flash in the wrong language.
+            ReaderLanguageWaitPlaceholder(horizontalPadding = horizontalPadding)
+            return@BoxWithConstraints
+        }
 
         Column(Modifier.fillMaxSize()) {
             if (onBack != null || state.content != null || showLanguage) {
@@ -226,6 +235,34 @@ fun ReaderScreen(
                 onDismiss = { languageSheetOpen = false },
                 returnFocus = languageTriggerFocus,
             )
+        }
+    }
+}
+
+@Composable
+private fun ReaderLanguageWaitPlaceholder(horizontalPadding: Dp) {
+    val barColor = LocalVink.current.colors[ColorRole.SurfaceContainerHigh]
+    val barShape = RoundedCornerShape(VinkDimens.RadiusSm)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("reader-language-loading"),
+    ) {
+        Spacer(Modifier.height(56.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding, vertical = VinkDimens.Space4),
+        ) {
+            VinkContainer(measure = Measure.Reading) {
+                Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
+                    Box(Modifier.fillMaxWidth(0.65f).height(28.dp).clip(barShape).background(barColor))
+                    Box(Modifier.fillMaxWidth(0.4f).height(16.dp).clip(barShape).background(barColor))
+                    Spacer(Modifier.height(VinkDimens.Space2))
+                    Box(Modifier.fillMaxWidth().height(16.dp).clip(barShape).background(barColor))
+                    Box(Modifier.fillMaxWidth(0.9f).height(16.dp).clip(barShape).background(barColor))
+                }
+            }
         }
     }
 }

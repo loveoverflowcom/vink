@@ -29,7 +29,7 @@ Mỗi người có một danh sách bài để đọc lại. Trạng thái duy�
 
 **VDR-SAVED-WORKS@r1 · PENDING** — Epic đã duyệt danh sách Lưu bài riêng của mỗi người. Signoff của kho gắn với đúng revision và digest.
 
-Một danh sách theo `WorkId` cho mỗi tài khoản. Được lưu bài công khai của chính mình (D8). Tối đa 10.000 quan hệ đang lưu, kể cả bài đang ẩn khỏi danh sách (D6). Mới lưu trước, khóa phụ ổn định (D7), 20 bài/lần bằng cursor và “Xem thêm” (D10). Không TTL (D12). Khác bộ sưu tập tác phẩm của tác giả (COL-01).
+Một danh sách theo `WorkId` cho mỗi tài khoản. Được lưu bài công khai của chính mình (D8). Tối đa 10.000 quan hệ đang lưu, kể cả bài đang ẩn khỏi danh sách (D6). Mới lưu trước, khóa phụ ổn định (D7), 20 bài/lần bằng cursor và “Xem thêm” (D10). Không TTL (D12). Khác tuyển tập tác phẩm của tác giả (COL-01).
 
 - **Nghiệm thu** — Lưu khi revision A đang công khai, mở lại sau khi B được công khai thì đọc B. Từ 9.999, hai lần lưu đồng thời hai bài mới chỉ một lần thêm thành công.
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

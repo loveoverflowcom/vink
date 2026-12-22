@@ -572,7 +572,7 @@ private fun IdentityAvatar(scenario: String) {
             }
         }
         "collection" -> {
-            Note("Bộ sưu tập dùng hình bán vuông, chữ từ tên, tông từ ID. Đổi tên không đổi màu; tên không sinh được chữ thì hiện bookmark; thiếu ID thì tông trung tính.")
+            Note("Tuyển tập dùng hình bán vuông, chữ từ tên, tông từ ID. Đổi tên không đổi màu; tên không sinh được chữ thì hiện bookmark; thiếu ID thì tông trung tính.")
             VinkStack(direction = Direction.Row, gap = Space.S6, wrap = true) {
                 Figure("Hàng · 36", "case:list") { VinkAvatar("Những ngã rẽ có mưa", "col-001", size = AvatarSize.List, kind = AvatarKind.Collection) }
                 Figure("Đầu trang · 40", "case:header") { VinkAvatar("Những ngã rẽ có mưa", "col-001", size = AvatarSize.Medium, kind = AvatarKind.Collection) }

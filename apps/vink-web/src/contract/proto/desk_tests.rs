@@ -552,14 +552,22 @@ fn saved_works_match_the_provider() {
 #[test]
 fn collections_match_the_provider() {
     use crate::contract::collections::{
-        Audience, Command, Listing, Metadata, OwnerCollection, Page, PublicCollection,
-        ReadingContext, Receipt, Summary,
+        Audience, Command, Listing, Metadata, OwnerCollection, OwnerListing, Page,
+        PublicCollection, ReadingContext, Receipt,
     };
     let _: PublicCollection = twin("collections.public-page");
-    let owner: Page<Summary> = pb("collections.owner-list.pb");
+    let owner: Page<OwnerListing> = pb("collections.owner-list.pb");
     assert_eq!(owner.next_cursor.as_deref(), Some("c1"));
+    let mut wire =
+        collections_pb::SummaryPage::decode(bytes("collections.owner-list.pb").as_slice()).unwrap();
+    for expected in [Some(0), None] {
+        wire.items[0].member_count = expected;
+        let page = Page::<OwnerListing>::try_from(wire.clone()).unwrap();
+        assert_eq!(page.items[0].member_count, expected.map(|n| n as usize));
+    }
     let detail: OwnerCollection = pb("collections.owner-detail.pb");
     assert_eq!(detail.audience, Audience::Public);
+    assert_eq!(owner.items[0].member_count, Some(detail.members.len()));
     assert_eq!(detail.members[1].title, None);
     let listing: Page<Listing> = pb("collections.listing-page.pb");
     assert_eq!(listing.items[0].readable_count, 1);

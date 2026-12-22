@@ -393,14 +393,40 @@ pub(super) async fn owner_collections(
     owner: PrincipalId,
     session: [u8; 32],
     cursor: Option<&str>,
-) -> Result<Page<CollectionSummary>, CollectionError> {
+) -> Result<Page<OwnerListing>, CollectionError> {
     let mut tx = read_snapshot(store.pool()).await?;
     if !owner_eligible(&mut tx, owner).await? {
         return Err(CollectionError::Unauthenticated);
     }
     let page = summaries(&mut tx, Scope::Owner(owner, session), cursor).await?;
+    // Match the owner detail (including unavailable members), in the same snapshot.
+    let ids: Vec<_> = page.items.iter().map(|item| item.id.as_uuid()).collect();
+    let counts = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT collection_id, count(*) FROM personal_collection_members
+          WHERE collection_id = ANY($1) GROUP BY collection_id",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(classify)?
+    .into_iter()
+    .collect::<std::collections::HashMap<_, _>>();
+    let items = page
+        .items
+        .into_iter()
+        .map(|summary| {
+            let total = counts.get(&summary.id.as_uuid()).copied().unwrap_or(0);
+            Ok(OwnerListing {
+                summary,
+                member_count: usize::try_from(total).map_err(|_| invalid_row())?,
+            })
+        })
+        .collect::<Result<Vec<_>, StoreError>>()?;
     tx.commit().await.map_err(classify)?;
-    Ok(page)
+    Ok(Page {
+        items,
+        next_cursor: page.next_cursor,
+    })
 }
 
 pub(super) async fn public_collections(

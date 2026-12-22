@@ -97,6 +97,9 @@ pub struct Summary {
     pub name: ::prost::alloc::string::String,
     #[prost(string, optional, tag = "3")]
     pub description: ::core::option::Option<::prost::alloc::string::String>,
+    /// Only in the private owner's SummaryPage. Absent on legacy servers and all public views.
+    #[prost(uint64, optional, tag = "4")]
+    pub member_count: ::core::option::Option<u64>,
 }
 /// Answer of `GET /api/v1/me/collections`.
 #[derive(Clone, PartialEq, ::prost::Message)]

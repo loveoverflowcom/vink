@@ -278,6 +278,14 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
     assert_eq!(a.0, StatusCode::CREATED, "{a:?}");
     let first = id(&a.1);
     let second = make(&app, "Thư thứ hai").await;
+    let mine = get(&app, MINE, Some(OWNER)).await.1;
+    assert!(
+        mine["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["member_count"] == 0)
+    );
     let detail = get(&app, &owner(first), Some(OWNER)).await.1;
     assert_eq!(detail["audience"], "private");
     assert!(detail.get("requested_audience").is_none());
@@ -303,6 +311,19 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
     assert_eq!(receipt.0, StatusCode::OK, "{receipt:?}");
     add(&app, second, WORK).await;
     add(&app, first, draft).await;
+    let mine = get(&app, MINE, Some(OWNER)).await.1;
+    let entries = mine["items"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for item in entries {
+        assert_eq!(
+            item["member_count"],
+            if item["collection_id"] == first.to_string() {
+                2
+            } else {
+                1
+            }
+        );
+    }
     assert_eq!(
         accepted(&app, first, add_work.clone()).await["applied"],
         false
@@ -734,6 +755,7 @@ async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPo
     let empty = get(&app, &public(id), None).await;
     assert_eq!(empty.0, StatusCode::OK, "{empty:?}");
     assert_eq!(empty.1["readable_count"], 0);
+    assert!(empty.1.get("member_count").is_none());
     assert_eq!(empty.1["members"], json!({"items":[],"next_cursor":null}));
 
     // Idempotent no-op at current version does not bump metadata_version.
@@ -938,6 +960,16 @@ async fn collections_public_snapshot_cursor_pub02_and_retirement(pool: PgPool) {
     }
     set_public(&app, id, 1).await;
     let (_, first) = get(&app, &public(id), None).await;
+    let mine = get(&app, MINE, Some(OWNER)).await.1;
+    let long = mine["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["collection_id"] == id.to_string())
+        .unwrap();
+    // 22 owner members include a draft, independent of the 12-row UI and 20-row public pages.
+    assert_eq!(long["member_count"], 22);
+    assert!(first.get("member_count").is_none());
     assert_eq!(first["readable_count"], 21);
     assert_eq!(first["members"]["items"].as_array().unwrap().len(), 20);
     assert_eq!(

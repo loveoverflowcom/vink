@@ -290,6 +290,65 @@ class ReaderLanguageTest {
     }
 
     @Test
+    fun slowInitialReadShowsNeutralWaitWithoutLocaleLabelsUntilResolved() = runSkikoComposeUiTest(size = Size(360f, 800f)) {
+        val opening = ReaderState.mount(workA)
+        var readerState by mutableStateOf(opening.state)
+        var langState by mutableStateOf(ReadingLanguageState.loading(listOf("fr-FR", "en-GB")))
+
+        setContent {
+            VinkTheme(VinkPreferences(theme = ThemePreference.Light, motion = MotionPreference.Reduce), systemDark = false) {
+                Box(Modifier.size(360.dp, 800.dp)) {
+                    ReaderScreen(
+                        state = readerState,
+                        onIntent = {},
+                        onBack = {},
+                        language = ReaderLanguageUi(langState, onSelect = {}, onRetrySave = {}),
+                    )
+                }
+            }
+        }
+        waitForIdle()
+
+        // Neutral wait hides every locale-dependent label so English never flashes before Vietnamese.
+        onNodeWithTag("reader-language-loading").assertIsDisplayed()
+        onNodeWithTag("reader-language").assertDoesNotExist()
+        onNodeWithContentDescription("Quay lại").assertDoesNotExist()
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+        onNodeWithContentDescription("Đang mở tác phẩm…").assertDoesNotExist()
+        onNodeWithContentDescription("Opening work…").assertDoesNotExist()
+
+        // Content arriving while storage is still resolving must not crash focus handling.
+        runOnIdle {
+            readerState = opening.state.complete(opening.load!!, ReaderOutcome.Published(publication()))
+        }
+        waitForIdle()
+        onNodeWithTag("reader-language-loading").assertIsDisplayed()
+
+        // Saved Vietnamese resolves cleanly without flashing English chrome.
+        runOnIdle {
+            langState = langState.completeRead(ReadingLanguageReadResult.Ok("vi"), listOf("fr-FR", "en-GB"))
+        }
+        waitForIdle()
+        onNodeWithTag("reader-language-loading").assertDoesNotExist()
+        onNodeWithTag("reader-language")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Ngôn ngữ · Language: Tiếng Việt")))
+        onNodeWithContentDescription("Quay lại").assertIsDisplayed()
+        onNodeWithText("Mưa trên phố cũ").assertExists()
+
+        // Timeout fallback switches out of neutral wait into provisional device locale + Unknown status.
+        runOnIdle {
+            langState = ReadingLanguageState.loading(listOf("fr-FR", "en-GB")).timeoutRead()
+        }
+        waitForIdle()
+        onNodeWithTag("reader-language-loading").assertDoesNotExist()
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+        onNodeWithTag("reader-language").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Couldn’t read the saved selection.")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
     fun disabledLanguageHidesTriggerAndKeepsVietnamese() = runComposeUiTest {
         val opening = ReaderState.mount(workA)
         val readerState = opening.state.complete(opening.load!!, ReadFailure.Unavailable)

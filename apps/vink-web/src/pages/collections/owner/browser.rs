@@ -5,8 +5,8 @@ use leptos_router::{
 };
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, Clock, Dialog,
-    DialogIconTone, DialogRole, FieldMode, FieldVariant, IconButton, IconName, Menu, Snackbar,
-    SnackbarMessage, TextArea, TextField, use_snackbar_timeout,
+    DialogIconTone, DialogKind, DialogRole, DismissPolicy, FieldMode, FieldVariant, IconButton,
+    IconName, Menu, Snackbar, SnackbarMessage, TextArea, TextField, use_snackbar_timeout,
 };
 
 use crate::account::Session;
@@ -250,22 +250,22 @@ fn uncertain(error: &ApiError) -> bool {
 fn error_text(error: ApiError) -> &'static str {
     match error {
         ApiError::VersionConflict { .. } | ApiError::SnapshotConflict { .. } => {
-            "Bộ sưu tập đã thay đổi. Hãy kiểm tra bản mới trước khi lưu tiếp."
+            "Tuyển tập đã thay đổi. Hãy kiểm tra bản mới trước khi lưu tiếp."
         }
-        ApiError::NotFound => "Bộ sưu tập hoặc tác phẩm đã không còn khả dụng.",
+        ApiError::NotFound => "Tuyển tập hoặc tác phẩm đã không còn khả dụng.",
         ApiError::Unauthenticated | ApiError::Forbidden => {
             "Hãy kiểm tra lại phiên đăng nhập và quyền của bạn."
         }
-        ApiError::CollectionLimit => "Đã đạt giới hạn lưu trữ của bộ sưu tập.",
+        ApiError::CollectionLimit => "Đã đạt giới hạn lưu trữ của tuyển tập.",
         ApiError::Invalid {
             field: Some(ref field),
         } if field == "name" => {
-            "Tên bộ sưu tập chưa hợp lệ. Không để trống, không chứa ký tự NUL và tối đa 8.192 byte."
+            "Tên tuyển tập chưa hợp lệ. Không để trống, không chứa ký tự NUL và tối đa 8.192 byte."
         }
         ApiError::Invalid {
             field: Some(ref field),
         } if field == "description" => {
-            "Mô tả bộ sưu tập chưa hợp lệ. Không chứa ký tự NUL và tối đa 8.192 byte."
+            "Mô tả tuyển tập chưa hợp lệ. Không chứa ký tự NUL và tối đa 8.192 byte."
         }
         ApiError::Invalid {
             field: Some(ref field),
@@ -291,10 +291,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
         scope,
         session.principal.get_untracked().unwrap_or_default(),
     );
-    if let Some(guard) = use_context::<NavigationGuard>() {
-        let registration = guard.register(move |_| editor.hold_navigation());
-        on_cleanup(move || guard.unregister(registration));
-    }
+
     let unload = window_event_listener(leptos::ev::beforeunload, move |event| {
         if editor.locked() || editor.dirty.get_untracked() {
             event.prevent_default();
@@ -377,7 +374,9 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
     let create_open = RwSignal::new(false);
     let create_name = RwSignal::new(String::new());
     let create_description = RwSignal::new(String::new());
+    let discard = RwSignal::new(false);
     let cancel_create = Callback::new(move |()| {
+        discard.set(false);
         create_open.set(false);
         create_name.set(String::new());
         create_description.set(String::new());
@@ -411,6 +410,30 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
         }
     });
 
+    let close_create = Callback::new(move |()| {
+        if !editor.locked() && create_open.get_untracked() {
+            if create_dirty.get_untracked() {
+                discard.set(true);
+            } else {
+                cancel_create.run(());
+            }
+        }
+    });
+    if let Some(guard) = use_context::<NavigationGuard>() {
+        let registration = guard.register(move |_| {
+            if create_open.get_untracked() {
+                if discard.get_untracked() {
+                    discard.set(false);
+                } else {
+                    close_create.run(());
+                }
+                true
+            } else {
+                editor.hold_navigation()
+            }
+        });
+        on_cleanup(move || guard.unregister(registration));
+    }
     let notice = Signal::derive(move || editor.notice.get());
     let dismiss = Callback::new(move |()| editor.notice.set(None));
     use_snackbar_timeout(notice, Clock::Browser, dismiss);
@@ -453,33 +476,56 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                             editor.audience_notice.set(None);
                             create_open.set(true);
                             super::super::super::focus_recovery("new-collection-name");
-                        }>"Tạo bộ"</Button>
+                        }>"Tạo tuyển tập"</Button>
                 </Show>
             </header>
-            <Show when=move || editor.selection.with(Option::is_none)>{feedback}</Show>
-            <section class="vk-collections__workspace" aria-label="Các bộ của bạn">
+            <Show when=move || editor.selection.with(Option::is_none) && !create_open.get()>{feedback}</Show>
+            <Dialog id="collection-create" open=create_open title="Tạo tuyển tập" kind=DialogKind::Sheet
+                dismiss=DismissPolicy::EscapeAndOutside block_dismiss=move || editor.locked() || discard.get()
+                on_dismiss=move |_| close_create.run(())
+                header_action=move || view! {
+                    <IconButton id="collection-create-close" label="Đóng" icon=IconName::Close
+                        state=move || action_state(editor.locked()) on_press=close_create />
+                }>
                 <Show when=move || create_open.get()>
-                    <MetadataForm prefix="new-collection" name=create_name description=create_description
-                        locked=Signal::derive(move || editor.locked()) error=editor.error
-                        label="Tạo bộ" cancel=cancel_create
-                        cancel_locked=Signal::derive(move || editor.locked())
-                        submit=Callback::new(move |metadata| editor.start(Change::Create(metadata))) />
+                    {move || {
+                        members::use_sheet_swipe("collection-create", close_create);
+                        view! {
+                            <MetadataForm prefix="new-collection" name=create_name description=create_description
+                                locked=Signal::derive(move || editor.locked()) error=editor.error
+                                label="Tạo" cancel=close_create
+                                cancel_locked=Signal::derive(move || editor.locked())
+                                submit=Callback::new(move |metadata| editor.start(Change::Create(metadata))) />
+                            <WriteFeedback editor />
+                        }
+                    }}
                 </Show>
+            </Dialog>
+            <Dialog id="collection-discard" open=discard title="Bỏ nội dung đang nhập?"
+                role=DialogRole::AlertDialog dismiss=DismissPolicy::EscapeAndOutside
+                on_dismiss=move |_| discard.set(false)
+                actions=move || view! {
+                    <Button variant=ButtonVariant::Text autofocus=true
+                        on_press=move |()| discard.set(false)>"Tiếp tục nhập"</Button>
+                    <Button variant=ButtonVariant::Danger on_press=cancel_create>"Bỏ nội dung"</Button>
+                } />
+            <section class="vk-collections__workspace" aria-label="Các tuyển tập của bạn">
                 <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Card /> }>
                     {move || match list.get() {
                         Some(Ok(page)) => view! {
                             {(page.items.is_empty() && !create_open.get()).then(|| if cursor.get().is_some() {
-                                view! { <crate::ui::empty_state::EmptyState compact=true message="Trang này không còn bộ sưu tập." /> }
+                                view! { <crate::ui::empty_state::EmptyState compact=true message="Trang này không còn tuyển tập." /> }
                             } else {
                                 view! { <crate::ui::empty_state::EmptyState region=true
                                     artwork=crate::ui::empty_state::EmptyArtwork::NoCollections
-                                    message="Bạn chưa có bộ sưu tập." /> }
+                                    message="Bạn chưa có tuyển tập." /> }
                             })}
                             {(!page.items.is_empty()).then(|| view! {
                                 <ul class="vk-collections__items">
                                     {page.items.into_iter().map(|item| {
-                                        let id = item.collection_id;
-                                        let mark = view! { <Avatar name=item.name.clone() identity_key=id.clone()
+                                        let description = super::listing_description(item.summary.description, item.member_count);
+                                        let id = item.summary.collection_id;
+                                        let mark = view! { <Avatar name=item.summary.name.clone() identity_key=id.clone()
                                             size=AvatarSize::List kind=AvatarKind::Collection decorative=true /> };
                                         view! {
                                             <li>
@@ -494,8 +540,8 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                                                     }>
                                                     {mark}
                                                     <span class="vk-collections__choice-text">
-                                                        <strong>{item.name}</strong>
-                                                        {item.description.map(|text| view! { <span class="vk-collections__description">{text}</span> })}
+                                                        <strong>{item.summary.name}</strong>
+                                                        {description.map(|text| view! { <span class="vk-collections__description">{text}</span> })}
                                                     </span>
                                                 </a>
                                             </li>
@@ -508,7 +554,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                         }.into_any(),
                         Some(Err(error)) => {
                             let restart = matches!(error, ApiError::Invalid { ref field } if field.as_deref() == Some("cursor"));
-                            view! { <ReadProblem label=if restart { "Danh sách đã thay đổi." } else { "Không tải được bộ sưu tập" }
+                            view! { <ReadProblem label=if restart { "Danh sách đã thay đổi." } else { "Không tải được tuyển tập" }
                                 action=if restart { "Về trang đầu" } else { "Thử lại" }
                                 retry=Callback::new(move |()| if restart { cursor.set(None) } else { list.refetch() }) /> }.into_any()
                         }
@@ -734,14 +780,14 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
     view! {
         <section class="vk-collections__detail" aria-labelledby=DETAIL_HEADING>
             <Button id="collection-index-back" variant=ButtonVariant::Text leading=IconName::ArrowBack
-                on_press=back>"Về Bộ sưu tập"</Button>
+                on_press=back>"Về Tuyển tập"</Button>
             <header class="vk-collections__detail-heading">
                 <span class="vk-collections__mark">{move || detail.with(|detail| detail.as_ref().map(|value| view! {
                     <Avatar name=value.summary.name.clone() identity_key=id.get_value()
                         size=AvatarSize::Medium kind=AvatarKind::Collection decorative=true />
                 }))}</span>
                 <h1 id=DETAIL_HEADING tabindex="-1" class="vk-ui-heading vk-ui-type-page-title">{
-                    move || detail.with(|detail| detail.as_ref().map_or_else(|| "Bộ sưu tập".into(), |value| value.summary.name.clone()))
+                    move || detail.with(|detail| detail.as_ref().map_or_else(|| "Tuyển tập".into(), |value| value.summary.name.clone()))
                 }</h1>
                 <Show when=move || detail.with(Option::is_some)>
                     <div class="vk-collections__detail-tools">
@@ -758,16 +804,16 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                                     super::super::super::focus_recovery("edit-collection-name");
                                 }
                             } />
-                        <Menu id=OPTIONS_MENU label=Signal::stored("Tùy chọn bộ sưu tập".to_string())
+                        <Menu id=OPTIONS_MENU label=Signal::stored("Tùy chọn tuyển tập".to_string())
                             items=options on_select=choose />
                     </div>
                 </Show>
             </header>
             <Show when=move || settled.get().is_none()>
-                <crate::ui::PendingRead label="Đang tải bộ sưu tập…" shape=vink_ui::SkeletonShape::Card />
+                <crate::ui::PendingRead label="Đang tải tuyển tập…" shape=vink_ui::SkeletonShape::Card />
             </Show>
             {move || fault.get().map(|error| view! {
-                <ReadProblem label=if error == ApiError::NotFound { "Bộ sưu tập không còn khả dụng." } else { "Chưa tải được bộ sưu tập." }
+                <ReadProblem label=if error == ApiError::NotFound { "Tuyển tập không còn khả dụng." } else { "Chưa tải được tuyển tập." }
                     inline=detail.with_untracked(Option::is_some) retry=Callback::new(move |()| editor.reload()) />
             })}
             <Show when=move || detail.with(Option::is_some)>
@@ -830,7 +876,7 @@ fn DeleteCollection(
     let title = Signal::derive(move || {
         detail.with(|value| {
             value.as_ref().map_or_else(
-                || "Xóa bộ sưu tập?".into(),
+                || "Xóa tuyển tập?".into(),
                 |value| format!("Xóa “{}”?", value.summary.name),
             )
         })
@@ -854,7 +900,7 @@ fn DeleteCollection(
                     state=move || action_state(editor.busy.get()) on_press=move |()| close()>"Hủy"</Button>
                 <Button id="collection-confirm-delete" variant=ButtonVariant::Danger
                     state=move || action_state(locked.get())
-                    on_press=move |()| editor.command(id.get_value(), Command::Delete)>"Xóa bộ"</Button>
+                    on_press=move |()| editor.command(id.get_value(), Command::Delete)>"Xóa tuyển tập"</Button>
             }>
             <div class="vk-collections__dialog-feedback" aria-live="polite" data-testid="collection-delete-status">
                 <Show when=move || editor.busy.get()><p>"Đang xóa…"</p></Show>
@@ -898,7 +944,7 @@ fn MetadataForm(
             Some("Tên vượt giới hạn lưu trữ.".to_string())
         } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "name")
         {
-            Some("Hãy kiểm tra lại tên bộ sưu tập.".to_string())
+            Some("Hãy kiểm tra lại tên tuyển tập.".to_string())
         } else {
             None
         }
@@ -908,7 +954,7 @@ fn MetadataForm(
             Some("Mô tả vượt giới hạn lưu trữ.".to_string())
         } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "description")
         {
-            Some("Hãy kiểm tra lại mô tả bộ sưu tập.".to_string())
+            Some("Hãy kiểm tra lại mô tả tuyển tập.".to_string())
         } else {
             None
         }
@@ -926,6 +972,13 @@ fn MetadataForm(
             FieldMode::Editable
         }
     });
+    let creating = prefix == "new-collection";
+    let cancel_button = move || {
+        view! {
+            <Button variant=ButtonVariant::Text state=move || action_state(cancel_locked.get())
+                on_press=cancel>"Hủy"</Button>
+        }
+    };
     view! {
         <form class="vk-collections__form" on:submit=move |event| {
             event.prevent_default();
@@ -936,7 +989,7 @@ fn MetadataForm(
                 submit.run(Metadata { name, description: (!text.is_empty()).then_some(text) });
             }
         }>
-            <TextField id=format!("{prefix}-name") label="Tên bộ sưu tập" value=name required=true mode
+            <TextField id=format!("{prefix}-name") label="Tên tuyển tập" value=name required=true required_symbol=creating mode
                 variant=FieldVariant::Underline
                 error=name_error
                 on_input=move |input: vink_ui::TextInput| {
@@ -953,11 +1006,11 @@ fn MetadataForm(
                     clear_field_error("description");
                 } />
             <div class="vk-collections__actions">
+                {creating.then(cancel_button)}
                 <Button kind=ButtonKind::Submit variant=ButtonVariant::Filled
                     state=move || action_state(locked.get() || name_limit.get() || description_limit.get()
                         || name.with(|name| name.trim().is_empty()))>{label}</Button>
-                <Button variant=ButtonVariant::Text state=move || action_state(cancel_locked.get())
-                    on_press=cancel>"Hủy"</Button>
+                {(!creating).then(cancel_button)}
             </div>
         </form>
     }

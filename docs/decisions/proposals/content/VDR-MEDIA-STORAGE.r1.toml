@@ -1,0 +1,23 @@
+version = 1
+id = "VDR-MEDIA-STORAGE"
+revision = 1
+
+[content]
+kind = "architecture"
+domain = "content"
+title = "Thư viện nội bộ vink-media, kho tệp cục bộ và liên kết ảnh bất biến"
+resolution = """
+Thêm crate thư viện services/vink-media trong workspace, chạy cùng App ở V1. Crate kiểm tra giới hạn, chuẩn hóa ảnh tĩnh WebP, quản lý khóa bất biến và thao tác kho. Bắt đầu với một thư mục bền vững riêng, ngoài webroot. Truy cập qua MediaStore có tạo mới không ghi đè, đọc và xóa lặp an toàn. Giữ module codec nội bộ đến khi có consumer độc lập thứ hai. Chưa thêm server HTTP, database, SDK S3 hay dịch vụ triển khai độc lập.
+App giữ API, thẩm quyền, PostgreSQL, migration và giao dịch lưu tham chiếu theo phiên bản. Nguồn Markdown giữ ID ảnh ổn định. Cố định nội dung ảnh theo ID, chụp liên kết cùng bản gửi và kiểm tra lại quyền trước khi trả byte. Worker của App đối soát lượt dang dở và tệp tạm theo quy tắc lưu giữ. Web xử lý ảnh trên thiết bị bằng Canvas trong Web Worker, backend xác minh độc lập.
+"""
+rationale = """
+Hướng kiến trúc chủ sản phẩm chọn ngày 21/12/2026 cho epic #1212. Cô lập phụ thuộc codec và kho, giữ việc đổi thư mục VPS sang Long Vân hoặc Cloudflare R2 bên dưới App. Chấp nhận chi phí giới hạn CPU và bộ nhớ trong tiến trình. Xem lại việc tách tiến trình khi có bằng chứng cạnh tranh tài nguyên hoặc cần cô lập lỗi.
+"""
+related_ids = [
+    "INV-01",
+    "INV-02",
+    "INV-08",
+    "MOD-05",
+    "WR-03",
+    "WR-08",
+]

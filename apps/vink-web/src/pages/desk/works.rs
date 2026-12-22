@@ -361,7 +361,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         <DeskHeading private=true>
             <a id="desk-collections" class=ButtonVariant::Tonal.classes() href=crate::pages::collections::DESK_PATH>
                 <vink_ui::Icon name=IconName::LibraryBooks size=vink_ui::IconSize::Small />
-                <span class="vk-ui-button__label">"Bộ sưu tập"</span>
+                <span class="vk-ui-button__label">"Tuyển tập"</span>
             </a>
         </DeskHeading>
         {move || access_error.get().map(|error| view! {

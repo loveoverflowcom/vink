@@ -194,7 +194,7 @@ fn PublicPage(
     let retry = move |()| generation.update(|stamp| *stamp += 1);
     view! {
         <Suspense fallback=move || if is_reader { ().into_any() } else {
-            view! { <crate::ui::PendingRead label="Đang tải bộ sưu tập…" shape=vink_ui::SkeletonShape::Card /> }.into_any()
+            view! { <crate::ui::PendingRead label="Đang tải tuyển tập…" shape=vink_ui::SkeletonShape::Card /> }.into_any()
         }>
         {move || {
             let Some((key, result)) = result.get() else {
@@ -230,8 +230,8 @@ fn PublicPage(
                     let name = summary.name;
                     let items = collection.members.items;
                     let canonical = crate::canonical_url(&crate::routes::Page::Collection.href(&id,Some(&name)));
-                    let description = summary.description.clone().filter(|s| !s.trim().is_empty())
-                        .unwrap_or_else(|| format!("Bộ sưu tập {name} trên Vink."));
+                    let description = super::metadata::introduction(summary.description.as_deref(),
+                        || format!("Tuyển tập {name} trên Vink."));
                     view! {
                         <Title text=format!("{name} · Vink") />
                         <super::PublicHead title=name.clone() description canonical />
@@ -243,13 +243,13 @@ fn PublicPage(
                                 <h1 id="collection-title" tabindex="-1" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
                             </div>
                             {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
-                            <p class="vk-muted">{count_label(count)}</p>
+                            <p class="vk-muted"><span data-nosnippet="">{count_label(count)}</span></p>
                             </header>
                             {if items.is_empty() && !continued && collection.members.next_cursor.is_none() && count == 0 {
                                 view! { <EmptyState region=true artwork=EmptyArtwork::NoCollections
-                                    message="Chưa có tác phẩm có thể đọc trong bộ này." /> }.into_any()
+                                    message="Chưa có tác phẩm có thể đọc trong tuyển tập này." /> }.into_any()
                             } else if items.is_empty() {
-                                view! { <p data-nosnippet="">"Trang này không có tác phẩm để đọc."</p> }.into_any()
+                                view! { <p><span data-nosnippet="">"Trang này không có tác phẩm để đọc."</span></p> }.into_any()
                             } else {
                                 view! { <ol class="vk-collections__items">
                                     {items.into_iter().map(|item| {
@@ -267,21 +267,21 @@ fn PublicPage(
                     if is_reader && page.items.is_empty() && !continued {
                         return ().into_any();
                     }
-                    let heading = if is_reader { "Bộ sưu tập liên quan" } else { "Bộ sưu tập" };
+                    let heading = if is_reader { "Tuyển tập liên quan" } else { "Tuyển tập" };
                     view! {
                         <section class="vk-collections vk-collections--region"
                             class:vk-profile-section=is_profile aria-labelledby="collections-title">
-                            <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-ui-visually-hidden=is_profile>{heading}</h2>
+                            <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-ui-visually-hidden=is_profile><span data-nosnippet="">{heading}</span></h2>
                             {if page.items.is_empty() && is_profile && !continued && page.next_cursor.is_none() {
                                 view! {
                                     <EmptyState region=true artwork=EmptyArtwork::NoCollections
-                                        hook="vk-profile-empty" title="Chưa có bộ sưu tập công khai"
+                                        hook="vk-profile-empty" title="Chưa có tuyển tập công khai"
                                         message="Các tuyển tập và chuỗi bài tác giả chia sẻ sẽ xuất hiện ở đây." />
                                 }.into_any()
                             } else if page.items.is_empty() {
-                                let message = if is_profile { "Trang này không còn bộ sưu tập." }
-                                    else { "Chưa có bộ sưu tập công khai." };
-                                view! { <p class="vk-muted">{message}</p> }.into_any()
+                                let message = if is_profile { "Trang này không còn tuyển tập." }
+                                    else { "Chưa có tuyển tập công khai." };
+                                view! { <p class="vk-muted"><span data-nosnippet="">{message}</span></p> }.into_any()
                             } else {
                                 view! { <ul class="vk-collections__items">
                                     {page.items.into_iter().map(|listing| view! { <ListingItem listing /> }).collect_view()}
@@ -305,14 +305,14 @@ fn PublicPage(
                         status.set(if restart { 422 } else { 503 });
                     }
                     view! {
-                        <section class="vk-collections vk-collections--region"
-                            class:vk-profile-section=is_profile aria-label="Bộ sưu tập">
+                        <section data-nosnippet="" class="vk-collections vk-collections--region"
+                            class:vk-profile-section=is_profile aria-label="Tuyển tập">
                             {if restart {
                                 view! { <h2 id="collections-error" class="vk-ui-heading">"Danh sách đã thay đổi"</h2>
                                     <PublicPaging next=None continued=true /> }.into_any()
                             } else {
-                                let label = if selected_reader { "Chưa tải được các bộ sưu tập liên quan" }
-                                    else { "Không tải được bộ sưu tập" };
+                                let label = if selected_reader { "Chưa tải được các tuyển tập liên quan" }
+                                    else { "Không tải được tuyển tập" };
                                 view! { <crate::ui::empty_state::ReadFailure message=label compact=!is_detail
                                     retry=Callback::new(retry) /> }.into_any()
                             }}
@@ -327,7 +327,7 @@ fn PublicPage(
             if refresh_error.get() == Some(collections::page_stamp(&page.get())) {
                 return view! {
                     <div class="vk-collections-refresh-error" id=if is_reader {"reader-collections-refresh-error"} else {"collections-refresh-error"}>
-                        <crate::ui::empty_state::ReadFailure message="Chưa làm mới được bộ sưu tập"
+                        <crate::ui::empty_state::ReadFailure message="Chưa làm mới được tuyển tập"
                             inline=true retry=Callback::new(move |()| refresh.run(false)) />
                     </div>
                 }.into_any();
@@ -346,15 +346,15 @@ fn PublicPaging(next: Option<String>, continued: bool) -> AnyView {
     let path = location.pathname.get_untracked();
     let search = location.search.get_untracked();
     view! {
-        <nav class="vk-collections__actions" aria-label="Trang bộ sưu tập">
+        <nav class="vk-collections__actions" aria-label="Trang tuyển tập">
             {continued.then(|| view! {
                 <Link variant=LinkVariant::Standalone href=page_href(&path, &search, None)>
-                    "Về trang đầu"
+                    <span data-nosnippet="">"Về trang đầu"</span>
                 </Link>
             })}
             {next.map(|next| view! {
                 <Link variant=LinkVariant::Standalone href=page_href(&path, &search, Some(&next))>
-                    "Trang tiếp"
+                    <span data-nosnippet="">"Trang tiếp"</span>
                 </Link>
             })}
         </nav>
@@ -417,7 +417,7 @@ fn ListingItem(listing: Listing) -> impl IntoView {
             <div class="vk-collections__listing-body">
                 <Link href=crate::routes::Page::Collection.href(&summary.collection_id,Some(&summary.name)) variant=LinkVariant::Standalone>{summary.name}</Link>
                 {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
-                <p class="vk-muted">{count_label(listing.readable_count)}</p>
+                <p class="vk-muted"><span data-nosnippet="">{count_label(listing.readable_count)}</span></p>
             </div>
         </li>
     }

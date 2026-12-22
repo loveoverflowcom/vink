@@ -7,6 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import vink.mobile.core.reader.ReadingLanguage
 import vink.mobile.core.reader.ReadingLanguagePersistence
@@ -168,6 +169,79 @@ class ReadingLanguageControllerTest {
         assertEquals(ReadingLanguage.Vi, controller.state.value.effective)
         assertEquals(listOf<ReadingLanguageStoreOp>(ReadingLanguageStoreOp.Set(ReadingLanguage.Vi)), store.writes)
         controller.dispose()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun slowReadTimesOutToUnknownFallbackWithoutClobberingLaterSelection() = runTest {
+        val gate = CompletableDeferred<ReadingLanguageReadResult>()
+        val store = FakeStore(readHandler = { gate.await() })
+        val controller = ReadingLanguageController(enabled = true, listOf("fr-FR", "en-GB"), store, this)
+
+        testScheduler.runCurrent()
+        assertTrue(controller.state.value.awaitingInitialRead)
+
+        advanceTimeBy(DEFAULT_READING_LANGUAGE_READ_TIMEOUT_MILLIS)
+        testScheduler.runCurrent()
+        assertFalse(controller.state.value.awaitingInitialRead)
+        assertEquals(ReadingLanguagePersistence.Unknown, controller.state.value.persistence)
+        assertEquals("unknown/en/device", controller.state.value.vectorSummary())
+        assertTrue(store.writes.isEmpty())
+
+        controller.select(ReadingLanguage.Vi)
+        testScheduler.runCurrent()
+        assertEquals(ReadingLanguage.Vi, controller.state.value.manual)
+        assertTrue(store.writes.isEmpty())
+
+        gate.complete(ReadingLanguageReadResult.Ok("en"))
+        testScheduler.runCurrent()
+        assertEquals(ReadingLanguage.Vi, controller.state.value.manual)
+        assertEquals(ReadingLanguage.Vi, controller.state.value.effective)
+        assertEquals(ReadingLanguagePersistence.Saved, controller.state.value.persistence)
+        assertEquals(listOf<ReadingLanguageStoreOp>(ReadingLanguageStoreOp.Set(ReadingLanguage.Vi)), store.writes)
+        controller.dispose()
+        testScheduler.runCurrent()
+    }
+
+    @Test
+    fun fastReadCancelsTimeoutAndTimeoutWithoutSelectionStillAcceptsLateRead() = runTest {
+        val fastStore = FakeStore(readHandler = { ReadingLanguageReadResult.Ok("vi") })
+        val fast = ReadingLanguageController(enabled = true, listOf("en-US"), fastStore, this)
+        testScheduler.runCurrent()
+        assertFalse(fast.state.value.awaitingInitialRead)
+        assertEquals("vi/vi/manual", fast.state.value.vectorSummary())
+        advanceTimeBy(DEFAULT_READING_LANGUAGE_READ_TIMEOUT_MILLIS * 2)
+        testScheduler.runCurrent()
+        assertEquals(ReadingLanguagePersistence.Loaded, fast.state.value.persistence)
+        assertEquals("vi/vi/manual", fast.state.value.vectorSummary())
+        fast.dispose()
+
+        val slowGate = CompletableDeferred<ReadingLanguageReadResult>()
+        val slowStore = FakeStore(readHandler = { slowGate.await() })
+        val slow = ReadingLanguageController(enabled = true, listOf("en-US"), slowStore, this)
+        testScheduler.runCurrent()
+        advanceTimeBy(DEFAULT_READING_LANGUAGE_READ_TIMEOUT_MILLIS)
+        testScheduler.runCurrent()
+        assertEquals("unknown/en/device", slow.state.value.vectorSummary())
+        slowGate.complete(ReadingLanguageReadResult.Ok("vi"))
+        testScheduler.runCurrent()
+        assertEquals(ReadingLanguagePersistence.Loaded, slow.state.value.persistence)
+        assertEquals("vi/vi/manual", slow.state.value.vectorSummary())
+        assertTrue(slowStore.writes.isEmpty())
+        slow.dispose()
+
+        val failedGate = CompletableDeferred<ReadingLanguageReadResult>()
+        val failedStore = FakeStore(readHandler = { failedGate.await() })
+        val failed = ReadingLanguageController(enabled = true, listOf("en-US"), failedStore, this)
+        testScheduler.runCurrent()
+        advanceTimeBy(DEFAULT_READING_LANGUAGE_READ_TIMEOUT_MILLIS)
+        testScheduler.runCurrent()
+        failedGate.complete(ReadingLanguageReadResult.Failed)
+        testScheduler.runCurrent()
+        assertEquals(ReadingLanguagePersistence.Unknown, failed.state.value.persistence)
+        assertEquals("unknown/en/device", failed.state.value.vectorSummary())
+        assertTrue(failedStore.writes.isEmpty())
+        failed.dispose()
         testScheduler.runCurrent()
     }
 }

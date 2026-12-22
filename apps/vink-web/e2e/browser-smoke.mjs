@@ -1885,7 +1885,7 @@ async function serverHtml() {
   check(reader.status === 200, 'reader responds 200');
   check(html.includes(PUBLISHED_LINE) && html.replaceAll('<!>', '').includes(INDENTED_LINE), 'reader HTML contains the published text');
   const canonicalTag = html.match(/<link\b(?=[^>]*\brel="canonical")[^>]*>/)?.[0];
-  check(canonicalTag?.includes(`href="${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"`) && html.includes('<title>[Mẫu] Mưa trên phố cũ — Vink</title>') && html.includes('name="description" content="Phố cũ mưa giăng sợi mỏng,"'), 'reader HTML has exact title, description and canonical link');
+  check(canonicalTag?.includes(`href="${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"`) && html.includes('<title>[Mẫu] Mưa trên phố cũ — Tác giả mẫu (dữ liệu phát triển) | Vink</title>') && html.includes('name="description" content="Phố cũ mưa giăng sợi mỏng, / mái ngói rêu xanh lặng thầm. / Ai để quên chiếc ô vàng / bên hiên quán nước ven sông. Mực loang trên trang giấy trắng,"'), 'reader HTML has exact title, description and canonical link');
   check(!html.includes(DRAFT_ONLY_LINE), 'reader HTML and hydration payload exclude the private draft');
   const desk = await (await fetch(`${args.base}/desk/${SAMPLE_WORK}`)).text();
   check(!desk.includes(DRAFT_ONLY_LINE), 'desk HTML is a shell without draft text');

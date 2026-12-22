@@ -3057,6 +3057,10 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   flex: 1 0 auto;
 }
 .vk-main:has(.vk-rep-board__state:not([data-footer])) > .vk-discovery { inline-size: 100%; }
+.vk-ranking-incomplete { display: grid; justify-items: center; gap: var(--vk-space-2); }
+.vk-ranking-incomplete svg { color: var(--vk-primary); }
+.vk-ranking-incomplete h3 { margin: 0; font: var(--vk-type-card-title-weight) var(--vk-type-card-title-size)/var(--vk-type-card-title-line-height) var(--vk-type-card-title-font); }
+.vk-ranking-incomplete p { margin: 0; color: var(--vk-on-surface-variant); }
 /* Flex siblings do not collapse margins. The mode row already supplies the full gap. */
 .vk-discovery-mode-row + .vk-ranking-controls { margin-block-start: 0; }
 .vk-rep-sentinel { block-size: 1px; }
@@ -4620,6 +4624,15 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-author-search__follow > :is(.vk-author-search__follow-sizer, .vk-ui-action, a) {
   grid-area: 1 / 1;
 }
+.vk-author-search__follow .vk-ui-button:not(dialog *) {
+  min-block-size: 44px;
+  padding: 4px var(--vk-space-3);
+}
+.vk-author-search__follow .vk-ui-button__label:not(dialog *) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-1);
+}
 .vk-author-search__follow-sizer {
   visibility: hidden;
   pointer-events: none;
@@ -5137,7 +5150,14 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   gap: var(--vk-space-2);
   margin-block: var(--vk-space-4);
 }
-.vk-collections__owner-heading h1 { margin: 0; }
+.vk-collections__owner-heading h1 { margin: 0; overflow-wrap: anywhere; }
+#collection-create .vk-ui-dialog__actions:empty { display: none; }
+#collection-create .vk-ui-dialog__content { min-inline-size: 0; }
+#collection-create .vk-collections__form { grid-template-columns: minmax(0, 1fr); margin-block: 0; }
+#collection-create .vk-collections__actions { justify-self: end; justify-content: flex-end; }
+@media (min-width: 760px) {
+  #collection-create { inline-size: min(30rem, 90vw); }
+}
 .vk-collections__owner-heading .vk-ui-action { min-inline-size: 0; justify-self: end; }
 .vk-collections__owner-heading button { max-inline-size: 100%; white-space: normal; padding-inline: var(--vk-space-3); }
 
@@ -5177,14 +5197,39 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-collections__choice {
   display: flex;
   align-items: center;
-  gap: var(--vk-space-3);
-  min-block-size: var(--vk-size-hit-target);
-  align-content: center;
-  padding: var(--vk-space-2) var(--vk-space-3);
+  gap: var(--vk-space-4);
+  min-block-size: 100px;
+  padding: var(--vk-space-4);
   border-radius: var(--vk-radius-lg);
   background: var(--vk-surface-container-low);
   color: var(--vk-on-surface);
   text-decoration: none;
+}
+.vk-collections__choice > .vk-ui-avatar[data-kind="collection"] {
+  --vk-ui-avatar-size: 52px;
+  block-size: 68px;
+  border-radius: 5px 10px 10px 5px;
+  font: var(--vk-type-card-title-weight) min(21px, var(--vk-type-card-title-size))/1 var(--vk-type-card-title-font);
+  box-shadow: inset 5px 0 color-mix(in srgb, currentColor 10%, transparent);
+}
+.vk-collections__choice::after {
+  content: "";
+  flex: none;
+  inline-size: 9px;
+  block-size: 9px;
+  border-block-start: 2px solid;
+  border-inline-end: 2px solid;
+  transform: rotate(45deg);
+  color: var(--vk-on-surface-variant);
+}
+.vk-collections__choice-text strong {
+  font: var(--vk-type-section-weight) var(--vk-type-section-size)/var(--vk-type-section-line-height) var(--vk-font-reading);
+  overflow-wrap: anywhere;
+}
+.vk-collections__choice-text .vk-collections__description {
+  margin-block-start: 2px;
+  font-size: var(--vk-type-label-size);
+  overflow-wrap: anywhere;
 }
 .vk-collections__choice:hover { background: var(--vk-surface-container); }
 .vk-collections__choice:focus-visible { outline: 2px solid var(--vk-primary); outline-offset: 2px; }
@@ -5343,7 +5388,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 
 
-/* #988 Thêm vào bộ (D4, M6): a 35rem Dialog, a bottom sheet below 760px. One search, a quiet list
+/* #988 Thêm vào tuyển tập (D4, M6): a 35rem Dialog, a bottom sheet below 760px. One search, a quiet list
  * label, and rows that each add one work with a 44px tonal button or show a check. A fixed height
  * keeps the frame still while results narrow. */
 #collection-add-works.vk-ui-dialog {
@@ -5404,7 +5449,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-collections__pick-more { display: flex; justify-content: center; }
 @media (max-width: 759.98px) {
   #collection-add-works.vk-ui-dialog--sheet { inline-size: 100%; block-size: 85%; }
-  #collection-add-works .vk-ui-dialog__panel::before {
+  :is(#collection-create, #collection-add-works) .vk-ui-dialog__panel::before {
     content: "";
     grid-column: 1 / -1;
     justify-self: center;

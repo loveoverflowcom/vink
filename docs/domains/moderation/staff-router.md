@@ -29,7 +29,7 @@ Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current v
   commit. Lệnh của Moderator khóa bổ nhiệm, kiểm hạn và tự né ở đúng tác phẩm hoặc
   nhận xét. Quyền Product của cùng principal không dùng được ca họ đã giữ bằng ghế Admin.
   Grant vẫn có thể tồn tại song song với ghế. Thu hồi phiên ở Identity có hiệu lực tại lần
-  xác minh sau, gồm phép xác minh lại trước commit của metadata bộ sưu tập.
+  xác minh sau, gồm phép xác minh lại trước commit của metadata tuyển tập.
 - **Đường cũ** của thao tác chỉ dành cho Staff trả `404` khi gửi method và Origin Product
   hợp lệ. Đường cộng đồng giữ URL cũ và kiểm grant. `/kiem-duyet` đã retire theo #555.
   Không có redirect hoặc alias sang Staff. Khi chưa đặt `VINK_STAFF_ORIGIN`, Staff không mount.
@@ -81,7 +81,7 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | GET | `/moderation/appeals/{id}` | Staff Admin. E2E evaluator-message | Chỉ snapshot gắn hồ sơ mở còn quyền đọc, `200`, `403`, `404`. |
 | POST | `/moderation/appeals/{id}/conclude` | Staff Admin. E2E review/evaluator-message | Khóa tác phẩm, ghế và standing, `200`, `403`, `404`, `409`, `422`. Version và sự kiện kết luận cùng commit. |
 
-Hai route Staff cũ `/moderation/collection-metadata` và `/moderation/collection-metadata/decisions` đã gỡ theo [#1201](https://github.com/loveoverflowcom/vink/issues/1201) (bỏ kiểm duyệt tên/mô tả bộ sưu tập); cả hai trả `404`. Hàng chờ Work/Comment/Appeal giữ nguyên.
+Hai route Staff cũ `/moderation/collection-metadata` và `/moderation/collection-metadata/decisions` đã gỡ theo [#1201](https://github.com/loveoverflowcom/vink/issues/1201) (bỏ kiểm duyệt tên/mô tả tuyển tập); cả hai trả `404`. Hàng chờ Work/Comment/Appeal giữ nguyên.
 
 Product còn mount luồng Guest Reader/Khám phá, Bàn viết, thảo luận, phản đối của mình, bộ sưu
 tập, Thông báo, hồ sơ và auth theo [hợp đồng HTTP App](../../../services/vink-app/contracts/http/v1/README.md).

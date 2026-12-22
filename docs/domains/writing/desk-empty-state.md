@@ -7,7 +7,7 @@ lifecycle, font/token và composition dùng chung giữ owner hiện hành.
 
 ```text
 Screen #desk — Bàn viết riêng
-  Region #heading — Bàn viết và Bộ sưu tập
+  Region #heading — Bàn viết và Tuyển tập
   Region #drafts — Tác phẩm của bạn
     Thanh tài khoản và Viết ngay dưới tiêu đề khi đã tải được danh sách, kể cả khi chưa có tác phẩm
     Tab Đã đăng và Bản nháp khi có tác phẩm

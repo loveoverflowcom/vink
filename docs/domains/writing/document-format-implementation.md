@@ -11,6 +11,9 @@ Hướng sản phẩm `PRODUCT_DIRECTION_CONFIRMED`. [r4](../../decisions/propos
 - Web (`web`) mở trực tiếp EditorView, giữ thanh định dạng, Live Preview và mục lục. CMP (`cmp`) đọc nguồn công khai trong RAM qua ReaderDecoder, chưa có trình soạn. Chỉ giữ cách đọc Default cho dữ liệu cũ.
 - Bằng chứng hiện hành và giới hạn theo SHA trong PR liên kết với [#1141](https://github.com/loveoverflowcom/vink/issues/1141). Các phép đo dưới đây thuộc phạm vi lịch sử của từng PR.
 
+[Ảnh của tác giả · WR-08](editor-images.md) là mục tiêu mới, `NOT_IMPLEMENTED`. Hành vi hiện alt
+ở mục 2 tiếp tục áp dụng cho nguồn ngoài và bản cũ chưa có liên kết ảnh do App xác nhận.
+
 ## 2. Pipeline đọc Web
 
 [`ReadingDocument`](../../../apps/vink-web/src/document.rs) phân nhánh bằng `format`. Mặc định

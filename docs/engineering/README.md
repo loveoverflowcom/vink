@@ -163,6 +163,7 @@ services/vink-app/        composition root của API, bin vink-app
   kani/; bench/ (benchmark PostgreSQL tái lập)
 services/vink-worker/     bin vink-worker, các consumer và relay tới socket Notifications
 services/vink-identity/   bin riêng trên Unix socket, database vink_identity
+services/vink-media/      lib nội bộ: khóa đối tượng bất biến, hợp đồng MediaStore và LocalFsStore
 services/vink-notifications/ bin riêng, database vink_notifications
 services/postgres/        container, provision.sh, runbook
 xtask/                    command owner cho local và CI
@@ -284,7 +285,7 @@ biên dịch manifest này. Chạy một harness:
 - Production sign-in mặc định tắt; D-05 Provisional. Còn CMP auth, khôi phục tài khoản (O-11) và
   qualification production.
 - AI provider thật, UI grant/nhóm kiểm duyệt, ca/UI kiểm duyệt bình luận, route
-  xóa/tombstone, bộ sưu tập, phân loại V2 ngoài core (thay hashtag), xếp hạng, sửa bình luận.
+  xóa/tombstone, tuyển tập, phân loại V2 ngoài core (thay hashtag), xếp hạng, sửa bình luận.
 - Autosave khi offline, bản khôi phục cục bộ, paste từ Word/Docs, IME thật trên thiết bị (WR-01/02,
   S-01). Public IndexedDB nằm sau gate tắt.
 - Diễn tập vận hành dài hạn, restore production, hiệu năng trên thiết bị đích, screen reader.

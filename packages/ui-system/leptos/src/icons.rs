@@ -34,7 +34,7 @@ pub enum IconName {
     Close,
     /// Sao chép nháp
     ContentCopy,
-    /// Xóa bộ sưu tập
+    /// Xóa tuyển tập
     DeleteOutline,
     /// Thiết bị và phiên đăng nhập
     Devices,
@@ -78,7 +78,7 @@ pub enum IconName {
     Key,
     /// Ngôn ngữ đọc
     Language,
-    /// Bộ sưu tập
+    /// Tuyển tập
     LibraryBooks,
     /// Riêng tư, mật khẩu, trạng thái cần đăng nhập
     Lock,

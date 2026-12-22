@@ -50,6 +50,12 @@ title = "Lịch sử sáng tác riêng của từng tác phẩm"
 statement = "Chỉ tác giả có quyền với bản nháp được bật, xem, khôi phục và tắt lịch sử. Mặc định tắt. Mỗi mốc giữ nguyên tiêu đề, định dạng và nguồn của nháp đã lưu trước khi bị thay thế."
 acceptance = "Giữ tối đa 47 mốc trong 30 ngày theo VDR-WRITING-HISTORY@r1. Khôi phục có xác nhận, giữ mốc an toàn và tạo phiên bản nháp mới, bảo toàn thẻ, bản đang đăng và bản đã gửi. Không ghi đè chữ chưa lưu hay phiên bản mới hơn. Hết hạn, vượt hạn mức, tắt lịch sử hoặc xóa thì chặn truy cập ngay và dọn dữ liệu chính của mốc trong tối đa 24 giờ."
 
+[[section.requirement]]
+id = "WR-08"
+title = "Chèn ảnh minh họa giữa các đoạn Markdown"
+statement = "Tác giả dán, thả hoặc chọn ảnh tĩnh trong Bàn viết, sửa mô tả và tiếp tục gõ khi ảnh đang tải. Mỗi vị trí ảnh đi cùng phiên bản văn bản. Quyền xem ảnh theo đúng bản nháp, bản gửi hoặc bản đang công khai."
+acceptance = "Dán ba ảnh giữa hai khổ thơ, sửa đoạn trước khi kết quả về ngược thứ tự. Một ảnh lỗi vẫn tự lưu được chữ và ảnh đã gắn. Thử lại, hủy hoặc hoàn tác từng ảnh không mất chữ, ngắt IME hay chèn lại ảnh đã bỏ. Chỉ coi ảnh đã lưu sau khi máy chủ xác nhận phiên bản nháp có ảnh đó. Mở lại giữ đúng thứ tự, tỷ lệ, mô tả và ngắt dòng. Ảnh nháp không lộ qua URL hoặc cache. Người duyệt thấy đúng ảnh của bản gửi. Bản sửa không đổi ảnh đang đăng. Khi rút bài, yêu cầu mới tới URL ảnh cũ mất quyền đọc công khai. Nghiệm thu toàn bộ Web trước khi bắt đầu CMP Mobile."
+
 [[section]]
 kind = "requirement"
 title = "7. Khám phá, tuyển chọn và trải nghiệm đọc"

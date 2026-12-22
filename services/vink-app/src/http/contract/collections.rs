@@ -90,6 +90,22 @@ impl From<app::Receipt> for CommandReceipt {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+pub struct OwnerListing {
+    #[serde(flatten)]
+    pub summary: Summary,
+    pub member_count: usize,
+}
+
+impl From<app::OwnerListing> for OwnerListing {
+    fn from(item: app::OwnerListing) -> Self {
+        Self {
+            summary: item.summary.into(),
+            member_count: item.member_count,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Summary {
     pub collection_id: Uuid,
     pub name: String,

@@ -1,4 +1,4 @@
-import { holdAnswer } from './auth-browser-network.mjs';
+import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { ledger, burst } from './profile-wake.mjs';
 // #295, #354, #566, #621, #622 and #704: real SSR, Chrome and native Identity against disposable PostgreSQL databases.
 import { writeFileSync } from 'node:fs';
@@ -861,14 +861,14 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   const idleGeometry = await page.eval(followGeometry);
   await page.eval(`${action}.focus()`);
   await enter(page);
-  await page.waitFor(`${action}?.textContent.trim() === 'Bỏ theo dõi'`,
+  await page.waitFor(`${action}?.textContent.trim() === 'Đang theo dõi'`,
     'Follow writes through the Graph owner and reflects committed membership');
   // The row's own invalidation reloads membership; the ACK must survive that reload (#851).
   await page.waitFor(`performance.getEntriesByType('resource').filter(entry =>
     new URL(entry.name).pathname === '/api/v1/me/follows/membership').length >= 3`,
     '#851 Follow invalidation reloads the membership batch');
   await new Promise(resolve => setTimeout(resolve, 300));
-  await mirror.waitFor(`${action}?.textContent.trim() === 'Bỏ theo dõi'`, 'other tab reconciles Follow');
+  await mirror.waitFor(`${action}?.textContent.trim() === 'Đang theo dõi'`, 'other tab reconciles Follow');
   const local = await page.eval(membershipReads);
   const remote = await mirror.eval(membershipReads);
   console.log('1121 membership', JSON.stringify({local, remote}));
@@ -890,24 +890,38 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   const heldMembership = await holdAnswer(page, 'GET', '/api/v1/me/follows/membership');
   await mirror.eval("const hint = new BroadcastChannel('vink-follow-changes'); hint.postMessage(null); hint.close()");
   check(await heldMembership.held() === 200, 'unkeyed signal holds a real membership response');
+  const writes = captureRequest(mirror, 'PUT', SEARCH + '/' + currentAuthor + '/relationship/me');
   const changeInMirror = async label => {
     await mirror.send('Page.bringToFront');
     await mirror.eval(`${action}.focus()`);
     await enter(mirror);
+    if (label === 'Theo dõi') {
+      const dialog = "document.querySelector('.vk-author-search__follow dialog[open]')";
+      await mirror.waitFor(`${dialog}?.contains(document.activeElement) && document.activeElement.textContent.trim() === 'Hủy'`, 'Unfollow asks first and focuses Cancel');
+      await enter(mirror);
+      await mirror.waitFor(`!${dialog} && document.activeElement === ${action} && ${action}.textContent.trim() === 'Đang theo dõi'`, 'Cancel preserves membership and returns focus');
+      check(writes.count() === 0, 'opening and canceling Unfollow sends no mutation');
+      await enter(mirror);
+      await mirror.waitFor(dialog, 'reopen Unfollow confirmation');
+      await mirror.eval(`${dialog}.querySelector('.vk-ui-button--filled').focus()`);
+      await enter(mirror);
+    }
     await page.waitFor(`${action}?.textContent.trim() === '${label}'`, 'other tab updates this edge to ' + label);
   };
   try {
     await changeInMirror('Theo dõi');
+    check(writes.count() === 1, 'only confirmation sends exactly one Unfollow command');
   } finally {
+    writes.close();
     await heldMembership.finish(false, true);
   }
   check(await page.eval(`${action}?.textContent.trim() === 'Theo dõi'`), 'late membership cannot undo the newer Unfollow');
-  await changeInMirror('Bỏ theo dõi');
+  await changeInMirror('Đang theo dõi');
   await mirror.send('Page.close');
   await page.send('Page.bringToFront');
   const batches = await page.eval(membershipReads + '.length');
   await page.eval("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
-  await page.waitFor(membershipReads + '.length === ' + (batches + 1) + ' && ' + HAS_ROWS + ' === 12 && ' + action + "?.textContent.trim() === 'Bỏ theo dõi'",
+  await page.waitFor(membershipReads + '.length === ' + (batches + 1) + ' && ' + HAS_ROWS + ' === 12 && ' + action + "?.textContent.trim() === 'Đang theo dõi'",
     'simulated persisted pageshow renews the first page and membership');
   const own = await openOwnRow(page, base);
   const ownLink = q(row(own.handle));
@@ -969,7 +983,12 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       check(Boolean(point), '#677 Search All Follow is a reachable touch target at 390px and 200%');
       await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
       await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      const label = following ? 'Bỏ theo dõi' : 'Theo dõi';
+      if (!following) {
+        const confirm = '.vk-author-search__follow dialog[open] .vk-ui-button--filled';
+        await page.waitFor(q(confirm), 'touch asks for confirmation before Unfollow');
+        await page.click(confirm);
+      }
+      const label = following ? 'Đang theo dõi' : 'Theo dõi';
       await page.waitFor(`${action}?.textContent.trim() === ${JSON.stringify(label)}`,
         '#677 touch updates the Follow action in Search All');
       const status = await fetchInPage(page, SEARCH + '/' + currentAuthor + '/relationship/me');

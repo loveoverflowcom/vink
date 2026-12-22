@@ -285,7 +285,7 @@ async fn owner_list(
     session: PrivateSession,
     headers: HeaderMap,
     raw: RawQuery,
-) -> Result<Wired<wire::Page<wire::Summary>>, ApiError> {
+) -> Result<Wired<wire::Page<wire::OwnerListing>>, ApiError> {
     check_read_principal(&headers, session.actor)?;
     Ok(Wired(
         app.vink

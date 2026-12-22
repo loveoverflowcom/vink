@@ -28,7 +28,7 @@ Requirements dưới đây triển khai [Vision](vision.md) và [Tech Stack](../
 Pilot ưu tiên tác phẩm một phần. Mô hình phải giữ định danh tác phẩm/đơn vị văn bản ổn định để bổ sung chương; UI nhiều chương cơ bản là Must khi chủ sản phẩm chọn nó làm tính năng của public beta. Không ép một bài thơ hiển thị như tiểu thuyết.
 
 **10/11/2026 (chủ sản phẩm):** Vink hiện là mạng xã hội các **bài viết ngắn/tản văn**; tác phẩm
-nhiều chương **không triển khai** (WR-04 `DEFERRED`). Bài được tổ chức bằng bộ sưu tập cá nhân
+nhiều chương **không triển khai** (WR-04 `DEFERRED`). Bài được tổ chức bằng tuyển tập cá nhân
 (COL-01..06), không phải chương. Vai trò “biên tập Tạp Chí” và “người duyệt chính sách” dưới đây
 được giữ làm lịch sử: Tạp Chí hoãn (ED-02 `DEFERRED`), kiểm duyệt mặc định do trợ lý AI thực hiện
 và quản trị viên (chủ sản phẩm) là cấp cao hơn (MOD-07..10). **11/11/2026:** quản trị viên ủy
@@ -39,7 +39,7 @@ Các vai trò tối thiểu: khách đọc, tác giả, người duyệt chính 
 
 ## 3. Viết và bản thảo
 
-Yêu cầu và điều kiện liên quan: [Bàn viết và trình soạn thảo (WR-01…WR-07)](../domains/writing/README.md#wr-01).
+Yêu cầu và điều kiện liên quan: [Bàn viết và trình soạn thảo (WR-01…WR-08)](../domains/writing/README.md#wr-01).
 
 Không cam kết cộng tác thời gian thực hoặc offline-first trong pilot. Local recovery, nếu có, phải phân biệt với bản đã lưu server, tách theo tài khoản và có cách xóa trên thiết bị dùng chung.
 
@@ -49,6 +49,11 @@ Tên là H1 mở đầu. Nhãn tự suy giúp nhận diện nháp và không đ�
 Nháp cũ giữ tên riêng và nghĩa nguyên văn khi lưu sang Markdown. Lịch sử và bản công khai giữ nguyên theo
 [pipeline đọc #264](../domains/writing/document-format-implementation.md#2-pipeline-đọc-web). Xem [contract và giới hạn cutover](../domains/writing/document-source-format.md) và
 [owner title, corpus và dependency #255](../domains/writing/title-authority.md).
+
+[Ảnh xen giữa các đoạn · WR-08](../domains/writing/editor-images.md) là hướng đã chọn trong
+[epic #1212](https://github.com/loveoverflowcom/vink/issues/1212). Tác giả vẫn viết trong lúc tải
+ảnh. Ảnh theo đúng bản gửi và quyền xem từng bản. Nghiệm thu Editor, Reader và Admin Web trước
+khi bắt đầu CMP Mobile. Tham chiếu ảnh không thay điều kiện có chữ của nháp và bản gửi.
 
 ## 4. Xuất bản và rút bài
 
@@ -212,11 +217,11 @@ Hành vi chi tiết: [sửa bình luận](../domains/discussion/comment-editing.
 
 Yêu cầu và điều kiện liên quan: [Thảo luận (COM-09…COM-11)](../domains/discussion/README.md#com-09).
 
-### 14.4. Bộ sưu tập cá nhân (COL)
+### 14.4. Tuyển tập cá nhân (COL)
 
-Hành vi chi tiết: [bộ sưu tập](../domains/collections/specification.md).
+Hành vi chi tiết: [tuyển tập](../domains/collections/specification.md).
 
-Yêu cầu và điều kiện liên quan: [Bộ sưu tập (COL-01…COL-06)](../domains/collections/README.md#col-01).
+Yêu cầu và điều kiện liên quan: [Tuyển tập (COL-01…COL-06)](../domains/collections/README.md#col-01).
 
 ### 14.5. Hashtag, Đề xuất và Top 100 (HTG, RANK, TOP)
 

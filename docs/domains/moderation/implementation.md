@@ -273,7 +273,7 @@ Ghi chú và lịch sử quyết định đã duyệt vẫn giữ người thự
 
 Các thao tác dùng ghế Admin đi qua `/api/v1/staff`. Hai cửa Works/Comments dùng chung writer,
 với nguồn quyền của bề mặt tương ứng. Takeover, phản đối của nhân sự, grant, nhóm, automation
-và metadata bộ sưu tập chỉ ở Staff. Chi tiết method, cache, alias và caller nằm trong
+và metadata tuyển tập chỉ ở Staff. Chi tiết method, cache, alias và caller nằm trong
 [kiểm kê #745](staff-router.md). #747 Q02–Q05 chốt Product Session và preset cho lát Moderator V1.
 
 ## 5. Trang ở URL cũ (`O-17@r2`)

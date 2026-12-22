@@ -8,6 +8,13 @@ pub struct Page<T> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnerListing {
+    #[serde(flatten)]
+    pub summary: Summary,
+    pub member_count: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
     pub collection_id: String,
     pub name: String,

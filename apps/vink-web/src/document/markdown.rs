@@ -98,7 +98,9 @@ impl Markdown {
     }
 
     pub(super) fn description(&self) -> String {
-        description(&self.nodes).unwrap_or_default()
+        let mut snippet = super::Snippet::default();
+        append_description(&self.nodes, &mut snippet);
+        snippet.text
     }
 
     pub(super) fn render(self, title: &str) -> AnyView {
@@ -210,21 +212,22 @@ fn plain_text(nodes: &[Node], output: &mut String) {
     }
 }
 
-fn description(nodes: &[Node]) -> Option<String> {
-    nodes.iter().find_map(|node| match node {
+fn append_description(nodes: &[Node], snippet: &mut super::Snippet) -> bool {
+    nodes.iter().all(|node| match node {
         Node::Group(Element::Paragraph, children) => {
             let mut text = String::new();
             plain_text(children, &mut text);
-            text.lines()
-                .map(str::trim)
-                .find(|line| !line.is_empty())
-                .map(super::excerpt)
+            snippet.append(&text)
         }
         Node::Group(
             Element::Quote | Element::BulletList | Element::OrderedList(_) | Element::Item,
             children,
-        ) => description(children),
-        _ => None,
+        ) => append_description(children, snippet),
+        // A preface before the first H1 stands on its own.
+        Node::Group(Element::Title(_) | Element::Heading(..), _) | Node::Rule => {
+            snippet.text.is_empty()
+        }
+        _ => true,
     })
 }
 

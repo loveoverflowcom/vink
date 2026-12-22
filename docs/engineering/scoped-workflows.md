@@ -56,7 +56,7 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   hiện hữu của owner. `api` dành cho App không feature `legacy-ssr`, `ssr` dành cho
   App/Web, `hydrate` cho Web, `csr` cho Web/Preview. Hai target WASM cần Rust target,
   không cần wasm-bindgen CLI, npm, asset bundle, database hoặc browser.
-- `verify unit OWNER [--test TARGET] [--filter NAME]` nhận `app|identity|store|xtask|web|notifications|ui|patterns|intl|expressions|markdown|preview|web-auth|read-lifecycle|public-url|admin|work-views`,
+- `verify unit OWNER [--test TARGET] [--filter NAME]` nhận `app|identity|store|xtask|web|notifications|ui|patterns|intl|expressions|markdown|preview|web-auth|read-lifecycle|public-url|admin|media|work-views`,
   cùng danh sách owner của `verify check`. `work-view-policy` là tên thay thế cho `work-views`. Chọn lib/bins theo manifest. Unit App có
   graph SSR theo feature mặc định. Unit Web bật rõ `--features ssr` để các test render
   HTML chạy được cả khi chỉ chọn riêng `vink-web`.

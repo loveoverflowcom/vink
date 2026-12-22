@@ -195,7 +195,7 @@ impl AvatarKind {
     const fn unnamed(self) -> &'static str {
         match self {
             Self::Author | Self::Account => "Chưa có tên hiển thị",
-            Self::Collection => "Bộ sưu tập chưa có tên",
+            Self::Collection => "Tuyển tập chưa có tên",
         }
     }
 }
@@ -235,7 +235,7 @@ pub fn Avatar(
             aria-label=label
             aria-hidden=decorative.then_some("true")
         >
-            <span class="vk-ui-avatar__initials" aria-hidden="true">
+            <span data-nosnippet="" class="vk-ui-avatar__initials" aria-hidden="true">
                 {match letters.or(fallback_text) {
                     Some(letters) => letters.into_any(),
                     None => view! { <Icon name=kind.fallback_icon() /> }.into_any(),
@@ -338,7 +338,7 @@ pub fn handle_text(handle: &str) -> Option<String> {
 #[component]
 pub fn ModeratorBadge(#[prop(optional)] profile: bool) -> impl IntoView {
     view! {
-        <span class="vk-ui-moderator-badge" data-profile=profile.then_some("true")>
+        <span data-nosnippet="" class="vk-ui-moderator-badge" data-profile=profile.then_some("true")>
             <Icon name=IconName::VerifiedUserOutline />
             <span>"Moderator"</span>
         </span>
@@ -402,9 +402,9 @@ pub fn AuthorByline(
         />
         <span class="vk-ui-byline__text">
             <span class="vk-ui-byline__name vk-ui-identity-name" data-blank=blank.then_some("true")
-                data-neutral=neutral.then_some("true")>{name_view}</span>
+                data-neutral=neutral.then_some("true") data-nosnippet=(blank || neutral).then_some("")>{name_view}</span>
             {handle.map(|handle| view! {
-                <span class="vk-ui-byline__handle vk-ui-identity-handle">
+                <span data-nosnippet="" class="vk-ui-byline__handle vk-ui-identity-handle">
                     {if highlight_handle {
                         view! { <mark class="vk-search-mark">{handle}</mark> }.into_any()
                     } else {
@@ -428,7 +428,7 @@ pub fn AuthorByline(
             } else {
                 identity
             }}
-            {(!meta.is_empty()).then(|| view! { <span class="vk-ui-byline__meta">{meta.join(" · ")}</span> })}
+            {(!meta.is_empty()).then(|| view! { <span data-nosnippet="" class="vk-ui-byline__meta">{meta.join(" · ")}</span> })}
         </div>
     }
 }
@@ -627,7 +627,7 @@ mod tests {
         // Named but not decorative: the collection fallback name, not a person's.
         let html = render(|| view! { <Avatar kind=AvatarKind::Collection /> }.into_any());
         assert!(
-            html.contains("aria-label=\"Bộ sưu tập chưa có tên\""),
+            html.contains("aria-label=\"Tuyển tập chưa có tên\""),
             "{html}"
         );
     }
