@@ -271,6 +271,12 @@ fn service_graph(label: &str, tree: &str) -> Result<(), String> {
             "leptos" | "leptos_axum" | "vink-web" => label != "App default",
             "axum" | "tower-http" => matches!(label, "Worker" | "App core"),
             "hyper" | "prost" => label == "App core",
+            // Only the API host stores uploads (#1215). A host that later reads or deletes files
+            // takes `vink-media` without its codecs.
+            "vink-media" => matches!(label, "App core" | "Identity" | "Notifications"),
+            "image-webp" | "libwebp-sys" | "moxcms" | "webp" | "zune-jpeg" => {
+                !matches!(label, "API only" | "App default")
+            }
             _ => false,
         };
         if forbidden_tooling || cross_service || wrong_adapter {
@@ -565,6 +571,8 @@ mod tests {
     fn shared_app_code_stays_below_the_two_adapters() {
         assert!(service_graph("Worker", "vink-worker\nvink-app-core\nhyper\nprost").is_ok());
         assert!(service_graph("API only", "vink-app\nvink-app-core\naxum").is_ok());
+        assert!(service_graph("API only", "vink-app\nvink-media\nlibwebp-sys").is_ok());
+        assert!(service_graph("Worker", "vink-worker\nvink-media").is_ok());
         for (owner, dependency) in [
             ("Worker", "vink-app"),
             ("API only", "vink-worker"),
@@ -577,6 +585,10 @@ mod tests {
             ("App core", "vink-identity"),
             ("Identity", "vink-app-core"),
             ("Notifications", "vink-app-core"),
+            ("App core", "vink-media"),
+            ("Identity", "vink-media"),
+            ("Worker", "libwebp-sys"),
+            ("Worker", "zune-jpeg"),
         ] {
             assert!(
                 service_graph(owner, dependency).is_err(),

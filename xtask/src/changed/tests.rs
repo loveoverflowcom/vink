@@ -26,13 +26,41 @@ fn select(paths: &[&str]) -> (rules::Selection, Vec<String>) {
 }
 
 #[test]
-fn media_selects_repository_checks_and_its_own_unit_tests() {
+fn media_selects_its_own_tests_and_the_app_that_stores_uploads() {
     let (selection, commands) = select(&["services/vink-media/src/local_fs.rs"]);
     assert!(selection.fallback.is_empty());
-    for expected in ["verify unit media", "verify static repo"] {
+    for expected in [
+        "verify unit media",
+        "verify static repo",
+        "verify unit app",
+        "verify postgres app",
+    ] {
         assert!(commands.iter().any(|c| c == expected), "{commands:?}");
     }
-    assert!(!commands.iter().any(|c| c == "verify unit app"));
+    assert!(
+        !commands.iter().any(|c| c.starts_with("verify web")),
+        "{commands:?}"
+    );
+}
+
+#[test]
+fn upload_admission_runs_on_postgres_without_the_whole_web_matrix() {
+    for path in [
+        "services/vink-app/src/media.rs",
+        "services/vink-app/src/http/work_images.rs",
+        "services/vink-app/src/persistence/work_images.rs",
+    ] {
+        let (selection, commands) = select(&[path]);
+        assert!(selection.fallback.is_empty(), "{path}");
+        assert!(
+            commands.iter().any(|c| c == "verify postgres app"),
+            "{path}: {commands:?}"
+        );
+        assert!(
+            !commands.iter().any(|c| c.starts_with("verify web")),
+            "{path}: {commands:?}"
+        );
+    }
 }
 
 #[test]
