@@ -35,7 +35,7 @@ pub fn PlainTooltip(
     let visible = Memo::new(move |_| {
         (hovered.get() || focused.get() || touched.get())
             && !dismissed.get()
-            && text.with(|value| !value.is_empty())
+            && text.try_with(|value| !value.is_empty()).unwrap_or(false)
     });
     let anchor = NodeRef::<leptos::html::Span>::new();
     let tip = NodeRef::<leptos::html::Span>::new();
@@ -190,7 +190,7 @@ pub fn PlainTooltip(
             <span id=id role="tooltip" class="vk-ui-plain-tooltip__text"
                 class:vk-ui-plain-tooltip__text--compact=compact node_ref=tip
                 style:visibility=move || if positioned.get() { "visible" } else { "hidden" }
-                hidden=move || !visible.get()>{move || text.get()}</span>
+                hidden=move || !visible.get()>{move || text.try_get().unwrap_or_default()}</span>
         </span>
     }
 }

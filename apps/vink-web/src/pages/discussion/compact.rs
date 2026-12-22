@@ -42,8 +42,9 @@ pub(super) fn CompactField(
     let folded = RwSignal::new(false);
     let cancel_id = format!("{id}-cancel");
     let activate_id = format!("{id}-format");
+    // The composer may unmount with a label update queued after a formatting action.
     let format_label = Signal::derive(move || {
-        if format_open.get() {
+        if format_open.try_get().unwrap_or(false) {
             "Ẩn công cụ định dạng"
         } else {
             "Hiện công cụ định dạng"
@@ -54,7 +55,7 @@ pub(super) fn CompactField(
     let format_hint = move |action: &'static str, key: &'static str| {
         Signal::derive(move || {
             #[cfg(feature = "browser")]
-            if active.get() {
+            if active.try_get().unwrap_or(false) {
                 let modifier = if crate::editor::uses_command_key() {
                     "⌘"
                 } else {
@@ -597,8 +598,8 @@ pub(super) fn CompactField(
             <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
                 <vink_ui::PlainTooltip id=format!("{activate_id}-tooltip") text=format_label prefer_above=true>
                     <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
-                    <Button id=activate_id variant=ButtonVariant::Text accessible_label=format_label
-                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
+                        <Button id=activate_id variant=ButtonVariant::Text accessible_label=format_label
+                            expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
                     </span>
                 </vink_ui::PlainTooltip>
             </div>

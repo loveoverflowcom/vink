@@ -245,7 +245,7 @@ pub fn Button(
                 tabindex=move || tab_index.and_then(|value| value.try_get())
                 autofocus=autofocus
                 aria-haspopup=move || has_popup.or_else(|| dialog_popup.filter(|show| show.get()).map(|_| "dialog"))
-                aria-label=move || accessible_label.map(|label| label.get())
+                aria-label=move || accessible_label.and_then(|label| label.try_get())
                 aria-describedby=move || {
                     let mut ids = described_by.clone().filter(|_| describe_when.is_none_or(|show| show.get())).into_iter().collect::<Vec<_>>();
                     if let Some(note) = state.with(ActionState::note).and(described.clone()) { ids.push(note); }
