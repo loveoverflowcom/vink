@@ -2,15 +2,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{
-    application::collections as app,
-    domain::{
-        collections::{MetadataReviewStatus, ReviewBinding},
-        ids::{CollectionId, EvaluationId},
-        moderation::PolicyVersion,
-        publication::Audience,
-    },
-};
+use crate::{application::collections as app, domain::publication::Audience};
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -27,11 +19,38 @@ impl MetadataInput {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectionAudience {
+    Private,
+    Public,
+}
+
+impl From<Audience> for CollectionAudience {
+    fn from(audience: Audience) -> Self {
+        match audience {
+            Audience::Private => Self::Private,
+            Audience::Public => Self::Public,
+        }
+    }
+}
+
+impl From<CollectionAudience> for Audience {
+    fn from(audience: CollectionAudience) -> Self {
+        match audience {
+            CollectionAudience::Private => Self::Private,
+            CollectionAudience::Public => Self::Public,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CommandRequest {
     Edit {
         expected_metadata_version: i64,
+        #[serde(default)]
+        expected_audience: Option<CollectionAudience>,
         name: String,
         description: Option<String>,
     },
@@ -46,10 +65,13 @@ pub enum CommandRequest {
         expected_order_version: i64,
         work_ids: Vec<Uuid>,
     },
-    RequestPublic {
+    SetAudience {
         expected_metadata_version: i64,
+        audience: CollectionAudience,
     },
-    MakePrivate,
+    // Only the command tag gets this fallback. Malformed fields still fail deserialization.
+    #[serde(other, skip_serializing)]
+    Unknown,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -116,28 +138,10 @@ impl<T, U: From<T>> From<app::Page<T>> for Page<U> {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RequestedAudience {
-    Private,
-    Public,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ReviewState {
-    Idle,
-    Pending,
-    Approved,
-    Rejected,
-    Retryable,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
 pub struct OwnerCollection {
     #[serde(flatten)]
     pub summary: Summary,
-    pub requested_audience: RequestedAudience,
-    pub review: ReviewState,
+    pub audience: CollectionAudience,
     pub metadata_version: i64,
     pub order_version: i64,
     pub members: Vec<OwnerMember>,
@@ -155,17 +159,7 @@ impl From<app::OwnerCollection> for OwnerCollection {
     fn from(collection: app::OwnerCollection) -> Self {
         Self {
             summary: collection.summary.into(),
-            requested_audience: match collection.requested_audience {
-                Audience::Private => RequestedAudience::Private,
-                Audience::Public => RequestedAudience::Public,
-            },
-            review: match collection.review {
-                MetadataReviewStatus::Idle => ReviewState::Idle,
-                MetadataReviewStatus::Pending => ReviewState::Pending,
-                MetadataReviewStatus::Approved => ReviewState::Approved,
-                MetadataReviewStatus::Rejected => ReviewState::Rejected,
-                MetadataReviewStatus::Retryable => ReviewState::Retryable,
-            },
+            audience: collection.audience.into(),
             metadata_version: collection.metadata_version,
             order_version: collection.order_version,
             members: collection
@@ -250,97 +244,6 @@ impl From<app::PublicContext> for ReadingContext {
             next_work_id: item.context.next.map(|work| work.as_uuid()),
         }
     }
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct MetadataBinding {
-    pub collection_id: Uuid,
-    pub metadata_version: i64,
-    pub review_generation: i64,
-    pub evaluation_id: Uuid,
-    pub metadata_digest: String,
-    pub policy_version: i64,
-}
-
-impl From<ReviewBinding> for MetadataBinding {
-    fn from(binding: ReviewBinding) -> Self {
-        Self {
-            collection_id: binding.collection.as_uuid(),
-            metadata_version: binding.metadata_version,
-            review_generation: binding.generation,
-            evaluation_id: binding.evaluation.as_uuid(),
-            metadata_digest: binding
-                .metadata_digest
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect(),
-            policy_version: binding.policy.get(),
-        }
-    }
-}
-
-impl MetadataBinding {
-    pub(in crate::http) fn binding(self) -> Result<ReviewBinding, app::CollectionError> {
-        let invalid = app::CollectionError::Invalid("metadata_binding");
-        if self.metadata_version < 1
-            || self.review_generation < 1
-            || self.evaluation_id.is_nil()
-            || self.metadata_digest.len() != 64
-        {
-            return Err(invalid);
-        }
-        let mut digest = [0; 32];
-        for (byte, hex) in digest
-            .iter_mut()
-            .zip(self.metadata_digest.as_bytes().as_chunks::<2>().0)
-        {
-            *byte = std::str::from_utf8(hex)
-                .ok()
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-                .ok_or(app::CollectionError::Invalid("metadata_binding"))?;
-        }
-        Ok(ReviewBinding {
-            collection: CollectionId::from_uuid(self.collection_id),
-            metadata_version: self.metadata_version,
-            generation: self.review_generation,
-            evaluation: EvaluationId::from_uuid(self.evaluation_id),
-            metadata_digest: digest,
-            policy: PolicyVersion::new(self.policy_version).ok_or(invalid)?,
-        })
-    }
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-pub struct PendingMetadata {
-    pub binding: MetadataBinding,
-    pub metadata: MetadataInput,
-}
-
-impl From<app::PendingMetadata> for PendingMetadata {
-    fn from(item: app::PendingMetadata) -> Self {
-        Self {
-            binding: item.binding.into(),
-            metadata: MetadataInput {
-                name: item.metadata.name().to_owned(),
-                description: item.metadata.description().map(str::to_owned),
-            },
-        }
-    }
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Verdict {
-    Approve,
-    Reject,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct MetadataDecision {
-    pub binding: MetadataBinding,
-    pub verdict: Verdict,
 }
 
 #[cfg(test)]

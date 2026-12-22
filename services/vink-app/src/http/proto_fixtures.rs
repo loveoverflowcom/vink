@@ -998,6 +998,84 @@ mod desk {
                 ref work_ids,
             } if work_ids.len() == 2
         ));
+        let set_audience: wire::CommandRequest = request(
+            "collections.command.set_audience.pb",
+            collections_pb::CommandRequest {
+                command: Some(collections_pb::command_request::Command::SetAudience(
+                    collections_pb::SetAudienceCommand {
+                        expected_metadata_version: Some(2),
+                        audience: Some("public".into()),
+                    },
+                )),
+            },
+        );
+        assert!(matches!(
+            set_audience,
+            wire::CommandRequest::SetAudience {
+                expected_metadata_version: 2,
+                audience: wire::CollectionAudience::Public,
+            }
+        ));
+        let edit: wire::CommandRequest = request(
+            "collections.command.edit.pb",
+            collections_pb::CommandRequest {
+                command: Some(collections_pb::command_request::Command::Edit(
+                    collections_pb::EditCommand {
+                        expected_metadata_version: Some(2),
+                        name: Some("Vệt mưa".into()),
+                        description: Some("Những bài viết về mưa.".into()),
+                        expected_audience: Some("public".into()),
+                    },
+                )),
+            },
+        );
+        assert!(matches!(
+            edit,
+            wire::CommandRequest::Edit {
+                expected_metadata_version: 2,
+                expected_audience: Some(wire::CollectionAudience::Public),
+                ..
+            }
+        ));
+        // Retired oneof tags 6 (`request_public`) and 7 (`make_private`) decode as empty `command`
+        // and are refused with `validation_failed` on `command`.
+        for raw_field in [
+            // field 6, length-delimited empty message (RequestPublicCommand {})
+            [0x32, 0x00].as_slice(),
+            // field 7, length-delimited empty message (BareCommand {})
+            [0x3a, 0x00].as_slice(),
+        ] {
+            let err = crate::http::wire::decode_proto::<wire::CommandRequest>(raw_field)
+                .expect_err("retired collection command tag must be refused");
+            assert!(matches!(
+                err,
+                crate::http::ApiError::Validation {
+                    field: "command",
+                    ..
+                }
+            ));
+        }
+        // `EditCommand` without `expected_audience` is refused so stale tabs cannot publish edits.
+        let legacy_edit = collections_pb::CommandRequest {
+            command: Some(collections_pb::command_request::Command::Edit(
+                collections_pb::EditCommand {
+                    expected_metadata_version: Some(1),
+                    name: Some("Tên".into()),
+                    description: None,
+                    expected_audience: None,
+                },
+            )),
+        }
+        .encode_to_vec();
+        let err = crate::http::wire::decode_proto::<wire::CommandRequest>(&legacy_edit)
+            .expect_err("edit without expected_audience must be refused");
+        assert!(matches!(
+            err,
+            crate::http::ApiError::Validation {
+                field: "expected_audience",
+                ..
+            }
+        ));
         assert_pb(
             "collections.receipt.pb",
             &wire::CommandReceipt {
@@ -1019,8 +1097,7 @@ mod desk {
             "collections.owner-detail.pb",
             &wire::OwnerCollection {
                 summary: summary("Vệt mưa"),
-                requested_audience: wire::RequestedAudience::Public,
-                review: wire::ReviewState::Pending,
+                audience: wire::CollectionAudience::Public,
                 metadata_version: 2,
                 order_version: 3,
                 members: vec![

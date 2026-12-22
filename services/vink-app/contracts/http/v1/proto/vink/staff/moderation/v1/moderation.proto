@@ -266,6 +266,8 @@ message WorkCorrection {
   string outcome = 4;
 }
 
+// Deprecated (#1201): Staff collection metadata review routes were removed; messages and enum
+// remain only for wire-baseline continuity.
 message CollectionMetadataBinding {
   optional string collection_id = 1;
   optional int64 metadata_version = 2;

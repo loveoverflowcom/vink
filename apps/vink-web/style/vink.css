@@ -5275,17 +5275,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-size: var(--vk-type-label-size);
   line-height: var(--vk-type-label-line-height);
 }
-/* #987: a request in review is a quiet chip after the count, never the word “Công khai”. */
-.vk-collections__review-chip {
-  display: inline-flex;
-  align-items: center;
-  max-inline-size: 100%;
-  margin-inline-start: var(--vk-space-2);
-  padding: 2px var(--vk-space-2);
-  border-radius: var(--vk-radius-full);
-  background: var(--vk-secondary-container);
-  color: var(--vk-on-secondary-container);
-}
 .vk-collections__form button,
 .vk-collections__members-heading button { white-space: normal; }
 /* #987: section title “Tác phẩm” one step below the collection name, its action on the row. */

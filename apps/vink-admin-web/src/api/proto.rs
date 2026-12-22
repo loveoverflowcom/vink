@@ -170,11 +170,6 @@ mod tests {
         }
         fixture::<staff::CorrectWork>("moderation.correction.request");
         fixture::<staff::WorkCorrection>("moderation.correction.response");
-        let pending =
-            fixture::<staff::PendingCollectionMetadata>("staff.collection.metadata.pending");
-        let decision =
-            fixture::<staff::DecideCollectionMetadata>("staff.collection.metadata.decision");
-        assert_eq!(pending.items[0].binding, decision.binding);
     }
 
     #[test]

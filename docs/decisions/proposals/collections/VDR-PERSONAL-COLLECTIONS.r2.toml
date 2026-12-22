@@ -1,0 +1,38 @@
+version = 1
+id = "VDR-PERSONAL-COLLECTIONS"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "83ecd1b32343aa51ee7561e44a885f1151b92a831211ffa9c9b09604d2b85e91"
+
+[content]
+kind = "product"
+domain = "collections"
+title = "Quyền đọc, metadata và bề mặt Bộ sưu tập V1 (bỏ duyệt tên/mô tả)"
+resolution = """
+Cập nhật Q4 và Q8 so với r1 (#693) theo chỉ đạo ngày 21/12/2026 trong https://github.com/loveoverflowcom/vink/issues/1201; giữ nguyên Q1–Q3, Q5–Q7 và Q9:
+- Q4 (sửa): Bộ mới vẫn mặc định Chỉ mình tôi. Tác giả tự chuyển trực tiếp Chỉ mình tôi ↔ Công khai, không qua hàng chờ duyệt và độc lập với audience, intent và pointer của tác phẩm.
+- Q8 (sửa): Bỏ kiểm duyệt tên và mô tả bộ sưu tập (khi công khai lẫn khi sửa bộ đang công khai). Không gửi duyệt, không tự phê duyệt, không gọi AI evaluator và bỏ quyền duyệt metadata khỏi Staff API. Tên và mô tả chỉ qua kiểm tra đơn giản (tên không rỗng/toàn khoảng trắng, không NUL, giới hạn kỹ thuật hiện hành 8.192 byte UTF-8 mỗi trường; mô tả tùy chọn; cho trùng tên; giữ nguyên Unicode). Quyền đọc từng tác phẩm trong bộ vẫn do Publication và kiểm duyệt bài quyết định.
+- Dữ liệu nâng cấp: Bộ từng bị ẩn vì chưa đủ điều kiện duyệt được đưa về Chỉ mình tôi để tác giả tự công khai lại; bộ đã công khai hợp lệ giữ nguyên Công khai (chủ bộ đang bị đình chỉ tạm thời tiếp tục bị ẩn bởi view cho tới khi gỡ đình chỉ). Giữ lịch sử kiểm duyệt cũ cho đến khi có quy tắc lưu giữ.
+"""
+rationale = "Chủ sản phẩm yêu cầu ngày 21/12/2026 tại https://github.com/loveoverflowcom/vink/issues/1201: 'gỡ kiểm duyệt khi tạo bộ sưu tập, kiểm duyệt các bài viết bên trong là đủ rồi. Tên bộ sưu tập thì validation đơn giản là được'. Revision này giữ nguyên r1 và lịch sử #693; chỉ ở PENDING cho tới khi chủ sản phẩm ký đúng SHA-256."
+requires = [
+    "O-01@r2",
+    "O-02@r2",
+    "USER-09@r1",
+]
+related_ids = [
+    "AUD-01",
+    "AUD-02",
+    "COL-01",
+    "COL-02",
+    "COL-03",
+    "COL-04",
+    "COL-05",
+    "COL-06",
+    "PUB-02",
+    "PUB-04",
+    "PUB-05",
+    "PUB-07",
+]

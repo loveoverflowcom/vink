@@ -23,8 +23,10 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Tu
 | [Thứ tự bài trong bộ sưu tập](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L78) · `O-02@r1` | Sản phẩm | OPEN | Hiệu lực |
 | [Thứ tự tác giả đặt theo từng bộ sưu tập](../../../docs/decisions/proposals/collections/O-02.r2.toml) · `O-02@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Bài ngắn và bộ sưu tập cá nhân](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L42) · `USER-09@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Bộ sưu tập R4: nút tạo tonal, avatar bộ, Menu neo, Dialog xóa và Dialog thêm tác phẩm](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml) · `VDR-COLLECTIONS-R4@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) · `VDR-PERSONAL-COLLECTIONS@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Bộ sưu tập R4: nút tạo tonal, avatar bộ, Menu neo, Dialog xóa và Dialog thêm tác phẩm](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml) · `VDR-COLLECTIONS-R4@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Bộ sưu tập R4: giữ CHOICE-A..E, đổi menu và dòng phụ sang đổi quyền trực tiếp](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r2.toml) · `VDR-COLLECTIONS-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) · `VDR-PERSONAL-COLLECTIONS@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1 (bỏ duyệt tên/mô tả)](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) · `VDR-PERSONAL-COLLECTIONS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 14.4. Tuyển tập cá nhân (COL)
 
@@ -43,9 +45,9 @@ Tác giả tổ chức **tác phẩm của chính mình** còn tồn tại, kể
 
 ### COL-02 · Phạm vi người đọc tuyển tập
 
-Tuyển tập có hai audience: Chỉ mình tôi (mặc định) / Công khai. Yêu cầu công khai và sửa metadata công khai cần duyệt tên và mô tả.
+Tuyển tập có hai audience: **Chỉ mình tôi** (mặc định) / **Công khai**. Tác giả tự đổi trực tiếp giữa hai mức và sửa tên/mô tả của tuyển tập công khai có hiệu lực ngay, không qua kiểm duyệt tuyển tập. Tên bắt buộc khác khoảng trắng, không NUL, trong giới hạn lưu trữ 8.192 byte UTF-8 mỗi trường; mô tả tùy chọn và cho trùng tên.
 
-- **Nghiệm thu** — Audience là ý định theo metadata đã gửi duyệt. Thêm, bỏ và đổi thứ tự bài không tạo lượt duyệt metadata.
+- **Nghiệm thu** — Không gửi duyệt, không tự phê duyệt hay gọi evaluator cho tên/mô tả tuyển tập. Đổi audience hoặc sửa tên/mô tả của tuyển tập không đổi quyền đọc, intent hoặc pointer của tác phẩm bên trong; tuyển tập công khai có 0 bài đọc được vẫn mở được với readable_count = 0.
 
 <a name="col-03"></a>
 

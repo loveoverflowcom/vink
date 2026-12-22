@@ -14,7 +14,7 @@ use crate::api::collections as api;
 use crate::api::collections::Change;
 use crate::contract::{
     ApiError,
-    collections::{Command, Metadata, OwnerCollection},
+    collections::{Audience, Command, Metadata, OwnerCollection},
 };
 use crate::navigation::NavigationGuard;
 
@@ -48,11 +48,20 @@ struct Editor {
     pending: RwSignal<Option<Intent>>,
     error: RwSignal<Option<ApiError>>,
     notice: RwSignal<Option<SnackbarMessage>>,
+    audience_notice: RwSignal<Option<PendingAudienceNotice>>,
     /// A modal owns the confirmation (#988): its rows show what the App confirmed, and a
     /// snackbar would sit behind the scrim, inert to assistive technology.
     quiet: RwSignal<bool>,
     /// A reorder met a newer order (#989): the re-read list is the answer, said beside it.
     order_changed: RwSignal<bool>,
+}
+
+#[derive(Clone)]
+struct PendingAudienceNotice {
+    collection_id: String,
+    generation: u64,
+    target: Audience,
+    applied: bool,
 }
 
 #[derive(Clone)]
@@ -90,6 +99,7 @@ impl Editor {
             pending: RwSignal::new(None),
             error: RwSignal::new(None),
             notice: RwSignal::new(None),
+            audience_notice: RwSignal::new(None),
             quiet: RwSignal::new(false),
             order_changed: RwSignal::new(false),
         }
@@ -147,6 +157,7 @@ impl Editor {
         self.busy.set(true);
         self.error.set(None);
         self.notice.set(None);
+        self.audience_notice.set(None);
         self.order_changed.set(false);
         self.guarded.set(false);
         let principal = self.principal.get_value();
@@ -158,6 +169,7 @@ impl Editor {
             match result {
                 Ok(receipt) => {
                     self.pending.set(None);
+                    let next_generation = self.refresh.get_untracked() + 1;
                     let sentence = super::receipt_notice(
                         match &intent.change {
                             Change::Create(_) => None,
@@ -165,6 +177,7 @@ impl Editor {
                         },
                         receipt.applied,
                     );
+                    let mut deferred_audience = None;
                     match intent.change {
                         Change::Create(_) => {
                             self.navigate.run((Some(receipt.collection_id), false))
@@ -176,10 +189,25 @@ impl Editor {
                         Change::Collection(_, Command::Edit { .. }) => {
                             self.edit_count.update(|count| *count += 1)
                         }
+                        Change::Collection(
+                            collection_id,
+                            Command::SetAudience { audience, .. },
+                        ) => {
+                            deferred_audience = Some(PendingAudienceNotice {
+                                collection_id,
+                                generation: next_generation,
+                                target: audience,
+                                applied: receipt.applied,
+                            });
+                        }
                         _ => {}
                     }
                     if !self.quiet.get_untracked() {
-                        self.notice.set(sentence.map(SnackbarMessage::new));
+                        if let Some(pending) = deferred_audience {
+                            self.audience_notice.set(Some(pending));
+                        } else {
+                            self.notice.set(sentence.map(SnackbarMessage::new));
+                        }
                     }
                     self.reload();
                 }
@@ -229,6 +257,21 @@ fn error_text(error: ApiError) -> &'static str {
             "Hãy kiểm tra lại phiên đăng nhập và quyền của bạn."
         }
         ApiError::CollectionLimit => "Đã đạt giới hạn lưu trữ của tuyển tập.",
+        ApiError::Invalid {
+            field: Some(ref field),
+        } if field == "name" => {
+            "Tên tuyển tập chưa hợp lệ. Không để trống, không chứa ký tự NUL và tối đa 8.192 byte."
+        }
+        ApiError::Invalid {
+            field: Some(ref field),
+        } if field == "description" => {
+            "Mô tả tuyển tập chưa hợp lệ. Không chứa ký tự NUL và tối đa 8.192 byte."
+        }
+        ApiError::Invalid {
+            field: Some(ref field),
+        } if field == "command" || field == "expected_audience" => {
+            "Phiên bản trang đã cũ. Hãy tải lại trước khi thao tác."
+        }
         ApiError::Invalid { .. } => "Hãy kiểm tra tên, mô tả và danh sách tác phẩm.",
         _ if uncertain(&error) => "Chưa xác nhận được thay đổi. Thử lại để đối soát cùng thao tác.",
         _ => "Chưa lưu được thay đổi.",
@@ -270,6 +313,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
         move |selected, _, _| {
             editor.guarded.set(false);
             editor.error.set(None);
+            editor.audience_notice.set(None);
             editor.order_changed.set(false);
             if selected.is_some() {
                 restore_index.set(false);
@@ -429,6 +473,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                         state=move || action_state(editor.locked()) expanded=create_open
                         on_press=move |()| {
                             editor.notice.set(None);
+                            editor.audience_notice.set(None);
                             create_open.set(true);
                             super::super::super::focus_recovery("new-collection-name");
                         }>"Tạo tuyển tập"</Button>
@@ -447,7 +492,8 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                         members::use_sheet_swipe("collection-create", close_create);
                         view! {
                             <MetadataForm prefix="new-collection" name=create_name description=create_description
-                                locked=Signal::derive(move || editor.locked()) label="Tạo" cancel=close_create
+                                locked=Signal::derive(move || editor.locked()) error=editor.error
+                                label="Tạo" cancel=close_create
                                 cancel_locked=Signal::derive(move || editor.locked())
                                 submit=Callback::new(move |metadata| editor.start(Change::Create(metadata))) />
                             <WriteFeedback editor />
@@ -576,10 +622,31 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                 }) {
                     description.set(value.summary.description.clone().unwrap_or_default());
                 }
+                if let Some(pending) = editor.audience_notice.get_untracked()
+                    && pending.collection_id == id.get_value()
+                    && generation >= pending.generation
+                {
+                    editor.audience_notice.set(None);
+                    if !editor.quiet.get_untracked() {
+                        editor.notice.set(Some(SnackbarMessage::new(
+                            super::settled_audience_notice(
+                                pending.target,
+                                pending.applied,
+                                value.audience,
+                            ),
+                        )));
+                    }
+                }
                 detail.set(Some(value));
                 fault.set(None);
             }
             Err(error) => {
+                if let Some(pending) = editor.audience_notice.get_untracked()
+                    && pending.collection_id == id.get_value()
+                    && generation >= pending.generation
+                {
+                    editor.audience_notice.set(None);
+                }
                 if matches!(
                     error,
                     ApiError::NotFound | ApiError::Unauthenticated | ApiError::Forbidden
@@ -598,17 +665,18 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
     });
     let metadata_version =
         move || detail.with_untracked(|detail| detail.as_ref().map(|value| value.metadata_version));
+    let metadata_state = move || {
+        detail.with_untracked(|detail| {
+            detail
+                .as_ref()
+                .map(|value| (value.metadata_version, value.audience))
+        })
+    };
     let metadata_dirty = Memo::new(move |_| {
         detail.with(|value| {
             value.as_ref().is_some_and(|value| {
-                name.get().trim() != value.summary.name
-                    || description.get().trim()
-                        != value
-                            .summary
-                            .description
-                            .as_deref()
-                            .unwrap_or_default()
-                            .trim()
+                name.get() != value.summary.name
+                    || description.get() != value.summary.description.as_deref().unwrap_or_default()
             })
         })
     });
@@ -618,10 +686,9 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
         detail.with(|value| {
             value
                 .as_ref()
-                .map(|value| super::audience_line(&value.requested_audience, &value.review))
+                .map(|value| super::audience_label(&value.audience))
         })
     });
-    let pending_review = move || audience.get().is_some_and(super::AudienceLine::is_pending);
 
     Effect::new(move |_| editor.dirty.set(editing.get() && metadata_dirty.get()));
 
@@ -657,37 +724,44 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
         false,
     );
 
-    // #990 (CHOICE-C): ⋮ Tùy chọn lists what the review state allows. The Menu owns Escape,
-    // arrows and focus; choosing an item returns focus to ⋮ before its intent runs, so the delete
-    // Dialog hands focus back there when it closes.
+    // #990 (CHOICE-C, updated #1201): ⋮ Tùy chọn switches directly between Chỉ mình tôi and
+    // Công khai, plus delete. The Menu owns Escape, arrows and focus; choosing an item returns
+    // focus to ⋮ before its intent runs, so the delete Dialog hands focus back there when it closes.
     let options = Signal::derive(move || {
         let lock = locked.get() || editing.get();
         detail.with(|value| {
             value
                 .as_ref()
-                .map(|value| {
-                    super::collection_options(&value.requested_audience, &value.review, lock)
-                })
+                .map(|value| super::collection_options(&value.audience, lock))
                 .unwrap_or_default()
         })
     });
     let choose = Callback::new(move |option: super::CollectionOption| match option {
-        super::CollectionOption::RequestPublic => {
+        super::CollectionOption::SetPublic => {
             if let Some(expected_metadata_version) = metadata_version() {
                 editor.command(
                     id.get_value(),
-                    Command::RequestPublic {
+                    Command::SetAudience {
                         expected_metadata_version,
+                        audience: Audience::Public,
                     },
                 );
             }
         }
-        super::CollectionOption::MakePrivate => {
-            editor.command(id.get_value(), Command::MakePrivate)
+        super::CollectionOption::SetPrivate => {
+            if let Some(expected_metadata_version) = metadata_version() {
+                editor.command(
+                    id.get_value(),
+                    Command::SetAudience {
+                        expected_metadata_version,
+                        audience: Audience::Private,
+                    },
+                );
+            }
         }
-        super::CollectionOption::ReloadReview => editor.reload(),
         super::CollectionOption::Delete => {
             editor.notice.set(None);
+            editor.audience_notice.set(None);
             editor.error.set(None);
             delete_open.set(true);
         }
@@ -723,6 +797,7 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                             on_press=move |()| {
                                 if let Some(value) = detail.get_untracked() {
                                     editor.notice.set(None);
+                                    editor.audience_notice.set(None);
                                     name.set(value.summary.name);
                                     description.set(value.summary.description.unwrap_or_default());
                                     editing.set(true);
@@ -744,23 +819,29 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
             <Show when=move || detail.with(Option::is_some)>
                 {move || detail.with(|item| item.as_ref().and_then(|item| item.summary.description.clone()))
                     .map(|text| view! { <p class="vk-collections__description vk-collections__detail-description">{text}</p> })}
-                // #987: one status node that keeps its live region; a pending request swaps the
-                // separator for a chip instead of mounting a new element.
+                // #987 (updated #1201): plain status line “N tác phẩm · Chỉ mình tôi” or “N tác phẩm · Công khai”.
                 <p class="vk-collections__detail-status">
                     <span>{move || detail.with(|item| item.as_ref().map(|item| format!("{} tác phẩm", item.members.len())))}</span>
-                    <span aria-hidden="true">{move || if pending_review() { "" } else { " · " }}</span>
-                    <span role="status" data-testid="collection-audience"
-                        class:vk-collections__review-chip=pending_review>{move || audience.get().map(super::AudienceLine::text)}</span>
+                    <span aria-hidden="true">" · "</span>
+                    <span role="status" data-testid="collection-audience">{move || audience.get()}</span>
                 </p>
             </Show>
             <WriteFeedback editor />
             <div id="collection-metadata">
                 <Show when=move || editing.get()>
-                    <MetadataForm prefix="edit-collection" name description locked label="Lưu tên và mô tả" cancel=cancel_edit
+                    <MetadataForm prefix="edit-collection" name description locked error=editor.error
+                        label="Lưu tên và mô tả" cancel=cancel_edit
                         cancel_locked=Signal::derive(move || editor.locked())
                         submit=Callback::new(move |metadata| {
-                            if let Some(expected_metadata_version) = metadata_version() {
-                                editor.command(id.get_value(), Command::Edit { expected_metadata_version, metadata });
+                            if let Some((expected_metadata_version, expected_audience)) = metadata_state() {
+                                editor.command(
+                                    id.get_value(),
+                                    Command::Edit {
+                                        expected_metadata_version,
+                                        expected_audience,
+                                        metadata,
+                                    },
+                                );
                             }
                         }) />
                 </Show>
@@ -847,6 +928,7 @@ fn MetadataForm(
     name: RwSignal<String>,
     description: RwSignal<String>,
     locked: Signal<bool>,
+    error: RwSignal<Option<ApiError>>,
     label: &'static str,
     cancel: Callback<()>,
     cancel_locked: Signal<bool>,
@@ -857,6 +939,32 @@ fn MetadataForm(
     let name_limit = Memo::new(move |_| name.with(|name| name.len() > MAX_METADATA_BYTES));
     let description_limit =
         Memo::new(move |_| description.with(|description| description.len() > MAX_METADATA_BYTES));
+    let name_error = move || {
+        if name_limit.get() {
+            Some("Tên vượt giới hạn lưu trữ.".to_string())
+        } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "name")
+        {
+            Some("Hãy kiểm tra lại tên tuyển tập.".to_string())
+        } else {
+            None
+        }
+    };
+    let description_error = move || {
+        if description_limit.get() {
+            Some("Mô tả vượt giới hạn lưu trữ.".to_string())
+        } else if matches!(error.get(), Some(ApiError::Invalid { field: Some(ref field) }) if field == "description")
+        {
+            Some("Hãy kiểm tra lại mô tả tuyển tập.".to_string())
+        } else {
+            None
+        }
+    };
+    let clear_field_error = move |target: &'static str| {
+        if matches!(error.get_untracked(), Some(ApiError::Invalid { field: Some(ref field) }) if field == target)
+        {
+            error.set(None);
+        }
+    };
     let mode = Signal::derive(move || {
         if locked.get() {
             FieldMode::ReadOnly
@@ -878,17 +986,25 @@ fn MetadataForm(
                 && !name_limit.get_untracked() && !description_limit.get_untracked() {
                 let name = name.get_untracked();
                 let text = description.get_untracked();
-                submit.run(Metadata { name, description: (!text.trim().is_empty()).then_some(text) });
+                submit.run(Metadata { name, description: (!text.is_empty()).then_some(text) });
             }
         }>
             <TextField id=format!("{prefix}-name") label="Tên tuyển tập" value=name required=true required_symbol=creating mode
                 variant=FieldVariant::Underline
-                error=move || name_limit.get().then(|| "Tên vượt giới hạn lưu trữ.".to_string())
-                on_input=move |input: vink_ui::TextInput| { name.set(input.value); composing.set(input.composing); } />
+                error=name_error
+                on_input=move |input: vink_ui::TextInput| {
+                    name.set(input.value);
+                    composing.set(input.composing);
+                    clear_field_error("name");
+                } />
             <TextArea id=format!("{prefix}-description") label="Mô tả" value=description mode rows=3
                 variant=FieldVariant::Underline
-                error=move || description_limit.get().then(|| "Mô tả vượt giới hạn lưu trữ.".to_string())
-                on_input=move |input: vink_ui::TextInput| { description.set(input.value); composing.set(input.composing); } />
+                error=description_error
+                on_input=move |input: vink_ui::TextInput| {
+                    description.set(input.value);
+                    composing.set(input.composing);
+                    clear_field_error("description");
+                } />
             <div class="vk-collections__actions">
                 {creating.then(cancel_button)}
                 <Button kind=ButtonKind::Submit variant=ButtonVariant::Filled

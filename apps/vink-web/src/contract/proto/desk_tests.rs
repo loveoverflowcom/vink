@@ -553,7 +553,7 @@ fn saved_works_match_the_provider() {
 fn collections_match_the_provider() {
     use crate::contract::collections::{
         Audience, Command, Listing, Metadata, OwnerCollection, OwnerListing, Page,
-        PublicCollection, ReadingContext, Receipt, Review,
+        PublicCollection, ReadingContext, Receipt,
     };
     let _: PublicCollection = twin("collections.public-page");
     let owner: Page<OwnerListing> = pb("collections.owner-list.pb");
@@ -566,11 +566,8 @@ fn collections_match_the_provider() {
         assert_eq!(page.items[0].member_count, expected.map(|n| n as usize));
     }
     let detail: OwnerCollection = pb("collections.owner-detail.pb");
+    assert_eq!(detail.audience, Audience::Public);
     assert_eq!(owner.items[0].member_count, Some(detail.members.len()));
-    assert_eq!(
-        (detail.requested_audience, detail.review),
-        (Audience::Public, Review::Pending)
-    );
     assert_eq!(detail.members[1].title, None);
     let listing: Page<Listing> = pb("collections.listing-page.pb");
     assert_eq!(listing.items[0].readable_count, 1);
@@ -606,6 +603,24 @@ fn collections_match_the_provider() {
                 "33333333-3333-4333-8333-333333333333".into(),
                 "44444444-4444-4444-8444-444444444444".into(),
             ],
+        },
+    );
+    encodes(
+        "collections.command.set_audience.pb",
+        &Command::SetAudience {
+            expected_metadata_version: 2,
+            audience: Audience::Public,
+        },
+    );
+    encodes(
+        "collections.command.edit.pb",
+        &Command::Edit {
+            expected_metadata_version: 2,
+            expected_audience: Audience::Public,
+            metadata: Metadata {
+                name: "Vệt mưa".into(),
+                description: Some("Những bài viết về mưa.".into()),
+            },
         },
     );
 }

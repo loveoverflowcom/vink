@@ -3,7 +3,7 @@ use leptos_meta::{Meta, Title};
 use vink_ui::{BackLink, IconName, MenuItem};
 
 use crate::account::Session;
-use crate::contract::collections::{Audience, Command, Review};
+use crate::contract::collections::{Audience, Command};
 
 #[cfg(feature = "browser")]
 mod browser;
@@ -47,52 +47,18 @@ fn private_workspace(_session: Session, _scope: String) -> impl IntoView {
     view! { <DeskBack /><WorkspaceTitle /> }
 }
 
-/// What the detail header says about readers, after the member count (#987).
+/// Plain text label after “N tác phẩm · ” on the owner detail header (#1201).
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AudienceLine {
-    /// Plain text after “N tác phẩm · ”.
-    Scope(&'static str),
-    /// A request still in review: a chip, so it never reads as already public.
-    Pending(&'static str),
-}
-
-#[cfg_attr(not(feature = "browser"), allow(dead_code))]
-impl AudienceLine {
-    fn text(self) -> &'static str {
-        match self {
-            Self::Scope(text) | Self::Pending(text) => text,
-        }
-    }
-
-    fn is_pending(self) -> bool {
-        matches!(self, Self::Pending(_))
+fn audience_label(audience: &Audience) -> &'static str {
+    match audience {
+        Audience::Private => "Chỉ mình tôi",
+        Audience::Public => "Công khai",
     }
 }
 
-/// Audience is the owner's intent under COL-02. Only an approved request is called
-/// “Công khai”; the other review outcomes keep the sentence that says what to do next.
-#[cfg_attr(not(feature = "browser"), allow(dead_code))]
-fn audience_line(audience: &Audience, review: &Review) -> AudienceLine {
-    match (audience, review) {
-        (Audience::Private, _) => AudienceLine::Scope("Chỉ mình tôi"),
-        (Audience::Public, Review::Approved) => AudienceLine::Scope("Công khai"),
-        (Audience::Public, Review::Pending) => AudienceLine::Pending("Chờ duyệt để công khai"),
-        (Audience::Public, Review::Idle) => {
-            AudienceLine::Scope("Đang ẩn. Hãy gửi tên và mô tả mới để duyệt.")
-        }
-        (Audience::Public, Review::Rejected) => {
-            AudienceLine::Scope("Tên hoặc mô tả chưa được duyệt")
-        }
-        (Audience::Public, Review::Retryable) => {
-            AudienceLine::Scope("Chưa kiểm duyệt được. Có thể gửi lại.")
-        }
-    }
-}
-
-/// The snackbar sentence for a write the App confirmed (#986): it names that operation. `None`
-/// as the command is a create. A confirmed request to publish shows nothing here because its
-/// pending status sits beside the collection. A receipt that changed nothing keeps one sentence.
+/// The snackbar sentence for a write the App confirmed (#986, updated #1201): it names that
+/// operation. `None` as the command is a create. Audience switches confirm through
+/// [`settled_audience_notice`] after detail re-read so stale receipts never claim the wrong state.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 fn receipt_notice(command: Option<&Command>, applied: bool) -> Option<&'static str> {
     if !applied {
@@ -105,72 +71,66 @@ fn receipt_notice(command: Option<&Command>, applied: bool) -> Option<&'static s
         Some(Command::Add { .. }) => Some("Đã thêm vào tuyển tập"),
         Some(Command::Remove { .. }) => Some("Đã bỏ khỏi tuyển tập"),
         Some(Command::Delete) => Some("Đã xóa tuyển tập"),
-        Some(Command::MakePrivate) => Some("Đã chuyển về Chỉ mình tôi"),
-        Some(Command::RequestPublic { .. }) => None,
+        Some(Command::SetAudience { .. }) => None,
     }
 }
 
-/// What the ⋮ Tùy chọn menu of a collection asks for (#990).
+/// Snackbar text after an audience switch receipt AND a fresh owner detail read (#1201).
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn settled_audience_notice(target: Audience, applied: bool, current: Audience) -> &'static str {
+    if current != target {
+        return match current {
+            Audience::Private => "Lệnh trước đã xử lý. Hiện tuyển tập đang ở Chỉ mình tôi.",
+            Audience::Public => "Lệnh trước đã xử lý. Hiện tuyển tập đang ở Công khai.",
+        };
+    }
+    if !applied {
+        return "Tuyển tập đã ở trạng thái yêu cầu.";
+    }
+    match target {
+        Audience::Public => "Đã chuyển sang Công khai",
+        Audience::Private => "Đã chuyển về Chỉ mình tôi",
+    }
+}
+
+/// What the ⋮ Tùy chọn menu of a collection asks for (#990, updated #1201).
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CollectionOption {
-    RequestPublic,
-    MakePrivate,
-    ReloadReview,
+    SetPublic,
+    SetPrivate,
     Delete,
 }
 
-/// #990 (CHOICE-C): the Tùy chọn menu for the owner's audience request and its review, in the
-/// order of the former inline region. A request in review keeps its item, disabled; deleting
-/// comes last, after a separator. `locked` (a write or read in flight, an open edit) disables
-/// every item without hiding it.
+/// #990 (CHOICE-C, updated #1201): direct audience switch plus delete after a separator.
+/// `locked` (a write or read in flight, a read error, or an open edit) disables every item
+/// without hiding it.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
-fn collection_options(
-    audience: &Audience,
-    review: &Review,
-    locked: bool,
-) -> Vec<MenuItem<CollectionOption>> {
-    let in_review = matches!(review, Review::Pending);
-    let request = match review {
-        Review::Approved => "Kiểm tra lại yêu cầu công khai",
-        Review::Rejected | Review::Retryable => "Gửi lại để duyệt",
-        Review::Idle | Review::Pending => "Gửi duyệt để công khai",
+fn collection_options(audience: &Audience, locked: bool) -> Vec<MenuItem<CollectionOption>> {
+    let toggle = match audience {
+        Audience::Private => MenuItem::new(
+            "set-public",
+            "Chuyển sang Công khai",
+            CollectionOption::SetPublic,
+        )
+        .icon(IconName::PublicOutline)
+        .disabled(locked),
+        Audience::Public => MenuItem::new(
+            "set-private",
+            "Chuyển về Chỉ mình tôi",
+            CollectionOption::SetPrivate,
+        )
+        .icon(IconName::LockOutline)
+        .disabled(locked),
     };
-    let mut items = vec![
-        MenuItem::new("request-public", request, CollectionOption::RequestPublic)
-            .icon(IconName::PublicOutline)
-            .disabled(locked || in_review),
-    ];
-    if matches!(audience, Audience::Public) {
-        items.push(
-            MenuItem::new(
-                "make-private",
-                "Chuyển về Chỉ mình tôi",
-                CollectionOption::MakePrivate,
-            )
-            .icon(IconName::LockOutline)
-            .disabled(locked),
-        );
-    }
-    if in_review {
-        items.push(
-            MenuItem::new(
-                "reload-review",
-                "Tải lại trạng thái",
-                CollectionOption::ReloadReview,
-            )
-            .icon(IconName::Refresh)
-            .disabled(locked),
-        );
-    }
-    items.push(
+    vec![
+        toggle,
         MenuItem::new("delete", "Xóa tuyển tập…", CollectionOption::Delete)
             .icon(IconName::DeleteOutline)
             .danger()
             .separated()
             .disabled(locked),
-    );
-    items
+    ]
 }
 
 /// What the delete Dialog says goes and what stays (#990 AC-02): the collection and its order
@@ -283,36 +243,9 @@ mod tests {
     use crate::contract::collections::Metadata;
 
     #[test]
-    fn only_an_approved_request_reads_public() {
-        let reviews = [
-            Review::Idle,
-            Review::Pending,
-            Review::Approved,
-            Review::Rejected,
-            Review::Retryable,
-        ];
-        for review in &reviews {
-            assert_eq!(
-                audience_line(&Audience::Private, review),
-                AudienceLine::Scope("Chỉ mình tôi"),
-                "a private collection stays private whatever its last review"
-            );
-            let public = audience_line(&Audience::Public, review);
-            assert_eq!(
-                public.text() == "Công khai",
-                *review == Review::Approved,
-                "{review:?}"
-            );
-            assert_eq!(
-                public.is_pending(),
-                *review == Review::Pending,
-                "{review:?}"
-            );
-        }
-        assert_eq!(
-            audience_line(&Audience::Public, &Review::Pending),
-            AudienceLine::Pending("Chờ duyệt để công khai")
-        );
+    fn audience_label_has_only_private_and_public() {
+        assert_eq!(audience_label(&Audience::Private), "Chỉ mình tôi");
+        assert_eq!(audience_label(&Audience::Public), "Công khai");
     }
 
     #[test]
@@ -323,6 +256,7 @@ mod tests {
             (
                 Some(Command::Edit {
                     expected_metadata_version: 1,
+                    expected_audience: Audience::Private,
                     metadata: Metadata {
                         name: "Tên".into(),
                         description: None,
@@ -346,7 +280,6 @@ mod tests {
                 "Đã bỏ khỏi tuyển tập",
             ),
             (Some(Command::Delete), "Đã xóa tuyển tập"),
-            (Some(Command::MakePrivate), "Đã chuyển về Chỉ mình tôi"),
         ];
         for (command, sentence) in &cases {
             assert_eq!(receipt_notice(command.as_ref(), true), Some(*sentence));
@@ -362,13 +295,34 @@ mod tests {
             cases.len(),
             "no two operations share a sentence"
         );
-        let publish = Command::RequestPublic {
+        let switch = Command::SetAudience {
             expected_metadata_version: 3,
+            audience: Audience::Public,
         };
         assert_eq!(
-            receipt_notice(Some(&publish), true),
+            receipt_notice(Some(&switch), true),
             None,
-            "pending review is shown beside the collection, not in a snackbar"
+            "audience confirmation waits for detail re-read"
+        );
+        assert_eq!(
+            settled_audience_notice(Audience::Public, true, Audience::Public),
+            "Đã chuyển sang Công khai"
+        );
+        assert_eq!(
+            settled_audience_notice(Audience::Private, true, Audience::Private),
+            "Đã chuyển về Chỉ mình tôi"
+        );
+        assert_eq!(
+            settled_audience_notice(Audience::Public, false, Audience::Public),
+            "Tuyển tập đã ở trạng thái yêu cầu."
+        );
+        assert_eq!(
+            settled_audience_notice(Audience::Public, true, Audience::Private),
+            "Lệnh trước đã xử lý. Hiện tuyển tập đang ở Chỉ mình tôi."
+        );
+        assert_eq!(
+            settled_audience_notice(Audience::Private, true, Audience::Public),
+            "Lệnh trước đã xử lý. Hiện tuyển tập đang ở Công khai."
         );
     }
 
@@ -402,8 +356,8 @@ mod tests {
     }
 
     /// One line per item: label, then `disabled` and `danger` marks; `—` is the separator.
-    fn options(audience: Audience, review: Review, locked: bool) -> Vec<String> {
-        collection_options(&audience, &review, locked)
+    fn options(audience: Audience, locked: bool) -> Vec<String> {
+        collection_options(&audience, locked)
             .into_iter()
             .flat_map(|item| {
                 let mut line = item.label.clone();
@@ -422,72 +376,60 @@ mod tests {
     }
 
     #[test]
-    fn options_menu_follows_the_review_state() {
+    fn options_menu_offers_only_direct_audience_switch_and_delete() {
         assert_eq!(
-            options(Audience::Private, Review::Idle, false),
-            ["Gửi duyệt để công khai", "—", "Xóa tuyển tập… [danger]"]
+            options(Audience::Private, false),
+            ["Chuyển sang Công khai", "—", "Xóa tuyển tập… [danger]"]
         );
         assert_eq!(
-            options(Audience::Public, Review::Pending, false),
-            [
-                "Gửi duyệt để công khai [disabled]",
-                "Chuyển về Chỉ mình tôi",
-                "Tải lại trạng thái",
-                "—",
-                "Xóa tuyển tập… [danger]",
-            ],
-            "a request in review keeps its item, disabled, and offers a re-read"
+            options(Audience::Public, false),
+            ["Chuyển về Chỉ mình tôi", "—", "Xóa tuyển tập… [danger]"]
         );
         assert_eq!(
-            options(Audience::Public, Review::Approved, false),
+            options(Audience::Public, true),
             [
-                "Kiểm tra lại yêu cầu công khai",
-                "Chuyển về Chỉ mình tôi",
-                "—",
-                "Xóa tuyển tập… [danger]",
-            ]
-        );
-        for review in [Review::Rejected, Review::Retryable] {
-            assert_eq!(
-                options(Audience::Private, review, false),
-                ["Gửi lại để duyệt", "—", "Xóa tuyển tập… [danger]"]
-            );
-        }
-        assert_eq!(
-            options(Audience::Public, Review::Idle, true),
-            [
-                "Gửi duyệt để công khai [disabled]",
                 "Chuyển về Chỉ mình tôi [disabled]",
                 "—",
                 "Xóa tuyển tập… [disabled] [danger]",
             ],
             "a write in flight or an open edit locks every item without hiding it"
         );
-        let keys: Vec<_> = collection_options(&Audience::Public, &Review::Pending, false)
-            .into_iter()
-            .map(|item| (item.key, item.intent))
-            .collect();
+        let private_items = collection_options(&Audience::Private, false);
         assert_eq!(
-            keys,
+            private_items
+                .iter()
+                .map(|item| (item.key.as_str(), item.intent, item.icon))
+                .collect::<Vec<_>>(),
             [
-                ("request-public".into(), CollectionOption::RequestPublic),
-                ("make-private".into(), CollectionOption::MakePrivate),
-                ("reload-review".into(), CollectionOption::ReloadReview),
-                ("delete".into(), CollectionOption::Delete),
+                (
+                    "set-public",
+                    CollectionOption::SetPublic,
+                    Some(IconName::PublicOutline)
+                ),
+                (
+                    "delete",
+                    CollectionOption::Delete,
+                    Some(IconName::DeleteOutline)
+                ),
             ]
         );
-        // M4 (#1019): every item leads with an icon, so labels line up; delete is the trash.
-        let icons: Vec<_> = collection_options(&Audience::Public, &Review::Pending, false)
-            .into_iter()
-            .map(|item| item.icon)
-            .collect();
+        let public_items = collection_options(&Audience::Public, false);
         assert_eq!(
-            icons,
+            public_items
+                .iter()
+                .map(|item| (item.key.as_str(), item.intent, item.icon))
+                .collect::<Vec<_>>(),
             [
-                Some(IconName::PublicOutline),
-                Some(IconName::LockOutline),
-                Some(IconName::Refresh),
-                Some(IconName::DeleteOutline),
+                (
+                    "set-private",
+                    CollectionOption::SetPrivate,
+                    Some(IconName::LockOutline)
+                ),
+                (
+                    "delete",
+                    CollectionOption::Delete,
+                    Some(IconName::DeleteOutline)
+                ),
             ]
         );
     }
@@ -514,6 +456,7 @@ mod tests {
         assert!(!order_conflict(Some(&reorder), &ApiError::Network));
         let edit = Command::Edit {
             expected_metadata_version: 1,
+            expected_audience: Audience::Private,
             metadata: Metadata {
                 name: "Tên".into(),
                 description: None,

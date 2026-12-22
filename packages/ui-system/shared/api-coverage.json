@@ -981,7 +981,7 @@
       {
         "owner": "apps/vink-web/src/pages/collections/owner/browser.rs",
         "reason": "Lưới, thứ tự và điều khiển theo trạng thái tuyển tập.",
-        "families": "#collection-create #collection-delete-dialog .vk-collections__choice .vk-collections__choice-text .vk-collections__detail .vk-collections__detail-description .vk-collections__detail-heading .vk-collections__detail-status .vk-collections__detail-tools .vk-collections__dialog-feedback .vk-collections__form .vk-collections__mark .vk-collections__owner-heading .vk-collections__review-chip .vk-collections__workspace"
+        "families": "#collection-create #collection-delete-dialog .vk-collections__choice .vk-collections__choice-text .vk-collections__detail .vk-collections__detail-description .vk-collections__detail-heading .vk-collections__detail-status .vk-collections__detail-tools .vk-collections__dialog-feedback .vk-collections__form .vk-collections__mark .vk-collections__owner-heading .vk-collections__workspace"
       },
       {
         "owner": "apps/vink-web/src/pages/collections/owner/browser/members.rs",

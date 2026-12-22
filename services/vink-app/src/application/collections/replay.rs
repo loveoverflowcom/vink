@@ -7,9 +7,9 @@ use super::*;
 use crate::{
     application::profile::AuthorAttribution,
     domain::{
-        collections::{Metadata, MetadataReviewStatus, WorkMembership},
+        collections::{Change, Error, Metadata, WorkMembership},
         document::{Document, DocumentData, DocumentFormat, TitledDocument},
-        ids::{EvaluationId, PrincipalId},
+        ids::PrincipalId,
         publication::Audience,
     },
 };
@@ -25,11 +25,15 @@ fn collection_id(n: u128) -> CollectionId {
 fn principal(n: u128) -> PrincipalId {
     PrincipalId::from_uuid(Uuid::from_u128(n))
 }
-fn evaluation(n: u128) -> EvaluationId {
-    EvaluationId::from_uuid(Uuid::from_u128(n))
-}
 fn metadata(n: u128) -> Metadata {
     Metadata::new(format!("Mùa mưa {n}"), Some("Ở lại".into())).unwrap()
+}
+fn parse_audience(raw: &str) -> Audience {
+    match raw {
+        "private" => Audience::Private,
+        "public" => Audience::Public,
+        other => panic!("unknown audience {other}"),
+    }
 }
 fn work_facts(n: u128, live: bool) -> WorkMembership {
     WorkMembership {
@@ -75,7 +79,6 @@ struct State {
     page: Vec<u128>,
     context: Vec<u128>,
     active: bool,
-    policy: i64,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,15 +89,12 @@ struct CollectionState {
     metadata: u128,
     version: i64,
     audience: String,
-    review: String,
 }
 
 struct Replay {
     collections: BTreeMap<u128, Collection>,
     works: BTreeMap<u128, String>,
-    jobs: BTreeMap<u128, ReviewBinding>,
     active: bool,
-    policy: PolicyVersion,
     page: Vec<u128>,
     context: Vec<u128>,
 }
@@ -104,9 +104,7 @@ impl Replay {
         Self {
             collections: BTreeMap::new(),
             works: (1..=4).map(|n| (n, "private".into())).collect(),
-            jobs: BTreeMap::new(),
             active: true,
-            policy: PolicyVersion::FIRST,
             page: Vec::new(),
             context: Vec::new(),
         }
@@ -139,10 +137,6 @@ impl Replay {
                 self.active = false;
                 return "retired";
             }
-            "policy" => {
-                self.policy = self.policy.next().unwrap();
-                return "policy_changed";
-            }
             "create" => {
                 if !self.active || c.actor != 1 {
                     return "not_found";
@@ -157,7 +151,6 @@ impl Replay {
                 return "created";
             }
             "page" | "context" => return self.read(c),
-            "resolve" => return self.resolve(c),
             _ => {}
         }
         let Some(target) = self
@@ -184,42 +177,21 @@ impl Replay {
                 "reordered",
             ),
             "edit" => outcome(
-                target.edit_metadata(actor, c.number, metadata(c.work)),
+                target.edit_metadata(actor, c.number, parse_audience(&c.value), metadata(c.work)),
                 "edited",
             ),
-            "request" => {
-                match target.request_public(actor, c.number, evaluation(c.work), self.policy) {
-                    Ok(Some(job)) => {
-                        assert!(self.jobs.insert(c.work, job.binding).is_none());
-                        "requested"
-                    }
-                    Ok(None) => "unchanged",
-                    Err(error) => outcome(Err(error), "requested"),
-                }
+            "set_audience" => {
+                let audience = parse_audience(&c.value);
+                let label = if audience == Audience::Public {
+                    "published"
+                } else {
+                    "closed"
+                };
+                outcome(target.set_audience(actor, c.number, audience), label)
             }
-            "close" => outcome(target.make_private(actor), "closed"),
             "delete" => outcome(target.delete(actor).map(|()| Change::Applied), "deleted"),
             unexpected => panic!("unknown command {unexpected}"),
         }
-    }
-
-    fn resolve(&mut self, c: &Command) -> &'static str {
-        let Some(target) = self.collections.get_mut(&c.collection) else {
-            return "stale_review";
-        };
-        let Some(binding) = self.jobs.get(&c.work).filter(|_| c.actor == 0) else {
-            return "stale_review";
-        };
-        let (decision, label) = match c.value.as_str() {
-            "approved" => (ReviewOutcome::Approved, "approved"),
-            "rejected" => (ReviewOutcome::Rejected, "rejected"),
-            "retryable" => (ReviewOutcome::Retryable, "retryable"),
-            value => panic!("unknown decision {value}"),
-        };
-        outcome(
-            apply_metadata_decision(target, *binding, decision, self.policy, self.active),
-            label,
-        )
     }
 
     fn read(&mut self, c: &Command) -> &'static str {
@@ -228,7 +200,7 @@ impl Replay {
         let view = self
             .collections
             .get(&c.collection)
-            .and_then(|target| public_view(target, self.active, self.policy, &readable));
+            .and_then(|target| public_view(target, self.active, &readable));
         if c.op == "context" {
             if let Some(value) = selected_context(view.as_ref(), id, work_id(c.work)) {
                 self.context = vec![
@@ -258,7 +230,6 @@ impl Replay {
 
     fn check(&self, state: &State) {
         assert_eq!(self.active, state.active);
-        assert_eq!(self.policy.get(), state.policy);
         assert_eq!(self.works, state.work_state);
         assert_eq!(self.page, state.page);
         assert_eq!(self.context, state.context);
@@ -276,21 +247,12 @@ impl Replay {
                     assert_eq!(owner.order_version, expected.order_version);
                     assert_eq!(raw_ids(owner.members), expected.items);
                     assert_eq!(
-                        owner.requested_audience == Audience::Public,
+                        owner.audience == Audience::Public,
                         expected.audience == "public"
                     );
-                    let review = match owner.review {
-                        MetadataReviewStatus::Idle => "idle",
-                        MetadataReviewStatus::Pending => "pending",
-                        MetadataReviewStatus::Approved => "approved",
-                        MetadataReviewStatus::Rejected => "rejected",
-                        MetadataReviewStatus::Retryable => "retryable",
-                    };
-                    assert_eq!(review, expected.review);
                 }
             }
-            let view =
-                target.and_then(|target| public_view(target, self.active, self.policy, &readable));
+            let view = target.and_then(|target| public_view(target, self.active, &readable));
             assert_eq!(view.is_some(), state.opened.contains(&n));
             if let Some(view) = view {
                 assert_eq!(view.metadata, &metadata(expected.metadata));
@@ -323,7 +285,6 @@ fn outcome(result: Result<Change, Error>, applied: &'static str) -> &'static str
         Err(Error::OrderConflict { .. }) => "order_conflict",
         Err(Error::InvalidOrder) => "invalid_order",
         Err(Error::MetadataConflict { .. }) => "metadata_conflict",
-        Err(Error::StaleReview) => "stale_review",
         Err(Error::VersionExhausted | Error::InvalidStoredState) => {
             panic!("unexpected collection integrity error")
         }
@@ -354,22 +315,10 @@ fn quint_collections_replays_through_domain_and_application() {
 fn page_cursors_do_not_expose_hidden_membership_changes() {
     let actor = principal(1);
     let mut collection = Collection::new(collection_id(1), actor, metadata(1));
-    let policy = PolicyVersion::FIRST;
     for work in [1, 2] {
         collection.add(actor, work_facts(work, true)).unwrap();
     }
-    let review = collection
-        .request_public(actor, 1, evaluation(1), policy)
-        .unwrap()
-        .unwrap();
-    apply_metadata_decision(
-        &mut collection,
-        review.binding,
-        ReviewOutcome::Approved,
-        policy,
-        true,
-    )
-    .unwrap();
+    collection.set_audience(actor, 1, Audience::Public).unwrap();
     let readable: Vec<_> = [1, 2]
         .into_iter()
         .map(|n| ReadableWork {
@@ -377,7 +326,7 @@ fn page_cursors_do_not_expose_hidden_membership_changes() {
             revision: RevisionId::from_uuid(Uuid::from_u128(n)),
         })
         .collect();
-    let first_view = public_view(&collection, true, policy, &readable).unwrap();
+    let first_view = public_view(&collection, true, &readable).unwrap();
     let cursor = page(Some(&first_view), None, NonZeroUsize::MIN)
         .unwrap()
         .next
@@ -386,11 +335,11 @@ fn page_cursors_do_not_expose_hidden_membership_changes() {
     collection
         .reorder(actor, 4, vec![work_id(3), work_id(1), work_id(2)])
         .unwrap();
-    let view = public_view(&collection, true, policy, &readable).unwrap();
+    let view = public_view(&collection, true, &readable).unwrap();
     let second_page = page(Some(&view), Some(cursor), NonZeroUsize::MIN).unwrap();
     assert_eq!(second_page.members, &[work_id(2)]);
     assert_eq!(second_page.count, 2);
-    let narrowed = public_view(&collection, true, policy, &readable[1..]).unwrap();
+    let narrowed = public_view(&collection, true, &readable[1..]).unwrap();
     assert_eq!(
         page(Some(&narrowed), Some(cursor), NonZeroUsize::MIN),
         Err(PublicReadError::InvalidCursor)
@@ -402,78 +351,52 @@ fn page_cursors_do_not_expose_hidden_membership_changes() {
 }
 
 #[test]
-fn callbacks_require_every_binding_and_never_publish_changed_metadata() {
+fn direct_audience_and_edit_share_metadata_version_and_fence_stale_tabs() {
     let actor = principal(1);
     let mut collection = Collection::new(collection_id(1), actor, metadata(1));
-    let policy = PolicyVersion::FIRST;
-    let current = collection
-        .request_public(actor, 1, evaluation(1), policy)
-        .unwrap()
-        .unwrap();
-    for binding in [
-        ReviewBinding {
-            collection: collection_id(2),
-            ..current.binding
-        },
-        ReviewBinding {
-            generation: 2,
-            ..current.binding
-        },
-        ReviewBinding {
-            metadata_version: 2,
-            ..current.binding
-        },
-        ReviewBinding {
-            evaluation: evaluation(2),
-            ..current.binding
-        },
-        ReviewBinding {
-            metadata_digest: [0; 32],
-            ..current.binding
-        },
-        ReviewBinding {
-            policy: policy.next().unwrap(),
-            ..current.binding
-        },
-    ] {
-        assert_eq!(
-            apply_metadata_decision(
-                &mut collection,
-                binding,
-                ReviewOutcome::Approved,
-                policy,
-                true
-            ),
-            Err(Error::StaleReview)
-        );
-        assert!(public_view(&collection, true, policy, &[]).is_none());
-    }
-    apply_metadata_decision(
-        &mut collection,
-        current.binding,
-        ReviewOutcome::Approved,
-        policy,
-        true,
-    )
-    .unwrap();
     assert_eq!(
-        public_view(&collection, true, policy, &[])
-            .unwrap()
-            .metadata,
+        collection.set_audience(actor, 1, Audience::Private),
+        Ok(Change::Unchanged)
+    );
+    assert_eq!(collection.owner_view(actor).unwrap().metadata_version, 1);
+    assert_eq!(
+        collection.set_audience(actor, 1, Audience::Public),
+        Ok(Change::Applied)
+    );
+    assert_eq!(collection.owner_view(actor).unwrap().metadata_version, 2);
+    assert_eq!(
+        public_view(&collection, true, &[]).unwrap().metadata,
         &metadata(1)
     );
-    collection.edit_metadata(actor, 1, metadata(2)).unwrap();
-    assert!(public_view(&collection, true, policy, &[]).is_none());
+    // Stale tab expecting (v1, private) or (v2, private) cannot overwrite a public collection.
     assert_eq!(
-        apply_metadata_decision(
-            &mut collection,
-            current.binding,
-            ReviewOutcome::Approved,
-            policy,
-            true
-        ),
-        Err(Error::StaleReview)
+        collection.edit_metadata(actor, 1, Audience::Private, metadata(2)),
+        Err(Error::MetadataConflict { current: 2 })
     );
+    assert_eq!(
+        collection.edit_metadata(actor, 2, Audience::Private, metadata(2)),
+        Err(Error::MetadataConflict { current: 2 })
+    );
+    // Matching version + audience updates metadata immediately and keeps it public.
+    assert_eq!(
+        collection.edit_metadata(actor, 2, Audience::Public, metadata(2)),
+        Ok(Change::Applied)
+    );
+    assert_eq!(collection.owner_view(actor).unwrap().metadata_version, 3);
+    assert_eq!(
+        public_view(&collection, true, &[]).unwrap().metadata,
+        &metadata(2)
+    );
+    // Stale close using old version is refused.
+    assert_eq!(
+        collection.set_audience(actor, 2, Audience::Private),
+        Err(Error::MetadataConflict { current: 3 })
+    );
+    assert_eq!(
+        collection.set_audience(actor, 3, Audience::Private),
+        Ok(Change::Applied)
+    );
+    assert!(public_view(&collection, true, &[]).is_none());
 }
 
 #[test]
@@ -518,18 +441,25 @@ fn quint_collection_counterexamples_are_refused_by_core() {
         violation: Vec<Scenario>,
     }
 
-    for (raw, last_outcome) in [
+    for (raw, last_outcome, expect_open) in [
         (
             include_str!("../../../behavior/collections/collections-or-counterexample.json"),
             "work_changed",
+            false,
         ),
         (
-            include_str!("../../../behavior/collections/collections-pending-counterexample.json"),
-            "requested",
+            include_str!(
+                "../../../behavior/collections/collections-private-leak-counterexample.json"
+            ),
+            "created",
+            false,
         ),
         (
-            include_str!("../../../behavior/collections/collections-stale-counterexample.json"),
-            "stale_review",
+            include_str!(
+                "../../../behavior/collections/collections-stale-audience-counterexample.json"
+            ),
+            "metadata_conflict",
+            true,
         ),
     ] {
         let vectors: Counterexample = serde_json::from_str(raw).unwrap();
@@ -543,25 +473,28 @@ fn quint_collection_counterexamples_are_refused_by_core() {
         }
         assert_eq!(actual, last_outcome, "{}", scenario.name);
         let collection = &core.collections[&1];
-        assert!(
-            public_view(collection, true, core.policy, &core.readable_works()).is_none(),
+        assert_eq!(
+            public_view(collection, true, &core.readable_works()).is_some(),
+            expect_open,
             "{}",
             scenario.name
         );
+        if expect_open {
+            // Refused stale edit must preserve the original metadata.
+            assert_eq!(
+                collection.owner_view(principal(1)).unwrap().metadata,
+                &metadata(1)
+            );
+        }
     }
 }
 
 #[test]
-fn rehydration_checks_stored_state_and_metadata_binding() {
-    use crate::domain::collections::MetadataReview;
-
+fn rehydration_checks_stored_state() {
     let owner = principal(1);
     let mut collection = Collection::new(collection_id(1), owner, metadata(1));
     collection.add(owner, work_facts(1, true)).unwrap();
-    let review = collection
-        .request_public(owner, 1, evaluation(1), PolicyVersion::FIRST)
-        .unwrap()
-        .unwrap();
+    collection.set_audience(owner, 1, Audience::Public).unwrap();
     let facts = collection.facts().clone();
     assert_eq!(Collection::restore(facts.clone()).unwrap(), collection);
 
@@ -573,13 +506,7 @@ fn rehydration_checks_stored_state_and_metadata_binding() {
     );
 
     let mut corrupted = facts.clone();
-    corrupted.review = MetadataReview::Resolved(
-        ReviewBinding {
-            metadata_digest: [0; 32],
-            ..review.binding
-        },
-        ReviewOutcome::Approved,
-    );
+    corrupted.metadata_version = 0;
     assert_eq!(
         Collection::restore(corrupted),
         Err(Error::InvalidStoredState)
@@ -629,5 +556,34 @@ fn competing_membership_changes_fence_reorder_and_readd_appends() {
     assert_eq!(
         raw_ids(collection.owner_view(owner).unwrap().members),
         [2, 3, 1]
+    );
+}
+
+#[test]
+fn command_digest_keeps_existing_tags_and_never_reuses_retired_tags() {
+    let id = collection_id(1);
+    let set_public = super::Command::SetAudience(id, 1, Audience::Public);
+    let set_private = super::Command::SetAudience(id, 1, Audience::Private);
+    assert_ne!(set_public.digest(), set_private.digest());
+    let edit_private = super::Command::Edit(id, 1, Audience::Private, metadata(1));
+    let edit_public = super::Command::Edit(id, 1, Audience::Public, metadata(1));
+    assert_ne!(edit_private.digest(), edit_public.digest());
+    // Old pre-cutover tag 7 (RequestPublic) / tag 8 (MakePrivate) must never equal tag 9.
+    let mut legacy_tag7 = sha2::Sha256::new();
+    legacy_tag7.update(b"vink-collection-command-v1");
+    legacy_tag7.update([7u8]);
+    legacy_tag7.update(id.as_uuid().as_bytes());
+    legacy_tag7.update(1i64.to_be_bytes());
+    assert_ne!(
+        set_public.digest(),
+        <[u8; 32]>::from(legacy_tag7.finalize())
+    );
+    let mut legacy_tag8 = sha2::Sha256::new();
+    legacy_tag8.update(b"vink-collection-command-v1");
+    legacy_tag8.update([8u8]);
+    legacy_tag8.update(id.as_uuid().as_bytes());
+    assert_ne!(
+        set_private.digest(),
+        <[u8; 32]>::from(legacy_tag8.finalize())
     );
 }

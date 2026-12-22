@@ -80,8 +80,8 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | GET | `/moderation/appeals/page` | Staff Admin. API trực tiếp | `200` page + cursor + authority key, `422`. Snapshot ghế và hàng chờ. |
 | GET | `/moderation/appeals/{id}` | Staff Admin. E2E evaluator-message | Chỉ snapshot gắn hồ sơ mở còn quyền đọc, `200`, `403`, `404`. |
 | POST | `/moderation/appeals/{id}/conclude` | Staff Admin. E2E review/evaluator-message | Khóa tác phẩm, ghế và standing, `200`, `403`, `404`, `409`, `422`. Version và sự kiện kết luận cùng commit. |
-| GET | `/moderation/collection-metadata` | Staff Admin. E2E collections | `200` binding đang chờ đúng policy, tự né, ghế và queues đọc cùng snapshot. |
-| POST | `/moderation/collection-metadata/decisions` | Staff Admin. E2E collections | `204`, `403`, `409` stale, `422` validation. Khóa ghế, hai principal, record và policy, kiểm lại Staff purpose và binding trước commit. |
+
+Hai route Staff cũ `/moderation/collection-metadata` và `/moderation/collection-metadata/decisions` đã gỡ theo [#1201](https://github.com/loveoverflowcom/vink/issues/1201) (bỏ kiểm duyệt tên/mô tả tuyển tập); cả hai trả `404`. Hàng chờ Work/Comment/Appeal giữ nguyên.
 
 Product còn mount luồng Guest Reader/Khám phá, Bàn viết, thảo luận, phản đối của mình, bộ sưu
 tập, Thông báo, hồ sơ và auth theo [hợp đồng HTTP App](../../../services/vink-app/contracts/http/v1/README.md).

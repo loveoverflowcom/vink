@@ -1,7 +1,6 @@
 //! Collections write locks follow Publication's work prefix, then ordered principals and the
-//! collection. Receipts and metadata decisions are written in the same transaction as state.
+//! collection. Receipts are written in the same transaction as state.
 mod reads;
-mod review;
 
 use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
@@ -10,12 +9,8 @@ use super::{PgStore, moderation_write::lock_work, postgres::classify, principal:
 use crate::{
     application::{collections::*, ports::StoreError},
     domain::{
-        collections::{
-            Change, Collection, CollectionFacts, Error, MetadataReview, ReviewBinding,
-            ReviewOutcome, WorkMembership,
-        },
-        ids::{CollectionId, EvaluationId, PrincipalId, WorkId},
-        moderation::PolicyVersion,
+        collections::{Change, Collection, CollectionFacts, Error, WorkMembership},
+        ids::{CollectionId, PrincipalId, WorkId},
         publication::Audience,
     },
 };
@@ -29,11 +24,6 @@ struct CollectionRow {
     metadata_version: i64,
     order_version: i64,
     audience: String,
-    review_generation: i64,
-    evaluation_id: Option<Uuid>,
-    metadata_digest: Option<Vec<u8>>,
-    policy_version: Option<i64>,
-    review_status: String,
 }
 
 fn invalid_row() -> StoreError {
@@ -43,31 +33,6 @@ fn invalid_row() -> StoreError {
 impl CollectionRow {
     fn restore(self, members: Vec<WorkId>) -> Result<Collection, CollectionError> {
         let id = CollectionId::from_uuid(self.id);
-        let review = if self.review_status == "idle" {
-            MetadataReview::Idle
-        } else {
-            let binding = ReviewBinding {
-                collection: id,
-                metadata_version: self.metadata_version,
-                generation: self.review_generation,
-                evaluation: EvaluationId::from_uuid(self.evaluation_id.ok_or_else(invalid_row)?),
-                metadata_digest: self
-                    .metadata_digest
-                    .and_then(|digest| digest.try_into().ok())
-                    .ok_or_else(invalid_row)?,
-                policy: self
-                    .policy_version
-                    .and_then(PolicyVersion::new)
-                    .ok_or_else(invalid_row)?,
-            };
-            match self.review_status.as_str() {
-                "pending" => MetadataReview::Pending(binding),
-                "approved" => MetadataReview::Resolved(binding, ReviewOutcome::Approved),
-                "rejected" => MetadataReview::Resolved(binding, ReviewOutcome::Rejected),
-                "retryable" => MetadataReview::Resolved(binding, ReviewOutcome::Retryable),
-                _ => return Err(invalid_row().into()),
-            }
-        };
         let audience = match self.audience.as_str() {
             "private" => Audience::Private,
             "public" => Audience::Public,
@@ -83,8 +48,6 @@ impl CollectionRow {
             metadata,
             metadata_version: self.metadata_version,
             audience,
-            review,
-            review_generation: self.review_generation,
         })?)
     }
 }
@@ -137,16 +100,6 @@ async fn verify_binding(
     Ok(())
 }
 
-async fn current_policy(conn: &mut PgConnection) -> Result<PolicyVersion, StoreError> {
-    let version: i64 = sqlx::query_scalar(
-        "SELECT version FROM collection_metadata_policy WHERE singleton FOR SHARE",
-    )
-    .fetch_one(conn)
-    .await
-    .map_err(classify)?;
-    PolicyVersion::new(version).ok_or_else(invalid_row)
-}
-
 async fn owned_row(
     conn: &mut PgConnection,
     id: CollectionId,
@@ -155,9 +108,11 @@ async fn owned_row(
 ) -> Result<CollectionRow, CollectionError> {
     // Owner check happens in the lookup. Other principals and absent IDs have the same result.
     let sql = if lock {
-        "SELECT * FROM personal_collections WHERE id = $1 AND owner_id = $2 FOR UPDATE"
+        "SELECT id, owner_id, name, description, metadata_version, order_version, audience
+           FROM personal_collections WHERE id = $1 AND owner_id = $2 FOR UPDATE"
     } else {
-        "SELECT * FROM personal_collections WHERE id = $1 AND owner_id = $2"
+        "SELECT id, owner_id, name, description, metadata_version, order_version, audience
+           FROM personal_collections WHERE id = $1 AND owner_id = $2"
     };
     sqlx::query_as(sql)
         .bind(id.as_uuid())
@@ -168,36 +123,19 @@ async fn owned_row(
         .ok_or_else(|| Error::NotFound.into())
 }
 
-async fn save(conn: &mut PgConnection, collection: &Collection) -> Result<(), StoreError> {
-    let facts = collection.facts();
-    let audience = match facts.audience {
+fn audience_text(audience: Audience) -> &'static str {
+    match audience {
         Audience::Private => "private",
         Audience::Public => "public",
-    };
-    let (binding, status) = match facts.review {
-        MetadataReview::Idle => (None, "idle"),
-        MetadataReview::Pending(binding) => (Some(binding), "pending"),
-        MetadataReview::Resolved(binding, outcome) => (
-            Some(binding),
-            match outcome {
-                ReviewOutcome::Approved => "approved",
-                ReviewOutcome::Rejected => "rejected",
-                ReviewOutcome::Retryable => "retryable",
-            },
-        ),
-    };
+    }
+}
+
+async fn insert_new(conn: &mut PgConnection, collection: &Collection) -> Result<(), StoreError> {
+    let facts = collection.facts();
     sqlx::query(
         "INSERT INTO personal_collections
-          (id, owner_id, name, description, metadata_version, order_version, audience,
-           review_generation, evaluation_id, metadata_digest, policy_version, review_status)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-        ON CONFLICT (id) DO UPDATE SET
-           name = EXCLUDED.name, description = EXCLUDED.description,
-           metadata_version = EXCLUDED.metadata_version, order_version = EXCLUDED.order_version,
-           audience = EXCLUDED.audience, review_generation = EXCLUDED.review_generation,
-           evaluation_id = EXCLUDED.evaluation_id, metadata_digest = EXCLUDED.metadata_digest,
-           policy_version = EXCLUDED.policy_version, review_status = EXCLUDED.review_status
-        WHERE personal_collections.owner_id = EXCLUDED.owner_id",
+          (id, owner_id, name, description, metadata_version, order_version, audience)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)",
     )
     .bind(facts.id.as_uuid())
     .bind(facts.owner.as_uuid())
@@ -205,12 +143,56 @@ async fn save(conn: &mut PgConnection, collection: &Collection) -> Result<(), St
     .bind(facts.metadata.description())
     .bind(facts.metadata_version)
     .bind(facts.order_version)
-    .bind(audience)
-    .bind(facts.review_generation)
-    .bind(binding.map(|b| b.evaluation.as_uuid()))
-    .bind(binding.as_ref().map(|b| b.metadata_digest.as_slice()))
-    .bind(binding.map(|b| b.policy.get()))
-    .bind(status)
+    .bind(audience_text(facts.audience))
+    .execute(conn)
+    .await
+    .map_err(classify)?;
+    Ok(())
+}
+
+/// Persists metadata and audience changes and clears the mutable legacy review pointer so a
+/// rollback cannot violate the legacy CHECK constraint or expose unreviewed edits. Audit history
+/// in `collection_metadata_decisions` stays untouched.
+async fn save_metadata_and_audience(
+    conn: &mut PgConnection,
+    collection: &Collection,
+) -> Result<(), StoreError> {
+    let facts = collection.facts();
+    sqlx::query(
+        "UPDATE personal_collections
+            SET name = $3,
+                description = $4,
+                metadata_version = $5,
+                audience = $6,
+                review_status = 'idle',
+                evaluation_id = NULL,
+                metadata_digest = NULL,
+                policy_version = NULL
+          WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(facts.id.as_uuid())
+    .bind(facts.owner.as_uuid())
+    .bind(facts.metadata.name())
+    .bind(facts.metadata.description())
+    .bind(facts.metadata_version)
+    .bind(audience_text(facts.audience))
+    .execute(conn)
+    .await
+    .map_err(classify)?;
+    Ok(())
+}
+
+async fn save_order_version(
+    conn: &mut PgConnection,
+    collection: &Collection,
+) -> Result<(), StoreError> {
+    let facts = collection.facts();
+    sqlx::query(
+        "UPDATE personal_collections SET order_version = $3 WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(facts.id.as_uuid())
+    .bind(facts.owner.as_uuid())
+    .bind(facts.order_version)
     .execute(conn)
     .await
     .map_err(classify)?;
@@ -257,7 +239,7 @@ async fn apply_command(
             return Err(CollectionError::LimitReached);
         }
         let id = CollectionId::from_uuid(Uuid::now_v7());
-        save(tx, &Collection::new(id, owner, metadata)).await?;
+        insert_new(tx, &Collection::new(id, owner, metadata)).await?;
         return Ok(Receipt {
             collection: id,
             applied: true,
@@ -276,8 +258,8 @@ async fn apply_command(
     let mut collection = row.restore(contents)?;
     let change = match command {
         Command::Create(_) => unreachable!(),
-        Command::Edit(_, version, metadata) => {
-            collection.edit_metadata(owner, version, metadata)?
+        Command::Edit(_, version, expected_audience, metadata) => {
+            collection.edit_metadata(owner, version, expected_audience, metadata)?
         }
         Command::Delete(_) => {
             collection.delete(owner)?;
@@ -317,24 +299,16 @@ async fn apply_command(
         }
         Command::Remove(_, work) => collection.remove(owner, work)?,
         Command::Reorder(_, version, order) => collection.reorder(owner, version, order)?,
-        Command::RequestPublic(_, version) => {
-            let policy = current_policy(tx).await?;
-            match collection.request_public(
-                owner,
-                version,
-                EvaluationId::from_uuid(Uuid::now_v7()),
-                policy,
-            )? {
-                Some(_) => Change::Applied,
-                None => Change::Unchanged,
-            }
+        Command::SetAudience(_, version, audience) => {
+            collection.set_audience(owner, version, audience)?
         }
-        Command::MakePrivate(_) => collection.make_private(owner)?,
     };
     if change == Change::Applied {
-        save(tx, &collection).await?;
         if edits_order {
+            save_order_version(tx, &collection).await?;
             update_order(tx, id, &collection.facts().members).await?;
+        } else {
+            save_metadata_and_audience(tx, &collection).await?;
         }
     }
     Ok(Receipt {
@@ -445,21 +419,5 @@ impl CollectionRepository for PgStore {
         cursor: Option<&str>,
     ) -> Result<Page<PublicListing>, CollectionError> {
         reads::public_collections(self, scope, cursor).await
-    }
-
-    async fn pending_collection_metadata(
-        &self,
-        actor: PrincipalId,
-    ) -> Result<Vec<PendingMetadata>, CollectionError> {
-        review::pending(self, actor).await
-    }
-
-    async fn decide_collection_metadata(
-        &self,
-        authority: &dyn WriteAuthority,
-        binding: ReviewBinding,
-        verdict: MetadataVerdict,
-    ) -> Result<(), CollectionError> {
-        review::decide(self, authority, binding, verdict).await
     }
 }

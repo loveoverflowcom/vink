@@ -593,6 +593,17 @@ impl FromProto for wire::MetadataInput {
     }
 }
 
+fn parse_audience(
+    raw: Option<String>,
+    field: &'static str,
+) -> Result<wire::CollectionAudience, ApiError> {
+    match required(raw, field)?.as_str() {
+        "private" => Ok(wire::CollectionAudience::Private),
+        "public" => Ok(wire::CollectionAudience::Public),
+        _ => Err(invalid(field, "must be private or public")),
+    }
+}
+
 /// An empty `command` and a missing required field are refused like malformed JSON.
 impl FromProto for wire::CommandRequest {
     type Proto = collections_pb::CommandRequest;
@@ -604,6 +615,10 @@ impl FromProto for wire::CommandRequest {
                     edit.expected_metadata_version,
                     "expected_metadata_version",
                 )?,
+                expected_audience: Some(parse_audience(
+                    edit.expected_audience,
+                    "expected_audience",
+                )?),
                 name: required(edit.name, "name")?,
                 description: edit.description,
             },
@@ -625,13 +640,13 @@ impl FromProto for wire::CommandRequest {
                     .map(|id| uuid(Some(id), "work_ids"))
                     .collect::<Result<_, _>>()?,
             },
-            Command::RequestPublic(request) => Self::RequestPublic {
+            Command::SetAudience(set) => Self::SetAudience {
                 expected_metadata_version: required(
-                    request.expected_metadata_version,
+                    set.expected_metadata_version,
                     "expected_metadata_version",
                 )?,
+                audience: parse_audience(set.audience, "audience")?,
             },
-            Command::MakePrivate(_) => Self::MakePrivate,
         })
     }
 }
@@ -686,8 +701,7 @@ impl ToProto for wire::OwnerCollection {
     fn to_proto(&self) -> Self::Proto {
         collections_pb::OwnerCollection {
             summary: Some((&self.summary).into()),
-            requested_audience: token(&self.requested_audience),
-            review: token(&self.review),
+            audience: token(&self.audience),
             metadata_version: self.metadata_version,
             order_version: self.order_version,
             members: self

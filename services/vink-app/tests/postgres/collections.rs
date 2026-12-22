@@ -1,9 +1,13 @@
 //! Collection regressions exercise the App router on a real migrated PostgreSQL database.
-//! Issuance is scripted; Staff purpose and the live binding, standing and seat gate approval.
+//! Covers direct visibility (#1201), input validation, retired review routes/commands,
+//! two-tab CAS, upgrade migration from pre-#1201 schema, sitemap and URL redirects.
 use super::*;
+use prost::Message;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
 use vink_app::identity::client::AccountDeletion;
+use vink_app::persistence::sitemap::SitemapSection;
 
 const OWNER: Uuid = dev_seed::SAMPLE_AUTHOR;
 const ADMIN: Uuid = dev_seed::OTHER_PRINCIPAL;
@@ -37,6 +41,10 @@ impl IdentityResolver for TestSession {
 
 async fn collections_app(pool: &PgPool) -> (Router, Arc<TestSession>) {
     seed(pool).await;
+    collections_app_seeded(pool).await
+}
+
+async fn collections_app_seeded(pool: &PgPool) -> (Router, Arc<TestSession>) {
     sqlx::query("INSERT INTO principal_bindings (principal_id, authority, subject_id) VALUES ($1, 'vink-identity', $2)")
         .bind(ADMIN)
         .bind(ADMIN.to_string())
@@ -105,6 +113,31 @@ async fn request(
         serde_json::from_slice(&bytes).unwrap()
     };
     (status, body)
+}
+
+async fn post_pb(
+    app: &Router,
+    path: &str,
+    actor: Uuid,
+    key: Uuid,
+    body: Vec<u8>,
+) -> (StatusCode, Vec<u8>) {
+    let req = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::AUTHORIZATION, format!("Bearer {actor}"))
+        .header("x-vink-expected-principal", actor.to_string())
+        .header("idempotency-key", key.to_string())
+        .header(header::CONTENT_TYPE, "application/protobuf")
+        .header(header::ACCEPT, "application/protobuf")
+        .body(Body::from(body))
+        .unwrap();
+    let res = exchange(app, req).await;
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store", "{path}");
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+    (status, bytes)
 }
 
 async fn get(app: &Router, path: &str, actor: Option<Uuid>) -> (StatusCode, Value) {
@@ -181,41 +214,55 @@ async fn set_admin(pool: &PgPool, admin: Uuid) {
     );
 }
 
-async fn decision(app: &Router, binding: Value, verdict: &str) -> (StatusCode, Value) {
-    post(
+async fn set_public(app: &Router, id: Uuid, expected_metadata_version: i64) -> Value {
+    accepted(
         app,
-        &format!("{QUEUE}/decisions"),
-        ADMIN,
-        Uuid::new_v4(),
-        json!({"binding":binding, "verdict":verdict}),
+        id,
+        json!({
+            "command": "set_audience",
+            "expected_metadata_version": expected_metadata_version,
+            "audience": "public"
+        }),
     )
     .await
 }
 
-async fn binding(app: &Router, id: Uuid) -> Value {
-    let (status, items) = get(app, QUEUE, Some(ADMIN)).await;
-    assert_eq!(status, StatusCode::OK, "{items}");
-    items
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["binding"]["collection_id"] == id.to_string())
-        .unwrap_or_else(|| panic!("no pending binding for {id}: {items}"))["binding"]
-        .clone()
-}
-
-async fn approve(app: &Router, id: Uuid, version: i64) {
+async fn set_private(app: &Router, id: Uuid, expected_metadata_version: i64) -> Value {
     accepted(
         app,
         id,
-        json!({"command":"request_public","expected_metadata_version":version}),
+        json!({
+            "command": "set_audience",
+            "expected_metadata_version": expected_metadata_version,
+            "audience": "private"
+        }),
     )
-    .await;
-    let token = binding(app, id).await;
-    assert_eq!(
-        decision(app, token, "approve").await.0,
-        StatusCode::NO_CONTENT
-    );
+    .await
+}
+
+fn rust_metadata_digest(name: &str, description: Option<&str>) -> Vec<u8> {
+    let mut hash = Sha256::new();
+    hash.update(b"vink-collection-metadata-v1");
+    hash.update((name.len() as u64).to_be_bytes());
+    hash.update(name.as_bytes());
+    match description {
+        None => hash.update([0]),
+        Some(text) => {
+            hash.update([1]);
+            hash.update(text.as_bytes());
+        }
+    }
+    hash.finalize().to_vec()
+}
+
+fn vietnamese_exact_bytes(target_bytes: usize) -> String {
+    // 'ạ' is 3 bytes in UTF-8.
+    let threes = target_bytes / 3;
+    let rem = target_bytes % 3;
+    let mut text = "ạ".repeat(threes);
+    text.push_str(&"a".repeat(rem));
+    assert_eq!(text.len(), target_bytes);
+    text
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -239,10 +286,10 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
             .iter()
             .all(|item| item["member_count"] == 0)
     );
-    assert_eq!(
-        get(&app, &owner(first), Some(OWNER)).await.1["requested_audience"],
-        "private"
-    );
+    let detail = get(&app, &owner(first), Some(OWNER)).await.1;
+    assert_eq!(detail["audience"], "private");
+    assert!(detail.get("requested_audience").is_none());
+    assert!(detail.get("review").is_none());
     assert_eq!(
         get(&app, &owner(first), Some(ADMIN)).await,
         get(&app, &owner(Uuid::new_v4()), Some(ADMIN)).await
@@ -389,6 +436,109 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn collections_validation_preserves_unicode_and_enforces_exact_utf8_limits(pool: PgPool) {
+    let (app, _) = collections_app(&pool).await;
+    let max_name = vietnamese_exact_bytes(8192);
+    let max_desc = vietnamese_exact_bytes(8192);
+    let over_name = vietnamese_exact_bytes(8193);
+    let over_desc = vietnamese_exact_bytes(8193);
+
+    // Exact 8192 bytes UTF-8 Vietnamese succeeds on both fields; blank description allowed.
+    let (status, created) = post(
+        &app,
+        MINE,
+        OWNER,
+        Uuid::new_v4(),
+        json!({"name": max_name, "description": max_desc}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let first = id(&created);
+    let detail = get(&app, &owner(first), Some(OWNER)).await.1;
+    assert_eq!(detail["name"], max_name);
+    assert_eq!(detail["description"], max_desc);
+
+    // Duplicate names and omitted/null description allowed; NFD/NFC Unicode preserved verbatim.
+    let nfd_name = "  Mu\u{0300}a mưa — ỹ ỷ ữ ợ  ".to_string();
+    let dup1 = make(&app, &nfd_name).await;
+    let dup2 = make(&app, &nfd_name).await;
+    assert_ne!(dup1, dup2);
+    assert_eq!(
+        get(&app, &owner(dup1), Some(OWNER)).await.1["name"],
+        nfd_name
+    );
+    assert_eq!(
+        get(&app, &owner(dup1), Some(OWNER)).await.1["description"],
+        Value::Null
+    );
+
+    // Refused creates never write rows.
+    for (bad_body, expected_field) in [
+        (json!({"name": ""}), "name"),
+        (json!({"name": "   \t\n\u{00A0}\u{2003}"}), "name"),
+        (json!({"name": "Tên\0lỗi"}), "name"),
+        (json!({"name": over_name}), "name"),
+        (
+            json!({"name": "Hợp lệ", "description": "Mô tả\0lỗi"}),
+            "description",
+        ),
+        (
+            json!({"name": "Hợp lệ", "description": over_desc}),
+            "description",
+        ),
+    ] {
+        let (status, err) = post(&app, MINE, OWNER, Uuid::new_v4(), bad_body.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad_body}");
+        assert_eq!(err["error"]["code"], "validation_failed", "{err}");
+        assert_eq!(err["error"]["field"], expected_field, "{err}");
+    }
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM personal_collections")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 3);
+
+    // Edit refuses invalid metadata without touching saved data or version.
+    set_public(&app, dup1, 1).await;
+    let (status, err) = command(
+        &app,
+        dup1,
+        Uuid::new_v4(),
+        json!({
+            "command": "edit",
+            "expected_metadata_version": 2,
+            "expected_audience": "public",
+            "name": over_name,
+            "description": null
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+    assert_eq!(err["error"]["code"], "validation_failed");
+    assert_eq!(err["error"]["field"], "name");
+    let (status, err) = command(
+        &app,
+        dup1,
+        Uuid::new_v4(),
+        json!({
+            "command": "edit",
+            "expected_metadata_version": 2,
+            "expected_audience": "public",
+            "name": "Hợp lệ",
+            "description": over_desc
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+    assert_eq!(err["error"]["code"], "validation_failed");
+    assert_eq!(err["error"]["field"], "description");
+    let after = get(&app, &owner(dup1), Some(OWNER)).await.1;
+    assert_eq!(after["name"], nfd_name);
+    assert_eq!(after["audience"], "public");
+    assert_eq!(after["metadata_version"], 2);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn collections_owner_titles_are_fenced_and_separate_from_the_public_revision(pool: PgPool) {
     let (app, _) = collections_app(&pool).await;
     let collection = make(&app, "Bộ riêng").await;
@@ -407,8 +557,7 @@ async fn collections_owner_titles_are_fenced_and_separate_from_the_public_revisi
         title
     );
 
-    set_admin(&pool, ADMIN).await;
-    approve(&app, collection, 1).await;
+    set_public(&app, collection, 1).await;
     let (_, public_projection) = get(&app, &public(collection), None).await;
     assert_eq!(
         public_projection["members"]["items"][0]["title"],
@@ -454,8 +603,8 @@ async fn collections_owner_titles_are_fenced_and_separate_from_the_public_revisi
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
-    let (app, sessions) = collections_app(&pool).await;
+async fn collections_direct_visibility_retired_review_and_two_tab_cas(pool: PgPool) {
+    let (app, _) = collections_app(&pool).await;
     let id = make(&app, "Một bộ").await;
     let missing = get(
         &app,
@@ -473,101 +622,225 @@ async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    set_admin(&pool, OWNER).await;
     set_admin(&pool, ADMIN).await;
-    let key = Uuid::new_v4();
-    let submit = json!({"command":"request_public","expected_metadata_version":1});
-    let receipt = command(&app, id, key, submit.clone()).await;
-    assert_eq!(receipt.0, StatusCode::OK);
-    assert_eq!(get(&app, QUEUE, Some(OWNER)).await.1, json!([]));
-    let token = binding(&app, id).await;
+
+    // Retired Staff and Product review routes return 404 even with Staff Admin session.
+    for (method, path, origin, cookie_or_auth) in [
+        (
+            "GET",
+            QUEUE,
+            STAFF_ORIGIN,
+            (
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{ADMIN}"),
+            ),
+        ),
+        (
+            "POST",
+            "/api/v1/staff/moderation/collection-metadata/decisions",
+            STAFF_ORIGIN,
+            (
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{ADMIN}"),
+            ),
+        ),
+        (
+            "GET",
+            "/api/v1/moderation/collection-metadata",
+            ORIGIN,
+            (header::AUTHORIZATION, format!("Bearer {ADMIN}")),
+        ),
+    ] {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::ORIGIN, origin)
+            .header(cookie_or_auth.0, cookie_or_auth.1)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            exchange(&app, req).await.status(),
+            StatusCode::NOT_FOUND,
+            "{method} {path}"
+        );
+    }
+
+    // Retired JSON commands and legacy edit without expected_audience fail closed (422) without
+    // modifying the collection or writing receipts.
+    for (body, field) in [
+        (
+            json!({"command":"request_public","expected_metadata_version":1}),
+            "command",
+        ),
+        (json!({"command":"make_private"}), "command"),
+        (json!({"command":"unknown_command"}), "command"),
+        (
+            json!({"command":"set_audience","expected_metadata_version":1,"audience":"unknown"}),
+            "body",
+        ),
+        (
+            json!({"command":"edit","expected_metadata_version":1,"name":"Tên cũ"}),
+            "expected_audience",
+        ),
+    ] {
+        let key = Uuid::new_v4();
+        let (status, err) = command(&app, id, key, body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+        assert_eq!(err["error"]["code"], "validation_failed");
+        assert_eq!(err["error"]["field"], field);
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM personal_collection_receipts WHERE command_key=$1)",
+        )
+        .bind(key)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!exists);
+    }
+
+    // Same retired commands over Protobuf (reserved tags 6 & 7, EditCommand missing field 4).
+    for (raw, field) in [
+        (vec![0x32u8, 0x00], "command"),
+        (vec![0x3au8, 0x00], "command"),
+        (
+            vink_app::http::proto::collections_pb::CommandRequest {
+                command: Some(
+                    vink_app::http::proto::collections_pb::command_request::Command::Edit(
+                        vink_app::http::proto::collections_pb::EditCommand {
+                            expected_metadata_version: Some(1),
+                            name: Some("Tên".into()),
+                            description: None,
+                            expected_audience: None,
+                        },
+                    ),
+                ),
+            }
+            .encode_to_vec(),
+            "expected_audience",
+        ),
+    ] {
+        let (status, bytes) = post_pb(
+            &app,
+            &format!("{MINE}/{id}/commands"),
+            OWNER,
+            Uuid::new_v4(),
+            raw,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let env =
+            vink_app::http::proto::common_pb::ErrorEnvelope::decode(bytes.as_slice()).unwrap();
+        let err = env.error.unwrap();
+        assert_eq!(err.code, "validation_failed");
+        assert_eq!(err.field.as_deref(), Some(field));
+    }
+
     assert!(
         !vink_worker::evaluation_worker::EvaluationWorker::run_once(&pool, "work-only")
             .await
             .unwrap()
     );
     assert_eq!(get(&app, &public(id), None).await, missing);
-    for (field, value) in [
-        ("metadata_version", json!(2)),
-        ("review_generation", json!(2)),
-        ("evaluation_id", json!(Uuid::new_v4())),
-        ("metadata_digest", json!("ff".repeat(32))),
-        ("policy_version", json!(2)),
-        ("collection_id", json!(Uuid::new_v4())),
-    ] {
-        let mut forged = token.clone();
-        forged[field] = value;
-        assert_eq!(
-            decision(&app, forged, "approve").await.0,
-            StatusCode::CONFLICT,
-            "{field}"
-        );
-    }
-    {
-        let mut conn = pool.acquire().await.unwrap();
-        assert!(
-            vink_app::persistence::moderation::remove_admin_seat(
-                &mut conn,
-                "collections-test",
-                PrincipalId::from_uuid(ADMIN),
-                None,
-            )
-            .await
-            .unwrap()
-        );
-    }
-    assert_eq!(get(&app, QUEUE, Some(ADMIN)).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(
-        decision(&app, token.clone(), "approve").await.0,
-        StatusCode::FORBIDDEN
-    );
-    set_admin(&pool, ADMIN).await;
-    // The request is admitted while the Staff session is valid, then waits on the target.
-    let mut barrier = pool.begin().await.unwrap();
-    let blocker = backend_pid(&mut barrier).await;
-    sqlx::query("SELECT id FROM personal_collections WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .execute(&mut *barrier)
-        .await
-        .unwrap();
-    let writing = tokio::spawn({
-        let app = app.clone();
-        let token = token.clone();
-        async move { decision(&app, token, "approve").await }
+
+    // Direct switch to Public (v1 -> v2); empty public collection returns 200 and readable_count=0.
+    let pub_key = Uuid::new_v4();
+    let pub_body = json!({
+        "command": "set_audience",
+        "expected_metadata_version": 1,
+        "audience": "public"
     });
-    wait_blocked_by(&pool, blocker).await;
-    sessions.0.store(false, Ordering::SeqCst);
-    barrier.commit().await.unwrap();
-    let (status, body) = writing.await.unwrap();
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-    sessions.0.store(true, Ordering::SeqCst);
-    assert_eq!(get(&app, &public(id), None).await, missing);
-    assert_eq!(
-        decision(&app, token.clone(), "approve").await.0,
-        StatusCode::NO_CONTENT
-    );
-    assert_eq!(
-        decision(&app, token.clone(), "approve").await.0,
-        StatusCode::NO_CONTENT
-    );
-    assert_eq!(
-        decision(&app, token.clone(), "reject").await.0,
-        StatusCode::CONFLICT
-    );
+    let pub_receipt = command(&app, id, pub_key, pub_body.clone()).await;
+    assert_eq!(pub_receipt.0, StatusCode::OK);
+    assert_eq!(pub_receipt.1["applied"], true);
     let empty = get(&app, &public(id), None).await;
     assert_eq!(empty.0, StatusCode::OK, "{empty:?}");
     assert_eq!(empty.1["readable_count"], 0);
     assert!(empty.1.get("member_count").is_none());
     assert_eq!(empty.1["members"], json!({"items":[],"next_cursor":null}));
+
+    // Idempotent no-op at current version does not bump metadata_version.
+    let noop = set_public(&app, id, 2).await;
+    assert_eq!(noop["applied"], false);
+    assert_eq!(
+        get(&app, &owner(id), Some(OWNER)).await.1["metadata_version"],
+        2
+    );
+
+    // Two tabs racing from v2: edit(v2, public) vs set_audience(v2, private).
+    let (left, right) = tokio::join!(
+        command(
+            &app,
+            id,
+            Uuid::new_v4(),
+            json!({
+                "command": "edit",
+                "expected_metadata_version": 2,
+                "expected_audience": "public",
+                "name": "Tên mới tức thì",
+                "description": "Mô tả mới"
+            })
+        ),
+        command(
+            &app,
+            id,
+            Uuid::new_v4(),
+            json!({
+                "command": "set_audience",
+                "expected_metadata_version": 2,
+                "audience": "private"
+            })
+        ),
+    );
+    assert!(
+        matches!(
+            (left.0, right.0),
+            (StatusCode::OK, StatusCode::CONFLICT) | (StatusCode::CONFLICT, StatusCode::OK)
+        ),
+        "{left:?} {right:?}"
+    );
+    let current = get(&app, &owner(id), Some(OWNER)).await.1;
+    assert_eq!(current["metadata_version"], 3);
+    // Bring to public at v3 if the private toggle won.
+    let version = if current["audience"] == "private" {
+        set_public(&app, id, 3).await;
+        4
+    } else {
+        3
+    };
+
+    // Valid edit keeps audience public and updates immediately.
     accepted(
         &app,
         id,
-        json!({"command":"edit","expected_metadata_version":1,"name":"Ứng viên kín"}),
+        json!({
+            "command": "edit",
+            "expected_metadata_version": version,
+            "expected_audience": "public",
+            "name": "Tên công khai mới",
+            "description": "Mô tả công khai mới"
+        }),
     )
     .await;
-    assert_eq!(get(&app, &public(id), None).await, missing);
+    let live = get(&app, &public(id), None).await;
+    assert_eq!(live.0, StatusCode::OK);
+    assert_eq!(live.1["name"], "Tên công khai mới");
+    assert_eq!(live.1["description"], "Mô tả công khai mới");
+
+    // Stale edit (wrong version or wrong expected_audience) is refused with 409.
     assert_eq!(
-        decision(&app, token.clone(), "approve").await.0,
+        command(
+            &app,
+            id,
+            Uuid::new_v4(),
+            json!({
+                "command": "edit",
+                "expected_metadata_version": version,
+                "expected_audience": "public",
+                "name": "stale"
+            })
+        )
+        .await
+        .0,
         StatusCode::CONFLICT
     );
     assert_eq!(
@@ -575,56 +848,91 @@ async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
             &app,
             id,
             Uuid::new_v4(),
-            json!({"command":"edit","expected_metadata_version":1,"name":"stale"})
+            json!({
+                "command": "edit",
+                "expected_metadata_version": version + 1,
+                "expected_audience": "private",
+                "name": "wrong-audience"
+            })
         )
         .await
         .0,
         StatusCode::CONFLICT
     );
-    accepted(
-        &app,
-        id,
-        json!({"command":"request_public","expected_metadata_version":2}),
-    )
-    .await;
-    let fresh = binding(&app, id).await;
-    accepted(&app, id, json!({"command":"make_private"})).await;
-    assert_eq!(receipt, command(&app, id, key, submit).await);
+
+    // Sitemap & URL redirect reflect rename and immediate privacy close.
+    let store = PgStore::new(pool.clone());
     assert_eq!(
-        decision(&app, fresh, "approve").await.0,
-        StatusCode::CONFLICT
+        store.public_collection_name(id).await.unwrap().as_deref(),
+        Some("Tên công khai mới")
     );
-    assert_eq!(get(&app, &public(id), None).await, missing);
-    approve(&app, id, 2).await;
-    sqlx::query("UPDATE collection_metadata_policy SET version = 2")
-        .execute(&pool)
+    let keys = store
+        .sitemap_keys(SitemapSection::Collections, 10)
         .await
         .unwrap();
-    assert_eq!(get(&app, &public(id), None).await, missing);
-    accepted(
+    assert!(keys.contains(&(id.to_string(), "Tên công khai mới".into())));
+
+    // Probe canonical redirects through the same host and method as the Edge.
+    let old_url = exchange(
         &app,
-        id,
-        json!({"command":"request_public","expected_metadata_version":2}),
+        Request::head(format!("/collections/{id}/ten-cu"))
+            .header(header::HOST, "127.0.0.1:3000")
+            .header("x-vink-document", "1")
+            .body(Body::empty())
+            .unwrap(),
     )
     .await;
-    let fresh = binding(&app, id).await;
-    assert_eq!(fresh["policy_version"], 2);
+    assert_eq!(old_url.status(), StatusCode::MOVED_PERMANENTLY);
     assert_eq!(
-        decision(&app, fresh.clone(), "reject").await.0,
-        StatusCode::NO_CONTENT
+        old_url.headers()[header::LOCATION],
+        format!("/collections/{id}/ten-cong-khai-moi")
     );
+
+    // Close collection -> 404 everywhere, no Location header, absent from sitemap.
+    set_private(&app, id, version + 1).await;
     assert_eq!(get(&app, &public(id), None).await, missing);
-    accepted(&app, id, json!({"command":"delete"})).await;
-    assert_eq!(
-        decision(&app, fresh, "approve").await.0,
-        StatusCode::CONFLICT
+    assert_eq!(store.public_collection_name(id).await.unwrap(), None);
+    assert!(
+        store
+            .sitemap_keys(SitemapSection::Collections, 10)
+            .await
+            .unwrap()
+            .is_empty()
     );
+    let closed_url = exchange(
+        &app,
+        Request::head(format!("/collections/{id}/ten-cong-khai-moi"))
+            .header(header::HOST, "127.0.0.1:3000")
+            .header("x-vink-document", "1")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(closed_url.status(), StatusCode::NOT_FOUND);
+    assert!(!closed_url.headers().contains_key(header::LOCATION));
+
+    // Replaying the original publish key returns the original receipt without reopening!
+    assert_eq!(pub_receipt, command(&app, id, pub_key, pub_body).await);
+    assert_eq!(get(&app, &public(id), None).await, missing);
+    // Same key with a different payload returns 422 idempotency_key_reused.
+    let (status, err) = command(
+        &app,
+        id,
+        pub_key,
+        json!({
+            "command": "set_audience",
+            "expected_metadata_version": 1,
+            "audience": "private"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(err["error"]["code"], "idempotency_key_reused");
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn collections_public_snapshot_cursor_pub02_and_retirement(pool: PgPool) {
     let (app, _) = collections_app(&pool).await;
-    set_admin(&pool, ADMIN).await;
     let id = make(&app, "Danh sách dài").await;
     let private = make(&app, "Tên riêng").await;
     add(&app, id, WORK).await;
@@ -650,7 +958,7 @@ async fn collections_public_snapshot_cursor_pub02_and_retirement(pool: PgPool) {
         .await;
         add(&app, id, work).await;
     }
-    approve(&app, id, 1).await;
+    set_public(&app, id, 1).await;
     let (_, first) = get(&app, &public(id), None).await;
     let mine = get(&app, MINE, Some(OWNER)).await.1;
     let long = mine["items"]
@@ -836,7 +1144,12 @@ async fn collections_commit_rechecks_session_and_rolls_back(pool: PgPool) {
         .await
         .unwrap();
     let key = Uuid::new_v4();
-    let body = json!({"command":"edit","expected_metadata_version":1,"name":"Không lưu"});
+    let body = json!({
+        "command": "edit",
+        "expected_metadata_version": 1,
+        "expected_audience": "private",
+        "name": "Không lưu"
+    });
     let task = tokio::spawn({
         let app = app.clone();
         let body = body.clone();
@@ -867,9 +1180,8 @@ async fn collections_commit_rechecks_session_and_rolls_back(pool: PgPool) {
 async fn collections_public_statements_share_one_snapshot(pool: PgPool) {
     let (app, _) = collections_app(&pool).await;
     let id = make(&app, "Snapshot").await;
-    set_admin(&pool, ADMIN).await;
     add(&app, id, WORK).await;
-    approve(&app, id, 1).await;
+    set_public(&app, id, 1).await;
 
     let mut writer = pool.begin().await.unwrap();
     let blocker = backend_pid(&mut writer).await;
@@ -908,7 +1220,6 @@ async fn collections_public_statements_share_one_snapshot(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn collections_author_and_related_pages_bind_cursor_scope(pool: PgPool) {
     let (app, _) = collections_app(&pool).await;
-    set_admin(&pool, ADMIN).await;
     sqlx::query("INSERT INTO principal_bindings (principal_id, authority, subject_id) VALUES ($1, 'vink-identity', $2)")
         .bind(OWNER).bind(Uuid::new_v4().to_string()).execute(&pool).await.unwrap();
     sqlx::query(
@@ -930,7 +1241,7 @@ async fn collections_author_and_related_pages_bind_cursor_scope(pool: PgPool) {
     for i in 0..21 {
         let id = make(&app, &format!("Tập {i}")).await;
         add(&app, id, WORK).await;
-        approve(&app, id, 1).await;
+        set_public(&app, id, 1).await;
     }
     let author = "/api/v1/authors/tac-gia-bo-suu-tap/collections";
     let (status, profile) = get(&app, author, None).await;
@@ -964,7 +1275,7 @@ async fn collections_author_and_related_pages_bind_cursor_scope(pool: PgPool) {
         1
     );
     let anchor = id(&profile["items"][19]);
-    accepted(&app, anchor, json!({"command":"make_private"})).await;
+    set_private(&app, anchor, 2).await;
     assert_eq!(
         get(&app, &profile_page_2, None).await.0,
         StatusCode::UNPROCESSABLE_ENTITY
@@ -1014,6 +1325,397 @@ async fn collections_migration_upgrades_existing_publication(pool: PgPool) {
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Current);
 }
 
+#[sqlx::test(migrations = false)]
+async fn collections_direct_audience_migration_classifies_legacy_rows_without_leaking(
+    pool: PgPool,
+) {
+    use sqlx::migrate::Migrator;
+    let history = vink_app::persistence::MIGRATOR
+        .migrations
+        .iter()
+        .filter(|migration| migration.version < 20270105000000)
+        .cloned()
+        .collect::<Vec<_>>();
+    vink_store_postgres::migrate(&pool, &Migrator::with_migrations(history))
+        .await
+        .unwrap();
+    seed(&pool).await;
+
+    // Create a second active principal who is temporarily suspended.
+    let suspended_owner = Uuid::new_v4();
+    sqlx::query("INSERT INTO principals (id, display_name) VALUES ($1, 'Tác giả tạm khóa')")
+        .bind(suspended_owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO principal_suspensions (id, principal_id, reason) VALUES ($1, $2, 'test')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(suspended_owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Vary one legacy fact at a time around a valid public row.
+    #[derive(Clone, Copy)]
+    struct Legacy {
+        owner: Uuid,
+        desc: Option<&'static str>,
+        meta_ver: i64,
+        order_ver: i64,
+        audience: &'static str,
+        rev_gen: i64,
+        status: &'static str,
+        policy: Option<i64>,
+        verdict: Option<&'static str>,
+        bad_digest: bool,
+        decision_version: Option<i64>,
+    }
+    async fn seed_row(pool: &PgPool, name: &str, row: Legacy) -> Uuid {
+        let id = Uuid::new_v4();
+        let eval = (row.status != "idle").then(Uuid::new_v4);
+        let digest = eval.map(|_| {
+            if row.bad_digest {
+                vec![0xAB; 32]
+            } else {
+                rust_metadata_digest(name, row.desc)
+            }
+        });
+        sqlx::query(
+            "INSERT INTO personal_collections
+              (id, owner_id, name, description, metadata_version, order_version, audience,
+               review_generation, evaluation_id, metadata_digest, policy_version, review_status)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+        )
+        .bind(id)
+        .bind(row.owner)
+        .bind(name)
+        .bind(row.desc)
+        .bind(row.meta_ver)
+        .bind(row.order_ver)
+        .bind(row.audience)
+        .bind(row.rev_gen)
+        .bind(eval)
+        .bind(digest.as_deref())
+        .bind(row.policy)
+        .bind(row.status)
+        .execute(pool)
+        .await
+        .unwrap();
+        if let (Some(eval_id), Some(d), Some(verdict)) = (eval, digest, row.verdict) {
+            sqlx::query(
+                "INSERT INTO collection_metadata_decisions
+                  (evaluation_id, collection_id, moderator_id, metadata_version,
+                   review_generation, metadata_digest, policy_version, verdict)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+            )
+            .bind(eval_id)
+            .bind(id)
+            .bind(ADMIN)
+            .bind(row.decision_version.unwrap_or(row.meta_ver))
+            .bind(row.rev_gen)
+            .bind(d.as_slice())
+            .bind(row.policy)
+            .bind(verdict)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        id
+    }
+
+    let approved = Legacy {
+        owner: OWNER,
+        desc: None,
+        meta_ver: 1,
+        order_ver: 1,
+        audience: "public",
+        rev_gen: 1,
+        status: "approved",
+        policy: Some(1),
+        verdict: Some("approved"),
+        bad_digest: false,
+        decision_version: None,
+    };
+    let idle = Legacy {
+        status: "idle",
+        policy: None,
+        verdict: None,
+        ..approved
+    };
+    let private_idle = seed_row(
+        &pool,
+        "Riêng tư",
+        Legacy {
+            audience: "private",
+            rev_gen: 0,
+            ..idle
+        },
+    )
+    .await;
+    let valid_desc_name = "Công khai hợp lệ — tiếng Việt";
+    let valid_desc = "Mô tả có dấu ỹ ỷ ữ ợ";
+    let valid_public = seed_row(
+        &pool,
+        valid_desc_name,
+        Legacy {
+            desc: Some(valid_desc),
+            meta_ver: 3,
+            order_ver: 4,
+            rev_gen: 2,
+            ..approved
+        },
+    )
+    .await;
+    sqlx::query("INSERT INTO personal_collection_members (collection_id, work_id, position) VALUES ($1, $2, 0)")
+        .bind(valid_public).bind(WORK).execute(&pool).await.unwrap();
+    let empty_public = seed_row(&pool, "Công khai rỗng", approved).await;
+    let susp_name = "Tạm đình chỉ";
+    let suspended_valid = seed_row(
+        &pool,
+        susp_name,
+        Legacy {
+            owner: suspended_owner,
+            meta_ver: 2,
+            ..approved
+        },
+    )
+    .await;
+    let public_idle = seed_row(
+        &pool,
+        "Đã sửa chờ gửi",
+        Legacy {
+            meta_ver: 2,
+            ..idle
+        },
+    )
+    .await;
+    let pending = Legacy {
+        status: "pending",
+        verdict: None,
+        ..approved
+    };
+    let public_pending = seed_row(&pool, "Đang chờ", pending).await;
+    let public_rejected = seed_row(
+        &pool,
+        "Bị từ chối",
+        Legacy {
+            status: "rejected",
+            verdict: Some("rejected"),
+            ..approved
+        },
+    )
+    .await;
+    let public_retryable = seed_row(
+        &pool,
+        "Thử lại",
+        Legacy {
+            status: "retryable",
+            ..pending
+        },
+    )
+    .await;
+    let stale_policy = seed_row(
+        &pool,
+        "Policy cũ",
+        Legacy {
+            policy: Some(2),
+            ..approved
+        },
+    )
+    .await;
+    let missing_decision = seed_row(
+        &pool,
+        "Thiếu quyết định",
+        Legacy {
+            verdict: None,
+            ..approved
+        },
+    )
+    .await;
+    let mismatched = seed_row(
+        &pool,
+        "Sai phiên bản",
+        Legacy {
+            meta_ver: 2,
+            decision_version: Some(1),
+            ..approved
+        },
+    )
+    .await;
+    // Both SQL records agree on the digest, but it does not match the stored text.
+    let bad_digest = seed_row(
+        &pool,
+        "Sai digest",
+        Legacy {
+            bad_digest: true,
+            ..approved
+        },
+    )
+    .await;
+    let blank_approved = seed_row(&pool, " \u{00A0}\u{2003}", approved).await;
+
+    // Seed an existing add receipt so we prove receipts survive upgrade unchanged.
+    let kept_key = Uuid::new_v4();
+    let add_digest = vink_app::application::collections::Command::Add(
+        vink_app::domain::ids::CollectionId::from_uuid(valid_public),
+        WorkId::from_uuid(WORK),
+    )
+    .digest();
+    sqlx::query(
+        "INSERT INTO personal_collection_receipts (actor_id, command_key, digest, collection_id, applied)
+         VALUES ($1,$2,$3,$4,true)",
+    )
+    .bind(OWNER)
+    .bind(kept_key)
+    .bind(add_digest.as_slice())
+    .bind(valid_public)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let cursor_key: Uuid =
+        sqlx::query_scalar("SELECT cursor_key FROM personal_collections WHERE id=$1")
+            .bind(valid_public)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    // Run upgrade migration (#1201).
+    vink_app::persistence::migrate(&pool).await.unwrap();
+    assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Current);
+
+    // Check table audience classification.
+    let audience_of = |id: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT audience FROM personal_collections WHERE id=$1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(audience_of(valid_public).await, "public");
+    assert_eq!(audience_of(empty_public).await, "public");
+    assert_eq!(audience_of(suspended_valid).await, "public");
+    for hidden in [
+        private_idle,
+        public_idle,
+        public_pending,
+        public_rejected,
+        public_retryable,
+        stale_policy,
+        missing_decision,
+        mismatched,
+        bad_digest,
+        blank_approved,
+    ] {
+        assert_eq!(
+            audience_of(hidden).await,
+            "private",
+            "row {hidden} must stay private"
+        );
+    }
+
+    // Check public view, sitemap and redirect helper before lifting suspension.
+    let visible: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM public_personal_collections ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let mut expected_visible = vec![valid_public, empty_public];
+    expected_visible.sort();
+    assert_eq!(visible, expected_visible);
+    let store = PgStore::new(pool.clone());
+    assert_eq!(
+        store
+            .public_collection_name(valid_public)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(valid_desc_name)
+    );
+    assert_eq!(
+        store.public_collection_name(bad_digest).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        store.public_collection_name(suspended_valid).await.unwrap(),
+        None
+    );
+
+    // Lifting temporary suspension restores visibility of the previously valid public collection.
+    sqlx::query(
+        "UPDATE principal_suspensions SET lifted_at = clock_timestamp() WHERE principal_id = $1",
+    )
+    .bind(suspended_owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        store
+            .public_collection_name(suspended_valid)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(susp_name)
+    );
+
+    // Verify IDs, versions, members, receipts and historical decision audit rows were preserved.
+    let (meta_ver, order_ver): (i64, i64) = sqlx::query_as(
+        "SELECT metadata_version, order_version FROM personal_collections WHERE id=$1",
+    )
+    .bind(valid_public)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((meta_ver, order_ver), (3, 4));
+    let decisions: i64 = sqlx::query_scalar("SELECT count(*) FROM collection_metadata_decisions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(decisions, 8);
+    let preserved: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT FROM personal_collections c JOIN personal_collection_members m ON m.collection_id=c.id
+            WHERE c.id=$1 AND c.cursor_key=$2 AND c.description=$3 AND m.work_id=$4 AND m.position=0
+        )",
+    )
+    .bind(valid_public)
+    .bind(cursor_key)
+    .bind(valid_desc)
+    .bind(WORK)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(preserved);
+    let (app, _) = collections_app_seeded(&pool).await;
+    let replayed = command(
+        &app,
+        valid_public,
+        kept_key,
+        json!({"command":"add","work_id":WORK}),
+    )
+    .await;
+    assert_eq!(replayed.0, StatusCode::OK);
+    assert_eq!(replayed.1["applied"], true);
+
+    // A post-upgrade write clears the old approval pointer and keeps the audit row.
+    set_private(&app, valid_public, 3).await;
+    let reset: bool = sqlx::query_scalar(
+        "SELECT review_status='idle' AND evaluation_id IS NULL AND metadata_digest IS NULL
+                AND policy_version IS NULL AND review_generation=2 AND order_version=4
+                AND EXISTS (SELECT FROM collection_metadata_decisions WHERE collection_id=$1)
+           FROM personal_collections WHERE id=$1",
+    )
+    .bind(valid_public)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(reset);
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn collections_author_delete_fences_the_last_public_member_before_payload_cleanup(
     pool: PgPool,
@@ -1021,8 +1723,7 @@ async fn collections_author_delete_fences_the_last_public_member_before_payload_
     let (app, _) = collections_app(&pool).await;
     let id = make(&app, "Bộ có một tác phẩm").await;
     add(&app, id, WORK).await;
-    set_admin(&pool, ADMIN).await;
-    approve(&app, id, 1).await;
+    set_public(&app, id, 1).await;
     assert_eq!(get(&app, &public(id), None).await.1["readable_count"], 1);
     assert_eq!(get(&app, &context(WORK, id), None).await.0, StatusCode::OK);
     let path = format!("/api/v1/works/{WORK}/delete");

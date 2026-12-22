@@ -1,0 +1,15 @@
+{
+  "format": "vink-target-spec-counterexample-v1",
+  "status": "PURE_CORE_CONFORMANCE",
+  "quint_version": "0.33.1",
+  "model": "../collections/collections.qnt",
+  "invariant": "editRequiresMatchedFence",
+  "command": ["quint","run","../collections/collections.qnt","--backend=typescript","--seed=41","--step=mutatedAudienceStep","--max-steps=3","--max-samples=1","--invariant=editRequiresMatchedFence","--verbosity=1"],
+  "violation": [
+    {"name": "mutatedAudienceStep", "steps": [
+      {"command":{"actor":1,"collection":1,"number":0,"op":"create","order":[],"value":"","work":0},"outcome":"created","state":{"workState":{"1":"private","2":"private","3":"private","4":"private"},"shelf":{"1":{"audience":"private","items":[],"life":"live","metadata":1,"orderVersion":1,"version":1},"2":{"audience":"private","items":[],"life":"missing","metadata":1,"orderVersion":1,"version":1}},"views":{"1":[],"2":[]},"opened":[],"related":{"1":[],"2":[],"3":[],"4":[]},"page":[],"context":[],"active":true}},
+      {"command":{"actor":1,"collection":1,"number":1,"op":"set_audience","order":[],"value":"public","work":0},"outcome":"published","state":{"workState":{"1":"private","2":"private","3":"private","4":"private"},"shelf":{"1":{"audience":"public","items":[],"life":"live","metadata":1,"orderVersion":1,"version":2},"2":{"audience":"private","items":[],"life":"missing","metadata":1,"orderVersion":1,"version":1}},"views":{"1":[],"2":[]},"opened":[1],"related":{"1":[],"2":[],"3":[],"4":[]},"page":[],"context":[],"active":true}},
+      {"command":{"actor":1,"collection":1,"number":1,"op":"edit","order":[],"value":"private","work":2},"outcome":"edited","state":{"workState":{"1":"private","2":"private","3":"private","4":"private"},"shelf":{"1":{"audience":"public","items":[],"life":"live","metadata":2,"orderVersion":1,"version":3},"2":{"audience":"private","items":[],"life":"missing","metadata":1,"orderVersion":1,"version":1}},"views":{"1":[],"2":[]},"opened":[1],"related":{"1":[],"2":[],"3":[],"4":[]},"page":[],"context":[],"active":true}}
+    ]}
+  ]
+}

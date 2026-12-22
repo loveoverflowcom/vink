@@ -371,6 +371,8 @@ pub struct WorkCorrection {
     #[prost(string, tag = "4")]
     pub outcome: ::prost::alloc::string::String,
 }
+/// Deprecated (#1201): Staff collection metadata review routes were removed; messages and enum
+/// remain only for wire-baseline continuity.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CollectionMetadataBinding {
     #[prost(string, optional, tag = "1")]

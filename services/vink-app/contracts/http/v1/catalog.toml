@@ -1575,52 +1575,6 @@ proto_fixtures = ["moderation.correction.request.pb", "moderation.correction.res
 proto_request = "vink.staff.moderation.v1.CorrectWork"
 
 [[operation]]
-operation_id = "staff.moderation.collection_metadata"
-domain = "moderation"
-owner = "services/vink-app/src/http/collections.rs"
-surface = "staff"
-method = "GET"
-path = "/api/v1/staff/moderation/collection-metadata"
-admission = "Phiên Staff và ghế Admin hiện hành"
-fixtures = ["error.staff_ineligible.json"]
-test_selector = "catalog_matches_api_router"
-disposition = "KEEP"
-mount = "staff_origin"
-provider = "vink-app"
-callers = ["vink-admin-web"]
-migration_pr = "PR-06"
-wire_status = "protobuf_dual"
-proto_schema = "vink/staff/moderation/v1/moderation.proto"
-proto_response = "vink.staff.moderation.v1.PendingCollectionMetadata"
-proto_error = "vink.staff.common.v1.ErrorEnvelope"
-cacheable = false
-proto_fixtures = ["staff.collection.metadata.pending.pb", "staff.error.staff_ineligible.pb"]
-
-[[operation]]
-operation_id = "staff.moderation.collection_decision"
-domain = "moderation"
-owner = "services/vink-app/src/http/collections.rs"
-surface = "staff"
-method = "POST"
-path = "/api/v1/staff/moderation/collection-metadata/decisions"
-admission = "Phiên Staff và ghế Admin hiện hành"
-fixtures = ["error.staff_ineligible.json"]
-test_selector = "catalog_matches_api_router"
-disposition = "KEEP"
-mount = "staff_origin"
-provider = "vink-app"
-callers = ["vink-admin-web"]
-migration_pr = "PR-06"
-wire_status = "protobuf_dual"
-proto_schema = "vink/staff/moderation/v1/moderation.proto"
-proto_response = "vink.staff.common.v1.Empty"
-proto_error = "vink.staff.common.v1.ErrorEnvelope"
-cacheable = false
-proto_fixtures = ["staff.collection.metadata.decision.pb", "staff.error.staff_ineligible.pb"]
-proto_request = "vink.staff.moderation.v1.DecideCollectionMetadata"
-max_request_bytes = 106496
-
-[[operation]]
 operation_id = "product.profile.own"
 domain = "profile"
 owner = "services/vink-app/src/http/profile.rs"
@@ -2241,7 +2195,7 @@ proto_schema = "vink/product/collections/v1/collections.proto"
 proto_request = "vink.product.collections.v1.CommandRequest"
 proto_response = "vink.product.collections.v1.CommandReceipt"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
-proto_fixtures = ["collections.command.reorder.pb", "collections.receipt.pb"]
+proto_fixtures = ["collections.command.reorder.pb", "collections.command.edit.pb", "collections.command.set_audience.pb", "collections.receipt.pb"]
 max_request_bytes = 106496
 cacheable = false
 

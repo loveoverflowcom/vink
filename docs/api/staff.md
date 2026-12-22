@@ -213,28 +213,6 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại khi bật tự đ�
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `vink.staff.moderation.v1.AutomationChange` · Success `vink.staff.moderation.v1.AutomationState` · Refusal `vink.staff.common.v1.ErrorEnvelope`
 - Fixture Protobuf · [staff.automation.pause.request.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.automation.pause.request.pb), [staff.automation.paused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.automation.paused.pb), [staff.automation.policy.request.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.automation.policy.request.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb)
 
-## `GET /api/v1/staff/moderation/collection-metadata`
-
-Phiên Staff và ghế Admin hiện hành.
-
-- `staff.moderation.collection_metadata` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/collections.rs)
-- Bộ lọc test: `catalog_matches_api_router`
-- Điều kiện mount: `staff_origin`
-- Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
-- [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.staff.moderation.v1.PendingCollectionMetadata` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [staff.collection.metadata.pending.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.collection.metadata.pending.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
-
-## `POST /api/v1/staff/moderation/collection-metadata/decisions`
-
-Phiên Staff và ghế Admin hiện hành.
-
-- `staff.moderation.collection_decision` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/collections.rs)
-- Bộ lọc test: `catalog_matches_api_router`
-- Điều kiện mount: `staff_origin`
-- Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
-- [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `vink.staff.moderation.v1.DecideCollectionMetadata` · Success `vink.staff.common.v1.Empty` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [staff.collection.metadata.decision.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.collection.metadata.decision.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
-
 ## `GET /api/v1/staff/moderation/comments`
 
 Phiên Staff và ghế Admin hiện hành.
