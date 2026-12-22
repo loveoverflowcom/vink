@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 vink-app-core = { path = "../vink-app/core" }
 vink-app-runtime = { path = "../vink-app/runtime" }
+# The image store without its codecs: the Worker reconciles objects and never decodes one (WR-08).
+vink-media = { path = "../vink-media", default-features = false }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "net", "sync", "time"] }
 tracing.workspace = true
 serde.workspace = true

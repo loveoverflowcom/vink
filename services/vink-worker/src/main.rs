@@ -14,6 +14,10 @@
 //! (`VINK_WORKER_REPUTATION=disabled` stops it). The Staff analytics job
 //! (`vink_worker::analytics_worker`, #1028) rolls site-wide views up per Vietnam day every five
 //! minutes (`VINK_WORKER_ANALYTICS=disabled` stops it); a failed pass only delays its numbers. The
+//! media job (`vink_worker::media_worker`, #1217) compares private images with their store every
+//! 15 minutes when `VINK_MEDIA_ROOT` is set; it only reports unless `VINK_WORKER_MEDIA=reclaim`.
+//! `vink-worker media-audit` runs one full read-only comparison, prints it as JSON and exits; the
+//! restore fence does not stop it. The
 //! notification relay (`vink_worker::notification_relay`, T-02 CHOICE-16 A) is a loop of this
 //! process; it starts when `VINK_NOTIFICATIONS_INGEST_SOCKET` and `VINK_NOTIFICATIONS_SERVER_UID`
 //! name the Notification Service's ingest socket (#347, T-07 CHOICE-21 A) and is supervised like
@@ -34,6 +38,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 use vink_worker::application::Vink;
 use vink_worker::config::{Config, Profile};
+use vink_worker::media_worker::{MediaSettings, MediaWorker};
 use vink_worker::notification_relay::{NotificationRelay, RelaySettings};
 use vink_worker::notification_transport::{RelayTransport, SocketSink};
 use vink_worker::outbox_worker::{OutboxSettings, OutboxWorker};
@@ -52,6 +57,14 @@ const EVENT_RETENTION_DAYS: i32 = 30;
 const PRUNE_BATCH: i64 = 1_000;
 
 fn main() -> ExitCode {
+    let audit = match std::env::args().nth(1).as_deref() {
+        None => false,
+        Some("media-audit") => true,
+        Some(other) => {
+            eprintln!("vink-worker: unknown command `{other}`; expected none or `media-audit`");
+            return ExitCode::from(2);
+        }
+    };
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(error) => {
@@ -106,6 +119,16 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let media =
+        match MediaSettings::from_lookup(config.media_root.as_deref(), &config.site_root, |key| {
+            std::env::var(key).ok()
+        }) {
+            Ok(settings) => settings,
+            Err(error) => {
+                eprintln!("vink-worker: invalid configuration: {error}");
+                return ExitCode::from(2);
+            }
+        };
     let relay = match RelayTransport::from_lookup(|key| std::env::var(key).ok()) {
         Ok(transport) => transport,
         Err(error) => {
@@ -124,14 +147,52 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if audit {
+        return tokio.block_on(media_audit(&config, &media));
+    }
     tokio.block_on(run(
         config,
         outbox,
         (evaluation, openai),
         reputation,
         analytics,
+        media,
         relay,
     ))
+}
+
+/// Exit codes: 0 when every recorded image is intact, 1 when one is not, 2 when it cannot tell.
+async fn media_audit(config: &Config, media: &MediaSettings) -> ExitCode {
+    let result = async {
+        let pool = lazy_pool(&config.database_url).map_err(|_| "DATABASE_URL is not usable")?;
+        let state = schema_state(&pool)
+            .await
+            .map_err(|_| "the database is unavailable")?;
+        if state != SchemaState::Current {
+            return Err(format!("the database schema is {}", state.label()));
+        }
+        vink_worker::media_worker::run_audit(&pool, media).await
+    }
+    .await;
+    let audit = match result {
+        Ok(audit) => audit,
+        Err(error) => {
+            eprintln!("vink-worker: media-audit: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    match serde_json::to_string_pretty(&audit) {
+        Ok(json) => println!("{json}"),
+        Err(error) => {
+            eprintln!("vink-worker: media-audit: {error}");
+            return ExitCode::from(2);
+        }
+    }
+    if audit.intact() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
 /// What the startup probe found. `ready` is logged only when the queue tables answered.
@@ -167,6 +228,7 @@ async fn run(
     ),
     reputation_settings: vink_worker::reputation_worker::ReputationSettings,
     analytics_settings: vink_worker::analytics_worker::AnalyticsSettings,
+    media_settings: MediaSettings,
     relay_transport: Option<RelayTransport>,
 ) -> ExitCode {
     // Listen for SIGINT/SIGTERM before any probe, so a signal during startup is a clean stop.
@@ -211,7 +273,7 @@ async fn run(
         consumers = vink_worker::domain::discussion::outbox::Consumer::ALL
             .map(|consumer| consumer.code())
             .join(","),
-        jobs = "discussion_outbox,rate_limit_prune,outbox_retention,notification_retention,work_view_retention,work_evaluation,reputation,analytics",
+        jobs = "discussion_outbox,rate_limit_prune,outbox_retention,notification_retention,work_view_retention,work_evaluation,reputation,analytics,media",
         reputation = if reputation_settings.enabled {
             "enabled"
         } else {
@@ -222,6 +284,7 @@ async fn run(
         } else {
             "disabled"
         },
+        media = media_settings.status(),
         // #346: producers write only while `vink-app notifications activate` is in force; the
         // relay sends to the Notification Service's ingest socket when one is configured (#347).
         notification_relay = if relay_transport.is_some() {
@@ -312,6 +375,10 @@ async fn run(
         vink_worker::analytics_worker::AnalyticsWorker::new(pool.clone(), analytics_settings)
             .run(stopped.clone()),
     ));
+    // Without a store, or disabled, the job says so and ends.
+    let mut media = Some(tokio::spawn(
+        MediaWorker::new(pool.clone(), media_settings).run(stopped.clone()),
+    ));
     let mut relay = match relay_transport {
         None => None,
         Some(transport) => {
@@ -383,6 +450,13 @@ async fn run(
                 }
                 analytics = None;
             }
+            joined = async { media.as_mut().expect("guarded").await }, if media.is_some() => {
+                match joined {
+                    Ok(()) => tracing::info!("media job loop finished"),
+                    Err(error) => tracing::error!(panicked = error.is_panic(), "media job loop failed"),
+                }
+                media = None;
+            }
             joined = async { evaluation.as_mut().expect("guarded").await }, if evaluation.is_some() => {
                 match joined {
                     Ok(()) => tracing::info!("evaluation worker loop finished"),
@@ -423,6 +497,7 @@ async fn run(
             &evaluation,
             &reputation,
             &analytics,
+            &media,
             &taxonomy,
         ]
         .into_iter()
@@ -482,6 +557,12 @@ async fn run(
             panicked = error.is_panic(),
             "analytics job failed during drain"
         );
+        code = ExitCode::FAILURE;
+    }
+    if let Some(task) = media
+        && let Err(error) = task.await
+    {
+        tracing::error!(panicked = error.is_panic(), "media job failed during drain");
         code = ExitCode::FAILURE;
     }
     signals.abort();

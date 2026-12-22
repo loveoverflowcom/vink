@@ -111,7 +111,7 @@ impl Rejection {
 }
 
 /// `Pending` holds a place until its lease ends. A pending row past its lease and a `Failed` row
-/// may both have left bytes in the store: they are what reconciliation (#1217) looks at.
+/// may both have left bytes in the store; [`super::image_reclaim`] decides when they go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UploadState {
     Pending { live: bool },
@@ -136,6 +136,9 @@ pub struct UploadLimits {
     pub owner_bytes: u64,
     /// Uploads one author may have in flight across all works.
     pub owner_pending: u64,
+    /// Uploads one author may have refused within one lease. Each leaves a row and costs a decode
+    /// but holds no quota, so without this ceiling they would grow without bound.
+    pub owner_refused: u64,
     /// How long a reservation holds its place without becoming ready.
     pub lease: Duration,
 }
@@ -146,6 +149,7 @@ impl UploadLimits {
         work_images: 60,
         owner_bytes: 256 * 1024 * 1024,
         owner_pending: 4,
+        owner_refused: 30,
         lease: Duration::minutes(15),
     };
 }
@@ -157,6 +161,8 @@ pub struct Usage {
     pub work_images: u64,
     pub owner_bytes: u64,
     pub owner_pending: u64,
+    /// Recently refused uploads. They hold no place, but too many pause new ones.
+    pub owner_refused: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,7 +209,7 @@ pub fn admit(
     if image.bytes > limits.image_bytes {
         return Admission::Refused(Refusal::ImageTooLarge);
     }
-    if usage.owner_pending >= limits.owner_pending {
+    if usage.owner_pending >= limits.owner_pending || usage.owner_refused >= limits.owner_refused {
         return Admission::Refused(Refusal::TooManyInFlight);
     }
     if !fits(image.bytes, usage, limits) {
@@ -336,6 +342,7 @@ mod tests {
         work_images: 2,
         owner_bytes: 250,
         owner_pending: 2,
+        owner_refused: 3,
         lease: Duration::minutes(1),
     };
     const FACTS: ImageFacts = ImageFacts {
@@ -379,6 +386,7 @@ mod tests {
             work_images,
             owner_bytes,
             owner_pending,
+            ..Usage::default()
         };
         assert_eq!(decide(100, usage(1, 150, 1)), Admission::Reserve);
         assert_eq!(
@@ -387,6 +395,16 @@ mod tests {
         );
         assert_eq!(decide(1, usage(2, 0, 0)), refused(Refusal::QuotaExceeded));
         assert_eq!(decide(1, usage(0, 0, 2)), refused(Refusal::TooManyInFlight));
+        for (owner_refused, expected) in [
+            (2, Admission::Reserve),
+            (3, refused(Refusal::TooManyInFlight)),
+        ] {
+            let usage = Usage {
+                owner_refused,
+                ..Usage::default()
+            };
+            assert_eq!(decide(1, usage), expected);
+        }
         assert_eq!(
             decide(1, usage(0, u64::MAX, 0)),
             refused(Refusal::QuotaExceeded)
@@ -400,6 +418,7 @@ mod tests {
             work_images: 9,
             owner_bytes: 999,
             owner_pending: 9,
+            owner_refused: 9,
         };
         // A settled answer never depends on the quota left today.
         assert_eq!(

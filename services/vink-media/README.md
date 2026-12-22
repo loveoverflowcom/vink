@@ -7,10 +7,11 @@ và [VDR-MEDIA-STORAGE@r1](../../docs/decisions/proposals/content/VDR-MEDIA-STOR
 ## Ranh giới và cấu trúc
 
 - `src/domain/`: kiểu miền thuần (`ObjectKey`, `ContentDigest`, `ObjectReceipt`, `DeleteOutcome`,
-  `StoreError`) và cổng `MediaStore` (`put_new`, `read`, `delete`). Không phụ thuộc `std::fs`,
+  `StoreError`) và cổng `MediaStore` (`put_new`, `read`, `size`, `delete`). Không phụ thuộc `std::fs`,
   `std::path`, `vink-app`, `sqlx`, `axum`, `tokio` hay `leptos`.
 - `src/local_fs.rs`: `LocalFsStore` lưu tệp bất biến trong một thư mục riêng trên VPS, không để
-  mã gọi biết đường dẫn vật lý.
+  mã gọi biết đường dẫn vật lý. Phần bảo trì (`open_existing`, `inventory`, `capacity`, dọn `.staging/`)
+  chỉ có ở kho cục bộ.
 - `src/memory.rs`: `MemoryMediaStore` dùng cho kiểm thử và đối chiếu hợp đồng.
 - `src/migration.rs`: `copy_and_verify_object` (kiểm từng đối tượng bằng kích thước và SHA-256)
   và `FallbackMediaStore` cho cắt chuyển / quay lui không cần sửa nguồn Markdown.
@@ -52,9 +53,10 @@ và [VDR-MEDIA-STORAGE@r1](../../docs/decisions/proposals/content/VDR-MEDIA-STOR
 App gửi byte vào `ImageWorkers::submit`, chờ `ImageTask`, rồi ghi `NormalizedImage` bằng `put_image`.
 Chỉ module này tạo được `NormalizedImage`, nên tệp bị từ chối không có đường vào kho. Kích thước,
 MIME, digest và `has_alpha` đọc lại từ đầu ra, không lấy từ client. App vẫn phải kiểm phiên, chủ
-bài và hạn mức trước khi gọi. Caller duy nhất là [host API của App](../vink-app/src/media.rs)
-([#1215](https://github.com/loveoverflowcom/vink/issues/1215), mặc định tắt). `vink-app-core` và Worker
-không kéo codec, `verify static repo` kiểm điều này.
+bài và hạn mức trước khi gọi. Nơi duy nhất gọi codec là [host API của App](../vink-app/src/media.rs)
+([#1215](https://github.com/loveoverflowcom/vink/issues/1215), mặc định tắt). Worker
+([#1217](https://github.com/loveoverflowcom/vink/issues/1217)) dùng kho mà không kéo codec, `vink-app-core`
+không dùng cả hai, `verify static repo` kiểm điều này.
 
 ### Chính sách
 
@@ -161,7 +163,8 @@ Test giải mã đầu ra bằng libwebp, còn pipeline dùng codec Rust.
 
 ### 2. Quyền sở hữu
 
-- Chỉ tài khoản tiến trình chạy `vink-app` / `vink-worker` có quyền đọc/ghi (`chown -R vink:vink /var/lib/vink-app/media`).
+- `vink-app` và `vink-worker` phải chạy cùng một UID và cùng thấy volume này. Kho kiểm chủ sở hữu là đúng UID
+  đang chạy, nên Worker khác UID nhận lỗi mở kho và không đối soát được (`chown -R vink:vink /var/lib/vink-app/media`).
 - Thư mục gốc, `.staging/` và các nhánh `objects/<s1>/<s2>` dùng quyền `0700`; tệp đối tượng dùng `0600`.
 - Kho từ chối thư mục sai chủ hoặc cấp quyền cho nhóm hay người khác. Khi cấp volume mới,
   tạo thư mục bằng `install -d -m 0700 -o vink -g vink /var/lib/vink-app/media`.
@@ -172,14 +175,20 @@ Test giải mã đầu ra bằng libwebp, còn pipeline dùng codec Rust.
 - Theo dõi cả dung lượng trống lẫn số lượng inode trên volume chứa `VINK_MEDIA_ROOT` và cảnh báo
   sớm (ví dụ 75% / 85%).
 - Khi hết chỗ (`ENOSPC` / `EDQUOT`), `put_new` trả `StoreError::QuotaOrNoSpace`, tự dọn tệp tạm
-  trong `.staging/` và không tạo tệp hỏng trong `objects/`.
+  trong `.staging/` và không tạo tệp hỏng trong `objects/`. Người dùng nhận `503`, ảnh cũ vẫn đọc được.
+- Worker ghi phần trăm dung lượng và inode đã dùng sau mỗi lượt, cảnh báo từ 85%.
+- Khi volume đầy:
+  1. Bỏ `VINK_MEDIA_UPLOADS` rồi khởi động lại App. Tác giả vẫn đọc được ảnh.
+  2. Chạy `vink-worker media-audit`. `unfinished`, `unused`, `erased` cho biết số byte có thể lấy lại.
+  3. Mở rộng volume, hoặc dọn theo [mục 5](#5-đối-soát-và-phục-hồi) khi đã có thời gian chờ được duyệt.
+  4. Không xóa tệp trong `objects/` bằng tay. DB không biết và ảnh đó sẽ thành thiếu.
 
 ### 4. Sao lưu, khôi phục và chuyển kho
 
 - **Sao lưu:** chụp snapshot volume `objects/` đồng bộ với mốc sao lưu PostgreSQL; bỏ qua `.staging/`.
   Không bao giờ ghi đè một khóa đã tồn tại bằng nội dung khác khi phục hồi.
-- **Khôi phục sau dừng đột ngột:** gọi `LocalFsStore::prune_staging_older_than` với ngưỡng an toàn
-  (lớn hơn thời gian tải tối đa) để dọn `.part` mồ côi trong `.staging/`; hàm này không chạm vào `objects/`.
+- **Sau dừng đột ngột:** không cần thao tác tay. Worker đếm `.part` mồ côi trong `.staging/` và dọn chúng theo
+  [mục 5](#5-đối-soát-và-phục-hồi). Bước này không chạm vào `objects/`.
 - **Chuyển kho / quay lui:** dùng `copy_and_verify_object` để chép từng `ObjectKey` sang kho đích và
   đọc lại đối chiếu kích thước + SHA-256. Trong giai đoạn cắt chuyển hoặc quay lui, dùng
   `FallbackMediaStore` để đọc được ảnh ở cả hai kho và áp dụng `delete` cho cả hai kho mà không
@@ -189,6 +198,48 @@ Test giải mã đầu ra bằng libwebp, còn pipeline dùng codec Rust.
   cùng bộ định tuyến. App phải điều phối một đích ghi giữa các tiến trình, ngăn sao chép đồng
   thời với thu hồi và chặn quyền đọc ngay cả khi xóa vật lý lỗi. Nếu một kho lỗi, vẫn thử xóa
   ở kho kia rồi báo lỗi để thử lại cả hai.
+
+### 5. Đối soát và phục hồi
+
+Luật phân loại và thứ tự xóa nằm ở [đặc tả WR-08](../../docs/domains/writing/editor-images.md#đối-soát-và-dọn-tạm-1217).
+Worker đọc `VINK_MEDIA_ROOT` cùng giá trị với App. Nó chỉ mở kho đã có, không tạo thư mục, nên volume chưa mount
+là lỗi `media reconciliation failed`, không phải một kho rỗng.
+
+**Bật dọn lần đầu**
+
+1. Để mặc định `VINK_WORKER_MEDIA=report`. Đọc dòng `media reconciliation pass` qua vài lượt. `missing`, `damaged`
+   và `unreadable` phải bằng 0.
+2. Sau khi thời gian chờ được duyệt, đặt `VINK_WORKER_MEDIA_TEMPORARY_HOURS` mà vẫn giữ `report`. Mục `due` là
+   đúng những gì sẽ bị xóa.
+3. Đổi sang `VINK_WORKER_MEDIA=reclaim`. Muốn ngừng thì đổi lại `report` và khởi động lại Worker. Ảnh đang dọn dở
+   giữ trạng thái `purging` và được làm tiếp khi bật lại.
+
+**Sau restore hoặc nghi mất tệp**
+
+1. Dừng App và Worker, giữ hàng rào khôi phục đóng. Đặt `VINK_WORKER_MEDIA=report` cho lần khởi động sau.
+2. Restore PostgreSQL và volume. Chọn snapshot volume **mới hơn hoặc bằng** mốc DB: tệp thừa chỉ tốn chỗ, tệp
+   thiếu làm hỏng ảnh.
+3. Chạy `vink-worker media-audit` bằng đúng user của service. Lệnh chỉ đọc và chạy được khi hàng rào đóng.
+
+   | Kết quả | Ý nghĩa và cách xử lý |
+   | --- | --- |
+   | Mã `0` | Mọi ảnh đã ghi nhận đều có đúng tệp. |
+   | Mã `1`, có `missing` | DB nhắc tới tệp không có. Chép bù từ snapshot khác bằng `rsync -a --ignore-existing <snapshot>/objects/ <root>/objects/` rồi chạy lại. |
+   | Mã `1`, có `damaged` | Tệp có nhưng khác digest. Chuyển tệp hỏng sang nơi khác rồi chép bản đúng từ snapshot. Không ghi đè tại chỗ. |
+   | Mã `1`, có `unreadable` | Kho lỗi đọc. Kiểm ổ đĩa và quyền trước, chưa kết luận mất tệp. |
+   | Mã `2` | Không mở được kho hoặc DB. Kiểm mount, chủ sở hữu, quyền `0700`, schema. |
+   | `unknown_objects` > 0 | Tệp mà DB không nhắc tới, thường do DB cũ hơn volume. Vink không tự xóa. Giữ tới khi chốt không quay về DB mới hơn. |
+   | `foreign_entries` > 0 | Tệp lạ trong `objects/`, không do kho tạo. Tìm nguồn gốc. |
+
+4. Mở hàng rào, khởi động App và Worker ở `report`. Chỉ bật lại `reclaim` khi đã chốt bản phục hồi. Dọn sớm hơn có
+   thể xóa ảnh mà bản DB mới hơn còn dùng.
+
+Ảnh thiếu tệp không tự biến mất. Tác giả nhận `500` khi mở ảnh đó, chữ vẫn nguyên. Đặt lại đúng tệp là đủ,
+không cần sửa DB.
+
+**Quay lui bản App.** Migration `20270108000000` chỉ thêm trạng thái. Trước khi chạy lại App đời trước, đưa Worker về
+`report`. App đời trước không gắn, không đọc và không tính các hàng `purging`, `purged`. Nó chỉ trả lỗi nội bộ khi
+client gửi lại đúng lệnh cũ của một ảnh đã dọn.
 
 ## Giới hạn kiểm chứng mất điện
 

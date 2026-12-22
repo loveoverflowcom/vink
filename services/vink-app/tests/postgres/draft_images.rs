@@ -1,6 +1,9 @@
 //! WR-08 (#1216): images linked to exactly one version of a draft, and the private read path.
 //! Uploads and image reads cross real loopback HTTP/1; saves and publication commands go through
 //! the same router. PostgreSQL is real and disposable.
+#[path = "media_reconcile.rs"]
+mod media_reconcile;
+
 use super::*;
 use vink_app::http::proto::writing_pb;
 use vink_app::http::wire::MEDIA_TYPE_PROTOBUF;
@@ -18,7 +21,7 @@ fn image(description: &str, asset: &str) -> String {
 }
 
 /// Uploads one image into a draft of `actor` and returns its asset.
-async fn ready(host: &Host, actor: Option<Uuid>, work: Uuid, key: &str) -> String {
+async fn ready<S>(host: &Host<S>, actor: Option<Uuid>, work: Uuid, key: &str) -> String {
     let bytes = corpus("upright.png");
     let (status, body) = reserve_as(host.address, actor, work, &command(key, PNG, &bytes)).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");

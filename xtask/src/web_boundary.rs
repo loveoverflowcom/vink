@@ -271,8 +271,8 @@ fn service_graph(label: &str, tree: &str) -> Result<(), String> {
             "leptos" | "leptos_axum" | "vink-web" => label != "App default",
             "axum" | "tower-http" => matches!(label, "Worker" | "App core"),
             "hyper" | "prost" => label == "App core",
-            // Only the API host stores uploads (#1215). A host that later reads or deletes files
-            // takes `vink-media` without its codecs.
+            // Only the API host stores uploads (#1215). The Worker reads and deletes files (#1217),
+            // so it takes `vink-media` without its codecs.
             "vink-media" => matches!(label, "App core" | "Identity" | "Notifications"),
             "image-webp" | "libwebp-sys" | "moxcms" | "webp" | "zune-jpeg" => {
                 !matches!(label, "API only" | "App default")

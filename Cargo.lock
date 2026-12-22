@@ -4834,6 +4834,7 @@ dependencies = [
  "uuid",
  "vink-app-core",
  "vink-app-runtime",
+ "vink-media",
 ]
 
 [[package]]

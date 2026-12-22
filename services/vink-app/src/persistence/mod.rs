@@ -21,6 +21,7 @@ pub mod evaluation;
 pub mod feed;
 pub mod follow;
 pub mod handle;
+pub mod image_reclaim;
 pub mod moderation;
 pub(crate) mod moderation_write;
 pub mod notification;

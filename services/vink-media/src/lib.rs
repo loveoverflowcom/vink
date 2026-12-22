@@ -18,7 +18,7 @@ pub use domain::{
     ObjectReceipt, StoreError,
 };
 #[cfg(unix)]
-pub use local_fs::{LocalFsConfig, LocalFsStore};
+pub use local_fs::{Capacity, Inventory, LocalFsConfig, LocalFsStore};
 pub use memory::MemoryMediaStore;
 pub use migration::{
     ActiveStore, DestinationState, FallbackMediaStore, MigrationError, MigrationReceipt,
@@ -343,6 +343,9 @@ mod tests {
                 .unwrap(),
             0
         );
+        // The dry run names the same files and leaves them.
+        assert_eq!(store.count_staging_older_than(Duration::ZERO), Ok(1));
+        assert!(orphan.exists());
         let removed = store
             .prune_staging_older_than(Duration::ZERO)
             .expect("prune staging");
@@ -353,6 +356,55 @@ mod tests {
             store.read(&key).expect("committed object intact"),
             b"committed"
         );
+    }
+
+    #[test]
+    fn an_unmounted_volume_is_an_error_and_never_an_empty_store() {
+        let temp = TempDir::new("mount");
+        let root = temp.path().join("media");
+        let config = || LocalFsConfig::new(&root);
+        // Neither an absent root nor the bare mount point becomes a store.
+        for prepare in [false, true] {
+            if prepare {
+                fs::create_dir(&root).unwrap();
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+            }
+            assert!(matches!(
+                LocalFsStore::open_existing(config()),
+                Err(StoreError::Unavailable { .. })
+            ));
+            assert!(!root.join("objects").exists());
+        }
+        let key = ObjectKey::generate();
+        LocalFsStore::open(config())
+            .unwrap()
+            .put_new(&key, b"anh")
+            .unwrap();
+        let store = LocalFsStore::open_existing(config()).unwrap();
+        assert_eq!(store.read(&key).unwrap(), b"anh");
+    }
+
+    #[test]
+    fn the_inventory_lists_objects_and_only_counts_what_it_does_not_own() {
+        let temp = TempDir::new("inventory");
+        let store = LocalFsStore::open(LocalFsConfig::new(temp.path().join("media"))).unwrap();
+        assert_eq!(store.inventory().unwrap(), crate::Inventory::default());
+        let mut keys: Vec<_> = (0..5).map(|_| ObjectKey::generate()).collect();
+        for key in &keys {
+            store.put_new(key, b"anh").unwrap();
+        }
+        let shard = store.object_path_for_test(&keys[0]);
+        fs::write(shard.with_file_name("ghi-chu.txt"), b"x").unwrap();
+        fs::write(temp.path().join("media/objects/lost+found"), b"x").unwrap();
+        fs::write(store.staging_dir_for_test().join("a.part"), b"x").unwrap();
+        let mut found = store.inventory().unwrap();
+        found.objects.sort_unstable();
+        keys.sort_unstable();
+        assert_eq!((found.objects, found.foreign), (keys, 2));
+
+        let capacity = store.capacity().unwrap();
+        assert!(capacity.total_bytes >= capacity.available_bytes && capacity.total_bytes > 0);
     }
 
     #[test]
