@@ -1,4 +1,4 @@
-import { holdAnswer } from './auth-browser-network.mjs';
+import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { ledger, burst } from './profile-wake.mjs';
 // #295, #354, #566, #621, #622 and #704: real SSR, Chrome and native Identity against disposable PostgreSQL databases.
 import { writeFileSync } from 'node:fs';
@@ -890,6 +890,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   const heldMembership = await holdAnswer(page, 'GET', '/api/v1/me/follows/membership');
   await mirror.eval("const hint = new BroadcastChannel('vink-follow-changes'); hint.postMessage(null); hint.close()");
   check(await heldMembership.held() === 200, 'unkeyed signal holds a real membership response');
+  const writes = captureRequest(mirror, 'PUT', SEARCH + '/' + currentAuthor + '/relationship/me');
   const changeInMirror = async label => {
     await mirror.send('Page.bringToFront');
     await mirror.eval(`${action}.focus()`);
@@ -899,6 +900,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       await mirror.waitFor(`${dialog}?.contains(document.activeElement) && document.activeElement.textContent.trim() === 'Hủy'`, 'Unfollow asks first and focuses Cancel');
       await enter(mirror);
       await mirror.waitFor(`!${dialog} && document.activeElement === ${action} && ${action}.textContent.trim() === 'Đang theo dõi'`, 'Cancel preserves membership and returns focus');
+      check(writes.count() === 0, 'opening and canceling Unfollow sends no mutation');
       await enter(mirror);
       await mirror.waitFor(dialog, 'reopen Unfollow confirmation');
       await mirror.eval(`${dialog}.querySelector('.vk-ui-button--filled').focus()`);
@@ -908,7 +910,9 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   };
   try {
     await changeInMirror('Theo dõi');
+    check(writes.count() === 1, 'only confirmation sends exactly one Unfollow command');
   } finally {
+    writes.close();
     await heldMembership.finish(false, true);
   }
   check(await page.eval(`${action}?.textContent.trim() === 'Theo dõi'`), 'late membership cannot undo the newer Unfollow');
