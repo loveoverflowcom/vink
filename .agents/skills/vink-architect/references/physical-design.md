@@ -1,39 +1,22 @@
 # Physical design for Vink Rust code
 
-Use this reference when a review, refactor or new slice changes how Rust code is split into
-modules, crates or packages, what they export, or what they depend on. It adapts the physical
-design ideas of John Lakos, *Large-Scale C++ Software Design* (1996, chapters 2–7) to Vink's
-Rust workspace. It is a way to decide and to show evidence, not a target layout: do not force
-every service into the same folders, add a trait per struct or split a crate to make a diagram
-look cleaner.
+Open when a change splits Rust code into modules or crates, or changes what they export or depend on. It
+adapts John Lakos, *Large-Scale C++ Software Design* (1996, chapters 2–7) to this workspace. It helps you
+decide and show evidence; it is not a target layout. Do not force every service into the same folders, add a
+trait per struct or split a crate to make a diagram look cleaner.
 
-## What to look at
+## Name what you are judging
 
-Judge two things separately:
-
-- **Logical design**: what an abstraction means, which behavior it promises and which invariant
-  it owns.
-- **Physical design**: where that code lives, what it must know, and what has to be understood,
-  rebuilt and re-tested when it changes.
-
-A module tree is not evidence of a good physical design. Separate four graphs and name which one a
-claim is about:
-
-1. **Intra-crate module graph**: `use crate::…`, `super::` and re-exports inside one crate.
-2. **Inter-crate Cargo graph**: `Cargo.toml` normal vs dev/build/feature-gated edges for a fixed
-   target and feature set (including transitive closure).
-3. **Build compilation-unit graph**: actual units compiled, pipelined and linked (`cargo … --timings`).
-4. **Runtime graph**: HTTP/RPC calls, SQL transactions and outbox/inbox events.
-
-Neither `grep` import scans nor `cargo tree` is complete evidence alone (re-exports, macros,
-`cfg`/features and runtime dispatch cross them). Following Lakos chapter 2, keep **hard rules /
-authority-backed invariants** separate from **advisory guidelines/metrics** and
-**context-dependent principles** ([fitness functions](tradeoffs-and-fitness.md#fitness-functions-and-guards)).
+**Logical design** is what an abstraction means, promises and protects. **Physical design** is where the code
+lives, what it must know, and what is rebuilt and re-tested when it changes. A tidy module tree is evidence of
+neither. Say which graph a claim is about: modules inside a crate, Cargo dependencies for a fixed target and
+feature set, compiled units, or runtime calls and transactions.
 
 ## Principles, with when they apply
 
 Each entry gives the signal, the options and the limit. Pick the smallest change that removes the
-named knowledge or dependency, and keep transaction semantics and invariants intact.
+named knowledge or dependency, and keep transaction semantics and invariants intact. To support a claim
+about closure or rebuild cost with numbers, use [dependency metrics](dependency-metrics.md).
 
 | Principle | Signal | Options | Limit |
 | --- | --- | --- | --- |
@@ -86,57 +69,19 @@ Further judgment calls:
 - A shared policy crate holds values and validation; copy and formatting stay with the UI
   owner, counting and authority with the service owner.
 
-## Measuring
-
-Use numbers to locate places to investigate, never as a pass/fail score, optimization target or
-combined "architecture score". Compare only within the same node universe, target, feature flags
-and edge kind (`normal` vs `dev`/`build`).
-
-| Metric | Scope & units | Method | Limitations / anti-gaming |
-| --- | --- | --- | --- |
-| **Fan-in (`Ca`), fan-out (`Ce`) & Instability `I = Ce / (Ca + Ce)`** | Direct edges in a fixed module or crate universe; `Ca`, `Ce` = count, `I` in `[0, 1]` unitless (**undefined when `Ca + Ce = 0`**) | Count direct edges from `cargo tree --depth 1` / `--invert --depth 1` or module graph | Edge adapters (`http`, `server`, entry binaries) lawfully have `I` near `1`; adding dummy callers or traits to lower `I` is gaming |
-| **Cycles / SCCs** | Strongly connected components with size > 1 (count & member size) | Cargo rejects crate cycles; inspect intra-crate `use` graph / owner `levels` tests | Acyclic is necessary, not sufficient; deep acyclic chains still carry large closures |
-| **Closure, reverse closure & depth** | Transitive reachable nodes, upstream dependents & longest DAG path (count) for fixed target/features | `cargo tree -p <pkg> -e normal` and `cargo tree --workspace -e normal --invert <pkg>` | Reverse closure is a structural blast-radius proxy, **not** the crates a command rebuilds: it counts members that command skips and, on `normal` edges, misses dev/build edges (`vink-app` tests dev-depend on `vink-web` even API-only) |
-| **Lakos `CCD`, `ACD`, `NCCD`** | `CCD` = sum of reachable set sizes (including self) over all `N` components; `ACD = CCD / N`; `NCCD` normalized to a balanced binary tree of `N` | Compute on one fixed component definition before and after | Adding an insulating component usually **raises** `CCD`; `ACD`/`NCCD` still depend on granularity—never chase lower `CCD` blindly |
-| **Build & artifact cost** | Compilation-unit critical path & concurrency; wall time (s), sampled RSS (KiB), disk & raw/Brotli bytes | `cargo check/build --locked -p <pkg> --timings` (`target/cargo-timings/`); [local resource budget](../../../../docs/engineering/local-resource-budget.md) & [Web perf baseline](../../../../docs/engineering/web-performance-baseline.md) (`#497` when landed) | Compare only with identical profile, target, features, toolchain, host, stated warm/cold/incremental cache and no competing heavy job; never claim build/perf gains from a graph diagram |
-
-```bash
-# Structural reverse closure on normal edges (not the set a command rebuilds).
-cargo tree --locked --workspace -e normal --invert vink-work-view-policy --prefix none | sort -u
-# Direct fan-out of one crate (normal edges).
-cargo tree --locked -p vink-identity -e normal --depth 1
-# Raw intra-crate module edges; also hits comments/tests/macros, so inspect hits directly.
-grep -rhoE 'crate::[a-z_]+' services/vink-identity/src | sort | uniq -c
-# Actual compilation-unit critical path and concurrency (writes target/cargo-timings/).
-cargo check --locked -p vink-identity --timings
-```
-
-If builds or artifacts were not measured under comparable conditions, report them as `NOT_RUN`
-rather than inferring speedups from crate or module counts.
-
 ## Recorded decisions
 
-- **Identity (`services/vink-identity`)**: one crate. The `levels` test checks explicit
-  `crate::module` paths in the listed library files (with `the_check_sees_real_edges` as its
-  negative/sanity control). Review new modules and other path forms separately. The binary uses
-  `accounts` for assembly and maintenance. For RPC calls, `authority` gates access to the store by
-  method; `http` maps `outcome` values to the contract and never sees the store (`accounts`).
-  Persistence returns outcomes and `StoreError`, never `ContractError`. Rejected: new crates, a
-  ports trait per store, splitting `delivery` (its pure retry policy is already unit-tested next to
-  the outbox), and moving `mail::Purpose` (accounts reaches mail through `delivery` anyway, so the
-  closure would not shrink). **Counterexample preserved:** module CCD rose from 49 to 57 when
-  `outcome` was added while `http` lost its direct edge to the store—the gain is insulation, not a
-  smaller closure. Likewise, `http` and `server` lawfully carry high instability (`I` near `1`) as
-  edge adapters.
-- **Work views (`packages/work-view-policy`)**: kept as a dependency-free crate because the App
-  counting rule and the Web explanation share the 24-hour window (`VIEW_WINDOW_HOURS`) and the
-  Web timer and copy share the threshold. Vietnamese copy moved to `apps/vink-web`; the App no
-  longer re-exports the browser-only threshold.
-- **Read lifecycle (`packages/read-lifecycle`, #933)**: Product Web and Vink Admin `/members`
-  both fence late answers with the same one-flight `ReadOwner`; a dependency-free crate is the
-  only lawful shared owner because Admin may not depend on `vink-web`. `PageChain` stays in Product
-  (Staff skips duplicate rows instead of refusing an overlapping page), and Staff keeps seat,
-  reauth, cursor and error policy. `verify static repo` rejects any dependency of the crate.
+- **Identity (`services/vink-identity`)** stays one crate. Its
+  [`levels` test](../../../../services/vink-identity/src/lib.rs) checks explicit `crate::module` paths in the
+  listed library files, with `the_check_sees_real_edges` as its control; review new modules and other path forms
+  separately. For RPC calls `authority` gates the store by method, and `http` maps `outcome` values to the
+  contract without seeing `accounts`. Persistence returns outcomes and `StoreError`, never `ContractError`.
+  Rejected: new crates, a ports trait per store, splitting `delivery` (its retry policy is already unit-tested
+  beside the outbox) and moving `mail::Purpose` (`accounts` reaches mail through `delivery` anyway).
+- **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
+  **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
+  consumers that may not depend on each other share one rule. Their crate docs own the split of
+  responsibilities, and `verify static repo` rejects any dependency of the read-lifecycle crate.
 
 ## Report
 

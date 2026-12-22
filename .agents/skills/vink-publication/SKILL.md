@@ -1,104 +1,92 @@
 ---
 name: vink-publication
-description: Implement or review Vink literary revisions, audiences, moderation decisions, author publish intent, publication pointers and tombstone deletion. Use for snapshot binding, stale callbacks, admin overrides and discussion access; not Cantos audio releases.
+description: Change or review Vink literary revisions, audience, moderation decisions, publish intent, public pointers, appeals, deletion and the page left at an old URL. Use when a change could publish, hide or withdraw the wrong version.
 ---
 
 # Vink publication and moderation
 
-Read [requirements](../../../docs/product/requirements.md): WR-03, PUB-01–PUB-07, AUD-01/02, MOD-01–MOD-15,
-COM-01–COM-04 and COM-09–COM-11 (`ED-02` magazine curation and `WR-04` multi-chapter works are
-`DEFERRED` since 10/11/2026). Resolve the relevant USER and O IDs in the [TOML registry](../../../docs/decisions/README.md). Read the
-[publication/moderation target](../../../docs/domains/moderation/publication-moderation.md),
-[decision log](../../../docs/architecture/decision-log.md) and the owning registries:
-[product-decisions-registry](../../../docs/decisions/product-decision-coverage.md),
-[publication-core](../../../docs/domains/publication/core.md),
-[moderation-core](../../../docs/domains/moderation/core.md) and
-[publication-runtime](../../../docs/domains/publication/implementation.md).
-Use [vink-engineering](../vink-engineering/SKILL.md) for boundaries and verification.
+The common failure is treating two facts as one: approved as published, latest as submitted, private as
+deleted. Name the facts the change reads and writes, then open only the section that owns them.
 
-Resolve each decision ID at the task checkout before sending a question to the owner. Use
-[vink-shape](../vink-shape/SKILL.md) for an unresolved rule that changes the requested behavior.
-Use [vink-specify](../vink-specify/SKILL.md) when the change affects a contract or registry.
-Report the product decision, architecture status, implementation level and verification evidence
-separately. For example, the pure-core behavior for pending comments at deletion is a baseline
-for `O-04`. Check its current revision before treating that behavior as a product requirement.
+## Look up the rule
 
-## Keep independent facts independent
+Search the requirement ID on its domain page: `PUB`/`AUD` in
+[publication](../../../docs/domains/publication/README.md), `MOD` in
+[moderation](../../../docs/domains/moderation/README.md), `COM` in
+[discussion](../../../docs/domains/discussion/README.md), `WR` in
+[writing](../../../docs/domains/writing/README.md). Run `cargo xtask decision query <ID>` for `USER`, `O`,
+`D` and `ADM` IDs and read `current` apart from `head`. Pure-core behavior for an `OPEN` ID, such as
+`O-04`, is a baseline, not a product requirement. Magazine curation (`ED-02`) and multi-chapter works
+(`WR-04`) are `DEFERRED`.
 
-Identify the actual owners of working draft/version, metadata snapshot, immutable revision/hash,
-moderation decision/version, author audience/publish intent (`intent_generation`), public pointer
-(`pointer_intent_generation`) and lifecycle (`Active`, `AuthorDeleted(DeletionProvenance)`,
-legacy read-only `Removed`). Do not collapse them into one status field or let an evaluation result imply Published.
-Publish requests name an exact snapshot and expected generation; never implement `publish(latest)`.
+| The change touches | Read |
+| --- | --- |
+| Audience, decision, pointer, lifecycle or the publish guard | [Four independent axes](../../../docs/domains/moderation/publication-moderation.md#3-bốn-trục-độc-lập), then `domain/publication.rs` |
+| A write transaction or receipt | [Author lock order](../../../docs/domains/publication/implementation.md#lock-ordering--concurrency), [moderation lock order](../../../docs/domains/moderation/implementation.md#2-thứ-tự-khóa) and [durable writes](../vink-engineering/references/durable-writes.md) |
+| Evaluator jobs, callbacks or provider output (`MOD-06` gates real AI) | [Evaluation consumer](../../../docs/domains/moderation/implementation.md#3-consumer-đánh-giá-trong-vink-worker) |
+| Who may decide, claim a case or read a snapshot | [Permission table](../../../docs/domains/moderation/publication-moderation.md#7-bảng-quyền), [moderation read scope](../../../docs/domains/moderation/publication-moderation.md#57-phạm-vi-đọc-của-kiểm-duyệt-mod-15) and [Staff routes](../../../docs/domains/moderation/staff-router.md) |
+| Appeals | [Appeal contract and Web flow](../../../docs/domains/moderation/implementation.md#6-phản-đối-quyết-định-tác-phẩm-mod-10) |
+| Hiding, withdrawal, deletion or an old URL | [Four cases](../../../docs/domains/moderation/publication-moderation.md#6-xóa-riêng-tư-gỡ-trang-ẩn-và-tombstone) and the [endpoint responses](../../../docs/domains/moderation/implementation.md#5-trang-ở-url-cũ-o-17r2) |
+| A transition the publication model covers | [Model owner and replay](../../../services/vink-app/behavior/publication/README.md) |
 
-Preserve the canonical separation examples:
+A missing rule that changes who can read or decide goes to [vink-shape](../vink-shape/SKILL.md). A settled
+change to a contract or registry goes to [vink-specify](../vink-specify/SKILL.md). Continue the
+independent work meanwhile.
 
-- `r1` remains public while `r2` is edited, pending evaluation or rejected (`PUB-02`, `INV-02`).
-- An `Approved` decision on `r2` without active `Public` intent for `r2` never promotes `r2`
-  (`AUD-02`, `PUB-01`, `INV-01`).
-- Saving a private draft or snapshot (`SaveSnapshot`) never creates an evaluation job or sends text
-  to an external provider (`MOD-05`, `INV-08`).
-- `Publication::record_review` accepts a `ReviewedRevision` from the moderation owner. Check actor
-  authority and the decision version again in the transaction that writes the result.
+## Keep these facts apart
 
-## Decide and commit
+Working draft and version, metadata snapshot, immutable revision/hash, moderation decision/version, author
+audience and intent (`intent_generation`), public pointer (`pointer_intent_generation`), lifecycle
+(`Active`, `AuthorDeleted`, legacy read-only `Removed`). One status field cannot hold them.
 
-1. Trace the public pointer, Reader projection, discovery results and cached reads separately.
-   On `GET /api/v1/works/{id}/publication`, check access before comparing the ETag. With the
-   pointer withdrawn, even a matching old validator gets `404` (`READ-01`).
-2. Express eligibility as a pure deterministic decision over explicit restored facts
-   (`Publication::restore`, `WorkModeration::restore`). Return actionable blockers; UI previews
-   never grant authority.
-3. In PostgreSQL transactions (`persistence::publication`), follow the established lock order
-   (`publications FOR UPDATE` → `work_publications FOR UPDATE` → `works FOR SHARE` →
-   `principals FOR UPDATE` via `locked_standing` → command receipt) so publication writes serialize
-   cleanly with draft/tag saves and discussion/endorsement reads.
-4. Keep draft edits, metadata snapshots and submitted revisions separate. Reject stale generations
-   without side effects; replay exact idempotent retries through command receipts after the
-   principal standing fence.
+- A publish request names an exact snapshot and expected generation. Never write `publish(latest)`.
+- `r1` stays public while `r2` is edited, pending or rejected (`PUB-02`, `INV-02`).
+- `Approved` on `r2` without active `Public` intent for `r2` promotes nothing (`AUD-02`, `PUB-01`,
+  `INV-01`).
+- Saving a draft or snapshot creates no evaluation job and sends nothing to a provider (`MOD-05`,
+  `INV-08`).
+- `Publication::record_review` takes a `ReviewedRevision` already admitted by the moderation owner. It
+  carries no authority: check the actor and decision version again in the transaction that writes.
 
-## Moderation and AI
+## Commit rules
 
-Evaluation tickets and results bind target, revision/hash, policy version, decision version and job
-identity (`MOD-07`). Duplicate, expired, wrong-hash or late evaluator callbacks cannot overwrite a
-newer decision, beat an admin override on the reviewed version (`MOD-09`, `INV-03`), or resurrect a
-deleted/removed work (`PUB-03`, `INV-07`).
+- Decide eligibility in the pure core over restored facts (`Publication::restore`,
+  `WorkModeration::restore`) and return actionable blockers. A UI preview grants nothing.
+- Author writes lock `publications` → `work_publications` → `works` → `principals` (standing fence) → command
+  receipt. Moderation writes extend the same prefix.
+- Reject a stale generation without side effects. Replay an exact retry from its receipt, after the
+  standing fence.
+- A ticket and its result bind target, revision/hash, policy version, decision version and job
+  (`MOD-07`). A duplicate, expired, wrong-hash or late callback never overwrites a newer decision, beats an
+  admin override (`MOD-09`, `INV-03`) or revives a deleted or removed work (`PUB-03`, `INV-07`).
+- Model output is untrusted and checked against a strict schema. A timeout, provider error or invalid
+  output ends as retryable or `NeedsAdmin`, never published (`MOD-08`). Literary quality is not a posting
+  permission (`MOD-01`).
+- An appeal binds the exact revision and decision version. Reversing it checks current intent before the
+  pointer returns. Recording an appeal is not delivering its notification.
 
-Follow `MOD-01` and `MOD-06..10`: literary quality is not a posting permission; model output is
-untrusted data validated against a strict schema. Timeout, provider error or invalid output closes
-the job as retryable or `NeedsAdmin` without publishing (`MOD-08`).
+## Reads after a change
 
-An author can file a work appeal against an evaluator or moderator rejection through the API.
-The appeal binds the exact revision and decision version. An admin can uphold or reverse it. Recheck
-current publish intent before restoring a pointer. Recording an appeal and delivering a
-notification are separate events. See the [appeals contract and Web flows](../../../docs/domains/moderation/implementation.md#6-phản-đối-quyết-định-tác-phẩm-mod-10).
+Trace the pointer, Reader projection, discovery and caches separately; each checks current access. Check
+access before the `ETag`: with the pointer withdrawn, an old validator gets `404` (`READ-01`). Discussion
+follows the work's `WorkAccessPlan`.
 
-## Reader and discussion access
+| Event | Old URL |
+| --- | --- |
+| Author makes a public work private (`PUB-07`) | `hidden`: HTTP 200, `no-store`, `noindex`, notice and eligible comments. No author name, title, body or tags |
+| Public revision rejected ([`O-17@r2`](../../../docs/decisions/signoffs/publication/O-17.r2.toml)) | Review-withdrawn notice, author name and eligible comments. No rejected text or metadata |
+| Author deletes a public or hidden work (`PUB-04`, `O-03@r2`, `O-05@r2`) | Read-only tombstone with eligible comments |
+| Never public, or legacy `removed` (`PUB-05`) | Not found, thread included |
 
-Use the work's `WorkAccessPlan` and the [discussion visibility rules](../../../docs/domains/discussion/ownership.md)
-together. Check the actor, whether the work was ever public and what happened to its public revision.
+On all replacement pages comment writers may remove their own comments, and new comments and replies are
+refused (`COM-11`). Only the author deletes a work (`PUB-08`). Moderation withdraws a public revision; it never removes
+the work or reads private content (`MOD-13`, `MOD-15`). Comment records survive every lifecycle change.
 
-- **Author switches a published work to private.** `GET /api/v1/works/{id}/reader` returns
-  the `hidden` projection. The old Reader page serves the hidden notice and eligible comments
-  (HTTP 200, `no-store`, `noindex` on SSR). Omit the author's name, title, body and tags.
-  Comment writers may remove their own comments. Block new comments and replies.
-- **Moderator or admin rejects the public revision.** Apply [O-17@r2](../../../docs/decisions/signoffs/publication/O-17.r2.toml)
-  (`PRODUCT_CONFIRMED`). The Reader keeps the author's name and eligible comments with the
-  review-withdrawn notice. Withhold the rejected text and metadata.
-- **Deletion.** Only the author deletes a work (`PUB-08`, #690). In core, author deletion of a
-  public or author-hidden work keeps a read-only tombstone (`PUB-04`, `O-03@r2`, `O-05@r2`).
-  Deletion of a never-public work and existing `removed` data make the old URL and thread
-  unavailable (`PUB-05`). Moderation withdraws a public revision but never removes the work or
-  reads private content (`MOD-13`, `MOD-15`). Preserve comment records across work lifecycle changes.
+## Verify
 
-Check the [runtime contract for the old URL](../../../docs/domains/moderation/implementation.md#5-trang-ở-url-cũ-o-17r2)
-for endpoint responses, and [publication core](../../../docs/domains/publication/core.md) for
-which deletion paths have adapters.
-
-## Focused acceptance
-
-Cover changed claims with exact requirement IDs and matching boundaries (`verify quick`,
-`verify discussion` for M1/M3/evaluator replays, `verify postgres` for lock graph, ETag `404` and
-receipts, `verify web` when UI is in scope). Report snapshot/generation scope, guards changed,
-tested failure cases and remaining runtime gaps per the
-[verification guide](../vink-engineering/references/verification.md).
+Cite the requirement ID with each result. Use pure tests for the decision, `cargo xtask verify discussion`
+when a modeled transition changes, `cargo xtask verify postgres app` for lock order, stale generation,
+receipts and the `404` with an old ETag, and `cargo xtask verify web` when a page changes. Any change to a
+publish, withdraw or decision commit needs the PostgreSQL race, however small the diff. Report the guards
+changed, failure cases tested and runtime gaps, with product decision, architecture status, implementation
+and evidence kept apart.
