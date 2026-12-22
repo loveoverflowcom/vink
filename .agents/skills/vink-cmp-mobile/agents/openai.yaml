@@ -1,4 +1,4 @@
 interface:
   display_name: "Vink CMP Mobile"
-  short_description: "Reader mobile, Kotlin core, Compose UI và kiểm chứng từng host"
-  default_prompt: "Dùng $vink-cmp-mobile để rà hoặc triển khai Reader trong apps/vink-mobile, UI Compose hay Preview. Kiểm tra đúng tầng phụ thuộc và ghi bằng chứng riêng từng target."
+  short_description: "Mobile sản phẩm, thư viện Compose và host chẩn đoán native"
+  default_prompt: "Dùng $vink-cmp-mobile để làm phần Kotlin/Compose tôi nêu tại đúng tầng phụ thuộc và ghi bằng chứng riêng cho từng target."

@@ -1,38 +1,46 @@
 # Quy ước mô tả bố cục
 
-Đây là pseudo-markup của Vink, không phải YAML hay schema thực thi. Dùng code fence
-`text`, không thêm parser/compiler/code generator. Cây thụt dòng là bản chính;
-ghi chú bên ngoài giải thích điều cây chưa diễn đạt được.
+Pseudo-markup của Vink, không phải YAML hay schema thực thi. Viết trong code fence `text`; không thêm parser,
+compiler hay generator. Cây thụt dòng là bản chính, ghi chú bên ngoài giải thích điều cây chưa nói được.
+
+## Bản rút gọn cho sửa nhỏ
+
+Một đoạn kèm cây vài dòng là đủ. Không đổi cấu trúc thì nói rõ và chỉ mô tả control bị sửa.
+
+```text
+Region #editor-bar — trạng thái lưu và thao tác hiện có
+  Region #save-status — giữ thông tin cần xử lý
+  Region #save-action — nút Lưu
+Before → After: [vấn đề đã quan sát hoặc giả thuyết có nhãn → sửa đúng vùng]
+Reference/invariant (khi có): [mốc và trạng thái duyệt; điều phải giữ kèm đơn vị/dung sai]
+Narrow/theme/state: [wrap/spacing/reflow; token và nghĩa hành động liên quan]
+Interaction (khi có): [trigger → immediate feedback → commit/cancel; focus/IME/reduced-motion nếu bị tác động]
+Check: [source/render/interaction cần kiểm, chưa chạy thì ghi rõ]
+```
 
 ## Cây và nguồn
 
-Dùng `Screen`, `Region`, `Row`, `Column`, `Grid`, `Overlay` khi phù hợp. `Screen`
-là ngữ cảnh; các vùng/bố cục có `#id` ổn định và mục đích. Thứ tự cây thể hiện thứ
-tự đọc dự kiến; ghi rõ nếu vị trí thị giác khác, giữ DOM/focus hợp lý. Tên component
-dự kiến phải tách khỏi tên đã có trong source. Không bịa component từ screenshot.
+Dùng `Screen`, `Region`, `Row`, `Column`, `Grid`, `Overlay`. Mỗi vùng có `#id` ổn định và mục đích. Thứ tự cây
+là thứ tự đọc dự kiến; vị trí thị giác khác thì ghi rõ và giữ DOM/focus hợp lý. Mô tả component bằng vai trò
+cho tới khi tìm được owner, và tách tên dự kiến khỏi tên đã có trong source.
 
-Nguồn hiện hành cần kiểm: [token source](../../../../packages/ui-system/shared/tokens.json),
-[Tailwind v4 + Leptos 0.8](../../vink-leptos-web/references/tailwind.md) cùng ba owner styling Web
-(`packages/ui-system/leptos`, `packages/ui-system/patterns/leptos`, `apps/vink-web`),
-[routes/shell](../../../../apps/vink-web/src/lib.rs), phần page liên quan và
-[requirements](../../../../docs/product/requirements.md). Dùng
-[hệ thiết kế](../../vink-ui-design/references/design-system.md) cho tiêu chí thẩm mỹ;
-snapshot trong đó không thay thế việc đọc source ở revision đang làm.
+Kiểm giá trị ở nguồn hiện hành: [tokens.json](../../../../packages/ui-system/shared/tokens.json), component của
+[UI System](../../../../packages/ui-system/README.md#owner-map), trang đang sửa và yêu cầu ở
+[miền phụ trách](../../../../docs/domains/README.md). Tiêu chí thẩm mỹ ở
+[hệ thiết kế](../../vink-ui-design/references/design-system.md). Kích thước, breakpoint và token đều có nguồn;
+phần chưa tồn tại ghi là đề xuất.
 
 ## Các hướng để so sánh
 
-Mỗi hướng gồm tên/mục tiêu, cây vùng ngắn, nội dung và CTA chính, cách xuống màn
-hẹp, cùng một trạng thái khó để so và đánh đổi. Chọn state chung trong brief;
-không lấy lỗi tải ở một hướng so với rỗng hoặc conflict ở hướng khác. Sau khi
-chọn hướng, bổ sung các state còn liên quan vào spec. So cùng input; thay phân bổ không gian, thứ
-tự đọc, vị trí action, mật độ hoặc cách mở nội dung phụ. Khuyến nghị theo tác vụ,
-không chọn chỉ vì hình đẹp. Số lượng theo yêu cầu người dùng, mặc định 2–3 cho màn
-mới/redesign chưa chọn hướng; sửa nhỏ không cần nhiều hướng toàn màn.
+Mỗi hướng gồm tên và mục tiêu, cây vùng ngắn, nội dung và CTA chính, cách xuống màn hẹp, cách xử lý **trạng
+thái khó chung** và đánh đổi. Chọn trạng thái đó trong brief; không so lỗi tải ở hướng này với rỗng hay
+conflict ở hướng khác. Các hướng khác nhau ở phân bổ không gian, thứ tự đọc, vị trí action, mật độ hoặc cách
+mở nội dung phụ. Khuyến nghị theo tác vụ. Số lượng theo yêu cầu, mặc định 2–3. State còn lại chỉ bổ sung vào
+hướng được chọn.
 
 ## Hướng được chọn
 
-Dùng mẫu dưới theo độ phức tạp. Ghi `không có` cho overlay/cuộn riêng khi đó là
-quyết định bố cục; không bịa trạng thái hoặc tính năng chỉ để điền trường.
+Điền theo độ phức tạp. Ghi `không có` khi đó là quyết định bố cục; không bịa state, mốc hay số đo để đủ mẫu.
 
 ```text
 LayoutSpec: [tên hướng, revision của spec; selected/proposed và người chọn]
@@ -57,89 +65,43 @@ Scroll: [cuộn chính, cuộn riêng, sticky/fixed và lý do; bàn phím có c
 Overlays: [anchor/trigger, dismiss, focus vào/giữ/trả; bàn phím xuất hiện]
 Themes: [light/dark dùng chung cấu trúc; surface/text/action/selected/focus/disabled]
 States: [loading/empty/error/pending/success/conflict có liên quan; cách khôi phục]
-Interaction: [khi có tương tác/cử chỉ: trigger → phản hồi tức thời → commit/cancel; modality (touch/key/a11y); focus restore; insets/keyboard; reduced motion fallback]
+Interaction: [trigger → phản hồi tức thời → commit/cancel; modality (touch/key/a11y); focus restore;
+  insets/keyboard; reduced motion fallback]
 Accessibility: [heading/landmark, names, keyboard, reflow/tăng chữ, thứ tự focus]
-Invariants: [chỉ điều cần giữ và kiểm được: vùng/anchor, phát biểu, đơn vị, dung sai và lý do,
-  ngoại lệ có chủ ý; ghi `không có` nếu spec không cần số đo]
-Compare: [vùng/state/viewport/theme và bằng chứng cần để đối chiếu kết quả; mục tiêu 100% và
-  200% ghi riêng]
+Invariants: [điều cần giữ và kiểm được: vùng/anchor, phát biểu, đơn vị, dung sai và lý do,
+  ngoại lệ có chủ ý]
+Compare: [vùng/state/viewport/theme và bằng chứng cần để đối chiếu; mục tiêu 100% và 200% ghi riêng]
 ```
 
-`Intent`, `References` và `Invariants` chỉ điền khi có nội dung thật; không bịa mốc hay số đo
-để đủ mẫu. Phân loại mốc, quy tắc duyệt và hai mục tiêu 100%/200% do
-[Chất lượng UX](../../vink-ui-design/references/ux-quality.md) định nghĩa; quy ước này chỉ giữ
-chỗ ghi.
+Light và dark giữ cùng cấu trúc và nghĩa hành động; khác biệt cần lý do. Ánh xạ role sang token thật, tách nền,
+chữ, action, selected, focus và disabled. Tên token chưa chứng minh contrast. Trường `Interaction` đầy đủ theo
+[hợp đồng tương tác](../../vink-ui-design/references/interaction-ux.md#hợp-đồng-tương-tác).
+
+Bàn giao thì truyền spec đã chọn (nội dung hoặc đường dẫn kèm revision), lý do chọn, acceptance và gap. Chưa có
+spec thì trình bày spec là bước đầu của người nhận. Không viết lại spec đã có chỉ để đủ mẫu.
 
 ## Mốc tham chiếu và invariant
 
-- **Mốc:** ghi đúng loại và trạng thái duyệt. Concept định hướng, không là cam kết từng pixel.
-  Style anchor của màn khác chỉ ràng buộc phần ghi ở “phải giống” (nhịp, phân cấp, tầng nền),
-  không là mục tiêu so pixel. Regression baseline chỉ dùng cho đúng scenario, renderer và môi
-  trường đã duyệt. Thiếu mốc được duyệt thì ghi `không có mốc được duyệt`: spec vẫn dùng được
-  để review, kết luận fidelity ghi rõ giới hạn.
-- **Invariant:** là điều spec cam kết và có cách kiểm, ví dụ “`#actions` nằm trọn trong
-  `#panel` hoặc tới được bằng cuộn của `#panel`”, “`#title` nằm trong vùng nhìn của `#panel`
-  ngay khi mở”, “`#title` không bị cắt dấu”, “không cuộn ngang ở 320 CSS px, chữ 200%”. Ghi không gian tọa độ và đơn vị (CSS px, dp), dung sai kèm lý
-  do (làm tròn sub-pixel, căn quang học) và ngoại lệ có chủ ý (badge chồng mép, vùng chạm lớn
-  hơn hình vẽ, vùng cuộn riêng). Không chép số từ một ví dụ thành luật: tỷ lệ khoảng trắng,
-  line-height hay “x bằng tuyệt đối” chỉ là invariant khi tác vụ này cần và nêu được lý do.
-- Phần cần máy kiểm đặt ở assertion của runner/test owner hiện có và dẫn ID vùng của spec;
-  spec vẫn là Markdown đọc được. Không thêm parser hay nguồn token thứ hai.
-
-Ưu tiên độ rộng linh hoạt và giới hạn nội dung có lý do. Ghi nguồn của kích thước,
-breakpoint và token; đánh dấu đề xuất khi chưa có. Không dùng tên như `--vk-sidebar`
-như thể đã tồn tại khi source chưa định nghĩa. Mô tả component bằng vai trò cho
-đến khi tìm được owner phù hợp.
-
-Light/dark giữ cấu trúc và nghĩa hành động, trừ khác biệt có lý do được nêu rõ.
-Ánh xạ role sang token thật; token chưa có phải ghi đề xuất ở owner CSS. Tách nền,
-chữ, action, selected, focus và disabled; token đúng tên chưa chứng minh contrast.
-Theo M3 Expressive qua phân cấp, nhóm, kích thước và nhấn có mục đích; vùng đọc/viết
-yên tĩnh, không biến mọi vùng thành card/pill ngang mức nhấn.
-
-## Bản rút gọn cho sửa nhỏ
-
-Đủ một đoạn kèm cây vài dòng. Nêu nguồn/vùng/state, trước → sau, phần thay đổi ở
-màn hẹp/tăng chữ, theme/focus/state liên quan và cách kiểm. Nếu không đổi cấu trúc,
-nói rõ điều đó trong spec và chỉ mô tả control bị sửa; không điền cả mẫu toàn màn.
-
-```text
-Region #editor-bar — trạng thái lưu và thao tác hiện có
-  Region #save-status — giữ thông tin cần xử lý
-  Region #save-action — nút Lưu bản nháp
-Before → After: [vấn đề đã quan sát hoặc giả thuyết có nhãn → sửa đúng vùng]
-Reference/invariant (khi có): [mốc và trạng thái duyệt; điều phải giữ kèm đơn vị/dung sai]
-Narrow/theme/state: [wrap/spacing/reflow; token và nghĩa hành động liên quan]
-Interaction (khi có): [trigger → immediate feedback → commit/cancel; focus/IME/reduced-motion nếu bị tác động]
-Check: [source/render/interaction cần kiểm, chưa chạy thì ghi rõ]
-```
-
-Quy ước chi tiết cho các trường tương tác (motion, gesture, focus, IME, perceived performance)
-xem tại [Interaction UX](../../vink-ui-design/references/interaction-ux.md). Không bắt mọi thay đổi
-nhỏ phải chạy toàn bộ quy trình thiết kế tương tác; dùng bản rút gọn trên cho sửa một control đơn lẻ.
-
-Handoff UI truyền bản spec đã chọn (nội dung hoặc đường dẫn/revision truy cập
-được), lý do chọn, acceptance và gap. Nếu chưa có spec, ghi việc hoàn thành và
-trình bày spec trước implementation là bước đầu của agent nhận việc. Không bắt
-viết lại spec đã có chỉ để đủ template.
+- **Mốc:** ghi loại và trạng thái duyệt theo
+  [Chất lượng UX §2](../../vink-ui-design/references/ux-quality.md#2-mốc-thị-giác-có-provenance). Concept định
+  hướng, không cam kết từng pixel. Style anchor của màn khác chỉ ràng buộc phần ghi ở “phải giống”. Regression
+  baseline chỉ dùng cho đúng scenario, renderer và môi trường đã duyệt. Thiếu mốc thì spec vẫn review được,
+  kết luận fidelity ghi rõ giới hạn.
+- **Invariant:** điều spec cam kết và có cách kiểm, ví dụ “`#title` nằm trong vùng nhìn của `#panel` ngay khi
+  mở”, “`#title` không bị cắt dấu”, “không cuộn ngang ở 320 CSS px, chữ 200%”. Ghi không gian tọa độ, đơn vị
+  (CSS px, dp), dung sai kèm lý do và ngoại lệ có chủ ý (badge chồng mép, vùng chạm lớn hơn hình vẽ, vùng cuộn
+  riêng). Số lấy từ một ví dụ không thành luật.
+- Phần cần máy kiểm đặt ở assertion của runner/test hiện có và dẫn ID vùng của spec.
 
 ## Grid Areas và wireframe tùy nhu cầu
 
-Chỉ thêm Grid Areas khi các track/span khó hiểu từ cây. Ghi số track, tỷ lệ/co giãn
-và ma trận màn rộng/hẹp; các hàng cùng số ô, mỗi area liên tục hình chữ nhật, ID
-khớp cây. Không duy trì hai bố cục trái nhau.
-
-Wireframe là đầu ra tùy chọn suy từ cây, có thể dùng PlantUML Salt nếu công cụ phù
-hợp và cần trao đổi trực quan. Giữ ID/thứ tự hoặc bảng ánh xạ khi định dạng không
-giữ ID. Trình bày cây trước thao tác tạo preview; công cụ render không là điều kiện
-để giao spec văn bản. Chỉ nói đã render khi có render thật; wireframe không chứng
-minh tương tác. Không cài renderer chỉ để kiểm một thay đổi skill/tài liệu.
+Thêm Grid Areas khi track/span khó hiểu từ cây: số track, tỷ lệ, ma trận màn rộng/hẹp; mỗi hàng cùng số ô, mỗi
+area là hình chữ nhật liên tục, ID khớp cây. Wireframe (ví dụ PlantUML Salt) là đầu ra tùy chọn, giữ ID và thứ
+tự, trình bày sau cây. Không cài renderer chỉ để giao spec văn bản; wireframe không chứng minh tương tác.
 
 ## Đối chiếu
 
-So theo ID vùng: hiện diện, cha–con, thứ tự, CTA, responsive, theme và trạng thái
-có liên quan. Ghi khớp/lệch có chủ ý/lệch cần sửa/chưa đủ bằng chứng; dùng đúng
-revision và nêu lý do thay đổi. Invariant báo theo số đo hoặc assertion thật
-(`PASS`/`FAIL`/chưa đo); invariant đạt không thay cho đối chiếu `Hierarchy`, và mục tiêu
-100% với 200% báo riêng. Audit thiếu spec ghi cây quan sát cùng nguồn,
-không tự gọi đó là bố cục đã duyệt hoặc bắt tạo spec hồi tố để được review.
+So theo ID vùng: hiện diện, cha–con, thứ tự, CTA, responsive, theme và state liên quan, trên đúng revision. Ghi
+khớp, lệch có chủ ý, lệch cần sửa hoặc chưa đủ bằng chứng. Invariant báo theo số đo hoặc assertion thật
+(`PASS`/`FAIL`/chưa đo) và không thay cho đối chiếu `Hierarchy`; mục tiêu 100% và 200% báo riêng. Audit thiếu
+spec ghi cây quan sát cùng nguồn, không gọi đó là bố cục đã duyệt và không đòi spec hồi tố.
