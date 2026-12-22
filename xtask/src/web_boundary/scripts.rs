@@ -16,6 +16,15 @@ const MODULES: &[&str] = &[
     "apps/vink-web/service-worker/vink-service-worker.js",
 ];
 
+/// The image preparer (#1218): reviewed, type-checked and tested in browsers, without a Product
+/// caller yet. The change that calls it moves these to [`MODULES`] and ships its worker script
+/// (apps/vink-web/editor/README.md, "Chuẩn bị ảnh").
+const HELD: &[&str] = &[
+    "apps/vink-web/editor/src/images/container.ts",
+    "apps/vink-web/editor/src/images/prepare.ts",
+    "apps/vink-web/editor/src/images/worker.ts",
+];
+
 pub(super) fn roots(root: &Path, tree: &str, paths: &mut BTreeSet<PathBuf>) {
     for line in tree.lines() {
         if let Some((_, tail)) = line.split_once(" (")
@@ -50,7 +59,7 @@ pub(super) fn check(root: &Path, owners: &BTreeSet<PathBuf>) -> Result<(), Strin
     for owner in owners {
         walk(root, owner, &mut modules)?;
     }
-    if modules != MODULES.iter().map(|s| s.to_string()).collect() {
+    if modules != MODULES.iter().chain(HELD).map(|s| s.to_string()).collect() {
         return Err("missing admitted Product script".into());
     }
     Ok(())
@@ -82,24 +91,30 @@ fn walk(root: &Path, dir: &Path, modules: &mut BTreeSet<String>) -> Result<(), S
         if !kind.is_file() {
             return Err(format!("unexpected Product source type {name}"));
         }
+        let source = std::fs::read_to_string(entry.path()).map_err(|e| format!("{name}: {e}"))?;
         if matches!(ext, Some("rs" | "html")) {
-            let source =
-                std::fs::read_to_string(entry.path()).map_err(|e| format!("{name}: {e}"))?;
             inline(name, &source)?;
         } else {
-            admit_module(name)?;
+            admit_module(name, &source)?;
             modules.insert(name.to_owned());
         }
     }
     Ok(())
 }
 
-fn admit_module(name: &str) -> Result<(), String> {
-    if MODULES.contains(&name) {
-        Ok(())
-    } else {
-        Err(format!("unreviewed Product script {name}"))
+fn admit_module(name: &str, source: &str) -> Result<(), String> {
+    if HELD.contains(&name) {
+        return Ok(());
     }
+    if !MODULES.contains(&name) {
+        return Err(format!("unreviewed Product script {name}"));
+    }
+    if source.contains("/images/") || source.contains("vink-image-worker") {
+        return Err(format!(
+            "{name} loads the image preparer, which is not admitted to Product packages"
+        ));
+    }
+    Ok(())
 }
 
 fn compact(text: &str) -> String {
@@ -173,9 +188,22 @@ pub(super) fn shipped(name: &str) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn held_modules_stay_out_of_shipped_ones() {
+        let import = "import { createImagePreparer } from './images/prepare';";
+        assert!(admit_module("apps/vink-web/editor/src/images/worker.ts", import).is_ok());
+        for shipped in [
+            "apps/vink-web/editor/src/editor.ts",
+            "apps/vink-web/editor/bridge.js",
+        ] {
+            assert!(admit_module(shipped, "").is_ok());
+            assert!(admit_module(shipped, import).is_err(), "{shipped}");
+            assert!(admit_module(shipped, "new URL('./vink-image-worker.js')").is_err());
+        }
+    }
+    #[test]
     fn unlisted_runtime_and_inline_snippets_are_rejected() {
-        assert!(admit_module("apps/vink-web/profile/extra.js").is_err());
-        assert!(admit_module("apps/vink-web/public-cache/indexeddb.js").is_ok());
+        assert!(admit_module("apps/vink-web/profile/extra.js", "").is_err());
+        assert!(admit_module("apps/vink-web/public-cache/indexeddb.js", "").is_ok());
         assert!(!tooling(Path::new(
             "packages/ui-system/patterns/leptos/policy.ts"
         )));

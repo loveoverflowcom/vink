@@ -10,7 +10,7 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `PARTIAL`, chưa có đường dùng cho tác giả. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. Bài có ảnh chưa gửi được. Duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
+| Triển khai | `PARTIAL`, chưa có đường dùng cho tác giả. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Bước chuẩn bị ảnh ở Web](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) đã có mã và kiểm trên trình duyệt, chưa nối Editor nên chưa vào gói phát hành. Bài có ảnh chưa gửi được. Duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
 | Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
@@ -83,6 +83,24 @@ Theo [hợp đồng API](../../architecture/protobuf-api-contracts.md), App sở
 nghiệp vụ, fixture và mã sinh. Cách truyền byte và các lớp lỗi của bước 2–3 đã chốt ở
 [phần tiếp nhận](#tiếp-nhận-tại-app-1215), của bước 4 ở [phần gắn vào nháp](#gắn-vào-nháp-và-đọc-riêng-1216). Không tăng [trần lưu nháp](draft-http-budget.md)
 để chứa ảnh. Tên trường của bước 5 là thiết kế đích.
+
+## Chuẩn bị ảnh tại trình duyệt (#1218)
+
+Bước này nằm giữa lượt dán và [tiếp nhận tại App](#tiếp-nhận-tại-app-1215). Web Worker đọc tệp, giới hạn trước khi giải mã, xoay đúng
+chiều, thu nhỏ, bỏ metadata rồi trả blob, MIME thật và hai chiều cho Rust điều phối tải lên. Hợp đồng, mã lỗi, cách chạy và
+số đo nằm ở [README của Editor](../../../apps/vink-web/editor/README.md#chuẩn-bị-ảnh-1218). Máy chủ vẫn kiểm lại từ đầu.
+
+- Hủy, đổi chủ hoặc rời bài trả `cancelled` và không có blob, nên không có gì để gửi. Các lượt khác chạy tiếp.
+- Tệp gốc không bao giờ là kết quả. WebP đã vừa kích thước giữ bitstream trong container mới, không còn EXIF, XMP hay phần nối sau ảnh.
+- Ảnh động, SVG và tệp lỗi bị từ chối kèm mã, không lấy khung hình đầu. PNG được kiểm CRC tại đây vì Firefox vẫn vẽ
+  tệp PNG hỏng, và lần mã hóa mới sẽ che lỗi đó khỏi máy chủ.
+- Trình duyệt bị thử bằng một hình nhỏ trước ảnh đầu tiên. Chế độ riêng tư làm nhiễu canvas bị từ chối, vì hình gửi đi sẽ khác hình tác giả chọn.
+
+**`CHOICE-01`: thiếu OffscreenCanvas thì báo không hỗ trợ tại lượt ảnh, chữ vẫn lưu bình thường.** Không làm đường dự phòng trên luồng chính,
+vì hai lý do. Khi gõ trong lúc chuẩn bị bốn ảnh, canvas trên luồng chính đẩy p95 từ 36,5 lên 79,6 ms, và lên 356,7 ms trên máy yếu mô phỏng.
+Worker giữ 36,3 và 57,1 ms. Ngoài ra Tailwind v4 mà Web đang dùng yêu cầu [Safari 16.4, Chrome 111, Firefox 128](../../engineering/tailwind-web-foundation.md),
+các bản này đều có OffscreenCanvas trong Worker, nên đường dự phòng gần như không có người dùng. Safari `NOT_RUN`, cần đo trên thiết bị ở
+[nghiệm thu Web](https://github.com/loveoverflowcom/vink/issues/1223).
 
 ## Tiếp nhận tại App (#1215)
 
@@ -298,9 +316,9 @@ xác minh đầu ra WebP. Không dựa riêng vào MIME, chữ ký đầu tệp 
 [Chính sách, giới hạn thử và số đo phía máy chủ](../../../services/vink-media/README.md#chuẩn-hóa-ảnh-tĩnh)
 giữ alpha, chuyển màu về sRGB và không nén lại WebP client đã nén.
 
-Đo trên ảnh chụp, ảnh trang chữ dài, tranh và ảnh có alpha. Thử một lượt mỗi lần trên Web,
-cạnh dài 1.920 px và chất lượng 0,82 cho ảnh chụp. Đây là tham số thử. Cần đo độ rõ chữ
-sau cả hai bước và tránh mã hóa mất dữ liệu hai lần khi có thể. Nếu trình duyệt không
+Web chuẩn bị một ảnh mỗi lần, tối đa 1.920 × 1.920 pixel tính theo diện tích, chất lượng 0,82.
+Đây là tham số thử, [số đo sau cả hai bước](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) gồm ảnh chụp, trang chữ dài
+và tranh có alpha. Tránh mã hóa mất dữ liệu hai lần khi có thể. Nếu trình duyệt không
 xuất được WebP, giữ PNG đã xử lý khi cần bảo toàn độ trong suốt. Không tự gửi bản gốc
 chứa dữ liệu vị trí. Giữ [quy ước ảnh nội dung](../../../packages/ui-system/shared/content-images.md)
 và phạm vi profile bìa opaque. Với ảnh trong bài, phải kiểm tra được cách xử lý alpha ở

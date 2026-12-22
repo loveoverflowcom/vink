@@ -253,6 +253,11 @@ const BENCH_DIR: &str = "services/vink-app/bench/";
 /// Writes the image test corpus of the media crate, run by hand. The corpus itself is a
 /// compile input of the crate's tests.
 const IMAGE_CORPUS_GENERATOR: &str = "services/vink-media/fixtures/image_corpus.py";
+/// Image preparer without a Product caller (#1218): no bundle or Web scenario reaches it. Its browser
+/// contract runs by hand, like the measurement of typing during a burst.
+const IMAGE_PREPARER_DIR: &str = "apps/vink-web/editor/src/images/";
+const IMAGE_PREPARER_TEST: &str = "apps/vink-web/e2e/image-prepare.test.mjs";
+const IMAGE_PREPARER_BURST: &str = "apps/vink-web/e2e/image-prepare-burst.mjs";
 const EMPTY_ARTWORK_DIR: &str = "apps/vink-web/assets/empty/";
 /// CHOICE-01 B of #1123: Rust routes and the Edge Worker match one URL fixture. The Worker's
 /// Node oracle has no xtask selector, and `dev-server.mjs` imports the Worker's handlers.
@@ -341,7 +346,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
 };
 pub const BROWSER_DISPATCHER: &str = "apps/vink-web/e2e/browser-smoke.mjs";
 /// Node tests and the static selector that runs them (`None`: no xtask selector).
-pub const NODE_TESTS: [(&str, Option<&str>); 8] = [
+pub const NODE_TESTS: [(&str, Option<&str>); 9] = [
     (
         "apps/vink-web/e2e/visual-evidence.test.mjs",
         Some("verify static visual"),
@@ -353,6 +358,7 @@ pub const NODE_TESTS: [(&str, Option<&str>); 8] = [
     ("apps/vink-web/e2e/appearance-bootstrap.test.mjs", None),
     ("apps/vink-web/e2e/service-worker.test.mjs", None),
     ("apps/vink-web/assets/empty/verify.test.mjs", None),
+    (IMAGE_PREPARER_TEST, None),
     (
         "packages/expressions/validate.test.mjs",
         Some("verify static assets"),
@@ -771,6 +777,16 @@ fn stylesheet(sel: &mut Selection, g: &Graph, path: &str) -> bool {
 }
 
 fn web_assets(sel: &mut Selection, path: &str) -> bool {
+    if path.starts_with(IMAGE_PREPARER_DIR) {
+        sel.owner(path, "editor images");
+        node_test(sel, IMAGE_PREPARER_TEST, None, path);
+        sel.add(
+            "verify static repo",
+            "held out of Product packages until a caller exists",
+            path,
+        );
+        return true;
+    }
     if path.starts_with(EDITOR_DIR) {
         let why = "Editor runtime: typecheck, Markdown corpus and bundle run in every Web build";
         sel.owner(path, "editor");
@@ -870,6 +886,15 @@ fn web_assets(sel: &mut Selection, path: &str) -> bool {
 }
 
 fn browser(sel: &mut Selection, g: &Graph, path: &str) -> bool {
+    if path == IMAGE_PREPARER_BURST {
+        sel.owner(path, "editor images");
+        sel.manual(
+            "rerun the typing-during-burst measurement as apps/vink-web/editor/README.md describes",
+            "reproducible measurement script; no lane executes it",
+            path,
+        );
+        return true;
+    }
     if path == BROWSER_DISPATCHER {
         let why = "browser dispatcher hosts every phase and inline assertion";
         manual_phases(sel, &["reader-bundle"], path);

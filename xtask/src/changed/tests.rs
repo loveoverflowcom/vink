@@ -79,6 +79,28 @@ fn image_corpus_runs_media_tests_and_its_generator_is_a_manual_step() {
 }
 
 #[test]
+fn image_preparer_without_a_caller_selects_its_contract_and_no_web_scenario() {
+    let contract =
+        "node --test apps/vink-web/e2e/image-prepare.test.mjs (no xtask selector runs it)";
+    for (path, expected) in [
+        (
+            "apps/vink-web/editor/src/images/worker.ts",
+            &["verify static repo"][..],
+        ),
+        ("apps/vink-web/e2e/image-prepare.test.mjs", &[]),
+        ("apps/vink-web/e2e/image-prepare-host.mjs", &[]),
+    ] {
+        let (selection, commands) = select(&[path]);
+        assert!(selection.unknown.is_empty() && selection.fallback.is_empty());
+        assert_eq!(commands, expected, "{path}");
+        assert!(selection.manual.contains_key(contract), "{path}");
+    }
+    let (selection, commands) = select(&["apps/vink-web/e2e/image-prepare-burst.mjs"]);
+    assert!(selection.fallback.is_empty() && commands.is_empty());
+    assert!(!selection.manual.is_empty());
+}
+
+#[test]
 fn canonical_url_checks_cover_both_hosts_and_the_public_builder() {
     for (path, expected) in [
         (
