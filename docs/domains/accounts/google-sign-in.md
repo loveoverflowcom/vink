@@ -8,8 +8,8 @@ không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh
 | --- | --- |
 | Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PRODUCT_CONFIRMED` ngày 22/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | `NOT_IMPLEMENTED`. Chưa có migration, RPC, route hay nút Google |
-| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Chưa đăng nhập Google thật |
+| Triển khai | Mới có tầng lưu trữ của PR 2 trong [`vink-identity`](../../../services/vink-identity/README.md): migration, T1–T3, hủy, `prune` và lệnh gỡ liên kết. Chưa có RPC, route hay nút Google, nên chưa ai đăng nhập được bằng Google |
+| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ có ca kiểm trên PostgreSQL thật. Chưa đăng nhập Google thật |
 
 <!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
 <!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r2 -->
@@ -86,7 +86,8 @@ không cần migration. Không thêm service, Redis hay database.
 
 ## 4. Schema Identity
 
-Đây là DDL đề xuất chạy trong một transaction sau 15 migration hiện có. PR 2 sở hữu migration mới và đường phục hồi.
+PR 2 áp DDL này trong một transaction bằng migration
+[`20261222000000_google_sign_in`](../../../services/vink-identity/migrations/20261222000000_google_sign_in.sql), kèm script hạ schema.
 Xem phạm vi thử SQL và kết quả lịch sử ở mục 8.
 
 ```sql
@@ -153,10 +154,25 @@ CREATE TABLE external_link_proofs (
     CHECK ((purpose = 'google_link') = (email_generation IS NOT NULL))
 );
 CREATE INDEX external_link_proofs_target_idx ON external_link_proofs (target_account_id);
+
+CREATE TABLE external_identity_unlinks (
+    id uuid PRIMARY KEY,
+    provider text NOT NULL CHECK (provider IN ('google')),
+    provider_subject_hash bytea NOT NULL CHECK (octet_length(provider_subject_hash) = 32),
+    account_id uuid NOT NULL REFERENCES accounts (id),
+    unlinked_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX external_identity_unlinks_subject_idx
+    ON external_identity_unlinks (provider, provider_subject_hash, unlinked_at DESC);
 ```
 
-- **Khóa ngoại trỏ vào `account_emails`.** `retire()` xóa dòng email khi xóa tài khoản, nên liên kết tự mất theo và không cần
-  sửa `retire()`. Đổi email chỉ `UPDATE` địa chỉ, nên liên kết còn nguyên.
+- **Khóa ngoại trỏ vào `account_emails`.** `retire()` xóa dòng email khi xóa tài khoản, nên liên kết tự mất theo. Đổi email
+  chỉ `UPDATE` địa chỉ, nên liên kết còn nguyên. Trước khi xóa, `retire()` đóng proof và các lượt đã cấp phiên cho tài khoản.
+- **Hàng rào gỡ liên kết.** `external_identity_unlinks` giữ `SHA-256` của `(provider, sub)`, không giữ `sub`. T2 và T3 từ chối
+  lượt bắt đầu trước lần gỡ, kể cả lượt đang đổi code. Dòng của lệnh vận hành là dấu kiểm toán. Dòng của tài khoản đã xóa
+  chỉ cần cho lượt dở nên `prune` bỏ sau một ngày.
+- **Khóa bảng khi nâng cấp.** Ngoài hai bảng ở câu `LOCK`, khóa ngoại mới còn chặn ghi `accounts`, `account_emails` và
+  `sessions` tới khi commit.
 - **Mục đích nằm trong khóa ngoại.** Mã `sign_in` thường không thể mang bằng chứng liên kết, và bằng chứng tạo tài khoản không
   thể mang tài khoản đích.
 - **`target_account_id` nằm ở bằng chứng, không ở `email_challenges.account_id`.** Trần theo tài khoản hiện dùng chung cho đổi
@@ -219,6 +235,8 @@ code. Chỉ tiếp tục khi chính lần gọi này nhận đủ hai giá trị
 **T2 · Quyết định.** Sau khi kiểm ID token, dùng thứ tự khóa thống nhất với `accounts.rs` và `accounts/deletion.rs`.
 Tra trước để biết account cần khóa, rồi khóa account → advisory của mailbox nếu dùng → lượt OAuth → challenge/proof.
 Đọc lại dữ liệu sau khi khóa. Luôn kiểm thời gian thực sau khi chờ khóa, kể cả lúc ghi. Không giữ kết nối DB qua I/O mạng.
+T3 giữ lượt OAuth trong lúc chờ địa chỉ duy nhất. Vì vậy đăng ký và đổi email phải đóng proof `google_sign_up` của địa chỉ
+trước khi ghi địa chỉ, và xóa tài khoản phải khóa lượt đã cấp phiên trước khi xóa phiên. `prune` bỏ qua lượt đang bị khóa.
 
 1. Nếu `sub` đã liên kết, khóa account và đọc lại đúng cặp. Nếu liên kết vừa mất, đóng lượt, không thử email. Chỉ cấp
    phiên cho account còn hoạt động.
@@ -426,7 +444,11 @@ Không dùng các kết quả đó để xác nhận DDL đã sửa hay runtime.
 | Rollback | Constraint, index và bảng trở về như trước | Bản nháp |
 | Crate nháp dùng `openidconnect` 4.1.0 với Rust 1.100.1 | Biên dịch được, tải được JWKS thật, token endpoint trả `invalid_client` như dự kiến | Thêm 44 crate vào `Cargo.lock`. Chưa dùng làm căn cứ phát hành |
 
-`NOT_RUN`: đăng nhập Google trọn vòng, luồng Rust, App, Web, trình duyệt, proxy production, tải thật và review bảo mật độc lập.
+Từ PR 2, ca kiểm PostgreSQL thật cho migration, hạ và nâng lại schema, T1–T3, tranh chấp có thứ tự cưỡng bức, hủy, gỡ liên kết
+và `prune` nằm ở [`google_sign_in.rs`](../../../services/vink-identity/tests/postgres/google_sign_in.rs), chạy bằng
+`cargo xtask verify postgres identity`. Lane `lifecycle` chạy lệnh gỡ và `prune` trên binary thật với role runtime.
+
+`NOT_RUN`: đăng nhập Google trọn vòng, RPC, App, Web, trình duyệt, proxy production, tải thật và review bảo mật độc lập.
 
 ## 9. Điểm còn mở
 
