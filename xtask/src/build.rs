@@ -539,7 +539,7 @@ fn link_avatar_namespaces(site: &Path, pkg: &Path) -> Result<(), String> {
 }
 
 /// Server binaries plus
-/// `target/site/pkg/{vink.js, vink_bg.wasm, snippets/, vink-editor.js, vink.css, fonts/}`;
+/// `target/site/pkg/{vink.js, vink_bg.wasm, snippets/, vink-editor.js, vink-image-worker.js, vink.css, fonts/}`;
 /// `vink.css` is compiled by the pinned Tailwind v4 CLI from `packages/ui-system/leptos/tailwind/web.css`
 /// (layering generated `tailwind-theme.css` + `tokens.css`, legacy CSS, and allowlisted utilities).
 pub fn legacy(env: &env::Env, release: bool) -> Result<(), String> {

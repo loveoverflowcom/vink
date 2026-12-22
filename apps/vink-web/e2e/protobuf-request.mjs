@@ -83,6 +83,8 @@ export const SCHEMAS = {
     1: ['expected_version', 'int'], 2: ['title', 'string'],
     3: ['document', { 1: ['format', 'string'], 2: ['source', 'string'] }],
   },
+  // vink.product.writing.v1.ReserveDraftImageRequest (#1219)
+  reserveImage: { 1: ['command_key', 'string'], 2: ['mime', 'string'], 3: ['bytes', 'int'], 4: ['sha256', 'string'] },
   // vink.product.discovery.v1.RecordWorkViewRequest (#890)
   recordWorkView: { 1: ['event_id', 'string'] },
   // vink.product.discussion.v1.SubmitCommentRequest (#890)

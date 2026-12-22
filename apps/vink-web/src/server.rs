@@ -110,6 +110,10 @@ pub struct PasswordRecoveryOpen(pub bool);
 #[derive(Clone, Copy)]
 pub struct FollowingFeedEnabled(pub bool);
 
+/// Presentation gate of pictures in the Editor (WR-08). True only where the App accepts uploads.
+#[derive(Clone, Copy)]
+pub struct WorkImagesEnabled(pub bool);
+
 /// Presentation gate for the author ranking navigation. The API owns enforcement.
 #[derive(Clone, Copy)]
 pub struct ReputationReadsEnabled(pub bool);

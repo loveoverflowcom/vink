@@ -79,20 +79,29 @@ fn image_corpus_runs_media_tests_and_its_generator_is_a_manual_step() {
 }
 
 #[test]
-fn image_preparer_without_a_caller_selects_its_contract_and_no_web_scenario() {
+fn image_preparer_selects_its_contract_and_the_editor_scenarios() {
     let contract =
         "node --test apps/vink-web/e2e/image-prepare.test.mjs (no xtask selector runs it)";
-    for (path, expected) in [
-        (
-            "apps/vink-web/editor/src/images/worker.ts",
-            &["verify static repo"][..],
-        ),
-        ("apps/vink-web/e2e/image-prepare.test.mjs", &[]),
-        ("apps/vink-web/e2e/image-prepare-host.mjs", &[]),
+    let (selection, commands) = select(&["apps/vink-web/editor/src/images/worker.ts"]);
+    assert!(selection.unknown.is_empty() && selection.fallback.is_empty());
+    assert!(selection.manual.contains_key(contract));
+    for expected in [
+        "verify static repo",
+        "--scenario editor-chrome",
+        "--scenario editor-first-draft",
+    ] {
+        assert!(
+            commands.iter().any(|c| c.contains(expected)),
+            "{commands:?}"
+        );
+    }
+    for path in [
+        "apps/vink-web/e2e/image-prepare.test.mjs",
+        "apps/vink-web/e2e/image-prepare-host.mjs",
     ] {
         let (selection, commands) = select(&[path]);
         assert!(selection.unknown.is_empty() && selection.fallback.is_empty());
-        assert_eq!(commands, expected, "{path}");
+        assert!(commands.is_empty(), "{path}: {commands:?}");
         assert!(selection.manual.contains_key(contract), "{path}");
     }
     let (selection, commands) = select(&["apps/vink-web/e2e/image-prepare-burst.mjs"]);

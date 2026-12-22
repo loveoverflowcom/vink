@@ -26,9 +26,10 @@ use crate::contract::publication::{
 };
 use crate::contract::{
     AuthorProjection, CreateDraftRequest, DocumentDto, DocumentFormatDto, Draft, DraftCard,
-    DraftList, DraftTags, Publication, ReaderResponse, SaveDraftRequest, SaveDraftTagsRequest,
-    SavedDraft, SavedDraftTags, SavedWorkRow, SavedWorkState, SavedWorksPage, TagDto, TagList,
-    TagRefDto, TagResolution, TagSuggestion, TagSuggestions,
+    DraftImage, DraftList, DraftTags, Publication, ReaderResponse, ReserveDraftImageRequest,
+    SaveDraftRequest, SaveDraftTagsRequest, SavedDraft, SavedDraftTags, SavedWorkRow,
+    SavedWorkState, SavedWorksPage, TagDto, TagList, TagRefDto, TagResolution, TagSuggestion,
+    TagSuggestions,
 };
 
 type Refusal = &'static str;
@@ -143,6 +144,33 @@ impl WireEncode for SaveDraftRequest {
             document: Some((&self.document).into()),
         }
     }
+}
+
+impl WireEncode for ReserveDraftImageRequest {
+    type Proto = writing_pb::ReserveDraftImageRequest;
+    fn to_proto(&self) -> Self::Proto {
+        writing_pb::ReserveDraftImageRequest {
+            command_key: Some(self.command_key.clone()),
+            mime: Some(self.mime.clone()),
+            bytes: Some(self.bytes),
+            sha256: Some(self.sha256.clone()),
+        }
+    }
+}
+
+/// An unknown state fails closed: the same command is sent again and answers with a known one.
+impl TryFrom<writing_pb::DraftImage> for DraftImage {
+    type Error = Refusal;
+    fn try_from(pb: writing_pb::DraftImage) -> Result<Self, Refusal> {
+        Ok(Self {
+            asset_id: pb.asset_id,
+            state: token(pb.state)?,
+        })
+    }
+}
+
+impl WireDecode for DraftImage {
+    type Proto = writing_pb::DraftImage;
 }
 
 /// A malformed metric hides the views only, never the card (as the JSON reader does).

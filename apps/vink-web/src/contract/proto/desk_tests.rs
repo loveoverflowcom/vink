@@ -65,6 +65,18 @@ fn json_refusal(name: &str, status: u16) -> ApiError {
 }
 
 #[test]
+fn image_commands_match_the_provider() {
+    use crate::contract::{DraftImage, DraftImageState, ReserveDraftImageRequest};
+    let request: ReserveDraftImageRequest = json("draft.image.reserve.request.json");
+    encodes("draft.image.reserve.request.pb", &request);
+    let awaiting: DraftImage = twin("draft.image.awaiting");
+    let ready: DraftImage = twin("draft.image.ready");
+    assert_eq!(awaiting.state, DraftImageState::AwaitingBytes);
+    assert_eq!(ready.state, DraftImageState::Ready);
+    assert_eq!(ready.asset_id, awaiting.asset_id);
+}
+
+#[test]
 fn draft_reads_and_writes_match_the_provider() {
     use crate::contract::{
         CreateDraftRequest, DocumentFormatDto, Draft, DraftList, SaveDraftRequest, SavedDraft,
@@ -74,7 +86,7 @@ fn draft_reads_and_writes_match_the_provider() {
     assert!(draft.document.source.contains("\n\n\n&#32;"));
     let _: DraftList = twin("drafts.page");
     let _: SavedDraft = twin("draft.save.response");
-    // #1216: this Web shows no image yet. A draft that links some keeps its exact source, and a
+    // #1216: a reopened draft shows no image yet (#1220). A draft that links some keeps its exact source, and a
     // refused reference is a refused document that keeps the text in the editor.
     let draft: Draft = twin("draft.get.images");
     assert!(draft.document.source.contains("](vink-media:"));

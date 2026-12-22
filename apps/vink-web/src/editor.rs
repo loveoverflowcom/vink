@@ -164,6 +164,48 @@ impl BodySource {
         }
     }
 
+    /// Opens the system's file dialog. The chosen pictures go where the caret is now.
+    pub fn choose_images(&self) {
+        #[cfg(feature = "browser")]
+        self.view.try_with_value(|view| {
+            if let Some(view) = view {
+                view.choose_images();
+            }
+        });
+    }
+
+    /// The bytes to upload for picture `id`, the same for every attempt.
+    #[cfg(feature = "browser")]
+    pub async fn prepare_image(&self, id: u32) -> bridge::Prepared {
+        let work = self
+            .view
+            .try_with_value(|view| view.as_ref().map(|view| view.prepare_image(id)))
+            .flatten();
+        match work {
+            Some(work) => bridge::Prepared::read(work).await,
+            None => bridge::Prepared::Cancelled,
+        }
+    }
+
+    #[cfg(feature = "browser")]
+    pub fn report_image(&self, id: u32, state: &str) {
+        self.view.try_with_value(|view| {
+            if let Some(view) = view {
+                view.report_image(id, state);
+            }
+        });
+    }
+
+    /// Writes the reference of a stored image where its picture stands.
+    #[cfg(feature = "browser")]
+    pub fn land_image(&self, id: u32, asset: &str) {
+        self.view.try_with_value(|view| {
+            if let Some(view) = view {
+                view.land_image(id, asset);
+            }
+        });
+    }
+
     pub fn open_search(&self) {
         #[cfg(feature = "browser")]
         self.view.try_with_value(|view| {
@@ -220,13 +262,15 @@ impl BodySource {
 }
 
 /// Host element of the CodeMirror view. `on_change` runs after every document change and
-/// `on_ready` once the view is mounted. A load that finishes after the owner is gone, or after
-/// another draft replaced it, creates nothing.
+/// `on_ready` once the view is mounted. With `on_image` the surface accepts pictures and tells what
+/// happened to each (`start`, `retry`, `stop`). A load that finishes after the owner is gone, or
+/// after another draft replaced it, creates nothing.
 #[component]
 pub fn BodyEditor(
     source: BodySource,
     on_change: Callback<()>,
     on_ready: Callback<()>,
+    on_image: Option<Callback<(u32, String)>>,
 ) -> impl IntoView {
     let host = NodeRef::<html::Div>::new();
     #[cfg(feature = "browser")]
@@ -280,6 +324,9 @@ pub fn BodyEditor(
                             on_format_state: Some(Box::new(move |bits: u8| {
                                 format_state_signal.try_set(bits);
                             })),
+                            on_image: on_image.map(|run| -> Box<dyn FnMut(u32, String)> {
+                                Box::new(move |id, event| run.run((id, event)))
+                            }),
                         },
                     )
                 });
@@ -309,7 +356,7 @@ pub fn BodyEditor(
         });
     }
     #[cfg(not(feature = "browser"))]
-    let _ = (on_change, on_ready);
+    let _ = (on_change, on_ready, on_image);
     view! {
         <div
             class="vk-editor-body"
@@ -347,6 +394,14 @@ pub mod bridge {
         fn focus_editor(handle: &JsValue);
         #[wasm_bindgen(js_name = isComposing)]
         fn is_composing(handle: &JsValue) -> bool;
+        #[wasm_bindgen(js_name = chooseImages)]
+        fn choose_images(handle: &JsValue) -> bool;
+        #[wasm_bindgen(js_name = prepareImage)]
+        fn prepare_image(handle: &JsValue, id: u32) -> js_sys::Promise;
+        #[wasm_bindgen(js_name = reportImage)]
+        fn report_image(handle: &JsValue, id: u32, state: &str);
+        #[wasm_bindgen(js_name = landImage)]
+        fn land_image(handle: &JsValue, id: u32, asset: &str);
         #[wasm_bindgen(js_name = openDocumentSearch)]
         fn open_document_search(handle: &JsValue);
         #[wasm_bindgen(js_name = applyHeading)]
@@ -375,6 +430,51 @@ pub mod bridge {
         pub on_composition: Option<Box<dyn FnMut(bool)>>,
         pub on_outline: Option<Box<dyn FnMut(String)>>,
         pub on_format_state: Option<Box<dyn FnMut(u8)>>,
+        /// Accepts pictures in a writable document surface; every other surface passes `None`.
+        pub on_image: Option<Box<dyn FnMut(u32, String)>>,
+    }
+
+    /// What the Editor prepared from one inserted file.
+    pub enum Prepared {
+        Ready {
+            blob: web_sys::Blob,
+            facts: PreparedFacts,
+        },
+        /// The state its card shows.
+        Failed(String),
+        Cancelled,
+    }
+
+    /// Type, length and digest of exactly these bytes.
+    pub struct PreparedFacts {
+        pub mime: String,
+        pub bytes: u64,
+        pub sha256: String,
+    }
+
+    impl Prepared {
+        pub(super) async fn read(work: js_sys::Promise) -> Self {
+            let Ok(value) = wasm_bindgen_futures::JsFuture::from(work).await else {
+                return Self::Cancelled;
+            };
+            let field = |name: &str| Reflect::get(&value, &name.into()).unwrap_or(JsValue::NULL);
+            let text = |name: &str| field(name).as_string().unwrap_or_default();
+            match text("status").as_str() {
+                "ready" => match field("blob").dyn_into() {
+                    Ok(blob) => Self::Ready {
+                        blob,
+                        facts: PreparedFacts {
+                            mime: text("mime"),
+                            bytes: field("bytes").as_f64().unwrap_or_default() as u64,
+                            sha256: text("sha256"),
+                        },
+                    },
+                    Err(_) => Self::Cancelled,
+                },
+                "failed" => Self::Failed(text("code")),
+                _ => Self::Cancelled,
+            }
+        }
     }
 
     /// A mounted view. Dropping it destroys the view, then releases the callbacks.
@@ -384,6 +484,7 @@ pub mod bridge {
         _on_outline: Option<Closure<dyn FnMut(String)>>,
         _on_composition: Option<Closure<dyn FnMut(bool)>>,
         _on_format_state: Option<Closure<dyn FnMut(u8)>>,
+        _on_image: Option<Closure<dyn FnMut(u32, String)>>,
     }
 
     impl EditorHandle {
@@ -414,6 +515,10 @@ pub mod bridge {
                 .on_format_state
                 .filter(|_| config.preset == EditorPreset::Document)
                 .map(Closure::wrap);
+            let on_image = config
+                .on_image
+                .filter(|_| config.preset == EditorPreset::Document)
+                .map(Closure::wrap);
             let options = Object::new();
             for (key, value) in [
                 ("text", config.text),
@@ -440,6 +545,9 @@ pub mod bridge {
             if let Some(callback) = &on_format_state {
                 Reflect::set(&options, &"onFormatState".into(), callback.as_ref())?;
             }
+            if let Some(callback) = &on_image {
+                Reflect::set(&options, &"onImage".into(), callback.as_ref())?;
+            }
             let handle = create_editor(host, &options)?;
             Ok(Self {
                 handle,
@@ -447,6 +555,7 @@ pub mod bridge {
                 _on_outline: on_outline,
                 _on_composition: on_composition,
                 _on_format_state: on_format_state,
+                _on_image: on_image,
             })
         }
 
@@ -460,6 +569,22 @@ pub mod bridge {
 
         pub fn is_composing(&self) -> bool {
             is_composing(&self.handle)
+        }
+
+        pub fn choose_images(&self) -> bool {
+            choose_images(&self.handle)
+        }
+
+        pub fn prepare_image(&self, id: u32) -> js_sys::Promise {
+            prepare_image(&self.handle, id)
+        }
+
+        pub fn report_image(&self, id: u32, state: &str) {
+            report_image(&self.handle, id, state);
+        }
+
+        pub fn land_image(&self, id: u32, asset: &str) {
+            land_image(&self.handle, id, asset);
         }
 
         pub fn open_search(&self) {

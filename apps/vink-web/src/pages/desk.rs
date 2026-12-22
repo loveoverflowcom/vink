@@ -32,9 +32,11 @@ use crate::tag_state::{TagStatus, TagTicket};
 use crate::ui::empty_state::{EmptyState, ExploreRecovery};
 use vink_markdown_text::submission::{SubmissionBody, SubmissionIssues, check_submission};
 
+mod images;
 mod prompts;
 mod works;
 
+use images::{DraftImages, ImageEntry};
 use works::DeskWorks;
 
 const DESK_UNAVAILABLE_SSR: &str = "Bàn viết cần JavaScript để mở bản nháp riêng.";
@@ -1235,6 +1237,24 @@ fn Editor(draft: Draft) -> impl IntoView {
     let last_field = StoredValue::new(Field::Body);
     let page_scroll = StoredValue::new(0.0_f64);
     let conflict_open = RwSignal::new(false);
+    // Pictures stay in the browser until the App confirmed version 1 for the signed-in author. They
+    // are never an edit by themselves, so pasting one into an empty draft creates nothing.
+    let image_gate = Memo::new(move |_| {
+        use crate::image_upload::Gate;
+        let (empty, saved) = session.with(|s| (s.text.is_empty(), s.text.acknowledged_version()));
+        let (author, scope) = (
+            author_session.principal.get(),
+            author_session.profile_scope.get(),
+        );
+        match (empty, saved, author.zip(scope)) {
+            (true, _, _) => Gate::NeedsText,
+            (false, 0, _) => Gate::NeedsDraft,
+            (false, _, None) => Gate::NeedsSession,
+            (false, _, Some((author, scope))) => Gate::Open { author, scope },
+        }
+    });
+    let images =
+        crate::api::work_images_enabled().then(|| DraftImages::new(body, work_id, image_gate));
     // Layout state: keeps the draft and its controls mounted across panel/focus transitions.
     let layout = RwSignal::new(EditorLayoutState::desktop_default());
     let viewport_tier = RwSignal::new(EditorViewport::Desktop);
@@ -1864,6 +1884,11 @@ fn Editor(draft: Draft) -> impl IntoView {
         focus_last_field();
     });
     let on_body_change = Callback::new(move |()| edited());
+    #[cfg(feature = "browser")]
+    let on_image = images
+        .map(|images| Callback::new(move |(id, event): (u32, String)| images.heard(id, event)));
+    #[cfg(not(feature = "browser"))]
+    let on_image = None;
 
     let jump_to_recovery = move |target: RecoveryTarget| {
         #[cfg(feature = "browser")]
@@ -2447,6 +2472,13 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         <vink_ui::Icon name=IconName::Search size=vink_ui::IconSize::Small />
                                     </Button>
                                 </PlainTooltip>
+                                {images.map(|images| view! {
+                                    <ImageEntry
+                                        images
+                                        disabled=Signal::derive(md_tools_disabled)
+                                        on_press=Callback::new(move |()| heading_menu_open.set(false))
+                                    />
+                                })}
                             </div>
                         <div class="vk-field" on:focusin=move |_| last_field.set_value(Field::Body)>
                             <span
@@ -2470,7 +2502,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 <Show when=move || issues.get().title_missing><p>{MISSING_H1}</p></Show>
                                 <Show when=move || issues.get().body_missing><p>{MISSING_BODY}</p></Show>
                             </div>
-                            <BodyEditor source=body on_change=on_body_change on_ready=on_body_ready />
+                            <BodyEditor source=body on_change=on_body_change on_ready=on_body_ready on_image=on_image />
                             <Show when=move || body.state.get() == BodyState::Loading>
                                 <crate::ui::PendingRead label="Đang mở trình soạn thảo…" shape=vink_ui::SkeletonShape::Text { lines: 6 } class:vk-editor-body__pending=true />
                             </Show>
@@ -2917,6 +2949,7 @@ enum EditorIcon {
     FocusExpand,
     FocusCollapse,
     Link,
+    Image,
     PanelRight,
     Sliders,
     OutlineList,
@@ -2934,6 +2967,11 @@ fn render_editor_icon(icon: EditorIcon) -> AnyView {
         EditorIcon::Link => &[
             "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
             "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+        ],
+        EditorIcon::Image => &[
+            "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+            "M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
+            "m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21",
         ],
         EditorIcon::PanelRight => &[
             "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",

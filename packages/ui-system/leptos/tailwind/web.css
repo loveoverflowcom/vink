@@ -109,6 +109,78 @@
   outline: 2px solid var(--vk-focus-ring);
   outline-offset: -2px;
 }
+/* Pictures between the lines (#1219). The card sits inside a writing line, so it resets that line's
+   face, size and white space. The picture keeps the size it was given before its bytes are drawn. */
+[data-vink-editor="document"] .vk-image-slot {
+  display: grid;
+  gap: var(--vk-space-1);
+  padding-block: var(--vk-space-4);
+  color: var(--vk-on-surface);
+  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-font-ui);
+  letter-spacing: normal;
+  white-space: normal;
+  cursor: default;
+}
+[data-vink-editor="document"] .vk-image-slot__picture {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  max-block-size: 80dvh;
+  margin-inline: auto;
+  border-radius: var(--vk-radius-sm);
+  object-fit: contain;
+}
+[data-vink-editor="document"] .vk-image-slot__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+[data-vink-editor="document"] .vk-image-slot__state {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+[data-vink-editor="document"] .vk-image-slot[data-tone="calm"] .vk-image-slot__state { color: var(--vk-on-surface-variant); }
+[data-vink-editor="document"] .vk-image-slot[data-tone="problem"] .vk-image-slot__state { color: var(--vk-error); }
+[data-vink-editor="document"] .vk-image-slot :is(button, input) {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  padding-inline: var(--vk-space-3);
+  color: inherit;
+  font: inherit;
+}
+[data-vink-editor="document"] .vk-image-slot button {
+  min-inline-size: 44px;
+  background: transparent;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+[data-vink-editor="document"] .vk-image-slot button:hover {
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+[data-vink-editor="document"] .vk-image-slot__alt {
+  display: grid;
+  gap: 4px;
+}
+[data-vink-editor="document"] .vk-image-slot__alt input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  background: var(--vk-surface-container-high);
+  font-size: var(--vk-type-body-size);
+}
+[data-vink-editor="document"] .vk-image-slot :focus-visible {
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  [data-vink-editor="document"] .vk-image-slot { border: 1px solid CanvasText; }
+  [data-vink-editor="document"] .vk-image-slot :is(button, input) { border: 1px solid ButtonText; }
+}
 [data-vink-editor="document"] .cm-editor .cm-searchMatch {
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);

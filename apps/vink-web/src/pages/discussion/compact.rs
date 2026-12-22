@@ -427,6 +427,7 @@ pub(super) fn CompactField(
                             })),
                             on_outline: None,
                             on_format_state: None,
+                            on_image: None,
                         },
                     )
                 });

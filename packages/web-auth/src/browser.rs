@@ -30,13 +30,18 @@ pub struct Deadline {
 
 impl Deadline {
     pub fn new() -> Option<Self> {
+        Self::after(DEADLINE_MS)
+    }
+
+    /// A deadline of its own length, for a request that carries a file.
+    pub fn after(milliseconds: i32) -> Option<Self> {
         let controller = web_sys::AbortController::new().ok()?;
         let abort = controller.clone();
         let callback = Closure::wrap(Box::new(move || abort.abort()) as Box<dyn FnMut()>);
         let timer = web_sys::window()?
             .set_timeout_with_callback_and_timeout_and_arguments_0(
                 callback.as_ref().unchecked_ref(),
-                DEADLINE_MS,
+                milliseconds,
             )
             .ok()?;
         Some(Self {

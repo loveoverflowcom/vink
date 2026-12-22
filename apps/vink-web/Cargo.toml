@@ -45,7 +45,7 @@ console_error_panic_hook = { version = "0.1.7", optional = true }
 gloo-net = { version = "0.7.0", optional = true, default-features = false, features = ["http", "json"] }
 web-sys = { version = "0.3.107", optional = true, features = [
     "Window", "Location", "Document", "Element", "HtmlElement", "HtmlAnchorElement",
-    "HtmlDialogElement", "HtmlInputElement", "BeforeUnloadEvent", "PageTransitionEvent", "Event", "EventTarget",
+    "HtmlDialogElement", "HtmlInputElement", "Blob", "BeforeUnloadEvent", "PageTransitionEvent", "Event", "EventTarget",
     "MouseEvent", "DragEvent", "ClipboardEvent", "InputEvent", "DataTransfer", "KeyboardEvent", "AddEventListenerOptions", "History", "Url", "UrlSearchParams",
     "FocusOptions", "Storage", "DomRect", "CssStyleDeclaration", "MediaQueryList",
     "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit",

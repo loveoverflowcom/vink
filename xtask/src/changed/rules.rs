@@ -253,8 +253,8 @@ const BENCH_DIR: &str = "services/vink-app/bench/";
 /// Writes the image test corpus of the media crate, run by hand. The corpus itself is a
 /// compile input of the crate's tests.
 const IMAGE_CORPUS_GENERATOR: &str = "services/vink-media/fixtures/image_corpus.py";
-/// Image preparer without a Product caller (#1218): no bundle or Web scenario reaches it. Its browser
-/// contract runs by hand, like the measurement of typing during a burst.
+/// Image preparation (#1218) behind the Editor. Its codec contract in Chrome and Firefox runs by hand,
+/// like the measurement of typing during a burst.
 const IMAGE_PREPARER_DIR: &str = "apps/vink-web/editor/src/images/";
 const IMAGE_PREPARER_TEST: &str = "apps/vink-web/e2e/image-prepare.test.mjs";
 const IMAGE_PREPARER_BURST: &str = "apps/vink-web/e2e/image-prepare-burst.mjs";
@@ -303,6 +303,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/editor-autosave.mjs", &[S::Editor, S::EditorChrome, S::Restart], &[]),
         ("apps/vink-web/e2e/editor-core-contracts.mjs", &[S::EditorFormat], &[]),
         ("apps/vink-web/e2e/editor-desk-regressions.mjs", &[S::EditorFirstDraft, S::EditorFormat], &[]),
+        ("apps/vink-web/e2e/editor-images-smoke.mjs", &[S::EditorFirstDraft, S::EditorChrome], &[]),
         ("apps/vink-web/e2e/editor-markdown-budget.mjs", &[S::EditorFormat], &[]),
         ("apps/vink-web/e2e/editor-panel.mjs", &[S::Editor, S::EditorFormat, S::Restart], &[]),
         ("apps/vink-web/e2e/editor-paper-first-smoke.mjs", &[S::EditorChrome, S::EditorFormat], &[]),
@@ -777,20 +778,17 @@ fn stylesheet(sel: &mut Selection, g: &Graph, path: &str) -> bool {
 }
 
 fn web_assets(sel: &mut Selection, path: &str) -> bool {
-    if path.starts_with(IMAGE_PREPARER_DIR) {
-        sel.owner(path, "editor images");
-        node_test(sel, IMAGE_PREPARER_TEST, None, path);
-        sel.add(
-            "verify static repo",
-            "held out of Product packages until a caller exists",
+    if path.starts_with(EDITOR_DIR) {
+        let why = "Editor runtime: typecheck, Markdown and image checks and bundles run in every Web build";
+        sel.owner(path, "editor");
+        sel.artifact(
+            "Editor runtime /pkg/vink-editor.js and vink-image-worker.js",
+            why,
             path,
         );
-        return true;
-    }
-    if path.starts_with(EDITOR_DIR) {
-        let why = "Editor runtime: typecheck, Markdown corpus and bundle run in every Web build";
-        sel.owner(path, "editor");
-        sel.artifact("Editor runtime /pkg/vink-editor.js", why, path);
+        if path.starts_with(IMAGE_PREPARER_DIR) {
+            node_test(sel, IMAGE_PREPARER_TEST, None, path);
+        }
         sel.add(
             "verify static repo",
             "Editor packages are pinned and locked",

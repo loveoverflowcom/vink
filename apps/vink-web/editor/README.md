@@ -9,7 +9,9 @@ thứ hai: Leptos vẫn sở hữu trang, trạng thái lưu và giao tiếp v�
 | Cầu JS mà wasm-bindgen nạp cùng `vink.js`; tải runtime khi editor mount | [bridge.js](bridge.js) |
 | `EditorHandle`, `BodySource::snapshot`, mount/teardown có kiểm owner | [src/editor.rs](../src/editor.rs) |
 | Dirty/saving/saved/conflict, ticket version, ý định rời trang | [src/desk_state.rs](../src/desk_state.rs) (`EditorSession`, `LeaveGuard`) |
-| Chuẩn bị ảnh trong Web Worker, chưa có caller | [src/images](#chuẩn-bị-ảnh-1218) |
+| Dán, thả, chỗ đứng và khung của ảnh | [src/images.ts](src/images.ts), [slots.ts](src/images/slots.ts), xem [Chèn ảnh](#chèn-ảnh-1219) |
+| Chuẩn bị ảnh trong Web Worker | [src/images](#chuẩn-bị-ảnh-1218) |
+| Phiên, tải lên và gọi App cho ảnh | [image_upload.rs](../src/image_upload.rs), [desk/images.rs](../src/pages/desk/images.rs), [draft_images.rs](../src/api/draft_images.rs) |
 | Chữ nguồn ↔ document v1 | [src/document.rs](../src/document.rs) |
 | Màu, chữ, khoảng cách của editor | `.vk-editor-body` trong [vink.css](../style/vink.css); rule `.cm-*` không layer trong [web.css](../../../packages/ui-system/leptos/tailwind/web.css) |
 
@@ -80,12 +82,45 @@ Rust gọi `editor::bridge::EditorHandle::load().await` khi cần nhập. Owner 
 
 Chạy corpus bằng `node apps/vink-web/editor/scripts/build.mjs --check`. Với Chrome và PostgreSQL scratch, `cargo xtask verify web --scenario editor-format --release` đo trên route Product và fixture runtime. `desk-core-budget.json` giữ mẫu cold/warm, typing/caret, khoảng cách frame, long task và 40 vòng teardown. `editor-markdown-p95.json` giữ các cỡ corpus 10k–200k scalar.
 
+## Chèn ảnh (#1219)
+
+Preset `document` nhận ảnh khi caller truyền `onImage`. Bàn viết chỉ truyền khi App bật thử nghiệm, tức trang có
+`<meta name="vink-work-images" content="enabled">`. Không có `onImage`, ở preset `comment` hoặc khi chỉ đọc, dán và thả giữ
+nguyên cách xử lý của CodeMirror.
+
+**Ảnh chờ không nằm trong văn bản.** [slots.ts](src/images/slots.ts) giữ danh sách `{ id, pos }` bên cạnh tài liệu, CodeMirror
+dời `pos` theo từng lần sửa. `getText`, autosave và mục lục đọc tài liệu nên không thể thấy ảnh chờ. Khi App đã cấp ID,
+một transaction đổi chỗ đứng đó thành `![mô tả](vink-media:ID)`. Mỗi lượt thêm, bỏ hoặc thành chữ là một bước hoàn tác riêng.
+Khi tác giả còn bước để làm lại, ảnh vào bài mà không ghi vào lịch sử, vì một bước mới sẽ xóa các bước đó. Ảnh này bỏ bằng nút.
+
+| Hàm | Ai gọi, khi nào |
+| --- | --- |
+| `onImage(id, 'start' \| 'retry' \| 'stop')` | Editor báo ảnh vào bài, tác giả bấm Thử lại, hoặc ảnh rời bài |
+| `prepareImage(handle, id)` | Rust lấy blob, MIME, số byte và SHA-256. Mọi lượt gửi của một ảnh nhận cùng byte |
+| `reportImage(handle, id, state)` | Rust báo tiến độ hoặc lỗi. Chữ và nút của từng trạng thái nằm ở `COPY` trong [images.ts](src/images.ts) |
+| `landImage(handle, id, asset)` | Rust trao ID đã `ready`. Không làm gì nếu ảnh đã rời bài |
+| `chooseImages(handle)` | Nút Chèn ảnh mở hộp chọn tệp của hệ thống. Editor giữ chỗ con trỏ lúc đó và trả focus khi tác giả hủy |
+
+- **Dán.** Chỉ nhận tệp ảnh có trong clipboard, không tải địa chỉ trong HTML. Có cả chữ và ảnh thì chữ vào một lần, ảnh đứng
+  sau. Tên tệp do trình quản lý tệp kèm theo bị bỏ. HTML không có `<img>` là ảnh chụp phần chữ của Office, nên chỉ dán chữ.
+- **Không xóa chữ đang chọn** khi chỉ dán hoặc thả ảnh.
+- **Tên bài.** Chỉ H1 mở đầu bài là tên bài, nên ảnh không đứng trên nó. Ảnh dán vào bài trống xuống dưới tên bài viết sau đó.
+- **Chỗ đứng hợp lệ.** Ảnh không cắt đôi tiêu đề, chữ đậm, liên kết hay khối mã. Trước khi ghi, bản thử được phân tích lại để
+  chắc nút ảnh là ảnh thật và cú pháp quanh nó không đổi.
+- **IME và mô tả.** Không ghi vào văn bản khi đang gõ tổ hợp hoặc đang mở trường mô tả. Con trỏ giữ chỗ trên màn hình khi
+  khung ảnh phía trên đổi chiều cao.
+- **Mô tả** là chữ thường, mọi ký hiệu Markdown trong đó được escape. Ảnh còn trong phiên hiện hình thay cho tham chiếu.
+  Đưa vùng chọn vào tham chiếu để sửa nguồn. Mở lại bài thì chỉ thấy tham chiếu,
+  [#1220](https://github.com/loveoverflowcom/vink/issues/1220) đọc ảnh về.
+
+[test-images.mjs](scripts/test-images.mjs) chạy các transaction này trên state và history thật ở mỗi lượt build: mọi thứ tự trả lời
+của ba ảnh, 400 lượt sửa ngẫu nhiên, hoàn tác, làm lại và bộ mẫu cú pháp chung. Hành vi trong trình duyệt nằm ở
+[editor-images-smoke.mjs](../e2e/editor-images-smoke.mjs).
+
 ## Chuẩn bị ảnh (#1218)
 
 [src/images](src/images) chuẩn bị ảnh của [WR-08](../../../docs/domains/writing/editor-images.md#chuẩn-bị-ảnh-tại-trình-duyệt-1218)
-trong Web Worker để tác giả gõ tiếp. **Chưa có caller sản phẩm**: `vink-editor.js` không chứa mã này, chưa trang nào
-tải Worker. `verify static repo` chặn module đang phát hành nhập nó cho tới khi
-[#1219](https://github.com/loveoverflowcom/vink/issues/1219) nối Editor.
+trong Web Worker để tác giả gõ tiếp. Worker được tải ở ảnh đầu tiên. Bài không có ảnh không tải nó.
 
 | File | Việc |
 | --- | --- |
@@ -120,15 +155,9 @@ preparer.dispose();                     // đổi chủ, đổi bài, unmount
 | `out_of_memory`, `timed_out`, `worker_unavailable` | Thiếu bộ nhớ, quá giờ, không tải được Worker | Thử lại |
 | `unsupported_browser` | Thiếu Worker hay OffscreenCanvas, hoặc chế độ riêng tư làm nhiễu canvas | Dùng trình duyệt khác. Chữ vẫn lưu bình thường |
 
-Worker phải là file riêng `vink-image-worker.js` cạnh `vink-editor.js`, vì Edge phát `worker-src 'self'` và chính sách đó chặn
-Worker từ `blob:`. Khi nối caller, #1219 cần làm trong cùng thay đổi:
-
-1. Thêm đầu ra Worker (IIFE) vào [build.mjs](scripts/build.mjs), `EDITOR_JS_SPEC`, bước đóng gói trong [web_assets.rs](../../../xtask/src/web_assets.rs),
-   danh sách file của [Pages](../../../infra/cloudflare/production/artifacts.py) và [kiểm image](../../../infra/production/smoke-images.sh).
-2. Chuyển ba module từ `HELD` sang `MODULES` ở [guard script](../../../xtask/src/web_boundary/scripts.rs), bỏ luật riêng `IMAGE_PREPARER_DIR`
-   trong [bộ chọn phép kiểm](../../../xtask/src/changed/rules.rs).
-3. Nối `bridge.js` và `editor.rs` cho preset `document`. Preset `comment` và Reader không gọi.
-4. Kiểm mạng và manifest thật bằng `verify web --scenario editor-chrome`.
+Worker là file riêng `vink-image-worker.js` cạnh `vink-editor.js`, vì Edge phát `worker-src 'self'` và chính sách đó chặn
+Worker từ `blob:`. [build.mjs](scripts/build.mjs) dựng hai file trong một lượt. Gói Web, gói Pages và kiểm image đều đòi đủ cả hai.
+Gói rollback có trước #1219 không có Worker và vẫn hợp lệ.
 
 ### Kiểm và đo
 
@@ -177,7 +206,7 @@ JPEG CMYK được trình duyệt chuyển màu, trong khi máy chủ từ chố
 ## Build
 
 Các lệnh build, dev và verify Web kiểm manifest/lock, typecheck TypeScript và chạy corpus
-Markdown ở mỗi lượt. Khi cần tạo lại `vink-editor.js`, esbuild bundle vào staging. Xem
+Markdown cùng kiểm transaction của ảnh ở mỗi lượt. Khi cần tạo lại `vink-editor.js` và `vink-image-worker.js`, esbuild bundle vào staging. Xem
 [đầu vào và điều kiện tái dùng](../../../docs/engineering/scoped-workflows.md#build-package-web).
 Dependency dùng phiên bản pin chính xác. Cập nhật dependency bằng lệnh sau.
 
