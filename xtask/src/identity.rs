@@ -92,7 +92,7 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         "App readiness refuses a privileged role (production) and an untrusted Identity server",
         || run.app_refusals(),
     ) && report.step(
-        "D-05 email-code authority, two real binaries: activation lock, sign-in through the outbox worker, network limit behind a trusted proxy, binding, isolation, logout, email change, suspension, disable, outage, local-outbox outage and recovery",
+        "D-05 email-code authority, two real binaries: activation lock, sign-in through the outbox worker, network limit behind a trusted proxy, binding, isolation, logout, email change, suspension, disable, outage, local-outbox outage and recovery, Google unlink",
         || run.email_code_end_to_end(),
     ) && report.step(
         "ACC-03 retired password routes, unchanged state and protected registration",

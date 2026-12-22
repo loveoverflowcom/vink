@@ -23,6 +23,7 @@ use serde_json::Value;
 use super::{Run, expect, request, sql};
 use crate::lifecycle;
 
+mod external_unlink;
 mod password_cutover;
 mod staff_session;
 
@@ -758,6 +759,15 @@ impl Run<'_> {
             if !queue.starts_with("pending 0;") {
                 return Err(format!("mail queue after recovery: {queue}"));
             }
+
+            // 9. Operator unlink of a Google link: the App refuses the account's session at once.
+            let linked = flow.subject_of(&reader)?;
+            self.operator_unlink(&linked, &subject)?;
+            flow.drafts(&reader)?.expect(
+                "the unlinked account's session is refused",
+                401,
+                "unauthenticated",
+            )?;
             for path in ["/", super::SAMPLE_READER] {
                 let page = exchange(port, "GET", path, &[], None)?;
                 if flow
@@ -793,7 +803,7 @@ impl Run<'_> {
         }
         let _ = std::fs::remove_dir_all(&outbox);
         println!(
-            "==> D-05: activation lock 501; sign-in via outbox worker → needs_principal → provision; network ceiling 429 + Retry-After behind a trusted proxy; isolation; logout per session; email change keeps the subject, freed address unlinked; suspension and disable close authority; Identity down is 503, public reading 200; local-outbox outage recovered"
+            "==> D-05: activation lock 501; sign-in via outbox worker → needs_principal → provision; network ceiling 429 + Retry-After behind a trusted proxy; isolation; logout per session; email change keeps the subject, freed address unlinked; suspension and disable close authority; Identity down is 503, public reading 200; local-outbox outage recovered; operator unlink of a Google link by the runtime role"
         );
         Ok(())
     }
