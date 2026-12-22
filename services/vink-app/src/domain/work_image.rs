@@ -538,7 +538,7 @@ mod tests {
 
     #[test]
     fn a_literal_document_names_no_image() {
-        let literal = Document::new(DocumentFormat::Default, &node(1)).unwrap();
+        let literal = Document::new(DocumentFormat::Default, node(1)).unwrap();
         assert!(ImageReferences::of(&literal).is_empty());
         assert!(!references(&node(1)).is_empty());
     }
