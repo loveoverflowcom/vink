@@ -4,8 +4,8 @@
 //! author's uploads are therefore serial at commit, so two requests never pass the same quota
 //! twice, and a suspension, a deletion or a removal is seen either wholly before or wholly after.
 //!
-//! A save (`save_draft`) takes the standing, then the images it links, then the draft row. Whoever
-//! removes a ready image (#1217) must lock that image's row before reading its links.
+//! A save (`save_draft`) takes the standing, then the images it links, then the draft row. Removing
+//! an image (`image_reclaim`, #1217) locks that image's row before it reads the links.
 
 use std::collections::BTreeSet;
 
@@ -64,7 +64,7 @@ struct UploadRow {
     sha256: Option<Vec<u8>>,
 }
 
-fn count(raw: i64) -> Result<u64, StoreError> {
+pub(super) fn count(raw: i64) -> Result<u64, StoreError> {
     u64::try_from(raw).map_err(|e| integrity("work image size", e))
 }
 
@@ -76,7 +76,7 @@ fn side(raw: i32) -> Result<u32, StoreError> {
     u32::try_from(raw).map_err(|e| integrity("work image dimensions", e))
 }
 
-fn digest(raw: &[u8]) -> Result<Sha256Digest, StoreError> {
+pub(super) fn digest(raw: &[u8]) -> Result<Sha256Digest, StoreError> {
     raw.try_into()
         .map(Sha256Digest)
         .map_err(|e| integrity("work image digest", e))
@@ -86,7 +86,8 @@ impl UploadRow {
     fn upload(&self) -> Result<StoredUpload, StoreError> {
         let state = match self.state.as_str() {
             "pending" => UploadState::Pending { live: self.live },
-            "failed" => UploadState::Failed,
+            // A reclaimed upload (#1217) answers its old command like a failed one.
+            "failed" | "purging" | "purged" => UploadState::Failed,
             "rejected" => self
                 .rejection
                 .as_deref()
@@ -140,31 +141,41 @@ async fn fence(
         .map_err(classify)
 }
 
-/// What the author holds besides `except`. Expired reservations hold nothing.
+/// What the author holds besides `except`, and how many uploads were refused within one lease.
+/// Expired reservations hold nothing.
 async fn usage(
     tx: &mut Transaction<'_, Postgres>,
     owner: PrincipalId,
     work: WorkId,
     except: Option<AssetId>,
+    limits: &UploadLimits,
 ) -> Result<Usage, StoreError> {
-    let (work_images, owner_bytes, owner_pending): (i64, i64, i64) = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE work_id = $2),
-                coalesce(sum(coalesce(bytes, declared_bytes)), 0)::bigint,
-                count(*) FILTER (WHERE state = 'pending')
-           FROM work_images
-          WHERE owner_id = $1 AND id IS DISTINCT FROM $3
-            AND (state = 'ready' OR (state = 'pending' AND lease_expires_at > clock_timestamp()))",
-    )
-    .bind(owner.as_uuid())
-    .bind(work.as_uuid())
-    .bind(except.map(|asset| asset.as_uuid()))
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(classify)?;
+    let (work_images, owner_bytes, owner_pending, owner_refused): (i64, i64, i64, i64) =
+        sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE held AND work_id = $2),
+                    coalesce(sum(coalesce(bytes, declared_bytes)) FILTER (WHERE held), 0)::bigint,
+                    count(*) FILTER (WHERE held AND state = 'pending'),
+                    count(*) FILTER (WHERE NOT held)
+               FROM (SELECT *, state IN ('ready', 'pending') AS held FROM work_images
+                      WHERE owner_id = $1 AND id IS DISTINCT FROM $3
+                        AND (state = 'ready'
+                          OR (state = 'pending' AND lease_expires_at > clock_timestamp())
+                          OR (state IN ('rejected', 'failed')
+                              AND settled_at > clock_timestamp() - make_interval(secs => $4)))
+                    ) recent",
+        )
+        .bind(owner.as_uuid())
+        .bind(work.as_uuid())
+        .bind(except.map(|asset| asset.as_uuid()))
+        .bind(limits.lease.as_seconds_f64())
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(classify)?;
     Ok(Usage {
         work_images: count(work_images)?,
         owner_bytes: count(owner_bytes)?,
         owner_pending: count(owner_pending)?,
+        owner_refused: count(owner_refused)?,
     })
 }
 
@@ -286,7 +297,14 @@ impl WorkImageStore for PgStore {
         .await
         .map_err(classify)?;
         let existing = existing.as_ref().map(UploadRow::upload).transpose()?;
-        let held = usage(&mut tx, owner, work, existing.map(|upload| upload.asset)).await?;
+        let held = usage(
+            &mut tx,
+            owner,
+            work,
+            existing.map(|upload| upload.asset),
+            limits,
+        )
+        .await?;
         let lease = limits.lease.as_seconds_f64();
         let reservation = match admit(existing.as_ref(), work, &command.image, held, limits) {
             Admission::Refused(refusal) => return Ok(Some(Err(refusal))),
@@ -399,7 +417,7 @@ impl WorkImageStore for PgStore {
         .await
         .map_err(classify)?;
         let Some(row) = row else { return Ok(None) };
-        let held = usage(&mut tx, owner, work, Some(asset)).await?;
+        let held = usage(&mut tx, owner, work, Some(asset), limits).await?;
         let settlement = settle(row.upload()?.state, facts, held, limits);
         if settlement == Settlement::Confirm {
             let side =

@@ -900,7 +900,7 @@ code-specific members named below. Branch on `code`; `message` is developer text
 | 422 | `image_content_mismatch` | Byte nhận được không đúng độ dài hoặc digest đã khai báo. Chưa ghi gì, gửi lại được | [error.image_content_mismatch.json](fixtures/error.image_content_mismatch.json) |
 | 409 | `image_quota_exceeded` | Tác giả hoặc tác phẩm hết hạn mức ảnh, tính cả chỗ đang giữ | [error.image_quota_exceeded.json](fixtures/error.image_quota_exceeded.json) |
 | 409 | `image_upload_closed` | Lượt giữ chỗ hết hạn hoặc cần đối soát | [error.image_upload_closed.json](fixtures/error.image_upload_closed.json) |
-| 503 | `image_upload_busy` | Quá nhiều ảnh đang xử lý. Có `Retry-After` | [error.image_upload_busy.json](fixtures/error.image_upload_busy.json) |
+| 503 | `image_upload_busy` | Quá nhiều ảnh đang xử lý, hoặc tác giả vừa gửi quá nhiều tệp bị từ chối. Có `Retry-After` | [error.image_upload_busy.json](fixtures/error.image_upload_busy.json) |
 | 408 | `image_upload_timeout` | Byte không tới đủ trong thời hạn. Chưa ghi gì | [error.image_upload_timeout.json](fixtures/error.image_upload_timeout.json) |
 | 501 | `authority_not_configured` | Sign-in routes when no Identity authority resolves requests | [error.authority_not_configured.json](fixtures/error.authority_not_configured.json) |
 | 429 | `rate_limited` | A sign-in ceiling refused the request (this network, or Identity's per-address/account/global ceiling); `Retry-After` when known | [error.rate_limited.json](fixtures/error.rate_limited.json) |

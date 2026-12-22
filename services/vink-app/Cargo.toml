@@ -50,7 +50,8 @@ hmac = { version = "0.13.0", optional = true }
 form_urlencoded = { version = "1.2.2", optional = true }
 # Markdown title authority (#263): CommonMark AST, no HTML renderer or CLI features.
 vink-markdown-text = { path = "../../packages/markdown-text", optional = true }
-# Codecs and the image store: only the API host links them (WR-08), never app-core or the Worker.
+# Codecs and the image store (WR-08): the API host links both, the Worker only the store, app-core
+# neither.
 vink-media = { path = "../vink-media", optional = true }
 
 [dev-dependencies]

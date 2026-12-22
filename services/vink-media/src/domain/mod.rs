@@ -302,6 +302,11 @@ pub trait MediaStore: Send + Sync {
     /// Reads the complete committed bytes for `key`.
     fn read(&self, key: &ObjectKey) -> Result<Vec<u8>, StoreError>;
 
+    /// The committed size of `key`, with the same errors as `read`. It proves presence, not content.
+    fn size(&self, key: &ObjectKey) -> Result<u64, StoreError> {
+        self.read(key).map(|bytes| bytes.len() as u64)
+    }
+
     /// Deletes `key` if present; deleting an absent key is safe and idempotent.
     fn delete(&self, key: &ObjectKey) -> Result<DeleteOutcome, StoreError>;
 }

@@ -338,6 +338,7 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
             COLLECTIONS_DIRECT_AUDIENCE_MIGRATION,
             WORK_IMAGES_MIGRATION,
             WORKING_DRAFT_IMAGES_MIGRATION,
+            WORK_IMAGE_RECLAIM_MIGRATION,
         ]
     );
     // A binary embedding only the prior ledger is not ready after an additive migration.

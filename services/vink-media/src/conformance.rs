@@ -18,10 +18,9 @@ use crate::domain::{ContentDigest, DeleteOutcome, MediaStore, ObjectKey, StoreEr
 pub fn assert_media_store_contract<S: MediaStore + 'static>(store: Arc<S>) {
     // 1. Missing key returns NotFound (not Unavailable).
     let absent = ObjectKey::generate();
-    assert_eq!(
-        store.read(&absent),
-        Err(StoreError::NotFound { key: absent })
-    );
+    let missing = StoreError::NotFound { key: absent };
+    assert_eq!(store.read(&absent), Err(missing.clone()));
+    assert_eq!(store.size(&absent), Err(missing));
 
     // 2. put_new + exact byte roundtrip + digest verification.
     let key = ObjectKey::generate();
@@ -34,6 +33,7 @@ pub fn assert_media_store_contract<S: MediaStore + 'static>(store: Arc<S>) {
     assert_eq!(receipt.bytes, payload_a.len() as u64);
     assert_eq!(receipt.digest, expected_digest);
     assert_eq!(store.read(&key).expect("read committed object"), payload_a);
+    assert_eq!(store.size(&key), Ok(payload_a.len() as u64));
 
     // 3. Immutability: second put_new on the same key must fail without overwriting.
     let payload_b = b"mutated-payload-must-never-overwrite".to_vec();
