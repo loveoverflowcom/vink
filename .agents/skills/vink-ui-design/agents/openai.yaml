@@ -1,4 +1,4 @@
 interface:
   display_name: "Vink UI Design"
-  short_description: "M3 Expressive cho trải nghiệm viết và đọc tiếng Việt"
-  default_prompt: "Dùng $vink-ui-design để thiết kế Vink theo M3 Expressive, trình bày bố cục trước khi sinh UI và tiếp tục phần triển khai đã giao."
+  short_description: "Thiết kế màn, luồng và component Vink trước khi viết mã"
+  default_prompt: "Dùng $vink-ui-design để thiết kế màn hoặc luồng tôi nêu, trình bày bố cục trước khi sinh UI rồi tiếp tục phần đã giao."

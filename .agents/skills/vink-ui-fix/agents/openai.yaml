@@ -1,6 +1,6 @@
 interface:
   display_name: "Vink UI Fix"
-  short_description: "Sửa lỗi UI Vink hoặc soạn bàn giao triển khai"
-  default_prompt: "Dùng $vink-ui-fix để mô tả ngắn vùng sửa trước patch, sửa lỗi UI Vink đúng owner và kiểm lại cùng kịch bản."
+  short_description: "Sửa lỗi UI Vink đã khoanh vùng hoặc soạn bàn giao"
+  default_prompt: "Dùng $vink-ui-fix để sửa lỗi UI tôi nêu: mô tả ngắn vùng sửa trước patch, sửa đúng owner và kiểm lại cùng kịch bản."
 policy:
   allow_implicit_invocation: true

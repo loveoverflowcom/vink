@@ -1,43 +1,50 @@
 ---
 name: vink-ui-design
-description: Design Vink reading, writing, discovery, collection and workshop experiences with layout alternatives and a visible spec before UI generation. Use for Material 3 Expressive, tokens, Vietnamese typography, copy and accessibility; not backend policy.
+description: Design or redesign a Vink screen, flow or component whose layout, look or copy is still open, from sketches to a chosen spec. Code for a chosen design starts at vink-leptos-web or vink-cmp-mobile, a located defect at vink-ui-fix, a review at vink-ui-inspector.
 ---
 
 # Vink UI design
 
-Read the [vision](../../../docs/product/vision.md), UX/WR/AUD/PUB/COL/HTG/RANK/TOP requirements in
-[requirements](../../../docs/product/requirements.md), the relevant decisions in the
-[TOML registry](../../../docs/decisions/README.md) and actual
-design/component owners. Use [vink-leptos-web](../vink-leptos-web/SKILL.md) or
-[vink-cmp-mobile](../vink-cmp-mobile/SKILL.md) for renderer implementation and
-[vink-publication](../vink-publication/SKILL.md) for the meaning of publication states.
-When a screen or flow hits an unresolved product rule (`OPEN` items in `O-01..O-19` or new authority/state
-questions), clarify it with [vink-shape](../vink-shape/SKILL.md); when a design settles or updates
-a documented UX/state contract, record it with [vink-specify](../vink-specify/SKILL.md).
-For interaction UX tasks (cử chỉ vuốt/kéo, chuyển động transition/motion, vòng đời focus, bàn phím/IME,
-overlay/dialog/sheet, phục hồi vị trí cuộn, reduced motion, hoặc hiệu năng cảm nhận), áp dụng chuẩn mực tại
-[interaction UX](references/interaction-ux.md) và tích hợp vào [vink-layout-spec](../vink-layout-spec/SKILL.md).
-For an audit-only request, inspect and report; fixing requires scope already granted by the user.
+Owns the design choice: who the screen serves, what it emphasizes, how it reads. The
+[LayoutSpec](../vink-layout-spec/SKILL.md) convention owns how a layout is written down and the renderer
+skill owns code. An audit-only request observes and reports; it creates no new design.
+
+## Pick the path
+
+| Request | Do | Stop or continue |
+| --- | --- | --- |
+| Sketch or options only | The requested number of directions, each with the same inputs and the same hard state | Stop at the sketches; wait for a selection only when asked |
+| New screen or substantial redesign, no direction chosen | Compare 2–3 different structures, recommend one, detail its spec | Continue into the prototype or code already authorized |
+| Direction already chosen | Keep it and fill only what its spec is missing | Do not reopen the comparison |
+| “Make it look better” | Compare hierarchy, spacing, tokens and states at one viewport; keep what every action means | A new behavior is a product question, not styling |
+| Small change with no open design choice | One short regional spec | Repair or renderer skill does the edit |
+
+Before the first UI code edit, generation script or preview call, publish the spec in a progress message or
+linked document. This adds no approval gate: continue when the work is authorized. The spec also owns later
+structural and CTA changes, so explain and update it before changing the UI again.
+
+## Look up what this screen needs
+
+Start from the surface's current spec in the
+[LayoutSpec list](../../../docs/design-system/README.md#layoutspec-hiện-hành-theo-bề-mặt) and its requirement
+in the [domain map](../../../docs/domains/README.md). Check a decision with
+`cargo xtask decision query <ID>`. Open the rest only when the row applies.
+
+| The design needs | Open |
+| --- | --- |
+| Roles, state names, sample text, viewports for a surface | [Surfaces and states](references/surfaces-and-states.md) |
+| Color, type, shape, copy or component states | [Design system](references/design-system.md) |
+| Gesture, motion, focus, IME, overlay or scroll behavior | The matching section of [interaction UX](references/interaction-ux.md) |
+| Criteria for reviewing the result, or the standing of a visual reference | The matching rows of [UX quality](references/ux-quality.md) |
+| An existing component or its code owner | [Source map](references/source-map.md) |
+| What a publication state means | [vink-publication](../vink-publication/SKILL.md) |
+| A product rule, authority or state nobody has decided | [vink-shape](../vink-shape/SKILL.md) for that question |
+| A settled design that changes a documented UX or state contract | [vink-specify](../vink-specify/SKILL.md) |
+| Authorized implementation | [vink-leptos-web](../vink-leptos-web/SKILL.md) or [vink-cmp-mobile](../vink-cmp-mobile/SKILL.md), only for the renderer in scope |
 
 ## Design for the literary task
 
-Before styling, name the reader/writer's goal, primary content, primary action and state.
-Use [vink-layout-spec](../vink-layout-spec/SKILL.md) as the shared layout convention:
-brief → alternatives when needed → recommendation → selected spec → authorized UI
-generation → comparison against that spec. Publish the spec in a progress message or
-linked document before the first UI code edit, generation script or preview call.
-For a new screen or substantial redesign without a chosen direction, compare 2–3
-different structures with the same inputs, then recommend and detail one. Respect the
-user's requested count and an already selected direction. For a small fix, use the
-short regional spec; audit-only work observes and reports without creating a new design.
-This adds no approval gate: continue when prototype/implementation is authorized;
-stop at sketches or wait for selection only when requested. The spec owns any later
-structural/CTA changes as well; explain and update it before changing the UI again.
-
-Since 10/11/2026 (`PRODUCT-DECISIONS-20261110`), Vink focuses on short-form literary posts and
-personal collections; multi-chapter works (`WR-04`), `Tạp Chí` / magazine curation (`ED-02`) and
-age policy (`D-11`) are `DEFERRED` (do not include them in default navigation or flows unless the
-user explicitly asks to explore them).
+Name the reader's or writer's goal, the primary content, the primary action and the state first.
 
 | Surface | Expression | Main concern |
 | --- | --- | --- |
@@ -47,78 +54,44 @@ user explicitly asks to explore them).
 | Khám phá / Bộ sưu tập | Medium | Finite discovery (`Đề xuất`, `Top 100`, form/root/child theme tags) and personal collections (`COL-01..06`) |
 | Moderation / author status | Restrained | Separate audience, per-revision review outcome, current public pointer and honest appeal state |
 
-You may design **target UX ahead of backend/runtime completion**. Whenever a design includes
-capabilities not yet wired end-to-end in the current checkout, the spec must explicitly separate:
-(1) **Target UX vs current runtime behavior**, (2) **Mock/sample fixtures vs live API/store data**,
-and (3) **Runtime prerequisites** (migrations, endpoints, workers, auth) required before full
-acceptance.
+- **Deferred since 10/11/2026** (`PRODUCT-DECISIONS-20261110`): multi-chapter works (`WR-04`), `Tạp Chí`
+  curation (`ED-02`) and age policy (`D-11`). Keep them out of navigation and flows unless the user asks.
+- **Target UX may precede the backend.** The spec then separates target from current behavior, sample
+  fixtures from live data, and lists the runtime prerequisites (migrations, endpoints, workers, auth).
+- **M3 Expressive** emphasizes the main action and keeps reading quiet. Reuse
+  [UI components](../../../packages/ui-system/README.md) and Vink's Lavender roles; Cantos branding and
+  player patterns stay out. A new color starts in
+  [tokens.json](../../../packages/ui-system/shared/tokens.json); icons, fonts, rights and variants follow the
+  [asset guide](../../../packages/ui-system/shared/assets.md). Run `cargo xtask ui-tokens` after either;
+  never edit generated files.
 
-Use M3 Expressive to emphasize the main action and keep reading quiet. Reuse
-[UI components](../../../packages/ui-system/README.md) and Vink’s Lavender roles.
-Edit [tokens.json](../../../packages/ui-system/shared/tokens.json) before adding a color.
-Follow the [asset guide](../../../packages/ui-system/shared/assets.md) for icons, fonts,
-rights and variants. Run `cargo xtask ui-tokens` for token or icon changes. Never edit generated files.
+## Text, states and access
 
-Keep primitives, patterns and page styles with their [Tailwind owners](../vink-leptos-web/references/tailwind.md).
-Use [Preview](../../../apps/vink-preview/README.md) for fixtures and the
-[design baseline](../../../docs/design-system/README.md) for contrast. Keep Cantos branding and player patterns out.
+- Use real Vietnamese samples with diacritics, long titles, author names, dialogue and poetry. Keep authored
+  paragraphs, line breaks and stanza gaps at narrow widths and larger text. A poem is not a chapter list, and
+  paragraphs do not each get a card.
+- Write concise Vietnamese labels and accessible names, reusing the existing copy owner. Status, blockers and
+  the reason for a disabled action stay visible, never only in a hover tooltip.
+- Keep apart local edits, saving, saved, conflict, audience (“Chỉ mình tôi” / “Công khai”), waiting for
+  evaluation, retryable or needs-admin hold, policy rejection, the current public pointer and tombstone
+  deletion. Say what the person can do next without promising an SLA or an admin notification channel
+  (`MOD-08`, `MOD-10`). Render facts from their owner instead of repeating authority checks.
+- Discovery works with a small corpus: finite lists, a truthful empty state and a way to take part. Never
+  invent users, reads, reviews or engagement. Feedback intent is context, not a score or a policy exemption.
+- Plan headings and landmarks, named controls, visible focus, keyboard reach, dialog focus return and an
+  alternative to every gesture. State never relies on color alone. Text enlargement and reduced motion lose no
+  information and delay no action.
+- On the Web writing surface, the caret is the only focus mark; follow the
+  [current focus rule](../../../docs/domains/writing/editor-layout.md#focus-trên-mặt-viết-526).
 
-## Vietnamese text and states
+## Show evidence for what you claim
 
-Use real Vietnamese samples with diacritics, long titles, author names, dialogue and poetry.
-Check the selected font's glyph coverage, clipping, line height and fallback at target sizes.
-Preserve authored paragraphs, line breaks and stanza gaps at narrow widths and larger text.
-Do not make a poem look like a chapter list or wrap every paragraph in a separate card.
+A concept image is direction, not implementation. For a visual claim, capture and open the relevant state at a
+named viewport, theme, locale and text scale (`cargo xtask dev`, sample data seeded first) and compare before
+and after under the same scenario when a baseline exists. Check loading, empty, error, pending and success
+where they apply. Measure contrast in both schemes for each changed color pair. 100% text is the layout goal;
+200% is the accessibility and reflow goal and must still read clearly. Keyboard, a named screen reader and
+motion each need their own observation.
 
-Use concise Vietnamese labels and accessible names. Follow an existing copy owner when one
-exists; a future multilingual system is not required just to ship Vietnamese UI. Keep essential
-status/blocker information visible; optional help may use an accessible disclosure. Never put
-the only explanation for a disabled action in a hover-only tooltip.
-
-Separate local edits, saving, saved, conflict, audience (“Chỉ mình tôi” / “Công khai”), waiting
-for evaluation, retryable/needs-admin hold, policy rejection, current public pointer and tombstone
-deletion. Explain what the person can do next without promising an SLA or connected admin notification
-channel (`MOD-08`, `MOD-10`). Render facts from their owner instead of duplicating authority checks.
-
-Discovery must work with a small corpus: finite lists, truthful `Top 100` / `Đề xuất` states, a
-useful empty state and a clear way to participate. Do not manufacture users, reads, reviews or
-engagement. Feedback intent is context, not a star-score ranking or an exemption from policy.
-
-## Accessibility, evidence and references
-
-For the Web writing canvas, use the [Editor R4 focus delta](../../../docs/domains/writing/editor-layout.md#focus-trên-mặt-viết-526)
-for the Default title and both body formats. Keep the static title label and local marker visible at narrow widths.
-
-Check semantic headings/landmarks, named controls, visible focus, keyboard reachability,
-dialog focus restoration and alternatives to gestures/drag. Use text/icon/state as well as
-color; measure contrast for actual themes. Allow text enlargement and reduced motion without
-losing information or waiting for animation to complete an action.
-
-For a visual claim, capture and open the relevant state at a specified viewport, theme,
-locale and text scale (`cargo xtask dev`; seed sample data first). Recompute contrast for any
-changed color pair in both schemes. Compare before/after under the same scenario when available.
-Check loading, empty, error, pending and success states only where they apply. Interactive
-behavior, keyboard operation, a named screen reader and motion each require their own
-observation; an image cannot establish them.
-
-Design against the [UX quality](references/ux-quality.md) rubric: name the task and the single
-emphasis first, state which visual reference applies (concept, style anchor or regression
-baseline, with its approval status) and treat 100% as the layout goal and 200% as the
-accessibility/reflow goal that must still read clearly. A concept image is direction, not
-implementation evidence; with no approved reference, say so instead of promoting a screenshot.
-
-Report the changed flow/components, inspected artifacts and target conditions, concrete findings
-and material coverage gaps. For an audit, tie each finding to an observed problem and its user
-impact. A documentation/skill change alone needs link/metadata review, not screenshots.
-
-For a component-by-component audit use [vink-ui-inspector](../vink-ui-inspector/SKILL.md);
-for a scoped UI repair or implementation handoff use [vink-ui-fix](../vink-ui-fix/SKILL.md).
-Use the [layout template](../vink-layout-spec/references/layout-spec.md) and
-[examples](../vink-layout-spec/references/examples.md); LayoutSpec owns the notation, this skill
-owns design choices, and a preview or handoff reuses the existing spec instead of keeping a second
-tree. Read the applicable references:
-[product context](references/product-context.md), [design system](references/design-system.md),
-[interaction UX](references/interaction-ux.md), [UX quality](references/ux-quality.md),
-[surfaces and states](references/surfaces-and-states.md), [workflow and evidence](references/chat-workflow.md),
-and [source map](references/source-map.md). The bundled context is a dated snapshot; current
-repository files and explicit decisions take precedence.
+Report the changed flow or component, the artifacts opened with their conditions, the visual reference and its
+approval status (say so when none is approved), and the remaining gaps.
