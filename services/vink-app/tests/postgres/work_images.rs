@@ -307,14 +307,22 @@ async fn a_retry_after_a_lost_answer_gets_the_first_receipt(pool: PgPool) {
         json!({"asset_id": asset, "state": "ready", "image": {
             "mime": "image/webp", "width": 120, "height": 176, "bytes": stored.len()}})
     );
-    // The answer to the bytes was lost: both steps repeat the receipt, reading no body.
+    // POST recovers the receipt without another image. A repeated PUT still binds its bytes.
     assert_eq!(
         reserve(&host, &command).await,
         (StatusCode::OK, receipt.clone())
     );
-    let (_open, never_sent) = mpsc::unbounded_channel();
+    let mut wrong = image.clone();
+    wrong[0] ^= 1;
+    let (status, error) = put(&host, &asset, PNG, fed(&wrong)).await;
     assert_eq!(
-        put(&host, &asset, PNG, Body::new(Fed(never_sent))).await,
+        (status.as_u16(), code(&error)),
+        (422, "image_content_mismatch")
+    );
+    wrong.push(0);
+    assert_eq!(put(&host, &asset, PNG, fed(&wrong)).await.0.as_u16(), 413);
+    assert_eq!(
+        put(&host, &asset, PNG, fed(&image)).await,
         (StatusCode::OK, receipt)
     );
     assert_eq!(states(&pool).await, ["ready"]);
@@ -627,6 +635,48 @@ async fn losing_authority_while_the_body_arrives_gives_no_receipt(pool: PgPool) 
     let (status, body) = end(upload).await;
     assert_eq!((status.as_u16(), code(&body)), (404, "not_found"));
     assert_eq!(states(&pool).await, ["pending"]);
+}
+
+// The SELECT FOR UPDATE may finish while the lease is still live. Block just the final
+// UPDATE with a SHARE table lock, then let the lease expire before that statement runs.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn an_expired_lease_cannot_settle_while_waiting_to_write(pool: PgPool) {
+    let host = host(&pool).await;
+    let image = corpus("upright.png");
+    let asset = place(&host, &command("anh-het-han-01", PNG, &image)).await;
+    let object = object_of(&pool, &asset).await;
+    sqlx::query(
+        "UPDATE work_images SET lease_expires_at = clock_timestamp() + interval '2 seconds'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE work_images IN SHARE MODE")
+        .execute(&mut *gate)
+        .await
+        .unwrap();
+    let release = async {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let waiting: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT FROM pg_locks
+                      WHERE relation = 'work_images'::regclass AND mode = 'RowExclusiveLock'
+                        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                        AND NOT granted)"
+                ).fetch_one(&mut *gate).await.unwrap();
+                if waiting { break; }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.expect("confirmation must have reached the UPDATE");
+        sqlx::query("SELECT pg_sleep(greatest(0, extract(epoch FROM lease_expires_at - clock_timestamp()))) FROM work_images")
+            .execute(&mut *gate).await.unwrap();
+        gate.commit().await.unwrap();
+    };
+    let ((status, body), ()) = tokio::join!(put(&host, &asset, PNG, fed(&image)), release);
+    assert_eq!((status.as_u16(), code(&body)), (409, "image_upload_closed"));
+    assert_eq!(states(&pool).await, ["pending"]);
+    assert!(host.store.read(&object).is_ok());
 }
 
 // AC-02 and AC-03: the store and the database share no transaction. Each gap leaves the

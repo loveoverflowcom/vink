@@ -48,12 +48,13 @@ pub struct ImageWorkers {
     limits: ImageLimits,
 }
 
-#[derive(Debug)]
 struct Job {
     declared_mime: String,
     bytes: Vec<u8>,
     control: Control,
     reply: Reply,
+    // Dropped only after the worker gives up the input, even when the caller disconnects.
+    _guard: Box<dyn Send>,
 }
 
 impl ImageWorkers {
@@ -80,6 +81,17 @@ impl ImageWorkers {
     /// Hands one upload to the pool without blocking. The caller must already have checked who is
     /// uploading; nothing here grants access.
     pub fn submit(&self, declared_mime: &str, bytes: Vec<u8>) -> Result<ImageTask, ImageError> {
+        self.submit_with_guard(declared_mime, bytes, ())
+    }
+
+    /// Like [Self::submit], retaining the caller's admission guard until the input is released.
+    /// Cancelling a task cannot free its place while its bytes are queued or being decoded.
+    pub fn submit_with_guard(
+        &self,
+        declared_mime: &str,
+        bytes: Vec<u8>,
+        guard: impl Send + 'static,
+    ) -> Result<ImageTask, ImageError> {
         self.limits.check_input_bytes(bytes.len())?;
         let dropped = Arc::new(AtomicBool::new(false));
         let slot = Arc::new(Mutex::new(Slot::default()));
@@ -92,6 +104,7 @@ impl ImageWorkers {
                 Arc::clone(&self.stopping),
             ),
             reply: Reply(Arc::clone(&slot)),
+            _guard: Box::new(guard),
         };
         let jobs = self.jobs.as_ref().ok_or(ImageError::Cancelled)?;
         jobs.try_send(job).map_err(|refused| match refused {
@@ -187,4 +200,29 @@ impl Drop for Reply {
 /// No code panics while holding these locks, so a poisoned value is still consistent.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cancelled_job_keeps_its_place_until_the_queue_releases_the_bytes() {
+        // Control when a worker can take the job without timing a real codec.
+        let (jobs, queue) = sync_channel(1);
+        let workers = ImageWorkers {
+            jobs: Some(jobs),
+            threads: vec![],
+            stopping: Arc::new(AtomicBool::new(false)),
+            limits: ImageLimits::default(),
+        };
+        let place = Arc::new(());
+        let task = workers
+            .submit_with_guard("image/png", vec![1], Arc::clone(&place))
+            .unwrap();
+        drop(task);
+        assert_eq!(Arc::strong_count(&place), 2);
+        drop(queue.try_recv().unwrap());
+        assert_eq!(Arc::strong_count(&place), 1);
+    }
 }

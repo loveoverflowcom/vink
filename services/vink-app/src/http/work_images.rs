@@ -14,7 +14,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, api, proto::writing_pb};
 use crate::application::work_images::{
-    ImageReceipt, ImageReceiver, OpenedUpload, ReceivedImage, ReserveImage, WorkImageError,
+    ImageReceipt, ImageReceiver, ReceivedImage, ReserveImage, WorkImageError,
 };
 use crate::domain::ids::AssetId;
 use crate::domain::work_image::{DeclaredImage, ImageFacts, Refusal, Rejection};
@@ -225,13 +225,22 @@ impl ToProto for DraftImage {
     }
 }
 
-pub(super) fn routes() -> Router<AppState> {
-    Router::new()
-        .route(
-            "/drafts/{work_id}/images",
+pub(super) fn routes(enabled: bool) -> Router<AppState> {
+    // When disabled, neither resolve Identity nor extract the reservation body.
+    let (reserve_route, receive_route) = if enabled {
+        (
             post(reserve).layer(DefaultBodyLimit::max(MAX_RESERVE_BODY_BYTES)),
+            put(receive),
         )
-        .route("/drafts/{work_id}/images/{asset_id}/content", put(receive))
+    } else {
+        (
+            post(|| async { ApiError::NotFound }),
+            put(|| async { ApiError::NotFound }),
+        )
+    };
+    Router::new()
+        .route("/drafts/{work_id}/images", reserve_route)
+        .route("/drafts/{work_id}/images/{asset_id}/content", receive_route)
         .route_layer(middleware::from_fn(super::wire::negotiate))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -284,21 +293,18 @@ async fn receive(
     let owner = actor.ok_or(ApiError::Unauthenticated)?;
     let work = api::work_id(&work)?;
     let asset = AssetId::parse(&asset).ok_or(ApiError::NotFound)?;
-    let awaited = match state.vink.open_work_image(Some(owner), work, asset).await? {
-        // The first answer was lost. The body is not read again.
-        OpenedUpload::Ready(receipt) => return Ok(Wired(receipt.into())),
-        OpenedUpload::Awaiting(awaited) => awaited,
-    };
-    check_framing(request.headers(), &awaited.image)?;
+    let upload = state.vink.open_work_image(Some(owner), work, asset).await?;
+    let declared = upload.declared();
+    check_framing(request.headers(), &declared)?;
     let seat = media
         .enter(owner)
         .ok_or(ApiError::Image(ImageRefusal::Busy))?;
-    let image = tokio::time::timeout(media.body_deadline, read(request, awaited.image))
+    let image = tokio::time::timeout(media.body_deadline, read(request, declared))
         .await
         .map_err(|_| ApiError::Image(ImageRefusal::TimedOut))??;
     let receipt = state
         .vink
-        .finish_work_image(Some(owner), work, awaited, image, &seat, &media.limits)
+        .finish_work_image(upload, image, &seat, &media.limits)
         .await?;
     Ok(Wired(receipt.into()))
 }
@@ -511,7 +517,13 @@ mod tests {
         }
     }
 
-    async fn status(media: bool, signed_in: bool, origin: &str, method: &str, path: &str) -> u16 {
+    async fn status(
+        media_enabled: bool,
+        signed_in: bool,
+        origin: &str,
+        method: &str,
+        path: &str,
+    ) -> u16 {
         // Nothing listens on port 1: reaching the database answers `503`.
         let pool =
             crate::persistence::lazy_pool("postgres://vink:unused@127.0.0.1:1/vink").unwrap();
@@ -520,7 +532,7 @@ mod tests {
         } else {
             std::sync::Arc::new(crate::identity::NoAuthority)
         };
-        let media = media.then(|| {
+        let media = media_enabled.then(|| {
             crate::media::MediaUploads::with_store(
                 std::sync::Arc::new(vink_media::MemoryMediaStore::new()),
                 UploadLimits::TRIAL,
@@ -536,7 +548,7 @@ mod tests {
             )
             .with_media_uploads(media),
         );
-        let body = if method == "POST" {
+        let body = if media_enabled && method == "POST" {
             Body::from(json_fixture("draft.image.reserve.request.json").to_string())
         } else {
             Body::new(Untouched)

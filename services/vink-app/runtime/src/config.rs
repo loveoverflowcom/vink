@@ -176,7 +176,7 @@ impl fmt::Debug for Config {
             )
             .field("staff", &self.staff)
             .field("staff_analytics", &self.staff_analytics)
-            .field("media_root", &self.media_root)
+            .field("media_uploads_enabled", &self.media_root.is_some())
             .field("log_format", &self.log_format)
             .finish()
     }
@@ -945,12 +945,9 @@ mod tests {
                 .media_root,
             None
         );
-        assert_eq!(
-            with(&[root, ("VINK_MEDIA_UPLOADS", "enabled")])
-                .unwrap()
-                .media_root,
-            Some(PathBuf::from("/var/lib/vink-app/media"))
-        );
+        let enabled = with(&[root, ("VINK_MEDIA_UPLOADS", "enabled")]).unwrap();
+        assert_eq!(enabled.media_root, Some(PathBuf::from(root.1)));
+        assert!(!format!("{enabled:?}").contains(root.1));
         for extra in [
             &[("VINK_MEDIA_UPLOADS", "enabled")][..],
             &[

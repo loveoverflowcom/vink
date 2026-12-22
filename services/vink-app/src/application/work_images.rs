@@ -44,18 +44,24 @@ pub struct ImageReceipt {
     pub facts: ImageFacts,
 }
 
-/// A reservation that may receive its bytes. `object` is the server's storage key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AwaitedImage {
-    pub asset: AssetId,
-    pub object: Uuid,
-    pub image: DeclaredImage,
+/// Authority and payload come from the same admitted upload, never from the PUT body.
+pub struct OpenedUpload {
+    owner: PrincipalId,
+    work: WorkId,
+    asset: AssetId,
+    image: DeclaredImage,
+    target: UploadTarget,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OpenedUpload {
-    Awaiting(AwaitedImage),
-    Ready(ImageReceipt),
+enum UploadTarget {
+    Store(Uuid),
+    Replay(ImageFacts),
+}
+
+impl OpenedUpload {
+    pub fn declared(&self) -> DeclaredImage {
+        self.image
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -254,45 +260,57 @@ impl<S: WorkImageStore> Vink<S> {
             .open_image(owner, work, asset)
             .await?
             .ok_or(WorkImageError::NotFound)?;
-        match upload.state {
-            UploadState::Pending { live: true } => Ok(OpenedUpload::Awaiting(AwaitedImage {
-                asset,
-                object,
-                image: upload.image,
-            })),
-            UploadState::Ready(facts) => Ok(OpenedUpload::Ready(ImageReceipt { asset, facts })),
-            UploadState::Rejected(kind) => Err(WorkImageError::Refused(Refusal::Rejected(kind))),
-            UploadState::Pending { live: false } | UploadState::Failed => {
-                Err(WorkImageError::Refused(Refusal::Closed))
+        let target = match upload.state {
+            UploadState::Pending { live: true } => UploadTarget::Store(object),
+            UploadState::Ready(facts) => UploadTarget::Replay(facts),
+            UploadState::Rejected(kind) => {
+                return Err(WorkImageError::Refused(Refusal::Rejected(kind)));
             }
-        }
+            UploadState::Pending { live: false } | UploadState::Failed => {
+                return Err(WorkImageError::Refused(Refusal::Closed));
+            }
+        };
+        Ok(OpenedUpload {
+            owner,
+            work,
+            asset,
+            image: upload.image,
+            target,
+        })
     }
 
     /// Stores verified bytes and confirms them. Losing the author's standing, the draft or the
     /// lease in the meantime refuses the receipt; the stored object stays named by its row.
     pub async fn finish_work_image<V: ImageVault>(
         &self,
-        actor: Option<PrincipalId>,
-        work: WorkId,
-        awaited: AwaitedImage,
+        upload: OpenedUpload,
         image: ReceivedImage,
         vault: &V,
         limits: &UploadLimits,
     ) -> Result<ImageReceipt, WorkImageError> {
-        let owner = actor.ok_or(WorkImageError::Unauthenticated)?;
-        let asset = awaited.asset;
-        let facts = match vault.keep(awaited.object, image).await {
-            Ok(facts) => facts,
-            Err(KeepError::Busy) => return Err(WorkImageError::Busy),
-            Err(KeepError::Unavailable) => return Err(WorkImageError::Unavailable),
-            Err(KeepError::Rejected(kind)) => {
-                self.store.close_image(owner, asset, Some(kind)).await?;
-                return Err(WorkImageError::Refused(Refusal::Rejected(kind)));
-            }
-            Err(KeepError::Conflict) => {
-                self.store.close_image(owner, asset, None).await?;
-                return Err(WorkImageError::Refused(Refusal::Closed));
-            }
+        let OpenedUpload {
+            owner,
+            work,
+            asset,
+            target,
+            ..
+        } = upload;
+        // A replay checks the same bytes and current authority, without another codec or store write.
+        let facts = match target {
+            UploadTarget::Replay(first) => first,
+            UploadTarget::Store(object) => match vault.keep(object, image).await {
+                Ok(facts) => facts,
+                Err(KeepError::Busy) => return Err(WorkImageError::Busy),
+                Err(KeepError::Unavailable) => return Err(WorkImageError::Unavailable),
+                Err(KeepError::Rejected(kind)) => {
+                    self.store.close_image(owner, asset, Some(kind)).await?;
+                    return Err(WorkImageError::Refused(Refusal::Rejected(kind)));
+                }
+                Err(KeepError::Conflict) => {
+                    self.store.close_image(owner, asset, None).await?;
+                    return Err(WorkImageError::Refused(Refusal::Closed));
+                }
+            },
         };
         match self
             .store

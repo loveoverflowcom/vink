@@ -100,8 +100,10 @@ Trường, mã trạng thái và fixture nằm ở [hợp đồng HTTP](../../..
    nháp, vòng đời, hạn mức và hạn giữ chỗ. Đủ điều kiện mới chuyển `ready` và trả biên nhận.
 
 **Mất phản hồi.** Gửi lại đúng lệnh giữ chỗ trả cùng `asset_id`, và trả biên nhận đầu tiên nếu ảnh đã
-sẵn sàng. Gửi lại byte cho ảnh đã sẵn sàng trả biên nhận cũ mà không đọc body. Khóa dùng lại với tác
-phẩm hoặc dữ liệu khác bị từ chối. Lượt giữ chỗ hết hạn được gia hạn bằng chính lệnh cũ.
+sẵn sàng. Đây là cách lấy lại biên nhận mà không gửi lại tệp. Nếu gọi lại `PUT`, App vẫn kiểm MIME,
+số byte và digest dưới cùng trần nhận trước khi trả biên nhận cũ, không chạy lại codec hay ghi kho.
+Khóa dùng lại với tác phẩm hoặc dữ liệu khác bị từ chối. Chính lệnh cũ có thể gia hạn chỗ đã hết hạn.
+Câu lệnh chuyển sang `ready` kiểm hạn lần cuối để thời gian chờ ghi không tạo biên nhận quá hạn.
 
 **Lỗi giữa kho và DB.** Khi kho đã nhận tệp mà bước xác nhận không thành, không có biên nhận. Hàng vẫn
 giữ khóa kho, ở `pending` quá hạn hoặc `failed` (kho có byte khác dưới cùng khóa). Đó là hai nhóm mà
@@ -134,8 +136,21 @@ Số đo chỉ gồm bước nhận và giải mã, chưa gồm codec ảnh. Đ�
 ngoại lệ có tên (`raw_request_types`) trong [catalog API](../../architecture/protobuf-api-contracts.md).
 
 **Riêng tư.** Biên nhận chỉ có ID, MIME, hai chiều và số byte của ảnh đã chuẩn hóa. Khóa kho, đường dẫn,
-digest và URL không rời App. Log chỉ ghi khóa kho và loại lỗi, không ghi byte, tên tệp hoặc chữ của nháp.
-Lệnh không có trường tên tệp.
+digest và URL không rời App. Khi kho lỗi, log chỉ ghi loại lỗi. Không ghi khóa kho, đường dẫn, chi tiết
+do kho trả về, byte, tên tệp hoặc chữ của nháp. Lệnh không có trường tên tệp.
+
+**Các lựa chọn kỹ thuật của #1215**
+
+- **CHOICE-02** giữ kết quả `rejected` để trả lại đúng lỗi khi mất phản hồi. Không tính hàng này vào
+  quota ảnh vì không có tệp hợp lệ. Số hàng vẫn có thể tăng nhanh. [#1217](https://github.com/loveoverflowcom/vink/issues/1217)
+  cần xử lý tần suất và dọn hàng cùng quy tắc giữ biên nhận trước khi mở ghi ở production.
+- **CHOICE-03** dùng chung `409 image_upload_closed`. Sau lỗi này ở `PUT`, gửi lại lệnh giữ chỗ cũ.
+  Nếu lệnh đó cũng trả mã này, khóa cũ cần đối soát và client dùng khóa mới. Như vậy client xác định
+  được bước tiếp theo mà không cần biết tình trạng nội bộ của kho.
+- **CHOICE-04** giữ các tham số thử trong bảng. Trần một ảnh khớp codec, năm body khớp một luồng xử lý
+  và bốn chỗ đợi, hai body mỗi tác giả để còn chỗ cho người khác. Khi mất kết nối, chỗ vẫn được giữ
+  tới khi codec hoặc kho nhả dữ liệu. Số đo trên chỉ áp dụng cho bước nhận. Cần đo tải và bộ nhớ
+  trên máy đích trước khi điều chỉnh các ngưỡng hoặc mở ghi thật.
 
 ## Ảnh hợp lệ và ảnh được phép đăng
 

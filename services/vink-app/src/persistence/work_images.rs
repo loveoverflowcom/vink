@@ -300,11 +300,12 @@ impl WorkImageStore for PgStore {
         if settlement == Settlement::Confirm {
             let side =
                 |raw: u32| i32::try_from(raw).map_err(|e| integrity("work image dimensions", e));
-            sqlx::query(
+            // Quota calculation or waiting to write can outlast a lease that was live at SELECT.
+            let updated = sqlx::query(
                 "UPDATE work_images
                     SET state = 'ready', mime = 'image/webp', bytes = $2, width = $3, height = $4,
                         sha256 = $5, settled_at = clock_timestamp()
-                  WHERE id = $1",
+                  WHERE id = $1 AND state = 'pending' AND lease_expires_at > clock_timestamp()",
             )
             .bind(asset.as_uuid())
             .bind(stored_bytes(facts.bytes)?)
@@ -314,6 +315,9 @@ impl WorkImageStore for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
+            if updated.rows_affected() != 1 {
+                return Ok(Some(Settlement::Refused(Refusal::Closed)));
+            }
             tx.commit().await.map_err(classify)?;
         }
         Ok(Some(settlement))

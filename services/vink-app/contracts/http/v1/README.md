@@ -288,15 +288,16 @@ Quy tắc, hạn mức thử và lý do tách hai lượt gọi nằm ở
 
 - **Giữ chỗ.** `command_key` theo ngữ pháp chung 8–128 ký tự `A-Za-z0-9_-`, `mime` là `image/jpeg`,
   `image/png` hoặc `image/webp`, `bytes` là độ dài chính xác, `sha256` gồm 64 chữ số hex thường. Body
-  tối đa 4.096 byte. Trường lạ như tên tệp bị từ chối.
+  tối đa 4.096 byte. JSON từ chối trường lạ như tên tệp. Protobuf bỏ qua trường chưa biết.
 - **Gửi byte.** `Content-Type` đúng `mime` đã khai báo. Có `Content-Length` thì phải khớp `bytes`,
   chunked bị dừng khi vượt `bytes`. Khách, người khác, phiên Staff, nháp chưa có, tác phẩm đã xóa hoặc
   `asset_id` của bài khác bị từ chối trước khi đọc byte đầu tiên.
 - **Thử lại.** Mất phản hồi thì gửi lại đúng lệnh giữ chỗ. `ready` là biên nhận đầu tiên, không cần gửi
-  byte nữa. `awaiting_bytes` thì gửi lại byte. `503` và `408` giữ nguyên chỗ. `409 image_upload_closed`
+  byte nữa. `awaiting_bytes` thì gửi lại byte. Nếu gửi lại `PUT` khi đã `ready`, App vẫn kiểm loại,
+  độ dài và digest trước khi trả biên nhận cũ. Không ghi thêm ảnh. `503` và `408` không hủy chỗ đã giữ. `409 image_upload_closed`
   khi lượt giữ chỗ đã hết hạn: gửi lại lệnh cũ để gia hạn. Nếu lệnh cũ cũng trả mã này thì dùng khóa mới.
   Khi từ chối giữa lúc đang gửi, máy chủ đóng kết nối nên client có thể chỉ thấy lỗi mạng. Lệnh giữ chỗ
-  nhỏ luôn cho biết trạng thái thật.
+  nhỏ giúp kiểm tra lại trạng thái sau khi kết nối trở lại.
 - **Biên nhận.** Chỉ có `asset_id`, `state` và dữ kiện của ảnh đã chuẩn hóa (`mime`, `width`, `height`,
   `bytes`). Ảnh `ready` chưa thuộc nội dung nháp và chưa có đường đọc.
 

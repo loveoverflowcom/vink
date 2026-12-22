@@ -18,7 +18,7 @@ use crate::application::work_images::{ImageVault, KeepError, ReceivedImage};
 use crate::domain::ids::PrincipalId;
 use crate::domain::work_image::{ImageFacts, Rejection, Sha256Digest, UploadLimits};
 
-/// Bodies held in memory at once, over all authors: what the codec can run plus what it queues.
+/// Bodies held in memory at once by a single author.
 const OWNER_BODIES: usize = 2;
 
 /// Longest time one body may take to arrive.
@@ -130,7 +130,7 @@ impl ImageVault for Seat {
         let (mime, bytes) = image.into_parts();
         let normalized = self
             .workers
-            .submit(mime.as_str(), bytes)
+            .submit_with_guard(mime.as_str(), bytes, Arc::clone(&self.place))
             .map_err(refused)?
             .await
             .map_err(refused)?;
@@ -141,8 +141,8 @@ impl ImageVault for Seat {
             keep_once(&*store, &ObjectKey::from_uuid(object), &normalized)
         })
         .await
-        .map_err(|error| {
-            tracing::error!(%error, "media store task failed");
+        .map_err(|_| {
+            tracing::error!("media store task failed");
             KeepError::Unavailable
         })?
     }
@@ -165,17 +165,25 @@ fn keep_once(
         Err(StoreError::AlreadyExists { .. }) => match store.read(key) {
             Ok(bytes) if ContentDigest::of_bytes(&bytes) == image.digest() => Ok(facts),
             Ok(_) => {
-                tracing::error!(object = %key, "media object differs from its upload command");
+                tracing::error!("media object differs from its upload command");
                 Err(KeepError::Conflict)
             }
-            Err(error) => Err(unavailable(key, &error)),
+            Err(error) => Err(unavailable(&error)),
         },
-        Err(error) => Err(unavailable(key, &error)),
+        Err(error) => Err(unavailable(&error)),
     }
 }
 
-fn unavailable(key: &ObjectKey, error: &StoreError) -> KeepError {
-    tracing::error!(object = %key, %error, "media store refused an object");
+fn unavailable(error: &StoreError) -> KeepError {
+    // The storage adapter's Display may contain object keys and filesystem details.
+    let reason = match error {
+        StoreError::AlreadyExists { .. } => "already_exists",
+        StoreError::NotFound { .. } => "not_found",
+        StoreError::UnsafePath { .. } => "unsafe_path",
+        StoreError::QuotaOrNoSpace { .. } => "no_space",
+        StoreError::Unavailable { .. } => "unavailable",
+    };
+    tracing::error!(reason, "media store refused an object");
     KeepError::Unavailable
 }
 

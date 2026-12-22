@@ -450,6 +450,8 @@ fn request_span<B>(request: &axum::http::Request<B>) -> tracing::Span {
     let path = request.uri().path();
     let path = if documents::candidate(path) {
         "/{public_document}"
+    } else if path.starts_with("/api/v1/drafts/") && path.contains("/images") {
+        "/api/v1/drafts/{work_id}/images"
     } else if path.starts_with("/api/v1/me/saved-works/") {
         "/api/v1/me/saved-works/{work_id}"
     } else if path.starts_with("/api/v1/moderation/reports/")
