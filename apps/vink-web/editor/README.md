@@ -9,6 +9,7 @@ thứ hai: Leptos vẫn sở hữu trang, trạng thái lưu và giao tiếp v�
 | Cầu JS mà wasm-bindgen nạp cùng `vink.js`; tải runtime khi editor mount | [bridge.js](bridge.js) |
 | `EditorHandle`, `BodySource::snapshot`, mount/teardown có kiểm owner | [src/editor.rs](../src/editor.rs) |
 | Dirty/saving/saved/conflict, ticket version, ý định rời trang | [src/desk_state.rs](../src/desk_state.rs) (`EditorSession`, `LeaveGuard`) |
+| Chuẩn bị ảnh trong Web Worker, chưa có caller | [src/images](#chuẩn-bị-ảnh-1218) |
 | Chữ nguồn ↔ document v1 | [src/document.rs](../src/document.rs) |
 | Màu, chữ, khoảng cách của editor | `.vk-editor-body` trong [vink.css](../style/vink.css); rule `.cm-*` không layer trong [web.css](../../../packages/ui-system/leptos/tailwind/web.css) |
 
@@ -79,6 +80,100 @@ Rust gọi `editor::bridge::EditorHandle::load().await` khi cần nhập. Owner 
 
 Chạy corpus bằng `node apps/vink-web/editor/scripts/build.mjs --check`. Với Chrome và PostgreSQL scratch, `cargo xtask verify web --scenario editor-format --release` đo trên route Product và fixture runtime. `desk-core-budget.json` giữ mẫu cold/warm, typing/caret, khoảng cách frame, long task và 40 vòng teardown. `editor-markdown-p95.json` giữ các cỡ corpus 10k–200k scalar.
 
+## Chuẩn bị ảnh (#1218)
+
+[src/images](src/images) chuẩn bị ảnh của [WR-08](../../../docs/domains/writing/editor-images.md#chuẩn-bị-ảnh-tại-trình-duyệt-1218)
+trong Web Worker để tác giả gõ tiếp. **Chưa có caller sản phẩm**: `vink-editor.js` không chứa mã này, chưa trang nào
+tải Worker. `verify static repo` chặn module đang phát hành nhập nó cho tới khi
+[#1219](https://github.com/loveoverflowcom/vink/issues/1219) nối Editor.
+
+| File | Việc |
+| --- | --- |
+| [container.ts](src/images/container.ts) | Đọc JPEG, PNG, WebP từ byte, không cần pixel. Nhận loại thật, kiểm giới hạn, từ chối ảnh động, lọc metadata. |
+| [worker.ts](src/images/worker.ts) | Thử khả năng của trình duyệt, giải mã, xoay, thu nhỏ, mã hóa rồi đọc lại đầu ra. Không gọi mạng. |
+| [prepare.ts](src/images/prepare.ts) | Phía trang: tạo Worker ở ảnh đầu tiên, xếp hàng, hủy từng lượt, giữ URL xem trước. |
+
+```ts
+const preparer = createImagePreparer(); // một phiên soạn của một chủ
+const job = preparer.prepare(file);
+const outcome = await job.outcome;      // ready { blob, mime, width, height } | failed { code } | cancelled
+job.previewUrl();                       // object URL, thuộc về job
+job.release();                          // hủy lượt đang chờ hoặc đang chạy, hay bỏ ảnh đã xong
+preparer.dispose();                     // đổi chủ, đổi bài, unmount
+```
+
+`outcome` trả đúng một lần và không reject. Chỉ `ready` mới có blob để gửi. Bên gọi không gửi `file` gốc, vì tệp
+đó có thể mang vị trí GPS.
+
+- **Một ảnh mỗi lúc.** Hàng chờ nằm ở trang và chỉ giữ tham chiếu tệp. Hủy lượt đang chạy trả `cancelled` ngay, Worker
+  đóng bitmap rồi mới nhận ảnh kế, nên hai ảnh không cùng chiếm bộ nhớ. Quá 30 giây thì Worker bị dừng và lượt sau dùng Worker mới.
+- **Chiều ảnh không phụ thuộc trình duyệt.** EXIF bị lọc trước khi giải mã, sau đó Worker tự xoay theo giá trị đã đọc.
+- **Đầu ra.** WebP chất lượng 0,82, tối đa 1.920 × 1.920 pixel tính theo diện tích. WebP đã vừa và đứng đúng chiều giữ nguyên bitstream.
+  Khi trình duyệt không mã hóa được WebP, ảnh trong suốt và ảnh từ PNG ra PNG, ảnh chụp ra JPEG 0,92. `mime` đọc từ byte đầu ra.
+
+| Mã | Khi nào | Gợi ý phục hồi |
+| --- | --- | --- |
+| `unsupported_type`, `animated` | GIF, SVG, HEIC, tệp khác. APNG, WebP động | Chọn ảnh khác |
+| `corrupt`, `codec_failed` | Tệp cụt hoặc sai CRC. Trình duyệt không giải mã hay mã hóa được | Chọn ảnh khác |
+| `file_too_large`, `dimensions_too_large`, `output_too_large` | Quá 12 MiB. Cạnh quá 8.192 hoặc quá 25 triệu pixel. Đầu ra quá 12 MiB | Chọn ảnh khác, nêu giới hạn |
+| `file_unreadable` | Tệp bị sửa, chuyển chỗ hoặc mất quyền sau khi chọn | Chọn lại tệp |
+| `out_of_memory`, `timed_out`, `worker_unavailable` | Thiếu bộ nhớ, quá giờ, không tải được Worker | Thử lại |
+| `unsupported_browser` | Thiếu Worker hay OffscreenCanvas, hoặc chế độ riêng tư làm nhiễu canvas | Dùng trình duyệt khác. Chữ vẫn lưu bình thường |
+
+Worker phải là file riêng `vink-image-worker.js` cạnh `vink-editor.js`, vì Edge phát `worker-src 'self'` và chính sách đó chặn
+Worker từ `blob:`. Khi nối caller, #1219 cần làm trong cùng thay đổi:
+
+1. Thêm đầu ra Worker (IIFE) vào [build.mjs](scripts/build.mjs), `EDITOR_JS_SPEC`, bước đóng gói trong [web_assets.rs](../../../xtask/src/web_assets.rs),
+   danh sách file của [Pages](../../../infra/cloudflare/production/artifacts.py) và [kiểm image](../../../infra/production/smoke-images.sh).
+2. Chuyển ba module từ `HELD` sang `MODULES` ở [guard script](../../../xtask/src/web_boundary/scripts.rs), bỏ luật riêng `IMAGE_PREPARER_DIR`
+   trong [bộ chọn phép kiểm](../../../xtask/src/changed/rules.rs).
+3. Nối `bridge.js` và `editor.rs` cho preset `document`. Preset `comment` và Reader không gọi.
+4. Kiểm mạng và manifest thật bằng `verify web --scenario editor-chrome`.
+
+### Kiểm và đo
+
+Cả hai lệnh chạy tay, không cần App hay PostgreSQL. `VINK_CHROME` chỉ tới Chrome khác khi cần.
+
+```sh
+node --test apps/vink-web/e2e/image-prepare.test.mjs
+VINK_IMAGE_BROWSER=firefox node --test apps/vink-web/e2e/image-prepare.test.mjs
+node apps/vink-web/e2e/image-prepare-burst.mjs anh-1.jpg anh-2.jpg trang-chu.png tranh.png
+```
+
+Đo ngày 22/12/2026 trên Linux, Core Ultra 7 155H, Chrome 159 headless, tắt GPU. Bốn ảnh dựng: JPEG 5.712 × 4.284 (6,2 MB), JPEG progressive
+4.032 × 3.024 (3,3 MB), trang chữ PNG 1.080 × 6.000, tranh PNG có alpha 2.400 × 2.400. Gõ chữ Việt bằng composition mô phỏng vào
+CodeMirror thật, độ trễ tính từ phím tới khung hình kế. Máy yếu là hai nhân, trang chậm đi 4 lần.
+
+| Máy | Cách xử lý | Phím | p50 / p95 / chậm nhất (ms) | Khoảng trống khung hình dài nhất | Tác vụ dài, tổng | Cả bốn ảnh |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Đủ nhân | Không có ảnh | 192 | 21,6 / 36,5 / 38,3 | 34 ms | 0 | |
+| | Worker (đã chọn) | 261 | 21,5 / 36,3 / 40,3 | 34 ms | 0 | 3,0 giây |
+| | Canvas trên luồng chính | 234 | 22,6 / 79,6 / 210,8 | 133 ms | 1.258 ms trong 4 lượt | 3,0 giây |
+| Máy yếu | Không có ảnh | 144 | 28,3 / 42,6 / 102,1 | 34 ms | 0 | |
+| | Worker (đã chọn) | 165 | 32,9 / 57,1 / 91,2 | 67 ms | 118 ms trong 3 lượt | 3,4 giây |
+| | Canvas trên luồng chính | 149 | 33,6 / 356,7 / 445,2 | 400 ms | 3.252 ms trong 3 lượt | 4,0 giây |
+
+Bộ nhớ của tiến trình trang tăng tối đa 116 MiB trong burst, còn 2 MiB khi xong dù Worker vẫn sống, và về mức đầu sau `dispose`.
+Chữ gõ trong mọi lượt giữ nguyên vẹn.
+
+Chất lượng sau khi qua [codec máy chủ](../../../services/vink-media/README.md#chuẩn-hóa-ảnh-tĩnh), PSNR so với ảnh gốc thu nhỏ bằng Lanczos:
+
+| Ảnh | Gửi thẳng gốc | Chrome WebP | Firefox WebP | Dự phòng không có WebP |
+| --- | ---: | ---: | ---: | ---: |
+| JPEG 24 MP | 35,1 dB | 34,9 dB | 34,5 dB | 33,4 dB (JPEG) |
+| JPEG 12 MP | 35,6 dB | 35,4 dB | 35,1 dB | 33,9 dB (JPEG) |
+| Trang chữ 1.240 × 1.754, không thu nhỏ | 43,4 dB | 43,4 dB | 43,4 dB | 43,4 dB (PNG) |
+| Trang chữ dài, thu còn 814 px | 41,5 dB | 32,5 dB | 32,3 dB | 32,5 dB (PNG) |
+| Tranh có alpha | 37,5 dB | 37,3 dB | 37,1 dB | 37,3 dB (PNG) |
+
+Máy chủ giữ nguyên bitstream của mọi WebP trong bảng, nên không có lần nén mất dữ liệu thứ hai. Trang chữ dài thấp hơn vì bộ lọc
+thu nhỏ của canvas mềm hơn Lanczos. Chữ và dấu vẫn đọc rõ khi xem ở 100%. Đổi sang `resizeQuality: 'high'` của `createImageBitmap`
+cho đúng cùng pixel mà chậm hơn 2,4 lần. Ảnh 24 MP xuất PNG nặng 8,0 MB so với 0,84 MB của JPEG, nên ảnh chụp dự phòng dùng JPEG.
+
+**Giới hạn đã biết.** Safari `NOT_RUN`, chưa có thiết bị. Đường không có WebP mới được giả lập trên Chrome và Firefox. Chưa đo điện thoại, IME
+hệ điều hành và ảnh máy ảnh thật. JPEG bị cắt rồi gắn lại dấu kết thúc vẫn được nhận, phần thiếu hiện màu xám.
+JPEG CMYK được trình duyệt chuyển màu, trong khi máy chủ từ chối nếu nhận thẳng.
+
 ## Build
 
 Các lệnh build, dev và verify Web kiểm manifest/lock, typecheck TypeScript và chạy corpus
@@ -90,7 +185,8 @@ Dependency dùng phiên bản pin chính xác. Cập nhật dependency bằng l�
 npm install --prefix apps/vink-web/editor --ignore-scripts
 ```
 
-Bàn viết tải runtime khi mount. Reader chỉ tải theo hành động soạn có định dạng. Vink chưa phát Content-Security-Policy; runtime là file cùng origin, không có inline script
+Bàn viết tải runtime khi mount. Reader chỉ tải theo hành động soạn có định dạng. [Edge](../../../infra/cloudflare/production/worker.mjs) mới phát
+`worker-src 'self'`, chưa có chính sách cho script và style. Runtime là file cùng origin, không có inline script
 hay `eval`. CodeMirror chèn style bằng constructable stylesheet — khi chọn CSP, cần cho phép điều đó
 hoặc truyền nonce qua `EditorView.cspNonce`.
 
