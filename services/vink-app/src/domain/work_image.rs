@@ -49,8 +49,8 @@ impl Sha256Digest {
             _ => None,
         };
         let mut out = [0; 32];
-        for (slot, pair) in out.iter_mut().zip(digits.chunks_exact(2)) {
-            *slot = nibble(pair[0])? << 4 | nibble(pair[1])?;
+        for (slot, &[high, low]) in out.iter_mut().zip(digits.as_chunks().0) {
+            *slot = nibble(high)? << 4 | nibble(low)?;
         }
         Some(Self(out))
     }

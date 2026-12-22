@@ -295,6 +295,8 @@ Quy tắc, hạn mức thử và lý do tách hai lượt gọi nằm ở
 - **Thử lại.** Mất phản hồi thì gửi lại đúng lệnh giữ chỗ. `ready` là biên nhận đầu tiên, không cần gửi
   byte nữa. `awaiting_bytes` thì gửi lại byte. `503` và `408` giữ nguyên chỗ. `409 image_upload_closed`
   khi lượt giữ chỗ đã hết hạn: gửi lại lệnh cũ để gia hạn. Nếu lệnh cũ cũng trả mã này thì dùng khóa mới.
+  Khi từ chối giữa lúc đang gửi, máy chủ đóng kết nối nên client có thể chỉ thấy lỗi mạng. Lệnh giữ chỗ
+  nhỏ luôn cho biết trạng thái thật.
 - **Biên nhận.** Chỉ có `asset_id`, `state` và dữ kiện của ảnh đã chuẩn hóa (`mime`, `width`, `height`,
   `bytes`). Ảnh `ready` chưa thuộc nội dung nháp và chưa có đường đọc.
 
