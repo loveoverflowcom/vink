@@ -1,62 +1,70 @@
 # Vink agent skills
 
-Start with [AGENTS.md](../../AGENTS.md) and the [documentation map](../../docs/README.md).
-Pick one primary skill for the task; load a second only when the slice crosses its boundary.
-Do not run a full discovery ceremony for a small, clear change.
+Runtimes already load every skill's description. When one clearly matches, open it and skip this
+page. Otherwise pick **one** primary skill below. Open another only when its stated condition
+occurs in the task: links inside a skill are conditional, never a reading list. Hand-offs go
+forward with the facts already found; do not reopen a skill read earlier in the task.
 
-## Runtime discovery
+A small, clear change (copy, link, one-owner fix) needs its primary skill and the smallest check,
+with no shaping, specification or architecture step.
 
-The skill source of truth lives in `.agents/skills/<name>/SKILL.md` (with `agents/openai.yaml`
-metadata for Codex and `.claude/skills/<name>` symlinks for Claude Code). The agent runtimes
-supported by this repository read the same canonical instructions:
+## Choose by intent
 
-| Runtime | Project rules | Skill discovery | Explicit invocation |
-| --- | --- | --- | --- |
-| **Codex** | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` + `agents/openai.yaml` | `$vink-<name>` (e.g. `$vink-shape`, `$vink-work-item`) |
-| **Claude Code** | `CLAUDE.md` (`@AGENTS.md`) | `.claude/skills/<name>` symlink → `../../.agents/skills/<name>` | `/vink-<name>` (e.g. `/vink-shape`, `/vink-work-item`) |
-| **Gemini CLI** | `GEMINI.md` (`@AGENTS.md`) | Workspace alias `.agents/skills/<name>/SKILL.md` in a trusted workspace | Mention the skill by name. Check discovery with `gemini skills list`. [Gemini CLI skills](https://geminicli.com/docs/cli/skills/) |
-| **Antigravity** | `AGENTS.md` (must stay `< 24,000` bytes so `<user_rules>` never truncates) | `.agents/skills/<name>/SKILL.md` (single-line YAML-safe `description:`) | Mention the skill name or use `/vink-<name>` in the app or CLI. [Antigravity skills](https://antigravity.google/docs/skills/) |
-
-In `SKILL.md`, link another skill by its portable name and relative path, e.g.
-[vink-work-item](vink-work-item/SKILL.md). Quote a single-line YAML description containing
-`: `. Use the browser, image viewer and GitHub tools exposed by the current host for authorized
-actions. Branch selection and macOS launcher setup are in [AGENTS.md](../../AGENTS.md#work-and-verification);
-branch names, commits and PRs follow [vink-git-workflow](vink-git-workflow/SKILL.md).
-
-For work crossing UI, parsing/formatting and feature policy, use the [owner map](../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
-
-## Choose the right skill
-
-| Task | Skill |
+| Asked to | Primary skill |
 | --- | --- |
-| Clarify feature scope, detect open product rules in `O-01..O-19`, classify product vs technical choices and ask the owner | [vink-shape](vink-shape/SKILL.md) |
-| Turn confirmed decisions into domain/UX/data specs, update owning docs (`docs/product/`, `docs/domains/`, `docs/architecture/`, `docs/engineering/`) and reconcile doc/code drift | [vink-specify](vink-specify/SKILL.md) |
-| Deliver a bounded feature, issue or continuation | [vink-work-item](vink-work-item/SKILL.md) |
-| Investigate a recurring, intermittent or unexplained defect across owners | [vink-debug](vink-debug/SKILL.md) |
-| Repair a localized rule, API, persistence or worker defect and verify the caller | [vink-logic-fix](vink-logic-fix/SKILL.md) |
-| Write or execute a self-contained Vink prompt for another coding chat | [vink-prompt](vink-prompt/SKILL.md) |
-| Explain how an existing Vink flow works in code | [vink-how](vink-how/SKILL.md) |
-| Investigate why a design or behavior was chosen | [vink-why](vink-why/SKILL.md) |
-| Recover context from earlier chats or handoffs | [vink-recall](vink-recall/SKILL.md) |
-| Compare architecture options and slice a large change | [vink-architect](vink-architect/SKILL.md) |
-| Run a bounded spike or compare competing implementations | [vink-prototype](vink-prototype/SKILL.md) |
-| Domain, Axum API, PostgreSQL, discussion module, worker and verification | [vink-engineering](vink-engineering/SKILL.md) |
-| Revisions, audiences, moderation, publish intent, pointers and tombstone deletion | [vink-publication](vink-publication/SKILL.md) |
-| Leptos standalone CSR or SSR/hydration, routes, browser state and JS editor | [vink-leptos-web](vink-leptos-web/SKILL.md) |
-| Product mobile in [apps/vink-mobile](../../apps/vink-mobile/AGENTS.md) (`:core` Reader model, state, tickets, `:shared` Wire, HTTP, runtime and UI), Kotlin Compose Multiplatform `:ui`/`:patterns`, gestures, insets, focus, dependency evaluation, Android/iOS diagnostic hosts and Desktop previews | [vink-cmp-mobile](vink-cmp-mobile/SKILL.md) |
-| Expressive M3 UX, interaction design (gesture/motion/focus/IME/reduced-motion), tokens, Vietnamese typography and accessibility | [vink-ui-design](vink-ui-design/SKILL.md) |
-| Describe and compare UI layout and interaction structure before generating or editing UI | [vink-layout-spec](vink-layout-spec/SKILL.md) |
-| Capture a reproducible UI/UX implementation snapshot and coverage report from a checkout | [vink-ui-capture](vink-ui-capture/SKILL.md) |
-| Upload a captured UI evidence bundle to Google Drive and update the review index | [vink-ui-evidence-drive](vink-ui-evidence-drive/SKILL.md) |
-| Component-by-component UI/UX and interaction audit from screenshots, source or a permitted live page | [vink-ui-inspector](vink-ui-inspector/SKILL.md) |
-| Repair a scoped UI or interaction defect, or prepare an implementation handoff from findings/designs | [vink-ui-fix](vink-ui-fix/SKILL.md) |
-| State-transition/race impact and focused Quint models | [vink-behavior](vink-behavior/SKILL.md) |
+| **Understand, read-only** | |
+| Explain what the current code does | [vink-how](vink-how/SKILL.md) |
+| Explain why it was designed that way | [vink-why](vink-why/SKILL.md) |
+| Recover something said or left unfinished in an earlier chat | [vink-recall](vink-recall/SKILL.md) |
+| **Decide and specify** | |
+| Settle a product rule that has no decision yet | [vink-shape](vink-shape/SKILL.md) |
+| Record a settled decision, write a spec, reconcile document and code | [vink-specify](vink-specify/SKILL.md) |
+| Compare architecture options or slice a large change | [vink-architect](vink-architect/SKILL.md) |
+| Run an experiment that resolves an uncertainty | [vink-prototype](vink-prototype/SKILL.md) |
+| **Change the repository** | |
+| Build a feature, refactor, docs or tooling change; do an issue; continue a PR; execute a received prompt | [vink-work-item](vink-work-item/SKILL.md) |
+| Find the cause of an unexplained, recurring or intermittent defect | [vink-debug](vink-debug/SKILL.md) |
+| Fix a located defect in a rule, API, persistence or worker | [vink-logic-fix](vink-logic-fix/SKILL.md) |
+| Fix a located defect in layout, copy, focus, input or displayed state | [vink-ui-fix](vink-ui-fix/SKILL.md) |
+| **Review and hand off** | |
+| Review a diff, PR, commit range or working tree | [vink-code-review](vink-code-review/SKILL.md) |
+| Only name a branch, commit, push or open/update a PR | [vink-git-workflow](vink-git-workflow/SKILL.md) |
+| Write a prompt for another agent or chat | [vink-prompt](vink-prompt/SKILL.md) |
 | Refresh the feature map or verification workflow | [vink-maintain-verification](vink-maintain-verification/SKILL.md) |
-| Review a PR, commit range, patch or local diff | [vink-code-review](vink-code-review/SKILL.md) |
-| Name a branch, write a commit or PR title/body, link sources, or read history for the issue/decision behind a change | [vink-git-workflow](vink-git-workflow/SKILL.md) |
+| **Design and inspect UI** | |
+| Design a screen or flow | [vink-ui-design](vink-ui-design/SKILL.md) |
+| Describe or compare layouts before UI code | [vink-layout-spec](vink-layout-spec/SKILL.md) |
+| Audit a screenshot, component or live page | [vink-ui-inspector](vink-ui-inspector/SKILL.md) |
+| Capture the running UI as a reproducible bundle | [vink-ui-capture](vink-ui-capture/SKILL.md) |
+| Upload that bundle to Google Drive | [vink-ui-evidence-drive](vink-ui-evidence-drive/SKILL.md) |
+| **Area guides, opened when the change touches the area** | |
+| Domain rules, Axum API, PostgreSQL, discussion, workers | [vink-engineering](vink-engineering/SKILL.md) |
+| Revisions, moderation, publish intent, pointers, deletion | [vink-publication](vink-publication/SKILL.md) |
+| State transitions, permission races, Quint models | [vink-behavior](vink-behavior/SKILL.md) |
+| Leptos routes, components, browser state, editor | [vink-leptos-web](vink-leptos-web/SKILL.md) |
+| Kotlin and Compose Multiplatform mobile | [vink-cmp-mobile](vink-cmp-mobile/SKILL.md) |
 
-## Khi công việc đi qua nhiều owner
+## When two seem to fit
 
-Với lỗi chưa rõ nguyên nhân, bắt đầu ở `vink-debug`. Khi đã có ca tái hiện và biết nơi sửa, đi thẳng tới `vink-ui-fix` hoặc `vink-logic-fix` và kiểm lại cùng ca đó. Khi thay đổi quyền, trạng thái hay ý nghĩa dữ liệu mà quy tắc còn mở, dùng `vink-shape`. Khi có quyết định của chủ sản phẩm, dùng `vink-specify` để cập nhật [đúng nguồn](../../docs/references/specification-ownership.md). Ghi current, head và bằng chứng theo SHA khi bàn giao.
+- **how / why / recall:** the answer is in current code / in a decision, commit or PR / in an
+  earlier conversation.
+- **shape / specify:** has the product owner answered? No, shape. Yes, specify.
+- **prompt / work-item:** the deliverable is text for another agent / a change in this checkout.
+- **code-review / debug / fix:** judge a diff / explain a symptom / repair a known owner with a
+  failing case. Authorized fixes to review findings stay in the review.
+- **git-workflow / work-item:** work-item owns the change and opens git-workflow when a branch,
+  commit or PR is due.
 
-Với tương tác mới, dùng [hướng dẫn interaction](vink-ui-design/references/interaction-ux.md) và [LayoutSpec](vink-layout-spec/SKILL.md) trước khi sang renderer. [Quy trình chất lượng UX](vink-ui-design/references/ux-quality.md) sở hữu phân vai, mốc tham chiếu, ngân sách vòng sửa và bảng năm chiều. [Quy trình đánh giá thư viện CMP](vink-cmp-mobile/references/dependency-evaluation.md) áp dụng khi đổi dependency.
+## Add or change a skill
+
+`.agents/skills/<name>/` is the source for every runtime. Each skill needs a single-line,
+YAML-safe `description` (quote it when it contains `: `), `agents/openai.yaml`, the symlink
+`.claude/skills/<name>` → `../../.agents/skills/<name>` and a row above. Label links with the
+portable name. Run `cargo xtask verify static docs`.
+
+| Runtime | Project rules | Discovers skills from | Invoke |
+| --- | --- | --- | --- |
+| Codex | `AGENTS.md` | `.agents/skills/` and `agents/openai.yaml` | `$vink-<name>` |
+| Claude Code | `CLAUDE.md` → `AGENTS.md` | `.claude/skills/` symlinks | `/vink-<name>` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `GEMINI.md` → `AGENTS.md` | `.agents/skills/` in a trusted workspace; check with `gemini skills list` | By name |
+| [Antigravity](https://antigravity.google/docs/skills/) | `AGENTS.md`, under 24,000 bytes | `.agents/skills/` | By name or `/vink-<name>` |

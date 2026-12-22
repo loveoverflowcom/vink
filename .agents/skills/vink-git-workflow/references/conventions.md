@@ -49,16 +49,14 @@ Không dựa vào `@{u}`: nhánh tạo từ `origin/develop` thường track s�
 Tra theo thứ tự, chỉ dùng nguồn có thật:
 
 1. Hội thoại hiện tại: URL, số issue/PR, ID quyết định, đường dẫn tài liệu người dùng đưa.
-2. Bàn giao của task: issue đọc qua `gh issue view`, prompt `VINK_PROMPT_INPUT_V1` của
-   [vink-prompt](../../vink-prompt/SKILL.md), ngữ cảnh khôi phục bằng
-   [vink-recall](../../vink-recall/SKILL.md).
+2. Bàn giao của task: issue đọc qua `gh issue view`, prompt `VINK_PROMPT_INPUT_V1`, ngữ cảnh đã
+   khôi phục từ hội thoại trước.
 3. Số issue trong tên nhánh (`fix/158-…` → `Refs: #158`), xác minh bằng
    `gh issue view 158 --json number,title,state`.
 4. Trailer đã có trên nhánh: `git log --format='%(trailers:only,unfold)' origin/develop..HEAD`.
 5. Nguồn nằm trong chính diff: ID quyết định trong `docs/decisions/`, PRD hay ADR mà thay đổi chạm
-   tới (tra revision bằng `cargo xtask decision query <ID>`), LayoutSpec, bundle bằng chứng của
-   [vink-ui-capture](../../vink-ui-capture/SKILL.md) hoặc link Drive từ
-   [vink-ui-evidence-drive](../../vink-ui-evidence-drive/SKILL.md).
+   tới (tra revision bằng `cargo xtask decision query <ID>`), LayoutSpec, bundle bằng chứng UI đã
+   chụp hoặc link Drive đã đọc lại sau upload.
 
 Cấm placeholder (`#TBD`, `https://drive.google.com/...`, `<link>`), số issue đoán, URL dựng từ
 tiêu đề, revision quyết định chưa tra. Không tìm thấy nguồn: mặc định **fast mode** — bỏ trailer
@@ -166,17 +164,6 @@ docs(skills): sửa link verification guide trong vink-prompt
   Dùng permalink với `owner/repo` lấy từ `gh repo view --json nameWithOwner` và SHA đã push,
   hoặc code span.
 - Không dựng URL từ tiêu đề hay đoán ID tài liệu; không rút gọn URL thành `.../`.
-
-## Đọc lịch sử
-
-- Liệt kê issue/quyết định sau một đường dẫn:
-  `git log --format='%h %s%n%(trailers:key=Refs,key=Decision,key=Spec,valueonly)' -- <path>`.
-- Nếu body squash giữ trailer của từng commit bên trong danh sách `*`, Git có thể không
-  nhận chúng là trailer. Tìm bằng chuỗi cố định:
-  `git log origin/develop -F --grep='Decision: O-17'`, `git log origin/develop -F --grep='#328'`.
-- Số PR ở cuối subject (` (#332)`) mở được bằng `gh pr view 332`. Commit trước skill này dùng
-  `Refs #328` (không dấu `:`) và tiêu đề tiếng Việt không có `type(scope)`; tìm theo `#328`.
-- Trailer chỉ là con trỏ. Lý do và hành vi vẫn phải đọc từ nguồn được trỏ tới.
 
 ## Kiểm máy (tuỳ chọn)
 

@@ -37,8 +37,11 @@ Extend the same block when the work needs more context:
   a UI patch or preview. Preserve an explicit request to wait. For visual or interaction work,
   include the decisive [rubric rows](../../vink-ui-design/references/ux-quality.md), reference
   class/revision and approval status, measurable invariants, modalities, failure states and
-  fix budget that apply. Check 100% and 200% text when affected. Omit UX_CRITERIA for a copy or
-  single-property fix with an obvious check.
+  fix budget that apply. For gestures, focus, motion, IME or overlays, put the
+  [interaction contract](../../vink-ui-design/references/interaction-ux.md) (modality, trigger →
+  feedback → commit/cancel, focus restoration, reduced-motion fallback) in ACCEPTANCE and VERIFY.
+  Check 100% and 200% text when affected. Omit UX_CRITERIA for a copy or single-property fix with
+  an obvious check.
 - **VERIFY and BLOCKERS.** Select an existing command or inspection from the
   [scoped workflows](../../../../docs/engineering/scoped-workflows.md). When using the diff planner, carry its
   scope, base/head, plan ID and selected commands. For PR review or unrelated local inputs, use a committed range. Record actual
