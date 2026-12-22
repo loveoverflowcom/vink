@@ -138,6 +138,7 @@ pub(crate) fn EndorsersTrigger(
     open: RwSignal<bool>,
     count: Signal<CountFact>,
 ) -> impl IntoView {
+    let href = StoredValue::new(href);
     let digits = move || count.get().text().unwrap_or_default();
     let number = move || {
         view! {
@@ -148,13 +149,16 @@ pub(crate) fn EndorsersTrigger(
         }
     };
     view! {
-        <Show when=move || matches!(count.get(), CountFact::Known(0))>
-            <span class="vk-reader-count">{number()}</span>
-        </Show>
-        <Show when=move || matches!(count.get(), CountFact::Known(1..))>
-            <a id="work-endorsers-link" class="vk-reader-count" href=href.clone()
-                aria-label=move || format!("Xem danh sách {} người đã Thấm", digits())
-                title="Xem danh sách người đã Thấm"
+        <Show when=move || matches!(count.get(), CountFact::Known(_))>
+            <vink_ui::PlainTooltip id="work-endorsers-tooltip" text=Signal::derive(move || {
+                if count.get() == CountFact::Known(0) { "Chưa có ai Thấm" } else { "Xem ai đã Thấm" }.to_owned()
+            })>
+                <a id="work-endorsers-link" class="vk-reader-count" href=href.get_value()
+                aria-label=move || if count.get() == CountFact::Known(0) {
+                    "Xem danh sách người đã Thấm, chưa có lượt nào".to_owned()
+                } else {
+                    format!("Xem danh sách {} người đã Thấm", digits())
+                }
                 on:click=move |event: leptos::ev::MouseEvent| {
                     #[cfg(feature = "browser")]
                     if desktop() && event.button() == 0 && !event.default_prevented()
@@ -166,6 +170,7 @@ pub(crate) fn EndorsersTrigger(
                     #[cfg(not(feature = "browser"))]
                     let _ = (event, open);
                 }>{number()}</a>
+            </vink_ui::PlainTooltip>
         </Show>
     }
 }
@@ -179,11 +184,11 @@ pub(crate) fn EndorsersDialog(
 ) -> impl IntoView {
     let total = RwSignal::new(None::<u64>);
     let heading = Signal::derive(move || match total.get() {
+        None | Some(0) => "Người đã Thấm".to_owned(),
         Some(n) => format!(
             "{} người đã Thấm",
             CountFact::Known(n).text().unwrap_or_default()
         ),
-        None => "Người đã Thấm".to_string(),
     });
     #[cfg(feature = "browser")]
     {

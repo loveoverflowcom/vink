@@ -91,10 +91,15 @@ kể cả `0`. Phân nhóm nghìn bằng dấu chấm, ví dụ `1.248`. Theo CH
 `Hidden` không tạo phần tử số đếm. Giữ nguyên hợp đồng ToggleAction chung cho CMP.
 
 Trên Reader Web, R2 thay cách đặt số trong nút của #992. Nút Thấm giữ Pen Flight, nhãn
-và dấu xác nhận. Bên cạnh là vạch và số, cùng nền. Số dương là liên kết độc lập rộng và cao
-ít nhất 48 CSS px, có tên “Xem danh sách N người đã Thấm”. Số 0 chỉ để đọc. Thứ tự Tab là
-Thấm → liên kết nếu có → Lưu. Enter trên liên kết mở danh sách và không ghi lượt Thấm.
-Đóng hộp thoại trả focus về liên kết. Ưng vẫn giữ số nằm trong nút.
+và dấu xác nhận. Bên cạnh là vạch và số, cùng nền. Mọi tổng đã biết, kể cả 0, dùng một liên kết
+độc lập rộng và cao ít nhất 48 CSS px. Tên là “Xem danh sách N người đã Thấm” với số dương
+và “Xem danh sách người đã Thấm, chưa có lượt nào” với số 0. Thứ tự Tab là Thấm → số → Lưu.
+Giữ nguyên liên kết và focus khi số đổi 0 ↔ 1, các mốc bố cục dịch tối đa 1 CSS px.
+Cả hai vùng dùng lớp màu 8% khi rê chuột, 12% khi nhấn và vòng focus khi dùng bàn phím.
+
+Bấm số hoặc nhấn Enter mở danh sách mà không ghi lượt Thấm. Từ 760 CSS px, hộp thoại
+trả focus về số khi đóng. Màn hẹp mở trang riêng. Khi danh sách trống, tiêu đề là
+“Người đã Thấm”, nội dung là “Chưa có lượt Thấm nào.” Ưng vẫn giữ số nằm trong nút.
 
 `Interaction`: pointer/Enter/Space một dispatch; pending/uncertain chặn lệnh mới. Chỉ ACK/readback
 xác nhận mới đổi selected/count. Unknown không là Off; unavailable không là 0; hidden không có

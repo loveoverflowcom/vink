@@ -1919,6 +1919,9 @@ a.vk-ui-byline__identity:focus-visible {
   cursor: pointer;
 }
 
+.vk-ui-snackbar :is(.vk-ui-snackbar__action, .vk-ui-snackbar__close):enabled:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
 .vk-ui-snackbar__action { padding-inline: var(--vk-space-3); text-decoration: underline; text-underline-offset: 0.2em; }
 .vk-ui-snackbar__close { display: inline-grid; place-items: center; padding: 0; }
 
@@ -2503,6 +2506,9 @@ a.vk-ui-byline__identity:focus-visible {
   color: var(--vk-on-surface);
   cursor: pointer;
   list-style: none;
+}
+.vk-ui-supporting-details > summary:hover {
+  background-image: linear-gradient(var(--vk-state-hover), var(--vk-state-hover));
 }
 .vk-ui-supporting-details > summary::-webkit-details-marker { display: none; }
 .vk-ui-supporting-details > summary:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }

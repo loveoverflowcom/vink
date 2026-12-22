@@ -10,6 +10,16 @@ use leptos::html;
 use leptos::prelude::*;
 use serde::Deserialize;
 
+#[cfg(feature = "browser")]
+pub(crate) fn uses_command_key() -> bool {
+    let platform = js_sys::Reflect::get(&js_sys::global(), &"navigator".into())
+        .ok()
+        .and_then(|navigator| js_sys::Reflect::get(&navigator, &"platform".into()).ok())
+        .and_then(|value| value.as_string())
+        .unwrap_or_default();
+    platform.contains("Mac") || platform.contains("iPhone") || platform.contains("iPad")
+}
+
 /// The surface controls editing capabilities independently of the persisted body's representation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditorPreset {

@@ -302,6 +302,9 @@ pub fn ToggleAction(
     /// nesting an interactive destination inside the toggle.
     #[prop(optional_no_strip)]
     count_action: Option<ViewFn>,
+    /// Optional consequence of turning on a split action, only while it can be dispatched.
+    #[prop(optional_no_strip)]
+    off_tooltip: Option<&'static str>,
     /// `Some(reason)` blocks presses and shows the reason (never hover-only).
     #[prop(optional, into)]
     blocked: Signal<Option<String>>,
@@ -389,10 +392,18 @@ pub fn ToggleAction(
             outcome.get()
         }
     });
+    let split = count_action.is_some();
+    let hint = off_tooltip
+        .filter(|_| split)
+        .map(|text| (text, StoredValue::new(format!("{id}-tooltip"))));
+    let can_turn_on = move || view.get().dispatch == Some(true);
     let described = {
         let (count_id, note_id) = (count_id.clone(), note_id.clone());
         move || {
             let mut ids = Vec::new();
+            if let Some((_, tip_id)) = hint.filter(|_| can_turn_on()) {
+                ids.push(tip_id.get_value());
+            }
             if count.with(|c| *c != CountFact::Hidden) {
                 ids.push(count_id.clone());
             }
@@ -425,7 +436,6 @@ pub fn ToggleAction(
         Some(false) => "false",
         None => "unknown",
     };
-    let split = count_action.is_some();
     let control = view! {
             <button
                 type="button"
@@ -504,6 +514,16 @@ pub fn ToggleAction(
     view! {
         <span class="vk-ui-action vk-ui-toggle" data-phase=move || phase.get().id()>
             {if let Some(action) = count_action {
+                let control = if let Some((text, tip_id)) = hint {
+                    view! {
+                        <crate::PlainTooltip id=tip_id.get_value()
+                            text=Signal::derive(move || if can_turn_on() { text.to_owned() } else { String::new() })>
+                            {control}
+                        </crate::PlainTooltip>
+                    }.into_any()
+                } else {
+                    control.into_any()
+                };
                 view! { <span class="vk-ui-toggle__split">{control}{action.run()}</span> }.into_any()
             } else {
                 control.into_any()
