@@ -641,6 +641,9 @@ export async function authWeb(page, { args, check, openPage }) {
   check(await discussionReader.eval(`document.querySelector('#root-composer').value === 'B đang viết sau đổi phiên' && !document.body.textContent.includes('Bình luận nêu danh tính đời thực') && !document.body.textContent.includes('Một góc nhìn khác về khổ hai.') && !document.querySelector('[data-testid=discussion-receipt]')?.textContent?.trim()`), 'Reader/Auth real 204 logout removes own fixture body/reason/receipt and keeps only B typed text');
   check(await discussionReader.eval(`fetch('/api/v1/works/33333333-3333-4333-8333-333333333333/discussion/me').then(r=>r.status)`) === 401, 'Reader/Auth expired authority answers 401; the existing Session owner handles refresh');
   await logoutHistory?.checkBack();
+  await openAccount(other, base, 'anonymous');
+  await useEmail(other);
+  await fill(other, '#sign-in-address', mailB);
   let burned = 0;
   for (; burned < 14; burned++) {
     const status = await other.eval(`fetch('/api/v1/auth/sign-in/challenges', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'gioi-han-${stamp}-${burned}@vi-du.vn' }) }).then((r) => r.status)`);
@@ -648,9 +651,6 @@ export async function authWeb(page, { args, check, openPage }) {
     if (status !== 202) throw new Error(`unexpected ${status} while reaching the limit`);
   }
   check(burned < 14, `the App's sign-in limit is reached after ${burned} more request(s)`);
-  await openAccount(other, base, 'anonymous');
-  await useEmail(other);
-  await fill(other, '#sign-in-address', mailB);
   const challengePath = '/api/v1/auth/sign-in/challenges';
   const rateRequests = captureRequest(other, 'POST', challengePath);
   try {
@@ -658,7 +658,12 @@ export async function authWeb(page, { args, check, openPage }) {
     await other.click('#sign-in-send');
     const status = await response.held();
     const retryAfter = Number(response.responseHeader('retry-after'));
-    const releasedAt = await other.eval('Date.now()');
+    // A real window can have just one second left. Pin the browser clock before
+    // delivery so that even that second is observable, without changing the server.
+    const releasedAt = await other.eval(`window.authRateClock = Date.now;
+      window.authRateTime = Date.now();
+      Date.now = () => window.authRateTime;
+      window.authRateTime`);
     await response.finish();
     check(status === 429 && Number.isSafeInteger(retryAfter) && retryAfter > 0,
       '429 (real): the UI request returns a positive Retry-After in seconds');
@@ -668,38 +673,36 @@ export async function authWeb(page, { args, check, openPage }) {
       addressKept: ${q('#sign-in-address')}.value === ${JSON.stringify(mailB)},
       disabled: ${q('#sign-in-send')}.getAttribute('aria-disabled') === 'true',
       note: ${fieldError('sign-in-send')},
-      observedAt: Date.now(),
+      observedAt: window.authRateClock(),
     })`);
     const elapsed = rateLimit.observedAt - releasedAt;
     const waitText = (seconds) => seconds < 60 ? `${seconds} giây` : `${Math.ceil(seconds / 60)} phút`;
-    const countdowns = [];
-    for (let seconds = retryAfter; seconds >= Math.max(1, retryAfter - 2); seconds--) {
-      countdowns.push(`Có thể gửi lại sau ${waitText(seconds)}`);
-    }
+    const countdown = (seconds) => `Có thể gửi lại sau ${waitText(seconds)}.`;
     check(rateLimit.alert === 'Có quá nhiều yêu cầu.' && rateLimit.addressKept && rateLimit.disabled &&
-      elapsed >= 0 && elapsed <= 2_000 && countdowns.includes(rateLimit.note.trim().replace(/\.$/, '')),
+      elapsed >= 0 && elapsed <= 2_000 && rateLimit.note.trim() === countdown(retryAfter),
       `429 (real): Retry-After ${retryAfter}s matches the displayed countdown after ${elapsed}ms (${JSON.stringify(rateLimit)})`);
 
-    // Move only the browser clock, leaving the server's throttle unchanged. Check
-    // the final seconds too, where minute rounding cannot hide an early or late deadline.
-    await other.eval(`window.authRateClock = Date.now;
-      window.authRateTime = ${rateLimit.observedAt + Math.max(0, retryAfter - 5) * 1000};
-      Date.now = () => window.authRateTime`);
-    try {
+    const deadline = releasedAt + retryAfter * 1000;
+    for (const remaining of [Math.min(retryAfter, 5) * 1000, 1]) {
+      await other.eval(`window.authRateTime = ${deadline - remaining}`);
+      const expected = countdown(Math.ceil(remaining / 1000));
       await other.waitFor(`${q('#sign-in-send')}?.getAttribute('aria-disabled') === 'true' &&
-        /Có thể gửi lại sau [3-5] giây\\./.test(${fieldError('sign-in-send')})`,
-        'countdown shows the last seconds before the real Retry-After deadline');
-      await other.eval(`window.authRateTime = ${rateLimit.observedAt + (retryAfter + 1) * 1000}`);
-      await other.waitFor(`${q('#sign-in-send')}?.dataset.state === 'enabled' &&
-        !${PANEL_TEXT}.includes('Có quá nhiều yêu cầu') &&
-        !${fieldError('sign-in-send')}.includes('Có thể gửi lại sau')`, 'cooldown settles at the Retry-After deadline');
-      check(rateRequests.count() === 1 && await other.eval(`${q('#sign-in-address')}.value === ${JSON.stringify(mailB)}`),
-        'Retry-After expiry reenables the action, keeps the address and never resends automatically');
-    } finally {
-      await other.eval('Date.now = window.authRateClock; delete window.authRateClock; delete window.authRateTime');
+        ${fieldError('sign-in-send')}.trim() === ${JSON.stringify(expected)}`,
+        `countdown shows “${expected}” with ${remaining}ms left before the real Retry-After deadline`);
     }
+    await other.eval(`window.authRateTime = ${deadline}`);
+    await other.waitFor(`${q('#sign-in-send')}?.dataset.state === 'enabled' &&
+      !${PANEL_TEXT}.includes('Có quá nhiều yêu cầu') &&
+      !${fieldError('sign-in-send')}.includes('Có thể gửi lại sau')`, 'cooldown settles at the Retry-After deadline');
+    check(rateRequests.count() === 1 && await other.eval(`${q('#sign-in-address')}.value === ${JSON.stringify(mailB)}`),
+      'Retry-After expiry reenables the action, keeps the address and never resends automatically');
   } finally {
     rateRequests.close();
+    await other.eval(`if (window.authRateClock) {
+      Date.now = window.authRateClock;
+      delete window.authRateClock;
+      delete window.authRateTime;
+    }`);
   }
 
   for (const [name, tab] of [['account', other], ['desk', desk]]) {
