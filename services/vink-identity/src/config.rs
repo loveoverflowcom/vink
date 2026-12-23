@@ -216,7 +216,7 @@ pub struct ServeConfig {
     pub caller_uid: Option<u32>,
     pub authority: AuthorityChoice,
     #[cfg(feature = "google-fixture")]
-    pub google_fixture: Option<GoogleFixtureIssuer>,
+    pub google_fixture: Option<Box<GoogleFixtureIssuer>>,
     pub log_format: LogFormat,
 }
 
@@ -346,7 +346,7 @@ impl ServeConfig {
             },
         };
         #[cfg(feature = "google-fixture")]
-        let google_fixture = google_fixture_issuer(&value, &mut problems);
+        let google_fixture = google_fixture_issuer(&value, &mut problems).map(Box::new);
         #[cfg(not(feature = "google-fixture"))]
         if GOOGLE_FIXTURE_KEYS.iter().any(|key| value(key).is_some()) {
             problems.push(
