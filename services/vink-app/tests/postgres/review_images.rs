@@ -334,6 +334,13 @@ async fn evaluator_cannot_read_or_promote_illustrated_work_even_with_a_legacy_jo
     use vink_app::persistence::evaluation::{JobOutcome, claim_job, finish_job, submitted_text};
     let host = host(&pool).await;
     prepare(&host).await;
+    // The sample starts with a published text revision. Its exact pointer must survive.
+    let public = || {
+        sqlx::query_scalar::<_, Uuid>("SELECT revision_id FROM publications WHERE work_id=$1")
+            .bind(WORK)
+            .fetch_one(&pool)
+    };
+    let previous = public().await.unwrap();
     let (_, snap) = command_on(&host.app, "snapshots", capture()).await;
     let revision = Uuid::parse_str(snap["revision_id"].as_str().unwrap()).unwrap();
     let submit =
@@ -374,10 +381,6 @@ async fn evaluator_cannot_read_or_promote_illustrated_work_even_with_a_legacy_jo
             .await
             .unwrap();
     assert_eq!(count, 1);
-    let published: i64 = sqlx::query_scalar("SELECT count(*) FROM publications WHERE work_id=$1")
-        .bind(WORK)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(published, 0);
+    assert_ne!(previous, revision);
+    assert_eq!(public().await.unwrap(), previous);
 }
