@@ -19,12 +19,13 @@ pub fn Me() -> impl IntoView {
     #[cfg(feature = "browser")]
     {
         let navigation = crate::navigation::use_navigation_guard();
-        // Google always comes back through a full page load, already signed in, so this page
-        // never sees that person as a guest. The hint only says "a sign-in just ended here";
-        // the redirect below still waits for the server to confirm the session.
+        // Direct Google callbacks arrive signed in. For a callback requiring email proof,
+        // only a successful Google confirmation can request the same automatic return.
+        // Both paths still wait for the current session and a confirmed profile.
         let return_after_auth = StoredValue::new(search.with_untracked(|raw| {
             crate::routes::single_query_param(raw, "google").as_deref() == Some("ok")
         }));
+        provide_context(crate::account::ReturnAfterAuth(return_after_auth));
         Effect::new(move |_| {
             if matches!(
                 session.standing.get(),
@@ -40,11 +41,13 @@ pub fn Me() -> impl IntoView {
                 return_after_auth.set_value(false);
                 return;
             };
-            if matches!(
-                session.standing.get(),
-                Standing::Anonymous | Standing::NeedsPrincipal
-            ) {
-                return_after_auth.set_value(true);
+            // Native sign-in offers Following as an explicit link (#704). Completing
+            // a pen name must preserve the choice made by the sign-in flow.
+            let following = next == crate::discovery::ExploreMode::FOLLOWING_HREF;
+            match session.standing.get() {
+                Standing::Anonymous => return_after_auth.set_value(!following),
+                Standing::NeedsPrincipal if !following => return_after_auth.set_value(true),
+                _ => {}
             }
             if session.profile_scope.with(Option::is_some)
                 && !session.checking()

@@ -24,6 +24,11 @@ use flow::{AuthGate, Operation};
 pub(crate) use forms::DeletionStage;
 use forms::{AuthHeading, EmailSettings, GuestAuth, PenName, SignOut, SignedInSettings};
 
+/// The mounted /me page owns the one-shot navigation intent, never session authority.
+#[cfg(feature = "browser")]
+#[derive(Clone, Copy)]
+pub(crate) struct ReturnAfterAuth(pub StoredValue<bool>);
+
 // Auth inputs exist only in the mounted form and the request that consumes them.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 enum Command {

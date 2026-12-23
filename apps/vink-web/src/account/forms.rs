@@ -898,6 +898,8 @@ fn GoogleConfirm(
     code.focus_on_mount(focus);
     let error = RwSignal::new(None::<AuthError>);
     let cancel_failed = RwSignal::new(false);
+    #[cfg(feature = "browser")]
+    let return_after_auth = use_context::<super::ReturnAfterAuth>();
     let edited = RwSignal::new(false);
     let waiting = session.retry_wait(Operation::GoogleLinkComplete, now);
     let submit_state = session.action(Operation::GoogleLinkComplete, now);
@@ -949,7 +951,12 @@ fn GoogleConfirm(
                                 code.clear();
                                 error.set(None);
                                 #[cfg(feature = "browser")]
-                                super::browser::strip_google_query();
+                                {
+                                    if let Some(intent) = return_after_auth {
+                                        intent.0.set_value(true);
+                                    }
+                                    super::browser::strip_google_query();
+                                }
                             }
                             Err(AuthError::CodeRejected) => {
                                 // Keep all six digits so the person can fix a typo in place.

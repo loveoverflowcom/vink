@@ -635,7 +635,7 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     await tab.waitFor(`${STANDING} === 'active'`, 'email account active');
     const before = (await account(tab)).body.principal_id;
     await clearCookies(tab);
-    await tab.goto(`${args.base}/me`);
+    await tab.goto(`${args.base}/me?next=%2F%3Fmode%3Dfollowing`);
     await tab.waitFor(`${HYDRATED} && document.querySelector('#google-sign-in')`, 'guest again');
     const attempt = await startGoogleAndCapture(tab, check, 'link-existing');
     await comeBack(tab, args.base, attempt, await approve(issuer, attempt, 'sub-web-linked', {
@@ -644,8 +644,12 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     await tab.waitFor(`${HYDRATED} && document.querySelector('#google-confirm')`, 'link asks for the code');
     await fill(tab, '#google-confirm-code', await mailedCode(outbox, 'lien.ket@example.test', seenMail));
     await tab.click('#google-confirm-submit');
-    await tab.waitFor(`${STANDING} === 'active'`, 'linked account active');
-    check((await account(tab)).body.principal_id === before, '#1244 AC-02 linking Google opens the same Vink account');
+    await tab.waitFor(`location.pathname === '/' && location.search === '?mode=following' &&
+      ${q('#explore-mode-following[aria-current="page"]')} && ${q('[data-feed-state="no-follows"]')}`,
+      '#1244 Google confirmation returns to the signed-in Following feed automatically');
+    const linked = await account(tab);
+    check(linked.status === 200 && linked.body.principal_id === before,
+      '#1244 AC-02 linking Google opens the same active Vink account on Following');
   });
 
   // --- #1243 residual: two sign-ins whose Set-Cookie answers reach Chrome in reverse order ---
