@@ -5,11 +5,11 @@
 //! `docs/architecture/canonical-urls-fixtures.json` (CHOICE-01 B, VDR-CANONICAL-URLS@r1).
 
 use percent_encoding::percent_decode_str;
+use vink_public_url::parse_valid_desk_query;
 pub use vink_public_url::{
     MAX_SLUG_BYTES, Page, ascii_slug, canonical_uuid, desk_return_href, encode_segment,
     profile_return_next_href, safe_internal_next, submitted_return_href,
 };
-use vink_public_url::parse_valid_desk_query;
 
 pub(crate) const WORK_PREFIX: &str = "/w/";
 pub const HOME_PATH: &str = "/";

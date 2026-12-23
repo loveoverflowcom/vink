@@ -149,10 +149,7 @@ mod tests {
             safe_internal_next("/desk?tab=drafts").as_deref(),
             Some("/desk?tab=drafts")
         );
-        assert_eq!(
-            safe_internal_next("/ban-viet").as_deref(),
-            Some("/desk")
-        );
+        assert_eq!(safe_internal_next("/ban-viet").as_deref(), Some("/desk"));
         assert_eq!(
             safe_internal_next("/?mode=following").as_deref(),
             Some("/?mode=following")
@@ -162,7 +159,10 @@ mod tests {
             Some("/@an-nhien")
         );
         let work = "33333333-3333-4333-8333-333333333333";
-        let oversized = format!("/desk?review={work}&pad={}", "a".repeat(MAX_INTERNAL_NEXT_BYTES));
+        let oversized = format!(
+            "/desk?review={work}&pad={}",
+            "a".repeat(MAX_INTERNAL_NEXT_BYTES)
+        );
         assert_eq!(safe_internal_next(&oversized), None);
         for hostile in [
             "",

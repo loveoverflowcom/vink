@@ -105,12 +105,9 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/principal", post(provision_principal))
         .route_layer(axum::middleware::from_fn(super::wire::negotiate));
     // OAuth callback is a browser redirect outside `wire::negotiate` so `Accept: text/html`
-    // succeeds, and uses `MethodFilter::GET` so `HEAD` never runs T1.
+    // succeeds. The handler refuses `HEAD`, which axum would otherwise run as a `GET`.
     let google_callback = Router::new()
-        .route(
-            "/auth/google/callback",
-            axum::routing::on(axum::routing::MethodFilter::GET, google::callback),
-        )
+        .route("/auth/google/callback", get(google::callback))
         .layer(SetResponseHeaderLayer::overriding(
             header::REFERRER_POLICY,
             HeaderValue::from_static("no-referrer"),
@@ -567,7 +564,10 @@ async fn complete_sign_in(
         Ok(clear_google) => clear_google,
         Err(error) => {
             let _ = client
-                .revoke_for(&session.credential, crate::identity::SessionPurpose::Product)
+                .revoke_for(
+                    &session.credential,
+                    crate::identity::SessionPurpose::Product,
+                )
                 .await;
             return Err(error);
         }
@@ -789,7 +789,10 @@ async fn register(
         Ok(clear_google) => clear_google,
         Err(error) => {
             let _ = client
-                .revoke_for(&session.credential, crate::identity::SessionPurpose::Product)
+                .revoke_for(
+                    &session.credential,
+                    crate::identity::SessionPurpose::Product,
+                )
                 .await;
             return Err(error);
         }
@@ -864,7 +867,10 @@ async fn login(
         Ok(clear_google) => clear_google,
         Err(error) => {
             let _ = client
-                .revoke_for(&session.credential, crate::identity::SessionPurpose::Product)
+                .revoke_for(
+                    &session.credential,
+                    crate::identity::SessionPurpose::Product,
+                )
                 .await;
             return Err(error);
         }

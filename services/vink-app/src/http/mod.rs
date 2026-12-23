@@ -3368,7 +3368,8 @@ mod identity_tests {
     }
 
     #[tokio::test]
-    async fn google_sign_in_routes_enforce_gate_callback_cookies_cancellation_and_staff_isolation() {
+    async fn google_sign_in_routes_enforce_gate_callback_cookies_cancellation_and_staff_isolation()
+    {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
         #[derive(Default)]
@@ -3400,6 +3401,7 @@ mod identity_tests {
         let fs_link = fs.clone();
         let fs_cancel = fs.clone();
         let fs_revoke = fs.clone();
+        let fs_revoke_registration = fs.clone();
         let fake_router = Router::new()
             .route(
                 "/identity/v1/capabilities",
@@ -3651,12 +3653,18 @@ mod identity_tests {
                             "333333" => {
                                 rej("account_disabled", rpc_pb::GoogleLinkRejection::AccountDisabled)
                             }
-                            _ => fake_reply(
+                            other => {
+                                let subject = match other {
+                                    "444444" => "directory-down",
+                                    "555555" => "suspended-subject",
+                                    _ => "bound-subject",
+                                };
+                                fake_reply(
                                 pb_out,
                                 StatusCode::OK,
                                 json!({
                                     "outcome": "authenticated",
-                                    "subject": { "authority": "vink-identity", "id": "bound-subject" },
+                                    "subject": { "authority": "vink-identity", "id": subject },
                                     "authenticated_at": "2026-12-23T05:00:00Z",
                                     "session": {
                                         "id": "sl",
@@ -3671,7 +3679,7 @@ mod identity_tests {
                                             rpc_pb::GoogleCompleteAuthenticated {
                                                 subject: Some(rpc_pb::Subject {
                                                     authority: "vink-identity".into(),
-                                                    id: "bound-subject".into(),
+                                                    id: subject.into(),
                                                 }),
                                                 authenticated_at_rfc3339: "2026-12-23T05:00:00Z"
                                                     .into(),
@@ -3686,7 +3694,8 @@ mod identity_tests {
                                         ),
                                     ),
                                 },
-                            ),
+                            )
+                            }
                         }
                     }
                 }),
@@ -3725,7 +3734,75 @@ mod identity_tests {
             )
             .route("/identity/v1/verify-credential", post(fake_verify))
             .route("/identity/v1/password/sign-in", post(fake_password))
-            .route("/identity/v1/sign-in/complete", post(fake_complete))
+            .route(
+                "/identity/v1/sign-in/complete",
+                post(async |headers: HeaderMap, bytes: axum::body::Bytes| {
+                    // The client under test always speaks Protobuf.
+                    let request = rpc_pb::SignInCompleteRequest::decode(bytes.clone()).unwrap();
+                    if request.challenge.as_deref() != Some("new-mailbox") {
+                        return fake_complete(headers, bytes).await;
+                    }
+                    fake_reply(
+                        true,
+                        StatusCode::OK,
+                        Value::Null,
+                        rpc_pb::SignInResponse {
+                            outcome: Some(
+                                rpc_pb::sign_in_response::Outcome::RegistrationRequired(
+                                    rpc_pb::SignInRegistrationRequired {
+                                        registration_token: "vink_r1_new-mailbox".into(),
+                                        email: "moi@vi-du.vn".into(),
+                                        expires_at_rfc3339: "2099-01-01T00:00:00Z".into(),
+                                    },
+                                ),
+                            ),
+                        },
+                    )
+                }),
+            )
+            .route(
+                "/identity/v1/password/register",
+                post(async || {
+                    fake_reply(
+                        true,
+                        StatusCode::OK,
+                        Value::Null,
+                        rpc_pb::RegisterPasswordResponse {
+                            outcome: Some(
+                                rpc_pb::register_password_response::Outcome::Authenticated(
+                                    rpc_pb::RegisterPasswordAuthenticated {
+                                        subject: Some(rpc_pb::Subject {
+                                            authority: "vink-identity".into(),
+                                            id: "registered".into(),
+                                        }),
+                                        authenticated_at_rfc3339: "2026-12-23T05:00:00Z".into(),
+                                        session: Some(rpc_pb::IssuedSession {
+                                            id: "sr".into(),
+                                            credential: "vink_s1_registered".into(),
+                                            expires_at_rfc3339: "2099-01-01T00:00:00Z".into(),
+                                            purpose: rpc_pb::SessionPurpose::Product as i32,
+                                        }),
+                                    },
+                                ),
+                            ),
+                        },
+                    )
+                }),
+            )
+            .route(
+                "/identity/v1/password/register/revoke",
+                post(async move |bytes: axum::body::Bytes| {
+                    let request = rpc_pb::RevokeRegistrationRequest::decode(bytes).unwrap();
+                    let token = request.registration_token.unwrap_or_default();
+                    fs_revoke_registration.revoked.lock().unwrap().push(token);
+                    fake_reply(
+                        true,
+                        StatusCode::OK,
+                        Value::Null,
+                        rpc_pb::RevokeRegistrationResponse { revoked: true },
+                    )
+                }),
+            )
             .route(
                 "/identity/v1/sessions/revoke",
                 post(move |headers: HeaderMap, bytes: axum::body::Bytes| {
@@ -3757,15 +3834,16 @@ mod identity_tests {
         let server = tokio::spawn(async move { axum::serve(listener, fake_router).await });
 
         let make_app = |google_enabled: bool, sign_in_enabled: bool| {
-            let client = IdentityClient::with_timeout(
-                socket.clone(),
-                uid,
-                Duration::from_millis(400),
-            );
+            let client =
+                IdentityClient::with_timeout(socket.clone(), uid, Duration::from_millis(400));
             let st = state(&socket, uid)
                 .with_google_enabled(google_enabled)
                 .with_sign_in_enabled(sign_in_enabled)
-                .with_staff(Some(StaffEntrance::new("https://staff.example", client, true)));
+                .with_staff(Some(StaffEntrance::new(
+                    "https://staff.example",
+                    client,
+                    true,
+                )));
             with_peer(st, SocketAddr::from(PEER))
         };
 
@@ -3774,11 +3852,20 @@ mod identity_tests {
         let closed_app = make_app(false, true);
         let (got, _, body) = call(&closed_app, "GET", "/api/v1/auth/session", &[], None).await;
         assert_eq!(got, StatusCode::OK);
-        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "state": "anonymous" }));
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            json!({ "state": "anonymous" })
+        );
         assert_eq!(fake_state.cap_hits.load(Ordering::SeqCst), 0);
 
-        let (got, headers, _) =
-            call(&closed_app, "POST", "/api/v1/auth/google/start", &[ORIGIN], Some("{}")).await;
+        let (got, headers, _) = call(
+            &closed_app,
+            "POST",
+            "/api/v1/auth/google/start",
+            &[ORIGIN],
+            Some("{}"),
+        )
+        .await;
         assert_eq!(got, StatusCode::NOT_IMPLEMENTED);
         assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
 
@@ -3819,7 +3906,10 @@ mod identity_tests {
             &closed_app,
             "DELETE",
             "/api/v1/auth/google",
-            &[ORIGIN, ("cookie", "__Host-vink_google=vink_g1.cancel-fails")],
+            &[
+                ORIGIN,
+                ("cookie", "__Host-vink_google=vink_g1.cancel-fails"),
+            ],
             None,
         )
         .await;
@@ -3830,7 +3920,10 @@ mod identity_tests {
         let open_app = make_app(true, true);
         let (got, _, body) = call(&open_app, "GET", "/api/v1/auth/session", &[], None).await;
         assert_eq!(got, StatusCode::OK);
-        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "state": "anonymous" }));
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            json!({ "state": "anonymous" })
+        );
 
         fake_state.cap_google_on.store(true, Ordering::SeqCst);
         let cap_app = make_app(true, true);
@@ -3844,6 +3937,25 @@ mod identity_tests {
         let hits = fake_state.cap_hits.load(Ordering::SeqCst);
         let _ = call(&cap_app, "GET", "/api/v1/auth/session", &[], None).await;
         assert_eq!(fake_state.cap_hits.load(Ordering::SeqCst), hits);
+
+        // A hung Identity hides the button within the call's own deadline and is not asked again by
+        // the next guest; the answer that arrives later changes nothing.
+        fake_state.cap_delay_ms.store(900, Ordering::SeqCst);
+        let slow_app = make_app(true, true);
+        let hits = fake_state.cap_hits.load(Ordering::SeqCst);
+        let asked = std::time::Instant::now();
+        for wait_ms in [0, 600] {
+            tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+            let (got, _, body) = call(&slow_app, "GET", "/api/v1/auth/session", &[], None).await;
+            assert_eq!(got, StatusCode::OK);
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap(),
+                json!({ "state": "anonymous" })
+            );
+        }
+        assert!(asked.elapsed() < Duration::from_secs(3));
+        assert_eq!(fake_state.cap_hits.load(Ordering::SeqCst), hits + 1);
+        fake_state.cap_delay_ms.store(0, Ordering::SeqCst);
 
         // 3. Start: Origin guard, guest guard, cancels prior pending handle, validates next & URL.
         let (got, _, _) = call(
@@ -3864,7 +3976,14 @@ mod identity_tests {
         )
         .await;
         assert_eq!(got, StatusCode::CONFLICT);
-        let (got, _, _) = call(&cap_app, "POST", "/api/v1/staff/auth/google/start", &[("origin", "https://staff.example")], Some("{}")).await;
+        let (got, _, _) = call(
+            &cap_app,
+            "POST",
+            "/api/v1/staff/auth/google/start",
+            &[("origin", "https://staff.example")],
+            Some("{}"),
+        )
+        .await;
         assert_eq!(got, StatusCode::NOT_FOUND);
 
         fake_state.cancelled.lock().unwrap().clear();
@@ -3877,18 +3996,32 @@ mod identity_tests {
         )
         .await;
         assert_eq!(got, StatusCode::OK, "{body}");
-        assert_eq!(fake_state.cancelled.lock().unwrap().as_slice(), ["vink_g1.prev"]);
+        assert_eq!(
+            fake_state.cancelled.lock().unwrap().as_slice(),
+            ["vink_g1.prev"]
+        );
         let sc = set_cookies(&headers);
         let gcookie = sc
             .iter()
             .find(|c| c.starts_with("__Host-vink_google="))
             .unwrap();
-        assert!(gcookie.contains("SameSite=Lax") && gcookie.contains("HttpOnly") && gcookie.contains("Secure"));
+        assert!(
+            gcookie.contains("SameSite=Lax")
+                && gcookie.contains("HttpOnly")
+                && gcookie.contains("Secure")
+        );
         let gpair = gcookie.split(';').next().unwrap().to_owned();
 
         // Spoofed authorize endpoint from Identity is refused.
         fake_state.start_spoof.store(true, Ordering::SeqCst);
-        let (got, _, _) = call(&cap_app, "POST", "/api/v1/auth/google/start", &[ORIGIN], Some("{}")).await;
+        let (got, _, _) = call(
+            &cap_app,
+            "POST",
+            "/api/v1/auth/google/start",
+            &[ORIGIN],
+            Some("{}"),
+        )
+        .await;
         assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
         fake_state.start_spoof.store(false, Ordering::SeqCst);
 
@@ -3903,6 +4036,7 @@ mod identity_tests {
         )
         .await;
         assert_eq!(got, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(headers[header::ALLOW], "GET");
         assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
         assert_eq!(fake_state.complete_hits.load(Ordering::SeqCst), before);
 
@@ -3922,7 +4056,10 @@ mod identity_tests {
             .await;
             assert_eq!(got, StatusCode::SEE_OTHER, "{bad_q}");
             assert_eq!(headers[header::LOCATION], "/me?google=closed", "{bad_q}");
-            assert!(set_cookies(&headers).is_empty(), "must keep cookie on {bad_q}");
+            assert!(
+                set_cookies(&headers).is_empty(),
+                "must keep cookie on {bad_q}"
+            );
         }
         assert_eq!(fake_state.complete_hits.load(Ordering::SeqCst), before);
 
@@ -3936,16 +4073,43 @@ mod identity_tests {
         .await;
         assert_eq!(headers[header::LOCATION], "/me?google=closed");
         assert_eq!(got, StatusCode::SEE_OTHER);
-        assert!(set_cookies(&headers).is_empty(), "stale callback must not clear newer cookie");
+        assert!(
+            set_cookies(&headers).is_empty(),
+            "stale callback must not clear newer cookie"
+        );
 
         // Error mappings: access_denied -> cancelled, server_error & 503 -> unavailable.
         for (q, expected_loc, clears) in [
-            ("state=s&error=access_denied", "/me?google=cancelled&next=%2Fdesk%3Ftab%3Ddrafts", true),
-            ("state=s&error=server_error", "/me?google=unavailable&next=%2Fdesk%3Ftab%3Ddrafts", true),
-            ("state=unverified&code=c", "/me?google=unverified&next=%2Fdesk%3Ftab%3Ddrafts", true),
-            ("state=disabled&code=c", "/me?google=disabled&next=%2Fdesk%3Ftab%3Ddrafts", true),
-            ("state=http-503&code=c", "/me?google=unavailable&next=%2Fdesk%3Ftab%3Ddrafts", false),
-            ("state=limited&code=c", "/me?google=limited&next=%2Fdesk%3Ftab%3Ddrafts", false),
+            (
+                "state=s&error=access_denied",
+                "/me?google=cancelled&next=%2Fdesk%3Ftab%3Ddrafts",
+                true,
+            ),
+            (
+                "state=s&error=server_error",
+                "/me?google=unavailable&next=%2Fdesk%3Ftab%3Ddrafts",
+                true,
+            ),
+            (
+                "state=unverified&code=c",
+                "/me?google=unverified&next=%2Fdesk%3Ftab%3Ddrafts",
+                true,
+            ),
+            (
+                "state=disabled&code=c",
+                "/me?google=disabled&next=%2Fdesk%3Ftab%3Ddrafts",
+                true,
+            ),
+            (
+                "state=http-503&code=c",
+                "/me?google=unavailable&next=%2Fdesk%3Ftab%3Ddrafts",
+                false,
+            ),
+            (
+                "state=limited&code=c",
+                "/me?google=limited&next=%2Fdesk%3Ftab%3Ddrafts",
+                false,
+            ),
         ] {
             let (got, headers, _) = call(
                 &cap_app,
@@ -3972,12 +4136,22 @@ mod identity_tests {
             )
             .await;
             assert_eq!(got, StatusCode::SEE_OTHER);
-            assert_eq!(headers[header::LOCATION], format!("/me?google={loc}&next=%2Fdesk%3Ftab%3Ddrafts"));
-            assert!(!set_cookies(&headers).iter().any(|c| c.starts_with("__Host-vink_session=vink_")));
+            assert_eq!(
+                headers[header::LOCATION],
+                format!("/me?google={loc}&next=%2Fdesk%3Ftab%3Ddrafts")
+            );
+            assert!(
+                !set_cookies(&headers)
+                    .iter()
+                    .any(|c| c.starts_with("__Host-vink_session=vink_"))
+            );
         }
         assert_eq!(
             fake_state.revoked.lock().unwrap().as_slice(),
-            ["vink_s1_google-suspended-subject", "vink_s1_google-directory-down"]
+            [
+                "vink_s1_google-suspended-subject",
+                "vink_s1_google-directory-down"
+            ]
         );
 
         // Already signed in on another tab: closes Google attempt without touching session cookie.
@@ -3992,8 +4166,18 @@ mod identity_tests {
         .await;
         assert_eq!(got, StatusCode::SEE_OTHER);
         assert_eq!(headers[header::LOCATION], "/me?google=closed");
-        assert!(fake_state.cancelled.lock().unwrap().contains(&"vink_g1.handle-new".into()));
-        assert!(!set_cookies(&headers).iter().any(|c| c.starts_with("__Host-vink_session")));
+        assert!(
+            fake_state
+                .cancelled
+                .lock()
+                .unwrap()
+                .contains(&"vink_g1.handle-new".into())
+        );
+        assert!(
+            !set_cookies(&headers)
+                .iter()
+                .any(|c| c.starts_with("__Host-vink_session"))
+        );
 
         // Ok callback delivers session cookie and clears temporary Google cookies.
         let (got, headers, _) = call(
@@ -4005,9 +4189,15 @@ mod identity_tests {
         )
         .await;
         assert_eq!(got, StatusCode::SEE_OTHER);
-        assert_eq!(headers[header::LOCATION], "/me?google=ok&next=%2Fdesk%3Ftab%3Ddrafts");
+        assert_eq!(
+            headers[header::LOCATION],
+            "/me?google=ok&next=%2Fdesk%3Ftab%3Ddrafts"
+        );
         let sc = set_cookies(&headers);
-        assert!(sc.iter().any(|c| c.starts_with("__Host-vink_session=vink_s1_google-bound-subject; ")));
+        assert!(
+            sc.iter()
+                .any(|c| c.starts_with("__Host-vink_session=vink_s1_google-bound-subject; "))
+        );
         assert!(sc.iter().any(|c| c.starts_with("__Host-vink_google=; ")));
 
         // Confirm required keeps GOOGLE_COOKIE and sets Strict confirm cookie, then link/complete.
@@ -4020,7 +4210,10 @@ mod identity_tests {
         )
         .await;
         assert_eq!(got, StatusCode::SEE_OTHER);
-        assert_eq!(headers[header::LOCATION], "/me?google=confirm&next=%2Fdesk%3Ftab%3Ddrafts");
+        assert_eq!(
+            headers[header::LOCATION],
+            "/me?google=confirm&next=%2Fdesk%3Ftab%3Ddrafts"
+        );
         let sc = set_cookies(&headers);
         let confirm = sc
             .iter()
@@ -4035,6 +4228,9 @@ mod identity_tests {
             ("111111", 409, "challenge_closed", true),
             ("222222", 409, "google_already_linked", true),
             ("333333", 403, "account_disabled", true),
+            // The code is spent once Identity answers a session: the attempt ends with it.
+            ("444444", 503, "dependency_unavailable", true),
+            ("555555", 403, "principal_suspended", true),
         ] {
             let (got, headers, body) = call(
                 &cap_app,
@@ -4047,7 +4243,29 @@ mod identity_tests {
             assert_eq!(got.as_u16(), status, "{code}: {body}");
             assert!(body.contains(err_code), "{code}: {body}");
             assert_eq!(!set_cookies(&headers).is_empty(), clears, "{code}");
+            assert!(
+                !set_cookies(&headers)
+                    .iter()
+                    .any(|c| c.starts_with("__Host-vink_session")),
+                "{code}"
+            );
         }
+        let (got, headers, _) = call(
+            &cap_app,
+            "POST",
+            "/api/v1/auth/google/link/complete",
+            &[
+                ORIGIN,
+                (
+                    "cookie",
+                    &format!("{both}; __Host-vink_session=authenticated"),
+                ),
+            ],
+            Some(r#"{"code":"123456"}"#),
+        )
+        .await;
+        assert_eq!(got, StatusCode::CONFLICT, "a session without a principal");
+        assert!(set_cookies(&headers).is_empty());
         let (got, headers, body) = call(
             &cap_app,
             "POST",
@@ -4057,7 +4275,11 @@ mod identity_tests {
         )
         .await;
         assert_eq!(got, StatusCode::OK, "{body}");
-        assert!(set_cookies(&headers).iter().any(|c| c.starts_with("__Host-vink_session=vink_s1_google-linked; ")));
+        assert!(
+            set_cookies(&headers)
+                .iter()
+                .any(|c| c.starts_with("__Host-vink_session=vink_s1_google-linked; "))
+        );
 
         // 5. Logout and password login cancel pending Google attempts; failure keeps session / revokes fresh session.
         fake_state.cancelled.lock().unwrap().clear();
@@ -4065,50 +4287,147 @@ mod identity_tests {
             &cap_app,
             "DELETE",
             "/api/v1/auth/session",
-            &[ORIGIN, ("cookie", "__Host-vink_session=vink_s1_x; __Host-vink_google=vink_g1.cancel-fails")],
+            &[
+                ORIGIN,
+                (
+                    "cookie",
+                    "__Host-vink_session=vink_s1_x; __Host-vink_google=vink_g1.cancel-fails",
+                ),
+            ],
             None,
         )
         .await;
         assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
-        assert!(set_cookies(&headers).is_empty(), "must keep session and google cookies");
+        assert!(
+            set_cookies(&headers).is_empty(),
+            "must keep session and google cookies"
+        );
 
         let (got, headers, _) = call(
             &cap_app,
             "DELETE",
             "/api/v1/auth/session",
-            &[ORIGIN, ("cookie", "__Host-vink_google=vink_g1.guest-logout")],
+            &[
+                ORIGIN,
+                ("cookie", "__Host-vink_google=vink_g1.guest-logout"),
+            ],
             None,
         )
         .await;
         assert_eq!(got, StatusCode::NO_CONTENT);
-        assert!(fake_state.cancelled.lock().unwrap().contains(&"vink_g1.guest-logout".into()));
-        assert!(set_cookies(&headers).iter().any(|c| c.starts_with("__Host-vink_google=; ")));
+        assert!(
+            fake_state
+                .cancelled
+                .lock()
+                .unwrap()
+                .contains(&"vink_g1.guest-logout".into())
+        );
+        assert!(
+            set_cookies(&headers)
+                .iter()
+                .any(|c| c.starts_with("__Host-vink_google=; "))
+        );
 
-        fake_state.revoked.lock().unwrap().clear();
-        let (got, headers, _) = call(
-            &cap_app,
-            "POST",
-            "/api/v1/auth/login",
-            &[ORIGIN, ("cookie", "__Host-vink_google=vink_g1.cancel-fails")],
-            Some(r#"{"username":"bound-subject","password":"correct-horse-battery-staple"}"#),
-        )
-        .await;
-        assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
-        assert!(set_cookies(&headers).is_empty());
-        assert!(fake_state.revoked.lock().unwrap().contains(&"vink_s1_for-bound-subject".into()));
+        // Every other way in ends the pending attempt. An unconfirmed cancel takes back what was
+        // just issued and delivers no cookie.
+        let password = r#"{"username":"bound-subject","password":"correct-horse-battery-staple"}"#;
+        let stage_3 = r#"{"username":"tac_gia","password":"correct-horse-battery-staple"}"#;
+        let legacy = r#"{"email":"moi@vi-du.vn","code":"123456","username":"tac_gia","password":"correct-horse-battery-staple"}"#;
+        for (path, cookie, body, issued) in [
+            ("login", "", password, "vink_s1_for-bound-subject"),
+            ("password/login", "", password, "vink_s1_for-bound-subject"),
+            (
+                "sign-in/complete",
+                "__Host-vink_sign_in=bound-subject; ",
+                r#"{"code":"123456"}"#,
+                "vink_s1_for-bound-subject",
+            ),
+            (
+                "sign-in/complete",
+                "__Host-vink_sign_in=new-mailbox; ",
+                r#"{"code":"123456"}"#,
+                "vink_r1_new-mailbox",
+            ),
+            (
+                "password/register",
+                "__Host-vink_reg_session=vink_r1_x; ",
+                stage_3,
+                "vink_s1_registered",
+            ),
+            (
+                "register",
+                "__Host-vink_register=vink_c1.x; ",
+                legacy,
+                "vink_s1_registered",
+            ),
+        ] {
+            let path = format!("/api/v1/auth/{path}");
+            let other_way_in = async |google: &str| {
+                let cookie = format!("{cookie}{google}");
+                let headers = [ORIGIN, ("cookie", cookie.as_str())];
+                fake_state.cancelled.lock().unwrap().clear();
+                fake_state.revoked.lock().unwrap().clear();
+                call(&cap_app, "POST", &path, &headers, Some(body)).await
+            };
+            let (got, headers, answer) =
+                other_way_in("__Host-vink_google=vink_g1.cancel-fails").await;
+            assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE, "{path}: {answer}");
+            assert!(set_cookies(&headers).is_empty(), "{path}");
+            assert_eq!(*fake_state.revoked.lock().unwrap(), [issued], "{path}");
 
-        fake_state.cancelled.lock().unwrap().clear();
-        let (got, headers, _) = call(
-            &cap_app,
-            "POST",
-            "/api/v1/auth/login",
-            &[ORIGIN, ("cookie", "__Host-vink_google=vink_g1.replaced-by-pw")],
-            Some(r#"{"username":"bound-subject","password":"correct-horse-battery-staple"}"#),
-        )
-        .await;
-        assert_eq!(got, StatusCode::OK);
-        assert!(fake_state.cancelled.lock().unwrap().contains(&"vink_g1.replaced-by-pw".into()));
-        assert!(set_cookies(&headers).iter().any(|c| c.starts_with("__Host-vink_google=; ")));
+            let (got, headers, answer) =
+                other_way_in("__Host-vink_google=vink_g1.replaced~%2Fdesk").await;
+            assert_eq!(got, StatusCode::OK, "{path}: {answer}");
+            assert_eq!(*fake_state.cancelled.lock().unwrap(), ["vink_g1.replaced"]);
+            assert!(fake_state.revoked.lock().unwrap().is_empty(), "{path}");
+            for name in ["__Host-vink_google=; ", "__Host-vink_google_confirm=; "] {
+                assert!(
+                    set_cookies(&headers).iter().any(|c| c.starts_with(name)),
+                    "{path}"
+                );
+            }
+        }
+
+        // A value Identity never issued has nothing to cancel: it neither blocks sign-in nor traps
+        // the person in a session. A repeated cookie is refused without guessing.
+        for (method, path, body, status) in [
+            ("POST", "/api/v1/auth/login", Some(password), StatusCode::OK),
+            (
+                "POST",
+                "/api/v1/auth/google/start",
+                Some("{}"),
+                StatusCode::OK,
+            ),
+            (
+                "DELETE",
+                "/api/v1/auth/session",
+                None,
+                StatusCode::NO_CONTENT,
+            ),
+            (
+                "DELETE",
+                "/api/v1/auth/google",
+                None,
+                StatusCode::NO_CONTENT,
+            ),
+        ] {
+            fake_state.cancelled.lock().unwrap().clear();
+            let malformed = [ORIGIN, ("cookie", "__Host-vink_google=~edited")];
+            let (got, headers, _) = call(&cap_app, method, path, &malformed, body).await;
+            assert_eq!(got, status, "{path}");
+            assert!(
+                set_cookies(&headers)
+                    .iter()
+                    .any(|c| c.starts_with("__Host-vink_google=")),
+                "{path}"
+            );
+            let twice = "__Host-vink_google=vink_g1.a; __Host-vink_google=vink_g1.b";
+            let (got, headers, _) =
+                call(&cap_app, method, path, &[ORIGIN, ("cookie", twice)], body).await;
+            assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+            assert!(set_cookies(&headers).is_empty(), "{path}");
+            assert!(fake_state.cancelled.lock().unwrap().is_empty(), "{path}");
+        }
 
         server.abort();
         let _ = std::fs::remove_dir_all(&dir);

@@ -116,6 +116,7 @@ GitHub Actions artifact; cấu hình CI không tự là bằng chứng một run
 | `VINK_SITE_ROOT` | `target/site` | Thư mục chứa `pkg/` |
 | `VINK_DEV_PRINCIPAL` | không có | Principal fixture; chỉ khi `local` và loopback |
 | `VINK_AUTH_SIGN_IN` | `disabled` ở production | Mở đăng nhập ([auth operations](../domains/accounts/authentication-operations.md)) |
+| `VINK_AUTH_GOOGLE` | `disabled` ở mọi profile | Mở route Google của Product. Cần `VINK_AUTH_SIGN_IN=enabled`, `VINK_IDENTITY_SOCKET` và Identity đã cấu hình Google ([đặc tả](../domains/accounts/google-sign-in.md#cấu-hình)) |
 | `VINK_STAFF_ORIGIN` | không có (không có route Staff) | Cửa quản trị nền tảng trên host khác Product ([phiên Staff](../domains/accounts/staff-session.md)) |
 | `VINK_STAFF_SIGN_IN` | `enabled` ở local, `disabled` ở production | Cho phép tạo phiên Staff mới; đọc phiên và đăng xuất không phụ thuộc |
 | `VINK_MEDIA_UPLOADS` / `VINK_MEDIA_ROOT` | `disabled` / không có | `VINK_MEDIA_ROOT` mở đường đọc ảnh nháp của chính tác giả, `enabled` mở thêm việc nhận ảnh mới và hiện lối chèn ảnh trong Bàn viết. Thư mục phải tuyệt đối và nằm ngoài `VINK_SITE_ROOT`, sai thì App dừng khi khởi động ([WR-08](../domains/writing/editor-images.md#tiếp-nhận-tại-app-1215), [cấp volume](../../services/vink-media/README.md#hướng-dẫn-vận-hành-trên-vps-vink_media_root)) |

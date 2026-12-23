@@ -3,9 +3,9 @@
 //! `POST /api/v1/auth/google/start`, `POST /api/v1/auth/google/link/complete` and
 //! `DELETE /api/v1/auth/google` sit inside `wire::negotiate` and inherit `require_same_origin`.
 //! `GET /api/v1/auth/google/callback` sits outside `wire::negotiate` so browser navigations with
-//! `Accept: text/html` succeed, and is mounted with `MethodFilter::GET` so `HEAD` never triggers
-//! T1 or consumes a sign-in attempt. Every response carries `Cache-Control: no-store` and
-//! `Referrer-Policy: no-referrer`.
+//! `Accept: text/html` succeed. Axum also dispatches `HEAD` to a `GET` route, so the handler itself
+//! refuses every other method before it reads the cookie or reaches T1. Every response of these
+//! handlers carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 //!
 //! CHOICE-01 (#1243): `google_available` on guest `GET /api/v1/auth/session` uses an App-owned
 //! short-TTL single-flight cache of `IdentityClient::capabilities()` (10 s available / 5 s
@@ -40,8 +40,10 @@ const GOOGLE_AUTHORIZE_PREFIX: &str = "https://accounts.google.com/o/oauth2/v2/a
 const MAX_GOOGLE_COOKIE_AGE_SECONDS: i64 = 10 * 60;
 const MAX_HANDLE_BYTES: usize = 256;
 const MAX_QUERY_BYTES: usize = 8 * 1024;
-const MAX_STATE_BYTES: usize = 512;
-const MAX_CODE_BYTES: usize = 4096;
+// The bounds Identity puts on the same fields (`contract::GoogleCompleteRequest`): a longer value is
+// malformed input (`closed`), not a `400` from Identity that would read as an outage.
+const MAX_STATE_BYTES: usize = 256;
+const MAX_CODE_BYTES: usize = 2048;
 const MAX_ERROR_BYTES: usize = 128;
 const CAPABILITY_TIMEOUT: Duration = Duration::from_secs(1);
 const CAPABILITY_AVAILABLE_TTL: Duration = Duration::from_secs(10);
@@ -50,21 +52,14 @@ const REFERRER_POLICY_NO_REFERRER: &str = "no-referrer";
 
 /// Encodes `next` inside the `GOOGLE_COOKIE` value using only RFC 6265 cookie-safe characters,
 /// keeping `~` reserved as the single separator between handle and `next`.
-const COOKIE_NEXT_ENCODE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.');
-
-#[derive(Default)]
-struct CacheSlot {
-    generation: u64,
-    entry: Option<(Instant, bool, Duration)>,
-}
+const COOKIE_NEXT_ENCODE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.');
 
 /// Short-TTL, single-flight cache of Identity's `operations.google` capability (`CHOICE-01`).
+/// Only the holder of `refresh` writes `entry`, and a timed-out call is dropped, so a late answer
+/// can never overwrite a newer one.
 #[derive(Default)]
 pub(in crate::http) struct CapabilityCache {
-    slot: StdMutex<CacheSlot>,
+    entry: StdMutex<Option<(Instant, bool, Duration)>>,
     refresh: tokio::sync::Mutex<()>,
 }
 
@@ -88,11 +83,6 @@ impl CapabilityCache {
         if let Some(cached) = self.fresh_entry() {
             return cached.then_some(true);
         }
-        let generation = {
-            let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-            slot.generation = slot.generation.wrapping_add(1);
-            slot.generation
-        };
         let available = match tokio::time::timeout(CAPABILITY_TIMEOUT, client.capabilities()).await
         {
             Ok(Ok(caps)) => {
@@ -105,22 +95,22 @@ impl CapabilityCache {
         } else {
             CAPABILITY_UNAVAILABLE_TTL
         };
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.generation == generation {
-            slot.entry = Some((Instant::now(), available, ttl));
-        }
+        *self.entry.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((Instant::now(), available, ttl));
         available.then_some(true)
     }
 
     fn fresh_entry(&self) -> Option<bool> {
-        let slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let (recorded_at, available, ttl) = slot.entry?;
+        let (recorded_at, available, ttl) =
+            (*self.entry.lock().unwrap_or_else(|e| e.into_inner()))?;
         (recorded_at.elapsed() < ttl).then_some(available)
     }
 
     fn last_value(&self) -> Option<bool> {
-        let slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        slot.entry.map(|(_, available, _)| available)
+        self.entry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .map(|(_, available, _)| available)
     }
 }
 
@@ -135,9 +125,18 @@ pub struct StartGoogleRequest {
     pub next: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct GoogleSignInStarted {
     pub authorize_url: String,
+}
+
+/// `authorize_url` carries `state` and `nonce`.
+impl std::fmt::Debug for GoogleSignInStarted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GoogleSignInStarted")
+            .field("authorize_url", &"<redacted>")
+            .finish()
+    }
 }
 
 impl FromProto for StartGoogleRequest {
@@ -156,7 +155,7 @@ impl ToProto for GoogleSignInStarted {
     }
 }
 
-pub(super) fn google_client(state: &AppState) -> Result<&IdentityClient, ApiError> {
+fn google_client(state: &AppState) -> Result<&IdentityClient, ApiError> {
     state
         .sign_in
         .as_ref()
@@ -165,7 +164,10 @@ pub(super) fn google_client(state: &AppState) -> Result<&IdentityClient, ApiErro
 }
 
 pub(super) fn clear_google_cookies(headers: &mut axum::http::HeaderMap) {
-    headers.append(header::SET_COOKIE, clear_with_same_site(GOOGLE_COOKIE, "Lax"));
+    headers.append(
+        header::SET_COOKIE,
+        clear_with_same_site(GOOGLE_COOKIE, "Lax"),
+    );
     headers.append(
         header::SET_COOKIE,
         clear_with_same_site(GOOGLE_CONFIRM_COOKIE, "Strict"),
@@ -203,20 +205,30 @@ fn encode_google_cookie(handle: &str, next: Option<&str>) -> Option<String> {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct GoogleCookie {
-    pub(super) handle: String,
-    pub(super) next: Option<String>,
+#[derive(PartialEq, Eq)]
+struct GoogleCookie {
+    handle: String,
+    next: Option<String>,
+}
+
+/// `handle` carries the browser secret of the attempt.
+impl std::fmt::Debug for GoogleCookie {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GoogleCookie")
+            .field("handle", &"<redacted>")
+            .field("next", &self.next)
+            .finish()
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum GoogleCookieState {
+enum GoogleCookieState {
     Missing,
     Ambiguous,
     Present(GoogleCookie),
 }
 
-pub(super) fn read_google_cookie(headers: &axum::http::HeaderMap) -> GoogleCookieState {
+fn read_google_cookie(headers: &axum::http::HeaderMap) -> GoogleCookieState {
     let mut values = cookie_values(headers, GOOGLE_COOKIE);
     let Some(raw) = values.next() else {
         return GoogleCookieState::Missing;
@@ -262,32 +274,40 @@ fn read_confirm_cookie(headers: &axum::http::HeaderMap) -> ConfirmCookieState<'_
     ConfirmCookieState::Present(raw)
 }
 
-/// Cancels any pending Google sign-in bound to the browser cookie, without requiring
-/// `VINK_AUTH_GOOGLE` or a session cookie. Returns `Ok(true)` when temporary Google cookies
-/// should be cleared from the response.
+/// Cancels the Google sign-in this browser still holds, whatever `VINK_AUTH_GOOGLE` says and
+/// whether or not there is a session. `Ok(true)`: temporary Google cookies were presented and can
+/// be cleared. An error keeps the handle so the person can retry.
+///
+/// Only the handle matters here. A single value Identity could never have issued names nothing to
+/// cancel, so it is cleared instead of blocking sign-in and logout until it expires. Repeated
+/// cookies stay refused: no browser sends the same `__Host-` name twice.
 pub(super) async fn cancel_pending_google(
     state: &AppState,
     headers: &axum::http::HeaderMap,
 ) -> Result<bool, ApiError> {
-    let has_confirm = cookie_values(headers, GOOGLE_CONFIRM_COOKIE).next().is_some();
-    match read_google_cookie(headers) {
-        GoogleCookieState::Missing => Ok(has_confirm),
-        GoogleCookieState::Ambiguous => Err(ApiError::Validation {
+    let mut values = cookie_values(headers, GOOGLE_COOKIE);
+    let Some(raw) = values.next() else {
+        return Ok(cookie_values(headers, GOOGLE_CONFIRM_COOKIE)
+            .next()
+            .is_some());
+    };
+    if values.next().is_some() {
+        return Err(ApiError::Validation {
             field: "google",
             message: "ambiguous google sign-in cookie".into(),
-        }),
-        GoogleCookieState::Present(parsed) => {
-            let client = state
-                .sign_in
-                .as_ref()
-                .ok_or(ApiError::AuthorityNotConfigured)?;
-            client
-                .cancel_google_sign_in(&parsed.handle)
-                .await
-                .map_err(unavailable)?;
-            Ok(true)
-        }
+        });
     }
+    let handle = raw.split('~').next().unwrap_or_default();
+    if acceptable_handle(handle) {
+        state
+            .sign_in
+            .as_ref()
+            .ok_or(ApiError::AuthorityNotConfigured)?
+            .cancel_google_sign_in(handle)
+            .await
+            .map_err(unavailable)?;
+    }
+    Ok(true)
 }
 
 enum CallbackQuery {
@@ -382,24 +402,10 @@ pub(super) async fn start(
     let (parts, body) = request.into_parts();
     admit(&state, &parts, &GOOGLE_START).await?;
     require_registration_guest(client, &parts).await?;
-    let previous = match read_google_cookie(&parts.headers) {
-        GoogleCookieState::Missing => None,
-        GoogleCookieState::Ambiguous => {
-            return Err(ApiError::Validation {
-                field: "google",
-                message: "ambiguous google sign-in cookie".into(),
-            });
-        }
-        GoogleCookieState::Present(parsed) => Some(parsed.handle),
-    };
+    let headers = parts.headers.clone();
     let req: StartGoogleRequest = wire_json(parts, body).await?;
     let next = req.next.as_deref().and_then(safe_internal_next);
-    if let Some(prev) = previous {
-        client
-            .cancel_google_sign_in(&prev)
-            .await
-            .map_err(unavailable)?;
-    }
+    cancel_pending_google(&state, &headers).await?;
     let started = client.start_google_sign_in().await.map_err(unavailable)?;
     if !started.authorize_url.starts_with(GOOGLE_AUTHORIZE_PREFIX) {
         tracing::error!("identity returned an unexpected google authorize endpoint");
@@ -408,8 +414,8 @@ pub(super) async fn start(
     let encoded = encode_google_cookie(&started.handle, next.as_deref())
         .ok_or(ApiError::DependencyUnavailable)?;
     let max_age = seconds_until(started.expires_at).min(MAX_GOOGLE_COOKIE_AGE_SECONDS);
-    let set = cookie(GOOGLE_COOKIE, &encoded, "Lax", max_age)
-        .ok_or(ApiError::DependencyUnavailable)?;
+    let set =
+        cookie(GOOGLE_COOKIE, &encoded, "Lax", max_age).ok_or(ApiError::DependencyUnavailable)?;
     let mut response = Wired(GoogleSignInStarted {
         authorize_url: started.authorize_url,
     })
@@ -423,29 +429,38 @@ pub(super) async fn start(
     Ok(with_security_headers(response))
 }
 
-/// `GET /api/v1/auth/google/callback`: mounted outside `wire::negotiate` with `MethodFilter::GET`
-/// so browsers navigate directly with `Accept: text/html` and `HEAD` can never consume T1.
+/// `GET /api/v1/auth/google/callback`: mounted outside `wire::negotiate` so browsers navigate
+/// directly with `Accept: text/html`. Axum routes `HEAD` here too, so it is refused before anything
+/// is read or consumed.
 pub(super) async fn callback(
     State(state): State<AppState>,
     method: Method,
     request: axum::extract::Request,
 ) -> Response {
     if method != Method::GET {
-        return with_security_headers(StatusCode::METHOD_NOT_ALLOWED.into_response());
+        return with_security_headers(
+            (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "GET")]).into_response(),
+        );
     }
     let (parts, _) = request.into_parts();
+    let google_cookie = read_google_cookie(&parts.headers);
+    // The attempt is untouched on the next three answers, so its `next` still applies.
+    let pending_next = match &google_cookie {
+        GoogleCookieState::Present(cookie) => cookie.next.as_deref(),
+        GoogleCookieState::Missing | GoogleCookieState::Ambiguous => None,
+    };
     let Ok(client) = google_client(&state) else {
-        return redirect("unavailable", None, false, &[]);
+        return redirect("unavailable", pending_next, false, &[]);
     };
     match admit(&state, &parts, &GOOGLE_CALLBACK).await {
         Ok(()) => {}
-        Err(ApiError::RateLimited { .. }) => return redirect("limited", None, false, &[]),
-        Err(_) => return redirect("unavailable", None, false, &[]),
+        Err(ApiError::RateLimited { .. }) => return redirect("limited", pending_next, false, &[]),
+        Err(_) => return redirect("unavailable", pending_next, false, &[]),
     }
     let Some(query) = parse_callback_query(parts.uri.query()) else {
         return redirect("closed", None, false, &[]);
     };
-    let GoogleCookieState::Present(google_cookie) = read_google_cookie(&parts.headers) else {
+    let GoogleCookieState::Present(google_cookie) = &google_cookie else {
         return redirect("closed", None, false, &[]);
     };
     let next = google_cookie.next.as_deref();
@@ -460,7 +475,7 @@ pub(super) async fn callback(
             };
         }
         Err(ApiError::Validation { .. }) => return redirect("closed", None, false, &[]),
-        Err(_) => return redirect("unavailable", None, false, &[]),
+        Err(_) => return redirect("unavailable", next, false, &[]),
     }
     let input = match &query {
         CallbackQuery::Code { state, code } => GoogleCallbackInput::Code { state, code },
@@ -575,10 +590,9 @@ pub(super) async fn link_complete(
             message: "code must be the six digits from the email".into(),
         });
     }
-    let (GoogleCookieState::Present(google_cookie), ConfirmCookieState::Present(confirm_handle)) = (
-        read_google_cookie(&headers),
-        read_confirm_cookie(&headers),
-    ) else {
+    let (GoogleCookieState::Present(google_cookie), ConfirmCookieState::Present(confirm_handle)) =
+        (read_google_cookie(&headers), read_confirm_cookie(&headers))
+    else {
         return Ok(with_security_headers(
             ApiError::ChallengeClosed.into_response(),
         ));
@@ -609,11 +623,17 @@ pub(super) async fn link_complete(
         }
         Err(error) => return Err(unavailable(error)),
     };
-    let mut response = establish_session(&state, client, session, None, false).await?;
-    if response.status() == StatusCode::OK || response.status() == StatusCode::FORBIDDEN {
-        clear_google_cookies(response.headers_mut());
-    }
-    Ok(with_security_headers(response))
+    // T3 spent the code, so the attempt is over whatever the App decides about the new session:
+    // keeping the cookies on a `503` would only let the person retype a dead code.
+    Ok(
+        match establish_session(&state, client, session, None, false).await {
+            Ok(mut response) => {
+                clear_google_cookies(response.headers_mut());
+                with_security_headers(response)
+            }
+            Err(error) => closed_with_clear(error),
+        },
+    )
 }
 
 /// `DELETE /api/v1/auth/google`: cancels a pending Google sign-in attempt without requiring the
@@ -624,25 +644,7 @@ pub(super) async fn cancel(
 ) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
     admit(&state, &parts, &GOOGLE_CANCEL).await?;
-    match read_google_cookie(&parts.headers) {
-        GoogleCookieState::Missing => {}
-        GoogleCookieState::Ambiguous => {
-            return Err(ApiError::Validation {
-                field: "google",
-                message: "ambiguous google sign-in cookie".into(),
-            });
-        }
-        GoogleCookieState::Present(parsed) => {
-            let client = state
-                .sign_in
-                .as_ref()
-                .ok_or(ApiError::AuthorityNotConfigured)?;
-            client
-                .cancel_google_sign_in(&parsed.handle)
-                .await
-                .map_err(unavailable)?;
-        }
-    }
+    cancel_pending_google(&state, &parts.headers).await?;
     let mut response = StatusCode::NO_CONTENT.into_response();
     clear_google_cookies(response.headers_mut());
     Ok(with_security_headers(response))
@@ -671,6 +673,44 @@ mod tests {
         // External `next` is dropped at encode time.
         let stripped = encode_google_cookie(handle, Some("https://evil.example")).unwrap();
         assert_eq!(stripped, handle);
+        // The browser holds this value, so an edited `next` is checked again when it comes back.
+        let read = |value: &str| {
+            let mut headers = axum::http::HeaderMap::new();
+            headers.append(
+                header::COOKIE,
+                HeaderValue::from_str(&format!("{GOOGLE_COOKIE}={value}")).unwrap(),
+            );
+            read_google_cookie(&headers)
+        };
+        let long = format!("%2Fdesk%3Fpad%3D{}", "a".repeat(600));
+        for tampered in [
+            "https%3A%2F%2Fevil.example",
+            "%2F%2Fevil.example",
+            "%2F%252Fevil.example",
+            "%2F%25252Fevil.example",
+            "%2F%40t%C3%A1c-gi%E1%BA%A3",
+            "%2Fdesk%0D%0ALocation%3A%20x",
+            "%FF%FE",
+            "",
+            long.as_str(),
+        ] {
+            assert_eq!(
+                read(&format!("{handle}~{tampered}")),
+                GoogleCookieState::Present(GoogleCookie {
+                    handle: handle.into(),
+                    next: None,
+                }),
+                "{tampered}"
+            );
+        }
+        for malformed in ["", "~%2Fdesk", "a=b", &format!("{handle}~%2Fdesk~x")] {
+            assert_eq!(read(malformed), GoogleCookieState::Ambiguous, "{malformed}");
+        }
+        assert!(!format!("{:?}", read(handle)).contains(handle));
+        let started = GoogleSignInStarted {
+            authorize_url: format!("{GOOGLE_AUTHORIZE_PREFIX}state=marker"),
+        };
+        assert!(!format!("{started:?}").contains("marker"));
         // Duplicate cookie is ambiguous.
         headers.append(
             header::COOKIE,
@@ -703,6 +743,25 @@ mod tests {
             Some("state=s1&error="),
         ] {
             assert!(parse_callback_query(bad).is_none(), "should reject {bad:?}");
+        }
+        // Anything Identity would refuse as malformed stops here.
+        for (field, max) in [
+            ("state", MAX_STATE_BYTES),
+            ("code", MAX_CODE_BYTES),
+            ("error", MAX_ERROR_BYTES),
+        ] {
+            let query = |len: usize| {
+                let value = "a".repeat(len);
+                match field {
+                    "state" => format!("state={value}&code=c1"),
+                    other => format!("state=s1&{other}={value}"),
+                }
+            };
+            assert!(parse_callback_query(Some(&query(max))).is_some(), "{field}");
+            assert!(
+                parse_callback_query(Some(&query(max + 1))).is_none(),
+                "{field}"
+            );
         }
     }
 
