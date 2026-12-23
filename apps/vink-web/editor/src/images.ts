@@ -393,7 +393,7 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
     view.focus();
   };
 
-  const buildPicture = (asset: string): Card => {
+  const buildPicture = (asset: string, refused = false): Card => {
     const card: Card = new Card('Ảnh', (alt) => {
       const view = current(), node = nodeOf(view, card.dom), marks = node?.getChildren('LinkMark');
       if (!node || !marks || marks.length < 2 || imageAlt(view.state, node) === alt) return;
@@ -402,6 +402,7 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
     });
     card.dom.dataset.asset = asset;
     const remove = () => action('Bỏ ảnh', 'Bỏ ảnh', () => removeReference(card));
+    if (refused) return card;
     const picture = pictures.get(asset);
     const shown = () => {
       card.dom.dataset.state = 'stored';
@@ -425,15 +426,34 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
   };
 
   const buildUnusable = (asset: string, alt: string): Card => {
-    const card = buildPicture(asset);
+    const card = buildPicture(asset, true);
     card.dom.dataset.state = 'unusable';
     card.show(unusableWords(alt), [action('Bỏ ảnh', 'Bỏ ảnh', () => removeReference(card))], 'problem');
     return card;
   };
 
+  // A 422 can also identify a malformed destination. Only a canonical asset can
+  // ever resolve to bytes. A malformed target is useful solely for its error card.
+  const reference = (state: EditorState, node: SyntaxNode) => {
+    const asset = assetOf(state, node);
+    if (asset || !unusable.size) return asset;
+    const url = node.getChild('URL');
+    const target = url && state.sliceDoc(url.from, url.to).replace(/^<|>$/g, '');
+    return target && unusable.has(target) ? target : null;
+  };
+
+  const firstRefused = (state: EditorState) => {
+    let pos: number | undefined;
+    if (unusable.size) syntaxTree(state).iterate({ enter(node) {
+      if (pos !== undefined) return false;
+      if (node.name === 'Image' && unusable.has(reference(state, node.node) ?? '')) pos = node.from;
+    } });
+    return pos;
+  };
+
   /** Whether the reference stands for one picture, so it is drawn and removed as one thing. */
   const drawn = (state: EditorState, node: SyntaxNode): boolean => {
-    const asset = assetOf(state, node);
+    const asset = reference(state, node);
     return asset !== null && (pictures.has(asset) || unusable.has(asset));
   };
 
@@ -538,7 +558,7 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
   const extension: Extension = [
     slotState,
     drawImage.of((state, node) => {
-      const asset = assetOf(state, node);
+      const asset = reference(state, node);
       if (!asset) return null;
       if (unusable.has(asset)) return new UnusableWidget(asset, imageAlt(state, node), buildUnusable);
       return pictures.has(asset) ? new PictureWidget(asset, imageAlt(state, node), buildPicture) : null;
@@ -636,21 +656,20 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
     refuse(assets) {
       const view = current();
       for (const asset of assets) unusable.add(asset);
-      if (assets.length) announcer.textContent = 'Có ảnh không dùng được trong bài.';
+      // The draft save status already announces a 422. Keep this card local and quiet.
       // A selection that does not move still redraws the references.
       view.dispatch({ selection: view.state.selection });
     },
     reveal() {
       const view = current();
-      const source = view.state.doc.toString();
       const slot = slots(view.state)[0];
-      const refused = [...unusable].find((asset) => source.includes(`vink-media:${asset}`));
-      if (!slot && !refused) return false;
-      const pos = slot ? slot.pos : Math.max(0, source.lastIndexOf('![', source.indexOf(`vink-media:${refused}`)));
+      const pos = slot?.pos ?? firstRefused(view.state);
+      if (pos === undefined) return false;
       view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
       requestAnimationFrame(() => {
+        if (disposed) return;
         const card = slot ? jobs.get(slot.id)?.card.dom
-          : view.contentDOM.querySelector<HTMLElement>(`[data-asset="${refused}"]`);
+          : view.contentDOM.querySelector<HTMLElement>('[data-state="unusable"]');
         card?.scrollIntoView({ block: 'nearest' });
         card?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
       });

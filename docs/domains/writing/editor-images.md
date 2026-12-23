@@ -140,7 +140,8 @@ Bước 4 ở trên, phía Bàn viết. Hàm của Editor nằm ở [README](../
 ở [`desk_state`](../../../apps/vink-web/src/desk_state.rs).
 
 **Tải xong chưa phải đã lưu.** Một ảnh còn được tính là chưa lưu khi đang chờ trong phiên, hoặc đã thành chữ mà chưa lượt lưu nào
-trả ID của nó trong `image_ids`. Khi chữ đã lưu mà còn ảnh như vậy, thanh lưu ghi “Ảnh chưa được lưu vào bản nháp.”
+trả ID của nó trong `image_ids`. Hoàn tác bỏ tham chiếu thì hết tính ảnh đó, kể cả khi không cần gửi lượt lưu mới.
+Làm lại đưa tham chiếu về thì vẫn cần xác nhận. Khi chữ đã lưu mà còn tham chiếu chưa được xác nhận, thanh lưu ghi “Ảnh chưa được lưu vào bản nháp.”
 
 **Rời trang.** Điều hướng nội bộ, nút quay lại và tải lại trang đều được giữ. Khi chỉ còn ảnh chưa lưu, hộp thoại nêu số ảnh sẽ mất
 và cho **Ở lại viết** hoặc **Bỏ ảnh và rời đi**, không mời lưu vì lưu không giữ được ảnh đó. Khi còn cả chữ, **Lưu và rời đi** lưu chữ
@@ -150,7 +151,8 @@ rồi vẫn ở lại nếu còn ảnh. Ảnh chưa gửi không được khôi 
 “Còn ảnh chưa lưu.” và nút **Đến ảnh cần xử lý**. Trang chỉ di chuyển khi tác giả bấm.
 
 **Lưu bị từ chối vì ảnh.** `422 image_reference_unusable` không ghi gì. Chữ giữ nguyên, khung tại chỗ tham chiếu nêu tên ảnh theo mô tả
-và cho **Bỏ ảnh**. Tự lưu đợi tới khi tham chiếu đó rời bài, để không gửi lại đúng nội dung vừa bị từ chối và không báo lỗi lặp.
+và cho **Bỏ ảnh**. Khi phản hồi không có ID, chỉ đánh dấu địa chỉ sai cú pháp mới thêm so với bản đã lưu.
+Tự lưu và Lưu đều đợi tới khi bỏ tham chiếu. Nếu hoàn tác đưa tham chiếu trở lại, cảnh báo hiện lại ngay.
 
 **Mở lại.** Editor và `/desk/:id/read` chỉ dựng ảnh có trong `images` của đúng phiên bản vừa đọc, theo địa chỉ riêng
 `GET /api/v1/drafts/{work}/images/{asset}/content`. Tham chiếu khác, ảnh URL ngoài và chữ trong mã vẫn là chữ, không phát yêu cầu nào.

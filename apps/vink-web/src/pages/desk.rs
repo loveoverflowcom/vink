@@ -1625,8 +1625,14 @@ fn Editor(draft: Draft) -> impl IntoView {
                     Err(ApiError::Unauthenticated)
                 };
                 // The editor may have closed while the request was in flight.
+                if session.try_with_untracked(|s| s.text.in_flight()) != Some(Some(ticket)) {
+                    return;
+                }
                 let was_save_focused = active_element_id_is("save");
                 let refused = match &outcome {
+                    Err(ApiError::ImagesUnusable { asset_ids }) if asset_ids.is_empty() => {
+                        confirmed.with_value(|saved| malformed_additions(&sent_source, saved))
+                    }
                     Err(ApiError::ImagesUnusable { asset_ids }) => asset_ids.clone(),
                     _ => Vec::new(),
                 };
@@ -1634,8 +1640,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                     Ok(saved) if s.text.in_flight() == Some(ticket) => {
                         let newer = s.text.has_pending_newer_edits();
                         s.text.save_succeeded(ticket, saved.version);
-                        s.pictures
-                            .acknowledged(&sent_source, &saved.image_ids, !newer);
+                        s.pictures.acknowledged(&saved.image_ids);
                         confirmed.set_value(sent_source);
                         if newer && !composing.get_untracked() {
                             observe_body(s);
@@ -1648,12 +1653,17 @@ fn Editor(draft: Draft) -> impl IntoView {
                     Err(ApiError::Invalid { field }) if field.as_deref() == Some("title") => s
                         .text
                         .save_rejected(ticket, SaveRejection::Failed(Failure::InvalidTitle)),
+                    Err(ApiError::ImagesUnusable { .. }) if refused.is_empty() => s
+                        .text
+                        .save_rejected(ticket, SaveRejection::Failed(Failure::Invalid)),
                     Err(error) => {
                         s.pictures.refused(&refused);
                         s.text
                             .save_rejected(ticket, SaveRejection::Failed(failure(&error)));
                         // It may have left the text while the request was in flight.
-                        s.observe_pictures(&body.snapshot());
+                        if !refused.is_empty() && !composing.get_untracked() {
+                            observe_body(s);
+                        }
                     }
                 });
                 if applied.is_some() {
@@ -2820,6 +2830,8 @@ fn Editor(draft: Draft) -> impl IntoView {
             // Saving cannot help when only pictures are unsaved, so it is not offered.
             let only_pictures = Memo::new(move |_| session.with(<DraftSession as crate::desk_state::Guarded>::held_by_pictures));
             let waiting = move || session.with(|s| s.pictures.waiting());
+            let stay_to_fix = move || empty_edit.get() || only_pictures.get()
+                || status() == SaveStatus::Failed(Failure::ImageUnusable);
             let keeps_saved = move || {
                 empty_edit.get()
                     && matches!(status(), SaveStatus::Unsaved)
@@ -2914,12 +2926,12 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 "Bỏ thay đổi"
                             }}
                         </Button>
-                        <Show when=move || empty_edit.get() || only_pictures.get()>
+                        <Show when=stay_to_fix>
                             <Button id="leave-stay" variant=ButtonVariant::Filled on_press=move |_| stay()>
                                 "Ở lại viết"
                             </Button>
                         </Show>
-                        <Show when=move || !empty_edit.get() && !only_pictures.get()>
+                        <Show when=move || !stay_to_fix()>
                             <Button
                                 variant=ButtonVariant::Filled
                                 id="leave-save"
@@ -3390,6 +3402,19 @@ struct SaveSlotFacts {
     quiet_autosave: bool,
     /// An image reference is in the text and no confirmed version links the image yet.
     unlinked_picture: bool,
+}
+
+/// A 422 without IDs rejects a newly malformed destination. A legacy reference
+/// already present in the confirmed draft must not block edits around it.
+#[cfg(any(feature = "browser", test))]
+fn malformed_additions(sent: &str, confirmed: &str) -> Vec<String> {
+    use vink_markdown_text::media::media_references;
+    let old = media_references(confirmed).malformed;
+    media_references(sent)
+        .malformed
+        .into_iter()
+        .filter(|target| !old.contains(target))
+        .collect()
 }
 
 const UNLINKED_PICTURE: &str = "Ảnh chưa được lưu vào bản nháp.";
@@ -4160,6 +4185,13 @@ mod editor_presentation_tests {
             text_detail(session.status(), false),
             "Đã lưu bản nháp phiên bản 8 trên máy chủ."
         );
+    }
+
+    #[test]
+    fn a_refusal_without_ids_only_marks_new_malformed_references() {
+        let old = "Mưa ![cũ](vink-media:cu)";
+        let sent = format!("{old} ![mới](vink-media:sai) `![mã](vink-media:ma)`");
+        assert_eq!(malformed_additions(&sent, old), ["vink-media:sai"]);
     }
 
     #[test]

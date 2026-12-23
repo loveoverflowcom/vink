@@ -203,6 +203,7 @@ export async function editorImages(page, { args, check, setEditorScene }) {
   check(worker().length === 1, 'the worker of the published package starts once for all of them');
   await layouts(page, check, traffic, setEditorScene);
   await anotherFile(page, check, traffic, files);
+  await undoWhileSaving(page, check, traffic, draft);
   await submitAndSave(page, check, traffic, draft);
   await refusedSave(page, check, traffic, draft);
   await savedElsewhere(page, check, traffic, draft);
@@ -291,7 +292,8 @@ async function reverseAnswers(page, check, traffic, draft, same) {
   // The App had stored it before the replaced answer, so its command alone brings the id.
   const puts = traffic.images('PUT').length;
   traffic.rule = ({ method }) => method === 'POST' && 'hold';
-  await press(page, first, (await cards(page))[0].actions.find((action) => action.startsWith('Thử lại')));
+  await page.eval(`${card(first)}.querySelector('button[aria-label^="Thử lại"]').focus()`);
+  await page.key('Enter');
   await traffic.waitHeld(1, 'the retried first picture');
   await place(page, 'mưa rơi', 'mưa rơi'.length);
   await page.eval('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
@@ -398,12 +400,20 @@ async function lostAndBusyAnswers(page, check, traffic) {
     'every retry repeats one command, and the last finds the image the App had stored without sending it again ' + JSON.stringify(keys));
 
   await traffic.watch(({ method }) => method === 'POST' && 'lost');
+  await page.eval(`(() => {
+    const live = document.querySelector('[data-vink-editor=document] [role=status].vk-ui-visually-hidden');
+    window.__problems = [];
+    window.__listen = new MutationObserver(() => __problems.push(live.textContent));
+    __listen.observe(live, { childList: true, subtree: true });
+  })()`);
   await page.eval(`__paste({ pictures: [7] })`);
   await page.waitFor(`__cards()[0]?.state === 'network'`, 'a broken network ends in a choice');
   const [failed] = await cards(page);
   check(failed.words === 'Chưa tải được ảnh này.' && ['Thử lại ảnh', 'Bỏ ảnh', 'Thêm mô tả ảnh'].every((a) => failed.actions.includes(a)),
     'the card names the problem and offers a retry ' + JSON.stringify(failed));
   await page.capture('editor-images-network', { requiredTargets: ['.vk-image-slot[data-slot]'] });
+  check(await page.eval(`__listen.disconnect(); __problems.length === 1 && __problems[0] === 'Chưa tải được ảnh này.'`),
+    'one announcement after the automatic attempts');
   await press(page, failed.slot, 'Bỏ ảnh');
   check((await cards(page)).length === 0, 'Bỏ ảnh leaves the words alone');
   await traffic.watch(() => null);
@@ -603,6 +613,14 @@ async function anotherFile(page, check, traffic, files) {
   const before = await page.body(), stored = ids(before).length, posts = traffic.images('POST').length;
   await place(page, 'Cuối bài.', 'Cuối bài.'.length);
   await page.eval(`(() => { const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(12 * 1024 * 1024 + 1)], 'lon.png', { type: 'image/png' }));
+    document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+  await page.waitFor(`__cards()[0]?.state === 'file_too_large'`, 'a file over the trial limit');
+  const [large] = await cards(page);
+  check(large.actions.includes('Chọn ảnh khác') && !large.actions.some((a) => a.startsWith('Thử lại')) && traffic.images('POST').length === posts,
+    'an oversize file offers a replacement without sending anything');
+  await press(page, large.slot, 'Bỏ ảnh');
+  await page.eval(`(() => { const data = new DataTransfer();
     data.items.add(new File(['khong phai anh'], 'hong.png', { type: 'image/png' }));
     document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
   await page.waitFor(`__cards()[0]?.actions.includes('Chọn ảnh khác')`, 'a broken file offers another one');
@@ -628,6 +646,36 @@ async function anotherFile(page, check, traffic, files) {
   const after = await page.body();
   check(words(after).trimEnd() === words(before).trimEnd() && (await cards(page)).length === 0, 'the words are as they were, with one picture more');
   await page.waitStatus('saved');
+}
+
+/** No write is needed after Undo to the saved text. Redo must still wait for a real ACK. */
+async function undoWhileSaving(page, check, traffic, draft) {
+  const before = await page.body(), count = ids(before).length;
+  const savePath = `/api/v1/drafts/${draft}`;
+  const guarded = () => page.eval(`!dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
+  await traffic.watch(({ method, path }) => method === 'PUT' && path === savePath && 'hold', [`*${savePath}`]);
+  await place(page, 'Cuối bài.', 'Cuối bài.'.length);
+  await page.eval(`__paste({ pictures: [37] })`);
+  await landed(page, count + 1, 'one more reference before autosave');
+  await page.key('z', page.mod);
+  check(await page.body() === before && !await guarded() && !traffic.held.length, 'Undo to the confirmed draft leaves no picture to lose');
+  await page.waitStatus('saved');
+  await page.key('Z', page.mod | 8);
+  await landed(page, count + 1, 'Redo restored the reference');
+  await page.key('s', page.mod);
+  await traffic.waitHeld(1, 'the ACK after Redo');
+  check(await guarded(), 'the request is still pending');
+  await place(page, 'Mưa vừa mới');
+  await insert(page, 'Đêm. ');
+  await page.eval(`__paste({ pictures: [38] })`);
+  await landed(page, count + 2, 'a picture that did not travel with that save');
+  await traffic.release(traffic.held[0]);
+  await traffic.watch(() => null);
+  check(await guarded(), 'the earlier ACK cannot release newer words and a picture');
+  await page.waitStatus('saved');
+  const saved = await page.draft(draft);
+  check(saved.document.source === await page.body() && saved.images.length === count + 2 && !await guarded(),
+    'the next save confirms both images and the newer words');
 }
 
 /** #1220 AC-01, AC-02: a failed picture blocks neither words nor other pictures, only submission. */
@@ -660,16 +708,45 @@ async function submitAndSave(page, check, traffic, draft) {
   await page.waitFor(`document.querySelector('.vk-image-slot[data-slot]').contains(document.activeElement)`, 'the author asked to see it');
   check(!traffic.requests.some(({ method, path }) => method === 'POST' && /submi|publication/.test(path)), 'nothing was submitted');
   const [failed] = await cards(page);
-  await press(page, failed.slot, 'Bỏ ảnh');
   await traffic.watch(() => null);
+  const beforeRetry = traffic.images('PUT').length;
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  try {
+    const point = await page.eval(`(async () => {
+      const retry = ${card(failed.slot)}.querySelector('button[aria-label^="Thử lại"]');
+      retry.scrollIntoView({ block: 'center' });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const box = retry.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    })()`);
+    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await landed(page, stored + 2, 'touching Retry keeps the other picture');
+    check(traffic.images('PUT').length === beforeRetry + 1, 'one touch retries one picture');
+  } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  }
   await page.waitStatus('saved');
 }
 
 /** #1220 AC-01: a save the App refuses for one reference keeps every word and marks that reference. */
 async function refusedSave(page, check, traffic, draft) {
   const saved = (await page.draft(draft)).document.source;
+  const path = `/api/v1/drafts/${draft}`;
+  await traffic.watch((call) => call.method === 'PUT' && call.path === path && 'hold', [`*${path}`]);
   await place(page, 'Cuối bài.', 'Cuối bài.'.length);
   await insert(page, `\n\n![Ảnh lạ](vink-media:${UNKNOWN})\n\nThêm chữ.`);
+  await page.key('s', page.mod);
+  await traffic.waitHeld(1, 'the App refused the reference');
+  const [late] = traffic.held;
+  check(late.status === 422, 'the App rejected the change');
+  await page.key('z', page.mod);
+  await traffic.release(late);
+  await traffic.watch(() => null);
+  await page.waitStatus('saved');
+  check(await page.body() === saved && !await page.eval(`document.body.textContent.includes('Ảnh cần bỏ')`),
+    'a delayed 422 does not mark a reference that already left');
+  await page.key('Z', page.mod | 8);
   await page.waitFor(`document.querySelector('.vk-image-slot[data-state="unusable"]')`, 'the refused reference is marked');
   const marked = await page.eval(`(() => { const card = document.querySelector('.vk-image-slot[data-state="unusable"]');
     return { asset: card.dataset.asset, words: card.querySelector('.vk-image-slot__state').textContent }; })()`);
@@ -679,13 +756,37 @@ async function refusedSave(page, check, traffic, draft) {
   await page.capture('editor-images-refused', { requiredTargets: ['.vk-image-slot[data-state="unusable"]'] });
   const writes = () => traffic.requests.filter(({ method, path }) => method === 'PUT' && path === `/api/v1/drafts/${draft}`).length;
   const sent = writes();
+  await page.key('s', page.mod);
+  await page.click('#back-to-desk');
+  await page.waitFor(`${leaveDialog}?.open`, 'leaving with a refused reference');
+  const question = await said(page);
+  check(question.buttons.includes('leave-stay') && !question.buttons.includes('leave-save'), 'a refused draft cannot be saved unchanged');
+  await page.click('#leave-stay');
+  await page.waitFor(`!${leaveDialog}?.open`, 'back to fix the reference');
   await place(page, 'Thêm chữ.', 'Thêm chữ.'.length);
   await insert(page, ' Gõ tiếp.');
   await sleep(2500);
   check(writes() === sent, 'typing on does not send the refused reference again');
-  await page.eval(`[...document.querySelector('.vk-image-slot[data-state="unusable"]').querySelectorAll('button')].find((b) => b.textContent === 'Bỏ ảnh').click()`);
+  await page.click('#save-recovery-jump');
+  await page.waitFor(`document.activeElement.closest('.vk-image-slot[data-state="unusable"]') && document.activeElement.textContent === 'Bỏ ảnh'`,
+    'the save action reveals and focuses the refused picture, even off screen');
+  await page.key('Enter');
   await until(async () => (await page.draft(draft)).document.source.includes('Thêm chữ.'), 'the words are saved once the reference is gone');
   await page.waitStatus('saved');
+  await place(page, 'Gõ tiếp.', 'Gõ tiếp.'.length);
+  await insert(page, `\n\n![Sai](vink-media:sai)\n\nGiữ chữ.`);
+  await page.key('s', page.mod);
+  await page.waitFor(`document.querySelector('.vk-image-slot[data-state="unusable"]')`, 'a malformed destination without an ID');
+  const rejected = writes();
+  await page.key('s', page.mod);
+  await sleep(2200);
+  check(writes() === rejected, 'no manual or automatic resubmission of a malformed reference');
+  await page.click('#save-recovery-jump');
+  await page.waitFor(`document.activeElement.closest('.vk-image-slot[data-state="unusable"]') && document.activeElement.textContent === 'Bỏ ảnh'`,
+    'the save action reveals and focuses the refused picture, even off screen');
+  await page.key('Enter');
+  await page.waitStatus('saved');
+  check((await page.draft(draft)).document.source.includes('Giữ chữ.'), 'the text around the malformed reference survives');
 }
 
 /** #1220 AC-02: a draft saved elsewhere is not overwritten by a picture that lands afterwards. */
@@ -753,16 +854,25 @@ async function reopening(page, args, check, traffic, draft, setEditorScene) {
   await traffic.watch(({ method, path }) => method === 'GET' && path.endsWith('/content') && 'lost', ['*/api/v1/drafts/*/images/*/content']);
   await page.send('Network.setCacheDisabled', { cacheDisabled: true });
   await page.goto(`${args.base}/desk/${draft}/read`);
-  await page.eval(`new Promise((done) => setTimeout(done, 300)).then(async () => { for (const img of document.querySelectorAll('#draft-read-content img')) img.scrollIntoView(); })`);
-  await page.waitFor(`document.querySelector('#draft-read-content .vk-markdown__picture button')`, 'a picture that did not load');
-  const problem = await page.eval(`(() => { const place = document.querySelector('#draft-read-content .vk-markdown__picture:has(button)'), retry = place.querySelector('button');
-    return { alt: place.querySelector('.vk-markdown__image').textContent, words: place.textContent, name: retry.getAttribute('aria-label'), height: retry.offsetHeight, width: retry.offsetWidth }; })()`);
-  check(problem.alt.length > 0 && problem.words.includes('Chưa tải được ảnh này.') && /^Thử tải lại ảnh( \d+)?$/.test(problem.name) && problem.height >= 44 && problem.width >= 44,
+  // Pin one lazy frame before measuring: other failures can arrive out of order.
+  await page.waitFor(`document.querySelector('#draft-read-content .vk-markdown__picture')`, 'the private read is mounted');
+  await page.eval(`window.__retried = document.querySelector('#draft-read-content .vk-markdown__picture');
+    __retried.scrollIntoView({ block: 'center' })`);
+  await page.waitFor(`__retried.querySelector('button')?.checkVisibility()`, 'the visible retry of that picture');
+  const problem = await page.eval(`(async () => {
+    await document.fonts.ready;
+    __retried.scrollIntoView({ block: 'center' });
+    await new Promise((done) => requestAnimationFrame(done));
+    const retry = __retried.querySelector('button');
+    return { alt: __retried.querySelector('.vk-markdown__image').textContent, words: __retried.textContent,
+      name: retry.getAttribute('aria-label'), height: retry.offsetHeight, width: retry.offsetWidth };
+  })()`);
+  check(problem.alt === inView[0].alt && problem.alt.length > 0 && problem.words.includes('Chưa tải được ảnh này.')
+    && problem.name === 'Thử tải lại ảnh 1' && problem.height >= 44 && problem.width >= 44,
     'the description stays beside the retry ' + JSON.stringify(problem));
   await traffic.watch(() => null, ['*/api/v1/drafts/*/images/*/content']);
-  await page.eval(`window.__retried = document.querySelector('#draft-read-content .vk-markdown__picture:has(button)');
-    // The author presses a button they can see; a lazy picture above the screen would wait.
-    __retried.scrollIntoView({ block: 'center' }); __retried.querySelector('button').click()`);
+  await page.eval(`__retried.querySelector('button').focus()`);
+  await page.key('Enter');
   await page.waitFor(`__retried.querySelector('img')?.naturalWidth > 0`, 'the picture after a retry');
   await page.send('Network.setCacheDisabled', { cacheDisabled: false });
 

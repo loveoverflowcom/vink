@@ -111,13 +111,6 @@ impl EditorSession {
         }
     }
 
-    /// The reference the App refused is gone from the text, so the next save can pass.
-    pub fn refused_pictures_removed(&mut self) {
-        if self.failure == Some(Failure::ImageUnusable) {
-            self.failure = None;
-        }
-    }
-
     pub fn is_empty(&self) -> bool {
         self.empty
     }
@@ -217,7 +210,10 @@ impl EditorSession {
         !self.empty
             && self.in_flight.is_none()
             && self.conflict.is_none()
-            && self.failure != Some(Failure::InvalidTitle)
+            && !matches!(
+                self.failure,
+                Some(Failure::InvalidTitle | Failure::ImageUnusable)
+            )
     }
 
     pub fn in_flight(&self) -> Option<SaveTicket> {
@@ -257,7 +253,9 @@ pub trait Guarded {
 pub struct Pictures {
     /// Inserted and not text yet: preparing, uploading, waiting or failed. Only this tab has them.
     waiting: usize,
-    /// Written into the text, and no save has named them in `image_ids` yet.
+    /// Uploads without an ACK. Undo can hide them and Redo can name them again.
+    pending: std::collections::BTreeSet<String>,
+    /// Only pending uploads that the current source still names can hold the leave guard.
     unlinked: std::collections::BTreeSet<String>,
     /// References the App would not save.
     refused: std::collections::BTreeSet<String>,
@@ -270,32 +268,37 @@ impl Pictures {
 
     /// The App stored this image and its reference entered the text.
     pub fn landed(&mut self, asset: &str) {
+        self.pending.insert(asset.to_owned());
         self.unlinked.insert(asset.to_owned());
     }
 
-    /// A save of `source` was confirmed with these linked images. With `latest`, nothing was typed
-    /// after it, so a reference the source no longer names is not waiting for anything.
-    pub fn acknowledged(&mut self, source: &str, linked: &[String], latest: bool) {
-        if self.unlinked.is_empty() {
-            return;
+    /// Even a late ACK confirms only the IDs it actually lists.
+    pub fn acknowledged(&mut self, linked: &[String]) {
+        for id in linked {
+            self.pending.remove(id);
+            self.unlinked.remove(id);
         }
-        let named = latest.then(|| vink_markdown_text::media::media_references(source).ids);
-        self.unlinked.retain(|asset| {
-            !linked.contains(asset) && named.as_ref().is_none_or(|named| named.contains(asset))
-        });
     }
 
     pub fn refused(&mut self, assets: &[String]) {
         self.refused.extend(assets.iter().cloned());
     }
 
-    /// Whether `source` still names a reference the App refused.
-    pub fn still_refused(&self, source: &str) -> bool {
-        !self.refused.is_empty()
-            && vink_markdown_text::media::media_references(source)
-                .ids
-                .iter()
-                .any(|asset| self.refused.contains(asset))
+    /// Reconcile Undo/Redo even when no save will run. Ignore code and escaped Markdown.
+    fn observe(&mut self, source: &str) -> bool {
+        if self.pending.is_empty() && self.refused.is_empty() {
+            return false;
+        }
+        let named = vink_markdown_text::media::media_references(source);
+        self.unlinked.clear();
+        let mut blocked = false;
+        for id in named.ids.into_iter().chain(named.malformed) {
+            blocked |= self.refused.contains(&id);
+            if self.pending.contains(&id) {
+                self.unlinked.insert(id);
+            }
+        }
+        blocked
     }
 
     pub fn waiting(&self) -> usize {
@@ -377,10 +380,9 @@ impl DraftSession {
 
     /// Looks at the text again after an edit: saving waits while a refused reference stays.
     pub fn observe_pictures(&mut self, source: &str) {
-        if self.text.status() == SaveStatus::Failed(Failure::ImageUnusable)
-            && !self.pictures.still_refused(source)
-        {
-            self.text.refused_pictures_removed();
+        let refused = self.pictures.observe(source);
+        if matches!(self.text.failure, None | Some(Failure::ImageUnusable)) {
+            self.text.failure = refused.then_some(Failure::ImageUnusable);
         }
     }
 
@@ -1234,7 +1236,7 @@ mod tests {
         guard.request(&d, "/");
         let sent = guard.save_and_leave(&mut d).unwrap();
         d.text.save_succeeded(sent.text.unwrap(), 2);
-        d.pictures.acknowledged("Mưa", &[], true);
+        d.pictures.acknowledged(&[]);
         assert_eq!(
             guard.save_settled(&d),
             None,
@@ -1255,17 +1257,62 @@ mod tests {
         let mut pictures = Pictures::default();
         pictures.landed(ASSET);
         // An App that does not link pictures answers without the id.
-        pictures.acknowledged(&source, &[], true);
+        pictures.observe(&source);
+        pictures.acknowledged(&[]);
         assert_eq!(pictures.unlinked(), 1);
         // A save sent before the landing says nothing about it, and newer edits are pending.
-        pictures.acknowledged("Mưa", &[], false);
+        pictures.acknowledged(&[]);
         assert_eq!(pictures.unlinked(), 1);
-        pictures.acknowledged(&source, &linked, false);
+        pictures.acknowledged(&linked);
         assert!(!pictures.has_unsaved());
         // Removed again before the save: nothing waits for it.
         pictures.landed(ASSET);
-        pictures.acknowledged("Mưa", &[], true);
+        pictures.observe("Mưa");
+        pictures.acknowledged(&[]);
         assert!(!pictures.has_unsaved());
+    }
+
+    #[test]
+    fn undo_before_autosave_releases_only_the_removed_picture() {
+        let mut d = DraftSession::loaded(2);
+        d.pictures.landed(ASSET);
+        d.text.edited();
+        d.observe_pictures(&format!("Mưa\n\n![a](vink-media:{ASSET})"));
+        assert!(d.pictures.has_unsaved());
+        d.text.edited();
+        d.observe_pictures("Mưa");
+        d.text.observe_source("Mưa", "Mưa");
+        assert_eq!(d.text.autosave_edit(), None);
+        assert_eq!(d.pictures.unlinked(), 0);
+        assert!(!LeaveGuard::<DraftTicket>::default().request(&d, "/desk"));
+        d.text.edited();
+        d.observe_pictures(&format!("Mưa\n\n![a](vink-media:{ASSET})"));
+        assert_eq!(d.pictures.unlinked(), 1, "Redo still needs an ACK");
+        d.pictures.set_waiting(1);
+        d.observe_pictures(&format!("Mưa `![a](vink-media:{ASSET})`"));
+        assert_eq!(d.pictures.unlinked(), 0);
+        assert!(
+            d.pictures.has_unsaved(),
+            "the other upload is still waiting"
+        );
+    }
+
+    #[test]
+    fn undo_restoring_a_refused_picture_stops_autosave_again() {
+        let mut d = DraftSession::loaded(2);
+        d.text.edited();
+        let sent = d.text.begin_save().unwrap();
+        d.text.edited(); // Removed while the save was in flight.
+        d.pictures.refused(&[ASSET.to_owned()]);
+        d.text
+            .save_rejected(sent, SaveRejection::Failed(Failure::ImageUnusable));
+        d.observe_pictures("Mưa");
+        assert_eq!(d.text.status(), SaveStatus::Unsaved);
+        d.text.edited();
+        d.observe_pictures(&format!("Mưa\n\n![a](vink-media:{ASSET})"));
+        assert_eq!(d.text.status(), SaveStatus::Failed(Failure::ImageUnusable));
+        assert_eq!(d.text.autosave_edit(), None);
+        assert!(d.text.begin_save().is_none());
     }
 
     #[test]
