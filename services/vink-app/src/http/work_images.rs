@@ -615,13 +615,7 @@ mod tests {
         }
     }
 
-    async fn status(
-        media_enabled: bool,
-        signed_in: bool,
-        origin: &str,
-        method: &str,
-        path: &str,
-    ) -> u16 {
+    fn app(signed_in: bool, uploads: bool, reads: bool) -> axum::Router {
         // Nothing listens on port 1: reaching the database answers `503`.
         let pool =
             crate::persistence::lazy_pool("postgres://vink:unused@127.0.0.1:1/vink").unwrap();
@@ -630,13 +624,11 @@ mod tests {
         } else {
             std::sync::Arc::new(crate::identity::NoAuthority)
         };
-        // Reads and uploads are switched apart; this request must not lean on the other switch.
         let store = std::sync::Arc::new(vink_media::MemoryMediaStore::new());
-        let files = (media_enabled == (method == "GET"))
-            .then(|| crate::media::ImageFiles::new(store.clone()));
-        let media = (media_enabled == (method != "GET"))
+        let files = reads.then(|| crate::media::ImageFiles::new(store.clone()));
+        let media = uploads
             .then(|| crate::media::MediaUploads::with_store(store, UploadLimits::TRIAL).unwrap());
-        let router = crate::http::router(
+        crate::http::router(
             AppState::new(
                 crate::application::Vink::new(crate::persistence::PgStore::new(pool)),
                 identity,
@@ -645,6 +637,44 @@ mod tests {
             )
             .with_media_uploads(media)
             .with_image_files(files),
+        )
+    }
+
+    /// The Editor offers pictures exactly where this App takes them (#1219). Reading stored ones
+    /// is not enough.
+    #[cfg(feature = "legacy-ssr")]
+    #[tokio::test]
+    async fn the_desk_page_names_the_trial_only_when_uploads_are_on() {
+        use http_body_util::BodyExt as _;
+        for (uploads, reads) in [(false, false), (false, true), (true, true)] {
+            let request = Request::builder()
+                .uri("/desk/new")
+                .body(Body::empty())
+                .unwrap();
+            let response = app(true, uploads, reads).oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let page = response.into_body().collect().await.unwrap().to_bytes();
+            let page = String::from_utf8(page.to_vec()).unwrap();
+            assert_eq!(
+                page.contains(r#"<meta name="vink-work-images" content="enabled""#),
+                uploads,
+                "uploads {uploads}, reads {reads}"
+            );
+        }
+    }
+
+    async fn status(
+        media_enabled: bool,
+        signed_in: bool,
+        origin: &str,
+        method: &str,
+        path: &str,
+    ) -> u16 {
+        // Reads and uploads are switched apart; this request must not lean on the other switch.
+        let router = app(
+            signed_in,
+            media_enabled == (method != "GET"),
+            media_enabled == (method == "GET"),
         );
         let body = if media_enabled && method == "POST" {
             Body::from(json_fixture("draft.image.reserve.request.json").to_string())

@@ -2,7 +2,7 @@ import { decodeHTMLStrict } from 'entities';
 import { commonmarkLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, Facet, Range } from '@codemirror/state';
-import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
+import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, type WidgetType } from '@codemirror/view';
 import type { SyntaxNode, Tree } from '@lezer/common';
 
 export interface OutlineItem {
@@ -191,6 +191,15 @@ export function extractFirstH1(source: string): string {
 // Compact editors keep heading source literal while sharing CommonMark inline decoration.
 export const compactMarkdown = Facet.define<boolean, boolean>({ combine: values => values.includes(true) });
 
+/** Draws an image reference this surface can show. `null` leaves the source as written. */
+export const drawImage = Facet.define<
+  (state: EditorState, node: SyntaxNode) => WidgetType | null,
+  ((state: EditorState, node: SyntaxNode) => WidgetType | null) | undefined
+>({ combine: (values) => values[0] });
+
+/** The words of an image description, without Markdown escapes. */
+export const imageAlt = (state: EditorState, node: SyntaxNode) => flattenHeadingText(state.doc, node);
+
 const markerDeco = Decoration.mark({ class: 'cm-markdown-marker' });
 // Measure the actual ATX prefix, including optional whitespace. Each tab occupies
 // one cell in this decoration only. The source and selection offsets are unchanged.
@@ -360,6 +369,17 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
             }
           }
           return undefined;
+        }
+
+        if (name === 'Image') {
+          const { from, to } = nodeRef;
+          // Moving the caret into the reference opens its source, as for every other mark.
+          const entered = state.selection.ranges.some((range) =>
+            range.from < to && range.to > from && (range.from > from || range.to < to));
+          const widget = entered || to > doc.lineAt(from).to ? null : state.facet(drawImage)?.(state, nodeRef.node);
+          if (!widget) return undefined;
+          decorations.push(Decoration.replace({ widget }).range(from, to));
+          return false;
         }
 
         if (name === 'QuoteMark') {

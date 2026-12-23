@@ -16,16 +16,24 @@ type DigestInputs = Option<(String, Parts)>;
 
 // Re-audit external inputs when the editor bundle recipe changes.
 const REVIEWED_EDITOR_RECIPE: &str =
-    "6bd6a58e136329259fef867474530b5519509a04e53907735847873d07163cc1";
+    "760804c90decc7d80e88b3cb9212095389adc4f0dc0c3b48d79f7cacf20ccae5";
 const MANIFEST_SCHEMA: u32 = 1;
 const MANIFEST_FILE: &str = "manifest.json";
 const LEGACY_BINDGEN_FILE: &str = "bindgen.json";
 const EDITOR_RUNTIME_DIR: &str = "apps/vink-web/editor";
 const MARKDOWN_FIXTURE: &str = "services/vink-app/tests/fixtures/title-authority/markdown.json";
-const RENDER_FIXTURE: &str = "services/vink-app/tests/fixtures/title-authority/render.json";
+/// Read by the checks in `editor/scripts`.
+const EDITOR_FIXTURES: [&str; 3] = [
+    MARKDOWN_FIXTURE,
+    "services/vink-app/tests/fixtures/title-authority/render.json",
+    "packages/markdown-text/fixtures/media-references.json",
+];
 const BINDGEN_FLAGS: &[&str] = &["--target", "web", "--no-typescript", "--out-name", "vink"];
+/// The editor and the worker it starts by this name from its own folder.
+const EDITOR_OUTPUTS: &[&str] = &["vink-editor.js", "vink-image-worker.js"];
 const PRODUCT_ASSETS: &[&str] = &[
     "vink-editor.js",
+    "vink-image-worker.js",
     "vink.css",
     "fonts",
     "brand",
@@ -492,7 +500,7 @@ impl Package {
         let bin = tailwind::ensure_installed(root)?;
         self.generated_file(
             WebArtifactId::TailwindCss,
-            "vink.css",
+            &["vink.css"],
             start,
             || {
                 let inputs = tailwind_inputs(root, &bin, release, node_version)?;
@@ -530,7 +538,7 @@ impl Package {
         if digest(&dir.join("scripts/build.mjs"))? != REVIEWED_EDITOR_RECIPE {
             return self.generated_file(
                 WebArtifactId::EditorJs,
-                "vink-editor.js",
+                EDITOR_OUTPUTS,
                 start,
                 || Ok(None),
                 |out| {
@@ -541,11 +549,11 @@ impl Package {
         }
         process::run(
             command().arg("--check"),
-            "editor type check and Markdown corpus",
+            "editor type check, Markdown corpus and image checks",
         )?;
         self.generated_file(
             WebArtifactId::EditorJs,
-            "vink-editor.js",
+            EDITOR_OUTPUTS,
             start,
             || editor_inputs(root, node_version),
             |out| {
@@ -568,14 +576,16 @@ impl Package {
         )
     }
 
+    /// `generate` writes `names[0]` at the path it receives and any other name beside it.
     fn generated_file(
         &mut self,
         id: WebArtifactId,
-        name: &str,
+        names: &[&str],
         start: Instant,
         inputs: impl Fn() -> Result<DigestInputs, String>,
         generate: impl FnOnce(&Path) -> Result<bool, String>,
     ) -> Result<(), String> {
+        let name = names[0];
         let initial = inputs()?;
         let prev = self.prev_receipt(id);
         let reason = match (&initial, prev) {
@@ -585,9 +595,7 @@ impl Package {
                 diff_parts(Some(old), parts)
             }
             (Some(_), Some(old)) => {
-                if single_output_inventory(&self.active.join(name), name).as_ref()
-                    == Ok(&old.outputs)
-                {
+                if output_inventory(&self.active, names).as_ref() == Ok(&old.outputs) {
                     let receipt = old.clone();
                     link_files(&self.active, &self.stage(), &receipt.outputs)?;
                     self.record_step(
@@ -606,7 +614,7 @@ impl Package {
         println!("==> {}: MISS ({reason})", id.name());
         let out = self.stage().join(name);
         let closed = generate(&out)?;
-        let outputs = single_output_inventory(&out, name)?;
+        let outputs = output_inventory(&self.stage(), names)?;
         let output_digest = inventory_digest(&outputs)?;
         if let Some((key, parts)) = initial {
             if inputs()?.as_ref().map(|(k, _)| k) != Some(&key) {
@@ -717,7 +725,10 @@ impl Package {
     pub fn publish(self) -> Result<(), String> {
         let stage = self.stage();
         crate::web_boundary::artifacts(&stage)?;
-        for required in ["vink.js", "vink_bg.wasm", "vink-editor.js", "vink.css"] {
+        for required in ["vink.js", "vink_bg.wasm", "vink.css"]
+            .iter()
+            .chain(EDITOR_OUTPUTS)
+        {
             let meta = fs::symlink_metadata(stage.join(required))
                 .map_err(|e| format!("missing Web output {required}: {e}"))?;
             if !meta.is_file() || meta.len() == 0 {
@@ -981,7 +992,7 @@ fn editor_inputs(root: &Path, node_version: &str) -> Result<DigestInputs, String
         return Ok(None);
     }
     let mut fixtures = Inventory::new();
-    for rel in [MARKDOWN_FIXTURE, RENDER_FIXTURE] {
+    for rel in EDITOR_FIXTURES {
         fixtures.insert(PathBuf::from(rel), digest(&root.join(rel))?);
     }
 
@@ -1204,15 +1215,16 @@ fn short_hex(hex: &str) -> &str {
     hex.get(..12).unwrap_or(hex)
 }
 
-fn single_output_inventory(path: &Path, rel_name: &str) -> Result<Inventory, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| path_error(path, e))?;
-    if !meta.is_file() || meta.len() == 0 {
-        return Err(format!(
-            "Web output {rel_name} must be a nonempty regular file"
-        ));
-    }
+fn output_inventory(dir: &Path, names: &[&str]) -> Result<Inventory, String> {
     let mut out = Inventory::new();
-    out.insert(PathBuf::from(rel_name), digest(path)?);
+    for name in names {
+        let path = dir.join(name);
+        let meta = fs::symlink_metadata(&path).map_err(|e| path_error(&path, e))?;
+        if !meta.is_file() || meta.len() == 0 {
+            return Err(format!("Web output {name} must be a nonempty regular file"));
+        }
+        out.insert(PathBuf::from(name), digest(&path)?);
+    }
     Ok(out)
 }
 
@@ -1557,8 +1569,10 @@ mod tests {
         if !stage.join("vink.js").exists() {
             bindgen_fixture(&stage).unwrap();
         }
-        if !stage.join("vink-editor.js").exists() {
-            fs::write(stage.join("vink-editor.js"), "export {};").unwrap();
+        for name in EDITOR_OUTPUTS {
+            if !stage.join(name).exists() {
+                fs::write(stage.join(name), "export {};").unwrap();
+            }
         }
         if !stage.join("vink.css").exists() {
             fs::write(stage.join("vink.css"), "body{}").unwrap();
@@ -1847,25 +1861,29 @@ mod tests {
     #[test]
     fn generated_assets_require_current_input_and_complete_output() {
         let fixture = Fixture::new();
-        for (id, name) in [
-            (WebArtifactId::TailwindCss, "vink.css"),
-            (WebArtifactId::EditorJs, "vink-editor.js"),
+        for (id, names) in [
+            (WebArtifactId::TailwindCss, &["vink.css"][..]),
+            (WebArtifactId::EditorJs, EDITOR_OUTPUTS),
         ] {
             let build = |key: &str, should_build: bool| {
                 let mut package = fixture.package(SSR);
                 bindgen_fixture(&package.stage()).unwrap();
                 stage_product_outputs(&package);
-                remove_file(&package.stage().join(name)).unwrap();
+                for name in names {
+                    remove_file(&package.stage().join(name)).unwrap();
+                }
                 let mut built = false;
                 package
                     .generated_file(
                         id,
-                        name,
+                        names,
                         Instant::now(),
                         || Ok(Some((key.to_owned(), Parts::new()))),
                         |out| {
                             built = true;
-                            fs::write(out, key).unwrap();
+                            for name in names {
+                                fs::write(out.with_file_name(name), key).unwrap();
+                            }
                             Ok(true)
                         },
                     )
@@ -1875,10 +1893,12 @@ mod tests {
             };
             build("first", true);
             build("first", false);
-            fs::write(fixture.0.join(SSR).join(name), "broken").unwrap();
-            build("first", true);
-            remove_file(&fixture.0.join(SSR).join(name)).unwrap();
-            build("first", true);
+            for name in names {
+                fs::write(fixture.0.join(SSR).join(name), "broken").unwrap();
+                build("first", true);
+                remove_file(&fixture.0.join(SSR).join(name)).unwrap();
+                build("first", true);
+            }
             build("second", true);
             build("second", false);
         }
@@ -2134,7 +2154,7 @@ mod tests {
             ed_dir.join("scripts/build.mjs"),
         )
         .unwrap();
-        for fx in [MARKDOWN_FIXTURE, RENDER_FIXTURE] {
+        for fx in EDITOR_FIXTURES {
             let p = fixture.0.join(fx);
             fs::create_dir_all(p.parent().unwrap()).unwrap();
             fs::write(p, "[]").unwrap();

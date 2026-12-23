@@ -171,6 +171,22 @@ impl Server {
         }
     }
 
+    /// The same server accepting private work images (WR-08 trial), stored under `media`.
+    fn with_images(mut self, media: &Path) -> Result<Self, String> {
+        use std::os::unix::fs::DirBuilderExt as _;
+        // The App refuses a store that others on this machine can read.
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(media)
+            .map_err(|e| format!("{}: {e}", media.display()))?;
+        self.env.extend([
+            ("VINK_MEDIA_ROOT".into(), media.display().to_string()),
+            ("VINK_MEDIA_UPLOADS".into(), "enabled".into()),
+        ]);
+        Ok(self)
+    }
+
     /// The same database served with sign-in open against a real Identity process and without
     /// any fixture principal: every private answer depends on a session Identity verifies.
     fn with_identity(&self, port: u16, socket: &Path, uid: u32) -> Self {
@@ -1631,6 +1647,32 @@ fn seed_perf_journey(server: &Server) -> Result<(), String> {
     })
 }
 
+/// One browser phase against its own App process, with the log beside the evidence of `state`.
+fn fixture_phase(
+    root: &Path,
+    mut fixture: Server,
+    chrome: &Browser,
+    state: &Path,
+    node_args: &[&str],
+) -> Result<(), String> {
+    let evidence = state.parent().ok_or("evidence directory missing")?;
+    std::fs::create_dir_all(evidence).map_err(|error| error.to_string())?;
+    fixture.log = evidence.join("server.log");
+    let mut running = fixture.start(root)?;
+    smoke(
+        root,
+        node_args,
+        chrome,
+        &format!("http://127.0.0.1:{}", fixture.port),
+        state,
+    )?;
+    let status = running.terminate(Duration::from_secs(15))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("App of {} exited with {status}", node_args.join(" ")))
+}
+
 fn editor_first_drafts(
     root: &Path,
     server: &Server,
@@ -1642,37 +1684,34 @@ fn editor_first_drafts(
         .iter()
         .find(|(key, _)| key == "VINK_MIGRATE_DATABASE_URL")
         .ok_or("scratch migrator URL missing")?;
-    for (index, theme) in ["light", "dark"].into_iter().enumerate() {
-        let principal = format!("88888888-8888-4888-8888-{:012}", index + 256);
+    let fresh_author = |number: usize| -> Result<Server, String> {
+        let principal = format!("88888888-8888-4888-8888-{number:012}");
         crate::identity::sql(
             url,
             &format!(
                 "INSERT INTO principals (id, display_name) VALUES ('{principal}', '[Mẫu] Bản thảo đầu tiên')"
             ),
         )?;
-        let mut fixture = server.with_principal(&principal, free_port()?);
-        let state = scenario_state(state, theme);
-        std::fs::create_dir_all(
-            state
-                .parent()
-                .ok_or("first-draft evidence directory missing")?,
-        )
-        .map_err(|error| error.to_string())?;
-        fixture.log = state.with_file_name("server.log");
-        let mut running = fixture.start(root)?;
-        smoke(
+        Ok(server.with_principal(&principal, free_port()?))
+    };
+    for (index, theme) in ["light", "dark"].into_iter().enumerate() {
+        fixture_phase(
             root,
-            &["--phase", "editor-first-draft", "--first-theme", theme],
+            fresh_author(index + 256)?,
             chrome,
-            &format!("http://127.0.0.1:{}", fixture.port),
-            &state,
+            &scenario_state(state, theme),
+            &["--phase", "editor-first-draft", "--first-theme", theme],
         )?;
-        let status = running.terminate(Duration::from_secs(15))?;
-        if !status.success() {
-            return Err(format!("first-draft fixture {theme} exited with {status}"));
-        }
     }
-    Ok(())
+    // #1219: a picture pasted before the first word waits for version 1.
+    let state = scenario_state(state, "images");
+    fixture_phase(
+        root,
+        fresh_author(258)?.with_images(&state.with_file_name("media"))?,
+        chrome,
+        &state,
+        &["--phase", "editor-images-first-draft"],
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1760,6 +1799,23 @@ fn run_web_checks(
                     &scenario_state(state, scenario.name()),
                 )
             }) {
+                return false;
+            }
+            // The shared server accepts no images, so the phase above saw the Editor of production.
+            if *scenario == Scenario::EditorChrome
+                && !report.step("Editor pictures with the image trial on (#1219)", || {
+                    let state = scenario_state(state, "editor-images");
+                    fixture_phase(
+                        root,
+                        server
+                            .with_principal(SAMPLE_AUTHOR, free_port()?)
+                            .with_images(&state.with_file_name("media"))?,
+                        chrome,
+                        &state,
+                        &["--phase", "editor-images"],
+                    )
+                })
+            {
                 return false;
             }
             // Capture the guest empty tag before Discovery publishes its corpus in this DB.

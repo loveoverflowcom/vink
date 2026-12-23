@@ -5,6 +5,8 @@
 #[cfg(any(test, feature = "browser"))]
 pub(crate) mod auth;
 pub(crate) mod collections;
+#[cfg(feature = "browser")]
+pub(crate) mod draft_images;
 #[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
 pub(crate) mod wire;
 
@@ -110,6 +112,27 @@ pub(crate) fn reputation_reads_enabled() -> bool {
     {
         document()
             .query_selector("meta[name='vink-reputation-reads'][content='enabled']")
+            .ok()
+            .flatten()
+            .is_some()
+    }
+    #[cfg(not(any(feature = "ssr", feature = "browser")))]
+    {
+        false
+    }
+}
+
+/// Whether this App accepts pictures of a draft (`VINK_MEDIA_UPLOADS`, trial only). The Editor offers
+/// no entry otherwise; the endpoints answer `404` whatever the page shows.
+pub(crate) fn work_images_enabled() -> bool {
+    #[cfg(feature = "ssr")]
+    {
+        use_context::<crate::server::WorkImagesEnabled>().is_some_and(|flag| flag.0)
+    }
+    #[cfg(all(feature = "browser", not(feature = "ssr")))]
+    {
+        document()
+            .query_selector("meta[name='vink-work-images'][content='enabled']")
             .ok()
             .flatten()
             .is_some()

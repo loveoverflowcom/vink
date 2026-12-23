@@ -24,7 +24,8 @@ if [[ $app_image == api ]]; then
 else
     docker run --rm --entrypoint sh "ghcr.io/loveoverflowcom/vink-web:sha-$revision" -c '
         test -s /opt/vink/site/pkg/vink.js && test -s /opt/vink/site/pkg/vink_bg.wasm &&
-        test -s /opt/vink/site/pkg/vink-editor.js && test -s /opt/vink/site/pkg/vink.css &&
+        test -s /opt/vink/site/pkg/vink-editor.js && test -s /opt/vink/site/pkg/vink-image-worker.js &&
+        test -s /opt/vink/site/pkg/vink.css &&
         test -d /opt/vink/site/pkg/fonts && test -d /opt/vink/site/pkg/brand &&
         test ! -e /opt/vink/site/pkg/expressions &&
         test -z "$(find /opt/vink/site/pkg -type d -name expressions -print -quit)" &&

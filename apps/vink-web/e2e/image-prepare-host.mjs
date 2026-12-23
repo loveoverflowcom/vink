@@ -1,5 +1,5 @@
 // Test host of the image preparer (#1218): the real bundles behind the Edge's CSP, in a real browser.
-// No App, database or Leptos. Product packages hold none of this until the Editor calls it (#1219).
+// No App, database or Leptos. editor-images-smoke.mjs covers the Editor that calls it (#1219).
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

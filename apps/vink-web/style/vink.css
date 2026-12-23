@@ -2145,7 +2145,15 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
     visibility var(--vk-duration-short) var(--vk-ease-emphasized);
 }
 
-.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find) {
+/* Six full targets still share one row on a 320px screen. */
+@media (max-width: 22.5rem) {
+  .vk-md-toolbar:has(#image-entry) {
+    gap: 0;
+    padding-inline: 4px;
+  }
+}
+
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find, #image-entry) {
   inline-size: 44px;
   block-size: 44px;
   min-inline-size: 44px;
@@ -2158,7 +2166,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   color: var(--vk-on-surface-variant);
 }
 
-.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find):not(:disabled, [aria-disabled="true"]):hover {
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find, #image-entry):not(:disabled, [aria-disabled="true"]):hover {
   background: var(--vk-surface-container-highest);
   color: var(--vk-on-surface);
 }

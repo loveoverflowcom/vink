@@ -289,6 +289,7 @@ const EDITOR_JS_SPEC: WebArtifactSpec = WebArtifactSpec {
         "apps/vink-web/editor/tsconfig.json",
         "services/vink-app/tests/fixtures/title-authority/markdown.json",
         "services/vink-app/tests/fixtures/title-authority/render.json",
+        "packages/markdown-text/fixtures/media-references.json",
     ],
     input_dirs: &["apps/vink-web/editor/src/", "apps/vink-web/editor/scripts/"],
     relevant_env: &[
@@ -303,7 +304,7 @@ const EDITOR_JS_SPEC: WebArtifactSpec = WebArtifactSpec {
     profile_sensitive: false,
     feature_sensitive: false,
     prefix_sensitive: false,
-    outputs: &["vink-editor.js"],
+    outputs: &["vink-editor.js", "vink-image-worker.js"],
     reuse_strategy: "per-artifact-receipt",
 };
 

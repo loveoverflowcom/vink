@@ -20,7 +20,7 @@ AVATAR_FILE = r"avatars/(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\.r[1-9][0-9]*\.(?P<size
 # Only public build products. The old Handle assets remain allowlisted for retained rollback packages.
 FILES = re.compile(
     SPLIT_CHUNK + r"|__wasm_split\.js|vink-split\.json|"
-    r"vink(?:-editor)?\.js|vink\.css|vink_bg\.wasm|author-landscape\.webp|"
+    r"vink(?:-editor|-image-worker)?\.js|vink\.css|vink_bg\.wasm|author-landscape\.webp|"
     r"snippets/vink-web-[a-f0-9]+/(?:(?:editor|expressions)/bridge|public-cache/indexeddb|profile/(?:navigation|handle))\.js|"
     r"snippets/vink-patterns-[a-f0-9]+/inline[0-9]+\.js|"
     r"fonts/(?:[\w-]+\.woff2|OFL-[\w-]+\.txt)|brand/(?:quote|style6|vpen-r1)-[\w-]+\.(?:svg|png|webmanifest)|"
@@ -42,7 +42,8 @@ PREVIOUS_SVG = "brand/style6-favicon.svg"
 PREVIOUS_ICON = "brand/style6-mark-light-96.png"
 LEGACY_SVG = "brand/vpen-r1-favicon.svg"
 LEGACY_ICON = "brand/vpen-r1-mark-light-96.png"
-REQUIRED = {"vink.js", "vink.css", "vink_bg.wasm", "vink-editor.js",
+IMAGE_WORKER = "vink-image-worker.js"  # The editor starts it by this name from its own folder (#1219).
+REQUIRED = {"vink.js", "vink.css", "vink_bg.wasm", "vink-editor.js", IMAGE_WORKER,
             "fonts/be-vietnam-pro-400.woff2", "fonts/literata-variable.woff2",
             BRAND_SVG, SEARCH_ICON, "empty/vink-empty-first-draft.webp"}
 
@@ -105,6 +106,10 @@ def inventory(pkg, *, retained=False, shell=b""):
             required = (REQUIRED - {BRAND_SVG, SEARCH_ICON}) | {PREVIOUS_SVG, PREVIOUS_ICON}
         elif LEGACY_SVG in entries and (retained or b"/brand/vpen-r1-" in shell):
             required = (REQUIRED - {BRAND_SVG, SEARCH_ICON}) | {LEGACY_SVG}
+    # Releases before #1219 have no image worker, and their editor never asks for one.
+    if (retained and "vink-editor.js" in entries
+            and IMAGE_WORKER.encode() not in (pkg / "vink-editor.js").read_bytes()):
+        required = required - {IMAGE_WORKER}
     require(required <= entries.keys(), f"missing assets: {sorted(required - entries.keys())}")
     validate_split(pkg, entries)
     return entries

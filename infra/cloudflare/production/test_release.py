@@ -195,6 +195,19 @@ class Packages(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "limit"):
                 art.inventory(pkg)
 
+    def test_image_worker_ships_with_every_editor_that_starts_it(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package(root, A)
+            pkg = root / A / "pkg"
+            (pkg / art.IMAGE_WORKER).unlink()
+            with self.assertRaisesRegex(ValueError, "missing assets"):
+                art.inventory(pkg)
+            self.assertNotIn(art.IMAGE_WORKER, art.inventory(pkg, retained=True))
+            (pkg / "vink-editor.js").write_text(f'new Worker(new URL("./{art.IMAGE_WORKER}", import.meta.url))')
+            with self.assertRaisesRegex(ValueError, "missing assets"):
+                art.inventory(pkg, retained=True)
+
     def test_blocks_pilot_in_candidate_but_replays_retained_archive(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

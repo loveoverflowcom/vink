@@ -257,6 +257,31 @@ pub struct SavedDraft {
     pub updated_at: String,
 }
 
+/// `POST /api/v1/drafts/{id}/images`: reserves the place of one prepared picture. The same key and
+/// facts always name the same image.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReserveDraftImageRequest {
+    pub command_key: String,
+    pub mime: String,
+    pub bytes: u64,
+    /// SHA-256 of the bytes that follow, in lowercase hexadecimal.
+    pub sha256: String,
+}
+
+/// Answer of both image commands. The stored facts it also carries belong to readers (#1220).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftImage {
+    pub asset_id: String,
+    pub state: DraftImageState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DraftImageState {
+    AwaitingBytes,
+    Ready,
+}
+
 /// `GET /api/v1/tags`: active tags, forms first; `truncated` when more than 200 exist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TagList {

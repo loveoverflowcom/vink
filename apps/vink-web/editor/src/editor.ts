@@ -15,6 +15,7 @@ import {
 } from './markdown';
 import { documentSearch, openFind } from './search';
 import { DocumentOutline } from './outline';
+import { documentImages, type ImageEvent, type Images, type ImageState, type PreparedImage } from './images';
 
 export type BodyFormat = 'plain' | 'markdown';
 export type EditorPreset = 'document' | 'comment';
@@ -42,6 +43,11 @@ export interface EditorOptions {
    * of the text box value that assistive technology reads.
    */
   placeholders?: Partial<Record<BodyFormat, string>>;
+  /**
+   * Accepts pictures in a writable document surface (#1219). Without it, or in any other preset,
+   * pasted and dropped files keep CodeMirror's own handling.
+   */
+  onImage?: (id: number, event: ImageEvent) => void;
 }
 
 export interface EditorHandle {
@@ -50,6 +56,7 @@ export interface EditorHandle {
   preset: EditorPreset;
   format: BodyFormat;
   outline?: DocumentOutline;
+  images?: Images;
   dispose: () => void;
   generation: number;
   syncPlaceholder: () => void;
@@ -94,7 +101,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     }
     if (text && hint.textContent !== text) hint.textContent = text;
     // compositionstart hides it before the first composed character reaches the document.
-    hint.hidden = !text || handle.view.state.doc.length > 0;
+    hint.hidden = !text || handle.view.state.doc.length > 0 || handle.images?.waiting() === true;
   };
   let onChange: EditorOptions['onChange'] | undefined = options.onChange;
   let onComposition = options.onComposition;
@@ -133,6 +140,8 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     clearTimeout(compositionTimer);
     handle.outline?.cancelFrame();
     handle.outline = undefined;
+    handle.images?.dispose();
+    handle.images = undefined;
     onChange = undefined;
     onComposition = undefined;
     onFormatState = undefined;
@@ -142,6 +151,9 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     delete host.dataset[MOUNTED];
   };
 
+  if (preset === 'document' && !options.readOnly && options.onImage) {
+    handle.images = documentImages(host, () => handle.view, options.onImage);
+  }
   const paper = preset === 'document' ? host.closest<HTMLElement>('.vk-editor-paper') : null;
   const viewport = preset === 'document' ? window.visualViewport : null;
   const toolbar = paper?.querySelector<HTMLElement>('.vk-md-toolbar');
@@ -203,6 +215,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           EditorView.scrollMargins.of(() => ({top: (viewport?.offsetTop ?? 0) + toolbarInset()})),
         ],
         initialFormat === 'markdown' ? markdownExtension : [],
+        handle.images?.extension ?? [],
         // Enter breaks the line without copying indentation: alternating poem indents stay
         // the writer's choice, as in a plain text field. Tab is left to focus navigation.
         keymap.of([
@@ -328,9 +341,9 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
             scrollEnsureLeft = 2;
             ensureCaretVisible();
           }
+          if (update.docChanged || handle.images) handle.syncPlaceholder();
           if (update.docChanged) {
-            handle.syncPlaceholder();
-              onChange?.();
+            onChange?.();
             if (handle.format === 'markdown') {
               handle.outline?.schedule();
             }
@@ -377,6 +390,25 @@ export function focusEditor(handle: EditorHandle): void {
 /** True while an input method is composing; a save shortcut then waits for the commit. */
 export function isComposing(handle: EditorHandle): boolean {
   return handle.view.composing || handle.view.compositionStarted;
+}
+
+/** Opens the system's file dialog for pictures. False when this surface takes none. */
+export function chooseImages(handle: EditorHandle): boolean {
+  return handle.images?.choose() ?? false;
+}
+
+/** The bytes to upload for one picture, the same for every attempt. Never rejects. */
+export function prepareImage(handle: EditorHandle, id: number): Promise<PreparedImage> {
+  return handle.images?.prepare(id) ?? Promise.resolve({ status: 'cancelled' });
+}
+
+export function reportImage(handle: EditorHandle, id: number, state: ImageState): void {
+  handle.images?.report(id, state);
+}
+
+/** The App issued an id: the picture becomes text, unless the author removed it meanwhile. */
+export function landImage(handle: EditorHandle, id: number, asset: string): void {
+  handle.images?.land(id, asset);
 }
 
 export function openDocumentSearch(handle: EditorHandle): boolean {

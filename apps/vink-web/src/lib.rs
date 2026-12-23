@@ -19,6 +19,7 @@ pub mod editor;
 pub mod endorsement_state;
 pub mod follow_state;
 pub mod freshness;
+pub mod image_upload;
 pub mod navigation;
 mod notifications;
 mod pages;
@@ -136,6 +137,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {api::sign_in_open().then(|| view! { <meta name="vink-sign-in" content="open" /> })}
                 {api::reputation_reads_enabled().then(|| view! { <meta name="vink-reputation-reads" content="enabled" /> })}
                 {api::following_feed_enabled().then(|| view! { <meta name="vink-following-feed" content="enabled" /> })}
+                {api::work_images_enabled().then(|| view! { <meta name="vink-work-images" content="enabled" /> })}
                 <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/quote-badge-96.png" />
                 <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-favicon.svg") />
                 <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/quote-manifest-light.webmanifest") />

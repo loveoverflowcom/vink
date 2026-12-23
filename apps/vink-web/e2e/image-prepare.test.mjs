@@ -407,7 +407,8 @@ test('AC-02, AC-04: the worker loads once, on demand, from both layouts under th
   assert.equal(blobWorker, 'refused', 'the policy rules out an inlined worker');
 });
 
-test('AC-04: the published editor bundle holds none of this before a Product caller exists', () => {
-  assert.deepEqual(host.built.editor.inputs.filter((input) => input.includes('images/')), []);
-  assert.ok(!host.built.editor.code.includes('vink-image-worker'));
+test('AC-04: the editor bundle starts the worker by name and carries none of its codec', () => {
+  const { inputs, code } = host.built.editor;
+  assert.ok(inputs.includes('src/images/prepare.ts') && !inputs.includes('src/images/worker.ts'));
+  assert.ok(code.includes('./vink-image-worker.js') && !code.includes('convertToBlob'));
 });
