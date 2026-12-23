@@ -1030,12 +1030,7 @@ mod tests {
                 "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
                 "http://evil.example/token",
             );
-            assert!(
-                with(&remote)
-                    .unwrap_err()
-                    .to_string()
-                    .contains("loopback")
-            );
+            assert!(with(&remote).unwrap_err().to_string().contains("loopback"));
             let mut proxied = fixture_pairs.to_vec();
             proxied.push(("VINK_IDENTITY_GOOGLE_PROXY", "http://127.0.0.1:3128"));
             assert!(
@@ -1043,6 +1038,27 @@ mod tests {
                     .unwrap_err()
                     .to_string()
                     .contains("VINK_IDENTITY_GOOGLE_PROXY")
+            );
+            let without_google = fixture_pairs[3..].to_vec();
+            assert!(
+                with(&without_google)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("requires VINK_IDENTITY_GOOGLE_* settings")
+            );
+            // Real mail and a fake issuer never meet in one process.
+            let mut real_mail = fixture_pairs.to_vec();
+            real_mail.extend([
+                ("VINK_IDENTITY_MAIL_TRANSPORT", "resend-api"),
+                ("VINK_IDENTITY_LOCAL_OUTBOX", ""),
+                ("VINK_IDENTITY_RESEND_API_KEY_FILE", "/run/secrets/resend"),
+                ("VINK_IDENTITY_RESEND_FROM", "no-reply@vink.example"),
+            ]);
+            assert!(
+                with(&real_mail)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("requires VINK_IDENTITY_AUTHORITY=native with local-outbox")
             );
             let missing_pair = fixture_pairs[..4].to_vec();
             assert!(

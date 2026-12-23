@@ -1,29 +1,18 @@
 //! PR 3 (#1242): the four Google RPCs over the real Unix socket and real PostgreSQL, against a
 //! fixture OIDC issuer on loopback that signs its own tokens. Compiled only with the
-//! `google-fixture` feature, which `cargo xtask verify postgres` passes for this target; the real
-//! binary cannot be pointed at another issuer. No request leaves this machine.
+//! `google-fixture` feature, which `cargo xtask verify postgres` passes for this target; the
+//! default binary cannot be pointed at another issuer. No request leaves this machine.
 
 use std::collections::HashMap;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant, SystemTime};
 
-use axum::Router;
-use axum::body::Bytes;
-use axum::extract::State;
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use prost::Message;
 use reqwest::Url;
-use ring::rand::SystemRandom;
-use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair as _};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -41,94 +30,13 @@ use vink_identity::mail::LocalOutbox;
 use vink_identity::proto::rpc_pb;
 use vink_identity::server;
 
-const CLIENT_ID: &str = "vink-test.apps.googleusercontent.com";
-const SECRET: &str = "fixture-client-secret";
-const REDIRECT_URI: &str = "https://vink.example/api/v1/auth/google/callback";
+use crate::google_issuer::{CLIENT_ID, Issuer, REDIRECT_URI, SECRET};
+
 const START: &str = "/identity/v1/google/start";
 const COMPLETE: &str = "/identity/v1/google/complete";
 const LINK: &str = "/identity/v1/google/link/complete";
 const CANCEL: &str = "/identity/v1/google/cancel";
 const VERIFY: &str = "/identity/v1/verify-credential";
-
-/// What the issuer knows about one authorization code.
-struct Grant {
-    code_challenge: String,
-    claims: Value,
-}
-
-struct Issuer {
-    key: EcdsaKeyPair,
-    grants: Mutex<HashMap<String, Grant>>,
-    token_hits: AtomicUsize,
-    /// While set, the token endpoint holds every request until notified.
-    hold: Mutex<Option<Arc<Notify>>>,
-}
-
-impl Issuer {
-    fn sign(&self, claims: &Value) -> String {
-        let part = |value: &Value| URL_SAFE_NO_PAD.encode(serde_json::to_vec(value).unwrap());
-        let input = format!(
-            "{}.{}",
-            part(&json!({ "alg": "ES256", "kid": "fixture", "typ": "JWT" })),
-            part(claims)
-        );
-        let signature = self
-            .key
-            .sign(&SystemRandom::new(), input.as_bytes())
-            .unwrap();
-        format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref()))
-    }
-}
-
-async fn token(State(issuer): State<Arc<Issuer>>, body: Bytes) -> Response {
-    issuer.token_hits.fetch_add(1, Ordering::SeqCst);
-    let hold = issuer.hold.lock().unwrap().clone();
-    if let Some(hold) = hold {
-        hold.notified().await;
-    }
-    let form = Url::parse("http://form/").map(|mut url| {
-        url.set_query(std::str::from_utf8(&body).ok());
-        url.query_pairs().into_owned().collect::<HashMap<_, _>>()
-    });
-    let form = form.unwrap();
-    // Codes are single use, bound to the client, the redirect URI and the PKCE verifier.
-    let grant = issuer.grants.lock().unwrap().remove(&form["code"]);
-    let verifier = URL_SAFE_NO_PAD.encode(Sha256::digest(form["code_verifier"].as_bytes()));
-    match grant {
-        Some(grant)
-            if form["grant_type"] == "authorization_code"
-                && form["client_id"] == CLIENT_ID
-                && form["client_secret"] == SECRET
-                && form["redirect_uri"] == REDIRECT_URI
-                && grant.code_challenge == verifier =>
-        {
-            axum::Json(json!({
-                "access_token": "unused",
-                "token_type": "Bearer",
-                "id_token": issuer.sign(&grant.claims),
-            }))
-            .into_response()
-        }
-        _ => (
-            StatusCode::BAD_REQUEST,
-            axum::Json(json!({ "error": "invalid_grant" })),
-        )
-            .into_response(),
-    }
-}
-
-async fn jwks(State(issuer): State<Arc<Issuer>>) -> Response {
-    let point = issuer.key.public_key().as_ref();
-    (
-        [(header::CACHE_CONTROL, "public, max-age=600")],
-        axum::Json(json!({ "keys": [{
-            "kty": "EC", "crv": "P-256", "use": "sig", "alg": "ES256", "kid": "fixture",
-            "x": URL_SAFE_NO_PAD.encode(&point[1..33]),
-            "y": URL_SAFE_NO_PAD.encode(&point[33..65]),
-        }]})),
-    )
-        .into_response()
-}
 
 struct Live {
     dir: PathBuf,
@@ -171,21 +79,10 @@ impl Live {
         std::fs::write(&secret, SECRET).unwrap();
         std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
 
-        let rng = SystemRandom::new();
-        let alg = &ECDSA_P256_SHA256_FIXED_SIGNING;
-        let pkcs8 = EcdsaKeyPair::generate_pkcs8(alg, &rng).unwrap();
-        let issuer = Arc::new(Issuer {
-            key: EcdsaKeyPair::from_pkcs8(alg, pkcs8.as_ref(), &rng).unwrap(),
-            grants: Mutex::new(HashMap::new()),
-            token_hits: AtomicUsize::new(0),
-            hold: Mutex::new(None),
-        });
+        let issuer = Issuer::generate();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let routes = Router::new()
-            .route("/token", post(token))
-            .route("/jwks", get(jwks))
-            .with_state(issuer.clone());
+        let routes = issuer.router();
         let issuer_task = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
 
         let oidc = GoogleOidc::for_fixture_issuer(
@@ -288,28 +185,8 @@ impl Live {
 
     /// The user approves at Google: returns the code of the callback.
     fn approve(&self, attempt: &Attempt, sub: &str, facts: Value) -> String {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
-        let mut claims = json!({
-            "iss": "https://accounts.google.com", "aud": CLIENT_ID, "azp": CLIENT_ID,
-            "iat": now, "exp": now + 300, "nonce": attempt.nonce, "sub": sub,
-        });
-        for (key, value) in facts.as_object().unwrap() {
-            claims[key] = value.clone();
-        }
-        let code = format!("code-{}", Uuid::now_v7());
-        let grant = Grant {
-            code_challenge: attempt.code_challenge.clone(),
-            claims,
-        };
         self.issuer
-            .grants
-            .lock()
-            .unwrap()
-            .insert(code.clone(), grant);
-        code
+            .approve(&attempt.code_challenge, &attempt.nonce, sub, &facts)
     }
 
     async fn complete(&self, attempt: &Attempt, code: &str) -> (u16, Value) {

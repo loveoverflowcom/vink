@@ -80,6 +80,7 @@ chạy bằng uid đã cấu hình. Chế độ mạng (ví dụ mTLS) chưa đ�
 | `VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE` | `serve`, `native` | File secret ngoài repo (`0600`), đọc lại mỗi lần đổi code. Không nhận secret nội tuyến |
 | `VINK_IDENTITY_GOOGLE_REDIRECT_URI` | `serve`, `native` | Đúng chuỗi đã đăng ký: `https://<host>/api/v1/auth/google/callback`, viết ở dạng chuẩn (host chữ thường hoặc punycode, bỏ cổng 443) |
 | `VINK_IDENTITY_GOOGLE_PROXY` | `serve`, `native` | Tùy chọn: proxy CONNECT riêng (`http://host:port`). Proxy lỗi thì từ chối, không đi thẳng |
+| `VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL`, `VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL` | `serve`, chỉ bản build `--features google-fixture` | Issuer giả để kiểm chứng. Chỉ nhận đủ cặp trên loopback, với `local-outbox` và không proxy. Bản mặc định thoát `2` khi thấy một trong hai biến |
 | `VINK_LOG_FORMAT` | mọi lệnh | `text` (mặc định) hoặc `json`; `RUST_LOG` chỉnh filter |
 
 `vink-identity account disable|enable <subject-uuid>` dùng `VINK_IDENTITY_DATABASE_URL` (role
@@ -135,8 +136,9 @@ throttle, logout, hết hạn, disable, đổi email, không dò địa chỉ),
 [tests/postgres/delivery.rs](tests/postgres/delivery.rs) (outbox cùng transaction, retry/backoff,
 lỗi vĩnh viễn, giới hạn lần thử, hủy mã hết hạn, crash/lease/trùng thư, nhiều worker, trần toàn
 cục/tài khoản, prune, rollback), [tests/postgres/google_rpc.rs](tests/postgres/google_rpc.rs) (bốn RPC Google
-qua socket thật với issuer giả) và bước đầu-cuối hai binary thật trong
-[xtask](../../xtask/src/identity/email_code.rs). Kiểm local/mock không chứng minh thư đến hộp thư:
+qua socket thật với [issuer giả](tests/support/google_issuer.rs)) và bước đầu-cuối hai binary thật trong
+[xtask](../../xtask/src/identity/email_code.rs). `verify api live --scenario google-sign-in` chạy App thật với
+Identity thật (`google-fixture`) và cùng issuer giả ở tiến trình riêng. Kiểm local/mock không chứng minh thư đến hộp thư:
 gửi thật qua Resend cần kiểm riêng
 (xem runbook). `verify postgres` chạy `tests/postgres.rs` và kiểm binary thật trên socket thật với
 role đã provision: cấu hình sai, migrate hai lần, sai database/schema, role migrator bị từ chối,

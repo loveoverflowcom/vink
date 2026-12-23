@@ -64,6 +64,7 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         socket: socket_owner.0.join("identity.sock"),
         dir,
         serve_api: false,
+        identity: "vink-identity",
     };
     report.step(
         "identity: invalid configuration exits 2 without echoing credentials",
@@ -119,6 +120,10 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
         socket: socket_owner.0.join("identity.sock"),
         dir,
         serve_api: true,
+        identity: match scenario {
+            "google-sign-in" => crate::build::IDENTITY_GOOGLE_FIXTURE,
+            _ => "vink-identity",
+        },
     };
     run.prepare()?;
     match scenario {
@@ -129,6 +134,7 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
         }
         "staff-session" => run.staff_session_end_to_end(true)?,
         "password-cutover" => run.password_cutover_end_to_end()?,
+        "google-sign-in" => run.google_end_to_end()?,
         other => return Err(format!("unknown live identity scenario `{other}`")),
     }
     run.no_secrets_in_logs()
@@ -145,6 +151,7 @@ pub(crate) fn verify_live_push(
         dir,
         socket: sockets.0.join("identity.sock"),
         serve_api: true,
+        identity: "vink-identity",
     };
     run.prepare()?;
     run.web_push_live(notifications)?;
@@ -156,6 +163,8 @@ struct Run<'a> {
     dir: PathBuf,
     socket: PathBuf,
     serve_api: bool,
+    /// The Identity executable these steps run, under `target/debug`.
+    identity: &'static str,
 }
 
 /// Minimal HTTP/1.1 over the Unix socket: status code, raw response head, and raw body bytes.
@@ -310,7 +319,7 @@ pub(crate) fn sql(url: &str, statement: &str) -> Result<i64, String> {
 
 impl Run<'_> {
     fn binary(&self) -> Command {
-        let mut command = Command::new(lifecycle::binary(self.scratch.root, "vink-identity"));
+        let mut command = Command::new(lifecycle::binary(self.scratch.root, self.identity));
         command
             .current_dir(self.scratch.root)
             .env_clear()

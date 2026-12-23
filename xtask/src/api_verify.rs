@@ -106,6 +106,8 @@ impl ApiDomain {
                 (U::App, Some("http::contract::")),
                 (U::App, Some("http::reports::tests::")),
                 (U::App, Some("http::auth::tests::")),
+                (U::App, Some("http::auth::google::tests::")),
+                (U::App, Some("http::identity_tests::google_")),
                 (U::App, Some("http::auth::staff::tests::")),
                 (U::App, Some("identity::client::")),
                 (U::App, Some("http::feed::tests::")),
@@ -121,10 +123,13 @@ impl ApiDomain {
             ],
             Self::Auth => &[
                 (U::App, Some("http::auth::tests::")),
+                (U::App, Some("http::auth::google::tests::")),
+                (U::App, Some("http::identity_tests::google_")),
                 (U::App, Some("identity::client::")),
                 (U::Identity, Some("http::tests::")),
                 (U::Identity, Some("google::tests::")),
                 (U::Web, Some("contract::tests::decodes_auth")),
+                (U::Web, Some("contract::proto::tests::auth_bindings")),
             ],
             Self::Staff => &[
                 (U::App, Some("http::staff_members::tests::")),
@@ -352,24 +357,27 @@ pub enum ApiLiveScenario {
     IdentityRpc,
     StaffSession,
     PasswordCutover,
+    GoogleSignIn,
     NotificationsGateway,
     NotificationsWebPush,
 }
 
 impl ApiLiveScenario {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::All,
         Self::IdentityRpc,
         Self::StaffSession,
         Self::PasswordCutover,
+        Self::GoogleSignIn,
         Self::NotificationsGateway,
         Self::NotificationsWebPush,
     ];
 
-    pub const CONCRETE: [Self; 5] = [
+    pub const CONCRETE: [Self; 6] = [
         Self::IdentityRpc,
         Self::StaffSession,
         Self::PasswordCutover,
+        Self::GoogleSignIn,
         Self::NotificationsGateway,
         Self::NotificationsWebPush,
     ];
@@ -380,6 +388,7 @@ impl ApiLiveScenario {
             Self::IdentityRpc => "identity-rpc",
             Self::StaffSession => "staff-session",
             Self::PasswordCutover => "password-cutover",
+            Self::GoogleSignIn => "google-sign-in",
             Self::NotificationsGateway => "notifications-gateway",
             Self::NotificationsWebPush => "notifications-web-push",
         }
@@ -418,6 +427,9 @@ impl ApiLiveScenario {
             Self::PasswordCutover => {
                 "real vink-app serve-api + vink-identity: retired enrollment routes (404), protected registration and no-store"
             }
+            Self::GoogleSignIn => {
+                "real vink-app serve-api + vink-identity built with google-fixture + loopback fixture issuer: gate, callback, five rules, tabs, logout, suspension, rollback; never reaches Google"
+            }
             Self::NotificationsWebPush => {
                 "real Product sign-in and Web Push Gateway with native Identity, PostgreSQL and a local fake worker"
             }
@@ -438,8 +450,14 @@ impl ApiLiveScenario {
                 | Self::IdentityRpc
                 | Self::StaffSession
                 | Self::PasswordCutover
+                | Self::GoogleSignIn
                 | Self::NotificationsWebPush
         )
+    }
+
+    /// Also builds the opt-in `google-fixture` Identity and its issuer.
+    pub fn needs_google_fixture(self) -> bool {
+        matches!(self, Self::All | Self::GoogleSignIn)
     }
 
     pub fn needs_worker(self) -> bool {
@@ -699,6 +717,9 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                     ApiLiveScenario::StaffSession => "vink-app (serve-api) + vink-identity + vink-worker".into(),
                     ApiLiveScenario::PasswordCutover => {
                         "vink-app (serve-api) + vink-identity".into()
+                    }
+                    ApiLiveScenario::GoogleSignIn => {
+                        "vink-app (serve-api) + vink-identity (google-fixture)".into()
                     }
                     ApiLiveScenario::NotificationsGateway => {
                         "vink-app (serve-api) + vink-worker + vink-notifications".into()
@@ -1396,6 +1417,10 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
         if needs_app {
             build::api(false)?;
         }
+        // Before the default Identity binary, which it overwrites.
+        if concrete.iter().any(|s| s.needs_google_fixture()) {
+            build::identity_google_fixture()?;
+        }
         if needs_identity {
             build::binary(Artifact::Identity, false)?;
         }
@@ -1507,7 +1532,8 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
         let result = match item {
             ApiLiveScenario::IdentityRpc
             | ApiLiveScenario::StaffSession
-            | ApiLiveScenario::PasswordCutover => identity::verify_live(&id_scratch, item.name()),
+            | ApiLiveScenario::PasswordCutover
+            | ApiLiveScenario::GoogleSignIn => identity::verify_live(&id_scratch, item.name()),
             ApiLiveScenario::NotificationsGateway => {
                 notifications::verify_live_gateway(&notif_scratch)
             }

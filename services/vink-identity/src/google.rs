@@ -803,14 +803,15 @@ pub(crate) fn validate_fixture_endpoint(raw: &str) -> Result<Url, &'static str> 
     let url = Url::parse(raw).map_err(|_| "fixture issuer URL must be a valid URL")?;
     let loopback = match url.host_str() {
         Some(host) if host.eq_ignore_ascii_case("localhost") => true,
-        Some(host) => host
-            .parse::<std::net::Ipv4Addr>()
-            .is_ok_and(|ip| ip.is_loopback())
-            || host
-                .strip_prefix('[')
-                .and_then(|s| s.strip_suffix(']'))
-                .and_then(|s| s.parse::<std::net::Ipv6Addr>().ok())
-                .is_some_and(|ip| ip.is_loopback()),
+        Some(host) => {
+            host.parse::<std::net::Ipv4Addr>()
+                .is_ok_and(|ip| ip.is_loopback())
+                || host
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .and_then(|s| s.parse::<std::net::Ipv6Addr>().ok())
+                    .is_some_and(|ip| ip.is_loopback())
+        }
         None => false,
     };
     if !matches!(url.scheme(), "http" | "https")
