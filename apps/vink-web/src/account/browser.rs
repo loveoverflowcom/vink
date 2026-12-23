@@ -76,22 +76,16 @@ fn announce() {
     });
 }
 
-fn query_param(name: &str) -> Option<String> {
-    let search = window().location().search().ok()?;
-    web_sys::UrlSearchParams::new_with_str(&search)
-        .ok()?
-        .get(name)
-}
-
 pub(super) fn read_safe_next() -> Option<String> {
-    crate::routes::safe_internal_next(&query_param("next")?)
+    crate::routes::me_next(&window().location().search().ok()?)
 }
 
 /// The callback hint still in the address bar. Read from the window and not from the router:
 /// `strip_google_query` replaces the history entry behind the router's back, so its query map
 /// keeps the old value and would reopen a finished attempt when the guest form remounts.
 pub(super) fn google_hint() -> Option<super::flow::GoogleHint> {
-    super::flow::GoogleHint::parse(&query_param("google")?)
+    let search = window().location().search().ok()?;
+    super::flow::GoogleHint::parse(&crate::routes::single_query_param(&search, "google")?)
 }
 
 pub(super) fn navigate_google(url: &str) -> bool {
@@ -159,10 +153,23 @@ fn check(session: Session, background: bool) {
                 Some((
                     before != *owner.standing(),
                     matches!(owner.standing(), Standing::Anonymous),
+                    matches!(before, Standing::Unknown | Standing::Unavailable)
+                        && matches!(
+                            owner.standing(),
+                            Standing::Active(_) | Standing::NeedsPrincipal
+                        ),
                 ))
             })
             .flatten();
-        if let Some((changed, is_anonymous)) = settled {
+        if let Some((changed, is_anonymous, signed_in_on_load)) = settled {
+            // The full-page callback sets the cookie outside dispatch(). Only the first
+            // confirmed session can prompt peers to re-read it. No identity crosses tabs.
+            if signed_in_on_load
+                && window().location().pathname().as_deref() == Ok(crate::routes::ME_PATH)
+                && google_hint() == Some(super::flow::GoogleHint::Ok)
+            {
+                announce();
+            }
             session
                 .google_available
                 .set(google_available && is_anonymous);

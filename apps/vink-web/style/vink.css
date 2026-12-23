@@ -808,7 +808,8 @@ a {
 @media (forced-colors: none) {
   .vk-auth-entry :is(.vk-account-actions, .vk-auth-alternatives, .vk-auth-account-switch, .vk-code-context, .vk-google-confirm__exit) .vk-ui-button { border-width: 0; }
 }
-.vk-auth-entry :is(.vk-ui-button, .vk-ui-icon-button):focus-visible {
+/* The Reader dialog keeps the shared control's flush focus perimeter. */
+:where(.vk-me) .vk-auth-entry :is(.vk-ui-button, .vk-ui-icon-button):focus-visible {
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: 2px;
 }

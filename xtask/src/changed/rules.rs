@@ -196,7 +196,15 @@ impl Selection {
             if default_lane {
                 merge("verify web".into(), names);
             } else {
-                let flags: Vec<_> = names.iter().map(|n| format!("--scenario {n}")).collect();
+                // Password already expands to Google. Keep both reasons in the merged check.
+                let flags: Vec<_> = names
+                    .iter()
+                    .filter(|&&name| {
+                        name != Scenario::GoogleSignIn.name()
+                            || !names.contains(&Scenario::Password.name())
+                    })
+                    .map(|n| format!("--scenario {n}"))
+                    .collect();
                 merge(format!("verify web {}{suffix}", flags.join(" ")), names);
             }
         }
@@ -288,7 +296,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/auth-password-smoke.mjs", &[S::Auth, S::Password, S::Standalone, S::AccountDeletion], &[]),
         ("apps/vink-web/e2e/staff-session.mjs", &[S::Review, S::Publication, S::Collections, S::EvaluatorMessage], &[]),
         ("apps/vink-web/e2e/auth-smoke.mjs", &[S::Auth], &[]),
-        ("apps/vink-web/e2e/google-sign-in-smoke.mjs", &[S::Password], &[]),
+        ("apps/vink-web/e2e/google-sign-in-smoke.mjs", &[S::GoogleSignIn], &[]),
         ("apps/vink-web/e2e/author-search-smoke.mjs", &[S::AuthorSearch], &[]),
         ("apps/vink-web/e2e/author-works-smoke.mjs", &[S::Desk], &[]),
         ("apps/vink-web/e2e/collections-smoke.mjs", &[S::Collections], &[]),

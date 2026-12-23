@@ -1057,6 +1057,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const guestReview = captureRequest(page, 'HEAD', workQueuePath);
   await openAccount(page, base, 'anonymous');
   check(await page.eval(`${q(LOGIN)} && !${q(REGISTER)} && !${q('#sign-in-email')}`), 'password is the default guest form');
+  check(await page.eval(`!${q('#google-sign-in')}`), '#1244 AC-01 Google stays hidden with the real gate off');
   check(await page.eval(`(() => { const p=${q(LOGIN + '-password')}; return p.type === 'password' && p.name === 'password' && p.autocomplete === 'current-password' &&
     !p.hasAttribute('maxlength') && p.getAttribute('aria-required') === 'true' && ${q(LOGIN + '-username')}.autocomplete === 'username'; })()`), 'native login field names and autocomplete, with no raw maxlength');
 
@@ -1624,16 +1625,25 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click(REGISTER + '-submit');
   const status = await lostRegister.held();
   check(status === 200, `registration reached a real successful commit (HTTP ${status})`);
-  // On some Chrome versions Set-Cookie is already installed at the CDP response stage.
-  // Explicitly remove just the test cookie to model "commit succeeded, browser got no cookie".
-  await lostRegister.finish(true);
+  // Chrome can install Set-Cookie while CDP still holds the response. Failing it wakes
+  // the automatic session read immediately, so establish the no-cookie case first.
+  const registrationChecks = captureRequest(page, 'GET', '/api/v1/auth/session');
   await page.send('Network.deleteCookies', { name: sessionCookie, url: base });
+  check(!(await cookies(page, base))[sessionCookie] && registrationChecks.count() === 0,
+    'registration response still paused with no session cookie before readback');
+  await lostRegister.finish(true);
   await page.waitFor(contains('Tài khoản có thể đã được tạo'), 'uncertain registration guidance');
   await page.waitFor(`${q('#password-check-session')}.getAttribute('aria-busy') !== 'true'`, 'session readback settled');
+  check(registrationChecks.count() > 0 && await page.eval(`${STANDING} === 'anonymous'`),
+    'automatic session readback after the lost registration ACK keeps the guest form');
   const readback = await read(page, '/api/v1/auth/session');
   check(readback.data.state === 'anonymous', 'lost ACK without cookie: readback still says guest');
+  const beforeExplicitCheck = registrationChecks.count();
   await page.click('#password-check-session');
   await page.waitFor(`${q('#password-check-session')}.getAttribute('aria-busy') !== 'true'`, 'explicit readback settled');
+  check(registrationChecks.count() > beforeExplicitCheck && await page.eval(`${STANDING} === 'anonymous'`),
+    'explicit check reads the session again and keeps the guest form');
+  registrationChecks.close();
   check(loss.count() === 1 && await page.eval(`${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true' &&
     ${q(REGISTER + '-password')}.value === ''`),
     'uncertain registration clears password and never replays the commit');

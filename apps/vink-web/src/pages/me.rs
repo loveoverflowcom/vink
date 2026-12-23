@@ -4,26 +4,28 @@ use leptos_meta::{Meta, Title};
 use crate::account::{
     AccountDeletionPage, AccountHub, AccountManagementPage, LibraryPage, account_deletion_available,
 };
-use crate::routes::PRIVATE_ROBOTS_CONTENT;
-#[cfg(feature = "browser")]
-use crate::routes::safe_internal_next;
+use crate::routes::{PRIVATE_ROBOTS_CONTENT, me_next};
 #[cfg(feature = "browser")]
 use crate::session::Standing;
 
 #[component]
 pub fn Me() -> impl IntoView {
     super::ResponseStatus::capture().set_private_headers();
-    let query = leptos_router::hooks::use_query_map();
+    // ParamsMap unescapes values already decoded by URLSearchParams. Read raw search instead.
+    let search = leptos_router::hooks::use_location().search;
+    let next = Memo::new(move |_| search.with(|raw| me_next(raw)));
     let session = crate::account::Session::current();
     let feed_enabled = crate::api::following_feed_enabled();
     #[cfg(feature = "browser")]
     {
         let navigation = crate::navigation::use_navigation_guard();
-        // Google always comes back through a full page load, already signed in, so this page
-        // never sees that person as a guest. The hint only says "a sign-in just ended here";
-        // the redirect below still waits for the server to confirm the session.
-        let return_after_auth =
-            StoredValue::new(query.with_untracked(|query| query.get_str("google") == Some("ok")));
+        // Direct Google callbacks arrive signed in. For a callback requiring email proof,
+        // only a successful Google confirmation can request the same automatic return.
+        // Both paths still wait for the current session and a confirmed profile.
+        let return_after_auth = StoredValue::new(search.with_untracked(|raw| {
+            crate::routes::single_query_param(raw, "google").as_deref() == Some("ok")
+        }));
+        provide_context(crate::account::ReturnAfterAuth(return_after_auth));
         Effect::new(move |_| {
             if matches!(
                 session.standing.get(),
@@ -32,22 +34,20 @@ pub fn Me() -> impl IntoView {
                 // Before any navigation: Back must not find a finished attempt in the address.
                 crate::account::strip_google_query();
             }
-            let next = query.with(|query| {
-                query.get_str("next").and_then(|next| {
-                    safe_internal_next(next).filter(|target| {
-                        feed_enabled || target != crate::discovery::ExploreMode::FOLLOWING_HREF
-                    })
-                })
+            let next = next.get().filter(|target| {
+                feed_enabled || target != crate::discovery::ExploreMode::FOLLOWING_HREF
             });
             let Some(next) = next else {
                 return_after_auth.set_value(false);
                 return;
             };
-            if matches!(
-                session.standing.get(),
-                Standing::Anonymous | Standing::NeedsPrincipal
-            ) {
-                return_after_auth.set_value(true);
+            // Native sign-in offers Following as an explicit link (#704). Completing
+            // a pen name must preserve the choice made by the sign-in flow.
+            let following = next == crate::discovery::ExploreMode::FOLLOWING_HREF;
+            match session.standing.get() {
+                Standing::Anonymous => return_after_auth.set_value(!following),
+                Standing::NeedsPrincipal if !following => return_after_auth.set_value(true),
+                _ => {}
             }
             if session.profile_scope.with(Option::is_some)
                 && !session.checking()
@@ -60,7 +60,7 @@ pub fn Me() -> impl IntoView {
         });
     }
     let return_href = Memo::new(move |_| {
-        query.read().get("next").and_then(|raw| {
+        next.get().and_then(|raw| {
             if feed_enabled && raw == crate::discovery::ExploreMode::FOLLOWING_HREF {
                 Some((raw, "Quay lại Đang theo dõi"))
             } else {
