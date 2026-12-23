@@ -9,7 +9,7 @@ không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh
 | Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PRODUCT_CONFIRMED` ngày 22/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3). App có cờ `VINK_AUTH_GOOGLE`, bốn route, cookie, hủy lượt và decoder Web (PR 4, [google.rs](../../../services/vink-app/src/http/auth/google.rs)). Cả hai phía mặc định tắt. Product Web có LayoutSpec R3.3 ([google-sign-in-design.md](google-sign-in-design.md)), nút Google và màn nhập mã tại `/me` (PR 5, #1244) |
-| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. App và Identity thật chạy cùng nhau với issuer giả bằng `verify api live --scenario google-sign-in`. Product Web chạy trên Chrome với issuer giả bằng `verify web --scenario password`, gồm hai tab nhận `Set-Cookie` ngược thứ tự. Chưa đăng nhập Google thật |
+| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. App và Identity thật chạy cùng nhau với issuer giả bằng `verify api live --scenario google-sign-in`. Product Web dùng Chrome và issuer giả trong `verify web --scenario google-sign-in`, cũng chạy khi chọn `password`. Chưa đăng nhập Google thật |
 
 <!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
 <!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r2 -->
@@ -460,7 +460,13 @@ sai, hai nhánh mã, hai tab, dùng lại cookie sau logout, đình chỉ, khóa
 ([google_sign_in.rs](../../../xtask/src/identity/email_code/google_sign_in.rs)). Client của lane tự giữ cookie, nên chưa kiểm thứ tự
 trình duyệt áp hai `Set-Cookie`. Phía server, phiên của lượt bị thay đã thu hồi, nên cookie đến sau không mở được phiên cũ.
 
-`NOT_RUN`: đăng nhập Google thật, nút ở Web, trình duyệt, proxy production, tải thật và review bảo mật độc lập.
+[Ca Chrome](../../../apps/vink-web/e2e/google-sign-in-smoke.mjs) dùng App, Identity và PostgreSQL riêng.
+Trình duyệt chặn điều hướng ra Google, sau đó quay về callback của App với mã do issuer cục bộ cấp.
+Ca này kiểm nút ở `/me`, nhận xét dở trong Reader, hai nhánh mã email và đồng bộ tab sau callback.
+Khi hai phản hồi về ngược thứ tự, Chrome có thể ghi đè cookie hợp lệ bằng cookie đã thu hồi.
+Cả hai tab phải trở về màn đăng nhập và API tài khoản phải từ chối cookie đến muộn.
+
+`NOT_RUN`: đăng nhập Google thật, proxy production, tải thật và review bảo mật độc lập.
 
 ## 9. Điểm còn mở
 

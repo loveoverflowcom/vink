@@ -1057,6 +1057,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const guestReview = captureRequest(page, 'HEAD', workQueuePath);
   await openAccount(page, base, 'anonymous');
   check(await page.eval(`${q(LOGIN)} && !${q(REGISTER)} && !${q('#sign-in-email')}`), 'password is the default guest form');
+  check(await page.eval(`!${q('#google-sign-in')}`), '#1244 AC-01 Google stays hidden with the real gate off');
   check(await page.eval(`(() => { const p=${q(LOGIN + '-password')}; return p.type === 'password' && p.name === 'password' && p.autocomplete === 'current-password' &&
     !p.hasAttribute('maxlength') && p.getAttribute('aria-required') === 'true' && ${q(LOGIN + '-username')}.autocomplete === 'username'; })()`), 'native login field names and autocomplete, with no raw maxlength');
 

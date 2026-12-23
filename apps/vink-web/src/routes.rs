@@ -178,7 +178,7 @@ fn parse_valid_decision_pair(query: &str) -> Option<(String, i64)> {
     Some((rev, ver))
 }
 
-fn single_query_param(query: &str, name: &str) -> Option<String> {
+pub(crate) fn single_query_param(query: &str, name: &str) -> Option<String> {
     let mut found = None;
     for (key, value) in url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes()) {
         if key == name && found.replace(value.into_owned()).is_some() {
@@ -188,8 +188,13 @@ fn single_query_param(query: &str, name: &str) -> Option<String> {
     found
 }
 
+/// Parse the raw query once. A second decoding would turn a nested %252F into a path separator.
+pub(crate) fn me_next(query: &str) -> Option<String> {
+    single_query_param(query, "next").and_then(|raw| safe_internal_next(&raw))
+}
+
 fn me_location_with_next(query: &str) -> String {
-    match single_query_param(query, "next").and_then(|raw| safe_internal_next(&raw)) {
+    match me_next(query) {
         Some(next) => me_sign_in_href(Some(&next)),
         None => ME_PATH.to_owned(),
     }
@@ -510,6 +515,22 @@ mod tests {
                 "slug exceeds 80 ASCII bytes for {:?}",
                 case.input
             );
+        }
+    }
+
+    #[test]
+    fn me_next_accepts_one_encoded_destination_only() {
+        assert_eq!(
+            me_next("?google=ok&next=%2Fdesk%3Ftab%3Ddrafts").as_deref(),
+            Some("/desk?tab=drafts")
+        );
+        for query in [
+            "google=ok&next=%252Fdesk",
+            "next=%2Fdesk&next=%2Fdesk",
+            "next=%2Fdesk&ne%78t=%2F%40writer",
+            "next=%2F%2Fexample.test",
+        ] {
+            assert_eq!(me_next(query), None, "{query}");
         }
     }
 

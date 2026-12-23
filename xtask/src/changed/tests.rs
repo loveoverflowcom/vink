@@ -611,6 +611,12 @@ fn matrix() -> Vec<Case> {
         ),
         // Browser fixtures: registered callers plus ES import closure.
         c(
+            &["apps/vink-web/e2e/google-sign-in-smoke.mjs"],
+            &["verify web --scenario google-sign-in"],
+            &["verify web", "verify web --scenario password"],
+            false,
+        ),
+        c(
             &["apps/vink-web/e2e/draft-pagination-smoke.mjs"],
             &["verify web --scenario desk"],
             &["verify web", "verify postgres"],

@@ -335,6 +335,7 @@ pub enum Scenario {
     Review,
     Auth,
     Password,
+    GoogleSignIn,
     AccountDeletion,
     AuthorSearch,
     Reputation,
@@ -354,7 +355,7 @@ pub enum Scenario {
 
 impl Scenario {
     /// Canonical execution order. Public SSR begins with just the sample publication.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::EditorFirstDraft,
         Self::Reader,
         Self::Discussion,
@@ -370,6 +371,7 @@ impl Scenario {
         Self::Review,
         Self::Auth,
         Self::Password,
+        Self::GoogleSignIn,
         Self::AuthorSearch,
         Self::Publication,
         Self::Notifications,
@@ -427,6 +429,7 @@ impl Scenario {
             Self::Review => "review",
             Self::Auth => "auth",
             Self::Password => "password",
+            Self::GoogleSignIn => "google-sign-in",
             Self::AccountDeletion => "account-deletion",
             Self::AuthorSearch => "author-search",
             Self::Reputation => "reputation",
@@ -468,6 +471,7 @@ impl Scenario {
             Self::Auth
                 | Self::Review
                 | Self::Password
+                | Self::GoogleSignIn
                 | Self::AccountDeletion
                 | Self::AuthorSearch
                 | Self::Reputation
@@ -555,6 +559,9 @@ impl Scenario {
             }
             Self::Reputation => {
                 "open author boards/profile with App, Reputation worker and native Identity in scratch"
+            }
+            Self::GoogleSignIn => {
+                "seeded App scratch, native Identity (google-fixture), local issuer and mail outbox"
             }
             Self::Password | Self::AccountDeletion | Self::AuthorSearch => {
                 "separate fresh App and real Identity scratch; native credentials and local mail outbox"
@@ -679,7 +686,10 @@ impl Plan {
                 .filter(|s| {
                     *s != Scenario::Main
                         && (r.scenarios.contains(s)
-                            || (s.in_main() && r.scenarios.contains(&Scenario::Main)))
+                            || (s.in_main() && r.scenarios.contains(&Scenario::Main))
+                            // Keep the Google phase in existing password runs, exactly once.
+                            || (*s == Scenario::GoogleSignIn
+                                && r.scenarios.contains(&Scenario::Password)))
                 })
                 .collect();
             if plan.scenarios.contains(&Scenario::Standalone) {
@@ -962,7 +972,11 @@ mod tests {
             let mut r = request(Operation::Verify, Target::Web);
             r.scenarios = vec![s];
             let p = Plan::resolve(r);
-            assert_eq!(p.scenarios, [s]);
+            if s == Scenario::Password {
+                assert_eq!(p.scenarios, [s, Scenario::GoogleSignIn]);
+            } else {
+                assert_eq!(p.scenarios, [s]);
+            }
             assert_eq!(p.artifacts.contains(&Artifact::Identity), s.identity());
             assert_eq!(
                 p.artifacts.contains(&Artifact::Worker),

@@ -898,6 +898,7 @@ fn GoogleConfirm(
     code.focus_on_mount(focus);
     let error = RwSignal::new(None::<AuthError>);
     let cancel_failed = RwSignal::new(false);
+    let edited = RwSignal::new(false);
     let waiting = session.retry_wait(Operation::GoogleLinkComplete, now);
     let submit_state = session.action(Operation::GoogleLinkComplete, now);
     let cancel_state = session.action(Operation::GoogleCancel, now);
@@ -927,8 +928,10 @@ fn GoogleConfirm(
                 "Vink đã gửi mã 6 số tới email của tài khoản Google bạn vừa chọn. Nhập mã để tiếp tục."
             </p>
             <form id="google-confirm-form" class="vk-account-form" method="post" novalidate
+                on:input=move |_| edited.set(false)
                 on:submit=move |event| {
                     event.prevent_default();
+                    edited.set(false);
                     cancel_failed.set(false);
                     let Some(value) = code_value(code, error) else {
                         if !code.composing.get_untracked() {
@@ -950,8 +953,12 @@ fn GoogleConfirm(
                             }
                             Err(AuthError::CodeRejected) => {
                                 // Keep all six digits so the person can fix a typo in place.
-                                let _ = code.show_error(revision);
-                                error.set(Some(AuthError::CodeRejected));
+                                if code.show_error(revision) {
+                                    error.set(Some(AuthError::CodeRejected));
+                                } else {
+                                    error.set(None);
+                                    edited.set(true);
+                                }
                             }
                             Err(limited @ AuthError::RateLimited { .. }) => {
                                 error.set(Some(limited));
@@ -986,6 +993,7 @@ fn GoogleConfirm(
                     .into_any(),
                     _ => ().into_any(),
                 }}
+                <EditedNotice edited />
                 {move || cancel_failed.get().then(|| view! {
                     <p id="google-cancel-error" class="vk-account-error" role="alert">
                         "Chưa xác nhận được việc hủy lượt Google. Hãy thử lại."

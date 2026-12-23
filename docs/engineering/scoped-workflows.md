@@ -348,7 +348,8 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 | `endorsement` | Sample App; App tác giả + reader có moderator grant trong scratch | `endorsement`, không cần Identity |
 | `review` | Sample App, tag catalog, tác giả + admin + reviewer trong scratch | `review-withdrawn`, phản đối tại Bàn viết, quyền API ca/quyết định, snapshot Markdown và Reader SSR/hydrate |
 | `auth` | App scratch migrate/seed + Identity scratch/local outbox | `auth` với session thật |
-| `password` | App password scratch migrate + Identity native scratch/local outbox | `auth-password`, bao gồm scope Thông báo trước và sau logout/re-login qua App Gateway, không cần phase auth/main |
+| `password` | App password scratch migrate + Identity native scratch/local outbox | Chạy `auth-password` (gồm scope Thông báo trước và sau đăng xuất, đăng nhập lại qua App Gateway), rồi `google-sign-in` với dữ liệu riêng |
+| `google-sign-in` | App scratch có tác phẩm mẫu, Identity native với `google-fixture`, issuer và hộp thư cục bộ | Kiểm riêng Google tại `/me`, đăng nhập qua callback và mã email, hai tab và nhận xét dở trong Reader. Chrome chặn điều hướng trước khi gửi tới Google. Chọn cùng `password` vẫn chỉ chạy một lần |
 | `standalone` | Artifact CSR + proxy loopback, API-only, Identity và App DB scratch | Reader, tìm kiếm, lịch sử, mật khẩu, editor, bảo vệ bản nháp và Lượt xem qua hai tài khoản thật (gửi lại sau commit, Bàn viết, đổi phiên). #616 mở ô trả lời của khách với projection có nhãn, kiểm hình học và Auth khi Gửi |
 | `author-search` | App password scratch và Identity native, fixture hồ sơ với bút danh trùng | `author-search`, SSR/no-JS, IME mô phỏng, Back, phân trang và Theo dõi theo phiên |
 | `publication` | App publication scratch migrate/seed/catalog + Identity scratch/local outbox | `publication-author`, rồi `admin-moderation`, `admin-feedback` và `admin-system` trên từng DB riêng |

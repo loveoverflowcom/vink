@@ -1124,7 +1124,10 @@ fn native_auth_scratch(
             &app,
             matches!(
                 phase,
-                IdentityPhase::Standalone | IdentityPhase::AccountDeletion
+                // The Google Reader check uses the same published work as contextual auth.
+                IdentityPhase::Standalone
+                    | IdentityPhase::AccountDeletion
+                    | IdentityPhase::GoogleSignIn
             ),
         )?;
         if matches!(phase, IdentityPhase::AccountDeletion) {
@@ -1408,43 +1411,24 @@ fn verify_fixtures(
                         &state,
                         IdentityPhase::Standalone,
                     ),
-                    Scenario::Password => {
-                        native_auth_scratch(
-                            &root,
-                            &server,
-                            url,
-                            &chrome,
-                            &state,
-                            IdentityPhase::PasswordAuth,
-                        )?;
-                        let google_dir = state
-                            .parent()
-                            .ok_or("state file has no directory")?
-                            .join("google-sign-in");
-                        std::fs::create_dir_all(&google_dir).map_err(|e| e.to_string())?;
-                        native_auth_scratch(
-                            &root,
-                            &server,
-                            url,
-                            &chrome,
-                            &google_dir.join("state"),
-                            IdentityPhase::GoogleSignIn,
-                        )
-                    }
-                    Scenario::AccountDeletion | Scenario::AuthorSearch | Scenario::Reputation => {
-                        native_auth_scratch(
-                            &root,
-                            &server,
-                            url,
-                            &chrome,
-                            &state,
-                            match scenario {
-                                Scenario::Reputation => IdentityPhase::Reputation,
-                                Scenario::AuthorSearch => IdentityPhase::AuthorSearch,
-                                _ => IdentityPhase::AccountDeletion,
-                            },
-                        )
-                    }
+                    Scenario::Password
+                    | Scenario::GoogleSignIn
+                    | Scenario::AccountDeletion
+                    | Scenario::AuthorSearch
+                    | Scenario::Reputation => native_auth_scratch(
+                        &root,
+                        &server,
+                        url,
+                        &chrome,
+                        &state,
+                        match scenario {
+                            Scenario::Password => IdentityPhase::PasswordAuth,
+                            Scenario::GoogleSignIn => IdentityPhase::GoogleSignIn,
+                            Scenario::Reputation => IdentityPhase::Reputation,
+                            Scenario::AuthorSearch => IdentityPhase::AuthorSearch,
+                            _ => IdentityPhase::AccountDeletion,
+                        },
+                    ),
                     Scenario::AdminSystem => publication_author(
                         &root,
                         &server,
@@ -1541,6 +1525,7 @@ fn verify_fixtures(
                         PUBLICATION_DATABASE
                     }
                     Scenario::Password
+                    | Scenario::GoogleSignIn
                     | Scenario::AccountDeletion
                     | Scenario::AuthorSearch
                     | Scenario::Reputation
