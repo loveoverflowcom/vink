@@ -8,12 +8,12 @@
 chọn là ảnh nằm trong mạch viết, và giữ mọi quy tắc nhập ảnh của R1. R2 đổi khung ảnh, hộp thoại rời trang, và đặc tả chi tiết
 màn duyệt và Reader. Mock R2 chưa vào kho thiết kế trên Drive. Tên, thơ và ảnh trong cây là mẫu.
 
-**Hai điểm chờ chủ sản phẩm chọn.** Cây bên dưới vẽ theo cột đề xuất.
+**Hai lựa chọn chủ sản phẩm đã chốt ngày 23/12/2026.** Phần còn lại của R2 vẫn là đề xuất.
 
-| Điểm | Đề xuất | Nếu chọn khác |
+| Điểm | Đã chốt | Hệ quả |
 | --- | --- | --- |
-| `CHOICE-01` Mô tả có hiện dưới ảnh không | Không. Mô tả chỉ dành cho trình đọc màn hình, trường nhập nói rõ điều đó | Cần thêm trường chú thích riêng, vì chú thích và văn bản thay thế có nghĩa khác nhau |
-| `CHOICE-02` Reader có chạm để phóng ảnh không | Chưa ở V1. Người đọc vẫn chụm để phóng được. Riêng Ctrl + hầu như không làm to ảnh dọc, vì trần chiều cao tính theo màn hình | Reader dùng lại `#review-viewer`, bỏ số thứ tự ảnh |
+| `CHOICE-01` Mô tả có hiện dưới ảnh không | Không. Mô tả chỉ dành cho trình đọc màn hình | Trường nhập nói rõ điều đó. Muốn có chú thích dưới ảnh thì cần một trường riêng và quyết định mới |
+| `CHOICE-02` Reader có chạm để phóng ảnh không | Chưa làm ở bản đầu | Người đọc vẫn chụm để phóng được. Riêng Ctrl + hầu như không làm to ảnh dọc, vì trần chiều cao tính theo màn hình |
 
 Ảnh bìa và album nằm ngoài [#1212](https://github.com/loveoverflowcom/vink/issues/1212).
 
