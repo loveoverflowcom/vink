@@ -17,7 +17,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [Nguồn tác phẩm · #1141](document-format-implementation.md)
 - [Nguồn Markdown duy nhất · #1141](document-source-format.md)
 - [Ngân sách HTTP lưu nháp — #273](draft-http-budget.md)
-- [LayoutSpec R1 · Ảnh giữa các đoạn văn](editor-images-layout.md)
+- [LayoutSpec R2 · Ảnh giữa các đoạn văn](editor-images-layout.md)
 - [Ảnh trong tác phẩm · WR-08](editor-images.md)
 - [Editor R4 · delta triển khai Web ngày 24/11/2026](editor-layout.md)
 - [Mặt viết mobile và tiêu đề dài — #193](editor-reflow.md)

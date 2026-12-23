@@ -1,7 +1,7 @@
 # Ảnh trong tác phẩm · WR-08
 
 Tác giả đặt ảnh vào mạch kể, tiếp tục gõ và mở lại đúng đoạn đã viết. Ảnh đi theo bản
-văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) · [Tương tác R1](editor-images-layout.md)
+văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) · [LayoutSpec R2](editor-images-layout.md)
 · [Epic #1212](https://github.com/loveoverflowcom/vink/issues/1212).
 
 ## Phạm vi và hiệu lực
@@ -403,7 +403,7 @@ yêu cầu mới với bản sao người dùng đã tải ngoài Vink.
 | --- | --- |
 | [01](https://github.com/loveoverflowcom/vink/issues/1213)–[05](https://github.com/loveoverflowcom/vink/issues/1217) | Kho thật, codec, HTTP và PostgreSQL scratch. Đua ghi cùng khóa, sai chủ, mất phản hồi, gắn tranh dọn và phục hồi. |
 | [06](https://github.com/loveoverflowcom/vink/issues/1218)–[10](https://github.com/loveoverflowcom/vink/issues/1222) | Chuẩn bị ảnh, Editor, đọc nháp, duyệt và đọc công khai. Kiểm trên host thật, cả đường gọi thẳng và hồi quy bài chỉ có chữ. |
-| [11 · Nghiệm thu Web](https://github.com/loveoverflowcom/vink/issues/1223) | Bàn viết tổng hợp bằng chứng App, Worker, Web desktop, trình duyệt điện thoại và Admin theo [R1](editor-images-layout.md). Giữ đường tắt ghi mới độc lập với đọc nội dung đã lưu. |
+| [11 · Nghiệm thu Web](https://github.com/loveoverflowcom/vink/issues/1223) | Bàn viết tổng hợp bằng chứng App, Worker, Web desktop, trình duyệt điện thoại và Admin theo [R2](editor-images-layout.md). Giữ đường tắt ghi mới độc lập với đọc nội dung đã lưu. |
 | [12 · Reader CMP](https://github.com/loveoverflowcom/vink/issues/1224) và [13 · Editor CMP](https://github.com/loveoverflowcom/vink/issues/1225) | Chỉ bắt đầu sau nghiệm thu Web. Kiểm Android và iOS, đọc chéo cùng bản trên Web. Phần 13 còn phụ thuộc trình viết CMP sản phẩm. |
 
 Ghi theo từng AC, lệnh, SHA, môi trường, kết quả và giới hạn trong issue. Hồi quy phải
