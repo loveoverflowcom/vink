@@ -53,6 +53,11 @@ route_group!(author, load_author, AuthorPage {
     saved: Saved => crate::pages::saved_profile::SavedProfile
 });
 
+route_group!(legal, load_legal, LegalPage {
+    privacy_policy: PrivacyPolicy => crate::pages::legal::PrivacyPolicy,
+    terms: Terms => crate::pages::legal::Terms
+});
+
 route_group!(collection, load_collection, CollectionPage {
     collection: Collection => crate::pages::collections::CollectionPage
 });

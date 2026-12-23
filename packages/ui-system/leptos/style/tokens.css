@@ -124,6 +124,8 @@
   --vk-text-auth-dialog-heading: 1.625rem;
   --vk-text-auth-heading: clamp(2rem, 1.8rem + 0.5vw, 2.25rem);
   --vk-text-draft-title: 1.75rem;
+  --vk-text-legal-title: 2.5rem;
+  --vk-text-legal-title-narrow: 2rem;
   --vk-text-page-title-narrow: 1.375rem;
   --vk-text-profile-edit-heading: 1.75rem;
   --vk-text-profile-input: 1.0625rem;

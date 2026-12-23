@@ -29,6 +29,8 @@ pub fn available_for_assignment(name: &str) -> bool {
                 | "collections"
                 | "tags"
                 | "explore"
+                | "privacy"
+                | "terms"
         )
 }
 

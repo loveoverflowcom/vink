@@ -346,6 +346,20 @@
       "private": true
     },
     {
+      "id": "canonical-privacy-policy-trailing-slash",
+      "input": "/privacy/",
+      "status": 301,
+      "location": "/privacy",
+      "private": false
+    },
+    {
+      "id": "canonical-terms-trailing-slash",
+      "input": "/terms/",
+      "status": 301,
+      "location": "/terms",
+      "private": false
+    },
+    {
       "id": "canonical-desk-trailing-slash",
       "input": "/desk/",
       "status": 301,
@@ -406,6 +420,8 @@
     "/settings/account",
     "/settings/account/delete",
     "/settings/privacy",
+    "/privacy",
+    "/terms",
     "/desk",
     "/desk?review=33333333-3333-4333-8333-333333333333",
     "/desk/collections",
@@ -461,6 +477,8 @@
     { "url": "/settings/account", "private": true },
     { "url": "/settings/account/delete", "private": true },
     { "url": "/settings/privacy", "private": true },
+    { "url": "/privacy", "private": false },
+    { "url": "/terms", "private": false },
     { "url": "/desk", "private": true },
     { "url": "/desk/collections", "private": true },
     { "url": "/desk/new", "private": true },
@@ -507,6 +525,8 @@
     { "path": "/settings/account", "destination": "me", "inbox_page": false, "editor_context": false },
     { "path": "/settings/account/delete", "destination": "me", "inbox_page": false, "editor_context": false },
     { "path": "/settings/privacy", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/privacy", "destination": null, "inbox_page": false, "editor_context": false },
+    { "path": "/terms", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/notifications/unknown", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/me/unknown", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/settings/unknown", "destination": null, "inbox_page": false, "editor_context": false },
@@ -531,7 +551,7 @@
   ],
   "reserved_handles": {
     "existing": ["admin", "api", "vink", "support", "moderator", "toi", "ban-viet", "kiem-duyet"],
-    "approved_additions": ["me", "settings", "login", "desk", "notifications", "w", "collections", "tags", "explore"]
+    "approved_additions": ["me", "settings", "login", "desk", "notifications", "w", "collections", "tags", "explore", "privacy", "terms"]
   },
   "staff_redirects": [
     {

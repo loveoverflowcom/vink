@@ -39,6 +39,7 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
 - Danh sách reserved handles được duyệt bổ sung cho lần cấp hoặc đổi handle mới (triển khai ở
   [#1124](https://github.com/loveoverflowcom/vink/issues/1124) sau kiểm kê xung đột): `me`,
   `settings`, `login`, `desk`, `notifications`, `w`, `collections`, `tags`, `explore`.
+  Hai trang công khai của [#1238](https://github.com/loveoverflowcom/vink/issues/1238) thêm `privacy` và `terms`.
 - Handle đã cấp trước đó vẫn đọc bình thường; giữ nguyên alias, tombstone và hạn mức đổi. Không
   dùng username đăng nhập hay bút danh thay cho handle.
 
@@ -80,6 +81,7 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 | `/settings/account` | `/toi?quan-ly=tai-khoan` | Account (`pages/me.rs`) · PR 1 | `me` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/toi?quan-ly=tai-khoan` → 301 `/settings/account` |
 | `/settings/account/delete` | `/toi?quan-ly=xoa` | Account (`pages/me.rs`) · PR 1 | `me` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/toi?quan-ly=xoa` → 301 `/settings/account/delete` |
 | `/settings/privacy` | `/toi/quyen-rieng-tu` | Profile (`pages/profile.rs`) · PR 1 | `me` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/toi/quyen-rieng-tu` → 301 `/settings/privacy` |
+| `/privacy`, `/terms` | — | Trang chính sách và điều khoản ([LayoutSpec](../domains/accounts/legal-pages-design.md)) · #1238 | Không sáng tab | Công khai, không đọc phiên. 404 khi `VINK_LEGAL_DRAFT` tắt. Bản nháp `noindex`, ngoài sitemap | Bỏ `/` cuối bằng 301 |
 | `/desk` | `/ban-viet` | Desk (`pages/desk.rs`) · PR 1 | `desk` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/ban-viet` → 301 `/desk`; giữ cặp `review`, `revision`+`decision` hợp lệ |
 | `/desk/collections` | `/ban-viet/bo-suu-tap` | Collections (`pages/collections/owner.rs`) · PR 1 | `desk` (không phải editor) | `noindex, nofollow, no-store`, ngoài sitemap | Ưu tiên khớp trước `:id`; GET/HEAD `/ban-viet/bo-suu-tap` → 301 `/desk/collections` |
 | `/desk/:id` | `/ban-viet/:id` | Editor (`pages/desk.rs`) · PR 1 | `desk` (chế độ editor tập trung) | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/ban-viet/:id` → 301 `/desk/:id` |

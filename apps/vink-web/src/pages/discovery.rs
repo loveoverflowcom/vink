@@ -604,6 +604,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
             // has no mounted panel or focus intent to update.
             <For each=move || [content.get()] key=|context| context.href(None)
                 children=move |context| view! { <DiscoveryContent context author_refresh ranking_stuck /> } />
+            <super::legal::AboutVink />
         </div>
     }
 }

@@ -169,6 +169,7 @@ export function resolveStaticRedirect(rawPath, rawSearch = "") {
     if (trailingSlash) {
       if (s0 === "me") return meWithNext();
       if (s0 === "settings") return "/settings";
+      if (s0 === "privacy" || s0 === "terms") return `/${s0}`;
       if (s0 === "desk") return deskWithQuery();
       if (s0 === "notifications") return "/notifications";
     }

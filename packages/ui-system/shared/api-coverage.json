@@ -899,6 +899,11 @@
         "families": ".vk-language-trigger .vk-language-settings .vk-language-dialog .vk-language-choice .vk-language-mark"
       },
       {
+        "owner": "apps/vink-web/src/pages/legal.rs",
+        "reason": "Trang chính sách, khối Về Vink và liên kết pháp lý: hàng ghép, bảng nhãn–giá trị và bố cục theo khổ màn.",
+        "families": ".vk-about .vk-about__chevron .vk-about__intro .vk-about__links .vk-auth-legal .vk-legal .vk-legal__facts .vk-legal__header .vk-legal__home .vk-legal__next .vk-legal__pending .vk-legal__section .vk-legal__summary .vk-legal__text .vk-legal__top .vk-settings-about__title"
+      },
+      {
         "owner": "apps/vink-web/src/account.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
         "families": "#account-session #language-mobile #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-appearance-card .vk-auth-entry .vk-auth-exit .vk-muted"

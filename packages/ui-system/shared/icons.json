@@ -458,6 +458,25 @@
       "use": "Bản nháp trên thẻ Bàn viết",
       "path": "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z",
       "frame": "M0 0h24v24H0V0z"
+    },
+    "description-outline": {
+      "upstream": "src/action/description/materialiconsoutlined/24px.svg",
+      "sha256": "cc5c99ae6288288fb9ecde81513dff609504ef3c5ab1b46ca43e0e56d0fa8b2c",
+      "use": "Điều khoản sử dụng và mục văn bản",
+      "path": "M8 16h8v2H8zm0-4h8v2H8zm6-10H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z",
+      "frame": "M0 0h24v24H0V0z"
+    },
+    "arrow-forward": {
+      "upstream": "src/navigation/arrow_forward/materialicons/24px.svg",
+      "sha256": "2f48309fb6ccc7b38a6412757801cd7d07e40b492f64e7146e8899d5a0e7c39a",
+      "use": "Đi tiếp sang trang liên quan",
+      "path": "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"
+    },
+    "short-text": {
+      "upstream": "src/editor/short_text/materialiconsoutlined/24px.svg",
+      "sha256": "dc1b4d326ebb08e5f308fc889fd7ba3b904860a86416d7f0d430ef9f9c8b06fa",
+      "use": "Mục tóm tắt",
+      "path": "M4 9h16v2H4V9zm0 4h10v2H4v-2z"
     }
   }
 }

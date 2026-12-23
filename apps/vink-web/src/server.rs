@@ -110,6 +110,10 @@ pub struct PasswordRecoveryOpen(pub bool);
 #[derive(Clone, Copy)]
 pub struct FollowingFeedEnabled(pub bool);
 
+/// Presentation gate of the unapproved `/privacy` and `/terms` drafts and of every link to them.
+#[derive(Clone, Copy)]
+pub struct LegalDraft(pub bool);
+
 /// Presentation gate of pictures in the Editor (WR-08). True only where the App accepts uploads.
 #[derive(Clone, Copy)]
 pub struct WorkImagesEnabled(pub bool);

@@ -15,6 +15,7 @@ const DOMAINS: &[&str] = &[
     "collections",
     "desk",
     "editor",
+    "legal",
     "moderation",
     "notifications",
     "profile",

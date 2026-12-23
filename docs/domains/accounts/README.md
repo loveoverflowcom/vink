@@ -15,6 +15,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [D-05 / S-03 — Lựa chọn auth authority](authentication-authority.md)
 - [Vận hành xác thực (D-05) — runbook](authentication-operations.md)
 - [Đăng nhập Product bằng Google — đặc tả](google-sign-in.md)
+- [LayoutSpec · Chính sách, Điều khoản và Về Vink · R3.3 (#1238)](legal-pages-design.md)
 - [Tôi · Đăng nhập và đăng ký (AUTH-PASSWORD-WEB-01)](password-authentication-design.md)
 - [LayoutSpec · Quên mật khẩu (#181)](password-recovery-design.md)
 - [Khôi phục mật khẩu qua email — đặc tả #181](password-recovery.md)

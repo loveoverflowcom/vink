@@ -1636,6 +1636,22 @@ pub mod dim {
         compact: None,
         web: WebUnit::Rem,
     };
+    pub const TEXT_LEGAL_TITLE: Dimension = Dimension {
+        token: "text.legal-title",
+        css_var: "--vk-text-legal-title",
+        value: 40.0,
+        max: None,
+        compact: None,
+        web: WebUnit::Rem,
+    };
+    pub const TEXT_LEGAL_TITLE_NARROW: Dimension = Dimension {
+        token: "text.legal-title-narrow",
+        css_var: "--vk-text-legal-title-narrow",
+        value: 32.0,
+        max: None,
+        compact: None,
+        web: WebUnit::Rem,
+    };
     pub const TEXT_PAGE_TITLE_NARROW: Dimension = Dimension {
         token: "text.page-title-narrow",
         css_var: "--vk-text-page-title-narrow",
@@ -1717,7 +1733,7 @@ pub mod dim {
         web: WebUnit::Rem,
     };
 
-    pub const ALL: [Dimension; 76] = [
+    pub const ALL: [Dimension; 78] = [
         DENSITY_CONTROL_HEIGHT,
         DENSITY_CONTROL_PADDING,
         DENSITY_STACK_GAP,
@@ -1784,6 +1800,8 @@ pub mod dim {
         TEXT_AUTH_DIALOG_HEADING,
         TEXT_AUTH_HEADING,
         TEXT_DRAFT_TITLE,
+        TEXT_LEGAL_TITLE,
+        TEXT_LEGAL_TITLE_NARROW,
         TEXT_PAGE_TITLE_NARROW,
         TEXT_PROFILE_EDIT_HEADING,
         TEXT_PROFILE_INPUT,

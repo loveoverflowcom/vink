@@ -814,6 +814,207 @@ a {
   outline: none;
 }
 
+/* /privacy and /terms (#1238, R3.3 part C): one centred column, no card around prose. */
+.vk-legal {
+  display: grid;
+  gap: 48px;
+  inline-size: min(100%, 48rem);
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding-block-end: var(--vk-space-4);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.vk-legal :is(h1, h2, p, ul, dl, dd) { margin: 0; }
+.vk-legal :is(p, li, dd) { text-wrap: pretty; }
+.vk-legal__top { display: grid; gap: var(--vk-space-6); min-inline-size: 0; }
+.vk-legal__home {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--vk-space-3);
+  min-block-size: 48px;
+  color: var(--vk-on-surface);
+  font: var(--vk-type-page-title-weight) var(--vk-type-page-title-size)/1.2 var(--vk-type-page-title-font);
+  text-decoration: none;
+}
+.vk-legal__home .vk-brand__lockup { inline-size: 3rem; block-size: 3rem; }
+.vk-legal__header { display: grid; gap: var(--vk-space-3); min-inline-size: 0; }
+.vk-legal__header h1 {
+  font: var(--vk-type-headline-weight) var(--vk-text-legal-title)/1.2 var(--vk-type-headline-font);
+  text-wrap: balance;
+}
+.vk-legal__header h1:focus { outline: none; }
+.vk-legal__header p {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-2);
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+}
+.vk-legal__header p .vk-ui-icon { flex: none; inline-size: 18px; block-size: 18px; }
+.vk-legal__section {
+  display: grid;
+  gap: var(--vk-space-4);
+  min-inline-size: 0;
+  scroll-margin-block-start: var(--vk-space-6);
+}
+.vk-legal__section h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-3);
+  font: var(--vk-type-page-title-weight) var(--vk-type-title-size)/1.35 var(--vk-font-ui);
+}
+.vk-legal__section h2 > .vk-ui-icon { flex: none; color: var(--vk-on-surface-variant); }
+.vk-legal__section h2 > .vk-brand__lockup,
+.vk-settings-about__title > .vk-brand__lockup { inline-size: 1.75rem; block-size: 1.75rem; }
+.vk-legal__text { max-inline-size: 40rem; }
+.vk-legal__summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--vk-space-2);
+  padding: 0;
+  list-style: none;
+}
+.vk-legal__summary li {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-4);
+  min-inline-size: 0;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--vk-surface-container-low);
+  font-weight: var(--vk-type-label-weight);
+  line-height: 1.5;
+}
+.vk-legal__summary .vk-ui-icon { flex: none; color: var(--vk-on-surface-variant); }
+.vk-legal__facts { display: grid; gap: 2px; }
+.vk-legal__facts > div {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  column-gap: var(--vk-space-6);
+  padding: var(--vk-space-4) var(--vk-space-6);
+  border-radius: 6px;
+  background: var(--vk-surface-container-low);
+}
+.vk-legal__facts > :first-child { border-start-start-radius: 24px; border-start-end-radius: 24px; }
+.vk-legal__facts > :last-child { border-end-start-radius: 24px; border-end-end-radius: 24px; }
+.vk-legal__facts dt { font-size: var(--vk-type-card-excerpt-size); font-weight: var(--vk-type-page-title-weight); }
+.vk-legal__facts dd { min-inline-size: 0; color: var(--vk-on-surface-variant); }
+.vk-legal__pending {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--vk-warning-container);
+  color: var(--vk-on-warning-container);
+  font-weight: var(--vk-type-label-weight);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.vk-legal__next { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); }
+.vk-legal__next > a, .vk-about__links > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 48px;
+  padding: var(--vk-space-2) 20px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  font: var(--vk-type-page-title-weight) var(--vk-type-card-excerpt-size)/1.35 var(--vk-font-ui);
+  text-decoration: none;
+}
+:is(.vk-legal__next, .vk-about__links) > a:hover {
+  background-image: linear-gradient(var(--vk-state-hover), var(--vk-state-hover));
+}
+:is(.vk-legal__next, .vk-about__links) > a:active {
+  background-image: linear-gradient(var(--vk-state-pressed), var(--vk-state-pressed));
+}
+:is(.vk-legal__next, .vk-about__links, .vk-auth-legal, .vk-legal__top) > a:focus-visible {
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
+  outline-offset: var(--vk-size-focus-offset);
+}
+
+/* The end of Khám phá says what Vink is; wide shows two pills, narrow two segmented rows. */
+.vk-about {
+  display: grid;
+  gap: 20px;
+  min-inline-size: 0;
+  margin-block-start: 40px;
+  padding: var(--vk-space-6);
+  border-radius: 24px;
+  background: var(--vk-surface-container-low);
+}
+.vk-about :is(h2, p) { margin: 0; }
+.vk-about__intro { display: grid; gap: var(--vk-space-2); min-inline-size: 0; }
+.vk-about h2, .vk-settings-about__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font: var(--vk-type-page-title-weight) var(--vk-text-profile-name)/1.35 var(--vk-font-ui);
+}
+.vk-about h2 > .vk-brand__lockup { inline-size: 2rem; block-size: 2rem; }
+.vk-about p {
+  max-inline-size: 35rem;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-card-excerpt-size);
+  line-height: 1.6;
+}
+.vk-about__links { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); min-inline-size: 0; }
+.vk-about__links .vk-ui-icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--vk-on-surface-variant); }
+.vk-about__chevron { display: none; }
+.vk-settings-about__title { padding: var(--vk-space-1) var(--vk-account-setting-inset); }
+
+.vk-auth-legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-text-rail-label);
+}
+.vk-auth-legal > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: var(--vk-space-2);
+  border-radius: var(--vk-radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+.vk-auth-legal > a:hover { text-decoration: underline; }
+
+@media (max-width: 759px) {
+  .vk-legal { gap: 40px; }
+  .vk-legal__top { gap: var(--vk-space-3); }
+  .vk-legal__home { font-size: var(--vk-type-title-size); }
+  .vk-legal__header h1 { font-size: var(--vk-text-legal-title-narrow); }
+  .vk-legal__section h2 { font-size: var(--vk-text-profile-name); }
+  .vk-legal__summary { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .vk-legal__summary li { padding: var(--vk-space-4); border-radius: 6px; }
+  .vk-legal__summary > :first-child { border-start-start-radius: 24px; border-start-end-radius: 24px; }
+  .vk-legal__summary > :last-child { border-end-start-radius: 24px; border-end-end-radius: 24px; }
+  .vk-legal__facts > div { grid-template-columns: minmax(0, 1fr); padding: 14px 20px; }
+  .vk-legal__next { display: grid; }
+  .vk-about { padding: 20px 8px 8px; }
+  .vk-about__intro { padding-inline: var(--vk-space-3); }
+  .vk-about__intro:last-child { padding-block-end: var(--vk-space-3); }
+  .vk-about__links { display: grid; gap: 2px; }
+  .vk-about__links > a { gap: var(--vk-space-3); min-block-size: 60px; padding-inline: 16px; border-radius: 6px; font-size: var(--vk-type-body-size); font-weight: var(--vk-type-label-weight); }
+  .vk-about__links > a > :nth-child(2) { flex: 1; min-inline-size: 0; }
+  .vk-about__links > :first-child { border-start-start-radius: 20px; border-start-end-radius: 20px; }
+  .vk-about__links > :last-child { border-end-start-radius: 20px; border-end-end-radius: 20px; }
+  .vk-about__chevron { display: grid; transform: rotate(-90deg); }
+  .vk-about__links .vk-ui-icon { inline-size: 24px; block-size: 24px; }
+  /* The form keeps its place; the links rest above the bottom bar. */
+  .vk-me .vk-account-session:has(.vk-auth-entry) > .vk-auth-legal { margin-block-start: auto; }
+  .vk-me .vk-auth-exit:has(~ .vk-auth-legal) { margin-block-end: 0; }
+}
+@media (forced-colors: active) {
+  .vk-about, .vk-legal__summary li, .vk-legal__facts > div, :is(.vk-legal__next, .vk-about__links) > a { border: 1px solid CanvasText; }
+}
+
 /* Public reading (#9/#14): v4 density, current publication summaries only. */
 
 .vk-explore { container: vk-explore / inline-size; margin-block: var(--vk-space-4); }

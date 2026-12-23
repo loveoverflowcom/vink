@@ -104,6 +104,8 @@
   --text-vk-size-auth-dialog-heading: var(--vk-text-auth-dialog-heading);
   --text-vk-size-auth-heading: var(--vk-text-auth-heading);
   --text-vk-size-draft-title: var(--vk-text-draft-title);
+  --text-vk-size-legal-title: var(--vk-text-legal-title);
+  --text-vk-size-legal-title-narrow: var(--vk-text-legal-title-narrow);
   --text-vk-size-page-title-narrow: var(--vk-text-page-title-narrow);
   --text-vk-size-profile-edit-heading: var(--vk-text-profile-edit-heading);
   --text-vk-size-profile-input: var(--vk-text-profile-input);

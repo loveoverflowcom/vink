@@ -43,6 +43,7 @@ import { authorWorks } from './author-works-smoke.mjs';
 import { editorAutosave, holdEditorDebounce } from './editor-autosave.mjs';
 import { editorWriting } from './editor-writing-smoke.mjs';
 import { editorImages, firstDraftImages, imagesClosed } from './editor-images-smoke.mjs';
+import { legalClosed, legalGuest, legalMember, legalStandalone } from './legal-smoke.mjs';
 import { editorPaperFirst, writingFocus } from './editor-paper-first-smoke.mjs';
 import { editorDeskRegressions, firstDraftFormat } from './editor-desk-regressions.mjs';
 import { editorCoreContracts, checkLongDraft } from './editor-core-contracts.mjs';
@@ -5436,6 +5437,7 @@ async function discussionPhase(page) {
 async function appearanceShellPhase(page) {
   await adaptiveShell(page);
   await bottomNavigationRegression(page);
+  await legalClosed(page, { args, check });
   // The nav matrix persists its last page-theme choice; later main steps start from the
   // system preference that adaptiveShell restored, not from a leaked explicit theme.
   await page.viewport(1440, 900);
@@ -8063,6 +8065,8 @@ try {
   else if (args.phase === 'comment-lifecycle') await commentLifecycle(page, {args, check});
   else if (args.phase === 'comment-keyboard-viewport') await commentKeyboardViewport(page, {args, check});
   else if (args.phase === 'appearance-shell') await appearanceShellPhase(page);
+  else if (args.phase === 'legal-guest') await legalGuest(page, { args, check, textContrast });
+  else if (args.phase === 'legal-member') await legalMember(page, { args, check });
   else if (args.phase === 'time-surfaces') {
     await page.viewport(1440, 900);
     await page.send('Emulation.setTimezoneOverride', {timezoneId:'America/Los_Angeles'});
@@ -8137,6 +8141,7 @@ try {
   else if (args.phase === 'standalone') {
     await standaloneDiscussionReply(cdp);
     await page.send('Page.bringToFront');
+    await legalStandalone(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
     await standalone(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
     if (args['split-reference']) {
       const results = await measureStandalonePair(page, {
