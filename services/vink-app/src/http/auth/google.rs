@@ -331,30 +331,16 @@ fn parse_callback_query(raw: Option<&str>) -> Option<CallbackQuery> {
     let mut code = None;
     let mut error = None;
     for (key, value) in form_urlencoded::parse(raw.as_bytes()) {
-        match key.as_ref() {
-            "state" => {
-                if !valid_param(&value, MAX_STATE_BYTES)
-                    || state.replace(value.into_owned()).is_some()
-                {
-                    return None;
-                }
-            }
-            "code" => {
-                if !valid_param(&value, MAX_CODE_BYTES)
-                    || code.replace(value.into_owned()).is_some()
-                {
-                    return None;
-                }
-            }
-            "error" => {
-                if !valid_param(&value, MAX_ERROR_BYTES)
-                    || error.replace(value.into_owned()).is_some()
-                {
-                    return None;
-                }
-            }
-            _ => {}
+        let (slot, max_bytes) = match key.as_ref() {
+            "state" => (&mut state, MAX_STATE_BYTES),
+            "code" => (&mut code, MAX_CODE_BYTES),
+            "error" => (&mut error, MAX_ERROR_BYTES),
+            _ => continue,
+        };
+        if slot.is_some() || !valid_param(&value, max_bytes) {
+            return None;
         }
+        *slot = Some(value.into_owned());
     }
     let state = state?;
     match (code, error) {
