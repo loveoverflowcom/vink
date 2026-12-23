@@ -1492,6 +1492,11 @@ a {
 .vk-markdown pre code { white-space: pre; }
 .vk-markdown__literal { white-space: pre-wrap; }
 .vk-markdown__image { font-style: italic; }
+/* A linked picture of the author's draft: never wider than the text, never enlarged or cropped. */
+.vk-markdown__picture { display: block; margin-block: var(--vk-space-3); }
+.vk-markdown__picture img { display: block; max-width: 100%; height: auto; border-radius: var(--vk-radius-md); }
+.vk-markdown__picture .vk-markdown__image { display: block; }
+.vk-markdown__picture-problem { display: block; color: var(--vk-on-surface-variant); }
 .vk-markdown hr { border: 0; border-block-start: 1px solid var(--vk-outline-variant); }
 .vk-markdown a { color: var(--vk-primary); text-decoration: underline; }
 .vk-markdown :is(a, pre):focus-visible {

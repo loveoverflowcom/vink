@@ -231,6 +231,10 @@ pub struct Draft {
     pub version: i64,
     pub updated_at: String,
     pub document: DocumentDto,
+    /// Images linked to exactly this version (WR-08), each `ready`. A reference in the source that
+    /// is not listed here keeps its description and is never fetched.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<DraftImage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -255,6 +259,10 @@ pub struct SavedDraft {
     pub work_id: String,
     pub version: i64,
     pub updated_at: String,
+    /// Images linked to exactly this version. An ID the source names but this list lacks is not
+    /// part of the draft yet, whatever its upload answered.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub image_ids: Vec<String>,
 }
 
 /// `POST /api/v1/drafts/{id}/images`: reserves the place of one prepared picture. The same key and
@@ -268,11 +276,22 @@ pub struct ReserveDraftImageRequest {
     pub sha256: String,
 }
 
-/// Answer of both image commands. The stored facts it also carries belong to readers (#1220).
+/// Answer of both image commands, and each image linked to a draft. `image` is there once `ready`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftImage {
     pub asset_id: String,
     pub state: DraftImageState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<StoredImage>,
+}
+
+/// The verified facts of one stored image. A reader reserves its place by them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredImage {
+    pub mime: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -820,6 +839,9 @@ pub struct ErrorBody {
     /// Follow `version_conflict` only: the actor's observed state, to reconcile from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<follow::FollowObserved>,
+    /// `image_reference_unusable` only: the refused images among those the request named.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asset_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1117,6 +1139,11 @@ pub enum ApiError {
     Invalid {
         field: Option<String>,
     },
+    /// `422 image_reference_unusable`: the draft names a picture it cannot hold. Nothing was
+    /// written; `asset_ids` is empty when only the spelling is wrong.
+    ImagesUnusable {
+        asset_ids: Vec<String>,
+    },
     Unavailable,
     /// The request may or may not have reached the server.
     Network,
@@ -1291,6 +1318,9 @@ impl ApiError {
             (422, Some("too_many_themes")) => {
                 Self::TagRefused(TagRefusal::from_body(TagRefusalCode::TooManyThemes, body))
             }
+            (422, Some("image_reference_unusable")) => Self::ImagesUnusable {
+                asset_ids: body.map(|b| b.asset_ids).unwrap_or_default(),
+            },
             (422, _) => Self::Invalid {
                 field: body.and_then(|b| b.field),
             },

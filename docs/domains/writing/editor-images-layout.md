@@ -4,7 +4,8 @@
 · [Lưu nháp](unified-save-design.md) · [Nghiệm thu Web #1223](https://github.com/loveoverflowcom/vink/issues/1223).
 
 `DESIGN_PROPOSED` · `NO_APPROVED_REFERENCE` · `PARTIAL`. Vùng `#image-entry` và `#image-slot` đã có
-trong Editor ở [bản thử](editor-images.md#chèn-ảnh-trong-editor-1219). Các màn đọc, duyệt và bảo vệ rời trang chưa có. Hướng chủ sản phẩm chọn là
+trong Editor ở [bản thử](editor-images.md#chèn-ảnh-trong-editor-1219). Bảo vệ rời trang và `#draft-read-content` có ở
+[bản thử](editor-images.md#khôi-phục-rời-trang-và-mở-lại-1220). Màn duyệt và đọc công khai chưa có. Hướng chủ sản phẩm chọn là
 ảnh nằm trong mạch viết. Cây dưới đây mô tả phần thay đổi trên Web. Nhãn vùng mới dùng
 để đối chiếu thiết kế. Nội dung và trạng thái là mẫu. Chưa có ảnh chụp triển khai được duyệt.
 

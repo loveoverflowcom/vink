@@ -35,6 +35,8 @@ export const chooseImages = (handle) => ready().chooseImages(handle);
 export const prepareImage = (handle, id) => ready().prepareImage(handle, id);
 export const reportImage = (handle, id, state) => ready().reportImage(handle, id, state);
 export const landImage = (handle, id, asset) => ready().landImage(handle, id, asset);
+export const refuseImages = (handle, assets) => ready().refuseImages(handle, assets);
+export const revealImage = (handle) => ready().revealImage(handle);
 export const openDocumentSearch = (handle) => ready().openDocumentSearch(handle);
 export const applyHeading = (handle, level) => ready().applyHeading(handle, level);
 export const applyInlineFormat = (handle, kind) => ready().applyInlineFormat(handle, kind);

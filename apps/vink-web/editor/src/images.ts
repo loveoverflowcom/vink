@@ -1,6 +1,9 @@
 // Pictures in the document surface (WR-08, #1219): paste, drop, the chosen files, and what the author
 // sees until a picture is part of the text. The page owns the session, the uploads and the App calls.
 // It hears `onImage`, asks for prepared bytes, reports progress and hands over the id.
+//
+// A reference is drawn from the picture this session holds, or from the list the App linked to the
+// opened draft (#1220). Without `onImage` nothing is taken in and only the latter are drawn.
 
 import { undo } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
@@ -12,8 +15,15 @@ import { MAX_BYTES, type PrepareFailure } from './images/container';
 import { createImagePreparer, type ImageJob } from './images/prepare';
 import { addSlots, assetOf, dropSlots, escapeAlt, landing, ownStep, slotField, slotState, standing } from './images/slots';
 
-/** `start`: prepare and upload it. `stop`: it left the text, ignore every late answer. */
-export type ImageEvent = 'start' | 'stop' | 'retry';
+/**
+ * `start`: prepare and upload it. `stop`: it left the text, ignore every late answer. `replace`: the
+ * author chose another file for the same place. `landed:<asset>`: its reference is now text.
+ * `waiting`: the number is how many pictures are not text yet, not an id.
+ */
+export type ImageEvent = 'start' | 'stop' | 'retry' | 'replace' | 'waiting' | `landed:${string}`;
+
+/** An image the App linked to the opened draft, at its private address. */
+export interface StoredPicture { asset: string; url: string; width: number; height: number }
 
 export type ImageState = PrepareFailure
   | 'preparing' | 'uploading' | 'needs_text' | 'needs_draft'
@@ -27,8 +37,14 @@ export type PreparedImage =
 
 const UNREADABLE = 'Không đọc được ảnh này. Hãy chọn ảnh khác.';
 const UNPREPARED = 'Chưa chuẩn bị được ảnh này.';
-/** Words beside a picture. `retry` offers another attempt, `calm` marks progress, `note` asks for text. */
-const COPY: Record<ImageState, { text: string; retry?: true; calm?: true; note?: true }> = {
+const UNSHOWN = 'Chưa tải được ảnh này.';
+/** Named by its description, so the author knows which one even with no picture to look at. */
+const unusableWords = (alt: string) => `Ảnh ${alt ? `“${alt}” ` : 'này '}không dùng được trong bài. Bỏ ảnh để lưu tiếp.`;
+/**
+ * Words beside a picture. `retry` offers another attempt, `other` another file when this one can
+ * never pass, `calm` marks progress, `note` asks for text.
+ */
+const COPY: Record<ImageState, { text: string; retry?: true; other?: true; calm?: true; note?: true }> = {
   preparing: { text: 'Đang chuẩn bị ảnh…', calm: true },
   uploading: { text: 'Đang tải ảnh…', calm: true },
   needs_text: { text: 'Thêm tiêu đề hoặc vài chữ để lưu ảnh.', note: true },
@@ -38,14 +54,14 @@ const COPY: Record<ImageState, { text: string; retry?: true; calm?: true; note?:
   quota: { text: 'Đã hết chỗ cho ảnh mới.', retry: true },
   session: { text: 'Hãy đăng nhập lại để tải ảnh.', retry: true },
   refused: { text: 'Không tải được ảnh vào bài này.' },
-  unsupported_type: { text: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP.' },
-  animated: { text: 'Chưa nhận ảnh động. Hãy chọn ảnh tĩnh.' },
-  corrupt: { text: UNREADABLE },
-  codec_failed: { text: UNREADABLE },
-  file_unreadable: { text: 'Không đọc được tệp. Hãy chọn lại ảnh.' },
-  file_too_large: { text: `Ảnh nặng quá ${MAX_BYTES / 1024 / 1024} MB.` },
-  dimensions_too_large: { text: 'Ảnh vượt quá 8.192 pixel mỗi cạnh hoặc 25 triệu pixel.' },
-  output_too_large: { text: 'Ảnh vẫn quá nặng sau khi thu nhỏ. Hãy chọn ảnh khác.' },
+  unsupported_type: { text: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP.', other: true },
+  animated: { text: 'Chưa nhận ảnh động. Hãy chọn ảnh tĩnh.', other: true },
+  corrupt: { text: UNREADABLE, other: true },
+  codec_failed: { text: UNREADABLE, other: true },
+  file_unreadable: { text: 'Không đọc được tệp. Hãy chọn lại ảnh.', other: true },
+  file_too_large: { text: `Ảnh nặng quá ${MAX_BYTES / 1024 / 1024} MB.`, other: true },
+  dimensions_too_large: { text: 'Ảnh vượt quá 8.192 pixel mỗi cạnh hoặc 25 triệu pixel.', other: true },
+  output_too_large: { text: 'Ảnh vẫn quá nặng sau khi thu nhỏ. Hãy chọn ảnh khác.', other: true },
   out_of_memory: { text: UNPREPARED, retry: true },
   timed_out: { text: UNPREPARED, retry: true },
   worker_unavailable: { text: UNPREPARED, retry: true },
@@ -116,15 +132,23 @@ class Card {
     }
   }
 
-  picture({ url, width, height }: Picture) {
+  picture({ url, width, height }: Picture, failed?: () => void) {
     if (this.image) return;
     this.image = element('img', 'vk-image-slot__picture');
     this.image.width = width;
     this.image.height = height;
+    this.image.alt = this.alt || 'Ảnh';
+    if (failed) this.image.onerror = failed;
     this.image.src = url;
     this.image.draggable = false;
     this.dom.prepend(this.image);
     this.describeAs(this.alt);
+  }
+
+  /** Forgets the drawn picture, before another one or another attempt. */
+  blank() {
+    this.image?.remove();
+    this.image = undefined;
   }
 
   describeAs(alt: string) {
@@ -182,20 +206,33 @@ const cards = new WeakMap<HTMLElement, Card>();
 
 /** A reference whose picture this session still holds. */
 class PictureWidget extends WidgetType {
-  constructor(private readonly asset: string, private readonly alt: string, private readonly picture: Picture,
+  constructor(private readonly asset: string, private readonly alt: string,
     private readonly build: (asset: string) => Card) { super(); }
   eq(other: PictureWidget) { return other.asset === this.asset && other.alt === this.alt; }
   toDOM() {
     const card = this.build(this.asset);
-    card.picture(this.picture);
     card.describeAs(this.alt);
     cards.set(card.dom, card);
     return card.dom;
   }
   updateDOM(dom: HTMLElement) {
-    if (dom.dataset.asset !== this.asset) return false;
+    if (dom.dataset.asset !== this.asset || dom.dataset.state === 'unusable') return false;
     cards.get(dom)?.describeAs(this.alt);
     return true;
+  }
+  ignoreEvent() { return true; }
+}
+
+/** A reference the App would not save: the card says so where it stands. */
+class UnusableWidget extends WidgetType {
+  constructor(private readonly asset: string, private readonly alt: string,
+    private readonly build: (asset: string, alt: string) => Card) { super(); }
+  eq(other: UnusableWidget) { return other.asset === this.asset && other.alt === this.alt; }
+  toDOM() {
+    const card = this.build(this.asset, this.alt);
+    card.describeAs(this.alt);
+    cards.set(card.dom, card);
+    return card.dom;
   }
   ignoreEvent() { return true; }
 }
@@ -228,14 +265,24 @@ export interface Images {
   prepare(id: number): Promise<PreparedImage>;
   report(id: number, state: ImageState): void;
   land(id: number, asset: string): void;
+  /** The App would not save these references. */
+  refuse(assets: readonly string[]): void;
+  /** Shows and focuses the first picture that needs the author. */
+  reveal(): boolean;
   waiting(): boolean;
   dispose(): void;
 }
 
-export function documentImages(host: HTMLElement, current: () => EditorView, onImage: (id: number, event: ImageEvent) => void): Images {
+export function documentImages(host: HTMLElement, current: () => EditorView,
+  options: { onImage?: (id: number, event: ImageEvent) => void; stored?: readonly StoredPicture[] }): Images {
+  const takes = Boolean(options.onImage);
+  const onImage = options.onImage ?? (() => {});
   const preparer = createImagePreparer();
   const jobs = new Map<number, Job>();
   const pictures = new Map<string, Picture>();
+  for (const { asset, ...picture } of options.stored ?? []) pictures.set(asset, picture);
+  const unusable = new Set<string>();
+  const unshown = new Set<string>();
   const announcer = element('div', 'vk-ui-visually-hidden');
   announcer.setAttribute('role', 'status');
   host.append(announcer);
@@ -243,9 +290,11 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
   // Never shown: the page's own button opens it.
   const chooser = element('input', '');
   Object.assign(chooser, { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
-  host.append(chooser);
+  if (takes) host.append(chooser);
   let lastId = 0;
   let held: number | undefined;
+  /** The waiting picture whose file the open dialog replaces. */
+  let replacing: number | undefined;
   let opener: Element | null = null;
   let timer = 0;
   let anchored = false;
@@ -281,18 +330,28 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
     if (inside) view.focus();
   };
 
+  const chooseOther = (id: number) => {
+    replacing = id;
+    opener = document.activeElement;
+    chooser.multiple = false;
+    chooser.click();
+  };
+
   const show = (job: Job, state: ImageState) => {
-    const { text, retry, calm, note } = COPY[state];
+    const { text, retry, other, calm, note } = COPY[state];
     const many = job.total > 1;
     const words = state === 'uploading' && many ? `Đang tải ảnh ${job.turn}/${job.total}…` : text;
     const which = many ? ` ${job.turn}` : '';
     const leave = calm ? 'Hủy' : 'Bỏ ảnh';
+    // A screen reader hears a problem once, not at every repaint of the same one.
+    const changed = job.card.dom.dataset.state !== state;
     job.card.dom.dataset.state = state;
     steady(() => job.card.show(words, [
       ...(retry ? [action('Thử lại', `Thử lại ảnh${which}`, () => onImage(job.id, 'retry'))] : []),
+      ...(other ? [action('Chọn ảnh khác', `Chọn ảnh khác${which ? ` thay ảnh${which}` : ''}`, () => chooseOther(job.id))] : []),
       action(leave, calm ? `Hủy ảnh${which}` : `Bỏ ảnh${which}`, () => drop(job.id)),
     ], calm ? 'calm' : note ? 'note' : 'problem'));
-    if (!calm) announcer.textContent = many ? `Ảnh ${job.turn}: ${words}` : words;
+    if (!calm && changed) announcer.textContent = many ? `Ảnh ${job.turn}: ${words}` : words;
   };
 
   /** Writes every picture that has its id. An open composition or description finishes first. */
@@ -305,6 +364,7 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
       const landed = landing(view.state, id, job.asset, job.alt);
       if (!landed) continue;
       const focused = job.card.dom.contains(document.activeElement);
+      onImage(id, `landed:${job.asset}`);
       steady(() => view.dispatch(landed.spec));
       if (focused) pictureCard(view, job.asset)?.focusDescribe();
     }
@@ -325,6 +385,14 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
     return node.name === 'Image' ? node : node.parent?.name === 'Image' ? node.parent : null;
   };
 
+  const removeReference = (card: Card) => {
+    const view = current(), node = nodeOf(view, card.dom);
+    if (!node) return;
+    view.dispatch({ changes: { from: node.from, to: node.to }, selection: EditorSelection.cursor(node.from),
+      annotations: ownStep, userEvent: 'delete.image' });
+    view.focus();
+  };
+
   const buildPicture = (asset: string): Card => {
     const card: Card = new Card('Ảnh', (alt) => {
       const view = current(), node = nodeOf(view, card.dom), marks = node?.getChildren('LinkMark');
@@ -333,19 +401,60 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
         annotations: ownStep, userEvent: 'input.image' });
     });
     card.dom.dataset.asset = asset;
-    card.show('', [action('Bỏ ảnh', 'Bỏ ảnh', () => {
-      const view = current(), node = nodeOf(view, card.dom);
-      if (!node) return;
-      view.dispatch({ changes: { from: node.from, to: node.to }, selection: EditorSelection.cursor(node.from),
-        annotations: ownStep, userEvent: 'delete.image' });
-      view.focus();
-    })], 'done');
+    const remove = () => action('Bỏ ảnh', 'Bỏ ảnh', () => removeReference(card));
+    const picture = pictures.get(asset);
+    const shown = () => {
+      card.dom.dataset.state = 'stored';
+      card.show('', [remove()], 'done');
+    };
+    // The frame and the description stay: only the bytes are missing.
+    const failed = () => {
+      card.dom.dataset.state = 'unshown';
+      card.show(UNSHOWN, [action('Thử lại', 'Thử tải lại ảnh', () => {
+        card.blank();
+        shown();
+        card.picture(picture!, failed);
+        card.focusDescribe();
+      }), remove()], 'problem');
+      if (!unshown.has(asset)) announcer.textContent = UNSHOWN;
+      unshown.add(asset);
+    };
+    shown();
+    if (picture) card.picture(picture, failed);
     return card;
   };
 
-  const drawn = (state: EditorState, node: SyntaxNode): Picture | undefined => {
+  const buildUnusable = (asset: string, alt: string): Card => {
+    const card = buildPicture(asset);
+    card.dom.dataset.state = 'unusable';
+    card.show(unusableWords(alt), [action('Bỏ ảnh', 'Bỏ ảnh', () => removeReference(card))], 'problem');
+    return card;
+  };
+
+  /** Whether the reference stands for one picture, so it is drawn and removed as one thing. */
+  const drawn = (state: EditorState, node: SyntaxNode): boolean => {
     const asset = assetOf(state, node);
-    return asset ? pictures.get(asset) : undefined;
+    return asset !== null && (pictures.has(asset) || unusable.has(asset));
+  };
+
+  const job = (id: number, file: Blob, turn: number, total: number): Job => {
+    const made: Job = { id, file, turn, total, alt: '',
+      card: new Card(total > 1 ? `Ảnh ${turn}` : 'Ảnh', (alt) => { made.alt = alt; flushSoon(); }) };
+    made.card.dom.dataset.slot = String(id);
+    return made;
+  };
+
+  /** Another file for the same place: the picture keeps its position and its turn. */
+  const replace = (id: number, file: Blob) => {
+    const old = jobs.get(id);
+    if (!old || !slots(current().state).some((slot) => slot.id === id)) return;
+    old.task?.release();
+    old.file = file;
+    old.task = old.prepared = old.picture = old.asset = undefined;
+    old.card.blank();
+    show(old, 'preparing');
+    onImage(id, 'replace');
+    old.card.dom.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   };
 
   /** Puts files in the text at `at`, behind the words of the same paste. Never removes text. */
@@ -356,11 +465,8 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
     if (typed) at = base.selection.main.head;
     const pos = standing(base, at);
     const added = files.map((file, index) => {
-      const id = ++lastId, total = files.length;
-      const job: Job = { id, file, turn: index + 1, total, alt: '',
-        card: new Card(total > 1 ? `Ảnh ${index + 1}` : 'Ảnh', (alt) => { job.alt = alt; flushSoon(); }) };
-      job.card.dom.dataset.slot = String(id);
-      jobs.set(id, job);
+      const id = ++lastId;
+      jobs.set(id, job(id, file, index + 1, files.length));
       return { id, pos };
     });
     view.dispatch({
@@ -388,23 +494,28 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
     if (event.type === 'dragover') event.preventDefault();
     else dropped(event);
   };
-  paper.addEventListener('dragover', outside);
-  paper.addEventListener('drop', outside);
+  if (takes) {
+    paper.addEventListener('dragover', outside);
+    paper.addEventListener('drop', outside);
+  }
 
   // The browser usually puts the focus back after the dialog. Someone who moved on keeps their place.
   const stayed = () => [document.body, opener].includes(document.activeElement);
   chooser.onclick = (event) => event.stopPropagation();
   chooser.oncancel = () => {
-    held = undefined;
+    held = replacing = undefined;
     if (stayed() && opener instanceof HTMLElement) opener.focus();
   };
   chooser.onchange = () => {
     // The author named these files, so one that is not a picture gets its answer in the text too.
     const view = current(), chosen = [...chooser.files ?? []], at = held ?? view.state.selection.main.to;
-    held = undefined;
+    const other = replacing;
+    held = replacing = undefined;
     // The same file can be chosen again.
     chooser.value = '';
+    chooser.multiple = true;
     if (!chosen.length || view.state.readOnly) return;
+    if (other !== undefined) return replace(other, chosen[0]);
     place(chosen, at);
     if (stayed()) view.focus();
   };
@@ -427,20 +538,22 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
   const extension: Extension = [
     slotState,
     drawImage.of((state, node) => {
-      const picture = drawn(state, node);
-      return picture ? new PictureWidget(assetOf(state, node)!, imageAlt(state, node), picture, buildPicture) : null;
+      const asset = assetOf(state, node);
+      if (!asset) return null;
+      if (unusable.has(asset)) return new UnusableWidget(asset, imageAlt(state, node), buildUnusable);
+      return pictures.has(asset) ? new PictureWidget(asset, imageAlt(state, node), buildPicture) : null;
     }),
     EditorView.decorations.compute([slotField], (state) => Decoration.set(slots(state).map(({ id, pos }) =>
       Decoration.widget({ widget: new SlotWidget(id, () => jobs.get(id)!.card.dom), side: -1 }).range(pos)))),
     keymap.of([{ key: 'Backspace', run: removeBeside(false) }, { key: 'Delete', run: removeBeside(true) }]),
     EditorView.domEventHandlers({
       paste(event, view) {
-        const found = event.clipboardData && !view.state.readOnly ? pasted(event.clipboardData) : null;
+        const found = takes && event.clipboardData && !view.state.readOnly ? pasted(event.clipboardData) : null;
         if (!found) return false;
         place(found.files, view.state.selection.main.to, found.text);
         return true;
       },
-      drop: (event) => dropped(event),
+      drop: (event) => takes && dropped(event),
     }),
     EditorView.domEventObservers({ compositionend: flushSoon }),
     EditorView.updateListener.of(({ view, state, startState, changes, transactions }) => {
@@ -462,6 +575,7 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
           if (!job.prepared) job.task?.release();
           onImage(id, 'stop');
         }
+        if (before.length !== after.length) onImage(after.length, 'waiting');
       }
       // Undoing a paste whose pictures are all text or gone changes nothing the author can see.
       const [tr] = transactions;
@@ -490,9 +604,11 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
     extension,
     choose() {
       const { state } = current();
-      if (state.readOnly) return false;
+      if (!takes || state.readOnly) return false;
       held = state.selection.main.to;
+      replacing = undefined;
       opener = document.activeElement;
+      chooser.multiple = true;
       chooser.click();
       return true;
     },
@@ -516,6 +632,29 @@ export function documentImages(host: HTMLElement, current: () => EditorView, onI
       if (job.picture) pictures.set(asset, job.picture);
       job.asset = asset;
       flush();
+    },
+    refuse(assets) {
+      const view = current();
+      for (const asset of assets) unusable.add(asset);
+      if (assets.length) announcer.textContent = 'Có ảnh không dùng được trong bài.';
+      // A selection that does not move still redraws the references.
+      view.dispatch({ selection: view.state.selection });
+    },
+    reveal() {
+      const view = current();
+      const source = view.state.doc.toString();
+      const slot = slots(view.state)[0];
+      const refused = [...unusable].find((asset) => source.includes(`vink-media:${asset}`));
+      if (!slot && !refused) return false;
+      const pos = slot ? slot.pos : Math.max(0, source.lastIndexOf('![', source.indexOf(`vink-media:${refused}`)));
+      view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
+      requestAnimationFrame(() => {
+        const card = slot ? jobs.get(slot.id)?.card.dom
+          : view.contentDOM.querySelector<HTMLElement>(`[data-asset="${refused}"]`);
+        card?.scrollIntoView({ block: 'nearest' });
+        card?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      });
+      return true;
     },
     waiting: () => slots(current().state).length > 0,
     dispose() {

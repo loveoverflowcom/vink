@@ -86,17 +86,18 @@ fn draft_reads_and_writes_match_the_provider() {
     assert!(draft.document.source.contains("\n\n\n&#32;"));
     let _: DraftList = twin("drafts.page");
     let _: SavedDraft = twin("draft.save.response");
-    // #1216: a reopened draft shows no image yet (#1220). A draft that links some keeps its exact source, and a
-    // refused reference is a refused document that keeps the text in the editor.
+    // #1216/#1220: a draft that links images keeps its exact source and the facts a reader places
+    // them by; a save names the images it linked; a refused reference keeps the text in the editor.
     let draft: Draft = twin("draft.get.images");
     assert!(draft.document.source.contains("](vink-media:"));
-    let _: SavedDraft = twin("draft.save.images.response");
-    for (stem, field) in [
-        (
-            "error.image_reference_unusable",
-            Some("document".to_owned()),
-        ),
-        ("error.images_not_reviewable", None),
+    let linked = &draft.images[0];
+    let facts = linked.image.as_ref().expect("a linked image is ready");
+    assert!(facts.width > 0 && facts.height > 0);
+    let saved: SavedDraft = twin("draft.save.images.response");
+    assert!(saved.image_ids.contains(&linked.asset_id));
+    for stem in [
+        "error.image_reference_unusable",
+        "error.images_not_reviewable",
     ] {
         let refused = refusal(&format!("{stem}.pb"), 422);
         assert_eq!(
@@ -104,7 +105,12 @@ fn draft_reads_and_writes_match_the_provider() {
             json_refusal(&format!("{stem}.json"), 422),
             "{stem}"
         );
-        assert_eq!(refused, ApiError::Invalid { field }, "{stem}");
+        match refused {
+            ApiError::ImagesUnusable { asset_ids } => {
+                assert!(!asset_ids.is_empty(), "{stem} names the refused images")
+            }
+            other => assert_eq!(other, ApiError::Invalid { field: None }, "{stem}"),
+        }
     }
     let request: SaveDraftRequest = json("draft.save.request.json");
     encodes("draft.save.request.pb", &request);

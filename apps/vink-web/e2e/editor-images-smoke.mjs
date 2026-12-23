@@ -202,6 +202,11 @@ export async function editorImages(page, { args, check, setEditorScene }) {
   check(await same(), 'one EditorView from the first word to the last picture');
   check(worker().length === 1, 'the worker of the published package starts once for all of them');
   await layouts(page, check, traffic, setEditorScene);
+  await anotherFile(page, check, traffic, files);
+  await submitAndSave(page, check, traffic, draft);
+  await refusedSave(page, check, traffic, draft);
+  await savedElsewhere(page, check, traffic, draft);
+  await reopening(page, args, check, traffic, draft, setEditorScene);
   await leaving(page, args, check, traffic, draft);
   check(traffic.requests.every(({ origin }) => origin === args.base || origin === 'null'), 'no request left for an address in pasted content');
   await traffic.close();
@@ -586,14 +591,212 @@ async function layouts(page, check, traffic, setEditorScene) {
   await page.waitStatus('saved');
 }
 
-/** AC-04: leaving stops the upload, and nothing of it is in the draft that opens next. */
+const UNKNOWN = '019b8000-0000-7000-8000-00000000dead';
+const leaveDialog = `document.querySelector('[data-testid="leave-editor"]')`;
+const said = (page) => page.eval(`(() => { const dialog = ${leaveDialog};
+  return { title: dialog.querySelector('h1, h2, h3')?.textContent, text: dialog.textContent,
+    buttons: [...dialog.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => b.id) }; })()`);
+
+/** #1220 AC-01, AC-04: a file that can never pass is exchanged for another, in the same place. */
+async function anotherFile(page, check, traffic, files) {
+  await traffic.watch(() => null);
+  const before = await page.body(), stored = ids(before).length, posts = traffic.images('POST').length;
+  await place(page, 'Cuối bài.', 'Cuối bài.'.length);
+  await page.eval(`(() => { const data = new DataTransfer();
+    data.items.add(new File(['khong phai anh'], 'hong.png', { type: 'image/png' }));
+    document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+  await page.waitFor(`__cards()[0]?.actions.includes('Chọn ảnh khác')`, 'a broken file offers another one');
+  const [broken] = await cards(page);
+  check(!broken.actions.some((name) => name.startsWith('Thử lại')) && broken.actions.includes('Bỏ ảnh') && traffic.images('POST').length === posts,
+    'what would fail again is not offered, and nothing was sent ' + JSON.stringify(broken));
+
+  let opened = [];
+  const listener = ({ sessionId, method, params }) => { if (sessionId === page.sessionId && method === 'Page.fileChooserOpened') opened.push(params); };
+  page.cdp.listeners.push(listener);
+  await page.send('Page.setInterceptFileChooserDialog', { enabled: true });
+  try {
+    await page.eval(`[...${card(broken.slot)}.querySelectorAll('button')].find((b) => b.textContent === 'Chọn ảnh khác').focus()`);
+    await page.key('Enter');
+    await until(() => opened.length === 1, 'the dialog for another file, by keyboard');
+    check(opened[0].mode === 'selectSingle', 'one file replaces one picture');
+    await page.send('DOM.setFileInputFiles', { files: [join(files, 'ten-rieng-21.png')], backendNodeId: opened[0].backendNodeId });
+    await until(async () => ids(await page.body()).length === stored + 1, 'the other file lands');
+  } finally {
+    await page.send('Page.setInterceptFileChooserDialog', { enabled: false });
+    page.cdp.listeners = page.cdp.listeners.filter((item) => item !== listener);
+  }
+  const after = await page.body();
+  check(words(after).trimEnd() === words(before).trimEnd() && (await cards(page)).length === 0, 'the words are as they were, with one picture more');
+  await page.waitStatus('saved');
+}
+
+/** #1220 AC-01, AC-02: a failed picture blocks neither words nor other pictures, only submission. */
+async function submitAndSave(page, check, traffic, draft) {
+  const posts = traffic.images('POST').length, stored = ids(await page.body()).length;
+  await traffic.watch(({ method }) => method === 'POST' && traffic.images('POST').length === posts + 1 && refusal(409, 'image_quota_exceeded'));
+  await place(page, 'Cuối bài.', 'Cuối bài.'.length);
+  await page.eval(`__paste({ pictures: [41] })`);
+  await page.waitFor(`__cards()[0]?.state === 'quota'`, 'a picture that failed');
+  await page.eval(`window.__failed = __cards()[0].slot`);
+  await place(page, 'Mưa vừa mới');
+  await insert(page, 'Chiều. ');
+  await page.eval(`__paste({ pictures: [42] })`);
+  await landed(page, stored + 1, 'the next picture');
+  await until(async () => (await page.draft(draft)).document.source === await page.body(), 'words and the other picture are saved');
+  await page.waitStatus('saved');
+  // Only cards near the screen are drawn.
+  await place(page, 'Cuối bài.', 'Cuối bài.'.length);
+  await waitCards(page, [[(await page.eval(`window.__failed`)), 'quota']], 'the failed card stays in its place');
+  check((await page.draft(draft)).images.length === stored + 1, 'the failed picture holds back neither words nor the other picture');
+
+  await page.eval(`document.querySelector('#editor-rail-options')?.checkVisibility() && document.querySelector('#editor-rail-options').click()`);
+  const audience = `[...document.querySelectorAll('#audience-choice label')].find((label) => label.textContent.trim() === 'Công khai')`;
+  await page.waitFor(`${audience} && document.querySelector('#publication').dataset.phase === 'ready'`, 'the visibility choice');
+  await page.eval(`${audience}.click()`);
+  await page.waitFor(`document.querySelector('#publication-pictures')?.checkVisibility()`, 'the way to the picture');
+  check(await page.eval(`document.querySelector('#publication').textContent.includes('Còn ảnh chưa lưu.') && document.querySelector('#publication-pictures').textContent === 'Đến ảnh cần xử lý'
+    && !document.querySelector('.vk-image-slot[data-slot]').contains(document.activeElement)`), 'submission names the reason and moves nowhere by itself');
+  await page.click('#publication-pictures');
+  await page.waitFor(`document.querySelector('.vk-image-slot[data-slot]').contains(document.activeElement)`, 'the author asked to see it');
+  check(!traffic.requests.some(({ method, path }) => method === 'POST' && /submi|publication/.test(path)), 'nothing was submitted');
+  const [failed] = await cards(page);
+  await press(page, failed.slot, 'Bỏ ảnh');
+  await traffic.watch(() => null);
+  await page.waitStatus('saved');
+}
+
+/** #1220 AC-01: a save the App refuses for one reference keeps every word and marks that reference. */
+async function refusedSave(page, check, traffic, draft) {
+  const saved = (await page.draft(draft)).document.source;
+  await place(page, 'Cuối bài.', 'Cuối bài.'.length);
+  await insert(page, `\n\n![Ảnh lạ](vink-media:${UNKNOWN})\n\nThêm chữ.`);
+  await page.waitFor(`document.querySelector('.vk-image-slot[data-state="unusable"]')`, 'the refused reference is marked');
+  const marked = await page.eval(`(() => { const card = document.querySelector('.vk-image-slot[data-state="unusable"]');
+    return { asset: card.dataset.asset, words: card.querySelector('.vk-image-slot__state').textContent }; })()`);
+  check(marked.asset === UNKNOWN && marked.words.includes('“Ảnh lạ” không dùng được') && (await page.draft(draft)).document.source === saved
+    && (await page.body()).includes('Thêm chữ.') && await page.eval(`document.body.textContent.includes('Ảnh cần bỏ')`),
+    'nothing was written, nothing typed is lost, and the card says which one ' + JSON.stringify(marked));
+  await page.capture('editor-images-refused', { requiredTargets: ['.vk-image-slot[data-state="unusable"]'] });
+  const writes = () => traffic.requests.filter(({ method, path }) => method === 'PUT' && path === `/api/v1/drafts/${draft}`).length;
+  const sent = writes();
+  await place(page, 'Thêm chữ.', 'Thêm chữ.'.length);
+  await insert(page, ' Gõ tiếp.');
+  await sleep(2500);
+  check(writes() === sent, 'typing on does not send the refused reference again');
+  await page.eval(`[...document.querySelector('.vk-image-slot[data-state="unusable"]').querySelectorAll('button')].find((b) => b.textContent === 'Bỏ ảnh').click()`);
+  await until(async () => (await page.draft(draft)).document.source.includes('Thêm chữ.'), 'the words are saved once the reference is gone');
+  await page.waitStatus('saved');
+}
+
+/** #1220 AC-02: a draft saved elsewhere is not overwritten by a picture that lands afterwards. */
+async function savedElsewhere(page, check, traffic, draft) {
+  const current = await page.draft(draft), elsewhere = current.document.source + '\n\nViết ở thẻ khác.';
+  const status = await page.eval(`fetch('/api/v1/drafts/${draft}', { method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: ${JSON.stringify(JSON.stringify({ expected_version: current.version, document: { format: 'markdown', source: elsewhere } }))} }).then((r) => r.status)`);
+  check(status === 200, 'the other tab saves first ' + status);
+  const stored = ids(await page.body()).length;
+  await place(page, 'Cuối bài.', 'Cuối bài.'.length);
+  await page.eval(`__paste({ pictures: [51] })`);
+  await landed(page, stored + 1, 'a picture in the older tab');
+  await page.waitStatus('conflict');
+  check((await page.draft(draft)).document.source === elsewhere, 'the newer version stands');
+  check(await page.eval(`!dispatchEvent(new Event('beforeunload', { cancelable: true }))`), 'and leaving would still be asked about');
+  await page.click('#save-recovery-jump');
+  await page.click('#keep-mine');
+  await page.waitStatus('saved');
+  const kept = await page.draft(draft);
+  check(kept.document.source === await page.body() && kept.images.length === stored + 1, 'the author\'s choice saves the words and the picture together');
+}
+
+/** #1220 AC-03: the database brings pictures back, in the Editor and in the private view. */
+async function reopening(page, args, check, traffic, draft, setEditorScene) {
+  // References that must request nothing: code, an outside address and an image of no draft.
+  const extra = `\n\n\`![Trong mã](vink-media:${ids(await page.body())[0]})\`\n\n![Ngoài](https://anh.example.invalid/b.png)`;
+  await page.eval(`${CM}.dispatch({ changes: { from: ${CM}.state.doc.length, insert: ${JSON.stringify(extra)} } })`);
+  await page.waitStatus('saved');
+  const held = await page.draft(draft);
+  const linked = held.images.map(({ asset_id }) => asset_id);
+  const content = (from) => traffic.requests.slice(from).filter(({ method, path }) => method === 'GET' && /\/images\/[^/]+\/content$/.test(path));
+  const onlyLinked = (from) => content(from).every(({ path }) => path.startsWith(`/api/v1/drafts/${draft}/images/`) && linked.includes(path.split('/').at(-2)))
+    && !traffic.requests.slice(from).some(({ origin }) => origin !== args.base && origin !== 'null');
+
+  let from = traffic.requests.length;
+  await page.goto(`${args.base}/desk/${draft}`);
+  await page.waitFor(READY, 'the draft again');
+  await page.eval(PICTURES);
+  await page.eval(`${CM}.dispatch({ selection: { anchor: 0 } }); document.querySelector('.cm-content').blur()`);
+  await page.waitFor(`(() => { const drawn = [...document.querySelectorAll('.vk-image-slot[data-asset] img')]; return drawn.length > 0 && drawn.every((img) => img.naturalWidth > 0); })()`, 'stored pictures in the Editor');
+  const inEditor = await page.eval(`[...document.querySelectorAll('.vk-image-slot[data-asset]')].map((card) => ({ asset: card.dataset.asset, alt: card.querySelector('img').alt,
+    width: Number(card.querySelector('img').getAttribute('width')), height: Number(card.querySelector('img').getAttribute('height')) }))`);
+  check(inEditor.every(({ asset, width, height }) => linked.includes(asset) && width === 640 && height === 360) && content(from).length > 0 && onlyLinked(from)
+    && await page.body() === held.document.source, 'the Editor draws linked images at their stored size and asks for nothing else ' + JSON.stringify(inEditor));
+  await page.capture('editor-images-reopened', { requiredTargets: ['.vk-image-slot[data-asset] img'] });
+
+  from = traffic.requests.length;
+  await page.goto(`${args.base}/desk/${draft}/read`);
+  await page.waitFor(`document.querySelector('#draft-read-content img')?.naturalWidth > 0`, 'pictures in the private view');
+  await page.eval(`(async () => { for (const img of document.querySelectorAll('#draft-read-content img')) { img.scrollIntoView(); await img.decode(); } })()`);
+  const inView = await page.eval(`[...document.querySelectorAll('#draft-read-content img')].map((img) => ({ alt: img.alt, path: new URL(img.src).pathname,
+    width: Number(img.getAttribute('width')), height: Number(img.getAttribute('height')), shown: img.getBoundingClientRect().width <= img.closest('p, li, blockquote').getBoundingClientRect().width + 1 }))`);
+  const order = ids(held.document.source.split('`![Trong mã]')[0]);
+  check(JSON.stringify(inView.map(({ path }) => path.split('/').at(-2))) === JSON.stringify(order) && inView.every((i) => i.width === 640 && i.height === 360 && i.shown)
+    && inView.every((i) => i.alt) && inView.some((i) => i.alt === 'Bến chiều' || i.alt === 'Ảnh') && onlyLinked(from),
+    'the view shows the same pictures, sizes and descriptions in source order ' + JSON.stringify(inView));
+  check(await page.eval(`(() => { const body = document.querySelector('#draft-read-content'); return body.textContent.includes('![Trong mã]') && body.textContent.includes('Ngoài'); })()`),
+    'code stays code and an outside picture stays its description');
+  await setEditorScene(page, { width: 320, height: 900, scale: 200, theme: 'dark' });
+  check(await page.eval(`document.documentElement.scrollWidth <= innerWidth + 1`), 'pictures fit 320px with 200% text in the view');
+  await page.capture('editor-images-read-320-200-dark', { requiredTargets: ['#draft-read-content img'] });
+  await setEditorScene(page, { width: 1440, height: 900, scale: 100, theme: 'light' });
+
+  // Bytes that do not arrive leave the description and a way to ask again.
+  await traffic.watch(({ method, path }) => method === 'GET' && path.endsWith('/content') && 'lost', ['*/api/v1/drafts/*/images/*/content']);
+  await page.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await page.goto(`${args.base}/desk/${draft}/read`);
+  await page.eval(`new Promise((done) => setTimeout(done, 300)).then(async () => { for (const img of document.querySelectorAll('#draft-read-content img')) img.scrollIntoView(); })`);
+  await page.waitFor(`document.querySelector('#draft-read-content .vk-markdown__picture button')`, 'a picture that did not load');
+  const problem = await page.eval(`(() => { const place = document.querySelector('#draft-read-content .vk-markdown__picture:has(button)'), retry = place.querySelector('button');
+    return { alt: place.querySelector('.vk-markdown__image').textContent, words: place.textContent, name: retry.getAttribute('aria-label'), height: retry.offsetHeight, width: retry.offsetWidth }; })()`);
+  check(problem.alt.length > 0 && problem.words.includes('Chưa tải được ảnh này.') && /^Thử tải lại ảnh( \d+)?$/.test(problem.name) && problem.height >= 44 && problem.width >= 44,
+    'the description stays beside the retry ' + JSON.stringify(problem));
+  await traffic.watch(() => null, ['*/api/v1/drafts/*/images/*/content']);
+  await page.eval(`window.__retried = document.querySelector('#draft-read-content .vk-markdown__picture:has(button)');
+    // The author presses a button they can see; a lazy picture above the screen would wait.
+    __retried.scrollIntoView({ block: 'center' }); __retried.querySelector('button').click()`);
+  await page.waitFor(`__retried.querySelector('img')?.naturalWidth > 0`, 'the picture after a retry');
+  await page.send('Network.setCacheDisabled', { cacheDisabled: false });
+
+  from = traffic.requests.length;
+  await page.goto(`${args.base}/desk/${UNKNOWN}/read`);
+  await page.waitFor(`document.querySelector('#draft-read-not-found')`, 'a draft that is not this author\'s');
+  check(content(from).length === 0, 'and no picture is asked for');
+  await page.goto(`${args.base}/desk/${draft}`);
+  await page.waitFor(READY, 'back to writing');
+  await page.eval(PICTURES);
+}
+
+/** #1220 AC-02: leaving names what would be lost. Nothing of it is in the draft that opens next. */
 async function leaving(page, args, check, traffic, draft) {
   const saved = (await page.draft(draft)).document.source;
   await traffic.watch(({ method }) => method === 'PUT' && 'hold');
+  await place(page, 'Cuối bài.', 'Cuối bài.'.length);
   await page.eval(`__paste({ pictures: [10] })`);
   await traffic.waitHeld(1, 'an upload when the author leaves');
   const [late] = traffic.held;
+  check(await page.eval(`!dispatchEvent(new Event('beforeunload', { cancelable: true }))`), 'reload is guarded');
   await page.click('#back-to-desk');
+  await page.waitFor(`${leaveDialog}?.open`, 'the leave question');
+  const question = await said(page);
+  check(question.text.includes('Còn ảnh chưa lưu') && question.text.includes('Rời đi sẽ mất 1 ảnh chưa lưu.')
+    && question.buttons.includes('leave-discard') && question.buttons.includes('leave-stay') && !question.buttons.includes('leave-save'),
+    'it names the loss and offers no save that cannot help ' + JSON.stringify(question));
+  await page.capture('editor-images-leave', { requiredTargets: ['#leave-discard', '#leave-stay'] });
+  await page.click('#leave-stay');
+  await page.waitFor(`!${leaveDialog}?.open`, 'writing again');
+  check(await page.eval(`location.pathname === '/desk/${draft}'`) && (await cards(page)).length === 1, 'staying keeps the picture');
+  await page.click('#back-to-desk');
+  await page.waitFor(`${leaveDialog}?.open`, 'the question again');
+  await page.click('#leave-discard');
   await page.waitFor(`location.pathname === '/desk' && !document.querySelector('.cm-editor')`, 'back at the desk');
   await until(() => traffic.requests.some((r) => r.method === 'PUT' && r.path === late.path && r.cancelled), 'the upload is aborted');
   await traffic.release(late);

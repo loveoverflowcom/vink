@@ -10,8 +10,8 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, chỉ hiện khi App nhận ảnh. Chưa có bảo vệ rời trang khi còn ảnh chờ và chưa đọc lại ảnh khi mở nháp ([#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Bài có ảnh chưa gửi được. Duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
-| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219)). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
+| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. Bài có ảnh chưa gửi được. Duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web công khai](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
+| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219), [#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
 album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại ảnh hoặc quyền chuyển thể.
@@ -134,8 +134,37 @@ cách: hai luồng gửi, mỗi ảnh 0,4 đến 6 giây, 25% lần gửi đầu
 Hai cách đều giữ thứ tự. Neo độc lập cho từng ảnh vào bài ngay, nên ảnh đã xong được tự lưu mà không đợi ảnh đang lỗi. Theo dõi
 neo không tốn kém: trong bài 200 nghìn ký tự, một phím mất 187 µs khi không có neo và khi có bốn neo, 206 µs khi có 60 neo.
 
-**Còn lại cho [#1220](https://github.com/loveoverflowcom/vink/issues/1220).** Hỏi khi rời trang còn ảnh chờ, hiện lại ảnh khi mở nháp,
-nút Chọn ảnh khác, và phục hồi khi một lượt lưu bị từ chối vì ảnh.
+## Khôi phục, rời trang và mở lại (#1220)
+
+Bước 4 ở trên, phía Bàn viết. Hàm của Editor nằm ở [README](../../../apps/vink-web/editor/README.md#chèn-ảnh-1219), trạng thái lưu
+ở [`desk_state`](../../../apps/vink-web/src/desk_state.rs).
+
+**Tải xong chưa phải đã lưu.** Một ảnh còn được tính là chưa lưu khi đang chờ trong phiên, hoặc đã thành chữ mà chưa lượt lưu nào
+trả ID của nó trong `image_ids`. Khi chữ đã lưu mà còn ảnh như vậy, thanh lưu ghi “Ảnh chưa được lưu vào bản nháp.”
+
+**Rời trang.** Điều hướng nội bộ, nút quay lại và tải lại trang đều được giữ. Khi chỉ còn ảnh chưa lưu, hộp thoại nêu số ảnh sẽ mất
+và cho **Ở lại viết** hoặc **Bỏ ảnh và rời đi**, không mời lưu vì lưu không giữ được ảnh đó. Khi còn cả chữ, **Lưu và rời đi** lưu chữ
+rồi vẫn ở lại nếu còn ảnh. Ảnh chưa gửi không được khôi phục sau khi tải lại trang.
+
+**Gửi duyệt.** Còn ảnh chờ hoặc lỗi thì không gửi, kể cả ảnh dán sau khi bấm gửi mà trước khi bản lưu xong. Phần gửi duyệt nêu
+“Còn ảnh chưa lưu.” và nút **Đến ảnh cần xử lý**. Trang chỉ di chuyển khi tác giả bấm.
+
+**Lưu bị từ chối vì ảnh.** `422 image_reference_unusable` không ghi gì. Chữ giữ nguyên, khung tại chỗ tham chiếu nêu tên ảnh theo mô tả
+và cho **Bỏ ảnh**. Tự lưu đợi tới khi tham chiếu đó rời bài, để không gửi lại đúng nội dung vừa bị từ chối và không báo lỗi lặp.
+
+**Mở lại.** Editor và `/desk/:id/read` chỉ dựng ảnh có trong `images` của đúng phiên bản vừa đọc, theo địa chỉ riêng
+`GET /api/v1/drafts/{work}/images/{asset}/content`. Tham chiếu khác, ảnh URL ngoài và chữ trong mã vẫn là chữ, không phát yêu cầu nào.
+Máy chủ render khung trang, không đưa địa chỉ ảnh riêng vào HTML. Byte không tải được thì giữ mô tả và cho thử lại.
+
+**`CHOICE-01`: ảnh giữ vòng tải riêng, phiên lưu chỉ nhận trạng thái tổng.** So với đưa phần ảnh vào chính lượt lưu:
+
+| | Vòng tải riêng (đã chọn) | Ảnh nằm trong lượt lưu |
+| --- | --- | --- |
+| Ảnh hai lỗi | Chữ và ảnh khác vẫn tự lưu | Lượt lưu phải chờ hoặc phải tách từng phần |
+| Mất phản hồi | Tải và lưu đối soát bằng khóa, phiên bản riêng | Một kết quả chưa rõ che cả hai |
+| Phần `LeaveGuard` phải biết | Số ảnh chờ và ID chưa được xác nhận | Toàn bộ hàng đợi tải |
+
+Lý do chính là phép đo ở [#1219](#chèn-ảnh-trong-editor-1219): neo độc lập cho ảnh đã xong được lưu ngay.
 
 ## Tiếp nhận tại App (#1215)
 
