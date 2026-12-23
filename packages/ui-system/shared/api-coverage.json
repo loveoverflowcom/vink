@@ -934,7 +934,7 @@
         "families": ".vk-block .vk-doc-chunk .vk-document"
       },
       {
-        "owner": "apps/vink-web/src/document/markdown.rs",
+        "owner": "packages/ui-system/patterns/leptos/src/markdown.rs",
         "reason": "Prose và đoạn văn sinh từ nội dung, kể cả khi in.",
         "families": ".vk-comment-markdown .vk-markdown .vk-markdown__image .vk-markdown__literal .vk-markdown__picture .vk-markdown__picture-problem"
       },
@@ -1125,8 +1125,8 @@
       },
       {
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",
-        "reason": "Banner bản gửi và dòng thao tác khi nhãn xuống hàng.",
-        "families": "#submitted-back .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-chip .vk-submitted-content .vk-submitted-state"
+        "reason": "Nội dung và ảnh của bản đã gửi, banner cùng dòng thao tác khi nhãn xuống hàng.",
+        "families": "#submitted-back #submitted-content .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-chip .vk-submitted-content .vk-submitted-state"
       },
       {
         "owner": "apps/vink-web/src/pages/work_deletion.rs",
