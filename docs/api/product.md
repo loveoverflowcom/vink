@@ -611,6 +611,15 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 - `product.moderation.escalate_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
+## `GET /api/v1/moderation/works/cases/{case_id}/images/{asset_id}/content`
+
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store.
+
+- `product.moderation.case_image` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+- Kết quả là byte thô `image/webp`. `Accept` chỉ chọn cách ghi lỗi.
+
 ## `POST /api/v1/moderation/works/cases/{case_id}/note`
 
 Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
@@ -877,6 +886,15 @@ Chỉ tác giả của tác phẩm đang hoạt động, bản đã gửi duyệ
 - `product.publication.submitted_revision` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `submitted_revision_matches_fixture`
 - Fixture: [publication.submitted_revision.json](../../services/vink-app/contracts/http/v1/fixtures/publication.submitted_revision.json)
+
+## `GET /api/v1/works/{work_id}/revisions/{revision_id}/images/{asset_id}/content`
+
+Chỉ tác giả của tác phẩm đang hoạt động, bản đã gửi duyệt. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store.
+
+- `product.publication.submitted_image` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/work_images.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+- Kết quả là byte thô `image/webp`. `Accept` chỉ chọn cách ghi lỗi.
 
 ## `POST /api/v1/works/{work_id}/snapshots`
 

@@ -350,7 +350,10 @@ pub async fn negotiate(request: axum::extract::Request, next: axum::middleware::
         Ok(format) => format,
         Err(err) => return encode_error(WireFormat::Json, err, true),
     };
-    let mut response = NEGOTIATED.scope(format, next.run(request)).await;
+    vary_accept(NEGOTIATED.scope(format, next.run(request)).await)
+}
+
+fn vary_accept(mut response: Response) -> Response {
     let headers = response.headers_mut();
     let varies = headers.get_all(header::VARY).iter().any(|value| {
         value.to_str().is_ok_and(|v| {
@@ -371,7 +374,7 @@ pub async fn negotiate_refusals(
     next: axum::middleware::Next,
 ) -> Response {
     let format = negotiate_accept(request.headers(), WireFormat::Json).unwrap_or(WireFormat::Json);
-    NEGOTIATED.scope(format, next.run(request)).await
+    vary_accept(NEGOTIATED.scope(format, next.run(request)).await)
 }
 
 /// Keeps Staff error bindings and Product error bindings on their own surfaces.
@@ -379,7 +382,14 @@ pub async fn negotiate_staff(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
-    STAFF_ERRORS.scope((), negotiate(request, next)).await
+    let path = request.uri().path();
+    if path.contains("/images/") && path.ends_with("/content") {
+        STAFF_ERRORS
+            .scope((), negotiate_refusals(request, next))
+            .await
+    } else {
+        STAFF_ERRORS.scope((), negotiate(request, next)).await
+    }
 }
 
 /// Provider-owned mapping from an HTTP contract value to its Protobuf message.

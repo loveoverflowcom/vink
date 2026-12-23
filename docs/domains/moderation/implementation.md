@@ -250,6 +250,17 @@ Khi đổi giữa OpenAI và mock, job không khớp chuyển người duyệt. 
 nhận lease cũng chuyển người. Worker chỉ gửi lại khi giao dịch đã tạo job thử lại với ID khác.
 Quyết định cũ giữ nguyên. Không quét lại bài mock đã duyệt.
 
+### 3.3. Bản có ảnh (#1221)
+
+[Bản có ảnh](../writing/editor-images.md#duyệt-bản-có-ảnh-1221) chuyển thẳng sang ca người duyệt theo quyền
+hiện hành, kể cả khi bật AI hoặc mock. Không tạo việc đánh giá chữ. Worker không nhận nội dung bản có ảnh
+kể cả từ việc cũ. Kết quả tới muộn không được duyệt thay ảnh. [Đường đọc từng ảnh](staff-router.md)
+dùng lại quyền chi tiết ca hoặc hồ sơ phản đối và kiểm lại trước khi trả byte.
+
+Cho tới khi Reader bảo đảm quyền, miền xuất bản chặn cả kết luận cho đăng, đảo sang cho đăng, sửa sai
+sang cho đăng và đưa bản có ảnh lên con trỏ công khai. Từ chối vẫn theo version, ý định và quyền hiện hành.
+Thiếu ảnh hoặc lỗi kho không thay đổi chốt này. Không mở rộng ghế Staff, grant Product hay phạm vi AI.
+
 ## 4. HTTP API (`no-store`)
 
 | Method | Path | Quyền |

@@ -191,6 +191,16 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `vink.staff.moderation.v1.ConcludeAppeal` · Success `vink.staff.moderation.v1.Appeal` · Refusal `vink.staff.common.v1.ErrorEnvelope`
 - Fixture Protobuf · [moderation.appeal.conclude.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.request.pb), [moderation.appeal.conclude.response.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.response.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb)
 
+## `GET /api/v1/staff/moderation/appeals/{id}/images/{asset_id}/content`
+
+Phiên Staff và ghế Admin hiện hành. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store.
+
+- `staff.moderation.appeal_image` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
+- Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- Kết quả là byte thô `image/webp`. `Accept` chỉ chọn cách ghi lỗi.
+
 ## `GET /api/v1/staff/moderation/automation`
 
 Phiên Staff và ghế Admin hiện hành.
@@ -421,6 +431,16 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `vink.product.moderation.v1.CaseExpectedVersionRequest` · Success `vink.product.moderation.v1.CaseStatus` · Refusal `vink.staff.common.v1.ErrorEnvelope`
 - Fixture Protobuf · [moderation.work_case.expected_version.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.expected_version.request.pb), [moderation.work_case.status.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.status.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb), [staff.error.moderation_conflict.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderation_conflict.pb)
+
+## `GET /api/v1/staff/moderation/works/cases/{case_id}/images/{asset_id}/content`
+
+Phiên Staff và ghế Admin hiện hành. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store.
+
+- `staff.moderation.case_image` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
+- Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- Kết quả là byte thô `image/webp`. `Accept` chỉ chọn cách ghi lỗi.
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/note`
 

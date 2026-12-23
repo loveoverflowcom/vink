@@ -96,6 +96,27 @@ pub struct StoredPicture {
 }
 
 impl StoredPicture {
+    /// Never borrow a draft URL, even if its ID happens to be present in both manifests.
+    #[cfg(feature = "browser")]
+    pub fn submitted(
+        work: &str,
+        revision: &str,
+        images: &[crate::contract::DraftImage],
+    ) -> Vec<Self> {
+        images
+            .iter()
+            .filter_map(|linked| {
+                let image = linked.image.as_ref()?;
+                Some(Self {
+                    asset: linked.asset_id.clone(),
+                    url: crate::api::draft_images::submitted_path(work, revision, &linked.asset_id),
+                    width: image.width,
+                    height: image.height,
+                })
+            })
+            .collect()
+    }
+
     /// The images of one opened draft that can be drawn. A surface outside the browser draws none,
     /// so a private address never reaches server-rendered HTML.
     pub fn linked(work: &str, images: &[crate::contract::DraftImage]) -> Vec<Self> {

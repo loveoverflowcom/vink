@@ -926,6 +926,20 @@ pub const PRODUCT_MODERATION_ADD_WORK_MODERATION_CASE_NOTE: OperationMeta = Oper
     cacheable: false,
 };
 
+pub const PRODUCT_MODERATION_CASE_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.case_image",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/works/cases/{case_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_MODERATION_CLAIM_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
     operation_id: "product.moderation.claim_work_moderation_case",
     domain: "moderation",
@@ -1528,6 +1542,20 @@ pub const PRODUCT_PUBLICATION_STATE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_PUBLICATION_SUBMITTED_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.publication.submitted_image",
+    domain: "publication",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/revisions/{revision_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/publication/v1/publication.proto",
+    proto_request: None,
+    proto_response: "",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_PUBLICATION_SUBMITTED_REVISION: OperationMeta = OperationMeta {
     operation_id: "product.publication.submitted_revision",
     domain: "publication",
@@ -1892,6 +1920,20 @@ pub const STAFF_MODERATION_APPEAL: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const STAFF_MODERATION_APPEAL_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.appeal_image",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/appeals/{id}/images/{asset_id}/content",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const STAFF_MODERATION_APPEAL_PAGE: OperationMeta = OperationMeta {
     operation_id: "staff.moderation.appeal_page",
     domain: "moderation",
@@ -1957,6 +1999,20 @@ pub const STAFF_MODERATION_AUTOMATION_MODE: OperationMeta = OperationMeta {
     proto_schema: "vink/staff/moderation/v1/moderation.proto",
     proto_request: Some("vink.staff.moderation.v1.AutomationChange"),
     proto_response: "vink.staff.moderation.v1.AutomationState",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_CASE_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.case_image",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "",
     proto_error: "vink.staff.common.v1.ErrorEnvelope",
     max_request_bytes: None,
     cacheable: false,

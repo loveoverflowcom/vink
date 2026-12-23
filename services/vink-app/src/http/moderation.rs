@@ -36,6 +36,11 @@ use crate::persistence::moderation as moderation_store;
 pub(super) fn community_routes() -> Router<AppState> {
     review_routes::<false>()
         .route_layer(axum::middleware::from_fn(super::wire::negotiate))
+        .route(
+            "/moderation/works/cases/{case_id}/images/{asset_id}/content",
+            get(case_image::<false>)
+                .route_layer(axum::middleware::from_fn(super::wire::negotiate_refusals)),
+        )
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -44,6 +49,10 @@ pub(super) fn community_routes() -> Router<AppState> {
 
 pub(super) fn staff_routes() -> Router<AppState> {
     review_routes::<true>()
+        .route(
+            "/moderation/works/cases/{case_id}/images/{asset_id}/content",
+            get(case_image::<true>),
+        )
         .route(
             "/moderation/works/cases/{case_id}/takeover",
             post(takeover_work_moderation_case),
@@ -442,6 +451,17 @@ async fn work_queue_page(
     })
 }
 
+async fn case_image<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path((id, asset)): Path<(String, String)>,
+    request: axum::extract::Request,
+) -> Result<axum::response::Response, ApiError> {
+    super::work_images::ReadScope::Case(actor, CaseId::parse(&id).ok_or(ApiError::NotFound)?)
+        .read(state, &asset, request)
+        .await
+}
+
 async fn get_work_moderation_case<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
@@ -451,6 +471,7 @@ async fn get_work_moderation_case<const STAFF: bool>(
     let (detail, viewer_is_admin) =
         moderation_store::get_case_detail(state.vink.store().pool(), actor, case_id).await?;
     Ok(Wired(CaseDetailDto {
+        images: detail.images.links().map(Into::into).collect(),
         viewer_is_admin,
         id: detail.id.to_string(),
         subject_kind: detail.subject_kind,

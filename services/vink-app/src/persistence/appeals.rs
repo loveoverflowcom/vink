@@ -278,7 +278,12 @@ pub async fn conclude(
         .map_err(refusal)?;
     let applied = m
         .apply_appeal_conclusion(&p, &conclusion)
-        .map_err(|_| Error::Conflict("stale_decision"))?;
+        .map_err(|err| match err {
+            crate::domain::moderation::ModerationError::Publication(
+                crate::domain::publication::PublicationError::ImagesNotReviewable,
+            ) => Error::Conflict("images_not_reviewable"),
+            _ => Error::Conflict("stale_decision"),
+        })?;
     let version = applied
         .moderation
         .facts()
@@ -368,7 +373,7 @@ pub async fn detail(
     pool: &PgPool,
     actor: PrincipalId,
     id: AppealId,
-) -> Result<(AppealRecord, String, DocumentData), Error> {
+) -> Result<(AppealRecord, String, DocumentData, super::RevisionImages), Error> {
     let mut tx = super::discussion::read_snapshot(pool).await?;
     load_moderation_directory(&mut tx, OffsetDateTime::now_utc())
         .await?
@@ -390,5 +395,6 @@ pub async fn detail(
     }
     let (title, document): (String, sqlx::types::Json<DocumentData>) = query_as("SELECT title, document FROM revisions WHERE work_id = $1 AND id = $2 AND content_hash = $3 AND title IS NOT NULL AND document IS NOT NULL")
         .bind(row.work_id).bind(row.revision_id).bind(&row.content_digest).fetch_optional(&mut *tx).await.map_err(classify)?.ok_or(Error::NotFound)?;
-    Ok((row, title, document.0))
+    let images = super::work_images::revision_images(&mut tx, row.work_id, row.revision_id).await?;
+    Ok((row, title, document.0, images))
 }

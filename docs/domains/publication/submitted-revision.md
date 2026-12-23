@@ -48,11 +48,16 @@ Body lỗi không chứa tiêu đề, nội dung, thẻ hay dấu hiệu phân b
 
 ## Dữ liệu trả về
 
-Đúng sáu trường: `work_id`, `revision_id`, `title`, `document {format, source}`, `tags`,
+Sáu trường luôn có gồm `work_id`, `revision_id`, `title`, `document {format, source}`, `tags`,
 `created_at` (RFC 3339 của `revision.created_at`). `document` và `title` đi qua cùng bộ chuẩn hóa
 `restore` với `GET /api/v1/works/{work_id}/publication`, nên bản lưu ở `schema_version` cũ còn được
 hỗ trợ vẫn đọc được. `tags` là thẻ của metadata snapshot gắn với revision, theo cùng phép chiếu
 của `/publication`, kể cả revision legacy không có snapshot.
+
+Với [bản có ảnh](../writing/editor-images.md#duyệt-bản-có-ảnh-1221), `images` chứa ID và kích thước
+để hiển thị đúng vị trí trong Markdown. Tải từng tệp bằng `GET /api/v1/works/{work_id}/revisions/{revision_id}/images/{asset_id}/content`.
+Cùng quyền đọc bản đã gửi kể cả sau khi rút ý định đăng. App kiểm lại trước khi trả byte,
+không dùng liên kết nháp, URL kho hay bộ nhớ đệm của trình duyệt.
 
 Không trả `content_hash`, `created_by`, `metadata_snapshot_id`, `draft_matches`, quyết định, lời
 nhắn hay lịch sử. Web lấy kết quả kiểm duyệt cho banner từ `/publication/review`, tải song song.

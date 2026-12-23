@@ -7,7 +7,7 @@
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
@@ -16,12 +16,14 @@ use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
 use tower_http::set_header::SetResponseHeaderLayer;
 
+use super::auth::staff::StaffAdmin;
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, api, proto::writing_pb};
 use crate::application::work_images::{
     ImageReceipt, ImageReceiver, ReceivedImage, ReserveImage, WorkImageError,
 };
-use crate::domain::ids::AssetId;
+use crate::domain::ids::{AppealId, AssetId, CaseId, PrincipalId, RevisionId, WorkId};
+use crate::domain::moderation::authority::ReviewActor;
 use crate::domain::work_image::{DeclaredImage, ImageFacts, LinkedImage, Refusal, Rejection};
 use crate::media::LoadError;
 
@@ -267,6 +269,10 @@ pub(super) fn routes(uploads: bool, reads: bool) -> Router<AppState> {
     let negotiated = || middleware::from_fn(super::wire::negotiate);
     Router::new()
         .route(
+            "/works/{work_id}/revisions/{revision_id}/images/{asset_id}/content",
+            get(submitted_image).route_layer(middleware::from_fn(super::wire::negotiate_refusals)),
+        )
+        .route(
             "/drafts/{work_id}/images",
             reserve_route.route_layer(negotiated()),
         )
@@ -341,6 +347,108 @@ async fn receive(
         .finish_work_image(upload, image, &seat, &media.limits)
         .await?;
     Ok(Wired(receipt.into()))
+}
+
+/// Each entrance has its own credentials and the same scope as its text projection.
+/// In particular, a case id is never a capability or a way to read an arbitrary revision.
+#[derive(Clone, Copy)]
+pub(super) enum ReadScope {
+    Author(PrincipalId, WorkId, RevisionId),
+    Case(ReviewActor, CaseId),
+    Appeal(PrincipalId, AppealId),
+}
+
+impl ReadScope {
+    async fn target(
+        self,
+        state: &AppState,
+    ) -> Result<crate::persistence::RevisionImages, ApiError> {
+        let store = state.vink.store();
+        match self {
+            Self::Author(owner, work, revision) => Ok(store
+                .author_submitted_revision(owner, work, revision)
+                .await?
+                .ok_or(ApiError::NotFound)?
+                .images),
+            Self::Case(actor, id) => {
+                let (case, _) =
+                    crate::persistence::moderation::get_case_detail(store.pool(), actor, id)
+                        .await?;
+                Ok(case.images)
+            }
+            Self::Appeal(actor, id) => {
+                let (_, _, _, images) =
+                    crate::persistence::appeals::detail(store.pool(), actor, id).await?;
+                Ok(images)
+            }
+        }
+    }
+
+    pub(super) async fn read(
+        self,
+        state: AppState,
+        raw: &str,
+        request: Request,
+    ) -> Result<Response, ApiError> {
+        let files = state.image_files.as_ref().ok_or(ApiError::NotFound)?;
+        let asset = AssetId::parse(raw).ok_or(ApiError::NotFound)?;
+        let target = self.target(&state).await?;
+        let image = target.image(asset).ok_or(ApiError::NotFound)?;
+        let (mut parts, _) = request.into_parts();
+        // Do not hold a database lock across storage I/O. Refresh both the credential
+        // and the exact target afterwards. Never return 304 for a private snapshot.
+        let bytes = files.load(image).await.map_err(|error| match error {
+            LoadError::Unavailable => ApiError::DependencyUnavailable,
+            LoadError::Lost => ApiError::Internal,
+        })?;
+        match self {
+            Self::Author(actor, ..) | Self::Case(ReviewActor::Moderator(actor), _) => {
+                if Actor::from_request_parts(&mut parts, &state).await?.0 != Some(actor) {
+                    return Err(ApiError::Unauthenticated);
+                }
+            }
+            Self::Appeal(actor, _) | Self::Case(ReviewActor::Admin(actor), _) => {
+                parts.extensions.remove::<StaffAdmin>();
+                if StaffAdmin::from_request_parts(&mut parts, &state)
+                    .await?
+                    .principal
+                    != actor
+                {
+                    return Err(ApiError::StaffIneligible);
+                }
+            }
+        }
+        if self.target(&state).await? != target {
+            return Err(ApiError::NotFound);
+        }
+        Ok((
+            [
+                (header::CONTENT_TYPE, vink_media::image::NORMALIZED_MIME),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (
+                    header::HeaderName::from_static("cross-origin-resource-policy"),
+                    "same-origin",
+                ),
+            ],
+            Body::from(bytes),
+        )
+            .into_response())
+    }
+}
+
+async fn submitted_image(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+    Path((work, revision, asset)): Path<(String, String, String)>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    ReadScope::Author(
+        actor.ok_or(ApiError::Unauthenticated)?,
+        api::work_id(&work)?,
+        RevisionId::parse(&revision).ok_or(ApiError::NotFound)?,
+    )
+    .read(state, &asset, request)
+    .await
 }
 
 /// The bytes of one linked image, for the author of the draft only. Nothing here is a shared or

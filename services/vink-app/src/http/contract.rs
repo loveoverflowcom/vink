@@ -852,6 +852,8 @@ pub(super) struct AuthorWorkReviewView {
 /// decision, history or draft comparison). Owner-only and never cached.
 #[derive(Debug, Serialize)]
 pub(super) struct SubmittedRevisionView {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) images: Vec<super::work_images::DraftImage>,
     pub(super) work_id: String,
     pub(super) revision_id: String,
     pub(super) title: String,
@@ -871,6 +873,7 @@ impl SubmittedRevisionView {
         created_at: OffsetDateTime,
     ) -> Self {
         Self {
+            images: Vec::new(),
             work_id: work.to_string(),
             revision_id: revision.to_string(),
             title: content.title().as_str().to_string(),
@@ -964,6 +967,8 @@ pub struct NoteRecordDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CaseDetailDto {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) images: Vec<super::work_images::DraftImage>,
     pub viewer_is_admin: bool,
     pub id: String,
     pub subject_kind: String,

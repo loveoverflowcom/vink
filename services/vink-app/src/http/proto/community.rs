@@ -805,6 +805,7 @@ impl ToProto for CaseDetailDto {
     type Proto = moderation_pb::CaseDetail;
     fn to_proto(&self) -> Self::Proto {
         moderation_pb::CaseDetail {
+            images: self.images.iter().map(ToProto::to_proto).collect(),
             viewer_is_admin: self.viewer_is_admin,
             id: self.id.clone(),
             subject_kind: self.subject_kind.clone(),

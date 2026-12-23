@@ -30,7 +30,7 @@ pub enum RowState {
 /// What still refers to a ready image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageUse {
-    /// The current version of its draft.
+    /// The current version of its draft or an immutable revision.
     Linked,
     /// No link, but the saved draft or a captured revision of the work names it in its source.
     Named,

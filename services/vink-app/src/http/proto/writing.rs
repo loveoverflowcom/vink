@@ -558,6 +558,7 @@ impl ToProto for SubmittedRevisionView {
     type Proto = publication_pb::SubmittedRevision;
     fn to_proto(&self) -> Self::Proto {
         publication_pb::SubmittedRevision {
+            images: self.images.iter().map(ToProto::to_proto).collect(),
             work_id: self.work_id.clone(),
             revision_id: self.revision_id.clone(),
             title: self.title.clone(),

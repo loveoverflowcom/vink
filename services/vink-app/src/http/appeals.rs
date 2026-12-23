@@ -78,6 +78,8 @@ impl ToProto for FiledDto {
 }
 #[derive(Serialize)]
 struct DetailDto {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    images: Vec<super::work_images::DraftImage>,
     appeal: AppealDto,
     title: String,
     document: DocumentData,
@@ -118,6 +120,10 @@ pub(super) fn staff_routes() -> Router<AppState> {
         .route("/moderation/appeals", get(queue))
         .route("/moderation/appeals/page", get(queue_page))
         .route("/moderation/appeals/{id}", get(detail))
+        .route(
+            "/moderation/appeals/{id}/images/{asset_id}/content",
+            get(appeal_image),
+        )
         .route("/moderation/appeals/{id}/conclude", post(conclude))
 }
 async fn file(
@@ -215,6 +221,20 @@ async fn load_page(
     })
 }
 
+async fn appeal_image(
+    State(state): State<AppState>,
+    admin: StaffAdmin,
+    Path((id, asset)): Path<(String, String)>,
+    request: axum::extract::Request,
+) -> Result<axum::response::Response, ApiError> {
+    super::work_images::ReadScope::Appeal(
+        admin.principal,
+        AppealId::parse(&id).ok_or(ApiError::NotFound)?,
+    )
+    .read(state, &asset, request)
+    .await
+}
+
 async fn detail(
     State(state): State<AppState>,
     StaffAdmin {
@@ -222,13 +242,14 @@ async fn detail(
     }: StaffAdmin,
     Path(raw): Path<String>,
 ) -> Result<Wired<DetailDto>, ApiError> {
-    let (appeal, title, document) = appeals::detail(
+    let (appeal, title, document, images) = appeals::detail(
         state.vink.store().pool(),
         actor,
         AppealId::parse(&raw).ok_or(ApiError::NotFound)?,
     )
     .await?;
     Ok(Wired(DetailDto {
+        images: images.links().map(Into::into).collect(),
         appeal: appeal.into(),
         title,
         document,
@@ -346,6 +367,18 @@ impl ToProto for DetailDto {
 
     fn to_proto(&self) -> Self::Proto {
         staff_pb::AppealDetail {
+            images: self
+                .images
+                .iter()
+                .filter_map(|linked| {
+                    let image = linked.image.as_ref()?;
+                    Some(staff_pb::EditorialImage {
+                        asset_id: linked.asset_id.clone(),
+                        width: image.width,
+                        height: image.height,
+                    })
+                })
+                .collect(),
             appeal: Some(self.appeal.to_proto()),
             title: self.title.clone(),
             document: Some(staff_pb::EditorialDocument {
@@ -401,6 +434,7 @@ mod tests {
         let mut appeal = sample_appeal();
         appeal.author_reason = Some("Xin đọc lại đoạn đã gửi.".into());
         let detail = DetailDto {
+            images: vec![],
             appeal,
             title: "Bản gửi duyệt".into(),
             document: DocumentData {

@@ -708,13 +708,15 @@ async fn get_submitted_revision(
         .await?
         .ok_or(ApiError::NotFound)?;
     let tags = crate::application::discovery::shown_tags(read.snapshot.as_ref(), &read.catalog)?;
-    Ok(Wired(SubmittedRevisionView::new(
+    let mut view = SubmittedRevisionView::new(
         read.work_id,
         read.revision_id,
         &read.content,
         &tags,
         read.created_at,
-    )))
+    );
+    view.images = read.images.links().map(Into::into).collect();
+    Ok(Wired(view))
 }
 
 async fn get_author_publication_state(

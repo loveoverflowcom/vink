@@ -6,7 +6,7 @@
 //! commits `purging` before anything is deleted, so an interrupted one is found again without a
 //! separate queue or lease.
 //!
-//! Lock contract: whoever makes an image used (a save today, a captured revision in #1221) holds
+//! Lock contract: whoever makes an image used (a save or a captured revision) holds
 //! that image's row at least `FOR SHARE` until its reference is committed. [`claim`] takes the row
 //! `FOR UPDATE` first and reads the references afterwards, in a new snapshot. It locks nothing
 //! else and never waits, so it cannot deadlock with or delay an author.
@@ -30,6 +30,7 @@ macro_rules! records {
         concat!(
             "SELECT i.id, i.work_id, i.object_key, i.state, i.bytes, i.sha256, i.lease_expires_at,
                     i.settled_at, i.reclaimed_at, d.updated_at AS draft_saved,
+                    EXISTS (SELECT 1 FROM revision_images r WHERE r.image_id = i.id) OR
                     EXISTS (SELECT 1 FROM working_draft_images l
                              WHERE l.work_id = i.work_id AND l.image_id = i.id) AS linked,
                     EXISTS (SELECT 1 FROM work_publications p
@@ -118,8 +119,8 @@ impl Row {
     }
 }
 
-/// Whether the saved draft or any captured revision names the image without linking it. A revision
-/// written by an App older than #1216 can do that; #1221 replaces this with revision links.
+/// Whether the saved draft or any captured revision names the image without linking it. Legacy revisions
+/// without a manifest still require a conservative source check.
 ///
 /// PostgreSQL only narrows the texts down: an image node needs `![`, and its destination spells the
 /// ID out unless an entity (`&`) or an escape (`\`) hides part of it. The parser decides. A text
@@ -130,7 +131,8 @@ async fn named(conn: &mut PgConnection, work: WorkId, asset: AssetId) -> Result<
               SELECT NULL::uuid AS revision, document->>'source' AS source
                 FROM working_drafts WHERE work_id = $1
               UNION ALL
-              SELECT id, document->>'source' FROM revisions WHERE work_id = $1) texts
+              SELECT id, document->>'source' FROM revisions r WHERE work_id = $1
+                AND NOT EXISTS (SELECT FROM revision_images i WHERE i.revision_id = r.id)) texts
            WHERE strpos(source, '![') > 0 AND (strpos(source, $2) > 0 OR source ~ '[&\\]')",
     )
     .bind(work.as_uuid())

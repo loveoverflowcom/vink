@@ -1299,6 +1299,54 @@ body {
   max-inline-size: 100%;
 }
 
+.vk-review-reading { max-inline-size: 672px; min-inline-size: 0; }
+.vk-review-reading pre { white-space: pre-wrap; }
+.vk-review-switch { display: flex; gap: var(--vk-space-2); flex-wrap: wrap; }
+.vk-review-switch button, #review-viewer button {
+  min-block-size: 44px;
+  padding-inline: var(--vk-space-3);
+  border-radius: var(--vk-radius-full);
+  color: var(--vk-on-surface);
+  font: inherit;
+}
+.vk-review-switch [aria-pressed="true"] {
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+}
+.vk-review-image {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--vk-space-2);
+  margin-block: var(--vk-space-4);
+  scroll-margin-block: var(--vk-space-6);
+  overflow-wrap: anywhere;
+}
+.vk-review-frame {
+  display: block;
+  --cap: calc(clamp(320px, 65svh, 720px) * var(--image-ratio));
+  inline-size: min(100%, var(--image-width), var(--cap));
+  /* Fill the column only at or above 90% of its width. */
+  @supports (width: calc(1px * sign(1px))) {
+    --small: max(0, sign(90cqi - var(--image-width)));
+    inline-size: min(100%, var(--cap), max(var(--image-width), calc(100% * (1 - var(--small)))));
+  }
+  aspect-ratio: var(--image-ratio);
+}
+.vk-review-frame img, #review-viewer img {
+  background: light-dark(var(--vk-surface), var(--vk-inverse-surface));
+  display: block;
+  object-fit: contain;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--vk-radius-md);
+}
+#review-viewer { max-inline-size: 100vw; max-block-size: 100dvh; inline-size: 100vw; block-size: 100dvh; }
+#review-viewer .vk-ui-dialog__panel { max-inline-size: none; inline-size: 100%; block-size: 100%; }
+#review-viewer img { max-block-size: 75dvh; }
+#review-viewer .vk-ui-dialog__actions { flex-wrap: wrap; }
+
 .vk-admin-snapshot {
   display: flex;
   flex-direction: column;

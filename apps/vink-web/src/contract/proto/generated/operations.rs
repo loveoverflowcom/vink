@@ -842,6 +842,20 @@ pub const PRODUCT_MODERATION_ADD_WORK_MODERATION_CASE_NOTE: OperationMeta = Oper
     cacheable: false,
 };
 
+pub const PRODUCT_MODERATION_CASE_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.case_image",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/works/cases/{case_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_MODERATION_CLAIM_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
     operation_id: "product.moderation.claim_work_moderation_case",
     domain: "moderation",
@@ -1439,6 +1453,20 @@ pub const PRODUCT_PUBLICATION_STATE: OperationMeta = OperationMeta {
     proto_schema: "vink/product/publication/v1/publication.proto",
     proto_request: None,
     proto_response: "vink.product.publication.v1.AuthorPublicationState",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_PUBLICATION_SUBMITTED_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.publication.submitted_image",
+    domain: "publication",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/revisions/{revision_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/publication/v1/publication.proto",
+    proto_request: None,
+    proto_response: "",
     proto_error: "vink.product.common.v1.ErrorEnvelope",
     max_request_bytes: None,
     cacheable: false,

@@ -721,6 +721,7 @@ pub struct NoteRecord {
 /// A case with the exact submitted snapshot the reviewer decides on.
 #[derive(Debug, Clone)]
 pub struct CaseDetail {
+    pub images: super::RevisionImages,
     pub id: CaseId,
     pub subject_kind: String,
     pub work_id: WorkId,
@@ -845,9 +846,14 @@ pub async fn get_case_detail(
         })
         .collect();
 
+    let images = match r.revision_id {
+        Some(id) => super::work_images::revision_images(&mut tx, r.work_id, id).await?,
+        None => super::RevisionImages::default(),
+    };
     tx.commit().await.map_err(classify)?;
     Ok((
         CaseDetail {
+            images,
             id: CaseId::from_uuid(r.id),
             subject_kind: r.subject_kind,
             work_id: WorkId::from_uuid(r.work_id),
@@ -1441,6 +1447,9 @@ async fn conclude_in(
             ModerationError::StaleDecision => ModerationActionError::Conflict("stale_decision"),
             ModerationError::WrongAuthority => ModerationActionError::Forbidden("wrong_authority"),
             ModerationError::NotAdmin => ModerationActionError::Forbidden("not_admin"),
+            ModerationError::Publication(
+                crate::domain::publication::PublicationError::ImagesNotReviewable,
+            ) => ModerationActionError::Conflict("images_not_reviewable"),
             ModerationError::Publication(_) => {
                 ModerationActionError::Conflict("publication_changed")
             }

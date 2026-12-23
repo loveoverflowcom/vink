@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **235 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **239 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -12,20 +12,20 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | ---: |
 | Surface `identity-rpc` | 30 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 137 |
-| Surface `staff` | 55 |
+| Surface `product` | 139 |
+| Surface `staff` | 57 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 43 |
 | Nhóm `PR-03` | 47 |
-| Nhóm `PR-04` | 43 |
-| Nhóm `PR-05` | 45 |
-| Nhóm `PR-06` | 55 |
+| Nhóm `PR-04` | 44 |
+| Nhóm `PR-05` | 46 |
+| Nhóm `PR-06` | 57 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `http_redirect` | 1 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 211 |
+| Trạng thái `protobuf_dual` | 215 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -160,6 +160,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.publication.set_private` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.submit` | `product` | `vink-app` | `compat-web-legacy` | `PR-04` | `compat_alias_pending_retire` | Giữ JSON cho bundle Web cũ trong cửa sổ rollback (#824); bundle hiện tại dùng /publication/request-public |
+| `product.publication.submitted_image` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.submitted_revision` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.recent_reads.list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
 | `product.recent_reads.record` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
@@ -191,6 +192,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.health.live` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::catalog_tests::`) |
 | `product.health.ready` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::catalog_tests::`) |
 | `product.moderation.add_work_moderation_case_note` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.case_image` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `product.moderation.claim_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `product.moderation.comment_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `product.moderation.conclude_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
@@ -224,11 +226,13 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `staff.auth.session` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/auth/v1/auth.proto |
 | `staff.moderation.add_member` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.appeal` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.appeal_image` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.appeal_page` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.appeals` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.appoint` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.automation` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.automation_mode` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.case_image` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `staff.moderation.claim_case` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `staff.moderation.comment_decision` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `staff.moderation.comment_history` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |

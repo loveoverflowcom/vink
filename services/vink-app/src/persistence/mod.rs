@@ -44,6 +44,7 @@ pub mod sitemap;
 mod social_retirement;
 mod taxonomy;
 mod work_images;
+pub use work_images::RevisionImages;
 pub mod work_view;
 
 pub use crate::MIGRATOR;

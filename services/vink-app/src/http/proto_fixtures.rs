@@ -2227,6 +2227,7 @@ mod community {
         assert_pb(
             "moderation.work_case.detail.pb",
             &CaseDetailDto {
+                images: vec![],
                 viewer_is_admin: false,
                 id: "00000000-0000-4000-8000-000000000001".into(),
                 subject_kind: "work_revision".into(),

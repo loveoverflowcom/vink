@@ -123,12 +123,15 @@ async fn listen(app: Router) -> (SocketAddr, tokio::task::JoinHandle<()>) {
 fn app_with(pool: &PgPool, media: Option<MediaUploads>, files: Option<ImageFiles>) -> Router {
     router(
         AppState::new(
-            Vink::new(PgStore::new(pool.clone())),
+            Vink::new(PgStore::new(pool.clone()).with_image_review(files.is_some())),
             Arc::new(HeaderIdentity),
             ORIGIN,
             std::path::Path::new("target/site"),
         )
         .with_staff(Some(staff_test_entrance()))
+        .with_directory(Arc::new(StaffTestDirectory(Vink::new(PgStore::new(
+            pool.clone(),
+        )))))
         .with_media_uploads(media)
         .with_image_files(files),
     )

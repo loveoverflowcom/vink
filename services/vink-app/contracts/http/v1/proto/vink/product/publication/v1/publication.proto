@@ -185,6 +185,8 @@ message SubmittedRevision {
   vink.product.writing.v1.Document document = 4;
   repeated vink.product.common.v1.PublicTag tags = 5;
   string created_at_rfc3339 = 6;
+  // Ready images bound to this exact revision. Never use the current draft.
+  repeated vink.product.writing.v1.DraftImage images = 7;
 }
 
 // Request of `POST /api/v1/works/{work}/revisions/{revision}/appeals`. An absent

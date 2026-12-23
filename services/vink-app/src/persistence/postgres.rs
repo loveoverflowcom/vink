@@ -17,6 +17,7 @@ use crate::domain::work_image::{ImageReferences, LinkedImage, link};
 #[derive(Debug, Clone)]
 pub struct PgStore {
     pool: PgPool,
+    pub(crate) image_review: bool,
     pub(crate) evaluator: EvaluatorReadiness,
 }
 
@@ -24,8 +25,15 @@ impl PgStore {
     pub fn new(pool: PgPool) -> Self {
         Self {
             pool,
+            image_review: false,
             evaluator: EvaluatorReadiness::Mock536,
         }
+    }
+
+    /// The App has private image reads configured. This never enables public reads.
+    pub fn with_image_review(mut self, enabled: bool) -> Self {
+        self.image_review = enabled;
+        self
     }
 
     pub fn with_evaluator(mut self, evaluator: EvaluatorReadiness) -> Self {

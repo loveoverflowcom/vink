@@ -3,6 +3,8 @@
 //! the same router. PostgreSQL is real and disposable.
 #[path = "media_reconcile.rs"]
 mod media_reconcile;
+#[path = "review_images.rs"]
+mod review_images;
 
 use super::*;
 use vink_app::http::proto::writing_pb;
@@ -672,6 +674,8 @@ async fn command_on(app: &Router, path: &str, body: Value) -> (StatusCode, Value
 async fn submitted(pool: &PgPool) -> Value {
     sqlx::query_scalar(
         "SELECT jsonb_build_object(
+            'images', (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.image_id) FROM revision_images i),
+            'metadata', (SELECT count(*) FROM work_metadata_snapshots),
             'revisions', (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM revisions r),
             'publications', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.work_id)
                                FROM work_publications p),
@@ -687,7 +691,7 @@ async fn submitted(pool: &PgPool) -> Value {
 // AC-03 and AC-04: a client that skips its own block is still refused, text-only works keep
 // working, and a submitted revision never follows the draft.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn a_draft_with_an_image_cannot_be_submitted(pool: PgPool) {
+async fn disabled_review_and_legacy_revisions_without_links_cannot_submit_images(pool: PgPool) {
     let host = host(&pool).await;
     let app = &host.app;
     let asset = ready(&host, OWNER, WORK, "anh-gui-duyet-1").await;
@@ -721,7 +725,8 @@ async fn a_draft_with_an_image_cannot_be_submitted(pool: PgPool) {
     // The draft moves on: with an image, then without. The submitted revision does not.
     assert_eq!(save_text(app, 2, &with_image).await.0, StatusCode::OK);
     assert_eq!(submitted(&pool).await, before);
-    let (status, body) = command_on(app, "snapshots", capture("gui-co-anh-0001", 3)).await;
+    let disabled = app_with(&pool, None, None);
+    let (status, body) = command_on(&disabled, "snapshots", capture("gui-co-anh-0001", 3)).await;
     assert_eq!(
         (status.as_u16(), code(&body)),
         (422, "images_not_reviewable"),

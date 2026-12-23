@@ -44,6 +44,7 @@ use crate::domain::publication::{
 };
 use crate::domain::revision::{ContentHash, RevisionContent};
 use crate::domain::taxonomy::MetadataVersion;
+use crate::domain::work_image::ImageReferences;
 
 mod retirement;
 pub(super) use retirement::{erase_owned_work_content, retire_owned_work, terminal_work};
@@ -112,12 +113,6 @@ fn revision_content(rev: &mut RevRow) -> Result<RevisionContent, StoreError> {
         return Err(integrity("revision content hash mismatch", rev.id));
     }
     Ok(content)
-}
-
-/// Read from the source, not from links: a revision has none, and one captured by an older App
-/// must be refused as well.
-fn names_images(content: &crate::domain::document::TitledDocument) -> bool {
-    !crate::domain::work_image::ImageReferences::of(content.document()).is_empty()
 }
 
 /// Commands/worker always load and validate full content, under their existing commit locks.
@@ -633,6 +628,7 @@ async fn read_author_state(
 /// snapshot with the catalog rows that resolve it. No hash, creator, snapshot id, decision or
 /// draft comparison leaves the store.
 pub struct SubmittedRevision {
+    pub images: super::RevisionImages,
     pub work_id: WorkId,
     pub revision_id: RevisionId,
     pub content: crate::domain::document::TitledDocument,
@@ -719,8 +715,12 @@ impl PgStore {
             std::iter::empty::<&Vec<crate::domain::taxonomy::Override>>(),
         )
         .await?;
+        let images =
+            super::work_images::revision_images(&mut tx, work_id.as_uuid(), revision_id.as_uuid())
+                .await?;
         tx.commit().await.map_err(classify)?;
         Ok(Some(SubmittedRevision {
+            images,
             work_id,
             revision_id,
             content: super::postgres::content(raw_document, &raw_title)?,
@@ -901,8 +901,25 @@ impl AuthorPublicationStore for PgStore {
             let rev_id = Uuid::now_v7();
             // The snapshot's title comes from the same saved version as its source.
             let draft_content = super::postgres::editable_content(draft.document, &draft.title)?;
-            // WR-08: a reviewer cannot see an image yet, so nothing that names one is captured.
-            if names_images(&draft_content) {
+            // The draft and metadata are fenced. Lock only ready links of this owner,
+            // in the same order as save, until both the revision and receipt commit.
+            let named = ImageReferences::of(draft_content.document());
+            let images: Vec<Uuid> = if named.is_empty() || !self.image_review {
+                Vec::new()
+            } else {
+                query_scalar(
+                    "SELECT i.id FROM work_images i JOIN working_draft_images l
+                    ON l.work_id = i.work_id AND l.image_id = i.id
+                    WHERE i.work_id = $1 AND i.owner_id = $2 AND i.state = 'ready'
+                    ORDER BY i.id FOR SHARE OF i, l",
+                )
+                .bind(work_id.as_uuid())
+                .bind(actor.as_uuid())
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(classify)?
+            };
+            if !named.matches(&images) {
                 tx.rollback().await.map_err(classify)?;
                 return Ok(CaptureSnapshotOutcome::ImagesNotReviewable);
             }
@@ -931,6 +948,23 @@ impl AuthorPublicationStore for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
+
+            if !images.is_empty() {
+                let written = query(
+                    "INSERT INTO revision_images(work_id, revision_id, image_id, sha256)
+                    SELECT work_id, $1, id, sha256 FROM work_images
+                    WHERE work_id = $2 AND id = ANY($3) AND state = 'ready'",
+                )
+                .bind(rev_id)
+                .bind(work_id.as_uuid())
+                .bind(&images)
+                .execute(&mut *tx)
+                .await
+                .map_err(classify)?;
+                if written.rows_affected() != images.len() as u64 {
+                    return Err(integrity("incomplete revision images", rev_id));
+                }
+            }
 
             // 6. Ensure work_publications exists
             query(
@@ -1088,9 +1122,24 @@ impl AuthorPublicationStore for PgStore {
                 tx.rollback().await.map_err(classify)?;
                 return Ok(RequestPublicOutcome::UnknownRevision);
             };
-            if names_images(revision.snapshot.content.content()) {
-                tx.rollback().await.map_err(classify)?;
-                return Ok(RequestPublicOutcome::ImagesNotReviewable);
+            let content = revision.snapshot.content.content();
+            let named = ImageReferences::of(content.document());
+            let manual = named.needs_human(content.title().as_str(), content.document().source());
+            // Never infer permission from a literal reference in a legacy revision.
+            if !named.is_empty() {
+                let ids: Vec<Uuid> = query_scalar(
+                    "SELECT image_id FROM revision_images
+                      WHERE work_id = $1 AND revision_id = $2 ORDER BY image_id",
+                )
+                .bind(work_id.as_uuid())
+                .bind(revision_id.as_uuid())
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(classify)?;
+                if !self.image_review || !named.matches(&ids) {
+                    tx.rollback().await.map_err(classify)?;
+                    return Ok(RequestPublicOutcome::ImagesNotReviewable);
+                }
             }
             let issues =
                 crate::domain::revision::submission_issues(revision.snapshot.content.content());
@@ -1102,7 +1151,9 @@ impl AuthorPublicationStore for PgStore {
             // MOD-14: the mode is read under a share lock in this commit, after the actor's
             // standing fence (lock order in `moderation_write`).
             let automation = super::moderation::locked_automation(&mut tx).await?;
-            let human_origin = automation.human_queue_origin(self.evaluator);
+            let human_origin = automation
+                .human_queue_origin(self.evaluator)
+                .or_else(|| manual.then_some(CaseOrigin::HumanPolicy));
             let new_eval_id = EvaluationId::generate();
             let transition = match plan_author_publication_under(
                 Some(BoundPrincipal {

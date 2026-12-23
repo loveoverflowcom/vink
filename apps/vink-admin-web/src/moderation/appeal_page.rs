@@ -394,7 +394,9 @@ pub fn AppealPage() -> impl IntoView {
                 let rev_id = appeal.revision_id.clone();
                 let rev_id_for_history = rev_id.clone();
                 let dv = appeal.decision_version;
-                let doc = d.document.clone();
+                let illustrated = !d.images.is_empty();
+                let review = super::snapshot::Review::new();
+                let body = is_open.then(|| review.render(d.document.clone(), &d.title, format!("appeals/{}",appeal.id), &d.images));
 
                 view! {
                     <Stack gap=Space::S6>
@@ -434,8 +436,8 @@ pub fn AppealPage() -> impl IntoView {
                                                     "Bản gửi duyệt bị phản đối"
                                                 </Heading>
                                                 <div id="appeal-snapshot-body" class="vk-admin-snapshot">
-                                                    <p class="vk-admin-summary">{format!("Định dạng: {}", doc.format)}</p>
-                                                    <div class="vk-admin-poem">{doc.source}</div>
+                                                    {body}
+                                                    {(illustrated && is_open).then(|| review.readiness())}
                                                 </div>
                                             </Stack>
                                         </section>
@@ -509,7 +511,7 @@ pub fn AppealPage() -> impl IntoView {
                                                                 id="appeal-reverse"
                                                                 variant=ButtonVariant::Filled
                                                                 has_popup="dialog"
-                                                                state=btn_state
+                                                                state=Signal::derive(move || if illustrated { ActionState::disabled(super::snapshot::HOLD) } else {btn_state.get()})
                                                                 on_press=move |_| {
                                                                     if locked.get_untracked() {
                                                                         return;
