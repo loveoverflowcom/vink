@@ -769,6 +769,7 @@ impl Controller {
         }
         match (editor.text, editor.tags) {
             (TextFacts::Conflict, _) => Err(Blocked::TextConflict),
+            (TextFacts::Failed(Failure::ImageUnusable), _) => Err(Blocked::PicturesWaiting),
             (TextFacts::Failed(_), _) => Err(Blocked::SaveFailing),
             (_, TagFacts::NotLoaded) => Err(Blocked::TagsNotLoaded),
             (_, TagFacts::Blocked) => Err(Blocked::TagsBlocked),
@@ -862,7 +863,7 @@ impl Controller {
             return self.stop(Refusal::EditedWhileSaving);
         }
         // Pasting is not an edit, so the mark above cannot see it.
-        if editor.waiting_pictures > 0 {
+        if editor.waiting_pictures > 0 || editor.text == TextFacts::Failed(Failure::ImageUnusable) {
             return self.stop(Refusal::PicturesNotSaved);
         }
         if let Some((text, tags)) = editor.confirmed() {
@@ -1645,6 +1646,20 @@ mod tests {
         };
         c.editor_changed(&blocked);
         assert_eq!(c.phase(), Phase::Failed(Refusal::SaveNotConfirmed));
+    }
+
+    #[test]
+    fn a_refused_reference_points_to_the_picture_instead_of_retrying_the_same_save() {
+        let refused = EditorFacts {
+            text: TextFacts::Failed(Failure::ImageUnusable),
+            ..dirty()
+        };
+        let mut c = read(controller(), state(3, Audience::Private));
+        assert_eq!(c.start_submit(&refused), Err(Blocked::PicturesWaiting));
+        assert_eq!(c.start_submit(&dirty()).unwrap(), Step::Save);
+        assert_eq!(c.editor_changed(&refused), Step::None);
+        assert_eq!(c.phase(), Phase::Failed(Refusal::PicturesNotSaved));
+        assert!(c.captured().is_none());
     }
 
     #[test]

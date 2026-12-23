@@ -753,7 +753,10 @@ async function refusedSave(page, check, traffic, draft) {
   check(marked.asset === UNKNOWN && marked.words.includes('“Ảnh lạ” không dùng được') && (await page.draft(draft)).document.source === saved
     && (await page.body()).includes('Thêm chữ.') && await page.eval(`document.body.textContent.includes('Ảnh cần bỏ')`),
     'nothing was written, nothing typed is lost, and the card says which one ' + JSON.stringify(marked));
-  await page.capture('editor-images-refused', { requiredTargets: ['.vk-image-slot[data-state="unusable"]'] });
+  await page.waitFor(`document.querySelector('#publication-pictures')?.checkVisibility()
+    && document.querySelector('#publication').textContent.includes('Còn ảnh chưa lưu.')`,
+    'a rejected reference points to the picture instead of asking to retry the save');
+  await page.capture('editor-images-refused', { requiredTargets: ['.vk-image-slot[data-state="unusable"]', '#publication-pictures'] });
   const writes = () => traffic.requests.filter(({ method, path }) => method === 'PUT' && path === `/api/v1/drafts/${draft}`).length;
   const sent = writes();
   await page.key('s', page.mod);
@@ -767,9 +770,9 @@ async function refusedSave(page, check, traffic, draft) {
   await insert(page, ' Gõ tiếp.');
   await sleep(2500);
   check(writes() === sent, 'typing on does not send the refused reference again');
-  await page.click('#save-recovery-jump');
+  await page.click('#publication-pictures');
   await page.waitFor(`document.activeElement.closest('.vk-image-slot[data-state="unusable"]') && document.activeElement.textContent === 'Bỏ ảnh'`,
-    'the save action reveals and focuses the refused picture, even off screen');
+    'the submission panel reveals and focuses the refused picture, even off screen');
   await page.key('Enter');
   await until(async () => (await page.draft(draft)).document.source.includes('Thêm chữ.'), 'the words are saved once the reference is gone');
   await page.waitStatus('saved');
