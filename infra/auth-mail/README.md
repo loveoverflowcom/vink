@@ -129,8 +129,48 @@ Chỉ quay image cũ sau khi kiểm tương thích schema và khả năng kiểm
 base-only với authority chưa cấu hình có thể làm phiên cũ không xác minh được, không dùng đó
 làm emergency stop thay cho flag. Sau khi rollback kiểm lại origin và dữ liệu của chính môi trường vừa thay đổi.
 
+## Google cho Product Web
+
+**Chưa bật.** Dùng [runbook Google](../../docs/domains/accounts/authentication-operations.md#32-google-cho-product-web)
+trước khi cấp cấu hình thật. Hai tệp [test](../test/auth-google.compose.yaml) và
+[production](../production/auth-google.compose.yaml) là overlay thứ tư tùy chọn sau bộ ba Resend
+cùng môi trường. Thiếu tham chiếu thì dừng render. Không có tệp thứ tư thì Google vẫn tắt.
+[Release](../cloudflare/production/origin.sh) và [maintenance](../cloudflare/production/maintenance.py)
+hiện chỉ nhận hai hoặc ba tệp. **Chặn triển khai bộ bốn** cho đến khi đã đối soát riêng cả hai
+đường điều phối, unit, nhãn, reboot và rollback trên host đích. Không bỏ qua kiểm tra này.
+
+1. Dùng cùng bridge mail nội bộ và /32 của Identity. Chọn **B**, chạy một tiến trình Squid
+   riêng ở IP khác, alias `vink-google-egress:3128`, cùng giới hạn cô lập như proxy Resend.
+   [ACL Google](google-squid.conf.example) chỉ nhận CONNECT 443 tới `oauth2.googleapis.com` và
+   `www.googleapis.com`. [ACL Resend](squid.conf.example) vẫn chỉ tới `api.resend.com`.
+   Thêm một proxy để có thể ngắt, cập nhật và giới hạn tải Google riêng. Phương án A dùng ít
+   tiến trình hơn nhưng ngắt proxy cũng ngắt thư. Bridge, DNS và host vẫn có thể lỗi chung.
+   Squid kiểm đích tunnel, Identity kiểm chứng chỉ, URL cố định và từ chối redirect bên trong TLS.
+   Chỉ trình duyệt tới `accounts.google.com`. Chặn IP riêng, metadata và route trực tiếp ở
+   firewall đích kể cả khi DNS đổi. Kiểm bridge DB production cũng là internal.
+2. Sau khi có ma trận được duyệt, lấy đúng bộ tham chiếu cùng tiền tố `VINK_TEST_` hoặc
+   `VINK_PROD_` cho `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI`, `GOOGLE_SECRETS_DIR` và
+   `AUTH_GOOGLE` (mặc định `disabled`). Không tự đồng nhất realm test với staging. Tách
+   project, Web client, secret và đường dẫn từng realm khỏi nhau, khỏi Resend, thư mục socket,
+   runtime, build và backup. Chỉ đặt tham chiếu trong deploy env, không để cấu hình Google trong
+   env_file của dịch vụ hoặc shell. Không xuất bản output compose, inspect hay dump biến.
+3. Chỉ Identity mount thư mục riêng ở `/run/vink-google` dạng bind chỉ đọc. Thư mục `0700`,
+   tệp thường `client.json` đúng `0600`, cùng UID với Identity trong user namespace, một liên
+   kết, không symlink. Tệp JSON UTF-8 tối đa 4096 byte gồm đúng bốn chuỗi `realm`
+   (`test` hoặc `prod`), `client_id`, `redirect_uri` và `client_secret` (1–1024 byte,
+   không khoảng trắng hoặc ký tự điều khiển). Đóng gói từ nguồn bí mật riêng đã kiểm, không
+   nhập nguyên tệp tải về từ Console. Đối chiếu metadata với ma trận độc lập trước khi ghi.
+   Identity so ba trường đầu với cấu hình khi khởi động và mỗi lần đổi code. Sai tệp lúc
+   khởi động có thể làm toàn bộ Identity thoát 2. Luôn thử bằng instance cô lập trước khi thay
+   instance đang phục vụ. Kiểm quyền qua stat và mount flags, không đọc nội dung ra terminal.
+
 ## Kiểm trên máy phát triển
 
 `ruby infra/auth-mail/check-static.rb` đọc các manifest và chính sách mẫu.
 `bash infra/auth-mail/check-render.sh` cần Docker Compose và jq, chỉ render fixture không có secrets
-thật và không start container. Cả hai không thay cho thử runtime Podman/egress ở môi trường đích.
+thật và không start container. Có thể dùng Docker Compose độc lập trong PATH.
+Trên VM Linux Podman rootless dành riêng cho thử nghiệm, chạy
+`bash infra/auth-mail/check-proxy.sh IMAGE_LOCAL` với image cục bộ có Squid 6, Python 3, curl,
+OpenSSL và sh. Dành riêng hai dải 10.55.124.0/24 và 192.0.2.0/24. Bài kiểm dùng hai bridge
+internal và chứng chỉ tạm cho máy chủ TLS cục bộ. Không gọi nhà cung cấp. Phải chạy lại
+trên mạng đích với image đã ghim và quyền thử riêng.

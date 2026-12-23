@@ -45,6 +45,7 @@ rustls = { version = "0.23", default-features = false }
 httpdate = "1"
 email_address = { version = "0.2.9", default-features = false }
 libc = "0.2"
+rustix = { version = "1.1.6", features = ["process"] }
 sha2 = "0.11.3"
 subtle = "2.6.1"
 unicode-normalization = "0.1.26"

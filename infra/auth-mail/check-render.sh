@@ -2,14 +2,20 @@
 # Render-only check with Docker Compose and stand-ins. No daemon, network, DB or credential needed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+umask 077
 fixture=$(mktemp -d)
-trap 'rmdir "$fixture/socket" "$fixture/resend"; unlink "$fixture/public.env"; for name in app-runtime worker-runtime identity-runtime app-migrator identity-migrator notifications-runtime notifications-migrator provision; do unlink "$fixture/$name.env"; done; rmdir "$fixture"' EXIT
-mkdir "$fixture/socket" "$fixture/resend"
+compose=(docker compose)
+if command -v docker-compose >/dev/null; then compose=(docker-compose); fi
+trap 'unlink "$fixture/google/client.json"; rmdir "$fixture/google" "$fixture/socket" "$fixture/resend"; unlink "$fixture/public.env"; for name in app-runtime worker-runtime identity-runtime app-migrator identity-migrator notifications-runtime notifications-migrator provision; do unlink "$fixture/$name.env"; done; rmdir "$fixture"' EXIT
+mkdir "$fixture/socket" "$fixture/resend" "$fixture/google"
+# A random stand-in only in the bind, never interpolated into Compose.
+marker=$(openssl rand -hex 24)
+printf '{"client_secret":"%s"}\n' "$marker" > "$fixture/google/client.json"
 for name in app-runtime worker-runtime identity-runtime app-migrator identity-migrator notifications-runtime notifications-migrator provision; do
     touch "$fixture/$name.env"
 done
-unset VINK_PROD_AUTH_SIGN_IN VINK_TEST_AUTH_SIGN_IN VINK_AUTH_SIGN_IN
-unset VINK_PROD_RESEND_FROM VINK_TEST_RESEND_FROM VINK_PUBLIC_ORIGIN
+# Never follow a caller's real *_SECRETS_DIR or read their env_file.
+for key in "${!VINK_@}"; do unset "$key"; done
 cat > "$fixture/public.env" <<CONF
 VINK_POSTGRES_VOLUME=vink-render-check-postgres
 VINK_PUBLIC_ORIGIN=https://qualification.example.test
@@ -49,9 +55,40 @@ for realm in production test; do
         mail=vink-test-auth-mail
         db=auth-test-db
     fi
-    base=(docker compose --project-name vink-auth-render --env-file "$fixture/public.env"
+    prefix=${flag%_AUTH_SIGN_IN}
+    other_prefix=${other%_AUTH_SIGN_IN}
+    base=("${compose[@]}" --project-name vink-auth-render --env-file "$fixture/public.env"
         -f services/postgres/compose.yaml -f "infra/$realm/compose.yaml")
     render=("${base[@]}" -f "infra/$realm/auth-resend.compose.yaml" config --format json)
+    google=("${base[@]}" -f "infra/$realm/auth-resend.compose.yaml" -f "infra/$realm/auth-google.compose.yaml" config --format json)
+    mail_env=("$sender=no-reply@fixture.example")
+    extra=("${prefix}_GOOGLE_CLIENT_ID=$realm.apps.example" "${prefix}_GOOGLE_SECRETS_DIR=$fixture/google"
+        "${prefix}_GOOGLE_REDIRECT_URI=https://$realm.example/api/v1/auth/google/callback")
+    # Mail alone stays usable without a Google mount. Cross-realm references cannot satisfy prerequisites.
+    env "${mail_env[@]}" "${prefix}_AUTH_GOOGLE=enabled" "${render[@]}" | jq -e '
+        .services.app.environment.VINK_AUTH_GOOGLE == null
+        and .services.identity.environment.VINK_IDENTITY_GOOGLE_REALM == null' >/dev/null
+    if env "${mail_env[@]}" "${extra[@]/$prefix/$other_prefix}" "${google[@]}" >/dev/null 2>&1; then
+        echo "$realm accepted references from another realm" >&2
+        exit 1
+    fi
+    if env "${mail_env[@]}" "${extra[@]}" "${prefix}_GOOGLE_SECRETS_DIR=" "${google[@]}" >/dev/null 2>&1; then
+        echo "$realm accepted a missing Google directory reference" >&2
+        exit 1
+    fi
+    env "${mail_env[@]}" "${extra[@]}" "${other_prefix}_AUTH_GOOGLE=enabled" "${google[@]}" |
+        jq -e --arg realm "${prefix#VINK_}" --arg dir "$fixture/google" --rawfile document "$fixture/google/client.json" '
+            (tostring | contains(($document | fromjson).client_secret) | not)
+            and .services.app.environment.VINK_AUTH_GOOGLE == "disabled"
+            and .services.identity.environment.VINK_IDENTITY_GOOGLE_REALM == ($realm | ascii_downcase)
+            and .services.identity.environment.VINK_IDENTITY_GOOGLE_PROXY == "http://vink-google-egress:3128"
+            and (.services.identity.volumes | any(.target == "/run/vink-google" and .source == $dir and .read_only))
+            and (.services.identity.volumes | any(.target == "/run/vink-resend" and .source != $dir and .read_only))
+            and (.services | del(.identity) | tostring | (contains($dir) or contains("VINK_IDENTITY_GOOGLE")) | not)' >/dev/null
+    env "${mail_env[@]}" "${extra[@]}" "$flag=enabled" "${prefix}_AUTH_GOOGLE=enabled" "${google[@]}" | jq -e '
+        .services.app.environment.VINK_AUTH_GOOGLE == "enabled"
+        and .services.app.environment.VINK_AUTH_SIGN_IN == "enabled"
+        and .services.worker.environment.VINK_AUTH_GOOGLE == null' >/dev/null
     # Omitting the overlay must not allow a same-named shell flag to activate App.
     env "$flag=enabled" "${base[@]}" config --format json | jq -e '
         .services.app.environment.VINK_AUTH_SIGN_IN == "disabled"

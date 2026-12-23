@@ -1,0 +1,19 @@
+# Optional fourth file after auth-resend. Requires a qualified, separate Google listener.
+services:
+  app:
+    environment:
+      VINK_AUTH_GOOGLE: ${VINK_PROD_AUTH_GOOGLE:-disabled}
+  identity:
+    environment:
+      VINK_IDENTITY_GOOGLE_REALM: prod
+      VINK_IDENTITY_GOOGLE_CLIENT_ID: ${VINK_PROD_GOOGLE_CLIENT_ID:?Web client required}
+      VINK_IDENTITY_GOOGLE_REDIRECT_URI: ${VINK_PROD_GOOGLE_REDIRECT_URI:?registered Product callback required}
+      VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE: /run/vink-google/client.json
+      VINK_IDENTITY_GOOGLE_PROXY: http://vink-google-egress:3128
+    volumes:
+      - type: bind
+        source: ${VINK_PROD_GOOGLE_SECRETS_DIR:?dedicated Google directory required}
+        target: /run/vink-google
+        read_only: true
+        bind:
+          create_host_path: false

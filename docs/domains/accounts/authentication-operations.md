@@ -50,7 +50,7 @@ VINK_IDENTITY_SOCKET=/run/vink/identity.sock
 VINK_IDENTITY_SERVER_UID=<uid của vink-identity>
 VINK_TRUSTED_PROXIES=<IP/CIDR của reverse proxy>   # để trống nếu App nhận kết nối trực tiếp
 VINK_AUTH_SIGN_IN=disabled                          # mặc định ở production; xem §3
-# VINK_AUTH_GOOGLE: chưa đặt trước khi đạt google-sign-in.md, mục 7
+VINK_AUTH_GOOGLE=disabled                           # giữ tắt đến khi đủ điều kiện §3.2
 # VINK_STAFF_ORIGIN / VINK_STAFF_SIGN_IN: chưa đặt trước gate Q14 (#747); xem staff-session.md
 ```
 
@@ -90,6 +90,48 @@ Xem [bàn giao cấu hình production](../../../infra/production/production-hand
 cấu hình VPS, khôi phục khóa từ Google Secret Manager và giữ overlay khi đổi image.
 Để dừng cấp phiên mới, đặt `VINK_PROD_AUTH_SIGN_IN=disabled` rồi recreate riêng App bằng
 cùng tập manifest và release env. Giữ Identity để phiên hiện hữu xác minh và đăng xuất.
+
+### 3.2 Google cho Product Web
+
+**Mặc định tắt.** Xem [overlay, tệp secret và hai proxy](../../../infra/auth-mail/README.md#google-cho-product-web)
+và [điều kiện phát hành](google-sign-in.md#7-hiệu-suất-cấu-hình-và-phát-hành). Cấu hình mẫu
+không xác nhận quyền, host, OAuth client, nội dung pháp lý hoặc môi trường thật.
+
+1. **Trước staging (#1239, #1246).** Đối chiếu chủ dự án, người giữ khóa, URL công khai,
+   Web client và URI chính xác bằng Product origin HTTPS đã xác minh cộng
+   `/api/v1/auth/google/callback`, không wildcard, Staff hay dấu / cuối.
+   [Google cho phép ngoại lệ với phạm vi cơ bản](https://support.google.com/cloud/answer/15549945?hl=en).
+   Với `openid email`, danh sách test user của External Testing không giới hạn người đăng nhập.
+   Trước thử thật phải có kiểm soát riêng cho tester trên toàn host staging, gồm cả callback.
+   Thử từ trình duyệt ngoài danh sách và kiểm từ chối trước khi tới App, sau đó kiểm tester
+   được phép quay lại đúng phiên trình duyệt. Thiếu bằng chứng thì giữ tắt.
+2. **Khả dụng.** Kiểm Identity `/health/ready`, `mail_transport=resend_api`, và
+   `GET /identity/v1/capabilities` qua socket đúng UID. `operations.google=available` chỉ
+   xác nhận cấu hình. Kiểm CONNECT và TLS riêng cho từng đích, sai listener phải bị chặn.
+   Với quyền thử riêng, kiểm khách `GET /api/v1/auth/session` và nút ở `/me`. Cần cả
+   `VINK_AUTH_SIGN_IN`, `VINK_AUTH_GOOGLE` bật và capability. App giữ kết quả khả dụng
+   10 giây, không khả dụng 5 giây. Google lỗi mạng vẫn có thể hiện nút. Xác nhận mật khẩu
+   và mã email thực sự cấp phiên đúng tài khoản trong lúc cắt riêng proxy Google.
+3. **Theo dõi.** Chỉ ghi số đếm theo loại lỗi, độ trễ và tỷ lệ `429`, `503` hoặc kết quả
+   `unavailable`. Che query, Location, cookie, body, mã, token, email và định danh trên edge,
+   App, proxy, log, trace và mọi artifact. Mỗi mạng trong 15 phút có 15 lượt bắt đầu và
+   30 lượt cho từng thao tác callback, xác nhận, hủy. Lượt và OTP tối đa 10 phút, 5 lần sai,
+   vẫn áp dụng trần thư §1. Identity giới hạn 8 lượt I/O Google, 3 giây chung token và JWKS,
+   tải lại vì khóa lạ tối đa một lần/phút, chờ 5 giây sau lỗi tải. Không phát lại code.
+4. **Ngắt và hủy.** Đặt đúng `VINK_TEST_AUTH_GOOGLE` hoặc `VINK_PROD_AUTH_GOOGLE` về
+   `disabled` và recreate các App. Giữ nguyên sign-in chung, Identity và Resend. Kiểm khách
+   không thấy nút, start và xác nhận bị đóng, callback không cấp phiên. Hủy từ trình duyệt
+   giữ cookie qua `DELETE /api/v1/auth/google` cùng Origin, kể cả khi cờ tắt. Cần `204`,
+   nếu `503` giữ cookie để thử lại. Hủy có thể thu hồi phiên vừa cấp của lượt đó.
+   Chờ request đang chạy kết thúc và mọi lượt cũ hết hạn, kiểm không còn lượt hay proof
+   còn hiệu lực trước khi mở lại. Cờ tắt không tự thu hồi phiên đã giao hay gỡ liên kết.
+   Khi cần ngắt egress, chỉ dừng listener Google. Kiểm lại phiên cũ, logout và cả hai lối cũ.
+5. **Xoay khóa.** Người có quyền cấp phiên bản mới cho đúng client, kiểm bộ tham chiếu,
+   UID, mode và mount. Tạo tệp tạm cùng thư mục với quyền đúng ngay khi tạo rồi đổi tên
+   nguyên tử. Thử lượt mới khi được phép trước khi thu hồi phiên bản cũ. Nếu thất bại,
+   giữ cờ tắt, khôi phục phiên bản đã kiểm còn an toàn. Khi nghi lộ, ngắt Google, thu hồi
+   bản lộ ngay, không khôi phục bản đó. Đổi client hoặc callback cần kiểm lại ma trận và
+   recreate Identity. Không xóa dữ liệu tài khoản hay hạ schema để tắt Google.
 
 ## 4. Kiểm chứng gửi thật (trước khi bật)
 

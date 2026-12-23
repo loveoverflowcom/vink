@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::Read as _;
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -57,6 +57,8 @@ const MIN_RSA_MODULUS_BITS: usize = 2048;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct GoogleSettings {
+    /// Deployment realm bound to the secret document. Local outbox uses a plain fixture file.
+    pub realm: Option<String>,
     pub client_id: String,
     pub client_secret_file: PathBuf,
     pub redirect_uri: String,
@@ -95,9 +97,7 @@ pub struct GoogleOidc {
 }
 
 struct Inner {
-    client_id: String,
-    client_secret_file: PathBuf,
-    redirect_uri: String,
+    settings: GoogleSettings,
     token_endpoint: Url,
     jwks_endpoint: Url,
     http: Client,
@@ -249,7 +249,10 @@ impl GoogleOidc {
             return Err("client_id must be a non-empty identifier without whitespace");
         }
         validate_redirect_uri(&settings.redirect_uri, https_only)?;
-        read_client_secret(&settings.client_secret_file)?;
+        if https_only && settings.proxy.is_none() {
+            return Err("Google HTTPS requires a CONNECT proxy");
+        }
+        settings.read_secret()?;
         if max_concurrency == 0 || io_budget.is_zero() {
             return Err("invalid Google OIDC limits");
         }
@@ -272,9 +275,7 @@ impl GoogleOidc {
             .map_err(|_| "cannot initialize Google HTTPS client")?;
         Ok(Self {
             inner: Arc::new(Inner {
-                client_id: settings.client_id,
-                client_secret_file: settings.client_secret_file,
-                redirect_uri: settings.redirect_uri,
+                settings,
                 token_endpoint,
                 jwks_endpoint,
                 http,
@@ -308,8 +309,8 @@ impl GoogleOidc {
     ) -> String {
         let mut url = Url::parse(GOOGLE_AUTHORIZE_ENDPOINT).expect("fixed Google authorize URL");
         url.query_pairs_mut()
-            .append_pair("client_id", &self.inner.client_id)
-            .append_pair("redirect_uri", &self.inner.redirect_uri)
+            .append_pair("client_id", &self.inner.settings.client_id)
+            .append_pair("redirect_uri", &self.inner.settings.redirect_uri)
             .append_pair("response_type", "code")
             .append_pair("scope", "openid email")
             .append_pair("state", state.expose())
@@ -348,13 +349,16 @@ impl GoogleOidc {
         deadline: Instant,
     ) -> Result<String, GoogleError> {
         let remaining = remaining_budget(deadline)?;
-        let secret = read_client_secret(&self.inner.client_secret_file)
+        let secret = self
+            .inner
+            .settings
+            .read_secret()
             .map_err(|_| GoogleError::Unavailable)?;
         let form = [
             ("grant_type", "authorization_code"),
             ("code", code),
-            ("redirect_uri", self.inner.redirect_uri.as_str()),
-            ("client_id", self.inner.client_id.as_str()),
+            ("redirect_uri", self.inner.settings.redirect_uri.as_str()),
+            ("client_id", self.inner.settings.client_id.as_str()),
             ("client_secret", secret.as_str()),
             ("code_verifier", verifier.expose()),
         ];
@@ -429,7 +433,12 @@ impl GoogleOidc {
             .map_err(|_| GoogleError::InvalidToken)?;
 
         let now = self.now_unix_seconds()?;
-        verify_claims(&data.claims, &self.inner.client_id, expected_nonce, now)
+        verify_claims(
+            &data.claims,
+            &self.inner.settings.client_id,
+            expected_nonce,
+            now,
+        )
     }
 
     async fn resolve_signing_key(
@@ -871,39 +880,78 @@ pub(crate) fn validate_proxy_url(raw: &str) -> Result<Url, &'static str> {
     Ok(proxy)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeploymentSecret {
+    realm: String,
+    client_id: String,
+    redirect_uri: String,
+    client_secret: String,
+}
+
+impl GoogleSettings {
+    // Validate the complete binding on the same read as the secret, including after atomic rotation.
+    fn read_secret(&self) -> Result<String, &'static str> {
+        let raw = read_client_secret(&self.client_secret_file)?;
+        let secret = if let Some(expected) = &self.realm {
+            let doc: DeploymentSecret =
+                serde_json::from_str(&raw).map_err(|_| "invalid Google client secret document")?;
+            if doc.realm != *expected
+                || doc.client_id != self.client_id
+                || doc.redirect_uri != self.redirect_uri
+            {
+                return Err("Google client secret does not match deployment");
+            }
+            doc.client_secret
+        } else {
+            if raw.starts_with('{') {
+                return Err("deployment credentials are not accepted with local outbox");
+            }
+            raw.trim_end_matches(['\r', '\n']).to_owned()
+        };
+        if secret.len() > MAX_CLIENT_SECRET_BYTES as usize
+            || secret.is_empty()
+            || secret.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Err("Google client secret must be one non-empty value");
+        }
+        Ok(secret)
+    }
+}
+
 /// Reads the client secret via the same file descriptor validated for `0600` regular-file mode,
 /// preventing rename races and hangs on accidental named pipes.
 fn read_client_secret(path: &Path) -> Result<String, &'static str> {
     let file = std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NONBLOCK)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
         .map_err(|_| "Google client secret file is not readable")?;
     let meta = file
         .metadata()
         .map_err(|_| "Google client secret file metadata unavailable")?;
-    if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
-        return Err(
-            "Google client secret must be a file without group or other access (chmod 600)",
-        );
-    }
-    let mut secret = String::new();
-    file.take(MAX_CLIENT_SECRET_BYTES + 1)
-        .read_to_string(&mut secret)
-        .map_err(|_| "cannot read Google client secret file")?;
-    let trimmed = secret.trim_end_matches(['\r', '\n']);
-    if secret.len() > MAX_CLIENT_SECRET_BYTES as usize
-        || trimmed.is_empty()
-        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    if !meta.is_file()
+        || meta.mode() & 0o7777 != 0o600
+        || meta.uid() != rustix::process::geteuid().as_raw()
+        || meta.nlink() != 1
     {
-        return Err("Google client secret file must contain one non-empty secret");
+        return Err("Google client secret must be an Identity-owned regular file (chmod 600)");
     }
-    Ok(trimmed.to_owned())
+    const MAX_DOCUMENT_BYTES: u64 = 4096;
+    let mut raw = String::new();
+    file.take(MAX_DOCUMENT_BYTES + 1)
+        .read_to_string(&mut raw)
+        .map_err(|_| "cannot read Google client secret file")?;
+    if raw.len() > MAX_DOCUMENT_BYTES as usize {
+        return Err("Google client secret file too large");
+    }
+    Ok(raw)
 }
 
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
     use std::sync::Mutex as StdMutex;
     use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
@@ -955,10 +1003,11 @@ mod tests {
 
         fn settings(&self) -> GoogleSettings {
             GoogleSettings {
+                realm: None,
                 client_id: CLIENT_ID.into(),
                 client_secret_file: self.secret.clone(),
                 redirect_uri: REDIRECT_URI.into(),
-                proxy: None,
+                proxy: Some("http://127.0.0.1:9".into()),
             }
         }
     }
@@ -1869,7 +1918,7 @@ mod tests {
             std::fs::set_permissions(&scratch.secret, std::fs::Permissions::from_mode(mode))
                 .unwrap()
         };
-        for mode in [0o640, 0o604, 0o644, 0o660, 0o000] {
+        for mode in [0o400, 0o700, 0o640, 0o604, 0o644, 0o660, 0o000] {
             chmod(mode);
             assert!(GoogleOidc::new(scratch.settings()).is_err(), "{mode:o}");
         }
@@ -1889,10 +1938,13 @@ mod tests {
             .unwrap()
             .write_all(b"rotated-secret\r\n")
             .unwrap();
-        assert_eq!(
-            read_client_secret(&scratch.secret).unwrap(),
-            "rotated-secret"
-        );
+        assert_eq!(scratch.settings().read_secret().unwrap(), "rotated-secret");
+
+        let link = scratch.dir.join("symlink");
+        std::os::unix::fs::symlink(&scratch.secret, &link).unwrap();
+        assert!(read_client_secret(&link).is_err());
+        std::fs::hard_link(&scratch.secret, scratch.dir.join("alias")).unwrap();
+        assert!(read_client_secret(&scratch.secret).is_err());
 
         // A pipe without a writer must neither hang nor count as a secret file.
         let pipe = scratch.dir.join("pipe");
@@ -1905,6 +1957,34 @@ mod tests {
         assert!(read_client_secret(&pipe).is_err());
         assert!(read_client_secret(&scratch.dir).is_err());
         assert!(read_client_secret(&scratch.dir.join("missing")).is_err());
+    }
+
+    #[test]
+    fn deployment_checks_the_binding_at_startup_and_on_rotation() {
+        let scratch = Scratch::new();
+        let mut settings = scratch.settings();
+        settings.proxy = None;
+        assert!(GoogleOidc::new(settings.clone()).is_err());
+        settings.proxy = Some("http://vink-google-egress:3128".into());
+        settings.realm = Some("test".into());
+        assert!(GoogleOidc::new(settings.clone()).is_err());
+        let valid = json!({
+            "realm":"test", "client_id":CLIENT_ID, "redirect_uri":REDIRECT_URI, "client_secret":FAKE_SECRET
+        });
+        std::fs::write(&scratch.secret, valid.to_string()).unwrap();
+        assert!(GoogleOidc::new(scratch.settings()).is_err());
+        let live = GoogleOidc::new(settings.clone()).unwrap();
+        for field in ["realm", "client_id", "redirect_uri"] {
+            let mut wrong = valid.clone();
+            wrong[field] = json!("prod");
+            let next = scratch.dir.join("next");
+            std::fs::write(&next, wrong.to_string()).unwrap();
+            std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o600)).unwrap();
+            std::fs::rename(&next, &scratch.secret).unwrap();
+            assert!(GoogleOidc::new(settings.clone()).is_err());
+            let err = live.inner.settings.read_secret().unwrap_err();
+            assert!(!err.contains(FAKE_SECRET));
+        }
     }
 
     #[test]

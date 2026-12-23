@@ -77,9 +77,10 @@ chạy bằng uid đã cấu hình. Chế độ mạng (ví dụ mTLS) chưa đ�
 | `VINK_IDENTITY_RESEND_PROXY` | `serve`, `resend-api` | Tùy chọn: proxy CONNECT riêng (`http://host:port`) |
 | `VINK_IDENTITY_GLOBAL_CHALLENGE_LIMIT` | `serve` | Trần mã/10 phút trên mọi địa chỉ (mặc định 200) |
 | `VINK_IDENTITY_GOOGLE_CLIENT_ID` | `serve`, `native` | Web client OAuth của đúng môi trường. Bỏ trống cả nhóm `GOOGLE` thì đăng nhập Google tắt; đặt một phần thì thoát `2` |
-| `VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE` | `serve`, `native` | File secret ngoài repo (`0600`), đọc lại mỗi lần đổi code. Không nhận secret nội tuyến |
+| `VINK_IDENTITY_GOOGLE_REALM` | `serve`, `native` + Resend | Bắt buộc khi cấu hình Google với Resend. `test` hoặc `prod` phải khớp bộ secret. Bỏ biến này với outbox cục bộ |
+| `VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE` | `serve`, `native` | [Tệp JSON riêng của realm](../../infra/auth-mail/README.md#google-cho-product-web), ngoài repo, UID của Identity, đúng `0600`, đọc lại mỗi lần đổi code. Outbox cục bộ giữ tệp một dòng. Cấm secret nội tuyến |
 | `VINK_IDENTITY_GOOGLE_REDIRECT_URI` | `serve`, `native` | Đúng chuỗi đã đăng ký: `https://<host>/api/v1/auth/google/callback`, viết ở dạng chuẩn (host chữ thường hoặc punycode, bỏ cổng 443) |
-| `VINK_IDENTITY_GOOGLE_PROXY` | `serve`, `native` | Tùy chọn: proxy CONNECT riêng (`http://host:port`). Proxy lỗi thì từ chối, không đi thẳng |
+| `VINK_IDENTITY_GOOGLE_PROXY` | `serve`, `native` | Bắt buộc với endpoint Google thật. Dùng proxy CONNECT riêng (`http://host:port`) tách Resend. Proxy lỗi thì từ chối, không đi thẳng |
 | `VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL`, `VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL` | `serve`, chỉ bản build `--features google-fixture` | Issuer giả để kiểm chứng. Chỉ nhận đủ cặp trên loopback, với `local-outbox` và không proxy. Bản mặc định thoát `2` khi thấy một trong hai biến |
 | `VINK_LOG_FORMAT` | mọi lệnh | `text` (mặc định) hoặc `json`; `RUST_LOG` chỉnh filter |
 

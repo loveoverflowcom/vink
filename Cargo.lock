@@ -4626,6 +4626,7 @@ dependencies = [
  "prost",
  "reqwest",
  "ring",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

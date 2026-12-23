@@ -24,6 +24,28 @@ realms.each do |realm, stub|
   check(base_services['app']['environment']['VINK_AUTH_SIGN_IN'] == 'disabled', "#{realm}: base gate open")
   check(base_services['worker']['environment']['VINK_AUTH_SIGN_IN'] == 'disabled', "#{realm}: worker gate open")
   check(base_services['identity']['volumes'].none? { |v| v.end_with?(mail_mount) }, "#{realm}: key in base")
+  google = manifest(root / "infra/#{realm}/auth-google.compose.yaml")
+  [base, overlay].each do |file|
+    check(!file.to_s.match?(/VINK_\w*GOOGLE|\/run\/vink-google/),
+          "#{realm}: Google settings must be opt-in")
+  end
+  # The fourth file must not change networks, mail, sign-in or expose a credential to any peer.
+  required = ->(key, hint) { "${#{prefix}_GOOGLE_#{key}:?#{hint} required}" }
+  expected = {
+    'app' => { 'environment' => { 'VINK_AUTH_GOOGLE' => "${#{prefix}_AUTH_GOOGLE:-disabled}" } },
+    'identity' => {
+      'environment' => {
+        'VINK_IDENTITY_GOOGLE_REALM' => stub,
+        'VINK_IDENTITY_GOOGLE_CLIENT_ID' => required.call('CLIENT_ID', 'Web client'),
+        'VINK_IDENTITY_GOOGLE_REDIRECT_URI' => required.call('REDIRECT_URI', 'registered Product callback'),
+        'VINK_IDENTITY_GOOGLE_PROXY' => 'http://vink-google-egress:3128',
+        'VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE' => '/run/vink-google/client.json'
+      },
+      'volumes' => [{ 'type' => 'bind', 'source' => required.call('SECRETS_DIR', 'dedicated Google directory'),
+                      'target' => '/run/vink-google', 'read_only' => true, 'bind' => { 'create_host_path' => false } }]
+    }
+  }
+  check(google == { 'services' => expected }, "#{realm}: Google overlay, realm or private mount changed")
   app = services.fetch('app')
   identity = services.fetch('identity')
   check(app['environment']['VINK_AUTH_SIGN_IN'] == "\${#{prefix}_AUTH_SIGN_IN:-disabled}", "#{realm}: gate not isolated/fail closed")
@@ -53,20 +75,29 @@ realms.each do |realm, stub|
   end
 end
 
-policy = (root / 'infra/auth-mail/squid.conf.example').read
-ordered_rules = [
-  'acl resend_api dstdomain -n api.resend.com',
-  'acl resend_https port 443',
-  'http_access deny !CONNECT',
-  'http_access deny !identity_peer',
-  'http_access deny !resend_api',
-  'http_access deny !resend_https',
-  'http_access deny to_localhost',
-  'http_access deny to_linklocal',
-  'http_access deny private_dst',
-  'http_access allow identity_peer resend_api resend_https',
-  'http_access deny all'
-]
-actual = policy.lines.map(&:strip).select { |line| line.start_with?('http_access ', 'acl resend_') }
-check(actual == ordered_rules, 'proxy policy no longer permits only the exact HTTPS CONNECT allowlist')
-puts 'Auth overlays: activation defaults, environment separation, secret mounts, networks and proxy policy OK (static only)'
+{
+  'resend' => ['squid.conf.example', 'api.resend.com'],
+  'google' => ['google-squid.conf.example', 'oauth2.googleapis.com www.googleapis.com']
+}.each do |name, (file, hosts)|
+  rules = (root / 'infra/auth-mail' / file).read.lines.map(&:strip).reject { |s| s.empty? || s.start_with?('#') }
+  expected = [
+    'http_port PRIVATE_LISTENER_IP:3128',
+    'acl identity_peer src IDENTITY_PEER_CIDR',
+    "acl #{name}_api dstdomain -n #{hosts}",
+    "acl #{name}_https port 443",
+    'acl private_dst dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4 fc00::/7 ff00::/8',
+    'http_access deny !CONNECT',
+    'http_access deny !identity_peer',
+    "http_access deny !#{name}_api",
+    "http_access deny !#{name}_https",
+    'http_access deny to_localhost',
+    'http_access deny to_linklocal',
+    'http_access deny private_dst',
+    "http_access allow identity_peer #{name}_api #{name}_https",
+    'http_access deny all',
+    'cache deny all',
+    'access_log none'
+  ]
+  check(rules == expected, "#{name}: expected a dedicated exact Identity CONNECT policy")
+end
+puts 'Auth overlays: separate activation, realm, mounts, networks and both CONNECT policies OK (static only)'
