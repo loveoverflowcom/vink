@@ -152,12 +152,14 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
     );
     request(
         "auth.google.start.request.pb",
-        auth_pb::GoogleSignInStartRequest::from(&json::<
-            crate::contract::GoogleSignInStartRequest,
-        >("auth.google.start.request.json")),
+        auth_pb::GoogleSignInStartRequest::from(
+            &json::<crate::contract::GoogleSignInStartRequest>("auth.google.start.request.json"),
+        ),
     );
-    let google_started: crate::contract::GoogleSignInStarted =
-        pair("auth.google.start.response.json", "auth.google.start.response.pb");
+    let google_started: crate::contract::GoogleSignInStarted = pair(
+        "auth.google.start.response.json",
+        "auth.google.start.response.pb",
+    );
     assert!(
         google_started
             .authorize_url

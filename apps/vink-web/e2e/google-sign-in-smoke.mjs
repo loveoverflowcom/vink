@@ -2,10 +2,13 @@
 // `vink-identity` (`google-fixture`) on scratch PostgreSQL with the loopback fixture issuer.
 // Navigation to `https://accounts.google.com/o/oauth2/v2/auth` is intercepted inside Chrome;
 // nothing ever leaves loopback. Fault injections (e.g., 503 cancel, 429 Retry-After, hostile
-// authorize_url, reversed Set-Cookie ordering) are labeled where used.
+// authorize_url, a late answer) are labeled where used.
 
-import { HYDRATED, STANDING, fill, mailedCode, q } from './auth-smoke.mjs';
+import { HYDRATED, STANDING, account, fill, mailedCode, q, signIn } from './auth-smoke.mjs';
 import { createContrastMeasure } from './auth-r3-smoke.mjs';
+
+const READER = '/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu';
+const TAB_SIGNAL = `(() => { const c = new BroadcastChannel('vink-session'); c.postMessage('changed'); c.close(); })()`;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -105,6 +108,67 @@ async function startGoogleAndCapture(page, check, label, clickTarget = '#google-
   }
 }
 
+/** Returns from Google as the browser would. The App redirects, so the final URL is the caller's to await. */
+async function comeBack(page, base, attempt, code) {
+  await page.send('Page.navigate', {
+    url: `${base}/api/v1/auth/google/callback?state=${encodeURIComponent(attempt.state)}&code=${encodeURIComponent(code)}`,
+  });
+}
+
+/**
+ * Lets the server finish the next `method path` but keeps its whole answer, `Set-Cookie`
+ * included, away from Chrome until `release()`: the order in which two answers reach the cookie
+ * jar is then ours. The request is the page's own; only the transport is replayed from Node.
+ */
+async function holdWholeAnswer(page, base, method, path) {
+  let held;
+  const arrived = new Promise((resolve, reject) => {
+    held = async (event) => {
+      if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
+      const { requestId, request } = event.params;
+      if (request.method !== method || new URL(request.url).pathname !== path) {
+        await page.send('Fetch.continueRequest', { requestId }).catch(() => {});
+        return;
+      }
+      try {
+        const { cookies } = await page.send('Network.getCookies', { urls: [base] });
+        const response = await fetch(request.url, {
+          method,
+          redirect: 'manual',
+          headers: {
+            ...request.headers,
+            Origin: base,
+            Cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
+          },
+          body: request.postDataEntries?.length
+            ? Buffer.concat(request.postDataEntries.map((part) => Buffer.from(part.bytes, 'base64')))
+            : undefined,
+        });
+        const body = Buffer.from(await response.arrayBuffer()).toString('base64');
+        const headers = [...response.headers].filter(([name]) => name !== 'set-cookie')
+          .concat(response.headers.getSetCookie().map((value) => ['set-cookie', value]))
+          .map(([name, value]) => ({ name, value }));
+        resolve({ requestId, status: response.status, headers, body, setCookies: response.headers.getSetCookie() });
+      } catch (error) {
+        reject(error);
+      }
+    };
+  });
+  page.cdp.listeners.push(held);
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: `*${path}`, requestStage: 'Request' }] });
+  return {
+    arrived,
+    async release() {
+      const answer = await arrived;
+      await page.send('Fetch.fulfillRequest', {
+        requestId: answer.requestId, responseCode: answer.status, responseHeaders: answer.headers, body: answer.body,
+      });
+      page.cdp.listeners.splice(page.cdp.listeners.indexOf(held), 1);
+      await page.send('Fetch.disable');
+    },
+  };
+}
+
 async function clearCookies(page) {
   await page.send('Network.clearBrowserCookies');
 }
@@ -168,6 +232,8 @@ async function verifyConfirmSurface(page, check, label) {
 async function checkNoteState(page, check, base, stateKey, expectedCopy, expectedTone) {
   await page.goto(`${base}/me?google=${stateKey}`);
   await page.waitFor(`${HYDRATED} && document.querySelector('#auth-note')`, `auth-note for ${stateKey}`);
+  // The person has just come back: the sentence takes focus once.
+  await page.waitFor(`document.activeElement?.id === 'auth-note'`, `${stateKey} note receives focus`);
   const measured = await page.eval(`(() => {
     const note = document.querySelector('#auth-note');
     const icon = note.querySelector('.vk-ui-icon');
@@ -210,6 +276,17 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
       withGoogle.fits,
     `#1244 AC-01 button brand, white G backing, no SDK, single filled button (${JSON.stringify(withGoogle)})`,
   );
+
+  // #1240 AC-03: Tab follows the reading order.
+  await page.eval(`${q('#password-login-username')}.focus()`);
+  const stops = [];
+  for (let i = 0; i < 6; i++) {
+    stops.push(await page.eval(`(() => { const a = document.activeElement; return a.id || (a.closest('.vk-ui-field__reveal') ? 'reveal' : a.tagName); })()`));
+    await page.key('Tab');
+  }
+  stops.push(await page.eval('document.activeElement?.id'));
+  const order = ['password-login-username', 'password-login-password', 'password-login-submit', 'google-sign-in', 'use-email-code', 'use-registration'];
+  check(JSON.stringify(stops.filter((id) => order.includes(id))) === JSON.stringify(order), `#1240 AC-03 Tab order on /me (${stops.join(' → ')})`);
 
   // Light/dark captures at wide (1280x900) and narrow (390x844).
   for (const [w, h, tag] of [[1280, 900, 'wide'], [390, 844, 'narrow']]) {
@@ -310,6 +387,8 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
   await page.goto(`${args.base}/me?next=%2Fdesk%3Ftab%3Ddrafts`);
   await page.waitFor(`${HYDRATED} && document.querySelector('#google-sign-in')`, 'guest /me with next');
   const gmailAttempt = await startGoogleAndCapture(page, check, 'new-gmail');
+  // The navigation above was stopped, as a person can do: the page stays, so must the button.
+  await page.waitFor(`${q('#google-sign-in')}?.dataset.state === 'enabled'`, 'Google button works again after a stopped navigation', 12000);
   check(
     gmailAttempt.method === 'S256' && gmailAttempt.scope === 'openid email' && gmailAttempt.state.length > 0,
     `#1244 AC-02 PKCE S256 and minimal scope (${JSON.stringify(gmailAttempt)})`,
@@ -319,7 +398,7 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     email_verified: true,
     name: 'Tên Google Không Được Điền',
   });
-  await page.goto(`${args.base}/api/v1/auth/google/callback?state=${encodeURIComponent(gmailAttempt.state)}&code=${encodeURIComponent(gmailCode)}`);
+  await comeBack(page, args.base, gmailAttempt, gmailCode);
   await page.waitFor(`${HYDRATED} && ${STANDING} === 'needs_principal' && document.querySelector('#pen-name-form')`, 'needs_principal after gmail callback');
   check(
     await page.eval(`document.querySelector('#pen-name').value === '' && !document.querySelector('.vk-auth-stepper')`),
@@ -338,7 +417,7 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     email: 'moi.web@gmail.com',
     email_verified: true,
   });
-  await page.goto(`${args.base}/api/v1/auth/google/callback?state=${encodeURIComponent(returnAttempt.state)}&code=${encodeURIComponent(returnCode)}`);
+  await comeBack(page, args.base, returnAttempt, returnCode);
   await page.waitFor(`location.pathname === '/desk' && location.search === '?tab=drafts'`, 'returning Google user lands on safe next');
 
   // --- AC-03: third-party mailbox (google_sign_up) and existing email (google_link) identical ---
@@ -350,9 +429,11 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     email: 'khach.moi@example.test',
     email_verified: true,
   });
-  await page.goto(`${args.base}/api/v1/auth/google/callback?state=${encodeURIComponent(signUpAttempt.state)}&code=${encodeURIComponent(signUpCode)}`);
+  await comeBack(page, args.base, signUpAttempt, signUpCode);
   await page.waitFor(`${HYDRATED} && document.querySelector('#google-confirm')`, 'confirm screen for sign-up');
   const signUpView = await verifyConfirmSurface(page, check, 'google_sign_up');
+  // This attempt is cancelled below; its code must not be mistaken for the next one.
+  await mailedCode(outbox, 'khach.moi@example.test', seenMail);
 
   // Wrong OTP keeps 6 digits and focuses input.
   await fill(page, '#google-confirm-code', '000000');
@@ -394,13 +475,39 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
   await page.click('#google-confirm-other');
   await page.waitFor(`document.querySelector('#password-login') && !location.search.includes('google=confirm')`, 'cancel 204 returns to login');
 
+  // Another tab's session signal remounts the guest form. The cancelled attempt must stay closed.
+  await page.eval(`${q('#password-login')}.dataset.before = 'signal'`);
+  await page.eval(TAB_SIGNAL);
+  await page.waitFor(`${STANDING} === 'anonymous' && ${q('.vk-auth-entry form')} && !document.querySelector('[data-before=signal]')`, 'guest form remounted by the tab signal');
+  check(await page.eval(`Boolean(${q('#password-login')}) && !${q('#google-confirm')}`), '#1244 AC-03 a tab signal never reopens a cancelled Google attempt');
+
+  // The same person tries again and finishes: a new account, no email shown before the code.
+  const again = await startGoogleAndCapture(page, check, 'google-sign-up-again');
+  await comeBack(page, args.base, again, await approve(issuer, again, 'sub-web-third-party', {
+    email: 'khach.moi@example.test', email_verified: true,
+  }));
+  await page.waitFor(`${HYDRATED} && document.querySelector('#google-confirm')`, 'confirm screen again');
+  await page.reload();
+  await page.waitFor(`document.querySelector('#google-confirm')`, 'reload keeps the pending code step');
+  await fill(page, '#google-confirm-code', await mailedCode(outbox, 'khach.moi@example.test', seenMail));
+  await page.click('#google-confirm-submit');
+  await page.waitFor(`${STANDING} === 'needs_principal' && document.querySelector('#pen-name')`, 'sign-up reaches the pen name');
+  check(await page.eval(`!location.search.includes('google') && ${q('#pen-name')}.value === ''`), '#1244 AC-02 confirmed sign-up asks for a pen name, prefills nothing and drops the hint');
+  await fill(page, '#pen-name', 'Khách Mới');
+  await page.click('#pen-name-save');
+  await page.waitFor(`${STANDING} === 'active'`, 'third-party sign-up is active');
+  await page.eval(`fetch('/api/v1/auth/session', { method: 'DELETE' })`);
+  await page.eval(TAB_SIGNAL);
+  await page.waitFor(`${STANDING} === 'anonymous' && document.querySelector('#password-login')`, 'signed out on the same document');
+  check(await page.eval(`!document.querySelector('#google-confirm')`), '#1244 AC-03 signing out never reopens the finished code step');
+
   // Compare with google_link confirm screen (same email already exists -> moi.web@gmail.com).
   const linkAttempt = await startGoogleAndCapture(page, check, 'google-link');
   const linkCode = await approve(issuer, linkAttempt, 'sub-web-link-other', {
     email: 'moi.web@gmail.com',
     email_verified: true,
   });
-  await page.goto(`${args.base}/api/v1/auth/google/callback?state=${encodeURIComponent(linkAttempt.state)}&code=${encodeURIComponent(linkCode)}`);
+  await comeBack(page, args.base, linkAttempt, linkCode);
   await page.waitFor(`${HYDRATED} && document.querySelector('#google-confirm')`, 'confirm screen for link');
   const linkView = await verifyConfirmSurface(page, check, 'google_link');
   check(signUpView.lead === linkView.lead, '#1244 AC-03 sign-up and link confirm screens match identically');
@@ -463,53 +570,88 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     await page.send('Fetch.disable').catch(() => {});
   }
 
-  // --- Reversed Set-Cookie ordering check on Chrome (carried over from #1243) ---
-  await clearCookies(page);
+  // --- AC-01: the Reader shares the form but never offers Google, and keeps the typed comment ---
+  await page.goto(args.base + READER);
+  await page.waitFor(`${HYDRATED} && document.querySelector('#root-composer-send')?.dataset.state === 'enabled'`, 'guest Reader');
+  await fill(page, '#root-composer', 'Nhận xét đang soạn dở');
+  await page.click('#root-composer-send');
+  await page.waitFor(`${q('#reader-auth')}?.open && ${q('#reader-auth #password-login')}`, 'Reader sign-in sheet');
+  check(
+    await page.eval(`fetch('/api/v1/auth/session', { headers: { accept: 'application/json' } }).then((r) => r.json()).then((s) => s.google_available === true)`) &&
+      await page.eval(`!document.querySelector('#google-sign-in, #auth-legal') && Boolean(${q('#reader-auth #use-email-code')}) && ${q('#root-composer')}.value === 'Nhận xét đang soạn dở'`),
+    '#1244 AC-01 Reader omits Google while the server offers it, and keeps the comment',
+  );
+
+  // --- google_link: a Vink account made by email gains Google and stays the same account ---
+  await isolated(page, openPage, async (tab) => {
+    await tab.goto(`${args.base}/me`);
+    await tab.waitFor(`${HYDRATED} && ${STANDING} === 'anonymous'`, 'email account tab');
+    await signIn(tab, { args, seen: seenMail }, 'lien.ket@example.test', { newNativeAccount: true });
+    await fill(tab, '#pen-name', 'Đã Có Từ Trước');
+    await tab.click('#pen-name-save');
+    await tab.waitFor(`${STANDING} === 'active'`, 'email account active');
+    const before = (await account(tab)).body.principal_id;
+    await clearCookies(tab);
+    await tab.goto(`${args.base}/me`);
+    await tab.waitFor(`${HYDRATED} && document.querySelector('#google-sign-in')`, 'guest again');
+    const attempt = await startGoogleAndCapture(tab, check, 'link-existing');
+    await comeBack(tab, args.base, attempt, await approve(issuer, attempt, 'sub-web-linked', {
+      email: 'lien.ket@example.test', email_verified: true,
+    }));
+    await tab.waitFor(`${HYDRATED} && document.querySelector('#google-confirm')`, 'link asks for the code');
+    await fill(tab, '#google-confirm-code', await mailedCode(outbox, 'lien.ket@example.test', seenMail));
+    await tab.click('#google-confirm-submit');
+    await tab.waitFor(`${STANDING} === 'active'`, 'linked account active');
+    check((await account(tab)).body.principal_id === before, '#1244 AC-02 linking Google opens the same Vink account');
+  });
+
+  // --- #1243 residual: two sign-ins whose Set-Cookie answers reach Chrome in reverse order ---
+  await isolated(page, openPage, async (first, context) => {
+    await first.goto(`${args.base}/me`);
+    await first.waitFor(`${HYDRATED} && document.querySelector('#google-sign-in')`, 'reversed answers: first tab');
+    const attempt = await startGoogleAndCapture(first, check, 'reversed-answers');
+    await comeBack(first, args.base, attempt, await approve(issuer, attempt, 'sub-web-order', {
+      email: 'thu.tu@example.test', email_verified: true,
+    }));
+    await first.waitFor(`${HYDRATED} && document.querySelector('#google-confirm')`, 'reversed answers: code step');
+    await fill(first, '#google-confirm-code', await mailedCode(outbox, 'thu.tu@example.test', seenMail));
+    const late = await holdWholeAnswer(first, args.base, 'POST', '/api/v1/auth/google/link/complete');
+    await first.eval(`${q('#google-confirm-submit')}.click()`);
+    const answer = await late.arrived;
+    check(answer.status === 200 && answer.setCookies.some((c) => c.startsWith('__Host-vink_session=')), 'reversed answers: the server finished the first sign-in');
+
+    const second = await openPage(context);
+    await second.goto(`${args.base}/me`);
+    await second.waitFor(`${HYDRATED} && ${STANDING} === 'anonymous'`, 'reversed answers: second tab');
+    await signIn(second, { args, seen: seenMail }, 'lien.ket@example.test');
+    await second.waitFor(`${STANDING} === 'active'`, 'reversed answers: second sign-in wins first');
+
+    await late.release();
+    // The older answer overwrote the cookie. Both tabs must show the account the cookie now names,
+    // never the other one: standing always comes from a fresh session read.
+    for (const [tab, name] of [[first, 'first'], [second, 'second']]) {
+      await tab.waitFor(`${STANDING} === 'needs_principal' && document.querySelector('#pen-name')`, `reversed answers: ${name} tab follows the cookie`);
+    }
+    check((await account(second)).status !== 200, '#1243 reversed Set-Cookie: both tabs converge on the session the cookie names');
+
+    // A stale session cookie that lands after sign-out opens nothing: Identity revoked it.
+    const { cookies: jar } = await second.send('Network.getCookies', { urls: [args.base] });
+    const stale = jar.find((c) => c.name === '__Host-vink_session');
+    const out = await second.eval(`fetch('/api/v1/auth/session', { method: 'DELETE' }).then((r) => r.status)`);
+    await second.send('Network.setCookie', {
+      name: stale.name, value: stale.value, url: args.base, secure: true, httpOnly: true, sameSite: 'Lax', path: '/',
+    });
+    await second.goto(`${args.base}/me`);
+    await second.waitFor(`${HYDRATED} && ${STANDING} === 'anonymous'`, 'stale cookie after sign-out');
+    check(out === 204, '#1243 a session cookie arriving after sign-out never restores the revoked session');
+  });
+}
+
+/** Runs `body` in its own cookie jar, then returns to the main tab. */
+async function isolated(page, openPage, body) {
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext');
   try {
-    const tab = await openPage(browserContextId);
-    await tab.goto(`${args.base}/me`);
-    await tab.waitFor(`${HYDRATED} && ${STANDING} === 'anonymous'`, 'reversed Set-Cookie guest tab');
-    // Verify that after a real logout, a replayed/stale session Set-Cookie header never restores
-    // access to the revoked session (Identity revoked it server-side).
-    const attempt = await startGoogleAndCapture(tab, check, 'reversed-cookie');
-    const code = await approve(issuer, attempt, 'sub-web-gmail-new', {
-      email: 'moi.web@gmail.com',
-      email_verified: true,
-    });
-    const { cookies } = await tab.send('Network.getCookies', { urls: [args.base] });
-    const googleCookie = cookies.find((c) => c.name === '__Host-vink_google');
-    const cbRes = await fetch(
-      `${args.base}/api/v1/auth/google/callback?state=${encodeURIComponent(attempt.state)}&code=${encodeURIComponent(code)}`,
-      {
-        redirect: 'manual',
-        headers: googleCookie ? { Cookie: `__Host-vink_google=${googleCookie.value}` } : {},
-      },
-    );
-    const staleCookie = cbRes.headers.getSetCookie?.().find((c) => c.startsWith('__Host-vink_session=')) ?? '';
-    const stalePair = staleCookie.split(';')[0];
-    if (stalePair) {
-      // Logout using that session so Identity revokes it.
-      await fetch(`${args.base}/api/v1/auth/session`, {
-        method: 'DELETE',
-        headers: { Origin: args.base, Cookie: stalePair },
-      });
-      // Inject the stale cookie into Chrome as if its Set-Cookie arrived late after logout.
-      await tab.send('Network.setCookie', {
-        name: '__Host-vink_session',
-        value: stalePair.slice('__Host-vink_session='.length),
-        url: args.base,
-        secure: true,
-        httpOnly: true,
-        sameSite: 'Lax',
-        path: '/',
-      });
-      await tab.goto(`${args.base}/me`);
-      await tab.waitFor(`${HYDRATED} && ${STANDING} === 'anonymous'`, 'stale Set-Cookie stays anonymous');
-      check(true, '#1244 #1243 reversed Set-Cookie after logout never restores the revoked account');
-    } else {
-      check(false, '#1244 #1243 callback did not issue __Host-vink_session for reversed Set-Cookie test');
-    }
+    await body(await openPage(browserContextId), browserContextId);
   } finally {
     await page.cdp.send('Target.disposeBrowserContext', { browserContextId });
     await page.send('Page.bringToFront');

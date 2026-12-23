@@ -451,6 +451,81 @@ enum IdentityPhase {
     },
 }
 
+/// The loopback issuer process and the settings that point the fixture Identity at it.
+struct GoogleFixture {
+    _issuer: Guard,
+    origin: String,
+    identity_env: Vec<(&'static str, std::ffi::OsString)>,
+}
+
+fn google_fixture(
+    root: &Path,
+    default_identity: &Path,
+    dir: &Path,
+) -> Result<GoogleFixture, String> {
+    // Always built: Cargo is a no-op when fresh, and a kept binary from another commit would
+    // qualify code that is not in this checkout. The build overwrites the default Identity,
+    // which the other phases still run.
+    let backup = dir.join("vink-identity-default");
+    std::fs::copy(default_identity, &backup).map_err(|e| format!("keep vink-identity: {e}"))?;
+    let built = crate::build::identity_google_fixture();
+    // Remove first: overwriting a signed executable in place gets it killed on macOS.
+    let _ = std::fs::remove_file(default_identity);
+    std::fs::copy(&backup, default_identity).map_err(|e| format!("restore vink-identity: {e}"))?;
+    built?;
+
+    let mut child = Command::new(crate::lifecycle::binary(
+        root,
+        "examples/google-fixture-issuer",
+    ))
+    .env_clear()
+    .stdout(Stdio::piped())
+    .stderr(std::fs::File::create(dir.join("google-issuer.log")).map_err(|e| e.to_string())?)
+    .spawn()
+    .map_err(|e| format!("spawn google-fixture-issuer: {e}"))?;
+    let stdout = child.stdout.take().ok_or("fixture issuer has no stdout")?;
+    let issuer = Guard(Some(child));
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line)
+        .map_err(|e| format!("fixture issuer: {e}"))?;
+    let ready: serde_json::Value =
+        serde_json::from_str(&line).map_err(|e| format!("fixture issuer: {e}"))?;
+    let text = |key: &str| {
+        ready[key]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or(format!("fixture issuer announced no {key}"))
+    };
+    let port = ready["port"]
+        .as_u64()
+        .ok_or("fixture issuer announced no port")?;
+    let origin = format!("http://127.0.0.1:{port}");
+    let secret = dir.join("google-secret");
+    std::fs::write(&secret, text("client_secret")?)
+        .and_then(|()| std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)))
+        .map_err(|e| format!("google fixture secret: {e}"))?;
+    Ok(GoogleFixture {
+        _issuer: issuer,
+        identity_env: vec![
+            ("VINK_IDENTITY_GOOGLE_CLIENT_ID", text("client_id")?.into()),
+            ("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", secret.into()),
+            (
+                "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                text("redirect_uri")?.into(),
+            ),
+            (
+                "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
+                format!("{origin}/token").into(),
+            ),
+            (
+                "VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL",
+                format!("{origin}/jwks").into(),
+            ),
+        ],
+        origin,
+    })
+}
+
 /// Starts the real `vink-identity` (email-code or native authority) on its own scratch database and runs
 /// the Auth Web browser phase against an App that has no fixture principal. The local outbox is
 /// the only mail transport, so the browser check reads codes from that directory; no production
@@ -516,79 +591,23 @@ fn auth_web(
         &format!("REVOKE INSERT, UPDATE, DELETE ON _sqlx_migrations FROM {IDENTITY_ROLE}"),
     )?;
     let log = std::fs::File::create(dir.join("identity.log")).map_err(|e| e.to_string())?;
-    let mut _google_issuer: Option<Guard> = None;
-    let mut google_issuer_origin: Option<String> = None;
-    let mut identity_command = if matches!(phase, IdentityPhase::GoogleSignIn) {
-        let default_bin = server.binary(root, "vink-identity");
-        let backup = dir.join("vink-identity-default.bak");
-        let fixture_bin = crate::lifecycle::binary(root, crate::build::IDENTITY_GOOGLE_FIXTURE);
-        let issuer_bin = root.join("target/debug/examples/google-fixture-issuer");
-        if !fixture_bin.exists() || !issuer_bin.exists() {
-            if default_bin.exists() {
-                std::fs::copy(&default_bin, &backup).map_err(|e| e.to_string())?;
-            }
-            let built = crate::build::identity_google_fixture();
-            if backup.exists() {
-                let _ = std::fs::copy(&backup, &default_bin);
-                let _ = std::fs::remove_file(&backup);
-            }
-            built?;
-        }
-        let mut issuer_cmd = Command::new(&issuer_bin);
-        crate::env::clear_capabilities(&mut issuer_cmd);
-        let mut issuer_child = issuer_cmd
-            .current_dir(root)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("spawn google-fixture-issuer: {e}"))?;
-        let stdout = issuer_child
-            .stdout
-            .take()
-            .ok_or("google-fixture-issuer stdout missing")?;
-        let mut line = String::new();
-        std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line)
-            .map_err(|e| format!("read google-fixture-issuer ready line: {e}"))?;
-        let ready: serde_json::Value = serde_json::from_str(&line)
-            .map_err(|e| format!("parse google-fixture-issuer ready line: {e}"))?;
-        _google_issuer = Some(Guard(Some(issuer_child)));
-        let port = ready["port"]
-            .as_u64()
-            .ok_or("google-fixture-issuer port missing")?;
-        let issuer_origin = format!("http://127.0.0.1:{port}");
-        let secret_path = dir.join("google-secret");
-        std::fs::write(
-            &secret_path,
-            ready["client_secret"].as_str().unwrap_or_default(),
-        )
-        .and_then(|()| {
-            std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o600))
-        })
-        .map_err(|e| format!("write google fixture secret: {e}"))?;
-        let mut cmd = Command::new(&fixture_bin);
-        cmd.env(
-            "VINK_IDENTITY_GOOGLE_CLIENT_ID",
-            ready["client_id"].as_str().unwrap_or_default(),
-        )
-        .env("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", &secret_path)
-        .env(
-            "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
-            ready["redirect_uri"].as_str().unwrap_or_default(),
-        )
-        .env(
-            "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
-            format!("{issuer_origin}/token"),
-        )
-        .env(
-            "VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL",
-            format!("{issuer_origin}/jwks"),
-        );
-        google_issuer_origin = Some(issuer_origin);
-        cmd
+    let google = if matches!(phase, IdentityPhase::GoogleSignIn) {
+        Some(google_fixture(
+            root,
+            &server.binary(root, "vink-identity"),
+            &dir,
+        )?)
     } else {
-        Command::new(server.binary(root, "vink-identity"))
+        None
     };
+    let mut identity_command = Command::new(google.as_ref().map_or_else(
+        || server.binary(root, "vink-identity"),
+        |_| crate::lifecycle::binary(root, crate::build::IDENTITY_GOOGLE_FIXTURE),
+    ));
     crate::env::clear_capabilities(&mut identity_command);
+    if let Some(google) = &google {
+        identity_command.envs(google.identity_env.iter().cloned());
+    }
     let child = identity_command
         .current_dir(root)
         .arg("serve")
@@ -648,7 +667,7 @@ fn auth_web(
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    if matches!(phase, IdentityPhase::Auth) {
+    if matches!(phase, IdentityPhase::Auth | IdentityPhase::GoogleSignIn) {
         let url = server
             .env
             .iter()
@@ -810,9 +829,10 @@ fn auth_web(
             state,
         ),
         IdentityPhase::GoogleSignIn => {
-            let issuer = google_issuer_origin
-                .as_deref()
-                .ok_or("missing google fixture issuer origin")?;
+            let issuer = &google
+                .as_ref()
+                .ok_or("missing Google fixture issuer")?
+                .origin;
             smoke(
                 root,
                 &[
@@ -1410,20 +1430,20 @@ fn verify_fixtures(
                             IdentityPhase::GoogleSignIn,
                         )
                     }
-                    Scenario::AccountDeletion
-                    | Scenario::AuthorSearch
-                    | Scenario::Reputation => native_auth_scratch(
-                        &root,
-                        &server,
-                        url,
-                        &chrome,
-                        &state,
-                        match scenario {
-                            Scenario::Reputation => IdentityPhase::Reputation,
-                            Scenario::AuthorSearch => IdentityPhase::AuthorSearch,
-                            _ => IdentityPhase::AccountDeletion,
-                        },
-                    ),
+                    Scenario::AccountDeletion | Scenario::AuthorSearch | Scenario::Reputation => {
+                        native_auth_scratch(
+                            &root,
+                            &server,
+                            url,
+                            &chrome,
+                            &state,
+                            match scenario {
+                                Scenario::Reputation => IdentityPhase::Reputation,
+                                Scenario::AuthorSearch => IdentityPhase::AuthorSearch,
+                                _ => IdentityPhase::AccountDeletion,
+                            },
+                        )
+                    }
                     Scenario::AdminSystem => publication_author(
                         &root,
                         &server,

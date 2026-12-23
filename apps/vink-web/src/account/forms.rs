@@ -16,7 +16,10 @@ use vink_ui::{
 };
 use vink_ui::{FieldMode, OtpField};
 
-use super::{Command, ReaderPresentation, Reply, Session, flow::{AuthNoteTone, GoogleHint, Operation}};
+use super::{
+    Command, ReaderPresentation, Reply, Session,
+    flow::{AuthNoteTone, GoogleHint, Operation},
+};
 use crate::{
     contract::PasswordCredentials,
     session::{AuthCopy, AuthError, Millis},
@@ -353,17 +356,52 @@ pub(super) struct VerifiedRegistrationSeed {
     pub(super) session_expires: Millis,
 }
 
+/// One sentence under the heading after Google sent the person back or refused a start.
 #[derive(Clone, PartialEq, Eq)]
 enum AuthNote {
-    Static {
-        message: &'static str,
+    Message {
+        text: String,
         tone: AuthNoteTone,
     },
-    RateLimited {
-        operation: Operation,
-        with_retry_after: bool,
-    },
+    /// The server gave a `Retry-After` for this operation: count down from the auth lane.
+    Waiting(Operation),
 }
+
+impl AuthNote {
+    fn hint(hint: GoogleHint) -> Option<Self> {
+        hint.notice().map(|(text, tone)| Self::Message {
+            text: text.to_owned(),
+            tone,
+        })
+    }
+
+    /// The note for an answer that ends this Google attempt.
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
+    fn refusal(operation: Operation, error: &AuthError) -> Option<Self> {
+        match error {
+            AuthError::RateLimited {
+                retry_after_seconds: Some(_),
+            } => Some(Self::Waiting(operation)),
+            AuthError::RateLimited {
+                retry_after_seconds: None,
+            } => Self::hint(GoogleHint::Limited),
+            AuthError::ChallengeClosed => Self::hint(GoogleHint::Closed),
+            AuthError::Suspended => Self::hint(GoogleHint::Suspended),
+            AuthError::AccountDisabled => Self::hint(GoogleHint::Disabled),
+            AuthError::GoogleAlreadyLinked => Some(Self::Message {
+                text: error.message(),
+                tone: AuthNoteTone::Error,
+            }),
+            // The session read that follows shows who is signed in.
+            AuthError::AlreadySignedIn => None,
+            _ => Self::hint(GoogleHint::Unavailable),
+        }
+    }
+}
+
+/// How long the Google button keeps its spinner once the browser was told to leave the page.
+#[cfg(feature = "browser")]
+const NAVIGATION_PATIENCE: std::time::Duration = std::time::Duration::from_secs(8);
 
 #[derive(Clone, PartialEq, Eq)]
 enum Mode {
@@ -391,62 +429,47 @@ fn AuthNoteView(note: RwSignal<Option<AuthNote>>, now: ReadSignal<Millis>) -> im
         current
     });
     move || {
-        note.get().map(|current| {
-            let (icon, tone, is_rate_limited, with_retry_after, op, text) = match current {
-                AuthNote::Static { message, tone } => (
-                    if tone == AuthNoteTone::Error {
-                        IconName::Error
-                    } else {
-                        IconName::Info
-                    },
-                    if tone == AuthNoteTone::Error {
-                        "error"
-                    } else {
-                        "info"
-                    },
-                    false,
-                    false,
-                    Operation::GoogleStart,
-                    message,
-                ),
-                AuthNote::RateLimited {
-                    operation,
-                    with_retry_after,
-                } => (
-                    IconName::Info,
-                    "info",
-                    true,
-                    with_retry_after,
-                    operation,
-                    "Có quá nhiều yêu cầu. Hãy chờ ít phút rồi thử lại.",
-                ),
-            };
-            view! {
-                <div id="auth-note" class="vk-auth-note" data-tone=tone role="status" tabindex="-1">
-                    <Icon name=icon />
-                    {if is_rate_limited && with_retry_after {
-                        let waiting = session.retry_wait(op, now);
-                        view! {
-                            <div class="vk-auth-note__body">
-                                <span class="vk-ui-visually-hidden" role="alert">"Có quá nhiều yêu cầu."</span>
-                                <p aria-live="off">
-                                    {move || match waiting.get() {
-                                        Some(seconds) => format!(
-                                            "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
-                                            crate::session::wait_text(seconds)
-                                        ),
-                                        None => "Có quá nhiều yêu cầu. Bạn có thể thử lại.".to_owned(),
-                                    }}
-                                </p>
-                            </div>
-                        }
-                        .into_any()
-                    } else {
-                        view! { <p class="vk-auth-note__body">{text}</p> }.into_any()
-                    }}
-                </div>
+        note.get().map(|current| match current {
+            AuthNote::Message { text, tone } => {
+                let (icon, tone) = match tone {
+                    AuthNoteTone::Error => (IconName::Error, "error"),
+                    AuthNoteTone::Info => (IconName::Info, "info"),
+                };
+                view! {
+                    <div id="auth-note" class="vk-auth-note" data-tone=tone role="status" tabindex="-1">
+                        <Icon name=icon />
+                        <p class="vk-auth-note__body">{text}</p>
+                    </div>
+                }
+                .into_any()
+            }
+            AuthNote::Waiting(operation) => {
+                view! { <RetryNote id="auth-note" waiting=session.retry_wait(operation, now) /> }
+                    .into_any()
             }
         })
+    }
+}
+
+/// The remaining seconds change on screen only; a screen reader hears the refusal once.
+#[component]
+fn RetryNote(id: &'static str, waiting: Signal<Option<u32>>) -> impl IntoView {
+    view! {
+        <div id=id class="vk-auth-note" data-tone="info" tabindex="-1">
+            <Icon name=IconName::Info />
+            <div class="vk-auth-note__body">
+                <span class="vk-ui-visually-hidden" role="alert">"Có quá nhiều yêu cầu."</span>
+                <p aria-live="off">
+                    {move || match waiting.get() {
+                        Some(seconds) => format!(
+                            "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
+                            crate::session::wait_text(seconds)
+                        ),
+                        None => "Có quá nhiều yêu cầu. Bạn có thể thử lại.".to_owned(),
+                    }}
+                </p>
+            </div>
+        </div>
     }
 }
 
@@ -464,8 +487,8 @@ fn GoogleMark() -> impl IntoView {
     // Official four-color Google "G" on a solid white backing per Google Identity branding
     // guidelines (neutral/dark button themes require white backing directly behind the G mark).
     view! {
-        <span class="vk-google-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" focusable="false" aria-hidden="true">
+        <span class="vk-google-mark">
+            <svg viewBox="0 0 24 24" width="18" height="18" focusable="false">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                 <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
@@ -483,19 +506,15 @@ fn GoogleSignInButton(
 ) -> impl IntoView {
     let session = Session::current();
     let navigating = RwSignal::new(false);
-    let action_state = session.action(Operation::GoogleStart, now);
-    let pending = move || {
-        navigating.get()
-            || action_state.with(|s| matches!(s, ActionState::Pending { .. }))
-    };
-    let disabled = move || {
-        navigating.get()
-            || !action_state.with(ActionState::is_enabled)
-    };
-    let on_press = move |_: leptos::ev::MouseEvent| {
-        if disabled() {
-            return;
+    let action = session.action(Operation::GoogleStart, now);
+    let state = Signal::derive(move || {
+        if navigating.get() {
+            ActionState::pending(Operation::GoogleStart.status())
+        } else {
+            action.get()
         }
+    });
+    let on_press = move |()| {
         note.set(None);
         #[cfg(feature = "browser")]
         {
@@ -507,37 +526,24 @@ fn GoogleSignInButton(
                 }
                 match outcome {
                     Ok(Reply::GoogleStarted(url)) => {
-                        if super::flow::valid_google_authorize_url(&url).is_some() {
+                        // Refuses anything but Google's own endpoint.
+                        if super::browser::navigate_google(&url) {
                             navigating.set(true);
-                            if !super::browser::navigate_google(&url) {
-                                navigating.set(false);
-                                note.set(Some(AuthNote::Static {
-                                    message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
-                                    tone: AuthNoteTone::Error,
-                                }));
-                            }
-                        } else {
-                            note.set(Some(AuthNote::Static {
-                                message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
-                                tone: AuthNoteTone::Error,
-                            }));
+                            // The page normally unloads first. It survives when the person stops
+                            // the navigation or comes Back from the page cache; the button must
+                            // then work again.
+                            set_timeout(
+                                move || {
+                                    let _ = navigating.try_set(false);
+                                },
+                                NAVIGATION_PATIENCE,
+                            );
+                            return;
                         }
+                        note.set(AuthNote::hint(GoogleHint::Unavailable));
                     }
-                    Err(AuthError::RateLimited {
-                        retry_after_seconds,
-                    }) => {
-                        note.set(Some(AuthNote::RateLimited {
-                            operation: Operation::GoogleStart,
-                            with_retry_after: retry_after_seconds.is_some(),
-                        }));
-                    }
-                    Err(AuthError::AlreadySignedIn) => {}
-                    Err(_) => {
-                        note.set(Some(AuthNote::Static {
-                            message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
-                            tone: AuthNoteTone::Error,
-                        }));
-                    }
+                    Ok(_) => note.set(AuthNote::hint(GoogleHint::Unavailable)),
+                    Err(error) => note.set(AuthNote::refusal(Operation::GoogleStart, &error)),
                 }
             });
         }
@@ -545,36 +551,8 @@ fn GoogleSignInButton(
         let _ = (epoch, now);
     };
     view! {
-        <span class="vk-ui-action">
-            <button
-                id="google-sign-in"
-                type="button"
-                class="vk-ui-button vk-ui-button--tonal vk-google-button"
-                data-state=move || if pending() { "pending" } else if disabled() { "disabled" } else { "enabled" }
-                aria-busy=move || pending().then_some("true")
-                aria-disabled=move || disabled().then_some("true")
-                aria-describedby=move || {
-                    (pending() || action_state.with(|s| s.note().is_some())).then_some("google-sign-in-note")
-                }
-                on:click=on_press
-            >
-                <span class="vk-ui-action__leading vk-google-leading" data-slot="leading" aria-hidden="true">
-                    {move || if pending() {
-                        view! { <vink_ui::LoadingView tone=vink_ui::LoadingTone::Lavender /> }.into_any()
-                    } else {
-                        view! { <GoogleMark /> }.into_any()
-                    }}
-                </span>
-                <span class="vk-ui-button__label">"Tiếp tục với Google"</span>
-            </button>
-            <span id="google-sign-in-note" class="vk-ui-action__note vk-ui-visually-hidden" role="status">
-                {move || if pending() {
-                    Some("Đang mở Google…".to_owned())
-                } else {
-                    action_state.with(|s| s.note().map(str::to_owned))
-                }}
-            </span>
-        </span>
+        <Button id="google-sign-in" variant=ButtonVariant::Tonal leading_mark=GoogleMark
+            pending_in_leading=true state on_press>"Tiếp tục với Google"</Button>
     }
 }
 
@@ -611,19 +589,15 @@ pub(super) fn AuthHeading(
 #[component]
 pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
     let is_reader = use_context::<ReaderPresentation>().is_some();
-    let initial_hint = if is_reader {
-        None
-    } else {
-        leptos_router::hooks::use_query_map()
-            .with_untracked(|query| query.get_str("google").and_then(GoogleHint::parse))
-    };
+    // The server never renders this form (its standing is `Unknown`), so there is no
+    // hydration mismatch to keep here.
+    #[cfg(feature = "browser")]
+    let initial_hint = (!is_reader).then(super::browser::google_hint).flatten();
+    #[cfg(not(feature = "browser"))]
+    let initial_hint = None::<GoogleHint>;
     let (initial_mode, initial_note) = match initial_hint {
         Some(GoogleHint::Confirm) => ((Mode::GoogleConfirm, true), None),
-        Some(hint) => (
-            (Mode::Login, false),
-            hint.notice()
-                .map(|(message, tone)| AuthNote::Static { message, tone }),
-        ),
+        Some(hint) => ((Mode::Login, false), AuthNote::hint(hint)),
         None => ((Mode::Login, false), None),
     };
     let mode = RwSignal::new(initial_mode);
@@ -976,51 +950,22 @@ fn GoogleConfirm(
                                 let _ = code.show_error(revision);
                                 error.set(Some(AuthError::CodeRejected));
                             }
-                            Err(AuthError::ChallengeClosed) => {
-                                code.clear();
-                                fail_to_login.run(AuthNote::Static {
-                                    message: "Lượt đăng nhập này không còn hiệu lực. Hãy bấm Tiếp tục với Google lần nữa.",
-                                    tone: AuthNoteTone::Info,
-                                });
+                            Err(limited @ AuthError::RateLimited { .. }) => {
+                                error.set(Some(limited));
                             }
-                            Err(AuthError::GoogleAlreadyLinked) => {
-                                code.clear();
-                                fail_to_login.run(AuthNote::Static {
-                                    message: "Tài khoản Vink này đã liên kết với một tài khoản Google khác. Hãy đăng nhập bằng mật khẩu hoặc mã email.",
-                                    tone: AuthNoteTone::Error,
-                                });
-                            }
-                            Err(AuthError::Suspended) => {
-                                code.clear();
-                                fail_to_login.run(AuthNote::Static {
-                                    message: "Tài khoản đang bị tạm khóa trên Vink nên chưa thể đăng nhập.",
-                                    tone: AuthNoteTone::Error,
-                                });
-                            }
-                            Err(AuthError::AccountDisabled) => {
-                                code.clear();
-                                fail_to_login.run(AuthNote::Static {
-                                    message: "Tài khoản đang bị khóa đăng nhập. Hãy liên hệ Vink để được hỗ trợ.",
-                                    tone: AuthNoteTone::Error,
-                                });
-                            }
-                            Err(AuthError::RateLimited {
-                                retry_after_seconds,
-                            }) => {
-                                error.set(Some(AuthError::RateLimited {
-                                    retry_after_seconds,
-                                }));
-                            }
-                            Err(AuthError::AlreadySignedIn) => {
+                            Ok(_) => {
                                 code.clear();
                                 error.set(None);
                             }
-                            Err(_) => {
+                            // Anything else ends this attempt; the other ways stay open.
+                            Err(refused) => {
                                 code.clear();
-                                fail_to_login.run(AuthNote::Static {
-                                    message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
-                                    tone: AuthNoteTone::Error,
-                                });
+                                error.set(None);
+                                if let Some(next) =
+                                    AuthNote::refusal(Operation::GoogleLinkComplete, &refused)
+                                {
+                                    fail_to_login.run(next);
+                                }
                             }
                         }
                     });
@@ -1029,33 +974,11 @@ fn GoogleConfirm(
                     input_ref=code.node on_input=code.otp(error)
                     error=field_error(code, error, code_error) />
                 {move || match error.get() {
-                    Some(AuthError::RateLimited {
-                        retry_after_seconds: Some(_),
-                    }) => view! {
-                        <div class="vk-auth-note" data-tone="info" role="status">
-                            <Icon name=IconName::Info />
-                            <div class="vk-auth-note__body">
-                                <span class="vk-ui-visually-hidden" role="alert">"Có quá nhiều yêu cầu."</span>
-                                <p aria-live="off">
-                                    {move || match waiting.get() {
-                                        Some(seconds) => format!(
-                                            "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
-                                            crate::session::wait_text(seconds)
-                                        ),
-                                        None => "Có quá nhiều yêu cầu. Bạn có thể thử lại.".to_owned(),
-                                    }}
-                                </p>
-                            </div>
-                        </div>
+                    Some(AuthError::RateLimited { retry_after_seconds: Some(_) }) => {
+                        view! { <RetryNote id="google-confirm-wait" waiting /> }.into_any()
                     }
-                    .into_any(),
-                    Some(AuthError::RateLimited {
-                        retry_after_seconds: None,
-                    }) => view! {
-                        <div class="vk-auth-note" data-tone="info" role="status">
-                            <Icon name=IconName::Info />
-                            <p class="vk-auth-note__body">"Có quá nhiều yêu cầu. Hãy chờ ít phút rồi thử lại."</p>
-                        </div>
+                    Some(limited @ AuthError::RateLimited { .. }) => view! {
+                        <p id="google-confirm-wait" class="vk-auth-note" role="status">{limited.message()}</p>
                     }
                     .into_any(),
                     _ => ().into_any(),

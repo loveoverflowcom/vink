@@ -17,9 +17,9 @@ use crate::contract::{
 };
 use crate::session::{AuthError, Millis, SessionOwner, Standing};
 
-use flow::{AuthGate, Operation};
 #[cfg(feature = "browser")]
 pub(crate) use browser::strip_google_query;
+use flow::{AuthGate, Operation};
 #[cfg(feature = "browser")]
 pub(crate) use forms::DeletionStage;
 use forms::{AuthHeading, EmailSettings, GuestAuth, PenName, SignOut, SignedInSettings};

@@ -11,8 +11,8 @@
 | Chiều | Trạng thái |
 | --- | --- |
 | Giao diện | Đã duyệt (R3.3, 22/12/2026), gồm 10 trạng thái Google (và 10b) |
-| Triển khai | Đang dựng bản nháp tại nhánh `feat/1244-google-sign-in-web` |
-| Kiểm chứng trình duyệt | `NOT_RUN` trên nhánh nháp này (cần chạy lane `auth`, `password`, `reader` với Chrome và issuer giả) |
+| Triển khai | Product Web, `/me` ([forms.rs](../../../apps/vink-web/src/account/forms.rs)). Nút Google chỉ hiện khi máy chủ báo khả dụng, mặc định tắt |
+| Kiểm chứng trình duyệt | `verify web --scenario password` chạy cả pha Google với App, Identity và issuer giả ([google-sign-in-smoke.mjs](../../../apps/vink-web/e2e/google-sign-in-smoke.mjs)). Chưa đăng nhập Google thật, chưa kiểm bằng trình đọc màn hình |
 
 Hai lựa chọn đã chốt theo R3.3:
 - **#1238 CHOICE-01 = B.** Hai trang công khai `/privacy` và `/terms` trong Product Web (sau cờ `VINK_LEGAL_DRAFT`).
@@ -78,7 +78,7 @@ Screen #page-account — khách
 
 - **Khi Google chưa bật hoặc không đọc được trạng thái:** bỏ nút Google, giữ nguyên phần còn lại. Không để chỗ trống và không hiện nút mờ.
 - **Reader** dùng chung form nhưng **không** hiện nút Google và **không** hiện `#auth-legal`, để người đọc không rời bài khi đang soạn nhận xét. **Staff** không có nút Google.
-- **Nút "Tiếp tục với Google":** nhãn đúng `"Tiếp tục với Google"`. Dùng chữ G bốn màu chuẩn của Google (không đổi màu, không tải SDK/script). **Quyết định nền chữ G:** đối chiếu [hướng dẫn thương hiệu Sign in with Google](https://developers.google.com/identity/branding-guidelines), chữ G bốn màu chuẩn bắt buộc nằm trên nền trắng đặc khi đặt trên nút nền trung tính hoặc tối. Vì vậy chỉ phần nền tròn/vuông ngay sau chữ G mang màu `#ffffff`, giữ nguyên nền nút `surface-container-high`, không viền, không đổ bóng và giữ nguyên bố cục R3.3.
+- **Nút "Tiếp tục với Google":** nhãn đúng `"Tiếp tục với Google"`. Dùng chữ G bốn màu chuẩn của Google (không đổi màu, không tải SDK/script). **Quyết định nền chữ G:** đối chiếu [hướng dẫn thương hiệu Sign in with Google](https://developers.google.com/identity/branding-guidelines), chữ G bốn màu chuẩn bắt buộc nằm trên nền trắng đặc khi đặt trên nút nền trung tính hoặc tối. Vì vậy chỉ phần nền tròn ngay sau chữ G mang màu `#ffffff`, giữ nguyên nền nút `surface-container-high`, không viền, không đổ bóng và giữ nguyên bố cục R3.3.
 
 ---
 
@@ -126,7 +126,7 @@ Screen #google-confirm — google=confirm
 
 | # | Trạng thái | Khi nào | Câu chữ | Màu icon |
 | --- | --- | --- | --- | --- |
-| 1 | Đang mở Google | Vừa bấm Google | Vòng chờ thay chữ G, nhãn giữ nguyên vị trí. Các cách khác vẫn dùng được (không khóa form nếu chỉ là điều hướng — hoặc giữ trong `AuthLane` theo `google_start` tới khi redirect/lỗi; khi lỗi trả lại ngay) | Primary |
+| 1 | Đang mở Google | Vừa bấm Google | Vòng chờ thay chữ G, nhãn giữ nguyên vị trí. Các cách khác chờ đến khi Vink nhận được địa chỉ Google, sau đó dùng được ngay. Nếu người dùng dừng điều hướng hoặc quay lại, nút Google hoạt động lại sau tối đa 8 giây | Primary |
 | 2 | Nhập mã | `google=confirm` | Màn `#google-confirm` | Không có |
 | 3 | Mã sai | `422 code_rejected` | Vạch chân đỏ, dưới ô: `"Mã chưa đúng. Hãy kiểm tra thư và nhập lại."` | Lỗi |
 | 4 | Đã hủy | `google=cancelled` | `"Bạn đã hủy đăng nhập bằng Google."` | Phụ |
@@ -155,7 +155,7 @@ Khi `google=ok` và máy chủ xác nhận phiên: tới màn bút danh nếu `n
 - Không có nút Gửi lại và không hiện giờ hết hạn (hợp đồng Google hiện không trả hai trường này).
 - Mã sai (`422 code_rejected`): giữ sáu số đã nhập để người dùng sửa, focus trở lại ô `#google-confirm-code`, gạch chân đỏ. Khi hết lượt (`409 challenge_closed`): xóa mã và quay về trạng thái 5 trên màn Đăng nhập.
 - `"Dùng cách khác"` gửi `DELETE /api/v1/auth/google`. Chỉ khi nhận `204` mới xóa trạng thái và quay về màn Đăng nhập; nếu chưa xác nhận được hủy (`503`/mạng), giữ màn `#google-confirm`, hiện lỗi rõ và cho thử lại.
-- Tải lại, quay lại hoặc mở hai tab không làm sống lại lượt đã đóng (mọi quyết định đều qua server và `BroadcastChannel` `vink-session`).
+- Tải lại, quay lại hoặc mở hai tab không làm sống lại lượt đã đóng. Gợi ý `google` được gỡ khỏi URL khi hủy, đổi cách đăng nhập hoặc khi máy chủ xác nhận phiên. Web đọc gợi ý từ thanh địa chỉ hiện tại, không đọc từ router vì router giữ giá trị cũ.
 
 ---
 

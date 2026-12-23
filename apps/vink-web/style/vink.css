@@ -648,14 +648,14 @@ a {
 }
 .vk-auth-title {
   margin: 0;
-  font: var(--vk-type-page-title-weight) 1.75rem/1.25 var(--vk-type-page-title-font);
+  font: var(--vk-type-page-title-weight) var(--vk-text-draft-title)/var(--vk-type-page-title-line-height) var(--vk-type-page-title-font);
   letter-spacing: var(--vk-type-display-tracking);
   text-align: center;
   overflow-wrap: anywhere;
 }
 .vk-auth-lead {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--vk-type-card-excerpt-size);
   line-height: 1.5;
   color: var(--vk-on-surface-variant);
   text-align: center;
@@ -671,7 +671,7 @@ a {
   padding: 14px 16px;
   background: var(--vk-bg-page);
   color: var(--vk-on-surface);
-  font-size: 15px;
+  font-size: var(--vk-type-card-excerpt-size);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -679,7 +679,7 @@ a {
   .vk-auth-note { background: var(--vk-surface-container-low); }
 }
 .vk-auth-note:focus-visible {
-  outline: 3px solid var(--vk-focus-ring);
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: 2px;
 }
 .vk-auth-note .vk-ui-icon {
@@ -719,17 +719,11 @@ a {
 }
 .vk-auth-alternatives .vk-ui-button {
   min-block-size: 44px;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: var(--vk-type-card-excerpt-size);
+  font-weight: var(--vk-type-label-weight);
   justify-content: center;
 }
-.vk-google-button {
-  gap: 8px;
-}
-.vk-google-leading {
-  inline-size: 24px;
-  block-size: 24px;
-}
+#google-sign-in .vk-ui-action__leading { inline-size: 24px; block-size: 24px; }
 .vk-google-mark {
   display: inline-grid;
   place-items: center;
@@ -763,17 +757,17 @@ a {
 .vk-auth-entry .vk-auth-note + form { margin-block-start: 0; }
 .vk-auth-entry .vk-account-form { inline-size: 100%; }
 .vk-auth-entry .vk-ui-field--underline > .vk-ui-field__label {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--vk-type-card-excerpt-size);
+  font-weight: var(--vk-type-page-title-weight);
 }
 .vk-auth-entry .vk-account-actions .vk-ui-button--filled {
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--vk-type-excerpt-size);
+  font-weight: var(--vk-type-page-title-weight);
   padding-inline: 2.25rem;
 }
 .vk-auth-entry .vk-account-actions .vk-ui-button--tonal {
-  font-size: 15px;
-  font-weight: 500;
+  font-size: var(--vk-type-card-excerpt-size);
+  font-weight: var(--vk-type-label-weight);
 }
 .vk-auth-entry .vk-ui-button--filled::after {
   background-color: light-dark(currentColor, var(--vk-on-primary));
@@ -803,18 +797,18 @@ a {
   align-items: stretch;
 }
 .vk-auth-entry .vk-account-actions .vk-ui-button { min-block-size: 48px; }
-.vk-auth-entry .vk-auth-account-switch { font-size: 15px; }
+.vk-auth-entry .vk-auth-account-switch { font-size: var(--vk-type-card-excerpt-size); }
 .vk-auth-entry .vk-auth-account-switch .vk-ui-button {
   min-block-size: 48px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--vk-type-card-excerpt-size);
+  font-weight: var(--vk-type-page-title-weight);
   color: var(--vk-primary);
 }
 @media (forced-colors: none) {
   .vk-auth-entry :is(.vk-account-actions, .vk-auth-alternatives, .vk-auth-account-switch, .vk-code-context, .vk-google-confirm__exit) .vk-ui-button { border-width: 0; }
 }
 .vk-auth-entry :is(.vk-ui-button, .vk-ui-icon-button):focus-visible {
-  outline: 3px solid var(--vk-focus-ring);
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: 2px;
 }
 @media (forced-colors: active) {
@@ -831,7 +825,7 @@ a {
 }
 .vk-me:has(.vk-auth-entry) { padding-block-start: 0; }
 .vk-me .vk-account-session:has(.vk-auth-entry) {
-  display: flex; flex-direction: column; align-items: center; gap: var(--vk-space-5);
+  display: flex; flex-direction: column; align-items: center; gap: var(--vk-space-6);
   min-block-size: 100svh; padding-block: 24px var(--vk-space-6);
 }
 /* The reading measure would anchor the auth column to the left of the workspace. */
@@ -853,8 +847,8 @@ a {
 }
 .vk-auth-entry .vk-ui-field[data-otp] .vk-ui-input {
   min-block-size: max(56px, 1.5lh);
-  font-size: 1.625rem;
-  font-weight: 600;
+  font-size: var(--vk-text-auth-dialog-heading);
+  font-weight: var(--vk-type-page-title-weight);
 }
 .vk-code-expiry {
   color: var(--vk-on-surface-variant);
@@ -1157,6 +1151,7 @@ a {
   .vk-about__links .vk-ui-icon { inline-size: 24px; block-size: 24px; }
   /* The form keeps its place; the links rest above the bottom bar. */
   .vk-me .vk-account-session:has(.vk-auth-entry) > .vk-auth-legal { margin-block-start: auto; }
+  .vk-me .vk-account-session:has(.vk-auth-consent) > .vk-auth-legal { margin-block-start: 0; }
   .vk-me .vk-auth-exit:has(~ .vk-auth-legal) { margin-block-end: 0; }
 }
 @media (forced-colors: active) {

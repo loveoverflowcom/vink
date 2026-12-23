@@ -216,24 +216,15 @@ impl AuthGate {
     }
 }
 
+/// Everything before the query is fixed, so scheme, host, port, userinfo and path need no parsing.
+const GOOGLE_AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth?";
+
 /// Client-side allowlist for the Google authorize redirect (`google-sign-in.md` §6).
-/// Accepts only `https://accounts.google.com/o/oauth2/v2/auth` with query params and without
-/// userinfo, custom port or fragment.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 pub(super) fn valid_google_authorize_url(raw: &str) -> Option<&str> {
-    let parsed = url::Url::parse(raw).ok()?;
-    if parsed.scheme() != "https"
-        || parsed.host_str() != Some("accounts.google.com")
-        || parsed.port().is_some()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.path() != "/o/oauth2/v2/auth"
-        || parsed.fragment().is_some()
-        || parsed.query().is_none_or(str::is_empty)
-    {
-        return None;
-    }
-    Some(raw)
+    let query = raw.strip_prefix(GOOGLE_AUTHORIZE)?;
+    let plain = query.bytes().all(|b| b.is_ascii_graphic() && b != b'#');
+    (plain && !query.is_empty()).then_some(raw)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -468,6 +459,8 @@ mod tests {
             "https://accounts.google.com.evil.example/o/oauth2/v2/auth?state=y",
             "https://evil.example/o/oauth2/v2/auth?state=y",
             "javascript:alert(1)",
+            "https://accounts.google.com\\@evil.example/o/oauth2/v2/auth?state=y",
+            "https://accounts.google.com/o/oauth2/v2/auth?state=y\n",
         ] {
             assert_eq!(
                 valid_google_authorize_url(rejected),
@@ -507,7 +500,10 @@ mod tests {
     fn google_operations_share_the_auth_lane_and_preserve_epoch_rules() {
         let mut gate = AuthGate::default();
         let start = gate.begin(Operation::GoogleStart, gate.epoch(), 0).unwrap();
-        assert!(gate.begin(Operation::PasswordLogin, gate.epoch(), 0).is_none());
+        assert!(
+            gate.begin(Operation::PasswordLogin, gate.epoch(), 0)
+                .is_none()
+        );
         assert!(gate.finish(start, None, 0));
         assert!(!Operation::GoogleStart.changes_session());
         assert!(Operation::GoogleLinkComplete.changes_session());

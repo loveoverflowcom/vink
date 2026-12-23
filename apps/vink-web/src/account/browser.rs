@@ -76,11 +76,22 @@ fn announce() {
     });
 }
 
-pub(super) fn read_safe_next() -> Option<String> {
+fn query_param(name: &str) -> Option<String> {
     let search = window().location().search().ok()?;
-    let params = web_sys::UrlSearchParams::new_with_str(&search).ok()?;
-    let next = params.get("next")?;
-    crate::routes::safe_internal_next(&next)
+    web_sys::UrlSearchParams::new_with_str(&search)
+        .ok()?
+        .get(name)
+}
+
+pub(super) fn read_safe_next() -> Option<String> {
+    crate::routes::safe_internal_next(&query_param("next")?)
+}
+
+/// The callback hint still in the address bar. Read from the window and not from the router:
+/// `strip_google_query` replaces the history entry behind the router's back, so its query map
+/// keeps the old value and would reopen a finished attempt when the guest form remounts.
+pub(super) fn google_hint() -> Option<super::flow::GoogleHint> {
+    super::flow::GoogleHint::parse(&query_param("google")?)
 }
 
 pub(super) fn navigate_google(url: &str) -> bool {
@@ -90,9 +101,10 @@ pub(super) fn navigate_google(url: &str) -> bool {
     window().location().assign(valid).is_ok()
 }
 
-pub(super) fn strip_google_query() {
+pub(crate) fn strip_google_query() {
     let location = window().location();
-    let (Ok(pathname), Ok(search), Ok(hash)) = (location.pathname(), location.search(), location.hash())
+    let (Ok(pathname), Ok(search), Ok(hash)) =
+        (location.pathname(), location.search(), location.hash())
     else {
         return;
     };

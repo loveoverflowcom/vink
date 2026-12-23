@@ -130,31 +130,28 @@ mod browser {
         let mut google_available = false;
         let observation = transport::observe(
             async |use_preflight| {
-                let answer =
-                    if use_preflight && let Some(response) = transport::take_preflight().await {
-                        let answer = read(response, auth_codec(), &[200]).await;
-                        if !matches!(answer, Err(AuthError::Network)) {
-                            answer
-                        } else {
-                            call::<(), SessionState>(&PRODUCT_AUTH_SESSION, &[200], None, &[]).await
-                        }
-                    } else {
-                        call::<(), SessionState>(&PRODUCT_AUTH_SESSION, &[200], None, &[]).await
-                    };
-                if let Ok(state) = &answer {
-                    google_available = state.state == SessionStateKind::Anonymous
-                        && state.is_google_available();
+                let preflight = if use_preflight {
+                    match transport::take_preflight().await {
+                        Some(response) => Some(read(response, auth_codec(), &[200]).await),
+                        None => None,
+                    }
                 } else {
-                    google_available = false;
-                }
+                    None
+                };
+                let answer: Result<SessionState, AuthError> = match preflight {
+                    Some(answer) if !matches!(answer, Err(AuthError::Network)) => answer,
+                    _ => call::<(), SessionState>(&PRODUCT_AUTH_SESSION, &[200], None, &[]).await,
+                };
+                google_available = answer.as_ref().is_ok_and(|state| {
+                    state.state == SessionStateKind::Anonymous && state.is_google_available()
+                });
                 answer
             },
             async || call::<(), CurrentAccount>(&PRODUCT_AUTH_ACCOUNT, &[200], None, &[]).await,
         )
         .await;
-        (google_available && observation == Observation::Anonymous)
-            .then_some((observation.clone(), true))
-            .unwrap_or((observation, false))
+        let google_available = google_available && observation == Observation::Anonymous;
+        (observation, google_available)
     }
 
     pub(crate) async fn google_start(

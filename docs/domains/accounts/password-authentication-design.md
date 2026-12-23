@@ -46,7 +46,7 @@ Product dùng logo, font và màu Vink. Trang `/me` giữ rail/thanh dưới. Th
 **Responsive.** Trên màn rộng (≥ 760px), `#auth-card` rộng 440px, đệm 32px, bo 28px, neo gần mép trên
 (cách mép trên 24px sau phần đệm trang) để bật/tắt Google và chuyển bước không làm xê dịch ô nhập hay nút Đăng nhập.
 Trên màn hẹp (< 760px), cột phẳng tối đa 400px, lề hai bên 16px, nằm thẳng trên nền trang.
-Logo Vink trong suốt nằm bên trái tiêu đề Be Vietnam Pro 600, cả cụm căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 52–56 px và rộng hết cột. Hai trường liền nhau cách nhau `space-6`, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
+Logo Vink trong suốt nằm bên trái tiêu đề Be Vietnam Pro 600, cả cụm căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột. Hai trường liền nhau cách nhau 20 px, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
 Nút chính cách trường cuối hoặc dòng hướng dẫn, báo lỗi bên dưới trường `space-6` (24 px).
 Nút Filled cao tối thiểu 48 px, nút Tonal phương thức phụ cao tối thiểu 44 px, cùng trục và rộng hết cột. Nhóm nút phụ dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách hành động cuối `space-6` (24 px), căn giữa, có thể xuống dòng và giữ đích bấm tối thiểu 48 px chiều cao.
 Hai trường mật khẩu khách dùng biểu tượng người/khóa và nút hiện/ẩn riêng ở cuối ô mật khẩu.
@@ -94,7 +94,7 @@ hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu 
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
 
 **Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
-(`PRODUCT_CONFIRMED`) giữ luồng email của r1. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) đang được tích hợp ở PR 5 (#1244).
+(`PRODUCT_CONFIRMED`) giữ luồng email của r1. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) áp dụng tại `/me` từ #1244.
 Mức tối thiểu 15 ký tự dưới đây thuộc đề xuất
 [O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
 `PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):

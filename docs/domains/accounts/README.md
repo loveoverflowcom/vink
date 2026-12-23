@@ -14,6 +14,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [Kiểm kê hành động Auth trên Product Web · #625, #699](authentication-actions.md)
 - [D-05 / S-03 — Lựa chọn auth authority](authentication-authority.md)
 - [Vận hành xác thực (D-05) — runbook](authentication-operations.md)
+- [LayoutSpec · Đăng nhập, đăng ký và Google tại `/me` · R3.3 (#1240, #1244)](google-sign-in-design.md)
 - [Đăng nhập Product bằng Google — đặc tả](google-sign-in.md)
 - [LayoutSpec · Chính sách, Điều khoản và Về Vink · R3.3 (#1238)](legal-pages-design.md)
 - [Tôi · Đăng nhập và đăng ký (AUTH-PASSWORD-WEB-01)](password-authentication-design.md)
@@ -85,7 +86,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 
 ### ACC-03 · Đăng nhập chính bằng username + mật khẩu
 
-**Username + mật khẩu** là đăng nhập chính. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt username hay mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r1`, chưa triển khai). Tài khoản đang hoạt động giữ các phương thức đã có. Username đăng nhập **khác** bút danh công khai; không yêu cầu trùng nhau. Đổi hướng không được bỏ session/rate-limit/security guard hiện có
+**Username + mật khẩu** là đăng nhập chính. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt username hay mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r1`, mặc định tắt). Tài khoản đang hoạt động giữ các phương thức đã có. Username đăng nhập **khác** bút danh công khai; không yêu cầu trùng nhau. Đổi hướng không được bỏ session/rate-limit/security guard hiện có
 
 - **Ưu tiên** — Must — Pilot (10/11/2026)
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
