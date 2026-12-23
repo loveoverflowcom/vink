@@ -4,18 +4,18 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **227 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **231 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
 | Phân nhóm | Số lượng |
 | --- | ---: |
-| Surface `identity-rpc` | 26 |
+| Surface `identity-rpc` | 30 |
 | Surface `notifications-rpc` | 13 |
 | Surface `product` | 133 |
 | Surface `staff` | 55 |
 | Nhóm `PR-01` | 2 |
-| Nhóm `PR-02` | 39 |
+| Nhóm `PR-02` | 43 |
 | Nhóm `PR-03` | 47 |
 | Nhóm `PR-04` | 39 |
 | Nhóm `PR-05` | 45 |
@@ -24,7 +24,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 204 |
+| Trạng thái `protobuf_dual` | 208 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -50,6 +50,10 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `identity-rpc.identity.email_change_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.email_change_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.email_verified` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.google_cancel` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.google_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.google_link_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.google_start` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_register` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_register_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_register_revoke` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |

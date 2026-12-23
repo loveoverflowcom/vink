@@ -4185,6 +4185,98 @@ max_request_bytes = 8192
 cacheable = false
 
 [[operation]]
+operation_id = "identity-rpc.identity.google_start"
+domain = "identity"
+owner = "services/vink-identity/src/http/google.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/google/start"
+admission = "Unix socket; UID caller được cấu hình; yêu cầu native + VINK_IDENTITY_GOOGLE_*; no-store"
+fixtures = ["google.start.response.json", "error.authority_not_configured.json", "error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.GoogleStartRequest"
+proto_response = "vink.identity.rpc.v1.GoogleStartResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["google.start.response.pb", "error.authority_not_configured.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 8192
+cacheable = false
+
+[[operation]]
+operation_id = "identity-rpc.identity.google_complete"
+domain = "identity"
+owner = "services/vink-identity/src/http/google.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/google/complete"
+admission = "Unix socket; UID caller được cấu hình; yêu cầu native + VINK_IDENTITY_GOOGLE_*; T1 trước I/O Google; no-store"
+fixtures = ["google.complete.request.code.json", "google.complete.request.error.json", "google.complete.authenticated.json", "google.complete.confirm_required.json", "google.complete.rejected.closed.json", "google.complete.rejected.cancelled.json", "google.complete.rejected.email_unverified.json", "google.complete.rejected.account_disabled.json", "google.complete.rejected.provider_unavailable.json", "error.rate_limited.json", "error.authority_not_configured.json", "error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.GoogleCompleteRequest"
+proto_response = "vink.identity.rpc.v1.GoogleCompleteResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["google.complete.request.code.pb", "google.complete.request.error.pb", "google.complete.authenticated.pb", "google.complete.confirm_required.pb", "google.complete.rejected.closed.pb", "google.complete.rejected.cancelled.pb", "google.complete.rejected.email_unverified.pb", "google.complete.rejected.account_disabled.pb", "google.complete.rejected.provider_unavailable.pb", "error.rate_limited.pb", "error.authority_not_configured.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 8192
+cacheable = false
+
+[[operation]]
+operation_id = "identity-rpc.identity.google_link_complete"
+domain = "identity"
+owner = "services/vink-identity/src/http/google.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/google/link/complete"
+admission = "Unix socket; UID caller được cấu hình; yêu cầu native + VINK_IDENTITY_GOOGLE_*; no-store"
+fixtures = ["google.link.complete.request.json", "google.link.complete.authenticated.json", "google.link.complete.rejected.invalid_code.json", "google.link.complete.rejected.challenge_closed.json", "google.link.complete.rejected.already_linked.json", "google.link.complete.rejected.account_disabled.json", "error.authority_not_configured.json", "error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.GoogleLinkCompleteRequest"
+proto_response = "vink.identity.rpc.v1.GoogleLinkCompleteResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["google.link.complete.request.pb", "google.link.complete.authenticated.pb", "google.link.complete.rejected.invalid_code.pb", "google.link.complete.rejected.challenge_closed.pb", "google.link.complete.rejected.already_linked.pb", "google.link.complete.rejected.account_disabled.pb", "error.authority_not_configured.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 8192
+cacheable = false
+
+[[operation]]
+operation_id = "identity-rpc.identity.google_cancel"
+domain = "identity"
+owner = "services/vink-identity/src/http/google.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/google/cancel"
+admission = "Unix socket; UID caller được cấu hình; mở ngay cả khi tắt cờ Google; no-store"
+fixtures = ["google.cancel.request.json", "google.cancel.response.json", "error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.GoogleCancelRequest"
+proto_response = "vink.identity.rpc.v1.GoogleCancelResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["google.cancel.request.pb", "google.cancel.response.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 8192
+cacheable = false
+
+[[operation]]
 operation_id = "identity-rpc.health.live"
 domain = "health"
 owner = "services/vink-identity/src/http.rs"

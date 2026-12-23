@@ -62,6 +62,8 @@ pub struct Operations {
     pub register_password: i32,
     #[prost(enumeration = "Availability", tag = "6")]
     pub sign_in_password: i32,
+    #[prost(enumeration = "Availability", tag = "7")]
+    pub google: i32,
 }
 /// Response payload for GET /identity/v1/capabilities.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -540,6 +542,121 @@ pub mod accounts_created_response {
         pub count: ::core::option::Option<u64>,
     }
 }
+/// Request payload for POST /identity/v1/google/start.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleStartRequest {}
+/// Response payload for POST /identity/v1/google/start.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleStartResponse {
+    #[prost(string, tag = "1")]
+    pub authorize_url: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub handle: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+}
+/// Request payload for POST /identity/v1/google/complete.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleCompleteRequest {
+    #[prost(string, optional, tag = "1")]
+    pub handle: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "2")]
+    pub state: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(oneof = "google_complete_request::Result", tags = "3, 4")]
+    pub result: ::core::option::Option<google_complete_request::Result>,
+}
+/// Nested message and enum types in `GoogleCompleteRequest`.
+pub mod google_complete_request {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Result {
+        #[prost(string, tag = "3")]
+        Code(::prost::alloc::string::String),
+        #[prost(string, tag = "4")]
+        Error(::prost::alloc::string::String),
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleCompleteAuthenticated {
+    #[prost(message, optional, tag = "1")]
+    pub subject: ::core::option::Option<Subject>,
+    #[prost(string, tag = "2")]
+    pub authenticated_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub session: ::core::option::Option<IssuedSession>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleCompleteConfirmRequired {
+    #[prost(string, tag = "1")]
+    pub challenge: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleCompleteRejected {
+    #[prost(enumeration = "GoogleSignInRejection", tag = "1")]
+    pub reason: i32,
+}
+/// Response payload for POST /identity/v1/google/complete.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleCompleteResponse {
+    #[prost(oneof = "google_complete_response::Outcome", tags = "1, 2, 3")]
+    pub outcome: ::core::option::Option<google_complete_response::Outcome>,
+}
+/// Nested message and enum types in `GoogleCompleteResponse`.
+pub mod google_complete_response {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Outcome {
+        #[prost(message, tag = "1")]
+        Authenticated(super::GoogleCompleteAuthenticated),
+        #[prost(message, tag = "2")]
+        ConfirmRequired(super::GoogleCompleteConfirmRequired),
+        #[prost(message, tag = "3")]
+        Rejected(super::GoogleCompleteRejected),
+    }
+}
+/// Request payload for POST /identity/v1/google/link/complete.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleLinkCompleteRequest {
+    #[prost(string, optional, tag = "1")]
+    pub handle: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "2")]
+    pub challenge: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub code: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleLinkRejected {
+    #[prost(enumeration = "GoogleLinkRejection", tag = "1")]
+    pub reason: i32,
+}
+/// Response payload for POST /identity/v1/google/link/complete.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleLinkCompleteResponse {
+    #[prost(oneof = "google_link_complete_response::Outcome", tags = "1, 2")]
+    pub outcome: ::core::option::Option<google_link_complete_response::Outcome>,
+}
+/// Nested message and enum types in `GoogleLinkCompleteResponse`.
+pub mod google_link_complete_response {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Outcome {
+        #[prost(message, tag = "1")]
+        Authenticated(super::GoogleCompleteAuthenticated),
+        #[prost(message, tag = "2")]
+        Rejected(super::GoogleLinkRejected),
+    }
+}
+/// Request payload for POST /identity/v1/google/cancel.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleCancelRequest {
+    #[prost(string, optional, tag = "1")]
+    pub handle: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Response payload for POST /identity/v1/google/cancel.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleCancelResponse {
+    #[prost(bool, tag = "1")]
+    pub cancelled: bool,
+}
 /// Purpose for which an Identity session is issued or verified (#744).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
@@ -774,6 +891,81 @@ impl SignInPasswordRejection {
                 Some(Self::InvalidCredentials)
             }
             "SIGN_IN_PASSWORD_REJECTION_ACCOUNT_DISABLED" => Some(Self::AccountDisabled),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GoogleSignInRejection {
+    Unspecified = 0,
+    Closed = 1,
+    Cancelled = 2,
+    EmailUnverified = 3,
+    AccountDisabled = 4,
+    ProviderUnavailable = 5,
+}
+impl GoogleSignInRejection {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GOOGLE_SIGN_IN_REJECTION_UNSPECIFIED",
+            Self::Closed => "GOOGLE_SIGN_IN_REJECTION_CLOSED",
+            Self::Cancelled => "GOOGLE_SIGN_IN_REJECTION_CANCELLED",
+            Self::EmailUnverified => "GOOGLE_SIGN_IN_REJECTION_EMAIL_UNVERIFIED",
+            Self::AccountDisabled => "GOOGLE_SIGN_IN_REJECTION_ACCOUNT_DISABLED",
+            Self::ProviderUnavailable => "GOOGLE_SIGN_IN_REJECTION_PROVIDER_UNAVAILABLE",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GOOGLE_SIGN_IN_REJECTION_UNSPECIFIED" => Some(Self::Unspecified),
+            "GOOGLE_SIGN_IN_REJECTION_CLOSED" => Some(Self::Closed),
+            "GOOGLE_SIGN_IN_REJECTION_CANCELLED" => Some(Self::Cancelled),
+            "GOOGLE_SIGN_IN_REJECTION_EMAIL_UNVERIFIED" => Some(Self::EmailUnverified),
+            "GOOGLE_SIGN_IN_REJECTION_ACCOUNT_DISABLED" => Some(Self::AccountDisabled),
+            "GOOGLE_SIGN_IN_REJECTION_PROVIDER_UNAVAILABLE" => {
+                Some(Self::ProviderUnavailable)
+            }
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GoogleLinkRejection {
+    Unspecified = 0,
+    InvalidCode = 1,
+    ChallengeClosed = 2,
+    AlreadyLinked = 3,
+    AccountDisabled = 4,
+}
+impl GoogleLinkRejection {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GOOGLE_LINK_REJECTION_UNSPECIFIED",
+            Self::InvalidCode => "GOOGLE_LINK_REJECTION_INVALID_CODE",
+            Self::ChallengeClosed => "GOOGLE_LINK_REJECTION_CHALLENGE_CLOSED",
+            Self::AlreadyLinked => "GOOGLE_LINK_REJECTION_ALREADY_LINKED",
+            Self::AccountDisabled => "GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GOOGLE_LINK_REJECTION_UNSPECIFIED" => Some(Self::Unspecified),
+            "GOOGLE_LINK_REJECTION_INVALID_CODE" => Some(Self::InvalidCode),
+            "GOOGLE_LINK_REJECTION_CHALLENGE_CLOSED" => Some(Self::ChallengeClosed),
+            "GOOGLE_LINK_REJECTION_ALREADY_LINKED" => Some(Self::AlreadyLinked),
+            "GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED" => Some(Self::AccountDisabled),
             _ => None,
         }
     }

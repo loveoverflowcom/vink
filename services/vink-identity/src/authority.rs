@@ -18,6 +18,8 @@
 //! The positive fixture below compiles only into this crate's unit tests; it proves response
 //! shapes and is never a fallback.
 
+use std::time::{Duration, Instant};
+
 use uuid::Uuid;
 
 use crate::accounts::{AccountStore, StoreError};
@@ -25,12 +27,20 @@ use crate::contract::{
     Availability, Credential, SessionFacts, SessionPurpose, Subject, VerifyCredentialResponse,
 };
 use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress, RegistrationToken};
+use crate::external::{ExternalProvider, ExternalSignInHandle};
+use crate::google::{GoogleError, GoogleOidc};
 use crate::outcome::{
     ChallengeOutcome, DeletionReceipt, DeletionRejection, EmailChangeOutcome, EmailChangeStart,
-    NewSession, PasswordRegistrationError, PasswordSignInRejection, SessionEmail, SignInOutcome,
-    StaffSignInRejection, StaffSignInStart, VerifyRegistrationOutcome,
+    ExternalLinkOutcome, ExternalSignInCancel, ExternalSignInConsume, ExternalSignInOutcome,
+    ExternalSignInRejection, NewSession, PasswordRegistrationError, PasswordSignInRejection,
+    SessionEmail, SignInOutcome, StaffSignInRejection, StaffSignInStart, StartedExternalSignIn,
+    VerifyRegistrationOutcome,
 };
 use crate::password::{Password, Username};
+
+/// Latest moment of a Google callback at which its decision (T2) may still open. The App stops
+/// waiting at 4.5 s, so this leaves T2 about a second to lock, commit and answer.
+const GOOGLE_T2_CUTOFF: Duration = Duration::from_millis(3500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuthorityError {
@@ -64,6 +74,8 @@ pub(crate) enum Method {
     Password,
     /// Password registration and recovery: needs both native methods.
     EmailCodeAndPassword,
+    /// Google OIDC sign-in: requires `native` (both password and email-code) and configured OIDC.
+    Google,
 }
 
 /// The configured authority. Each use case checks its method before it reaches the store, so
@@ -80,6 +92,7 @@ enum Kind {
     Native {
         store: AccountStore,
         methods: MethodCapabilities,
+        google: Option<GoogleOidc>,
     },
     #[cfg(test)]
     Fixture(fixture::Fixture),
@@ -115,8 +128,26 @@ impl Authority {
 
     pub fn new_native(store: AccountStore, methods: MethodCapabilities) -> Self {
         Self {
-            kind: Kind::Native { store, methods },
+            kind: Kind::Native {
+                store,
+                methods,
+                google: None,
+            },
         }
+    }
+
+    /// Enables Google OIDC sign-in on a `native` authority (both password and email-code).
+    /// Ignored if the authority lacks either native method.
+    pub fn with_google(mut self, oidc: GoogleOidc) -> Self {
+        if let Kind::Native {
+            methods, google, ..
+        } = &mut self.kind
+            && methods.email_code
+            && methods.password
+        {
+            *google = Some(oidc);
+        }
+        self
     }
 
     #[cfg(test)]
@@ -131,7 +162,9 @@ impl Authority {
     pub(crate) fn availability(&self, method: Method) -> Availability {
         let available = match &self.kind {
             Kind::NotConfigured => false,
-            Kind::Native { methods, .. } => serves(*methods, method),
+            Kind::Native {
+                methods, google, ..
+            } => serves(*methods, method, google.is_some()),
             #[cfg(test)]
             Kind::Fixture(_) => method == Method::Sessions,
         };
@@ -150,7 +183,22 @@ impl Authority {
 
     fn native(&self, method: Method) -> Result<&AccountStore, AuthorityError> {
         match &self.kind {
-            Kind::Native { store, methods } if serves(*methods, method) => Ok(store),
+            Kind::Native {
+                store,
+                methods,
+                google,
+            } if serves(*methods, method, google.is_some()) => Ok(store),
+            _ => Err(AuthorityError::NotConfigured),
+        }
+    }
+
+    fn google(&self) -> Result<(&AccountStore, &GoogleOidc), AuthorityError> {
+        match &self.kind {
+            Kind::Native {
+                store,
+                methods,
+                google: Some(oidc),
+            } if methods.email_code && methods.password => Ok((store, oidc)),
             _ => Err(AuthorityError::NotConfigured),
         }
     }
@@ -268,9 +316,11 @@ impl Authority {
             SessionPurpose::Staff => Method::EmailCodeAndPassword,
         };
         let (store, allow_passwordless_provision) = match &self.kind {
-            Kind::Native { store, methods } if serves(*methods, method) => {
-                (store, !methods.password)
-            }
+            Kind::Native {
+                store,
+                methods,
+                google,
+            } if serves(*methods, method, google.is_some()) => (store, !methods.password),
             _ => return Err(AuthorityError::NotConfigured),
         };
         Ok(store
@@ -508,14 +558,109 @@ impl Authority {
             .finish_deletion(operation)
             .await?)
     }
+
+    // --- Google OIDC sign-in (#1242) ---
+
+    pub(crate) async fn start_google_sign_in(
+        &self,
+    ) -> Result<(String, StartedExternalSignIn), AuthorityError> {
+        let (store, oidc) = self.google()?;
+        let started = store
+            .start_external_sign_in(ExternalProvider::Google)
+            .await?;
+        let authorize_url =
+            oidc.authorize_url(&started.state, &started.nonce, &started.pkce_verifier);
+        Ok((authorize_url, started))
+    }
+
+    /// Runs T1 (commits before any Google I/O), exchanges `code` and verifies the ID token with
+    /// no database connection held, then runs T2 on verified claims if there is still time for its
+    /// answer to reach the App.
+    pub(crate) async fn complete_google_sign_in(
+        &self,
+        handle: &ExternalSignInHandle,
+        state: &str,
+        code: &str,
+    ) -> Result<ExternalSignInOutcome, AuthorityError> {
+        let (store, oidc) = self.google()?;
+        let cutoff = Instant::now() + GOOGLE_T2_CUTOFF;
+        // Fail fast when saturated before burning the user's single-use sign-in handle.
+        let _permit = oidc
+            .try_acquire()
+            .map_err(|_| AuthorityError::Unavailable)?;
+        let consumed = match store
+            .consume_external_sign_in(ExternalProvider::Google, handle, state)
+            .await?
+        {
+            ExternalSignInConsume::Consumed(consumed) => consumed,
+            ExternalSignInConsume::Closed => {
+                return Ok(ExternalSignInOutcome::Rejected(
+                    ExternalSignInRejection::Closed,
+                ));
+            }
+        };
+        let claims = match oidc
+            .exchange_and_verify(code, &consumed.pkce_verifier, &consumed.nonce, cutoff)
+            .await
+        {
+            Ok(claims) => claims,
+            Err(GoogleError::InvalidToken) => {
+                return Ok(ExternalSignInOutcome::Rejected(
+                    ExternalSignInRejection::Closed,
+                ));
+            }
+            Err(GoogleError::Unavailable) => return Err(AuthorityError::Unavailable),
+        };
+        if Instant::now() >= cutoff {
+            tracing::warn!("google sign-in ran out of time before its decision");
+            return Err(AuthorityError::Unavailable);
+        }
+        Ok(store.complete_external_sign_in(handle, &claims).await?)
+    }
+
+    pub(crate) async fn reject_google_callback(
+        &self,
+        handle: &ExternalSignInHandle,
+        state: &str,
+    ) -> Result<bool, AuthorityError> {
+        let (store, _) = self.google()?;
+        Ok(store
+            .reject_external_sign_in_callback(ExternalProvider::Google, handle, state)
+            .await?)
+    }
+
+    pub(crate) async fn complete_google_link(
+        &self,
+        handle: &ExternalSignInHandle,
+        challenge: &ChallengeHandle,
+        code: &Code,
+    ) -> Result<ExternalLinkOutcome, AuthorityError> {
+        let (store, _) = self.google()?;
+        Ok(store
+            .complete_external_link_challenge(handle, challenge, code)
+            .await?)
+    }
+
+    /// Cancels an in-flight Google sign-in. Requires only `Method::Sessions` so disabling the
+    /// Google flag never blocks cancellation of pending flows.
+    pub(crate) async fn cancel_google_sign_in(
+        &self,
+        handle: &ExternalSignInHandle,
+    ) -> Result<ExternalSignInCancel, AuthorityError> {
+        Ok(self
+            .native(Method::Sessions)?
+            .cancel_external_sign_in(handle)
+            .await?)
+    }
 }
 
-fn serves(methods: MethodCapabilities, method: Method) -> bool {
+fn serves(methods: MethodCapabilities, method: Method, google: bool) -> bool {
     match method {
         Method::Sessions => true,
         Method::EmailCode => methods.email_code,
         Method::Password => methods.password,
         Method::EmailCodeAndPassword => methods.email_code && methods.password,
+        Method::Google => methods.email_code && methods.password && google,
     }
 }
 

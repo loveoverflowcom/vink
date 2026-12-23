@@ -9,6 +9,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::google::{GoogleSettings, validate_proxy_url, validate_redirect_uri};
 use crate::mail::ResendSettings;
 
 /// `sun_path` is 104 bytes on macOS and 108 on Linux, including the terminator.
@@ -39,6 +40,7 @@ pub enum AuthorityChoice {
     Native {
         mail: MailChoice,
         global_challenge_limit: Option<i64>,
+        google: Option<GoogleSettings>,
     },
 }
 
@@ -66,6 +68,53 @@ const RESEND_KEYS: [&str; 4] = [
     "VINK_IDENTITY_RESEND_TIMEOUT_SECONDS",
     "VINK_IDENTITY_RESEND_PROXY",
 ];
+
+const GOOGLE_KEYS: [&str; 4] = [
+    "VINK_IDENTITY_GOOGLE_CLIENT_ID",
+    "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+    "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+    "VINK_IDENTITY_GOOGLE_PROXY",
+];
+
+fn google_settings(
+    value: &dyn Fn(&str) -> Option<String>,
+    problems: &mut Vec<String>,
+) -> Option<GoogleSettings> {
+    let client_id = value("VINK_IDENTITY_GOOGLE_CLIENT_ID");
+    if let Some(ref id) = client_id {
+        if id.len() > 256 || id.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            problems.push("VINK_IDENTITY_GOOGLE_CLIENT_ID: invalid client id".into());
+        }
+    } else {
+        problems.push("VINK_IDENTITY_GOOGLE_CLIENT_ID: missing".into());
+    }
+    let client_secret_file = value("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE").map(PathBuf::from);
+    if client_secret_file.is_none() {
+        problems.push(
+            "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE: missing (private 0600 secret file)".into(),
+        );
+    }
+    let redirect_uri = value("VINK_IDENTITY_GOOGLE_REDIRECT_URI");
+    if let Some(ref uri) = redirect_uri {
+        if let Err(msg) = validate_redirect_uri(uri, true) {
+            problems.push(format!("VINK_IDENTITY_GOOGLE_REDIRECT_URI: {msg}"));
+        }
+    } else {
+        problems.push("VINK_IDENTITY_GOOGLE_REDIRECT_URI: missing".into());
+    }
+    let proxy = value("VINK_IDENTITY_GOOGLE_PROXY");
+    if let Some(ref raw_proxy) = proxy
+        && let Err(msg) = validate_proxy_url(raw_proxy)
+    {
+        problems.push(format!("VINK_IDENTITY_GOOGLE_PROXY: {msg}"));
+    }
+    Some(GoogleSettings {
+        client_id: client_id?,
+        client_secret_file: client_secret_file?,
+        redirect_uri: redirect_uri?,
+        proxy,
+    })
+}
 
 fn resend_settings(
     value: &dyn Fn(&str) -> Option<String>,
@@ -262,6 +311,12 @@ fn authority(
                 .into(),
         );
     }
+    if value("VINK_IDENTITY_GOOGLE_CLIENT_SECRET").is_some() {
+        problems.push(
+            "VINK_IDENTITY_GOOGLE_CLIENT_SECRET: not accepted; use VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE"
+                .into(),
+        );
+    }
     if [
         "VINK_IDENTITY_SMTP_PROVIDER",
         "VINK_IDENTITY_SMTP_HOST",
@@ -281,6 +336,7 @@ fn authority(
     }
     let outbox = value("VINK_IDENTITY_LOCAL_OUTBOX");
     let resend_set = RESEND_KEYS.iter().any(|key| value(key).is_some());
+    let google_set = GOOGLE_KEYS.iter().any(|key| value(key).is_some());
     let transport = value("VINK_IDENTITY_MAIL_TRANSPORT").map(|t| t.trim().to_string());
     let global = value("VINK_IDENTITY_GLOBAL_CHALLENGE_LIMIT");
     match value("VINK_IDENTITY_AUTHORITY").as_deref().map(str::trim) {
@@ -290,11 +346,15 @@ fn authority(
                 (transport.is_some(), "VINK_IDENTITY_MAIL_TRANSPORT"),
                 (resend_set, "VINK_IDENTITY_RESEND_*"),
                 (global.is_some(), "VINK_IDENTITY_GLOBAL_CHALLENGE_LIMIT"),
+                (google_set, "VINK_IDENTITY_GOOGLE_*"),
             ] {
                 if set {
-                    problems.push(format!(
-                        "{key}: only valid with VINK_IDENTITY_AUTHORITY=email-code or native"
-                    ));
+                    let req = if key == "VINK_IDENTITY_GOOGLE_*" {
+                        "VINK_IDENTITY_AUTHORITY=native"
+                    } else {
+                        "VINK_IDENTITY_AUTHORITY=email-code or native"
+                    };
+                    problems.push(format!("{key}: only valid with {req}"));
                 }
             }
             AuthorityChoice::NotConfigured
@@ -305,6 +365,7 @@ fn authority(
                 (transport.is_some(), "VINK_IDENTITY_MAIL_TRANSPORT"),
                 (resend_set, "VINK_IDENTITY_RESEND_*"),
                 (global.is_some(), "VINK_IDENTITY_GLOBAL_CHALLENGE_LIMIT"),
+                (google_set, "VINK_IDENTITY_GOOGLE_*"),
             ] {
                 if set {
                     problems.push(format!(
@@ -376,6 +437,19 @@ fn authority(
                     None
                 }
             };
+            let google = if kind == "native" {
+                google_set
+                    .then(|| google_settings(value, problems))
+                    .flatten()
+            } else {
+                if google_set {
+                    problems.push(
+                        "VINK_IDENTITY_GOOGLE_*: only valid with VINK_IDENTITY_AUTHORITY=native"
+                            .into(),
+                    );
+                }
+                None
+            };
             match mail {
                 Some(mail) if kind == "email-code" => AuthorityChoice::EmailCode {
                     mail,
@@ -384,6 +458,7 @@ fn authority(
                 Some(mail) => AuthorityChoice::Native {
                     mail,
                     global_challenge_limit,
+                    google,
                 },
                 None => AuthorityChoice::NotConfigured,
             }
@@ -718,5 +793,92 @@ mod tests {
         let vars = env(&[("VINK_IDENTITY_MIGRATE_DATABASE_URL", URL)]);
         let config = MigrateConfig::from_lookup(|k| vars.get(k).cloned()).unwrap();
         assert!(!format!("{config:?}").contains("secret"));
+    }
+
+    #[test]
+    fn google_sign_in_defaults_off_requires_native_and_rejects_partial_or_inline_secret() {
+        let base = [
+            ("VINK_IDENTITY_DATABASE_URL", URL),
+            ("VINK_IDENTITY_SOCKET", "/run/vink/identity.sock"),
+            ("VINK_IDENTITY_AUTHORITY", "native"),
+            ("VINK_IDENTITY_MAIL_TRANSPORT", "local-outbox"),
+            ("VINK_IDENTITY_LOCAL_OUTBOX", "/run/vink/outbox"),
+        ];
+        let with = |extra: &[(&str, &str)]| {
+            let mut pairs = base.to_vec();
+            pairs.extend_from_slice(extra);
+            let vars = env(&pairs);
+            ServeConfig::from_lookup(|k| vars.get(k).cloned())
+        };
+        assert!(matches!(
+            with(&[]).unwrap().authority,
+            AuthorityChoice::Native { google: None, .. }
+        ));
+        let full = [
+            (
+                "VINK_IDENTITY_GOOGLE_CLIENT_ID",
+                "client.apps.googleusercontent.com",
+            ),
+            (
+                "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                "/run/secrets/google",
+            ),
+            (
+                "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                "https://vink.example/api/v1/auth/google/callback",
+            ),
+        ];
+        let configured = with(&full).unwrap();
+        assert!(matches!(
+            configured.authority,
+            AuthorityChoice::Native {
+                google: Some(_),
+                ..
+            }
+        ));
+        assert!(!format!("{configured:?}").contains("/run/secrets/google"));
+        for (extra, expected) in [
+            (
+                &[("VINK_IDENTITY_GOOGLE_CLIENT_SECRET", "GOCSPX_DO_NOT_PRINT")][..],
+                "not accepted",
+            ),
+            (
+                &[("VINK_IDENTITY_GOOGLE_CLIENT_ID", "only-id")][..],
+                "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE: missing",
+            ),
+            (
+                &[
+                    ("VINK_IDENTITY_AUTHORITY", "email-code"),
+                    ("VINK_IDENTITY_GOOGLE_CLIENT_ID", "client"),
+                    (
+                        "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                        "/run/secrets/google",
+                    ),
+                    (
+                        "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                        "https://vink.example/api/v1/auth/google/callback",
+                    ),
+                ][..],
+                "only valid with VINK_IDENTITY_AUTHORITY=native",
+            ),
+            (
+                &[
+                    ("VINK_IDENTITY_GOOGLE_CLIENT_ID", "client"),
+                    (
+                        "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                        "/run/secrets/google",
+                    ),
+                    (
+                        "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                        "http://vink.example/api/v1/auth/google/callback",
+                    ),
+                ][..],
+                "redirect URI must use https://",
+            ),
+        ] {
+            let error = with(extra).unwrap_err().to_string();
+            assert!(error.contains(expected), "{extra:?}: {error}");
+            assert!(!error.contains("GOCSPX_DO_NOT_PRINT"), "{error}");
+        }
     }
 }

@@ -100,6 +100,7 @@ message Operations {
   Availability email_change = 4;
   Availability register_password = 5;
   Availability sign_in_password = 6;
+  Availability google = 7;
 }
 
 // Response payload for GET /identity/v1/capabilities.
@@ -420,4 +421,96 @@ message AccountsCreatedResponse {
     optional uint64 count = 2;
   }
   repeated Day days = 1;
+}
+
+// --- Google OIDC sign-in RPCs (#1242) ---
+
+enum GoogleSignInRejection {
+  GOOGLE_SIGN_IN_REJECTION_UNSPECIFIED = 0;
+  GOOGLE_SIGN_IN_REJECTION_CLOSED = 1;
+  GOOGLE_SIGN_IN_REJECTION_CANCELLED = 2;
+  GOOGLE_SIGN_IN_REJECTION_EMAIL_UNVERIFIED = 3;
+  GOOGLE_SIGN_IN_REJECTION_ACCOUNT_DISABLED = 4;
+  GOOGLE_SIGN_IN_REJECTION_PROVIDER_UNAVAILABLE = 5;
+}
+
+enum GoogleLinkRejection {
+  GOOGLE_LINK_REJECTION_UNSPECIFIED = 0;
+  GOOGLE_LINK_REJECTION_INVALID_CODE = 1;
+  GOOGLE_LINK_REJECTION_CHALLENGE_CLOSED = 2;
+  GOOGLE_LINK_REJECTION_ALREADY_LINKED = 3;
+  GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED = 4;
+}
+
+// Request payload for POST /identity/v1/google/start.
+message GoogleStartRequest {}
+
+// Response payload for POST /identity/v1/google/start.
+message GoogleStartResponse {
+  string authorize_url = 1;
+  string handle = 2;
+  string expires_at_rfc3339 = 3;
+}
+
+// Request payload for POST /identity/v1/google/complete.
+message GoogleCompleteRequest {
+  optional string handle = 1;
+  optional string state = 2;
+  oneof result {
+    string code = 3;
+    string error = 4;
+  }
+}
+
+message GoogleCompleteAuthenticated {
+  Subject subject = 1;
+  string authenticated_at_rfc3339 = 2;
+  IssuedSession session = 3;
+}
+
+message GoogleCompleteConfirmRequired {
+  string challenge = 1;
+  string expires_at_rfc3339 = 2;
+}
+
+message GoogleCompleteRejected {
+  GoogleSignInRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/google/complete.
+message GoogleCompleteResponse {
+  oneof outcome {
+    GoogleCompleteAuthenticated authenticated = 1;
+    GoogleCompleteConfirmRequired confirm_required = 2;
+    GoogleCompleteRejected rejected = 3;
+  }
+}
+
+// Request payload for POST /identity/v1/google/link/complete.
+message GoogleLinkCompleteRequest {
+  optional string handle = 1;
+  optional string challenge = 2;
+  optional string code = 3;
+}
+
+message GoogleLinkRejected {
+  GoogleLinkRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/google/link/complete.
+message GoogleLinkCompleteResponse {
+  oneof outcome {
+    GoogleCompleteAuthenticated authenticated = 1;
+    GoogleLinkRejected rejected = 2;
+  }
+}
+
+// Request payload for POST /identity/v1/google/cancel.
+message GoogleCancelRequest {
+  optional string handle = 1;
+}
+
+// Response payload for POST /identity/v1/google/cancel.
+message GoogleCancelResponse {
+  bool cancelled = 1;
 }

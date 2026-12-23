@@ -151,6 +151,13 @@ pub struct Operations {
     /// Added within v1 (password authority).
     pub register_password: Availability,
     pub sign_in_password: Availability,
+    /// Added within v1 (Google OIDC sign-in; #1242).
+    #[serde(default = "default_not_configured")]
+    pub google: Availability,
+}
+
+fn default_not_configured() -> Availability {
+    Availability::NotConfigured
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -576,4 +583,115 @@ impl<const N: usize> fmt::Debug for Bounded<N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("<redacted>")
     }
+}
+
+// --- Google OIDC sign-in operations (added within v1; #1242). ---
+
+/// Response payload for `POST /identity/v1/google/start`. `authorize_url` contains `state` and
+/// `nonce` and `handle` carries a browser secret, so `Debug` redacts both.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoogleStartResponse {
+    pub authorize_url: String,
+    pub handle: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+}
+
+impl fmt::Debug for GoogleStartResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GoogleStartResponse")
+            .field("authorize_url", &"<redacted>")
+            .field("handle", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
+/// Request payload for `POST /identity/v1/google/complete`. Accepts either `code` or `error`,
+/// never both and never neither.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleCompleteRequest {
+    pub handle: Bounded<256>,
+    pub state: Bounded<256>,
+    #[serde(default)]
+    pub code: Option<Bounded<2048>>,
+    #[serde(default)]
+    pub error: Option<Bounded<128>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GoogleSignInRejection {
+    Closed,
+    Cancelled,
+    EmailUnverified,
+    AccountDisabled,
+    ProviderUnavailable,
+}
+
+/// No `Debug`: `challenge` is a client-held secret handle.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum GoogleCompleteResponse {
+    Authenticated {
+        subject: Subject,
+        #[serde(with = "time::serde::rfc3339")]
+        authenticated_at: OffsetDateTime,
+        session: IssuedSession,
+    },
+    ConfirmRequired {
+        challenge: String,
+        /// Effective confirmation expiry (`min(challenge_expires_at, sign_in_expires_at)`).
+        #[serde(with = "time::serde::rfc3339")]
+        expires_at: OffsetDateTime,
+    },
+    Rejected {
+        reason: GoogleSignInRejection,
+    },
+}
+
+/// Request payload for `POST /identity/v1/google/link/complete`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleLinkCompleteRequest {
+    pub handle: Bounded<256>,
+    pub challenge: Bounded<256>,
+    pub code: Bounded<16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GoogleLinkRejection {
+    InvalidCode,
+    ChallengeClosed,
+    AlreadyLinked,
+    AccountDisabled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum GoogleLinkCompleteResponse {
+    Authenticated {
+        subject: Subject,
+        #[serde(with = "time::serde::rfc3339")]
+        authenticated_at: OffsetDateTime,
+        session: IssuedSession,
+    },
+    Rejected {
+        reason: GoogleLinkRejection,
+    },
+}
+
+/// Request payload for `POST /identity/v1/google/cancel`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleCancelRequest {
+    pub handle: Bounded<256>,
+}
+
+/// Response payload for `POST /identity/v1/google/cancel`. Never returns account facts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoogleCancelResponse {
+    pub cancelled: bool,
 }

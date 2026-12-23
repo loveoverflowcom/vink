@@ -20,6 +20,9 @@ const CALLER: u32 = 501;
 mod delivery;
 #[path = "postgres/email_code.rs"]
 mod email_code;
+#[cfg(feature = "google-fixture")]
+#[path = "postgres/google_rpc.rs"]
+mod google_rpc;
 #[path = "postgres/google_sign_in.rs"]
 mod google_sign_in;
 #[path = "postgres/password.rs"]

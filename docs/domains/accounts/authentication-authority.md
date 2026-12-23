@@ -387,7 +387,7 @@ PostgreSQL giữ bảng một-một `account_emails`. Khóa ngoại hoãn đến
 
 ### Google là credential của cùng tài khoản
 
-[Đặc tả đăng nhập Google](google-sign-in.md) thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) đã `PRODUCT_CONFIRMED` ngày 22/12/2026. Thiết kế kỹ thuật vẫn `DESIGN_PROPOSED`, chưa có code và không đổi trạng thái `PROVISIONAL` của D-05.
+[Đặc tả đăng nhập Google](google-sign-in.md) thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) đã `PRODUCT_CONFIRMED` ngày 22/12/2026. Thiết kế kỹ thuật vẫn `DESIGN_PROPOSED`, code trong Identity mặc định tắt và không đổi trạng thái `PROVISIONAL` của D-05.
 
 ## Nguồn (truy cập 07/11/2026)
 

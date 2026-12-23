@@ -24,9 +24,14 @@ use super::proto::rpc_pb;
 pub use crate::config::RpcCodec;
 
 mod deletion;
+mod google;
 mod recovery;
 mod statistics;
 pub use deletion::{AccountDeletion, AccountDeletionProof, DeletionError};
+pub use google::{
+    GoogleCallbackInput, GoogleCompleteError, GoogleCompleteOutcome, GoogleCompleteRefusal,
+    GoogleLinkOutcome, GoogleLinkRefusal, GoogleSignInStart, IdentityCapabilities,
+};
 pub use recovery::RecoveryError;
 
 /// Below the server's 2 s deadline, so the client gives up first.

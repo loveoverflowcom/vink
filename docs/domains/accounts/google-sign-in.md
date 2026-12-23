@@ -8,8 +8,8 @@ không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh
 | --- | --- |
 | Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PRODUCT_CONFIRMED` ngày 22/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | Mới có tầng lưu trữ của PR 2 trong [`vink-identity`](../../../services/vink-identity/README.md): migration, T1–T3, hủy, `prune` và lệnh gỡ liên kết. Chưa có RPC, route hay nút Google, nên chưa ai đăng nhập được bằng Google |
-| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ có ca kiểm trên PostgreSQL thật. Chưa đăng nhập Google thật |
+| Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3), mặc định tắt. App mới có client gọi RPC. Chưa có route, cookie hay nút Google, nên chưa ai đăng nhập được bằng Google |
+| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. Chưa đăng nhập Google thật |
 
 <!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
 <!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r2 -->
@@ -357,8 +357,9 @@ cũ đến sau logout. Kiểm riêng trường hợp hai tab nhận `Set-Cookie`
   ngân sách. Timeout không chứng minh rollback, phải xử lý cả trường hợp mất trả lời sau commit (mục 5).
 - **Không giữ kết nối PostgreSQL khi chờ Google.** Giới hạn số request Google đồng thời, đề xuất 8. Hết chỗ thì trả `503` ngay,
   để sự cố Google không ảnh hưởng đăng nhập mật khẩu và mã email.
-- **JWKS** cache theo `Cache-Control`, một lượt tải tại một thời điểm. Gặp `kid` lạ thì tải lại tối đa một lần mỗi phút. Không có
-  khóa còn hạn thì từ chối. Giới hạn kích thước token và JWKS. Từ chối thuật toán lạ, `kid` không khớp hoặc mơ hồ.
+- **JWKS** cache theo `Cache-Control`, một lượt tải tại một thời điểm. Gặp `kid` lạ thì tải lại tối đa một lần mỗi phút.
+  Tải lỗi thì chờ 5 giây mới hỏi Google lần nữa. Không có khóa còn hạn thì từ chối. Giới hạn kích thước token và JWKS.
+  Từ chối thuật toán lạ, `kid` không khớp hoặc mơ hồ.
 - **Endpoint Google khai báo tĩnh.** Identity khởi động và báo sẵn sàng khi Google sập.
 - Request thông thường không gọi Google. Giữ nguyên đường kiểm phiên. Không đọc bảng Google khi không có lượt cần xử lý.
 
@@ -449,7 +450,11 @@ Từ PR 2, ca kiểm PostgreSQL thật cho migration, hạ và nâng lại schem
 và `prune` nằm ở [`google_sign_in.rs`](../../../services/vink-identity/tests/postgres/google_sign_in.rs), chạy bằng
 `cargo xtask verify postgres identity`. Lane `lifecycle` chạy lệnh gỡ và `prune` trên binary thật với role runtime.
 
-`NOT_RUN`: đăng nhập Google trọn vòng, RPC, App, Web, trình duyệt, proxy production, tải thật và review bảo mật độc lập.
+Từ PR 3, [`google_rpc.rs`](../../../services/vink-identity/tests/postgres/google_rpc.rs) đi trọn `start → complete → link/complete → cancel`
+qua Unix socket với issuer giả tự ký token, ở cả JSON và Protobuf. `cargo xtask verify api live --scenario identity-rpc` kiểm binary thật
+tới một proxy CONNECT từ chối mọi kết nối, vì binary không nhận issuer khác Google.
+
+`NOT_RUN`: đăng nhập Google thật, route App, Web, trình duyệt, proxy production, tải thật và review bảo mật độc lập.
 
 ## 9. Điểm còn mở
 

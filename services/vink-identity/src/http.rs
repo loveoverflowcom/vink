@@ -41,6 +41,7 @@ use crate::persistence::{SchemaState, role_is_privileged, schema_state};
 use crate::proto::rpc_pb;
 
 mod deletion;
+mod google;
 mod recovery;
 mod statistics;
 pub mod wire;
@@ -59,6 +60,7 @@ fn writes(path: &str) -> bool {
         "/identity/v1/email-change/",
         "/identity/v1/password/",
         "/identity/v1/account-deletion/",
+        "/identity/v1/google/",
     ]
     .iter()
     .any(|prefix| path.starts_with(prefix))
@@ -211,6 +213,13 @@ pub fn router(state: IdentityState) -> Router {
             "/identity/v1/account-deletion/finish",
             post(deletion::finish),
         )
+        .route("/identity/v1/google/start", post(google::start))
+        .route("/identity/v1/google/complete", post(google::complete))
+        .route(
+            "/identity/v1/google/link/complete",
+            post(google::link_complete),
+        )
+        .route("/identity/v1/google/cancel", post(google::cancel))
         .route("/identity/{version}", any(unknown_operation))
         .route("/identity/{version}/{*rest}", any(unknown_operation))
         .method_not_allowed_fallback(method_not_allowed)
@@ -290,6 +299,7 @@ async fn capabilities(State(state): State<IdentityState>, headers: HeaderMap) ->
                 email_change: email_code,
                 register_password: registration,
                 sign_in_password: authority.availability(Method::Password),
+                google: authority.availability(Method::Google),
             },
         };
         Ok(wire::encode_success(
@@ -1501,6 +1511,10 @@ mod tests {
             "/identity/v1/sessions/revoke",
             "/identity/v1/email-change/challenges",
             "/identity/v1/email-change/complete",
+            "/identity/v1/google/start",
+            "/identity/v1/google/complete",
+            "/identity/v1/google/link/complete",
+            "/identity/v1/google/cancel",
         ] {
             assert!(writes(path), "{path}");
         }
@@ -2035,6 +2049,7 @@ mod tests {
                         email_change: Availability::NotConfigured,
                         register_password: Availability::NotConfigured,
                         sign_in_password: Availability::Available,
+                        google: Availability::NotConfigured,
                     },
                 })
                 .unwrap(),
@@ -2464,6 +2479,82 @@ mod tests {
         check(
             "password_reset.status.completed.pb",
             &rpc_pb::PasswordResetStatusResponse { completed: true },
+        );
+
+        // Google OIDC sign-in (#1242)
+        let g_start: GoogleStartResponse =
+            serde_json::from_value(fixture("google.start.response.json")).unwrap();
+        check(
+            "google.start.response.pb",
+            &rpc_pb::GoogleStartResponse::from(&g_start),
+        );
+        for name in [
+            "google.complete.authenticated",
+            "google.complete.confirm_required",
+            "google.complete.rejected.closed",
+            "google.complete.rejected.cancelled",
+            "google.complete.rejected.email_unverified",
+            "google.complete.rejected.account_disabled",
+            "google.complete.rejected.provider_unavailable",
+        ] {
+            let v: GoogleCompleteResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::GoogleCompleteResponse::from(&v),
+            );
+        }
+        for name in [
+            "google.link.complete.authenticated",
+            "google.link.complete.rejected.invalid_code",
+            "google.link.complete.rejected.challenge_closed",
+            "google.link.complete.rejected.already_linked",
+            "google.link.complete.rejected.account_disabled",
+        ] {
+            let v: GoogleLinkCompleteResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::GoogleLinkCompleteResponse::from(&v),
+            );
+        }
+        let g_cancel_res: GoogleCancelResponse =
+            serde_json::from_value(fixture("google.cancel.response.json")).unwrap();
+        check(
+            "google.cancel.response.pb",
+            &rpc_pb::GoogleCancelResponse::from(&g_cancel_res),
+        );
+        type CallbackResult = fn(String) -> rpc_pb::google_complete_request::Result;
+        let results: [(&str, CallbackResult); 2] = [
+            ("code", rpc_pb::google_complete_request::Result::Code),
+            ("error", rpc_pb::google_complete_request::Result::Error),
+        ];
+        for (field, result) in results {
+            let v = fixture(&format!("google.complete.request.{field}.json"));
+            check(
+                &format!("google.complete.request.{field}.pb"),
+                &rpc_pb::GoogleCompleteRequest {
+                    handle: Some(v["handle"].as_str().unwrap().to_owned()),
+                    state: Some(v["state"].as_str().unwrap().to_owned()),
+                    result: Some(result(v[field].as_str().unwrap().to_owned())),
+                },
+            );
+        }
+        let g_link_req = fixture("google.link.complete.request.json");
+        check(
+            "google.link.complete.request.pb",
+            &rpc_pb::GoogleLinkCompleteRequest {
+                handle: Some(g_link_req["handle"].as_str().unwrap().to_owned()),
+                challenge: Some(g_link_req["challenge"].as_str().unwrap().to_owned()),
+                code: Some(g_link_req["code"].as_str().unwrap().to_owned()),
+            },
+        );
+        let g_cancel_req = fixture("google.cancel.request.json");
+        check(
+            "google.cancel.request.pb",
+            &rpc_pb::GoogleCancelRequest {
+                handle: Some(g_cancel_req["handle"].as_str().unwrap().to_owned()),
+            },
         );
 
         // Error envelopes matching existing JSON fixtures
@@ -2982,6 +3073,13 @@ mod tests {
                 },
                 "application/protobuf",
             ),
+            pb_post(
+                "/identity/v1/google/cancel",
+                &rpc_pb::GoogleCancelRequest {
+                    handle: Some("invalid-handle".into()),
+                },
+                "application/protobuf",
+            ),
         ];
 
         for req in requests {
@@ -3022,9 +3120,55 @@ mod tests {
             } else if uri == "/identity/v1/password/register/revoke" {
                 let revoked = rpc_pb::RevokeRegistrationResponse::decode(bytes).unwrap();
                 assert!(!revoked.revoked);
+            } else if uri == "/identity/v1/google/cancel" {
+                let cancelled = rpc_pb::GoogleCancelResponse::decode(bytes).unwrap();
+                assert!(cancelled.cancelled);
             } else {
                 assert!(!bytes.is_empty(), "empty protobuf body on {uri}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn google_routes_stay_closed_when_disabled_and_keep_cancel_available() {
+        let store = crate::accounts::AccountStore::new(
+            outage_pool(),
+            crate::email_code::Policy::default(),
+            Default::default(),
+        );
+        let router = app(
+            Authority::new_native(
+                store,
+                crate::authority::MethodCapabilities {
+                    email_code: true,
+                    password: true,
+                },
+            ),
+            Some(CALLER),
+            Some(CALLER),
+        );
+        for (path, body) in [
+            ("/identity/v1/google/start", "{}"),
+            (
+                "/identity/v1/google/complete",
+                r#"{"handle":"h","state":"s","code":"c"}"#,
+            ),
+            (
+                "/identity/v1/google/link/complete",
+                r#"{"handle":"h","challenge":"c","code":"123456"}"#,
+            ),
+        ] {
+            let (status, payload) = send(&router, post(path, body)).await;
+            assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{path}");
+            assert_eq!(payload, fixture("error.authority_not_configured.json"));
+        }
+        // Cancel stays available when Google is disabled so pending flows can still close.
+        let (status, payload) = send(
+            &router,
+            post("/identity/v1/google/cancel", r#"{"handle":"invalid"}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(payload, json!({ "cancelled": true }));
     }
 }

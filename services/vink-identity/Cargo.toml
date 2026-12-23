@@ -13,6 +13,8 @@ workspace = true
 [features]
 # Only exposes an opt-in state constructor for qualification harnesses. serve never uses it.
 recovery-fixture = []
+# Only exposes a constructor that points Google token/JWKS requests at a test issuer. serve never uses it.
+google-fixture = []
 
 [dependencies]
 vink-store-postgres = { path = "../../packages/store-postgres" }
@@ -42,9 +44,12 @@ sha2 = "0.11.3"
 subtle = "2.6.1"
 unicode-normalization = "0.1.26"
 argon2 = "0.6.0"
+# JWT/JWK signature verification over existing ring/serde/base64 crates (no PEM/new transitive crates).
+jsonwebtoken = { version = "9.3.1", default-features = false }
 
 
 [dev-dependencies]
 toml = "1"
 futures-util = "0.3.34"
 proptest = "1.12.0"
+ring = "0.17.14"

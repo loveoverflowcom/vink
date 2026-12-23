@@ -29,7 +29,8 @@ session hay cookie với Cantos/VOT.
 | [src/outcome.rs](src/outcome.rs) | Kết quả use case dùng chung cho store, authority và HTTP, không phụ thuộc SQL hay Axum |
 | [src/email_code.rs](src/email_code.rs) | Chính sách thuần: chuẩn hóa địa chỉ, mã 6 số, handle, credential phiên, hash, quyết định một lần thử |
 | [src/accounts.rs](src/accounts.rs) | Giao dịch PostgreSQL: challenge và outbox nguyên tử, giới hạn gửi, tài khoản, phiên, đổi email, thêm credential, xóa tài khoản, disable/enable và retention |
-| [src/external.rs](src/external.rs), [src/accounts/external.rs](src/accounts/external.rs) | Chính sách thuần và giao dịch của đăng nhập Google: lượt OAuth dùng một lần, liên kết, mã xác nhận, hủy, gỡ liên kết ([đặc tả](../../docs/domains/accounts/google-sign-in.md)). Chưa có RPC gọi tới |
+| [src/external.rs](src/external.rs), [src/accounts/external.rs](src/accounts/external.rs) | Chính sách thuần và giao dịch của đăng nhập Google: lượt OAuth dùng một lần, liên kết, mã xác nhận, hủy, gỡ liên kết ([đặc tả](../../docs/domains/accounts/google-sign-in.md)) |
+| [src/google.rs](src/google.rs) | Client OIDC của Google: URL authorize, đổi code, cache JWKS và kiểm ID token. Endpoint cố định, mặc định tắt |
 | [src/password.rs](src/password.rs) | Chuẩn hóa O-12@r2, Argon2id và tương thích hash cũ khi đăng nhập |
 | [src/delivery.rs](src/delivery.rs) | Outbox `mail_deliveries`: chính sách retry thuần, claim `SKIP LOCKED` + lease, worker at-least-once |
 | [src/mail.rs](src/mail.rs) | Transport: Resend HTTPS API (TLS, API key đọc từ file mỗi lần gửi) và outbox cục bộ (file `0600`, chỉ dev) |
@@ -75,6 +76,10 @@ chạy bằng uid đã cấu hình. Chế độ mạng (ví dụ mTLS) chưa đ�
 | `VINK_IDENTITY_RESEND_TIMEOUT_SECONDS` | `serve`, `resend-api` | 1–30, mặc định 10 |
 | `VINK_IDENTITY_RESEND_PROXY` | `serve`, `resend-api` | Tùy chọn: proxy CONNECT riêng (`http://host:port`) |
 | `VINK_IDENTITY_GLOBAL_CHALLENGE_LIMIT` | `serve` | Trần mã/10 phút trên mọi địa chỉ (mặc định 200) |
+| `VINK_IDENTITY_GOOGLE_CLIENT_ID` | `serve`, `native` | Web client OAuth của đúng môi trường. Bỏ trống cả nhóm `GOOGLE` thì đăng nhập Google tắt; đặt một phần thì thoát `2` |
+| `VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE` | `serve`, `native` | File secret ngoài repo (`0600`), đọc lại mỗi lần đổi code. Không nhận secret nội tuyến |
+| `VINK_IDENTITY_GOOGLE_REDIRECT_URI` | `serve`, `native` | Đúng chuỗi đã đăng ký: `https://<host>/api/v1/auth/google/callback`, viết ở dạng chuẩn (host chữ thường hoặc punycode, bỏ cổng 443) |
+| `VINK_IDENTITY_GOOGLE_PROXY` | `serve`, `native` | Tùy chọn: proxy CONNECT riêng (`http://host:port`). Proxy lỗi thì từ chối, không đi thẳng |
 | `VINK_LOG_FORMAT` | mọi lệnh | `text` (mặc định) hoặc `json`; `RUST_LOG` chỉnh filter |
 
 `vink-identity account disable|enable <subject-uuid>` dùng `VINK_IDENTITY_DATABASE_URL` (role
@@ -129,7 +134,8 @@ chạy thêm [tests/postgres/email_code.rs](tests/postgres/email_code.rs) (mã m
 throttle, logout, hết hạn, disable, đổi email, không dò địa chỉ),
 [tests/postgres/delivery.rs](tests/postgres/delivery.rs) (outbox cùng transaction, retry/backoff,
 lỗi vĩnh viễn, giới hạn lần thử, hủy mã hết hạn, crash/lease/trùng thư, nhiều worker, trần toàn
-cục/tài khoản, prune, rollback) và bước đầu-cuối hai binary thật trong
+cục/tài khoản, prune, rollback), [tests/postgres/google_rpc.rs](tests/postgres/google_rpc.rs) (bốn RPC Google
+qua socket thật với issuer giả) và bước đầu-cuối hai binary thật trong
 [xtask](../../xtask/src/identity/email_code.rs). Kiểm local/mock không chứng minh thư đến hộp thư:
 gửi thật qua Resend cần kiểm riêng
 (xem runbook). `verify postgres` chạy `tests/postgres.rs` và kiểm binary thật trên socket thật với

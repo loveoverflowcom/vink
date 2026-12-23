@@ -61,7 +61,8 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   graph SSR theo feature mặc định. Unit Web bật rõ `--features ssr` để các test render
   HTML chạy được cả khi chỉ chọn riêng `vink-web`.
 - `verify postgres store|app|identity|notifications [--filter NAME]` chọn đúng
-  `--test postgres`. App giữ feature SSR mặc định vì test target có các ca SSR.
+  `--test postgres`. App giữ feature SSR mặc định vì test target có các ca SSR. Identity thêm
+  `--features google-fixture` để test trỏ client OIDC vào issuer giả.
   Một số integration test còn yêu cầu Cargo build binary cùng package. Lượt `lifecycle`
   cần binary ba service hiện hữu để kiểm config, provision, migration/role và backup/recovery
   mà không chạy bốn test target. `verify postgres` không selector chạy cả bốn owner rồi lifecycle.

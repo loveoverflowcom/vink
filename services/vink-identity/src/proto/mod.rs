@@ -9,13 +9,15 @@ use crate::contract::{
     AccountDeletion, AuthenticationFactor, Availability, Bounded, Capabilities, ChallengeIssued,
     ChallengeRejection, ContractError, Credential, CredentialRejection,
     EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, ErrorEnvelope,
-    IssuedSession, Operations, RegisterPasswordRejection, RegisterPasswordRequest,
-    RegisterPasswordResponse, RevokeRegistrationRequest, RevokeRegistrationResponse,
-    RevokeSessionRequest, RevokeSessionResponse, SessionFacts, SessionPurpose,
-    SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest,
-    SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest, Subject, VerifiedEmail,
-    VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
-    VerifyRegistrationResponse,
+    GoogleCancelRequest, GoogleCancelResponse, GoogleCompleteRequest, GoogleCompleteResponse,
+    GoogleLinkCompleteRequest, GoogleLinkCompleteResponse, GoogleLinkRejection,
+    GoogleSignInRejection, GoogleStartResponse, IssuedSession, Operations,
+    RegisterPasswordRejection, RegisterPasswordRequest, RegisterPasswordResponse,
+    RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
+    RevokeSessionResponse, SessionFacts, SessionPurpose, SignInChallengeRequest,
+    SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest, SignInPasswordResponse,
+    SignInResponse, StaffMemberByEmailRequest, Subject, VerifiedEmail, VerifyCredentialRequest,
+    VerifyCredentialResponse, VerifyRegistrationRequest, VerifyRegistrationResponse,
 };
 
 #[allow(clippy::all, dead_code)]
@@ -207,6 +209,7 @@ impl From<&Operations> for rpc_pb::Operations {
             email_change: rpc_pb::Availability::from(ops.email_change) as i32,
             register_password: rpc_pb::Availability::from(ops.register_password) as i32,
             sign_in_password: rpc_pb::Availability::from(ops.sign_in_password) as i32,
+            google: rpc_pb::Availability::from(ops.google) as i32,
         }
     }
 }
@@ -576,6 +579,149 @@ impl From<&[AccountDeletion]> for rpc_pb::AccountDeletionPendingResponse {
     fn from(receipts: &[AccountDeletion]) -> Self {
         Self {
             receipts: receipts.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<GoogleSignInRejection> for rpc_pb::GoogleSignInRejection {
+    fn from(reason: GoogleSignInRejection) -> Self {
+        match reason {
+            GoogleSignInRejection::Closed => Self::Closed,
+            GoogleSignInRejection::Cancelled => Self::Cancelled,
+            GoogleSignInRejection::EmailUnverified => Self::EmailUnverified,
+            GoogleSignInRejection::AccountDisabled => Self::AccountDisabled,
+            GoogleSignInRejection::ProviderUnavailable => Self::ProviderUnavailable,
+        }
+    }
+}
+
+impl From<GoogleLinkRejection> for rpc_pb::GoogleLinkRejection {
+    fn from(reason: GoogleLinkRejection) -> Self {
+        match reason {
+            GoogleLinkRejection::InvalidCode => Self::InvalidCode,
+            GoogleLinkRejection::ChallengeClosed => Self::ChallengeClosed,
+            GoogleLinkRejection::AlreadyLinked => Self::AlreadyLinked,
+            GoogleLinkRejection::AccountDisabled => Self::AccountDisabled,
+        }
+    }
+}
+
+impl From<&GoogleStartResponse> for rpc_pb::GoogleStartResponse {
+    fn from(res: &GoogleStartResponse) -> Self {
+        Self {
+            authorize_url: res.authorize_url.clone(),
+            handle: res.handle.clone(),
+            expires_at_rfc3339: format_rfc3339(res.expires_at),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::GoogleCompleteRequest> for GoogleCompleteRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::GoogleCompleteRequest) -> Result<Self, Self::Error> {
+        let (code, error) = match req.result.ok_or(ContractError::MalformedRequest)? {
+            rpc_pb::google_complete_request::Result::Code(raw) => (
+                Some(Bounded::try_from(raw).map_err(|_| ContractError::MalformedRequest)?),
+                None,
+            ),
+            rpc_pb::google_complete_request::Result::Error(raw) => (
+                None,
+                Some(Bounded::try_from(raw).map_err(|_| ContractError::MalformedRequest)?),
+            ),
+        };
+        Ok(Self {
+            handle: req_bounded(req.handle)?,
+            state: req_bounded(req.state)?,
+            code,
+            error,
+        })
+    }
+}
+
+impl From<&GoogleCompleteResponse> for rpc_pb::GoogleCompleteResponse {
+    fn from(res: &GoogleCompleteResponse) -> Self {
+        use rpc_pb::google_complete_response::Outcome;
+        let outcome = match res {
+            GoogleCompleteResponse::Authenticated {
+                subject,
+                authenticated_at,
+                session,
+            } => Outcome::Authenticated(rpc_pb::GoogleCompleteAuthenticated {
+                subject: Some(subject.into()),
+                authenticated_at_rfc3339: format_rfc3339(*authenticated_at),
+                session: Some(session.into()),
+            }),
+            GoogleCompleteResponse::ConfirmRequired {
+                challenge,
+                expires_at,
+            } => Outcome::ConfirmRequired(rpc_pb::GoogleCompleteConfirmRequired {
+                challenge: challenge.clone(),
+                expires_at_rfc3339: format_rfc3339(*expires_at),
+            }),
+            GoogleCompleteResponse::Rejected { reason } => {
+                Outcome::Rejected(rpc_pb::GoogleCompleteRejected {
+                    reason: rpc_pb::GoogleSignInRejection::from(*reason) as i32,
+                })
+            }
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::GoogleLinkCompleteRequest> for GoogleLinkCompleteRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::GoogleLinkCompleteRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            handle: req_bounded(req.handle)?,
+            challenge: req_bounded(req.challenge)?,
+            code: req_bounded(req.code)?,
+        })
+    }
+}
+
+impl From<&GoogleLinkCompleteResponse> for rpc_pb::GoogleLinkCompleteResponse {
+    fn from(res: &GoogleLinkCompleteResponse) -> Self {
+        use rpc_pb::google_link_complete_response::Outcome;
+        let outcome = match res {
+            GoogleLinkCompleteResponse::Authenticated {
+                subject,
+                authenticated_at,
+                session,
+            } => Outcome::Authenticated(rpc_pb::GoogleCompleteAuthenticated {
+                subject: Some(subject.into()),
+                authenticated_at_rfc3339: format_rfc3339(*authenticated_at),
+                session: Some(session.into()),
+            }),
+            GoogleLinkCompleteResponse::Rejected { reason } => {
+                Outcome::Rejected(rpc_pb::GoogleLinkRejected {
+                    reason: rpc_pb::GoogleLinkRejection::from(*reason) as i32,
+                })
+            }
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::GoogleCancelRequest> for GoogleCancelRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::GoogleCancelRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            handle: req_bounded(req.handle)?,
+        })
+    }
+}
+
+impl From<&GoogleCancelResponse> for rpc_pb::GoogleCancelResponse {
+    fn from(res: &GoogleCancelResponse) -> Self {
+        Self {
+            cancelled: res.cancelled,
         }
     }
 }

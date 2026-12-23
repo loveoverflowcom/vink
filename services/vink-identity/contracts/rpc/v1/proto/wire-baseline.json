@@ -191,6 +191,41 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "AccountsCreatedResponse": {
+          "fields": {
+            "1": {
+              "name": "days",
+              "wire_type": ".vink.identity.rpc.v1.AccountsCreatedResponse.Day",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountsCreatedResponse.Day": {
+          "fields": {
+            "1": {
+              "name": "day",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "count",
+              "wire_type": "Uint64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "CapabilitiesResponse": {
           "fields": {
             "1": {
@@ -376,6 +411,273 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "GoogleCancelRequest": {
+          "fields": {
+            "1": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleCancelResponse": {
+          "fields": {
+            "1": {
+              "name": "cancelled",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleCompleteAuthenticated": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authenticated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session",
+              "wire_type": ".vink.identity.rpc.v1.IssuedSession",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleCompleteConfirmRequired": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleCompleteRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.GoogleSignInRejection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleCompleteRequest": {
+          "fields": {
+            "1": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "result"
+            },
+            "4": {
+              "name": "error",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "result"
+            }
+          },
+          "oneofs": {
+            "result": [
+              3,
+              4
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleCompleteResponse": {
+          "fields": {
+            "1": {
+              "name": "authenticated",
+              "wire_type": ".vink.identity.rpc.v1.GoogleCompleteAuthenticated",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "confirm_required",
+              "wire_type": ".vink.identity.rpc.v1.GoogleCompleteConfirmRequired",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "3": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.GoogleCompleteRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2,
+              3
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleLinkCompleteRequest": {
+          "fields": {
+            "1": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleLinkCompleteResponse": {
+          "fields": {
+            "1": {
+              "name": "authenticated",
+              "wire_type": ".vink.identity.rpc.v1.GoogleCompleteAuthenticated",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.GoogleLinkRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleLinkRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.GoogleLinkRejection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleStartRequest": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleStartResponse": {
+          "fields": {
+            "1": {
+              "name": "authorize_url",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "IssuedSession": {
           "fields": {
             "1": {
@@ -450,6 +752,13 @@
             },
             "6": {
               "name": "sign_in_password",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "google",
               "wire_type": ".vink.identity.rpc.v1.Availability",
               "label": "optional",
               "proto3_optional": false,
@@ -657,6 +966,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "6": {
+              "name": "registration_token",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -686,6 +1002,34 @@
               2
             ]
           },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RevokeRegistrationRequest": {
+          "fields": {
+            "1": {
+              "name": "registration_token",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RevokeRegistrationResponse": {
+          "fields": {
+            "1": {
+              "name": "revoked",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
           "reserved_numbers": [],
           "reserved_names": []
         },
@@ -954,6 +1298,34 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "SignInRegistrationRequired": {
+          "fields": {
+            "1": {
+              "name": "registration_token",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "SignInRejected": {
           "fields": {
             "1": {
@@ -983,12 +1355,20 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": "outcome"
+            },
+            "3": {
+              "name": "registration_required",
+              "wire_type": ".vink.identity.rpc.v1.SignInRegistrationRequired",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
             }
           },
           "oneofs": {
             "outcome": [
               1,
-              2
+              2,
+              3
             ]
           },
           "reserved_numbers": [],
@@ -1159,6 +1539,109 @@
           },
           "reserved_numbers": [],
           "reserved_names": []
+        },
+        "VerifyRegistrationAlreadyRegistered": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyRegistrationRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.ChallengeRejection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyRegistrationRequest": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyRegistrationResponse": {
+          "fields": {
+            "1": {
+              "name": "verified",
+              "wire_type": ".vink.identity.rpc.v1.VerifyRegistrationVerified",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "already_registered",
+              "wire_type": ".vink.identity.rpc.v1.VerifyRegistrationAlreadyRegistered",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "3": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.VerifyRegistrationRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2,
+              3
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyRegistrationVerified": {
+          "fields": {
+            "1": {
+              "name": "registration_token",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
         }
       },
       "enums": {
@@ -1203,10 +1686,35 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "GoogleLinkRejection": {
+          "values": {
+            "0": "GOOGLE_LINK_REJECTION_UNSPECIFIED",
+            "1": "GOOGLE_LINK_REJECTION_INVALID_CODE",
+            "2": "GOOGLE_LINK_REJECTION_CHALLENGE_CLOSED",
+            "3": "GOOGLE_LINK_REJECTION_ALREADY_LINKED",
+            "4": "GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GoogleSignInRejection": {
+          "values": {
+            "0": "GOOGLE_SIGN_IN_REJECTION_UNSPECIFIED",
+            "1": "GOOGLE_SIGN_IN_REJECTION_CLOSED",
+            "2": "GOOGLE_SIGN_IN_REJECTION_CANCELLED",
+            "3": "GOOGLE_SIGN_IN_REJECTION_EMAIL_UNVERIFIED",
+            "4": "GOOGLE_SIGN_IN_REJECTION_ACCOUNT_DISABLED",
+            "5": "GOOGLE_SIGN_IN_REJECTION_PROVIDER_UNAVAILABLE"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "RegisterPasswordRejection": {
           "values": {
             "0": "REGISTER_PASSWORD_REJECTION_UNSPECIFIED",
-            "1": "REGISTER_PASSWORD_REJECTION_USERNAME_TAKEN"
+            "1": "REGISTER_PASSWORD_REJECTION_USERNAME_TAKEN",
+            "2": "REGISTER_PASSWORD_REJECTION_REGISTRATION_SESSION_EXPIRED",
+            "3": "REGISTER_PASSWORD_REJECTION_EMAIL_ALREADY_REGISTERED"
           },
           "reserved_numbers": [],
           "reserved_names": []
