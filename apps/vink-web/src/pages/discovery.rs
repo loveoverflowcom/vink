@@ -1419,6 +1419,19 @@ fn WorkResults(
     }
 }
 
+fn discovery_document_title(title: Memo<String>) -> TextProp {
+    // ServerMetaContext reads the title after the header's reactive owner may be gone.
+    // The browser still needs live updates when a tag changes.
+    #[cfg(not(feature = "browser"))]
+    {
+        format!("{} — Vink", title.get_untracked()).into()
+    }
+    #[cfg(feature = "browser")]
+    {
+        TextProp::from(move || format!("{} — Vink", title.get()))
+    }
+}
+
 #[component]
 fn DiscoveryHeader(
     context: ExploreContext,
@@ -1511,7 +1524,7 @@ fn DiscoveryHeader(
         })
     });
     view! {
-        <Title text=move || format!("{} — Vink", title.get()) />
+        <Title text=discovery_document_title(title) />
         {move || {
             if requested_following.get() {
                 return view! { <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT /> }.into_any();
@@ -2951,6 +2964,26 @@ mod tests {
             tag_page: None,
         }
     }
+
+    #[cfg(not(feature = "browser"))]
+    #[test]
+    fn ssr_discovery_title_survives_header_disposal() {
+        let request = Owner::new();
+        let render = |label: &'static str| {
+            let header = request.child();
+            let text =
+                header.with(|| discovery_document_title(Memo::new(move |_| label.to_owned())));
+            header.cleanup();
+            text
+        };
+        let explore = render("Khám phá");
+        let tag = render("Truyện ngắn");
+
+        // The server injects <title> after the first HTML chunk is ready.
+        assert_eq!(&*explore.get(), "Khám phá — Vink");
+        assert_eq!(&*tag.get(), "Truyện ngắn — Vink");
+    }
+
     #[test]
     fn explore_modes_keep_following_out_of_unconfirmed_ssr() {
         for enabled in [false, true] {
