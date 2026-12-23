@@ -156,6 +156,62 @@ pub const IDENTITY_RPC_IDENTITY_EMAIL_VERIFIED: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const IDENTITY_RPC_IDENTITY_GOOGLE_CANCEL: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.google_cancel",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/google/cancel",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.GoogleCancelRequest"),
+    proto_response: "vink.identity.rpc.v1.GoogleCancelResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
+pub const IDENTITY_RPC_IDENTITY_GOOGLE_COMPLETE: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.google_complete",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/google/complete",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.GoogleCompleteRequest"),
+    proto_response: "vink.identity.rpc.v1.GoogleCompleteResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
+pub const IDENTITY_RPC_IDENTITY_GOOGLE_LINK_COMPLETE: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.google_link_complete",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/google/link/complete",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.GoogleLinkCompleteRequest"),
+    proto_response: "vink.identity.rpc.v1.GoogleLinkCompleteResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
+pub const IDENTITY_RPC_IDENTITY_GOOGLE_START: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.google_start",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/google/start",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.GoogleStartRequest"),
+    proto_response: "vink.identity.rpc.v1.GoogleStartResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
 pub const IDENTITY_RPC_IDENTITY_PASSWORD_REGISTER: OperationMeta = OperationMeta {
     operation_id: "identity-rpc.identity.password_register",
     domain: "identity",

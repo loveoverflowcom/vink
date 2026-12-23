@@ -21,6 +21,7 @@ use vink_identity::contract::SessionPurpose;
 use vink_identity::delivery::{self, DeliveryPolicy, Worker};
 use vink_identity::email_code::{Code, EmailAddress, Policy};
 use vink_identity::external::{ExternalProvider, ProviderSubject};
+use vink_identity::google::GoogleOidc;
 use vink_identity::http::{IdentityState, router};
 use vink_identity::mail::{LocalOutbox, Message, Purpose, Resend, Transport};
 use vink_identity::outcome::ExternalIdentityUnlink;
@@ -452,8 +453,15 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
         AuthorityChoice::Native {
             mail,
             global_challenge_limit,
+            google,
         } => {
             let transport = transport(mail)?;
+            let google_oidc = match google {
+                Some(settings) => Some(GoogleOidc::new(settings.clone()).map_err(|message| {
+                    Failure::Usage(format!("VINK_IDENTITY_GOOGLE_*: {message}"))
+                })?),
+                None => None,
+            };
             let mut policy = Policy::default();
             if let Some(limit) = global_challenge_limit {
                 policy.max_challenges_globally = *limit;
@@ -467,17 +475,18 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
             );
             background.spawn(worker.run(stopped.clone()));
             background.spawn(prune_periodically(pool.clone(), stopped.clone()));
-            (
-                Authority::new_native(
-                    AccountStore::new(pool.clone(), policy, wake),
-                    vink_identity::authority::MethodCapabilities {
-                        email_code: true,
-                        password: true,
-                    },
-                ),
-                "native",
-                Some(mail.label()),
-            )
+            let mut authority = Authority::new_native(
+                AccountStore::new(pool.clone(), policy, wake),
+                vink_identity::authority::MethodCapabilities {
+                    email_code: true,
+                    password: true,
+                },
+            );
+            if let Some(oidc) = google_oidc {
+                authority = authority.with_google(oidc);
+                tracing::info!("google oidc sign-in enabled");
+            }
+            (authority, "native", Some(mail.label()))
         }
     };
     tracing::info!(

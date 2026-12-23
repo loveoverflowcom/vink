@@ -1774,6 +1774,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonwebtoken"
+version = "9.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a87cc7a48537badeae96744432de36f4be2b4a34a05a5ef32e9dd8a1c169dde"
+dependencies = [
+ "base64 0.22.1",
+ "js-sys",
+ "ring",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "konst"
 version = "0.2.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4607,10 +4620,12 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "jsonwebtoken",
  "libc",
  "proptest",
  "prost",
  "reqwest",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

@@ -1,0 +1,2 @@
+
+½https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture.apps.googleusercontent.com&redirect_uri=https%3A%2F%2Fvink.example%2Fapi%2Fv1%2Fauth%2Fgoogle%2Fcallback&response_type=code&scope=openid+email&state=fixture_state_value&nonce=fixture_nonce_value&code_challenge=fixture_challenge&code_challenge_method=S256Tvink_g1.018f3c2e00007000800000000000e001.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2026-12-23T05:10:00Z

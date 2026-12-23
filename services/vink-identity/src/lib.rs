@@ -19,7 +19,7 @@
 //! | Level | Modules | Role |
 //! | --- | --- | --- |
 //! | 0 | `email_code`, `password`, `persistence` | Pure credential policy (incl. session purpose), migrator and pools |
-//! | 1 | `contract`, `mail`, `external` | Wire types; mail transports; external identity policy |
+//! | 1 | `contract`, `mail`, `external`, `google` | Wire types; mail transports; external identity policy; Google OIDC client |
 //! | 2 | `outcome`, `delivery`, `config` | Use-case outcomes; outbox and worker; configuration |
 //! | 3 | `accounts` | Transactions over the Identity database |
 //! | 4 | `authority` | Use cases: method gate and orchestration; the store stays inside |
@@ -36,6 +36,7 @@ pub mod contract;
 pub mod delivery;
 pub mod email_code;
 pub mod external;
+pub mod google;
 pub mod http;
 pub mod mail;
 pub mod outcome;
@@ -58,9 +59,10 @@ mod levels {
         ("proto", &["contract"]),
         ("mail", &["email_code"]),
         ("external", &["email_code"]),
+        ("google", &["email_code", "external"]),
         ("outcome", &["contract", "email_code", "external"]),
         ("delivery", &["email_code", "mail"]),
-        ("config", &["mail"]),
+        ("config", &["google", "mail"]),
         (
             "accounts",
             &[
@@ -75,7 +77,15 @@ mod levels {
         ),
         (
             "authority",
-            &["accounts", "contract", "email_code", "outcome", "password"],
+            &[
+                "accounts",
+                "contract",
+                "email_code",
+                "external",
+                "google",
+                "outcome",
+                "password",
+            ],
         ),
         (
             "http",
@@ -84,6 +94,8 @@ mod levels {
                 "contract",
                 "delivery",
                 "email_code",
+                "external",
+                "google",
                 "outcome",
                 "password",
                 "persistence",
@@ -104,8 +116,10 @@ mod levels {
         ("delivery", include_str!("delivery.rs")),
         ("email_code", include_str!("email_code.rs")),
         ("external", include_str!("external.rs")),
+        ("google", include_str!("google.rs")),
         ("http", include_str!("http.rs")),
         ("http", include_str!("http/deletion.rs")),
+        ("http", include_str!("http/google.rs")),
         ("http", include_str!("http/recovery.rs")),
         ("http", include_str!("http/wire.rs")),
         ("mail", include_str!("mail.rs")),

@@ -90,6 +90,38 @@ Unix socket; UID caller được cấu hình; no-store.
 - Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
 - Fixture: [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
 
+## Identity · `POST /identity/v1/google/cancel`
+
+Unix socket; UID caller được cấu hình; mở ngay cả khi tắt cờ Google; no-store.
+
+- `identity-rpc.identity.google_cancel` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http/google.rs)
+- Bộ lọc test: `http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available`
+- Fixture: [google.cancel.request.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.cancel.request.json), [google.cancel.response.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.cancel.response.json), [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
+## Identity · `POST /identity/v1/google/complete`
+
+Unix socket; UID caller được cấu hình; yêu cầu native + VINK_IDENTITY_GOOGLE_*; T1 trước I/O Google; no-store.
+
+- `identity-rpc.identity.google_complete` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http/google.rs)
+- Bộ lọc test: `http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available`
+- Fixture: [google.complete.request.code.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.complete.request.code.json), [google.complete.authenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.complete.authenticated.json), [google.complete.confirm_required.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.complete.confirm_required.json), [google.complete.rejected.cancelled.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.complete.rejected.cancelled.json), [error.rate_limited.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.rate_limited.json), [error.authority_not_configured.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.authority_not_configured.json), [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
+## Identity · `POST /identity/v1/google/link/complete`
+
+Unix socket; UID caller được cấu hình; yêu cầu native + VINK_IDENTITY_GOOGLE_*; no-store.
+
+- `identity-rpc.identity.google_link_complete` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http/google.rs)
+- Bộ lọc test: `http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available`
+- Fixture: [google.link.complete.request.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.link.complete.request.json), [google.link.complete.rejected.already_linked.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.link.complete.rejected.already_linked.json), [error.authority_not_configured.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.authority_not_configured.json), [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
+## Identity · `POST /identity/v1/google/start`
+
+Unix socket; UID caller được cấu hình; yêu cầu native + VINK_IDENTITY_GOOGLE_*; no-store.
+
+- `identity-rpc.identity.google_start` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http/google.rs)
+- Bộ lọc test: `http::tests::google_routes_stay_closed_when_disabled_and_keep_cancel_available`
+- Fixture: [google.start.response.json](../../services/vink-identity/contracts/rpc/v1/fixtures/google.start.response.json), [error.authority_not_configured.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.authority_not_configured.json), [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
 ## Identity · `POST /identity/v1/password/register`
 
 Unix socket; UID caller được cấu hình; no-store.
