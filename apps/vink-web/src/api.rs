@@ -84,6 +84,27 @@ pub(crate) fn password_recovery_open() -> bool {
     }
 }
 
+/// Whether this deployment shows the drafts of the terms and the privacy policy (#1238). Their
+/// text waits for approval, so the pages answer 404 and no link names them until it is on.
+pub(crate) fn legal_pages_open() -> bool {
+    #[cfg(feature = "ssr")]
+    {
+        use_context::<crate::server::LegalDraft>().is_some_and(|flag| flag.0)
+    }
+    #[cfg(all(feature = "browser", not(feature = "ssr")))]
+    {
+        document()
+            .query_selector("meta[name='vink-legal-draft']")
+            .ok()
+            .flatten()
+            .is_some()
+    }
+    #[cfg(not(any(feature = "ssr", feature = "browser")))]
+    {
+        false
+    }
+}
+
 pub(crate) fn following_feed_enabled() -> bool {
     #[cfg(feature = "ssr")]
     {

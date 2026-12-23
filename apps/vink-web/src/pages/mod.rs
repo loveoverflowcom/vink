@@ -10,6 +10,7 @@ mod discussion;
 mod endorsement;
 pub(crate) mod follow;
 pub(crate) mod handle;
+pub(crate) mod legal;
 pub(crate) mod me;
 mod metadata;
 pub(crate) mod profile;

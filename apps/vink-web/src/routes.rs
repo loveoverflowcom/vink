@@ -23,6 +23,9 @@ pub const SETTINGS_PRIVACY_PATH: &str = "/settings/privacy";
 pub const DESK_PATH: &str = "/desk";
 pub const DESK_COLLECTIONS_PATH: &str = "/desk/collections";
 pub const NOTIFICATIONS_PATH: &str = "/notifications";
+/// Public documents of the operator (#1238). `/settings/privacy` stays the member's own setting.
+pub const PRIVACY_PATH: &str = "/privacy";
+pub const TERMS_PATH: &str = "/terms";
 pub const PRIVATE_ROBOTS_CONTENT: &str = "noindex, nofollow";
 
 pub const DESK_NEW_PATH: &str = "/desk/new";
@@ -375,6 +378,8 @@ pub fn resolve_static_redirect(path: &str, query: &str) -> Option<String> {
             Some(SETTINGS_ACCOUNT_DELETE_PATH.to_owned())
         }
         ["settings", "privacy"] if trailing_slash => Some(SETTINGS_PRIVACY_PATH.to_owned()),
+        ["privacy"] if trailing_slash => Some(PRIVACY_PATH.to_owned()),
+        ["terms"] if trailing_slash => Some(TERMS_PATH.to_owned()),
         ["desk"] if trailing_slash => Some(desk_location_with_query(query)),
         ["desk", "collections"] if trailing_slash => Some(DESK_COLLECTIONS_PATH.to_owned()),
         ["desk", id] if trailing_slash => {
@@ -455,6 +460,7 @@ pub fn is_read_only_html_path(path: &str) -> bool {
             | ["settings"]
             | ["settings", "account" | "privacy"]
             | ["settings", "account", "delete"]
+            | ["privacy" | "terms"]
             | ["desk"]
             | ["desk", _]
             | ["desk", _, "read"]

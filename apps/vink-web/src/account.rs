@@ -552,6 +552,10 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                     </Link>
                 </Show>
                 <Show when=move || matches!(standing.get(), Standing::Suspended | Standing::Active(_))><SessionRetry /></Show>
+                // Reader omits it: a reader writing a comment stays on the work.
+                <Show when=move || matches!(standing.get(), Standing::Anonymous | Standing::NeedsPrincipal)>
+                    <crate::pages::legal::AuthLegal />
+                </Show>
             </div>
             <noscript><p class="vk-muted">"Đăng nhập cần JavaScript. Bạn vẫn có thể đọc các tác phẩm công khai."</p></noscript>
         </div>

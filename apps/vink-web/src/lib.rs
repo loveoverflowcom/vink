@@ -70,6 +70,8 @@ mod route_views {
     pub(super) use crate::pages::follow::FollowersList as followers;
     pub(super) use crate::pages::follow::FollowingList as following;
     pub(super) use crate::pages::handle::Author as author;
+    pub(super) use crate::pages::legal::PrivacyPolicy as privacy_policy;
+    pub(super) use crate::pages::legal::Terms as terms;
     pub(super) use crate::pages::me::AccountDeletionRoute as account_deletion;
     pub(super) use crate::pages::me::AccountManagementRoute as account_management;
     pub(super) use crate::pages::me::Me as account;
@@ -137,6 +139,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {api::sign_in_open().then(|| view! { <meta name="vink-sign-in" content="open" /> })}
                 {api::reputation_reads_enabled().then(|| view! { <meta name="vink-reputation-reads" content="enabled" /> })}
                 {api::following_feed_enabled().then(|| view! { <meta name="vink-following-feed" content="enabled" /> })}
+                {api::legal_pages_open().then(|| view! { <meta name="vink-legal-draft" content="enabled" /> })}
                 {api::work_images_enabled().then(|| view! { <meta name="vink-work-images" content="enabled" /> })}
                 <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/quote-badge-96.png" />
                 <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-favicon.svg") />
@@ -242,6 +245,8 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/settings/account") view=route_views::account_management />
                     <Route path=path!("/settings/account/delete") view=route_views::account_deletion />
                     <Route path=path!("/settings/privacy") view=route_views::privacy />
+                    <Route path=path!("/privacy") view=route_views::privacy_policy ssr=SsrMode::Async />
+                    <Route path=path!("/terms") view=route_views::terms ssr=SsrMode::Async />
                     <Route path=path!("/:author") view=route_views::author ssr=SsrMode::Async />
                     <Route path=path!("/:author/followers") view=route_views::followers ssr=SsrMode::Async />
                     <Route path=path!("/:author/nguoi-theo-doi") view=route_views::followers ssr=SsrMode::Async />

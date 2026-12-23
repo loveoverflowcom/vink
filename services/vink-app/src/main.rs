@@ -1517,6 +1517,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     .with_search_samples(search_samples.clone())
     .with_reputation_reads(config.reputation_reads)
     .with_following_feed_enabled(config.following_feed_enabled)
+    .with_legal_draft(config.legal_draft)
     .with_media_uploads(media)
     .with_image_files(media_store.map(vink_app::media::ImageFiles::new))
     .with_trusted_proxies(config.trusted_proxies.clone())

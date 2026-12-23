@@ -47,6 +47,8 @@ pub struct Config {
     pub sign_in_enabled: bool,
     /// Kill switch for the personalized Explore mode and its private reads.
     pub following_feed_enabled: bool,
+    /// Shows the unapproved drafts of `/privacy` and `/terms` (#1238). Off everywhere by default.
+    pub legal_draft: bool,
     pub reputation_reads: bool,
     /// `VINK_TRUSTED_PROXIES`: proxies whose `X-Forwarded-For` attributes a request to a client
     /// network for rate limits. Empty: only the TCP peer counts.
@@ -171,6 +173,7 @@ impl fmt::Debug for Config {
             .field("identity", &self.identity)
             .field("sign_in_enabled", &self.sign_in_enabled)
             .field("following_feed_enabled", &self.following_feed_enabled)
+            .field("legal_draft", &self.legal_draft)
             .field("reputation_reads", &self.reputation_reads)
             .field("trusted_proxies", &self.trusted_proxies)
             .field(
@@ -360,6 +363,14 @@ impl Config {
                 false
             }
         };
+        let legal_draft = match value("VINK_LEGAL_DRAFT").as_deref().map(str::trim) {
+            None | Some("disabled") => false,
+            Some("enabled") => true,
+            Some(_) => {
+                problems.push("VINK_LEGAL_DRAFT: expected `enabled` or `disabled`".into());
+                false
+            }
+        };
         let media_root = value("VINK_MEDIA_ROOT").map(PathBuf::from);
         let media_uploads = match value("VINK_MEDIA_UPLOADS").as_deref().map(str::trim) {
             None | Some("disabled") => false,
@@ -440,6 +451,7 @@ impl Config {
                 identity,
                 sign_in_enabled,
                 following_feed_enabled,
+                legal_draft,
                 reputation_reads,
                 trusted_proxies,
                 work_view_digest_key,
@@ -968,6 +980,29 @@ mod tests {
         }
         let error = with(&[root, ("VINK_MEDIA_UPLOADS", "yes")]).unwrap_err();
         assert!(error.to_string().contains("VINK_MEDIA_UPLOADS: expected"));
+    }
+
+    /// #1238: unapproved legal text never appears because a deployment forgot a variable.
+    #[test]
+    fn legal_drafts_stay_hidden_until_enabled_by_name() {
+        let with = |extra: &[(&str, &str)]| {
+            let mut pairs = vec![("DATABASE_URL", URL), ("VINK_PROFILE", "local")];
+            pairs.extend_from_slice(extra);
+            load(&pairs)
+        };
+        assert!(!with(&[]).unwrap().legal_draft);
+        assert!(
+            !with(&[("VINK_LEGAL_DRAFT", "disabled")])
+                .unwrap()
+                .legal_draft
+        );
+        assert!(
+            with(&[("VINK_LEGAL_DRAFT", "enabled")])
+                .unwrap()
+                .legal_draft
+        );
+        let error = with(&[("VINK_LEGAL_DRAFT", "true")]).unwrap_err();
+        assert!(error.to_string().contains("VINK_LEGAL_DRAFT: expected"));
     }
 
     #[test]

@@ -88,6 +88,8 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
 - Khi mở tìm (#717), dock thay header, logo và thanh chế độ duyệt. Dock có bộ chọn
   phạm vi riêng Tất cả / Tác phẩm / Tác giả. Điều hướng, tải theo scope và trạng thái
   của từng nguồn theo [LayoutSpec Search và Xếp hạng](../domains/discovery/search-reputation-r1.md).
+- Cuối trang là khối [Về Vink](../domains/accounts/legal-pages-design.md) (#1238), cách danh sách 40px, hiện ở mọi
+  trạng thái danh sách và có sẵn trong HTML từ server.
 - **URL trực tiếp Đang theo dõi (#704, thay guard của #566/#621).** Khám phá là công khai.
   `/?mode=following`, kể cả có anchor `#work-…`, chỉ mở chế độ cho thành viên đã xác nhận khi feed
   bật. Khi phiên chưa xác nhận (SSR, no-JS, lần kiểm đầu hoặc chưa kiểm được), trang hiện Tất cả công

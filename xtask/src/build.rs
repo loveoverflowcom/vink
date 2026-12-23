@@ -131,9 +131,12 @@ fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), S
     for (key, name) in [
         ("VINK_SPA_SIGN_IN", "vink-sign-in"),
         ("VINK_SPA_FOLLOWING_FEED", "vink-following-feed"),
+        ("VINK_SPA_LEGAL_DRAFT", "vink-legal-draft"),
         ("VINK_SPA_REPUTATION_READS", "vink-reputation-reads"),
     ] {
-        let value = if scratch && key != "VINK_SPA_REPUTATION_READS" {
+        // Scratch opens what production offers; unapproved drafts keep their own default (#1238).
+        let closed = ["VINK_SPA_REPUTATION_READS", "VINK_SPA_LEGAL_DRAFT"].contains(&key);
+        let value = if scratch && !closed {
             Ok("enabled".to_owned())
         } else {
             std::env::var(key)

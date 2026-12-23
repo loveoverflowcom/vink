@@ -129,6 +129,8 @@ pub struct AppState {
     recovery_fixture: bool,
     taxonomy_playground: bool,
     pub following_feed_enabled: bool,
+    /// Presentation gate of the `/privacy` and `/terms` drafts (`VINK_LEGAL_DRAFT`).
+    pub legal_draft: bool,
     pub reputation_reads: bool,
     /// Rate limits of the sign-in routes; by default the App database.
     pub limiter: Arc<dyn SignInLimiter>,
@@ -201,6 +203,7 @@ impl AppState {
             recovery_fixture: false,
             taxonomy_playground: false,
             following_feed_enabled: true,
+            legal_draft: false,
             reputation_reads: false,
             trusted_proxies: Arc::default(),
             identity_probe: None,
@@ -280,6 +283,11 @@ impl AppState {
 
     pub fn with_reputation_reads(mut self, enabled: bool) -> Self {
         self.reputation_reads = enabled;
+        self
+    }
+
+    pub fn with_legal_draft(mut self, enabled: bool) -> Self {
+        self.legal_draft = enabled;
         self
     }
 

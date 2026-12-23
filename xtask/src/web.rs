@@ -187,6 +187,12 @@ impl Server {
         Ok(self)
     }
 
+    /// The same server showing the unapproved drafts of `/privacy` and `/terms` (#1238).
+    fn with_legal_draft(mut self) -> Self {
+        self.env.push(("VINK_LEGAL_DRAFT".into(), "enabled".into()));
+        self
+    }
+
     /// The same database served with sign-in open against a real Identity process and without
     /// any fixture principal: every private answer depends on a session Identity verifies.
     fn with_identity(&self, port: u16, socket: &Path, uid: u32) -> Self {
@@ -1814,6 +1820,29 @@ fn run_web_checks(
                         &state,
                         &["--phase", "editor-images"],
                     )
+                })
+            {
+                return false;
+            }
+            // The shared server hides the drafts, so the phase above saw the pages of production.
+            if *scenario == Scenario::Appearance
+                && !report.step("policy and terms drafts, guest then member (#1238)", || {
+                    for (phase, app) in [
+                        ("legal-guest", server.as_guest_on(free_port()?)),
+                        (
+                            "legal-member",
+                            server.with_principal(SAMPLE_AUTHOR, free_port()?),
+                        ),
+                    ] {
+                        fixture_phase(
+                            root,
+                            app.with_legal_draft(),
+                            chrome,
+                            &scenario_state(state, phase),
+                            &["--phase", phase],
+                        )?;
+                    }
+                    Ok(())
                 })
             {
                 return false;

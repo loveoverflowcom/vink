@@ -337,6 +337,8 @@ object VinkDimens {
     val TextAuthDialogHeading = 26.dp
     val TextAuthHeading = 32.dp
     val TextDraftTitle = 28.dp
+    val TextLegalTitle = 40.dp
+    val TextLegalTitleNarrow = 32.dp
     val TextPageTitleNarrow = 22.dp
     val TextProfileEditHeading = 28.dp
     val TextProfileInput = 17.dp

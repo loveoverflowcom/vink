@@ -19,6 +19,8 @@ enum class IconName(val id: String, val path: String) {
     ArrowBack("arrow-back", "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"),
     /** Di chuyển xuống */
     ArrowDownward("arrow-downward", "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z"),
+    /** Đi tiếp sang trang liên quan */
+    ArrowForward("arrow-forward", "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"),
     /** Di chuyển lên */
     ArrowUpward("arrow-upward", "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"),
     /** Không có quyền */
@@ -39,6 +41,8 @@ enum class IconName(val id: String, val path: String) {
     ContentCopy("content-copy", "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"),
     /** Xóa tuyển tập */
     DeleteOutline("delete-outline", "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4z"),
+    /** Điều khoản sử dụng và mục văn bản */
+    DescriptionOutline("description-outline", "M8 16h8v2H8zm0-4h8v2H8zm6-10H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"),
     /** Thiết bị và phiên đăng nhập */
     Devices("devices", "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z"),
     /** Đánh dấu tất cả thông báo là đã đọc */
@@ -133,6 +137,8 @@ enum class IconName(val id: String, val path: String) {
     Search("search", "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"),
     /** Gửi nhận xét */
     Send("send", "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"),
+    /** Mục tóm tắt */
+    ShortText("short-text", "M4 9h16v2H4V9zm0 4h10v2H4v-2z"),
     /** Bảng Đang lên và điểm tăng trưởng */
     TrendingUp("trending-up", "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"),
     /** Duyệt trước khi hiện công khai */

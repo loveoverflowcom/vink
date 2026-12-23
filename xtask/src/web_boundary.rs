@@ -34,6 +34,8 @@ const APPROVED_ROUTES: &[&str] = &[
     "/settings/account",
     "/settings/account/delete",
     "/settings/privacy",
+    "/privacy",
+    "/terms",
     "/:author",
     "/:author/followers",
     "/:author/nguoi-theo-doi",
