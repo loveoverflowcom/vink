@@ -139,10 +139,12 @@ fn ReviewPicture(review: Review, index: usize) -> impl IntoView {
     };
     let loaded = move || review.states.with(|states| states[index] == Load::Loaded);
     let failed = move || review.states.with(|states| states[index] == Load::Failed);
-    let size = picture.frame_style();
+    // Set the two dimensions through CSSOM. The Staff CSP refuses style attributes.
+    let width = format!("{}px", picture.width);
+    let ratio = format!("calc({} / {})", picture.width, picture.height);
     view! {
         <span class="vk-review-image" id=format!("review-image-{index}") tabindex="-1">
-            <span class="vk-review-frame" style=size>
+            <span class="vk-review-frame" style:--image-width=width style:--image-ratio=ratio>
                 <Show when=move || !failed()>
                     <img src=picture.url.clone() width=picture.width height=picture.height alt=""
                         on:load=move |_| review.set(index,Load::Loaded)

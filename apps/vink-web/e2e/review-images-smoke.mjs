@@ -79,7 +79,9 @@ export async function reviewImages(author, base, check, staff) {
     await staff.viewport(320, 800);
     await staff.eval("document.documentElement.style.fontSize='200%'; document.documentElement.dataset.theme='dark'");
     await staff.waitFor("document.querySelector('.vk-review-image')?.clientWidth > 0", 'images fit at narrow width');
-    check(await staff.eval("[...document.querySelectorAll('.vk-review-frame')].every(frame => frame.getBoundingClientRect().width <= 320 && frame.clientHeight > 0)"), 'Staff image slots at 320px and 200% text');
+    const frames = await staff.eval("[...document.querySelectorAll('.vk-review-frame')].map(el => [el.clientWidth, el.clientHeight, el.getBoundingClientRect().right])");
+    check(frames.length === 2 && frames.every(([w,h,right]) => right <= 320 && h > 0 && Math.abs(w-2*h) <= 1),
+      'Staff image slots keep the 2:1 ratio at 320px and 200% text ' + JSON.stringify(frames));
     await staff.eval("document.documentElement.style.removeProperty('font-size'); delete document.documentElement.dataset.theme");
     await staff.viewport(1280, 900);
     await staff.eval(`document.querySelector('[aria-label="Thử lại ảnh 2"]').focus()`);
