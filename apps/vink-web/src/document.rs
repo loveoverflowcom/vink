@@ -356,6 +356,13 @@ impl<'a> ReadingDocument<'a> {
         }
     }
 
+    /// Draws the linked images of the author's own draft. The public Reader never calls this.
+    pub(crate) fn show_pictures(&mut self, pictures: &[crate::editor::StoredPicture]) {
+        if let ReadingBody::Markdown(markdown) = &mut self.body {
+            markdown.show_pictures(pictures);
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         match &self.body {
             ReadingBody::Default(source) => source.trim().is_empty(),
@@ -693,6 +700,38 @@ mod tests {
             desk_editable(&markdown_document("# Mưa\r\nThân")),
             Err(NotEditable::CarriageReturn)
         );
+    }
+
+    #[test]
+    fn only_linked_images_of_a_draft_are_drawn() {
+        let linked = "019b8000-0000-7000-8000-000000000001";
+        let other = "019b8000-0000-7000-8000-000000000002";
+        let document = markdown_document(&format!(
+            "![Bến sông](vink-media:{linked})\n\n![Chưa gắn](vink-media:{other})\n\n\
+             ![Ngoài](https://vink.test/a.png)\n\n`![Mã](vink-media:{linked})`\n\n\
+             ```\n![Khối mã](vink-media:{linked})\n```\n\n![](vink-media:{linked})"
+        ));
+        let pictures = [crate::editor::StoredPicture {
+            asset: linked.into(),
+            url: "/anh-cua-toi".into(),
+            width: 640,
+            height: 480,
+        }];
+        let html = Owner::new().with(|| {
+            let mut reading = ReadingDocument::new(&document);
+            reading.show_pictures(&pictures);
+            reading.render("Mưa").to_html()
+        });
+        assert_eq!(html.matches("<img").count(), 2, "{html}");
+        assert_eq!(html.matches("src=\"/anh-cua-toi\"").count(), 2);
+        assert!(html.contains("width=\"640\"") && html.contains("height=\"480\""));
+        assert!(html.contains("alt=\"Bến sông\"") && html.contains("alt=\"Ảnh\""));
+        assert!(html.contains("Chưa gắn") && html.contains("Ngoài"));
+        assert!(!html.contains("vink.test/a.png") && !html.contains(other));
+
+        // Without a linked list, as for every reader of a publication, nothing is requested.
+        let html = Owner::new().with(|| ReadingDocument::new(&document).render("Mưa").to_html());
+        assert!(!html.contains("<img"), "{html}");
     }
 
     #[test]

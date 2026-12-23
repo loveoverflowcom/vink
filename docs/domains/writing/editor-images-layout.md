@@ -4,7 +4,8 @@
 · [Lưu nháp](unified-save-design.md) · [Nghiệm thu Web #1223](https://github.com/loveoverflowcom/vink/issues/1223).
 
 `DESIGN_PROPOSED` · `NO_APPROVED_REFERENCE` · `PARTIAL`. Vùng `#image-entry` và `#image-slot` đã có
-trong Editor ở [bản thử](editor-images.md#chèn-ảnh-trong-editor-1219). Các màn đọc, duyệt và bảo vệ rời trang chưa có. Hướng chủ sản phẩm chọn là
+trong Editor ở [bản thử](editor-images.md#chèn-ảnh-trong-editor-1219). Bảo vệ rời trang và `#draft-read-content` có ở
+[bản thử](editor-images.md#khôi-phục-rời-trang-và-mở-lại-1220). Màn duyệt và đọc công khai chưa có. Hướng chủ sản phẩm chọn là
 ảnh nằm trong mạch viết. Cây dưới đây mô tả phần thay đổi trên Web. Nhãn vùng mới dùng
 để đối chiếu thiết kế. Nội dung và trạng thái là mẫu. Chưa có ảnh chụp triển khai được duyệt.
 
@@ -63,6 +64,7 @@ không phụ thuộc kéo thả hay clipboard ảnh.
 | Đã nhận ID, chưa lưu vào nháp | Giữ hình và vị trí. Tự lưu bình thường yên lặng. Khi mở chi tiết hoặc chờ kéo dài, hiện “Ảnh chưa được lưu vào bản nháp.” |
 | Lỗi mạng hoặc chưa rõ kết quả | “Chưa tải được ảnh này.” **Thử lại** đối soát đúng lượt. **Bỏ ảnh** giữ nguyên chữ. Phần còn lại tiếp tục tự lưu. |
 | Sai định dạng hoặc quá lớn | Nêu loại được nhận hoặc giới hạn thật từ chính sách. Cho **Chọn ảnh khác** hoặc **Bỏ ảnh**. Không lặp lại thao tác chắc chắn thất bại. |
+| Nháp từ chối tham chiếu | Ngay tại ảnh, hiện **Ảnh “mô tả” không dùng được trong bài. Bỏ ảnh để lưu tiếp.** Nếu thiếu mô tả, dùng “Ảnh này không dùng được trong bài. Bỏ ảnh để lưu tiếp.” Cho **Bỏ ảnh** và giữ nguyên chữ. Khi rời trang, cho **Ở lại viết** để sửa hoặc **Bỏ thay đổi**. |
 | Xung đột hoặc mất phiên | Giữ chữ và ảnh chưa xác nhận trong phiên phù hợp. Dùng luồng đăng nhập lại hoặc giải quyết xung đột của nháp. Không tự lưu đè hay chuyển ảnh sang tài khoản mới. |
 | Muốn gửi khi còn ảnh chờ hoặc lỗi | Nêu “Còn ảnh chưa lưu.” và **Đến ảnh cần xử lý**. Chỉ di chuyển khi người dùng chọn. Không âm thầm gửi thiếu ảnh hoặc bỏ qua lần xác nhận nháp. |
 | Đã lưu đúng phiên bản | Bỏ trạng thái chờ, giữ ảnh. Không thêm dấu tích, nhãn đã lưu hoặc toast. |

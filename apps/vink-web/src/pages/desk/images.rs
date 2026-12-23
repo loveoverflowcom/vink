@@ -1,11 +1,13 @@
 //! Pictures of the open draft (WR-08, #1219): the button and the uploads behind the Editor's
 //! cards. [`crate::image_upload::Queue`] decides, this module performs. Everything here belongs to
-//! one mounted editor, so leaving the draft or changing the account ends it.
+//! one mounted editor, so leaving the draft or changing the account ends it. Each picture keeps its
+//! own upload attempt; the draft session only learns what leaving now would lose (#1220).
 
 use leptos::prelude::*;
 use vink_ui::{Button, ButtonVariant, PlainTooltip};
 
 use super::{EditorIcon, blocked, render_editor_icon};
+use crate::desk_state::DraftSession;
 use crate::editor::BodySource;
 use crate::image_upload::Gate;
 #[cfg(feature = "browser")]
@@ -21,6 +23,8 @@ const SEND_MS: i32 = 90_000;
 pub(super) struct DraftImages {
     body: BodySource,
     #[cfg(feature = "browser")]
+    session: RwSignal<DraftSession>,
+    #[cfg(feature = "browser")]
     work: StoredValue<String>,
     #[cfg(feature = "browser")]
     gate: Memo<Gate>,
@@ -35,11 +39,17 @@ pub(super) struct DraftImages {
 }
 
 impl DraftImages {
-    pub(super) fn new(body: BodySource, work: StoredValue<String>, gate: Memo<Gate>) -> Self {
+    pub(super) fn new(
+        body: BodySource,
+        session: RwSignal<DraftSession>,
+        work: StoredValue<String>,
+        gate: Memo<Gate>,
+    ) -> Self {
         #[cfg(feature = "browser")]
         {
             let images = Self {
                 body,
+                session,
                 work,
                 gate,
                 queue: StoredValue::new(Queue::default()),
@@ -58,7 +68,7 @@ impl DraftImages {
         }
         #[cfg(not(feature = "browser"))]
         {
-            let _ = (work, gate);
+            let _ = (session, work, gate);
             Self { body }
         }
     }
@@ -68,9 +78,20 @@ impl DraftImages {
 impl DraftImages {
     /// Called while the Editor applies a change, so the work starts after that change.
     pub(super) fn heard(self, id: u32, event: String) {
+        // What would be lost is recorded in the same turn, before anything can leave the page.
+        if event == "waiting" {
+            self.session
+                .try_update(|session| session.pictures.set_waiting(id as usize));
+            return;
+        }
+        if let Some(asset) = event.strip_prefix("landed:") {
+            self.session
+                .try_update(|session| session.pictures.landed(asset));
+            return;
+        }
         leptos::task::spawn_local(async move {
             match event.as_str() {
-                "start" | "retry" => {
+                "start" | "retry" | "replace" => {
                     let Some(ticket) = self.queue.try_update_value(|queue| queue.start(id)) else {
                         return;
                     };
