@@ -1251,8 +1251,9 @@ impl Run<'_> {
             200,
             r#""status":"available""#,
         )?;
-        let (status, home) = http(port, "/", &[])?;
-        let (reader_status, reader) = http(port, SAMPLE_READER, &[])?;
+        let (status, home) = http(port, "/", &[]).map_err(|e| format!("public home SSR: {e}"))?;
+        let (reader_status, reader) =
+            http(port, SAMPLE_READER, &[]).map_err(|e| format!("public Reader SSR: {e}"))?;
         if status != 200 || reader_status != 200 {
             return Err(format!("public pages: {status}/{reader_status}"));
         }

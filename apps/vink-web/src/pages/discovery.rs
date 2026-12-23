@@ -1883,7 +1883,8 @@ fn FilterForm(
     view! {
         <div data-nosnippet="" class="vk-discovery-filter-form grid min-w-0 gap-vk-4" id=format!("{id}-tag-form")>
             {legacy.then(|| view! { <p class="vk-discovery-legacy">{format!("Bộ lọc cũ · khớp tất cả {count} thẻ đang áp dụng")}</p> })}
-            {move || sheet.limited.get().map(|label| view! {
+            // A pending SSR render can outlive the sheet that owns this warning.
+            {move || sheet.limited.try_get().flatten().map(|label| view! {
                 <p id=format!("{id}-tag-limit") class="vk-discovery-limit" role="alert">
                     {format!("Đã đủ {} thẻ. Bỏ bớt một thẻ đang áp dụng trước khi chọn {label}.", crate::discovery::branch::MAX_FILTER_TAGS)}
                 </p>
@@ -2982,6 +2983,41 @@ mod tests {
         // The server injects <title> after the first HTML chunk is ready.
         assert_eq!(&*explore.get(), "Khám phá — Vink");
         assert_eq!(&*tag.get(), "Truyện ngắn — Vink");
+    }
+
+    #[cfg(not(feature = "browser"))]
+    #[test]
+    fn ssr_filter_limit_survives_sheet_disposal() {
+        let request = Owner::new();
+        request.with(|| {
+            let owner = request.child();
+            let sheet = owner.with(|| Sheet {
+                open: RwSignal::new(true),
+                pending_focus: RwSignal::new(None),
+                limited: RwSignal::new(Some("Thơ".to_owned())),
+                retry_branch: Callback::new(|()| ()),
+                search_mode: false,
+                dismiss_search_picker: None,
+            });
+            let render = || {
+                let list = TagList {
+                    tags: vec![],
+                    truncated: false,
+                    next_cursor: None,
+                    parent: None,
+                };
+                view! {
+                    <FilterForm id="dock" context=context("", None) list facts=vec![]
+                        branch=(vec![], None) sheet />
+                }
+            };
+            let active = render().to_html();
+            assert!(active.contains("dock-tag-limit") && active.contains("chọn Thơ."));
+            let pending = render();
+            owner.cleanup();
+            let html = pending.to_html();
+            assert!(html.contains("dock-tag-form") && !html.contains("dock-tag-limit"));
+        });
     }
 
     #[test]
