@@ -29,8 +29,10 @@ pub(super) fn RegistrationForm(
     focus: bool,
     switch: Callback<Mode>,
     initial_stage3: Option<VerifiedRegistrationSeed>,
+    note: RwSignal<Option<AuthNote>>,
 ) -> impl IntoView {
     let session = Session::current();
+    let is_reader = use_context::<ReaderPresentation>().is_some();
     let initial_email = initial_stage3
         .as_ref()
         .map(|s| s.email.clone())
@@ -184,11 +186,13 @@ pub(super) fn RegistrationForm(
                 })
             };
             view! {
-                <AuthHeading title="Tạo tài khoản" step="Bước 1/3" />
+                <AuthHeading title="Tạo tài khoản" step=(1, 3) />
+                {(!is_reader).then(|| view! { <AuthNoteView note now /> })}
                 <form id="registration-email" class="vk-account-form" method="post" novalidate
                     on:input=move |_| stage1_edited.set(false)
                     on:submit=move |ev| {
                         ev.prevent_default();
+                        note.set(None);
                         if let Some(address) = email_input.read() {
                             send_stage1(address);
                         }
@@ -202,9 +206,18 @@ pub(super) fn RegistrationForm(
                     {problem}
                     <div class="vk-account-actions">
                         <Button id="registration-send" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                            leading=IconName::Mail pending_in_leading=true state=send_state>"Gửi mã xác minh"</Button>
+                            state=send_state>"Gửi mã xác minh"</Button>
                     </div>
+                    <Show when=move || !is_reader && session.google_available()>
+                        <AuthDivider />
+                        <div id="auth-alternatives" class="vk-auth-alternatives" role="group" aria-label="Cách đăng nhập khác">
+                            <GoogleSignInButton epoch now note />
+                        </div>
+                    </Show>
                     <AuthAccountSwitch to_login=true switch />
+                    {(!is_reader && crate::api::legal_pages_open()).then(|| view! {
+                        <p class="vk-auth-consent">"Khi tạo tài khoản, bạn đồng ý với"</p>
+                    })}
                 </form>
             }
             .into_any()
@@ -245,7 +258,7 @@ fn ExistingAccountActions(switch: Callback<Mode>) -> impl IntoView {
             {AuthError::EmailAlreadyRegistered.message()}
         </p>
         <div class="vk-account-actions gap-vk-2">
-            <Button id="registration-existing-login" variant=ButtonVariant::Filled leading=IconName::Key
+            <Button id="registration-existing-login" variant=ButtonVariant::Filled
                 on_press=move |_| switch.run(Mode::Login)>"Đăng nhập"</Button>
             <Button id="registration-use-email-code" variant=ButtonVariant::Tonal leading=IconName::Mail
                 on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
@@ -328,7 +341,7 @@ fn RegistrationVerifyStage(
     let code_problem = field_error(digits, error, code_error);
 
     view! {
-        <AuthHeading title="Xác minh email" step="Bước 2/3" />
+        <AuthHeading title="Xác minh email" step=(2, 3) />
         <form id="registration-verify" class="vk-account-form" method="post" novalidate
             on:input=move |_| edited.set(false)
             on:submit=move |event| {
@@ -438,14 +451,13 @@ fn RegistrationVerifyStage(
                         waiting=waiting />
                     <div class="vk-account-actions">
                         <Button id="registration-verify-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                            leading=IconName::Check pending_in_leading=true
                             state=Signal::derive(move || if !closed() {
                                 verify_state.get()
                             } else {
                                 ActionState::Disabled { reason: None }
                             })>"Xác minh"</Button>
                     </div>
-                    <AuthAccountSwitch to_login=true switch tonal=true />
+                    <AuthAccountSwitch to_login=true switch />
                 }.into_any()
             }}
         </form>
@@ -636,7 +648,7 @@ fn RegistrationAccountStage(
     };
 
     view! {
-        <AuthHeading title="Thiết lập tài khoản" step="Bước 3/3" />
+        <AuthHeading title="Thiết lập tài khoản" step=(3, 3) />
         <form id="password-register" class="vk-account-form" method="post" novalidate
             on:input=move |_| {
                 edited.set(false);
@@ -866,7 +878,6 @@ fn RegistrationAccountStage(
                 }}
                 <div class="vk-account-actions gap-vk-2">
                     <Button id="password-register-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                        leading=IconName::PersonAdd pending_in_leading=true
                         state=Signal::derive(move || if can_submit() {
                             submit_state.get()
                         } else if result.get() == GuestResult::Ready {

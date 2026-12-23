@@ -10,6 +10,9 @@ use vink_web_auth::{AuthLane, LaneFinish, LaneTicket};
 pub(super) enum Operation {
     PasswordLogin,
     PasswordRegister,
+    GoogleStart,
+    GoogleLinkComplete,
+    GoogleCancel,
     EmailChallenge,
     EmailCode,
     RegistrationChallenge,
@@ -31,6 +34,9 @@ impl Operation {
         match self {
             Self::PasswordLogin => "Đang đăng nhập…",
             Self::PasswordRegister => "Đang tạo tài khoản…",
+            Self::GoogleStart => "Đang mở Google…",
+            Self::GoogleLinkComplete => "Đang xác minh mã…",
+            Self::GoogleCancel => "Đang hủy lượt đăng nhập…",
             Self::EmailChallenge | Self::RegistrationChallenge => "Đang xin mã…",
             Self::EmailCode | Self::RegistrationVerify => "Đang xác minh mã…",
             Self::RegistrationRevoke => "Đang hủy phiên xác minh…",
@@ -50,6 +56,10 @@ impl Operation {
             Self::PasswordLogin | Self::PasswordRegister => {
                 "Vink chưa mở đăng nhập và đăng ký bằng mật khẩu trên hệ thống này."
             }
+            Self::GoogleStart | Self::GoogleLinkComplete => {
+                "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác."
+            }
+            Self::GoogleCancel => "Chưa thể hủy lượt Google. Hãy thử lại.",
             Self::EmailChallenge | Self::EmailCode => {
                 "Vink chưa mở đăng nhập bằng mã email trên hệ thống này."
             }
@@ -72,6 +82,7 @@ impl Operation {
             self,
             Self::PasswordLogin
                 | Self::PasswordRegister
+                | Self::GoogleLinkComplete
                 | Self::EmailCode
                 | Self::PenName
                 | Self::CompleteRecovery
@@ -91,6 +102,7 @@ impl Operation {
                 self,
                 Self::PasswordLogin
                     | Self::PasswordRegister
+                    | Self::GoogleLinkComplete
                     | Self::EmailCode
                     | Self::EmailChallenge
             ) && matches!(
@@ -201,6 +213,94 @@ impl AuthGate {
             }
         }
         current
+    }
+}
+
+/// Client-side allowlist for the Google authorize redirect (`google-sign-in.md` §6).
+/// Accepts only `https://accounts.google.com/o/oauth2/v2/auth` with query params and without
+/// userinfo, custom port or fragment.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+pub(super) fn valid_google_authorize_url(raw: &str) -> Option<&str> {
+    let parsed = url::Url::parse(raw).ok()?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("accounts.google.com")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.path() != "/o/oauth2/v2/auth"
+        || parsed.fragment().is_some()
+        || parsed.query().is_none_or(str::is_empty)
+    {
+        return None;
+    }
+    Some(raw)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AuthNoteTone {
+    Info,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GoogleHint {
+    Ok,
+    Confirm,
+    Cancelled,
+    Closed,
+    Unavailable,
+    Unverified,
+    Limited,
+    Suspended,
+    Disabled,
+}
+
+impl GoogleHint {
+    pub(super) fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "ok" => Some(Self::Ok),
+            "confirm" => Some(Self::Confirm),
+            "cancelled" => Some(Self::Cancelled),
+            "closed" => Some(Self::Closed),
+            "unavailable" => Some(Self::Unavailable),
+            "unverified" => Some(Self::Unverified),
+            "limited" => Some(Self::Limited),
+            "suspended" => Some(Self::Suspended),
+            "disabled" => Some(Self::Disabled),
+            _ => None,
+        }
+    }
+
+    pub(super) const fn notice(self) -> Option<(&'static str, AuthNoteTone)> {
+        match self {
+            Self::Ok | Self::Confirm => None,
+            Self::Cancelled => Some(("Bạn đã hủy đăng nhập bằng Google.", AuthNoteTone::Info)),
+            Self::Closed => Some((
+                "Lượt đăng nhập này không còn hiệu lực. Hãy bấm Tiếp tục với Google lần nữa.",
+                AuthNoteTone::Info,
+            )),
+            Self::Unavailable => Some((
+                "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
+                AuthNoteTone::Error,
+            )),
+            Self::Unverified => Some((
+                "Google chưa xác minh email này. Hãy đăng ký bằng email.",
+                AuthNoteTone::Info,
+            )),
+            // Callback redirects carry no Retry-After seconds: never invent a countdown.
+            Self::Limited => Some((
+                "Có quá nhiều yêu cầu. Hãy chờ ít phút rồi thử lại.",
+                AuthNoteTone::Info,
+            )),
+            Self::Suspended => Some((
+                "Tài khoản đang bị tạm khóa trên Vink nên chưa thể đăng nhập.",
+                AuthNoteTone::Error,
+            )),
+            Self::Disabled => Some((
+                "Tài khoản đang bị khóa đăng nhập. Hãy liên hệ Vink để được hỗ trợ.",
+                AuthNoteTone::Error,
+            )),
+        }
     }
 }
 
@@ -351,5 +451,80 @@ mod tests {
         }
         assert!(!Operation::PasswordLogin.reread_session(Some(&AuthError::InvalidCredentials)));
         assert!(Operation::PasswordRegister.reread_session(Some(&AuthError::AlreadySignedIn)));
+    }
+
+    #[test]
+    fn google_authorize_url_allows_only_the_exact_google_endpoint() {
+        let ok = "https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=y&code_challenge=z&code_challenge_method=S256";
+        assert_eq!(valid_google_authorize_url(ok), Some(ok));
+        for rejected in [
+            "",
+            "http://accounts.google.com/o/oauth2/v2/auth?state=y",
+            "https://accounts.google.com:8443/o/oauth2/v2/auth?state=y",
+            "https://user:pass@accounts.google.com/o/oauth2/v2/auth?state=y",
+            "https://accounts.google.com/o/oauth2/v2/auth",
+            "https://accounts.google.com/o/oauth2/v2/auth?state=y#frag",
+            "https://accounts.google.com/other?state=y",
+            "https://accounts.google.com.evil.example/o/oauth2/v2/auth?state=y",
+            "https://evil.example/o/oauth2/v2/auth?state=y",
+            "javascript:alert(1)",
+        ] {
+            assert_eq!(
+                valid_google_authorize_url(rejected),
+                None,
+                "must reject {rejected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn google_callback_hints_map_closed_states_and_never_invent_seconds() {
+        assert_eq!(GoogleHint::parse("ok"), Some(GoogleHint::Ok));
+        assert_eq!(GoogleHint::parse("confirm"), Some(GoogleHint::Confirm));
+        assert_eq!(GoogleHint::parse("anything-else"), None);
+        assert_eq!(GoogleHint::Ok.notice(), None);
+        assert_eq!(GoogleHint::Confirm.notice(), None);
+        let (limited, tone) = GoogleHint::Limited.notice().unwrap();
+        assert_eq!(tone, AuthNoteTone::Info);
+        assert!(!limited.chars().any(|c| c.is_ascii_digit()));
+        assert!(!GoogleHint::Closed.notice().unwrap().0.is_empty());
+        assert!(!GoogleHint::Unavailable.notice().unwrap().0.is_empty());
+        assert_eq!(
+            GoogleHint::Unavailable.notice().unwrap().1,
+            AuthNoteTone::Error
+        );
+        assert_eq!(
+            GoogleHint::Suspended.notice().unwrap().1,
+            AuthNoteTone::Error
+        );
+        assert_eq!(
+            GoogleHint::Disabled.notice().unwrap().1,
+            AuthNoteTone::Error
+        );
+    }
+
+    #[test]
+    fn google_operations_share_the_auth_lane_and_preserve_epoch_rules() {
+        let mut gate = AuthGate::default();
+        let start = gate.begin(Operation::GoogleStart, gate.epoch(), 0).unwrap();
+        assert!(gate.begin(Operation::PasswordLogin, gate.epoch(), 0).is_none());
+        assert!(gate.finish(start, None, 0));
+        assert!(!Operation::GoogleStart.changes_session());
+        assert!(Operation::GoogleLinkComplete.changes_session());
+        assert!(!Operation::GoogleCancel.changes_session());
+        assert!(Operation::GoogleLinkComplete.reread_session(Some(&AuthError::Network)));
+        assert!(Operation::GoogleLinkComplete.reread_session(Some(&AuthError::AlreadySignedIn)));
+        assert!(!Operation::GoogleLinkComplete.reread_session(Some(&AuthError::CodeRejected)));
+        assert!(!Operation::GoogleLinkComplete.reread_session(Some(&AuthError::Suspended)));
+        assert!(!Operation::GoogleLinkComplete.reread_session(Some(&AuthError::AccountDisabled)));
+        assert!(
+            !Operation::GoogleLinkComplete.reread_session(Some(&AuthError::GoogleAlreadyLinked))
+        );
+        let link = gate
+            .begin(Operation::GoogleLinkComplete, gate.epoch(), 0)
+            .unwrap();
+        gate.invalidate(true);
+        assert!(!gate.owns(link));
+        assert!(!gate.finish(link, None, 1));
     }
 }

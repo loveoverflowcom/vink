@@ -5,45 +5,50 @@ Mỗi bước cho thấy một việc chính có thể làm ngay.
 
 **References.** [Auth Web R2](https://drive.google.com/drive/folders/1FqKCK6Z3Znej_RYehYFE66v5qd5OQjL9) là mốc Web **đã duyệt** ngày 19/11/2026 cho khách và bút danh ([#327](https://github.com/loveoverflowcom/vink/issues/327)). Ba ảnh: đăng nhập mobile tối, bút danh mobile sáng, đăng nhập desktop sáng. Đây là thiết kế, không phải ảnh trình duyệt hay bằng chứng phiên. Phần tài khoản đang hoạt động và Giao diện kế thừa Tôi R5; dùng [FloatingTonal](../../../packages/ui-system/shared/components.md) và [quy tắc phản hồi](../../design-system/state-and-feedback.md).
 
-**Hierarchy · R3.1.** Chủ sản phẩm duyệt bố cục hành động ngày 27/11/2026 trong
-[issue #559](https://github.com/loveoverflowcom/vink/issues/559). [HTML preview R3.1](https://drive.google.com/file/d/1PC5meJCs_J_5ig3jwaZT-OEP6RzSAUY3/view)
-minh họa thứ tự và khoảng cách. Trường và surface của R3 ngày 26/11 được giữ theo
-[PR #571](https://github.com/loveoverflowcom/vink/pull/571). Product dùng logo, font và màu Vink.
-Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự form:
+**Hierarchy · R3.3.** Chủ sản phẩm duyệt giao diện R3.3 ngày 22/12/2026 tại
+[issue #1240](https://github.com/loveoverflowcom/vink/issues/1240#issuecomment-7949313193).
+Bố cục thẻ, vạch tiến độ, quy tắc icon, nút Google và mười trạng thái Google nằm tại
+[google-sign-in-design.md](google-sign-in-design.md) — bản đó thay các quy tắc cũ của R3.1/R5 về
+icon nút chính/câu chuyển, dòng chữ `Bước 1/3`, form phẳng 24rem/lề 20px và nút phụ ở bước nhập mã.
+Product dùng logo, font và màu Vink. Trang `/me` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự form:
 
 ```text
 #page-account / #account-session
-  .vk-auth-entry             vùng phẳng, không có thẻ trạng thái khách
-    (Bước 1/3..3/3) → hàng logo Vink và tiêu đề
+  #auth-card / .vk-auth-entry  thẻ 440px (đệm 32px, bo 28px) trên màn rộng; cột phẳng 400px (lề 16px) trên màn hẹp
+    (3 vạch tiến độ 40×6px, tên đọc "Bước N trên 3") → hàng logo Vink và tiêu đề
                              Đăng nhập / Tạo tài khoản / Xác minh email / Thiết lập tài khoản /
                              Đăng nhập bằng email / Bạn muốn mọi người gọi mình là gì?
-    #password-login          Tên đăng nhập → Mật khẩu (hiện/ẩn) → Đăng nhập (Filled)
-                             Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text)
-    #registration-email      (Bước 1/3) Email → Gửi mã xác minh (Filled)
-                             Đã có tài khoản? Đăng nhập (Text)
-    #registration-verify     (Bước 2/3) Email / Đổi → Mã xác minh (OtpField 6 số) →
-                             Hạn mã / Gửi lại (Tonal) → Xác minh (Filled)
+    #password-login          Tên đăng nhập → Mật khẩu (hiện/ẩn) → [Quên mật khẩu?] → Đăng nhập (Filled, không icon)
+                             vạch "hoặc" → #auth-alternatives [Tiếp tục với Google (chỉ /me khi khả dụng) · Dùng mã email (Mail)]
+                             → Chưa có tài khoản? Tạo tài khoản (Text, không icon)
+    #registration-email      (Bước 1 trên 3) Email → Gửi mã xác minh (Filled, không icon)
+                             [vạch "hoặc" → Tiếp tục với Google khi /me và khả dụng]
+                             Đã có tài khoản? Đăng nhập (Text, không icon)
+    #registration-verify     (Bước 2 trên 3) Email / Đổi → Mã xác minh (OtpField 6 số) →
+                             Hạn mã / Gửi lại (Tonal) → Xác minh (Filled, không icon)
                              (Nếu email đã có tài khoản sau khi chứng minh hộp thư: dẫn sang Đăng nhập / Dùng mã email)
-                             Đã có tài khoản? Đăng nhập (Tonal)
-    #password-register       (Bước 3/3) Email / Đổi email → Tên đăng nhập → Mật khẩu (15–128 ký tự) →
+                             Đã có tài khoản? Đăng nhập (Text, không icon)
+    #password-register       (Bước 3 trên 3) Email / Đổi email → Tên đăng nhập → Mật khẩu (15–128 ký tự) →
                              [Khối #registration-reverify khi phiên đăng ký 30 phút hết hạn:
                               Xác minh lại email → email đã che → Gửi mã mới → OtpField → Xác minh] →
-                             Tạo tài khoản (Filled)
-                             Đã có tài khoản? Đăng nhập (Text)
-    #sign-in-email           Email → Gửi mã đăng nhập (Filled) → Dùng mật khẩu (Tonal, khóa)
-    #sign-in-code            Email / Đổi → Mã → Hạn mã / Gửi lại → Đăng nhập (Filled) → Dùng mật khẩu (Tonal)
-                             (Với email mới trên deployment bật mật khẩu: chuyển sang #password-register Bước 3/3)
-    #pen-name-form           chỉ khi máy chủ yêu cầu (`needs_principal`), KHÔNG hiện stepper đăng ký:
-                             Họ tên hoặc bút danh + trợ giúp → Tiếp tục
+                             Tạo tài khoản (Filled, không icon)
+                             Đã có tài khoản? Đăng nhập (Text, không icon)
+    #sign-in-email           Email → Gửi mã đăng nhập (Filled, không icon) → Dùng mật khẩu (Tonal, khóa)
+    #sign-in-code            Email / Đổi → Mã → Hạn mã / Gửi lại → Đăng nhập (Filled, không icon) → Dùng mật khẩu (Tonal)
+                             (Với email mới trên deployment bật mật khẩu: chuyển sang #password-register Bước 3 trên 3)
+    #google-confirm          chỉ khi google=confirm, không có vạch tiến độ, không hiện email:
+                             Mã 6 chữ số (OtpField) → Xác minh (Filled, không icon) → Dùng cách khác (Text)
+    #pen-name-form           chỉ khi máy chủ yêu cầu (`needs_principal`), KHÔNG hiện vạch tiến độ:
+                             Họ tên hoặc bút danh + trợ giúp → Tiếp tục (Filled, không icon)
   Đã hoạt động               Quyền riêng tư → Email chỉ đọc → Giao diện → Đăng xuất → Xóa tài khoản
 ```
 
-**Responsive.** Cột form căn giữa phần nội dung, tối đa 24rem, lề mobile 20px tại 390px.
-Logo Vink trong suốt nằm bên trái tiêu đề Be Vietnam Pro 600, cả cụm căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột. Hai trường liền nhau cách nhau `space-6`, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
+**Responsive.** Trên màn rộng (≥ 760px), `#auth-card` rộng 440px, đệm 32px, bo 28px, neo gần mép trên
+(cách mép trên 24px sau phần đệm trang) để bật/tắt Google và chuyển bước không làm xê dịch ô nhập hay nút Đăng nhập.
+Trên màn hẹp (< 760px), cột phẳng tối đa 400px, lề hai bên 16px, nằm thẳng trên nền trang.
+Logo Vink trong suốt nằm bên trái tiêu đề Be Vietnam Pro 600, cả cụm căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 52–56 px và rộng hết cột. Hai trường liền nhau cách nhau `space-6`, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
 Nút chính cách trường cuối hoặc dòng hướng dẫn, báo lỗi bên dưới trường `space-6` (24 px).
-Nút Filled và Tonal cùng trục, mỗi nút một hàng toàn chiều rộng, cao ít nhất 48 px. Nhóm hành
-động chính dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách hành động cuối
-`space-6` (24 px), căn giữa, có thể xuống dòng và giữ đích bấm tối thiểu 48 px chiều cao.
+Nút Filled cao tối thiểu 48 px, nút Tonal phương thức phụ cao tối thiểu 44 px, cùng trục và rộng hết cột. Nhóm nút phụ dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách hành động cuối `space-6` (24 px), căn giữa, có thể xuống dòng và giữ đích bấm tối thiểu 48 px chiều cao.
 Hai trường mật khẩu khách dùng biểu tượng người/khóa và nút hiện/ẩn riêng ở cuối ô mật khẩu.
 Từ đăng ký, chọn Đăng nhập để về Login rồi chọn Dùng mã email khi cần.
 Từ [#576](https://github.com/loveoverflowcom/vink/issues/576), vùng Auth chỉ trình bày các tác vụ
@@ -54,21 +59,22 @@ Cuộn theo trang; ở 200% ưu tiên reflow, lỗi và hành động tới đư
 đặt cạnh địa chỉ. Dưới ô mã và lỗi, nút *Gửi lại* kèm số giây chờ đặt cạnh thời hạn.
 Hai nút Tonal không viền có nền cao tối thiểu 28 px và vùng bấm cao tối thiểu 44 px.
 Khi thiếu chỗ, nút xuống dòng sau thông tin tương ứng. Thứ tự Tab theo thứ tự đọc.
-Nút chính chiếm cả cột, cao tối thiểu 44 px. Bên dưới là nút Tonal cao tối thiểu 36 px,
-rộng theo nhãn và căn giữa. Ở bước đăng nhập bằng mã, *Dùng mật khẩu* không lặp biểu tượng
-chìa khóa của nút chính. Ở bước xác minh đăng ký, *Đăng nhập* đi cùng câu *Đã có tài khoản?*.
+Nút chính chiếm cả cột, cao tối thiểu 48 px. Ở bước xác minh đăng ký, hành động phụ là dòng chuyển
+căn giữa *Đã có tài khoản? Đăng nhập* (kiểu Text, không icon). Ở bước đăng nhập bằng mã, nút *Dùng mật khẩu*
+giữ kiểu Tonal căn giữa, không lặp icon chìa khóa ở nút chính.
 
-**Biểu tượng hành động · R5 (#625, #699).** Key (chìa khóa) đứng trước Đăng nhập, bao gồm gửi mật khẩu/mã,
-chuyển từ đăng ký về đăng nhập, thử đăng nhập lại, Dùng mật khẩu ở bước nhập địa chỉ, Quay về đăng nhập và các liên kết
-thực sự yêu cầu đăng nhập. PersonAdd đứng trước Tạo tài khoản ở cả nút chuyển mode Text và nút submit
-Filled sau xác minh. Mail dành cho dùng mã email, gửi và gửi lại mã. Đăng xuất dùng Logout
-trên hàng Text ở Cài đặt và nút Tonal khi cần bút danh hoặc phiên bị tạm khóa. NavItem dùng Key
-khi nhãn là Đăng nhập, biểu tượng tài khoản khi gate đóng và avatar khi có phiên đã xác nhận.
-Lock chỉ còn cho field mật khẩu (dạng `LockOutline`, cùng kiểu nét với `PersonOutline`), đổi/đặt lại mật khẩu, quyền riêng tư và biểu tượng trạng thái khóa.
+**Biểu tượng hành động · R3.3 (thay quy tắc icon của R5 trên màn Đăng nhập/Đăng ký).**
+Theo [R3.3 phần A và D](google-sign-in-design.md), nút chính (`Filled`), câu chuyển tài khoản (`Text`)
+và liên kết pháp lý của màn đăng nhập, đăng ký **không còn icon** (bỏ chìa khóa trước Đăng nhập,
+người có dấu cộng trước Tạo tài khoản, phong bì trước nút gửi mã ở các nút chính và câu chuyển).
+Icon chỉ giữ lại nơi giúp nhận diện: ô nhập (`PersonOutline`, `LockOutline`), phương thức đăng nhập phụ
+(`Mail` cho Dùng mã email, chữ G bốn màu chuẩn trên nền trắng tròn cho Tiếp tục với Google, `Key` cho
+Dùng mật khẩu ở bước nhập email), nút Đổi/Gửi lại, hàng danh sách và tiêu đề mục.
+Đăng xuất dùng `Logout` trên hàng Text ở Cài đặt và nút Tonal khi cần bút danh hoặc phiên bị tạm khóa.
+NavItem giữ `Key` khi nhãn là Đăng nhập, biểu tượng tài khoản khi gate đóng và avatar khi có phiên đã xác nhận.
 Liên kết giữ đích thật và các thao tác mở trong thẻ mới của trình duyệt.
-Nút gửi và đăng xuất dùng MicroArc của UIS-03 trong ô leading `size.icon-sm`. Khe `space-2`,
-tọa độ nút và nhãn giữ ổn định khi chờ với sai số đo tối đa 1 CSS px. Trang Tài khoản giữ chỗ cho
-thanh cuộn dọc khi ghi chú chờ gửi lại mã thay đổi chiều cao trang. Ghi chú pending liên kết
+Nút chính chừa sẵn chỗ vòng chờ để bề rộng nút và vị trí nhãn giữ ổn định khi pending (sai số ≤ 1 CSS px).
+Trang Tài khoản giữ chỗ cho thanh cuộn dọc khi ghi chú chờ gửi lại mã thay đổi chiều cao trang. Ghi chú pending liên kết
 bằng `aria-describedby`; reduced motion hiển thị arc tĩnh. Nút mở Auth từ một ý định như
 Gửi, Lưu hoặc Theo dõi giữ vai trò và biểu tượng của ý định đó.
 
@@ -88,15 +94,16 @@ hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu 
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
 
 **Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
-(`PRODUCT_CONFIRMED`) giữ luồng email của r1. [Ngoại lệ Google](google-sign-in.md) chưa triển khai và cần LayoutSpec riêng.
+(`PRODUCT_CONFIRMED`) giữ luồng email của r1. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) đang được tích hợp ở PR 5 (#1244).
 Mức tối thiểu 15 ký tự dưới đây thuộc đề xuất
 [O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
 `PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):
 
-- Ba bước đăng ký dùng chung URL `/toi` với dòng stepper chữ nhỏ (`Bước 1/3`, `Bước 2/3`, `Bước 3/3`) đặt phía trên
-  hàng logo và tiêu đề. Chỉ báo cách tiêu đề `space-2` ở cả Tôi và Reader. Giữ nhịp `space-6` giữa các trường và trước nút chính. Màn hoàn thiện hồ sơ
-  (`needs_principal`: *Bạn muốn mọi người gọi mình là gì?*, ô *Họ tên hoặc bút danh* với `autocomplete="nickname"`,
-  nút *Tiếp tục*) tách khỏi đăng ký và **không** hiển thị stepper.
+- Ba bước đăng ký dùng chung URL `/me` với **ba vạch tiến độ 40 × 6px** (tên đọc `"Bước 1 trên 3"`,
+  `"Bước 2 trên 3"`, `"Bước 3 trên 3"`) đặt phía trên hàng logo và tiêu đề, thay dòng chữ `Bước 1/3`.
+  Chỉ báo cách tiêu đề `space-2` ở cả `/me` và Reader. Giữ nhịp `space-6` giữa các trường và trước nút chính.
+  Màn hoàn thiện hồ sơ (`needs_principal`: *Bạn muốn mọi người gọi mình là gì?*, ô *Họ tên hoặc bút danh*
+  với `autocomplete="nickname"`, nút *Tiếp tục*) tách khỏi đăng ký và **không** hiển thị vạch tiến độ.
 - **Chống dò email (anti-enumeration):** Bước 1 (*Tạo tài khoản*) luôn phản hồi thống nhất (`202`) dù email đã có
   tài khoản hay chưa. Chỉ sau khi người dùng chứng minh quyền sở hữu hộp thư bằng OTP ở Bước 2 (*Xác minh email*),
   nếu email đã thuộc tài khoản khác thì máy chủ tiêu thụ OTP và giao diện dẫn sang *Đăng nhập* hoặc *Dùng mã email*.

@@ -425,6 +425,8 @@ enum IdentityPhase {
     Auth,
     /// AUTH-PASSWORD-WEB-01: the same App against native Identity with both methods.
     PasswordAuth,
+    /// #1244 PR 5: Google sign-in on `/me` against `vink-identity` (`google-fixture`) + issuer.
+    GoogleSignIn,
     AccountDeletion,
     Standalone,
     /// Author discovery with separate public and session-scoped projections.
@@ -514,7 +516,78 @@ fn auth_web(
         &format!("REVOKE INSERT, UPDATE, DELETE ON _sqlx_migrations FROM {IDENTITY_ROLE}"),
     )?;
     let log = std::fs::File::create(dir.join("identity.log")).map_err(|e| e.to_string())?;
-    let mut identity_command = Command::new(server.binary(root, "vink-identity"));
+    let mut _google_issuer: Option<Guard> = None;
+    let mut google_issuer_origin: Option<String> = None;
+    let mut identity_command = if matches!(phase, IdentityPhase::GoogleSignIn) {
+        let default_bin = server.binary(root, "vink-identity");
+        let backup = dir.join("vink-identity-default.bak");
+        let fixture_bin = crate::lifecycle::binary(root, crate::build::IDENTITY_GOOGLE_FIXTURE);
+        let issuer_bin = root.join("target/debug/examples/google-fixture-issuer");
+        if !fixture_bin.exists() || !issuer_bin.exists() {
+            if default_bin.exists() {
+                std::fs::copy(&default_bin, &backup).map_err(|e| e.to_string())?;
+            }
+            let built = crate::build::identity_google_fixture();
+            if backup.exists() {
+                let _ = std::fs::copy(&backup, &default_bin);
+                let _ = std::fs::remove_file(&backup);
+            }
+            built?;
+        }
+        let mut issuer_cmd = Command::new(&issuer_bin);
+        crate::env::clear_capabilities(&mut issuer_cmd);
+        let mut issuer_child = issuer_cmd
+            .current_dir(root)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("spawn google-fixture-issuer: {e}"))?;
+        let stdout = issuer_child
+            .stdout
+            .take()
+            .ok_or("google-fixture-issuer stdout missing")?;
+        let mut line = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line)
+            .map_err(|e| format!("read google-fixture-issuer ready line: {e}"))?;
+        let ready: serde_json::Value = serde_json::from_str(&line)
+            .map_err(|e| format!("parse google-fixture-issuer ready line: {e}"))?;
+        _google_issuer = Some(Guard(Some(issuer_child)));
+        let port = ready["port"]
+            .as_u64()
+            .ok_or("google-fixture-issuer port missing")?;
+        let issuer_origin = format!("http://127.0.0.1:{port}");
+        let secret_path = dir.join("google-secret");
+        std::fs::write(
+            &secret_path,
+            ready["client_secret"].as_str().unwrap_or_default(),
+        )
+        .and_then(|()| {
+            std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o600))
+        })
+        .map_err(|e| format!("write google fixture secret: {e}"))?;
+        let mut cmd = Command::new(&fixture_bin);
+        cmd.env(
+            "VINK_IDENTITY_GOOGLE_CLIENT_ID",
+            ready["client_id"].as_str().unwrap_or_default(),
+        )
+        .env("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", &secret_path)
+        .env(
+            "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+            ready["redirect_uri"].as_str().unwrap_or_default(),
+        )
+        .env(
+            "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
+            format!("{issuer_origin}/token"),
+        )
+        .env(
+            "VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL",
+            format!("{issuer_origin}/jwks"),
+        );
+        google_issuer_origin = Some(issuer_origin);
+        cmd
+    } else {
+        Command::new(server.binary(root, "vink-identity"))
+    };
     crate::env::clear_capabilities(&mut identity_command);
     let child = identity_command
         .current_dir(root)
@@ -531,6 +604,7 @@ fn auth_web(
                 // Vink Admin's two factors (#747 Q14) need both native methods, as in
                 // production: every phase that opens a Staff session runs `native`.
                 IdentityPhase::PasswordAuth
+                | IdentityPhase::GoogleSignIn
                 | IdentityPhase::AccountDeletion
                 | IdentityPhase::AuthorSearch
                 | IdentityPhase::Reputation
@@ -618,6 +692,9 @@ fn auth_web(
             "VINK_STAFF_ORIGIN".into(),
             format!("http://localhost:{}", fixture_port.unwrap_or(app.port)),
         ));
+    }
+    if matches!(phase, IdentityPhase::GoogleSignIn) {
+        app.env.push(("VINK_AUTH_GOOGLE".into(), "enabled".into()));
     }
     if matches!(phase, IdentityPhase::TaxonomyPlayground) {
         app.env
@@ -732,6 +809,25 @@ fn auth_web(
             &origin,
             state,
         ),
+        IdentityPhase::GoogleSignIn => {
+            let issuer = google_issuer_origin
+                .as_deref()
+                .ok_or("missing google fixture issuer origin")?;
+            smoke(
+                root,
+                &[
+                    "--phase",
+                    "google-sign-in",
+                    "--outbox",
+                    &outbox,
+                    "--issuer",
+                    issuer,
+                ],
+                chrome,
+                &origin,
+                state,
+            )
+        }
         IdentityPhase::PasswordAuth
         | IdentityPhase::AccountDeletion
         | IdentityPhase::AuthorSearch => smoke_with_env(
@@ -1291,8 +1387,30 @@ fn verify_fixtures(
                         &state,
                         IdentityPhase::Standalone,
                     ),
-                    Scenario::Password
-                    | Scenario::AccountDeletion
+                    Scenario::Password => {
+                        native_auth_scratch(
+                            &root,
+                            &server,
+                            url,
+                            &chrome,
+                            &state,
+                            IdentityPhase::PasswordAuth,
+                        )?;
+                        let google_dir = state
+                            .parent()
+                            .ok_or("state file has no directory")?
+                            .join("google-sign-in");
+                        std::fs::create_dir_all(&google_dir).map_err(|e| e.to_string())?;
+                        native_auth_scratch(
+                            &root,
+                            &server,
+                            url,
+                            &chrome,
+                            &google_dir.join("state"),
+                            IdentityPhase::GoogleSignIn,
+                        )
+                    }
+                    Scenario::AccountDeletion
                     | Scenario::AuthorSearch
                     | Scenario::Reputation => native_auth_scratch(
                         &root,
@@ -1303,8 +1421,7 @@ fn verify_fixtures(
                         match scenario {
                             Scenario::Reputation => IdentityPhase::Reputation,
                             Scenario::AuthorSearch => IdentityPhase::AuthorSearch,
-                            Scenario::AccountDeletion => IdentityPhase::AccountDeletion,
-                            _ => IdentityPhase::PasswordAuth,
+                            _ => IdentityPhase::AccountDeletion,
                         },
                     ),
                     Scenario::AdminSystem => publication_author(

@@ -69,9 +69,10 @@ mod browser {
     };
     use crate::contract::{
         ChallengeSent, CompleteSignInRequest, CurrentAccount, DeletionChallenge, DeletionProof,
-        DeletionReceipt, DeletionStatus, PasswordCredentials, ProvisionPrincipalRequest,
-        ProvisionedPrincipal, RecoveryChallenge, RecoveryProof, RecoveryReceipt, RecoveryStart,
-        Registration, RegistrationVerified, SessionState, StartSignInRequest, VerifiedEmail,
+        DeletionReceipt, DeletionStatus, GoogleSignInStartRequest, GoogleSignInStarted,
+        PasswordCredentials, ProvisionPrincipalRequest, ProvisionedPrincipal, RecoveryChallenge,
+        RecoveryProof, RecoveryReceipt, RecoveryStart, Registration, RegistrationVerified,
+        SessionState, SessionStateKind, StartSignInRequest, VerifiedEmail,
         VerifyRegistrationCodeRequest, proto::operations::*,
     };
 
@@ -125,20 +126,61 @@ mod browser {
         .await
     }
 
-    pub(crate) async fn observe() -> Observation<CurrentAccount> {
-        transport::observe(
+    pub(crate) async fn observe() -> (Observation<CurrentAccount>, bool) {
+        let mut google_available = false;
+        let observation = transport::observe(
             async |use_preflight| {
-                if use_preflight && let Some(response) = transport::take_preflight().await {
-                    let answer = read(response, auth_codec(), &[200]).await;
-                    if !matches!(answer, Err(AuthError::Network)) {
-                        return answer;
-                    }
+                let answer =
+                    if use_preflight && let Some(response) = transport::take_preflight().await {
+                        let answer = read(response, auth_codec(), &[200]).await;
+                        if !matches!(answer, Err(AuthError::Network)) {
+                            answer
+                        } else {
+                            call::<(), SessionState>(&PRODUCT_AUTH_SESSION, &[200], None, &[]).await
+                        }
+                    } else {
+                        call::<(), SessionState>(&PRODUCT_AUTH_SESSION, &[200], None, &[]).await
+                    };
+                if let Ok(state) = &answer {
+                    google_available = state.state == SessionStateKind::Anonymous
+                        && state.is_google_available();
+                } else {
+                    google_available = false;
                 }
-                call::<(), SessionState>(&PRODUCT_AUTH_SESSION, &[200], None, &[]).await
+                answer
             },
             async || call::<(), CurrentAccount>(&PRODUCT_AUTH_ACCOUNT, &[200], None, &[]).await,
         )
+        .await;
+        (google_available && observation == Observation::Anonymous)
+            .then_some((observation.clone(), true))
+            .unwrap_or((observation, false))
+    }
+
+    pub(crate) async fn google_start(
+        next: Option<String>,
+    ) -> Result<GoogleSignInStarted, AuthError> {
+        call(
+            &PRODUCT_AUTH_GOOGLE_START,
+            &[200],
+            Some(&GoogleSignInStartRequest { next }),
+            &[],
+        )
         .await
+    }
+
+    pub(crate) async fn google_link_complete(code: String) -> Result<SessionState, AuthError> {
+        call(
+            &PRODUCT_AUTH_GOOGLE_LINK_COMPLETE,
+            &[200],
+            Some(&CompleteSignInRequest { code }),
+            &[],
+        )
+        .await
+    }
+
+    pub(crate) async fn google_cancel() -> Result<(), AuthError> {
+        call::<(), ()>(&PRODUCT_AUTH_GOOGLE_CANCEL, &[204], None, &[]).await
     }
 
     pub(crate) async fn login(input: &PasswordCredentials) -> Result<SessionState, AuthError> {

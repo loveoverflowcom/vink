@@ -6,7 +6,7 @@ use crate::account::{
 };
 use crate::routes::PRIVATE_ROBOTS_CONTENT;
 #[cfg(feature = "browser")]
-use crate::routes::{desk_return_href, submitted_return_href};
+use crate::routes::safe_internal_next;
 #[cfg(feature = "browser")]
 use crate::session::Standing;
 
@@ -20,16 +20,27 @@ pub fn Me() -> impl IntoView {
     {
         let navigation = crate::navigation::use_navigation_guard();
         let return_after_auth = StoredValue::new(false);
+        let google_ok_consumed = StoredValue::new(false);
         Effect::new(move |_| {
-            let next = query.with(|query| {
-                query.get_str("next").and_then(|next| {
-                    desk_return_href(next)
-                        .or_else(|| submitted_return_href(next))
-                        .or_else(|| crate::follow_state::safe_profile_return(next))
-                })
+            let (next, google_ok) = query.with(|query| {
+                let next = query.get_str("next").and_then(|next| {
+                    safe_internal_next(next).filter(|target| {
+                        feed_enabled || target != crate::discovery::ExploreMode::FOLLOWING_HREF
+                    })
+                });
+                let google_ok = query.get_str("google") == Some("ok");
+                (next, google_ok)
             });
             let Some(next) = next else {
                 return_after_auth.set_value(false);
+                if google_ok
+                    && !google_ok_consumed.get_value()
+                    && session.profile_scope.with(Option::is_some)
+                    && !session.checking()
+                {
+                    google_ok_consumed.set_value(true);
+                    crate::account::strip_google_query();
+                }
                 return;
             };
             if matches!(
@@ -38,12 +49,18 @@ pub fn Me() -> impl IntoView {
             ) {
                 return_after_auth.set_value(true);
             }
-            if session.profile_scope.with(Option::is_some)
-                && !session.checking()
-                && return_after_auth.get_value()
+            // Never trust `?google=ok`: redirect only after the server confirms an active session
+            // with profile scope. Returning Google users land straight on Active without seeing
+            // Anonymous first.
+            let should_return = return_after_auth.get_value()
+                || (google_ok && !google_ok_consumed.get_value());
+            if session.profile_scope.with(Option::is_some) && !session.checking() && should_return
             {
-                // An already-active visit (including Back) can stay on Tài khoản.
                 return_after_auth.set_value(false);
+                if google_ok {
+                    google_ok_consumed.set_value(true);
+                    crate::account::strip_google_query();
+                }
                 navigation.navigate(&next);
             }
         });

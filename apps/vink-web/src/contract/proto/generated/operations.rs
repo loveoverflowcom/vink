@@ -100,6 +100,48 @@ pub const PRODUCT_AUTH_EMAIL: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_AUTH_GOOGLE_CANCEL: OperationMeta = OperationMeta {
+    operation_id: "product.auth.google_cancel",
+    domain: "auth",
+    surface: "product",
+    method: "DELETE",
+    path_template: "/api/v1/auth/google",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_GOOGLE_LINK_COMPLETE: OperationMeta = OperationMeta {
+    operation_id: "product.auth.google_link_complete",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/google/link/complete",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.CompleteSignInRequest"),
+    proto_response: "vink.product.auth.v1.SessionState",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_GOOGLE_START: OperationMeta = OperationMeta {
+    operation_id: "product.auth.google_start",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/google/start",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.GoogleSignInStartRequest"),
+    proto_response: "vink.product.auth.v1.GoogleSignInStarted",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
 pub const PRODUCT_AUTH_LOGIN: OperationMeta = OperationMeta {
     operation_id: "product.auth.login",
     domain: "auth",

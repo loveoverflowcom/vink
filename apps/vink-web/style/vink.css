@@ -592,22 +592,43 @@ a {
   }
 }
 
-/* Account and Reader share the Auth layout and action states. */
+/* Account and Reader share the Auth layout and action states (R3.3). */
 .vk-auth-entry {
   --vk-action-primary-container: light-dark(var(--vk-primary), color-mix(in srgb, var(--vk-primary-fixed) 85%, var(--vk-primary)));
   --vk-action-primary-content: light-dark(var(--vk-on-primary), var(--vk-on-primary-fixed));
-  --vk-action-tonal-container: light-dark(var(--vk-secondary-container), var(--vk-surface-container-high));
+  --vk-action-tonal-container: var(--vk-surface-container-high);
+  --vk-action-tonal-content: var(--vk-on-secondary-container);
   gap: var(--vk-space-6);
-  inline-size: min(100%, 24rem);
+  inline-size: min(100%, 400px);
+}
+#auth-card {
+  inline-size: min(100%, 400px);
+}
+@media (min-width: 760px) {
+  #auth-card {
+    inline-size: min(100%, 440px);
+    padding: 32px;
+    border-radius: 28px;
+    background: var(--vk-surface-container-low);
+  }
 }
 .vk-auth-heading { gap: var(--vk-space-4); }
-.vk-auth-step {
-  margin: 0;
-  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
-  color: var(--vk-on-surface-variant);
-  text-align: center;
+.vk-auth-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
-.vk-auth-heading:has(.vk-auth-step) { gap: var(--vk-space-2); }
+.vk-auth-stepper__bar {
+  inline-size: 40px;
+  block-size: 6px;
+  border-radius: 999px;
+  background: var(--vk-outline-variant);
+}
+.vk-auth-stepper__bar[data-active="true"] {
+  background: var(--vk-primary);
+}
+.vk-auth-heading:has(.vk-auth-stepper) { gap: var(--vk-space-2); }
 .vk-auth-title-row {
   display: flex;
   align-items: center;
@@ -627,29 +648,139 @@ a {
 }
 .vk-auth-title {
   margin: 0;
-  font: var(--vk-type-page-title-weight) var(--vk-text-auth-dialog-heading)/var(--vk-type-page-title-line-height) var(--vk-type-page-title-font);
+  font: var(--vk-type-page-title-weight) 1.75rem/1.25 var(--vk-type-page-title-font);
   letter-spacing: var(--vk-type-display-tracking);
   text-align: center;
   overflow-wrap: anywhere;
 }
+.vk-auth-lead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--vk-on-surface-variant);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.vk-auth-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: var(--vk-bg-page);
+  color: var(--vk-on-surface);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 759px) {
+  .vk-auth-note { background: var(--vk-surface-container-low); }
+}
+.vk-auth-note:focus-visible {
+  outline: 3px solid var(--vk-focus-ring);
+  outline-offset: 2px;
+}
+.vk-auth-note .vk-ui-icon {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  margin-block-start: 1px;
+  color: var(--vk-on-surface-variant);
+}
+.vk-auth-note[data-tone="error"] .vk-ui-icon { color: var(--vk-error); }
+.vk-auth-note__body { flex: 1 1 0; min-inline-size: 0; }
+.vk-auth-note__body p, p.vk-auth-note__body { margin: 0; }
+.vk-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  margin-block: 24px 20px;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-text-rail-label);
+}
+.vk-auth-divider::before,
+.vk-auth-divider::after {
+  content: "";
+  flex: 1 1 0;
+  block-size: 1px;
+  background: var(--vk-outline-variant);
+}
+.vk-auth-alternatives {
+  display: grid;
+  gap: 8px;
+  inline-size: 100%;
+}
+.vk-auth-alternatives > .vk-ui-action {
+  min-inline-size: 0;
+  align-items: stretch;
+}
+.vk-auth-alternatives .vk-ui-button {
+  min-block-size: 44px;
+  font-size: 15px;
+  font-weight: 500;
+  justify-content: center;
+}
+.vk-google-button {
+  gap: 8px;
+}
+.vk-google-leading {
+  inline-size: 24px;
+  block-size: 24px;
+}
+.vk-google-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 999px;
+  background: #ffffff;
+  flex: none;
+}
+.vk-google-confirm {
+  display: grid;
+  gap: var(--vk-space-6);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.vk-google-confirm__exit {
+  display: flex;
+  justify-content: center;
+}
+.vk-auth-consent {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: var(--vk-text-rail-label);
+  color: var(--vk-on-surface-variant);
+}
 /* Give the form one more spacing step after its heading (or the Reader lead).
  * Other siblings, including status and retry actions, keep their own rhythm. */
-.vk-auth-entry :is(.vk-auth-heading, .vk-auth-title, .vk-reader-auth-lead) + :is(form, div) {
+.vk-auth-entry :is(.vk-auth-heading, .vk-auth-title, .vk-reader-auth-lead) + :is(form, div, section) {
   margin-block-start: var(--vk-space-2);
 }
+.vk-auth-entry .vk-auth-note + form { margin-block-start: 0; }
 .vk-auth-entry .vk-account-form { inline-size: 100%; }
-.vk-auth-entry .vk-ui-field--underline > .vk-ui-field__label,
-.vk-auth-entry .vk-account-actions :is(.vk-ui-button--filled, .vk-ui-button--tonal) {
-  font-size: var(--vk-type-body-size);
-  font-weight: var(--vk-type-page-title-weight);
+.vk-auth-entry .vk-ui-field--underline > .vk-ui-field__label {
+  font-size: 15px;
+  font-weight: 600;
+}
+.vk-auth-entry .vk-account-actions .vk-ui-button--filled {
+  font-size: 17px;
+  font-weight: 600;
+  padding-inline: 2.25rem;
+}
+.vk-auth-entry .vk-account-actions .vk-ui-button--tonal {
+  font-size: 15px;
+  font-weight: 500;
 }
 .vk-auth-entry .vk-ui-button--filled::after {
   background-color: light-dark(currentColor, var(--vk-on-primary));
 }
 .vk-auth-entry .vk-ui-field--underline .vk-ui-input { min-block-size: 56px; }
-/* A label sits about space-5 above its own text inside the 56px line. Keep the
- * previous underline farther away (space-6) so each label reads with its field. */
-.vk-auth-entry .vk-account-form > .vk-ui-field + .vk-ui-field { margin-block-start: var(--vk-space-3); }
+/* Keep 20px between consecutive fields per R3.3. */
+.vk-auth-entry .vk-account-form > .vk-ui-field + .vk-ui-field { margin-block-start: var(--vk-space-2); }
 /* "Quên mật khẩu?" belongs to the password field: right-aligned under it, with
  * the 48px target pulled up so its text stays close to the underline. */
 .vk-auth-entry .vk-auth-forgot {
@@ -665,34 +796,52 @@ a {
     -webkit-text-fill-color: var(--vk-on-surface);
   }
 }
-.vk-auth-entry .vk-account-actions { display: grid; gap: var(--vk-space-3); margin-block-start: var(--vk-space-1); }
+.vk-auth-entry .vk-account-actions { display: grid; gap: var(--vk-space-2); margin-block-start: var(--vk-space-1); }
 .vk-auth-entry form.vk-account-form > .vk-account-actions { margin-block-start: var(--vk-space-3); }
 .vk-auth-entry .vk-account-actions > .vk-ui-action {
   min-inline-size: 0;
   align-items: stretch;
 }
 .vk-auth-entry .vk-account-actions .vk-ui-button { min-block-size: 48px; }
+.vk-auth-entry .vk-auth-account-switch { font-size: 15px; }
+.vk-auth-entry .vk-auth-account-switch .vk-ui-button {
+  min-block-size: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--vk-primary);
+}
 @media (forced-colors: none) {
-  .vk-auth-entry :is(.vk-account-actions, .vk-auth-account-switch, .vk-code-context) .vk-ui-button { border-width: 0; }
+  .vk-auth-entry :is(.vk-account-actions, .vk-auth-alternatives, .vk-auth-account-switch, .vk-code-context, .vk-google-confirm__exit) .vk-ui-button { border-width: 0; }
+}
+.vk-auth-entry :is(.vk-ui-button, .vk-ui-icon-button):focus-visible {
+  outline: 3px solid var(--vk-focus-ring);
+  outline-offset: 2px;
 }
 @media (forced-colors: active) {
   :is(.vk-auth-entry, .vk-reader-auth) .vk-ui-icon-button:focus-visible,
-  .vk-auth-entry .vk-ui-button:focus-visible { outline-color: Highlight; }
+  .vk-auth-entry .vk-ui-button:focus-visible,
+  .vk-auth-note:focus-visible { outline-color: Highlight; }
+  .vk-google-mark { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .vk-auth-stepper__bar { border: 1px solid CanvasText; }
+  .vk-auth-stepper__bar[data-active="true"] { background: Highlight; }
+  .vk-auth-note { border: 1px solid CanvasText; }
 }
 .vk-main:has(> .vk-me .vk-auth-entry) {
-  max-inline-size: none; padding-inline: clamp(16px, 5vw, 32px);
+  max-inline-size: none; padding-inline: 16px;
 }
 .vk-me:has(.vk-auth-entry) { padding-block-start: 0; }
 .vk-me .vk-account-session:has(.vk-auth-entry) {
-  display: flex; flex-direction: column; align-items: center; gap: var(--vk-space-6);
-  min-block-size: 100svh; padding-block: clamp(32px, 11.5svh, 100px) var(--vk-space-6);
+  display: flex; flex-direction: column; align-items: center; gap: var(--vk-space-5);
+  min-block-size: 100svh; padding-block: 24px var(--vk-space-6);
 }
 /* The reading measure would anchor the auth column to the left of the workspace. */
 #me:has(.vk-auth-entry), #page-account:has(.vk-auth-entry) { max-inline-size: none; }
+/* Keep the top edge of #auth-card fixed on desktop so toggling Google or stepping
+ * never shifts the inputs or the primary Đăng nhập button. */
 @media (min-width: 760px) {
-  .vk-me .vk-account-session:has(.vk-auth-entry):not(:has(#pen-name-form)) {
-    justify-content: safe center;
-    padding-block: var(--vk-space-6);
+  .vk-me .vk-account-session:has(.vk-auth-entry) {
+    justify-content: flex-start;
+    padding-block: 24px var(--vk-space-6);
   }
 }
 .vk-me .vk-auth-exit { margin-block-start: auto; max-inline-size: min(100%, 24rem); }
@@ -704,7 +853,8 @@ a {
 }
 .vk-auth-entry .vk-ui-field[data-otp] .vk-ui-input {
   min-block-size: max(56px, 1.5lh);
-  font-size: var(--vk-type-body-size);
+  font-size: 1.625rem;
+  font-weight: 600;
 }
 .vk-code-expiry {
   color: var(--vk-on-surface-variant);
@@ -726,23 +876,21 @@ a {
   font-variant-numeric: tabular-nums;
 }
 .vk-code-context .vk-ui-icon { inline-size: 1rem; block-size: 1rem; }
-:is(#sign-in-code, #registration-verify) .vk-account-actions .vk-ui-button--filled {
-  min-block-size: 44px;
+:is(#sign-in-code, #registration-verify, #google-confirm-form) .vk-account-actions .vk-ui-button--filled {
+  min-block-size: 48px;
 }
 #sign-in-code + .vk-account-actions {
   justify-items: center;
   margin-block-start: 0;
 }
-#sign-in-code + .vk-account-actions .vk-ui-button,
-#registration-verify .vk-auth-account-switch .vk-ui-button {
-  min-block-size: 36px;
+#sign-in-code + .vk-account-actions .vk-ui-button {
+  min-block-size: 44px;
   padding-block: var(--vk-space-1);
   font-size: var(--vk-type-label-size);
 }
 /* Keep the hit area larger than the tonal surface without moving the adjacent lines. */
 .vk-code-context .vk-ui-button::before,
-#sign-in-code + .vk-account-actions .vk-ui-button::before,
-#registration-verify .vk-auth-account-switch .vk-ui-button::before {
+#sign-in-code + .vk-account-actions .vk-ui-button::before {
   content: "";
   position: absolute;
   inset-inline: 0;

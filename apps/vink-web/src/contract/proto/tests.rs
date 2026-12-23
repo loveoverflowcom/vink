@@ -151,6 +151,19 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
         )),
     );
     request(
+        "auth.google.start.request.pb",
+        auth_pb::GoogleSignInStartRequest::from(&json::<
+            crate::contract::GoogleSignInStartRequest,
+        >("auth.google.start.request.json")),
+    );
+    let google_started: crate::contract::GoogleSignInStarted =
+        pair("auth.google.start.response.json", "auth.google.start.response.pb");
+    assert!(
+        google_started
+            .authorize_url
+            .starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
+    );
+    request(
         "auth.login.request.pb",
         auth_pb::LoginRequest::from(&json::<PasswordCredentials>("auth.login.request.json")),
     );
@@ -294,6 +307,7 @@ fn typed_refusals_read_the_same_in_both_codecs() {
         ("error.rate_limited", 429),
         ("error.code_rejected", 422),
         ("error.challenge_closed", 409),
+        ("error.google_already_linked", 409),
         ("error.invalid_credentials", 401),
         ("error.account_disabled", 403),
         ("error.already_signed_in", 409),

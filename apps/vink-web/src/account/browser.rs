@@ -76,6 +76,44 @@ fn announce() {
     });
 }
 
+pub(super) fn read_safe_next() -> Option<String> {
+    let search = window().location().search().ok()?;
+    let params = web_sys::UrlSearchParams::new_with_str(&search).ok()?;
+    let next = params.get("next")?;
+    crate::routes::safe_internal_next(&next)
+}
+
+pub(super) fn navigate_google(url: &str) -> bool {
+    let Some(valid) = super::flow::valid_google_authorize_url(url) else {
+        return false;
+    };
+    window().location().assign(valid).is_ok()
+}
+
+pub(super) fn strip_google_query() {
+    let location = window().location();
+    let (Ok(pathname), Ok(search), Ok(hash)) = (location.pathname(), location.search(), location.hash())
+    else {
+        return;
+    };
+    let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search) else {
+        return;
+    };
+    if !params.has("google") {
+        return;
+    }
+    params.delete("google");
+    let rest = params.to_string().as_string().unwrap_or_default();
+    let url = if rest.is_empty() {
+        format!("{pathname}{hash}")
+    } else {
+        format!("{pathname}?{rest}{hash}")
+    };
+    if let Ok(history) = window().history() {
+        let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url));
+    }
+}
+
 pub(super) fn refresh(session: Session) {
     check(session, false);
 }
@@ -96,9 +134,9 @@ fn check(session: Session, background: bool) {
             return;
         }
         // One GET normally settles facts and account together; see `api::observe`.
-        let observation: Observation = api::observe().await;
+        let (observation, google_available): (Observation, bool) = api::observe().await;
         let confirmed = observation != Observation::Unavailable;
-        let changed = session
+        let settled = session
             .owner
             .try_update(|owner| {
                 if !owner.is_latest(ticket) {
@@ -106,10 +144,16 @@ fn check(session: Session, background: bool) {
                 }
                 let before = owner.standing().clone();
                 owner.settle(ticket, observation);
-                Some(before != *owner.standing())
+                Some((
+                    before != *owner.standing(),
+                    matches!(owner.standing(), Standing::Anonymous),
+                ))
             })
             .flatten();
-        if let Some(changed) = changed {
+        if let Some((changed, is_anonymous)) = settled {
+            session
+                .google_available
+                .set(google_available && is_anonymous);
             session.auth.update(|gate| {
                 if changed {
                     gate.invalidate(false);
@@ -148,6 +192,13 @@ async fn send(command: Command) -> Result<Reply, AuthError> {
     match command {
         Command::Login(input) => accepted_session(api::login(&input).await?),
         Command::Register(input) => accepted_session(api::register_password(input).await?),
+        Command::GoogleStart(next) => api::google_start(next)
+            .await
+            .map(|started| Reply::GoogleStarted(started.authorize_url)),
+        Command::GoogleLinkComplete(code) => {
+            accepted_session(api::google_link_complete(code).await?)
+        }
+        Command::GoogleCancel => api::google_cancel().await.map(|()| Reply::Done),
         Command::RequestEmailCode(email) => {
             challenge_expiry(api::request_sign_in_code(email).await?)
         }
@@ -207,6 +258,9 @@ pub(super) fn dispatch(
     let allowed = session.standing.with_untracked(|standing| match operation {
         Operation::PasswordLogin
         | Operation::PasswordRegister
+        | Operation::GoogleStart
+        | Operation::GoogleLinkComplete
+        | Operation::GoogleCancel
         | Operation::RegistrationChallenge
         | Operation::RegistrationVerify
         | Operation::RegistrationRevoke
@@ -262,6 +316,7 @@ pub(super) fn dispatch(
         if revoked && owns {
             // An exact 204 confirms revocation. Still read the actual cookie afterwards:
             // another tab may also have a response on its way.
+            session.google_available.set(false);
             session.owner.update(|owner| {
                 let ticket = owner.begin_check();
                 owner.settle(ticket, Observation::Anonymous);

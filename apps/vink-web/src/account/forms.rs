@@ -16,7 +16,7 @@ use vink_ui::{
 };
 use vink_ui::{FieldMode, OtpField};
 
-use super::{Command, ReaderPresentation, Reply, Session, flow::Operation};
+use super::{Command, ReaderPresentation, Reply, Session, flow::{AuthNoteTone, GoogleHint, Operation}};
 use crate::{
     contract::PasswordCredentials,
     session::{AuthCopy, AuthError, Millis},
@@ -354,25 +354,252 @@ pub(super) struct VerifiedRegistrationSeed {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+enum AuthNote {
+    Static {
+        message: &'static str,
+        tone: AuthNoteTone,
+    },
+    RateLimited {
+        operation: Operation,
+        with_retry_after: bool,
+    },
+}
+
+#[derive(Clone, PartialEq, Eq)]
 enum Mode {
     Recovery,
     Login,
     Register(Option<VerifiedRegistrationSeed>),
     Email,
+    GoogleConfirm,
+}
+
+#[component]
+fn AuthNoteView(note: RwSignal<Option<AuthNote>>, now: ReadSignal<Millis>) -> impl IntoView {
+    let session = Session::current();
+    // Focus once when returning from Google or showing a new auth-level notice.
+    Effect::new(move |previous: Option<Option<AuthNote>>| {
+        let current = note.get();
+        if current.is_some() && current != previous.flatten() {
+            #[cfg(feature = "browser")]
+            request_animation_frame(move || {
+                if note.try_get_untracked().flatten().is_some() {
+                    focus("auth-note");
+                }
+            });
+        }
+        current
+    });
+    move || {
+        note.get().map(|current| {
+            let (icon, tone, is_rate_limited, with_retry_after, op, text) = match current {
+                AuthNote::Static { message, tone } => (
+                    if tone == AuthNoteTone::Error {
+                        IconName::Error
+                    } else {
+                        IconName::Info
+                    },
+                    if tone == AuthNoteTone::Error {
+                        "error"
+                    } else {
+                        "info"
+                    },
+                    false,
+                    false,
+                    Operation::GoogleStart,
+                    message,
+                ),
+                AuthNote::RateLimited {
+                    operation,
+                    with_retry_after,
+                } => (
+                    IconName::Info,
+                    "info",
+                    true,
+                    with_retry_after,
+                    operation,
+                    "Có quá nhiều yêu cầu. Hãy chờ ít phút rồi thử lại.",
+                ),
+            };
+            view! {
+                <div id="auth-note" class="vk-auth-note" data-tone=tone role="status" tabindex="-1">
+                    <Icon name=icon />
+                    {if is_rate_limited && with_retry_after {
+                        let waiting = session.retry_wait(op, now);
+                        view! {
+                            <div class="vk-auth-note__body">
+                                <span class="vk-ui-visually-hidden" role="alert">"Có quá nhiều yêu cầu."</span>
+                                <p aria-live="off">
+                                    {move || match waiting.get() {
+                                        Some(seconds) => format!(
+                                            "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
+                                            crate::session::wait_text(seconds)
+                                        ),
+                                        None => "Có quá nhiều yêu cầu. Bạn có thể thử lại.".to_owned(),
+                                    }}
+                                </p>
+                            </div>
+                        }
+                        .into_any()
+                    } else {
+                        view! { <p class="vk-auth-note__body">{text}</p> }.into_any()
+                    }}
+                </div>
+            }
+        })
+    }
+}
+
+#[component]
+fn AuthDivider() -> impl IntoView {
+    view! {
+        <div class="vk-auth-divider" role="separator">
+            <span>"hoặc"</span>
+        </div>
+    }
+}
+
+#[component]
+fn GoogleMark() -> impl IntoView {
+    // Official four-color Google "G" on a solid white backing per Google Identity branding
+    // guidelines (neutral/dark button themes require white backing directly behind the G mark).
+    view! {
+        <span class="vk-google-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" focusable="false" aria-hidden="true">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+            </svg>
+        </span>
+    }
+}
+
+#[component]
+fn GoogleSignInButton(
+    epoch: u64,
+    now: ReadSignal<Millis>,
+    note: RwSignal<Option<AuthNote>>,
+) -> impl IntoView {
+    let session = Session::current();
+    let navigating = RwSignal::new(false);
+    let action_state = session.action(Operation::GoogleStart, now);
+    let pending = move || {
+        navigating.get()
+            || action_state.with(|s| matches!(s, ActionState::Pending { .. }))
+    };
+    let disabled = move || {
+        navigating.get()
+            || !action_state.with(ActionState::is_enabled)
+    };
+    let on_press = move |_: leptos::ev::MouseEvent| {
+        if disabled() {
+            return;
+        }
+        note.set(None);
+        #[cfg(feature = "browser")]
+        {
+            super::browser::strip_google_query();
+            let next = super::browser::read_safe_next();
+            session.dispatch(epoch, Command::GoogleStart(next), move |outcome| {
+                if navigating.try_get_untracked().is_none() {
+                    return;
+                }
+                match outcome {
+                    Ok(Reply::GoogleStarted(url)) => {
+                        if super::flow::valid_google_authorize_url(&url).is_some() {
+                            navigating.set(true);
+                            if !super::browser::navigate_google(&url) {
+                                navigating.set(false);
+                                note.set(Some(AuthNote::Static {
+                                    message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
+                                    tone: AuthNoteTone::Error,
+                                }));
+                            }
+                        } else {
+                            note.set(Some(AuthNote::Static {
+                                message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
+                                tone: AuthNoteTone::Error,
+                            }));
+                        }
+                    }
+                    Err(AuthError::RateLimited {
+                        retry_after_seconds,
+                    }) => {
+                        note.set(Some(AuthNote::RateLimited {
+                            operation: Operation::GoogleStart,
+                            with_retry_after: retry_after_seconds.is_some(),
+                        }));
+                    }
+                    Err(AuthError::AlreadySignedIn) => {}
+                    Err(_) => {
+                        note.set(Some(AuthNote::Static {
+                            message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
+                            tone: AuthNoteTone::Error,
+                        }));
+                    }
+                }
+            });
+        }
+        #[cfg(not(feature = "browser"))]
+        let _ = (epoch, now);
+    };
+    view! {
+        <span class="vk-ui-action">
+            <button
+                id="google-sign-in"
+                type="button"
+                class="vk-ui-button vk-ui-button--tonal vk-google-button"
+                data-state=move || if pending() { "pending" } else if disabled() { "disabled" } else { "enabled" }
+                aria-busy=move || pending().then_some("true")
+                aria-disabled=move || disabled().then_some("true")
+                aria-describedby=move || {
+                    (pending() || action_state.with(|s| s.note().is_some())).then_some("google-sign-in-note")
+                }
+                on:click=on_press
+            >
+                <span class="vk-ui-action__leading vk-google-leading" data-slot="leading" aria-hidden="true">
+                    {move || if pending() {
+                        view! { <vink_ui::LoadingView tone=vink_ui::LoadingTone::Lavender /> }.into_any()
+                    } else {
+                        view! { <GoogleMark /> }.into_any()
+                    }}
+                </span>
+                <span class="vk-ui-button__label">"Tiếp tục với Google"</span>
+            </button>
+            <span id="google-sign-in-note" class="vk-ui-action__note vk-ui-visually-hidden" role="status">
+                {move || if pending() {
+                    Some("Đang mở Google…".to_owned())
+                } else {
+                    action_state.with(|s| s.note().map(str::to_owned))
+                }}
+            </span>
+        </span>
+    }
 }
 
 /// Visual header only. It does not own a session or an input.
-/// An optional small step label (`Bước 1/3`, `Bước 2/3`, `Bước 3/3`) appears only during
-/// registration; Onboarding (`PenName`) never passes `step`.
+/// Optional progress `(current, total)` renders three indicator bars (`Bước N trên 3`) only during
+/// registration; Onboarding (`PenName`) and `#google-confirm` never pass `step`.
 #[component]
 pub(super) fn AuthHeading(
     title: &'static str,
-    #[prop(optional)] step: Option<&'static str>,
+    #[prop(optional)] step: Option<(u8, u8)>,
 ) -> impl IntoView {
     let title_id = use_context::<ReaderPresentation>().map(|_| "reader-auth-title");
     view! {
         <header class="vk-auth-heading grid justify-items-center">
-            {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
+            {step.map(|(current, total)| view! {
+                <div class="vk-auth-stepper" role="progressbar"
+                    aria-label=format!("Bước {current} trên {total}")
+                    aria-valuemin="1"
+                    aria-valuemax=total.to_string()
+                    aria-valuenow=current.to_string()>
+                    {(1..=total).map(|index| view! {
+                        <span class="vk-auth-stepper__bar" data-active=(index <= current).then_some("true") aria-hidden="true"></span>
+                    }).collect_view()}
+                </div>
+            })}
             <div class="vk-auth-title-row">
                 <span class="vk-brand__lockup vk-auth-brand" role="img" aria-label="Vink"></span>
                 <h2 id=title_id class="vk-auth-title">{title}</h2>
@@ -383,17 +610,52 @@ pub(super) fn AuthHeading(
 
 #[component]
 pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
-    let mode = RwSignal::new((Mode::Login, false));
+    let is_reader = use_context::<ReaderPresentation>().is_some();
+    let initial_hint = if is_reader {
+        None
+    } else {
+        leptos_router::hooks::use_query_map()
+            .with_untracked(|query| query.get_str("google").and_then(GoogleHint::parse))
+    };
+    let (initial_mode, initial_note) = match initial_hint {
+        Some(GoogleHint::Confirm) => ((Mode::GoogleConfirm, true), None),
+        Some(hint) => (
+            (Mode::Login, false),
+            hint.notice()
+                .map(|(message, tone)| AuthNote::Static { message, tone }),
+        ),
+        None => ((Mode::Login, false), None),
+    };
+    let mode = RwSignal::new(initial_mode);
+    let note = RwSignal::new(initial_note);
     let now = use_clock();
-    let switch = Callback::new(move |next| mode.set((next, true)));
+    let switch = Callback::new(move |next| {
+        note.set(None);
+        #[cfg(feature = "browser")]
+        if !is_reader {
+            super::browser::strip_google_query();
+        }
+        mode.set((next, true));
+    });
+    let fail_to_login = Callback::new(move |next_note: AuthNote| {
+        note.set(Some(next_note));
+        #[cfg(feature = "browser")]
+        if !is_reader {
+            super::browser::strip_google_query();
+        }
+        mode.set((Mode::Login, false));
+    });
     move || match mode.get() {
-        (Mode::Login, focus) => view! { <GuestLogin epoch now focus switch /> }.into_any(),
+        (Mode::Login, focus) => view! { <GuestLogin epoch now focus switch note /> }.into_any(),
         (Mode::Register(seed), focus) => {
-            view! { <email::RegistrationForm epoch now focus switch initial_stage3=seed /> }
+            view! { <email::RegistrationForm epoch now focus switch initial_stage3=seed note /> }
                 .into_any()
         }
         (Mode::Recovery, _) => view! { <recovery::RecoveryForm epoch now switch /> }.into_any(),
         (Mode::Email, focus) => view! { <EmailSignIn epoch now focus switch /> }.into_any(),
+        (Mode::GoogleConfirm, focus) => {
+            view! { <GoogleConfirm epoch now focus switch fail_to_login /> }.into_any()
+        }
     }
 }
 
@@ -499,10 +761,12 @@ fn GuestLogin(
     now: ReadSignal<Millis>,
     focus: bool,
     switch: Callback<Mode>,
+    note: RwSignal<Option<AuthNote>>,
 ) -> impl IntoView {
     let session = Session::current();
     let operation = Operation::PasswordLogin;
     let reader = use_context::<ReaderPresentation>();
+    let is_reader = reader.is_some();
     let heading = reader.map_or("Đăng nhập", |reader| reader.title);
     let lead = reader.and_then(|reader| reader.lead);
     let username = InputValue::new();
@@ -515,12 +779,16 @@ fn GuestLogin(
     let can_submit = move || result.get() == GuestResult::Ready;
     view! {
         <AuthHeading title=heading />
+        {(!is_reader).then(|| view! { <AuthNoteView note now /> })}
         {lead.map(|lead| view! { <p id="reader-auth-lead" class="vk-reader-auth-lead m-0 wrap-anywhere">{lead}</p> })}
         <form id="password-login" class="vk-account-form" method="post" novalidate
             on:input=move |_| edited.set(false)
             on:submit=move |event| {
                 event.prevent_default();
                 if result.get_untracked() != GuestResult::Ready { return; }
+                note.set(None);
+                #[cfg(feature = "browser")]
+                super::browser::strip_google_query();
                 edited.set(false);
                 error.set(None);
                 let Some(user) = username.read() else { return; };
@@ -591,7 +859,7 @@ fn GuestLogin(
             }}
             <div class="vk-account-actions gap-vk-2">
                 <Button id="password-login-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                    leading=IconName::Key pending_in_leading=true state=Signal::derive(move || if can_submit() {
+                    state=Signal::derive(move || if can_submit() {
                         state.get()
                     } else {
                         ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
@@ -602,12 +870,18 @@ fn GuestLogin(
                         on_press=move |_| session.refresh()>"Kiểm tra phiên"</Button>
                 })}
                 {move || (result.get() != GuestResult::Ready).then(|| view! {
-                    <Button id="password-login-retry" variant=ButtonVariant::Text leading=IconName::Key
+                    <Button id="password-login-retry" variant=ButtonVariant::Text
                         state=Signal::derive(move || if session.checking.get() || session.auth.with(|g| g.needs_check()) {
                             ActionState::Disabled { reason: None }
                         } else { ActionState::Enabled })
                         on_press=move |_| result.set(GuestResult::Ready)>"Thử đăng nhập lại"</Button>
                 })}
+            </div>
+            <AuthDivider />
+            <div id="auth-alternatives" class="vk-auth-alternatives" role="group" aria-label="Cách đăng nhập khác">
+                <Show when=move || !is_reader && session.google_available()>
+                    <GoogleSignInButton epoch now note />
+                </Show>
                 <Button id="use-email-code" variant=ButtonVariant::Tonal leading=IconName::Mail
                     on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
             </div>
@@ -618,33 +892,189 @@ fn GuestLogin(
 }
 
 #[component]
-fn AuthAccountSwitch(
-    to_login: bool,
-    switch: Callback<Mode>,
-    #[prop(optional)] tonal: bool,
-) -> impl IntoView {
-    let (prompt, id, label, leading) = if to_login {
-        (
-            "Đã có tài khoản?",
-            "use-password",
-            "Đăng nhập",
-            IconName::Key,
-        )
+fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
+    let (prompt, id, label) = if to_login {
+        ("Đã có tài khoản?", "use-password", "Đăng nhập")
     } else {
-        (
-            "Chưa có tài khoản?",
-            "use-registration",
-            "Tạo tài khoản",
-            IconName::PersonAdd,
-        )
+        ("Chưa có tài khoản?", "use-registration", "Tạo tài khoản")
     };
     view! {
-        <div class="vk-auth-account-switch flex min-w-0 flex-wrap items-center justify-center gap-x-vk-1 gap-y-0 text-center text-vk-label text-vk-on-surface-variant" class=("mt-vk-3", !tonal)>
+        <div class="vk-auth-account-switch mt-vk-3 flex min-w-0 flex-wrap items-center justify-center gap-x-vk-1 gap-y-0 text-center text-vk-label text-vk-on-surface-variant">
             <span>{prompt}</span>
-            <Button id variant=if tonal { ButtonVariant::Tonal } else { ButtonVariant::Text } leading
-                attr:class=if tonal { "[&>button]:px-vk-3" } else { "[&>button]:min-h-[48px] [&>button]:px-vk-2" }
+            <Button id variant=ButtonVariant::Text
+                attr:class="[&>button]:min-h-[48px] [&>button]:px-vk-2"
                 on_press=move |_| switch.run(if to_login { Mode::Login } else { Mode::Register(None) })>{label}</Button>
         </div>
+    }
+}
+
+#[component]
+fn GoogleConfirm(
+    epoch: u64,
+    now: ReadSignal<Millis>,
+    focus: bool,
+    switch: Callback<Mode>,
+    fail_to_login: Callback<AuthNote>,
+) -> impl IntoView {
+    let session = Session::current();
+    let code = InputValue::new();
+    code.focus_on_mount(focus);
+    let error = RwSignal::new(None::<AuthError>);
+    let cancel_failed = RwSignal::new(false);
+    let waiting = session.retry_wait(Operation::GoogleLinkComplete, now);
+    let submit_state = session.action(Operation::GoogleLinkComplete, now);
+    let cancel_state = session.action(Operation::GoogleCancel, now);
+    let cancel_google = move |_| {
+        cancel_failed.set(false);
+        session.dispatch(epoch, Command::GoogleCancel, move |outcome| {
+            if cancel_failed.try_get_untracked().is_none() {
+                return;
+            }
+            match outcome {
+                Ok(Reply::Done) => {
+                    code.clear();
+                    error.set(None);
+                    switch.run(Mode::Login);
+                }
+                Err(_) => {
+                    cancel_failed.set(true);
+                }
+                _ => {}
+            }
+        });
+    };
+    view! {
+        <AuthHeading title="Xác minh email" />
+        <section id="google-confirm" class="vk-google-confirm" aria-labelledby="google-confirm-lead">
+            <p id="google-confirm-lead" class="vk-auth-lead">
+                "Vink đã gửi mã 6 số tới email của tài khoản Google bạn vừa chọn. Nhập mã để tiếp tục."
+            </p>
+            <form id="google-confirm-form" class="vk-account-form" method="post" novalidate
+                on:submit=move |event| {
+                    event.prevent_default();
+                    cancel_failed.set(false);
+                    let Some(value) = code_value(code, error) else {
+                        if !code.composing.get_untracked() {
+                            code.focus();
+                        }
+                        return;
+                    };
+                    let revision = code.revision.get_value();
+                    session.dispatch(epoch, Command::GoogleLinkComplete(value), move |outcome| {
+                        if error.try_get_untracked().is_none() {
+                            return;
+                        }
+                        match outcome {
+                            Ok(Reply::Done) => {
+                                code.clear();
+                                error.set(None);
+                                #[cfg(feature = "browser")]
+                                super::browser::strip_google_query();
+                            }
+                            Err(AuthError::CodeRejected) => {
+                                // Keep all six digits so the person can fix a typo in place.
+                                let _ = code.show_error(revision);
+                                error.set(Some(AuthError::CodeRejected));
+                            }
+                            Err(AuthError::ChallengeClosed) => {
+                                code.clear();
+                                fail_to_login.run(AuthNote::Static {
+                                    message: "Lượt đăng nhập này không còn hiệu lực. Hãy bấm Tiếp tục với Google lần nữa.",
+                                    tone: AuthNoteTone::Info,
+                                });
+                            }
+                            Err(AuthError::GoogleAlreadyLinked) => {
+                                code.clear();
+                                fail_to_login.run(AuthNote::Static {
+                                    message: "Tài khoản Vink này đã liên kết với một tài khoản Google khác. Hãy đăng nhập bằng mật khẩu hoặc mã email.",
+                                    tone: AuthNoteTone::Error,
+                                });
+                            }
+                            Err(AuthError::Suspended) => {
+                                code.clear();
+                                fail_to_login.run(AuthNote::Static {
+                                    message: "Tài khoản đang bị tạm khóa trên Vink nên chưa thể đăng nhập.",
+                                    tone: AuthNoteTone::Error,
+                                });
+                            }
+                            Err(AuthError::AccountDisabled) => {
+                                code.clear();
+                                fail_to_login.run(AuthNote::Static {
+                                    message: "Tài khoản đang bị khóa đăng nhập. Hãy liên hệ Vink để được hỗ trợ.",
+                                    tone: AuthNoteTone::Error,
+                                });
+                            }
+                            Err(AuthError::RateLimited {
+                                retry_after_seconds,
+                            }) => {
+                                error.set(Some(AuthError::RateLimited {
+                                    retry_after_seconds,
+                                }));
+                            }
+                            Err(AuthError::AlreadySignedIn) => {
+                                code.clear();
+                                error.set(None);
+                            }
+                            Err(_) => {
+                                code.clear();
+                                fail_to_login.run(AuthNote::Static {
+                                    message: "Google chưa phản hồi. Hãy thử lại hoặc đăng nhập bằng cách khác.",
+                                    tone: AuthNoteTone::Error,
+                                });
+                            }
+                        }
+                    });
+                }>
+                <OtpField id="google-confirm-code" label="Mã 6 chữ số"
+                    input_ref=code.node on_input=code.otp(error)
+                    error=field_error(code, error, code_error) />
+                {move || match error.get() {
+                    Some(AuthError::RateLimited {
+                        retry_after_seconds: Some(_),
+                    }) => view! {
+                        <div class="vk-auth-note" data-tone="info" role="status">
+                            <Icon name=IconName::Info />
+                            <div class="vk-auth-note__body">
+                                <span class="vk-ui-visually-hidden" role="alert">"Có quá nhiều yêu cầu."</span>
+                                <p aria-live="off">
+                                    {move || match waiting.get() {
+                                        Some(seconds) => format!(
+                                            "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
+                                            crate::session::wait_text(seconds)
+                                        ),
+                                        None => "Có quá nhiều yêu cầu. Bạn có thể thử lại.".to_owned(),
+                                    }}
+                                </p>
+                            </div>
+                        </div>
+                    }
+                    .into_any(),
+                    Some(AuthError::RateLimited {
+                        retry_after_seconds: None,
+                    }) => view! {
+                        <div class="vk-auth-note" data-tone="info" role="status">
+                            <Icon name=IconName::Info />
+                            <p class="vk-auth-note__body">"Có quá nhiều yêu cầu. Hãy chờ ít phút rồi thử lại."</p>
+                        </div>
+                    }
+                    .into_any(),
+                    _ => ().into_any(),
+                }}
+                {move || cancel_failed.get().then(|| view! {
+                    <p id="google-cancel-error" class="vk-account-error" role="alert">
+                        "Chưa xác nhận được việc hủy lượt Google. Hãy thử lại."
+                    </p>
+                })}
+                <div class="vk-account-actions">
+                    <Button id="google-confirm-submit" variant=ButtonVariant::Filled
+                        kind=ButtonKind::Submit state=submit_state>"Xác minh"</Button>
+                </div>
+                <div class="vk-google-confirm__exit">
+                    <Button id="google-confirm-other" variant=ButtonVariant::Text
+                        state=cancel_state on_press=cancel_google>"Dùng cách khác"</Button>
+                </div>
+            </form>
+        </section>
     }
 }
 
@@ -879,7 +1309,7 @@ fn EmailSignIn(
                     }}
                     <div class="vk-account-actions">
                         <Button id="sign-in-complete" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                            leading=IconName::Key pending_in_leading=true state=Signal::derive(move || if result.get() == GuestResult::Ready {
+                            state=Signal::derive(move || if result.get() == GuestResult::Ready {
                                 complete_state.get()
                             } else {
                                 ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
@@ -913,7 +1343,7 @@ fn EmailSignIn(
                         waiting=session.retry_wait(Operation::EmailChallenge, now) />
                     <div class="vk-account-actions">
                         <Button id="sign-in-send" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                            leading=IconName::Mail pending_in_leading=true state=send_state>"Gửi mã đăng nhập"</Button>
+                            state=send_state>"Gửi mã đăng nhập"</Button>
                     </div>
                 </form>
             }.into_any()
