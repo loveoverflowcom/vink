@@ -1486,7 +1486,11 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         .transpose()
         .map_err(|error| Failure::Runtime(format!("cannot start image workers: {error}")))?;
     let state = AppState::new(
-        Vink::new(PgStore::new(pool.clone()).with_evaluator(evaluator)),
+        Vink::new(
+            PgStore::new(pool.clone())
+                .with_evaluator(evaluator)
+                .with_image_review(media_store.is_some()),
+        ),
         Arc::from(resolver),
         &config.public_origin,
         &config.site_root,

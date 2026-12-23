@@ -103,6 +103,7 @@ pub(in crate::persistence) async fn erase_owned_work_content(
         "DELETE FROM work_metadata_snapshot_tags WHERE snapshot_id IN
            (SELECT id FROM work_metadata_snapshots WHERE work_id = $1)",
         "UPDATE revisions SET title = NULL, document = NULL WHERE work_id = $1 AND title IS NOT NULL",
+        "DELETE FROM revision_images WHERE work_id = $1",
     ] {
         query(statement)
             .bind(work.as_uuid())

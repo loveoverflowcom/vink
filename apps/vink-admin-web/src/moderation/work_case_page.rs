@@ -22,9 +22,11 @@ use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, CaseVerdict, Failure};
 use crate::session::Gate;
 
-fn decision_options() -> Vec<ChoiceOption> {
+fn decision_options(illustrated: bool) -> Vec<ChoiceOption> {
+    let mut approval = ChoiceOption::new("approve", "Công khai bản gửi này");
+    approval.disabled = illustrated;
     vec![
-        ChoiceOption::new("approve", "Công khai bản gửi này"),
+        approval,
         ChoiceOption::new("reject", "Không công khai bản gửi này"),
     ]
 }
@@ -107,6 +109,8 @@ pub fn WorkCasePage() -> impl IntoView {
                     {
                         let existing_work_id = cur.work_id.clone();
                         cur.state = "concluded".into();
+                        cur.document = None;
+                        cur.images.clear();
                         detail.set(Some(cur));
                         stale.set(false);
                         let hist_reply = api::get_work_history(&existing_work_id).await;
@@ -473,7 +477,9 @@ pub fn WorkCasePage() -> impl IntoView {
                 let is_open = case.state != "concluded";
                 let work_href = format!("/moderation/works/{}", case.work_id);
                 let work_href_card = work_href.clone();
-                let doc = case.document.clone();
+                let illustrated = !case.images.is_empty();
+                let review = super::snapshot::Review::new();
+                let doc = case.document.clone().map(|doc| review.render(doc, &title, format!("works/cases/{}", case.id), &case.images));
                 let notes = case.notes.clone();
                 let rev_for_facts = case.revision_id.clone().unwrap_or_else(|| "—".into());
                 let rev_short: String = rev_for_facts.chars().take(8).collect();
@@ -530,8 +536,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                             {match doc {
                                                 Some(d) => view! {
                                                     <div id="work-snapshot-body" class="vk-admin-snapshot">
-                                                        <p class="vk-admin-summary">{format!("Định dạng: {}", d.format)}</p>
-                                                        <div class="vk-admin-poem">{d.source}</div>
+                                                        {d}
                                                     </div>
                                                 }.into_any(),
                                                 None => view! {
@@ -552,6 +557,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                         <Heading level=HeadingLevel::H2 role=TypeRole::Label>
                                             "Bộ đánh giá · chỉ để tham khảo"
                                         </Heading>
+                                        {illustrated.then(|| view! { <p>"Bản có ảnh được chuyển thẳng đến người duyệt."</p> })}
                                         <p id="work-evaluator-note" class="vk-admin-summary">
                                             {format!(
                                                 "{}. Kết quả đến muộn không thay quyết định của người duyệt.",
@@ -567,6 +573,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                     <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Quyết định cho bản gửi">
                                         <section id="work-case-actions" class="vk-admin-decision" aria-labelledby="work-actions-title">
                                             <Stack gap=Space::S4>
+                                                {illustrated.then(|| review.readiness())}
                                                 <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-actions-title">
                                                     {move || rev_label.get().map_or_else(
                                                         || "Quyết định cho bản gửi".to_owned(),
@@ -606,7 +613,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                                     <RadioGroup
                                                                         id="work-case-decision"
                                                                         legend="Kết quả cho bản gửi đang xét"
-                                                                        options=decision_options()
+                                                                        options=decision_options(illustrated)
                                                                         value=choice
                                                                         required=true
                                                                         error=choice_error

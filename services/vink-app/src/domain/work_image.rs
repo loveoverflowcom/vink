@@ -283,6 +283,28 @@ impl ImageReferences {
         self.assets.is_empty() && self.malformed.is_empty()
     }
 
+    /// The evaluator receives the unmodified title and source. Even a pasted private
+    /// byte URL in an ordinary paragraph must not be part of its input.
+    pub fn needs_human(&self, title: &str, source: &str) -> bool {
+        !self.is_empty()
+            || [title, source].iter().any(|value| {
+                value.split_whitespace().any(|part| {
+                    part.contains("/api/v1/")
+                        && part.contains("/images/")
+                        && part.contains("/content")
+                })
+            })
+    }
+
+    /// Capture cannot silently drop an old unlinked or malformed reference.
+    pub fn matches(&self, linked: &[uuid::Uuid]) -> bool {
+        self.malformed.is_empty()
+            && self
+                .assets()
+                .map(|id| id.as_uuid())
+                .eq(linked.iter().copied())
+    }
+
     pub fn assets(&self) -> impl Iterator<Item = AssetId> + '_ {
         self.assets.iter().copied()
     }
@@ -517,6 +539,16 @@ mod tests {
 
     fn node(last: u8) -> String {
         format!("![Mưa](vink-media:{})", asset(last))
+    }
+
+    #[test]
+    fn a_private_content_url_in_text_or_title_is_also_kept_from_evaluators() {
+        let ordinary = "Gió lộng qua thềm";
+        let url = format!("/api/v1/drafts/{}/images/{}/content", asset(2), asset(1));
+        assert!(references(&url).needs_human(ordinary, &url));
+        assert!(references(ordinary).needs_human(&url, ordinary));
+        assert!(references(&node(1)).needs_human(ordinary, &node(1)));
+        assert!(!references(ordinary).needs_human(ordinary, ordinary));
     }
 
     #[test]

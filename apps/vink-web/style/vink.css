@@ -1495,6 +1495,22 @@ a {
 /* A linked picture of the author's draft: never wider than the text, never enlarged or cropped. */
 .vk-markdown__picture { display: block; margin-block: var(--vk-space-3); }
 .vk-markdown__picture img { display: block; max-width: 100%; height: auto; border-radius: var(--vk-radius-md); }
+#submitted-content .vk-markdown__picture {
+  container-type: inline-size;
+  text-align: center;
+}
+#submitted-content .vk-markdown__picture img {
+  margin-inline: auto;
+  background: light-dark(var(--vk-surface), var(--vk-inverse-surface));
+  --cap: calc(clamp(320px, 65svh, 720px) * var(--image-ratio));
+  inline-size: min(100%, var(--image-width), var(--cap));
+  /* Fill the column only at or above 90% of its width. */
+  @supports (width: calc(1px * sign(1px))) {
+    --small: max(0, sign(90cqi - var(--image-width)));
+    inline-size: min(100%, var(--cap), max(var(--image-width), calc(100% * (1 - var(--small)))));
+  }
+  aspect-ratio: var(--image-ratio);
+}
 .vk-markdown__picture .vk-markdown__image { display: block; }
 .vk-markdown__picture-problem { display: block; color: var(--vk-on-surface-variant); }
 .vk-markdown hr { border: 0; border-block-start: 1px solid var(--vk-outline-variant); }

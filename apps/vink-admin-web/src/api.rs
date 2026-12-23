@@ -1080,7 +1080,21 @@ pub struct AppealPage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct ReviewImage {
+    pub asset_id: String,
+    pub image: ImageSize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct ImageSize {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct AppealDetail {
+    #[serde(default)]
+    pub images: Vec<ReviewImage>,
     pub appeal: Appeal,
     pub title: String,
     pub document: AppealDocument,
@@ -1201,6 +1215,8 @@ pub struct NoteRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct CaseDetail {
+    #[serde(default)]
+    pub images: Vec<ReviewImage>,
     pub viewer_is_admin: bool,
     pub id: String,
     pub subject_kind: String,
@@ -1363,6 +1379,20 @@ impl proto::Decode for CaseDetail {
     fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
         let value = proto::shared::moderation::v1::CaseDetail::decode(bytes).ok()?;
         Some(Self {
+            images: value
+                .images
+                .into_iter()
+                .map(|link| {
+                    let image = link.image?;
+                    (link.state == "ready").then_some(ReviewImage {
+                        asset_id: link.asset_id,
+                        image: ImageSize {
+                            width: image.width,
+                            height: image.height,
+                        },
+                    })
+                })
+                .collect::<Option<_>>()?,
             viewer_is_admin: value.viewer_is_admin,
             id: value.id,
             subject_kind: value.subject_kind,
@@ -1537,6 +1567,17 @@ impl proto::Decode for AppealDetail {
         let appeal = value.appeal.map(Appeal::from)?;
         let doc = value.document?;
         Some(Self {
+            images: value
+                .images
+                .into_iter()
+                .map(|link| ReviewImage {
+                    asset_id: link.asset_id,
+                    image: ImageSize {
+                        width: link.width,
+                        height: link.height,
+                    },
+                })
+                .collect(),
             appeal,
             title: value.title,
             document: AppealDocument {

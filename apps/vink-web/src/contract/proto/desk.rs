@@ -646,6 +646,11 @@ impl TryFrom<publication_pb::SubmittedRevision> for SubmittedRevision {
             work_id: pb.work_id,
             revision_id: pb.revision_id,
             title: pb.title,
+            images: pb
+                .images
+                .into_iter()
+                .map(DraftImage::try_from)
+                .collect::<Result<_, _>>()?,
             document: required(pb.document, "missing submitted document")?.try_into()?,
             tags: pb.tags.into_iter().map(Into::into).collect(),
             created_at: pb.created_at_rfc3339,

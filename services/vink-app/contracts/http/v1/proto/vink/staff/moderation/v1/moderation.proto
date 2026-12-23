@@ -198,10 +198,18 @@ message AppealPage {
   optional string next_cursor = 3;
 }
 
+message EditorialImage {
+  string asset_id = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+}
+
 message AppealDetail {
   Appeal appeal = 1;
   string title = 2;
   EditorialDocument document = 3;
+  // Ready images bound to this exact revision. Never use the current draft.
+  repeated EditorialImage images = 4;
 }
 
 enum AppealVerdict {

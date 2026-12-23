@@ -278,6 +278,9 @@ pub struct SubmittedRevision {
     pub tags: ::prost::alloc::vec::Vec<super::super::common::v1::PublicTag>,
     #[prost(string, tag = "6")]
     pub created_at_rfc3339: ::prost::alloc::string::String,
+    /// Ready images bound to this exact revision. Never use the current draft.
+    #[prost(message, repeated, tag = "7")]
+    pub images: ::prost::alloc::vec::Vec<super::super::writing::v1::DraftImage>,
 }
 /// Request of `POST /api/v1/works/{work}/revisions/{revision}/appeals`. An absent
 /// `author_reason` files without a reason (JSON omitted or `null`).

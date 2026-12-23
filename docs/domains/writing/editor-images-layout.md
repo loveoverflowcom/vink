@@ -5,7 +5,7 @@
 
 `DESIGN_PROPOSED` · `NO_APPROVED_REFERENCE` · `PARTIAL`. Khung ảnh đang chạy thử theo R1 trong
 [Editor](editor-images.md#chèn-ảnh-trong-editor-1219). Bảo vệ rời trang và `#draft-read-content` cũng có ở
-[bản thử](editor-images.md#khôi-phục-rời-trang-và-mở-lại-1220). Giao diện của các phần này chưa làm theo R2. Màn duyệt và đọc công khai chưa có. R2 giữ hướng chủ sản phẩm đã
+[bản thử](editor-images.md#khôi-phục-rời-trang-và-mở-lại-1220). Giao diện của các phần này chưa làm theo R2. Màn duyệt đã có bản thử #1221. Màn đọc công khai chưa có. R2 giữ hướng chủ sản phẩm đã
 chọn là ảnh nằm trong mạch viết, và giữ mọi quy tắc nhập ảnh của R1. R2 đổi khung ảnh, hộp thoại rời trang, và đặc tả chi tiết
 màn duyệt và Reader. Mock R2 chưa vào kho thiết kế trên Drive. Tên, thơ và ảnh trong cây là mẫu.
 
@@ -155,6 +155,10 @@ Mất quyền thì bỏ cả khung, byte và mô tả theo quyền mới, không
 - Ảnh lỗi giữ khung đúng tỷ lệ, có số thứ tự, “Chưa tải được ảnh 2.” và **Thử lại**.
 - Chưa tải đủ ảnh thì chỉ mờ **Công khai bản gửi này**, kèm “Cần tải đủ ảnh trước khi công khai.” Không công khai, Trả ca và
   Chuyển cấp Admin vẫn dùng được. Đếm ảnh đã tải, không suy ra Staff đã xem. App vẫn phải tự kiểm khi ghi quyết định.
+- Trong thử nghiệm #1221 khi Reader chưa kiểm quyền từng tệp, tải đủ ảnh vẫn giữ mờ **Công khai bản gửi này** và
+  **Đảo quyết định** của phản đối. Ghi rõ “Chưa thể công khai bài có ảnh khi quyền đọc ảnh chưa được kiểm chứng.”
+  Khi chuyển thẳng đến người duyệt, ghi “Bản có ảnh được chuyển thẳng đến người duyệt.” Bản gửi của tác giả dùng
+  cùng vị trí ảnh và Thử lại như bản chỉ đọc, không có công cụ Staff. Trên màn phản đối, ảnh dùng quyền riêng của hồ sơ mở.
 - Khi bộ đánh giá chỉ đọc chữ, thẻ của nó ghi “Chỉ xét phần chữ, chưa xét 3 ảnh trong bản gửi.”
 - `#review-viewer` phủ toàn màn. Phím trái và phải đổi ảnh, Escape đóng và trả focus về nút **Xem lớn** đã mở. Ảnh đầu và ảnh cuối mờ nút tương ứng.
 - Khi hẹp, thẻ quyết định nằm sau nội dung. Nội dung riêng không rơi sang màn công khai.

@@ -10,7 +10,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+markdown = ["dep:vink-markdown-text", "dep:url"]
+
 [dependencies]
+vink-markdown-text = { path = "../../../markdown-text", optional = true }
+url = { version = "2.5.9", optional = true }
 time.workspace = true
 vink-intl = { path = "../../../vink-intl" }
 leptos.workspace = true

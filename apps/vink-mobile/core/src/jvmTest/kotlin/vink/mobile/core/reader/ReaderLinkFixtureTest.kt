@@ -65,8 +65,13 @@ class ReaderLinkFixtureTest {
         for (rawEntry in root.getValue("static_redirects").list()) {
             val entry = rawEntry.obj()
             val input = entry.getValue("input") as String
-            val rejected = assertIs<VinkLink.Rejected>(VinkLinks.parse("https://vink.forum$input"), input)
-            assertEquals(LinkRejection.ForbiddenPath, rejected.reason, input)
+            val parsed = VinkLinks.parse("https://vink.forum$input")
+            if (entry.getValue("private") as Boolean) {
+                assertEquals(LinkRejection.ForbiddenPath, assertIs<VinkLink.Rejected>(parsed, input).reason, input)
+            } else {
+                val location = entry.getValue("location") as String
+                assertEquals(VinkLink.WebFallback("https://vink.forum$location"), parsed, input)
+            }
         }
 
         for (rawEntry in root.getValue("private_documents").list()) {
@@ -95,6 +100,8 @@ class ReaderLinkFixtureTest {
             when {
                 path == "/tac-pham/33333333-3333-4333-8333-333333333333" ->
                     assertIs<VinkLink.Reader>(parsed, path)
+                path == "/privacy" || path == "/terms" ->
+                    assertEquals(VinkLink.WebFallback("https://vink.forum$path"), parsed, path)
                 path in setOf(
                     "/",
                     "/bo-suu-tap/33333333-3333-4333-8333-333333333333",

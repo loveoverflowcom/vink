@@ -10,7 +10,7 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. Bài có ảnh chưa gửi được. Duyệt và đăng vẫn `NOT_IMPLEMENTED`. [Web công khai](../../../apps/vink-web/src/document/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
+| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. [Gửi và xem đúng bản có ảnh](#duyệt-bản-có-ảnh-1221) đã có trong thử nghiệm khi cấu hình kho. Vẫn chặn duyệt cho đăng và đọc công khai. [Web công khai](../../../packages/ui-system/patterns/leptos/src/markdown.rs) hiện mô tả ảnh. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
 | Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219), [#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
@@ -271,10 +271,8 @@ Phản hồi mang `private, no-store`, `nosniff` và `Cross-Origin-Resource-Poli
 không phải digest. `VINK_MEDIA_ROOT` mở đường đọc. `VINK_MEDIA_UPLOADS` chỉ mở thêm việc nhận ảnh mới,
 nên có thể ngừng nhận mà tác giả vẫn đọc ảnh cũ.
 
-**Gửi duyệt.** Chụp revision và yêu cầu công khai trả `422 images_not_reviewable` khi nguồn nhắc tới ảnh
-nội bộ, kể cả tham chiếu hỏng. App xét nguồn, không xét liên kết, nên gọi thẳng API hay revision do App cũ
-chụp cũng bị chặn. Biên nhận của lệnh đã nhận trước đó vẫn trả lại như cũ. Bài chỉ có chữ không đổi.
-[#1221](https://github.com/loveoverflowcom/vink/issues/1221) thay chốt này bằng đường duyệt ảnh.
+**Gửi duyệt.** Xem [duyệt bản có ảnh](#duyệt-bản-có-ảnh-1221). Khi chưa cấu hình kho, chụp và gửi bản có ảnh
+vẫn trả `422 images_not_reviewable`.
 
 **Khóa.** Lượt lưu khóa tư cách tác giả, hàng ảnh (`FOR SHARE`) rồi tới nháp.
 [Bước dọn](#đối-soát-và-dọn-tạm-1217) khóa hàng ảnh trước khi đọc liên kết. Khóa ngoại không cho xóa ảnh đang gắn hoặc gắn ảnh của bài khác.
@@ -338,8 +336,7 @@ từ các hàng `ready` và `pending`, không có bộ đếm riêng, nên khôn
 bước tắt, gồm cả dọn ảnh đang gắn.
 
 **Khóa.** Ai thêm một nơi dùng ảnh phải giữ hàng ảnh tối thiểu `FOR SHARE` cho tới khi commit. Lượt lưu nháp
-đã làm vậy. [#1221](https://github.com/loveoverflowcom/vink/issues/1221) phải làm vậy khi chụp bản gửi, và thay
-việc đọc nguồn revision bằng liên kết của revision.
+và lượt chụp bản gửi đều giữ khóa này. Kiểm cả liên kết `revision_images` và nguồn cũ chưa có liên kết.
 
 **Kiểm toàn bộ.** `vink-worker media-audit` đọc mọi hàng và mọi tệp, so digest, in JSON rồi thoát: `0` khi mọi
 ảnh nguyên vẹn, `1` khi có ảnh thiếu hoặc hỏng, `2` khi không kết luận được. Lệnh không ghi gì và chạy được
@@ -371,6 +368,24 @@ Câu tìm ứng viên nhanh hơn nhưng không thấy tệp thiếu, và số h�
 này quá dài, tăng số hàng mỗi lượt trước khi nghĩ tới hàng đợi. Hai Worker cùng kế hoạch được kiểm trong
 `media_reconcile`: mỗi ảnh chỉ được đếm một lần và người thua không chờ khóa.
 
+## Duyệt bản có ảnh (#1221)
+
+Trong thử nghiệm có `VINK_MEDIA_ROOT`, App kiểm phiên bản nháp và metadata rồi khóa các liên kết cùng ảnh
+`ready` của tác giả và tác phẩm. Tập ID phải khớp chính xác nguồn. Mỗi ID khác nhau tạo một hàng
+`revision_images` cùng SHA-256 của byte đã chuẩn hóa trong giao dịch chụp revision, metadata và biên nhận.
+Lệnh lặp trả biên nhận cũ. Markdown giữ vị trí và mô tả. Không sửa cách băm chữ, ghi bù hay cấp quyền mới cho
+lịch sử. Chỉ gỡ liên kết khi xóa tài khoản đã che nội dung revision trong cùng giao dịch.
+
+**CHOICE-01.** Đọc từng ảnh theo ca hoặc hồ sơ phản đối và ID ảnh. Màn tác giả dùng tác phẩm và bản đã gửi.
+Mỗi lượt thử lại kiểm riêng phiên và quyền trên đúng đối tượng trước và sau khi đọc kho, so digest,
+trả `private, no-store`. Đổi lại có thêm lần đọc DB, nhưng mỗi URL tự xác định nơi kiểm quyền và mất hiệu lực
+khi ca đóng hoặc quyền bị rút. Không cấp đường chung theo revision cho người duyệt.
+Xem [quyền ca và phản đối](../moderation/staff-router.md) cùng [quyền tác giả](../publication/submitted-revision.md).
+
+Bản gửi thiếu liên kết hoặc tham chiếu hỏng trả `422 images_not_reviewable`. Bản có ảnh hợp lệ chuyển thẳng
+đến người duyệt. Có thể từ chối, xử lý phản đối và rút bài. [Chốt công khai](../moderation/implementation.md)
+vẫn áp dụng đến khi Reader đạt [#1222](https://github.com/loveoverflowcom/vink/issues/1222).
+
 ## Ảnh hợp lệ và ảnh được phép đăng
 
 Kiểm độc lập tại máy chủ. Thử JPEG, PNG, WebP tĩnh. Phát hiện ảnh động trước bước vẽ
@@ -394,10 +409,10 @@ cả hai đầu hoặc nêu rõ loại chưa hỗ trợ trước khi nhận, tr�
 | --- | --- |
 | Tác giả, ảnh nháp | Đúng phiên, chủ thể, bài và liên kết còn hiệu lực. Ảnh chưa gắn chỉ được đối soát trong lượt có quyền. Không có đường chia sẻ qua ID. |
 | Tác giả, bản đã gửi | Theo [quyền đọc bản đã gửi](../publication/submitted-revision.md), đúng ảnh của bản đó. |
-| Người duyệt | [Phiên Staff](../accounts/staff-session.md), ca và quyền xử lý còn hiệu lực. Phải đọc được ảnh trước khi cho phép duyệt. |
+| Người duyệt | [Phiên Staff](../accounts/staff-session.md) của Admin hoặc phiên Product của Moderator theo quyền ca còn hiệu lực. Phản đối chỉ qua Staff. Phải đọc được ảnh trước khi cho phép duyệt. |
 | Độc giả | Đúng tác phẩm, đúng revision đang đăng, đủ [điều kiện công khai](../publication/README.md#pub-01) và ảnh thuộc bản đó. Không suy quyền từ trạng thái xử lý tệp. |
 
-Giữ chặn ở **API gửi và xuất bản** khi chưa có đường duyệt ảnh và đường đọc bảo đảm quyền.
+Chặn gửi khi chưa có đường duyệt ảnh. Chặn công khai khi Reader chưa bảo đảm quyền.
 [Đánh giá chữ](../moderation/implementation.md) không xét được hình. Không gửi ảnh, URL ký
 hay dữ liệu nháp cho AI. Không tự duyệt qua kết quả chỉ xét chữ, mock, timeout hoặc lỗi tải.
 Quyết định kiểm duyệt, ý định đăng và con trỏ công khai vẫn tách biệt. Bản A đang đăng

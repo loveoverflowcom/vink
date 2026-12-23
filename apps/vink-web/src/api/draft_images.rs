@@ -18,6 +18,15 @@ fn images_path(work: &str) -> String {
     )
 }
 
+pub(crate) fn submitted_path(work: &str, revision: &str, asset: &str) -> String {
+    format!(
+        "/api/v1/works/{}/revisions/{}/images/{}/content",
+        utf8_percent_encode(work, &DISCUSSION_ID),
+        utf8_percent_encode(revision, &DISCUSSION_ID),
+        utf8_percent_encode(asset, &DISCUSSION_ID)
+    )
+}
+
 /// Where the signed-in author reads the bytes of one image linked to this draft.
 pub(crate) fn content_path(work: &str, asset: &str) -> String {
     format!(

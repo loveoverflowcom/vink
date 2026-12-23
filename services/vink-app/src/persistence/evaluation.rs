@@ -95,10 +95,18 @@ pub async fn submitted_text(
     .fetch_optional(pool)
     .await
     .map_err(classify)?;
-    Ok(row.map(|(title, Json(document))| SubmittedText {
-        title,
-        source: document.source,
-    }))
+    // A job created by an older writer must not disclose private image references either.
+    Ok(row
+        .filter(|(title, Json(document))| {
+            crate::domain::document::Document::parse(document.clone()).is_ok_and(|doc| {
+                !crate::domain::work_image::ImageReferences::of(&doc)
+                    .needs_human(title, &document.source)
+            })
+        })
+        .map(|(title, Json(document))| SubmittedText {
+            title,
+            source: document.source,
+        }))
 }
 
 /// What finishing a claim did (for logs and tests).
@@ -275,6 +283,20 @@ pub async fn finish_answered_job(
 
     let (publication, moderation, _) =
         super::publication::load_paired_state(&mut tx, owner, work).await?;
+
+    let human_origin = human_origin.or_else(|| {
+        publication
+            .facts()
+            .revisions
+            .iter()
+            .find(|r| r.snapshot.revision == revision)
+            .filter(|r| {
+                let content = r.snapshot.content.content();
+                crate::domain::work_image::ImageReferences::of(content.document())
+                    .needs_human(content.title().as_str(), content.document().source())
+            })
+            .map(|_| CaseOrigin::HumanPolicy)
+    });
 
     // Human routing or no verdict leaves the revision pending for a human decision.
     let outcome = if human_origin.is_some() {

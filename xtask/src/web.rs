@@ -104,6 +104,7 @@ fn bundle_secrets(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone)]
 struct Server {
     port: u16,
     env: Vec<(String, String)>,
@@ -586,6 +587,9 @@ fn auth_web(
         )?;
     }
     let mut app = server.with_identity(free_port()?, &socket, uid);
+    if matches!(phase, IdentityPhase::PublicationAuthor) {
+        app = app.with_images(&state.with_file_name("publication-media"))?;
+    }
     // Bind the fixture to a different host so Chrome enforces host-only cookies on both origins.
     let fixture_port = if matches!(
         phase,
@@ -1992,6 +1996,22 @@ fn run_web_checks(
     {
         return true;
     }
+    let illustrated;
+    let server = if selected.contains(&Scenario::Review) {
+        illustrated = match server
+            .clone()
+            .with_images(&state.with_file_name("review-media"))
+        {
+            Ok(app) => app,
+            Err(error) => {
+                report.fail("review image directory", &error);
+                return false;
+            }
+        };
+        &illustrated
+    } else {
+        server
+    };
     // LVE #73: two servers on the same scratch database. The author's (this origin) writes the
     // comments; a second loopback fixture principal, with a moderator grant, approves them and
     // endorses in the browser on its own origin.

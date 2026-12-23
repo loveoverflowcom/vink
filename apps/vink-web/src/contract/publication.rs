@@ -104,6 +104,8 @@ pub struct OpenTicket {
 /// no decision, pointer or history (QĐ-06), so the page reads the review beside it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubmittedRevision {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<crate::contract::DraftImage>,
     pub work_id: String,
     pub revision_id: String,
     pub title: String,

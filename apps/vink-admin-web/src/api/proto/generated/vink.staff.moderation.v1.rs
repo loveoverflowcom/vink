@@ -279,6 +279,15 @@ pub struct AppealPage {
     pub next_cursor: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EditorialImage {
+    #[prost(string, tag = "1")]
+    pub asset_id: ::prost::alloc::string::String,
+    #[prost(uint32, tag = "2")]
+    pub width: u32,
+    #[prost(uint32, tag = "3")]
+    pub height: u32,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct AppealDetail {
     #[prost(message, optional, tag = "1")]
     pub appeal: ::core::option::Option<Appeal>,
@@ -286,6 +295,9 @@ pub struct AppealDetail {
     pub title: ::prost::alloc::string::String,
     #[prost(message, optional, tag = "3")]
     pub document: ::core::option::Option<EditorialDocument>,
+    /// Ready images bound to this exact revision. Never use the current draft.
+    #[prost(message, repeated, tag = "4")]
+    pub images: ::prost::alloc::vec::Vec<EditorialImage>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ConcludeAppeal {

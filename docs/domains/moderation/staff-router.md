@@ -46,6 +46,7 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | GET | `/moderation/works/queue/page` | Hai cửa như queue. API trực tiếp | `200` page + cursor + authority key, `422` query/cursor. Snapshot cùng quyền và mục. |
 | GET | `/moderation/works/cases/{case_id}` | Hai cửa như queue. E2E publication/review | `200` snapshot đã gửi, ghi chú theo bề mặt, `403` thiếu quyền/tự né, `404` target không còn đọc được. |
 | POST | `/moderation/works/{work_id}/revisions/{revision_id}/cases` | Hai cửa như queue. E2E review/evaluator-message | Khóa work, kiểm revision đã gửi, `201`, `404`, `409 case_already_open`. |
+| GET | `/moderation/works/cases/{case_id}/images/{asset_id}/content` | Hai cửa như chi tiết ca | WebP của đúng bản gửi. Kiểm lại quyền ca sau đọc kho. Ca đóng hoặc sai ảnh trả `404`. |
 | POST | `/moderation/works/cases/{case_id}/claim` | Hai cửa như queue. E2E publication/review/collections/evaluator-message | Khóa work/quyền/ca, kiểm target và expected version. `200`, `403`, `404`, `409`. |
 | POST | `/moderation/works/cases/{case_id}/release` | Hai cửa như queue. API trực tiếp | Cùng khóa, kiểm target và người giữ, `200`, `403`, `404`, `409`. |
 | POST | `/moderation/works/cases/{case_id}/note` | Hai cửa như queue. API trực tiếp | Người giữ hoặc Staff Admin, note ghi cùng version, `200`, `403`, `404`, `409`, `422`. |
@@ -79,6 +80,7 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | GET | `/moderation/appeals` | Staff Admin. E2E review | `200` array hồ sơ mở, tự né và phân trang Link cùng bề mặt. |
 | GET | `/moderation/appeals/page` | Staff Admin. API trực tiếp | `200` page + cursor + authority key, `422`. Snapshot ghế và hàng chờ. |
 | GET | `/moderation/appeals/{id}` | Staff Admin. E2E evaluator-message | Chỉ snapshot gắn hồ sơ mở còn quyền đọc, `200`, `403`, `404`. |
+| GET | `/moderation/appeals/{id}/images/{asset_id}/content` | Staff Admin | WebP theo đúng hồ sơ mở, cùng tự né và quyền như chi tiết. Hết quyền hoặc rút ý định thì không trả byte. |
 | POST | `/moderation/appeals/{id}/conclude` | Staff Admin. E2E review/evaluator-message | Khóa tác phẩm, ghế và standing, `200`, `403`, `404`, `409`, `422`. Version và sự kiện kết luận cùng commit. |
 
 Hai route Staff cũ `/moderation/collection-metadata` và `/moderation/collection-metadata/decisions` đã gỡ theo [#1201](https://github.com/loveoverflowcom/vink/issues/1201) (bỏ kiểm duyệt tên/mô tả tuyển tập); cả hai trả `404`. Hàng chờ Work/Comment/Appeal giữ nguyên.

@@ -552,6 +552,8 @@ pub enum PublicationError {
     Stale,
     #[error("audience intent generation cannot advance")]
     GenerationExhausted,
+    #[error("reader access for work images is not available")]
+    ImagesNotReviewable,
     #[error("revision was rejected")]
     RevisionRejected,
     #[error("stored publication facts are inconsistent")]
@@ -617,9 +619,13 @@ impl Publication {
             && self.0.audience == Audience::Public
             && self.0.intent == Some(intent)
             && self.0.generation == intent.generation
-            && self
-                .revision(intent.revision)
-                .is_ok_and(|r| r.moderation == Moderation::Approved)
+            && self.revision(intent.revision).is_ok_and(|r| {
+                r.moderation == Moderation::Approved
+                    && crate::domain::work_image::ImageReferences::of(
+                        r.snapshot.content.content().document(),
+                    )
+                    .is_empty()
+            })
     }
 
     /// Existing public-read eligibility: never require current intent == pointer (PUB-02).
@@ -875,6 +881,16 @@ impl Publication {
         }
         if revision.moderation != review.expected {
             return Err(PublicationError::StaleModeration);
+        }
+        // WR-08: no promotion through cases, appeals, corrections or late evaluator
+        // answers before Reader enforces the same per-revision access (#1222).
+        if review.outcome == ReviewOutcome::Approved
+            && !crate::domain::work_image::ImageReferences::of(
+                revision.snapshot.content.content().document(),
+            )
+            .is_empty()
+        {
+            return Err(PublicationError::ImagesNotReviewable);
         }
         let mut next = self.clone();
         let mut effects = Effects::NONE;

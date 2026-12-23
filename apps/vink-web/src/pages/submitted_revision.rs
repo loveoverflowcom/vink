@@ -15,9 +15,9 @@ use vink_ui::{
 
 use super::desk_review::{self, ReviewPublication};
 use crate::account::Session;
+use crate::contract::ApiError;
 use crate::contract::moderation::AuthorWorkReview;
 use crate::contract::publication::{Decision, SubmittedRevision};
-use crate::contract::{ApiError, DocumentDto};
 use crate::document::ReadingDocument;
 
 /// The page's stable identity: the work and the exact revision in its URL.
@@ -409,13 +409,25 @@ fn SubmittedBanner(
 #[component]
 fn SubmittedContent(revision: SubmittedRevision) -> impl IntoView {
     let SubmittedRevision {
+        work_id,
+        images,
         revision_id,
         title,
         document,
         tags,
         ..
     } = revision;
-    let (body, title_in_body) = reading_body(&document, &title);
+    let mut reading = ReadingDocument::new(&document);
+    #[cfg(feature = "browser")]
+    reading.show_pictures(&crate::editor::StoredPicture::submitted(
+        &work_id,
+        &revision_id,
+        &images,
+    ));
+    #[cfg(not(feature = "browser"))]
+    let _ = (&work_id, &images, &mut reading);
+    let title_in_body = reading.title_in_body();
+    let body = reading.render(&title);
     view! {
         <article id="submitted-content" class="vk-reader vk-submitted-content min-w-0" data-revision=revision_id>
             {(!title_in_body).then(|| view! {
@@ -431,12 +443,6 @@ fn SubmittedContent(revision: SubmittedRevision) -> impl IntoView {
             })}
         </article>
     }
-}
-
-pub(super) fn reading_body(document: &DocumentDto, title: &str) -> (AnyView, bool) {
-    let reading = ReadingDocument::new(document);
-    let title_in_body = reading.title_in_body();
-    (reading.render(title), title_in_body)
 }
 
 #[cfg(test)]

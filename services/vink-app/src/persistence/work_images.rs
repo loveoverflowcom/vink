@@ -247,6 +247,68 @@ pub(super) async fn link_images(
     Ok(())
 }
 
+/// Resolved in the same read snapshot as the authorized manuscript. Object keys
+/// and digests never enter a wire type. No public constructor by revision id.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct RevisionImages(Vec<(LinkedImage, crate::application::work_images::ReadableImage)>);
+
+impl std::fmt::Debug for RevisionImages {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("RevisionImages")
+            .field(&self.0.len())
+            .finish()
+    }
+}
+
+impl RevisionImages {
+    pub fn links(&self) -> impl Iterator<Item = &LinkedImage> {
+        self.0.iter().map(|(link, _)| link)
+    }
+
+    pub fn image(&self, asset: AssetId) -> Option<crate::application::work_images::ReadableImage> {
+        self.0
+            .iter()
+            .find(|(link, _)| link.asset == asset)
+            .map(|(_, image)| *image)
+    }
+}
+
+pub(super) async fn revision_images(
+    conn: &mut PgConnection,
+    work: Uuid,
+    revision: Uuid,
+) -> Result<RevisionImages, StoreError> {
+    let rows: Vec<UploadRow> = sqlx::query_as(upload!(
+        "WHERE work_id = $1 AND state = 'ready' AND EXISTS (
+            SELECT FROM revision_images r WHERE r.work_id = $1 AND r.revision_id = $2
+            AND r.image_id = work_images.id AND r.sha256 = work_images.sha256) ORDER BY id"
+    ))
+    .bind(work)
+    .bind(revision)
+    .fetch_all(conn)
+    .await
+    .map_err(classify)?;
+    let mut images = RevisionImages::default();
+    for row in rows {
+        let UploadState::Ready(facts) = row.upload()?.state else {
+            return Err(integrity("revision image not ready", row.id));
+        };
+        images.0.push((
+            LinkedImage {
+                asset: AssetId::from_uuid(row.id),
+                width: facts.width,
+                height: facts.height,
+                bytes: facts.bytes,
+            },
+            crate::application::work_images::ReadableImage {
+                object: row.object_key,
+                facts,
+            },
+        ));
+    }
+    Ok(images)
+}
+
 impl DraftImageStore for PgStore {
     async fn draft_image(
         &self,

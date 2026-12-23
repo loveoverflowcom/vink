@@ -1,3 +1,4 @@
+import { reviewImages } from './review-images-smoke.mjs';
 // O-17@r2 / MOD-10 / PUB-07 browser checks against the real App and scratch PostgreSQL.
 // Loopback Product fixtures and a signed-in Staff admin share the scratch database.
 // Every state change goes through
@@ -491,6 +492,8 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const afterRemoval = await (await fetch(`${admin.base}${readerPath}`)).text();
   check(!afterRemoval.includes(COMMENT) && !publicationMetadata.test(afterRemoval),
     'another reader no longer receives the removed comment or old metadata');
+
+  await reviewImages(page, author.base, check);
 
   // Leave automation enabled for later phases.
   const now = await api(staff, '/api/v1/staff/moderation/automation');

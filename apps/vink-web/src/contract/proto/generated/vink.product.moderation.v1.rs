@@ -199,6 +199,9 @@ pub struct CaseDetail {
     pub notes: ::prost::alloc::vec::Vec<NoteRecord>,
     #[prost(string, tag = "17")]
     pub created_at_rfc3339: ::prost::alloc::string::String,
+    /// Ready images bound to this exact revision. Never use the current draft.
+    #[prost(message, repeated, tag = "18")]
+    pub images: ::prost::alloc::vec::Vec<super::super::writing::v1::DraftImage>,
 }
 /// Request of `POST …/cases/{case_id}/{claim,release,escalate}`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]

@@ -7,6 +7,7 @@ pub mod appeal_page;
 pub mod comment_page;
 pub mod hub_page;
 pub mod shared;
+mod snapshot;
 pub mod state;
 pub mod work_case_page;
 pub mod work_page;

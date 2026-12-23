@@ -92,62 +92,7 @@ enum ReadingBody<'a> {
     Markdown(markdown::Markdown),
 }
 
-/// Keep a complete opening paragraph or stanza when it fits. Short blocks can
-/// share the description. Never split a word (including combining marks or emoji).
-#[derive(Default)]
-struct Snippet {
-    text: String,
-    length: usize,
-    new_block: bool,
-}
-
-impl Snippet {
-    const TARGET: usize = 120;
-    const MAX: usize = 160;
-
-    fn append(&mut self, source: &str) -> bool {
-        for line in source.lines().flat_map(|line| line.split('\r')) {
-            if line.trim().is_empty() {
-                self.new_block = true;
-                continue;
-            }
-            // Prefer the last whole line to a fragment of the next one.
-            if self.length >= Self::TARGET
-                && (self.new_block
-                    || self.length + 3 + line.trim().chars().take(Self::MAX).count() > Self::MAX)
-            {
-                return false;
-            }
-            let mut separator = if self.text.is_empty() {
-                ""
-            } else if self.new_block {
-                " "
-            } else {
-                " / "
-            };
-            self.new_block = false;
-            for word in line.split_whitespace() {
-                let length =
-                    separator.len() + word.chars().take(Self::MAX - self.length + 1).count();
-                if self.length + length > Self::MAX {
-                    return false;
-                }
-                self.text.push_str(separator);
-                self.text.push_str(word);
-                self.length += length;
-                separator = " ";
-            }
-        }
-        self.new_block = true;
-        self.length < Self::TARGET
-    }
-}
-
-pub(crate) fn excerpt(source: &str) -> String {
-    let mut snippet = Snippet::default();
-    snippet.append(source);
-    snippet.text
-}
+pub(crate) use markdown::excerpt;
 
 fn count_default_blocks(source: &str) -> usize {
     let mut blocks = 0usize;
@@ -359,7 +304,7 @@ impl<'a> ReadingDocument<'a> {
     /// Draws the linked images of the author's own draft. The public Reader never calls this.
     pub(crate) fn show_pictures(&mut self, pictures: &[crate::editor::StoredPicture]) {
         if let ReadingBody::Markdown(markdown) = &mut self.body {
-            markdown.show_pictures(pictures);
+            markdown.show_pictures(&pictures.iter().map(Into::into).collect::<Vec<_>>());
         }
     }
 

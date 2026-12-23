@@ -142,6 +142,8 @@ message CaseDetail {
   optional string claimed_by = 15;
   repeated NoteRecord notes = 16;
   string created_at_rfc3339 = 17;
+  // Ready images bound to this exact revision. Never use the current draft.
+  repeated vink.product.writing.v1.DraftImage images = 18;
 }
 
 // Request of `POST …/cases/{case_id}/{claim,release,escalate}`.

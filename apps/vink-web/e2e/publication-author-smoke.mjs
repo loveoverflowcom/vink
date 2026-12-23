@@ -1,3 +1,4 @@
+import { reviewImages } from './review-images-smoke.mjs';
 import { replaceHeading, withHeading } from './document.mjs';
 // PUB-AUTHOR-WEB-01 browser scenario: the author's whole path through the real Web, against the
 // real App, the real Identity process and scratch PostgreSQL (docs/domains/publication/author-publication-design.md).
@@ -915,6 +916,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   }
 
   await literaryFirstUse(author, { base, call, check });
+  await reviewImages(author, base, check, staff);
   const fixtures = await seedLiteraryDrafts(author, call);
   const pending = await submissionStructure(author, base, check);
   await productLedger(await openPage(), base, 'active', 'Author', check);

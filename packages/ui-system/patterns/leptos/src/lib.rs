@@ -5,6 +5,8 @@ use leptos::prelude::*;
 use vink_intl::{format_vi_compact, format_vi_count};
 use vink_ui::*;
 
+#[cfg(feature = "markdown")]
+pub mod markdown;
 pub mod writing_history;
 
 mod notification;
