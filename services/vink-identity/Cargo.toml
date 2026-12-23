@@ -13,7 +13,7 @@ workspace = true
 [features]
 # Only exposes an opt-in state constructor for qualification harnesses. serve never uses it.
 recovery-fixture = []
-# Only exposes a constructor that points Google token/JWKS requests at a test issuer. serve never uses it.
+# Opt-in loopback fixture issuer support for qualification harnesses and `serve` tests. Default builds omit it.
 google-fixture = []
 
 [dependencies]

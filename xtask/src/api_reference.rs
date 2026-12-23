@@ -351,6 +351,27 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                     return Err(format!("{id}: missing wire_status_reason"));
                 }
             }
+            "http_redirect" => {
+                if op.method != "GET" {
+                    return Err(format!("{id}: http_redirect is reserved for GET"));
+                }
+                if op.proto_request.is_some()
+                    || op.proto_response.is_some()
+                    || !op.raw_response_types.is_empty()
+                {
+                    return Err(format!("{id}: http_redirect carries no DTO"));
+                }
+                if op.cacheable == Some(true) {
+                    return Err(format!("{id}: http_redirect is never cacheable"));
+                }
+                if op
+                    .wire_status_reason
+                    .as_deref()
+                    .is_none_or(|s| s.trim().is_empty())
+                {
+                    return Err(format!("{id}: missing wire_status_reason"));
+                }
+            }
             other => return Err(format!("{id}: invalid wire_status `{other}`")),
         }
         for name in &op.fixtures {

@@ -46,6 +46,7 @@ impl TryFrom<auth_pb::SessionState> for SessionState {
                 expires_at: req.expires_at_rfc3339,
                 masked_email: req.masked_email,
             }),
+            google_available: pb.google_available,
         })
     }
 }

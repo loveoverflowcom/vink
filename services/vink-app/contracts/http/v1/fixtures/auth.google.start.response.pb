@@ -1,0 +1,2 @@
+
+•https://accounts.google.com/o/oauth2/v2/auth?client_id=client&redirect_uri=https%3A%2F%2Fvink.example%2Fapi%2Fv1%2Fauth%2Fgoogle%2Fcallback&response_type=code&scope=openid+email&state=fixture_state&nonce=fixture_nonce&code_challenge=fixture_challenge&code_challenge_method=S256

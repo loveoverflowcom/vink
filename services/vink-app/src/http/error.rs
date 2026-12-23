@@ -87,6 +87,8 @@ pub enum ApiError {
     RegistrationSessionExpired,
     /// Mailbox ownership was proven by OTP and the email already belongs to an existing account.
     EmailAlreadyRegistered,
+    /// Google link confirmation succeeded, but the target Vink account is already linked to a different Google account.
+    GoogleAlreadyLinked,
     /// The mailbox was proven but its Identity account is disabled.
     AccountDisabled,
     /// Wrong username or password on native password sign-in.
@@ -249,7 +251,8 @@ impl ApiError {
             Self::RecoveryContextChanged
             | Self::ChallengeClosed
             | Self::RegistrationSessionExpired
-            | Self::EmailAlreadyRegistered => StatusCode::CONFLICT,
+            | Self::EmailAlreadyRegistered
+            | Self::GoogleAlreadyLinked => StatusCode::CONFLICT,
             Self::AccountDisabled | Self::PrincipalSuspended => StatusCode::FORBIDDEN,
             Self::TagConflict { .. } | Self::TagRetired { .. } | Self::FollowConflict { .. } => {
                 StatusCode::CONFLICT
@@ -468,6 +471,12 @@ impl ApiError {
             Self::EmailAlreadyRegistered => (
                 "email_already_registered",
                 "this email already belongs to a Vink account; sign in instead".to_string(),
+                None,
+                None,
+            ),
+            Self::GoogleAlreadyLinked => (
+                "google_already_linked",
+                "this Vink account is already linked to another Google account".to_string(),
                 None,
                 None,
             ),

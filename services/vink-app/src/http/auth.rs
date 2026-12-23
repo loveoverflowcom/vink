@@ -51,6 +51,7 @@ use crate::identity::client::{
 use crate::identity::{IdentityClient, Resolution, SESSION_COOKIE, bind, presented_credential};
 
 mod deletion;
+pub(super) mod google;
 mod recovery;
 pub(super) mod staff;
 
@@ -69,6 +70,15 @@ pub const REGISTER_SESSION_COOKIE: &str = "__Host-vink_reg_session";
 pub(super) const AUTH_BODY_LIMIT: usize = 32 * 1024;
 
 pub fn routes() -> Router<AppState> {
+    let google_negotiated = Router::new()
+        .route("/auth/google/start", post(google::start))
+        .route("/auth/google/link/complete", post(google::link_complete))
+        .route("/auth/google", axum::routing::delete(google::cancel))
+        .route_layer(axum::middleware::from_fn(super::wire::negotiate))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        ));
     let negotiated = Router::new()
         .route("/auth/sign-in/challenges", post(start_sign_in))
         .route("/auth/sign-in/complete", post(complete_sign_in))
@@ -94,12 +104,25 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/session/account", get(current_account))
         .route("/auth/principal", post(provision_principal))
         .route_layer(axum::middleware::from_fn(super::wire::negotiate));
+    // OAuth callback is a browser redirect outside `wire::negotiate` so `Accept: text/html`
+    // succeeds, and uses `MethodFilter::GET` so `HEAD` never runs T1.
+    let google_callback = Router::new()
+        .route(
+            "/auth/google/callback",
+            axum::routing::on(axum::routing::MethodFilter::GET, google::callback),
+        )
+        .layer(SetResponseHeaderLayer::overriding(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        ));
     // JSON-only aliases kept for cached and rollback Web revisions (`compat_alias_pending_retire`).
     // Retirement criteria: #824.
     let aliases = Router::new()
         .route("/auth/register", post(register))
         .route("/auth/password/login", post(login));
     negotiated
+        .merge(google_negotiated)
+        .merge(google_callback)
         .merge(aliases)
         .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
         .layer(SetResponseHeaderLayer::overriding(
@@ -202,6 +225,11 @@ pub struct SessionState {
     /// native mode must finish Stage 3 account setup with its 30-minute registration session cookie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registration_required: Option<RegistrationRequired>,
+    /// `GET /auth/session` for anonymous guests only: whether Google sign-in is currently enabled
+    /// and reported available by Identity. Omitted on signed-in answers; `true` only enables the
+    /// UI hint and never replaces server-side checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub google_available: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -354,7 +382,11 @@ pub(crate) fn mask_email(address: &str) -> String {
 }
 
 fn clear(name: &str) -> HeaderValue {
-    cookie(name, "", "Lax", 0).expect("static cookie")
+    clear_with_same_site(name, "Lax")
+}
+
+fn clear_with_same_site(name: &str, same_site: &str) -> HeaderValue {
+    cookie(name, "", same_site, 0).expect("static cookie")
 }
 
 fn seconds_until(at: OffsetDateTime) -> i64 {
@@ -491,6 +523,13 @@ async fn complete_sign_in(
     let session = match client.complete_sign_in(handle, &code).await {
         Ok(SignIn::Authenticated(session)) => session,
         Ok(SignIn::RegistrationRequired(reg)) => {
+            let clear_google = match google::cancel_pending_google(&state, &headers).await {
+                Ok(clear_google) => clear_google,
+                Err(error) => {
+                    let _ = client.revoke_registration(&reg.token).await;
+                    return Err(error);
+                }
+            };
             let set = cookie(
                 REGISTER_SESSION_COOKIE,
                 &reg.token,
@@ -506,11 +545,15 @@ async fn complete_sign_in(
                     expires_at: reg.expires_at,
                     masked_email: mask_email(&reg.email),
                 }),
+                google_available: None,
             })
             .into_response();
             let headers = response.headers_mut();
             headers.append(header::SET_COOKIE, set);
             headers.append(header::SET_COOKIE, clear(CHALLENGE_COOKIE));
+            if clear_google {
+                google::clear_google_cookies(headers);
+            }
             return Ok(response);
         }
         Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
@@ -520,7 +563,20 @@ async fn complete_sign_in(
         }
         Err(error) => return Err(unavailable(error)),
     };
-    establish_session(&state, client, session, previous, true).await
+    let clear_google = match google::cancel_pending_google(&state, &headers).await {
+        Ok(clear_google) => clear_google,
+        Err(error) => {
+            let _ = client
+                .revoke_for(&session.credential, crate::identity::SessionPurpose::Product)
+                .await;
+            return Err(error);
+        }
+    };
+    let mut response = establish_session(&state, client, session, previous, true).await?;
+    if clear_google {
+        google::clear_google_cookies(response.headers_mut());
+    }
+    Ok(response)
 }
 
 /// `POST /auth/password/register/verify`: Stage 2 of 3-stage registration. Verifies the 6-digit
@@ -636,6 +692,7 @@ async fn register(
     require_registration_guest(client, &parts).await?;
     let reg_session = single_cookie(&parts.headers, REGISTER_SESSION_COOKIE).map(str::to_owned);
     let legacy_handle = single_cookie(&parts.headers, REGISTER_COOKIE).map(str::to_owned);
+    let headers = parts.headers.clone();
     let request: RegisterRequest = wire_json(parts, body).await?;
     // A legacy OTP request must never spend a registration cookie from another tab.
     let outcome = if request.code.is_none() {
@@ -728,10 +785,22 @@ async fn register(
         }
         Err(PasswordRegisterError::Call(error)) => return Err(unavailable(error)),
     };
+    let clear_google = match google::cancel_pending_google(&state, &headers).await {
+        Ok(clear_google) => clear_google,
+        Err(error) => {
+            let _ = client
+                .revoke_for(&session.credential, crate::identity::SessionPurpose::Product)
+                .await;
+            return Err(error);
+        }
+    };
     let mut response = establish_session(&state, client, session, None, false).await?;
     let headers = response.headers_mut();
     headers.append(header::SET_COOKIE, clear(REGISTER_SESSION_COOKIE));
     headers.append(header::SET_COOKIE, clear(REGISTER_COOKIE));
+    if clear_google {
+        google::clear_google_cookies(headers);
+    }
     Ok(response)
 }
 
@@ -772,6 +841,7 @@ async fn login(
     let (parts, body) = request.into_parts();
     admit(&state, &parts, &PASSWORD_LOGIN).await?;
     let previous = single_cookie(&parts.headers, SESSION_COOKIE).map(str::to_string);
+    let headers = parts.headers.clone();
     let request: LoginRequest = wire_json(parts, body).await?;
     let session = match client
         .login_password(request.username.trim(), &request.password)
@@ -790,7 +860,20 @@ async fn login(
         }
         Err(PasswordLoginError::Call(error)) => return Err(unavailable(error)),
     };
-    establish_session(&state, client, session, previous, false).await
+    let clear_google = match google::cancel_pending_google(&state, &headers).await {
+        Ok(clear_google) => clear_google,
+        Err(error) => {
+            let _ = client
+                .revoke_for(&session.credential, crate::identity::SessionPurpose::Product)
+                .await;
+            return Err(error);
+        }
+    };
+    let mut response = establish_session(&state, client, session, previous, false).await?;
+    if clear_google {
+        google::clear_google_cookies(response.headers_mut());
+    }
+    Ok(response)
 }
 
 #[derive(Serialize)]
@@ -888,6 +971,7 @@ async fn establish_session(
         principal_id: principal,
         account: None,
         registration_required: None,
+        google_available: None,
     })
     .into_response();
     let headers = response.headers_mut();
@@ -933,17 +1017,23 @@ async fn session_state(
     request: axum::extract::Request,
 ) -> Result<Wired<SessionState>, ApiError> {
     let (parts, _) = request.into_parts();
-    let (kind, principal, account) = match resolve(&state, &parts).await {
+    let (kind, principal, account, google_available) = match resolve(&state, &parts).await {
         // A partial outage after the standing was decided leaves the account out; the client
         // then reads `/auth/session/account`, which answers for itself.
         Resolution::Principal(id) => (
             SessionStateKind::Active,
             Some(id),
             account(&state, &parts, id).await.ok(),
+            None,
         ),
-        Resolution::Anonymous => (SessionStateKind::Anonymous, None, None),
-        Resolution::Unbound(_) => (SessionStateKind::NeedsPrincipal, None, None),
-        Resolution::Suspended(id) => (SessionStateKind::Suspended, Some(id), None),
+        Resolution::Anonymous => (
+            SessionStateKind::Anonymous,
+            None,
+            None,
+            google::guest_available(&state).await,
+        ),
+        Resolution::Unbound(_) => (SessionStateKind::NeedsPrincipal, None, None, None),
+        Resolution::Suspended(id) => (SessionStateKind::Suspended, Some(id), None, None),
         Resolution::Unavailable => return Err(ApiError::DependencyUnavailable),
     };
     Ok(Wired(SessionState {
@@ -951,6 +1041,7 @@ async fn session_state(
         principal_id: principal.map(|id| id.to_string()),
         account,
         registration_required: None,
+        google_available,
     }))
 }
 
@@ -1040,6 +1131,9 @@ async fn sign_out(
     request: axum::extract::Request,
 ) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
+    // Cancel any pending Google sign-in first (even without a session cookie). Unconfirmed
+    // cancellation keeps all cookies so the user can retry instead of hearing "signed out".
+    let clear_google = google::cancel_pending_google(&state, &parts.headers).await?;
     if let (Some(credential), Some(client)) = (presented_credential(&parts), state.sign_in.as_ref())
     {
         deny_push_session(&state, client, credential).await;
@@ -1049,9 +1143,11 @@ async fn sign_out(
         }
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .append(header::SET_COOKIE, clear(SESSION_COOKIE));
+    let headers = response.headers_mut();
+    headers.append(header::SET_COOKIE, clear(SESSION_COOKIE));
+    if clear_google {
+        google::clear_google_cookies(headers);
+    }
     Ok(response)
 }
 
@@ -1232,6 +1328,7 @@ impl ToProto for SessionState {
                     masked_email: req.masked_email.clone(),
                 }
             }),
+            google_available: self.google_available,
         }
     }
 }
@@ -1298,6 +1395,7 @@ mod tests {
                     principal_id: None,
                     account: None,
                     registration_required: None,
+                    google_available: None,
                 })
                 .unwrap(),
             ),
@@ -1308,6 +1406,7 @@ mod tests {
                     principal_id: Some("018f3c2e-0000-7000-8000-00000000c001".into()),
                     account: None,
                     registration_required: None,
+                    google_available: None,
                 })
                 .unwrap(),
             ),
@@ -1325,6 +1424,7 @@ mod tests {
                         display_name: "An Nhiên".into(),
                     }),
                     registration_required: None,
+                    google_available: None,
                 })
                 .unwrap(),
             ),
@@ -1346,6 +1446,7 @@ mod tests {
                         display_name: "An Nhiên".into(),
                     }),
                     registration_required: None,
+                    google_available: None,
                 })
                 .unwrap(),
             ),
@@ -1440,6 +1541,11 @@ mod tests {
                 409,
             ),
             (
+                "error.google_already_linked.json",
+                ApiError::GoogleAlreadyLinked,
+                409,
+            ),
+            (
                 "error.account_disabled.json",
                 ApiError::AccountDisabled,
                 403,
@@ -1523,6 +1629,7 @@ mod tests {
                 principal_id: None,
                 account: None,
                 registration_required: None,
+                google_available: None,
             },
         );
         assert_pair(
@@ -1533,6 +1640,7 @@ mod tests {
                 principal_id: Some(active.into()),
                 account: None,
                 registration_required: None,
+                google_available: None,
             },
         );
         assert_pair(
@@ -1543,6 +1651,7 @@ mod tests {
                 principal_id: Some(principal.into()),
                 account: Some(account(None, None)),
                 registration_required: None,
+                google_available: None,
             },
         );
         assert_pair(
@@ -1559,6 +1668,7 @@ mod tests {
                     Some("Sk0yXVvhXl4tW0kQ2c8n1g"),
                 )),
                 registration_required: None,
+                google_available: None,
             },
         );
         assert_pair(

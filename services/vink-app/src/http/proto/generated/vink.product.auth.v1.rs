@@ -46,6 +46,21 @@ pub struct SessionState {
     pub account: ::core::option::Option<CurrentAccount>,
     #[prost(message, optional, tag = "4")]
     pub registration_required: ::core::option::Option<RegistrationRequired>,
+    /// Guest GET /auth/session only: true when App flags and Identity report Google available.
+    #[prost(bool, optional, tag = "5")]
+    pub google_available: ::core::option::Option<bool>,
+}
+/// Request of POST /auth/google/start.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleSignInStartRequest {
+    #[prost(string, optional, tag = "1")]
+    pub next: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// `200` of POST /auth/google/start. The transaction handle stays in an HttpOnly cookie.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GoogleSignInStarted {
+    #[prost(string, tag = "1")]
+    pub authorize_url: ::prost::alloc::string::String,
 }
 /// Request of POST /auth/sign-in/challenges, /auth/password/register/challenges and
 /// /auth/account-deletion/challenges.

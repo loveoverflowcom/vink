@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **231 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **235 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -12,19 +12,20 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | ---: |
 | Surface `identity-rpc` | 30 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 133 |
+| Surface `product` | 137 |
 | Surface `staff` | 55 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 43 |
 | Nhóm `PR-03` | 47 |
-| Nhóm `PR-04` | 39 |
+| Nhóm `PR-04` | 43 |
 | Nhóm `PR-05` | 45 |
 | Nhóm `PR-06` | 55 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
+| Trạng thái `http_redirect` | 1 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 208 |
+| Trạng thái `protobuf_dual` | 211 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -128,6 +129,10 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.profile.resolve` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
 | `product.profile.save` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
 | `product.profile.write_avatar` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
+| `product.auth.google_callback` | `product` | `vink-app` | `browser-navigation` | `PR-04` | `http_redirect` | OAuth callback trả 303 See Other về /me không có DTO, đặt ngoài wire::negotiate để nhận Accept: text/html |
+| `product.auth.google_cancel` | `product` | `vink-app` | `planned-web-1244` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.google_link_complete` | `product` | `vink-app` | `planned-web-1244` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.google_start` | `product` | `vink-app` | `planned-web-1244` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.collections.author_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
 | `product.collections.change` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
 | `product.collections.context` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |

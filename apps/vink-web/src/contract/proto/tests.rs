@@ -103,6 +103,7 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
             expires_at_rfc3339: verified_json.expires_at.clone(),
             masked_email: verified_json.masked_email.clone(),
         }),
+        google_available: None,
     })
     .unwrap();
     assert_eq!(reg_req.state, vink_web_auth::SessionStateKind::Anonymous);
@@ -113,6 +114,18 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
             masked_email: verified_json.masked_email,
         })
     );
+    // Missing or false `google_available` hides the button; only `Some(true)` enables it.
+    let guest_true = SessionState::try_from(auth_pb::SessionState {
+        state: auth_pb::SessionStateKind::Anonymous as i32,
+        principal_id: None,
+        account: None,
+        registration_required: None,
+        google_available: Some(true),
+    })
+    .unwrap();
+    assert!(guest_true.is_google_available());
+    let guest_missing: SessionState = serde_json::from_str(r#"{"state":"anonymous"}"#).unwrap();
+    assert!(!guest_missing.is_google_available());
     // An unknown session state is never read as anonymous.
     assert!(
         SessionState::try_from(auth_pb::SessionState {
@@ -120,6 +133,7 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
             principal_id: None,
             account: None,
             registration_required: None,
+            google_available: None,
         })
         .is_err()
     );

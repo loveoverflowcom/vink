@@ -36,6 +36,37 @@ Phiên Product đang hoạt động.
 - Bộ lọc test: `verified_email_is_private_and_no_store`
 - Fixture: [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
 
+## `DELETE /api/v1/auth/google`
+
+Origin Product, hủy lượt đang chờ ngay cả khi tắt cờ hoặc chưa có cookie phiên; không gỡ liên kết Google.
+
+- `product.auth.google_cancel` · auth · NEW · [mã nguồn](../../services/vink-app/src/http/auth/google.rs)
+- Bộ lọc test: `http::auth::google::tests::`
+- Fixture: [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
+
+## `GET /api/v1/auth/google/callback`
+
+Điều hướng GET từ Google ngoài negotiate (chặn HEAD), cookie __Host-vink_google; luôn 303 /me?google=..., no-store, no-referrer.
+
+- `product.auth.google_callback` · auth · NEW · [mã nguồn](../../services/vink-app/src/http/auth/google.rs)
+- Bộ lọc test: `http::auth::google::tests::`
+
+## `POST /api/v1/auth/google/link/complete`
+
+Khách, Origin Product, cookie __Host-vink_google và __Host-vink_google_confirm cùng mã 6 số; no-store, no-referrer.
+
+- `product.auth.google_link_complete` · auth · NEW · [mã nguồn](../../services/vink-app/src/http/auth/google.rs)
+- Bộ lọc test: `http::auth::google::tests::`
+- Fixture: [auth.complete.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.complete.request.json), [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json), [error.google_already_linked.json](../../services/vink-app/contracts/http/v1/fixtures/error.google_already_linked.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json), [error.account_disabled.json](../../services/vink-app/contracts/http/v1/fixtures/error.account_disabled.json), [error.principal_suspended.json](../../services/vink-app/contracts/http/v1/fixtures/error.principal_suspended.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
+
+## `POST /api/v1/auth/google/start`
+
+Khách, Origin Product, VINK_AUTH_GOOGLE và VINK_AUTH_SIGN_IN bật, capability Google sẵn sàng; no-store, no-referrer.
+
+- `product.auth.google_start` · auth · NEW · [mã nguồn](../../services/vink-app/src/http/auth/google.rs)
+- Bộ lọc test: `http::auth::google::tests::`
+- Fixture: [auth.google.start.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.google.start.request.json), [auth.google.start.response.json](../../services/vink-app/contracts/http/v1/fixtures/auth.google.start.response.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
+
 ## `POST /api/v1/auth/login`
 
 Tên đăng nhập và mật khẩu, cửa đăng nhập mở.
@@ -138,7 +169,7 @@ Khách hoặc phiên Product. Quyền Works/Comments trong account, cùng lượ
 
 - `product.auth.session` · auth · EXTEND · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
-- Fixture: [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [auth.session.active_account.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active_account.json), [auth.session.active_account_notifications.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active_account_notifications.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
+- Fixture: [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [auth.session.active_account.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active_account.json), [auth.session.active_account_notifications.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active_account_notifications.json), [auth.session.anonymous.google_available.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.anonymous.google_available.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
 
 ## `GET /api/v1/auth/session/account`
 

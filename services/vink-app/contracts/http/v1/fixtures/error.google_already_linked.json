@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "google_already_linked",
+    "message": "this Vink account is already linked to another Google account"
+  }
+}
