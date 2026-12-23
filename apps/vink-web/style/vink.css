@@ -697,7 +697,8 @@ a {
   align-items: center;
   gap: 12px;
   inline-size: 100%;
-  margin-block: 24px 20px;
+  /* With the form's own gap: 24px under the primary button, 20px above the other ways. */
+  margin-block: var(--vk-space-3) var(--vk-space-2);
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-text-rail-label);
 }
