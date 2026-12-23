@@ -247,6 +247,7 @@ pub(super) enum GoogleHint {
 }
 
 impl GoogleHint {
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
     pub(super) fn parse(raw: &str) -> Option<Self> {
         match raw {
             "ok" => Some(Self::Ok),

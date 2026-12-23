@@ -113,7 +113,7 @@ function inspectAuth(mode, contrast) {
         box(inputs[0]).bottom <= box(resend).top && box(resend).bottom < box(buttons[0]).top &&
         [change, resend].every(el => el.type === 'button' && el.classList.contains('vk-ui-button--tonal') &&
           box(el).height >= 28 && parseFloat(getComputedStyle(el, '::before').height) >= 44)
-      : gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) >= unit - 1,
+      : find('.vk-auth-forgot') || Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * 1.5) <= 1,
     fieldGap: inputs.slice(1).every((input, i) =>
       Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * fieldSpace) <= 2),
     account: account && accountRow ? {
@@ -293,7 +293,7 @@ export async function snapshotAuthAction(page, selector) {
 export async function checkAuthPending(page, check, selector, idle, icon, label, focus) {
   const pending = await snapshotAuthAction(page, selector);
   const stable = (a, b) => a.every((value, i) => Math.abs(value - b[i]) <= 1);
-  check((icon === null ? pending.spinnerCount === 1 : idle.icon === icon && pending.icon === undefined && pending.spinnerCount === 1 && pending.leadingSpinner) &&
+  check((icon === null ? idle.icon === undefined && pending.spinnerCount === 1 : idle.icon === icon && pending.icon === undefined && pending.spinnerCount === 1 && pending.leadingSpinner) &&
     idle.spinnerCount === 0 && idle.text === label &&
     pending.text === label && pending.focus === focus && pending.busy === 'true' &&
     pending.disabled === 'true' && pending.status &&

@@ -713,9 +713,9 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.waitFor(`${q('#save-work')}?.getAttribute('aria-disabled') !== 'true' && ${q('#save-work')}`, 'guest can open Auth from Lưu');
     await page.click('#save-work');
     await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'Lưu opens the R3 login dialog');
-    check((await snapshotAuthAction(page, '#password-login-submit')).icon === 'key' &&
+    check((await snapshotAuthAction(page, '#password-login-submit')).icon === undefined &&
       await matchesAXButton(page, '#password-login-submit', { name: 'Đăng nhập' }),
-      '#625 Reader save opens the shared Key login with a native accessible button');
+      'R3.3 Reader save opens the shared login; its primary button carries no icon');
     check(await page.eval(`
       ${q('#reader-auth-title')}.textContent === 'Đăng nhập để lưu bài' &&
       ${q('#reader-auth-lead')}.textContent === 'Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.' &&

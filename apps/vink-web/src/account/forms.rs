@@ -594,7 +594,10 @@ pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
     #[cfg(feature = "browser")]
     let initial_hint = (!is_reader).then(super::browser::google_hint).flatten();
     #[cfg(not(feature = "browser"))]
-    let initial_hint = None::<GoogleHint>;
+    let initial_hint = {
+        let _ = is_reader;
+        None::<GoogleHint>
+    };
     let (initial_mode, initial_note) = match initial_hint {
         Some(GoogleHint::Confirm) => ((Mode::GoogleConfirm, true), None),
         Some(hint) => ((Mode::Login, false), AuthNote::hint(hint)),

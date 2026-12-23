@@ -463,6 +463,7 @@ fn google_fixture(
     default_identity: &Path,
     dir: &Path,
 ) -> Result<GoogleFixture, String> {
+    use std::os::unix::fs::PermissionsExt;
     // Always built: Cargo is a no-op when fresh, and a kept binary from another commit would
     // qualify code that is not in this checkout. The build overwrites the default Identity,
     // which the other phases still run.
