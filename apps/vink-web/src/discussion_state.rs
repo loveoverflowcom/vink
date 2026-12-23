@@ -658,6 +658,7 @@ pub fn error_message(error: &ApiError) -> &'static str {
         }
         // Draft-tag answers never reach the composer; a conflict-shaped answer reads as one.
         ApiError::VersionConflict { .. }
+        | ApiError::ImagesUnusable { .. }
         | ApiError::EndorsementConflict { .. }
         | ApiError::RevisionChanged { .. }
         | ApiError::TagConflict { .. }

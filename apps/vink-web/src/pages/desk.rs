@@ -21,7 +21,7 @@ use crate::document::NotEditable;
 use crate::draft_list::display_title as untitled;
 use crate::editor::{
     BODY_HINT_ID, BODY_LABEL_ID, BODY_TITLE_ERROR_ID, BodyEditor, BodySource, BodyState,
-    OutlineItem, OutlineStatus,
+    OutlineItem, OutlineStatus, StoredPicture,
 };
 use crate::navigation::NavigationGuard;
 use crate::pages::desk_review;
@@ -384,6 +384,7 @@ pub fn DraftEditor() -> impl IntoView {
                         label: None,
                         document: crate::document::markdown_document(""),
                         updated_at: String::new(),
+                        images: Vec::new(),
                     });
                 }
                 let actual = params.with_untracked(|p| p.get("id")).unwrap_or_default();
@@ -509,6 +510,7 @@ enum RowRecoveryAction {
     TagConflict,
     TagRefused,
     TagLoad,
+    ShowPicture,
 }
 
 impl RowRecoveryAction {
@@ -521,6 +523,7 @@ impl RowRecoveryAction {
             Self::TagConflict => "Xử lý xung đột thẻ",
             Self::TagRefused => "Kiểm tra thẻ",
             Self::TagLoad => "Kiểm tra tải thẻ",
+            Self::ShowPicture => "Đến ảnh cần xử lý",
         }
     }
 
@@ -533,6 +536,7 @@ impl RowRecoveryAction {
             Self::TagConflict => "editor-tag-conflict-recover",
             Self::TagRefused => "editor-tag-refused-recover",
             Self::TagLoad => "editor-tag-load-recover",
+            Self::ShowPicture => "editor-picture-recover",
         }
     }
 }
@@ -609,10 +613,11 @@ fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
             } else {
                 SaveRowTone::Error
             };
-            let recovery = if failure == Failure::InvalidTitle {
-                RowRecoveryAction::FixTitle
-            } else {
-                RowRecoveryAction::RetryText
+            let recovery = match failure {
+                Failure::InvalidTitle => RowRecoveryAction::FixTitle,
+                // The same text would be refused again until the picture is gone.
+                Failure::ImageUnusable => RowRecoveryAction::ShowPicture,
+                _ => RowRecoveryAction::RetryText,
             };
             SaveRowView {
                 tone,
@@ -623,6 +628,14 @@ fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
             }
         }
     };
+
+    let mut draft = draft;
+    if facts.unlinked_picture {
+        draft.note = Some(match draft.note.take() {
+            Some(note) => format!("{note} {UNLINKED_PICTURE}"),
+            None => UNLINKED_PICTURE.into(),
+        });
+    }
 
     let pending_tags_note =
         "Đã chọn thẻ khác trong lúc chờ; lựa chọn mới nhất vẫn cần được lưu tiếp.";
@@ -1169,7 +1182,8 @@ enum Field {
 fn Editor(draft: Draft) -> impl IntoView {
     let work_id = StoredValue::new(draft.work_id.clone());
     let confirmed = StoredValue::new(draft.document.source.clone());
-    let body = BodySource::new(draft.document.source);
+    let pictures = StoredPicture::linked(&draft.work_id, &draft.images);
+    let body = BodySource::new(draft.document.source, pictures);
     let session = RwSignal::new(DraftSession::loaded(draft.version));
     let persisted = Memo::new(move |_| session.with(|s| s.text.acknowledged_version() > 0));
     let tag_load = RwSignal::new(if draft.version == 0 {
@@ -1182,6 +1196,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let empty_hint = RwSignal::new(false);
     let observe_body = move |s: &mut DraftSession| {
         let source = body.snapshot();
+        s.observe_pictures(&source);
         confirmed.with_value(|saved| s.text.observe_source(&source, saved));
     };
     #[cfg(feature = "browser")]
@@ -1253,8 +1268,8 @@ fn Editor(draft: Draft) -> impl IntoView {
             (false, _, Some((author, scope))) => Gate::Open { author, scope },
         }
     });
-    let images =
-        crate::api::work_images_enabled().then(|| DraftImages::new(body, work_id, image_gate));
+    let images = crate::api::work_images_enabled()
+        .then(|| DraftImages::new(body, session, work_id, image_gate));
     // Layout state: keeps the draft and its controls mounted across panel/focus transitions.
     let layout = RwSignal::new(EditorLayoutState::desktop_default());
     let viewport_tier = RwSignal::new(EditorViewport::Desktop);
@@ -1311,6 +1326,17 @@ fn Editor(draft: Draft) -> impl IntoView {
                 label.scroll_into_view_with_bool(true);
             }
         }
+    });
+    // The submit panel only offers the way there; nothing moves until the author asks.
+    let on_show_pictures = Callback::new(move |()| {
+        #[cfg(feature = "browser")]
+        if viewport_tier.get_untracked() != EditorViewport::Desktop
+            && let Some(panel) = drawer.get_untracked()
+        {
+            panel.close();
+            layout.update(|l| l.panel_expanded = false);
+        }
+        body.reveal_image();
     });
     // Only revisit reported fields, after a pause. Ordinary typing never parses a whole
     // manuscript for publication and correcting a field never starts a submission.
@@ -1558,6 +1584,11 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         work_id: id,
                                         version: 1,
                                         updated_at: saved.updated_at,
+                                        image_ids: saved
+                                            .images
+                                            .into_iter()
+                                            .map(|image| image.asset_id)
+                                            .collect(),
                                     })
                                 } else {
                                     // Recovery confirmed the older POST. The newer buffer still needs a CAS.
@@ -1575,7 +1606,10 @@ fn Editor(draft: Draft) -> impl IntoView {
                             }
                             Ok(_) => Err(ApiError::Unexpected { status: 201 }),
                             Err(error) => {
-                                if matches!(error, ApiError::Invalid { .. }) {
+                                if matches!(
+                                    error,
+                                    ApiError::Invalid { .. } | ApiError::ImagesUnusable { .. }
+                                ) {
                                     first_write.try_set_value(None);
                                 }
                                 Err(error)
@@ -1591,11 +1625,22 @@ fn Editor(draft: Draft) -> impl IntoView {
                     Err(ApiError::Unauthenticated)
                 };
                 // The editor may have closed while the request was in flight.
+                if session.try_with_untracked(|s| s.text.in_flight()) != Some(Some(ticket)) {
+                    return;
+                }
                 let was_save_focused = active_element_id_is("save");
+                let refused = match &outcome {
+                    Err(ApiError::ImagesUnusable { asset_ids }) if asset_ids.is_empty() => {
+                        confirmed.with_value(|saved| malformed_additions(&sent_source, saved))
+                    }
+                    Err(ApiError::ImagesUnusable { asset_ids }) => asset_ids.clone(),
+                    _ => Vec::new(),
+                };
                 let applied = session.try_update(|s| match outcome {
                     Ok(saved) if s.text.in_flight() == Some(ticket) => {
                         let newer = s.text.has_pending_newer_edits();
                         s.text.save_succeeded(ticket, saved.version);
+                        s.pictures.acknowledged(&saved.image_ids);
                         confirmed.set_value(sent_source);
                         if newer && !composing.get_untracked() {
                             observe_body(s);
@@ -1608,11 +1653,23 @@ fn Editor(draft: Draft) -> impl IntoView {
                     Err(ApiError::Invalid { field }) if field.as_deref() == Some("title") => s
                         .text
                         .save_rejected(ticket, SaveRejection::Failed(Failure::InvalidTitle)),
-                    Err(error) => s
+                    Err(ApiError::ImagesUnusable { .. }) if refused.is_empty() => s
                         .text
-                        .save_rejected(ticket, SaveRejection::Failed(failure(&error))),
+                        .save_rejected(ticket, SaveRejection::Failed(Failure::Invalid)),
+                    Err(error) => {
+                        s.pictures.refused(&refused);
+                        s.text
+                            .save_rejected(ticket, SaveRejection::Failed(failure(&error)));
+                        // It may have left the text while the request was in flight.
+                        if !refused.is_empty() && !composing.get_untracked() {
+                            observe_body(s);
+                        }
+                    }
                 });
                 if applied.is_some() {
+                    if !refused.is_empty() {
+                        body.refuse_images(&refused);
+                    }
                     after_ack(was_save_focused);
                 }
             });
@@ -1914,6 +1971,12 @@ fn Editor(draft: Draft) -> impl IntoView {
                 }
                 RecoveryTarget::TextConflict => {
                     conflict_open.set(true);
+                    return;
+                }
+                RecoveryTarget::Picture => {
+                    if !body.reveal_image() {
+                        body.focus();
+                    }
                     return;
                 }
                 RecoveryTarget::TagConflict => "#editor-tag-conflict",
@@ -2321,6 +2384,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                             RowRecoveryAction::TagLoad => {
                                 jump_to_recovery(RecoveryTarget::TagLoad);
                             }
+                            RowRecoveryAction::ShowPicture => {
+                                jump_to_recovery(RecoveryTarget::Picture);
+                            }
                         }
                         on_delete=move |_| {
                             deletion.show(work_id.get_value(), untitled(&vink_markdown_text::leading_h1_projection(&body.snapshot())), WORK_ACTIONS_TRIGGER.into());
@@ -2702,7 +2768,8 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 {view! {
                                     <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session review_pending issues validate show_issues
                                         on_save=Callback::new(move |()| save())
-                                        is_composing=Callback::new(move |()| body.is_composing()) />
+                                        is_composing=Callback::new(move |()| body.is_composing())
+                                        on_show_pictures />
                                 }.into_any()}
                                 </Show>
                             </div>
@@ -2760,12 +2827,39 @@ fn Editor(draft: Draft) -> impl IntoView {
                 matches!(status(), SaveStatus::Conflict { .. })
                     || matches!(tag_status.get(), Some(TagStatus::Conflict { .. }))
             };
+            // Saving cannot help when only pictures are unsaved, so it is not offered.
+            let only_pictures = Memo::new(move |_| session.with(<DraftSession as crate::desk_state::Guarded>::held_by_pictures));
+            let waiting = move || session.with(|s| s.pictures.waiting());
+            let stay_to_fix = move || empty_edit.get() || only_pictures.get()
+                || status() == SaveStatus::Failed(Failure::ImageUnusable);
             let keeps_saved = move || {
                 empty_edit.get()
                     && matches!(status(), SaveStatus::Unsaved)
-                    && !session.with(|s| s.tags.as_ref().is_some_and(|t| t.has_unsaved()))
+                    && !session.with(|s| {
+                        s.pictures.has_unsaved()
+                            || s.tags.as_ref().is_some_and(|t| t.has_unsaved())
+                    })
             };
             let leave_context = Signal::derive(move || {
+                if only_pictures.get() {
+                    let count = session.with(|s| s.pictures.waiting() + s.pictures.unlinked());
+                    let saved = matches!(
+                        stage(),
+                        Some(LeaveStage::Choosing {
+                            notice: Some(LeaveNotice::Pictures)
+                        })
+                    );
+                    let lost = format!("Rời đi sẽ mất {count} ảnh chưa lưu.");
+                    return if saved {
+                        format!("Đã lưu chữ và thẻ. {lost}")
+                    } else {
+                        lost
+                    };
+                }
+                let also_pictures = match waiting() {
+                    0 => String::new(),
+                    count => format!(" Còn {count} ảnh chưa lưu; lưu chữ không giữ được ảnh này."),
+                };
                 if empty_edit.get() {
                     let mut message = match status() {
                         SaveStatus::Saving => "Bản nháp đang trống. Lần lưu trước vẫn đang diễn ra.".to_owned(),
@@ -2776,9 +2870,10 @@ fn Editor(draft: Draft) -> impl IntoView {
                     if session.with(|s| s.tags.as_ref().is_some_and(|t| t.has_unsaved())) {
                         message.push_str(" Bạn sẽ mất các thay đổi chưa lưu về thẻ.");
                     }
+                    message.push_str(&also_pictures);
                     return message;
                 }
-                leave_message(
+                let mut message = leave_message(
                     stage(),
                     status(),
                     tag_status.get().as_ref(),
@@ -2788,12 +2883,16 @@ fn Editor(draft: Draft) -> impl IntoView {
                             s.tags.as_ref().is_some_and(|t| t.has_unsaved()),
                         )
                     }),
-                )
+                );
+                message.push_str(&also_pictures);
+                message
             });
             // Save or discard; the tonal close button (and Escape) keeps the author writing.
             view! {
                 <vink_ui::Dialog id="leave-editor" open=leave_open
-                    title=Signal::derive(move || if empty_edit.get() {
+                    title=Signal::derive(move || if only_pictures.get() {
+                        "Còn ảnh chưa lưu".to_string()
+                    } else if empty_edit.get() {
                         "Bản nháp đang trống".to_string()
                     } else {
                         "Lưu trước khi rời đi?".to_string()
@@ -2819,18 +2918,20 @@ fn Editor(draft: Draft) -> impl IntoView {
                             })
                             on_press=move |_| discard_and_leave()
                         >
-                            {move || if keeps_saved() {
+                            {move || if only_pictures.get() {
+                                "Bỏ ảnh và rời đi"
+                            } else if keeps_saved() {
                                 "Giữ bản cũ và rời đi"
                             } else {
                                 "Bỏ thay đổi"
                             }}
                         </Button>
-                        <Show when=move || empty_edit.get()>
+                        <Show when=stay_to_fix>
                             <Button id="leave-stay" variant=ButtonVariant::Filled on_press=move |_| stay()>
                                 "Ở lại viết"
                             </Button>
                         </Show>
-                        <Show when=move || !empty_edit.get()>
+                        <Show when=move || !stay_to_fix()>
                             <Button
                                 variant=ButtonVariant::Filled
                                 id="leave-save"
@@ -3158,6 +3259,7 @@ fn failure_short_label(failure: Failure) -> &'static str {
         Failure::Unauthenticated => "Phiên hết hạn",
         Failure::Forbidden | Failure::NotFound | Failure::Invalid => "Bị từ chối",
         Failure::InvalidTitle => "Tiêu đề cần sửa",
+        Failure::ImageUnusable => "Ảnh cần bỏ",
     }
 }
 
@@ -3173,6 +3275,7 @@ pub(crate) fn failure_reason(failure: Failure) -> &'static str {
         Failure::NotFound => "Không tìm thấy bản nháp.",
         Failure::Invalid => "Nội dung không hợp lệ.",
         Failure::InvalidTitle => "Tiêu đề chưa hợp lệ.",
+        Failure::ImageUnusable => "Có ảnh không dùng được trong bài. Hãy bỏ ảnh được đánh dấu.",
         Failure::Unexpected => "Phản hồi không xác định; chưa rõ bản nháp đã được lưu hay chưa.",
     }
 }
@@ -3235,6 +3338,7 @@ enum RecoveryTarget {
     TagConflict,
     TagRefused,
     TagLoad,
+    Picture,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3296,7 +3400,24 @@ struct SaveSlotFacts {
     /// The autosave timer owns the current text change: either an edit it will send soon or a
     /// send it started that is not yet slow. Problems and explicit actions are never quiet.
     quiet_autosave: bool,
+    /// An image reference is in the text and no confirmed version links the image yet.
+    unlinked_picture: bool,
 }
+
+/// A 422 without IDs rejects a newly malformed destination. A legacy reference
+/// already present in the confirmed draft must not block edits around it.
+#[cfg(any(feature = "browser", test))]
+fn malformed_additions(sent: &str, confirmed: &str) -> Vec<String> {
+    use vink_markdown_text::media::media_references;
+    let old = media_references(confirmed).malformed;
+    media_references(sent)
+        .malformed
+        .into_iter()
+        .filter(|target| !old.contains(target))
+        .collect()
+}
+
+const UNLINKED_PICTURE: &str = "Ảnh chưa được lưu vào bản nháp.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveSlotView {
@@ -3323,6 +3444,7 @@ impl SaveSlotFacts {
                 .is_some_and(|t| t.has_pending_newer_selection()),
             first_send: session.text.acknowledged_version() == 0,
             quiet_autosave,
+            unlinked_picture: session.pictures.unlinked() > 0,
         }
     }
 }
@@ -3455,6 +3577,9 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
                 SaveStatus::Failed(Failure::InvalidTitle) => {
                     tags_only.unwrap_or(recover("Sửa tiêu đề", RecoveryTarget::Title))
                 }
+                SaveStatus::Failed(Failure::ImageUnusable) => {
+                    tags_only.unwrap_or(recover("Xem ảnh lỗi", RecoveryTarget::Picture))
+                }
                 SaveStatus::Unsaved => save,
                 _ => retry,
             };
@@ -3495,6 +3620,10 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
             ("Chưa lưu", "unsaved", None, save)
         }
         (SaveStatus::Saved { version: 0 }, None) => ("", "new", None, SaveSlotAction::None),
+        // The words are saved and an image in them is not: that is not a success to stay silent on.
+        (SaveStatus::Saved { .. }, _) if facts.unlinked_picture => {
+            (UNLINKED_PICTURE, "unsaved", None, SaveSlotAction::None)
+        }
         // Success is silent: no readout, icon or announcement; the details keep the version.
         (SaveStatus::Saved { .. }, Some(TagStatus::Saved { .. })) => {
             ("", "saved", None, SaveSlotAction::None)
@@ -3559,6 +3688,7 @@ pub(crate) fn failure(error: &ApiError) -> Failure {
         ApiError::Forbidden => Failure::Forbidden,
         ApiError::NotFound => Failure::NotFound,
         ApiError::Invalid { .. } | ApiError::InvalidSubmission { .. } => Failure::Invalid,
+        ApiError::ImagesUnusable { .. } => Failure::ImageUnusable,
         // Draft routes never answer the discussion or endorsement codes; treat them like any
         // unexpected reply.
         ApiError::VersionConflict { .. }
@@ -3615,6 +3745,7 @@ mod editor_presentation_tests {
             tags_pending_newer: false,
             first_send: false,
             quiet_autosave: false,
+            unlinked_picture: false,
         }
     }
 
@@ -4057,6 +4188,33 @@ mod editor_presentation_tests {
     }
 
     #[test]
+    fn a_refusal_without_ids_only_marks_new_malformed_references() {
+        let old = "Mưa ![cũ](vink-media:cu)";
+        let sent = format!("{old} ![mới](vink-media:sai) `![mã](vink-media:ma)`");
+        assert_eq!(malformed_additions(&sent, old), ["vink-media:sai"]);
+    }
+
+    #[test]
+    fn saved_words_with_an_unlinked_picture_are_not_reported_as_saved() {
+        let saved_tags = TagStatus::Saved { version: 1 };
+        let unlinked = SaveSlotFacts {
+            unlinked_picture: true,
+            ..facts(SaveStatus::Saved { version: 3 }, Some(saved_tags.clone()))
+        };
+        let view = project_save_slot(&unlinked);
+        assert_eq!(view.status_text, UNLINKED_PICTURE);
+        assert_eq!(view.status_token, "unsaved");
+        assert_eq!(
+            project_work_save_details(&unlinked).draft.note.as_deref(),
+            Some(UNLINKED_PICTURE)
+        );
+        assert_eq!(
+            slot_view(SaveStatus::Saved { version: 3 }, Some(&saved_tags)).status_text,
+            ""
+        );
+    }
+
+    #[test]
     fn unknown_rejected_and_conflict_have_distinct_truthful_recovery_copy() {
         let saved_tags = TagStatus::Saved { version: 1 };
         let expected_labels = [
@@ -4069,6 +4227,7 @@ mod editor_presentation_tests {
             (Failure::NotFound, "Bị từ chối"),
             (Failure::Invalid, "Bị từ chối"),
             (Failure::InvalidTitle, "Tiêu đề cần sửa"),
+            (Failure::ImageUnusable, "Ảnh cần bỏ"),
         ];
         for (failure, expected_label) in expected_labels {
             let view = slot_view(SaveStatus::Failed(failure), Some(&saved_tags));
@@ -4083,17 +4242,20 @@ mod editor_presentation_tests {
                 }),
                 "{failure:?}"
             );
-            let expected_action = if failure == Failure::InvalidTitle {
-                SaveSlotAction::Recover {
+            let expected_action = match failure {
+                Failure::InvalidTitle => SaveSlotAction::Recover {
                     label: "Sửa tiêu đề",
                     target: RecoveryTarget::Title,
-                }
-            } else {
-                SaveSlotAction::Retry {
+                },
+                Failure::ImageUnusable => SaveSlotAction::Recover {
+                    label: "Xem ảnh lỗi",
+                    target: RecoveryTarget::Picture,
+                },
+                _ => SaveSlotAction::Retry {
                     label: "Thử lưu lại",
                     pending: false,
                     icon: DraftActionIcon::Save,
-                }
+                },
             };
             assert_eq!(view.action, expected_action, "{failure:?}");
             let message = leave_message(
@@ -4113,6 +4275,7 @@ mod editor_presentation_tests {
             Failure::NotFound,
             Failure::Invalid,
             Failure::InvalidTitle,
+            Failure::ImageUnusable,
         ] {
             assert!(failure_detail(failure).starts_with(failure_reason(failure)));
             assert!(!failure_detail(failure).contains("Máy chủ chưa xác nhận."));
@@ -4255,6 +4418,7 @@ mod editor_presentation_tests {
             tags_pending_newer: true,
             first_send: false,
             quiet_autosave: false,
+            unlinked_picture: false,
         });
         assert_eq!(saving_newer.draft.tone, SaveRowTone::Pending);
         assert!(!saving_newer.draft.value.contains("Đã lưu"));

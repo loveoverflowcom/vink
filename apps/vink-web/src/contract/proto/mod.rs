@@ -270,6 +270,7 @@ impl TryFrom<common_pb::ErrorEnvelope> for ErrorEnvelope {
                 }),
                 tag_id: body.tag_id,
                 successor_id: body.successor_id,
+                asset_ids: body.asset_ids,
                 follow: body.follow.map(|f| FollowObserved {
                     target_handle: f.target_handle,
                     following: f.following,

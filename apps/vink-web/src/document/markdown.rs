@@ -1,8 +1,11 @@
 //! CommonMark AST to a closed set of Leptos nodes. The same projection runs in SSR and WASM.
 use leptos::prelude::*;
 use url::Url;
+use vink_markdown_text::media::{ImageTarget, image_target};
 use vink_markdown_text::{Event, HeadingLevel, Tag, commonmark};
-use vink_ui::{Heading, TypeRole};
+use vink_ui::{Button, ButtonVariant, Heading, TypeRole};
+
+use crate::editor::StoredPicture;
 
 // Bound both the Rust/DOM recursion and the indentation of very deeply nested manuscripts.
 // Fall back to literal presentation, with the source H1 still in its position.
@@ -37,7 +40,18 @@ enum Element {
     Emphasis,
     Strong,
     Link(Option<String>),
-    Image,
+    /// The id of an internal reference. An authored URL is never kept.
+    Image(Option<String>),
+    /// A linked image of the author's own draft, drawn where its reference stands.
+    Picture(Box<PicturePlace>),
+}
+
+struct PicturePlace {
+    picture: StoredPicture,
+    /// Which drawn picture this is, from 1, when there are several.
+    number: Option<usize>,
+    /// A link already takes the press here.
+    in_link: bool,
 }
 
 impl Markdown {
@@ -103,6 +117,22 @@ impl Markdown {
         snippet.text
     }
 
+    /// Draws the images the App linked to this draft (#1220). Every other reference, every external
+    /// image and everything written as code stays text and requests nothing.
+    pub(super) fn show_pictures(&mut self, pictures: &[StoredPicture]) {
+        if pictures.is_empty() {
+            return;
+        }
+        let mut places = Vec::new();
+        collect_pictures(&mut self.nodes, pictures, false, &mut places);
+        let several = places.len() > 1;
+        for (index, element) in places.into_iter().enumerate() {
+            if let Element::Picture(place) = element {
+                place.number = several.then_some(index + 1);
+            }
+        }
+    }
+
     pub(super) fn render(self, title: &str) -> AnyView {
         let content = render_nodes(self.nodes, title);
         view! { <div class="vk-document vk-markdown" data-format="markdown">{content}</div> }
@@ -152,7 +182,10 @@ fn parse_nodes<'a>(
                     Tag::Emphasis => Element::Emphasis,
                     Tag::Strong => Element::Strong,
                     Tag::Link { dest_url, .. } => Element::Link(safe_href(&dest_url)),
-                    Tag::Image { .. } => Element::Image,
+                    Tag::Image { dest_url, .. } => Element::Image(match image_target(&dest_url) {
+                        ImageTarget::Media(id) => Some(id.to_owned()),
+                        ImageTarget::External | ImageTarget::Malformed => None,
+                    }),
                     // Extension-only tags have no mapping. If exposed by a parser change, fail
                     // closed to the literal projection.
                     _ => return None,
@@ -176,8 +209,35 @@ fn parse_nodes<'a>(
     Some(nodes)
 }
 
+fn collect_pictures<'a>(
+    nodes: &'a mut [Node],
+    pictures: &[StoredPicture],
+    in_link: bool,
+    places: &mut Vec<&'a mut Element>,
+) {
+    for node in nodes {
+        let Node::Group(element, children) = node else {
+            continue;
+        };
+        if let Element::Image(Some(id)) = element
+            && let Some(picture) = pictures.iter().find(|picture| picture.asset == *id)
+        {
+            *element = Element::Picture(Box::new(PicturePlace {
+                picture: picture.clone(),
+                number: None,
+                in_link,
+            }));
+            places.push(element);
+        } else {
+            let in_link = in_link || matches!(element, Element::Link(_));
+            collect_pictures(children, pictures, in_link, places);
+        }
+    }
+}
+
 /// Only authored navigation links are allowed. Reject ambiguous paths before URL normalization.
-/// Image destinations are never passed here, and no authored URL is used as a resource source.
+/// Image destinations are never passed here, and no authored URL is used as a resource source:
+/// a drawn picture takes its address from the list the App linked to the draft.
 fn safe_href(href: &str) -> Option<String> {
     if href
         .chars()
@@ -255,14 +315,13 @@ impl Element {
                 let title = title.to_owned();
                 view! { <Heading level=vink_ui::HeadingLevel::H1 role=TypeRole::Display id=heading_id(index)>{title}</Heading> }.into_any()
             }
-            Self::Image => {
-                let mut alt = String::new();
-                plain_text(&nodes, &mut alt);
-                if alt.trim().is_empty() {
-                    alt = "Ảnh".into();
-                }
-                view! { <span class="vk-markdown__image">{alt}</span> }.into_any()
+            Self::Image(_) => {
+                view! { <span class="vk-markdown__image">{description(&nodes)}</span> }.into_any()
             }
+            Self::Picture(place) => view! {
+                <LinkedPicture place=*place alt=description(&nodes) />
+            }
+            .into_any(),
             Self::Link(href) => {
                 let mut label = String::new();
                 plain_text(&nodes, &mut label);
@@ -294,10 +353,74 @@ impl Element {
                     Self::Item => view! { <li>{children}</li> }.into_any(),
                     Self::Emphasis => view! { <em>{children}</em> }.into_any(),
                     Self::Strong => view! { <strong>{children}</strong> }.into_any(),
-                    Self::Title(_) | Self::Image | Self::Link(_) => unreachable!(),
+                    Self::Title(_) | Self::Image(_) | Self::Picture(_) | Self::Link(_) => {
+                        unreachable!()
+                    }
                 }
             }
         }
+    }
+}
+
+fn description(nodes: &[Node]) -> String {
+    let mut alt = String::new();
+    plain_text(nodes, &mut alt);
+    if alt.trim().is_empty() {
+        alt = "Ảnh".into();
+    }
+    alt
+}
+
+/// The place is reserved by the stored size, so loading never moves the text. When the bytes do not
+/// arrive the description stays, with another try.
+#[component]
+fn LinkedPicture(place: PicturePlace, alt: String) -> impl IntoView {
+    let PicturePlace {
+        picture,
+        number,
+        in_link,
+    } = place;
+    let failed = RwSignal::new(false);
+    let picture = StoredValue::new(picture);
+    let alt = StoredValue::new(alt);
+    let retry_label = StoredValue::new(match number {
+        Some(number) => format!("Thử tải lại ảnh {number}"),
+        None => "Thử tải lại ảnh".to_owned(),
+    });
+    view! {
+        <span class="vk-markdown__picture">
+            <Show
+                when=move || !failed.get()
+                fallback=move || view! {
+                    <span class="vk-markdown__image">{alt.get_value()}</span>
+                    <span class="vk-markdown__picture-problem" role="status">"Chưa tải được ảnh này."</span>
+                    {(!in_link).then(|| view! {
+                        <Button
+                            variant=ButtonVariant::Tonal
+                            accessible_label=Signal::stored(retry_label.get_value())
+                            on_press=move |_| failed.set(false)
+                        >
+                            "Thử lại"
+                        </Button>
+                    })}
+                }
+            >
+                {move || {
+                    let picture = picture.get_value();
+                    view! {
+                        <img
+                            src=picture.url
+                            width=picture.width
+                            height=picture.height
+                            alt=alt.get_value()
+                            loading="lazy"
+                            decoding="async"
+                            on:error=move |_| failed.set(true)
+                        />
+                    }
+                }}
+            </Show>
+        </span>
     }
 }
 

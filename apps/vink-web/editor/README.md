@@ -86,7 +86,9 @@ Chạy corpus bằng `node apps/vink-web/editor/scripts/build.mjs --check`. Vớ
 
 Preset `document` nhận ảnh khi caller truyền `onImage`. Bàn viết chỉ truyền khi App bật thử nghiệm, tức trang có
 `<meta name="vink-work-images" content="enabled">`. Không có `onImage`, ở preset `comment` hoặc khi chỉ đọc, dán và thả giữ
-nguyên cách xử lý của CodeMirror.
+nguyên cách xử lý của CodeMirror. `pictures` là danh sách `{ asset, url, width, height }` App đã gắn cho nháp vừa mở. Ở tài liệu
+ghi được, các tham chiếu đó hiện hình kể cả khi không có `onImage`. Bàn viết luôn truyền danh sách này, kể cả rỗng, để tham chiếu
+bị từ chối còn được đánh dấu.
 
 **Ảnh chờ không nằm trong văn bản.** [slots.ts](src/images/slots.ts) giữ danh sách `{ id, pos }` bên cạnh tài liệu, CodeMirror
 dời `pos` theo từng lần sửa. `getText`, autosave và mục lục đọc tài liệu nên không thể thấy ảnh chờ. Khi App đã cấp ID,
@@ -95,11 +97,16 @@ Khi tác giả còn bước để làm lại, ảnh vào bài mà không ghi và
 
 | Hàm | Ai gọi, khi nào |
 | --- | --- |
-| `onImage(id, 'start' \| 'retry' \| 'stop')` | Editor báo ảnh vào bài, tác giả bấm Thử lại, hoặc ảnh rời bài |
+| `onImage(id, 'start' \| 'retry' \| 'replace' \| 'stop')` | Editor báo ảnh vào bài, tác giả bấm Thử lại, chọn tệp khác cho cùng chỗ, hoặc ảnh rời bài |
+| `onImage(n, 'waiting')`, `onImage(id, 'landed:<asset>')` | Số ảnh chưa thành chữ vừa đổi; tham chiếu của một ảnh vừa vào chữ |
 | `prepareImage(handle, id)` | Rust lấy blob, MIME, số byte và SHA-256. Mọi lượt gửi của một ảnh nhận cùng byte |
 | `reportImage(handle, id, state)` | Rust báo tiến độ hoặc lỗi. Chữ và nút của từng trạng thái nằm ở `COPY` trong [images.ts](src/images.ts) |
 | `landImage(handle, id, asset)` | Rust trao ID đã `ready`. Không làm gì nếu ảnh đã rời bài |
 | `chooseImages(handle)` | Nút Chèn ảnh mở hộp chọn tệp của hệ thống. Editor giữ chỗ con trỏ lúc đó và trả focus khi tác giả hủy |
+| `refuseImages(handle, assets)` | App từ chối lưu các tham chiếu này. Khung tại chỗ nêu mô tả và cho Bỏ ảnh |
+| `revealImage(handle)` | Cuộn và đưa focus tới ảnh đầu tiên cần xử lý. `false` khi không có |
+
+Lỗi mà thử lại chắc chắn vẫn hỏng (loại tệp, tệp hỏng, quá lớn) cho **Chọn ảnh khác**, giữ nguyên chỗ đứng.
 
 - **Dán.** Chỉ nhận tệp ảnh có trong clipboard, không tải địa chỉ trong HTML. Có cả chữ và ảnh thì chữ vào một lần, ảnh đứng
   sau. Tên tệp do trình quản lý tệp kèm theo bị bỏ. HTML không có `<img>` là ảnh chụp phần chữ của Office, nên chỉ dán chữ.
@@ -110,8 +117,8 @@ Khi tác giả còn bước để làm lại, ảnh vào bài mà không ghi và
 - **IME và mô tả.** Không ghi vào văn bản khi đang gõ tổ hợp hoặc đang mở trường mô tả. Con trỏ giữ chỗ trên màn hình khi
   khung ảnh phía trên đổi chiều cao.
 - **Mô tả** là chữ thường, mọi ký hiệu Markdown trong đó được escape. Ảnh còn trong phiên hiện hình thay cho tham chiếu.
-  Đưa vùng chọn vào tham chiếu để sửa nguồn. Mở lại bài thì chỉ thấy tham chiếu,
-  [#1220](https://github.com/loveoverflowcom/vink/issues/1220) đọc ảnh về.
+  Đưa vùng chọn vào tham chiếu để sửa nguồn. Mở lại bài thì dựng ảnh có trong `pictures`; byte không tải được thì giữ mô tả
+  và cho thử lại.
 
 [test-images.mjs](scripts/test-images.mjs) chạy các transaction này trên state và history thật ở mỗi lượt build: mọi thứ tự trả lời
 của ba ảnh, 400 lượt sửa ngẫu nhiên, hoàn tác, làm lại và bộ mẫu cú pháp chung. Hành vi trong trình duyệt nằm ở

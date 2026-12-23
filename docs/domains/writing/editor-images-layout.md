@@ -4,7 +4,8 @@
 · [Lưu nháp](unified-save-design.md) · [Nghiệm thu Web #1223](https://github.com/loveoverflowcom/vink/issues/1223).
 
 `DESIGN_PROPOSED` · `NO_APPROVED_REFERENCE` · `PARTIAL`. Khung ảnh đang chạy thử theo R1 trong
-[Editor](editor-images.md#chèn-ảnh-trong-editor-1219), chưa có phần nào làm theo bố cục R2. R2 giữ hướng chủ sản phẩm đã
+[Editor](editor-images.md#chèn-ảnh-trong-editor-1219). Bảo vệ rời trang và `#draft-read-content` cũng có ở
+[bản thử](editor-images.md#khôi-phục-rời-trang-và-mở-lại-1220). Giao diện của các phần này chưa làm theo R2. Màn duyệt và đọc công khai chưa có. R2 giữ hướng chủ sản phẩm đã
 chọn là ảnh nằm trong mạch viết, và giữ mọi quy tắc nhập ảnh của R1. R2 đổi khung ảnh, hộp thoại rời trang, và đặc tả chi tiết
 màn duyệt và Reader. Mock R2 chưa vào kho thiết kế trên Drive. Tên, thơ và ảnh trong cây là mẫu.
 
@@ -114,7 +115,7 @@ Cỡ do tác giả chọn, như ảnh thụt lề hoặc hình điểm xuyết, 
 | Đã nhận ID, chưa lưu vào nháp | Giữ hình và vị trí. Tự lưu bình thường yên lặng. Khi mở chi tiết hoặc chờ kéo dài, hiện “Ảnh chưa được lưu vào bản nháp.” |
 | Lỗi mạng hoặc chưa rõ kết quả | “Chưa tải được ảnh này.” **Thử lại** đối soát đúng lượt. **Bỏ ảnh** giữ nguyên chữ. Phần còn lại tiếp tục tự lưu. `#save-slot` hiện “1 ảnh chưa tải được” và **Xem ảnh lỗi**, xếp sau lỗi lưu chữ. |
 | Sai định dạng hoặc quá lớn | Khung thấp, không giữ chỗ cho ảnh. Nêu loại được nhận hoặc giới hạn thật từ chính sách. Cho **Chọn ảnh khác** hoặc **Bỏ ảnh**. Không lặp lại thao tác chắc chắn thất bại. |
-| Máy chủ không nhận tham chiếu | “Ảnh “Hiên nhà sau mưa” không dùng được trong bài. Bỏ ảnh để lưu tiếp.” và **Bỏ ảnh**. Không có mô tả thì ghi “Ảnh này”. Chữ giữ nguyên. |
+| Máy chủ không nhận tham chiếu | “Ảnh “Hiên nhà sau mưa” không dùng được trong bài. Bỏ ảnh để lưu tiếp.” và **Bỏ ảnh**. Không có mô tả thì ghi “Ảnh này”. Chữ giữ nguyên. Khi rời trang, cho **Ở lại viết** để sửa hoặc **Bỏ thay đổi**. |
 | Mở lại nháp, đang đọc ảnh | Khung theo tỷ lệ máy chủ cấp, “Đang mở ảnh…”. Không hiện mã `vink-media`. |
 | Mở lại nháp, chưa xem được ảnh | Giữ khung và mô tả, “Chưa xem được ảnh. Ảnh vẫn còn trong bản nháp.” với **Thử lại** và **Bỏ ảnh**. Không dùng câu của lỗi tải lên, vì ở đây ảnh đã lưu. |
 | Xung đột hoặc mất phiên | Giữ chữ và ảnh chưa xác nhận trong phiên phù hợp. Dùng luồng đăng nhập lại hoặc giải quyết xung đột của nháp. Không tự lưu đè hay chuyển ảnh sang tài khoản mới. |
@@ -191,7 +192,7 @@ giữ trạng thái tĩnh, không phóng ảnh, lướt cuộn hay nhấp nháy.
 
 | Phần | Issue |
 | --- | --- |
-| Khung ảnh, sửa mô tả, trạng thái mở lại, `#save-slot`, hộp thoại rời trang | [#1220](https://github.com/loveoverflowcom/vink/issues/1220) hoặc một lát giao diện riêng sau đó, trước khi bật cho tác giả |
+| Khung ảnh, sửa mô tả, trạng thái mở lại, `#save-slot`, hộp thoại rời trang | Một lát giao diện riêng sau [#1220](https://github.com/loveoverflowcom/vink/issues/1220), trước khi bật cho tác giả |
 | `#work-snapshot`, `#case-decision`, `#review-viewer` | [#1221](https://github.com/loveoverflowcom/vink/issues/1221) |
 | `#reader-images` | [#1222](https://github.com/loveoverflowcom/vink/issues/1222) |
 | Đối chiếu tổng hợp | [#1223](https://github.com/loveoverflowcom/vink/issues/1223) |

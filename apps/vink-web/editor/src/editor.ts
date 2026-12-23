@@ -15,7 +15,7 @@ import {
 } from './markdown';
 import { documentSearch, openFind } from './search';
 import { DocumentOutline } from './outline';
-import { documentImages, type ImageEvent, type Images, type ImageState, type PreparedImage } from './images';
+import { documentImages, type ImageEvent, type Images, type ImageState, type PreparedImage, type StoredPicture } from './images';
 
 export type BodyFormat = 'plain' | 'markdown';
 export type EditorPreset = 'document' | 'comment';
@@ -48,6 +48,11 @@ export interface EditorOptions {
    * pasted and dropped files keep CodeMirror's own handling.
    */
   onImage?: (id: number, event: ImageEvent) => void;
+  /**
+   * Images the App linked to the opened draft, drawn at their references in a writable document.
+   * A draft surface passes it even when empty, so a refused reference can be marked.
+   */
+  pictures?: readonly StoredPicture[];
 }
 
 export interface EditorHandle {
@@ -151,8 +156,8 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     delete host.dataset[MOUNTED];
   };
 
-  if (preset === 'document' && !options.readOnly && options.onImage) {
-    handle.images = documentImages(host, () => handle.view, options.onImage);
+  if (preset === 'document' && !options.readOnly && (options.onImage || options.pictures)) {
+    handle.images = documentImages(host, () => handle.view, { onImage: options.onImage, stored: options.pictures });
   }
   const paper = preset === 'document' ? host.closest<HTMLElement>('.vk-editor-paper') : null;
   const viewport = preset === 'document' ? window.visualViewport : null;
@@ -409,6 +414,14 @@ export function reportImage(handle: EditorHandle, id: number, state: ImageState)
 /** The App issued an id: the picture becomes text, unless the author removed it meanwhile. */
 export function landImage(handle: EditorHandle, id: number, asset: string): void {
   handle.images?.land(id, asset);
+}
+
+export function refuseImages(handle: EditorHandle, assets: readonly string[]): void {
+  handle.images?.refuse(assets);
+}
+
+export function revealImage(handle: EditorHandle): boolean {
+  return handle.images?.reveal() ?? false;
 }
 
 export function openDocumentSearch(handle: EditorHandle): boolean {

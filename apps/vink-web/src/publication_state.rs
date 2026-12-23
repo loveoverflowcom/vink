@@ -74,6 +74,10 @@ pub struct EditorFacts {
     pub tags: TagFacts,
     pub text_edits: u64,
     pub selection: Option<Selection>,
+    /// Pictures that are not text yet; submitting now would leave them out.
+    pub waiting_pictures: usize,
+    /// Pictures in the text that no confirmed version links yet.
+    pub unlinked_pictures: usize,
 }
 
 impl EditorFacts {
@@ -105,6 +109,8 @@ impl EditorFacts {
             tags,
             text_edits: session.text.edits(),
             selection: session.tags.as_ref().map(|tags| tags.current().clone()),
+            waiting_pictures: session.pictures.waiting(),
+            unlinked_pictures: session.pictures.unlinked(),
         }
     }
 
@@ -115,6 +121,9 @@ impl EditorFacts {
     }
 
     fn confirmed(&self) -> Option<(i64, i64)> {
+        if self.waiting_pictures > 0 || self.unlinked_pictures > 0 {
+            return None;
+        }
         match (self.text, self.tags) {
             (TextFacts::Confirmed { version: text }, TagFacts::Confirmed { version: tags }) => {
                 Some((text, tags))
@@ -208,6 +217,8 @@ pub enum Refusal {
     EditedWhileSaving,
     /// The editor could not confirm the text or tags; nothing was captured.
     SaveNotConfirmed,
+    /// A picture was inserted or is not saved yet; nothing was captured.
+    PicturesNotSaved,
     SessionEnded,
     Forbidden,
     NotFound,
@@ -238,6 +249,8 @@ pub enum Blocked {
     TextConflict,
     TagsBlocked,
     SaveFailing,
+    /// A picture is waiting or failed: the author finishes or removes it first.
+    PicturesWaiting,
     /// `set-private` is only offered for a work that is public or waiting to be.
     NotPublic,
     /// The generation the page shows predates the conflict: read again first.
@@ -756,9 +769,11 @@ impl Controller {
         }
         match (editor.text, editor.tags) {
             (TextFacts::Conflict, _) => Err(Blocked::TextConflict),
+            (TextFacts::Failed(Failure::ImageUnusable), _) => Err(Blocked::PicturesWaiting),
             (TextFacts::Failed(_), _) => Err(Blocked::SaveFailing),
             (_, TagFacts::NotLoaded) => Err(Blocked::TagsNotLoaded),
             (_, TagFacts::Blocked) => Err(Blocked::TagsBlocked),
+            _ if editor.waiting_pictures > 0 => Err(Blocked::PicturesWaiting),
             _ => Ok(()),
         }
     }
@@ -846,6 +861,10 @@ impl Controller {
             // Text or tags changed after the press: the saved version is no longer the one the
             // author asked to send. Nothing is captured.
             return self.stop(Refusal::EditedWhileSaving);
+        }
+        // Pasting is not an edit, so the mark above cannot see it.
+        if editor.waiting_pictures > 0 || editor.text == TextFacts::Failed(Failure::ImageUnusable) {
+            return self.stop(Refusal::PicturesNotSaved);
         }
         if let Some((text, tags)) = editor.confirmed() {
             let command = self.capture_command(text, tags);
@@ -1174,7 +1193,9 @@ fn classify(error: &ApiError) -> Answer {
                 body_missing: *body_missing,
             },
         )),
-        ApiError::Invalid { .. } => Answer::Refused(Refusal::Invalid),
+        ApiError::Invalid { .. } | ApiError::ImagesUnusable { .. } => {
+            Answer::Refused(Refusal::Invalid)
+        }
         ApiError::Network | ApiError::Unavailable | ApiError::Unexpected { .. } => Answer::Lost,
         // Discussion, endorsement and tag answers never come from these routes.
         ApiError::VersionConflict { .. }
@@ -1343,6 +1364,8 @@ mod tests {
             tags: TagFacts::Confirmed { version: 5 },
             text_edits: 4,
             selection: Some(Selection::new(None, [])),
+            waiting_pictures: 0,
+            unlinked_pictures: 0,
         }
     }
 
@@ -1352,6 +1375,8 @@ mod tests {
             tags: TagFacts::Confirmed { version: 5 },
             text_edits: 9,
             selection: Some(Selection::new(None, [])),
+            waiting_pictures: 0,
+            unlinked_pictures: 0,
         }
     }
 
@@ -1621,6 +1646,48 @@ mod tests {
         };
         c.editor_changed(&blocked);
         assert_eq!(c.phase(), Phase::Failed(Refusal::SaveNotConfirmed));
+    }
+
+    #[test]
+    fn a_refused_reference_points_to_the_picture_instead_of_retrying_the_same_save() {
+        let refused = EditorFacts {
+            text: TextFacts::Failed(Failure::ImageUnusable),
+            ..dirty()
+        };
+        let mut c = read(controller(), state(3, Audience::Private));
+        assert_eq!(c.start_submit(&refused), Err(Blocked::PicturesWaiting));
+        assert_eq!(c.start_submit(&dirty()).unwrap(), Step::Save);
+        assert_eq!(c.editor_changed(&refused), Step::None);
+        assert_eq!(c.phase(), Phase::Failed(Refusal::PicturesNotSaved));
+        assert!(c.captured().is_none());
+    }
+
+    #[test]
+    fn a_picture_that_is_not_saved_is_never_left_out_of_a_submission() {
+        let waiting = EditorFacts {
+            waiting_pictures: 1,
+            ..clean()
+        };
+        let mut c = read(controller(), state(3, Audience::Private));
+        assert_eq!(c.can_submit(&waiting), Err(Blocked::PicturesWaiting));
+        assert_eq!(c.start_submit(&waiting), Err(Blocked::PicturesWaiting));
+        // Pasted after the press, while the text was still being saved.
+        assert_eq!(c.start_submit(&dirty()).unwrap(), Step::Save);
+        let pasted = EditorFacts {
+            waiting_pictures: 1,
+            ..dirty()
+        };
+        assert_eq!(c.editor_changed(&pasted), Step::None);
+        assert_eq!(c.phase(), Phase::Failed(Refusal::PicturesNotSaved));
+        assert!(c.captured().is_none());
+        // Text acknowledged without the image id: nothing is captured, the editor saves again.
+        let unlinked = EditorFacts {
+            unlinked_pictures: 1,
+            ..clean()
+        };
+        let mut c = read(controller(), state(3, Audience::Private));
+        assert_eq!(c.start_submit(&unlinked).unwrap(), Step::Save);
+        assert!(!c.submission_unchanged(&unlinked));
     }
 
     #[test]

@@ -203,6 +203,10 @@ fn DraftContent(draft: Draft) -> impl IntoView {
     });
     let mut reading = crate::document::ReadingDocument::new(&draft.document);
     let title_id = reading.take_leading_title();
+    reading.show_pictures(&crate::editor::StoredPicture::linked(
+        &draft.work_id,
+        &draft.images,
+    ));
     let empty = reading.is_empty();
     let title_in_body = reading.title_in_body();
     let body = reading.render(&title);
@@ -296,6 +300,7 @@ mod tests {
                 format: crate::contract::DocumentFormatDto::Markdown,
                 source: "Mưa\n\nMột câu.".into(),
             },
+            images: Vec::new(),
         }
     }
 

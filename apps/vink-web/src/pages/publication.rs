@@ -129,6 +129,7 @@ fn blocked_note(blocked: Blocked, phase: Phase) -> Option<&'static str> {
         Blocked::TextConflict => Some("Bản nháp đang xung đột. Xử lý ở thanh lưu phía trên."),
         Blocked::TagsBlocked => Some("Thẻ chưa lưu được. Xử lý ở phần Tùy chọn bài viết."),
         Blocked::SaveFailing => Some("Bản nháp chưa lưu được. Thử lại ở thanh lưu phía trên."),
+        Blocked::PicturesWaiting => Some("Còn ảnh chưa lưu."),
         Blocked::Busy | Blocked::NotPublic | Blocked::NotFresh => None,
     }
 }
@@ -217,6 +218,10 @@ fn notice_text(phase: Phase, captured: bool) -> Option<(Tone, String, String)> {
         Phase::Failed(Refusal::SaveNotConfirmed) => warn(
             "Chưa lưu được nên chưa gửi duyệt.",
             "Xử lý ở thanh lưu phía trên rồi gửi lại. Chữ vẫn còn trên trang.",
+        ),
+        Phase::Failed(Refusal::PicturesNotSaved) => warn(
+            "Còn ảnh chưa lưu nên chưa gửi duyệt.",
+            "Đợi ảnh tải xong hoặc bỏ ảnh lỗi rồi gửi lại. Chữ vẫn còn trên trang.",
         ),
         Phase::Failed(Refusal::SessionEnded) | Phase::Unavailable(ReadFailure::SessionEnded) => error(
             "Phiên đăng nhập đã hết.",
@@ -512,6 +517,9 @@ pub fn PublicationPanel(
     /// the save shortcut: half a syllable is never the text that gets frozen and sent.
     #[prop(into)]
     is_composing: Callback<(), bool>,
+    /// Moves to the first picture that keeps the work from being sent. Only on the author's press.
+    #[prop(into)]
+    on_show_pictures: Callback<()>,
 ) -> impl IntoView {
     let tab = crate::account::Session::current();
     let keys = entropy();
@@ -909,6 +917,13 @@ pub fn PublicationPanel(
                         {move || primary_label(primary.get())}
                     </Button>
                 </Show>
+                <Show when=move || matches!(primary.get(), Primary::Submit { .. })
+                    && gate.get() == Err(Blocked::PicturesWaiting)>
+                    <Button variant=ButtonVariant::Text id="publication-pictures"
+                        on_press=move |_| on_show_pictures.run(())>
+                        "Đến ảnh cần xử lý"
+                    </Button>
+                </Show>
             </div>
             <Show when=move || review_link_visible.get()>
                 <vink_ui::Link
@@ -1126,6 +1141,7 @@ mod tests {
             Phase::Conflict(Conflict::Generation { current: 5 }),
             Phase::Failed(Refusal::EditedWhileSaving),
             Phase::Failed(Refusal::SaveNotConfirmed),
+            Phase::Failed(Refusal::PicturesNotSaved),
             Phase::Failed(Refusal::SessionEnded),
             Phase::Failed(Refusal::Forbidden),
             Phase::Failed(Refusal::NotFound),

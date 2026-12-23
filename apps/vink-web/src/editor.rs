@@ -86,10 +86,48 @@ pub struct OutlineSnapshot {
     pub active_from: Option<usize>,
 }
 
+/// An image the App linked to the opened draft, at its private address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredPicture {
+    pub asset: String,
+    pub url: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl StoredPicture {
+    /// The images of one opened draft that can be drawn. A surface outside the browser draws none,
+    /// so a private address never reaches server-rendered HTML.
+    pub fn linked(work: &str, images: &[crate::contract::DraftImage]) -> Vec<Self> {
+        #[cfg(feature = "browser")]
+        {
+            images
+                .iter()
+                .filter_map(|linked| {
+                    let image = linked.image.as_ref()?;
+                    Some(Self {
+                        asset: linked.asset_id.clone(),
+                        url: crate::api::draft_images::content_path(work, &linked.asset_id),
+                        width: image.width,
+                        height: image.height,
+                    })
+                })
+                .collect()
+        }
+        #[cfg(not(feature = "browser"))]
+        {
+            let _ = (work, images);
+            Vec::new()
+        }
+    }
+}
+
 /// The body text of one open draft: the mounted view once ready, the loaded text before that.
 #[derive(Clone, Copy)]
 pub struct BodySource {
     loaded: StoredValue<String>,
+    #[cfg(feature = "browser")]
+    pictures: StoredValue<Vec<StoredPicture>>,
     #[cfg(feature = "browser")]
     view: StoredValue<Option<bridge::EditorHandle>, LocalStorage>,
     pub state: RwSignal<BodyState>,
@@ -98,9 +136,13 @@ pub struct BodySource {
 }
 
 impl BodySource {
-    pub fn new(loaded: String) -> Self {
+    pub fn new(loaded: String, pictures: Vec<StoredPicture>) -> Self {
+        #[cfg(not(feature = "browser"))]
+        let _ = pictures;
         Self {
             loaded: StoredValue::new(loaded),
+            #[cfg(feature = "browser")]
+            pictures: StoredValue::new(pictures),
             #[cfg(feature = "browser")]
             view: StoredValue::new_local(None),
             state: RwSignal::new(BodyState::Loading),
@@ -206,6 +248,32 @@ impl BodySource {
         });
     }
 
+    /// Marks the references the App would not save.
+    pub fn refuse_images(&self, assets: &[String]) {
+        #[cfg(feature = "browser")]
+        self.view.try_with_value(|view| {
+            if let Some(view) = view {
+                view.refuse_images(assets);
+            }
+        });
+        #[cfg(not(feature = "browser"))]
+        let _ = assets;
+    }
+
+    /// Shows the first picture that needs the author. False when there is none.
+    pub fn reveal_image(&self) -> bool {
+        #[cfg(feature = "browser")]
+        {
+            self.view
+                .try_with_value(|view| view.as_ref().is_some_and(|v| v.reveal_image()))
+                .unwrap_or(false)
+        }
+        #[cfg(not(feature = "browser"))]
+        {
+            false
+        }
+    }
+
     pub fn open_search(&self) {
         #[cfg(feature = "browser")]
         self.view.try_with_value(|view| {
@@ -263,7 +331,8 @@ impl BodySource {
 
 /// Host element of the CodeMirror view. `on_change` runs after every document change and
 /// `on_ready` once the view is mounted. With `on_image` the surface accepts pictures and tells what
-/// happened to each (`start`, `retry`, `stop`). A load that finishes after the owner is gone, or
+/// happened to each (`start`, `retry`, `replace`, `stop`, `landed:<asset>`) and how many are not
+/// text yet (`waiting`). A load that finishes after the owner is gone, or
 /// after another draft replaced it, creates nothing.
 #[component]
 pub fn BodyEditor(
@@ -327,6 +396,7 @@ pub fn BodyEditor(
                             on_image: on_image.map(|run| -> Box<dyn FnMut(u32, String)> {
                                 Box::new(move |id, event| run.run((id, event)))
                             }),
+                            pictures: Some(&source.pictures.get_value()),
                         },
                     )
                 });
@@ -402,6 +472,10 @@ pub mod bridge {
         fn report_image(handle: &JsValue, id: u32, state: &str);
         #[wasm_bindgen(js_name = landImage)]
         fn land_image(handle: &JsValue, id: u32, asset: &str);
+        #[wasm_bindgen(js_name = refuseImages)]
+        fn refuse_images(handle: &JsValue, assets: &js_sys::Array);
+        #[wasm_bindgen(js_name = revealImage)]
+        fn reveal_image(handle: &JsValue) -> bool;
         #[wasm_bindgen(js_name = openDocumentSearch)]
         fn open_document_search(handle: &JsValue);
         #[wasm_bindgen(js_name = applyHeading)]
@@ -432,6 +506,8 @@ pub mod bridge {
         pub on_format_state: Option<Box<dyn FnMut(u8)>>,
         /// Accepts pictures in a writable document surface; every other surface passes `None`.
         pub on_image: Option<Box<dyn FnMut(u32, String)>>,
+        /// Images the App linked to the draft on this surface; `None` for a surface that is not one.
+        pub pictures: Option<&'a [super::StoredPicture]>,
     }
 
     /// What the Editor prepared from one inserted file.
@@ -548,6 +624,22 @@ pub mod bridge {
             if let Some(callback) = &on_image {
                 Reflect::set(&options, &"onImage".into(), callback.as_ref())?;
             }
+            if let Some(linked) = config.pictures {
+                let pictures = js_sys::Array::new();
+                for picture in linked {
+                    let entry = Object::new();
+                    for (key, value) in [
+                        ("asset", JsValue::from(picture.asset.as_str())),
+                        ("url", JsValue::from(picture.url.as_str())),
+                        ("width", JsValue::from(picture.width)),
+                        ("height", JsValue::from(picture.height)),
+                    ] {
+                        Reflect::set(&entry, &key.into(), &value)?;
+                    }
+                    pictures.push(&entry);
+                }
+                Reflect::set(&options, &"pictures".into(), &pictures)?;
+            }
             let handle = create_editor(host, &options)?;
             Ok(Self {
                 handle,
@@ -587,6 +679,15 @@ pub mod bridge {
             land_image(&self.handle, id, asset);
         }
 
+        pub fn refuse_images(&self, assets: &[String]) {
+            let list: js_sys::Array = assets.iter().map(|id| JsValue::from(id.as_str())).collect();
+            refuse_images(&self.handle, &list);
+        }
+
+        pub fn reveal_image(&self) -> bool {
+            reveal_image(&self.handle)
+        }
+
         pub fn open_search(&self) {
             open_document_search(&self.handle);
         }
@@ -618,7 +719,7 @@ mod tests {
     #[test]
     fn format_state_helpers_decode_independent_bits() {
         Owner::new().with(|| {
-            let body = BodySource::new(String::new());
+            let body = BodySource::new(String::new(), Vec::new());
             assert!(!body.is_bold() && !body.is_italic() && !body.is_heading() && !body.is_link());
             body.format_state.set(FORMAT_BIT_BOLD | FORMAT_BIT_LINK);
             assert!(body.is_bold());

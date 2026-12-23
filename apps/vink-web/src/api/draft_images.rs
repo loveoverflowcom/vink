@@ -18,6 +18,15 @@ fn images_path(work: &str) -> String {
     )
 }
 
+/// Where the signed-in author reads the bytes of one image linked to this draft.
+pub(crate) fn content_path(work: &str, asset: &str) -> String {
+    format!(
+        "{}/{}/content",
+        images_path(work),
+        utf8_percent_encode(asset, &DISCUSSION_ID)
+    )
+}
+
 pub(crate) async fn reserve(
     signal: &web_sys::AbortSignal,
     work: &str,
@@ -44,11 +53,7 @@ pub(crate) async fn send(
     mime: &str,
     bytes: &web_sys::Blob,
 ) -> Answer {
-    let path = format!(
-        "{}/{}/content",
-        images_path(work),
-        utf8_percent_encode(asset, &DISCUSSION_ID)
-    );
+    let path = content_path(work, asset);
     answer(Request::put(&path), signal, mime, bytes.clone()).await
 }
 
@@ -90,7 +95,9 @@ async fn read(codec: super::wire::WireCodec, response: Response) -> Answer {
         content_type.as_deref(),
         &body,
     ) {
-        Ok(DraftImage { asset_id, state }) => match state {
+        Ok(DraftImage {
+            asset_id, state, ..
+        }) => match state {
             DraftImageState::Ready => Answer::Ready(asset_id),
             DraftImageState::AwaitingBytes => Answer::Awaiting(asset_id),
         },

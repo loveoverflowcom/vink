@@ -28,8 +28,8 @@ use crate::contract::{
     AuthorProjection, CreateDraftRequest, DocumentDto, DocumentFormatDto, Draft, DraftCard,
     DraftImage, DraftList, DraftTags, Publication, ReaderResponse, ReserveDraftImageRequest,
     SaveDraftRequest, SaveDraftTagsRequest, SavedDraft, SavedDraftTags, SavedWorkRow,
-    SavedWorkState, SavedWorksPage, TagDto, TagList, TagRefDto, TagResolution, TagSuggestion,
-    TagSuggestions,
+    SavedWorkState, SavedWorksPage, StoredImage, TagDto, TagList, TagRefDto, TagResolution,
+    TagSuggestion, TagSuggestions,
 };
 
 type Refusal = &'static str;
@@ -99,6 +99,11 @@ impl TryFrom<writing_pb::Draft> for Draft {
             version: pb.version,
             updated_at: pb.updated_at_rfc3339,
             document: required(pb.document, "missing draft document")?.try_into()?,
+            images: pb
+                .images
+                .into_iter()
+                .map(DraftImage::try_from)
+                .collect::<Result<_, _>>()?,
         })
     }
 }
@@ -114,6 +119,7 @@ impl TryFrom<writing_pb::SavedDraft> for SavedDraft {
             work_id: pb.work_id,
             version: pb.version,
             updated_at: pb.updated_at_rfc3339,
+            image_ids: pb.image_ids,
         })
     }
 }
@@ -165,6 +171,12 @@ impl TryFrom<writing_pb::DraftImage> for DraftImage {
         Ok(Self {
             asset_id: pb.asset_id,
             state: token(pb.state)?,
+            image: pb.image.map(|image| StoredImage {
+                mime: image.mime,
+                width: image.width,
+                height: image.height,
+                bytes: image.bytes,
+            }),
         })
     }
 }
