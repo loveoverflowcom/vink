@@ -596,7 +596,7 @@ fn auth_web(
         Some(google_fixture(
             root,
             &server.binary(root, "vink-identity"),
-            &dir,
+            dir,
         )?)
     } else {
         None
