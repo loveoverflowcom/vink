@@ -130,9 +130,9 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.profile.save` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
 | `product.profile.write_avatar` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
 | `product.auth.google_callback` | `product` | `vink-app` | `browser-navigation` | `PR-04` | `http_redirect` | OAuth callback trả 303 See Other về /me không có DTO, đặt ngoài wire::negotiate để nhận Accept: text/html |
-| `product.auth.google_cancel` | `product` | `vink-app` | `planned-web-1244` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
-| `product.auth.google_link_complete` | `product` | `vink-app` | `planned-web-1244` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
-| `product.auth.google_start` | `product` | `vink-app` | `planned-web-1244` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.google_cancel` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.google_link_complete` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.google_start` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.collections.author_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
 | `product.collections.change` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
 | `product.collections.context` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |

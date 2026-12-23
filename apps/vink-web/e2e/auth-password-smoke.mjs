@@ -1252,7 +1252,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     await page.eval('Date.now = window.realRegistrationClock; delete window.realRegistrationClock');
   }
   await page.waitFor(`${q(REGISTER + '-submit')}.getAttribute('aria-busy') === 'true'`, 'registration pending');
-  await checkAuthPending(page, check, REGISTER + '-submit', registerAction, 'person-add', 'Tạo tài khoản',
+  await checkAuthPending(page, check, REGISTER + '-submit', registerAction, null, 'Tạo tài khoản',
     REGISTER.slice(1) + '-username');
   const motion = await page.eval(`(() => {
     const arc = ${q(REGISTER + '-submit .vk-ui-arc svg')};
@@ -1272,7 +1272,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.send('Emulation.setEmulatedMedia', { features: [] });
   await page.waitFor(`${STANDING} === 'needs_principal'`, 'registration needs pen name');
   check(await page.eval(`!${q(REGISTER + '-password')} && !${q('#password-credential')} &&
-    !document.querySelector('.vk-auth-step') &&
+    !document.querySelector('.vk-auth-stepper') &&
     document.querySelector('.vk-auth-heading h2')?.textContent.trim() === 'Bạn muốn mọi người gọi mình là gì?' &&
     document.querySelectorAll('.vk-auth-entry form').length === 1 && ${q('#pen-name-save')}.textContent.trim() === 'Tiếp tục'`),
     '#327 the server-confirmed needs_principal replaces the credentials with one pen-name form without stepper; no credential remains');
@@ -1542,7 +1542,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const login = await snapshotAuthAction(page, LOGIN + '-submit');
   await page.click(LOGIN + '-submit');
   check(await lostLogin.held() === 200, 'the server issued a session before the login ACK is lost');
-  await checkAuthPending(page, check, LOGIN + '-submit', login, 'key', 'Đăng nhập', 'password-login-submit');
+  await checkAuthPending(page, check, LOGIN + '-submit', login, null, 'Đăng nhập', 'password-login-submit');
   await page.key('Enter');
   await lostLogin.finish(true);
   await page.waitFor(`${STANDING} === 'active' || (${q('#password-login-retry')} && ${q('#password-login-retry')}.getAttribute('aria-disabled') !== 'true')`, 'login readback finished');

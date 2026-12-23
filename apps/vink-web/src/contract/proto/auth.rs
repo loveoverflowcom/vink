@@ -4,10 +4,10 @@ use crate::api::wire::WireDecode;
 
 use super::auth_pb;
 use crate::contract::{
-    ChallengeSent, CompleteSignInRequest, CurrentAccount, ModeratorCapabilities,
-    PasswordCredentials, ProvisionPrincipalRequest, ProvisionedPrincipal, Registration,
-    RegistrationRequired, RegistrationVerified, SessionState, SessionStateKind, StartSignInRequest,
-    VerifyRegistrationCodeRequest,
+    ChallengeSent, CompleteSignInRequest, CurrentAccount, GoogleSignInStartRequest,
+    GoogleSignInStarted, ModeratorCapabilities, PasswordCredentials, ProvisionPrincipalRequest,
+    ProvisionedPrincipal, Registration, RegistrationRequired, RegistrationVerified, SessionState,
+    SessionStateKind, StartSignInRequest, VerifyRegistrationCodeRequest,
 };
 
 type Refusal = &'static str;
@@ -101,6 +101,26 @@ impl From<&CompleteSignInRequest> for auth_pb::CompleteSignInRequest {
     }
 }
 
+impl From<&GoogleSignInStartRequest> for auth_pb::GoogleSignInStartRequest {
+    fn from(request: &GoogleSignInStartRequest) -> Self {
+        Self {
+            next: request.next.clone(),
+        }
+    }
+}
+
+impl From<auth_pb::GoogleSignInStarted> for GoogleSignInStarted {
+    fn from(pb: auth_pb::GoogleSignInStarted) -> Self {
+        Self {
+            authorize_url: pb.authorize_url,
+        }
+    }
+}
+
+impl WireDecode for GoogleSignInStarted {
+    type Proto = auth_pb::GoogleSignInStarted;
+}
+
 impl From<&PasswordCredentials> for auth_pb::LoginRequest {
     fn from(credentials: &PasswordCredentials) -> Self {
         Self {
@@ -165,6 +185,7 @@ mod browser {
     request!(StartSignInRequest, EmailChallengeRequest);
     request!(VerifyRegistrationCodeRequest, VerifyRegistrationCodeRequest);
     request!(CompleteSignInRequest, CompleteSignInRequest);
+    request!(GoogleSignInStartRequest, GoogleSignInStartRequest);
     request!(PasswordCredentials, LoginRequest);
     request!(Registration, RegisterRequest);
     request!(ProvisionPrincipalRequest, ProvisionPrincipalRequest);

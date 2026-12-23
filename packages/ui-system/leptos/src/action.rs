@@ -173,7 +173,10 @@ pub fn Button(
     #[prop(optional, into)] state: Signal<ActionState>,
     #[prop(optional)] kind: ButtonKind,
     #[prop(optional)] leading: Option<IconName>,
-    /// Show pending progress in place of the leading icon, if one is present.
+    /// A decorative brand mark the caller owns, instead of a registry icon in the leading slot.
+    #[prop(optional, into)]
+    leading_mark: Option<ViewFn>,
+    /// Show pending progress in place of the leading icon or mark, if one is present.
     #[prop(optional)]
     pending_in_leading: bool,
     /// Needed to link a disabled reason or pending status (`{id}-note`).
@@ -216,7 +219,7 @@ pub fn Button(
 ) -> impl IntoView {
     let note_id = id.as_ref().map(|id| format!("{id}-note"));
     let described = note_id.clone();
-    let leading_pending = pending_in_leading && leading.is_some();
+    let leading_pending = pending_in_leading && (leading.is_some() || leading_mark.is_some());
     let loading_tone = move || match variant.get() {
         ButtonVariant::Filled => crate::LoadingTone::OnPrimary,
         ButtonVariant::Danger => crate::LoadingTone::Inherit,
@@ -267,6 +270,15 @@ pub fn Button(
                     } else {
                         view! { <Icon name size=IconSize::Small /> }.into_any()
                     }
+                })}
+                {leading_mark.map(|mark| view! {
+                    <span class="vk-ui-action__leading" data-slot="leading" aria-hidden="true">
+                        {move || if leading_pending && pending() {
+                            view! { <LoadingView tone=loading_tone() /> }.into_any()
+                        } else {
+                            mark.run()
+                        }}
+                    </span>
                 })}
                 <span class="vk-ui-button__label">{children()}</span>
                 {(!leading_pending).then(|| view! {

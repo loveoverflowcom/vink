@@ -17,6 +17,8 @@ use crate::contract::{
 };
 use crate::session::{AuthError, Millis, SessionOwner, Standing};
 
+#[cfg(feature = "browser")]
+pub(crate) use browser::strip_google_query;
 use flow::{AuthGate, Operation};
 #[cfg(feature = "browser")]
 pub(crate) use forms::DeletionStage;
@@ -27,6 +29,9 @@ use forms::{AuthHeading, EmailSettings, GuestAuth, PenName, SignOut, SignedInSet
 enum Command {
     Login(PasswordCredentials),
     Register(Registration),
+    GoogleStart(Option<String>),
+    GoogleLinkComplete(String),
+    GoogleCancel,
     RequestEmailCode(String),
     EmailCode(String),
     RequestRegistrationCode(String),
@@ -47,6 +52,9 @@ impl Command {
         match self {
             Self::Login(_) => Operation::PasswordLogin,
             Self::Register(_) => Operation::PasswordRegister,
+            Self::GoogleStart(_) => Operation::GoogleStart,
+            Self::GoogleLinkComplete(_) => Operation::GoogleLinkComplete,
+            Self::GoogleCancel => Operation::GoogleCancel,
             Self::RequestEmailCode(_) => Operation::EmailChallenge,
             Self::EmailCode(_) => Operation::EmailCode,
             Self::RequestRegistrationCode(_) => Operation::RegistrationChallenge,
@@ -67,6 +75,7 @@ impl Command {
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 enum Reply {
     Done,
+    GoogleStarted(String),
     Challenge(Millis),
     RegistrationVerified {
         expires: Millis,
@@ -89,6 +98,7 @@ pub(crate) struct Session {
     auth: RwSignal<AuthGate>,
     checking: RwSignal<bool>,
     background: RwSignal<bool>,
+    google_available: RwSignal<bool>,
     #[cfg(feature = "browser")]
     cookie_epoch: RwSignal<u64>,
     epoch: Memo<u64>,
@@ -110,6 +120,7 @@ impl Session {
             auth,
             checking: RwSignal::new(false),
             background: RwSignal::new(false),
+            google_available: RwSignal::new(false),
             #[cfg(feature = "browser")]
             cookie_epoch: RwSignal::new(0),
             epoch: Memo::new(move |_| auth.with(AuthGate::epoch)),
@@ -154,6 +165,10 @@ impl Session {
 
     pub(crate) fn checking(self) -> bool {
         self.checking.get()
+    }
+
+    pub(crate) fn google_available(self) -> bool {
+        self.google_available.get() && matches!(self.standing.get(), Standing::Anonymous)
     }
 
     /// A real auth action or a cross-tab session signal invalidates visits immediately,
@@ -335,11 +350,13 @@ pub(crate) const SIGN_IN_CLOSED_MESSAGE: &str =
 /// standing or credentials. The existing form owners are disposed on a mode/epoch change.
 #[component]
 pub(crate) fn AuthEntry(#[prop(optional)] reader: Option<ReaderPresentation>) -> impl IntoView {
+    let is_reader = reader.is_some();
     if let Some(presentation) = reader {
         provide_context(presentation);
     }
     let session = Session::current();
     let open = crate::api::sign_in_open();
+    let card_id = (!is_reader).then_some("auth-card");
     move || {
         let epoch = session.epoch.get();
         let body = match session.standing.get() {
@@ -350,14 +367,15 @@ pub(crate) fn AuthEntry(#[prop(optional)] reader: Option<ReaderPresentation>) ->
             .into_any(),
             Standing::Anonymous => view! { <GuestAuth epoch /> }.into_any(),
             Standing::NeedsPrincipal => {
-                let focus =
-                    forms::focus_within("#password-login, #password-register, #sign-in-code");
+                let focus = forms::focus_within(
+                    "#password-login, #password-register, #sign-in-code, #google-confirm-form",
+                );
                 view! { <PenName epoch focus /> }.into_any()
             }
             _ => return None,
         };
         Some(
-            view! { <div class="vk-auth-entry grid [min-inline-size:0] wrap-anywhere">{body}<SessionRetry /></div> },
+            view! { <div id=card_id class="vk-auth-entry grid [min-inline-size:0] wrap-anywhere">{body}<SessionRetry /></div> },
         )
     }
 }

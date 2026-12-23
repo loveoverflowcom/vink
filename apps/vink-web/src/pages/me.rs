@@ -6,7 +6,7 @@ use crate::account::{
 };
 use crate::routes::PRIVATE_ROBOTS_CONTENT;
 #[cfg(feature = "browser")]
-use crate::routes::{desk_return_href, submitted_return_href};
+use crate::routes::safe_internal_next;
 #[cfg(feature = "browser")]
 use crate::session::Standing;
 
@@ -19,13 +19,24 @@ pub fn Me() -> impl IntoView {
     #[cfg(feature = "browser")]
     {
         let navigation = crate::navigation::use_navigation_guard();
-        let return_after_auth = StoredValue::new(false);
+        // Google always comes back through a full page load, already signed in, so this page
+        // never sees that person as a guest. The hint only says "a sign-in just ended here";
+        // the redirect below still waits for the server to confirm the session.
+        let return_after_auth =
+            StoredValue::new(query.with_untracked(|query| query.get_str("google") == Some("ok")));
         Effect::new(move |_| {
+            if matches!(
+                session.standing.get(),
+                Standing::Active(_) | Standing::NeedsPrincipal | Standing::Suspended
+            ) {
+                // Before any navigation: Back must not find a finished attempt in the address.
+                crate::account::strip_google_query();
+            }
             let next = query.with(|query| {
                 query.get_str("next").and_then(|next| {
-                    desk_return_href(next)
-                        .or_else(|| submitted_return_href(next))
-                        .or_else(|| crate::follow_state::safe_profile_return(next))
+                    safe_internal_next(next).filter(|target| {
+                        feed_enabled || target != crate::discovery::ExploreMode::FOLLOWING_HREF
+                    })
                 })
             });
             let Some(next) = next else {

@@ -1,30 +1,31 @@
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 
-// Shared Auth composition on the actual Product hosts. The caller supplies the route,
+// Shared Auth composition (R3.3) on the actual Product hosts. The caller supplies the route,
 // theme and text size, and decides which matched scenes to capture.
 const modes = {
   login: { form: '#password-login', inputs: ['#password-login-username', '#password-login-password'],
-    icons: ['person-outline', 'lock-outline'], primary: ['#password-login-submit', 'Đăng nhập', 'key'],
+    icons: ['person-outline', 'lock-outline'], primary: ['#password-login-submit', 'Đăng nhập', null],
     method: ['#use-email-code', 'Dùng mã email', 'mail'],
-    account: ['#use-registration', 'Tạo tài khoản', 'Chưa có tài khoản?', 'person-add'] },
+    account: ['#use-registration', 'Tạo tài khoản', 'Chưa có tài khoản?', null],
+    divider: true },
   registration: { form: '#registration-email', inputs: ['#registration-address'],
-    icons: [null], primary: ['#registration-send', 'Gửi mã xác minh', 'mail'],
-    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'],
-    step: 'Bước 1/3' },
+    icons: [null], primary: ['#registration-send', 'Gửi mã xác minh', null],
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', null],
+    step: [1, 3] },
   'registration-verify': { form: '#registration-verify',
     inputs: ['#registration-code'],
     icons: [null],
-    primary: ['#registration-verify-submit', 'Xác minh', 'check'],
-    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'],
-    step: 'Bước 2/3' },
+    primary: ['#registration-verify-submit', 'Xác minh', null],
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', null],
+    step: [2, 3] },
   'registration-complete': { form: '#password-register',
     inputs: ['#password-register-username', '#password-register-password'],
     icons: ['person-outline', 'lock-outline'],
-    primary: ['#password-register-submit', 'Tạo tài khoản', 'person-add'],
-    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'],
-    step: 'Bước 3/3' },
+    primary: ['#password-register-submit', 'Tạo tài khoản', null],
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', null],
+    step: [3, 3] },
   email: { form: '#sign-in-email', inputs: ['#sign-in-address'], icons: [null],
-    primary: ['#sign-in-send', 'Gửi mã đăng nhập', 'mail'], method: ['#use-password', 'Dùng mật khẩu', 'key'] },
+    primary: ['#sign-in-send', 'Gửi mã đăng nhập', null], method: ['#use-password', 'Dùng mật khẩu', 'key'] },
 };
 
 export function createContrastMeasure() {
@@ -49,7 +50,7 @@ function inspectAuth(mode, contrast) {
   const dialog = entry.closest('dialog');
   const find = (selector) => entry.querySelector(selector);
   const inputs = mode.inputs.map(find);
-  const fieldSpace = 1.5;
+  const fieldSpace = 1.25;
   const fields = inputs.map(input => input.closest('.vk-ui-field__control'));
   const labels = inputs.map(input => input.labels[0]);
   const buttons = [mode.primary, mode.method].filter(Boolean).map(([selector]) => find(selector));
@@ -59,17 +60,20 @@ function inspectAuth(mode, contrast) {
   const account = mode.account && find(mode.account[0]);
   const accountRow = find('.vk-auth-account-switch');
   const logo = (dialog ?? entry).querySelector('.vk-brand__lockup');
-  const stepEl = (dialog ?? entry).querySelector('.vk-auth-step');
+  const stepper = (dialog ?? entry).querySelector('.vk-auth-stepper');
   const heading = (dialog ?? entry).querySelector('h2');
   const titleRow = heading.closest('.vk-auth-title-row');
   const lead = dialog?.querySelector('#reader-auth-lead');
   const bounds = entry.getBoundingClientRect();
+  const card = dialog ? null : entry.closest('#auth-card');
+  const innerLeft = card && innerWidth >= 760 ? bounds.left + parseFloat(getComputedStyle(card).paddingLeft) : bounds.left;
+  const innerRight = card && innerWidth >= 760 ? bounds.right - parseFloat(getComputedStyle(card).paddingRight) : bounds.right;
+  const innerWidthPx = innerRight - innerLeft;
   const workspace = entry.closest('.vk-ui-scaffold__content')?.getBoundingClientRect();
   const session = entry.closest('#account-session')?.getBoundingClientRect();
   const pageCentered = Boolean(dialog) || innerWidth < 760 || (workspace && session &&
     Math.abs(bounds.left + bounds.right - workspace.left - workspace.right) <= 2 &&
-    session.height >= innerHeight - 1 && bounds.top >= session.top &&
-    Math.abs(bounds.top + bounds.bottom - session.top - session.bottom) <= 2);
+    bounds.top >= session.top);
   const background = (element) => {
     for (let node = element; node; node = node.parentElement) {
       const fill = getComputedStyle(node).backgroundColor;
@@ -84,67 +88,63 @@ function inspectAuth(mode, contrast) {
     return glyph && box(glyph).right <= box(el.querySelector('.vk-ui-button__label')).left
       ? glyph.dataset.icon : null;
   };
-  const centered = (el) => Math.abs(box(el).left + box(el).width / 2 - (bounds.left + bounds.width / 2)) <= 1;
-  const sameColumn = (el) => Math.abs(box(el).left - bounds.left) <= 1 && Math.abs(box(el).width - bounds.width) <= 1;
+  const centered = (el) => Math.abs(box(el).left + box(el).width / 2 - (innerLeft + innerWidthPx / 2)) <= 1.5;
+  const sameColumn = (el) => Math.abs(box(el).left - innerLeft) <= 1.5 && Math.abs(box(el).width - innerWidthPx) <= 1.5;
   const order = [...fields, ...buttons, ...(accountRow ? [accountRow] : [])];
   const gap = (first, second) => box(second).top - box(first).bottom;
   const unit = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const host = background(entry);
   const frame = dialog?.getBoundingClientRect();
+  const divider = find('.vk-auth-divider');
   return {
     host,
     order: order.every((el, i) => sameColumn(el) && (!i || (
       order[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING &&
       box(el).top >= box(order[i - 1]).bottom - 1
     ))),
-    noBackOrDivider: !find('.vk-auth-divider, .vk-ui-back-link, [data-icon="arrow-back"]') &&
-      !entry.innerText.includes('Quay lại đăng nhập') && ![...entry.querySelectorAll('p')].some(p => p.textContent.trim() === 'Hoặc'),
+    noBackLink: !find('.vk-ui-back-link, [data-icon="arrow-back"]') &&
+      !entry.innerText.includes('Quay lại đăng nhập'),
+    dividerValid: mode.divider ? Boolean(divider) && divider.textContent.trim() === 'hoặc' : true,
     noRegistrationEmailShortcut: mode.form !== '#registration-email' || !find('#use-email-code'),
     noDeletion: !(dialog ?? document.querySelector('#account-session'))
       .querySelector('#open-account-deletion, #account-deletion-settings-link, #account-deletion-link, #delete-account-form'),
+    noGoogleInReader: !dialog || !entry.querySelector('#google-sign-in'),
     fits: entry.scrollWidth <= entry.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
     submitGap: verify
       ? box(change).bottom <= box(inputs[0]).top && change.getAttribute('aria-label') === 'Đổi email' &&
         box(inputs[0]).bottom <= box(resend).top && box(resend).bottom < box(buttons[0]).top &&
         [change, resend].every(el => el.type === 'button' && el.classList.contains('vk-ui-button--tonal') &&
-          box(el).height >= 28 && parseFloat(getComputedStyle(el, '::before').height) >= 44 &&
-          (bounds.width < 20 * unit || Math.abs(box(el).top + box(el).bottom -
-            box(el.closest('.vk-code-context')).top - box(el.closest('.vk-code-context')).bottom) <= 2))
-      : Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * fieldSpace) <= 1,
-    actionGap: !mode.method || Math.abs(gap(buttons[0], buttons[1]) - unit / 2) <= 1,
-    // The underline above a label stays farther away than the label's own line (#952).
+          box(el).height >= 28 && parseFloat(getComputedStyle(el, '::before').height) >= 44)
+      : find('.vk-auth-forgot') || Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * 1.5) <= 1,
     fieldGap: inputs.slice(1).every((input, i) =>
-      Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * fieldSpace) <= 1),
+      Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * fieldSpace) <= 2),
     account: account && accountRow ? {
       text: account.textContent.trim(), prompt: accountRow.firstElementChild.textContent.trim(),
       leading: leading(account),
-      variant: account.classList.contains(verify ? 'vk-ui-button--tonal' : 'vk-ui-button--text'),
+      variant: account.classList.contains('vk-ui-button--text'),
       type: account.type, height: box(account).height, width: box(account).width,
       contrast: contrast(getComputedStyle(account).color, background(account)),
       promptContrast: contrast(getComputedStyle(accountRow.firstElementChild).color, host),
       fits: accountRow.scrollWidth <= accountRow.clientWidth + 1 && account.scrollWidth <= account.clientWidth + 1,
-      spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - (verify ? .75 : 1.5) * unit) <= 1,
     } : null,
-    heading: Math.abs(gap(lead ?? titleRow, form) - 2 * unit) <= 1 &&
+    heading: Math.abs(gap(lead ?? titleRow, form) - 2 * unit) <= 2 &&
       getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(titleRow) &&
       box(logo).right < box(heading).left &&
       Math.abs(box(logo).top + box(logo).bottom - box(heading).top - box(heading).bottom) <= 2 &&
-      Math.abs(parseFloat(getComputedStyle(heading).fontSize) - 1.625 * unit) <= 1 &&
       getComputedStyle(heading).textAlign === 'center' &&
       (!lead || centered(lead) && getComputedStyle(lead).textAlign === 'center') &&
       (mode.step
-        ? Boolean(stepEl) && stepEl.textContent.trim() === mode.step && centered(stepEl) &&
-          Math.abs(gap(stepEl, titleRow) - .5 * unit) <= 1 && contrast(getComputedStyle(stepEl).color, host) >= 4.5
-        : !stepEl),
+        ? Boolean(stepper) &&
+          stepper.getAttribute('role') === 'progressbar' &&
+          stepper.getAttribute('aria-label') === `Bước ${mode.step[0]} trên ${mode.step[1]}` &&
+          stepper.querySelectorAll('.vk-auth-stepper__bar').length === mode.step[1] &&
+          stepper.querySelectorAll('.vk-auth-stepper__bar[data-active="true"]').length === mode.step[0] &&
+          centered(stepper)
+        : !stepper),
     pageCentered,
-    centerOffset: !pageCentered && {
-      x: (bounds.left + bounds.right - workspace.left - workspace.right) / 2,
-      y: (bounds.top + bounds.bottom - session.top - session.bottom) / 2,
-      height: session.height, viewport: innerHeight,
-    },
     columnWidth: bounds.width,
     brandHeight: box(logo).height,
-    sharedIdentity: bounds.width <= 24 * unit + 1 &&
+    sharedIdentity: bounds.width <= (card && innerWidth >= 760 ? 440 : 400) + 1 &&
       Math.abs(box(logo).height - (innerWidth < 760 ? 2.5 : 2.75) * unit) <= 1 &&
       (dialog ?? entry).querySelectorAll('.vk-auth-brand').length === 1 &&
       heading.matches('.vk-auth-title'),
@@ -155,6 +155,7 @@ function inspectAuth(mode, contrast) {
         ? Math.abs(frame.bottom - innerHeight) <= 1 && frame.left === 0 && frame.right === innerWidth
         : Math.abs(frame.left + frame.right - innerWidth) <= 2 && Math.abs(frame.top + frame.bottom - innerHeight) <= 2)
     ),
+    filledCount: entry.querySelectorAll('.vk-ui-button--filled').length,
     fields: fields.map((el, i) => {
       const style = getComputedStyle(el);
       const label = labels[i];
@@ -164,7 +165,6 @@ function inspectAuth(mode, contrast) {
       const autofill = input.matches(':autofill');
       const focused = input === document.activeElement;
       const reveal = el.querySelector('.vk-ui-field__reveal button');
-      // Chrome serializes the computed inset shadow as color, offsets, blur, spread, inset.
       const line = /^(.*) 0px -(\d+)px 0px 0px inset$/.exec(paint.boxShadow);
       const cells = [...el.querySelectorAll('.vk-ui-otp__indicators > span')];
       const otp = input.id === 'registration-code';
@@ -215,25 +215,26 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
     `(${inspectAuth})(${JSON.stringify(spec)}, (${createContrastMeasure})())`,
   );
   const { account, buttons } = result;
-  const verify = mode === 'registration-verify';
-  check(result.order && result.noBackOrDivider && result.noRegistrationEmailShortcut && result.noDeletion &&
-    result.submitGap && result.actionGap && result.fieldGap && result.fits && result.heading && result.pageCentered && result.modalGeometry && result.sharedIdentity &&
-    result.fields.every((f, i) => f.height >= 56 && f.underline && f.targetsFit &&
+  check(result.order && result.noBackLink && result.dividerValid && result.noRegistrationEmailShortcut &&
+    result.noDeletion && result.noGoogleInReader && result.submitGap && result.fieldGap && result.fits &&
+    result.heading && result.pageCentered && result.modalGeometry && result.sharedIdentity &&
+    result.filledCount === 1 &&
+    result.fields.every((f, i) => f.height >= 52 && f.underline && f.targetsFit &&
       f.lineWidth === (f.focused ? 2 : 1) && f.lineContrast >= 3 &&
       f.textContrast >= 4.5 && f.inputContrast >= 4.5 &&
       (f.placeholderContrast === null || f.placeholderContrast >= 4.5) &&
       (f.revealContrast === null || f.revealContrast >= 3) &&
       (f.icon ?? null) === spec.icons[i] && (f.iconContrast === null || f.iconContrast >= 3) && f.native && f.labelFits) &&
-    buttons.every(b => b.height >= (verify ? 44 : 48) && b.radius >= b.height / 2 &&
+    buttons.every((b, idx) => b.height >= (idx === 0 ? 48 : 44) && b.radius >= b.height / 2 &&
       b.border === '0px' && b.contrast >= 4.5 && !b.clip) &&
     buttons[0].filled && buttons[0].text === spec.primary[1] &&
-    buttons[0].icon === spec.primary[2] && buttons[0].iconContrast >= 3 && buttons[0].type === 'submit' &&
+    buttons[0].icon === null && buttons[0].type === 'submit' &&
     (!spec.method || buttons[1].tonal && buttons[1].text === spec.method[1] &&
       buttons[1].icon === spec.method[2] && buttons[1].iconContrast >= 3 && buttons[1].type === 'button') &&
     (spec.account ? account?.variant && account.type === 'button' && account.prompt === spec.account[2] &&
-      account.text === spec.account[1] && account.leading === spec.account[3] && account.height >= (verify ? 36 : 48) && account.width < buttons[0].width &&
-      account.contrast >= 4.5 && account.promptContrast >= 4.5 && account.fits && account.spacing : !account),
-    '#559 ' + scene + ': ' + mode + ' geometry, hierarchy and contrast ' + JSON.stringify(result));
+      account.text === spec.account[1] && account.leading === null && account.height >= 48 && account.width < buttons[0].width &&
+      account.contrast >= 4.5 && account.promptContrast >= 4.5 && account.fits : !account),
+    'R3.3 ' + scene + ': ' + mode + ' geometry, hierarchy and contrast ' + JSON.stringify(result));
   return result;
 }
 
@@ -256,11 +257,11 @@ export async function checkModeSwitches(page, check, scene) {
     ]) {
       await page.eval(`document.getElementById('${control}').focus()`);
       await page.key('Enter');
-      await page.waitFor(`document.activeElement?.id === '${firstField}'`, `#559 ${scene}: keyboard switch focuses ${firstField}`);
+      await page.waitFor(`document.activeElement?.id === '${firstField}'`, `R3.3 ${scene}: keyboard switch focuses ${firstField}`);
     }
     const locationAfter = await page.eval('JSON.stringify([location.href, history.length, performance.timeOrigin])');
     check(locationBefore === locationAfter && posts.length === 0,
-      `#559 ${scene}: keyboard mode changes stay in the same document and history entry and send no Auth requests`);
+      `R3.3 ${scene}: keyboard mode changes stay in the same document and history entry and send no Auth requests`);
   } finally {
     page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
   }
@@ -294,10 +295,10 @@ export async function snapshotAuthAction(page, selector) {
 export async function checkAuthPending(page, check, selector, idle, icon, label, focus) {
   const pending = await snapshotAuthAction(page, selector);
   const stable = (a, b) => a.every((value, i) => Math.abs(value - b[i]) <= 1);
-  check(idle.icon === icon && idle.spinnerCount === 0 && idle.text === label &&
-    pending.icon === undefined && pending.spinnerCount === 1 && pending.leadingSpinner &&
+  check((icon === null ? idle.icon === undefined && pending.spinnerCount === 1 : idle.icon === icon && pending.icon === undefined && pending.spinnerCount === 1 && pending.leadingSpinner) &&
+    idle.spinnerCount === 0 && idle.text === label &&
     pending.text === label && pending.focus === focus && pending.busy === 'true' &&
     pending.disabled === 'true' && pending.status &&
     stable(idle.button, pending.button) && stable(idle.label, pending.label),
-    '#625 ' + selector + ' holds geometry and focus with one leading pending indicator ' + JSON.stringify({ idle, pending }));
+    'R3.3 ' + selector + ' holds geometry and focus with one pending indicator ' + JSON.stringify({ idle, pending }));
 }

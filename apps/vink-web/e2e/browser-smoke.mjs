@@ -25,6 +25,7 @@ import { notifications } from './notifications-smoke.mjs';
 import { readerAuthClosed } from './reader-auth-smoke.mjs';
 import { commentFormatState, commentLifecycle, commentKeyboardViewport } from './comment-rich-smoke.mjs';
 import { accountDeletion, closedAccountAppearance, passwordAuth, standalone } from './auth-password-smoke.mjs';
+import { googleSignInChecks } from './google-sign-in-smoke.mjs';
 import { webPushStartup } from './web-push-release.mjs';
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
@@ -8151,6 +8152,7 @@ try {
     }
   }
   else if (args.phase === 'auth-password') await passwordAuth(page, { args, check, textContrast, openPage: (isolated) => openPage(cdp, isolated) });
+  else if (args.phase === 'google-sign-in') await googleSignInChecks(page, { args, check, textContrast, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'account-deletion') await accountDeletion(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'taxonomy-playground') await taxonomyPlayground(page,args);
   else if (args.phase === 'evaluator-message') await evaluatorMessage(page, args, isolated => openPage(cdp, isolated), textContrast);

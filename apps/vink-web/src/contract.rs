@@ -904,6 +904,17 @@ pub struct CompleteSignInRequest {
     pub code: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoogleSignInStartRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoogleSignInStarted {
+    pub authorize_url: String,
+}
+
 // Request DTOs deliberately have no Debug representation or browser storage consumer.
 // Login input is owned by the auth package; registration still embeds it.
 pub use vink_web_auth::PasswordCredentials;
