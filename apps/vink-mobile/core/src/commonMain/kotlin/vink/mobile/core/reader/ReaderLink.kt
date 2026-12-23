@@ -257,6 +257,10 @@ object VinkLinks {
         queryParams: List<QueryParam>,
     ): VinkLink {
         val first = segments[0]
+        // Legal documents have no navigation context. Keep only their exact canonical path.
+        if (segments.size == 1 && (first == "privacy" || first == "terms")) {
+            return VinkLink.WebFallback("https://$CANONICAL_HOST/$first")
+        }
         val allowed = when (first) {
             "tags", "the" -> DISCOVERY_QUERY_KEYS
             else -> setOf("cursor", "collection-cursor")

@@ -183,6 +183,8 @@ class ReaderLinkRuntimeTest {
             "https://vink.forum/%77/${workA.value}",
             "https://evil.vink.forum/w/${workA.value}",
             "https://vink.forum/me",
+            "https://vink.forum/settings/privacy/",
+            "https://vink.forum/toi/quyen-rieng-tu",
             "https://vink.forum/members",
             "https://vink.forum/tac-pham/${workA.value}/tham/${workB.value}",
             "https://vink.forum/w/not-a-uuid",
@@ -206,5 +208,21 @@ class ReaderLinkRuntimeTest {
         assertEquals("https://vink.forum/collections/${workA.value}/tuyen-tap", fallback.safeWebUrl)
         assertEquals(listOf("https://vink.forum/collections/${workA.value}/tuyen-tap"), webUrls)
         assertEquals(0, reads)
+    }
+
+    @Test
+    fun legalPagesOpenOnlyTheCanonicalWebPageOnceWithoutReaderOrQueryContext() = runTest {
+        for (page in listOf("privacy", "terms")) {
+            val canonical = "https://vink.forum/$page"
+            val webUrls = mutableListOf<String>()
+            val result = ReaderLinkEntry.open(
+                rawUrl = "$canonical/?next=%2Fdesk&cursor=secret#section",
+                scope = this,
+                read = { error("A legal page must not start a Reader request") },
+                openWeb = { webUrls += it },
+            )
+            assertEquals(canonical, assertIs<ReaderLaunchResult.Web>(result).safeWebUrl)
+            assertEquals(listOf(canonical), webUrls)
+        }
     }
 }
