@@ -4728,6 +4728,7 @@ dependencies = [
 name = "vink-public-url"
 version = "0.1.0"
 dependencies = [
+ "form_urlencoded",
  "percent-encoding",
  "unicode-normalization",
 ]

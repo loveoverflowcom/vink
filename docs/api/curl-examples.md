@@ -515,6 +515,6 @@ curl -sS -i --unix-socket "$VINK_NOTIFICATIONS_INGEST_SOCKET" \
 - Xem kế hoạch kiểm API không chạm DB/WASM/Chrome: `cargo xtask verify api --plan` (hoặc `--plan --json`)
 - Chạy hợp đồng thuần (provider + consumer): `cargo xtask verify api contract [--domain <d>]`
 - Chạy kiểm PostgreSQL theo miền: `cargo xtask verify api pg --domain <d>`
-- Chạy kiểm live hai/nhiều binary trên scratch DB: `cargo xtask verify api live --scenario <staff-session|password-cutover|identity-rpc|notifications-gateway|all>`
+- Chạy kiểm live hai/nhiều binary trên scratch DB: `cargo xtask verify api live --scenario <staff-session|password-cutover|google-sign-in|identity-rpc|notifications-gateway|notifications-web-push|all>`
 
 Tham khảo thêm: [Quy trình kiểm chứng theo phạm vi](../engineering/scoped-workflows.md) · [Thiết kế và kiểm chứng API](../engineering/api-engineering.md) · [Tra cứu API](README.md)

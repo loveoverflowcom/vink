@@ -8,8 +8,8 @@ không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh
 | --- | --- |
 | Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PRODUCT_CONFIRMED` ngày 22/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3), mặc định tắt. App mới có client gọi RPC. Chưa có route, cookie hay nút Google, nên chưa ai đăng nhập được bằng Google |
-| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. Chưa đăng nhập Google thật |
+| Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3). App có cờ `VINK_AUTH_GOOGLE`, bốn route, cookie, hủy lượt và decoder Web (PR 4, [google.rs](../../../services/vink-app/src/http/auth/google.rs)). Cả hai phía mặc định tắt. Chưa có nút Google, nên chưa ai đăng nhập được bằng Google |
+| Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. App và Identity thật chạy cùng nhau với issuer giả bằng `verify api live --scenario google-sign-in`. Chưa kiểm trên trình duyệt và chưa đăng nhập Google thật |
 
 <!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
 <!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r2 -->
@@ -287,7 +287,7 @@ kể cả callback đang đổi code, thu hồi phiên và ghi dấu kiểm toá
   Đây chỉ là gợi ý giao diện. Tại `/me` đọc lại `GET /api/v1/auth/session` với `SessionOwner`, bỏ phản hồi cũ, đồng bộ tab.
   Chỉ đi tiếp khi server xác nhận phiên và đã hoàn thiện hồ sơ. Không tin `google=ok` hoặc tạo phiên từ query.
 - `next` tối đa 512 byte, tách khỏi state và redirect URI. Chỉ nhận đích Product trong danh sách của
-  [`safe_internal_next`](../../../apps/vink-web/src/routes.rs), kiểm lại ở Web trước khi đi tiếp. App luôn redirect
+  [`safe_internal_next`](../../../packages/public-url/src/next.rs), kiểm lại ở Web trước khi đi tiếp. App luôn redirect
   về `/me`, mã hóa từng tham số một lần, bỏ đích không hợp lệ. Không phản chiếu query callback hay đưa bí mật vào URL.
 
 | Cookie | Thuộc tính | Nội dung |
@@ -451,10 +451,16 @@ và `prune` nằm ở [`google_sign_in.rs`](../../../services/vink-identity/test
 `cargo xtask verify postgres identity`. Lane `lifecycle` chạy lệnh gỡ và `prune` trên binary thật với role runtime.
 
 Từ PR 3, [`google_rpc.rs`](../../../services/vink-identity/tests/postgres/google_rpc.rs) đi trọn `start → complete → link/complete → cancel`
-qua Unix socket với issuer giả tự ký token, ở cả JSON và Protobuf. `cargo xtask verify api live --scenario identity-rpc` kiểm binary thật
-tới một proxy CONNECT từ chối mọi kết nối, vì binary không nhận issuer khác Google.
+qua Unix socket với issuer giả tự ký token, ở cả JSON và Protobuf. `cargo xtask verify api live --scenario identity-rpc` kiểm binary mặc định
+tới một proxy CONNECT từ chối mọi kết nối, vì bản mặc định không nhận issuer khác Google.
 
-`NOT_RUN`: đăng nhập Google thật, route App, Web, trình duyệt, proxy production, tải thật và review bảo mật độc lập.
+Từ PR 4, `cargo xtask verify api live --scenario google-sign-in` chạy `vink-app` và `vink-identity` thật trên hai database với
+issuer giả đó ở tiến trình riêng, `vink-identity` build bằng feature `google-fixture`. Các ca gồm callback kiểu trình duyệt, HEAD, state và cookie
+sai, hai nhánh mã, hai tab, dùng lại cookie sau logout, đình chỉ, khóa tài khoản, tắt cờ phía Identity và Identity dừng
+([google_sign_in.rs](../../../xtask/src/identity/email_code/google_sign_in.rs)). Client của lane tự giữ cookie, nên chưa kiểm thứ tự
+trình duyệt áp hai `Set-Cookie`. Phía server, phiên của lượt bị thay đã thu hồi, nên cookie đến sau không mở được phiên cũ.
+
+`NOT_RUN`: đăng nhập Google thật, nút ở Web, trình duyệt, proxy production, tải thật và review bảo mật độc lập.
 
 ## 9. Điểm còn mở
 

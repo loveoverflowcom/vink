@@ -76,8 +76,24 @@ const GOOGLE_KEYS: [&str; 4] = [
     "VINK_IDENTITY_GOOGLE_PROXY",
 ];
 
+#[cfg(not(feature = "google-fixture"))]
+const GOOGLE_FIXTURE_KEYS: [&str; 2] = [
+    "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
+    "VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL",
+];
+
+/// Loopback token/JWKS endpoints for running the real `vink-identity` binary against a local
+/// fake OIDC issuer when compiled with `--features google-fixture`.
+#[cfg(feature = "google-fixture")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoogleFixtureIssuer {
+    pub token_url: reqwest::Url,
+    pub jwks_url: reqwest::Url,
+}
+
 fn google_settings(
     value: &dyn Fn(&str) -> Option<String>,
+    https_only: bool,
     problems: &mut Vec<String>,
 ) -> Option<GoogleSettings> {
     let client_id = value("VINK_IDENTITY_GOOGLE_CLIENT_ID");
@@ -96,7 +112,7 @@ fn google_settings(
     }
     let redirect_uri = value("VINK_IDENTITY_GOOGLE_REDIRECT_URI");
     if let Some(ref uri) = redirect_uri {
-        if let Err(msg) = validate_redirect_uri(uri, true) {
+        if let Err(msg) = validate_redirect_uri(uri, https_only) {
             problems.push(format!("VINK_IDENTITY_GOOGLE_REDIRECT_URI: {msg}"));
         }
     } else {
@@ -113,6 +129,48 @@ fn google_settings(
         client_secret_file: client_secret_file?,
         redirect_uri: redirect_uri?,
         proxy,
+    })
+}
+
+#[cfg(feature = "google-fixture")]
+fn google_fixture_issuer(
+    value: &dyn Fn(&str) -> Option<String>,
+    problems: &mut Vec<String>,
+) -> Option<GoogleFixtureIssuer> {
+    let token_raw = value("VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL");
+    let jwks_raw = value("VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL");
+    if token_raw.is_none() && jwks_raw.is_none() {
+        return None;
+    }
+    let token_url = match token_raw {
+        Some(raw) => match crate::google::validate_fixture_endpoint(&raw) {
+            Ok(url) => Some(url),
+            Err(msg) => {
+                problems.push(format!("VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL: {msg}"));
+                None
+            }
+        },
+        None => {
+            problems.push("VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL: missing".into());
+            None
+        }
+    };
+    let jwks_url = match jwks_raw {
+        Some(raw) => match crate::google::validate_fixture_endpoint(&raw) {
+            Ok(url) => Some(url),
+            Err(msg) => {
+                problems.push(format!("VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL: {msg}"));
+                None
+            }
+        },
+        None => {
+            problems.push("VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL: missing".into());
+            None
+        }
+    };
+    Some(GoogleFixtureIssuer {
+        token_url: token_url?,
+        jwks_url: jwks_url?,
     })
 }
 
@@ -157,18 +215,21 @@ pub struct ServeConfig {
     /// closed: every call is refused and readiness reports `callers: not_configured`.
     pub caller_uid: Option<u32>,
     pub authority: AuthorityChoice,
+    #[cfg(feature = "google-fixture")]
+    pub google_fixture: Option<Box<GoogleFixtureIssuer>>,
     pub log_format: LogFormat,
 }
 
 impl fmt::Debug for ServeConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ServeConfig")
-            .field("database_url", &"<redacted>")
+        let mut s = f.debug_struct("ServeConfig");
+        s.field("database_url", &"<redacted>")
             .field("socket", &self.socket)
             .field("caller_uid", &self.caller_uid)
-            .field("authority", &self.authority)
-            .field("log_format", &self.log_format)
-            .finish()
+            .field("authority", &self.authority);
+        #[cfg(feature = "google-fixture")]
+        s.field("google_fixture", &self.google_fixture.is_some());
+        s.field("log_format", &self.log_format).finish()
     }
 }
 
@@ -284,7 +345,48 @@ impl ServeConfig {
                 }
             },
         };
-        let authority = authority(&value, &mut problems);
+        #[cfg(feature = "google-fixture")]
+        let google_fixture = google_fixture_issuer(&value, &mut problems).map(Box::new);
+        #[cfg(not(feature = "google-fixture"))]
+        if GOOGLE_FIXTURE_KEYS.iter().any(|key| value(key).is_some()) {
+            problems.push(
+                "VINK_IDENTITY_GOOGLE_FIXTURE_*: not available in default builds (build with --features google-fixture)".into(),
+            );
+        }
+        #[cfg(feature = "google-fixture")]
+        let allow_http_redirect = google_fixture.is_some();
+        #[cfg(not(feature = "google-fixture"))]
+        let allow_http_redirect = false;
+        let authority = authority(&value, !allow_http_redirect, &mut problems);
+        #[cfg(feature = "google-fixture")]
+        if google_fixture.is_some() {
+            match &authority {
+                AuthorityChoice::Native {
+                    mail: MailChoice::LocalOutbox(_),
+                    google: Some(settings),
+                    ..
+                } => {
+                    if settings.proxy.is_some() {
+                        problems.push(
+                            "VINK_IDENTITY_GOOGLE_PROXY: not used with VINK_IDENTITY_GOOGLE_FIXTURE_*"
+                                .into(),
+                        );
+                    }
+                }
+                AuthorityChoice::Native { google: None, .. } => {
+                    problems.push(
+                        "VINK_IDENTITY_GOOGLE_FIXTURE_*: requires VINK_IDENTITY_GOOGLE_* settings"
+                            .into(),
+                    );
+                }
+                _ => {
+                    problems.push(
+                        "VINK_IDENTITY_GOOGLE_FIXTURE_*: requires VINK_IDENTITY_AUTHORITY=native with local-outbox"
+                            .into(),
+                    );
+                }
+            }
+        }
         let log_format = log_format(value("VINK_LOG_FORMAT"), &mut problems);
         if problems.is_empty() {
             Ok(Self {
@@ -292,6 +394,8 @@ impl ServeConfig {
                 socket,
                 caller_uid,
                 authority,
+                #[cfg(feature = "google-fixture")]
+                google_fixture,
                 log_format,
             })
         } else {
@@ -303,6 +407,7 @@ impl ServeConfig {
 /// Reads the authority and its explicit mail transport. Inline API keys are never accepted.
 fn authority(
     value: &dyn Fn(&str) -> Option<String>,
+    google_https_only: bool,
     problems: &mut Vec<String>,
 ) -> AuthorityChoice {
     if value("VINK_IDENTITY_RESEND_API_KEY").is_some() {
@@ -439,7 +544,7 @@ fn authority(
             };
             let google = if kind == "native" {
                 google_set
-                    .then(|| google_settings(value, problems))
+                    .then(|| google_settings(value, google_https_only, problems))
                     .flatten()
             } else {
                 if google_set {
@@ -487,7 +592,7 @@ impl MailConfig {
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let mut problems = Vec::new();
         let value = |key: &str| get(key).filter(|v| !v.trim().is_empty());
-        let authority = authority(&value, &mut problems);
+        let authority = authority(&value, true, &mut problems);
         let log_format = log_format(value("VINK_LOG_FORMAT"), &mut problems);
         match authority {
             AuthorityChoice::EmailCode { mail, .. } | AuthorityChoice::Native { mail, .. } if problems.is_empty() => {
@@ -879,6 +984,89 @@ mod tests {
             let error = with(extra).unwrap_err().to_string();
             assert!(error.contains(expected), "{extra:?}: {error}");
             assert!(!error.contains("GOCSPX_DO_NOT_PRINT"), "{error}");
+        }
+        #[cfg(not(feature = "google-fixture"))]
+        {
+            let mut pairs = full.to_vec();
+            pairs.push((
+                "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
+                "http://127.0.0.1:9999/token",
+            ));
+            pairs.push((
+                "VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL",
+                "http://127.0.0.1:9999/jwks",
+            ));
+            let err = with(&pairs).unwrap_err().to_string();
+            assert!(err.contains("not available in default builds"), "{err}");
+        }
+        #[cfg(feature = "google-fixture")]
+        {
+            let fixture_pairs = [
+                (
+                    "VINK_IDENTITY_GOOGLE_CLIENT_ID",
+                    "client.apps.googleusercontent.com",
+                ),
+                (
+                    "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                    "/run/secrets/google",
+                ),
+                (
+                    "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                    "http://127.0.0.1:3000/api/v1/auth/google/callback",
+                ),
+                (
+                    "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
+                    "http://127.0.0.1:9999/token",
+                ),
+                (
+                    "VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL",
+                    "http://127.0.0.1:9999/jwks",
+                ),
+            ];
+            let cfg = with(&fixture_pairs).unwrap();
+            assert!(cfg.google_fixture.is_some());
+            let mut remote = fixture_pairs.to_vec();
+            remote[3] = (
+                "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
+                "http://evil.example/token",
+            );
+            assert!(with(&remote).unwrap_err().to_string().contains("loopback"));
+            let mut proxied = fixture_pairs.to_vec();
+            proxied.push(("VINK_IDENTITY_GOOGLE_PROXY", "http://127.0.0.1:3128"));
+            assert!(
+                with(&proxied)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("VINK_IDENTITY_GOOGLE_PROXY")
+            );
+            let without_google = fixture_pairs[3..].to_vec();
+            assert!(
+                with(&without_google)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("requires VINK_IDENTITY_GOOGLE_* settings")
+            );
+            // Real mail and a fake issuer never meet in one process.
+            let mut real_mail = fixture_pairs.to_vec();
+            real_mail.extend([
+                ("VINK_IDENTITY_MAIL_TRANSPORT", "resend-api"),
+                ("VINK_IDENTITY_LOCAL_OUTBOX", ""),
+                ("VINK_IDENTITY_RESEND_API_KEY_FILE", "/run/secrets/resend"),
+                ("VINK_IDENTITY_RESEND_FROM", "no-reply@vink.example"),
+            ]);
+            assert!(
+                with(&real_mail)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("requires VINK_IDENTITY_AUTHORITY=native with local-outbox")
+            );
+            let missing_pair = fixture_pairs[..4].to_vec();
+            assert!(
+                with(&missing_pair)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL: missing")
+            );
         }
     }
 }

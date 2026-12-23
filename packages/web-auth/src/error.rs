@@ -26,6 +26,8 @@ pub enum AuthError {
     RegistrationSessionExpired,
     /// `409 email_already_registered`: mailbox proven via OTP already belongs to an account.
     EmailAlreadyRegistered,
+    /// `409 google_already_linked`: the target Vink account is already linked to another Google account.
+    GoogleAlreadyLinked,
     RecoveryContextChanged,
     /// `403 account_disabled`.
     AccountDisabled,
@@ -69,6 +71,7 @@ impl AuthError {
             (409, Some("challenge_closed"), _) => Self::ChallengeClosed,
             (409, Some("registration_session_expired"), _) => Self::RegistrationSessionExpired,
             (409, Some("email_already_registered"), _) => Self::EmailAlreadyRegistered,
+            (409, Some("google_already_linked"), _) => Self::GoogleAlreadyLinked,
             (409, Some("username_taken"), _) => Self::UsernameTaken,
             (409, Some("already_signed_in"), _) => Self::AlreadySignedIn,
             (422, Some("invalid_credentials"), _) => Self::InvalidCredentials,
@@ -162,6 +165,11 @@ mod tests {
                 "error.email_already_registered.json",
                 409,
                 AuthError::EmailAlreadyRegistered,
+            ),
+            (
+                "error.google_already_linked.json",
+                409,
+                AuthError::GoogleAlreadyLinked,
             ),
             (
                 "error.account_disabled.json",

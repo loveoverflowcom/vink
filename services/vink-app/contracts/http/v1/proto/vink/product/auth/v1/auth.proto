@@ -51,6 +51,18 @@ message SessionState {
   optional string principal_id = 2;
   optional CurrentAccount account = 3;
   optional RegistrationRequired registration_required = 4;
+  // Guest GET /auth/session only: true when App flags and Identity report Google available.
+  optional bool google_available = 5;
+}
+
+// Request of POST /auth/google/start.
+message GoogleSignInStartRequest {
+  optional string next = 1;
+}
+
+// `200` of POST /auth/google/start. The transaction handle stays in an HttpOnly cookie.
+message GoogleSignInStarted {
+  string authorize_url = 1;
 }
 
 // Request of POST /auth/sign-in/challenges, /auth/password/register/challenges and

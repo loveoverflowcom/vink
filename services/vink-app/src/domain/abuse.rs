@@ -211,6 +211,34 @@ pub const PASSWORD_REGISTER: RateLimit = RateLimit {
     window_seconds: 60 * 60,
 };
 
+/// Starting a Google OIDC sign-in flow: independent Product bucket, never shared with Staff.
+pub const GOOGLE_START: RateLimit = RateLimit {
+    bucket: "google.start",
+    limit: 15,
+    window_seconds: 15 * 60,
+};
+
+/// Receiving a Google OIDC callback redirect.
+pub const GOOGLE_CALLBACK: RateLimit = RateLimit {
+    bucket: "google.callback",
+    limit: 30,
+    window_seconds: 15 * 60,
+};
+
+/// Answering the 6-digit email confirmation code for Google sign-up or linking.
+pub const GOOGLE_LINK_COMPLETE: RateLimit = RateLimit {
+    bucket: "google.link.complete",
+    limit: 30,
+    window_seconds: 15 * 60,
+};
+
+/// Cancelling a pending Google OIDC sign-in attempt.
+pub const GOOGLE_CANCEL: RateLimit = RateLimit {
+    bucket: "google.cancel",
+    limit: 30,
+    window_seconds: 15 * 60,
+};
+
 /// Decision for one request, given the window's count INCLUDING this request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Admission {

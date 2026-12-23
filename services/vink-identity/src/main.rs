@@ -457,9 +457,29 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
         } => {
             let transport = transport(mail)?;
             let google_oidc = match google {
-                Some(settings) => Some(GoogleOidc::new(settings.clone()).map_err(|message| {
-                    Failure::Usage(format!("VINK_IDENTITY_GOOGLE_*: {message}"))
-                })?),
+                Some(settings) => {
+                    #[cfg(feature = "google-fixture")]
+                    let built = if let Some(fixture) = &config.google_fixture {
+                        tracing::warn!(
+                            "google oidc uses loopback fixture issuer (google-fixture build only)"
+                        );
+                        GoogleOidc::for_fixture_issuer(
+                            settings.clone(),
+                            fixture.token_url.clone(),
+                            fixture.jwks_url.clone(),
+                            vink_identity::google::GOOGLE_IO_BUDGET,
+                            vink_identity::google::GOOGLE_MAX_CONCURRENCY,
+                            Arc::new(std::time::SystemTime::now),
+                        )
+                    } else {
+                        GoogleOidc::new(settings.clone())
+                    };
+                    #[cfg(not(feature = "google-fixture"))]
+                    let built = GoogleOidc::new(settings.clone());
+                    Some(built.map_err(|message| {
+                        Failure::Usage(format!("VINK_IDENTITY_GOOGLE_*: {message}"))
+                    })?)
+                }
                 None => None,
             };
             let mut policy = Policy::default();

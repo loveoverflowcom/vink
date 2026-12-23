@@ -351,6 +351,27 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                     return Err(format!("{id}: missing wire_status_reason"));
                 }
             }
+            "http_redirect" => {
+                if op.method != "GET" {
+                    return Err(format!("{id}: http_redirect is reserved for GET"));
+                }
+                if op.proto_request.is_some()
+                    || op.proto_response.is_some()
+                    || !op.raw_response_types.is_empty()
+                {
+                    return Err(format!("{id}: http_redirect carries no DTO"));
+                }
+                if op.cacheable == Some(true) {
+                    return Err(format!("{id}: http_redirect is never cacheable"));
+                }
+                if op
+                    .wire_status_reason
+                    .as_deref()
+                    .is_none_or(|s| s.trim().is_empty())
+                {
+                    return Err(format!("{id}: missing wire_status_reason"));
+                }
+            }
             other => return Err(format!("{id}: invalid wire_status `{other}`")),
         }
         for name in &op.fixtures {
@@ -778,6 +799,38 @@ mod tests {
                 validate(&root, &catalog).unwrap_err(),
                 format!("product.drafts.read_image: {expected}")
             );
+        }
+    }
+
+    #[test]
+    fn http_redirect_is_a_get_without_dto_cache_or_missing_reason() {
+        let root = crate::root();
+        let mut catalog = load(&root).unwrap();
+        validate(&root, &catalog).unwrap();
+        let index = catalog
+            .operation
+            .iter()
+            .position(|op| op.operation_id == "product.auth.google_callback")
+            .unwrap();
+        let redirect = catalog.operation[index].clone();
+        type Edit = fn(&mut Operation);
+        let cases: [(Edit, &str); 4] = [
+            (|op| op.method = "POST".into(), "reserved for GET"),
+            (
+                |op| op.proto_response = Some("vink.product.auth.v1.SessionState".into()),
+                "carries no DTO",
+            ),
+            (|op| op.cacheable = Some(true), "never cacheable"),
+            (
+                |op| op.wire_status_reason = Some(" ".into()),
+                "missing wire_status_reason",
+            ),
+        ];
+        for (edit, expected) in cases {
+            catalog.operation[index] = redirect.clone();
+            edit(&mut catalog.operation[index]);
+            let error = validate(&root, &catalog).unwrap_err();
+            assert!(error.contains(expected), "{expected}: {error}");
         }
     }
 

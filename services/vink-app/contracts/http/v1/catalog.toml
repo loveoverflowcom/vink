@@ -222,7 +222,7 @@ surface = "product"
 method = "GET"
 path = "/api/v1/auth/session"
 admission = "Khách hoặc phiên Product. Quyền Works/Comments trong account, cùng lượt đọc, no-store"
-fixtures = ["auth.session.active.json", "auth.session.needs_principal.json", "auth.session.active_account.json", "auth.session.active_account_notifications.json", "error.dependency_unavailable.json"]
+fixtures = ["auth.session.active.json", "auth.session.needs_principal.json", "auth.session.active_account.json", "auth.session.active_account_notifications.json", "auth.session.anonymous.google_available.json", "error.dependency_unavailable.json"]
 test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
 disposition = "EXTEND"
 provider = "vink-app"
@@ -232,7 +232,7 @@ wire_status = "protobuf_dual"
 proto_schema = "vink/product/auth/v1/auth.proto"
 proto_response = "vink.product.auth.v1.SessionState"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
-proto_fixtures = ["auth.session.active.pb", "auth.session.needs_principal.pb", "auth.session.active_account.pb", "auth.session.active_account_notifications.pb", "error.dependency_unavailable.pb"]
+proto_fixtures = ["auth.session.active.pb", "auth.session.needs_principal.pb", "auth.session.active_account.pb", "auth.session.active_account_notifications.pb", "auth.session.anonymous.google_available.pb", "error.dependency_unavailable.pb"]
 cacheable = false
 
 [[operation]]
@@ -298,6 +298,91 @@ proto_response = "vink.product.auth.v1.ProvisionedPrincipal"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
 proto_fixtures = ["auth.principal.request.pb", "auth.principal.response.pb", "error.principal_suspended.pb"]
 max_request_bytes = 32768
+cacheable = false
+
+[[operation]]
+operation_id = "product.auth.google_start"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/google.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/google/start"
+admission = "Khách, Origin Product, VINK_AUTH_GOOGLE và VINK_AUTH_SIGN_IN bật, capability Google sẵn sàng; no-store, no-referrer"
+fixtures = ["auth.google.start.request.json", "auth.google.start.response.json", "error.already_signed_in.json", "error.authority_not_configured.json", "error.rate_limited.json", "error.dependency_unavailable.json"]
+test_selector = "http::auth::google::tests::"
+disposition = "NEW"
+provider = "vink-app"
+callers = ["planned-web-1244"]
+migration_pr = "PR-04"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/auth/v1/auth.proto"
+proto_request = "vink.product.auth.v1.GoogleSignInStartRequest"
+proto_response = "vink.product.auth.v1.GoogleSignInStarted"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["auth.google.start.request.pb", "auth.google.start.response.pb", "error.already_signed_in.pb", "error.authority_not_configured.pb", "error.rate_limited.pb", "error.dependency_unavailable.pb"]
+max_request_bytes = 32768
+cacheable = false
+
+[[operation]]
+operation_id = "product.auth.google_callback"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/google.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/auth/google/callback"
+admission = "Điều hướng GET từ Google ngoài negotiate (chặn HEAD), cookie __Host-vink_google; luôn 303 /me?google=..., no-store, no-referrer"
+fixtures = []
+test_selector = "http::auth::google::tests::"
+disposition = "NEW"
+provider = "vink-app"
+callers = ["browser-navigation"]
+migration_pr = "PR-04"
+wire_status = "http_redirect"
+wire_status_reason = "OAuth callback trả 303 See Other về /me không có DTO, đặt ngoài wire::negotiate để nhận Accept: text/html"
+cacheable = false
+
+[[operation]]
+operation_id = "product.auth.google_link_complete"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/google.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/google/link/complete"
+admission = "Khách, Origin Product, cookie __Host-vink_google và __Host-vink_google_confirm cùng mã 6 số; no-store, no-referrer"
+fixtures = ["auth.complete.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.code_rejected.json", "error.challenge_closed.json", "error.google_already_linked.json", "error.already_signed_in.json", "error.account_disabled.json", "error.principal_suspended.json", "error.authority_not_configured.json", "error.rate_limited.json", "error.dependency_unavailable.json"]
+test_selector = "http::auth::google::tests::"
+disposition = "NEW"
+provider = "vink-app"
+callers = ["planned-web-1244"]
+migration_pr = "PR-04"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/auth/v1/auth.proto"
+proto_request = "vink.product.auth.v1.CompleteSignInRequest"
+proto_response = "vink.product.auth.v1.SessionState"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["auth.complete.request.pb", "auth.session.active.pb", "auth.session.needs_principal.pb", "error.code_rejected.pb", "error.challenge_closed.pb", "error.google_already_linked.pb", "error.already_signed_in.pb", "error.account_disabled.pb", "error.principal_suspended.pb", "error.authority_not_configured.pb", "error.rate_limited.pb", "error.dependency_unavailable.pb"]
+max_request_bytes = 32768
+cacheable = false
+
+[[operation]]
+operation_id = "product.auth.google_cancel"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/google.rs"
+surface = "product"
+method = "DELETE"
+path = "/api/v1/auth/google"
+admission = "Origin Product, hủy lượt đang chờ ngay cả khi tắt cờ hoặc chưa có cookie phiên; không gỡ liên kết Google"
+fixtures = ["error.dependency_unavailable.json"]
+test_selector = "http::auth::google::tests::"
+disposition = "NEW"
+provider = "vink-app"
+callers = ["planned-web-1244"]
+migration_pr = "PR-04"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/auth/v1/auth.proto"
+proto_response = "vink.product.common.v1.Empty"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["error.dependency_unavailable.pb"]
 cacheable = false
 
 [[operation]]

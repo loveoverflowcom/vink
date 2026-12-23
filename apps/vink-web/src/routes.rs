@@ -5,9 +5,11 @@
 //! `docs/architecture/canonical-urls-fixtures.json` (CHOICE-01 B, VDR-CANONICAL-URLS@r1).
 
 use percent_encoding::percent_decode_str;
-pub use vink_public_url::{MAX_SLUG_BYTES, Page, ascii_slug, canonical_uuid, encode_segment};
-
-use crate::follow_state::safe_profile_return;
+use vink_public_url::parse_valid_desk_query;
+pub use vink_public_url::{
+    MAX_SLUG_BYTES, Page, ascii_slug, canonical_uuid, desk_return_href, encode_segment,
+    profile_return_next_href, safe_internal_next, submitted_return_href,
+};
 
 pub(crate) const WORK_PREFIX: &str = "/w/";
 pub const HOME_PATH: &str = "/";
@@ -155,35 +157,6 @@ fn has_unsafe_path_syntax(path: &str) -> bool {
             .any(|b| b <= 0x1f || b == 0x7f || matches!(b, b'?' | b'#'))
 }
 
-fn parse_valid_desk_query(query: &str) -> Option<String> {
-    let (mut review, mut revision, mut decision) = (None, None, None);
-    for (key, value) in url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes()) {
-        let slot = match key.as_ref() {
-            "review" => &mut review,
-            "revision" => &mut revision,
-            "decision" => &mut decision,
-            _ => continue,
-        };
-        if slot.replace(value.into_owned()).is_some() {
-            return None;
-        }
-    }
-    let review = canonical_uuid(review.as_deref()?)?;
-    let mut out = url::form_urlencoded::Serializer::new(String::new());
-    out.append_pair("review", &review);
-    match (revision, decision) {
-        (None, None) => Some(out.finish()),
-        (Some(rev), Some(ver)) => {
-            let rev = canonical_uuid(&rev)?;
-            let ver = ver.parse::<i64>().ok().filter(|v| *v > 0)?;
-            out.append_pair("revision", &rev)
-                .append_pair("decision", &ver.to_string());
-            Some(out.finish())
-        }
-        _ => None,
-    }
-}
-
 fn parse_valid_decision_pair(query: &str) -> Option<(String, i64)> {
     let (mut revision, mut decision) = (None, None);
     for (key, value) in url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes()) {
@@ -203,69 +176,6 @@ fn parse_valid_decision_pair(query: &str) -> Option<(String, i64)> {
         .ok()
         .filter(|v| *v > 0)?;
     Some((rev, ver))
-}
-
-/// Validates a return URL for `/desk` (accepts canonical `/desk` and legacy `/ban-viet`).
-pub fn desk_return_href(next: &str) -> Option<String> {
-    if next == DESK_PATH || next == "/ban-viet" {
-        return Some(DESK_PATH.to_owned());
-    }
-    let drafts = desk_tab_href(crate::author_works::DeskTab::Drafts);
-    if next == drafts {
-        return Some(drafts);
-    }
-    let query = next
-        .strip_prefix("/desk?")
-        .or_else(|| next.strip_prefix("/ban-viet?"))?;
-    let normalized = parse_valid_desk_query(query)?;
-    Some(format!("{DESK_PATH}?{normalized}"))
-}
-
-/// Validates a return URL for a submitted revision (canonical or legacy).
-pub fn submitted_return_href(next: &str) -> Option<String> {
-    let (work, revision) = next
-        .strip_prefix("/desk/")
-        .and_then(|rest| rest.split_once("/revisions/"))
-        .or_else(|| {
-            next.strip_prefix("/ban-viet/")
-                .and_then(|rest| rest.split_once("/ban/"))
-        })?;
-    let work = canonical_uuid(work)?;
-    let revision = canonical_uuid(revision)?;
-    Some(desk_submitted_revision_href(&work, &revision))
-}
-
-/// Validates a return URL for an author profile or relationship list.
-pub fn profile_return_next_href(next: &str) -> Option<String> {
-    if next.contains('%') || next.bytes().any(|b| b <= 0x1f || b == 0x7f) {
-        return None;
-    }
-    safe_profile_return(next)
-}
-
-/// Typed internal `next` parser. Rejects external origins, protocol-relative URLs, encoded
-/// separators, dot segments and unknown destinations. Never returns a value usable as an open
-/// redirect.
-pub fn safe_internal_next(next: &str) -> Option<String> {
-    if next.is_empty()
-        || !next.starts_with('/')
-        || next.starts_with("//")
-        || next.contains('\\')
-        || next.contains('#')
-        || next.bytes().any(|b| b <= 0x1f || b == 0x7f)
-    {
-        return None;
-    }
-    let lower = next.to_ascii_lowercase();
-    if lower.contains("%2f") || lower.contains("%5c") || lower.contains("%2e") {
-        return None;
-    }
-    if next == crate::discovery::ExploreMode::FOLLOWING_HREF {
-        return Some(next.to_owned());
-    }
-    desk_return_href(next)
-        .or_else(|| submitted_return_href(next))
-        .or_else(|| profile_return_next_href(next))
 }
 
 fn single_query_param(query: &str, name: &str) -> Option<String> {

@@ -206,8 +206,8 @@ impl GoogleOidc {
         )
     }
 
-    /// Points token exchange and JWKS at a fixture issuer over plain HTTP. `serve` never calls it
-    /// and default builds do not contain it.
+    /// Points token exchange and JWKS at a loopback fixture issuer over plain HTTP or HTTPS.
+    /// Default builds omit this constructor and refuse fixture issuer env vars.
     #[cfg(any(test, feature = "google-fixture"))]
     pub fn for_fixture_issuer(
         settings: GoogleSettings,
@@ -217,6 +217,8 @@ impl GoogleOidc {
         max_concurrency: usize,
         clock: Clock,
     ) -> Result<Self, &'static str> {
+        validate_fixture_endpoint(token_endpoint.as_str())?;
+        validate_fixture_endpoint(jwks_endpoint.as_str())?;
         Self::build(
             settings,
             token_endpoint,
@@ -791,6 +793,39 @@ fn verify_claims(
         email_verified,
         hosted_domain,
     })
+}
+
+#[cfg(any(test, feature = "google-fixture"))]
+pub(crate) fn validate_fixture_endpoint(raw: &str) -> Result<Url, &'static str> {
+    if raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("fixture issuer URL must not contain whitespace or control characters");
+    }
+    let url = Url::parse(raw).map_err(|_| "fixture issuer URL must be a valid URL")?;
+    let loopback = match url.host_str() {
+        Some(host) if host.eq_ignore_ascii_case("localhost") => true,
+        Some(host) => {
+            host.parse::<std::net::Ipv4Addr>()
+                .is_ok_and(|ip| ip.is_loopback())
+                || host
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .and_then(|s| s.parse::<std::net::Ipv6Addr>().ok())
+                    .is_some_and(|ip| ip.is_loopback())
+        }
+        None => false,
+    };
+    if !matches!(url.scheme(), "http" | "https")
+        || !loopback
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(
+            "fixture issuer URL must use http(s) on loopback without userinfo, query or fragment",
+        );
+    }
+    Ok(url)
 }
 
 pub(crate) fn validate_redirect_uri(raw: &str, https_only: bool) -> Result<Url, &'static str> {

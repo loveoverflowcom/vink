@@ -2,7 +2,7 @@
 use crate::plan::{Artifact, Operation};
 use crate::process::cargo;
 use crate::web_dag::WebArtifactId;
-use crate::{checks, doctor, env, process, root, web_assets::Package};
+use crate::{checks, doctor, env, lifecycle, process, root, web_assets::Package};
 use std::path::Path;
 use std::time::Instant;
 
@@ -24,19 +24,7 @@ fn binary_command(
         Artifact::Identity => ("vink-identity", "vink-identity"),
         _ => return Err("expected a server binary".into()),
     };
-    let mut command = cargo(&root());
-    // cargo run sets these for xtask. Leaking its package identity into nested Cargo
-    // makes cc/ring invalidate the native dependencies shared with the next bootstrap.
-    for key in [
-        "CARGO_MANIFEST_DIR",
-        "CARGO_PKG_NAME",
-        "CARGO_PKG_VERSION_MAJOR",
-        "CARGO_PKG_VERSION_MINOR",
-        "CARGO_PKG_VERSION_PATCH",
-        "CARGO_PKG_VERSION_PRE",
-    ] {
-        command.env_remove(key);
-    }
+    let mut command = server_cargo();
     command.args(["build", "--locked", "-p", package, "--bin", bin]);
     let feature = match artifact {
         Artifact::App if api_only => Some("api"),
@@ -50,6 +38,52 @@ fn binary_command(
         command.arg("--release");
     }
     Ok(command)
+}
+
+fn server_cargo() -> std::process::Command {
+    let mut command = cargo(&root());
+    // cargo run sets these for xtask. Leaking its package identity into nested Cargo
+    // makes cc/ring invalidate the native dependencies shared with the next bootstrap.
+    for key in [
+        "CARGO_MANIFEST_DIR",
+        "CARGO_PKG_NAME",
+        "CARGO_PKG_VERSION_MAJOR",
+        "CARGO_PKG_VERSION_MINOR",
+        "CARGO_PKG_VERSION_PATCH",
+        "CARGO_PKG_VERSION_PRE",
+    ] {
+        command.env_remove(key);
+    }
+    command
+}
+
+/// `vink-identity` built with `google-fixture`, kept beside the default binary.
+pub const IDENTITY_GOOGLE_FIXTURE: &str = "vink-identity-google-fixture";
+
+/// The fixture Identity under its own name and the issuer process it talks to. Cargo writes both
+/// Identity builds to `target/debug/vink-identity`, so build the default binary after this.
+pub fn identity_google_fixture() -> Result<(), String> {
+    for target in [
+        ["--bin", "vink-identity"],
+        ["--example", "google-fixture-issuer"],
+    ] {
+        let mut command = server_cargo();
+        command
+            .args(["build", "--locked", "-p", "vink-identity"])
+            .args(["--features", "google-fixture"])
+            .args(target);
+        process::run(
+            &mut command,
+            &format!("build {} (google-fixture)", target[1]),
+        )?;
+        if target[0] == "--bin" {
+            let kept = lifecycle::binary(&root(), IDENTITY_GOOGLE_FIXTURE);
+            let _ = std::fs::remove_file(&kept);
+            std::fs::copy(lifecycle::binary(&root(), "vink-identity"), &kept)
+                .map_err(|e| format!("keep {}: {e}", kept.display()))?;
+        }
+    }
+    Ok(())
 }
 
 pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(), String> {

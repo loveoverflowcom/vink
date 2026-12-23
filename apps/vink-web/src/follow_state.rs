@@ -7,7 +7,7 @@ use crate::contract::{
     ApiError,
     follow::{
         FollowObserved, FollowReceipt, OwnRelationshipsSummary, PublicRelationships,
-        SetFollowRequest, SetFollowResponse, ViewerRelationship, valid_canonical_handle,
+        SetFollowRequest, SetFollowResponse, ViewerRelationship,
     },
 };
 
@@ -545,16 +545,15 @@ pub(crate) fn own_relationship_list_matches(
     author.handle == handle && author.valid_href().is_some() && *actual_direction == direction
 }
 
-/// Public return targets can never enter a private profile view.
-pub fn safe_profile_return(raw: &str) -> Option<String> {
-    safe_profile_return_for_owner(raw, None)
-}
+pub use vink_public_url::safe_profile_return;
 
 /// The caller must supply the verified current profile handle for a saved-list return.
+#[cfg(any(test, feature = "browser"))]
 pub(crate) fn safe_profile_return_for_owner(
     raw: &str,
     owner_handle: Option<&str>,
 ) -> Option<String> {
+    use crate::contract::follow::valid_canonical_handle;
     let trimmed = raw.trim();
     let rest = trimmed.strip_prefix("/@")?;
     if rest.contains('\\') || rest.contains('?') || rest.contains('#') {

@@ -180,6 +180,10 @@ impl AuthCopy for AuthError {
                 "Email này đã có tài khoản trên Vink. Hãy đăng nhập bằng mật khẩu hoặc mã email."
                     .into()
             }
+            Self::GoogleAlreadyLinked => {
+                "Tài khoản Vink này đã liên kết với một tài khoản Google khác. Hãy đăng nhập bằng mật khẩu hoặc mã email."
+                    .into()
+            }
             Self::AccountDisabled => {
                 "Tài khoản đang bị khóa đăng nhập. Hãy liên hệ Vink để được hỗ trợ."
                     .into()

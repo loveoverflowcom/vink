@@ -26,7 +26,8 @@ Rust owners: app, identity, store, xtask, web, notifications, ui, patterns, intl
   preview, web-auth, read-lifecycle, public-url, admin, media, work-views (alias: work-view-policy). verify unit --test runs one integration target (not postgres).
 API domains: all, auth, staff, publication, moderation, reports, discussion, drafts, endorsement, discovery,
   notifications, collections, social.
-API live scenarios: all, identity-rpc, staff-session, password-cutover, notifications-gateway.
+API live scenarios: all, identity-rpc, staff-session, password-cutover, google-sign-in,
+  notifications-gateway, notifications-web-push.
 PostgreSQL without a selector runs the full lane. --filter applies to owner tests only.
 Web scenarios: main (alias), editor-first-draft, editor-chrome, editor, editor-format,
   desk, appearance, reader, discussion, storage, discovery, restart, endorsement, review,

@@ -1,7 +1,8 @@
 //! ACC-03 Google sign-in on the real `vink-identity` binary (#1242): configuration errors, routes
 //! closed by default, and an enabled authority whose only way out is a CONNECT proxy that refuses
-//! every tunnel. The binary's Google endpoints are fixed, so a successful exchange is covered by
-//! the crate's fixture-issuer test on a real socket, not here. Nothing reaches Google.
+//! every tunnel. The default binary's Google endpoints are fixed and it refuses a fixture issuer;
+//! successful exchanges are covered by the crate's fixture-issuer test and, with both binaries, by
+//! `email_code/google_sign_in.rs`. Nothing reaches Google.
 
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
@@ -153,6 +154,24 @@ impl Run<'_> {
                     ),
                 ],
                 "redirect URI must use https://",
+            ),
+            (
+                "google-fixture-in-default-build",
+                "native",
+                vec![
+                    id,
+                    file,
+                    redirect,
+                    (
+                        "VINK_IDENTITY_GOOGLE_FIXTURE_TOKEN_URL",
+                        "http://127.0.0.1:9/token",
+                    ),
+                    (
+                        "VINK_IDENTITY_GOOGLE_FIXTURE_JWKS_URL",
+                        "http://127.0.0.1:9/jwks",
+                    ),
+                ],
+                "VINK_IDENTITY_GOOGLE_FIXTURE_*: not available in default builds",
             ),
         ] {
             let mut env = vec![

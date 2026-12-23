@@ -38,16 +38,7 @@ impl FollowDirection {
     }
 }
 
-pub fn valid_canonical_handle(raw: &str) -> bool {
-    !raw.is_empty()
-        && raw.len() <= 40
-        && raw.split('-').all(|group| {
-            !group.is_empty()
-                && group
-                    .bytes()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        })
-}
+pub use vink_public_url::valid_canonical_handle;
 
 fn valid_relation_href<'a>(raw: &'a str, segment: &str) -> Option<&'a str> {
     let rest = raw.strip_prefix("/@")?;

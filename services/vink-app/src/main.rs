@@ -1501,6 +1501,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     }))
     .with_sign_in(identity::sign_in_client(&config))
     .with_sign_in_enabled(config.sign_in_enabled)
+    .with_google_enabled(config.auth_google_enabled)
     .with_staff(
         config
             .staff
@@ -1601,6 +1602,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         origin = %config.public_origin,
         profile = ?config.profile,
         sign_in = if config.sign_in_enabled { "enabled" } else { "disabled" },
+        google_sign_in = if config.auth_google_enabled { "enabled" } else { "disabled" },
         trusted_proxies = !config.trusted_proxies.is_empty(),
         work_views = if config.work_view_digest_key.is_some() { "configured" } else { "unconfigured" },
         "vink-app listening"

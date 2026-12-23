@@ -66,8 +66,8 @@ impl Flow<'_> {
             "PUT",
             &draft_url,
             Some(json!({
-                "expected_version":version, "title":"Bài thử kiểm duyệt",
-                "document":{"format":"default","source":"Văn bản tổng hợp để kiểm thử quy trình phản đối."}
+                "expected_version":version,
+                "document":{"format":"markdown","source":"# Bài thử kiểm duyệt\n\nVăn bản tổng hợp để kiểm thử quy trình phản đối."}
             })),
         )?;
         saved.expect("Author saves draft", 200, "version")?;

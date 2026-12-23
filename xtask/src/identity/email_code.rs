@@ -24,6 +24,7 @@ use super::{Run, expect, request, sql};
 use crate::lifecycle;
 
 mod external_unlink;
+mod google_sign_in;
 mod password_cutover;
 mod staff_session;
 
@@ -37,6 +38,50 @@ struct Reply {
 }
 
 impl Reply {
+    fn parse(raw: &[u8]) -> Result<Self, String> {
+        let raw = String::from_utf8_lossy(raw).into_owned();
+        let (head, body) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+        let status = head
+            .get(9..12)
+            .and_then(|code| code.parse().ok())
+            .ok_or_else(|| format!("not an HTTP response: {raw:?}"))?;
+        let cookies = head
+            .lines()
+            .filter_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("set-cookie").then(|| {
+                    let pair = value.trim().split(';').next().unwrap_or_default();
+                    let (n, v) = pair.split_once('=').unwrap_or((pair, ""));
+                    (n.to_string(), v.to_string())
+                })
+            })
+            .collect();
+        let retry_after = head.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("retry-after")
+                .then(|| value.trim().to_string())
+        });
+        // Chunked bodies are small JSON here; strip chunk-size lines if present.
+        let body = if head
+            .to_ascii_lowercase()
+            .contains("transfer-encoding: chunked")
+        {
+            body.lines()
+                .filter(|line| usize::from_str_radix(line.trim(), 16).is_err())
+                .collect::<Vec<_>>()
+                .join("")
+        } else {
+            body.to_string()
+        };
+        Ok(Self {
+            status,
+            cookies,
+            retry_after,
+            head: head.to_string(),
+            body,
+        })
+    }
+
     fn json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or(Value::Null)
     }
@@ -60,6 +105,36 @@ impl Reply {
     }
 }
 
+/// One HTTP/1.1 request over loopback TCP; the raw response.
+fn send(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<Vec<u8>, String> {
+    let mut stream =
+        std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .map_err(|e| e.to_string())?;
+    let mut head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    head.push_str("\r\n");
+    stream
+        .write_all(head.as_bytes())
+        .and_then(|()| stream.write_all(body))
+        .map_err(|e| e.to_string())?;
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    Ok(raw)
+}
+
 fn exchange(
     port: u16,
     method: &str,
@@ -67,70 +142,12 @@ fn exchange(
     headers: &[(&str, &str)],
     body: Option<&str>,
 ) -> Result<Reply, String> {
-    let mut stream =
-        std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
-    stream
-        .set_read_timeout(Some(Duration::from_secs(10)))
-        .map_err(|e| e.to_string())?;
     let body = body.unwrap_or("");
-    let mut head = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n",
-        body.len()
-    );
+    let mut headers = headers.to_vec();
     if !body.is_empty() {
-        head.push_str("Content-Type: application/json\r\n");
+        headers.push(("Content-Type", "application/json"));
     }
-    for (name, value) in headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
-    }
-    head.push_str("\r\n");
-    stream
-        .write_all(head.as_bytes())
-        .and_then(|()| stream.write_all(body.as_bytes()))
-        .map_err(|e| e.to_string())?;
-    let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
-    let raw = String::from_utf8_lossy(&raw).into_owned();
-    let (head, body) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
-    let status = head
-        .get(9..12)
-        .and_then(|code| code.parse().ok())
-        .ok_or_else(|| format!("not an HTTP response: {raw:?}"))?;
-    let cookies = head
-        .lines()
-        .filter_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case("set-cookie").then(|| {
-                let pair = value.trim().split(';').next().unwrap_or_default();
-                let (n, v) = pair.split_once('=').unwrap_or((pair, ""));
-                (n.to_string(), v.to_string())
-            })
-        })
-        .collect();
-    let retry_after = head.lines().find_map(|line| {
-        let (name, value) = line.split_once(':')?;
-        name.eq_ignore_ascii_case("retry-after")
-            .then(|| value.trim().to_string())
-    });
-    // Chunked bodies are small JSON here; strip chunk-size lines if present.
-    let body = if head
-        .to_ascii_lowercase()
-        .contains("transfer-encoding: chunked")
-    {
-        body.lines()
-            .filter(|line| usize::from_str_radix(line.trim(), 16).is_err())
-            .collect::<Vec<_>>()
-            .join("")
-    } else {
-        body.to_string()
-    };
-    Ok(Reply {
-        status,
-        cookies,
-        retry_after,
-        head: head.to_string(),
-        body,
-    })
+    Reply::parse(&send(port, method, path, &headers, body.as_bytes())?)
 }
 
 /// A signed-in client: its session cookie as the App set it.

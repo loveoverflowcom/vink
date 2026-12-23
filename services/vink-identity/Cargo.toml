@@ -13,8 +13,13 @@ workspace = true
 [features]
 # Only exposes an opt-in state constructor for qualification harnesses. serve never uses it.
 recovery-fixture = []
-# Only exposes a constructor that points Google token/JWKS requests at a test issuer. serve never uses it.
+# Lets `serve` and the PostgreSQL tests use a loopback fixture issuer in place of Google. Default builds omit it.
 google-fixture = []
+
+[[example]]
+name = "google-fixture-issuer"
+path = "examples/google_fixture_issuer.rs"
+required-features = ["google-fixture"]
 
 [dependencies]
 vink-store-postgres = { path = "../../packages/store-postgres" }

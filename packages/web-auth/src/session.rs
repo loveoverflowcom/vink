@@ -75,6 +75,15 @@ pub struct SessionAnswer<P> {
     /// `POST /auth/sign-in/complete`: present when a new mailbox must complete Stage 3 setup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registration_required: Option<RegistrationRequired>,
+    /// Guest `GET /auth/session` only: `Some(true)` enables the Google sign-in button hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub google_available: Option<bool>,
+}
+
+impl<P> SessionAnswer<P> {
+    pub fn is_google_available(&self) -> bool {
+        self.google_available == Some(true)
+    }
 }
 
 /// `POST /auth/login` input. It exists only in the form and the request that
@@ -396,6 +405,7 @@ mod tests {
                 principal_id: Some("a".into()),
                 account: Some(account("a")),
                 registration_required: None,
+                google_available: None,
             };
             assert_eq!(
                 SessionRead::from_answer(answer),

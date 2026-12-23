@@ -50,6 +50,7 @@ VINK_IDENTITY_SOCKET=/run/vink/identity.sock
 VINK_IDENTITY_SERVER_UID=<uid của vink-identity>
 VINK_TRUSTED_PROXIES=<IP/CIDR của reverse proxy>   # để trống nếu App nhận kết nối trực tiếp
 VINK_AUTH_SIGN_IN=disabled                          # mặc định ở production; xem §3
+# VINK_AUTH_GOOGLE: chưa đặt trước khi đạt google-sign-in.md, mục 7
 # VINK_STAFF_ORIGIN / VINK_STAFF_SIGN_IN: chưa đặt trước gate Q14 (#747); xem staff-session.md
 ```
 

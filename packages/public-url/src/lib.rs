@@ -3,6 +3,13 @@
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
+mod next;
+pub use next::{
+    FOLLOWING_HREF, MAX_INTERNAL_NEXT_BYTES, desk_return_href, parse_valid_desk_query,
+    profile_return_next_href, safe_internal_next, safe_profile_return, submitted_return_href,
+    valid_canonical_handle,
+};
+
 const SEGMENT_ENCODE: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'_')
