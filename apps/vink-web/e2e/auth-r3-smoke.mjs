@@ -1,3 +1,5 @@
+import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
+
 // Shared Auth composition (R3.3) on the actual Product hosts. The caller supplies the route,
 // theme and text size, and decides which matched scenes to capture.
 const modes = {

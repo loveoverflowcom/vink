@@ -63,47 +63,26 @@ function parseGoogleAuthorize(urlString) {
   };
 }
 
-/** Captures the next `/google/start` response and aborts real navigation to accounts.google.com. */
+/** Presses the Google button and stops the navigation at Chrome's edge: nothing leaves loopback. */
 async function startGoogleAndCapture(page, check, label, clickTarget = '#google-sign-in') {
   let authorizeUrl = null;
-  let blockedExternal = false;
-  await page.send('Fetch.enable', {
-    patterns: [
-      { urlPattern: 'https://accounts.google.com/*', requestStage: 'Request' },
-      { urlPattern: '*/api/v1/auth/google/start', requestStage: 'Response' },
-    ],
-  });
-  const handler = async (event) => {
+  const handler = (event) => {
     if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
-    const { requestId, request, responseStatusCode } = event.params;
-    if (request.url.startsWith('https://accounts.google.com/')) {
-      blockedExternal = true;
-      await page.send('Fetch.failRequest', { requestId, errorReason: 'Aborted' }).catch(() => {});
-      return;
-    }
-    if (responseStatusCode) {
-      const body = await page.send('Fetch.getResponseBody', { requestId }).catch(() => null);
-      if (body?.body) {
-        const text = body.base64Encoded ? Buffer.from(body.body, 'base64').toString('utf8') : body.body;
-        try {
-          authorizeUrl = JSON.parse(text).authorize_url ?? null;
-        } catch {}
-      }
-      await page.send('Fetch.continueResponse', { requestId }).catch(() => {});
-      return;
-    }
-    await page.send('Fetch.continueRequest', { requestId }).catch(() => {});
+    // The address Chrome was really sent to, whatever codec the App answered in.
+    authorizeUrl = event.params.request.url;
+    page.send('Fetch.failRequest', { requestId: event.params.requestId, errorReason: 'Aborted' }).catch(() => {});
   };
   page.cdp.listeners.push(handler);
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://accounts.google.com/*', requestStage: 'Request' }] });
   try {
+    await page.waitFor(`document.querySelector(${JSON.stringify(clickTarget)})?.dataset.state === 'enabled'`, `${label}: Google button enabled`);
     await page.click(clickTarget);
     const deadline = Date.now() + 8000;
     while (!authorizeUrl && Date.now() < deadline) await sleep(50);
-    await sleep(150);
-    check(Boolean(authorizeUrl) && blockedExternal, `#1244 ${label}: intercepted accounts.google.com without leaving loopback`);
+    check(Boolean(authorizeUrl), `#1244 ${label}: Chrome is sent to accounts.google.com and stopped there`);
     return parseGoogleAuthorize(authorizeUrl);
   } finally {
-    page.cdp.listeners = page.cdp.listeners.filter((fn) => fn !== handler);
+    page.cdp.listeners.splice(page.cdp.listeners.indexOf(handler), 1);
     await page.send('Fetch.disable').catch(() => {});
   }
 }
@@ -136,7 +115,7 @@ async function holdWholeAnswer(page, base, method, path) {
           method,
           redirect: 'manual',
           headers: {
-            ...request.headers,
+            ...Object.fromEntries(Object.entries(request.headers).filter(([name]) => /^(accept|content-type)$/i.test(name))),
             Origin: base,
             Cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
           },
@@ -280,7 +259,7 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
   // #1240 AC-03: Tab follows the reading order.
   await page.eval(`${q('#password-login-username')}.focus()`);
   const stops = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     stops.push(await page.eval(`(() => { const a = document.activeElement; return a.id || (a.closest('.vk-ui-field__reveal') ? 'reveal' : a.tagName); })()`));
     await page.key('Tab');
   }
