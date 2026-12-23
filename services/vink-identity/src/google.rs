@@ -8,7 +8,7 @@
 //! Secrets, codes, verifiers, nonces, raw tokens, `sub` and emails never enter `Debug`, logs or
 //! error variants.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::Read as _;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use jsonwebtoken::jwk::{AlgorithmParameters, EllipticCurve, JwkSet, KeyAlgorithm, PublicKeyUse};
+use jsonwebtoken::jwk::{AlgorithmParameters, EllipticCurve, Jwk, KeyAlgorithm, PublicKeyUse};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
-use reqwest::header::{CACHE_CONTROL, EXPIRES};
-use reqwest::{Client, Response, Url};
+use reqwest::header::{AGE, CACHE_CONTROL, EXPIRES};
+use reqwest::{Client, Response, StatusCode, Url};
 use serde::Deserialize;
 use serde_json::Value;
 use subtle::ConstantTimeEq as _;
@@ -27,8 +27,7 @@ use tokio::sync::{Mutex, OwnedSemaphorePermit, RwLock, Semaphore};
 
 use crate::email_code::EmailAddress;
 use crate::external::{
-    ExternalProvider, OAuthNonce, OAuthState, PkceVerifier, ProviderSubject,
-    VerifiedExternalClaims,
+    ExternalProvider, OAuthNonce, OAuthState, PkceVerifier, ProviderSubject, VerifiedExternalClaims,
 };
 
 pub const GOOGLE_AUTHORIZE_ENDPOINT: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -42,14 +41,19 @@ const GOOGLE_ISSUERS: [&str; 2] = ["https://accounts.google.com", "accounts.goog
 pub const GOOGLE_IO_BUDGET: Duration = Duration::from_secs(3);
 /// Cap simultaneous in-flight Google flows so a Google outage cannot starve password/OTP auth.
 pub const GOOGLE_MAX_CONCURRENCY: usize = 8;
+/// An unknown `kid` reloads a still-fresh key set at most once per minute.
 const JWKS_REFRESH_COOLDOWN: Duration = Duration::from_secs(60);
+/// After a failed key download, sign-ins share that failure instead of each asking Google again.
+const JWKS_FAILURE_BACKOFF: Duration = Duration::from_secs(5);
+/// A download cut short with less budget than this says nothing about Google's health.
+const JWKS_FAILURE_MIN_BUDGET: Duration = Duration::from_secs(1);
 const MAX_JWKS_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_TOKEN_RESPONSE_BYTES: usize = 16 * 1024;
 const MAX_JWKS_BYTES: usize = 64 * 1024;
 const MAX_ID_TOKEN_BYTES: usize = 8 * 1024;
 const MAX_CLIENT_SECRET_BYTES: u64 = 1024;
 const CLOCK_SKEW_SECONDS: i64 = 30;
-const MIN_RSA_MODULUS_BYTES: usize = 256;
+const MIN_RSA_MODULUS_BITS: usize = 2048;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct GoogleSettings {
@@ -74,13 +78,16 @@ pub enum GoogleError {
     /// Signature, header, issuer, audience, `azp`, expiry, `iat`, nonce, `sub` or token shape failed
     /// verification. The sign-in is already consumed and must close without entering T2.
     InvalidToken,
-    /// Google timed out, returned 5xx/network/TLS error, JWKS is expired/unavailable, the
-    /// unknown-`kid` refresh cooldown blocked refetching, or the concurrency cap is saturated.
+    /// Google timed out, returned 5xx/network/TLS error or refused our own client credentials,
+    /// JWKS is expired/unavailable, a refresh cooldown blocked refetching, or the concurrency cap
+    /// is saturated.
     Unavailable,
 }
 
 /// Holds one slot of [`GoogleOidc`]'s concurrency limiter for the duration of a callback flow.
 pub(crate) struct GooglePermit(#[allow(dead_code)] OwnedSemaphorePermit);
+
+pub type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
 
 #[derive(Clone)]
 pub struct GoogleOidc {
@@ -91,7 +98,6 @@ struct Inner {
     client_id: String,
     client_secret_file: PathBuf,
     redirect_uri: String,
-    authorize_endpoint: Url,
     token_endpoint: Url,
     jwks_endpoint: Url,
     http: Client,
@@ -99,7 +105,7 @@ struct Inner {
     concurrency: Arc<Semaphore>,
     jwks: RwLock<JwksCache>,
     refresh_lock: Mutex<()>,
-    clock: Arc<dyn Fn() -> SystemTime + Send + Sync>,
+    clock: Clock,
 }
 
 #[derive(Default)]
@@ -107,6 +113,7 @@ struct JwksCache {
     keys: HashMap<String, CachedKey>,
     expires_at: Option<SystemTime>,
     last_forced_refresh: Option<SystemTime>,
+    last_failed_refresh: Option<SystemTime>,
 }
 
 #[derive(Clone)]
@@ -119,9 +126,21 @@ enum CachedKey {
     Ambiguous,
 }
 
-#[derive(Debug, Deserialize)]
+/// No `Debug`: it holds the raw ID token.
+#[derive(Deserialize)]
 struct TokenResponse {
     id_token: String,
+}
+
+#[derive(Deserialize)]
+struct TokenErrorResponse {
+    error: String,
+}
+
+/// Keys stay raw here so one entry this service cannot read never discards the whole set.
+#[derive(Deserialize)]
+struct RawJwks {
+    keys: Vec<Value>,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +157,9 @@ struct RawJwtHeader {
     x5t: Option<Value>,
     #[serde(default, rename = "x5t#S256")]
     x5t_s256: Option<Value>,
+    /// RFC 7515 §4.1.11: a verifier must refuse critical extensions it does not implement.
+    #[serde(default)]
+    crit: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -175,7 +197,6 @@ impl GoogleOidc {
     pub fn new(settings: GoogleSettings) -> Result<Self, &'static str> {
         Self::build(
             settings,
-            Url::parse(GOOGLE_AUTHORIZE_ENDPOINT).expect("fixed Google authorize URL"),
             Url::parse(GOOGLE_TOKEN_ENDPOINT).expect("fixed Google token URL"),
             Url::parse(GOOGLE_JWKS_ENDPOINT).expect("fixed Google JWKS URL"),
             true,
@@ -185,20 +206,19 @@ impl GoogleOidc {
         )
     }
 
-    #[cfg(test)]
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn for_testing(
+    /// Points token exchange and JWKS at a fixture issuer over plain HTTP. `serve` never calls it
+    /// and default builds do not contain it.
+    #[cfg(any(test, feature = "google-fixture"))]
+    pub fn for_fixture_issuer(
         settings: GoogleSettings,
-        authorize_endpoint: Url,
         token_endpoint: Url,
         jwks_endpoint: Url,
         io_budget: Duration,
         max_concurrency: usize,
-        clock: Arc<dyn Fn() -> SystemTime + Send + Sync>,
+        clock: Clock,
     ) -> Result<Self, &'static str> {
         Self::build(
             settings,
-            authorize_endpoint,
             token_endpoint,
             jwks_endpoint,
             false,
@@ -208,16 +228,14 @@ impl GoogleOidc {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn build(
         settings: GoogleSettings,
-        authorize_endpoint: Url,
         token_endpoint: Url,
         jwks_endpoint: Url,
         https_only: bool,
         io_budget: Duration,
         max_concurrency: usize,
-        clock: Arc<dyn Fn() -> SystemTime + Send + Sync>,
+        clock: Clock,
     ) -> Result<Self, &'static str> {
         if settings.client_id.is_empty()
             || settings.client_id.len() > 256
@@ -255,7 +273,6 @@ impl GoogleOidc {
                 client_id: settings.client_id,
                 client_secret_file: settings.client_secret_file,
                 redirect_uri: settings.redirect_uri,
-                authorize_endpoint,
                 token_endpoint,
                 jwks_endpoint,
                 http,
@@ -287,7 +304,7 @@ impl GoogleOidc {
         nonce: &OAuthNonce,
         verifier: &PkceVerifier,
     ) -> String {
-        let mut url = self.inner.authorize_endpoint.clone();
+        let mut url = Url::parse(GOOGLE_AUTHORIZE_ENDPOINT).expect("fixed Google authorize URL");
         url.query_pairs_mut()
             .append_pair("client_id", &self.inner.client_id)
             .append_pair("redirect_uri", &self.inner.redirect_uri)
@@ -301,18 +318,25 @@ impl GoogleOidc {
     }
 
     /// Exchanges `code` once over TLS with PKCE `verifier`, then verifies the returned ID token
-    /// against the cached/refreshed Google JWKS within a single shared I/O budget. Drops all
-    /// tokens immediately after extracting [`VerifiedExternalClaims`].
+    /// against the cached/refreshed Google JWKS within a single shared I/O budget that also ends at
+    /// the caller's `cutoff`. Drops all tokens immediately after extracting
+    /// [`VerifiedExternalClaims`].
     pub async fn exchange_and_verify(
         &self,
         code: &str,
         verifier: &PkceVerifier,
         expected_nonce: &OAuthNonce,
+        cutoff: Instant,
     ) -> Result<VerifiedExternalClaims, GoogleError> {
-        let deadline = Instant::now() + self.inner.io_budget;
+        let deadline = cutoff.min(Instant::now() + self.inner.io_budget);
         let id_token = self.exchange_code(code, verifier, deadline).await?;
-        self.verify_id_token(&id_token, expected_nonce, deadline)
-            .await
+        let result = self
+            .verify_id_token(&id_token, expected_nonce, deadline)
+            .await;
+        if result == Err(GoogleError::InvalidToken) {
+            tracing::warn!("google id token was refused");
+        }
+        result
     }
 
     async fn exchange_code(
@@ -322,8 +346,8 @@ impl GoogleOidc {
         deadline: Instant,
     ) -> Result<String, GoogleError> {
         let remaining = remaining_budget(deadline)?;
-        let secret =
-            read_client_secret(&self.inner.client_secret_file).map_err(|_| GoogleError::Unavailable)?;
+        let secret = read_client_secret(&self.inner.client_secret_file)
+            .map_err(|_| GoogleError::Unavailable)?;
         let form = [
             ("grant_type", "authorization_code"),
             ("code", code),
@@ -343,13 +367,24 @@ impl GoogleOidc {
             .map_err(|_| GoogleError::Unavailable)?
             .map_err(|_| GoogleError::Unavailable)?;
         let status = response.status();
-        if status.is_redirection() {
-            return Err(GoogleError::Unavailable);
-        }
         if !status.is_success() {
-            return Err(match status.as_u16() {
-                400 | 401 => GoogleError::InvalidToken,
-                _ => GoogleError::Unavailable,
+            // Only `invalid_grant` means this code is unusable. Refused client credentials, a
+            // redirect or an outage is a dependency failure, not a stale sign-in.
+            let stale_code = status == StatusCode::BAD_REQUEST
+                && read_bounded(response, MAX_TOKEN_RESPONSE_BYTES, deadline)
+                    .await
+                    .ok()
+                    .and_then(|body| serde_json::from_slice::<TokenErrorResponse>(&body).ok())
+                    .is_some_and(|body| body.error == "invalid_grant");
+            tracing::warn!(
+                status = status.as_u16(),
+                stale_code,
+                "google token endpoint refused the exchange"
+            );
+            return Err(if stale_code {
+                GoogleError::InvalidToken
+            } else {
+                GoogleError::Unavailable
             });
         }
         let body = read_bounded(response, MAX_TOKEN_RESPONSE_BYTES, deadline).await?;
@@ -367,13 +402,10 @@ impl GoogleOidc {
         expected_nonce: &OAuthNonce,
         deadline: Instant,
     ) -> Result<VerifiedExternalClaims, GoogleError> {
-        if token.is_empty()
-            || token.len() > MAX_ID_TOKEN_BYTES
-            || token.split('.').count() != 3
-        {
+        if token.is_empty() || token.len() > MAX_ID_TOKEN_BYTES || token.split('.').count() != 3 {
             return Err(GoogleError::InvalidToken);
         }
-        reject_embedded_key_headers(token)?;
+        reject_unsupported_headers(token)?;
         let header = decode_header(token).map_err(|_| GoogleError::InvalidToken)?;
         if !matches!(header.alg, Algorithm::RS256 | Algorithm::ES256) {
             return Err(GoogleError::InvalidToken);
@@ -419,44 +451,48 @@ impl GoogleOidc {
             .map_err(|_| GoogleError::Unavailable)?;
 
         let now = (self.inner.clock)();
-        {
+        let cache_fresh = {
             let cache = self.inner.jwks.read().await;
             if let Some(result) = lookup_fresh_key(&cache, kid, alg, now) {
                 return result;
             }
-            let cache_fresh = cache.expires_at.is_some_and(|exp| now < exp);
-            if cache_fresh && !can_force_refresh(cache.last_forced_refresh, now) {
+            if !cooled_down(cache.last_failed_refresh, JWKS_FAILURE_BACKOFF, now) {
                 return Err(GoogleError::Unavailable);
             }
+            let cache_fresh = cache.expires_at.is_some_and(|exp| now < exp);
+            if cache_fresh && !cooled_down(cache.last_forced_refresh, JWKS_REFRESH_COOLDOWN, now) {
+                return Err(GoogleError::Unavailable);
+            }
+            cache_fresh
+        };
+        if cache_fresh {
+            // Recorded before the request, so a cancelled or failed download still counts.
+            self.inner.jwks.write().await.last_forced_refresh = Some(now);
         }
 
-        let cache_was_fresh = {
-            let mut cache = self.inner.jwks.write().await;
-            let was_fresh = cache.expires_at.is_some_and(|exp| now < exp);
-            if was_fresh {
-                cache.last_forced_refresh = Some(now);
-            }
-            was_fresh
-        };
-
-        let fetched = self.fetch_jwks(deadline, now).await;
-        match fetched {
+        let budget = remaining_budget(deadline)?;
+        match self.fetch_jwks(deadline, now).await {
             Ok((keys, expires_at)) => {
-                let mut cache = self.inner.jwks.write().await;
-                cache.keys = keys;
-                cache.expires_at = expires_at;
-                match cache.keys.get(kid) {
+                let key = match keys.get(kid) {
                     Some(CachedKey::Usable { alg: key_alg, key }) if *key_alg == alg => {
                         Ok(key.clone())
                     }
-                    Some(CachedKey::Usable { .. })
-                    | Some(CachedKey::Ambiguous)
-                    | None => Err(GoogleError::InvalidToken),
-                }
+                    Some(CachedKey::Usable { .. } | CachedKey::Ambiguous) | None => {
+                        Err(GoogleError::InvalidToken)
+                    }
+                };
+                let mut cache = self.inner.jwks.write().await;
+                cache.keys = keys;
+                cache.expires_at = expires_at;
+                cache.last_failed_refresh = None;
+                key
             }
-            Err(_) => {
-                let _ = cache_was_fresh;
-                Err(GoogleError::Unavailable)
+            Err(error) => {
+                tracing::warn!("google signing keys are unavailable");
+                if budget >= JWKS_FAILURE_MIN_BUDGET || remaining_budget(deadline).is_ok() {
+                    self.inner.jwks.write().await.last_failed_refresh = Some((self.inner.clock)());
+                }
+                Err(error)
             }
         }
     }
@@ -473,13 +509,20 @@ impl GoogleOidc {
             .map_err(|_| GoogleError::Unavailable)?
             .map_err(|_| GoogleError::Unavailable)?;
         let status = response.status();
-        if status.is_redirection() || !status.is_success() {
+        if !status.is_success() {
             return Err(GoogleError::Unavailable);
         }
         let ttl = jwks_cache_ttl(response.headers(), now);
         let body = read_bounded(response, MAX_JWKS_BYTES, deadline).await?;
-        let set: JwkSet = serde_json::from_slice(&body).map_err(|_| GoogleError::Unavailable)?;
+        let set: RawJwks = serde_json::from_slice(&body).map_err(|_| GoogleError::Unavailable)?;
         let keys = build_key_map(set);
+        // A set without one usable key must not replace keys that still verify.
+        if !keys
+            .values()
+            .any(|key| matches!(key, CachedKey::Usable { .. }))
+        {
+            return Err(GoogleError::Unavailable);
+        }
         let expires_at = if ttl.is_zero() {
             None
         } else {
@@ -542,113 +585,126 @@ fn lookup_fresh_key(
     }
 }
 
-fn can_force_refresh(last_forced_refresh: Option<SystemTime>, now: SystemTime) -> bool {
-    match last_forced_refresh {
-        None => true,
-        Some(last) => now
-            .duration_since(last)
-            .is_ok_and(|elapsed| elapsed >= JWKS_REFRESH_COOLDOWN),
-    }
+/// A clock that moved backwards counts as elapsed: it must not block a refresh until it catches up.
+fn cooled_down(last: Option<SystemTime>, wait: Duration, now: SystemTime) -> bool {
+    last.is_none_or(|last| {
+        now.duration_since(last)
+            .map_or(true, |elapsed| elapsed >= wait)
+    })
 }
 
+/// Remaining freshness of a JWKS response: `max-age` less `Age`, else `Expires`, capped at one day.
+/// Anything missing, contradictory or forbidding storage is zero, so the set serves one sign-in.
 fn jwks_cache_ttl(headers: &reqwest::header::HeaderMap, now: SystemTime) -> Duration {
-    if let Some(raw) = headers.get(CACHE_CONTROL).and_then(|v| v.to_str().ok()) {
-        let mut max_age = None;
+    let mut max_age = None;
+    for raw in headers.get_all(CACHE_CONTROL) {
+        let Ok(raw) = raw.to_str() else {
+            return Duration::ZERO;
+        };
         for directive in raw.split(',').map(str::trim) {
-            if directive.eq_ignore_ascii_case("no-store")
-                || directive.eq_ignore_ascii_case("no-cache")
-            {
+            let (name, value) = directive.split_once('=').unwrap_or((directive, ""));
+            let name = name.trim();
+            if name.eq_ignore_ascii_case("no-store") || name.eq_ignore_ascii_case("no-cache") {
                 return Duration::ZERO;
             }
-            if let Some((name, val)) = directive.split_once('=')
-                && name.trim().eq_ignore_ascii_case("max-age")
-            {
-                let trimmed = val.trim().trim_matches('"');
-                if !trimmed.is_empty() && trimmed.bytes().all(|b| b.is_ascii_digit()) {
-                    max_age = trimmed.parse::<u64>().ok();
-                } else {
+            if name.eq_ignore_ascii_case("max-age") {
+                let value = value.trim().trim_matches('"');
+                if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
                     return Duration::ZERO;
                 }
+                let secs = value.parse::<u64>().unwrap_or(u64::MAX);
+                max_age = Some(max_age.map_or(secs, |seen: u64| seen.min(secs)));
             }
         }
-        if let Some(secs) = max_age {
-            return Duration::from_secs(secs).min(MAX_JWKS_CACHE_TTL);
-        }
     }
-    if let Some(raw) = headers.get(EXPIRES).and_then(|v| v.to_str().ok())
-        && let Ok(expires) = httpdate::parse_http_date(raw.trim())
-    {
-        return expires
-            .duration_since(now)
-            .unwrap_or(Duration::ZERO)
-            .min(MAX_JWKS_CACHE_TTL);
+    if let Some(max_age) = max_age {
+        let age = match headers.get(AGE) {
+            None => 0,
+            Some(raw) => match raw.to_str().ok().and_then(|raw| raw.trim().parse().ok()) {
+                Some(age) => age,
+                None => return Duration::ZERO,
+            },
+        };
+        return Duration::from_secs(max_age.saturating_sub(age)).min(MAX_JWKS_CACHE_TTL);
     }
-    Duration::ZERO
+    headers
+        .get(EXPIRES)
+        .and_then(|raw| raw.to_str().ok())
+        .and_then(|raw| httpdate::parse_http_date(raw.trim()).ok())
+        .and_then(|expires| expires.duration_since(now).ok())
+        .unwrap_or(Duration::ZERO)
+        .min(MAX_JWKS_CACHE_TTL)
 }
 
-fn build_key_map(set: JwkSet) -> HashMap<String, CachedKey> {
-    use base64::Engine as _;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-
-    let mut keys: HashMap<String, CachedKey> = HashMap::new();
-    for jwk in set.keys {
-        let Some(kid) = jwk
-            .common
-            .key_id
-            .clone()
+/// Reads each key on its own: an unknown key type, curve or algorithm is skipped, and a `kid`
+/// that appears more than once is unusable whatever the other entry holds.
+fn build_key_map(set: RawJwks) -> HashMap<String, CachedKey> {
+    let mut seen = HashSet::new();
+    let mut keys = HashMap::new();
+    for raw in set.keys {
+        let Some(kid) = raw
+            .get("kid")
+            .and_then(Value::as_str)
             .filter(|id| !id.is_empty() && id.len() <= 256)
+            .map(str::to_owned)
         else {
             continue;
         };
-        if keys.contains_key(&kid) {
+        if !seen.insert(kid.clone()) {
             keys.insert(kid, CachedKey::Ambiguous);
             continue;
         }
-        if jwk
-            .common
-            .public_key_use
-            .as_ref()
-            .is_some_and(|u| *u != PublicKeyUse::Signature)
-        {
-            continue;
-        }
-        let alg = match &jwk.algorithm {
-            AlgorithmParameters::RSA(rsa) => {
-                if let Some(declared) = jwk.common.key_algorithm
-                    && declared != KeyAlgorithm::RS256
-                {
-                    continue;
-                }
-                let Ok(n_bytes) = URL_SAFE_NO_PAD.decode(&rsa.n) else {
-                    continue;
-                };
-                if n_bytes.len() < MIN_RSA_MODULUS_BYTES {
-                    continue;
-                }
-                Algorithm::RS256
-            }
-            AlgorithmParameters::EllipticCurve(ec) => {
-                if ec.curve != EllipticCurve::P256 {
-                    continue;
-                }
-                if let Some(declared) = jwk.common.key_algorithm
-                    && declared != KeyAlgorithm::ES256
-                {
-                    continue;
-                }
-                Algorithm::ES256
-            }
-            AlgorithmParameters::OctetKey(_) | AlgorithmParameters::OctetKeyPair(_) => continue,
-        };
-        if let Ok(key) = DecodingKey::from_jwk(&jwk) {
-            keys.insert(kid, CachedKey::Usable { alg, key });
+        if let Some(key) = usable_key(raw) {
+            keys.insert(kid, key);
         }
     }
     keys
 }
 
-/// Rejects JWT headers that try to inject a key or key URL (`jku`, `x5u`, `jwk`, `x5c`, `x5t`).
-fn reject_embedded_key_headers(token: &str) -> Result<(), GoogleError> {
+fn usable_key(raw: Value) -> Option<CachedKey> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+    let jwk: Jwk = serde_json::from_value(raw).ok()?;
+    if jwk
+        .common
+        .public_key_use
+        .as_ref()
+        .is_some_and(|key_use| *key_use != PublicKeyUse::Signature)
+    {
+        return None;
+    }
+    let (alg, declared) = match &jwk.algorithm {
+        AlgorithmParameters::RSA(rsa) => {
+            let modulus = URL_SAFE_NO_PAD.decode(&rsa.n).ok()?;
+            if modulus_bits(&modulus) < MIN_RSA_MODULUS_BITS {
+                return None;
+            }
+            (Algorithm::RS256, KeyAlgorithm::RS256)
+        }
+        AlgorithmParameters::EllipticCurve(ec) if ec.curve == EllipticCurve::P256 => {
+            (Algorithm::ES256, KeyAlgorithm::ES256)
+        }
+        _ => return None,
+    };
+    if jwk.common.key_algorithm.is_some_and(|alg| alg != declared) {
+        return None;
+    }
+    let key = DecodingKey::from_jwk(&jwk).ok()?;
+    Some(CachedKey::Usable { alg, key })
+}
+
+/// Bit length of a big-endian modulus; leading zero bytes do not count as key strength.
+fn modulus_bits(modulus: &[u8]) -> usize {
+    match modulus.iter().position(|byte| *byte != 0) {
+        Some(first) => (modulus.len() - first) * 8 - modulus[first].leading_zeros() as usize,
+        None => 0,
+    }
+}
+
+/// Rejects JWT headers that try to inject a key or key URL (`jku`, `x5u`, `jwk`, `x5c`, `x5t`) or
+/// demand an extension (`crit`).
+fn reject_unsupported_headers(token: &str) -> Result<(), GoogleError> {
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
@@ -666,6 +722,7 @@ fn reject_embedded_key_headers(token: &str) -> Result<(), GoogleError> {
         || raw.x5c.is_some()
         || raw.x5t.is_some()
         || raw.x5t_s256.is_some()
+        || raw.crit.is_some()
     {
         return Err(GoogleError::InvalidToken);
     }
@@ -722,7 +779,11 @@ fn verify_claims(
         .and_then(Value::as_str)
         .and_then(EmailAddress::parse);
     let email_verified = matches!(claims.email_verified, Some(Value::Bool(true)));
-    let hosted_domain = claims.hd.as_ref().and_then(Value::as_str).map(str::to_owned);
+    let hosted_domain = claims
+        .hd
+        .as_ref()
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     Ok(VerifiedExternalClaims {
         provider: ExternalProvider::Google,
         subject,
@@ -749,9 +810,11 @@ pub(crate) fn validate_redirect_uri(raw: &str, https_only: bool) -> Result<Url, 
         || url.query().is_some()
         || url.fragment().is_some()
         || url.path() != GOOGLE_CALLBACK_PATH
+        // Google compares the string we send, so accept only the form a URL parser leaves alone.
+        || url.as_str() != raw
     {
         return Err(
-            "redirect URI must use https://<host>/api/v1/auth/google/callback without userinfo, query or fragment",
+            "redirect URI must use https://<host>/api/v1/auth/google/callback in canonical form without userinfo, query or fragment",
         );
     }
     Ok(url)
@@ -785,7 +848,9 @@ fn read_client_secret(path: &Path) -> Result<String, &'static str> {
         .metadata()
         .map_err(|_| "Google client secret file metadata unavailable")?;
     if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
-        return Err("Google client secret must be a file without group or other access (chmod 600)");
+        return Err(
+            "Google client secret must be a file without group or other access (chmod 600)",
+        );
     }
     let mut secret = String::new();
     file.take(MAX_CLIENT_SECRET_BYTES + 1)
@@ -794,9 +859,7 @@ fn read_client_secret(path: &Path) -> Result<String, &'static str> {
     let trimmed = secret.trim_end_matches(['\r', '\n']);
     if secret.len() > MAX_CLIENT_SECRET_BYTES as usize
         || trimmed.is_empty()
-        || trimmed
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control())
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
     {
         return Err("Google client secret file must contain one non-empty secret");
     }
@@ -805,13 +868,16 @@ fn read_client_secret(path: &Path) -> Result<String, &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::io::Write as _;
+    use std::sync::Mutex as StdMutex;
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
     use axum::Router;
-    use axum::extract::Request;
-    use axum::http::{HeaderValue, StatusCode};
-    use axum::response::IntoResponse;
-    use axum::routing::{get, post};
+    use axum::body::Bytes;
+    use axum::extract::State;
+    use axum::http::HeaderMap;
+    use axum::response::{IntoResponse, Response as AxumResponse};
+    use axum::routing::{any, get, post};
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use ring::rand::SystemRandom;
@@ -825,6 +891,16 @@ mod tests {
     const CLIENT_ID: &str = "vink-test-client.apps.googleusercontent.com";
     const REDIRECT_URI: &str = "https://vink.example/api/v1/auth/google/callback";
     const FAKE_SECRET: &str = "GOCSPX-do-not-print-secret";
+    const NOW: i64 = 1_766_400_000;
+    const FRESH: &str = "public, max-age=300";
+
+    // RS256 vectors signed once with throwaway OpenSSL keys (never stored): claims of
+    // `base_claims("rs256-vector-nonce", NOW)`.
+    const RS256_NONCE: &str = "rs256-vector-nonce";
+    const RSA_2048_N: &str = "r-KQbpn2yjDSvcbLUSf-Ohfd9MfoUnoMpAe_YhfIvogJHylyZLuw8FakOraI-wy92sJ-uOG570MvIUn1eb1Gp22GMnQCzH7uHxeWRV9UFesC2Z_YoynUo4qsr9ntEJ-tLSF1n3GAh9lCkO7ILglfYW9LS9nIIp6jQXDutgZX-ucwBRkRtdf41LL6dEE1uwjwCwGYQUOnJlS8zjOXtXrWQmdJigdCNoOHLLqXdn7nZhPD9QzdvYwYRHmC18x8BafA696kIeGUfErfLdyMV6zzGcVGY35m0BfBIW9K0Yh7IAezGW1-V5dfOSlIub0qInyTJiHAy4vy-nETpjyw-T4HKw";
+    const RSA_2048_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS0yMDQ4IiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhdWQiOiJ2aW5rLXRlc3QtY2xpZW50LmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwiYXpwIjoidmluay10ZXN0LWNsaWVudC5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbSIsImV4cCI6MTc2NjQwMDMwMCwiaWF0IjoxNzY2Mzk5OTk1LCJub25jZSI6InJzMjU2LXZlY3Rvci1ub25jZSIsInN1YiI6IjEwOTg3NjU0MzIxMENhc2VTZW5zaXRpdmUiLCJlbWFpbCI6InRhYy5naWFAZ21haWwuY29tIiwiZW1haWxfdmVyaWZpZWQiOnRydWV9.o3HKGVUJP9qwhG-PhKAQbycGCZG-A2e45LNlXmphmMqwsYfFWZ72uiADXT7MZUGAc6hR4vS26Sk70SDZsrWMqsXOCGXiKoKULZYJsnUKT4z2j_iGf9ze1q-YGGn7lYzD3VBM6eJ05xj8x4VkTGb7u_q4Vw5Jtk2WlGN1Mr5qt7meatCKnZrKsR1Yx1UfPEU1XMjfYazz6NY8fwafGGetCER3eVyl9ugffEAKVs3zzoG57eYTjPnWu9LcoE364fb3S-r0AVggTSq-0KpAytvJxy4IfOJ3VdofjcRa1RnWqE9os9rR_xpNEXC3vj3EN2zUCDIGcizEr-FiAWBk7fJlmw";
+    const RSA_1024_N: &str = "vzoKMjltHiMrYzZ6YUBYuCFoJ0WfOJc3nzlYV5rlAmGuiGVJTy6fQk7T5Czj4JCdp7r9G4Gkzhq61G6nsbQ-e_glnZT4wT8QyL2u_LvG_Xiu6plJU1d4wGWD_49ZYmRht3-OQU17hEGVD_99GROKQq-k9uWSk3EDTjaLEtDFhFM";
+    const RSA_1024_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS0xMDI0IiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhdWQiOiJ2aW5rLXRlc3QtY2xpZW50LmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwiYXpwIjoidmluay10ZXN0LWNsaWVudC5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbSIsImV4cCI6MTc2NjQwMDMwMCwiaWF0IjoxNzY2Mzk5OTk1LCJub25jZSI6InJzMjU2LXZlY3Rvci1ub25jZSIsInN1YiI6IjEwOTg3NjU0MzIxMENhc2VTZW5zaXRpdmUiLCJlbWFpbCI6InRhYy5naWFAZ21haWwuY29tIiwiZW1haWxfdmVyaWZpZWQiOnRydWV9.D6gNHDJjVgKxVnvWnHZ2YbuWuvaYAhkAZLQpzF9Czd0GIo3BFw7ZN5mESHdgRwk8p9XTOHHSGsYSzJSi22sWrMTVcUanstZJoUSsaWpmDEXW16C4I0NHMnFoUjYBifz1Hly2iewgVyU6DoynchFkdAnwOM-JwprnXmIEHC_KLxU";
 
     struct Scratch {
         dir: PathBuf,
@@ -860,43 +936,54 @@ mod tests {
 
     struct Es256Key {
         pair: EcdsaKeyPair,
+        kid: String,
         jwk: Value,
     }
 
     impl Es256Key {
         fn generate(kid: &str) -> Self {
             let rng = SystemRandom::new();
-            let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng)
-                .unwrap();
-            let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
-                .unwrap();
-            let pub_bytes = pair.public_key().as_ref();
-            assert_eq!(pub_bytes.len(), 65);
-            assert_eq!(pub_bytes[0], 0x04);
-            let x = URL_SAFE_NO_PAD.encode(&pub_bytes[1..33]);
-            let y = URL_SAFE_NO_PAD.encode(&pub_bytes[33..65]);
+            let alg = &ECDSA_P256_SHA256_FIXED_SIGNING;
+            let pkcs8 = EcdsaKeyPair::generate_pkcs8(alg, &rng).unwrap();
+            let pair = EcdsaKeyPair::from_pkcs8(alg, pkcs8.as_ref(), &rng).unwrap();
+            let point = pair.public_key().as_ref();
+            assert_eq!((point.len(), point[0]), (65, 0x04));
+            let jwk = json!({
+                "kty": "EC",
+                "crv": "P-256",
+                "use": "sig",
+                "alg": "ES256",
+                "kid": kid,
+                "x": URL_SAFE_NO_PAD.encode(&point[1..33]),
+                "y": URL_SAFE_NO_PAD.encode(&point[33..65]),
+            });
             Self {
                 pair,
-                jwk: json!({
-                    "kty": "EC",
-                    "crv": "P-256",
-                    "use": "sig",
-                    "alg": "ES256",
-                    "kid": kid,
-                    "x": x,
-                    "y": y,
-                }),
+                kid: kid.into(),
+                jwk,
             }
         }
 
-        fn sign(&self, header: &Value, claims: &Value) -> String {
-            let h = URL_SAFE_NO_PAD.encode(serde_json::to_vec(header).unwrap());
-            let c = URL_SAFE_NO_PAD.encode(serde_json::to_vec(claims).unwrap());
-            let signing_input = format!("{h}.{c}");
-            let rng = SystemRandom::new();
-            let sig = self.pair.sign(&rng, signing_input.as_bytes()).unwrap();
-            format!("{signing_input}.{}", URL_SAFE_NO_PAD.encode(sig.as_ref()))
+        fn sign_with(&self, header: &Value, claims: &Value) -> String {
+            let input = format!("{}.{}", segment(header), segment(claims));
+            let signature = self
+                .pair
+                .sign(&SystemRandom::new(), input.as_bytes())
+                .unwrap();
+            format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref()))
         }
+
+        fn sign(&self, claims: &Value) -> String {
+            self.sign_with(&json!({ "alg": "ES256", "kid": self.kid }), claims)
+        }
+    }
+
+    fn segment(value: &Value) -> String {
+        URL_SAFE_NO_PAD.encode(serde_json::to_vec(value).unwrap())
+    }
+
+    fn rsa_jwk(kid: &str, n: &str) -> Value {
+        json!({ "kty": "RSA", "use": "sig", "alg": "RS256", "kid": kid, "n": n, "e": "AQAB" })
     }
 
     fn base_claims(nonce: &str, now_secs: i64) -> Value {
@@ -913,64 +1000,186 @@ mod tests {
         })
     }
 
-    async fn mock_issuer(
-        jwks_body: Arc<RwLock<Value>>,
-        token_body: Arc<RwLock<(StatusCode, Value)>>,
-        jwks_hits: Arc<AtomicUsize>,
-        token_delay: Arc<RwLock<Duration>>,
-        cache_control: &'static str,
-    ) -> (Url, Url, JoinHandle<()>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let app = Router::new()
-            .route(
-                "/jwks",
-                get({
-                    let jwks_body = jwks_body.clone();
-                    let jwks_hits = jwks_hits.clone();
-                    move || {
-                        let jwks_body = jwks_body.clone();
-                        let jwks_hits = jwks_hits.clone();
-                        async move {
-                            jwks_hits.fetch_add(1, Ordering::SeqCst);
-                            let body = jwks_body.read().await.to_string();
-                            let mut resp = (StatusCode::OK, body).into_response();
-                            resp.headers_mut()
-                                .insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
-                            resp
-                        }
-                    }
-                }),
-            )
-            .route(
-                "/token",
-                post({
-                    let token_body = token_body.clone();
-                    let token_delay = token_delay.clone();
-                    move |req: Request| {
-                        let token_body = token_body.clone();
-                        let token_delay = token_delay.clone();
-                        async move {
-                            let bytes = axum::body::to_bytes(req.into_body(), 8192).await.unwrap();
-                            let form = String::from_utf8(bytes.to_vec()).unwrap();
-                            assert!(form.contains("grant_type=authorization_code"));
-                            assert!(form.contains("code_verifier="));
-                            let delay = *token_delay.read().await;
-                            if !delay.is_zero() {
-                                tokio::time::sleep(delay).await;
-                            }
-                            let (status, body) = token_body.read().await.clone();
-                            (status, body.to_string()).into_response()
-                        }
-                    }
-                }),
-            );
-        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    #[derive(Clone)]
+    struct Reply {
+        status: u16,
+        header: Option<(&'static str, String)>,
+        body: String,
+        delay: Duration,
+    }
+
+    impl Reply {
+        fn new(status: u16, body: impl ToString) -> Self {
+            Self {
+                status,
+                header: None,
+                body: body.to_string(),
+                delay: Duration::ZERO,
+            }
+        }
+
+        fn jwks(keys: &[&Value]) -> Self {
+            Self::new(200, json!({ "keys": keys })).with("cache-control", FRESH)
+        }
+
+        fn id_token(token: &str) -> Self {
+            Self::new(200, json!({ "id_token": token }))
+        }
+
+        fn with(mut self, name: &'static str, value: impl Into<String>) -> Self {
+            self.header = Some((name, value.into()));
+            self
+        }
+
+        fn after(mut self, delay: Duration) -> Self {
+            self.delay = delay;
+            self
+        }
+    }
+
+    struct IssuerState {
+        token: StdMutex<Reply>,
+        jwks: StdMutex<Reply>,
+        token_hits: AtomicUsize,
+        jwks_hits: AtomicUsize,
+        /// Requests that followed a redirect; must stay zero.
+        followed: AtomicUsize,
+        forms: StdMutex<Vec<String>>,
+    }
+
+    /// A Google stand-in on loopback plus an adapter on a movable clock.
+    struct Rig {
+        _scratch: Scratch,
+        oidc: GoogleOidc,
+        issuer: Arc<IssuerState>,
+        origin: String,
+        now: Arc<AtomicU64>,
+        nonce: OAuthNonce,
+        server: JoinHandle<()>,
+    }
+
+    impl Drop for Rig {
+        fn drop(&mut self) {
+            self.server.abort();
+        }
+    }
+
+    async fn answer(reply: Reply) -> AxumResponse {
+        tokio::time::sleep(reply.delay).await;
+        let mut headers = HeaderMap::new();
+        if let Some((name, value)) = reply.header {
+            headers.insert(name, value.parse().unwrap());
+        }
         (
-            Url::parse(&format!("http://{addr}/token")).unwrap(),
-            Url::parse(&format!("http://{addr}/jwks")).unwrap(),
-            task,
+            axum::http::StatusCode::from_u16(reply.status).unwrap(),
+            headers,
+            reply.body,
         )
+            .into_response()
+    }
+
+    impl Rig {
+        async fn new(jwks: Reply, io_budget: Duration) -> Self {
+            let issuer = Arc::new(IssuerState {
+                token: StdMutex::new(Reply::new(500, "")),
+                jwks: StdMutex::new(jwks),
+                token_hits: AtomicUsize::new(0),
+                jwks_hits: AtomicUsize::new(0),
+                followed: AtomicUsize::new(0),
+                forms: StdMutex::new(Vec::new()),
+            });
+            let router = Router::new()
+                .route(
+                    "/jwks",
+                    get(async |State(issuer): State<Arc<IssuerState>>| {
+                        issuer.jwks_hits.fetch_add(1, Ordering::SeqCst);
+                        let reply = issuer.jwks.lock().unwrap().clone();
+                        answer(reply).await
+                    }),
+                )
+                .route(
+                    "/token",
+                    post(
+                        async |State(issuer): State<Arc<IssuerState>>, body: Bytes| {
+                            issuer.token_hits.fetch_add(1, Ordering::SeqCst);
+                            let form = String::from_utf8(body.to_vec()).unwrap();
+                            issuer.forms.lock().unwrap().push(form);
+                            let reply = issuer.token.lock().unwrap().clone();
+                            answer(reply).await
+                        },
+                    ),
+                )
+                .route(
+                    "/elsewhere",
+                    any(async |State(issuer): State<Arc<IssuerState>>| {
+                        issuer.followed.fetch_add(1, Ordering::SeqCst);
+                    }),
+                )
+                .with_state(issuer.clone());
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let origin = format!("http://{}", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+            let scratch = Scratch::new();
+            let now = Arc::new(AtomicU64::new(NOW as u64));
+            let clock = now.clone();
+            let oidc = GoogleOidc::for_fixture_issuer(
+                scratch.settings(),
+                Url::parse(&format!("{origin}/token")).unwrap(),
+                Url::parse(&format!("{origin}/jwks")).unwrap(),
+                io_budget,
+                2,
+                Arc::new(move || UNIX_EPOCH + Duration::from_secs(clock.load(Ordering::SeqCst))),
+            )
+            .unwrap();
+            Self {
+                _scratch: scratch,
+                oidc,
+                issuer,
+                origin,
+                now,
+                nonce: OAuthNonce::generate().unwrap(),
+                server,
+            }
+        }
+
+        async fn with_keys(keys: &[&Value]) -> Self {
+            Self::new(Reply::jwks(keys), Duration::from_secs(2)).await
+        }
+
+        fn claims(&self) -> Value {
+            base_claims(self.nonce.expose(), NOW)
+        }
+
+        fn serve_jwks(&self, reply: Reply) {
+            *self.issuer.jwks.lock().unwrap() = reply;
+        }
+
+        fn serve_token(&self, reply: Reply) {
+            *self.issuer.token.lock().unwrap() = reply;
+        }
+
+        fn advance(&self, secs: u64) {
+            self.now.fetch_add(secs, Ordering::SeqCst);
+        }
+
+        fn jwks_hits(&self) -> usize {
+            self.issuer.jwks_hits.load(Ordering::SeqCst)
+        }
+
+        async fn verify(&self, token: &str) -> Result<VerifiedExternalClaims, GoogleError> {
+            let deadline = Instant::now() + self.oidc.inner.io_budget;
+            self.oidc
+                .verify_id_token(token, &self.nonce, deadline)
+                .await
+        }
+
+        async fn exchange(&self) -> Result<VerifiedExternalClaims, GoogleError> {
+            let verifier = PkceVerifier::generate().unwrap();
+            let cutoff = Instant::now() + Duration::from_secs(60);
+            self.oidc
+                .exchange_and_verify("auth-code", &verifier, &self.nonce, cutoff)
+                .await
+        }
     }
 
     #[test]
@@ -982,198 +1191,788 @@ mod tests {
         let verifier = PkceVerifier::generate().unwrap();
         let raw = oidc.authorize_url(&state, &nonce, &verifier);
         let parsed = Url::parse(&raw).unwrap();
-        assert_eq!(parsed.origin().ascii_serialization(), "https://accounts.google.com");
+        assert_eq!(
+            parsed.origin().ascii_serialization(),
+            "https://accounts.google.com"
+        );
         assert_eq!(parsed.path(), "/o/oauth2/v2/auth");
         let params: HashMap<_, _> = parsed.query_pairs().into_owned().collect();
-        assert_eq!(params.get("client_id").map(String::as_str), Some(CLIENT_ID));
-        assert_eq!(params.get("redirect_uri").map(String::as_str), Some(REDIRECT_URI));
-        assert_eq!(params.get("response_type").map(String::as_str), Some("code"));
-        assert_eq!(params.get("scope").map(String::as_str), Some("openid email"));
-        assert_eq!(params.get("state").map(String::as_str), Some(state.expose()));
-        assert_eq!(params.get("nonce").map(String::as_str), Some(nonce.expose()));
-        assert_eq!(
-            params.get("code_challenge").map(String::as_str),
-            Some(verifier.s256_challenge().as_str())
+        let challenge = verifier.s256_challenge();
+        let expected = HashMap::from(
+            [
+                ("client_id", CLIENT_ID),
+                ("redirect_uri", REDIRECT_URI),
+                ("response_type", "code"),
+                ("scope", "openid email"),
+                ("state", state.expose()),
+                ("nonce", nonce.expose()),
+                ("code_challenge", &challenge),
+                ("code_challenge_method", "S256"),
+            ]
+            .map(|(key, value)| (key.to_owned(), value.to_owned())),
         );
-        assert_eq!(params.get("code_challenge_method").map(String::as_str), Some("S256"));
+        assert_eq!(params, expected);
         assert!(!raw.contains(verifier.expose()));
-        assert!(!raw.contains("offline"));
         assert!(!format!("{oidc:?}").contains(FAKE_SECRET));
+        assert!(!format!("{:?}", scratch.settings()).contains("client_secret"));
     }
 
     #[tokio::test]
-    async fn verifies_id_token_rotates_jwks_with_cooldown_and_rejects_bad_claims() {
-        let scratch = Scratch::new();
-        let now_secs = 1_766_400_000i64;
-        let clock_secs = Arc::new(Mutex::new(now_secs));
-        let now_clock = Arc::new({
-            let clock_secs = clock_secs.clone();
-            move || {
-                let s = *clock_secs.try_lock().unwrap();
-                UNIX_EPOCH + Duration::from_secs(s as u64)
-            }
-        });
-
-        let k1 = Es256Key::generate("kid-1");
-        let k2 = Es256Key::generate("kid-2");
-        let jwks = Arc::new(RwLock::new(json!({ "keys": [k1.jwk] })));
-        let token_reply = Arc::new(RwLock::new((StatusCode::OK, json!({}))));
-        let jwks_hits = Arc::new(AtomicUsize::new(0));
-        let token_delay = Arc::new(RwLock::new(Duration::ZERO));
-        let (token_url, jwks_url, server) = mock_issuer(
-            jwks.clone(),
-            token_reply.clone(),
-            jwks_hits.clone(),
-            token_delay.clone(),
-            "public, max-age=300",
-        )
-        .await;
-
-        let oidc = GoogleOidc::for_testing(
-            scratch.settings(),
-            Url::parse(GOOGLE_AUTHORIZE_ENDPOINT).unwrap(),
-            token_url,
-            jwks_url,
-            Duration::from_millis(400),
-            2,
-            now_clock,
-        )
-        .unwrap();
-
-        let nonce = OAuthNonce::generate().unwrap();
+    async fn exchange_sends_the_code_once_with_pkce_and_the_fixed_redirect_uri() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::with_keys(&[&key.jwk]).await;
+        rig.serve_token(Reply::id_token(&key.sign(&rig.claims())));
         let verifier = PkceVerifier::generate().unwrap();
-        let valid_token = k1.sign(
-            &json!({ "alg": "ES256", "typ": "JWT", "kid": "kid-1" }),
-            &base_claims(nonce.expose(), now_secs),
-        );
-        *token_reply.write().await = (StatusCode::OK, json!({ "id_token": valid_token }));
-        let claims = oidc
-            .exchange_and_verify("auth-code", &verifier, &nonce)
+        let cutoff = Instant::now() + Duration::from_secs(5);
+        let claims = rig
+            .oidc
+            .exchange_and_verify("auth/code+1", &verifier, &rig.nonce, cutoff)
             .await
             .unwrap();
         assert_eq!(claims.subject.as_str(), "109876543210CaseSensitive");
         assert!(claims.email_verified);
-        assert_eq!(jwks_hits.load(Ordering::SeqCst), 1);
-
-        // Cache hit: no second JWKS fetch.
-        oidc.exchange_and_verify("auth-code", &verifier, &nonce)
-            .await
-            .unwrap();
-        assert_eq!(jwks_hits.load(Ordering::SeqCst), 1);
-
-        // Alternate issuer form `accounts.google.com` succeeds; wrong iss/aud/azp/nonce/exp/iat fail.
-        let mut alt = base_claims(nonce.expose(), now_secs);
-        alt["iss"] = json!("accounts.google.com");
-        assert!(
-            oidc.verify_id_token(
-                &k1.sign(&json!({ "alg": "ES256", "kid": "kid-1" }), &alt),
-                &nonce,
-                Instant::now() + Duration::from_secs(1),
-            )
-            .await
-            .is_ok()
+        assert_eq!(claims.hosted_domain, None);
+        let forms = rig.issuer.forms.lock().unwrap().clone();
+        assert_eq!(forms.len(), 1);
+        let form: HashMap<_, _> = Url::parse(&format!("http://form/?{}", forms[0]))
+            .unwrap()
+            .query_pairs()
+            .into_owned()
+            .collect();
+        let expected = HashMap::from(
+            [
+                ("grant_type", "authorization_code"),
+                ("code", "auth/code+1"),
+                ("redirect_uri", REDIRECT_URI),
+                ("client_id", CLIENT_ID),
+                ("client_secret", FAKE_SECRET),
+                ("code_verifier", verifier.expose()),
+            ]
+            .map(|(key, value)| (key.to_owned(), value.to_owned())),
         );
+        assert_eq!(form, expected);
 
-        let mut string_verified = base_claims(nonce.expose(), now_secs);
-        string_verified["email_verified"] = json!("true");
-        let parsed = oidc
-            .verify_id_token(
-                &k1.sign(&json!({ "alg": "ES256", "kid": "kid-1" }), &string_verified),
-                &nonce,
-                Instant::now() + Duration::from_secs(1),
-            )
-            .await
-            .unwrap();
-        assert!(!parsed.email_verified, "string \"true\" must never pass Rule 2");
+        // Past the caller's cutoff nothing leaves the process.
+        assert_eq!(
+            rig.oidc
+                .exchange_and_verify("late", &verifier, &rig.nonce, Instant::now())
+                .await,
+            Err(GoogleError::Unavailable)
+        );
+        assert_eq!(rig.issuer.token_hits.load(Ordering::SeqCst), 1);
+    }
 
-        for (mutator, label) in [
-            (Box::new(|c: &mut Value| c["iss"] = json!("https://evil.example")) as Box<dyn FnOnce(&mut Value)>, "iss"),
-            (Box::new(|c: &mut Value| c["aud"] = json!("other-client")), "aud"),
-            (Box::new(|c: &mut Value| c["aud"] = json!([CLIENT_ID, "other-client"])), "multi-aud"),
-            (Box::new(|c: &mut Value| c["azp"] = json!("other-client")), "azp"),
-            (Box::new(|c: &mut Value| c["nonce"] = json!("wrong-nonce")), "nonce"),
-            (Box::new(|c: &mut Value| c["exp"] = json!(now_secs - 60)), "expired"),
-            (Box::new(|c: &mut Value| c["iat"] = json!(now_secs + 120)), "future-iat"),
-            (Box::new(|c: &mut Value| c["sub"] = json!("bad sub")), "bad-sub"),
-        ] {
-            let mut bad = base_claims(nonce.expose(), now_secs);
-            mutator(&mut bad);
-            let token = k1.sign(&json!({ "alg": "ES256", "kid": "kid-1" }), &bad);
+    #[tokio::test]
+    async fn claims_must_match_this_client_attempt_and_time() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::with_keys(&[&key.jwk]).await;
+        type Change = fn(&mut Value);
+        let accepted: [(&str, Change); 5] = [
+            ("bare issuer", |c| c["iss"] = json!("accounts.google.com")),
+            ("single-item aud", |c| c["aud"] = json!([CLIENT_ID])),
+            ("no azp", |c| c["azp"] = Value::Null),
+            ("exp within skew", |c| {
+                c["exp"] = json!(NOW - 29);
+                c["iat"] = json!(NOW - 300);
+            }),
+            ("nbf within skew", |c| c["nbf"] = json!(NOW + 30)),
+        ];
+        for (label, change) in accepted {
+            let mut claims = rig.claims();
+            change(&mut claims);
+            let result = rig.verify(&key.sign(&claims)).await;
+            assert!(result.is_ok(), "{label}: {result:?}");
+        }
+        let refused: [(&str, Change); 21] = [
+            ("iss", |c| c["iss"] = json!("https://evil.example")),
+            ("iss slash", |c| {
+                c["iss"] = json!("https://accounts.google.com/")
+            }),
+            ("aud", |c| {
+                c["aud"] = json!("staging.apps.googleusercontent.com")
+            }),
+            ("multi-aud", |c| c["aud"] = json!([CLIENT_ID, "other"])),
+            ("empty aud", |c| c["aud"] = json!([])),
+            ("azp", |c| c["azp"] = json!("other-client")),
+            ("azp type", |c| c["azp"] = json!([CLIENT_ID])),
+            ("nonce", |c| c["nonce"] = json!("wrong-nonce")),
+            ("nonce type", |c| c["nonce"] = json!(1)),
+            ("no nonce", |c| {
+                c.as_object_mut().unwrap().remove("nonce");
+            }),
+            ("expired", |c| {
+                c["exp"] = json!(NOW - 30);
+                c["iat"] = json!(NOW - 300);
+            }),
+            ("no exp", |c| {
+                c.as_object_mut().unwrap().remove("exp");
+            }),
+            ("exp type", |c| c["exp"] = json!("9999999999")),
+            ("future iat", |c| c["iat"] = json!(NOW + 31)),
+            ("iat after exp", |c| {
+                c["exp"] = json!(NOW + 1);
+                c["iat"] = json!(NOW + 2);
+            }),
+            ("no iat", |c| {
+                c.as_object_mut().unwrap().remove("iat");
+            }),
+            ("future nbf", |c| c["nbf"] = json!(NOW + 31)),
+            ("sub space", |c| c["sub"] = json!("bad sub")),
+            ("sub empty", |c| c["sub"] = json!("")),
+            ("sub long", |c| c["sub"] = json!("1".repeat(256))),
+            ("sub type", |c| c["sub"] = json!(109876543210i64)),
+        ];
+        for (label, change) in refused {
+            let mut claims = rig.claims();
+            change(&mut claims);
             assert_eq!(
-                oidc.verify_id_token(&token, &nonce, Instant::now() + Duration::from_secs(1))
-                    .await,
+                rig.verify(&key.sign(&claims)).await,
                 Err(GoogleError::InvalidToken),
                 "{label}"
             );
         }
+        assert_eq!(rig.jwks_hits(), 1);
+    }
 
-        // Embedded key headers and wrong signature are rejected without fetching anything.
-        let jku_token = k1.sign(
-            &json!({ "alg": "ES256", "kid": "kid-1", "jku": "https://evil.example/jwks" }),
-            &base_claims(nonce.expose(), now_secs),
-        );
+    /// Rule 1 signs in a linked `sub` whatever the email says, so these tokens reach T2 with the
+    /// email facts reduced to what Rules 2–5 may trust.
+    #[tokio::test]
+    async fn email_facts_never_block_a_verified_subject() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::with_keys(&[&key.jwk]).await;
+        type Change = fn(&mut Value);
+        let cases: [(&str, Change, bool, bool, Option<&str>); 7] = [
+            (
+                "no email",
+                |c| {
+                    c.as_object_mut().unwrap().remove("email");
+                },
+                false,
+                true,
+                None,
+            ),
+            (
+                "bad email",
+                |c| c["email"] = json!("not-an-address"),
+                false,
+                true,
+                None,
+            ),
+            (
+                "string true",
+                |c| c["email_verified"] = json!("true"),
+                true,
+                false,
+                None,
+            ),
+            (
+                "number one",
+                |c| c["email_verified"] = json!(1),
+                true,
+                false,
+                None,
+            ),
+            (
+                "absent verified",
+                |c| {
+                    c.as_object_mut().unwrap().remove("email_verified");
+                },
+                true,
+                false,
+                None,
+            ),
+            (
+                "workspace",
+                |c| c["hd"] = json!("toa-soan.vn"),
+                true,
+                true,
+                Some("toa-soan.vn"),
+            ),
+            (
+                "hd type",
+                |c| c["hd"] = json!(["toa-soan.vn"]),
+                true,
+                true,
+                None,
+            ),
+        ];
+        for (label, change, has_email, verified, domain) in cases {
+            let mut claims = rig.claims();
+            change(&mut claims);
+            let claims = rig.verify(&key.sign(&claims)).await.unwrap();
+            assert_eq!(claims.email.is_some(), has_email, "{label}");
+            assert_eq!(claims.email_verified, verified, "{label}");
+            assert_eq!(claims.hosted_domain.as_deref(), domain, "{label}");
+        }
+    }
+
+    #[tokio::test]
+    async fn rs256_verifies_with_2048_bits_and_refuses_shorter_or_tampered() {
+        let mut rig = Rig::with_keys(&[
+            &rsa_jwk("rsa-2048", RSA_2048_N),
+            &rsa_jwk("rsa-1024", RSA_1024_N),
+        ])
+        .await;
+        rig.nonce = OAuthNonce::from_stored(RS256_NONCE.into());
+        let claims = rig.verify(RSA_2048_TOKEN).await.unwrap();
+        assert_eq!(claims.subject.as_str(), "109876543210CaseSensitive");
+
+        let (input, signature) = RSA_2048_TOKEN.rsplit_once('.').unwrap();
+        let (header, _) = input.split_once('.').unwrap();
+        let mut bytes = URL_SAFE_NO_PAD.decode(signature).unwrap();
+        bytes[40] ^= 1;
+        let flipped = format!("{input}.{}", URL_SAFE_NO_PAD.encode(bytes));
+        let mut other = base_claims(RS256_NONCE, NOW);
+        other["sub"] = json!("someone-else");
+        let swapped = format!("{header}.{}.{signature}", segment(&other));
+        // The same RSA key named with another algorithm never reaches a signature check.
+        let es256 = segment(&json!({ "alg": "ES256", "kid": "rsa-2048" }));
+        let confused = format!("{es256}.{}", RSA_2048_TOKEN.split_once('.').unwrap().1);
+        for (label, token) in [
+            ("flipped", flipped.as_str()),
+            ("swapped claims", &swapped),
+            ("algorithm confusion", &confused),
+        ] {
+            assert_eq!(
+                rig.verify(token).await,
+                Err(GoogleError::InvalidToken),
+                "{label}"
+            );
+        }
+        assert_eq!(rig.jwks_hits(), 1);
+        // A correctly signed token under a 1024-bit key finds no usable key.
         assert_eq!(
-            oidc.verify_id_token(&jku_token, &nonce, Instant::now() + Duration::from_secs(1))
-                .await,
+            rig.verify(RSA_1024_TOKEN).await,
             Err(GoogleError::InvalidToken)
         );
-        let forged_sig = k2.sign(
-            &json!({ "alg": "ES256", "kid": "kid-1" }),
-            &base_claims(nonce.expose(), now_secs),
-        );
+    }
+
+    #[test]
+    fn modulus_strength_ignores_leading_zeros() {
+        assert_eq!(modulus_bits(&[]), 0);
+        assert_eq!(modulus_bits(&[0, 0]), 0);
+        assert_eq!(modulus_bits(&[0, 1]), 1);
+        assert_eq!(modulus_bits(&[0x80; 256]), 2048);
+        assert_eq!(modulus_bits(&[0x7f; 256]), 2047);
+        let mut padded = vec![0; 128];
+        padded.extend([0xff; 128]);
+        assert_eq!(modulus_bits(&padded), 1024);
+    }
+
+    #[tokio::test]
+    async fn forged_headers_and_signatures_are_refused_before_any_download() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::with_keys(&[&key.jwk]).await;
+        let claims = rig.claims();
+        for header in [
+            json!({ "alg": "none", "kid": "kid-1" }),
+            json!({ "alg": "HS256", "kid": "kid-1" }),
+            json!({ "alg": "RS512", "kid": "kid-1" }),
+            json!({ "alg": "EdDSA", "kid": "kid-1" }),
+            json!({ "alg": "ES256" }),
+            json!({ "alg": "ES256", "kid": "" }),
+            json!({ "alg": "ES256", "kid": "k".repeat(257) }),
+            json!({ "alg": "ES256", "kid": "kid-1", "jku": "https://evil.example/jwks" }),
+            json!({ "alg": "ES256", "kid": "kid-1", "x5u": "https://evil.example/x5u" }),
+            json!({ "alg": "ES256", "kid": "kid-1", "jwk": key.jwk }),
+            json!({ "alg": "ES256", "kid": "kid-1", "x5c": ["AAAA"] }),
+            json!({ "alg": "ES256", "kid": "kid-1", "x5t": "AAAA" }),
+            json!({ "alg": "ES256", "kid": "kid-1", "x5t#S256": "AAAA" }),
+            json!({ "alg": "ES256", "kid": "kid-1", "crit": ["exp"] }),
+        ] {
+            assert_eq!(
+                rig.verify(&key.sign_with(&header, &claims)).await,
+                Err(GoogleError::InvalidToken),
+                "{header}"
+            );
+        }
+        let valid = key.sign(&claims);
+        for token in [
+            "",
+            "a.b",
+            "a.b.c.d",
+            "!.!.!",
+            &format!("{valid}.x"),
+            &"a".repeat(MAX_ID_TOKEN_BYTES + 1),
+        ] {
+            assert_eq!(rig.verify(token).await, Err(GoogleError::InvalidToken));
+        }
+        assert_eq!(rig.jwks_hits(), 0);
+
+        let impostor = Es256Key::generate("kid-1");
         assert_eq!(
-            oidc.verify_id_token(&forged_sig, &nonce, Instant::now() + Duration::from_secs(1))
-                .await,
+            rig.verify(&impostor.sign(&claims)).await,
             Err(GoogleError::InvalidToken)
         );
-
-        // Key rotation: unknown kid triggers one refresh immediately; a second unknown kid inside
-        // 60 s is throttled (no extra HTTP hit).
-        *jwks.write().await = json!({ "keys": [k1.jwk, k2.jwk] });
-        let rotated = k2.sign(
-            &json!({ "alg": "ES256", "kid": "kid-2" }),
-            &base_claims(nonce.expose(), now_secs),
+        let (unsigned, _) = valid.rsplit_once('.').unwrap();
+        assert_eq!(
+            rig.verify(&format!("{unsigned}.")).await,
+            Err(GoogleError::InvalidToken)
         );
+        assert!(rig.verify(&valid).await.is_ok());
+        assert_eq!(rig.jwks_hits(), 1);
+    }
+
+    #[tokio::test]
+    async fn one_unreadable_key_does_not_discard_the_set_and_duplicates_are_unusable() {
+        let good = Es256Key::generate("good");
+        let twice = Es256Key::generate("twice");
+        let shadowed = Es256Key::generate("shadowed");
+        let encryption = Es256Key::generate("enc");
+        let mislabelled = Es256Key::generate("mislabelled");
+        let mut enc_jwk = encryption.jwk.clone();
+        enc_jwk["use"] = json!("enc");
+        let mut wrong_alg = mislabelled.jwk.clone();
+        wrong_alg["alg"] = json!("ES384");
+        let rig = Rig::with_keys(&[
+            &json!({ "kty": "AKP", "alg": "ML-DSA-65", "kid": "future", "pub": "AAAA" }),
+            &json!({ "kty": "EC", "crv": "secp256k1", "kid": "curve", "x": "AA", "y": "AA" }),
+            &json!({ "kty": "oct", "kid": "symmetric", "k": "c2VjcmV0" }),
+            &json!({ "kid": 7 }),
+            &json!("not a key"),
+            &twice.jwk,
+            &twice.jwk,
+            // The first entry with this `kid` is unusable, which must not legitimise the second.
+            &json!({ "kty": "AKP", "alg": "ML-DSA-65", "kid": "shadowed" }),
+            &shadowed.jwk,
+            &enc_jwk,
+            &wrong_alg,
+            &good.jwk,
+        ])
+        .await;
+        let claims = rig.claims();
+        assert!(rig.verify(&good.sign(&claims)).await.is_ok());
+        for key in [&twice, &shadowed] {
+            assert_eq!(
+                rig.verify(&key.sign(&claims)).await,
+                Err(GoogleError::InvalidToken),
+                "{}",
+                key.kid
+            );
+        }
+        assert_eq!(rig.jwks_hits(), 1, "a known ambiguous kid never refetches");
+        assert_eq!(
+            rig.verify(&encryption.sign(&claims)).await,
+            Err(GoogleError::InvalidToken)
+        );
+        assert_eq!(rig.jwks_hits(), 2);
+        assert_eq!(
+            rig.verify(&mislabelled.sign(&claims)).await,
+            Err(GoogleError::Unavailable)
+        );
+        assert_eq!(rig.jwks_hits(), 2);
+    }
+
+    #[tokio::test]
+    async fn rotation_reloads_once_and_unknown_kids_wait_a_minute() {
+        let (old, new) = (Es256Key::generate("old"), Es256Key::generate("new"));
+        let stranger = Es256Key::generate("stranger");
+        let rig = Rig::with_keys(&[&old.jwk]).await;
+        let claims = rig.claims();
+        for _ in 0..2 {
+            rig.verify(&old.sign(&claims)).await.unwrap();
+        }
+        assert_eq!(rig.jwks_hits(), 1);
+
+        rig.serve_jwks(Reply::jwks(&[&old.jwk, &new.jwk]));
+        rig.verify(&new.sign(&claims)).await.unwrap();
+        assert_eq!(rig.jwks_hits(), 2);
+        for _ in 0..3 {
+            assert_eq!(
+                rig.verify(&stranger.sign(&claims)).await,
+                Err(GoogleError::Unavailable)
+            );
+        }
+        rig.advance(59);
+        let _ = rig.verify(&stranger.sign(&claims)).await;
+        assert_eq!(rig.jwks_hits(), 2);
+        rig.advance(1);
+        assert_eq!(
+            rig.verify(&stranger.sign(&claims)).await,
+            Err(GoogleError::InvalidToken)
+        );
+        assert_eq!(rig.jwks_hits(), 3);
+        // A clock set back must not lock key rotation until it catches up.
+        rig.now.fetch_sub(30, Ordering::SeqCst);
+        let _ = rig.verify(&stranger.sign(&claims)).await;
+        assert_eq!(rig.jwks_hits(), 4);
+    }
+
+    #[tokio::test]
+    async fn expired_keys_are_never_used_and_failures_back_off() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::with_keys(&[&key.jwk]).await;
+        let claims = rig.claims();
+        let token = key.sign(&claims);
+        rig.verify(&token).await.unwrap();
+
+        // The cached set expires while Google is down.
+        rig.serve_jwks(Reply::new(503, "").after(Duration::from_millis(50)));
+        rig.advance(300);
+        let results = futures_util::future::join_all((0..6).map(|_| rig.verify(&token))).await;
+        assert!(results.iter().all(|r| *r == Err(GoogleError::Unavailable)));
+        assert_eq!(rig.jwks_hits(), 2, "queued sign-ins share one failure");
+        rig.advance(4);
+        assert_eq!(rig.verify(&token).await, Err(GoogleError::Unavailable));
+        assert_eq!(rig.jwks_hits(), 2);
+
+        // Google recovers: the next attempt after the back-off reloads and works at once.
+        rig.serve_jwks(Reply::jwks(&[&key.jwk]));
+        rig.advance(1);
+        let mut later = claims.clone();
+        later["exp"] = json!(NOW + 3600);
+        rig.verify(&key.sign(&later)).await.unwrap();
+        assert_eq!(rig.jwks_hits(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_failed_rotation_keeps_the_fresh_keys_serving() {
+        let (old, new) = (Es256Key::generate("old"), Es256Key::generate("new"));
+        let rig = Rig::with_keys(&[&old.jwk]).await;
+        let claims = rig.claims();
+        rig.verify(&old.sign(&claims)).await.unwrap();
+        let oversized = json!({ "keys": [new.jwk], "pad": "x".repeat(MAX_JWKS_BYTES) });
+        let bad_sets = [
+            Reply::new(500, ""),
+            Reply::new(200, "not json").with("cache-control", FRESH),
+            Reply::new(200, json!({ "keys": [] })).with("cache-control", FRESH),
+            Reply::new(200, oversized).with("cache-control", FRESH),
+            Reply::new(302, "").with("location", format!("{}/elsewhere", rig.origin)),
+        ];
+        for (index, bad) in bad_sets.into_iter().enumerate() {
+            rig.serve_jwks(bad);
+            assert_eq!(
+                rig.verify(&new.sign(&claims)).await,
+                Err(GoogleError::Unavailable),
+                "{index}"
+            );
+            assert_eq!(rig.jwks_hits(), index + 2);
+            assert!(rig.verify(&old.sign(&claims)).await.is_ok(), "{index}");
+            rig.now.fetch_add(60, Ordering::SeqCst);
+            if index == 3 {
+                // Stay inside the 300 s freshness of the first set.
+                rig.now.store(NOW as u64 + 299, Ordering::SeqCst);
+            }
+        }
+        assert_eq!(rig.issuer.followed.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn concurrent_cold_sign_ins_share_one_download() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::new(
+            Reply::jwks(&[&key.jwk]).after(Duration::from_millis(50)),
+            Duration::from_secs(2),
+        )
+        .await;
+        let token = key.sign(&rig.claims());
+        let results = futures_util::future::join_all((0..8).map(|_| rig.verify(&token))).await;
+        assert!(results.iter().all(Result::is_ok));
+        assert_eq!(rig.jwks_hits(), 1);
+    }
+
+    #[test]
+    fn cache_lifetime_follows_http_freshness() {
+        let now = UNIX_EPOCH + Duration::from_secs(NOW as u64);
+        let ttl = |pairs: &[(&'static str, &str)]| {
+            let mut headers = HeaderMap::new();
+            for (name, value) in pairs {
+                headers.append(*name, value.parse().unwrap());
+            }
+            jwks_cache_ttl(&headers, now).as_secs()
+        };
+        let cc = "cache-control";
+        let in_ten = httpdate::fmt_http_date(now + Duration::from_secs(600));
+        let past = httpdate::fmt_http_date(now - Duration::from_secs(600));
+        for (headers, expected) in [
+            (&[(cc, "public, max-age=300, must-revalidate")][..], 300),
+            (&[(cc, "Max-Age=\"300\"")], 300),
+            (&[(cc, "max-age=300"), ("age", "120")], 180),
+            (&[(cc, "max-age=300"), ("age", "301")], 0),
+            (&[(cc, "max-age=300"), ("age", "soon")], 0),
+            (&[(cc, "max-age=300, max-age=10")], 10),
+            (&[(cc, "max-age=99999999")], 86_400),
+            (&[(cc, "max-age=99999999999999999999999")], 86_400),
+            (&[(cc, "max-age=0")], 0),
+            (&[(cc, "max-age=-1")], 0),
+            (&[(cc, "max-age")], 0),
+            (&[(cc, "no-store")], 0),
+            (&[(cc, "max-age=300"), (cc, "no-store")], 0),
+            (&[(cc, "no-cache=\"x\", max-age=300")], 0),
+            (&[("expires", in_ten.as_str())], 600),
+            (&[(cc, "public"), ("expires", in_ten.as_str())], 600),
+            (&[(cc, "max-age=5"), ("expires", in_ten.as_str())], 5),
+            (&[("expires", past.as_str())], 0),
+            (&[("expires", "0")], 0),
+            (&[], 0),
+        ] {
+            assert_eq!(ttl(headers), expected, "{headers:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_uncacheable_key_set_serves_only_the_sign_in_that_loaded_it() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::new(
+            Reply::jwks(&[&key.jwk]).with("cache-control", "no-store"),
+            Duration::from_secs(2),
+        )
+        .await;
+        let token = key.sign(&rig.claims());
+        for hits in 1..=3 {
+            rig.verify(&token).await.unwrap();
+            assert_eq!(rig.jwks_hits(), hits);
+        }
+    }
+
+    #[tokio::test]
+    async fn token_endpoint_failures_are_classified_and_never_followed() {
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::with_keys(&[&key.jwk]).await;
+        let elsewhere = format!("{}/elsewhere", rig.origin);
+        let good = json!({ "id_token": key.sign(&rig.claims()) });
+        let mut oversized = good.clone();
+        oversized["pad"] = json!("x".repeat(MAX_TOKEN_RESPONSE_BYTES));
+        for (label, reply, expected) in [
+            (
+                "stale code",
+                Reply::new(400, json!({ "error": "invalid_grant" })),
+                GoogleError::InvalidToken,
+            ),
+            (
+                "redirect uri mismatch",
+                Reply::new(400, json!({ "error": "redirect_uri_mismatch" })),
+                GoogleError::Unavailable,
+            ),
+            (
+                "bad secret",
+                Reply::new(401, json!({ "error": "invalid_client" })),
+                GoogleError::Unavailable,
+            ),
+            (
+                "rate limited",
+                Reply::new(429, ""),
+                GoogleError::Unavailable,
+            ),
+            ("outage", Reply::new(503, ""), GoogleError::Unavailable),
+            (
+                "302",
+                Reply::new(302, "").with("location", elsewhere.clone()),
+                GoogleError::Unavailable,
+            ),
+            (
+                "307",
+                Reply::new(307, "").with("location", elsewhere),
+                GoogleError::Unavailable,
+            ),
+            (
+                "oversized",
+                Reply::new(200, oversized),
+                GoogleError::Unavailable,
+            ),
+            (
+                "not json",
+                Reply::new(200, "<html>"),
+                GoogleError::Unavailable,
+            ),
+            (
+                "no id token",
+                Reply::new(200, json!({ "access_token": "x" })),
+                GoogleError::Unavailable,
+            ),
+            (
+                "long id token",
+                Reply::id_token(&"a".repeat(MAX_ID_TOKEN_BYTES + 1)),
+                GoogleError::InvalidToken,
+            ),
+        ] {
+            rig.serve_token(reply);
+            assert_eq!(rig.exchange().await, Err(expected), "{label}");
+        }
+        assert_eq!(rig.issuer.followed.load(Ordering::SeqCst), 0);
+        assert_eq!(rig.jwks_hits(), 0);
+        rig.serve_token(Reply::new(200, good));
+        assert!(rig.exchange().await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn token_and_key_requests_share_one_budget() {
+        let key = Es256Key::generate("kid-1");
+        let budget = Duration::from_millis(400);
+        let slow = Duration::from_millis(250);
+        let rig = Rig::new(Reply::jwks(&[&key.jwk]).after(slow), budget).await;
+        rig.serve_token(Reply::id_token(&key.sign(&rig.claims())).after(slow));
+        let started = Instant::now();
+        assert_eq!(rig.exchange().await, Err(GoogleError::Unavailable));
         assert!(
-            oidc.verify_id_token(&rotated, &nonce, Instant::now() + Duration::from_secs(1))
-                .await
-                .is_ok()
+            started.elapsed() < slow * 2,
+            "each request fits the budget alone, both together must not: {:?}",
+            started.elapsed()
         );
-        assert_eq!(jwks_hits.load(Ordering::SeqCst), 2);
+        assert_eq!(rig.jwks_hits(), 1);
+        // The short leftover ended that download, so the next sign-in may ask again.
+        rig.serve_jwks(Reply::jwks(&[&key.jwk]));
+        rig.serve_token(Reply::id_token(&key.sign(&rig.claims())));
+        assert!(rig.exchange().await.is_ok());
+    }
 
-        let unknown = k2.sign(
-            &json!({ "alg": "ES256", "kid": "kid-never" }),
-            &base_claims(nonce.expose(), now_secs),
-        );
+    #[tokio::test]
+    async fn saturation_fails_fast_and_releases_slots() {
+        let rig = Rig::with_keys(&[]).await;
+        let first = rig.oidc.try_acquire().unwrap();
+        let _second = rig.oidc.try_acquire().unwrap();
+        assert_eq!(rig.oidc.try_acquire().err(), Some(GoogleError::Unavailable));
+        drop(first);
+        assert!(rig.oidc.try_acquire().is_ok());
+    }
+
+    #[test]
+    fn only_a_private_regular_file_supplies_the_secret() {
+        let scratch = Scratch::new();
+        assert!(GoogleOidc::new(scratch.settings()).is_ok());
+        let chmod = |mode| {
+            std::fs::set_permissions(&scratch.secret, std::fs::Permissions::from_mode(mode))
+                .unwrap()
+        };
+        for mode in [0o640, 0o604, 0o644, 0o660, 0o000] {
+            chmod(mode);
+            assert!(GoogleOidc::new(scratch.settings()).is_err(), "{mode:o}");
+        }
+        chmod(0o600);
+        for content in [
+            "",
+            "\n",
+            "two words",
+            "two\nlines",
+            &"x".repeat(MAX_CLIENT_SECRET_BYTES as usize + 1),
+        ] {
+            std::fs::write(&scratch.secret, content).unwrap();
+            let error = GoogleOidc::new(scratch.settings()).unwrap_err();
+            assert!(content.trim().is_empty() || !error.contains(content));
+        }
+        std::fs::File::create(&scratch.secret)
+            .unwrap()
+            .write_all(b"rotated-secret\r\n")
+            .unwrap();
         assert_eq!(
-            oidc.verify_id_token(&unknown, &nonce, Instant::now() + Duration::from_secs(1))
-                .await,
-            Err(GoogleError::Unavailable)
-        );
-        assert_eq!(jwks_hits.load(Ordering::SeqCst), 2);
-
-        // Concurrency cap fails fast.
-        let _p1 = oidc.try_acquire().unwrap();
-        let _p2 = oidc.try_acquire().unwrap();
-        assert_eq!(oidc.try_acquire().err(), Some(GoogleError::Unavailable));
-        drop((_p1, _p2));
-
-        // Token timeout returns Unavailable within the budget.
-        *token_delay.write().await = Duration::from_millis(600);
-        assert_eq!(
-            oidc.exchange_and_verify("slow", &verifier, &nonce).await,
-            Err(GoogleError::Unavailable)
+            read_client_secret(&scratch.secret).unwrap(),
+            "rotated-secret"
         );
 
-        // Insecure secret file permissions fail closed.
-        *token_delay.write().await = Duration::ZERO;
-        std::fs::set_permissions(&scratch.secret, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(
-            oidc.exchange_and_verify("auth-code", &verifier, &nonce).await,
-            Err(GoogleError::Unavailable)
-        );
-        assert!(GoogleOidc::new(scratch.settings()).is_err());
+        // A pipe without a writer must neither hang nor count as a secret file.
+        let pipe = scratch.dir.join("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .args(["-m", "600"])
+            .arg(&pipe)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(read_client_secret(&pipe).is_err());
+        assert!(read_client_secret(&scratch.dir).is_err());
+        assert!(read_client_secret(&scratch.dir.join("missing")).is_err());
+    }
 
-        server.abort();
+    #[test]
+    fn redirect_and_proxy_settings_are_exact() {
+        assert!(validate_redirect_uri(REDIRECT_URI, true).is_ok());
+        assert!(
+            validate_redirect_uri(
+                "https://staging.vink.example:8443/api/v1/auth/google/callback",
+                true
+            )
+            .is_ok()
+        );
+        for bad in [
+            "http://vink.example/api/v1/auth/google/callback",
+            "https://VINK.example/api/v1/auth/google/callback",
+            "https://vink.example:443/api/v1/auth/google/callback",
+            "https://vink.example/api/v1/./auth/google/callback",
+            "https:\\\\vink.example\\api\\v1\\auth\\google\\callback",
+            "https://vink.example/api/v1/auth/google/callback/",
+            "https://vink.example/api/v1/auth/google/callback?next=/me",
+            "https://vink.example/api/v1/auth/google/callback#x",
+            "https://user@vink.example/api/v1/auth/google/callback",
+            "https://*.vink.example/api/v1/auth/google/callback",
+            "https://vink.example/other",
+            "/api/v1/auth/google/callback",
+        ] {
+            assert!(validate_redirect_uri(bad, true).is_err(), "{bad}");
+        }
+        assert!(validate_proxy_url("http://proxy.internal:3128").is_ok());
+        for bad in [
+            "https://proxy.internal:3128",
+            "http://user:pass@proxy.internal:3128",
+            "http://proxy.internal:3128/path",
+            "http://proxy.internal:0",
+            "proxy.internal:3128",
+        ] {
+            assert!(validate_proxy_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Captured(Arc<StdMutex<Vec<u8>>>);
+
+    impl std::io::Write for Captured {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Every log level of this process, HTTP client included, over success and each failure.
+    #[tokio::test]
+    async fn logs_never_carry_secrets_tokens_or_identity() {
+        let captured = Captured::default();
+        let writer = captured.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let key = Es256Key::generate("kid-1");
+        let rig = Rig::with_keys(&[&key.jwk]).await;
+        let verifier = PkceVerifier::generate().unwrap();
+        let token = key.sign(&rig.claims());
+        let mut wrong = rig.claims();
+        wrong["nonce"] = json!("someone-elses-nonce");
+        for reply in [
+            Reply::id_token(&token),
+            Reply::id_token(&key.sign(&wrong)),
+            Reply::new(400, json!({ "error": "invalid_grant" })),
+            Reply::new(
+                401,
+                json!({ "error": "invalid_client", "error_description": "leaky-description" }),
+            ),
+        ] {
+            rig.serve_token(reply);
+            let cutoff = Instant::now() + Duration::from_secs(5);
+            let result = rig
+                .oidc
+                .exchange_and_verify("leaky-code", &verifier, &rig.nonce, cutoff)
+                .await;
+            tracing::info!(?result, oidc = ?rig.oidc, "outcome");
+        }
+        let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+        assert!(logs.contains("google token endpoint refused the exchange"));
+        assert!(logs.contains("google id token was refused"));
+        for secret in [
+            FAKE_SECRET,
+            "leaky-code",
+            "leaky-description",
+            verifier.expose(),
+            rig.nonce.expose(),
+            token.as_str(),
+            token.rsplit('.').next().unwrap(),
+            "109876543210CaseSensitive",
+            "tac.gia@gmail.com",
+        ] {
+            assert!(!logs.contains(secret), "a log line carries {secret}");
+        }
     }
 }

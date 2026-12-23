@@ -12,7 +12,9 @@ use crate::contract::{
     GoogleSignInRejection, GoogleStartResponse,
 };
 use crate::external::ExternalSignInHandle;
-use crate::outcome::{ExternalLinkOutcome, ExternalLinkRejection, ExternalSignInOutcome, ExternalSignInRejection};
+use crate::outcome::{
+    ExternalLinkOutcome, ExternalLinkRejection, ExternalSignInOutcome, ExternalSignInRejection,
+};
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,13 +57,12 @@ pub(super) async fn complete(
     wire::respond(&headers, async |format| {
         let authority = &state.inner.authority;
         authority.require(Method::Google)?;
-        let request: GoogleCompleteRequest =
-            wire::read_body::<GoogleCompleteRequest, rpc_pb::GoogleCompleteRequest, _>(
-                &headers,
-                body,
-                TryInto::try_into,
-            )
-            .await?;
+        let request: GoogleCompleteRequest = wire::read_body::<
+            GoogleCompleteRequest,
+            rpc_pb::GoogleCompleteRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
         let answer = match (request.code, request.error) {
             (Some(_), Some(_)) | (None, None) => return Err(ContractError::MalformedRequest),
             (None, Some(error)) => {
@@ -168,13 +169,12 @@ pub(super) async fn link_complete(
     wire::respond(&headers, async |format| {
         let authority = &state.inner.authority;
         authority.require(Method::Google)?;
-        let request: GoogleLinkCompleteRequest =
-            wire::read_body::<GoogleLinkCompleteRequest, rpc_pb::GoogleLinkCompleteRequest, _>(
-                &headers,
-                body,
-                TryInto::try_into,
-            )
-            .await?;
+        let request: GoogleLinkCompleteRequest = wire::read_body::<
+            GoogleLinkCompleteRequest,
+            rpc_pb::GoogleLinkCompleteRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
         let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
         let answer = match (
             ExternalSignInHandle::parse(request.handle.expose()),
@@ -242,13 +242,12 @@ pub(super) async fn cancel(
     wire::respond(&headers, async |format| {
         let authority = &state.inner.authority;
         authority.require(Method::Sessions)?;
-        let request: GoogleCancelRequest =
-            wire::read_body::<GoogleCancelRequest, rpc_pb::GoogleCancelRequest, _>(
-                &headers,
-                body,
-                TryInto::try_into,
-            )
-            .await?;
+        let request: GoogleCancelRequest = wire::read_body::<
+            GoogleCancelRequest,
+            rpc_pb::GoogleCancelRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
         if let Some(handle) = ExternalSignInHandle::parse(request.handle.expose()) {
             let _ = authority.cancel_google_sign_in(&handle).await?;
         }

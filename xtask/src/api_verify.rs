@@ -107,7 +107,7 @@ impl ApiDomain {
                 (U::App, Some("http::reports::tests::")),
                 (U::App, Some("http::auth::tests::")),
                 (U::App, Some("http::auth::staff::tests::")),
-                (U::App, Some("identity::client::tests::")),
+                (U::App, Some("identity::client::")),
                 (U::App, Some("http::feed::tests::")),
                 (U::App, Some("http::saved_works::tests::")),
                 (U::App, Some("notification_inbox::tests::")),
@@ -121,8 +121,9 @@ impl ApiDomain {
             ],
             Self::Auth => &[
                 (U::App, Some("http::auth::tests::")),
-                (U::App, Some("identity::client::tests::")),
+                (U::App, Some("identity::client::")),
                 (U::Identity, Some("http::tests::")),
+                (U::Identity, Some("google::tests::")),
                 (U::Web, Some("contract::tests::decodes_auth")),
             ],
             Self::Staff => &[
@@ -409,7 +410,7 @@ impl ApiLiveScenario {
         match self {
             Self::All => "every headless multi-binary API live scenario",
             Self::IdentityRpc => {
-                "real vink-identity Unix socket contract, peer-UID refusal and deadline"
+                "real vink-identity Unix socket contract, peer-UID refusal, deadline and Google sign-in up to a refusing proxy"
             }
             Self::StaffSession => {
                 "real vink-app serve-api + vink-identity: Staff closed/locked, 2FA, 8h TTL, 5m reauth, isolation, seat/revoke/disable; Guest, Member, Author, editorial mock and in-flight Moderator revocation"

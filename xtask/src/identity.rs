@@ -5,6 +5,7 @@
 //! D-05/S-03 email-code spike has its own end-to-end step ([`email_code`]) with both binaries.
 
 mod email_code;
+mod google;
 mod verified_email_cutover;
 
 use std::io::{Read, Write};
@@ -80,6 +81,9 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         "identity: wrong or missing caller stays closed; forged headers change nothing",
         || run.callers(),
     ) && report.step(
+        "ACC-03 Google sign-in: exact configuration, closed by default, proxied egress only, no replay, cancel",
+        || run.google_sign_in(),
+    ) && report.step(
         "identity: lost connections recover; wrong database or schema is not ready",
         || run.database_failures(),
     ) && report.step(
@@ -121,6 +125,7 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
         "identity-rpc" => {
             run.contract()?;
             run.callers()?;
+            run.google_sign_in()?;
         }
         "staff-session" => run.staff_session_end_to_end(true)?,
         "password-cutover" => run.password_cutover_end_to_end()?,
@@ -1307,7 +1312,7 @@ impl Run<'_> {
 
     fn no_secrets_in_logs(&self) -> Result<(), String> {
         let mut needles = self.scratch.secrets.clone();
-        needles.push(CREDENTIAL.into());
+        needles.extend([CREDENTIAL, google::CLIENT_SECRET, google::CODE].map(String::from));
         for entry in std::fs::read_dir(&self.dir).map_err(|e| e.to_string())? {
             let path = entry.map_err(|e| e.to_string())?.path();
             if path.extension().is_some_and(|ext| ext == "log") {

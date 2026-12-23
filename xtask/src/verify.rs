@@ -305,7 +305,12 @@ pub fn unit_args<'a>(
 }
 
 pub(crate) fn postgres_args(owner: UnitOwner, filter: Option<&str>) -> Vec<&str> {
-    test_args(owner, &["--test", "postgres"], filter)
+    let targets: &[&str] = match owner {
+        // Only this test build can point the Google adapter at a fixture issuer.
+        UnitOwner::Identity => &["--test", "postgres", "--features", "google-fixture"],
+        _ => &["--test", "postgres"],
+    };
+    test_args(owner, targets, filter)
 }
 
 pub fn display_args(args: &[&str]) -> String {

@@ -815,14 +815,26 @@ mod tests {
             AuthorityChoice::Native { google: None, .. }
         ));
         let full = [
-            ("VINK_IDENTITY_GOOGLE_CLIENT_ID", "client.apps.googleusercontent.com"),
-            ("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", "/run/secrets/google"),
-            ("VINK_IDENTITY_GOOGLE_REDIRECT_URI", "https://vink.example/api/v1/auth/google/callback"),
+            (
+                "VINK_IDENTITY_GOOGLE_CLIENT_ID",
+                "client.apps.googleusercontent.com",
+            ),
+            (
+                "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                "/run/secrets/google",
+            ),
+            (
+                "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                "https://vink.example/api/v1/auth/google/callback",
+            ),
         ];
         let configured = with(&full).unwrap();
         assert!(matches!(
             configured.authority,
-            AuthorityChoice::Native { google: Some(_), .. }
+            AuthorityChoice::Native {
+                google: Some(_),
+                ..
+            }
         ));
         assert!(!format!("{configured:?}").contains("/run/secrets/google"));
         for (extra, expected) in [
@@ -838,16 +850,28 @@ mod tests {
                 &[
                     ("VINK_IDENTITY_AUTHORITY", "email-code"),
                     ("VINK_IDENTITY_GOOGLE_CLIENT_ID", "client"),
-                    ("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", "/run/secrets/google"),
-                    ("VINK_IDENTITY_GOOGLE_REDIRECT_URI", "https://vink.example/api/v1/auth/google/callback"),
+                    (
+                        "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                        "/run/secrets/google",
+                    ),
+                    (
+                        "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                        "https://vink.example/api/v1/auth/google/callback",
+                    ),
                 ][..],
                 "only valid with VINK_IDENTITY_AUTHORITY=native",
             ),
             (
                 &[
                     ("VINK_IDENTITY_GOOGLE_CLIENT_ID", "client"),
-                    ("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", "/run/secrets/google"),
-                    ("VINK_IDENTITY_GOOGLE_REDIRECT_URI", "http://vink.example/api/v1/auth/google/callback"),
+                    (
+                        "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                        "/run/secrets/google",
+                    ),
+                    (
+                        "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                        "http://vink.example/api/v1/auth/google/callback",
+                    ),
                 ][..],
                 "redirect URI must use https://",
             ),

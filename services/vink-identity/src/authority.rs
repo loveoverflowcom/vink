@@ -18,6 +18,8 @@
 //! The positive fixture below compiles only into this crate's unit tests; it proves response
 //! shapes and is never a fallback.
 
+use std::time::{Duration, Instant};
+
 use uuid::Uuid;
 
 use crate::accounts::{AccountStore, StoreError};
@@ -35,6 +37,10 @@ use crate::outcome::{
     VerifyRegistrationOutcome,
 };
 use crate::password::{Password, Username};
+
+/// Latest moment of a Google callback at which its decision (T2) may still open. The App stops
+/// waiting at 4.5 s, so this leaves T2 about a second to lock, commit and answer.
+const GOOGLE_T2_CUTOFF: Duration = Duration::from_millis(3500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuthorityError {
@@ -568,7 +574,8 @@ impl Authority {
     }
 
     /// Runs T1 (commits before any Google I/O), exchanges `code` and verifies the ID token with
-    /// no database connection held, then runs T2 on verified claims.
+    /// no database connection held, then runs T2 on verified claims if there is still time for its
+    /// answer to reach the App.
     pub(crate) async fn complete_google_sign_in(
         &self,
         handle: &ExternalSignInHandle,
@@ -576,8 +583,11 @@ impl Authority {
         code: &str,
     ) -> Result<ExternalSignInOutcome, AuthorityError> {
         let (store, oidc) = self.google()?;
+        let cutoff = Instant::now() + GOOGLE_T2_CUTOFF;
         // Fail fast when saturated before burning the user's single-use sign-in handle.
-        let _permit = oidc.try_acquire().map_err(|_| AuthorityError::Unavailable)?;
+        let _permit = oidc
+            .try_acquire()
+            .map_err(|_| AuthorityError::Unavailable)?;
         let consumed = match store
             .consume_external_sign_in(ExternalProvider::Google, handle, state)
             .await?
@@ -590,7 +600,7 @@ impl Authority {
             }
         };
         let claims = match oidc
-            .exchange_and_verify(code, &consumed.pkce_verifier, &consumed.nonce)
+            .exchange_and_verify(code, &consumed.pkce_verifier, &consumed.nonce, cutoff)
             .await
         {
             Ok(claims) => claims,
@@ -601,6 +611,10 @@ impl Authority {
             }
             Err(GoogleError::Unavailable) => return Err(AuthorityError::Unavailable),
         };
+        if Instant::now() >= cutoff {
+            tracing::warn!("google sign-in ran out of time before its decision");
+            return Err(AuthorityError::Unavailable);
+        }
         Ok(store.complete_external_sign_in(handle, &claims).await?)
     }
 

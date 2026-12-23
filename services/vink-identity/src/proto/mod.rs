@@ -11,14 +11,13 @@ use crate::contract::{
     EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, ErrorEnvelope,
     GoogleCancelRequest, GoogleCancelResponse, GoogleCompleteRequest, GoogleCompleteResponse,
     GoogleLinkCompleteRequest, GoogleLinkCompleteResponse, GoogleLinkRejection,
-    GoogleSignInRejection, GoogleStartResponse,
-    IssuedSession, Operations, RegisterPasswordRejection, RegisterPasswordRequest,
-    RegisterPasswordResponse, RevokeRegistrationRequest, RevokeRegistrationResponse,
-    RevokeSessionRequest, RevokeSessionResponse, SessionFacts, SessionPurpose,
-    SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest,
-    SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest, Subject, VerifiedEmail,
-    VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
-    VerifyRegistrationResponse,
+    GoogleSignInRejection, GoogleStartResponse, IssuedSession, Operations,
+    RegisterPasswordRejection, RegisterPasswordRequest, RegisterPasswordResponse,
+    RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
+    RevokeSessionResponse, SessionFacts, SessionPurpose, SignInChallengeRequest,
+    SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest, SignInPasswordResponse,
+    SignInResponse, StaffMemberByEmailRequest, Subject, VerifiedEmail, VerifyCredentialRequest,
+    VerifyCredentialResponse, VerifyRegistrationRequest, VerifyRegistrationResponse,
 };
 
 #[allow(clippy::all, dead_code)]
@@ -622,12 +621,14 @@ impl TryFrom<rpc_pb::GoogleCompleteRequest> for GoogleCompleteRequest {
 
     fn try_from(req: rpc_pb::GoogleCompleteRequest) -> Result<Self, Self::Error> {
         let (code, error) = match req.result.ok_or(ContractError::MalformedRequest)? {
-            rpc_pb::google_complete_request::Result::Code(raw) => {
-                (Some(Bounded::try_from(raw).map_err(|_| ContractError::MalformedRequest)?), None)
-            }
-            rpc_pb::google_complete_request::Result::Error(raw) => {
-                (None, Some(Bounded::try_from(raw).map_err(|_| ContractError::MalformedRequest)?))
-            }
+            rpc_pb::google_complete_request::Result::Code(raw) => (
+                Some(Bounded::try_from(raw).map_err(|_| ContractError::MalformedRequest)?),
+                None,
+            ),
+            rpc_pb::google_complete_request::Result::Error(raw) => (
+                None,
+                Some(Bounded::try_from(raw).map_err(|_| ContractError::MalformedRequest)?),
+            ),
         };
         Ok(Self {
             handle: req_bounded(req.handle)?,

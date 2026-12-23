@@ -2491,7 +2491,11 @@ mod tests {
         for name in [
             "google.complete.authenticated",
             "google.complete.confirm_required",
+            "google.complete.rejected.closed",
             "google.complete.rejected.cancelled",
+            "google.complete.rejected.email_unverified",
+            "google.complete.rejected.account_disabled",
+            "google.complete.rejected.provider_unavailable",
         ] {
             let v: GoogleCompleteResponse =
                 serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
@@ -2500,31 +2504,42 @@ mod tests {
                 &rpc_pb::GoogleCompleteResponse::from(&v),
             );
         }
-        let g_link_rej: GoogleLinkCompleteResponse = serde_json::from_value(fixture(
-            "google.link.complete.rejected.already_linked.json",
-        ))
-        .unwrap();
-        check(
-            "google.link.complete.rejected.already_linked.pb",
-            &rpc_pb::GoogleLinkCompleteResponse::from(&g_link_rej),
-        );
+        for name in [
+            "google.link.complete.authenticated",
+            "google.link.complete.rejected.invalid_code",
+            "google.link.complete.rejected.challenge_closed",
+            "google.link.complete.rejected.already_linked",
+            "google.link.complete.rejected.account_disabled",
+        ] {
+            let v: GoogleLinkCompleteResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::GoogleLinkCompleteResponse::from(&v),
+            );
+        }
         let g_cancel_res: GoogleCancelResponse =
             serde_json::from_value(fixture("google.cancel.response.json")).unwrap();
         check(
             "google.cancel.response.pb",
             &rpc_pb::GoogleCancelResponse::from(&g_cancel_res),
         );
-        let g_complete_req = fixture("google.complete.request.code.json");
-        check(
-            "google.complete.request.code.pb",
-            &rpc_pb::GoogleCompleteRequest {
-                handle: Some(g_complete_req["handle"].as_str().unwrap().to_owned()),
-                state: Some(g_complete_req["state"].as_str().unwrap().to_owned()),
-                result: Some(rpc_pb::google_complete_request::Result::Code(
-                    g_complete_req["code"].as_str().unwrap().to_owned(),
-                )),
-            },
-        );
+        type CallbackResult = fn(String) -> rpc_pb::google_complete_request::Result;
+        let results: [(&str, CallbackResult); 2] = [
+            ("code", rpc_pb::google_complete_request::Result::Code),
+            ("error", rpc_pb::google_complete_request::Result::Error),
+        ];
+        for (field, result) in results {
+            let v = fixture(&format!("google.complete.request.{field}.json"));
+            check(
+                &format!("google.complete.request.{field}.pb"),
+                &rpc_pb::GoogleCompleteRequest {
+                    handle: Some(v["handle"].as_str().unwrap().to_owned()),
+                    state: Some(v["state"].as_str().unwrap().to_owned()),
+                    result: Some(result(v[field].as_str().unwrap().to_owned())),
+                },
+            );
+        }
         let g_link_req = fixture("google.link.complete.request.json");
         check(
             "google.link.complete.request.pb",

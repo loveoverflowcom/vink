@@ -85,7 +85,8 @@ struct WireGoogleStart {
     expires_at: OffsetDateTime,
 }
 
-#[derive(Debug, Deserialize)]
+/// No `Debug`: `challenge` is a client-held secret handle.
+#[derive(Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 enum WireGoogleComplete {
     Authenticated {
@@ -274,10 +275,9 @@ impl IdentityClient {
                 expires_at,
             })),
             WireGoogleComplete::Rejected { reason } => {
-                let refusal = parse_google_complete_refusal(&reason)
-                    .ok_or(GoogleCompleteError::Call(CallError::Unavailable(
-                        Failure::MalformedResponse,
-                    )))?;
+                let refusal = parse_google_complete_refusal(&reason).ok_or(
+                    GoogleCompleteError::Call(CallError::Unavailable(Failure::MalformedResponse)),
+                )?;
                 Ok(GoogleCompleteOutcome::Refused(refusal))
             }
         }
@@ -309,12 +309,12 @@ impl IdentityClient {
             return Err(error_for(status, media, &bytes));
         }
         match decode_google_link_complete(media, &bytes)? {
-            WireGoogleLinkComplete::Authenticated { subject, session } => Ok(
-                GoogleLinkOutcome::Authenticated(
+            WireGoogleLinkComplete::Authenticated { subject, session } => {
+                Ok(GoogleLinkOutcome::Authenticated(
                     self.accept_issued(SessionPurpose::Product, subject, session)
                         .await?,
-                ),
-            ),
+                ))
+            }
             WireGoogleLinkComplete::Rejected { reason } => {
                 let refusal = parse_google_link_refusal(&reason)
                     .ok_or(CallError::Unavailable(Failure::MalformedResponse))?;
@@ -366,6 +366,11 @@ fn parse_google_link_refusal(raw: &str) -> Option<GoogleLinkRefusal> {
     }
 }
 
+/// Protobuf reads an absent string as empty; a missing secret or URL is a malformed answer.
+fn present(raw: String) -> Option<String> {
+    (!raw.is_empty()).then_some(raw)
+}
+
 fn decode_google_start(
     media: Option<RpcCodec>,
     bytes: &[u8],
@@ -384,8 +389,8 @@ fn decode_google_start(
             let pb = rpc_pb::GoogleStartResponse::decode(bytes).map_err(|_| malformed())?;
             let expires_at = rfc3339(&pb.expires_at_rfc3339).ok_or_else(malformed)?;
             Ok(GoogleSignInStart {
-                authorize_url: pb.authorize_url,
-                handle: pb.handle,
+                authorize_url: present(pb.authorize_url).ok_or_else(malformed)?,
+                handle: present(pb.handle).ok_or_else(malformed)?,
                 expires_at,
             })
         }
@@ -417,7 +422,7 @@ fn decode_google_complete(
                     })
                 }
                 Outcome::ConfirmRequired(c) => Ok(WireGoogleComplete::ConfirmRequired {
-                    challenge: c.challenge,
+                    challenge: present(c.challenge).ok_or_else(malformed)?,
                     expires_at: rfc3339(&c.expires_at_rfc3339).ok_or_else(malformed)?,
                 }),
                 Outcome::Rejected(rej) => {
@@ -571,42 +576,56 @@ mod tests {
     #[test]
     fn google_fixtures_decode_both_codecs_and_preserve_expires_at() {
         for (codec, ext) in [(RpcCodec::Json, "json"), (RpcCodec::Protobuf, "pb")] {
-            let start =
-                decode_google_start(Some(codec), &fixture(&format!("google.start.response.{ext}")))
-                    .unwrap();
+            let start = decode_google_start(
+                Some(codec),
+                &fixture(&format!("google.start.response.{ext}")),
+            )
+            .unwrap();
             assert!(start.handle.starts_with("vink_g1."));
             assert!(!format!("{start:?}").contains(&start.handle));
             assert!(!format!("{start:?}").contains("fixture_state_value"));
 
-            let confirm = decode_google_complete(
+            let WireGoogleComplete::ConfirmRequired { expires_at, .. } = decode_google_complete(
                 Some(codec),
                 &fixture(&format!("google.complete.confirm_required.{ext}")),
             )
-            .unwrap();
-            match confirm {
-                WireGoogleComplete::ConfirmRequired { expires_at, .. } => {
-                    assert_eq!(expires_at, rfc3339("2026-12-23T05:07:30Z").unwrap());
-                }
-                other => panic!("{other:?}"),
+            .unwrap() else {
+                panic!("expected a confirmation");
+            };
+            assert_eq!(expires_at, rfc3339("2026-12-23T05:07:30Z").unwrap());
+
+            for (name, expected) in [
+                ("closed", GoogleCompleteRefusal::Closed),
+                ("cancelled", GoogleCompleteRefusal::Cancelled),
+                ("email_unverified", GoogleCompleteRefusal::EmailUnverified),
+                ("account_disabled", GoogleCompleteRefusal::AccountDisabled),
+                (
+                    "provider_unavailable",
+                    GoogleCompleteRefusal::ProviderUnavailable,
+                ),
+            ] {
+                let bytes = fixture(&format!("google.complete.rejected.{name}.{ext}"));
+                let Ok(WireGoogleComplete::Rejected { reason }) =
+                    decode_google_complete(Some(codec), &bytes)
+                else {
+                    panic!("{name}.{ext}");
+                };
+                assert_eq!(parse_google_complete_refusal(&reason), Some(expected));
             }
-
-            assert!(matches!(
-                decode_google_complete(
-                    Some(codec),
-                    &fixture(&format!("google.complete.rejected.cancelled.{ext}")),
-                )
-                .unwrap(),
-                WireGoogleComplete::Rejected { ref reason } if reason == "cancelled"
-            ));
-
-            assert!(matches!(
-                decode_google_link_complete(
-                    Some(codec),
-                    &fixture(&format!("google.link.complete.rejected.already_linked.{ext}")),
-                )
-                .unwrap(),
-                WireGoogleLinkComplete::Rejected { ref reason } if reason == "already_linked"
-            ));
+            for (name, expected) in [
+                ("invalid_code", GoogleLinkRefusal::InvalidCode),
+                ("challenge_closed", GoogleLinkRefusal::ChallengeClosed),
+                ("already_linked", GoogleLinkRefusal::AlreadyLinked),
+                ("account_disabled", GoogleLinkRefusal::AccountDisabled),
+            ] {
+                let bytes = fixture(&format!("google.link.complete.rejected.{name}.{ext}"));
+                let Ok(WireGoogleLinkComplete::Rejected { reason }) =
+                    decode_google_link_complete(Some(codec), &bytes)
+                else {
+                    panic!("{name}.{ext}");
+                };
+                assert_eq!(parse_google_link_refusal(&reason), Some(expected));
+            }
 
             assert!(
                 decode_google_cancel(
@@ -618,76 +637,223 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn google_client_uses_write_timeout_and_rejects_staff_purpose() {
-        use axum::{extract::Request, http::header, response::IntoResponse, routing};
+    #[test]
+    fn incomplete_or_unknown_answers_are_malformed() {
+        let malformed = CallError::Unavailable(Failure::MalformedResponse);
+        let full =
+            rpc_pb::GoogleStartResponse::decode(fixture("google.start.response.pb").as_slice())
+                .unwrap();
+        type Strip = fn(&mut rpc_pb::GoogleStartResponse);
+        let strips: [Strip; 3] = [
+            |pb| pb.authorize_url.clear(),
+            |pb| pb.handle.clear(),
+            |pb| pb.expires_at_rfc3339.clear(),
+        ];
+        for strip in strips {
+            let mut pb = full.clone();
+            strip(&mut pb);
+            assert_eq!(
+                decode_google_start(Some(RpcCodec::Protobuf), &pb.encode_to_vec()),
+                Err(malformed)
+            );
+        }
+        use rpc_pb::google_complete_response::Outcome;
+        for outcome in [
+            None,
+            Some(Outcome::ConfirmRequired(
+                rpc_pb::GoogleCompleteConfirmRequired {
+                    challenge: String::new(),
+                    expires_at_rfc3339: "2026-12-23T05:07:30Z".into(),
+                },
+            )),
+            Some(Outcome::Rejected(rpc_pb::GoogleCompleteRejected {
+                reason: 0,
+            })),
+            Some(Outcome::Rejected(rpc_pb::GoogleCompleteRejected {
+                reason: 99,
+            })),
+        ] {
+            let bytes = rpc_pb::GoogleCompleteResponse { outcome }.encode_to_vec();
+            assert_eq!(
+                decode_google_complete(Some(RpcCodec::Protobuf), &bytes).err(),
+                Some(malformed)
+            );
+        }
+        for raw in ["", "blocked"] {
+            assert_eq!(parse_google_complete_refusal(raw), None);
+            assert_eq!(parse_google_link_refusal(raw), None);
+        }
+        assert_eq!(
+            decode_google_complete(Some(RpcCodec::Json), br#"{"outcome":"later"}"#).err(),
+            Some(malformed)
+        );
+    }
+
+    struct FakeIdentity {
+        client: IdentityClient,
+        revokes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        dir: PathBuf,
+        server: tokio::task::JoinHandle<()>,
+    }
+
+    impl Drop for FakeIdentity {
+        fn drop(&mut self) {
+            self.server.abort();
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// Serves the provider's fixtures on a real Unix socket after `delay`; `purpose` replaces the
+    /// one in issued sessions.
+    fn fake_identity(codec: RpcCodec, purpose: &'static str, delay: Duration) -> FakeIdentity {
+        use axum::{response::IntoResponse, routing::post};
         use std::os::unix::fs::MetadataExt as _;
 
+        let ext = match codec {
+            RpcCodec::Json => "json",
+            RpcCodec::Protobuf => "pb",
+        };
+        let body = move |name: &str| {
+            let bytes = fixture(&format!("{name}.{ext}"));
+            if codec == RpcCodec::Json {
+                let text = String::from_utf8(bytes).unwrap();
+                return text
+                    .replace("\"product\"", &format!("\"{purpose}\""))
+                    .into_bytes();
+            }
+            let staff = purpose == "staff";
+            let with_purpose = |session: &mut Option<rpc_pb::IssuedSession>| {
+                if staff {
+                    session.as_mut().unwrap().purpose = rpc_pb::SessionPurpose::Staff as i32;
+                }
+            };
+            if name == "google.complete.authenticated" {
+                use rpc_pb::google_complete_response::Outcome;
+                let mut pb = rpc_pb::GoogleCompleteResponse::decode(bytes.as_slice()).unwrap();
+                if let Some(Outcome::Authenticated(auth)) = pb.outcome.as_mut() {
+                    with_purpose(&mut auth.session);
+                }
+                return pb.encode_to_vec();
+            }
+            if name == "google.link.complete.authenticated" {
+                use rpc_pb::google_link_complete_response::Outcome;
+                let mut pb = rpc_pb::GoogleLinkCompleteResponse::decode(bytes.as_slice()).unwrap();
+                if let Some(Outcome::Authenticated(auth)) = pb.outcome.as_mut() {
+                    with_purpose(&mut auth.session);
+                }
+                return pb.encode_to_vec();
+            }
+            bytes
+        };
+        let media = match codec {
+            RpcCodec::Json => "application/json",
+            RpcCodec::Protobuf => "application/protobuf",
+        };
+        let revokes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut app = axum::Router::new();
+        for (path, name) in [
+            ("/identity/v1/google/start", "google.start.response"),
+            (
+                "/identity/v1/google/complete",
+                "google.complete.authenticated",
+            ),
+            (
+                "/identity/v1/google/link/complete",
+                "google.link.complete.authenticated",
+            ),
+            ("/identity/v1/google/cancel", "google.cancel.response"),
+            ("/identity/v1/sessions/revoke", "session.revoked"),
+        ] {
+            let bytes = body(name);
+            let revokes = revokes.clone();
+            app = app.route(
+                path,
+                post(async move || {
+                    if name == "session.revoked" {
+                        revokes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    tokio::time::sleep(delay).await;
+                    ([(header::CONTENT_TYPE, media)], bytes).into_response()
+                }),
+            );
+        }
         let dir = std::env::temp_dir().join(format!("vink-id-gcli-{}", Uuid::now_v7().simple()));
         std::fs::create_dir_all(&dir).unwrap();
         let sock = dir.join("id.sock");
         let listener = tokio::net::UnixListener::bind(&sock).unwrap();
         let owner = std::fs::metadata(&sock).unwrap().uid();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let mut client = IdentityClient::new(sock, owner);
+        client.codec = codec;
+        FakeIdentity {
+            client,
+            revokes,
+            dir,
+            server,
+        }
+    }
 
-        let revokes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let revokes_c = revokes.clone();
-        let app = axum::Router::new()
-            .route(
-                "/identity/v1/google/complete",
-                routing::post(|_req: Request| async move {
-                    // Return a Staff-purpose session on a Google RPC: App must revoke and fail closed.
-                    let mut pb = rpc_pb::GoogleCompleteResponse::decode(
-                        fixture("google.complete.authenticated.pb").as_slice(),
-                    )
-                    .unwrap();
-                    if let Some(rpc_pb::google_complete_response::Outcome::Authenticated(ref mut a)) =
-                        pb.outcome
-                        && let Some(ref mut s) = a.session
-                    {
-                        s.purpose = rpc_pb::SessionPurpose::Staff as i32;
-                    }
-                    (
-                        [(header::CONTENT_TYPE, "application/protobuf")],
-                        pb.encode_to_vec(),
-                    )
-                        .into_response()
-                }),
-            )
-            .route(
-                "/identity/v1/sessions/revoke",
-                routing::post(move |_req: Request| {
-                    let revokes_c = revokes_c.clone();
-                    async move {
-                        revokes_c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                        (
-                            [(header::CONTENT_TYPE, "application/protobuf")],
-                            rpc_pb::RevokeSessionResponse { revoked: true }.encode_to_vec(),
-                        )
-                            .into_response()
-                    }
-                }),
+    const CODE: GoogleCallbackInput<'static> = GoogleCallbackInput::Code {
+        state: "st",
+        code: "cd",
+    };
+
+    #[tokio::test]
+    async fn every_google_call_waits_for_the_write_timeout_in_both_codecs() {
+        for codec in [RpcCodec::Json, RpcCodec::Protobuf] {
+            let mut identity = fake_identity(codec, "product", Duration::from_millis(80));
+            assert_eq!(identity.client.write_timeout, WRITE_TIMEOUT);
+            // Shorter than every answer: a call on the read timeout would fail.
+            identity.client.timeout = Duration::from_millis(10);
+            let client = &identity.client;
+            let started = client.start_google_sign_in().await.unwrap();
+            assert_eq!(started.expires_at, rfc3339("2026-12-23T05:10:00Z").unwrap());
+            let GoogleCompleteOutcome::Authenticated(session) = client
+                .complete_google_sign_in("handle", CODE)
+                .await
+                .unwrap()
+            else {
+                panic!("complete");
+            };
+            assert_eq!(session.authority, "vink-identity");
+            assert_eq!(session.expires_at, rfc3339("2027-01-22T05:01:00Z").unwrap());
+            assert!(matches!(
+                client
+                    .complete_google_link("handle", "challenge", "123456")
+                    .await,
+                Ok(GoogleLinkOutcome::Authenticated(_))
+            ));
+            assert_eq!(client.cancel_google_sign_in("handle").await, Ok(true));
+            assert_eq!(
+                identity.revokes.load(std::sync::atomic::Ordering::SeqCst),
+                0
             );
-        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        }
+    }
 
-        let client = IdentityClient::new(sock, owner);
-        assert_eq!(client.write_timeout, WRITE_TIMEOUT);
-        assert_eq!(
-            client
-                .complete_google_sign_in(
-                    "vink_g1.handle",
-                    GoogleCallbackInput::Code {
-                        state: "st",
-                        code: "cd"
-                    }
-                )
-                .await,
-            Err(GoogleCompleteError::Call(CallError::Unavailable(
-                Failure::PurposeUnconfirmed
-            )))
-        );
-        assert_eq!(revokes.load(std::sync::atomic::Ordering::SeqCst), 1);
-
-        server.abort();
-        let _ = std::fs::remove_dir_all(&dir);
+    #[tokio::test]
+    async fn a_staff_session_on_a_google_answer_is_revoked_and_refused() {
+        let refused = CallError::Unavailable(Failure::PurposeUnconfirmed);
+        for codec in [RpcCodec::Json, RpcCodec::Protobuf] {
+            let identity = fake_identity(codec, "staff", Duration::ZERO);
+            assert_eq!(
+                identity
+                    .client
+                    .complete_google_sign_in("handle", CODE)
+                    .await,
+                Err(GoogleCompleteError::Call(refused))
+            );
+            assert_eq!(
+                identity
+                    .client
+                    .complete_google_link("handle", "challenge", "123456")
+                    .await,
+                Err(refused)
+            );
+            assert_eq!(
+                identity.revokes.load(std::sync::atomic::Ordering::SeqCst),
+                2
+            );
+        }
     }
 }

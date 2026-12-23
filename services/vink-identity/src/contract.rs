@@ -630,7 +630,8 @@ pub enum GoogleSignInRejection {
     ProviderUnavailable,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// No `Debug`: `challenge` is a client-held secret handle.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum GoogleCompleteResponse {
     Authenticated {
