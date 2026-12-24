@@ -15,9 +15,14 @@ const INFO_TIP = INFO + '-tooltip';
 const infoVisible = `!${q(INFO_TIP)}.hidden && getComputedStyle(${q(INFO_TIP)}).visibility === 'visible'`;
 const FIRST = 'literary-fountain-nib';
 const SECOND = 'literary-sealed-letter';
+const ROBOT = 'robot-but-do';
+const ROBOT_COUNT = 13;
+const TOTAL = 16 + ROBOT_COUNT;
 const tile = id => '#avatar-grid [value="' + id + '"]';
 const own = page => page.eval("fetch('" + PROFILE + "').then(r => r.json())");
 const current = profile => profile.avatar_picker.current?.id ?? null;
+const showsInitials = page => page.eval(`!!${q('#avatar-hero .vk-ui-avatar__initials')}?.textContent.trim() &&
+  !${q('#avatar-hero img')}`);
 const closed = page => page.waitFor('!' + q(OPEN), 'avatar picker closed');
 
 async function pick(page, id) {
@@ -65,15 +70,17 @@ function measured(page, start) {
       reused: entries.filter(e => e.transferSize === 0).length,
       transferBytes: entries.reduce((sum, e) => sum + e.transferSize, 0),
       encodedBytes: entries.reduce((sum, e) => sum + e.encodedBodySize, 0),
+      robotBytes: entries.filter(e => new URL(e.name).pathname.includes('/avatars/robot-'))
+        .reduce((sum, e) => sum + e.encodedBodySize, 0),
       firstResponseMs: entries.length ? Math.round(Math.min(...entries.map(e => e.responseEnd)) - ${start}) : null,
     };
   })()`);
 }
 
 function waitGridImages(page) {
-  return page.waitFor(`document.querySelectorAll('#avatar-grid img').length === 16 &&
+  return page.waitFor(`document.querySelectorAll('#avatar-grid img').length === ${TOTAL} &&
     [...document.querySelectorAll('#avatar-grid img')].every(img => img.complete && img.naturalWidth === 128)`,
-    'all 16 real 128px derivatives decoded');
+    'all real 128px derivatives decoded');
 }
 
 async function layouts(page, check, mode) {
@@ -166,6 +173,8 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.goto(base + '/me/edit');
   await page.waitFor(q(ENTRY), 'active avatar capability');
   const startProfile = await own(page);
+  check(current(startProfile) === null && await showsInitials(page),
+    'before choosing an avatar the member sees initials');
   const {principal_id, profile_version, pen_name, bio, policies} = startProfile;
   const legacy = {...policies, avatar:'self'};
   const status = await page.eval(`fetch('${PROFILE}', {
@@ -208,8 +217,9 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.click('#avatar-catalogue-retry');
   await waitGridImages(page);
   const cold = await pickerMeasures(page);
-  check(cold.requests === 16 && cold.encodedBytes <= 32000 && cold.transferBytes > 0,
-    'cold picker decodes just the 16 small local variants');
+  check(cold.requests === TOTAL && cold.distinctImages === TOTAL && cold.transferBytes > 0 &&
+    cold.encodedBytes - cold.robotBytes <= 32000 && cold.robotBytes > 0 && cold.robotBytes <= 44000,
+    'cold picker loads only small images within the pilot and robot budgets');
   check((await own(page)).avatar_picker.legacy_notice, 'legacy self remains unacknowledged before saving');
   check(await page.eval(q(SAVE) + "?.getAttribute('aria-disabled') === 'true'"), 'unchanged selection cannot save');
   await page.eval(q(tile(FIRST)) + '.focus()');
@@ -317,13 +327,21 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   check(await page.eval("location.pathname === '/me/edit'"), 'Back leaves the profile route in place');
 
   await open(page);
-  await pick(page, FIRST);
+  await page.eval(`[...document.querySelectorAll('#avatar-filters button')]
+    .find(chip => chip.textContent.trim() === 'Robot văn chương').click()`);
+  await page.waitFor(`(() => {
+    const tiles = [...document.querySelectorAll('#avatar-grid [role="radio"]')];
+    return tiles.length === ${ROBOT_COUNT} && tiles.every(t => t.value.startsWith('robot-'));
+  })()`, 'the robot filter shows only the 13 literary robots');
+  await pick(page, ROBOT);
+  check(await page.eval(`${q('.vk-avatar-preview__meta')}.textContent.trim() === 'Bút Đỏ'`),
+    'a member can preview the named robot');
   const refuse = await fabricate(page, 'PUT', COMMAND, 422, {error:{code:'validation_failed',field:'avatar_id'}});
   await page.click(SAVE);
   await refuse();
   await page.waitFor(q('#avatar-picker-actions [role="alert"]') + "?.textContent.includes('Chưa lưu được ảnh')",
     'a save error remains visible next to the footer actions');
-  check(await page.eval(`${q(tile(FIRST))}.getAttribute('aria-checked') === 'true' &&
+  check(await page.eval(`${q(tile(ROBOT))}.getAttribute('aria-checked') === 'true' &&
     ${q(SAVE)}.getAttribute('aria-disabled') !== 'true'`), 'save error preserves the preview for retry');
   // The retry writes to App. Lose its response while the modal is busy.
   const lost = await holdAnswer(page, 'PUT', COMMAND);
@@ -337,7 +355,7 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await lost.finish(true);
   await closed(page);
   await page.waitFor(q('#avatar-saved') + "?.textContent.includes('Đã lưu')", 'receipt settles the lost ACK');
-  check(current(await own(page)) === FIRST, 'same command committed exactly once');
+  check(current(await own(page)) === ROBOT, 'same command committed the member’s robot exactly once');
   await page.waitFor(q('.vk-nav-account-avatar img') + "?.getAttribute('src')?.endsWith('-128.webp')",
     'the shell consumes the current account preset');
 
@@ -415,7 +433,7 @@ async function clearOpenPicker(page, check) {
   await closed(page);
   await page.reload();
   await page.waitFor(q(ENTRY), 'profile reloads after clearing');
-  check(current(await own(page)) === null && !await page.eval(q('#avatar-hero img') + ' !== null'),
+  check(current(await own(page)) === null && await showsInitials(page),
     'explicit clear survives reload and restores the shared fallback');
 }
 

@@ -1,5 +1,20 @@
 # Catalogue avatar preset
 
+[Danh mục r2](catalogue-r2.json) gồm 29 mẫu. Nhóm **Robot văn chương** (`collection = "robot"`)
+gồm 13 nhân vật V2 dành cho bot và mở cho cả thành viên. Trong Chỉnh hồ sơ, chọn Ảnh đại diện
+→ Robot văn chương → tên nhân vật → Lưu. Với bot, người vận hành sẽ chọn một ID
+trong nhóm này, ví dụ `robot-but-do` cho Bút Đỏ, qua lệnh hồ sơ dự kiến ở
+[#1278](https://github.com/loveoverflowcom/vink/issues/1278). Khi chưa chọn hoặc đã bỏ ảnh,
+bot và thành viên đều dùng chữ cái theo bút danh. Nhãn Bot phụ thuộc loại tài khoản.
+
+## Nguồn và cách nén
+
+Nguồn `robot-v2` ghim SHA-256 của gói `vink-robots-v2-masters.zip`. Mỗi `master.reference`
+là tên PNG trong gói. Bản gốc được tạo bằng OpenAI ImageGen theo yêu cầu của Vink.
+Từ mỗi PNG vuông, dùng sharp 0.35.6 và libwebp 1.6.0, bỏ alpha, thu bằng Lanczos3,
+xuất WebP VP8 với `effort: 6`. Bản 128 px cho lưới dùng chất lượng 72, bản 256 px
+cho hồ sơ dùng chất lượng 78. Git chỉ giữ ảnh dùng khi chạy, kèm thông tin nguồn.
+
 [Pilot B r1](pilot-b-r1.json) ghim 16 ID logic và hai WebP vuông 128/256 px cho mỗi ID.
 Mục `sources` ghi nguồn đã duyệt của Pilot. Mỗi mục liên kết tới SVG master trên Drive và ghim
 SHA-256 của master trong [bảng digest r1](https://drive.google.com/file/d/1OgeFeuHjePYXZG1k8RosAAqRicPxes57/view).
@@ -7,7 +22,7 @@ Nguồn derivative lấy từ [thư mục WebP đã duyệt](https://drive.googl
 
 ## Chạy local
 
-Bản WebP được duyệt nằm trong [asset runtime của Web](../../../../apps/vink-web/assets/avatars/).
+Bản WebP nằm trong [asset runtime của Web](../../../../apps/vink-web/assets/avatars/).
 Dùng Python 3.10+, Pillow có codec WebP,
 Node 22+ và bộ Miniflare trong lockfile của `infra/cloudflare`.
 
@@ -17,12 +32,13 @@ python3 -m venv target/avatar-760/venv
 target/avatar-760/venv/bin/python -m pip install Pillow==11.3.0
 npm ci --prefix infra/cloudflare
 
-manifest=infra/cloudflare/production/avatar-catalogue/pilot-b-r1.json
+dir=infra/cloudflare/production/avatar-catalogue
+manifest="$dir/catalogue-r2.json"
 tool=infra/cloudflare/production/avatar_catalogue.py
 python=target/avatar-760/venv/bin/python
-"$python" -B "$tool" "$manifest" lookup literary-fountain-nib
-"$python" -B "$tool" "$manifest" validate apps/vink-web/assets/avatars
-"$python" -B "$tool" "$manifest" stage apps/vink-web/assets/avatars target/avatar-760/pages
+"$python" -B "$tool" "$manifest" lookup robot-but-do
+"$python" -B "$tool" "$manifest" validate apps/vink-web/assets/avatars --retain "$dir/pilot-b-r1.json"
+"$python" -B "$tool" "$manifest" stage apps/vink-web/assets/avatars target/avatar-760/pages --retain "$dir/pilot-b-r1.json"
 node infra/cloudflare/production/local-edge.mjs target/avatar-760/pages http://127.0.0.1:1/ 8788
 ```
 

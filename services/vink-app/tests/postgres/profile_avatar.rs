@@ -198,12 +198,23 @@ async fn profile_avatar_http_cas_receipt_and_legacy_put_share_one_owner(pool: Pg
     let (_, _, body) = call(&app, "GET", &public, None, None, None).await;
     assert!(json(&body)["author"].get("avatar").is_none());
 
-    assert_eq!(
-        put(&app, AVATAR, Some(owner), command(owner, 3, Some(first)))
-            .await
-            .0,
-        200
-    );
+    // A regular member can choose a robot after clearing their image.
+    let robot = catalogue
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|choice| choice["id"] == "robot-but-do")
+        .unwrap();
+    assert_eq!(robot["collection"], "robot");
+    let (status, _, body) = put(
+        &app,
+        AVATAR,
+        Some(owner),
+        command(owner, 3, Some("robot-but-do")),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(&json(&body)["profile"]["avatar_picker"]["current"], robot);
     let mut tx = pool.begin().await.unwrap();
     vink_app::persistence::handle::retire(&mut tx, PrincipalId::from_uuid(owner))
         .await
@@ -212,7 +223,7 @@ async fn profile_avatar_http_cas_receipt_and_legacy_put_share_one_owner(pool: Pg
     let (status, _, body) = call(&app, "GET", &public, None, None, None).await;
     assert_eq!(status, 200);
     assert_eq!(json(&body), json!({"state":"gone"}));
-    assert!(!body.contains(first));
+    assert!(!body.contains("robot-but-do"));
     // Social retirement alone leaves the private session and account projection usable.
     let (_, _, body) = call(&app, "GET", "/api/v1/auth/session", Some(owner), None, None).await;
     let session = json(&body);

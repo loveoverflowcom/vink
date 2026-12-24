@@ -38,8 +38,9 @@ fn push_history_entry() {
     }
 }
 
-const COLLECTIONS: [(&str, &str); 8] = [
+const COLLECTIONS: [(&str, &str); 9] = [
     ("literary", "Văn chương"),
+    ("robot", "Robot văn chương"),
     ("heritage", "Bản sắc Việt"),
     ("fauna", "Linh vật"),
     ("solitude", "Tâm cảnh"),

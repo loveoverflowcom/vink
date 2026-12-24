@@ -18,7 +18,7 @@ infra/**
 !infra/cloudflare/
 !infra/cloudflare/production/
 !infra/cloudflare/production/avatar-catalogue/
-!infra/cloudflare/production/avatar-catalogue/pilot-b-r1.json
+!infra/cloudflare/production/avatar-catalogue/catalogue-r2.json
 !infra/test/
 infra/test/**
 !infra/test/Containerfile

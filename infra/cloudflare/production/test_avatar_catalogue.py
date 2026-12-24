@@ -232,6 +232,23 @@ class Catalogue(unittest.TestCase):
         self.assertEqual(len(avatars.stage(manifest, files, output)), 32)
         self.assert_http(output, dict(avatars.assets(manifest, files)))
 
+    def test_r2_adds_selectable_robots_and_retains_pilot_urls(self):
+        pilot = avatars.load(HERE / "avatar-catalogue/pilot-b-r1.json")
+        current = avatars.load(HERE / "avatar-catalogue/catalogue-r2.json")
+        files = Path(__file__).resolve().parents[3] / "apps/vink-web/assets/avatars"
+        robots = [row for row in current[1].values() if row["collection"] == "robot"]
+        self.assertEqual(len(robots), 13)
+        self.assertEqual(len({row["accessible_name"] for row in robots}), 13)
+        self.assertTrue(all(row["selectable"] and not row["retired"] for row in robots))
+        self.assertEqual({row["id"] for row in robots}, current[1].keys() - pilot[1].keys())
+        previous = dict(avatars.assets(pilot, files))
+        expected = dict(avatars.assets(current, files))
+        self.assertEqual(len(expected), 58)
+        self.assertLessEqual(previous.keys(), expected.keys())
+        output = self.root / "catalogue-r2"
+        self.assertEqual(avatars.stage(current, files, output, pilot).keys(), expected.keys())
+        self.assert_http(output, expected)
+
 
 if __name__ == "__main__":
     unittest.main()
