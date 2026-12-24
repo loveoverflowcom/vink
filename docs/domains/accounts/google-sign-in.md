@@ -370,7 +370,7 @@ cũ đến sau logout. Kiểm riêng trường hợp hai tab nhận `Set-Cookie`
 | Identity | Nhóm `VINK_IDENTITY_GOOGLE_` gồm `CLIENT_ID`, `CLIENT_SECRET_FILE`, `REDIRECT_URI`, `PROXY` và `REALM` khi dùng Resend. Chỉ với `VINK_IDENTITY_AUTHORITY=native` và mail sẵn sàng. Mặc định tắt. Từ chối cấu hình một phần, sai môi trường hay thiếu bảo vệ tệp |
 | App | `VINK_AUTH_GOOGLE` mặc định `disabled`. Cần cả `VINK_AUTH_SIGN_IN=enabled` và capability Identity. Web chỉ hiện nút khi App báo khả dụng. Mất Google không làm mất lối mật khẩu và mã email |
 | Giới hạn | Bucket theo mạng riêng từng thao tác, giới hạn tổng và theo địa chỉ cho OTP. Không dùng bucket Staff |
-| Egress | Cập nhật cùng lúc `infra/auth-mail/squid.conf.example`, `infra/auth-mail/check-static.rb` và overlay có liên quan. Chỉ thêm CONNECT tới `oauth2.googleapis.com:443` và `www.googleapis.com:443` từ Identity cho token và JWKS. Giữ ACL Resend, chặn mạng riêng, không đi thẳng khi proxy lỗi. Browser tự gọi `accounts.google.com` |
+| Egress | Proxy riêng theo [`google-squid.conf.example`](../../../infra/auth-mail/google-squid.conf.example), không thêm host Google vào ACL Resend. Đổi cùng lúc với `infra/auth-mail/check-static.rb` và overlay `auth-google`. Chỉ CONNECT tới `oauth2.googleapis.com:443` và `www.googleapis.com:443` từ Identity cho token và JWKS. Chặn mạng riêng, không đi thẳng khi proxy lỗi. Browser tự gọi `accounts.google.com` |
 
 Secret chỉ mount đọc cho Identity (`0600`, đúng owner), tách khóa Resend. Cấu hình mẫu, issue và bằng chứng chỉ ghi
 tên biến hoặc tham chiếu bí mật. Không đưa giá trị vào Git, biến build, command line, HTML, Web, App, Worker hay Staff.

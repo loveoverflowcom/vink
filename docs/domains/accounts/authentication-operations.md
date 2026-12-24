@@ -118,6 +118,10 @@ không xác nhận quyền, host, OAuth client, nội dung pháp lý hoặc môi
    30 lượt cho từng thao tác callback, xác nhận, hủy. Lượt và OTP tối đa 10 phút, 5 lần sai,
    vẫn áp dụng trần thư §1. Identity giới hạn 8 lượt I/O Google, 3 giây chung token và JWKS,
    tải lại vì khóa lạ tối đa một lần/phút, chờ 5 giây sau lỗi tải. Không phát lại code.
+   Người dùng đều thấy `unavailable`, log Identity mới phân biệt nguyên nhân:
+   `google token endpoint is unreachable` và `google signing keys are unavailable` là mất đường ra,
+   `google client secret was refused` là tệp sai sau khi xoay (trường `reason` không chứa giá trị),
+   `google token endpoint refused the exchange` là Google từ chối, kèm mã HTTP.
 4. **Ngắt và hủy.** Đặt đúng `VINK_TEST_AUTH_GOOGLE` hoặc `VINK_PROD_AUTH_GOOGLE` về
    `disabled` và recreate các App. Giữ nguyên sign-in chung, Identity và Resend. Kiểm khách
    không thấy nút, start và xác nhận bị đóng, callback không cấp phiên. Hủy từ trình duyệt

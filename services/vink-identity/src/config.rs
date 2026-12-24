@@ -130,10 +130,15 @@ fn google_settings(
         problems.push("VINK_IDENTITY_GOOGLE_PROXY: required for Google HTTPS".into());
     }
     let realm = value("VINK_IDENTITY_GOOGLE_REALM");
+    // `mail` is also `None` for an incomplete Resend group, which reports its own problems.
+    let resend_api =
+        value("VINK_IDENTITY_MAIL_TRANSPORT").is_some_and(|raw| raw.trim() == "resend-api");
+    if resend_api && !matches!(realm.as_deref(), Some("prod" | "test")) {
+        problems.push("VINK_IDENTITY_GOOGLE_REALM: expected test or prod with Resend".into());
+    } else if !resend_api && realm.is_some() {
+        problems.push("VINK_IDENTITY_GOOGLE_REALM: requires resend-api".into());
+    }
     if let Some(MailChoice::Resend(resend)) = mail {
-        if !matches!(realm.as_deref(), Some("prod" | "test")) {
-            problems.push("VINK_IDENTITY_GOOGLE_REALM: expected test or prod with Resend".into());
-        }
         let endpoint = |raw: &str| validate_proxy_url(raw).ok();
         let mail_proxy = resend.proxy.as_deref().and_then(endpoint);
         if client_secret_file.as_ref() == Some(&resend.key_file)
@@ -142,8 +147,6 @@ fn google_settings(
         {
             problems.push("Google and Resend need separate files and explicit proxies".into());
         }
-    } else if realm.is_some() {
-        problems.push("VINK_IDENTITY_GOOGLE_REALM: requires resend-api".into());
     }
     Some(GoogleSettings {
         realm,
@@ -998,6 +1001,22 @@ mod tests {
             trial.push(invalid);
             assert!(with(&trial).is_err());
         }
+        // An incomplete Resend group is its own problem, not a wrong transport for the realm.
+        let mut incomplete = deployed.clone();
+        incomplete.push(("VINK_IDENTITY_RESEND_FROM", ""));
+        let error = with(&incomplete).unwrap_err().to_string();
+        assert!(
+            error.contains("VINK_IDENTITY_RESEND_FROM: missing"),
+            "{error}"
+        );
+        assert!(!error.contains("GOOGLE_REALM"), "{error}");
+        let mut local = full.to_vec();
+        local.push(("VINK_IDENTITY_GOOGLE_REALM", "test"));
+        let error = with(&local).unwrap_err().to_string();
+        assert!(
+            error.contains("GOOGLE_REALM: requires resend-api"),
+            "{error}"
+        );
         let configured = with(&full).unwrap();
         assert!(matches!(
             configured.authority,
