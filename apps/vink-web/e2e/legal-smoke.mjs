@@ -1,3 +1,4 @@
+import { inspectSnippet } from './public-head.mjs';
 // #1238: /privacy, /terms and every link to them. The text is an unapproved draft, so the App
 // shows them only with VINK_LEGAL_DRAFT=enabled.
 const PAGES = [
@@ -94,6 +95,10 @@ async function about(page, { args, check, textContrast }) {
   await page.viewport(1280, 900);
   await page.goto(`${args.base}/`);
   await page.waitFor(HYDRATED, 'Explore with the drafts');
+  for (const [stage, doc] of [['SSR', `new DOMParser().parseFromString(${JSON.stringify(answer.text)}, 'text/html')`], ['hydrated', 'document']]) {
+    const snippet = await page.eval(`(${inspectSnippet})(${doc}, [])`);
+    check(snippet.leaks.length === 0, `#1238 ${stage} Về Vink and its links stay out of the search snippet ${JSON.stringify(snippet)}`);
+  }
   const links = () => page.eval(`[...document.querySelectorAll('.vk-about__links a')].map(a => { const r = a.getBoundingClientRect(); return { y: Math.round(r.y), bottom: r.bottom, height: r.height }; })`);
   const wide = await links();
   check(wide.length === 2 && wide[0].y === wide[1].y && wide.every(r => r.height === 48), `#1238 Về Vink shows two pills side by side ${JSON.stringify(wide)}`);

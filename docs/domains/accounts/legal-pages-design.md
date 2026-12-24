@@ -56,6 +56,8 @@ Screen #page-account (/me), khách và người chưa đặt bút danh
 - Mục "Khi bạn đăng nhập bằng Google" có neo `/privacy#google`. Không hứa nút tự bỏ liên kết vì V1 chưa có.
 - Hai trang không đọc phiên. Rail và thanh dưới giữ nguyên, không mục nào ở trạng thái đang chọn.
 - `#about-vink` có trong HTML từ server ở mọi trạng thái danh sách, kể cả rỗng, lỗi và đang tải.
+- `#about-vink` mang `data-nosnippet` vì lặp lại ở `/` và mọi trang thẻ. Đoạn trích tìm kiếm dành cho nội dung riêng của
+  từng trang ([#1210](https://github.com/loveoverflowcom/vink/pull/1210)). Trình thu thập vẫn đọc được khối trong HTML.
 - Dialog đăng nhập trong Reader không có liên kết pháp lý, để người đang viết nhận xét không rời bài.
 - `/settings/privacy` vẫn là cài đặt quyền riêng tư của thành viên, không dẫn tới `/privacy`.
 - Câu "Khi tạo tài khoản, bạn đồng ý với…" chưa hiện. Câu này cần nội dung đã duyệt và thuộc lát màn đăng ký

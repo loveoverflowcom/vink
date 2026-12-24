@@ -19,7 +19,7 @@ function inspectHead(doc) {
 
 // Only these three HTML elements carry Google's exclusion. Inspect text nodes
 // instead of visibility so closed dialogs and assistive labels are covered too.
-function inspectSnippet(doc, required) {
+export function inspectSnippet(doc, required) {
   const excluded = 'div[data-nosnippet],span[data-nosnippet],section[data-nosnippet]';
   const content = [
     '#explore-heading h1', '#explore-heading p', '.vk-public-row__title',
