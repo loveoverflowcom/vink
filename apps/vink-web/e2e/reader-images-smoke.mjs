@@ -60,7 +60,7 @@ async function matrix(page, check, mode) {
   await page.viewport(1280,900);
 }
 
-export async function readImages({base,work,revision,assets,author,check,openPage,Wire,withdraw}) {
+export async function readImages({base,work,revision,assets,author,check,openPage,Wire,withdraw,otherRoute,otherRevision}) {
   const {browserContextId}=await author.cdp.send('Target.createBrowserContext',{disposeOnDetach:true});
   const reader = await openPage(browserContextId);
   await reader.send('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -144,14 +144,21 @@ export async function readImages({base,work,revision,assets,author,check,openPag
     wire.holdResponse={method:'GET',suffix:paths[0]};
     await reader.reload();
     await wire.heldAnswer();
-    await reader.click('#reader-return');
-    await reader.waitFor("!document.querySelector('#reader-paper')", 'leave the Reader with a response held');
+    const secondWork = `document.querySelector('#reader-paper')?.dataset.revision === '${otherRevision}'`;
+    await reader.eval(`(() => {
+      const link=document.createElement('a');
+      link.href=${JSON.stringify(otherRoute)};
+      document.body.append(link); link.click(); link.remove();
+    })()`);
+    await reader.waitFor(secondWork, 'switch to another published work with a response held');
     await wire.releaseAnswer().catch(()=>{}); // Chrome cancels the request if the document was discarded.
-    check(await reader.eval(`!document.querySelector('${frame}')`),'a late image cannot remount the old work');
+    await reader.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+    check(await reader.eval(`${secondWork} && !document.querySelector('${frame}')`),
+      'a late image cannot remount on a different public work');
     await reader.eval('history.back()');
     await reader.waitFor(loaded,'Back rechecks the illustrated revision');
     await reader.eval('history.forward()');
-    await reader.waitFor("!document.querySelector('#reader-paper')", 'Forward disposes the Reader');
+    await reader.waitFor(secondWork, 'Forward restores the other published work');
     await reader.eval('history.back()');
     await reader.waitFor(loaded,'old Reader tab before withdrawal');
     edge=process.env.VINK_READER_EDGE;

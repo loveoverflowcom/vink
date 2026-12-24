@@ -916,7 +916,6 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   }
 
   await literaryFirstUse(author, { base, call, check });
-  await reviewImages(author, base, check, staff, {openPage, Wire});
   const fixtures = await seedLiteraryDrafts(author, call);
   const pending = await submissionStructure(author, base, check);
   await productLedger(await openPage(), base, 'active', 'Author', check);
@@ -1008,10 +1007,14 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   const list = await (await fetch(`${base}/api/v1/works`)).json();
   const card = list.works.find((w) => w.work_id === work);
   check(card && card.title === TITLE_1 && card.tags.some((t) => t.label === FORM_TAG), 'Explore lists the card with the same title and tag');
-  const html = await (await fetch(`${base}/tac-pham/${work}`)).text();
+  const publishedPage = await fetch(`${base}/tac-pham/${work}`);
+  const html = await publishedPage.text();
   check(html.includes(TITLE_1) && html.includes(LINE_1A) && html.includes(FORM_TAG), 'the reader page renders that revision and its tag');
   check(await author.eval(`document.querySelector('#editor-review-status')?.textContent.includes('kiểm duyệt')`), 'the link to Desk review stays in the region');
 
+  await reviewImages(author, base, check, staff, {
+    openPage, Wire, otherRoute: new URL(publishedPage.url).pathname, otherRevision: r1,
+  });
   await literaryPopulated(author, { base, call, check, fixtures, published: work, pending, principal: principalA });
   await author.goto(`${base}/desk/${work}`);
   await author.waitFor(EDITOR_READY, 'the approved work reopens after the literary review');
