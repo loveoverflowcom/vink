@@ -256,16 +256,24 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await waitGridImages(page);
   const warm = await pickerMeasures(page);
   check(warm.transferBytes === 0, 'warm picker reuses immutable images');
-  await page.eval(q('#avatar-filters > :nth-last-child(2) button') + '.focus()');
+  // Only Tab should start the scroll; a second animation can race the first one.
+  await page.eval(q('#avatar-filters > :nth-last-child(2) button') + '.focus({preventScroll:true})');
   await page.key('Tab');
   await page.waitFor(`document.activeElement === ${q('#avatar-filters > :last-child button')} &&
     ${q('#avatar-filters')}.scrollLeft > 0`, 'Tab reaches the last filter and scrolls it into view');
-  // Tab starts a smooth scroll. Wait for the last chip to come into view before
-  // resetting the strip, or a late compositor frame can overwrite the reset.
   await page.waitFor(`(() => {
     const row = ${q('#avatar-filters')};
-    return row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1;
+    return row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1 &&
+      row.parentElement.dataset.after === 'false';
   })()`, 'keyboard scroll exposes the last chip');
+  // Move focus back before testing the pointer. Resetting scrollLeft while the
+  // last button still has focus can be undone by Chrome's smooth focus scroll.
+  await page.eval(q('#avatar-filters button') + '.focus()');
+  await page.waitFor(`(() => {
+    const row = ${q('#avatar-filters')};
+    return document.activeElement === row.querySelector('button') &&
+      row.scrollLeft <= 1 && row.parentElement.dataset.before === 'false';
+  })()`, 'keyboard focus returns to the first chip and clears the leading fade');
   const strip = await page.eval(`(async () => {
     const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const row = ${q('#avatar-filters')}, host = row.parentElement;
@@ -273,8 +281,6 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
     const shown = side => getComputedStyle(nudge(side)).display !== 'none';
     const native = getComputedStyle(row).scrollbarWidth === 'none' && row.offsetHeight === row.clientHeight;
     row.style.scrollBehavior = 'auto';
-    row.scrollTo({left: 0, behavior: 'instant'});
-    for (let i = 0; i < 30 && (row.scrollLeft > 1 || shown('before')); i++) await frame();
     const start = {before: shown('before'), after: shown('after'), fade: getComputedStyle(row).maskImage !== 'none',
       hidden: nudge('after').getAttribute('aria-hidden') === 'true' && nudge('after').tabIndex < 0};
     nudge('after').click(); await frame();
