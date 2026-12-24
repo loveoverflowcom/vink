@@ -7,7 +7,7 @@
 
 import { undo } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
-import { EditorSelection, type EditorState, type Extension } from '@codemirror/state';
+import { EditorSelection, type EditorState, type Extension, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, keymap, WidgetType, type Command } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { drawImage, imageAlt } from './markdown';
@@ -37,7 +37,14 @@ export type PreparedImage =
 
 const UNREADABLE = 'Không đọc được ảnh này. Hãy chọn ảnh khác.';
 const UNPREPARED = 'Chưa chuẩn bị được ảnh này.';
-const UNSHOWN = 'Chưa tải được ảnh này.';
+/**
+ * Gboard in Chrome on Android announces no composition here: it erases and rewrites the word it is in,
+ * and forgets that word when the text changes under it. The next tone key then stays a plain letter.
+ * So a picture waits for the end of the word, or for this long without a key.
+ */
+const WORD_PAUSE_MS = 2000;
+/** Not the words of a failed upload: this picture is stored, and removing it would lose it. */
+const UNSHOWN = 'Chưa xem được ảnh. Ảnh vẫn còn trong bản nháp.';
 /** Named by its description, so the author knows which one even with no picture to look at. */
 const unusableWords = (alt: string) => `Ảnh ${alt ? `“${alt}” ` : 'này '}không dùng được trong bài. Bỏ ảnh để lưu tiếp.`;
 /**
@@ -237,6 +244,10 @@ class UnusableWidget extends WidgetType {
   ignoreEvent() { return true; }
 }
 
+/** Keys, not a paste and not a picture that enters or leaves. */
+const byHand = (tr: Transaction) => tr.docChanged && (tr.isUserEvent('input') || tr.isUserEvent('delete')) &&
+  !['input.paste', 'input.drop', 'input.image', 'delete.image'].some((event) => tr.isUserEvent(event));
+
 const images = (files: Iterable<File>) => [...files].filter(({ type }) => type.startsWith('image/'));
 
 /**
@@ -299,6 +310,8 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
   let timer = 0;
   let anchored = false;
   let disposed = false;
+  /** When a key last changed the word at the caret. Zero between words. */
+  let typing = 0;
 
   const composing = (view: EditorView) => view.composing || view.compositionStarted;
   const slots = (state: EditorState) => state.field(slotField, false) ?? [];
@@ -354,10 +367,19 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
     if (!calm && changed) announcer.textContent = many ? `Ảnh ${job.turn}: ${words}` : words;
   };
 
-  /** Writes every picture that has its id. An open composition or description finishes first. */
+  /** How long the author's own word still keeps the text to itself. */
+  const busy = (view: EditorView) => {
+    // On Android the composition ends on an EditContext, whose events never reach the page's elements.
+    if (composing(view)) return 200;
+    return typing && view.hasFocus ? Math.max(0, typing + WORD_PAUSE_MS - performance.now()) : 0;
+  };
+
+  /** Writes every picture that has its id. An open composition, word or description finishes first. */
   const flush = () => {
     const view = current();
-    if (disposed || view.state.readOnly || composing(view)) return;
+    if (disposed || view.state.readOnly || !slots(view.state).some(({ id }) => jobs.get(id)?.asset)) return;
+    const wait = busy(view);
+    if (wait) return flushSoon(wait);
     for (const { id } of slots(view.state)) {
       const job = jobs.get(id);
       if (!job?.asset || job.card.editing) continue;
@@ -369,10 +391,10 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
       if (focused) pictureCard(view, job.asset)?.focusDescribe();
     }
   };
-  const flushSoon = () => {
+  // The commit of a composition reaches the document shortly after `compositionend`.
+  const flushSoon = (delay = 40) => {
     clearTimeout(timer);
-    // The commit of a composition reaches the document shortly after `compositionend`.
-    timer = window.setTimeout(flush, 40);
+    timer = window.setTimeout(flush, delay);
   };
 
   const pictureCard = (view: EditorView, asset: string) => {
@@ -575,9 +597,16 @@ export function documentImages(host: HTMLElement, current: () => EditorView,
       },
       drop: (event) => takes && dropped(event),
     }),
-    EditorView.domEventObservers({ compositionend: flushSoon }),
+    EditorView.domEventObservers({ compositionend: () => flushSoon(), blur: () => flushSoon() }),
     EditorView.updateListener.of(({ view, state, startState, changes, transactions }) => {
       if (held !== undefined) held = changes.mapPos(held, -1);
+      if (transactions.some(byHand)) {
+        let last = '';
+        changes.iterChanges((_from, _to, _at, _end, inserted) => { last = inserted.sliceString(inserted.length - 1); });
+        // An erased letter is usually half of a rewritten one.
+        typing = !last || /[\p{L}\p{M}\p{N}]/u.test(last) ? performance.now() : 0;
+        flushSoon();
+      }
       const before = slots(startState), after = slots(state);
       if (before !== after) {
         for (const { id } of after) {
