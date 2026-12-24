@@ -666,7 +666,8 @@ async fn a_read_fails_closed(pool: PgPool) {
     assert_eq!(states(&pool).await, ["ready"]);
 }
 
-/// A client without cookies: the real parser reads its credential, which names the principal here.
+/// A client without cookies. The App's own parser reads the credential; Identity's verification is
+/// replaced by a credential that names the principal.
 struct BearerIdentity;
 
 impl IdentityResolver for BearerIdentity {
@@ -694,7 +695,7 @@ async fn a_bearer_session_adds_an_image_only_with_the_product_origin(pool: PgPoo
             std::path::Path::new("target/site"),
         )
         .with_media_uploads(Some(media))
-        .with_image_files(Some(ImageFiles::new(store))),
+        .with_image_files(Some(ImageFiles::new(store.clone()))),
     );
     let ask = async |method: &str, path: &str, headers: &[(&str, &str)], body: Vec<u8>| {
         let mut request = Request::builder().method(method).uri(path);
@@ -718,7 +719,7 @@ async fn a_bearer_session_adds_an_image_only_with_the_product_origin(pool: PgPoo
         "POST",
         &images(WORK),
         &[owner, origin, as_json],
-        reserve.clone().into(),
+        reserve.into(),
     )
     .await;
     assert_eq!(status, 201, "{place:?}");
@@ -730,7 +731,9 @@ async fn a_bearer_session_adds_an_image_only_with_the_product_origin(pool: PgPoo
     );
     let save = json!({"expected_version": 1, "document": source("markdown", &text)}).to_string();
 
-    // Nothing is written for the right author when the Product origin is absent or foreign.
+    // Nothing is written for the right author when the Product origin is absent or foreign. The
+    // refused reservation has its own key, so a write would leave a second row.
+    let another = command("anh-khong-co-origin", PNG, &picture).to_string();
     let before = written(&pool).await;
     for foreign in [
         None,
@@ -738,7 +741,7 @@ async fn a_bearer_session_adds_an_image_only_with_the_product_origin(pool: PgPoo
         Some(("origin", STAFF_ORIGIN)),
     ] {
         for (method, path, kind, body) in [
-            ("POST", images(WORK), as_json, reserve.clone().into_bytes()),
+            ("POST", images(WORK), as_json, another.clone().into_bytes()),
             ("PUT", file.clone(), ("content-type", PNG), picture.clone()),
             ("PUT", draft_path(WORK), as_json, save.clone().into_bytes()),
         ] {
@@ -750,8 +753,20 @@ async fn a_bearer_session_adds_an_image_only_with_the_product_origin(pool: PgPoo
             assert_eq!(status, 403, "{method} {path} {foreign:?}: {answer:?}");
         }
     }
+    // With the origin, another account still cannot touch this draft or its place.
+    let other = format!("Bearer {}", dev_seed::OTHER_PRINCIPAL);
+    let other = ("authorization", other.as_str());
+    for (method, path, kind, body) in [
+        ("POST", images(WORK), as_json, another.into_bytes()),
+        ("PUT", file.clone(), ("content-type", PNG), picture.clone()),
+        ("PUT", draft_path(WORK), as_json, save.clone().into_bytes()),
+    ] {
+        let (status, answer) = ask(method, &path, &[other, origin, kind], body).await;
+        assert_eq!(status, 404, "{method} {path}: {answer:?}");
+    }
     assert_eq!(written(&pool).await, before);
     assert_eq!(states(&pool).await, ["pending"]);
+    assert!(store.objects.is_empty());
 
     let as_png = ("content-type", PNG);
     let (status, receipt) = ask("PUT", &file, &[owner, origin, as_png], picture).await;
@@ -772,10 +787,10 @@ async fn a_bearer_session_adds_an_image_only_with_the_product_origin(pool: PgPoo
     assert_eq!(json(&draft)["document"]["source"], text.as_str());
     let (status, bytes) = ask("GET", &file, &[owner], vec![]).await;
     assert_eq!(status, 200);
+    assert_eq!(bytes, store.read(&object_of(&pool, &asset).await).unwrap());
     assert_eq!(json(&receipt)["image"]["bytes"], bytes.len());
-    let other = format!("Bearer {}", dev_seed::OTHER_PRINCIPAL);
     for (headers, expected) in [
-        (vec![("authorization", other.as_str())], 404),
+        (vec![other], 404),
         (vec![], 401),
         (vec![("authorization", "Bearer het-han")], 401),
     ] {

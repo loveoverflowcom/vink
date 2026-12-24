@@ -468,11 +468,12 @@ dựng màn viết tạm để thay thế, nên ba AC đều mở. Bảng dướ
 | Quyền ảnh | Giữ chỗ, gửi byte, gắn vào nháp và đọc riêng dùng được như Web | Không thiếu đường nào. Nhận ảnh vẫn mặc định tắt |
 
 **Phiên Bearer hôm nay.** Đúng tác giả vẫn nhận `403` ở cả ba lệnh ghi (giữ chỗ, gửi byte, lưu nháp) khi yêu cầu thiếu `Origin` của
-Product hoặc mang `Origin` khác. Đọc nháp và ảnh không cần `Origin`. Tài khoản khác nhận `404`, phiên không hợp lệ nhận `401`. Phép kiểm
+Product hoặc mang `Origin` khác. Đọc nháp và ảnh không cần `Origin`. Tài khoản khác nhận `404` khi đọc lẫn khi ghi, phiên không được nhận ra thì `401`. Phép kiểm
 `a_bearer_session_adds_an_image_only_with_the_product_origin` trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs)
-giữ các điều này. App di động gửi được `Origin` như một header thường, nhưng đó chưa phải quyết định cho client native.
+giữ các điều này trên PostgreSQL thật, với bước Identity xác minh phiên được giả lập. App di động gửi được `Origin` như một header thường, nhưng đó chưa phải quyết định cho client native.
 
-Khi có trình viết, phần ảnh theo các luật đang chạy trên Web, không đặt luật mới:
+Khi có trình viết, phần ảnh theo các luật đang chạy trên Web, không đặt luật mới. LayoutSpec native lập sau khi Web đạt, gồm bàn phím,
+vùng an toàn, focus, hủy bộ chọn, xoay máy và phục hồi.
 
 - **Nguồn ảnh.** Chỉ lấy ảnh khi tác giả bấm chọn hoặc dán. Dùng bộ chọn ảnh của hệ điều hành để không phải xin quyền đọc cả thư viện.
   App chỉ nhận JPEG, PNG và WebP, nên ảnh HEIC của iPhone phải được chuyển trên máy. Bỏ metadata vị trí trước khi gửi.
