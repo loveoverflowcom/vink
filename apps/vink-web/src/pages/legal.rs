@@ -125,7 +125,7 @@ static PRIVACY: Document = Document {
                     (
                         "Vink nhận",
                         &[Text(
-                            "Địa chỉ email, tình trạng xác minh email và mã định danh tài khoản Google. Vink không xin tên, ảnh, danh bạ hay thư của bạn.",
+                            "Địa chỉ email, tình trạng xác minh email và mã định danh tài khoản Google (sub). Vink dùng mã này để nhận ra tài khoản đã liên kết. Vink không xin tên, ảnh, danh bạ hay thư của bạn.",
                         )],
                     ),
                     (
@@ -143,7 +143,7 @@ static PRIVACY: Document = Document {
                     (
                         "Chia sẻ",
                         &[Text(
-                            "Khi cần gửi mã xác nhận, email của bạn được chuyển cho dịch vụ gửi thư nêu ở mục dưới.",
+                            "Khi cần gửi mã xác nhận, Vink chuyển địa chỉ email người nhận, tiêu đề và nội dung thư chứa mã cho Resend.",
                         )],
                     ),
                     (
@@ -210,6 +210,9 @@ static PRIVACY: Document = Document {
             blocks: &[
                 Paragraph(&[Text(
                     "Mở Cài đặt, Quản lý tài khoản, rồi chọn xóa tài khoản. Vink xóa email, mật khẩu và liên kết Google, đăng xuất mọi thiết bị, gỡ tác phẩm và dọn dữ liệu còn lại trong 30 ngày.",
+                )]),
+                Paragraph(&[Text(
+                    "Vink giữ dấu gỡ liên kết dưới dạng băm của mã định danh Google để chặn các lượt đăng nhập đã bắt đầu trước đó. Với tài khoản đã xóa, Vink dọn dấu này trong đợt dọn định kỳ sau mốc một ngày kể từ khi gỡ liên kết. Với tài khoản chưa xóa, Vink giữ dấu để đối soát.",
                 )]),
                 Paragraph(&[Text(
                     "Nhận xét công khai của bạn vẫn còn nội dung nhưng không gắn tên bạn nữa. Vink giữ một số mã và lịch sử thao tác không chứa nội dung bài viết.",
