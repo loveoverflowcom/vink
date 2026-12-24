@@ -343,8 +343,7 @@ export async function publicDocument(request, probe, shell, site, normalizeHost 
 
 export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
   const known = new Set(Object.keys(inventory).filter(p => p.startsWith("/_v/")).map(p => p.split("/")[2]));
-  return async (request, env) => {
-    const url = new URL(request.url);
+  const route = async (request, env, url) => {
     if (request.headers.has("X-Vink-Edge-Hop") || url.origin === origin) {
       return textError(508, "Origin routing loop");
     }
@@ -528,6 +527,16 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       }
       return result;
     } catch { return textError(dynamicDocument(url.pathname) ? 503 : 502, "Origin unavailable"); }
+  };
+  return async (request, env) => {
+    const url = new URL(request.url);
+    const response = await route(request, env, url);
+    // Ingress and proxy failures can return before the App sets its OAuth headers.
+    if (url.pathname === "/api/v1/auth/google" || url.pathname.startsWith("/api/v1/auth/google/")) {
+      response.headers.set("cache-control", "no-store");
+      response.headers.set("referrer-policy", "no-referrer");
+    }
+    return response;
   };
 }
 const serve = handler(releases);

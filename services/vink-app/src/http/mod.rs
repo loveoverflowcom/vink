@@ -3958,15 +3958,21 @@ mod identity_tests {
         fake_state.cap_delay_ms.store(0, Ordering::SeqCst);
 
         // 3. Start: Origin guard, guest guard, cancels prior pending handle, validates next & URL.
-        let (got, _, _) = call(
-            &cap_app,
-            "POST",
-            "/api/v1/auth/google/start",
-            &[("origin", "https://staff.example")],
-            Some("{}"),
-        )
-        .await;
-        assert_eq!(got, StatusCode::FORBIDDEN);
+        let foreign = ("origin", "https://staff.example");
+        for origins in [&[foreign][..], &[ORIGIN, foreign], &[ORIGIN, ORIGIN]] {
+            let (got, headers, _) = call(
+                &cap_app,
+                "POST",
+                "/api/v1/auth/google/start",
+                origins,
+                Some("{}"),
+            )
+            .await;
+            assert_eq!(got, StatusCode::FORBIDDEN);
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+            assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+            assert!(!headers.contains_key(header::SET_COOKIE));
+        }
         let (got, _, _) = call(
             &cap_app,
             "POST",

@@ -101,8 +101,6 @@ pub(super) async fn complete(
                 {
                     ExternalSignInOutcome::Authenticated(session) => {
                         tracing::info!(
-                            session = %session.session_id,
-                            subject = %session.account_id,
                             purpose = session.credential.purpose().as_str(),
                             "google session issued"
                         );
@@ -187,8 +185,6 @@ pub(super) async fn link_complete(
                 {
                     ExternalLinkOutcome::Authenticated(session) => {
                         tracing::info!(
-                            session = %session.session_id,
-                            subject = %session.account_id,
                             purpose = session.credential.purpose().as_str(),
                             "google link session issued"
                         );

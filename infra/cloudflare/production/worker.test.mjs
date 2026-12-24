@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { handler as testHandler } from '../worker.mjs';
 import { handler, privateDocument, resolveStaticRedirect } from './worker.mjs';
 
 const rev = 'a'.repeat(40), path = `/_v/${rev}/pkg/vink.js`;
@@ -633,3 +634,45 @@ test('public document normalization never redirects foreign hosts, API calls or 
   }
   assert.equal(probes, 0);
 });
+
+const testRelease = {origin: 'https://test.vink.forum', assets: [], origin_assets: [], asset_digest: 'a'.repeat(64)};
+
+for (const [mode, host, worker] of [
+  ['test', 'preview.pages.dev', testHandler(testRelease, originFetch)],
+  ['production', 'vink.forum', handler({'/': {}}, originFetch)],
+]) {
+  test(`Google redirects, refusals and proxy errors stay private (${mode})`, async () => {
+    for (const [method, suffix, status, headers = {}, bindings = env] of [
+      ['GET', '/callback?state=fixture&code=fixture', 303],
+      ['GET', '/callback?state=fixture&code=fixture', 508, {'x-vink-edge-hop': '1'}],
+      ...(mode === 'production' ? [['GET', '/callback?state=fixture&code=fixture', 503, {}, {}]] : []),
+      ['POST', '/start', 403],
+      ['POST', '/link/complete', 503],
+      ['DELETE', '', 502],
+      ['GET', '/callback?error=fixture&state=fixture', 502],
+    ]) {
+      const url = 'https://' + host + '/api/v1/auth/google' + suffix;
+      const request = new Request(url, {method, headers: {'cf-connecting-ip': '192.0.2.2', ...headers}});
+      const res = await worker(request, bindings);
+      assert.equal(res.status, status);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+      assert.equal(res.headers.get('location'), status === 303 ? '/me?google=confirm' : null);
+      assert.doesNotMatch(await res.text(), /fixture/);
+    }
+  });
+}
+
+function originFetch(request, options) {
+  assert.equal(request.redirect, 'manual');
+  assert.equal(options.cache, 'no-store');
+  const url = new URL(request.url);
+  if (request.method === 'DELETE' || url.searchParams.has('error')) throw Error('fixture');
+  if (url.pathname.endsWith('/callback')) {
+    assert.equal(url.searchParams.get('code'), 'fixture');
+    return new Response(null, {status: 303, headers: {
+      location: '/me?google=confirm', 'cache-control': 'public, max-age=60', 'referrer-policy': 'origin',
+    }});
+  }
+  return new Response(null, {status: url.pathname.endsWith('/start') ? 403 : 503});
+}

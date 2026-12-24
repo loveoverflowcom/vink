@@ -285,16 +285,15 @@ impl AccountStore {
                 ));
             };
 
-            // Pre-read email owner before locking to preserve `accounts -> mailbox -> sign_in`.
-            let owner_hint: Option<Uuid> =
-                sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
-                    .bind(email.as_str())
-                    .fetch_optional(&mut *tx)
-                    .await?;
-
-            if let Some(owner_id) = owner_hint {
-                lock_account(&mut tx, owner_id).await?;
-            }
+            // Take the account lock in the lookup itself: both OTP paths make one round trip.
+            // Lock only the account before the mailbox. Recheck the owner below after waiting.
+            let owner_hint: Option<Uuid> = sqlx::query_scalar(
+                "SELECT a.id FROM account_emails e JOIN accounts a ON a.id = e.account_id
+                  WHERE e.address = $1 FOR UPDATE OF a",
+            )
+            .bind(email.as_str())
+            .fetch_optional(&mut *tx)
+            .await?;
             lock_mailbox(&mut tx, email.as_str()).await?;
             let OpenSignIn::Open(sign_in) =
                 lock_open_sign_in(&mut tx, handle, claims.provider, &subject_hash).await?

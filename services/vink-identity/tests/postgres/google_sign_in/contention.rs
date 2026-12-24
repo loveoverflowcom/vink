@@ -820,6 +820,36 @@ async fn expiry_or_cancel_during_a_lock_wait_issues_nothing(pool: PgPool) {
             ExternalSignInOutcome::Rejected(ExternalSignInRejection::Closed)
         ));
 
+        // T2, Rule 3: the owner lookup must still lock the account before issuing an OTP.
+        let handle = rig.start_and_consume().await;
+        let parked = hold(
+            &pool,
+            "SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE",
+            target.account_id,
+        )
+        .await;
+        let mails = count(&pool, "SELECT count(*) FROM mail_deliveries").await;
+        let (store, sign_in) = (rig.store.clone(), handle.clone());
+        let google = tokio::spawn(async move {
+            store
+                .complete_external_sign_in(
+                    &sign_in,
+                    &google_claims("sub-owner-wait", Some("dich@vi-du.vn"), true, None),
+                )
+                .await
+        });
+        blocked(&pool, 1).await;
+        close(&rig, &pool, &handle, cancel).await;
+        parked.rollback().await.unwrap();
+        assert!(matches!(
+            google.await.unwrap().unwrap(),
+            ExternalSignInOutcome::Rejected(ExternalSignInRejection::Closed)
+        ));
+        assert_eq!(
+            count(&pool, "SELECT count(*) FROM mail_deliveries").await,
+            mails
+        );
+
         // T3, link: parked on the target account.
         let (handle, challenge) = rig
             .confirmation(&format!("sub-t3-{name}"), "dich@vi-du.vn")

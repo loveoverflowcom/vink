@@ -20,8 +20,7 @@ export function handler(release, originFetch = fetch) {
     }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   };
-  return async (request, env) => {
-    const url = new URL(request.url);
+  const route = async (request, env, url) => {
     if (request.headers.has("X-Vink-Edge-Hop") || url.host === origin.host) {
       return finish(new Response("Origin routing loop refused", { status: 508 }), "refused");
     }
@@ -55,6 +54,16 @@ export function handler(release, originFetch = fetch) {
     } catch {
       return finish(new Response("Origin unavailable", { status: 502 }), "origin-error");
     }
+  };
+  return async (request, env) => {
+    const url = new URL(request.url);
+    const response = await route(request, env, url);
+    // Ingress and proxy failures can return before the App sets its OAuth headers.
+    if (url.pathname === "/api/v1/auth/google" || url.pathname.startsWith("/api/v1/auth/google/")) {
+      response.headers.set("cache-control", "no-store");
+      response.headers.set("referrer-policy", "no-referrer");
+    }
+    return response;
   };
 }
 

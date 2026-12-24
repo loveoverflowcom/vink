@@ -225,6 +225,16 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(super::auth::routes())
         .fallback(|| async { ApiError::NotFound })
         .layer(same_origin.clone())
+        // The Origin guard can return 403 before any route handler runs.
+        // Keep Google's referrer policy outside that guard, including on rejections.
+        .merge(
+            super::auth::google_routes()
+                .layer(same_origin.clone())
+                .layer(SetResponseHeaderLayer::overriding(
+                    header::REFERRER_POLICY,
+                    HeaderValue::from_static("no-referrer"),
+                )),
+        )
         .merge(playground)
         .merge(super::collections::routes().layer(same_origin.clone()))
         .merge(super::saved_works::routes().layer(same_origin).layer(
@@ -248,11 +258,11 @@ async fn require_same_origin(
     ) {
         return next.run(request).await;
     }
-    let allowed = request
-        .headers()
-        .get(header::ORIGIN)
-        .and_then(|value| value.to_str().ok())
-        == Some(&*state.public_origin);
+    // A single Product Origin must be unambiguous across proxies and the App.
+    let mut origins = request.headers().get_all(header::ORIGIN).iter();
+    let allowed = origins.next().and_then(|value| value.to_str().ok())
+        == Some(&*state.public_origin)
+        && origins.next().is_none();
     if allowed {
         next.run(request).await
     } else {
