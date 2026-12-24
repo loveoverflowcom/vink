@@ -10,6 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::fs::File;
 use std::io::Read as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
@@ -349,11 +350,11 @@ impl GoogleOidc {
         deadline: Instant,
     ) -> Result<String, GoogleError> {
         let remaining = remaining_budget(deadline)?;
-        let secret = self
-            .inner
-            .settings
-            .read_secret()
-            .map_err(|_| GoogleError::Unavailable)?;
+        let secret = self.inner.settings.read_secret().map_err(|reason| {
+            // `reason` is fixed text. Startup accepted this file, so a rotation broke it.
+            tracing::error!(reason, "google client secret was refused");
+            GoogleError::Unavailable
+        })?;
         let form = [
             ("grant_type", "authorization_code"),
             ("code", code),
@@ -368,10 +369,10 @@ impl GoogleOidc {
             .post(self.inner.token_endpoint.clone())
             .form(&form)
             .send();
-        let response = tokio::time::timeout(remaining, request)
-            .await
-            .map_err(|_| GoogleError::Unavailable)?
-            .map_err(|_| GoogleError::Unavailable)?;
+        let Ok(Ok(response)) = tokio::time::timeout(remaining, request).await else {
+            tracing::warn!("google token endpoint is unreachable");
+            return Err(GoogleError::Unavailable);
+        };
         let status = response.status();
         if !status.is_success() {
             // Only `invalid_grant` means this code is unusable. Refused client credentials, a
@@ -922,18 +923,26 @@ impl GoogleSettings {
 /// Reads the client secret via the same file descriptor validated for `0600` regular-file mode,
 /// preventing rename races and hangs on accidental named pipes.
 fn read_client_secret(path: &Path) -> Result<String, &'static str> {
-    let file = std::fs::OpenOptions::new()
+    read_opened_secret(open_client_secret(path)?)
+}
+
+fn open_client_secret(path: &Path) -> Result<File, &'static str> {
+    std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
-        .map_err(|_| "Google client secret file is not readable")?;
+        .map_err(|_| "Google client secret file is not readable")
+}
+
+fn read_opened_secret(file: File) -> Result<String, &'static str> {
     let meta = file
         .metadata()
         .map_err(|_| "Google client secret file metadata unavailable")?;
     if !meta.is_file()
         || meta.mode() & 0o7777 != 0o600
         || meta.uid() != rustix::process::geteuid().as_raw()
-        || meta.nlink() != 1
+        // Zero links: rotation renamed a new file over this one after it was opened.
+        || meta.nlink() > 1
     {
         return Err("Google client secret must be an Identity-owned regular file (chmod 600)");
     }
@@ -1133,7 +1142,7 @@ mod tests {
 
     /// A Google stand-in on loopback plus an adapter on a movable clock.
     struct Rig {
-        _scratch: Scratch,
+        scratch: Scratch,
         oidc: GoogleOidc,
         issuer: Arc<IssuerState>,
         origin: String,
@@ -1216,7 +1225,7 @@ mod tests {
             )
             .unwrap();
             Self {
-                _scratch: scratch,
+                scratch,
                 oidc,
                 issuer,
                 origin,
@@ -1940,6 +1949,15 @@ mod tests {
             .unwrap();
         assert_eq!(scratch.settings().read_secret().unwrap(), "rotated-secret");
 
+        // Rotation may rename over the path after it was opened: that file has no name left.
+        let opened = open_client_secret(&scratch.secret).unwrap();
+        let next = scratch.dir.join("next");
+        std::fs::write(&next, "next-secret\n").unwrap();
+        std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::rename(&next, &scratch.secret).unwrap();
+        assert_eq!(read_opened_secret(opened).unwrap(), "rotated-secret\r\n");
+        assert_eq!(scratch.settings().read_secret().unwrap(), "next-secret");
+
         let link = scratch.dir.join("symlink");
         std::os::unix::fs::symlink(&scratch.secret, &link).unwrap();
         assert!(read_client_secret(&link).is_err());
@@ -2073,9 +2091,30 @@ mod tests {
                 .await;
             tracing::info!(?result, oidc = ?rig.oidc, "outcome");
         }
+        // Both end as `Unavailable`; only the log tells a lost route from a bad rotation.
+        let unbound = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = format!("http://{}", unbound.local_addr().unwrap());
+        drop(unbound);
+        let cut_off = GoogleOidc::for_fixture_issuer(
+            rig.scratch.settings(),
+            Url::parse(&format!("{closed}/token")).unwrap(),
+            Url::parse(&format!("{closed}/jwks")).unwrap(),
+            Duration::from_secs(2),
+            1,
+            Arc::new(SystemTime::now),
+        )
+        .unwrap();
+        let cutoff = Instant::now() + Duration::from_secs(5);
+        let lost = cut_off.exchange_and_verify("leaky-code", &verifier, &rig.nonce, cutoff);
+        assert_eq!(lost.await, Err(GoogleError::Unavailable));
+        std::fs::write(&rig.scratch.secret, format!("{{\"{FAKE_SECRET}\":1}}")).unwrap();
+        assert_eq!(rig.exchange().await, Err(GoogleError::Unavailable));
         let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
         assert!(logs.contains("google token endpoint refused the exchange"));
         assert!(logs.contains("google id token was refused"));
+        assert!(logs.contains("google token endpoint is unreachable"));
+        assert!(logs.contains("google client secret was refused"));
+        assert!(logs.contains("deployment credentials are not accepted with local outbox"));
         for secret in [
             FAKE_SECRET,
             "leaky-code",
