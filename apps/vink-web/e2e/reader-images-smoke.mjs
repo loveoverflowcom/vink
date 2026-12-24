@@ -1,5 +1,7 @@
 // WR-08 #1222. All successful bytes come from the current App with its trial store.
 // The optional API Worker runs in the repository's loopback-only workerd host.
+import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
+
 const frame = '.vk-reader-picture__frame';
 const picture = frame + ' img';
 const problem = '.vk-reader-picture__error';
@@ -40,16 +42,28 @@ async function matrix(page, check, mode) {
     await page.viewport(width,720);
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%';
       document.querySelector('${frame}').scrollIntoView({block:'center'}); document.fonts.ready.then(()=>true)`);
+    await page.waitFor(APPEARANCE_SETTLED, 'Reader theme transitions settle');
     const g=await page.eval(geometry);
     check(g.overflow<=1 && g.positions.length===2 && g.positions.every(([x,y,w,h],i)=>
       x>=0 && x+w<=width+1 && w>0 && w<=400 && h<=468 && Math.abs(w-(i ? 2/3 : 2)*h)<=1),
       'Reader '+mode+' ratio and reflow '+[width,theme,scale].join('/'));
     if (width===320 || width===1280) await page.capture(`reader-images-${mode}-${width}-${theme}-${scale}`,{target:frame});
     if (width===1280 && scale===100) {
-      const portrait=await page.eval('(() => {'+
-        "const el=document.querySelectorAll('"+frame+"')[1]; el.scrollIntoView({block:'end'});"+
-        "const poem=el.closest('p').previousElementSibling, r=el.getBoundingClientRect();"+
-        "return {top:poem.getBoundingClientRect().top, lines:poem.querySelectorAll('br').length+1, bottom:r.bottom, matte:getComputedStyle(el).backgroundColor}})()");
+      const portrait=await page.eval(`(() => {
+        const el=document.querySelectorAll('${frame}')[1];
+        el.scrollIntoView({block:'end'});
+        // Soft breaks are preserved newlines. Count rendered baselines, not markup.
+        const poem=el.closest('p').previousElementSibling;
+        const range=document.createRange();
+        range.selectNodeContents(poem);
+        const rows=[...range.getClientRects()].filter(rect=>rect.width>0);
+        return {
+          top:poem.getBoundingClientRect().top,
+          lines:new Set(rows.map(rect=>Math.round(rect.top))).size,
+          bottom:el.getBoundingClientRect().bottom,
+          matte:getComputedStyle(el).backgroundColor
+        };
+      })()`);
       check(portrait.top>=0 && portrait.lines===4 && portrait.bottom<=721 &&
         portrait.matte===(theme==='dark' ? 'rgb(227, 216, 236)' : 'rgb(255, 250, 255)'),
         'portrait leaves four complete lines and correct matte '+JSON.stringify(portrait));
@@ -94,6 +108,7 @@ export async function readImages({base,work,revision,assets,author,check,openPag
     await reader.viewport(320,720);
     await reader.eval(`document.documentElement.dataset.theme='dark';document.documentElement.style.fontSize='200%';
       document.querySelector('${problem} button').focus();document.fonts.ready.then(()=>true)`);
+    await reader.waitFor(APPEARANCE_SETTLED, 'retry colors settle after theme switch');
     await reader.capture('reader-images-error-320-dark-200',{target:problem});
     check(await reader.eval(`document.activeElement.matches('${problem} button') &&
       document.documentElement.scrollWidth <= innerWidth+1 && document.activeElement.getBoundingClientRect().right<=innerWidth+1`),
@@ -101,6 +116,7 @@ export async function readImages({base,work,revision,assets,author,check,openPag
     await reader.eval("document.documentElement.style.removeProperty('font-size');delete document.documentElement.dataset.theme");
     await reader.viewport(1280,900);
     await reader.eval(`document.querySelector('${frame}').scrollIntoView({block:'start'});document.fonts.ready.then(()=>true)`);
+    await reader.waitFor(APPEARANCE_SETTLED, 'restore default Reader colors');
     const before=await reader.eval(geometry);
     await reader.capture('reader-images-slow-error',{target:problem});
     await wire.releaseAnswer();
