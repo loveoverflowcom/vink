@@ -267,7 +267,7 @@ async function captureNeutralRows(page, check, selector, prefix) {
     const name = `${prefix}-unreadable-${width}-${theme}-${scale}`;
     const neutral = metrics.slice(0, 2);
     check(neutral.every(row => !row.overflow.length && row.scroll <= width + 1
-      && (prefix === 'saved-list' ? row.action >= 44 && row.targetWidth >= 44 : row.action == null)
+      && row.action >= 44 && row.targetWidth >= 44
       && (scale === 200 || (row.padding === '8px' && row.gap >= 7 && row.gap <= 9))
       && (width !== 1280 || (row.h >= 60 && row.h <= 76))),
       name + ' ' + JSON.stringify(metrics));
@@ -334,15 +334,18 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
       '#389 neutral rows name the unsave action in text');
     await page.goto(base + '/me');
     await page.waitFor(`document.querySelectorAll('#saved-preview li').length === 3 &&
-      !!document.querySelector('#saved-preview .vk-library-card--neutral')`, 'ACC-04 preview keeps the unreadable rows');
+      !!document.querySelector('#saved-preview .vk-saved-card[data-neutral]')`, 'ACC-04 preview keeps the unreadable rows');
     check(await page.eval(`(() => {
       const cards = [...document.querySelectorAll('#saved-preview li > *')];
-      const neutral = cards.filter(card => card.matches('.vk-library-card--neutral'));
+      const neutral = cards.filter(card => card.matches('.vk-saved-card[data-neutral]'));
       const readable = cards.filter(card => card.matches('a'));
       return neutral.length === 2 && readable.length === 1
         && neutral.some(card => card.textContent.includes('Nội dung đã được tác giả xoá'))
         && neutral.some(card => card.textContent.includes('Nội dung đã được ẩn'))
         && neutral.every(card => !card.querySelector('a,strong')
+          && card.querySelector('button')?.textContent.trim() === 'Bỏ lưu'
+          && card.querySelector('button').getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung')
+          && getComputedStyle(card).borderTopStyle === 'solid'
           && card.getBoundingClientRect().height <= readable[0].getBoundingClientRect().height * 1.25
           && card.getBoundingClientRect().height >= 60 && card.getBoundingClientRect().height <= 76
           && Math.abs(card.getBoundingClientRect().width - readable[0].getBoundingClientRect().width) <= 1)
@@ -391,6 +394,38 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
     readback.close();
     await page.click(row(latest.id) + ' .vk-saved-row__error button');
     await page.waitFor(`!${q(row(latest.id))}`, '#389 an explicit retry uses the newly confirmed generation');
+
+    // Exercise both buttons through the Account entry point with a real write and lost ACK.
+    const nextDeleted = records.at(-5);
+    hide(withdrawn.id);
+    deleteByAuthor(nextDeleted.id);
+    await page.viewport(390, 844);
+    await page.goto(base + '/me');
+    await page.waitFor(`${q(remove(withdrawn.id))} && ${q(remove(nextDeleted.id))}`, 'both preview actions mounted');
+    const three = "document.querySelectorAll('#saved-preview > li').length === 3";
+    const previewDelete = await holdAnswer(page, 'DELETE', list + '/' + withdrawn.id);
+    await page.eval(`${q(remove(withdrawn.id))}.focus()`);
+    await page.key('Enter');
+    check(await previewDelete.held() === 200 && await page.eval(`${three} &&
+      document.activeElement === ${q(remove(withdrawn.id))} && ${q(remove(withdrawn.id))}.getAttribute('aria-busy') === 'true'`),
+      'preview keeps the hidden row and keyboard focus until ACK');
+    await previewDelete.finish();
+    await page.waitFor(`${three} && !${q(remove(withdrawn.id))} && document.activeElement === ${q(remove(nextDeleted.id))}
+      && ${q('#saved-snack')}?.textContent.trim() === 'Đã bỏ lưu.'`, 'preview refills after ACK and focuses the next action');
+    const pairDeleted = list + '/' + nextDeleted.id;
+    const deletes = captureRequest(page, 'DELETE', pairDeleted);
+    const lost = await holdAnswer(page, 'DELETE', pairDeleted);
+    await page.click(remove(nextDeleted.id));
+    check(await lost.held() === 200, 'preview unsaves a deleted work');
+    await lost.finish(true, true);
+    const recovery = row(nextDeleted.id) + ' .vk-saved-row__error button';
+    await page.waitFor(`${q(recovery)}?.textContent.trim() === 'Kiểm tra lại'`, 'lost preview ACK retains the row for recovery');
+    await page.click(recovery);
+    await page.waitFor(`${three} && !${q(remove(nextDeleted.id))} && location.pathname === '/me'`,
+      'checking the pair confirms removal and refills the preview in place');
+    check(deletes.count() === 1, 'preview readback never sends a second DELETE');
+    deletes.close();
+    await page.viewport(1024, 900);
   } finally {
     // Memberships are private test data. The standalone runner drops the scratch DB and fixtures.
     sql(`DELETE FROM saved_works WHERE principal_id='${principal}' AND work_id IN (${records.map(({id}) => "'" + id + "'").join(',')});`);

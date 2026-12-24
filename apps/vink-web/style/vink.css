@@ -3896,8 +3896,8 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: calc(-1 * var(--vk-size-focus-ring));
 }
+#saved-preview, .vk-saved-list { container: saved-list / inline-size; }
 .vk-saved-list {
-  container: saved-list / inline-size;
   display: grid;
   gap: 8px;
   margin-block: var(--vk-space-6) var(--vk-space-4);
@@ -3938,7 +3938,6 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-saved-row__excerpt { margin: 0; max-inline-size: 65ch; }
 #saved-tail { text-align: center; }
 /* Unreadable works keep the same order and width, with no excerpt or reading link. */
-.vk-library-card.vk-library-card--neutral,
 .vk-saved-card[data-neutral] {
   background: transparent;
   border: 1px dashed var(--vk-outline-variant);
@@ -3994,6 +3993,26 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   min-block-size: var(--vk-size-hit-target);
   min-inline-size: var(--vk-size-hit-target);
   padding-block: var(--vk-space-1);
+}
+/* The small tonal label sits inside a full-size keyboard and touch target. */
+#saved-preview .vk-saved-card[data-neutral] { border-style: solid; }
+#saved-preview .vk-saved-neutral__title { text-wrap: balance; }
+#saved-preview .vk-saved-row__action .vk-ui-button {
+  padding-inline: 0;
+  font-size: var(--vk-type-caption-size);
+}
+#saved-preview .vk-saved-row__action .vk-ui-button__label {
+  padding: var(--vk-space-1) var(--vk-space-2);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-action-tonal-container);
+  color: var(--vk-action-tonal-content);
+}
+#saved-preview .vk-saved-row__action .vk-ui-button[data-state="pending"] .vk-ui-button__label {
+  opacity: 0;
+}
+#saved-preview .vk-saved-row__action .vk-ui-button__status {
+  inset-inline-end: 50%;
+  translate: 50% -50%;
 }
 .vk-saved-row__action .vk-ui-action__note {
   position: absolute;

@@ -22,6 +22,8 @@ use super::{NeutralSaved, VerifiedOwner};
 
 const HEADING: &str = "saved-heading";
 const MAX_PAGES: usize = 500;
+const PREVIEW_LIMIT: usize = 3;
+const PREVIEW_HEADING: &str = "saved-preview-heading";
 
 use crate::profile_return::{focus_return, remember_return, return_pages};
 
@@ -77,7 +79,11 @@ impl List {
                 .chain
                 .accept_page(&self.reads, ticket, ids, page.next_cursor);
         if valid {
-            self.rows.extend(page.items);
+            if ticket.intent == Intent::Append {
+                self.rows.extend(page.items);
+            } else {
+                self.rows = page.items;
+            }
         }
         self.reads.finish(ticket);
         valid
@@ -88,12 +94,34 @@ impl List {
 struct ListOwner {
     state: RwSignal<List>,
     actor: StoredValue<VerifiedOwner>,
-    path: StoredValue<String>,
+    path: &'static str,
     session: Session,
     on_denied: Callback<()>,
 }
 
 impl ListOwner {
+    fn new(actor: StoredValue<VerifiedOwner>, on_denied: Callback<()>, path: &'static str) -> Self {
+        Self {
+            state: RwSignal::new(List::new(actor.get_value().scope)),
+            actor,
+            path,
+            session: Session::current(),
+            on_denied,
+        }
+    }
+
+    fn preview(self) -> bool {
+        self.path == crate::routes::ME_PATH
+    }
+
+    fn heading(self) -> &'static str {
+        if self.preview() {
+            PREVIEW_HEADING
+        } else {
+            HEADING
+        }
+    }
+
     fn scope(self) -> Option<VerifiedOwner> {
         let owner = self.actor.try_get_value()?;
         (self
@@ -134,12 +162,12 @@ impl ListOwner {
         else {
             return;
         };
-        let path = self.path.get_value();
+        let path = self.path;
         let append = intent == Intent::Append;
-        let depth = if append {
+        let depth = if append || self.preview() {
             1
         } else {
-            return_pages(&path, &owner.scope).clamp(1, MAX_PAGES)
+            return_pages(path, &owner.scope).clamp(1, MAX_PAGES)
         };
         spawn_local(async move {
             let principal = &owner.principal;
@@ -152,6 +180,29 @@ impl ListOwner {
                 return;
             }
             if first.as_ref().is_err_and(|error| self.fence(error)) {
+                return;
+            }
+            if self.preview() {
+                // Keep only visible rows. After an ACK, revalidate the next work before
+                // showing it instead of revealing a previously fetched fourth card.
+                self.state.update(|list| {
+                    let ok = match first {
+                        Ok(page) => {
+                            let valid = list.accept_page(&ticket, page);
+                            list.rows.truncate(PREVIEW_LIMIT);
+                            valid
+                        }
+                        Err(_) => {
+                            list.reads.finish(&ticket);
+                            false
+                        }
+                    };
+                    list.initial_error = !ok && list.rows.is_empty();
+                    list.append_error = !ok && !list.rows.is_empty();
+                });
+                if intent == Intent::Initial {
+                    focus_return("preview", Some(owner.scope));
+                }
                 return;
             }
             if append {
@@ -201,7 +252,7 @@ impl ListOwner {
             fresh.append_error = failed && fresh.chain.pages > 0;
             fresh.reads.invalidate();
             self.state.set(fresh);
-            focus_return(&path, Some(owner.scope));
+            focus_return(path, Some(owner.scope));
         });
     }
 
@@ -220,6 +271,11 @@ impl ListOwner {
                 let row = list.rows.iter().find(|row| row.work_id() == work)?;
                 let generation = row.generation();
                 let readable = matches!(row, SavedWorkRow::Readable { .. });
+                if self.preview() {
+                    // A new intent supersedes any refill started before this write.
+                    list.reads.invalidate();
+                    list.append_error = false;
+                }
                 list.actions.insert(
                     work.clone(),
                     if check_only {
@@ -346,7 +402,11 @@ impl ListOwner {
                     .or_else(|| index.checked_sub(1).and_then(|n| list.rows.get(n)));
                 let target = target.map(|row| {
                     let prefix = if matches!(row, SavedWorkRow::Readable { .. }) {
-                        "saved-open"
+                        if self.preview() {
+                            "preview-open"
+                        } else {
+                            "saved-open"
+                        }
                     } else {
                         "saved-remove"
                     };
@@ -361,7 +421,9 @@ impl ListOwner {
             return;
         };
         if focus_lost {
-            let fallback = if target.is_none()
+            let fallback = if self.preview() {
+                PREVIEW_HEADING
+            } else if target.is_none()
                 && self
                     .state
                     .with_untracked(|list| list.chain.next_cursor.is_none())
@@ -371,6 +433,9 @@ impl ListOwner {
                 HEADING
             };
             focus_after_render(self, target.unwrap_or_else(|| fallback.into()), active);
+        }
+        if self.preview() && self.state.with_untracked(|list| list.actions.is_empty()) {
+            self.read(Intent::Refresh);
         }
         if readable {
             spawn_local(async move {
@@ -401,7 +466,7 @@ impl ListOwner {
 
 fn focus_after_render(owner: ListOwner, target: String, source: Option<web_sys::Element>) {
     request_animation_frame(move || {
-        if !owner.live() || window().location().pathname().ok() != owner.path.try_get_value() {
+        if !owner.live() || window().location().pathname().as_deref() != Ok(owner.path) {
             return;
         }
         let active = document().active_element();
@@ -410,7 +475,7 @@ fn focus_after_render(owner: ListOwner, target: String, source: Option<web_sys::
             .is_some_and(|el| el.tag_name() == "BODY" || source.as_ref() == Some(el))
             && let Some(el) = document()
                 .get_element_by_id(&target)
-                .or_else(|| document().get_element_by_id(HEADING))
+                .or_else(|| document().get_element_by_id(owner.heading()))
                 .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
         {
             let _ = el.focus();
@@ -428,18 +493,70 @@ fn keep_tail_focus(owner: ListOwner) {
 }
 
 #[component]
+pub(super) fn SavedPreview(
+    owner: StoredValue<VerifiedOwner>,
+    on_denied: Callback<()>,
+) -> impl IntoView {
+    use vink_ui::{Icon, Link, LinkVariant};
+    let list = ListOwner::new(owner, on_denied, crate::routes::ME_PATH);
+    let state = list.state;
+    let populated = Memo::new(move |_| state.with(|s| !s.rows.is_empty()));
+    let failed = move || state.with(|s| s.initial_error || s.append_error);
+    let loading = move || state.with(|s| s.reads.in_flight_intent().is_some());
+    Effect::new(move |_| list.read(Intent::Initial));
+    view! {
+        <section class="min-w-0" aria-labelledby=PREVIEW_HEADING>
+            <div class="vk-library-head">
+                <h2 id=PREVIEW_HEADING class="vk-profile-section__heading" tabindex="-1">
+                    <Icon name=IconName::Bookmark />"Đã lưu"
+                </h2>
+                <Show when=move || populated.get()>
+                    <Link attr:id="saved-profile-link" attr:data-profile-return="true"
+                        variant=LinkVariant::Standalone href=crate::account::SAVED_HREF>"Xem tất cả"<Icon name=IconName::ExpandMore /></Link>
+                </Show>
+            </div>
+            <Show when=move || populated.get()>
+                <ul id="saved-preview" class="vk-library-list">
+                    <For each=move || state.with(|s| s.rows.iter().map(|row|
+                        (row.work_id().to_owned(), matches!(row, SavedWorkRow::Readable {..}))
+                    ).collect::<Vec<_>>()) key=Clone::clone children=move |(work, readable)| {
+                        if readable {
+                            let row = row_signal(state, StoredValue::new(work));
+                            view! { <li>{move || row.get().map(|r| super::preview::saved_card(owner, r))}</li> }.into_any()
+                        } else {
+                            view! { <Row list work /> }.into_any()
+                        }
+                    } />
+                </ul>
+            </Show>
+            <Show when=failed>
+                <p role="alert">"Chưa tải được mục Đã lưu."</p>
+                <Button id="preview-retry" variant=ButtonVariant::Tonal leading=IconName::Refresh
+                    on_press=move |_| list.read(Intent::Initial)>"Thử lại"</Button>
+            </Show>
+            <Show when=move || !populated.get() && !failed()>
+                {move || if loading() || state.with(|s| s.chain.pages == 0) {
+                    view! { <crate::ui::PendingRead label="Đang tải danh sách…" /> }.into_any()
+                } else {
+                    view! { <EmptyState compact=true id="saved-preview-empty" hook="vk-library-empty"
+                        artwork=EmptyArtwork::SavedPreview message="Bạn chưa lưu bài nào." /> }.into_any()
+                }}
+            </Show>
+            <p id="saved-snack" role="status">{move || state.with(|s| s.notice.clone())}</p>
+        </section>
+    }
+}
+
+#[component]
 pub(in crate::pages::saved_profile) fn SavedList(
     owner: VerifiedOwner,
     on_denied: Callback<()>,
 ) -> impl IntoView {
-    let path = crate::account::SAVED_HREF.to_owned();
-    let list = ListOwner {
-        state: RwSignal::new(List::new(owner.scope.clone())),
-        actor: StoredValue::new(owner),
-        path: StoredValue::new(path),
-        session: Session::current(),
+    let list = ListOwner::new(
+        StoredValue::new(owner),
         on_denied,
-    };
+        crate::account::SAVED_HREF,
+    );
     let state = list.state;
     let initial = Memo::new(move |_| state.with(|list| list.chain.pages == 0));
     let gate = vink_ui::use_loading_gate(
@@ -502,18 +619,22 @@ pub(in crate::pages::saved_profile) fn SavedList(
     }
 }
 
-#[component]
-fn Row(list: ListOwner, work: String) -> impl IntoView {
-    let id = StoredValue::new(work.clone());
-    let state = list.state;
-    let row = Memo::new(move |_| {
+fn row_signal(state: RwSignal<List>, id: StoredValue<String>) -> Memo<Option<SavedWorkRow>> {
+    Memo::new(move |_| {
         state.with(|list| {
             list.rows
                 .iter()
                 .find(|row| row.work_id() == id.get_value())
                 .cloned()
         })
-    });
+    })
+}
+
+#[component]
+fn Row(list: ListOwner, work: String) -> impl IntoView {
+    let id = StoredValue::new(work.clone());
+    let state = list.state;
+    let row = row_signal(state, id);
     let action = Memo::new(move |_| state.with(|list| list.actions.get(&id.get_value()).copied()));
     let label = Signal::derive(move || {
         row.with(|row| match row {
@@ -556,7 +677,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                                 && let Some(actor) = list.scope()
                                             {
                                                 let pages = state.with_untracked(|list| list.chain.pages);
-                                                remember_return(&list.path.get_value(), &actor.scope, &work, pages);
+                                                remember_return(list.path, &actor.scope, &work, pages);
                                             }
                                         }>{title.clone()}</a>
                                 </h3>
