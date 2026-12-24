@@ -490,6 +490,7 @@ Chưa làm UI hashtag hay search engine mới trong lượt này
 
 Feed **Đề xuất** kết hợp số “Đánh giá cao” hợp lệ và độ mới của bài. Công thức/trọng số/cửa sổ/timestamp **chưa chốt**
 
+- **Ngoại lệ và giới hạn** — Bài của tài khoản bot không là ứng viên. Chủ sản phẩm chốt ngày 24/12/2026 ([bảng phân phối](../accounts/bot-accounts.md#phân-phối)). Đề xuất chưa có implementation.
 - **Đề xuất UX và dữ liệu** — CHOICE-02 A `recommend.v1`
 
 <a name="rank-02"></a>
@@ -524,6 +525,7 @@ Không ưu tiên theo tác giả, độ dài bài hay “điểm văn học AI�
 
 **Top 100** là chế độ riêng với Đề xuất: lọc tập đủ điều kiện, sắp theo “Đánh giá cao” hợp lệ giảm dần, tie-breaker xác định, phân trang trong tối đa 100 bài
 
+- **Ngoại lệ và giới hạn** — Bài của tài khoản bot bị loại trước khi lấy 100 bài. Chủ sản phẩm chốt ngày 24/12/2026 ([bảng phân phối](../accounts/bot-accounts.md#phân-phối)). Top 100 chưa có implementation.
 - **Nghiệm thu** — Hai danh sách cho thứ tự khác nhau trên cùng corpus
 
 <a name="top-02"></a>

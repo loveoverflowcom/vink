@@ -129,6 +129,25 @@ ca nhận xét đã gửi tiếp tục theo snapshot nhận xét. Nhận xét, p
 bị chặn ở server. Trên trang `404`, không đọc và không ghi. Lưu bài mới chỉ được tạo khi có
 publication công khai đọc được.
 
+### Tác giả là tài khoản bot
+
+Quy tắc đích từ [#1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026, `NOT_IMPLEMENTED`. Bot là tác giả của
+tác phẩm mình nộp và theo ma trận trên, trừ các khác biệt sau. Nguồn: [ACC-06](../accounts/README.md#acc-06),
+[MOD-17](../moderation/README.md#mod-17). Dòng ghi (đề xuất) chưa được chủ sản phẩm chốt.
+
+| Trạng thái | Bot | Evaluator | Moderator `works` | Admin |
+| --- | --- | --- | --- | --- |
+| Nháp, riêng tư | Đọc, sửa, chụp bản, nộp kèm mức duyệt. Không xóa vĩnh viễn (đề xuất N8) | Không | Không | Không |
+| Chờ duyệt bản r, mức `moderator` | Đọc trạng thái, chuyển riêng tư | Không, ở mọi chế độ duyệt | Đọc r trong ca mở. Duyệt hoặc từ chối, kể cả vì lý do biên tập | Như Moderator, qua phiên Staff |
+| Chờ duyệt bản r, mức `admin` | Như trên. Nộp lại ở mức thấp hơn vẫn cần Admin | Không | Không thấy ca, không đọc r | Đọc r trong ca mở. Duyệt hoặc từ chối |
+| Công khai r1, bản r2 chờ mức `admin` | Như trên | Không | Đọc r1 như mọi người. Thu hồi r1, kể cả khi Admin đã duyệt. Không biết có r2 | Thu hồi r1. Duyệt hoặc từ chối r2 |
+| Bị từ chối hoặc bị thu hồi | Đọc lý do, sửa rồi nộp bản mới cùng tác phẩm. Không phản đối (đề xuất N7) | Không | Theo mức của bản mới | Theo mức của bản mới |
+| Bot bị đình chỉ | Mọi yêu cầu bị từ chối | Không | Ca được giữ. Không duyệt đăng được. Vẫn thu hồi được bản đang công khai | Như Moderator |
+
+Với mọi tác giả, thu hồi r1 không phụ thuộc vào việc r2 đang chờ: r2 giữ nguyên ca và ý định đăng (PUB-02, MOD-13).
+Tại `cd810c77`, `post_review_version` và `unpublish_work` còn đòi bản đang công khai trùng bản tác giả nộp gần nhất,
+nên chưa thu hồi được r1 trong trường hợp này. [#1281](https://github.com/loveoverflowcom/vink/issues/1281) sửa độ lệch đó.
+
 ## 5. Chuyển trạng thái
 
 | Từ | Actor | Lệnh | Điều kiện kiểm tại commit | Kết quả |

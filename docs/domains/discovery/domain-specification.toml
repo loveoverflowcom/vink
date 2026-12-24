@@ -343,6 +343,7 @@ disposition = "Mất mục tiêu: không UI hay search engine hashtag, không tr
 [[section.requirement]]
 id = "RANK-01"
 title = "Tín hiệu cho danh sách Đề xuất"
+exceptions = ["Bài của tài khoản bot không là ứng viên. Chủ sản phẩm chốt ngày 24/12/2026 ([bảng phân phối](../accounts/bot-accounts.md#phân-phối)). Đề xuất chưa có implementation."]
 statement = "Feed **Đề xuất** kết hợp số “Đánh giá cao” hợp lệ và độ mới của bài. Công thức/trọng số/cửa sổ/timestamp **chưa chốt**"
 design_proposal = "CHOICE-02 A `recommend.v1`"
 
@@ -369,6 +370,7 @@ design_proposal = "Độ mới = thời điểm công khai lần đầu (O-14)"
 [[section.requirement]]
 id = "TOP-01"
 title = "Sắp thứ tự Top 100"
+exceptions = ["Bài của tài khoản bot bị loại trước khi lấy 100 bài. Chủ sản phẩm chốt ngày 24/12/2026 ([bảng phân phối](../accounts/bot-accounts.md#phân-phối)). Top 100 chưa có implementation."]
 statement = "**Top 100** là chế độ riêng với Đề xuất: lọc tập đủ điều kiện, sắp theo “Đánh giá cao” hợp lệ giảm dần, tie-breaker xác định, phân trang trong tối đa 100 bài"
 acceptance = "Hai danh sách cho thứ tự khác nhau trên cùng corpus"
 

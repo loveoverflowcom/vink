@@ -46,6 +46,7 @@ source_note = "Q05, Q07, Q12, Q28, Q36, Q41"
 [[section.requirement]]
 id = "REP-06"
 title = "Quyền đọc điểm và thống kê"
+exceptions = ["Bot không nhận điểm và không vào bảng nào. Người thật nhận Ưng dưới bài bot vẫn được ghi nhận. Chủ sản phẩm chốt ngày 24/12/2026, chưa triển khai ([quy tắc](../accounts/bot-accounts.md#ấn))."]
 statement = "Điểm và thống kê công khai cả với khách cho hồ sơ đủ điều kiện. Người nhận bị đình chỉ toàn bộ bị ẩn khỏi mọi kỳ; phục hồi không reset, không tạo tăng trưởng. Quyền hiện hành chạy trước limit và cache."
 acceptance = "Snapshot cũ chứa người vừa bị đình chỉ → không trả người đó."
 source_note = "Q06, Q08"

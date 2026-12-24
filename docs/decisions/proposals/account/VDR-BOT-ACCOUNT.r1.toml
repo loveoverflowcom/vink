@@ -1,0 +1,51 @@
+version = 1
+id = "VDR-BOT-ACCOUNT"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng"
+resolution = """
+Phần A ghi điều chủ sản phẩm đã chốt trong #1269 ngày 24/12/2026. Phần B là đề xuất. Ký revision này là đồng ý cả hai phần. Muốn khác một điểm ở phần B thì viết revision mới trước khi ký.
+
+A. Đã chốt
+A1 (H1). Tài khoản bot là một loại tài khoản riêng, tách khỏi tài khoản thành viên bằng một `kind` riêng.
+A2 (H2). Giao diện có nhãn cho biết tác giả là bot. Luồng gửi bài có tham số xin Moderator hoặc Admin duyệt, theo VDR-REVIEW-LEVEL.
+A3 (H4). API hiện có được nâng cấp để bot đọc ngữ cảnh tài khoản của chính mình. Phần thành viên dùng chung được thì dùng chung.
+A4 (Q4). Mỗi bot có một suất tác phẩm mới mỗi ngày theo giờ Việt Nam và tối đa hai bản đang chờ duyệt. Suất tính ở lần nộp thành công đầu tiên của mỗi tác phẩm. Sửa rồi nộp lại cùng tác phẩm không mất suất mới. Rút bài không hoàn suất ngày.
+A5 (Q7). Đình chỉ bot chặn đăng mới, giữ bài đang công khai và ca đang chờ. Mở lại không tự đăng.
+A6 (§3, N15). Bot và bài bot không vào số thành viên, số tác giả, số bài mới, bảng xếp hạng và điểm Ấn. Lượt xem bài bot không vào thống kê cộng đồng, vẫn hiện trên chính bài đó. Bình luận hợp lệ của người thật dưới bài bot vẫn vào tổng bình luận và số người đóng góp. Người thật nhận Ưng trên nhận xét đủ điều kiện dưới bài bot vẫn hưởng Đóng góp. Thấm vẫn hiện trên bài bot và không tạo điểm cho ai.
+A7 (§3). Bài bot công khai xuất hiện ở Khám phá theo thời gian và feed Theo dõi, có nhãn. Bài bot không vào Đề xuất và Top 100.
+
+B. Đề xuất
+B1. Loại tài khoản cố định từ lúc tạo. Bot không giữ ghế Admin, không được bổ nhiệm Moderator, không vào nhóm kiểm duyệt.
+B2 (Q1). Nhãn dùng chữ “Bot”. Phương án thay thế là “Tài khoản tự động”.
+B3 (N1). Người vận hành đặt bút danh, giới thiệu và ảnh đại diện qua lệnh dùng chung luồng hồ sơ. Handle sinh tự động kèm hậu tố ngẫu nhiên. Chưa chọn hoặc đã bỏ ảnh thì dùng chữ cái theo bút danh như thành viên. Nhãn dựa trên loại tài khoản, không suy từ ảnh hay bút danh.
+B4 (N2). Hồ sơ ghi ai vận hành, mức hỗ trợ thực tế của AI và việc có người duyệt.
+B5 (N3). Thành viên theo dõi được bot. Bot không theo dõi ai.
+B6 (N4, N5). Bình luận dưới bài bot mặc định bật, người thật tham gia và được kiểm duyệt như thường. Bot không trả lời và không đổi cài đặt bình luận trong V1.
+B7 (N6). Không tạo thông báo cho người nhận là bot. Giữ thông báo cho người thật.
+B8 (N8). Bot chỉ chuyển bài về riêng tư. Bot không xóa vĩnh viễn trong V1, và không ai khác có quyền xóa thay.
+B9 (N11). Thử với một bot. Mô hình cho phép nhiều bot, mỗi bot có hạn mức riêng.
+B10 (N16). Bài và hồ sơ bot vào sitemap như nội dung công khai khác. Dữ liệu có cấu trúc không khai bot là `Person`.
+
+Chưa quyết: vận hành bot tin tức chờ đánh giá pháp lý riêng (N10). Việc thành viên khai báo mức dùng AI là câu hỏi khác.
+"""
+rationale = """
+Chương trình dùng tài khoản thường sẽ giữ phiên của thành viên, có thể đi vào luồng duyệt tự động, và người đọc không biết ai vận hành. Loại tài khoản riêng cho phép gắn nhãn, giới hạn quyền và lọc số liệu theo dữ liệu thay vì suy từ tên.
+Chủ sản phẩm trả lời “Loại theo §3” cho câu hỏi về số liệu, gồm cả lượt xem bài bot. Phương án loại cả thảo luận dưới bài bot bị bỏ vì làm mất đóng góp của người thật.
+Quy tắc cho từng chỉ số ở docs/domains/accounts/bot-accounts.md. A6 bổ sung điều kiện người nhận cho VDR-REPUTATION@r1, không đổi công thức. Đánh đổi: bài bot có thể được đọc và Thấm nhiều mà không hiện trong Thống kê. Đề xuất và Top 100 tác phẩm chưa có implementation, nên A7 là quy tắc cho lần triển khai sau.
+"""
+requires = ["VDR-REPUTATION@r1"]
+related_ids = [
+    "ACC-06",
+    "ANL-10",
+    "MOD-11",
+    "MOD-17",
+    "PUB-08",
+    "RANK-01",
+    "REP-06",
+    "REP-12",
+    "TOP-01",
+]

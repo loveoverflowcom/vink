@@ -35,6 +35,9 @@ khai (`persistence/endorsement.rs`).
   audience công khai, có bản công khai đã được duyệt
   ([đặc tả xuất bản](../moderation/publication-moderation.md#3-bốn-trục-độc-lập)). Bài riêng tư, chờ duyệt, đã
   xóa (kể cả tombstone) hay bị gỡ không bao giờ là ứng viên.
+- **Bài bot không là ứng viên** (chủ sản phẩm chốt ngày 24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)). Loại
+  trước khi xếp hạng và trước khi lấy 100 bài, ở cả hai chế độ. Bài bot vẫn ở Khám phá theo thời gian và feed Theo dõi.
+  [Bảng phân phối](../accounts/bot-accounts.md#phân-phối). Model `discovery.qnt` chưa có điều kiện này.
 - **Vote hợp lệ** = tổng công khai của LVE cho **revision công khai hiện tại** của bài, đúng con
   số người đọc thấy. Bài đăng revision mới thì count bắt đầu lại theo luật LVE hiện hành (O-07).
 - **Độ mới** (đề xuất, O-14) = thời điểm bài công khai **lần đầu** (`first_published_at`). Revision
