@@ -39,7 +39,7 @@ import { openStaffSession } from './staff-session.mjs';
 import { reviewWithdrawnPage } from './review-withdrawn-smoke.mjs';
 import { markdownReader } from './markdown-reader-smoke.mjs';
 import { publicStorage, storageReopened } from './public-storage-smoke.mjs';
-import { draftPagination } from './draft-pagination-smoke.mjs';
+import { deskReturn, draftPagination } from './draft-pagination-smoke.mjs';
 import { authorWorks } from './author-works-smoke.mjs';
 import { editorAutosave, holdEditorDebounce } from './editor-autosave.mjs';
 import { editorWriting } from './editor-writing-smoke.mjs';
@@ -5482,6 +5482,7 @@ async function deskPhase(page) {
   await draftR6Hierarchy(page);
   await timestampPresentation(page);
   await draftPagination(page, { args, check, DraftGate, sleep });
+  await deskReturn(page, { args, check, DraftGate });
   await selectChevron(page);
 }
 
@@ -8198,6 +8199,7 @@ try {
   else if (args.phase === 'public-cache') await tracePublicReadLifecycle(page);
   else if (args.phase === 'author-works') await authorWorks(page, {args,check,DraftGate,sleep});
   else if (args.phase === 'desk-pagination') await draftPagination(page, {args, check, DraftGate, sleep});
+  else if (args.phase === 'desk-return') await deskReturn(page, {args, check, DraftGate});
   else if (args.phase === 'desk-empty') await deskEmptyState(page, {args,check,DraftGate,textContrast});
   else if (args.phase === 'desk-guest' || args.phase === 'desk-guest-open') await deskGuest(page, {args,check}, args.phase === 'desk-guest-open');
   else if (args.phase === 'desk-empty-context') { await draftDashboard(page); await deskEmptyState(page, {args,check,DraftGate,textContrast}); }
