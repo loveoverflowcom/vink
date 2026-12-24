@@ -97,9 +97,57 @@ cùng tập manifest và release env. Giữ Identity để phiên hiện hữu x
 và [điều kiện phát hành](google-sign-in.md#7-hiệu-suất-cấu-hình-và-phát-hành). Cấu hình mẫu
 không xác nhận quyền, host, OAuth client, nội dung pháp lý hoặc môi trường thật.
 
-1. **Trước staging (#1239, #1246).** Đối chiếu chủ dự án, người giữ khóa, URL công khai,
-   Web client và URI chính xác bằng Product origin HTTPS đã xác minh cộng
-   `/api/v1/auth/google/callback`, không wildcard, Staff hay dấu / cuối.
+#### Ma trận đối chiếu trước khi cấu hình (#1239)
+
+Chủ dự án ghi riêng **bản được duyệt** cho từng môi trường. Người đối chiếu đọc lại Google
+Auth Platform trong đúng project được giao, cấu hình phát hành và metadata của kho bí mật.
+So sánh tại nguồn trước khi che. Dùng cùng bí danh cho cùng tài nguyên ở mọi hàng, kể cả
+khi phát hiện dùng chung. Các bí danh D, S và P dưới đây chỉ minh họa cách ghi.
+Ghi `UNKNOWN` cho trường thiếu dữ liệu, `NOT_RUN` cho phép kiểm chưa được giao hoặc chưa chạy.
+Giữ ID thật, địa chỉ liên hệ, danh sách tài khoản và vị trí khóa trong hồ sơ riêng.
+
+| Môi trường | Project / Web client / secret và phiên bản | Product và consent | Quyền và người liên hệ |
+| --- | --- | --- | --- |
+| Dev | D1 / D2 / D3@N | Host dev đã duyệt, nhóm thử dev | Chủ dự án, hỗ trợ, vận hành và quyền dev |
+| Staging | S1 / S2 / S3@N | Host HTTPS cô lập, nhóm thử staging, chặn cả callback với người ngoài | Chủ dự án, hỗ trợ, vận hành và quyền staging |
+| Production | P1 / P2 / P3@N | Chỉ host Product chính thức, không có origin hay redirect thử | Chủ dự án, hỗ trợ, vận hành và quyền production |
+
+- **Tách môi trường.** Kiểm từng cặp project, Web client, host, secret gốc (bỏ phần phiên bản
+  khi so trùng) và thư mục nguồn mount. Dừng nếu trùng hoặc khác bản duyệt, cả khi hai hàng
+  bị đổi chỗ mà vẫn có ba bộ khác nhau. `test` là realm của overlay, không tự chỉ định host
+  staging. So Web client với `VINK_IDENTITY_GOOGLE_CLIENT_ID` và kiểm nguồn mount theo
+  [tiền tố của từng overlay](../../../infra/auth-mail/README.md#google-cho-product-web).
+  Với issuer giả và outbox local, bỏ realm và dùng fixture, không cần client thật.
+- **Branding và Audience.** Ghi tên, logo, email hỗ trợ, liên hệ nhận thông báo của Google,
+  trạng thái xác minh, đối tượng, trạng thái xuất bản và nhóm tester đã được phép. Đối chiếu
+  Authorized domains và quyền sở hữu trong Search Console cho mọi miền liên quan. Chỉ khai
+  báo trang chủ, `/privacy` và `/terms` sau [duyệt và phát hành](legal-pages-design.md).
+  Kiểm khách đọc được cả ba trang trên domain đã xác minh, trang chủ dẫn đến hai trang kia
+  và liên kết trên consent mở đúng nội dung. Xem [yêu cầu của Google](https://developers.google.com/identity/verification/authentication-policy-compliance).
+- **Clients và Data Access.** Chọn loại Web application. Luồng này không cần JavaScript
+  origins. Chỉ đăng ký `https://<host-product>/api/v1/auth/google/callback`. Kiểm
+  `VINK_PUBLIC_ORIGIN` đúng origin Product đã duyệt. Nối origin đó với đường dẫn callback
+  rồi so [đúng từng ký tự](https://developers.google.com/identity/protocols/oauth2/web-server)
+  với URI đã đăng ký và `VINK_IDENTITY_GOOGLE_REDIRECT_URI` của đúng overlay. Dừng nếu
+  host, cổng, đường dẫn hay dấu `/` cuối khác nhau. Chỉ xin `openid email`. Loại mọi
+  wildcard, host Staff, URL thử trên production hoặc scope bổ sung.
+  [Identity](../../../services/vink-identity/src/google.rs) kiểm cú pháp và so tệp với cấu hình.
+  Nếu cả tệp lẫn cấu hình cùng trỏ nhầm, cần bản duyệt độc lập để phát hiện.
+- **IAM và secret.** Kiểm quyền thực tế kể cả quyền kế thừa. Người đối chiếu chỉ cần
+  [OAuth Config Viewer](https://docs.cloud.google.com/iam/docs/roles-permissions/oauthconfig)
+  cho phần OAuth. Kiểm riêng ai được sửa client và xoay khóa. Giới hạn quyền
+  lấy giá trị ở đúng secret cho bên cấp tệp. Chỉ Identity đọc tệp đã mount. Với Secret Manager,
+  [ghim phiên bản số](https://docs.cloud.google.com/secret-manager/docs/best-practices)
+  theo dạng `projects/<project>/secrets/<name>/versions/<N>` trong hồ sơ riêng.
+  Ghi lại cả phiên bản cũ và mới khi xoay, chỉ dùng bí danh trong báo cáo.
+
+Để kiểm tra thay tệp bằng issuer giả trên loopback, chạy
+`cargo xtask verify unit identity --filter deployment_checks_the_binding_at_startup_and_on_rotation`.
+Ca này không kiểm project, quyền IAM hay cấu hình đã lưu ở Google.
+
+#### Kiểm tra và vận hành
+
+1. **Trước staging (#1239, #1246).** Kiểm ma trận trên và quyền của người giữ khóa.
    [Google cho phép ngoại lệ với phạm vi cơ bản](https://support.google.com/cloud/answer/15549945?hl=en).
    Với `openid email`, danh sách test user của External Testing không giới hạn người đăng nhập.
    Trước thử thật phải có kiểm soát riêng cho tester trên toàn host staging, gồm cả callback.
@@ -130,10 +178,13 @@ không xác nhận quyền, host, OAuth client, nội dung pháp lý hoặc môi
    Chờ request đang chạy kết thúc và mọi lượt cũ hết hạn, kiểm không còn lượt hay proof
    còn hiệu lực trước khi mở lại. Cờ tắt không tự thu hồi phiên đã giao hay gỡ liên kết.
    Khi cần ngắt egress, chỉ dừng listener Google. Kiểm lại phiên cũ, logout và cả hai lối cũ.
-5. **Xoay khóa.** Người có quyền cấp phiên bản mới cho đúng client, kiểm bộ tham chiếu,
-   UID, mode và mount. Tạo tệp tạm cùng thư mục với quyền đúng ngay khi tạo rồi đổi tên
-   nguyên tử. Thử lượt mới khi được phép trước khi thu hồi phiên bản cũ. Nếu thất bại,
-   giữ cờ tắt, khôi phục phiên bản đã kiểm còn an toàn. Khi nghi lộ, ngắt Google, thu hồi
+5. **Xoay khóa.** Người có quyền [tạo secret mới trên cùng client](https://support.google.com/cloud/answer/15549257?hl=en)
+   rồi lưu thành phiên bản mới trong kho. Nếu cả hai vị trí đã dùng, đối soát trước khi
+   bỏ bản không còn sử dụng. Kiểm bộ tham chiếu, UID, mode và mount. Tạo tệp tạm cùng
+   thư mục với quyền đúng ngay khi tạo rồi đổi tên nguyên tử. Thử lượt mới khi được phép
+   trên mọi instance, vô hiệu hóa khóa cũ tại Google rồi kiểm lại trước khi xóa. Chỉ tắt
+   phiên bản trong kho không thu hồi khóa tại Google. Nếu thất bại, giữ cờ tắt, khôi phục
+   phiên bản đã kiểm còn an toàn và còn hiệu lực. Khi nghi lộ, ngắt Google và thu hồi
    bản lộ ngay, không khôi phục bản đó. Đổi client hoặc callback cần kiểm lại ma trận và
    recreate Identity. Không xóa dữ liệu tài khoản hay hạ schema để tắt Google.
 
@@ -204,6 +255,7 @@ migrator/DBA) nếu nghi ngờ hash bị dùng sai.
 | Secret | Cách xoay | Ảnh hưởng |
 | --- | --- | --- |
 | API key Resend | §6.4 | Không |
+| OAuth client secret Google | [§3.2](#32-google-cho-product-web) | Identity đọc lại tệp mỗi lần đổi code |
 | Mật khẩu role PostgreSQL | Đổi ở PostgreSQL → cập nhật URL → restart tiến trình | Gián đoạn ngắn; phiên giữ nguyên |
 | Phiên | Không có khóa ký (phiên opaque, chỉ lưu hash): không cần xoay; thu hồi theo §6.3/§6.5 | — |
 
