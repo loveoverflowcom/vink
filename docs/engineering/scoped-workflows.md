@@ -45,6 +45,9 @@ preview. `build web` tạo browser bundle và App.
 Miniflare trong `infra/cloudflare`. Máy chủ dev phục vụ CSR. Riêng đường API dùng Worker production
 không đổi trong workerd trên loopback, cùng trỏ vào App thử. Lượt này không đóng gói hay triển khai Pages.
 
+`VINK_IMAGE_COST=1 cargo xtask verify web --release --scenario editor-chrome` thêm phép đo độ trễ gõ, CPU và bộ nhớ
+khi dán bốn ảnh (#1223). Phép đo chỉ in số, không đặt ngưỡng. Chạy khi máy không làm việc khác.
+
 `cargo xtask verify web --scenario reputation` kiểm hồ sơ và ba bảng tác giả
 với App, Identity native, worker và PostgreSQL scratch riêng của lane.
 

@@ -266,6 +266,8 @@ const IMAGE_CORPUS_GENERATOR: &str = "services/vink-media/fixtures/image_corpus.
 const IMAGE_PREPARER_DIR: &str = "apps/vink-web/editor/src/images/";
 const IMAGE_PREPARER_TEST: &str = "apps/vink-web/e2e/image-prepare.test.mjs";
 const IMAGE_PREPARER_BURST: &str = "apps/vink-web/e2e/image-prepare-burst.mjs";
+/// The picture journey in Safari on a booted simulator, which only a Mac with Xcode has (#1223).
+const IMAGE_SAFARI: &str = "apps/vink-web/e2e/image-safari.mjs";
 const EMPTY_ARTWORK_DIR: &str = "apps/vink-web/assets/empty/";
 /// CHOICE-01 B of #1123: Rust routes and the Edge Worker match one URL fixture. The Worker's
 /// Node oracle has no xtask selector, and `dev-server.mjs` imports the Worker's handlers.
@@ -319,6 +321,8 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/editor-writing-smoke.mjs", &[S::EditorChrome], &[]),
         ("apps/vink-web/e2e/endorsement-smoke.mjs", &[S::Discussion, S::Endorsement], &[]),
         ("apps/vink-web/e2e/evaluator-message.mjs", &[S::EvaluatorMessage], &[]),
+        ("apps/vink-web/e2e/image-acceptance-smoke.mjs", &[S::EditorFirstDraft, S::EditorChrome, S::Publication], &[]),
+        ("apps/vink-web/e2e/image-editor-cost.mjs", &[], &["editor-images-cost"]),
         ("apps/vink-web/e2e/legal-smoke.mjs", &[S::Appearance, S::Standalone], &[]),
         ("apps/vink-web/e2e/markdown-reader-smoke.mjs", &[S::Review], &[]),
         ("apps/vink-web/e2e/notifications-smoke.mjs", &[S::Notifications], &[]),
@@ -899,6 +903,15 @@ fn browser(sel: &mut Selection, g: &Graph, path: &str) -> bool {
         sel.manual(
             "rerun the typing-during-burst measurement as apps/vink-web/editor/README.md describes",
             "reproducible measurement script; no lane executes it",
+            path,
+        );
+        return true;
+    }
+    if path == IMAGE_SAFARI {
+        sel.owner(path, "editor images");
+        sel.manual(
+            "rerun the Safari journey as apps/vink-web/editor/README.md describes",
+            "needs a booted iOS simulator; no lane executes it",
             path,
         );
         return true;

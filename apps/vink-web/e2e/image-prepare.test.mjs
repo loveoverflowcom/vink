@@ -1,6 +1,7 @@
 // Browser contract of the image preparer (#1218), with injected faults. Run by hand:
 //   node --test apps/vink-web/e2e/image-prepare.test.mjs
 // VINK_IMAGE_BROWSER=firefox picks Firefox. VINK_CHROME and VINK_FIREFOX name the binaries.
+// VINK_IMAGE_BROWSER=ios picks Safari on a booted iOS simulator (VINK_IOS_DEVICE names one of several).
 // VINK_IMAGE_OUT=<dir> also writes every output, ready for `image::measure` of vink-media.
 
 import assert from 'node:assert/strict';
@@ -67,7 +68,7 @@ before(async () => {
     { cwd: fileURLToPath(new URL('../editor', import.meta.url)), encoding: 'utf8' });
   assert.equal(tsc.status, 0, tsc.stdout);
   host = await startHost(files);
-  browser = await openBrowser(kind);
+  browser = await openBrowser(kind, { host });
 });
 after(async () => {
   await browser?.close();
@@ -158,7 +159,8 @@ test('AC-01: every accepted kind ends upright, bounded, truly typed and without 
   const results = await run(names);
   names.forEach((name, i) => {
     sound(results[i], name);
-    assert.equal(results[i].mime, 'image/webp');
+    // Safari draws WebP and cannot write it. A WebP that already fits needs no encoder.
+    assert.equal(results[i].mime, kind !== 'ios' ? 'image/webp' : ['image/png', 'image/jpeg', 'image/jpeg', 'image/webp'][i], name);
     assert.ok(results[i].width < results[i].height, `${name} must stand upright`);
     [RED, GREEN, BLUE, YELLOW].forEach((colour, at) => near(results[i].colours[at], colour));
   });

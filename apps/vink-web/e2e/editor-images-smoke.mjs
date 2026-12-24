@@ -4,14 +4,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { requestBody, SCHEMAS } from './protobuf-request.mjs';
 
-const CM = `document.querySelector('.cm-content')?.cmTile?.root?.view`;
-const READY = `document.querySelector('.cm-content[contenteditable=true]')`;
+export const CM = `document.querySelector('.cm-content')?.cmTile?.root?.view`;
+export const READY = `document.querySelector('.cm-content[contenteditable=true]')`;
 const REFERENCE = /!\[(?:\\.|[^\]\\])*\]\(vink-media:([0-9a-f-]{36})\)/g;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const imagePath = (path) => /^\/api\/v1\/drafts\/[^/]+\/images/.test(path);
 
 /** Pictures of distinct colours, made in the page. Their names must never reach the App. */
-const PICTURES = `
+export const PICTURES = `
   window.__picture = async (n, { width = 640, height = 360, type = 'image/png' } = {}) => {
     const canvas = new OffscreenCanvas(width, height), at = canvas.getContext('2d');
     at.fillStyle = 'hsl(' + (n * 67) + ' 45% 62%)'; at.fillRect(0, 0, width, height);
@@ -33,7 +33,7 @@ const PICTURES = `
   }));`;
 
 /** Every request of the page, and answers of the image calls held or replaced on demand. */
-class Traffic {
+export class Traffic {
   constructor(page) {
     this.page = page;
     this.requests = [];
@@ -72,7 +72,8 @@ class Traffic {
     if (call.method === 'POST' && imagePath(path) && call.status < 300) {
       const { body, base64Encoded } = await this.page.send('Fetch.getResponseBody', { requestId });
       const [asset] = Buffer.from(body, base64Encoded ? 'base64' : 'utf8').toString('latin1').match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/) ?? [];
-      this.assets.set(requestBody(request, SCHEMAS.reserveImage).command_key, asset);
+      call.key = requestBody(request, SCHEMAS.reserveImage).command_key;
+      this.assets.set(call.key, asset);
     }
     const verdict = this.rule(call);
     if (verdict === 'hold') this.held.push(call);
@@ -121,32 +122,48 @@ class Traffic {
   }
 }
 
-async function until(ready, what, timeout = 20000) {
+export async function until(ready, what, timeout = 20000) {
   for (const end = Date.now() + timeout; Date.now() < end; await sleep(50)) if (await ready()) return;
   throw new Error(`timed out waiting for ${what}`);
 }
 
-const refusal = (status, code, headers = {}) => ({ status, headers, body: { error: { code, message: code } } });
-const cards = (page) => page.eval('__cards()');
+export const refusal = (status, code, headers = {}) => ({ status, headers, body: { error: { code, message: code } } });
+export const cards = (page) => page.eval('__cards()');
 const card = (n) => `document.querySelector('.vk-image-slot[data-slot="${n}"]')`;
-const press = (page, n, name) => page.eval(`[...${card(n)}.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === ${JSON.stringify(name)}).click()`);
+export const press = (page, n, name) => page.eval(`[...${card(n)}.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === ${JSON.stringify(name)}).click()`);
 const waitCards = (page, expected, what) => page.waitFor(
   `JSON.stringify(__cards().map(({slot, state}) => [slot, state])) === ${JSON.stringify(JSON.stringify(expected))}`, what);
-const place = (page, text, offset = 0) => page.eval(`(() => { const view = ${CM}; view.focus();
+export const place = (page, text, offset = 0) => page.eval(`(() => { const view = ${CM}; view.focus();
   view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf(${JSON.stringify(text)}) + ${offset} }, scrollIntoView: true }); })()`);
-const insert = (page, text) => page.send('Input.insertText', { text });
-const ids = (source) => [...source.matchAll(REFERENCE)].map(([, id]) => id);
+export const insert = (page, text) => page.send('Input.insertText', { text });
+export const ids = (source) => [...source.matchAll(REFERENCE)].map(([, id]) => id);
 /** Pictures in the text. The page draws only those near the screen, so it is not counted there. */
-const landed = (page, count, what) => until(async () => ids(await page.body()).length === count, what);
+export const landed = (page, count, what) => until(async () => ids(await page.body()).length === count, what);
 /** The author's words, with the pictures and the blank line after each taken out. */
 const words = (source) => source.replace(/!\[(?:\\.|[^\]\\])*\]\(vink-media:[0-9a-f-]{36}\)\n\n/g, '');
 
-async function openDesk(page, args) {
+/** Answers the file dialog that `open` brings up. */
+export async function chooseFiles(page, open, files) {
+  const opened = [];
+  const listener = ({ sessionId, method, params }) => { if (sessionId === page.sessionId && method === 'Page.fileChooserOpened') opened.push(params); };
+  page.cdp.listeners.push(listener);
+  await page.send('Page.setInterceptFileChooserDialog', { enabled: true });
+  try {
+    await open();
+    await until(() => opened.length === 1, 'the file dialog');
+    await page.send('DOM.setFileInputFiles', { files, backendNodeId: opened[0].backendNodeId });
+  } finally {
+    await page.send('Page.setInterceptFileChooserDialog', { enabled: false });
+    page.cdp.listeners = page.cdp.listeners.filter((item) => item !== listener);
+  }
+}
+
+export async function openDesk(page, args) {
   await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'desk');
 }
 
-async function newDraft(page, args, source) {
+export async function newDraft(page, args, source) {
   await openDesk(page, args);
   await page.click('#create-draft');
   await page.waitFor(READY, 'picture draft');
