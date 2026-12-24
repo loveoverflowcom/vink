@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { collectElementAccessibility, evaluateAccessibleElement } from './visual-evidence.mjs';
+import { reviewContrast } from './overlay-contrast.mjs';
 import { submittedRevision } from './submitted-revision-smoke.mjs';
 
 const corpus = JSON.parse(readFileSync(new URL('../../../services/vink-app/tests/fixtures/title-authority/render.json', import.meta.url)));
@@ -387,6 +388,11 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
       check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); const dialog=document.querySelector('#desk-review'); return !h.hidden && dialog.scrollWidth <= dialog.clientWidth + 1 && h.scrollWidth <= h.clientWidth + 1 && h.innerText.includes('Đã duyệt'); })()`),
         `#706 Desk history remains readable without horizontal overflow ${width}/${theme}/${scale}`);
+      if (scale === 100 && (width === 390 || width === 1280)) {
+        await reviewContrast(page, { check, label: `Kiểm duyệt chờ duyệt, mở lịch sử ${width}/${theme}`,
+          text: [historyToggle, `${deskHistory} .vk-review-history__top strong`, `${deskHistory} .vk-review-tag`, `${deskHistory} .vk-review-history__time`],
+          icons: [`${historyToggle} .vk-ui-icon`, `${deskHistory} .vk-review-history__icon .vk-ui-icon`] });
+      }
     }
     await page.viewport(390, 844);
     await page.eval(`document.documentElement.dataset.theme='light'; document.documentElement.style.fontSize=''`);

@@ -1,3 +1,4 @@
+import { overlayContrast } from './overlay-contrast.mjs';
 // #218 & #254: real App/PG/Chrome. Scale and theme overrides keep the editor mounted.
 // The /toi tests exercise the actual app preference.
 export async function editorPaperFirst(page, { args, check, editorTarget, fitsEditorAction, holdEditorDebounce, setEditorScene, shift }) {
@@ -150,6 +151,18 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
             : `Boolean(document.querySelector('#editor-shortcuts-details')) && !document.querySelector('#editor-shortcuts-details').open`),
             `${stem}: shortcuts absent on mobile and collapsed on desktop`);
           await page.capture(stem+'-tools',{scenario:'Editor native tools',textScaleLane:'dom-override-geometry-only',action:toolsTarget});
+          if (scale===100 && (width===390 || width===1280)) {
+            // The shortcuts are part of the desktop menu; open them for the measurement only.
+            const shortcuts = open => page.eval(`document.querySelector('#editor-shortcuts-details')?.toggleAttribute('open', ${open}); void 0`);
+            const row = '.vk-editor-work-actions__';
+            const noted = await page.eval(`Boolean(document.querySelector('${row}note'))`);
+            await shortcuts(true);
+            await overlayContrast(page, { check, label: `menu ⋮ ${stem}`, root: '#editor-work-actions',
+              text: [`${row}label-text`, `${row}value`, '#editor-delete-work', ...(noted ? [`${row}note`] : []),
+                ...(expectMobileSheet ? ['#editor-work-actions-title'] : [`${row}shortcuts-toggle`, `${row}shortcut-item dt`, `${row}shortcut-item kbd`])],
+              icons: [`${row}row-icon`, '#editor-delete-work .vk-ui-icon', expectMobileSheet ? '#editor-work-actions-close .vk-ui-icon' : `${row}chevron`] });
+            await shortcuts(false);
+          }
           await page.key('Escape');
           await page.waitFor(expectMobileSheet
             ? `!document.querySelector('#editor-work-actions')?.open && document.activeElement?.matches('${summary}')`
