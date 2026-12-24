@@ -1,3 +1,4 @@
+# Resend only. Run google-squid.conf.example on a different proxy.
 # Site template. Replace placeholders with the dedicated private listener IP
 # and the exact Identity client CIDR (a single address) for this environment.
 # Run only on a dedicated proxy with an isolated egress bridge, not a shared proxy.
@@ -5,7 +6,7 @@ http_port PRIVATE_LISTENER_IP:3128
 acl identity_peer src IDENTITY_PEER_CIDR
 acl resend_api dstdomain -n api.resend.com
 acl resend_https port 443
-acl private_dst dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16 fc00::/7
+acl private_dst dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4 fc00::/7 ff00::/8
 http_access deny !CONNECT
 http_access deny !identity_peer
 http_access deny !resend_api

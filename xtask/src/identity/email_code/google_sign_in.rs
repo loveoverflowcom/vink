@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use prost::Message;
 use serde_json::{Value, json};
 
+use super::super::google::{CODE, REDIRECT_URI, refusing_proxy};
 use super::{Client, Flow, OsStr, PermissionsExt, Reply, Run, exchange, operator, send, sql};
 use crate::lifecycle::{self, Guard};
 
@@ -21,6 +22,7 @@ const SESSION: &str = "__Host-vink_session";
 const START: &str = "/api/v1/auth/google/start";
 const LINK: &str = "/api/v1/auth/google/link/complete";
 const CANCEL: &str = "/api/v1/auth/google";
+const PASSWORD_OWNER: &str = "mat.khau.google@vi-du.vn";
 const AUTHOR: &str = "tac.gia.google@gmail.com";
 const PASSWORD: &str = "google-live-fixture-password";
 /// `next` as the App puts it in `Location`.
@@ -274,6 +276,28 @@ impl Run<'_> {
         let checked = flow.check_google(&issuer);
         self.stop(identity)?;
         let checked = checked.and_then(|(pending, callback)| {
+            // Restart with the normal fixed endpoints, no issuer override and a refusing proxy.
+            let (proxy, requests) = refusing_proxy()?;
+            let mut blocked = native.to_vec();
+            blocked.extend([
+                google[0],
+                google[1],
+                (
+                    "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
+                    OsStr::new(REDIRECT_URI),
+                ),
+                ("VINK_IDENTITY_GOOGLE_PROXY", OsStr::new(&proxy)),
+            ]);
+            let identity =
+                self.start_with("google-blocked", &s.identity_runtime, Some(uid), &blocked)?;
+            let checked = flow.check_google_outage();
+            self.stop(identity)?;
+            checked?;
+            check(
+                requests.try_iter().collect::<Vec<_>>()
+                    == ["CONNECT oauth2.googleapis.com:443 HTTP/1.1"],
+                "expected exactly one denied Google tunnel",
+            )?;
             // Rollback order of the spec: Identity's flag goes first, the App still runs.
             let identity = self.start_with(
                 "google-live-identity-off",
@@ -292,6 +316,7 @@ impl Run<'_> {
         for name in [
             "google-live-identity",
             "google-live-identity-off",
+            "google-blocked",
             "google-live-app-closed",
             "google-live-app",
         ] {
@@ -943,7 +968,7 @@ impl Flow<'_> {
         check(jar.0.is_empty(), "a refused link left its cookies")?;
 
         // Rule 3 on a password account: the same subject, reached by Google from now on.
-        let owner = "mat.khau.google@vi-du.vn";
+        let owner = PASSWORD_OWNER;
         let (reply, _) = self.sign_in(owner)?;
         reply.expect("new mailbox", 200, "registration_required")?;
         let mut member = Jar::default();
@@ -1070,6 +1095,38 @@ impl Flow<'_> {
             )?;
         }
         landed(&self.arrive(&mut jar, path)?, "31st callback", "limited")
+    }
+
+    fn check_google_outage(&mut self) -> Result<(), String> {
+        let mut jar = Jar::default();
+        let attempt = self.start(&mut jar)?;
+        let reply = self.arrive(&mut jar, &attempt.callback(&format!("code={CODE}")))?;
+        landed(&reply, "proxy outage", &format!("unavailable{NEXT}"))?;
+        check(!jar.0.contains_key(SESSION), "outage issued a session")?;
+        let login = self.browse(
+            &mut jar,
+            "POST",
+            "/api/v1/auth/password/login",
+            Some(&format!(
+                r#"{{"username":"google_live_writer","password":"{PASSWORD}"}}"#
+            )),
+        )?;
+        login.expect("password during Google outage", 200, "needs_principal")?;
+        let password = Client {
+            session: jar.get(SESSION)?.to_owned(),
+        };
+        self.secrets.push(password.session.clone());
+        let (reply, email) = self.sign_in(PASSWORD_OWNER)?;
+        reply.expect("email during Google outage", 200, "needs_principal")?;
+        let email = email.ok_or("no email session during Google outage")?;
+        check(
+            self.subject_of(&password)? == self.subject_of(&email)?,
+            "fallback account changed",
+        )?;
+        println!(
+            "==> Google proxy refused: password and local email OTP both established the same Product subject"
+        );
+        Ok(())
     }
 
     /// Identity's own flag is off while the App still offers Google.

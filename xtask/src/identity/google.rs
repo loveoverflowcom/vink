@@ -18,10 +18,10 @@ use super::{Run, expect, request, sql};
 pub(super) const CLIENT_SECRET: &str = "vink-verify-google-secret-marker-51c8";
 pub(super) const CODE: &str = "vink-verify-google-code-marker-b02d";
 const CLIENT_ID: &str = "vink-verify.apps.googleusercontent.com";
-const REDIRECT_URI: &str = "https://vink.test/api/v1/auth/google/callback";
+pub(super) const REDIRECT_URI: &str = "https://vink.test/api/v1/auth/google/callback";
 
 /// Accepts connections, records each request line and refuses the tunnel.
-fn refusing_proxy() -> Result<(String, mpsc::Receiver<String>), String> {
+pub(super) fn refusing_proxy() -> Result<(String, mpsc::Receiver<String>), String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let address = listener.local_addr().map_err(|e| e.to_string())?;
     let (seen, requests) = mpsc::channel();
@@ -108,7 +108,14 @@ impl Run<'_> {
         let id = ("VINK_IDENTITY_GOOGLE_CLIENT_ID", CLIENT_ID);
         let file = ("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", secret.as_str());
         let redirect = ("VINK_IDENTITY_GOOGLE_REDIRECT_URI", REDIRECT_URI);
+        let offline = ("VINK_IDENTITY_GOOGLE_PROXY", "http://127.0.0.1:9");
         for (label, authority, google, needle) in [
+            (
+                "google-direct",
+                "native",
+                vec![id, file, redirect],
+                "VINK_IDENTITY_GOOGLE_PROXY: required",
+            ),
             (
                 "google-partial",
                 "native",
@@ -139,6 +146,7 @@ impl Run<'_> {
                     id,
                     ("VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE", exposed.as_str()),
                     redirect,
+                    offline,
                 ],
                 "chmod 600",
             ),
@@ -227,9 +235,50 @@ impl Run<'_> {
         checked?;
 
         let (proxy, requests) = refusing_proxy()?;
-        let mut enabled = native.to_vec();
-        enabled.extend([id, file, redirect].map(|(key, value)| (key, OsStr::new(value))));
-        enabled.push(("VINK_IDENTITY_GOOGLE_PROXY", OsStr::new(&proxy)));
+        let key = private("resend-key", 0o600)?;
+        std::fs::write(&key, "re_local_only").map_err(|e| e.to_string())?;
+        let deployment = [
+            ("VINK_IDENTITY_AUTHORITY", "native"),
+            ("VINK_IDENTITY_MAIL_TRANSPORT", "resend-api"),
+            ("VINK_IDENTITY_RESEND_FROM", "no-reply@vink.test"),
+            ("VINK_IDENTITY_RESEND_API_KEY_FILE", key.as_str()),
+            ("VINK_IDENTITY_RESEND_PROXY", offline.1),
+            ("VINK_IDENTITY_GOOGLE_PROXY", proxy.as_str()),
+            ("VINK_IDENTITY_GOOGLE_REALM", "test"),
+            id,
+            file,
+            redirect,
+        ];
+        let mut env = deployment.to_vec();
+        env.extend([
+            ("VINK_IDENTITY_DATABASE_URL", s.identity_runtime.as_str()),
+            ("VINK_IDENTITY_SOCKET", &socket),
+            ("VINK_IDENTITY_CALLER_UID", &uid_text),
+        ]);
+        std::fs::remove_file(&secret).map_err(|e| e.to_string())?;
+        self.exit_2(
+            "google-missing-mount",
+            &["serve"],
+            &env,
+            "secret file is not readable",
+        )?;
+        let document = |realm: &str| {
+            let doc = json!({"realm":realm, "client_id":CLIENT_ID, "redirect_uri":REDIRECT_URI, "client_secret":CLIENT_SECRET});
+            std::fs::write(&secret, doc.to_string())
+                .and_then(|()| {
+                    std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600))
+                })
+                .map_err(|e| e.to_string())
+        };
+        document("prod")?;
+        self.exit_2(
+            "google-cross-realm",
+            &["serve"],
+            &env,
+            "does not match deployment",
+        )?;
+        document("test")?;
+        let enabled = deployment.map(|(key, value)| (key, OsStr::new(value)));
         let server = self.start_with("google-on", &s.identity_runtime, Some(uid), &enabled)?;
         let checked = (|| {
             capability("available")?;

@@ -69,7 +69,8 @@ const RESEND_KEYS: [&str; 4] = [
     "VINK_IDENTITY_RESEND_PROXY",
 ];
 
-const GOOGLE_KEYS: [&str; 4] = [
+const GOOGLE_KEYS: [&str; 5] = [
+    "VINK_IDENTITY_GOOGLE_REALM",
     "VINK_IDENTITY_GOOGLE_CLIENT_ID",
     "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
     "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
@@ -92,6 +93,7 @@ pub struct GoogleFixtureIssuer {
 }
 
 fn google_settings(
+    mail: Option<&MailChoice>,
     value: &dyn Fn(&str) -> Option<String>,
     https_only: bool,
     problems: &mut Vec<String>,
@@ -124,7 +126,27 @@ fn google_settings(
     {
         problems.push(format!("VINK_IDENTITY_GOOGLE_PROXY: {msg}"));
     }
+    if https_only && proxy.is_none() {
+        problems.push("VINK_IDENTITY_GOOGLE_PROXY: required for Google HTTPS".into());
+    }
+    let realm = value("VINK_IDENTITY_GOOGLE_REALM");
+    if let Some(MailChoice::Resend(resend)) = mail {
+        if !matches!(realm.as_deref(), Some("prod" | "test")) {
+            problems.push("VINK_IDENTITY_GOOGLE_REALM: expected test or prod with Resend".into());
+        }
+        let endpoint = |raw: &str| validate_proxy_url(raw).ok();
+        let mail_proxy = resend.proxy.as_deref().and_then(endpoint);
+        if client_secret_file.as_ref() == Some(&resend.key_file)
+            || mail_proxy.is_none()
+            || proxy.as_deref().and_then(endpoint) == mail_proxy
+        {
+            problems.push("Google and Resend need separate files and explicit proxies".into());
+        }
+    } else if realm.is_some() {
+        problems.push("VINK_IDENTITY_GOOGLE_REALM: requires resend-api".into());
+    }
     Some(GoogleSettings {
+        realm,
         client_id: client_id?,
         client_secret_file: client_secret_file?,
         redirect_uri: redirect_uri?,
@@ -544,7 +566,7 @@ fn authority(
             };
             let google = if kind == "native" {
                 google_set
-                    .then(|| google_settings(value, google_https_only, problems))
+                    .then(|| google_settings(mail.as_ref(), value, google_https_only, problems))
                     .flatten()
             } else {
                 if google_set {
@@ -932,7 +954,50 @@ mod tests {
                 "VINK_IDENTITY_GOOGLE_REDIRECT_URI",
                 "https://vink.example/api/v1/auth/google/callback",
             ),
+            (
+                "VINK_IDENTITY_GOOGLE_PROXY",
+                "http://vink-google-egress:3128",
+            ),
         ];
+        assert!(
+            with(&full[..3])
+                .unwrap_err()
+                .to_string()
+                .contains("GOOGLE_PROXY")
+        );
+        let mut deployed = full.to_vec();
+        deployed.extend([
+            ("VINK_IDENTITY_MAIL_TRANSPORT", "resend-api"),
+            ("VINK_IDENTITY_LOCAL_OUTBOX", ""),
+            ("VINK_IDENTITY_RESEND_FROM", "no-reply@vink.test"),
+            (
+                "VINK_IDENTITY_RESEND_PROXY",
+                "http://vink-resend-egress:3128",
+            ),
+            (
+                "VINK_IDENTITY_RESEND_API_KEY_FILE",
+                "/run/vink-resend/api-key",
+            ),
+            ("VINK_IDENTITY_GOOGLE_REALM", "test"),
+        ]);
+        assert!(with(&deployed).is_ok());
+        for invalid in [
+            ("VINK_IDENTITY_GOOGLE_REALM", ""),
+            ("VINK_IDENTITY_GOOGLE_REALM", "unknown"),
+            ("VINK_IDENTITY_RESEND_PROXY", ""),
+            (
+                "VINK_IDENTITY_GOOGLE_PROXY",
+                "http://VINK-RESEND-EGRESS:3128/",
+            ),
+            (
+                "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE",
+                "/run/vink-resend/api-key",
+            ),
+        ] {
+            let mut trial = deployed.clone();
+            trial.push(invalid);
+            assert!(with(&trial).is_err());
+        }
         let configured = with(&full).unwrap();
         assert!(matches!(
             configured.authority,

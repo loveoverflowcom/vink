@@ -87,6 +87,7 @@ impl Live {
 
         let oidc = GoogleOidc::for_fixture_issuer(
             GoogleSettings {
+                realm: None,
                 client_id: CLIENT_ID.into(),
                 client_secret_file: secret,
                 redirect_uri: REDIRECT_URI.into(),

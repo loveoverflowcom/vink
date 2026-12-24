@@ -8,7 +8,7 @@ không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh
 | --- | --- |
 | Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PRODUCT_CONFIRMED` ngày 22/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3). App có cờ `VINK_AUTH_GOOGLE`, bốn route, cookie, hủy lượt và decoder Web (PR 4, [google.rs](../../../services/vink-app/src/http/auth/google.rs)). Cả hai phía mặc định tắt. Product Web có LayoutSpec R3.3 ([google-sign-in-design.md](google-sign-in-design.md)), nút Google và màn nhập mã tại `/me` (PR 5, #1244) |
+| Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3). App có cờ `VINK_AUTH_GOOGLE`, bốn route, cookie, hủy lượt và decoder Web (PR 4, [google.rs](../../../services/vink-app/src/http/auth/google.rs)). Cả hai phía mặc định tắt. Product Web có LayoutSpec R3.3 ([google-sign-in-design.md](google-sign-in-design.md)), nút Google và màn nhập mã tại `/me` (PR 5, #1244). Có [overlay và ACL riêng](../../../infra/auth-mail/README.md#google-cho-product-web) cho phần repo của PR 6, chưa triển khai lên host |
 | Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. App và Identity thật chạy cùng nhau với issuer giả bằng `verify api live --scenario google-sign-in`. Product Web dùng Chrome và issuer giả trong `verify web --scenario google-sign-in`, cũng chạy khi chọn `password`. Chưa đăng nhập Google thật |
 
 <!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
@@ -367,7 +367,7 @@ cũ đến sau logout. Kiểm riêng trường hợp hai tab nhận `Set-Cookie`
 
 | Nơi | Thay đổi |
 | --- | --- |
-| Identity | Nhóm `VINK_IDENTITY_GOOGLE_` gồm `CLIENT_ID`, `CLIENT_SECRET_FILE`, `REDIRECT_URI`, `PROXY`. Chỉ với `VINK_IDENTITY_AUTHORITY=native` và mail sẵn sàng. Mặc định tắt. Từ chối cấu hình một phần, sai môi trường hay thiếu bảo vệ tệp |
+| Identity | Nhóm `VINK_IDENTITY_GOOGLE_` gồm `CLIENT_ID`, `CLIENT_SECRET_FILE`, `REDIRECT_URI`, `PROXY` và `REALM` khi dùng Resend. Chỉ với `VINK_IDENTITY_AUTHORITY=native` và mail sẵn sàng. Mặc định tắt. Từ chối cấu hình một phần, sai môi trường hay thiếu bảo vệ tệp |
 | App | `VINK_AUTH_GOOGLE` mặc định `disabled`. Cần cả `VINK_AUTH_SIGN_IN=enabled` và capability Identity. Web chỉ hiện nút khi App báo khả dụng. Mất Google không làm mất lối mật khẩu và mã email |
 | Giới hạn | Bucket theo mạng riêng từng thao tác, giới hạn tổng và theo địa chỉ cho OTP. Không dùng bucket Staff |
 | Egress | Cập nhật cùng lúc `infra/auth-mail/squid.conf.example`, `infra/auth-mail/check-static.rb` và overlay có liên quan. Chỉ thêm CONNECT tới `oauth2.googleapis.com:443` và `www.googleapis.com:443` từ Identity cho token và JWKS. Giữ ACL Resend, chặn mạng riêng, không đi thẳng khi proxy lỗi. Browser tự gọi `accounts.google.com` |
@@ -465,6 +465,10 @@ Trình duyệt chặn điều hướng ra Google, sau đó quay về callback c�
 Ca này kiểm nút ở `/me`, nhận xét dở trong Reader, hai nhánh mã email và đồng bộ tab sau callback.
 Khi hai phản hồi về ngược thứ tự, Chrome có thể ghi đè cookie hợp lệ bằng cookie đã thu hồi.
 Cả hai tab phải trở về màn đăng nhập và API tài khoản phải từ chối cookie đến muộn.
+
+[Kiểm tra hai listener](../../../infra/auth-mail/check-proxy.sh) dùng Squid và TLS trên mạng cô lập.
+Lane `identity-rpc` kiểm tệp theo realm. Lane `google-sign-in` còn chạy callback với proxy từ chối
+và kiểm hai lối đăng nhập cũ qua App. Xem [runbook](authentication-operations.md#32-google-cho-product-web).
 
 `NOT_RUN`: đăng nhập Google thật, proxy production, tải thật và review bảo mật độc lập.
 
