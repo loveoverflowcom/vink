@@ -196,6 +196,70 @@ Ca này không kiểm project, quyền IAM hay cấu hình đã lưu ở Google.
    bản lộ ngay, không khôi phục bản đó. Đổi client hoặc callback cần kiểm lại ma trận và
    recreate Identity. Không xóa dữ liệu tài khoản hay hạ schema để tắt Google.
 
+#### Quyết định phát hành và diễn tập phục hồi (#1247)
+
+**Mặc định NO-GO.** Ghi một biên bản cho đúng môi trường và cặp bản phát hành. Chủ dự án
+xác nhận ai quyết định mở hoặc dừng, ai trực App và cơ sở dữ liệu, ai có quyền xoay và thu
+hồi khóa ở Google, ai phụ trách sự cố dữ liệu và cách liên hệ. Ghi người thực tế và ca trực
+trong hồ sơ riêng. Thiếu phân công, quyền, bằng chứng hoặc kết quả còn mâu thuẫn thì giữ tắt.
+Chỉ kích hoạt khi đã có cả quyết định GO và quyền thực hiện riêng.
+
+| Điều kiện | Bằng chứng phải đọc lại trước khi mở |
+| --- | --- |
+| [#1238](https://github.com/loveoverflowcom/vink/issues/1238) và [#1239](https://github.com/loveoverflowcom/vink/issues/1239) | Nội dung pháp lý được duyệt, URL công khai trên miền đã xác minh, liên kết từ consent, ma trận môi trường và quyền ở trên đều khớp. |
+| [#1245](https://github.com/loveoverflowcom/vink/issues/1245) | Trên host đích, kiểm mount và quyền, ACL hai proxy, chặn đi thẳng và đường dự phòng khi ngắt riêng Google. |
+| [#1246](https://github.com/loveoverflowcom/vink/issues/1246) | Đủ [ma trận mục 7](google-sign-in.md#kiểm-thử-tối-thiểu), thử thật trên HTTPS staging cùng bản, review bảo mật độc lập, kiểm chênh lệch thời gian, log đã che và cache từ edge đến Identity. |
+| [#1247](https://github.com/loveoverflowcom/vink/issues/1247) | Biên bản nâng cấp, khôi phục, tắt cờ và xoay khóa dưới đây. Đối chiếu lại mọi bằng chứng bị ảnh hưởng khi đổi SHA, image, cấu hình hoặc dữ liệu. |
+
+**Trước khi đổi schema, kể cả khi Google tắt**
+
+1. Ghim SHA nguồn và đích, digest từng image, phiên bản PostgreSQL, bộ Compose, ledger
+   từng owner và kết quả đọc/ghi ban đầu. Cây chưa có overlay Google không dùng được bộ
+   bốn. Khi đó nâng cấp trong cấu hình tương thích đã kiểm trên cả hai cây, giữ Google tắt.
+   Chỉ thêm overlay ở lượt riêng khi đã có đường quay lại tương thích.
+2. Chạy `cargo xtask verify postgres lifecycle` trên cluster thử riêng. Diễn tập thêm với
+   hai bộ binary và dữ liệu giả có cả phiên Product, Staff, mật khẩu, mã và thư. Ghi số dòng,
+   thời gian chờ và giữ khóa trên `email_challenges` và `mail_deliveries` bằng `pg_locks`,
+   khoảng lấy mẫu và thời gian cả lệnh. Thử có giao dịch giữ khóa, kiểm lỗi không làm
+   đổi dữ liệu hay ledger. Dừng nếu vượt cửa sổ đã duyệt hoặc không xác định được bên giữ khóa.
+3. Dùng **cùng DB đã nâng cấp** để thử readiness riêng từng binary, ghi `old_on_result`
+   và `new_on_result` cho từng owner. So version và SHA-384 từng migration với binary
+   tương ứng. Nếu bản cũ trả `503 diverged` do migration mới, ghi `FAIL` và loại rolling.
+   Lỗi khác hoặc checksum lệch cần điều tra. Bản mới phải đạt
+   `new_on_result=PASS` trên schema đích. Trên bản phục hồi từ backup trước nâng cấp,
+   yêu cầu `old_on_restored=PASS`. Kiểm Worker với ledger App.
+4. Theo [cửa sổ bảo trì](../../../infra/production/cloudflare-edge.md#nâng-cấp-trong-cửa-sổ-bảo-trì)
+   với `--maintenance --schema-review <tệp>`, đúng cặp image và bộ backup đã xác minh trong
+   24 giờ. Chặn khởi động lại, ngừng ghi, drain App, Worker, Identity **gồm worker gửi thư**
+   và Notifications nếu có. Đợi thoát mã 0, đối soát thư đang gửi và lease, kiểm
+   `pg_stat_activity` hết kết nối từng DB trước khi dump và giữ bản sao sau drain.
+   Không tự gửi lại thư khi chưa rõ kết quả.
+5. [Khôi phục thử từng owner](../../../infra/production/README.md) vào DB riêng với đúng role.
+   Kiểm SHA256SUMS, chạy `pg_restore --exit-on-error`, ghi thời gian và so số dòng, hash,
+   ràng buộc, phiên, liên kết, dấu gỡ và ledger. Thực hiện hàng rào recovery của App, đối soát
+   Notifications và thu hồi phiên Staff theo §9 trước khi mở lại Staff. Giữ dump, journal
+   và bản sao có kiểm soát truy cập đến khi người phụ trách cho phép dọn.
+6. Khi origin đóng, kiểm từng provider rồi App với Google tắt, Worker vẫn dừng. Chỉ mở ghi
+   khi probe riêng và ledger đều đạt. Trước `origin_opening` dùng `rollback-origin` nếu
+   journal cho phép. Từ pha này, kể cả khi mất phản hồi, coi như có ghi mới. Giữ nguyên
+   dữ liệu, đối chiếu journal, khôi phục theo chiều tiến. Không tráo bản sao cũ vào DB đang chạy.
+
+**Dừng và hậu kiểm.** Ghi mốc UTC, SHA, phiên bản cấu hình, số lượt và độ trễ theo nhóm
+trước và sau thay đổi. Khi sai tài khoản, cấp sai quyền, phát lại thành công, lộ dữ liệu,
+cache callback, sai miền hoặc mất đường đăng nhập cũ, ngắt Google ngay theo mục **Ngắt và hủy**
+và báo người trực. So lỗi đổi mã, JWKS, `429`, `503` và hàng đợi thư (§5) với mức nền
+và giới hạn đã duyệt cho ca trực. Dừng nếu vượt giới hạn hoặc mất khả năng theo dõi.
+
+- Sau khi tắt, kiểm mọi App, hủy cả lượt trước callback lẫn lượt chờ OTP. Thử lại mã đúng
+  của lượt đã hủy trên môi trường cô lập sau khi mở lại. Không được cấp phiên. Đối chiếu
+  liên kết, phiên đã giao, đăng xuất và phát lại cookie cũ. Kiểm mật khẩu và OTP, kể cả
+  OTP vào **đúng subject** vừa tạo bằng Google chưa có mật khẩu. So tại nguồn, chỉ ghi
+  kết quả khớp. Mất cả Google và hộp thư vẫn [chưa có quyết định](google-sign-in.md#9-điểm-còn-mở).
+- Khi được phép mở hoặc phục hồi, kiểm lại health, phiên, cờ, proxy và cache trên từng
+  instance. Với quyền thử Google thật, dùng lượt mới kiểm callback, hồ sơ và logout.
+  Ghi kết quả từng bước, sự cố, quyết định giữ tắt hay tiếp tục và người nhận bàn giao.
+  Không đính kèm dump, log thô hoặc dữ liệu nhận diện.
+
 ## 4. Kiểm chứng gửi thật (trước khi bật)
 
 1. Chủ dự án tự chạy `vink-identity mail test <hộp-thư-thử>` đến hộp thư do mình kiểm soát.
@@ -243,7 +307,11 @@ không có giao dịch xuyên owner); đình chỉ ở App thì có.
 
 Nếu chỉ tài khoản Google bị chiếm: `vink-identity account unlink google <subject> <sub của Google>` gỡ đúng cặp,
 đóng lượt đăng nhập Google đang dở và thu hồi mọi phiên Product, giữ phiên Staff. Sai cặp thì thoát `2` và không đổi gì.
-Lệnh không in `sub`, nhưng `sub` nằm trong tham số, nên xóa khỏi shell history. Dấu kiểm toán ở `external_identity_unlinks`.
+Chỉ người có quyền trên Identity sau khi xác minh yêu cầu và cặp định danh mới được chạy.
+Dùng phiên quản trị cô lập, không ghi history hoặc trace. Tham số có thể lộ qua danh sách
+tiến trình và đầu ra có UUID. Không chép lệnh đã điền hay kết quả thô vào biên bản.
+Kiểm dấu ở `external_identity_unlinks`, phiên Product cũ bị từ chối, quyền Staff không đổi
+và đường OTP về đúng subject. Nếu mất cả hộp thư, chuyển cho chủ sản phẩm.
 
 ### 6.4 Lộ API key mail
 Cấp key chỉ quyền gửi cho cùng domain/môi trường. Ghi file riêng `0600` đúng owner rồi
@@ -280,8 +348,21 @@ migrator/DBA) nếu nghi ngờ hash bị dùng sai.
 
 ## 9. Rollback
 
-Tắt gate riêng của môi trường và recreate App, giữ Identity phục vụ phiên cũ. Kiểm `/toi`
-đóng, route tạo phiên trả `501`, phiên hợp lệ vẫn xác minh/đăng xuất và dữ liệu không đổi.
+**Riêng Google**, làm theo [§3.2](#32-google-cho-product-web) để giữ mật khẩu, mã email
+và phiên đã giao. Chỉ quay về binary đã chứng minh tương thích với schema hiện tại.
+Nếu binary trước Google báo `diverged`, giữ bản tương thích và tắt cờ trong khi xử lý.
+
+[Hạ schema Google](../../../services/vink-identity/migrations-rollback/20261222000000_google_sign_in.down.sql)
+là thao tác mất dữ liệu cần quyền riêng. Chỉ diễn tập trên bản sao cô lập sau drain và backup.
+Dùng role migration Identity trong một transaction. Kiểm rollback transaction giữ nguyên
+hash trước khi thử commit trên bản sao. Khi commit sẽ mất liên kết, lượt OAuth, proof,
+dấu gỡ, challenge và thư Google. Kiểm tài khoản, email, mật khẩu, phiên và thư khác
+vẫn nguyên vẹn. Thử OTP với đúng subject Google cũ. Nâng lại không tái tạo liên kết,
+cần xác nhận theo quy tắc 3. Khi phục hồi từ dump, đối soát mọi lần gỡ, thu hồi, khóa
+và xóa xảy ra sau mốc dump trước khi phục vụ để tránh mở lại quyền đã mất.
+
+**Khi cần dừng đăng nhập chung**, tắt gate riêng của môi trường và recreate App, giữ Identity phục vụ phiên cũ. Kiểm giao diện đăng nhập
+đã đóng, route tạo phiên trả `501`, phiên hợp lệ vẫn xác minh/đăng xuất và dữ liệu không đổi.
 Gate chỉ chặn tạo phiên mới; thư đã xếp hàng hoặc hành động từ phiên đang mở không tự dừng.
 Nếu cần dừng mọi lần gửi, ngắt egress của proxy Resend riêng theo
 [hướng dẫn production](../../../infra/production/README.md), không tắt Identity hay PostgreSQL.

@@ -433,8 +433,6 @@ async fn sign_in_complete(
             {
                 SignInOutcome::Authenticated(session) => {
                     tracing::info!(
-                        session = %session.session_id,
-                        subject = %session.account_id,
                         purpose = session.credential.purpose().as_str(),
                         "session issued"
                     );
@@ -458,7 +456,6 @@ async fn sign_in_complete(
                 }
                 SignInOutcome::RegistrationRequired(reg) => {
                     tracing::info!(
-                        registration_session = %reg.session_id,
                         "email sign-in verified new mailbox; registration session issued"
                     );
                     SignInResponse::RegistrationRequired {
@@ -741,7 +738,6 @@ async fn verify_registration(
             match authority.verify_registration(&handle, &code).await? {
                 VerifyRegistrationOutcome::Verified(reg) => {
                     tracing::info!(
-                        registration_session = %reg.session_id,
                         "registration mailbox verified; 30-minute registration session issued"
                     );
                     VerifyRegistrationResponse::Verified {
@@ -841,11 +837,7 @@ async fn register_password(
                     .await?
                 {
                     Ok(session) => {
-                        tracing::info!(
-                            session = %session.session_id,
-                            subject = %session.account_id,
-                            "password account registered via registration session"
-                        );
+                        tracing::info!("password account registered via registration session");
                         RegisterPasswordResponse::Authenticated {
                             subject: subject(session.account_id),
                             authenticated_at: session.authenticated_at,
@@ -904,11 +896,7 @@ async fn register_password(
                 .await?
             {
                 Ok(session) => {
-                    tracing::info!(
-                        session = %session.session_id,
-                        subject = %session.account_id,
-                        "password account registered and session issued"
-                    );
+                    tracing::info!("password account registered and session issued");
                     RegisterPasswordResponse::Authenticated {
                         subject: subject(session.account_id),
                         authenticated_at: session.authenticated_at,
@@ -966,8 +954,6 @@ async fn sign_in_password(
             {
                 Ok(session) => {
                     tracing::info!(
-                        session = %session.session_id,
-                        subject = %session.account_id,
                         purpose = session.credential.purpose().as_str(),
                         "password sign-in authenticated and session issued"
                     );

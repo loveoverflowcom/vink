@@ -15,7 +15,7 @@ use prost::Message;
 use serde_json::{Value, json};
 
 use super::super::google::{CODE, REDIRECT_URI, refusing_proxy};
-use super::{Client, Flow, OsStr, PermissionsExt, Reply, Run, exchange, operator, send, sql};
+use super::{Flow, OsStr, PermissionsExt, Reply, Run, exchange, operator, send, sql};
 use crate::lifecycle::{self, Guard};
 
 const GOOGLE: &str = "__Host-vink_google";
@@ -264,18 +264,24 @@ impl Run<'_> {
             secrets: vec![issuer.client_secret.clone(), PASSWORD.into(), AUTHOR.into()],
         };
         // Identity offers Google, the App has not been told to.
-        let (app, port) =
+        let (closed_app, port) =
             self.start_app_with("google-live-app-closed", &s.app_runtime, uid, &open)?;
-        let checked = flow(port).check_google_closed();
-        self.stop(app)?;
-        checked?;
+        let mut closed = flow(port);
+        closed.check_google_closed()?;
 
         let mut with_google = open.to_vec();
         with_google.push(("VINK_AUTH_GOOGLE", "enabled"));
         let (app, port) =
             self.start_app_with("google-live-app", &s.app_runtime, uid, &with_google)?;
         let mut flow = flow(port);
-        let checked = flow.check_google(&issuer);
+        let checked = flow
+            .check_google(&issuer)
+            .and_then(|(pending, callback, delivered)| {
+                flow.check_app_cutoff(&mut closed, &issuer, &delivered)?;
+                Ok((pending, callback, delivered))
+            });
+        self.stop(closed_app)?;
+        flow.secrets.extend(closed.secrets);
         self.stop(identity)?;
         let checked = checked.and_then(|(pending, callback, delivered)| {
             // Restart with the normal fixed endpoints, no issuer override and a refusing proxy.
@@ -300,7 +306,7 @@ impl Run<'_> {
                     == ["CONNECT oauth2.googleapis.com:443 HTTP/1.1"],
                 "expected exactly one denied Google tunnel",
             )?;
-            // Rollback order of the spec: Identity's flag goes first, the App still runs.
+            // Also exercise the opposite order with only Identity disabled.
             let identity = self.start_with(
                 "google-live-identity-off",
                 &s.identity_runtime,
@@ -515,9 +521,8 @@ impl Flow<'_> {
     }
 
     /// Track IDs from Identity itself, independently of the names or format of log fields.
-    /// Use accounts that only sign in via Google, once for T2 and once for T3.
-    fn track_google_session(&mut self, jar: &Jar) -> Result<String, String> {
-        let credential = jar.get(SESSION)?;
+    /// Include fallback methods because they issue sessions for the same subject.
+    fn track_session(&mut self, credential: &str) -> Result<String, String> {
         let (status, body) = self.identity_rpc(
             "/identity/v1/verify-credential",
             &json!({"credential": credential}).to_string(),
@@ -528,7 +533,7 @@ impl Flow<'_> {
             facts["subject"]["id"].as_str(),
             facts["session"]["id"].as_str(),
         ) else {
-            return Err("expected a verified Google session".into());
+            return Err("expected a verified Product session".into());
         };
         self.secrets.extend([
             credential.to_owned(),
@@ -930,9 +935,7 @@ impl Flow<'_> {
             "the undelivered session was not revoked",
         )?;
 
-        let subject = self.subject_of(&Client {
-            session: author.get(SESSION)?.to_owned(),
-        })?;
+        let subject = self.track_session(author.get(SESSION)?)?;
         let identity_db = [("VINK_IDENTITY_DATABASE_URL", s.identity_runtime.as_str())];
         operator(
             self.run,
@@ -995,7 +998,7 @@ impl Flow<'_> {
         let reply = self.browse(&mut jar, "POST", LINK, Some(&body(&code)))?;
         reply.expect("new account", 200, "needs_principal")?;
         private(&reply, "new account")?;
-        self.track_google_session(&jar)?;
+        self.track_session(jar.get(SESSION)?)?;
         check(
             jar.0.keys().eq([SESSION]),
             "the finished attempt left its cookies",
@@ -1028,26 +1031,19 @@ impl Flow<'_> {
             )),
         )?
         .expect("password account", 200, "needs_principal")?;
-        let session = |jar: &Jar| {
-            Ok::<_, String>(Client {
-                session: jar.get(SESSION)?.to_owned(),
-            })
-        };
-        self.secrets.push(member.get(SESSION)?.to_owned());
-        let subject = self.subject_of(&session(&member)?)?;
+        let subject = self.track_session(member.get(SESSION)?)?;
         let (mut jar, code) = confirm(self, "Sub-Linked", owner)?;
         self.browse(&mut jar, "POST", LINK, Some(&body(&code)))?
             .expect("link", 200, "needs_principal")?;
-        self.secrets.push(jar.get(SESSION)?.to_owned());
         check(
-            self.subject_of(&session(&jar)?)? == subject,
+            self.track_session(jar.get(SESSION)?)? == subject,
             "the link created another account",
         )?;
         let mut again = Jar::default();
         let reply = self.google(issuer, &mut again, "Sub-Linked", json!({}))?;
         landed(&reply, "linked account", &format!("ok{NEXT}"))?;
         check(
-            self.subject_of(&session(&again)?)? == subject,
+            self.track_session(again.get(SESSION)?)? == subject,
             "the link leads to another account",
         )?;
         check(
@@ -1180,15 +1176,12 @@ impl Flow<'_> {
             )),
         )?;
         login.expect("password during Google outage", 200, "needs_principal")?;
-        let password = Client {
-            session: jar.get(SESSION)?.to_owned(),
-        };
-        self.secrets.push(password.session.clone());
+        let subject = self.track_session(jar.get(SESSION)?)?;
         let (reply, email) = self.sign_in(PASSWORD_OWNER)?;
         reply.expect("email during Google outage", 200, "needs_principal")?;
         let email = email.ok_or("no email session during Google outage")?;
         check(
-            self.subject_of(&password)? == self.subject_of(&email)?,
+            self.track_session(&email.session)? == subject,
             "fallback account changed",
         )?;
         println!(
