@@ -39,7 +39,7 @@ pub enum ListItem {
         work_id: Uuid,
         generation: i64,
     },
-    /// The work's text is gone. Its owner still learns who wrote it and when it was first
+    /// The work's text is gone. The list owner still learns who wrote it and when it was first
     /// public (VDR-SAVED-WORKS@r3); no title, excerpt or form.
     AuthorDeleted {
         work_id: Uuid,

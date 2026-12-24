@@ -629,6 +629,49 @@ async fn commit_waits_for_withdrawal_and_suspension(pool: PgPool) {
     );
 }
 
+#[sqlx::test(migrations = false)]
+async fn legacy_pointer_is_not_a_first_publication_time(pool: PgPool) {
+    use vink_app::persistence::MIGRATOR;
+
+    MIGRATOR
+        .run_to(CANONICAL_DOCUMENT_MIGRATION, &pool)
+        .await
+        .unwrap();
+    seed(&pool).await;
+    MIGRATOR.run(&pool).await.unwrap();
+    let app = app_router(&pool);
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::OK);
+    vink.delete_work(author(), sample_work(), "saved-delete-legacy", 2)
+        .await
+        .unwrap();
+    let items = page(&app, OWNER, None).await;
+    let row = &items["items"][0];
+    assert_eq!(row["kind"], "author_deleted");
+    assert!(row["author"]["kind"].is_string());
+    assert!(row.get("first_published_at").is_none(), "{items}");
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn social_retirement_cannot_reveal_a_hidden_publication_time(pool: PgPool) {
+    let app = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::OK);
+    vink.set_private(author(), sample_work(), "saved-before-retirement", 2)
+        .await
+        .unwrap();
+    assert_eq!(page(&app, OWNER, None).await["items"][0]["kind"], "hidden");
+    sqlx::query("INSERT INTO principal_bindings(authority,subject_id,principal_id) VALUES ('vink-identity',$1,$2)")
+        .bind(AUTHOR.to_string()).bind(AUTHOR).execute(&pool).await.unwrap();
+    vink.store()
+        .fence_social_retirement(SocialRetirement::new(author().unwrap(), Uuid::new_v4()).unwrap())
+        .await
+        .unwrap();
+    // A legacy Social fence alone is not proof of a public tombstone.
+    assert_eq!(page(&app, OWNER, None).await["items"], json!([]));
+    assert_eq!(change(&app, "DELETE", WORK, 2).await.0, StatusCode::OK);
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn retirement_purges_only_its_owner_including_cleared_fences(pool: PgPool) {
     let vink = seeded(&pool).await;
