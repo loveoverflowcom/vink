@@ -50,6 +50,8 @@ data class ReaderCopy(
     val deletedAccount: String,
     val unknownAuthor: String,
     val moderatorBadge: String,
+    val imageFailed: String,
+    private val retryImagePrefix: String,
     private val viewTagPrefix: String,
     private val resultPrefix: String,
 ) {
@@ -60,6 +62,9 @@ data class ReaderCopy(
     /** Hidden state description attached to the Automatic option tile. */
     fun pickerResult(effective: ReadingLanguage): String =
         "$resultPrefix${effective.nativeName})"
+
+    /** Tells one failed picture's action from another's; [number] counts from 1 in reading order. */
+    fun retryImage(number: Int): String = "$retryImagePrefix$number"
 
     fun viewTag(label: String): String = "$viewTagPrefix$label"
 
@@ -105,6 +110,8 @@ data class ReaderCopy(
             deletedAccount = "Tài khoản đã xóa",
             unknownAuthor = "Chưa xác nhận được tác giả",
             moderatorBadge = "Điều phối viên",
+            imageFailed = "Chưa tải được ảnh này.",
+            retryImagePrefix = "Thử lại ảnh ",
             viewTagPrefix = "Xem chủ đề ",
             resultPrefix = "(hiện là ",
         )
@@ -156,6 +163,8 @@ data class ReaderCopy(
             deletedAccount = "Deleted account",
             unknownAuthor = "Author unavailable",
             moderatorBadge = "Moderator",
+            imageFailed = "Couldn’t load this image.",
+            retryImagePrefix = "Retry image ",
             viewTagPrefix = "View topic ",
             resultPrefix = "(currently ",
         )

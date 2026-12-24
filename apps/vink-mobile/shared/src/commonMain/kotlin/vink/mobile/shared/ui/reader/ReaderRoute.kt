@@ -69,6 +69,7 @@ fun ReaderRoute(
     key(runtime) {
         val state by runtime.state.collectAsState()
         val onIntent: (ReaderIntent) -> Unit = remember(runtime) { runtime::dispatch }
+        val loadImage: ReaderImageLoad = remember(runtime) { runtime::loadImage }
 
         DisposableEffect(runtime) {
             onDispose {
@@ -87,6 +88,7 @@ fun ReaderRoute(
             clockMillis = clockMillis,
             loadingPolicy = loadingPolicy,
             language = language,
+            loadImage = loadImage,
         )
     }
 }

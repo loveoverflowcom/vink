@@ -11,6 +11,8 @@ import org.intellij.markdown.parser.LinkMap
 import org.intellij.markdown.parser.MarkdownParser
 import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
+import vink.mobile.core.reader.AssetId
+import vink.mobile.core.reader.ReaderImage
 
 private const val MAX_NESTING = 24
 private const val EXCERPT_TARGET = 120
@@ -24,7 +26,9 @@ sealed interface ReaderInline {
     data class Emphasis(val children: List<ReaderInline>) : ReaderInline
     data class Strong(val children: List<ReaderInline>) : ReaderInline
     data class Link(val href: String, val children: List<ReaderInline>) : ReaderInline
-    data class ImageAlt(val alt: String) : ReaderInline
+
+    /** The description of an image. [asset] names a stored picture; it grants nothing by itself. */
+    data class ImageAlt(val alt: String, val asset: AssetId? = null) : ReaderInline
     data object LineBreak : ReaderInline
 }
 
@@ -45,6 +49,9 @@ sealed interface ReaderBlock {
     data class BulletList(val items: List<ReaderListItem>) : ReaderBlock
     data class OrderedList(val start: Long, val items: List<ReaderListItem>) : ReaderBlock
     data object Rule : ReaderBlock
+
+    /** A picture the App listed for this revision, where its reference stands. See [withPictures]. */
+    data class Picture(val image: ReaderImage, val alt: String, /** From 1, in reading order. */ val number: Int) : ReaderBlock
 }
 
 /**
@@ -66,6 +73,132 @@ data class ReaderDocument(
             DocumentFormat.Markdown -> projectMarkdown(document.source)
         }
     }
+}
+
+/**
+ * Give every reference to a listed picture its own block, in source order. Any other image keeps
+ * its description in the text and requests nothing. The rest of the document is unchanged.
+ */
+internal fun List<ReaderBlock>.withPictures(images: List<ReaderImage>): List<ReaderBlock> =
+    if (images.isEmpty()) this else PicturePlacer(images.associateBy { it.asset }).blocks(this)
+
+private class PicturePlacer(private val images: Map<AssetId, ReaderImage>) {
+    private var placed = 0
+
+    fun blocks(source: List<ReaderBlock>): List<ReaderBlock> = source.flatMap { block ->
+        when (block) {
+            is ReaderBlock.Paragraph -> split(block, block.inlines) { ReaderBlock.Paragraph(it) }
+            is ReaderBlock.Heading -> split(block, block.inlines) { block.copy(inlines = it) }
+            is ReaderBlock.Quote -> listOf(ReaderBlock.Quote(blocks(block.blocks)))
+            is ReaderBlock.BulletList -> listOf(ReaderBlock.BulletList(items(block.items)))
+            is ReaderBlock.OrderedList -> listOf(block.copy(items = items(block.items)))
+            else -> listOf(block)
+        }
+    }
+
+    private fun items(source: List<ReaderListItem>) = source.map { ReaderListItem(blocks(it.blocks)) }
+
+    private fun split(
+        whole: ReaderBlock,
+        inlines: List<ReaderInline>,
+        text: (List<ReaderInline>) -> ReaderBlock,
+    ): List<ReaderBlock> {
+        val pieces = pieces(inlines)
+        if (pieces.none { it is Piece.Picture }) return listOf(whole)
+        val out = mutableListOf<ReaderBlock>()
+        val run = mutableListOf<ReaderInline>()
+        fun flush(beforePicture: Boolean) {
+            // A line break or space next to a picture would draw an empty line in a poem.
+            val trimmed = run.trimEdges(start = out.isNotEmpty(), end = beforePicture)
+            run.clear()
+            if (trimmed.isNotEmpty()) out += text(trimmed)
+        }
+        for (piece in pieces) {
+            when (piece) {
+                is Piece.Inline -> run += piece.value
+                is Piece.Picture -> {
+                    flush(beforePicture = true)
+                    out += ReaderBlock.Picture(piece.image, piece.alt, ++placed)
+                }
+            }
+        }
+        flush(beforePicture = false)
+        return out
+    }
+
+    private sealed interface Piece {
+        class Inline(val value: ReaderInline) : Piece
+        class Picture(val image: ReaderImage, val alt: String) : Piece
+    }
+
+    private fun pieces(inlines: List<ReaderInline>): List<Piece> = inlines.flatMap { inline ->
+        when (inline) {
+            is ReaderInline.ImageAlt -> {
+                val image = inline.asset?.let(images::get)
+                listOf(if (image == null) Piece.Inline(inline) else Piece.Picture(image, inline.alt))
+            }
+            is ReaderInline.Emphasis -> wrap(inline, inline.children, ReaderInline::Emphasis)
+            is ReaderInline.Strong -> wrap(inline, inline.children, ReaderInline::Strong)
+            is ReaderInline.Link -> {
+                // As on Web, a link around a picture stops being one: a retry never sits in a link.
+                val inner = pieces(inline.children)
+                if (inner.any { it is Piece.Picture }) inner else listOf(Piece.Inline(inline))
+            }
+            else -> listOf(Piece.Inline(inline))
+        }
+    }
+
+    private fun wrap(
+        whole: ReaderInline,
+        children: List<ReaderInline>,
+        container: (List<ReaderInline>) -> ReaderInline,
+    ): List<Piece> {
+        val inner = pieces(children)
+        if (inner.none { it is Piece.Picture }) return listOf(Piece.Inline(whole))
+        val out = mutableListOf<Piece>()
+        val run = mutableListOf<ReaderInline>()
+        fun flush() {
+            if (run.isNotEmpty()) out += Piece.Inline(container(run.toList()))
+            run.clear()
+        }
+        for (piece in inner) {
+            when (piece) {
+                is Piece.Inline -> run += piece.value
+                is Piece.Picture -> {
+                    flush()
+                    out += piece
+                }
+            }
+        }
+        flush()
+        return out
+    }
+}
+
+/** Drop breaks and spaces at the chosen edges; a run with no visible text becomes empty. */
+private fun List<ReaderInline>.trimEdges(start: Boolean, end: Boolean): List<ReaderInline> {
+    if (buildString { plainText(this@trimEdges, this) }.isBlank()) return emptyList()
+    val out = toMutableList()
+    fun trim(at: () -> Int, cut: (String) -> String) {
+        while (out.isNotEmpty()) {
+            val index = at()
+            when (val edge = out[index]) {
+                ReaderInline.LineBreak -> out.removeAt(index)
+                is ReaderInline.Text -> {
+                    val text = cut(edge.text)
+                    if (text.isNotEmpty()) {
+                        out[index] = ReaderInline.Text(text)
+                        return
+                    }
+                    out.removeAt(index)
+                }
+                else -> return
+            }
+        }
+    }
+    if (start) trim({ 0 }) { it.trimStart() }
+    if (end) trim({ out.lastIndex }) { it.trimEnd() }
+    return out
 }
 
 internal fun splitLegacyParagraphs(source: String): List<List<String>> {
@@ -466,7 +599,8 @@ private class MarkdownWalkContext(
         }
         val inlines = walkInlines(labelNode?.let(::trimLinkBrackets) ?: emptyList(), depth + 1) ?: return null
         val alt = buildString { plainText(inlines, this) }
-        return ReaderInline.ImageAlt(if (!forDescription && alt.isBlank()) "Ảnh" else alt)
+        val asset = linkNode?.let(::resolveLinkDestination)?.let(AssetId::fromDestination)
+        return ReaderInline.ImageAlt(if (!forDescription && alt.isBlank()) "Ảnh" else alt, asset)
     }
 
     private fun resolveLinkDestination(node: ASTNode): String? = when (node.type) {

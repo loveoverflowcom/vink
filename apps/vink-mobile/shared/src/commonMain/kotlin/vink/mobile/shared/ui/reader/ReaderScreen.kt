@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -98,6 +101,8 @@ fun ReaderScreen(
     loadingPolicy: LoadingPolicy = LoadingPolicy(),
     scrollState: ScrollState? = null,
     language: ReaderLanguageUi? = null,
+    /** Without it, pictures stay the description the author wrote. */
+    loadImage: ReaderImageLoad? = null,
 ) {
     val vink = LocalVink.current
     val showLanguage = language != null && language.state.enabled
@@ -143,6 +148,7 @@ fun ReaderScreen(
     ) {
         val narrow = maxWidth < 600.dp
         val horizontalPadding = if (narrow) VinkDimens.Space4 else VinkDimens.Space6
+        val screenHeight = maxHeight
 
         if (awaitingLanguage) {
             // Keep the first frame neutral while storage resolves (bounded by controller timeout)
@@ -219,6 +225,8 @@ fun ReaderScreen(
                         onOpenHref = onOpenHref,
                         onOpenAuthor = onOpenAuthor,
                         onOpenTag = onOpenTag,
+                        loadImage = loadImage,
+                        screenHeight = screenHeight,
                     )
                 }
             }
@@ -334,9 +342,16 @@ private fun ReaderBodyViewport(
     onOpenHref: ((String) -> Unit)?,
     onOpenAuthor: ((PublicAuthorRef) -> Unit)?,
     onOpenTag: ((PublicTag) -> Unit)?,
+    loadImage: ReaderImageLoad?,
+    screenHeight: Dp,
 ) {
     val content = state.content ?: return
     val pendingUpdate = state.update
+    val pictureViewport = remember { ReaderPictureViewport() }
+    val pictures = remember(state, copy, loadImage, screenHeight) {
+        loadImage?.let { ReaderPictureHost(state::imageTicket, it, copy, screenHeight, pictureViewport) }
+    }
+    HoldReadingPosition(state, pictureViewport, scrollState)
     when (content) {
         is ReaderOutcome.Published -> Column(Modifier.fillMaxSize()) {
             if (pendingUpdate != null || (state.failure == ReadFailure.Unavailable && state.inFlight == null)) {
@@ -375,6 +390,7 @@ private fun ReaderBodyViewport(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .onGloballyPositioned(pictureViewport::place)
                     .verticalScroll(scrollState)
                     .padding(horizontal = horizontalPadding, vertical = VinkDimens.Space4),
             ) {
@@ -389,6 +405,7 @@ private fun ReaderBodyViewport(
                         onOpenHref = onOpenHref,
                         onOpenAuthor = onOpenAuthor,
                         onOpenTag = onOpenTag,
+                        pictures = pictures,
                     )
                 }
                 Spacer(Modifier.height(VinkDimens.Space12))
@@ -412,6 +429,19 @@ private fun ReaderBodyViewport(
     }
 }
 
+/** Keep the line being read in place when the pictures of the same text lose their right. */
+@Composable
+private fun HoldReadingPosition(state: ReaderState, viewport: ReaderPictureViewport, scrollState: ScrollState) {
+    val gap = with(LocalDensity.current) { ReaderBlockGap.toPx() }
+    val revision = (state.content as? ReaderOutcome.Published)?.publication?.revisionId
+    val shown = remember(revision) { booleanArrayOf(false) }
+    // Runs after the frames leave the composition and before the layout that closes their space.
+    SideEffect {
+        viewport.settle(scrollState, gap, hold = shown[0] && !state.showsImages)
+        shown[0] = state.showsImages
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PublishedArticle(
@@ -424,6 +454,7 @@ private fun PublishedArticle(
     onOpenHref: ((String) -> Unit)?,
     onOpenAuthor: ((PublicAuthorRef) -> Unit)?,
     onOpenTag: ((PublicTag) -> Unit)?,
+    pictures: ReaderPictureHost?,
 ) {
     var shownRevision by remember(publication.workId) { mutableStateOf(publication.revisionId) }
     LaunchedEffect(publication.workId, publication.revisionId) {
@@ -492,6 +523,8 @@ private fun PublishedArticle(
             scrollState = scrollState,
             onOpenWork = { targetId -> onIntent(ReaderIntent.Open(targetId)) },
             onOpenHref = onOpenHref,
+            images = publication.images,
+            pictures = pictures,
         )
 
         if (allTags.isNotEmpty()) {

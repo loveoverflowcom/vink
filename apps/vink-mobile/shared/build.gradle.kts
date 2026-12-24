@@ -82,8 +82,15 @@ kotlin {
                 dependencies { implementation("io.ktor:ktor-client-okhttp:$ktorVersion") }
             }
         }
+        // Desktop and iOS decode pictures with the Skia codec Compose already ships there.
+        getByName("desktopMain").kotlin.srcDir("src/skiaMain/kotlin")
+        getByName("desktopTest").kotlin.srcDir("src/skiaTest/kotlin")
         if (nativeTargets) {
-            iosMain.dependencies { implementation("io.ktor:ktor-client-darwin:$ktorVersion") }
+            iosMain {
+                kotlin.srcDir("src/skiaMain/kotlin")
+                dependencies { implementation("io.ktor:ktor-client-darwin:$ktorVersion") }
+            }
+            iosTest { kotlin.srcDir("src/skiaTest/kotlin") }
         }
         val desktopTest by getting {
             dependencies {
@@ -261,4 +268,7 @@ tasks.named<Test>("desktopTest") {
     inputs.files(titleAuthorityFixtures.asFileTree.matching { include("*.json") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("vink.titleAuthorityFixtures", titleAuthorityFixtures.asFile.absolutePath)
+    val mediaReferences = layout.projectDirectory.file("../../../packages/markdown-text/fixtures/media-references.json")
+    inputs.file(mediaReferences).withPropertyName("mediaReferences").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("vink.mediaReferences", mediaReferences.asFile.absolutePath)
 }

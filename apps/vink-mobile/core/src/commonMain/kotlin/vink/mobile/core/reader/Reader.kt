@@ -66,12 +66,16 @@ class Publication(
     val document: Document,
     tags: List<PublicTag>,
     childTags: List<PublicTag>,
+    images: List<ReaderImage> = emptyList(),
 ) {
     /** Form first, then themes; a copy, so the caller's list cannot change it later. */
     val tags: List<PublicTag> = tags.toList()
 
     /** The served revision's child themes; a copy, as [tags]. */
     val childTags: List<PublicTag> = childTags.toList()
+
+    /** Pictures the App linked to this exact revision; a copy, as [tags]. The source names no right. */
+    val images: List<ReaderImage> = images.toList()
 
     override fun equals(other: Any?): Boolean = other is Publication &&
         workId == other.workId &&
@@ -82,10 +86,11 @@ class Publication(
         publishedAtRfc3339 == other.publishedAtRfc3339 &&
         document == other.document &&
         tags == other.tags &&
-        childTags == other.childTags
+        childTags == other.childTags &&
+        images == other.images
 
     override fun hashCode(): Int = listOf(
-        workId, revisionId, title, authorDisplayName, author, publishedAtRfc3339, document, tags, childTags,
+        workId, revisionId, title, authorDisplayName, author, publishedAtRfc3339, document, tags, childTags, images,
     ).hashCode()
 
     override fun toString(): String = "Publication(workId=$workId, revisionId=$revisionId, format=${document.format})"

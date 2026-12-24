@@ -2,12 +2,15 @@ package vink.mobile.shared.ui.reader
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
+import vink.mobile.core.reader.AssetId
+import vink.mobile.core.reader.ReaderImage
 import vink.mobile.core.WorkId
 
 class ReaderDocumentTest {
@@ -215,5 +218,60 @@ class ReaderDocumentTest {
             }
         }
         walk(inlines)
+    }
+
+    private val rain = ReaderImage(assertNotNull(AssetId.parse("019b8000-0000-7000-8000-000000000001")), 1240, 1754)
+    private val river = ReaderImage(assertNotNull(AssetId.parse("019b8000-0000-7000-8000-000000000002")), 900, 600)
+    private fun ref(image: ReaderImage, alt: String) = "![$alt](vink-media:${image.asset.value})"
+    private fun placed(source: String, vararg images: ReaderImage) =
+        ReaderDocument.project(Document(DocumentFormat.Markdown, source)).blocks.withPictures(images.toList())
+
+    private fun text(value: String) = ReaderBlock.Paragraph(listOf(ReaderInline.Text(value)))
+
+    @Test
+    fun aPictureStandsWhereItsReferenceIsWithoutExtraLines() {
+        assertEquals(
+            listOf(text("Khổ một"), ReaderBlock.Picture(rain, "Mưa", 1), text("Khổ hai"), ReaderBlock.Picture(river, "Sông", 2)),
+            placed("Khổ một\n\n${ref(rain, "Mưa")}\n\nKhổ hai\n\n${ref(river, "Sông")}", rain, river),
+        )
+        // Between two lines of one stanza: neither a blank line above nor below.
+        assertEquals(
+            listOf(text("dòng trên"), ReaderBlock.Picture(rain, "Mưa", 1), text("dòng dưới")),
+            placed("dòng trên\n${ref(rain, "Mưa")}\ndòng dưới", rain),
+        )
+        // One picture used twice keeps each place's own description.
+        assertEquals(
+            listOf(ReaderBlock.Picture(rain, "Lúc sớm", 1), ReaderBlock.Picture(rain, "Lúc muộn", 2)),
+            placed("${ref(rain, "Lúc sớm")} ${ref(rain, "Lúc muộn")}", rain),
+        )
+    }
+
+    @Test
+    fun textAroundAPictureKeepsItsMarksAndALinkAroundOneIsUnwrapped() {
+        assertEquals(
+            listOf(
+                ReaderBlock.Paragraph(listOf(ReaderInline.Emphasis(listOf(ReaderInline.Text("nghiêng "))))),
+                ReaderBlock.Picture(rain, "Mưa", 1),
+                ReaderBlock.Paragraph(listOf(ReaderInline.Emphasis(listOf(ReaderInline.Text(" vẫn nghiêng"))), ReaderInline.Text(" thẳng"))),
+            ),
+            placed("*nghiêng ${ref(rain, "Mưa")} vẫn nghiêng* thẳng", rain),
+        )
+        assertEquals(
+            listOf(text("xem"), ReaderBlock.Picture(rain, "Mưa", 1), text("thêm")),
+            placed("[xem ${ref(rain, "Mưa")} thêm](https://vink.forum/)", rain),
+        )
+        val heading = placed("# Tên\n\n## Phần ${ref(rain, "Mưa")}", rain)
+        assertEquals(ReaderBlock.Heading(ReaderHeadingLevel.H2, "muc-2", listOf(ReaderInline.Text("Phần"))), heading[1])
+        assertEquals(ReaderBlock.Picture(rain, "Mưa", 1), heading[2])
+    }
+
+    @Test
+    fun aReferenceTheAppDidNotListStaysText() {
+        val source = "Trước ${ref(river, "Sông")} ![Ngoài](https://vink.invalid/a.webp) sau"
+        val untouched = ReaderDocument.project(Document(DocumentFormat.Markdown, source)).blocks
+        assertEquals(untouched, placed(source, rain))
+        assertEquals(untouched, placed(source))
+        val legacy = ReaderDocument.project(Document(DocumentFormat.LegacyLiteral, ref(rain, "Mưa"))).blocks
+        assertEquals(legacy, legacy.withPictures(listOf(rain)))
     }
 }

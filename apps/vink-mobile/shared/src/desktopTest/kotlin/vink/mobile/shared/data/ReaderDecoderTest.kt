@@ -8,12 +8,14 @@ import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AssetId
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.AvatarRef
 import vink.mobile.core.reader.PublicAuthorRef
 import vink.mobile.core.reader.PublicTag
 import vink.mobile.core.reader.Publication
 import vink.mobile.core.reader.ReadFailure
+import vink.mobile.core.reader.ReaderImage
 import vink.mobile.core.reader.ReaderOutcome
 import vink.product.common.v1.AuthorLabel
 import vink.product.common.v1.AuthorProjection as WireAuthor
@@ -23,6 +25,8 @@ import vink.product.common.v1.PublicTag as WireTag
 import vink.product.publication.v1.Publication as WirePublication
 import vink.product.publication.v1.ReaderResponse
 import vink.product.writing.v1.Document as WireDocument
+import vink.product.writing.v1.DraftImage as WireImage
+import vink.product.writing.v1.StoredImage
 
 class ReaderDecoderTest {
     private val work = WorkId("33333333-3333-4333-8333-333333333333")
@@ -51,6 +55,39 @@ class ReaderDecoderTest {
         for (name in listOf("published", "hidden", "author_deleted", "review_withdrawn")) {
             assertEquals(ReadFailure.Unreadable, decodeReader(WorkId("other"), fixture(name)))
         }
+    }
+
+    /** The provider's own bytes (#1222), read in place. */
+    @Test
+    fun readsTheListedPicturesOfTheProviderFixture() {
+        val published = assertIs<ReaderOutcome.Published>(decodeReader(work, fixture("images"))).publication
+        assertEquals(listOf(ReaderImage(asset(1), 1240, 1754)), published.images)
+        assertEquals("# Mưa\n\n![Phố cũ](vink-media:019b8000-0000-7000-8000-000000000001)\n\nMưa giăng.", published.document.source)
+        assertEquals(emptyList(), assertIs<ReaderOutcome.Published>(decodeReader(work, fixture("published"))).publication.images)
+    }
+
+    private fun asset(last: Int) = checkNotNull(AssetId.parse("019b8000-0000-7000-8000-00000000000$last"))
+
+    @Test
+    fun aPictureThisBuildCannotShowLeavesTheWorkReadable() {
+        val id = asset(1).value
+        val file = StoredImage(mime = "image/webp", width = 1240, height = 1754, bytes = 100_452)
+        fun images(vararg wire: WireImage, revision: String = "44444444-4444-4444-8444-444444444444") =
+            assertIs<ReaderOutcome.Published>(decode(article.copy(revision_id = revision, images = wire.toList()))).publication.images
+        val ready = WireImage(id, "ready", file)
+        assertEquals(listOf(ReaderImage(asset(1), 1240, 1754)), images(ready, ready))
+        // Unsigned 32-bit sizes arrive negative.
+        for (odd in listOf(
+            ready.copy(state = "processing"), ready.copy(state = "tương lai"), ready.copy(image = null),
+            ready.copy(asset_id = id.uppercase()), ready.copy(asset_id = ""),
+            ready.copy(image = file.copy(mime = "image/avif")), ready.copy(image = file.copy(width = 0)),
+            ready.copy(image = file.copy(height = -1)), ready.copy(image = file.copy(width = 8192, height = 8192)),
+        )) {
+            assertEquals(emptyList(), images(odd), "$odd")
+            assertEquals(listOf(asset(1)), images(odd, ready).map { it.asset }, "beside $odd")
+        }
+        // Such an address could not name one revision of one work.
+        assertEquals(emptyList(), images(ready, revision = "r"))
     }
 
     private val body = WireDocument("markdown", "# Vie\u0323\u0302t\r\n\r\n\tThơ")

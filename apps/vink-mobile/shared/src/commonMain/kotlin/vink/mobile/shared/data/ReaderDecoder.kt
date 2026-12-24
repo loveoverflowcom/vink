@@ -4,18 +4,22 @@ import okio.IOException
 import vink.mobile.core.Document
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AssetId
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.AvatarRef
 import vink.mobile.core.reader.PublicAuthorRef
 import vink.mobile.core.reader.PublicTag
 import vink.mobile.core.reader.Publication
 import vink.mobile.core.reader.ReadFailure
+import vink.mobile.core.reader.ReaderImage
 import vink.mobile.core.reader.ReaderOutcome
 import vink.mobile.core.reader.ReaderResult
+import vink.mobile.core.reader.isCanonicalUuid
 import vink.product.common.v1.AuthorProjection as WireAuthor
 import vink.product.common.v1.PublicTag as WireTag
 import vink.product.publication.v1.Publication as WirePublication
 import vink.product.publication.v1.ReaderResponse
+import vink.product.writing.v1.DraftImage as WireImage
 
 /** Decode a successful Reader response. No generated message escapes this boundary. */
 internal fun decodeReader(expected: WorkId, bytes: ByteArray): ReaderResult {
@@ -54,8 +58,22 @@ private fun WirePublication.toReader(work: WorkId): ReaderResult {
             document = document,
             tags = tags.map { it.toCore() },
             childTags = child_tags.map { it.toCore() },
+            images = if (isCanonicalUuid(work.value) && isCanonicalUuid(revision.value)) {
+                images.mapNotNull { it.toCore() }.distinctBy { it.asset }
+            } else {
+                emptyList()
+            },
         ),
     )
+}
+
+// A state, type or size this build does not know leaves the description in the text. It never
+// fails the whole read.
+private fun WireImage.toCore(): ReaderImage? {
+    val asset = AssetId.parse(asset_id) ?: return null
+    val stored = image?.takeIf { state == "ready" && it.mime == READER_IMAGE_MIME } ?: return null
+    if (!admitsImageSize(stored.width, stored.height)) return null
+    return ReaderImage(asset, stored.width, stored.height)
 }
 
 private fun WireTag.toCore() = PublicTag(tag_id, facet, label, slug)

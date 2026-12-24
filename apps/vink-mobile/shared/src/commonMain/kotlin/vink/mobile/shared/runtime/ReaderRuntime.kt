@@ -1,15 +1,21 @@
 package vink.mobile.shared.runtime
 
 import kotlin.concurrent.Volatile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import vink.mobile.core.WorkId
 import vink.mobile.core.lifecycle.ReadTicket
+import vink.mobile.core.reader.ReaderImageAnswer
+import vink.mobile.core.reader.ReaderImageTicket
 import vink.mobile.core.reader.ReaderIntent
 import vink.mobile.core.reader.ReaderResult
 import vink.mobile.core.reader.ReaderState
@@ -22,12 +28,13 @@ class ReaderRuntime internal constructor(
     scope: CoroutineScope,
     read: suspend (WorkId) -> ReaderResult,
     close: () -> Unit = {},
+    private val image: suspend (ReaderImageTicket) -> ReaderImageAnswer = { ReaderImageAnswer.Failed },
 ) {
     constructor(work: WorkId, baseUrl: String, scope: CoroutineScope) :
         this(work, scope, ReaderRemote(baseUrl))
 
     private constructor(work: WorkId, scope: CoroutineScope, remote: ReaderRemote) :
-        this(work, scope, remote::read, remote::close)
+        this(work, scope, remote::read, remote::close, remote::image)
 
     private sealed interface Event {
         data class Intent(val value: ReaderIntent) : Event
@@ -47,6 +54,38 @@ class ReaderRuntime internal constructor(
     fun dispatch(intent: ReaderIntent) {
         if (intent == ReaderIntent.Dispose) disposeRequested = true
         events.trySend(Event.Intent(intent))
+    }
+
+    /**
+     * Fetch one picture for the caller's lifetime. `null` means the answer has nothing to draw: the
+     * ticket stopped counting (another work or revision, a refusal, disposal), before or during the
+     * request, which is then cancelled. A refusal removes every picture of the revision and checks
+     * the work again. The bytes stay with the caller, in memory.
+     */
+    suspend fun loadImage(ticket: ReaderImageTicket): ReaderImageAnswer? = coroutineScope {
+        fun current() = !disposeRequested && state.value.accepts(ticket)
+        if (!current()) return@coroutineScope null
+        val request = async { image(ticket) }
+        val watch = launch {
+            state.first { !it.accepts(ticket) }
+            request.cancel()
+        }
+        val answer = try {
+            request.await()
+        } catch (_: CancellationException) {
+            // The caller's own cancellation goes on; ours means the ticket was superseded.
+            ensureActive()
+            null
+        }
+        watch.cancel()
+        when {
+            answer == null || !current() -> null
+            answer == ReaderImageAnswer.Refused -> {
+                dispatch(ReaderIntent.RefuseImages(ticket))
+                null
+            }
+            else -> answer
+        }
     }
 
     init {

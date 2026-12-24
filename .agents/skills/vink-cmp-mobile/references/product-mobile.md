@@ -17,6 +17,7 @@ Dùng cùng package ở `commonTest`, `jvmTest` của core hoặc `desktopTest` 
 | #1060 · PR 07 | `:shared` → `shared/data/remote` giữ Ktor, engine theo target và GET công khai `/api/v1/works/{work_id}/reader` với `Accept: application/protobuf`. `shared/runtime` gọi adapter bằng kiểu core, điều phối effect và hủy job. Không để cache HTTP lưu nội dung qua restart. |
 | #1061 · PR 08 | `:shared` → `shared/ui` nhận snapshot và phát intent qua callback. Dùng `VinkTheme`, `VinkContentRegion` và pattern khi có nhu cầu. Không import data, DTO hay HTTP. |
 | #1126 · URL 4/4 | `:core` → `core/reader/ReaderLink.kt` phân giải URL Reader chuẩn/cũ/NFC-NFD thuần stdlib (đối chiếu tại chỗ `docs/architecture/canonical-urls-fixtures.json`); `:shared` → `shared/runtime/ReaderLinkHandler.kt` nối cold/warm link vào `ReaderRuntime` và fallback Web an toàn. |
+| #1224 · Ảnh trong bài | `:core` → `core/reader/ReaderImages.kt` giữ ID, ticket. `:shared` → `shared/data` kiểm danh sách và tệp, `shared/runtime` tải theo ticket, `shared/ui/reader/ReaderPictures.kt` giữ khung và giải mã. Decoder ở `androidMain` và `skiaMain` (Desktop, iOS), test chung ở `skiaTest`. [Quy tắc](../../../../docs/domains/writing/editor-images.md#đọc-ảnh-trên-android-và-ios-1224). |
 | #1164, #1165 · Ngôn ngữ đọc | `:shared` → `androidMain`, `iosMain` của `shared/runtime` giữ kho và danh sách ngôn ngữ máy, nối vào `ReadingLanguageController`. Kịch bản chung ở `commonTest`. [Quy tắc và việc của host](../../../../docs/domains/public-reading/reading-language.md#kho-và-ngôn-ngữ-máy-trên-cmp). |
 
 Luồng kết quả là data → runtime → UI. Chiều gọi ngược lại. Data và runtime không gọi Compose
@@ -30,7 +31,7 @@ cập nhật guard và đối chứng tương ứng. Gradle kiểm đồ thị c
 
 - Dùng [proto HTTP v1](../../../../services/vink-app/contracts/http/v1/proto/vink/product)
   và bốn [fixture](../../../../services/vink-app/contracts/http/v1/fixtures)
-  `reader.{published,hidden,author_deleted,review_withdrawn}.pb` tại chỗ. Khai báo input Gradle
+  `reader.{published,hidden,author_deleted,review_withdrawn}.pb`, cùng `reader.images.pb` cho bài có ảnh, tại chỗ. Khai báo input Gradle
   để thay đổi fixture chạy lại test. Không sao chép schema hay fixture vào app.
 - [ReaderOutcome](../../../../apps/vink-mobile/core/src/commonMain/kotlin/vink/mobile/core/reader/Reader.kt)
   tách khỏi `ReadFailure`. Kiểm WorkId mong đợi, ID trống, oneof status vắng/lạ, document thiếu,

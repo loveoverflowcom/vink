@@ -148,6 +148,9 @@ nguồn Markdown để sửa bằng bàn phím.
 **Reader.** Giữ chỗ theo tỷ lệ máy chủ cấp. Không tạo dòng thừa trong thơ. Mất mạng thì giữ khung và mô tả, hiện “Chưa tải được ảnh này.” và **Thử lại**.
 Mất quyền thì bỏ cả khung, byte và mô tả theo quyền mới, không để lại chỗ trống có tên ảnh.
 
+**Reader trên Android và iOS (#1224).** Cùng khung, cùng câu và cùng nút với Reader Web, `1dp` ứng với `1px`. Chi tiết ở
+[LayoutSpec Mobile Reader](../public-reading/design.md#ảnh-giữa-các-đoạn-1224).
+
 **Admin.** Staff đọc đúng bản gửi đang xét, ảnh nằm giữa các đoạn.
 
 - `#work-snapshot` mở ở **Bản đọc**. **Nguồn** giữ Markdown nguyên văn như màn hiện tại. Chuyển qua lại không làm mất lựa chọn quyết định.
@@ -190,7 +193,7 @@ giữ trạng thái tĩnh, không phóng ảnh, lướt cuộn hay nhấp nháy.
    dán bốn ảnh với cùng bài không tải ảnh. Ghi thiết bị, bộ ảnh và kết quả quan sát.
 4. So cùng bản ở Editor, xem nháp, bản gửi, Staff và Reader. Thay A bằng B trong nháp rồi
    rút bài, kiểm cả URL ảnh cũ. Ở Staff, cho một ảnh lỗi rồi kiểm từng lựa chọn quyết định trước và sau khi tải lại. Lưu kết quả theo [mốc Web](https://github.com/loveoverflowcom/vink/issues/1223).
-   Chỉ sau mốc này mới lập bố cục native cho CMP theo host thực tế.
+   Nghiệm thu bố cục native theo host thực tế sau mốc này.
 
 ## Phần việc
 
@@ -198,5 +201,5 @@ giữ trạng thái tĩnh, không phóng ảnh, lướt cuộn hay nhấp nháy.
 | --- | --- |
 | Khung ảnh, sửa mô tả, trạng thái mở lại, `#save-slot`, hộp thoại rời trang | Một lát giao diện riêng sau [#1220](https://github.com/loveoverflowcom/vink/issues/1220), trước khi bật cho tác giả |
 | `#work-snapshot`, `#case-decision`, `#review-viewer` | [#1221](https://github.com/loveoverflowcom/vink/issues/1221) |
-| `#reader-images` | [#1222](https://github.com/loveoverflowcom/vink/issues/1222) |
+| `#reader-images` | [#1222](https://github.com/loveoverflowcom/vink/issues/1222), CMP [#1224](https://github.com/loveoverflowcom/vink/issues/1224) |
 | Đối chiếu tổng hợp | [#1223](https://github.com/loveoverflowcom/vink/issues/1223) |

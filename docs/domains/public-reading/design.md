@@ -306,6 +306,27 @@ Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measu
           Footer #reader-footer (chỉ render khi có tags hoặc childTags) — VinkDivider + FlowRow pill BgContent / OnSurfaceVariant
 ```
 
+### Ảnh giữa các đoạn (#1224)
+
+`DESIGN_PROPOSED`, theo [LayoutSpec R2 của Reader](../writing/editor-images-layout.md#khi-đọc-và-duyệt). Chưa có mốc hình được duyệt riêng cho native.
+
+```text
+Body
+  Paragraph — phần chữ trước ảnh
+  Picture #reader-picture-N — khối riêng trong cột chữ, căn giữa
+    [Chờ | Đã có] Khung đúng tỷ lệ, nền PictureMatte, bo RadiusMd · vai trò ảnh, tên là mô tả của tác giả hoặc "Ảnh"
+    [Lỗi] Nền SurfaceContainerLow, rộng bằng cột — mô tả → "Chưa tải được ảnh này." (Polite) → "Thử lại" (tên "Thử lại ảnh N")
+    [Mất quyền | có bản mới chờ xem] không còn khung, mô tả hay khoảng trống
+  Paragraph — phần chữ sau ảnh
+```
+
+- **Cỡ khung:** rộng tối đa bằng cột, cao tối đa `clamp(320dp, 65% chiều cao màn Đọc, 720dp)`. Ảnh nhỏ giữ cỡ gốc. Ảnh rộng từ 90% cột thì chạm hai lề.
+- **Giữ chỗ:** khung có đúng cỡ trước khi tải. Khi lỗi, khung không thấp hơn lúc chờ, chỉ cao thêm khi chữ lớn cần chỗ. Khi mất quyền, vùng cuộn bù
+  phần ảnh đã khuất phía trên để dòng đang đọc đứng yên.
+- **Trong thơ:** ngắt dòng và khoảng trắng sát ảnh không thành dòng trống. Ảnh trong trích dẫn hoặc danh sách theo bề rộng của chỗ đó.
+- **Liên kết:** liên kết bọc quanh ảnh thành chữ thường, để **Thử lại** không nằm trong một liên kết. Chọn chữ bỏ qua khung ảnh.
+- **Tiếng Anh:** "Couldn’t load this image." và "Retry image N", chờ duyệt câu chữ. Chỉ CMP có hai câu này, Web giữ tiếng Việt.
+
 ### Quy tắc đặt H1 đầu theo định dạng (`VDR-DOCUMENT-SOURCE-FORMAT@r2`)
 
 - **`LegacyLiteral` (`default`) hoặc `Markdown` không có H1:** `Header` hiển thị

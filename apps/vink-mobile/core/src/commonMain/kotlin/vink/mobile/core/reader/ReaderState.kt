@@ -12,6 +12,9 @@ sealed interface ReaderIntent {
     data object Refresh : ReaderIntent
     data object Retry : ReaderIntent
     data class ShowUpdate(val revision: RevisionId) : ReaderIntent
+
+    /** The App refused a picture of the shown revision: drop its pictures and check the work again. */
+    data class RefuseImages(val ticket: ReaderImageTicket) : ReaderIntent
     data object Dispose : ReaderIntent
 }
 
@@ -28,11 +31,28 @@ class ReaderState private constructor(
     val content: ReaderOutcome? = null,
     val failure: ReadFailure? = null,
     private val pending: ReaderOutcome.Published? = null,
+    /** Pictures of the shown revision were refused. Lasts until other content replaces it. */
+    private val imagesRefused: Boolean = false,
 ) {
     val work: WorkId get() = owner.scope
     val generation: Long get() = owner.generation
     val inFlight: ReadIntent? get() = owner.flight?.intent
     val update: RevisionId? get() = pending?.publication?.revisionId
+
+    /**
+     * Whether pictures of the shown revision may still be on screen. A refused picture or a newer
+     * pointer ends that at once, even while the reader keeps the earlier text open.
+     */
+    val showsImages: Boolean get() = !owner.isDisposed && !imagesRefused && pending == null && content is ReaderOutcome.Published
+
+    /** A ticket for [image], or `null` when the revision being read does not list it (any more). */
+    fun imageTicket(image: ReaderImage): ReaderImageTicket? {
+        val shown = (content as? ReaderOutcome.Published)?.publication ?: return null
+        if (!showsImages || image !in shown.images) return null
+        return ReaderImageTicket(shown.workId, shown.revisionId, image, owner.generation, owner.id)
+    }
+
+    fun accepts(ticket: ReaderImageTicket): Boolean = imageTicket(ticket.image) == ticket
 
     companion object {
         fun mount(work: WorkId): ReaderTransition =
@@ -53,13 +73,18 @@ class ReaderState private constructor(
             } else {
                 ReaderTransition(this)
             }
+            is ReaderIntent.RefuseImages -> if (accepts(intent.ticket)) {
+                ReaderState(owner, content, failure, pending, imagesRefused = true).begin(ReadIntent.Refresh)
+            } else {
+                ReaderTransition(this)
+            }
             ReaderIntent.Dispose -> ReaderTransition(ReaderState(owner.dispose()), cancel = owner.flight)
         }
     }
 
     private fun begin(intent: ReadIntent): ReaderTransition = when (val start = owner.begin(intent)) {
         is ReadStart.Started -> ReaderTransition(
-            ReaderState(start.owner, content, failure, pending),
+            ReaderState(start.owner, content, failure, pending, imagesRefused),
             load = start.ticket,
         )
         is ReadStart.Joined, ReadStart.Refused -> ReaderTransition(this)
@@ -77,15 +102,15 @@ class ReaderState private constructor(
             else -> finished.invalidate()
         }
         return when (answer) {
-            is ReadFailure.Unavailable -> ReaderState(next, content, answer, pending)
+            is ReadFailure.Unavailable -> ReaderState(next, content, answer, pending, imagesRefused)
             is ReadFailure -> ReaderState(next, failure = answer)
             is ReaderOutcome.Replacement -> ReaderState(next, answer)
             is ReaderOutcome.Published -> {
                 val shown = (content as? ReaderOutcome.Published)?.publication
                 if (shown != null && shown.revisionId != answer.publication.revisionId) {
-                    ReaderState(next, content, pending = answer)
+                    ReaderState(next, content, pending = answer, imagesRefused = imagesRefused)
                 } else {
-                    ReaderState(next, answer)
+                    ReaderState(next, answer, imagesRefused = shown != null && imagesRefused)
                 }
             }
         }

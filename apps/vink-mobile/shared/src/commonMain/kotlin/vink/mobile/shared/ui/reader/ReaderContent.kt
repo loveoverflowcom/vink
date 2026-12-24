@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.ReaderImage
 import vink.ui.ColorRole
 import vink.ui.HeadingLevel
 import vink.ui.LocalVink
@@ -56,6 +58,8 @@ import vink.ui.VinkScopeState
 import vink.ui.VinkSurface
 import vink.ui.VinkTextRoles
 
+internal val ReaderBlockGap = VinkDimens.Space4
+
 @Composable
 internal fun ReaderDocumentContent(
     document: ReaderDocument,
@@ -66,14 +70,13 @@ internal fun ReaderDocumentContent(
     onOpenWork: (WorkId) -> Unit,
     onOpenHref: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
+    images: List<ReaderImage> = emptyList(),
+    pictures: ReaderPictureHost? = null,
 ) {
     val headerTitle = (document.blocks.firstOrNull() as? ReaderBlock.Title)?.takeIf { document.leadingH1 }
-    val bodyBlocks = remember(document) {
-        if (headerTitle != null) {
-            document.blocks.drop(1)
-        } else {
-            document.blocks
-        }
+    val placed = if (pictures == null) emptyList() else images
+    val bodyBlocks = remember(document, placed) {
+        (if (headerTitle != null) document.blocks.drop(1) else document.blocks).withPictures(placed)
     }
     val anchorRequesters = remember(document) { mutableMapOf<String, BringIntoViewRequester>() }
     val scope = rememberCoroutineScope()
@@ -104,6 +107,7 @@ internal fun ReaderDocumentContent(
             articleFocus = articleFocus,
             anchorRequesters = anchorRequesters,
             onLinkClick = onLinkClick,
+            pictures = pictures,
         )
     }
 }
@@ -117,22 +121,31 @@ private fun ReaderBlockList(
     articleFocus: FocusRequester,
     anchorRequesters: MutableMap<String, BringIntoViewRequester>,
     onLinkClick: (String) -> Unit,
+    pictures: ReaderPictureHost?,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(VinkDimens.Space4),
+        verticalArrangement = Arrangement.spacedBy(ReaderBlockGap),
     ) {
-        blocks.forEach { block ->
-            ReaderBlockView(
-                block = block,
-                effectiveTitle = effectiveTitle,
-                titleInBody = titleInBody,
-                narrow = narrow,
-                articleFocus = articleFocus,
-                anchorRequesters = anchorRequesters,
-                onLinkClick = onLinkClick,
-            )
+        blocks.forEachIndexed { index, block ->
+            // The text around a picture keeps its own state when the picture goes.
+            key(index) {
+                if (block is ReaderBlock.Picture) {
+                    pictures?.ticket(block.image)?.let { ReaderPicture(block, it, pictures) }
+                } else {
+                    ReaderBlockView(
+                        block = block,
+                        effectiveTitle = effectiveTitle,
+                        titleInBody = titleInBody,
+                        narrow = narrow,
+                        articleFocus = articleFocus,
+                        anchorRequesters = anchorRequesters,
+                        onLinkClick = onLinkClick,
+                        pictures = pictures,
+                    )
+                }
+            }
         }
     }
 }
@@ -146,6 +159,7 @@ private fun ReaderBlockView(
     articleFocus: FocusRequester,
     anchorRequesters: MutableMap<String, BringIntoViewRequester>,
     onLinkClick: (String) -> Unit,
+    pictures: ReaderPictureHost?,
 ) {
     val vink = LocalVink.current
     when (block) {
@@ -231,6 +245,7 @@ private fun ReaderBlockView(
                     articleFocus = articleFocus,
                     anchorRequesters = anchorRequesters,
                     onLinkClick = onLinkClick,
+                    pictures = pictures,
                     modifier = Modifier.weight(1f).padding(start = VinkDimens.Space4),
                 )
             }
@@ -273,6 +288,7 @@ private fun ReaderBlockView(
                         articleFocus = articleFocus,
                         anchorRequesters = anchorRequesters,
                         onLinkClick = onLinkClick,
+                        pictures = pictures,
                     )
                 }
             }
@@ -292,6 +308,7 @@ private fun ReaderBlockView(
                         articleFocus = articleFocus,
                         anchorRequesters = anchorRequesters,
                         onLinkClick = onLinkClick,
+                        pictures = pictures,
                     )
                 }
             }
@@ -302,6 +319,8 @@ private fun ReaderBlockView(
                 decorative = true,
             )
         }
+        // Drawn by the list, which leaves no gap for a picture that may not be shown.
+        is ReaderBlock.Picture -> Unit
     }
 }
 
@@ -315,6 +334,7 @@ private fun ReaderListItemRow(
     articleFocus: FocusRequester,
     anchorRequesters: MutableMap<String, BringIntoViewRequester>,
     onLinkClick: (String) -> Unit,
+    pictures: ReaderPictureHost?,
 ) {
     val vink = LocalVink.current
     Row(
@@ -335,6 +355,7 @@ private fun ReaderListItemRow(
             articleFocus = articleFocus,
             anchorRequesters = anchorRequesters,
             onLinkClick = onLinkClick,
+            pictures = pictures,
             modifier = Modifier.weight(1f),
         )
     }
