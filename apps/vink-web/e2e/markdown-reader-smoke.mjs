@@ -276,6 +276,9 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       && afterWasm.text.includes('| --- | --- |') && afterWasm.text.includes('[ ] Việc vẫn bằng chữ'),
     'CommonMark structure, line breaks and unsupported extensions match the shared corpus');
 
+    check(!live.data.images?.length && !ssr.text.includes('/reader/' + live.data.revision_id + '/images/') &&
+      await page.eval("!document.querySelector('#reader-paper .vk-reader-picture')"),
+      'old Markdown stays text-only in Reader JSON, SSR and hydration');
     check(equal(beforeWasm, afterWasm), 'SSR and hydrated Reader have identical projections');
     const byline = live.data.author_display_name;
     const expectedTitle = JSON.stringify(poem.title + ' — ' + byline + ' | Vink');

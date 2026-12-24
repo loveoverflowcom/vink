@@ -15,6 +15,16 @@ server, realtime hay Service Worker. Adapter lưu bền #203 nằm dưới gate 
 Giao diện retry và danh sách route Product Web nằm ở
 [quy tắc làm mới và phục hồi](../../engineering/product-web-refresh.md).
 
+## Ảnh của bản đăng #1222
+
+Snapshot Reader có thể giữ mã và kích thước ảnh của đúng bản đăng để dành chỗ khi đọc.
+App kiểm tra lại quyền của từng URL theo tác phẩm, bản đăng và ảnh trước cả phản hồi có điều kiện.
+Ảnh dùng `private, no-store`. Khi tab bị ẩn, Web gỡ ảnh khỏi khung. Khi quay lại, trình duyệt
+phải xin lại tệp. Khi thấy con trỏ đổi hoặc URL bị từ chối, Reader bỏ ảnh cũ ngay cả khi
+người đọc chưa chọn đổi bản chữ. Tab khách không nhận xác nhận thay đổi của tác giả.
+Nếu chưa nhận kết quả mất quyền, tab đó theo nhịp làm mới 120 giây của READ-02 khi đang hiển thị.
+Mốc này không trì hoãn việc từ chối yêu cầu ảnh mới ở máy chủ. Xem [WR-08](../writing/editor-images.md#đọc-ảnh-công-khai-1222).
+
 ## Intent-prefetch Reader #239
 
 Giữ GET Reader khi người đọc kích hoạt liên kết. Ở bài ngắn, thời gian GET dưới ngưỡng lợi ích 16 ms. Ở bài 200.000 đoạn, body vượt 32 KiB trước khi có cơ chế admission tin cậy.

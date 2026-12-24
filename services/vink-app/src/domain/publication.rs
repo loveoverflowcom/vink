@@ -619,13 +619,9 @@ impl Publication {
             && self.0.audience == Audience::Public
             && self.0.intent == Some(intent)
             && self.0.generation == intent.generation
-            && self.revision(intent.revision).is_ok_and(|r| {
-                r.moderation == Moderation::Approved
-                    && crate::domain::work_image::ImageReferences::of(
-                        r.snapshot.content.content().document(),
-                    )
-                    .is_empty()
-            })
+            && self
+                .revision(intent.revision)
+                .is_ok_and(|r| r.moderation == Moderation::Approved)
     }
 
     /// Existing public-read eligibility: never require current intent == pointer (PUB-02).
@@ -852,7 +848,7 @@ impl Publication {
         &self,
         review: ReviewedRevision,
     ) -> Result<ReviewTransition, PublicationError> {
-        self.record_review_with_promotion(review, true)
+        self.record_review_with_promotion(review, true, false)
     }
 
     pub(crate) fn record_correction(
@@ -860,13 +856,22 @@ impl Publication {
         review: ReviewedRevision,
     ) -> Result<ReviewTransition, PublicationError> {
         let may_promote = self.0.pointer.is_none_or(|p| p.revision == review.revision);
-        self.record_review_with_promotion(review, may_promote)
+        self.record_review_with_promotion(review, may_promote, false)
+    }
+
+    /// Only an authorized case conclusion, after checking the immutable image set.
+    pub(super) fn record_case_review(
+        &self,
+        review: ReviewedRevision,
+    ) -> Result<ReviewTransition, PublicationError> {
+        self.record_review_with_promotion(review, true, true)
     }
 
     fn record_review_with_promotion(
         &self,
         review: ReviewedRevision,
         may_promote: bool,
+        checked_case: bool,
     ) -> Result<ReviewTransition, PublicationError> {
         self.active()?;
         if review.work != self.0.work {
@@ -882,9 +887,9 @@ impl Publication {
         if revision.moderation != review.expected {
             return Err(PublicationError::StaleModeration);
         }
-        // WR-08: no promotion through cases, appeals, corrections or late evaluator
-        // answers before Reader enforces the same per-revision access (#1222).
-        if review.outcome == ReviewOutcome::Approved
+        // Text evaluators, corrections and appeals have no checked case manifest.
+        if !checked_case
+            && review.outcome == ReviewOutcome::Approved
             && !crate::domain::work_image::ImageReferences::of(
                 revision.snapshot.content.content().document(),
             )

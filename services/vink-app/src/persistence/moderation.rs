@@ -1322,7 +1322,31 @@ pub async fn conclude_case(
         reviewer,
         case_id,
         expected_case_version,
-        verdict,
+        (verdict, None),
+        reason,
+        now,
+    )
+    .await
+}
+
+/// The caller has loaded every object through the authorized case read. The
+/// transaction must still match those exact digests, the case and its authority.
+pub async fn approve_checked_case(
+    pool: &PgPool,
+    reviewer: ReviewActor,
+    case_id: CaseId,
+    expected: CaseVersion,
+    images: &super::RevisionImages,
+    reason: Option<DecisionReason>,
+    now: OffsetDateTime,
+) -> Result<AdminTransition, ModerationActionError> {
+    let tx = pool.begin().await.map_err(classify)?;
+    conclude_in(
+        tx,
+        reviewer,
+        case_id,
+        expected,
+        (CaseVerdict::Approve, Some(images)),
         reason,
         now,
     )
@@ -1334,7 +1358,7 @@ async fn conclude_in(
     reviewer: ReviewActor,
     case_id: CaseId,
     expected_case_version: CaseVersion,
-    verdict: CaseVerdict,
+    (verdict, checked): (CaseVerdict, Option<&super::RevisionImages>),
     reason: Option<DecisionReason>,
     now: OffsetDateTime,
 ) -> Result<AdminTransition, ModerationActionError> {
@@ -1441,6 +1465,23 @@ async fn conclude_in(
         }
     };
 
+    if verdict == CaseVerdict::Approve {
+        let named = crate::domain::work_image::ImageReferences::of(
+            rev_facts.snapshot.content.content().document(),
+        );
+        if !named.is_empty() {
+            let current =
+                super::work_images::revision_images(&mut tx, work_id.as_uuid(), rev_id.as_uuid())
+                    .await?;
+            let ids = current
+                .links()
+                .map(|link| link.asset.as_uuid())
+                .collect::<Vec<_>>();
+            if checked != Some(&current) || !named.matches(&ids) {
+                return Err(ModerationActionError::Conflict("images_not_reviewable"));
+            }
+        }
+    }
     let admin_trans = mod_state
         .apply_case_conclusion(&pub_state, &conclusion)
         .map_err(|e| match e {
@@ -1624,7 +1665,7 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
             reviewer,
             case_id,
             claimed.version(),
-            CaseVerdict::Reject,
+            (CaseVerdict::Reject, None),
             Some(command.reason),
             now,
         )

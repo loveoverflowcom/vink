@@ -550,7 +550,7 @@ surface = "product"
 method = "GET"
 path = "/api/v1/works/{work_id}/reader"
 admission = "Khách. Kiểm khả năng đọc trước ETag. Cờ author.is_moderator tùy chọn theo bổ nhiệm còn hiệu lực trên bản công khai"
-fixtures = ["reader.hidden.json"]
+fixtures = ["reader.hidden.json", "reader.images.json"]
 test_selector = "public_responses_match_fixtures"
 disposition = "KEEP"
 provider = "vink-app"
@@ -560,7 +560,7 @@ wire_status = "protobuf_dual"
 proto_schema = "vink/product/publication/v1/publication.proto"
 proto_response = "vink.product.publication.v1.ReaderResponse"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
-proto_fixtures = ["reader.hidden.pb", "reader.published.pb", "reader.review_withdrawn.pb", "reader.author_deleted.pb"]
+proto_fixtures = ["reader.hidden.pb", "reader.published.pb", "reader.images.pb", "reader.review_withdrawn.pb", "reader.author_deleted.pb"]
 cacheable = true
 
 [[operation]]
@@ -733,6 +733,27 @@ proto_schema = "vink/product/publication/v1/publication.proto"
 proto_response = "vink.product.publication.v1.SubmittedRevision"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
 proto_fixtures = ["publication.submitted_revision.pb"]
+cacheable = false
+
+[[operation]]
+operation_id = "product.publication.reader_image"
+domain = "publication"
+owner = "services/vink-app/src/http/work_images.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/reader/{revision_id}/images/{asset_id}/content"
+admission = "Khách. Chỉ ảnh gắn với bản đang công khai. Kiểm lại trước HEAD, 304 và sau khi đọc tệp. private, no-store"
+fixtures = ["error.not_found.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+provider = "vink-app"
+callers = ["vink-web"]
+migration_pr = "PR-04"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/publication/v1/publication.proto"
+raw_response_types = ["image/webp"]
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["error.not_found.pb"]
 cacheable = false
 
 [[operation]]

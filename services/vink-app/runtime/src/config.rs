@@ -65,9 +65,8 @@ pub struct Config {
     pub staff: Option<StaffSettings>,
     /// The Staff analytics read (#1029).
     pub staff_analytics: StaffAnalyticsSettings,
-    /// `VINK_MEDIA_ROOT` (WR-08): the private directory of author images. Alone it only lets
-    /// authors read the images their drafts already hold (#1216). `None` (the default in every
-    /// profile) keeps every image route at `404`.
+    /// `VINK_MEDIA_ROOT` (WR-08): private directory for authorized reads of draft, review
+    /// and currently published images. `None` (the default) keeps image routes at `404`.
     pub media_root: Option<PathBuf>,
     /// `VINK_MEDIA_UPLOADS` (#1215): take new images as well. Off by default; needs `media_root`.
     pub media_uploads: bool,

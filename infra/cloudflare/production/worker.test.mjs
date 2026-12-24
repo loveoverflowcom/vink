@@ -163,6 +163,38 @@ test('an open tab retains its lazy asset on both Workers during the bridge', asy
   }
 });
 
+test('Reader image rechecks the origin even for a known validator after withdrawal', async () => {
+  const path = '/api/v1/works/ab/reader/cd/images/ef/content';
+  let published = true;
+  const tag = '"cd-ef"';
+  const visits = [];
+  const serve = handler({}, async (req, options) => {
+    visits.push([req.method, req.headers.get('if-none-match'), options.cache]);
+    if (!published) return new Response(null, { status: 404 });
+    const headers = { etag: tag, 'cache-control': 'private, no-store' };
+    return req.headers.has('if-none-match')
+      ? new Response(null, { status: 304, headers })
+      : new Response('image', { headers });
+  });
+  const first = await send(serve, path, {});
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+  assert.equal(await first.text(), 'image');
+  const headers = { 'if-none-match': first.headers.get('etag') };
+  assert.equal((await send(serve, path, { headers })).status, 304);
+  published = false;
+  for (const method of ['GET', 'HEAD']) {
+    const denied = await send(serve, path, { method, headers });
+    assert.equal(denied.status, 404);
+    assert.equal(denied.headers.get('cache-control'), 'no-store');
+    assert.equal(denied.headers.has('etag'), false);
+    assert.equal(await denied.text(), '');
+  }
+  assert.deepEqual(visits, [
+    ['GET', null, 'no-store'], ['GET', tag, 'no-store'],
+    ['GET', tag, 'no-store'], ['HEAD', tag, 'no-store'],
+  ]);
+});
+
 test('canonical host and dynamic request preserve contracts and isolate private reads', async () => {
   const calls = [];
   const publicBody = '{"works":[]}';

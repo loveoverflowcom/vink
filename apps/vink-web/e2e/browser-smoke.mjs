@@ -1480,6 +1480,7 @@ async function cacheFirstPublicReads(page, note) {
   const publicationPath = `/api/v1/works/${SAMPLE_WORK}/reader`;
   const original = await (await fetch(`${args.base}${publicationPath}`)).json();
   const seen = [];
+  const imageRequests = [];
   // ExtraInfo events may arrive before or after requestWillBeSent: merge by request id.
   const byId = new Map();
   const record = id => byId.get(id) ?? byId.set(id, {}).get(id);
@@ -1488,6 +1489,7 @@ async function cacheFirstPublicReads(page, note) {
     if (method === 'Network.requestWillBeSent') {
       const parsed = new URL(params.request.url);
       const path = parsed.pathname;
+      if (path.includes('/images/') || parsed.hostname === 'preview-network.invalid') imageRequests.push(parsed.href);
       if (path === worksPath || path === publicationPath) {
         seen.push(Object.assign(record(params.requestId), { path, href: parsed.pathname + parsed.search }));
       }
@@ -1670,7 +1672,18 @@ async function cacheFirstPublicReads(page, note) {
     const racePathA = `/api/v1/works/${raceA}/reader`;
     const racePathB = `/api/v1/works/${raceB}/reader`;
     fixtures.set(racePathA, 'hold');
-    fixtures.set(racePathB, { status: 200, body: { ...original, status: 'published', work_id: raceB, revision_id: 'race-b', title: '[Fixture] B' } });
+    // #1222: a legacy payload has no manifest. Even a syntactically valid ID or
+    // a hand-written same-origin Reader URL must remain descriptive text only.
+    const revisionB = '77777777-7777-4777-8777-777777777703';
+    const legacy = { ...original, status: 'published', work_id: raceB, revision_id: revisionB, title: '[Fixture] B',
+      document: { format: 'markdown', source: [
+        '![Ảnh cũ](vink-media:' + raceA + ')',
+        '![Tùy ý](' + racePathB + '/' + revisionB + '/images/' + raceA + '/content)',
+        '![Nguồn ngoài](https://preview-network.invalid/old.webp)',
+        '`![Ví dụ](vink-media:' + raceA + ')`',
+      ].join('\n\n') } };
+    delete legacy.images;
+    fixtures.set(racePathB, { status: 200, body: legacy });
     note('late-reader-aba', 'held Published A; injected B and new Hidden A');
     await clientNavigate(`/tac-pham/${raceA}`);
     const raceDeadline = Date.now() + 10000;
@@ -1678,7 +1691,11 @@ async function cacheFirstPublicReads(page, note) {
     check(held.length === 1, 'first A read is deferred');
     const oldA = held.pop();
     await clientNavigate(`/tac-pham/${raceB}`);
-    await page.waitFor(`document.querySelector('#reader-paper')?.dataset.revision === 'race-b'`, 'B completes before A');
+    await page.waitFor(`document.querySelector('#reader-paper')?.dataset.revision === '${revisionB}'`, 'B completes before A');
+    check(await page.eval(`!document.querySelector('#reader-paper .vk-document img') &&
+      document.querySelector('#reader-paper .vk-document').innerText.includes('Ảnh cũ')`) &&
+      !imageRequests.some(url => url.includes(raceB) || url.includes('preview-network.invalid')),
+      'legacy text, unlinked IDs, arbitrary URLs and examples never fetch an image');
     fixtures.set(racePathA, { status: 200, body: { status: 'hidden', work_id: raceA } });
     await clientNavigate(`/tac-pham/${raceA}`);
     await page.waitFor(`document.querySelector('[data-testid=reader-hidden]')`, 'new A receives authoritative Hidden instead of joining disposed A');
@@ -1689,7 +1706,7 @@ async function cacheFirstPublicReads(page, note) {
     check(await page.eval(`!!document.querySelector('[data-testid=reader-hidden]') && !document.querySelector('.vk-document') && !document.title.includes('Obsolete A') && !document.querySelector('link[rel=canonical]')`), 'late Published after Hidden cannot revive body/title/metadata across A→B→A');
     fixtures.set(racePathA, { status: 200, body: { ...original, status: 'published', work_id: raceA, revision_id: 'new-a', title: '[Fixture] New A' } });
     await clientNavigate(`/tac-pham/${raceB}`);
-    await page.waitFor(`document.querySelector('#reader-paper')?.dataset.revision === 'race-b'`, 'leave hidden A');
+    await page.waitFor(`document.querySelector('#reader-paper')?.dataset.revision === '${revisionB}'`, 'leave hidden A');
     await clientNavigate(`/tac-pham/${raceA}`);
     await page.waitFor(`document.querySelector('#reader-paper')?.dataset.revision === 'new-a'`, 'new authoritative publication replaces control without retained no-store state');
     fixtures.delete(racePathA); fixtures.delete(racePathB);

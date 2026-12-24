@@ -1025,6 +1025,45 @@ fn auth_web(
                     ));
                 }
             }
+            // WR-08 qualification uses the dev CSR bundle and the production API
+            // Worker independently, both pointed at this scratch App.
+            let _reader_edge = if matches!(phase, IdentityPhase::PublicationAuthor)
+                && std::env::var("VINK_READER_WORKERD").as_deref() == Ok("1")
+            {
+                let csr_port = free_port()?;
+                let csr = standalone_host(root, dir, "target/spa", csr_port, app.port)?;
+                envs.push((
+                    "VINK_READER_CSR".into(),
+                    format!("http://127.0.0.1:{csr_port}"),
+                ));
+                let port = free_port()?;
+                envs.push((
+                    "VINK_READER_EDGE".into(),
+                    format!("http://127.0.0.1:{port}"),
+                ));
+                let staged = dir.join("reader-proxy");
+                std::fs::create_dir(&staged).map_err(|e| e.to_string())?;
+                std::fs::copy(
+                    root.join("infra/cloudflare/production/worker.mjs"),
+                    staged.join("_worker.js"),
+                )
+                .map_err(|e| e.to_string())?;
+                let mut command = Command::new("node");
+                crate::env::clear_capabilities(&mut command);
+                command
+                    .current_dir(root)
+                    .arg("infra/cloudflare/production/local-edge.mjs")
+                    .arg(staged)
+                    .arg(format!("http://127.0.0.1:{}", app.port))
+                    .arg(port.to_string());
+                let mut proxy = Guard(Some(command.spawn().map_err(|e| e.to_string())?));
+                crate::workflow::ready(&mut proxy, || {
+                    std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+                })?;
+                Some((csr, proxy))
+            } else {
+                None
+            };
             let phase_arg = match phase {
                 IdentityPhase::AdminModeration => "admin-moderation",
                 IdentityPhase::AdminFeedback => "admin-feedback",

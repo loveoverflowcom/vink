@@ -939,6 +939,11 @@
         "families": ".vk-comment-markdown .vk-markdown .vk-markdown__image .vk-markdown__literal .vk-markdown__picture .vk-markdown__picture-problem"
       },
       {
+        "owner": "apps/vink-web/src/pages/reader_images.rs",
+        "reason": "Reader giữ kích thước từng ảnh và hiển thị trạng thái thử lại trong khung.",
+        "families": ".vk-reader-picture .vk-reader-picture__frame .vk-reader-picture__error"
+      },
+      {
         "owner": "apps/vink-web/src/editor.rs",
         "reason": "CodeMirror sinh DOM khi Rust mount EditorHandle.",
         "families": ".cm-content .cm-editor .cm-focused .cm-line .cm-scroller .vk-editor-body"

@@ -15,6 +15,7 @@ pub(crate) mod me;
 mod metadata;
 pub(crate) mod profile;
 pub(crate) mod publication;
+mod reader_images;
 mod reputation;
 pub(crate) mod saved_profile;
 mod saved_work;
@@ -267,6 +268,7 @@ fn PublicationView(
                 l.revision_id != s.revision_id
                     || l.title != s.title
                     || l.document != s.document
+                    || l.images != s.images
                     || l.tags != s.tags
                     || l.child_tags != s.child_tags
             })
@@ -365,6 +367,7 @@ fn PublicationContent(
     // The opening H1 leads the header; a later H1 keeps its place in the author's text.
     let title_id = document.take_leading_title();
     let title_in_body = document.title_in_body();
+    reader_images::place(&mut document, &publication, &live);
     let body = document.render(&publication.title);
     let canonical = canonical_url(
         &crate::routes::Page::Work.href(&publication.work_id, Some(&publication.title)),

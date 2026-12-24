@@ -984,6 +984,7 @@ fn validate_moderation_facts(
 #[derive(Clone, Copy)]
 enum HumanReview {
     LiveCase,
+    CheckedCase,
     Appeal,
     Correction,
 }
@@ -1457,7 +1458,7 @@ impl WorkModeration {
         }
         // PUB-06: making the work private closed its review cases and appeals.
         if pub_facts.audience == Audience::Private
-            || (matches!(kind, HumanReview::LiveCase)
+            || (matches!(kind, HumanReview::LiveCase | HumanReview::CheckedCase)
                 && !pub_facts.reviewable_revision(decision.revision))
         {
             return Err(ModerationError::CaseClosed);
@@ -1496,6 +1497,7 @@ impl WorkModeration {
         };
         let review = match kind {
             HumanReview::Correction => publication.record_correction(reviewed)?,
+            HumanReview::CheckedCase => publication.record_case_review(reviewed)?,
             _ => publication.record_review(reviewed)?,
         };
 
@@ -1567,6 +1569,16 @@ impl WorkModeration {
         authority: &VerifiedAuthority,
         decision: AdminDecision,
     ) -> Result<AdminTransition, ModerationError> {
+        self.apply_verified_decision(publication, authority, decision, HumanReview::LiveCase)
+    }
+
+    fn apply_verified_decision(
+        &self,
+        publication: &Publication,
+        authority: &VerifiedAuthority,
+        decision: AdminDecision,
+        kind: HumanReview,
+    ) -> Result<AdminTransition, ModerationError> {
         if self.0.work != publication.facts().work {
             return Err(ModerationError::InvalidFacts);
         }
@@ -1590,7 +1602,7 @@ impl WorkModeration {
                 reason: decision.reason.clone(),
             },
         };
-        self.apply_human(publication, decision, provenance, HumanReview::LiveCase)
+        self.apply_human(publication, decision, provenance, kind)
     }
 
     /// Apply a concluded case on a work revision (MOD-12). The case already fenced its own
@@ -1616,7 +1628,7 @@ impl WorkModeration {
             Some(reason) => reason.clone(),
             None => DecisionReason::parse("approved on review")?,
         };
-        self.apply_human_decision(
+        self.apply_verified_decision(
             publication,
             &conclusion.authority,
             AdminDecision {
@@ -1629,6 +1641,7 @@ impl WorkModeration {
                 },
                 reason,
             },
+            HumanReview::CheckedCase,
         )
     }
 

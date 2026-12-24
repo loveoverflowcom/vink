@@ -309,6 +309,39 @@ pub(super) async fn revision_images(
     Ok(images)
 }
 
+impl PgStore {
+    /// One statement, one authorization point. Never resolve a public image
+    /// through the draft, current intent or most recent approved revision.
+    pub async fn reader_image(
+        &self,
+        work: WorkId,
+        revision: crate::domain::ids::RevisionId,
+        asset: AssetId,
+    ) -> Result<Option<crate::application::work_images::ReadableImage>, StoreError> {
+        let row: Option<UploadRow> = sqlx::query_as(upload!(
+            "WHERE work_id = $1 AND id = $3 AND state = 'ready' AND EXISTS (
+                SELECT FROM readable_work_publications p
+                JOIN revision_images r USING (work_id, revision_id)
+                WHERE p.work_id = $1 AND p.revision_id = $2
+                  AND r.image_id = $3 AND r.sha256 = work_images.sha256)"
+        ))
+        .bind(work.as_uuid())
+        .bind(revision.as_uuid())
+        .bind(asset.as_uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(classify)?;
+        let Some(row) = row else { return Ok(None) };
+        let UploadState::Ready(facts) = row.upload()?.state else {
+            return Err(integrity("public image not ready", row.id));
+        };
+        Ok(Some(crate::application::work_images::ReadableImage {
+            object: row.object_key,
+            facts,
+        }))
+    }
+}
+
 impl DraftImageStore for PgStore {
     async fn draft_image(
         &self,

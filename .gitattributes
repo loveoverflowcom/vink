@@ -1,2 +1,5 @@
 # Pinned upstream artwork is byte-for-byte original; its hashes are validated offline.
 packages/expressions/assets/*.svg -whitespace
+
+# Golden Protobuf messages contain arbitrary bytes, including CR and LF.
+services/vink-app/contracts/http/v1/fixtures/*.pb binary

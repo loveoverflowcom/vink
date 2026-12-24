@@ -3,6 +3,8 @@
 //! the same router. PostgreSQL is real and disposable.
 #[path = "media_reconcile.rs"]
 mod media_reconcile;
+#[path = "reader_images.rs"]
+mod reader_images;
 #[path = "review_images.rs"]
 mod review_images;
 

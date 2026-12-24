@@ -5,8 +5,7 @@ use leptos::prelude::*;
 use vink_patterns::markdown::{Markdown, StoredPicture};
 use vink_ui::{Button, ButtonVariant, Dialog, DialogKind, DismissReason};
 
-pub(super) const HOLD: &str =
-    "Chưa thể công khai bài có ảnh khi quyền đọc ảnh chưa được kiểm chứng.";
+pub(super) const HOLD: &str = "Chưa hỗ trợ đảo quyết định cho bản có ảnh.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Load {
@@ -18,6 +17,7 @@ enum Load {
 #[derive(Clone, Copy)]
 pub(super) struct Review {
     pictures: StoredValue<Vec<(StoredPicture, String)>>,
+    complete_manifest: StoredValue<bool>,
     states: RwSignal<Vec<Load>>,
     source: RwSignal<bool>,
     viewer: RwSignal<Option<usize>>,
@@ -27,6 +27,7 @@ impl Review {
     pub(super) fn new() -> Self {
         Self {
             pictures: StoredValue::new(Vec::new()),
+            complete_manifest: StoredValue::new(false),
             states: RwSignal::new(Vec::new()),
             source: RwSignal::new(false),
             viewer: RwSignal::new(None),
@@ -52,7 +53,14 @@ impl Review {
         });
     }
 
-    pub(super) fn readiness(self) -> impl IntoView {
+    pub(super) fn ready(self) -> bool {
+        self.complete_manifest.get_value()
+            && self
+                .states
+                .with(|all| !all.is_empty() && all.iter().all(|state| *state == Load::Loaded))
+    }
+
+    pub(super) fn readiness(self, hold: bool) -> impl IntoView {
         view! {
             <div id="image-readiness" class="vk-admin-summary">
                 <p role="status">{move || self.states.with(|all| {
@@ -74,7 +82,7 @@ impl Review {
                         });
                     }>{format!("Đến ảnh {}",index+1)}</Button>
                 })}
-                <p>{HOLD}</p>
+                {hold.then(|| view! { <p>{HOLD}</p> })}
             </div>
         }
     }
@@ -110,6 +118,12 @@ impl Review {
             view! { <ReviewPicture review=self index /> }.into_any()
         });
         let count = placed.len();
+        let complete = pictures.iter().all(|link| {
+            placed
+                .iter()
+                .any(|(picture, _)| picture.asset == link.asset)
+        });
+        self.complete_manifest.set_value(complete);
         self.pictures.set_value(placed);
         self.states.set(vec![Load::Waiting; count]);
         view! {
@@ -118,7 +132,7 @@ impl Review {
                 <button type="button" aria-pressed=move || self.source.get().to_string() on:click=move |_| self.source.set(true)>"Nguồn"</button>
             </div>
             <div hidden=move || self.source.get() class="vk-admin-poem vk-review-reading">
-                {(count == 0).then_some("Không thể hiển thị ảnh của bản gửi. Hãy kiểm tra nguồn.")}
+                {(!complete).then_some("Không thể hiển thị ảnh của bản gửi. Hãy kiểm tra nguồn.")}
                 {body.render(title)}
             </div>
             <div hidden=move || !self.source.get() class="vk-admin-poem">{doc.source}</div>

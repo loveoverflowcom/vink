@@ -172,6 +172,9 @@ impl FeedResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Publication {
+    // Fixed for the lifetime of the snapshot. No spare capacity per cached publication.
+    #[serde(default, skip_serializing_if = "<[DraftImage]>::is_empty")]
+    pub images: Box<[DraftImage]>,
     pub work_id: String,
     pub revision_id: String,
     pub title: String,

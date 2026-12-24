@@ -1640,11 +1640,12 @@ a {
 /* A linked picture of the author's draft: never wider than the text, never enlarged or cropped. */
 .vk-markdown__picture { display: block; margin-block: var(--vk-space-3); }
 .vk-markdown__picture img { display: block; max-width: 100%; height: auto; border-radius: var(--vk-radius-md); }
-#submitted-content .vk-markdown__picture {
+#submitted-content .vk-markdown__picture, .vk-reader-picture {
+  display: block;
   container-type: inline-size;
   text-align: center;
 }
-#submitted-content .vk-markdown__picture img {
+#submitted-content .vk-markdown__picture img, .vk-reader-picture__frame {
   margin-inline: auto;
   background: light-dark(var(--vk-surface), var(--vk-inverse-surface));
   --cap: calc(clamp(320px, 65svh, 720px) * var(--image-ratio));
@@ -1655,6 +1656,33 @@ a {
     inline-size: min(100%, var(--cap), max(var(--image-width), calc(100% * (1 - var(--small)))));
   }
   aspect-ratio: var(--image-ratio);
+}
+/* WR-08 R2: reserve the same box before decode, on retry and after success. */
+.vk-reader-picture { max-inline-size: 672px; margin-inline: auto; }
+.vk-reader-picture__frame {
+  display: block;
+  position: relative;
+  background: var(--vk-picture-matte);
+  border-radius: var(--vk-radius-md);
+}
+.vk-reader-picture__frame img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+}
+.vk-reader-picture__error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-content: safe center;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--vk-surface);
+  color: var(--vk-on-surface);
+  padding: var(--vk-space-1);
 }
 .vk-markdown__picture .vk-markdown__image { display: block; }
 .vk-markdown__picture-problem { display: block; color: var(--vk-on-surface-variant); }

@@ -40,6 +40,11 @@ Tất cả ví dụ chạy ở repo root. Dùng `cargo xtask --help` để xem c
 `build` nhận `api|spa|web|worker|identity|preview`; `--release` áp dụng cho mọi target trừ
 preview. `build web` tạo browser bundle và App.
 
+Để kiểm ảnh Reader #1222 qua cả CSR và proxy cục bộ, chạy `cargo xtask build spa` rồi
+`VINK_READER_WORKERD=1 cargo xtask verify web --scenario publication` với Chrome, PostgreSQL thử và
+Miniflare trong `infra/cloudflare`. Máy chủ dev phục vụ CSR. Riêng đường API dùng Worker production
+không đổi trong workerd trên loopback, cùng trỏ vào App thử. Lượt này không đóng gói hay triển khai Pages.
+
 `cargo xtask verify web --scenario reputation` kiểm hồ sơ và ba bảng tác giả
 với App, Identity native, worker và PostgreSQL scratch riêng của lane.
 

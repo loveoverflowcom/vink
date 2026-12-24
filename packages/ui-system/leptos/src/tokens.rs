@@ -123,6 +123,8 @@ pub enum ColorRole {
     Outline,
     /// Decorative dividers; exempt from the non-text contrast check.
     OutlineVariant,
+    /// WR-08, LayoutSpec R2. Giữ nét mực tối trên ảnh trong suốt khi đọc.
+    PictureMatte,
     /// Main action and links.
     Primary,
     /// Selected navigation, resume card.
@@ -166,7 +168,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ALL: [ColorRole; 84] = [
+    pub const ALL: [ColorRole; 85] = [
         ColorRole::ActionNeutralContainer,
         ColorRole::ActionNeutralContent,
         ColorRole::ActionPrimaryContainer,
@@ -228,6 +230,7 @@ impl ColorRole {
         ColorRole::OnWarningContainer,
         ColorRole::Outline,
         ColorRole::OutlineVariant,
+        ColorRole::PictureMatte,
         ColorRole::Primary,
         ColorRole::PrimaryContainer,
         ColorRole::PrimaryFixed,
@@ -316,6 +319,7 @@ impl ColorRole {
             ColorRole::OnWarningContainer => "color.on-warning-container",
             ColorRole::Outline => "color.outline",
             ColorRole::OutlineVariant => "color.outline-variant",
+            ColorRole::PictureMatte => "color.picture-matte",
             ColorRole::Primary => "color.primary",
             ColorRole::PrimaryContainer => "color.primary-container",
             ColorRole::PrimaryFixed => "color.primary-fixed",
@@ -405,6 +409,7 @@ impl ColorRole {
             ColorRole::OnWarningContainer => "--vk-on-warning-container",
             ColorRole::Outline => "--vk-outline",
             ColorRole::OutlineVariant => "--vk-outline-variant",
+            ColorRole::PictureMatte => "--vk-picture-matte",
             ColorRole::Primary => "--vk-primary",
             ColorRole::PrimaryContainer => "--vk-primary-container",
             ColorRole::PrimaryFixed => "--vk-primary-fixed",
@@ -494,6 +499,7 @@ impl ColorRole {
             ColorRole::OnWarningContainer => Rgba::new(81, 66, 24, 1.0),
             ColorRole::Outline => Rgba::new(129, 118, 142, 1.0),
             ColorRole::OutlineVariant => Rgba::new(214, 202, 221, 1.0),
+            ColorRole::PictureMatte => Rgba::new(255, 250, 255, 1.0),
             ColorRole::Primary => Rgba::new(104, 70, 165, 1.0),
             ColorRole::PrimaryContainer => Rgba::new(235, 221, 255, 1.0),
             ColorRole::PrimaryFixed => Rgba::new(220, 197, 255, 1.0),
@@ -583,6 +589,7 @@ impl ColorRole {
             ColorRole::OnWarningContainer => Rgba::new(244, 229, 175, 1.0),
             ColorRole::Outline => Rgba::new(160, 149, 171, 1.0),
             ColorRole::OutlineVariant => Rgba::new(80, 69, 90, 1.0),
+            ColorRole::PictureMatte => Rgba::new(227, 216, 236, 1.0),
             ColorRole::Primary => Rgba::new(212, 187, 255, 1.0),
             ColorRole::PrimaryContainer => Rgba::new(78, 52, 119, 1.0),
             ColorRole::PrimaryFixed => Rgba::new(94, 67, 136, 1.0),
@@ -672,6 +679,7 @@ impl ColorRole {
             ColorRole::OnWarningContainer => None,
             ColorRole::Outline => None,
             ColorRole::OutlineVariant => None,
+            ColorRole::PictureMatte => None,
             ColorRole::Primary => None,
             ColorRole::PrimaryContainer => None,
             ColorRole::PrimaryFixed => None,

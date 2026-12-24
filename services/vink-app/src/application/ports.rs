@@ -181,6 +181,7 @@ pub struct DiscoveryFacts {
 /// catalog rows of its tags.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicationFacts {
+    pub images: Vec<crate::domain::work_image::LinkedImage>,
     pub work_id: WorkId,
     pub revision_id: RevisionId,
     pub content: TitledDocument,

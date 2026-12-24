@@ -257,9 +257,11 @@ hiện hành, kể cả khi bật AI hoặc mock. Không tạo việc đánh gi�
 kể cả từ việc cũ. Kết quả tới muộn không được duyệt thay ảnh. [Đường đọc từng ảnh](staff-router.md)
 dùng lại quyền chi tiết ca hoặc hồ sơ phản đối và kiểm lại trước khi trả byte.
 
-Cho tới khi Reader bảo đảm quyền, miền xuất bản chặn cả kết luận cho đăng, đảo sang cho đăng, sửa sai
-sang cho đăng và đưa bản có ảnh lên con trỏ công khai. Từ chối vẫn theo version, ý định và quyền hiện hành.
-Thiếu ảnh hoặc lỗi kho không thay đổi chốt này. Không mở rộng ghế Staff, grant Product hay phạm vi AI.
+Khi cấu hình kho thử nghiệm, chỉ kết luận của ca còn quyền có thể duyệt cho đăng bản có ảnh.
+App đọc và kiểm digest từng tệp trước giao dịch, rồi kiểm lại tập liên kết bất biến, quyền, phiên bản ca,
+quyết định và ý định trong giao dịch. Thiếu ảnh hoặc lỗi kho chặn duyệt cho đăng, vẫn cho phép từ chối.
+Đảo quyết định qua phản đối và sửa sai vẫn chưa mở đường duyệt ảnh. Không mở rộng ghế Staff, grant Product
+hay phạm vi AI. [Đọc công khai](../writing/editor-images.md#đọc-ảnh-công-khai-1222) theo đúng con trỏ.
 
 ## 4. HTTP API (`no-store`)
 

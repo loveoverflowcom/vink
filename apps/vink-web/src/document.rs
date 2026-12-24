@@ -308,6 +308,17 @@ impl<'a> ReadingDocument<'a> {
         }
     }
 
+    pub(crate) fn reader_pictures(
+        &mut self,
+        pictures: &[vink_patterns::markdown::StoredPicture],
+        slot: impl Fn(usize) -> AnyView + Send + Sync + 'static,
+    ) -> Vec<(vink_patterns::markdown::StoredPicture, String)> {
+        match &mut self.body {
+            ReadingBody::Markdown(markdown) => markdown.reader_pictures(pictures, slot),
+            ReadingBody::Default(_) => Vec::new(),
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         match &self.body {
             ReadingBody::Default(source) => source.trim().is_empty(),

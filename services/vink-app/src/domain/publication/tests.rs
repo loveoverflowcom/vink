@@ -139,6 +139,56 @@ fn r1_remains_readable_while_r2_is_pending_needs_admin_rejected_or_approved_with
 }
 
 #[test]
+fn reader_images_late_approval_cannot_replace_the_pointed_revision() {
+    let save_picture = |state: &Publication, n| {
+        let mut item = snapshot(n);
+        let source = format!(
+            "# Mưa {n}\n\n![Bờ tre](vink-media:019b8000-0000-7000-8000-{n:012})\n\nTre xanh."
+        );
+        let doc = Document::new(DocumentFormat::Markdown, source).unwrap();
+        item.content = RevisionContent::new(TitledDocument::author(doc, None).unwrap()).unwrap();
+        state
+            .decide_author(owner(), AuthorCommand::SaveSnapshot(item))
+            .unwrap()
+            .next
+    };
+    let approve = |state: &Publication, n| {
+        let item = state.revision(revision(n)).unwrap();
+        let decision = ReviewedRevision {
+            work: work(1),
+            revision: revision(n),
+            hash: item.snapshot.content.hash().clone(),
+            expected: item.moderation,
+            outcome: ReviewOutcome::Approved,
+        };
+        assert_eq!(
+            state.record_review(decision.clone()),
+            Err(PublicationError::ImagesNotReviewable)
+        );
+        state.record_case_review(decision).unwrap()
+    };
+    let first = save_picture(&Publication::new(work(1), owner()), 1);
+    let a = approve(&request(&first, 1).next, 1).next;
+    let b = request(&save_picture(&a, 2), 2).next;
+    let cancelled = request(&b, 1).next;
+    let late = approve(&cancelled, 2);
+    assert_eq!(late.effects, Effects::NONE);
+    assert_eq!(
+        late.next.revision(revision(2)).unwrap().moderation,
+        Moderation::Approved
+    );
+    assert_eq!(late.next.readable_revision(), a.readable_revision());
+    assert_eq!(
+        request(&late.next, 2)
+            .next
+            .readable_revision()
+            .unwrap()
+            .revision,
+        revision(2)
+    );
+}
+
+#[test]
 fn withdrawn_intent_fences_late_approval_but_retains_the_decision() {
     let state = request(&save(&Publication::new(work(1), owner()), 1), 1).next;
     let old_intent = state.facts().intent.unwrap();

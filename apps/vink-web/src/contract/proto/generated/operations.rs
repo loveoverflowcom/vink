@@ -1444,6 +1444,20 @@ pub const PRODUCT_PUBLICATION_READER: OperationMeta = OperationMeta {
     cacheable: true,
 };
 
+pub const PRODUCT_PUBLICATION_READER_IMAGE: OperationMeta = OperationMeta {
+    operation_id: "product.publication.reader_image",
+    domain: "publication",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/reader/{revision_id}/images/{asset_id}/content",
+    proto_schema: "vink/product/publication/v1/publication.proto",
+    proto_request: None,
+    proto_response: "",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_PUBLICATION_REQUEST_PUBLIC: OperationMeta = OperationMeta {
     operation_id: "product.publication.request_public",
     domain: "publication",

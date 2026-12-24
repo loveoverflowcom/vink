@@ -3,7 +3,7 @@
 //! without the codecs.
 //!
 //! Reading ([`ImageFiles`]) and writing ([`MediaUploads`]) are switched separately: an operator can
-//! stop taking new images while authors keep reading the ones their drafts hold.
+//! stop taking new images while existing, authorized reads keep working.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -40,7 +40,7 @@ pub fn open_store(root: &Path, site_root: &Path) -> Result<Arc<dyn MediaStore>, 
 /// Images read from disk and hashed at once. More readers wait for their turn.
 const CONCURRENT_READS: usize = 4;
 
-/// The read path of private work images. An App without it answers `404` on that route.
+/// The read path of authorized work images. An App without it answers `404` on that route.
 #[derive(Clone)]
 pub struct ImageFiles {
     store: Arc<dyn MediaStore>,
@@ -69,7 +69,7 @@ impl ImageFiles {
         }
     }
 
-    /// Reads the bytes of an image its author may read, and checks them against the recorded
+    /// Reads the bytes of an image the caller may read, and checks them against the recorded
     /// facts.
     pub async fn load(&self, image: ReadableImage) -> Result<Vec<u8>, LoadError> {
         let turn = Arc::clone(&self.turns)

@@ -411,6 +411,11 @@ impl TryFrom<publication_pb::Publication> for Publication {
             author_display_name: pb.author_display_name,
             author: pb.author.map(AuthorProjection::from),
             published_at: pb.published_at_rfc3339,
+            images: pb
+                .images
+                .into_iter()
+                .map(DraftImage::try_from)
+                .collect::<Result<_, _>>()?,
             document: required(pb.document, "missing publication document")?.try_into()?,
             tags: pb.tags.into_iter().map(Into::into).collect(),
             child_tags: pb.child_tags.into_iter().map(Into::into).collect(),

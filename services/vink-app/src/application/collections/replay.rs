@@ -420,6 +420,7 @@ fn publication_tombstones_are_not_body_read_facts() {
     .unwrap();
     let revision = RevisionId::from_uuid(Uuid::from_u128(71));
     let published = ReaderWork::Published(PublicWork {
+        images: Vec::new(),
         work_id: id,
         revision_id: revision,
         content: TitledDocument::author(document, Some("Mưa")).unwrap(),
