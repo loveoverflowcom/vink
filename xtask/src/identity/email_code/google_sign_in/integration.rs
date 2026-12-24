@@ -1,10 +1,12 @@
 //! #1246: lost responses, cancellation and refusal paths across both live services.
 use super::{
-    CANCEL, CONFIRM, Client, Flow, GOOGLE, Issuer, Jar, LINK, NEXT, SESSION, START, check,
-    exchange, gmail, landed, no_cookies, private, sql,
+    CANCEL, CONFIRM, Flow, GOOGLE, Issuer, Jar, LINK, NEXT, SESSION, START, check, exchange, gmail,
+    landed, no_cookies, private, sql,
 };
 use serde_json::json;
 use std::time::Instant;
+
+const GOOGLE_FIRST_EMAIL: &str = "lost.reply@gmail.com";
 
 fn check_confirmation_cookie(reply: &super::Reply) -> Result<(), String> {
     let attributes = super::header(reply, "set-cookie")
@@ -27,6 +29,76 @@ fn check_confirmation_cookie(reply: &super::Reply) -> Result<(), String> {
 }
 
 impl Flow<'_> {
+    /// During a rollout a browser can reach either App against the same Identity.
+    pub(super) fn check_app_cutoff(
+        &mut self,
+        closed: &mut Flow<'_>,
+        issuer: &Issuer,
+        delivered: &Jar,
+    ) -> Result<(), String> {
+        let mut jar = Jar::default();
+        let email = "pending.cutoff@vi-du.vn";
+        self.secrets.push(email.into());
+        let reply = self.google(issuer, &mut jar, "Sub-Cutoff", gmail(email))?;
+        landed(&reply, "before App cutoff", &format!("confirm{NEXT}"))?;
+        jar.get(GOOGLE)?;
+        let handle = jar.get(CONFIRM)?;
+        self.secrets.push(handle.into());
+        let body = json!({"code":self.code(handle)?}).to_string();
+        let mut replay = jar.clone();
+        let db = &self.run.scratch.admin_identity;
+        let counts = || {
+            Ok::<_, String>((
+                sql(db, "SELECT count(*) FROM accounts")?,
+                sql(db, "SELECT count(*) FROM account_external_identities")?,
+                sql(db, "SELECT count(*) FROM sessions")?,
+            ))
+        };
+        let before = counts()?;
+        let proofs = || sql(db, "SELECT count(*) FROM external_link_proofs");
+        let pending = proofs()?;
+        let reply = closed.browse(&mut jar, "POST", LINK, Some(&body))?;
+        reply.expect(
+            "valid code during App cutoff",
+            501,
+            "authority_not_configured",
+        )?;
+        private(&reply, "App cutoff")?;
+        no_cookies(&reply, "App cutoff")?;
+        check(
+            pending > 0 && proofs()? == pending,
+            "App cutoff spent the proof before cancellation",
+        )?;
+        closed.browse(&mut jar, "DELETE", CANCEL, None)?.expect(
+            "cancel during App cutoff",
+            204,
+            "",
+        )?;
+        check(
+            jar.0.is_empty() && proofs()? == pending - 1,
+            "App cutoff left confirmation cookies or a live proof",
+        )?;
+        self.browse(&mut replay, "POST", LINK, Some(&body))?
+            .expect("cancelled proof on enabled App", 409, "challenge_closed")?;
+        check(
+            replay.0.is_empty()
+                && counts()? == before
+                && closed.state_of(delivered)?["state"] == "needs_principal",
+            "App cutoff changed accounts, links or delivered sessions",
+        )?;
+
+        // A Google-first account has no password. Its verified mailbox must still
+        // lead to that same Identity subject, even before it has a pen name.
+        let original = self.track_session(delivered.get(SESSION)?)?;
+        let (reply, fallback) = closed.sign_in(GOOGLE_FIRST_EMAIL)?;
+        reply.expect("email during App cutoff", 200, "needs_principal")?;
+        let fallback = fallback.ok_or("no email session during App cutoff")?;
+        check(
+            closed.track_session(&fallback.session)? == original,
+            "email during App cutoff changed the Google-first subject",
+        )
+    }
+
     pub(super) fn check_logout_during_exchange(&mut self, issuer: &Issuer) -> Result<(), String> {
         let mut jar = Jar::default();
         let attempt = self.start(&mut jar)?;
@@ -91,7 +163,7 @@ impl Flow<'_> {
         let mut delivered = Jar::default();
         let mut browser = Jar::default();
         let attempt = self.start(&mut browser)?;
-        let path = self.approve(issuer, &attempt, "Sub-Lost", gmail("lost.reply@gmail.com"))?;
+        let path = self.approve(issuer, &attempt, "Sub-Lost", gmail(GOOGLE_FIRST_EMAIL))?;
         let db = &self.run.scratch.admin_identity;
         let count = || sql(db, "SELECT count(*) FROM sessions");
         let before = count()?;
@@ -100,7 +172,7 @@ impl Flow<'_> {
         let first = self.arrive(&mut browser.clone(), &path)?;
         landed(&first, "lost response", &format!("ok{NEXT}"))?;
         delivered.keep(&first);
-        let original = self.track_google_session(&delivered)?;
+        let original = self.track_session(delivered.get(SESSION)?)?;
         let replay = self.arrive(&mut browser, &path)?;
         landed(&replay, "retry after lost response", "closed")?;
         no_cookies(&replay, "retry after lost response")?;
@@ -124,9 +196,7 @@ impl Flow<'_> {
         landed(&again, "return after cancellation", &format!("ok{NEXT}"))?;
         check(
             self.state_of(&delivered)?["state"] == "needs_principal"
-                && self.subject_of(&Client {
-                    session: delivered.get(SESSION)?.to_owned(),
-                })? == original,
+                && self.track_session(delivered.get(SESSION)?)? == original,
             "return visit lost the confirmed link",
         )?;
         Ok(delivered)

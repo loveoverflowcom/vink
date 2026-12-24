@@ -456,7 +456,7 @@ tới một proxy CONNECT từ chối mọi kết nối, vì bản mặc định
 
 Từ PR 4, `cargo xtask verify api live --scenario google-sign-in` chạy `vink-app` và `vink-identity` thật trên hai database với
 issuer giả đó ở tiến trình riêng, `vink-identity` build bằng feature `google-fixture`. Các ca gồm callback kiểu trình duyệt, HEAD, state và cookie
-sai, hai nhánh mã, hai tab, dùng lại cookie sau logout, đình chỉ, khóa tài khoản, tắt cờ phía Identity và Identity dừng
+sai, hai nhánh mã, hai tab, dùng lại cookie sau logout, đình chỉ, khóa tài khoản, tắt cờ riêng từng phía và Identity dừng
 ([google_sign_in.rs](../../../xtask/src/identity/email_code/google_sign_in.rs)). Client của lane tự giữ cookie, nên chưa kiểm thứ tự
 trình duyệt áp hai `Set-Cookie`. Phía server, phiên của lượt bị thay đã thu hồi, nên cookie đến sau không mở được phiên cũ.
 
@@ -470,7 +470,16 @@ Cả hai tab phải trở về màn đăng nhập và API tài khoản phải t�
 Lane `identity-rpc` kiểm tệp theo realm. Lane `google-sign-in` còn chạy callback với proxy từ chối
 và kiểm hai lối đăng nhập cũ qua App. Xem [runbook](authentication-operations.md#32-google-cho-product-web).
 
-`NOT_RUN`: đăng nhập Google thật, proxy production, tải thật và review bảo mật độc lập.
+Khi App tắt Google và Identity vẫn hoạt động, lane kiểm mã đúng bị từ chối, hủy lượt chờ,
+phát lại trên App đang bật, giữ phiên đã giao và OTP vào đúng subject tạo bằng Google.
+[Diễn tập PostgreSQL #1247](https://github.com/loveoverflowcom/vink/issues/1247#issuecomment-8037230458)
+trên cặp `d11c0706` → `368078b6` cho thấy App và Identity cũ đều trả `503 diverged`
+trên schema mới. Phải [bảo trì và kiểm phục hồi](authentication-operations.md#32-google-cho-product-web)
+cho cặp này. Tắt cờ giữ liên kết, hạ schema làm mất liên kết.
+
+[Review bảo mật #1246](https://github.com/loveoverflowcom/vink/issues/1246#issuecomment-8036793100)
+độc lập trên `b2f1f0c4`, tự rà phần sửa `a4d0098d`. Còn thiếu kiểm tra log, cache và
+chênh lệch thời gian tại host. `NOT_RUN` với Google thật, proxy production và tải thật.
 
 ## 9. Điểm còn mở
 
