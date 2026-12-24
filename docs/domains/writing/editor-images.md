@@ -11,7 +11,7 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
 | Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. [Gửi và xem đúng bản có ảnh](#duyệt-bản-có-ảnh-1221) đã có trong thử nghiệm khi cấu hình kho. Trong thử nghiệm, [Reader](#đọc-ảnh-công-khai-1222) nhận ảnh theo con trỏ công khai sau khi người duyệt kiểm tra đúng bản gửi. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
-| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219), [#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Chưa có kiểm chứng tích hợp WR-08. Tình huống và lệnh cần chạy nằm trong [các phần của epic](https://github.com/loveoverflowcom/vink/issues/1212). |
+| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219), [#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Đường đầy đủ từ `/desk/new` tới Reader đã chạy trên Chrome, Safari trong iOS Simulator và Gboard trong Android Emulator. [Nghiệm thu Web](#nghiệm-thu-web-1223) còn thiếu thiết bị thật và trình đọc màn hình, nên CMP chưa bắt đầu. |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
 album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại ảnh hoặc quyền chuyển thể.
@@ -99,8 +99,8 @@ số đo nằm ở [README của Editor](../../../apps/vink-web/editor/README.md
 **`CHOICE-01`: thiếu OffscreenCanvas thì báo không hỗ trợ tại lượt ảnh, chữ vẫn lưu bình thường.** Không làm đường dự phòng trên luồng chính,
 vì hai lý do. Khi gõ trong lúc chuẩn bị bốn ảnh, canvas trên luồng chính đẩy p95 từ 36,5 lên 79,6 ms, và lên 356,7 ms trên máy yếu mô phỏng.
 Worker giữ 36,3 và 57,1 ms. Ngoài ra Tailwind v4 mà Web đang dùng yêu cầu [Safari 16.4, Chrome 111, Firefox 128](../../engineering/tailwind-web-foundation.md),
-các bản này đều có OffscreenCanvas trong Worker, nên đường dự phòng gần như không có người dùng. Safari `NOT_RUN`, cần đo trên thiết bị ở
-[nghiệm thu Web](https://github.com/loveoverflowcom/vink/issues/1223).
+các bản này đều có OffscreenCanvas trong Worker, nên đường dự phòng gần như không có người dùng. Safari 26.5 trong iOS Simulator đạt cùng hợp đồng.
+Nó không mã hóa được WebP nên gửi PNG hoặc JPEG đã xử lý. Thiết bị thật còn thiếu ở [nghiệm thu Web](#nghiệm-thu-web-1223).
 
 ## Chèn ảnh trong Editor (#1219)
 
@@ -112,7 +112,8 @@ thẻ này thì Bàn viết không có nút, không giữ ảnh dán và không 
 nên tác giả không gặp lối vào chưa dùng được. Thẻ chỉ quyết định hiển thị. App vẫn tự chặn bằng `404`.
 
 **Ảnh chờ chỉ nằm trong phiên.** Văn bản không chứa chuỗi tạm, URL `blob:`, base64 hay tên tệp. Tham chiếu được ghi sau khi App
-trả ảnh `ready`. Đang gõ tổ hợp thì việc ghi đợi tới khi gõ xong.
+trả ảnh `ready`. Đang gõ dở một từ thì việc ghi đợi tới khi hết từ hoặc hai giây không có phím. Gboard không báo composition trong
+Editor. Trước [#1223](https://github.com/loveoverflowcom/vink/issues/1223), ảnh tới giữa từ làm Gboard quên từ đó và “đường” thành “đươngf”.
 
 **Điều kiện gửi.** Bài phải có chữ, bản 1 đã được xác nhận và tác giả còn phiên. Ảnh dán vào bài trống ở lại máy, khung ảnh mời
 thêm tiêu đề hoặc vài chữ, không tạo nháp rỗng. Mất phiên hoặc đổi tài khoản thì yêu cầu đang gửi bị hủy và phản hồi cũ mất hiệu lực.
@@ -404,6 +405,48 @@ và đối chiếu byte. Quyền mất trả 404 kể cả với ETag cũ. Lỗi
 Khi tải lỗi, kiểm HEAD để phân biệt mất quyền với mất mạng. Khi mất quyền, bỏ khung và kiểm lại trang.
 Tab khách không nhận xác nhận thay đổi của tác giả và theo [nhịp READ-02](../public-reading/read-freshness.md#ảnh-của-bản-đăng-1222).
 Không hứa xóa bản sao đã tải hoặc thông báo đồng thời cho mọi tab.
+
+## Nghiệm thu Web (#1223)
+
+Chưa đủ để bắt đầu CMP. Luồng chạy trọn trong môi trường thử, nhưng các dòng `NOT_RUN` dưới đây là phép kiểm bắt buộc.
+Giao diện khung ảnh theo [LayoutSpec R2](editor-images-layout.md) cũng chưa làm và phần lớn R2 còn chờ duyệt.
+
+| Tình huống | Kiểm ở đâu |
+| --- | --- |
+| Dán ba ảnh ở `/desk/new` trên mạng chậm, một ảnh lỗi, một ảnh tới giữa lúc gõ, đổi tab, hoàn tác, sửa mô tả, thử lại, lưu, mở lại và đọc riêng | [image-acceptance-smoke.mjs](../../../apps/vink-web/e2e/image-acceptance-smoke.mjs) trong `editor-first-draft`, ở máy bàn và cỡ điện thoại |
+| Mất kho thật, hết chỗ thật, tắt nhận ảnh | Cùng file, trong `editor-chrome` |
+| Bản B thay bản A trên Reader, URL và ETag cũ, rút bài | Cùng file, trong `publication` |
+| Mất phiên, hai chủ, hai tab, mất ACK, đua dọn, đổi bản và thu hồi quyền | PG `work_images`, `draft_images`, `media_reconcile`, `review_images`, `reader_images` |
+
+| Host | Kiểm được | Kết quả |
+| --- | --- | --- |
+| Chrome trên macOS, rộng 320, 390, 1.280 và 1.440 px, sáng và tối, chữ 100% và 200%, có lượt chỉ cao 420 px | Hành trình đủ ba ảnh, bàn phím, cây trợ năng, không tràn ngang, con trỏ không bị che. Cảm ứng, Telex và VNI là mô phỏng | `PASS` |
+| Safari 26.5, iOS Simulator | Hợp đồng chuẩn bị ảnh. Dán ba ảnh, gõ mô phỏng, lưu, mở lại, đọc riêng | `PASS` |
+| Chrome 158 và Gboard tiếng Việt, Android Emulator | Gõ Telex bằng từng phím trên bàn phím ảo khi ba ảnh trả lời ngược thứ tự. Con trỏ nằm trên bàn phím | `PASS` sau khi sửa lỗi mất dấu |
+| Điện thoại iOS và Android thật, cảm ứng thật | | `NOT_RUN`, chưa có thiết bị |
+| Telex của macOS, UniKey trên Windows | | `NOT_RUN` |
+| VoiceOver, TalkBack, NVDA | Mới kiểm tên, vai trò và thứ tự trên cây trợ năng | `NOT_RUN` |
+| Safari trên macOS, Firefox với toàn hành trình | Firefox mới có hợp đồng chuẩn bị ảnh | `NOT_RUN` |
+
+**Giá khi dán bốn ảnh.** Đo ngày 24/12/2026 trên Apple M4, Chrome 159 headless, bản release, ba lượt mỗi bên, cùng 40 từ gõ bằng composition
+mô phỏng. Bốn ảnh dựng nặng 1,5 đến 2,3 MB, qua App và kho thật trên cùng máy.
+
+| | Phím | p50 / p95 / chậm nhất (ms) | Khoảng trống khung hình dài nhất | Tác vụ dài | CPU của trang | Cả bốn ảnh vào bài |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Không có ảnh | 513 | 13,4 / 54,7 / 60,9 | 17 ms | 0 | 1,61 giây | |
+| Dán bốn ảnh | 514 | 14,3 / 49,0 / 72,6 | 17 ms | 0 | 2,64 giây | 5,0 giây |
+
+Bài không có ảnh chỉ tải `vink-editor.js` (423 KB trước nén). Ảnh đầu tiên tải thêm Worker 7 KB. Bộ nhớ tăng 31 MiB so với ngay trước khi dán,
+nhưng mức nền đó đã gồm phần dựng ảnh mẫu nên số thật có thể cao hơn. [Phép đo riêng bước chuẩn bị](../../../apps/vink-web/editor/README.md#kiểm-và-đo)
+ghi 116 MiB. Chất lượng ảnh và chữ cũng nằm ở đó. Chưa đo trên điện thoại hay máy yếu với toàn luồng.
+
+**Tắt nhận ảnh.** Bỏ `VINK_MEDIA_UPLOADS`, giữ `VINK_MEDIA_ROOT` rồi khởi động lại App. Nút **Chèn ảnh** biến mất, API nhận ảnh trả `404`,
+dán chữ kèm ảnh vẫn giữ chữ. Ảnh đã lưu vẫn đọc và lưu lại được trong nháp, bản duyệt và Reader. Bỏ cả `VINK_MEDIA_ROOT` thì ảnh cũ
+cũng ngừng đọc được. Phục hồi kho theo [runbook](../../../services/vink-media/README.md#5-đối-soát-và-phục-hồi). Khi kho mất tạm thời, App trả `503`,
+chữ và liên kết ảnh trong nháp giữ nguyên, có kho lại thì ảnh hiện lại.
+
+**Giới hạn đã biết.** Mỗi tác phẩm có 60 chỗ. Ảnh đã tải nhưng bị bỏ khỏi bài vẫn giữ chỗ tới khi Worker dọn, nên tác giả không tự lấy lại
+chỗ ngay được. Dọn mặc định chỉ báo cáo.
 
 ## Ảnh hợp lệ và ảnh được phép đăng
 

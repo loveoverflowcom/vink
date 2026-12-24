@@ -114,8 +114,9 @@ Lỗi mà thử lại chắc chắn vẫn hỏng (loại tệp, tệp hỏng, qu
 - **Tên bài.** Chỉ H1 mở đầu bài là tên bài, nên ảnh không đứng trên nó. Ảnh dán vào bài trống xuống dưới tên bài viết sau đó.
 - **Chỗ đứng hợp lệ.** Ảnh không cắt đôi tiêu đề, chữ đậm, liên kết hay khối mã. Trước khi ghi, bản thử được phân tích lại để
   chắc nút ảnh là ảnh thật và cú pháp quanh nó không đổi.
-- **IME và mô tả.** Không ghi vào văn bản khi đang gõ tổ hợp hoặc đang mở trường mô tả. Con trỏ giữ chỗ trên màn hình khi
-  khung ảnh phía trên đổi chiều cao.
+- **IME và mô tả.** Không ghi vào văn bản khi đang gõ tổ hợp, đang gõ dở một từ hoặc đang mở trường mô tả. Gboard trong Chrome Android
+  viết qua EditContext mà không báo composition, nên từ đang dở được nhận ra từ các phím vừa gõ: hết từ, rời ô soạn hoặc hai giây
+  không có phím thì ảnh mới vào. Con trỏ giữ chỗ trên màn hình khi khung ảnh phía trên đổi chiều cao.
 - **Mô tả** là chữ thường, mọi ký hiệu Markdown trong đó được escape. Ảnh còn trong phiên hiện hình thay cho tham chiếu.
   Đưa vùng chọn vào tham chiếu để sửa nguồn. Mở lại bài thì dựng ảnh có trong `pictures`; byte không tải được thì giữ mô tả
   và cho thử lại.
@@ -168,11 +169,12 @@ Gói rollback có trước #1219 không có Worker và vẫn hợp lệ.
 
 ### Kiểm và đo
 
-Cả hai lệnh chạy tay, không cần App hay PostgreSQL. `VINK_CHROME` chỉ tới Chrome khác khi cần.
+Các lệnh này chạy tay, không cần App hay PostgreSQL. `VINK_CHROME` chỉ tới Chrome khác khi cần. `ios` cần một iOS Simulator đã khởi động.
 
 ```sh
 node --test apps/vink-web/e2e/image-prepare.test.mjs
 VINK_IMAGE_BROWSER=firefox node --test apps/vink-web/e2e/image-prepare.test.mjs
+VINK_IMAGE_BROWSER=ios VINK_IOS_DEVICE=<UDID> node --test apps/vink-web/e2e/image-prepare.test.mjs
 node apps/vink-web/e2e/image-prepare-burst.mjs anh-1.jpg anh-2.jpg trang-chu.png tranh.png
 ```
 
@@ -206,8 +208,16 @@ Máy chủ giữ nguyên bitstream của mọi WebP trong bảng, nên không c�
 thu nhỏ của canvas mềm hơn Lanczos. Chữ và dấu vẫn đọc rõ khi xem ở 100%. Đổi sang `resizeQuality: 'high'` của `createImageBitmap`
 cho đúng cùng pixel mà chậm hơn 2,4 lần. Ảnh 24 MP xuất PNG nặng 8,0 MB so với 0,84 MB của JPEG, nên ảnh chụp dự phòng dùng JPEG.
 
-**Giới hạn đã biết.** Safari `NOT_RUN`, chưa có thiết bị. Đường không có WebP mới được giả lập trên Chrome và Firefox. Chưa đo điện thoại, IME
-hệ điều hành và ảnh máy ảnh thật. JPEG bị cắt rồi gắn lại dấu kết thúc vẫn được nhận, phần thiếu hiện màu xám.
+Safari 26.5 trong iOS Simulator không mã hóa được WebP. Trang chữ 1.240 × 1.754 ra PNG 528 KB so với 366 KB của Chrome, trang chữ dài
+ra PNG 1,8 MB so với 0,75 MB. Sau codec máy chủ, hai bên ngang nhau: 42,8 và 42,6 dB, 31,7 và 31,0 dB.
+
+Hành trình ba ảnh trong Safari cần App đang chạy có bật nhận ảnh:
+
+```sh
+VINK_IOS_DEVICE=<UDID> node apps/vink-web/e2e/image-safari.mjs http://127.0.0.1:3000 target/safari
+```
+
+**Giới hạn đã biết.** Chưa đo điện thoại thật và ảnh máy ảnh thật. JPEG bị cắt rồi gắn lại dấu kết thúc vẫn được nhận, phần thiếu hiện màu xám.
 JPEG CMYK được trình duyệt chuyển màu, trong khi máy chủ từ chối nếu nhận thẳng.
 
 ## Build
