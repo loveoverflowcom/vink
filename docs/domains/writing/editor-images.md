@@ -433,11 +433,11 @@ mô phỏng. Bốn ảnh dựng nặng 1,5 đến 2,3 MB, qua App và kho thật
 
 | | Phím | p50 / p95 / chậm nhất (ms) | Khoảng trống khung hình dài nhất | Tác vụ dài | CPU của trang | Cả bốn ảnh vào bài |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Không có ảnh | 513 | 13,4 / 54,7 / 60,9 | 17 ms | 0 | 1,61 giây | |
-| Dán bốn ảnh | 514 | 14,3 / 49,0 / 72,6 | 17 ms | 0 | 2,64 giây | 5,0 giây |
+| Không có ảnh | 514 | 13,3 / 52,9 / 67,5 | 17 ms | 0 | 1,43 giây | |
+| Dán bốn ảnh | 513 | 12,2 / 48,8 / 67,9 | 17 ms | 0 | 2,58 giây | 4,7 giây |
 
-Bài không có ảnh chỉ tải `vink-editor.js` (423 KB trước nén). Ảnh đầu tiên tải thêm Worker 7 KB. Bộ nhớ tăng 31 MiB so với ngay trước khi dán,
-nhưng mức nền đó đã gồm phần dựng ảnh mẫu nên số thật có thể cao hơn. [Phép đo riêng bước chuẩn bị](../../../apps/vink-web/editor/README.md#kiểm-và-đo)
+Bài không có ảnh chỉ tải `vink-editor.js` (423 KB trước nén). Ảnh đầu tiên tải thêm Worker 7 KB. Hai lần đo cho bộ nhớ tăng 31 và 57 MiB
+so với ngay trước khi dán, nhưng mức nền đó đã gồm phần dựng ảnh mẫu nên số thật có thể cao hơn. [Phép đo riêng bước chuẩn bị](../../../apps/vink-web/editor/README.md#kiểm-và-đo)
 ghi 116 MiB. Chất lượng ảnh và chữ cũng nằm ở đó. Chưa đo trên điện thoại hay máy yếu với toàn luồng.
 
 **Tắt nhận ảnh.** Bỏ `VINK_MEDIA_UPLOADS`, giữ `VINK_MEDIA_ROOT` rồi khởi động lại App. Nút **Chèn ảnh** biến mất, API nhận ảnh trả `404`,
