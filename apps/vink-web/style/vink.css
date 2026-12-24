@@ -3897,6 +3897,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   outline-offset: calc(-1 * var(--vk-size-focus-ring));
 }
 .vk-saved-list {
+  container: saved-list / inline-size;
   display: grid;
   gap: 8px;
   margin-block: var(--vk-space-6) var(--vk-space-4);
@@ -3936,39 +3937,49 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-saved-row__fact { display: inline-flex; align-items: center; gap: 6px; }
 .vk-saved-row__excerpt { margin: 0; max-inline-size: 65ch; }
 #saved-tail { text-align: center; }
-/* A saved work that cannot be read: a dashed outline in place of a filled card. Its height
- * follows its content, close to that of a readable card. */
+/* Unreadable works keep the same order and width, with no excerpt or reading link. */
 .vk-library-card.vk-library-card--neutral,
 .vk-saved-card[data-neutral] {
   background: transparent;
   border: 1px dashed var(--vk-outline-variant);
-  padding-block: var(--vk-space-4);
+  padding: var(--vk-space-2) min(var(--vk-space-3), 12px);
+  block-size: auto;
 }
-.vk-saved-card[data-neutral] { grid-template-columns: minmax(0, 1fr) auto; }
-.vk-saved-neutral { display: flex; align-items: center; gap: var(--vk-space-4); min-inline-size: 0; }
+.vk-saved-card[data-neutral] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--vk-space-2);
+}
+.vk-saved-neutral {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--vk-space-2); min-inline-size: 0;
+}
 .vk-saved-neutral__mark {
   display: grid; place-items: center; flex: none;
-  inline-size: 48px; block-size: 48px;
+  inline-size: var(--vk-size-avatar-sm); block-size: var(--vk-size-avatar-sm);
   border-radius: 50%;
   color: var(--vk-primary);
   background: var(--vk-surface-container);
 }
-.vk-saved-neutral__text { display: grid; gap: var(--vk-space-3); min-inline-size: 0; overflow-wrap: anywhere; }
+.vk-saved-neutral__mark .vk-ui-icon { inline-size: var(--vk-size-icon-sm); block-size: var(--vk-size-icon-sm); }
+.vk-saved-neutral__text {
+  display: grid; gap: var(--vk-space-2); flex: 1 1 8rem; min-inline-size: 0; overflow-wrap: anywhere;
+}
 .vk-saved-neutral__title {
   color: var(--vk-on-surface);
-  font-family: var(--vk-type-title-font); font-size: calc(var(--vk-type-body-size) * 1.0625);
+  font-family: var(--vk-type-title-font); font-size: var(--vk-type-body-size); line-height: 1.4;
 }
+.vk-saved-neutral .vk-ui-avatar { --vk-ui-avatar-size: var(--vk-size-icon); }
 .vk-saved-neutral__detail {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-inline-size: 0;
   color: var(--vk-on-surface-variant);
   font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-font-ui);
 }
-/* The Account preview has no action, so the card stacks and centres. */
-.vk-library-card--neutral .vk-saved-neutral { flex-direction: column; gap: var(--vk-space-2); text-align: center; }
-.vk-library-card--neutral .vk-saved-neutral__mark { inline-size: 40px; block-size: 40px; }
-.vk-library-card--neutral .vk-saved-neutral__text { justify-items: center; }
-.vk-library-card--neutral .vk-saved-neutral__detail { justify-content: center; }
-@media (max-width: 359px) {
+/* Keep space for the pending indicator at the trailing edge of the text button. */
+@container saved-list (width < 28rem) {
+  .vk-saved-card[data-neutral] { padding-inline: var(--vk-space-2) var(--vk-space-1); column-gap: var(--vk-space-1); }
+  .vk-saved-card[data-neutral] .vk-ui-button { padding-inline-start: var(--vk-space-1); }
+  .vk-saved-neutral .vk-saved-row__fact > [aria-hidden] { display: none; }
+}
+@container saved-list (width < 19rem) {
   .vk-saved-card[data-neutral] { grid-template-columns: minmax(0, 1fr); }
   .vk-saved-card[data-neutral] .vk-saved-row__action { justify-self: end; }
 }
@@ -3979,7 +3990,11 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   color: var(--vk-primary);
   background-color: var(--vk-bg-inset);
 }
-.vk-saved-card[data-neutral] .vk-ui-button { min-block-size: var(--vk-size-hit-target); }
+.vk-saved-card[data-neutral] .vk-ui-button {
+  min-block-size: var(--vk-size-hit-target);
+  min-inline-size: var(--vk-size-hit-target);
+  padding-block: var(--vk-space-1);
+}
 .vk-saved-row__action .vk-ui-action__note {
   position: absolute;
   clip-path: inset(50%);

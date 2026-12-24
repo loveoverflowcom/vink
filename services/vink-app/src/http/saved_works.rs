@@ -13,7 +13,7 @@ use super::proto::{common_pb, saved_works_pb};
 use super::wire::{FromProto, ToProto, WireBody, Wired};
 use super::{Actor, ApiError, AppState, contract::AuthorProjection, drafts::decode};
 use crate::{
-    application::saved_works::{ListItem, SavedWorksError},
+    application::saved_works::{ListItem, SavedWorksError, UnreadableWork},
     domain::{
         ids::{PrincipalId, WorkId},
         saved_work::{SaveError, SaveIntent, SavedGeneration, SavedWork},
@@ -69,20 +69,43 @@ enum Item {
         excerpt: Option<String>,
         author: AuthorProjection,
     },
-    Hidden {
-        work_id: Uuid,
-        generation: i64,
-    },
-    AuthorDeleted {
-        work_id: Uuid,
-        generation: i64,
-        author: AuthorProjection,
-        #[serde(
-            with = "time::serde::rfc3339::option",
-            skip_serializing_if = "Option::is_none"
-        )]
-        first_published_at: Option<OffsetDateTime>,
-    },
+    Hidden(Unreadable),
+    AuthorDeleted(Unreadable),
+}
+
+#[derive(Serialize)]
+struct Unreadable {
+    work_id: Uuid,
+    generation: i64,
+    author: AuthorProjection,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    first_published_at: Option<OffsetDateTime>,
+}
+
+impl From<UnreadableWork> for Unreadable {
+    fn from(work: UnreadableWork) -> Self {
+        Self {
+            work_id: work.work_id,
+            generation: work.generation,
+            author: AuthorProjection::from(&work.author),
+            first_published_at: work.first_published_at,
+        }
+    }
+}
+
+impl ToProto for Unreadable {
+    type Proto = saved_works_pb::UnreadableSavedWork;
+    fn to_proto(&self) -> Self::Proto {
+        saved_works_pb::UnreadableSavedWork {
+            work_id: self.work_id.to_string(),
+            generation: self.generation,
+            author: Some(common_pb::AuthorProjection::from(&self.author)),
+            first_published_at_rfc3339: self.first_published_at.map(super::proto::rfc3339),
+        }
+    }
 }
 
 impl From<ListItem> for Item {
@@ -107,24 +130,8 @@ impl From<ListItem> for Item {
                 excerpt,
                 author: AuthorProjection::from(&author),
             },
-            ListItem::Hidden {
-                work_id,
-                generation,
-            } => Self::Hidden {
-                work_id,
-                generation,
-            },
-            ListItem::AuthorDeleted {
-                work_id,
-                generation,
-                author,
-                first_published_at,
-            } => Self::AuthorDeleted {
-                work_id,
-                generation,
-                author: AuthorProjection::from(&author),
-                first_published_at,
-            },
+            ListItem::Hidden(work) => Self::Hidden(work.into()),
+            ListItem::AuthorDeleted(work) => Self::AuthorDeleted(work.into()),
         }
     }
 }
@@ -143,12 +150,6 @@ impl ToProto for Page {
     type Proto = saved_works_pb::SavedWorksPage;
     fn to_proto(&self) -> Self::Proto {
         use saved_works_pb::saved_work_row::Kind;
-        let unreadable = |work_id: &Uuid, generation: &i64| saved_works_pb::UnreadableSavedWork {
-            work_id: work_id.to_string(),
-            generation: *generation,
-            author: None,
-            first_published_at_rfc3339: None,
-        };
         saved_works_pb::SavedWorksPage {
             items: self
                 .items
@@ -174,21 +175,8 @@ impl ToProto for Page {
                             excerpt: excerpt.clone(),
                             author: Some(common_pb::AuthorProjection::from(author)),
                         }),
-                        Item::Hidden {
-                            work_id,
-                            generation,
-                        } => Kind::Hidden(unreadable(work_id, generation)),
-                        Item::AuthorDeleted {
-                            work_id,
-                            generation,
-                            author,
-                            first_published_at,
-                        } => Kind::AuthorDeleted(saved_works_pb::UnreadableSavedWork {
-                            author: Some(common_pb::AuthorProjection::from(author)),
-                            first_published_at_rfc3339: first_published_at
-                                .map(super::proto::rfc3339),
-                            ..unreadable(work_id, generation)
-                        }),
+                        Item::Hidden(work) => Kind::Hidden(work.to_proto()),
+                        Item::AuthorDeleted(work) => Kind::AuthorDeleted(work.to_proto()),
                     }),
                 })
                 .collect(),
@@ -508,16 +496,22 @@ mod tests {
                         false,
                     ),
                 },
-                ListItem::Hidden {
+                ListItem::Hidden(UnreadableWork {
                     work_id: id("55555555-5555-4555-8555-555555555555"),
                     generation: 4,
-                },
-                ListItem::AuthorDeleted {
+                    author: AuthorAttribution::project(
+                        "Nhật Ánh".into(),
+                        Some("ngay-nang".into()),
+                        false,
+                    ),
+                    first_published_at: Some(datetime!(2026-01-02 08:00 UTC)),
+                }),
+                ListItem::AuthorDeleted(UnreadableWork {
                     work_id: id("66666666-6666-4666-8666-666666666666"),
                     generation: 2,
                     author: AuthorAttribution::Deleted,
                     first_published_at: Some(datetime!(2026-01-05 07:30 UTC)),
-                },
+                }),
             ]
             .into_iter()
             .map(Item::from)

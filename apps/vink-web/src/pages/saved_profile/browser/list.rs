@@ -305,10 +305,9 @@ impl ListOwner {
                     self.state.update(|list| {
                         if let Some(row) = list.rows.iter_mut().find(|row| row.work_id() == work) {
                             match row {
-                                SavedWorkRow::Readable { generation, .. }
-                                | SavedWorkRow::Hidden { generation, .. }
-                                | SavedWorkRow::AuthorDeleted { generation, .. } => {
-                                    *generation = current
+                                SavedWorkRow::Readable { generation, .. } => *generation = current,
+                                SavedWorkRow::Hidden(work) | SavedWorkRow::AuthorDeleted(work) => {
+                                    work.generation = current
                                 }
                             }
                         }
@@ -519,10 +518,8 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
     let label = Signal::derive(move || {
         row.with(|row| match row {
             Some(SavedWorkRow::Readable { title, .. }) => format!("Bỏ lưu: {title}"),
-            Some(SavedWorkRow::AuthorDeleted { .. }) => {
-                "Bỏ lưu nội dung đã được tác giả xoá".into()
-            }
-            Some(SavedWorkRow::Hidden { .. }) => "Bỏ lưu nội dung đã ẩn".into(),
+            Some(SavedWorkRow::AuthorDeleted(_)) => "Bỏ lưu nội dung đã được tác giả xoá".into(),
+            Some(SavedWorkRow::Hidden(_)) => "Bỏ lưu nội dung đã ẩn".into(),
             None => "Bỏ lưu".into(),
         })
     });
@@ -537,7 +534,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
         row.with(|row| {
             matches!(
                 row,
-                Some(SavedWorkRow::Hidden { .. } | SavedWorkRow::AuthorDeleted { .. })
+                Some(SavedWorkRow::Hidden(_) | SavedWorkRow::AuthorDeleted(_))
             )
         })
     });
@@ -581,15 +578,15 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                 </p>
                             }.into_any()
                         }
-                        Some(SavedWorkRow::Hidden { .. }) => view! { <NeutralSaved icon=IconName::VisibilityOff message="Nội dung đã được ẩn" /> }.into_any(),
-                        Some(SavedWorkRow::AuthorDeleted { author, first_published_at, .. }) => view! { <NeutralSaved icon=IconName::Block message="Nội dung đã được tác giả xoá" author first_published_at /> }.into_any(),
+                        Some(SavedWorkRow::Hidden(work)) => view! { <NeutralSaved message=super::HIDDEN work /> }.into_any(),
+                        Some(SavedWorkRow::AuthorDeleted(work)) => view! { <NeutralSaved message=super::DELETED work /> }.into_any(),
                         None => ().into_any(),
                     }}
                 </div>
                 <div class="vk-saved-row__action">
                     {move || if neutral.get() {
                         view! {
-                            <Button id=format!("saved-remove-{}", id.get_value()) variant=ButtonVariant::Tonal
+                            <Button id=format!("saved-remove-{}", id.get_value()) variant=ButtonVariant::Text
                                 accessible_label=label state=phase
                                 on_press=move |_| list.operate(id.get_value(), false)>"Bỏ lưu"</Button>
                         }.into_any()

@@ -708,6 +708,17 @@ impl WireDecode for SavedWorkState {
     type Proto = saved_works_pb::SavedWorkState;
 }
 
+impl From<saved_works_pb::UnreadableSavedWork> for crate::contract::UnreadableSavedWork {
+    fn from(work: saved_works_pb::UnreadableSavedWork) -> Self {
+        Self {
+            work_id: work.work_id,
+            generation: work.generation,
+            author: work.author.map(AuthorProjection::from),
+            first_published_at: work.first_published_at_rfc3339,
+        }
+    }
+}
+
 impl TryFrom<saved_works_pb::SavedWorksPage> for SavedWorksPage {
     type Error = Refusal;
     fn try_from(pb: saved_works_pb::SavedWorksPage) -> Result<Self, Refusal> {
@@ -730,16 +741,8 @@ impl TryFrom<saved_works_pb::SavedWorksPage> for SavedWorksPage {
                                 .author
                                 .map_or(AuthorProjection::Unsupported, AuthorProjection::from),
                         },
-                        Kind::Hidden(work) => SavedWorkRow::Hidden {
-                            work_id: work.work_id,
-                            generation: work.generation,
-                        },
-                        Kind::AuthorDeleted(work) => SavedWorkRow::AuthorDeleted {
-                            work_id: work.work_id,
-                            generation: work.generation,
-                            author: work.author.map(AuthorProjection::from),
-                            first_published_at: work.first_published_at_rfc3339,
-                        },
+                        Kind::Hidden(work) => SavedWorkRow::Hidden(work.into()),
+                        Kind::AuthorDeleted(work) => SavedWorkRow::AuthorDeleted(work.into()),
                     })
                 })
                 .collect::<Result<_, Refusal>>()?,

@@ -42,9 +42,10 @@ Mỗi request kiểm lại publication và quyền hiện hành trước khi đ�
 | `items[].kind` | Các trường được phép ngoài `kind` | Khi nào trả |
 | --- | --- | --- |
 | `readable` | `work_id`, `generation`, `saved_at` (RFC 3339 UTC), `title`, `form` (nhãn hiện hành hoặc null), `published_at` (RFC 3339 UTC, thời điểm đăng của publication đang phục vụ, cùng ngày Reader hiển thị; App cũ có thể bỏ trống), `excerpt` (trích đoạn công khai của publication đang phục vụ, cùng quy tắc với thẻ Khám phá; null khi bài không có chữ hiển thị, App cũ có thể bỏ trống), `author` theo [attribution v1](social-graph.md) | Publication hiện tại đọc được. Mở Reader theo WorkId; chỉ byline được phép mới có handle/link. |
-| `hidden` | `work_id`, `generation` | Tác giả chuyển riêng tư sau công khai; DTO đủ cho Bỏ lưu. |
-| `author_deleted` | `work_id`, `generation`, `author` theo [attribution v1](social-graph.md) (`hidden` không có), `first_published_at` (RFC 3339 UTC, chỉ nguồn `exact`, vắng khi `legacy`, không rõ mốc hoặc App cũ) | Tombstone do tác giả xóa bài/tài khoản tác giả bị xóa. Web hiện ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu biết. Tài khoản đã xóa chỉ có nhãn “Tài khoản đã xóa” thay cho tên và ảnh. Khi App cũ vắng `author`, Web dùng câu phụ trung tính. |
+| `hidden` hoặc `author_deleted` | `work_id`, `generation`, `author` theo [attribution v1](social-graph.md), `first_published_at` (RFC 3339 UTC, chỉ nguồn `exact`, vắng khi `legacy`, không rõ mốc hoặc App cũ) | `hidden` khi tác giả chuyển riêng tư sau công khai. `author_deleted` khi bài hoặc tài khoản bị tác giả xóa có trang thay thế. Cùng kiểu `UnreadableSavedWork` ở Protobuf. |
 | Gone (nội bộ) | — | Admin gỡ hoặc không tìm thấy: loại hẳn khỏi JSON. Quan hệ có thể khôi phục giữ saved_at. |
+
+Hai loại dòng trung tính chỉ khác câu mô tả trên Web. Cả hai có ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu biết. Tài khoản đã xóa chỉ có nhãn “Tài khoản đã xóa” thay cho tên và ảnh. Khi App cũ vắng `author`, Web dùng câu phụ trung tính. Không gửi nhan đề, trích đoạn, thể loại, ngày lưu hoặc liên kết đọc.
 
 Mỗi lần truy vấn lấy metadata công khai từ nguồn hiện hành. Quan hệ/fence không lưu tiêu đề, thẻ, byline hay trích đoạn. Một bài đã lưu chuyển sang riêng tư giữa hai trang chỉ có thể xuất hiện như `hidden`; công khai lại khi còn quan hệ giữ saved_at. Xóa tài khoản người lưu xóa toàn bộ quan hệ và fence của họ.
 

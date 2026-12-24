@@ -75,7 +75,7 @@ Screen #author — /@handle
   11 rem, đưa thời gian xuống ngay dưới bút danh và bỏ dấu ngăn.
   Chỉ khi tràn mới hiện nút Trước và Sau không viền. Bấm nút hoặc vuốt để chuyển trang.
   Không tự chạy, không có Xem tất cả ở Đọc gần đây. Đã lưu là danh sách
-  dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài có một liên kết
+  dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài đọc được có một liên kết
   chính với tên truy cập đầy đủ. Tách Bỏ lưu khỏi liên kết bài trên màn đầy đủ.
 - **Tiêu đề và trạng thái trống (#1152).** Hai H2 có icon đầu (đồng hồ lịch sử, dấu trang)
   màu `primary` và chữ `on-primary-container`, để khác chữ thường mà không giống liên kết
@@ -127,14 +127,18 @@ tác giả ẩn hoặc xóa bài. Dòng trung tính nằm chung danh sách đún
 và có thiết kế riêng (bản C, chủ sản phẩm duyệt ngày 24/12/2026;
 [VDR-SAVED-WORKS@r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PENDING`):
 
-- Khung viền nét đứt trên nền trang thay cho thẻ nền đặc, đệm trên dưới 16 px, chiều cao
-  theo nội dung, gần bằng thẻ đọc được.
-- Xem trước xếp dọc, căn giữa: biểu tượng tròn 40 px, câu trung tính, rồi dòng phụ. Danh
-  sách đầy đủ xếp ngang: biểu tượng 48 px, chữ, nút chữ “Bỏ lưu” có tên truy cập trung tính.
-  Xem trước không có thao tác trên thẻ này.
-- Dòng phụ của bài đã xóa: ảnh 24 px, bút danh không liên kết, mốc công khai đầu tiên
-  dạng `hh:mm, dd/mm/yyyy` theo giờ thiết bị, không kèm nhãn. Cách dòng câu trung tính 12 px. Tài khoản đã xóa ghi “Tài khoản đã xóa” với ảnh trống. Không rõ mốc thì bỏ ngày.
-- Dòng phụ của bài đã ẩn: “Bạn vẫn đang lưu mục này.”.
+- Theo yêu cầu thu gọn sau khi xem bản C ngày 24/12, cả hai màn dùng hàng ngang
+  có viền nét đứt trên nền trang, cùng bề rộng với thẻ thường, chiều cao theo nội dung.
+  Ở cỡ chữ mặc định, đệm dọc 8 px, biểu tượng tròn 32 px bên trái, cách nhóm chữ
+  căn trái 8 px. Không ép thẻ cao bằng bài có trích đoạn.
+- Xem trước không có thao tác. Danh sách đầy đủ có nút chữ “Bỏ lưu” ở cuối hàng,
+  không nền khi nghỉ, tên truy cập trung tính, vùng bấm tối thiểu 44 × 44 px.
+  Khi thiếu chỗ, cho chữ và nút xuống hàng, giữ trọn bút danh cùng ngày giờ.
+- Dùng chung một mẫu, cùng biểu tượng mắt gạch chéo, chỉ đổi câu “Nội dung đã được ẩn”
+  hoặc “Nội dung đã được tác giả xoá”. Mỗi bài giữ một dòng riêng.
+- Dòng phụ có ảnh 24 px, bút danh không liên kết, mốc công khai đầu tiên
+  dạng `hh:mm, dd/mm/yyyy` theo giờ thiết bị, không kèm nhãn. Khoảng cách với câu trung tính là 8 px ở cỡ chữ mặc định. Tài khoản đã xóa chỉ ghi “Tài khoản đã xóa”, không ảnh hay chữ cái đại diện. Không rõ mốc thì bỏ ngày.
+- Khi App cũ chưa trả tác giả, dùng câu “Bạn vẫn đang lưu mục này.” cho cả hai trạng thái.
 - Không nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc.
 
 Bài bị gỡ hoặc thiếu không hiện. Giữ thứ tự, phân trang, quyền bỏ lưu và đối soát theo [PRD §18](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works).

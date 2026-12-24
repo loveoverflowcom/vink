@@ -45,11 +45,8 @@ enum Card {
         at: Option<String>,
     },
     Neutral {
-        icon: IconName,
         message: &'static str,
-        /// Đã xóa only.
-        author: Option<AuthorProjection>,
-        first_published_at: Option<String>,
+        work: crate::contract::UnreadableSavedWork,
     },
 }
 
@@ -92,21 +89,13 @@ async fn cards(principal: &str, recent: bool) -> Result<Vec<Card>, ApiError> {
                 author,
                 at: published_at,
             },
-            SavedWorkRow::Hidden { .. } => Card::Neutral {
-                icon: IconName::VisibilityOff,
-                message: "Nội dung đã được ẩn",
-                author: None,
-                first_published_at: None,
+            SavedWorkRow::Hidden(work) => Card::Neutral {
+                message: super::HIDDEN,
+                work,
             },
-            SavedWorkRow::AuthorDeleted {
-                author,
-                first_published_at,
-                ..
-            } => Card::Neutral {
-                icon: IconName::Block,
-                message: "Nội dung đã được tác giả xoá",
-                author,
-                first_published_at,
+            SavedWorkRow::AuthorDeleted(work) => Card::Neutral {
+                message: super::DELETED,
+                work,
             },
         })
         .collect())
@@ -187,9 +176,9 @@ fn Section(
                         on:scroll=move |_| if recent { measure(edges); }>
                         {rows.into_iter().map(move |card| view! {
                             <li>{match card {
-                                Card::Neutral{icon,message,author,first_published_at}=>view! {
+                                Card::Neutral{message,work}=>view! {
                                     <span class="vk-library-card vk-library-card--neutral">
-                                        <NeutralSaved icon message author first_published_at />
+                                        <NeutralSaved message work />
                                     </span>
                                 }.into_any(),
                                 Card::Work{work,title,excerpt,form,author,at}=>{

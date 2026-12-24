@@ -35,19 +35,16 @@ pub enum ListItem {
         excerpt: Option<String>,
         author: AuthorAttribution,
     },
-    Hidden {
-        work_id: Uuid,
-        generation: i64,
-    },
-    /// The work's text is gone. The list owner still learns who wrote it and when it was first
-    /// public (VDR-SAVED-WORKS@r3); no title, excerpt or form.
-    AuthorDeleted {
-        work_id: Uuid,
-        generation: i64,
-        author: AuthorAttribution,
-        /// None = the first public time is unknown.
-        first_published_at: Option<OffsetDateTime>,
-    },
+    Hidden(UnreadableWork),
+    AuthorDeleted(UnreadableWork),
+}
+
+/// Only the private list owner sees the byline and exact first public time.
+pub struct UnreadableWork {
+    pub work_id: Uuid,
+    pub generation: i64,
+    pub author: AuthorAttribution,
+    pub first_published_at: Option<OffsetDateTime>,
 }
 
 pub struct SavedPage {

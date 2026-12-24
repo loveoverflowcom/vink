@@ -33,10 +33,9 @@ message ReadableSavedWork {
 message UnreadableSavedWork {
   string work_id = 1;
   int64 generation = 2;
-  // `author_deleted` rows only (VDR-SAVED-WORKS@r3): who wrote the deleted work. A `hidden` row
-  // never carries it. Absent from an older App.
+  // Both hidden and author_deleted use current attribution. Absent on older servers.
   vink.product.common.v1.AuthorProjection author = 3;
-  // `author_deleted` rows only: when the work first became public. Absent when unknown.
+  // Exact first public time only. Omitted for unknown and legacy pointer times.
   optional string first_published_at_rfc3339 = 4;
 }
 

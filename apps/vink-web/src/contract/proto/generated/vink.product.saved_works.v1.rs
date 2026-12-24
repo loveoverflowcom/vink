@@ -38,11 +38,10 @@ pub struct UnreadableSavedWork {
     pub work_id: ::prost::alloc::string::String,
     #[prost(int64, tag = "2")]
     pub generation: i64,
-    /// `author_deleted` rows only (VDR-SAVED-WORKS@r3): who wrote the deleted work. A `hidden` row
-    /// never carries it. Absent from an older App.
+    /// Both hidden and author_deleted use current attribution. Absent on older servers.
     #[prost(message, optional, tag = "3")]
     pub author: ::core::option::Option<super::super::common::v1::AuthorProjection>,
-    /// `author_deleted` rows only: when the work first became public. Absent when unknown.
+    /// Exact first public time only. Omitted for unknown and legacy pointer times.
     #[prost(string, optional, tag = "4")]
     pub first_published_at_rfc3339: ::core::option::Option<
         ::prost::alloc::string::String,

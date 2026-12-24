@@ -1,15 +1,15 @@
 SELECT s.work_id, s.generation, s.saved_at, s.cursor_key, target.kind,
        target.revision_id, r.title, r.document, a.display_name, a.handle, a.avatar_id, t.label AS form,
        pub.published_at,
-       coalesce(a.retired OR EXISTS (
-           SELECT 1 FROM account_deletions d WHERE d.principal_id = target.owner_id), false) AS author_retired,
+       a.retired OR EXISTS (
+           SELECT 1 FROM account_deletions d WHERE d.principal_id = target.owner_id) AS author_retired,
        f.first_published_at
 FROM saved_works s
 JOIN saved_work_targets target ON target.work_id = s.work_id
 LEFT JOIN revisions r ON r.work_id = target.work_id AND r.id = target.revision_id
 LEFT JOIN publications pub ON pub.work_id = target.work_id AND pub.revision_id = target.revision_id
-LEFT JOIN public_author_attribution a ON target.kind IN ('readable', 'author_deleted') AND a.id = target.owner_id
-LEFT JOIN work_first_publications f ON target.kind = 'author_deleted' AND f.work_id = s.work_id
+JOIN public_author_attribution a ON a.id = target.owner_id
+LEFT JOIN work_first_publications f ON target.kind IN ('hidden', 'author_deleted') AND f.work_id = s.work_id
 LEFT JOIN work_metadata_snapshot_tags slot ON slot.snapshot_id = target.metadata_snapshot_id AND slot.slot = 0
 LEFT JOIN tags t ON t.id = slot.tag_id AND t.status = 'active'
 WHERE s.principal_id = $1 AND s.saved_at IS NOT NULL

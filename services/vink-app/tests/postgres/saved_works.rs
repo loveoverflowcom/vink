@@ -297,10 +297,12 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
     vink.set_private(author(), sample_work(), "saved-set-private", 2)
         .await
         .unwrap();
-    let neutral = |kind| json!({"kind":kind,"work_id":WORK,"generation":2});
+    let first = super::first_publication::exact_time(&pool, WORK).await;
     assert_eq!(
         page(&app, OWNER, None).await["items"],
-        json!([neutral("hidden")])
+        json!([{"kind":"hidden","work_id":WORK,"generation":2,
+            "author":original["author"],
+            "first_published_at":first.format(&time::format_description::well_known::Rfc3339).unwrap()}])
     );
     let denied = change(&app, "PUT", WORK, 1).await;
     assert_eq!(denied, change(&app, "PUT", Uuid::new_v4(), 1).await);
@@ -392,13 +394,6 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
         .bind(WORK).execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
     // A deleted work keeps its byline and first public time, and nothing else of the work.
-    let first: OffsetDateTime = sqlx::query_scalar(
-        "SELECT first_published_at FROM work_first_publications WHERE work_id=$1",
-    )
-    .bind(WORK)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
     assert_eq!(
         page(&app, OWNER, None).await["items"],
         json!([{"kind":"author_deleted","work_id":WORK,"generation":2,
@@ -503,7 +498,9 @@ async fn tied_cursor_skips_gone_survives_clear_and_rechecks_access(pool: PgPool)
     assert_eq!(
         page(&app, OWNER, Some(cursor)).await["items"],
         json!([
-            {"kind":"hidden","work_id":work,"generation":2}
+            {"kind":"hidden","work_id":work,"generation":2,"author":last["items"][0]["author"],
+             "first_published_at":super::first_publication::exact_time(&pool, work).await
+                .format(&time::format_description::well_known::Rfc3339).unwrap()}
         ])
     );
     sqlx::query(
@@ -653,7 +650,7 @@ async fn legacy_pointer_is_not_a_first_publication_time(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn social_retirement_cannot_reveal_a_hidden_publication_time(pool: PgPool) {
+async fn social_retirement_omits_a_hidden_work_without_a_tombstone(pool: PgPool) {
     let app = app(&pool).await;
     let vink = Vink::new(PgStore::new(pool.clone()));
     assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::OK);

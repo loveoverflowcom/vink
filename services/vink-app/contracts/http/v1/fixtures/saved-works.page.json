@@ -19,7 +19,14 @@
     {
       "kind": "hidden",
       "work_id": "55555555-5555-4555-8555-555555555555",
-      "generation": 4
+      "generation": 4,
+      "author": {
+        "kind": "linked",
+        "pen_name": "Nhật Ánh",
+        "handle": "ngay-nang",
+        "href": "/@ngay-nang"
+      },
+      "first_published_at": "2026-01-02T08:00:00Z"
     },
     {
       "kind": "author_deleted",
