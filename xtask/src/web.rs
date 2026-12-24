@@ -173,7 +173,16 @@ impl Server {
     }
 
     /// The same server accepting private work images (WR-08 trial), stored under `media`.
-    fn with_images(mut self, media: &Path) -> Result<Self, String> {
+    fn with_images(self, media: &Path) -> Result<Self, String> {
+        let mut app = self.with_stored_images(media)?;
+        app.env
+            .push(("VINK_MEDIA_UPLOADS".into(), "enabled".into()));
+        Ok(app)
+    }
+
+    /// The same server reading the images under `media` and accepting no new one: the state after
+    /// an operator switches the intake off.
+    fn with_stored_images(mut self, media: &Path) -> Result<Self, String> {
         use std::os::unix::fs::DirBuilderExt as _;
         // The App refuses a store that others on this machine can read.
         std::fs::DirBuilder::new()
@@ -181,10 +190,8 @@ impl Server {
             .mode(0o700)
             .create(media)
             .map_err(|e| format!("{}: {e}", media.display()))?;
-        self.env.extend([
-            ("VINK_MEDIA_ROOT".into(), media.display().to_string()),
-            ("VINK_MEDIA_UPLOADS".into(), "enabled".into()),
-        ]);
+        self.env
+            .push(("VINK_MEDIA_ROOT".into(), media.display().to_string()));
         Ok(self)
     }
 
@@ -1876,6 +1883,7 @@ fn editor_first_drafts(
         )?;
     }
     // #1219: a picture pasted before the first word waits for version 1.
+    // #1223: the whole way from there to the private view, at a desk and on a phone's screen.
     let state = scenario_state(state, "images");
     fixture_phase(
         root,
@@ -1985,6 +1993,53 @@ fn run_web_checks(
                         chrome,
                         &state,
                         &["--phase", "editor-images"],
+                    )
+                })
+            {
+                return false;
+            }
+            // One store: it goes missing, comes back and fills up, then an App reads it without intake.
+            if *scenario == Scenario::EditorChrome
+                && !report.step(
+                    "Editor pictures without their volume, then without intake (#1223)",
+                    || {
+                        let state = scenario_state(state, "editor-images-faults");
+                        let media = state.with_file_name("media");
+                        let author =
+                            || Ok::<_, String>(server.with_principal(SAMPLE_AUTHOR, free_port()?));
+                        for (phase, app) in [
+                            ("editor-images-faults", author()?.with_images(&media)?),
+                            (
+                                "editor-images-read-only",
+                                author()?.with_stored_images(&media)?,
+                            ),
+                        ] {
+                            fixture_phase(root, app, chrome, &state, &["--phase", phase])?;
+                        }
+                        Ok(())
+                    },
+                )
+            {
+                return false;
+            }
+            // AC-04 of #1223 is a measurement: on demand, and only meaningful on a quiet machine.
+            if *scenario == Scenario::EditorChrome
+                && std::env::var("VINK_IMAGE_COST").as_deref() == Ok("1")
+                && !report.step("typing cost of four pasted pictures (#1223)", || {
+                    let state = scenario_state(state, "editor-images-cost");
+                    fixture_phase(
+                        root,
+                        server
+                            .with_principal(SAMPLE_AUTHOR, free_port()?)
+                            .with_images(&state.with_file_name("media"))?,
+                        chrome,
+                        &state,
+                        &[
+                            "--phase",
+                            "editor-images-cost",
+                            "--build-profile",
+                            server.profile_name(),
+                        ],
                     )
                 })
             {

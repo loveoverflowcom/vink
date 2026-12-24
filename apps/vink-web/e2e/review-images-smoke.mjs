@@ -2,7 +2,7 @@
 import { chooseAudience, openPanel } from './editor-panel.mjs';
 import { readImages } from './reader-images-smoke.mjs';
 
-async function savePictures() {
+export async function savePictures() {
   const request = async (path, method = 'GET', data) => {
     const raw = data instanceof Blob;
     const response = await fetch('/api/v1' + path, {

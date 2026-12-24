@@ -3,7 +3,7 @@
 // No npm dependencies: Node.js 22+ (global WebSocket/fetch) and a Chrome/Chromium binary.
 // Run through `cargo xtask verify web`, which prepares a scratch database and the server.
 //
-//   node browser-smoke.mjs --base URL --chrome BIN --state FILE --phase main|after-restart|endorsement|review-withdrawn|appearance|first-paint|bottom-navigation|desk-layout|public-search|public-cache|editor-chrome|editor-images|editor-images-first-draft
+//   node browser-smoke.mjs --base URL --chrome BIN --state FILE --phase main|after-restart|endorsement|review-withdrawn|appearance|first-paint|bottom-navigation|desk-layout|public-search|public-cache|editor-chrome|editor-images|editor-images-first-draft|editor-images-faults|editor-images-read-only|editor-images-cost
 //
 // Evidence limits: text is entered with Input.insertText / Input.imeSetComposition and keys with
 // Input.dispatchKeyEvent, which is programmatic input, not a real OS IME or keyboard layout. One
@@ -44,6 +44,8 @@ import { authorWorks } from './author-works-smoke.mjs';
 import { editorAutosave, holdEditorDebounce } from './editor-autosave.mjs';
 import { editorWriting } from './editor-writing-smoke.mjs';
 import { editorImages, firstDraftImages, imagesClosed } from './editor-images-smoke.mjs';
+import { pictureFaults, pictureJourney, picturesReadOnly } from './image-acceptance-smoke.mjs';
+import { pictureCost } from './image-editor-cost.mjs';
 import { legalClosed, legalGuest, legalMember, legalStandalone } from './legal-smoke.mjs';
 import { editorPaperFirst, writingFocus } from './editor-paper-first-smoke.mjs';
 import { editorDeskRegressions, firstDraftFormat } from './editor-desk-regressions.mjs';
@@ -8065,7 +8067,15 @@ try {
   else if (args.phase === 'select-chevron') await selectChevron(page);
   else if (args.phase === 'editor-chrome') await editorChrome(page);
   else if (args.phase === 'editor-images') await editorImages(page, { args, check, setEditorScene });
-  else if (args.phase === 'editor-images-first-draft') await firstDraftImages(page, { args, check });
+  else if (args.phase === 'editor-images-first-draft') {
+    await firstDraftImages(page, { args, check });
+    const journey = { args, check, setEditorScene, openPage: () => openPage(cdp) };
+    await pictureJourney(page, journey, { name: 'desktop', width: 1280, height: 720, phone: false });
+    await pictureJourney(page, journey, { name: 'phone', width: 390, height: 844, phone: true });
+  }
+  else if (args.phase === 'editor-images-faults') await pictureFaults(page, { args, check });
+  else if (args.phase === 'editor-images-read-only') await picturesReadOnly(page, { args, check });
+  else if (args.phase === 'editor-images-cost') await pictureCost(page, { args, check });
   else if (args.phase === 'editor-first-draft') await firstDraftFormat(page, { args, check });
   else if (args.phase === 'reader-guest-history') await readerGuestHistory(page, { args, check });
   else if (args.phase === 'main') await mainPhase(page);

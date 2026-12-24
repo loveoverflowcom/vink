@@ -1,7 +1,7 @@
 // Test host of the image preparer (#1218): the real bundles behind the Edge's CSP, in a real browser.
 // No App, database or Leptos. editor-images-smoke.mjs covers the Editor that calls it (#1219).
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -86,6 +86,47 @@ export function corpus() {
   }));
 }
 
+/**
+ * Safari on the iOS Simulator has no protocol to drive it from here, so the page asks for its work:
+ * each POST carries the last answer and is held until the next expression. An empty body is a page
+ * that has just loaded.
+ */
+export const AGENT = `(async () => { let last = ''; for (;;) {
+  const code = await (await fetch('/agent', { method: 'POST', body: last })).text();
+  try { last = JSON.stringify({ value: await (0, eval)(code) }); }
+  catch (error) { last = JSON.stringify({ error: String(error) + ' ' + error?.stack }); } } })()`;
+
+export function remotePage() {
+  let idle, answered, loaded = () => {};
+  const within = (promise, what) => {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what}: no answer within 90 s`)), 90_000); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+  };
+  return {
+    async take(request, response) {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      idle = response;
+      if (body) answered?.(JSON.parse(body));
+      else loaded();
+    },
+    /** Resolves when the page that `open` brings up asks for work. */
+    async load(open) {
+      const ready = new Promise((resolve) => { loaded = resolve; });
+      await open();
+      await within(ready, 'page load');
+    },
+    async evaluate(expression) {
+      const answer = new Promise((resolve) => { answered = resolve; });
+      idle.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(expression);
+      const { value, error } = await within(answer, 'page');
+      if (error) throw new Error(error);
+      return value;
+    },
+  };
+}
+
 /** CSR serves the bundles under a revision, the legacy host under /pkg. */
 export const LAYOUTS = { csr: `/_v/${'a'.repeat(40)}/pkg/`, legacy: '/pkg/' };
 
@@ -93,14 +134,16 @@ export async function startHost(files = new Map(), page = '') {
   const built = await bundles();
   const policy = edgePolicy();
   const requests = [];
+  const remote = remotePage();
   const server = createServer((request, response) => {
-    const { pathname } = new URL(request.url, 'http://host');
+    const { pathname, search } = new URL(request.url, 'http://host');
+    if (pathname === '/agent') return void remote.take(request, response);
     requests.push(`${request.method} ${pathname}`);
     const send = (type, body) => {
       response.writeHead(200, { 'content-type': type, 'content-security-policy': policy, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       response.end(body);
     };
-    if (pathname === '/') return send('text/html; charset=utf-8', `<!doctype html><html lang="vi"><title>ảnh</title><input type="file">${page}`);
+    if (pathname === '/') return send('text/html; charset=utf-8', `<!doctype html><html lang="vi"><title>ảnh</title><input type="file">${page}${search === '?agent' ? `<script>${AGENT}</script>` : ''}`);
     if (pathname.startsWith('/files/')) {
       const file = files.get(decodeURIComponent(pathname.slice(7)));
       if (file) return send('application/octet-stream', file);
@@ -115,7 +158,7 @@ export async function startHost(files = new Map(), page = '') {
     response.writeHead(404).end();
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}/`, requests, built, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}/`, requests, built, remote, close: () => { server.close(); server.closeAllConnections(); } };
 }
 
 /** One JSON-over-WebSocket client for both protocols: CDP (Chrome) and WebDriver BiDi (Firefox). */
@@ -145,8 +188,32 @@ async function connect(url) {
   });
 }
 
-/** `kind` is chrome or firefox. `call(fn, ...args)` runs a function in the page and returns its JSON value. */
-export async function openBrowser(kind, { prefs = {}, flags = [] } = {}) {
+const callIn = (evaluate) => async (fn, ...args) => {
+  const json = await evaluate(`(async () => JSON.stringify(await (${fn})(...${JSON.stringify(args)})))()`);
+  return json === undefined ? undefined : JSON.parse(json);
+};
+
+/** Safari on the simulator `VINK_IOS_DEVICE` (default: the booted one). Its page must run AGENT. */
+export function openSimulator(remote) {
+  const device = process.env.VINK_IOS_DEVICE ?? 'booted';
+  const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8' });
+  const { devices } = JSON.parse(simctl('list', 'devices', 'booted', '--json'));
+  const [found] = Object.entries(devices).flatMap(([runtime, list]) => list
+    .filter(({ udid }) => device === 'booted' || udid === device).map(({ name }) => `${name}, ${runtime.split('.').at(-1)}`));
+  if (!found) throw new Error('no booted iOS simulator: xcrun simctl boot <device>');
+  return {
+    kind: 'ios', version: `Safari on ${found} simulator`, evaluate: remote.evaluate, call: callIn(remote.evaluate),
+    goto: (url) => remote.load(() => simctl('openurl', device, url)),
+    async close() {},
+  };
+}
+
+/** `kind` is chrome, firefox or ios. `call(fn, ...args)` runs a function in the page and returns its JSON value. */
+export async function openBrowser(kind, { prefs = {}, flags = [], host } = {}) {
+  if (kind === 'ios') {
+    const simulator = openSimulator(host.remote);
+    return { ...simulator, goto: (url) => simulator.goto(`${url}?agent`) };
+  }
   const firefox = kind === 'firefox';
   // A snap-packaged Firefox only sees its own folder.
   const parent = firefox && process.platform === 'linux' ? join(homedir(), 'snap/firefox/common') : tmpdir();
@@ -203,10 +270,7 @@ export async function openBrowser(kind, { prefs = {}, flags = [] } = {}) {
   return {
     kind, ...session,
     version: firefox ? 'Firefox' : (await send('Browser.getVersion')).product,
-    async call(fn, ...args) {
-      const json = await evaluate(`(async () => JSON.stringify(await (${fn})(...${JSON.stringify(args)})))()`);
-      return json === undefined ? undefined : JSON.parse(json);
-    },
+    call: callIn(evaluate),
     async close() {
       // Asked over the protocol: a snap-confined Firefox refuses signals from outside.
       const exited = new Promise((resolve) => child.once('exit', resolve));

@@ -104,9 +104,16 @@ fn image_preparer_selects_its_contract_and_the_editor_scenarios() {
         assert!(commands.is_empty(), "{path}: {commands:?}");
         assert!(selection.manual.contains_key(contract), "{path}");
     }
-    let (selection, commands) = select(&["apps/vink-web/e2e/image-prepare-burst.mjs"]);
-    assert!(selection.fallback.is_empty() && commands.is_empty());
-    assert!(!selection.manual.is_empty());
+    for path in [
+        "apps/vink-web/e2e/image-prepare-burst.mjs",
+        "apps/vink-web/e2e/image-safari.mjs",
+        "apps/vink-web/e2e/image-editor-cost.mjs",
+    ] {
+        let (selection, commands) = select(&[path]);
+        assert!(selection.unknown.is_empty() && selection.fallback.is_empty());
+        assert!(commands.is_empty(), "{path}: {commands:?}");
+        assert!(!selection.manual.is_empty(), "{path}");
+    }
 }
 
 #[test]

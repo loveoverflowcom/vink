@@ -1,4 +1,5 @@
 import { reviewImages } from './review-images-smoke.mjs';
+import { replacedPictures } from './image-acceptance-smoke.mjs';
 import { replaceHeading, withHeading } from './document.mjs';
 // PUB-AUTHOR-WEB-01 browser scenario: the author's whole path through the real Web, against the
 // real App, the real Identity process and scratch PostgreSQL (docs/domains/publication/author-publication-design.md).
@@ -1015,6 +1016,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await reviewImages(author, base, check, staff, {
     openPage, Wire, otherRoute: new URL(publishedPage.url).pathname, otherRevision: r1,
   });
+  await replacedPictures(author, mod, base, check, { post, stateOf, openCase, conclude });
   await literaryPopulated(author, { base, call, check, fixtures, published: work, pending, principal: principalA });
   await author.goto(`${base}/desk/${work}`);
   await author.waitFor(EDITOR_READY, 'the approved work reopens after the literary review');
