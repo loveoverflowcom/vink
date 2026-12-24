@@ -1977,32 +1977,94 @@ mod tests {
         assert!(read_client_secret(&scratch.dir.join("missing")).is_err());
     }
 
-    #[test]
-    fn deployment_checks_the_binding_at_startup_and_on_rotation() {
-        let scratch = Scratch::new();
-        let mut settings = scratch.settings();
+    #[tokio::test]
+    async fn deployment_checks_the_binding_at_startup_and_on_rotation() {
+        let key = Es256Key::generate("kid-1");
+        let mut rig = Rig::with_keys(&[&key.jwk]).await;
+        let mut settings = rig.scratch.settings();
         settings.proxy = None;
         assert!(GoogleOidc::new(settings.clone()).is_err());
         settings.proxy = Some("http://vink-google-egress:3128".into());
         settings.realm = Some("test".into());
         assert!(GoogleOidc::new(settings.clone()).is_err());
-        let valid = json!({
+        let rotate = |doc: &Value| {
+            let next = rig.scratch.dir.join("next");
+            let file = File::options()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&next)
+                .unwrap();
+            serde_json::to_writer(file, doc).unwrap();
+            std::fs::rename(&next, &rig.scratch.secret).unwrap();
+        };
+        let mut valid = json!({
             "realm":"test", "client_id":CLIENT_ID, "redirect_uri":REDIRECT_URI, "client_secret":FAKE_SECRET
         });
-        std::fs::write(&scratch.secret, valid.to_string()).unwrap();
-        assert!(GoogleOidc::new(scratch.settings()).is_err());
+        rotate(&valid);
+        assert!(GoogleOidc::new(rig.scratch.settings()).is_err());
         let live = GoogleOidc::new(settings.clone()).unwrap();
-        for field in ["realm", "client_id", "redirect_uri"] {
+
+        // Keep the adapter alive across replacements. Only the loopback issuer sees requests.
+        let local = &rig.oidc.inner;
+        rig.oidc = GoogleOidc::for_fixture_issuer(
+            GoogleSettings {
+                proxy: None,
+                ..settings.clone()
+            },
+            local.token_endpoint.clone(),
+            local.jwks_endpoint.clone(),
+            local.io_budget,
+            2,
+            local.clock.clone(),
+        )
+        .unwrap();
+        for (field, value) in [
+            ("realm", "prod"),
+            ("client_id", "other.apps.googleusercontent.com"),
+            (
+                "redirect_uri",
+                "https://staging.vink.example/api/v1/auth/google/callback",
+            ),
+            (
+                "redirect_uri",
+                "https://staff.vink.example/api/v1/auth/google/callback",
+            ),
+            (
+                "redirect_uri",
+                "https://vink.example:8443/api/v1/auth/google/callback",
+            ),
+            (
+                "redirect_uri",
+                "https://vink.example/api/v1/auth/google/start",
+            ),
+            (
+                "redirect_uri",
+                "https://vink.example/api/v1/auth/google/callback/",
+            ),
+        ] {
             let mut wrong = valid.clone();
-            wrong[field] = json!("prod");
-            let next = scratch.dir.join("next");
-            std::fs::write(&next, wrong.to_string()).unwrap();
-            std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o600)).unwrap();
-            std::fs::rename(&next, &scratch.secret).unwrap();
+            wrong[field] = json!(value);
+            rotate(&wrong);
             assert!(GoogleOidc::new(settings.clone()).is_err());
             let err = live.inner.settings.read_secret().unwrap_err();
             assert!(!err.contains(FAKE_SECRET));
+            assert_eq!(rig.exchange().await, Err(GoogleError::Unavailable));
         }
+        assert_eq!(rig.issuer.token_hits.load(Ordering::SeqCst), 0);
+
+        valid["client_secret"] = json!("rotated-fixture");
+        rotate(&valid);
+        rig.serve_token(Reply::id_token(&key.sign(&rig.claims())));
+        assert!(rig.exchange().await.is_ok());
+        let forms = rig.issuer.forms.lock().unwrap();
+        assert_eq!(forms.len(), 1);
+        assert!(
+            forms[0]
+                .split('&')
+                .filter_map(|pair| pair.strip_prefix("client_secret="))
+                .eq(["rotated-fixture"])
+        );
     }
 
     #[test]
