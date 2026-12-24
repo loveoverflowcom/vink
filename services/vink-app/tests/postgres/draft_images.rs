@@ -666,6 +666,141 @@ async fn a_read_fails_closed(pool: PgPool) {
     assert_eq!(states(&pool).await, ["ready"]);
 }
 
+/// A client without cookies. The App's own parser reads the credential; Identity's verification is
+/// replaced by a credential that names the principal.
+struct BearerIdentity;
+
+impl IdentityResolver for BearerIdentity {
+    fn resolve<'a>(&'a self, parts: &'a Parts, _: Option<SocketAddr>) -> ResolveFuture<'a> {
+        let resolution = vink_app::identity::presented_credential(parts)
+            .and_then(PrincipalId::parse)
+            .map_or(Resolution::Anonymous, Resolution::Principal);
+        Box::pin(std::future::ready(resolution))
+    }
+}
+
+// #1225: a session in `Authorization: Bearer` can add an image and reopen the draft, but only a
+// client that also names the Product origin may write. A change to either rule must reach the
+// Android and iOS section of `docs/domains/writing/editor-images.md`.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_bearer_session_adds_an_image_only_with_the_product_origin(pool: PgPool) {
+    seed(&pool).await;
+    let store = Arc::new(ScriptedStore::<MemoryMediaStore>::default());
+    let media = MediaUploads::with_store(store.clone(), UploadLimits::TRIAL).unwrap();
+    let app = router(
+        AppState::new(
+            Vink::new(PgStore::new(pool.clone())),
+            Arc::new(BearerIdentity),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_media_uploads(Some(media))
+        .with_image_files(Some(ImageFiles::new(store.clone()))),
+    );
+    let ask = async |method: &str, path: &str, headers: &[(&str, &str)], body: Vec<u8>| {
+        let mut request = Request::builder().method(method).uri(path);
+        for &(name, value) in headers {
+            request = request.header(name, value);
+        }
+        let response = exchange(&app, request.body(Body::from(body)).unwrap()).await;
+        let status = response.status().as_u16();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, bytes)
+    };
+    let json = |bytes: &Bytes| serde_json::from_slice::<Value>(bytes).unwrap();
+
+    let owner = format!("Bearer {}", dev_seed::SAMPLE_AUTHOR);
+    let owner = ("authorization", owner.as_str());
+    let origin = ("origin", ORIGIN);
+    let as_json = ("content-type", "application/json");
+    let picture = corpus("upright.png");
+    let reserve = command("anh-tu-dien-thoai", PNG, &picture).to_string();
+    let (status, place) = ask(
+        "POST",
+        &images(WORK),
+        &[owner, origin, as_json],
+        reserve.into(),
+    )
+    .await;
+    assert_eq!(status, 201, "{place:?}");
+    let asset = json(&place)["asset_id"].as_str().unwrap().to_owned();
+    let file = format!("{}/{asset}/content", images(WORK));
+    let text = format!(
+        "Khổ một\nđường xa\n\n{}\n\nKhổ hai",
+        image("Bến sông [lúc sớm]", &asset)
+    );
+    let save = json!({"expected_version": 1, "document": source("markdown", &text)}).to_string();
+
+    // Nothing is written for the right author when the Product origin is absent or foreign. The
+    // refused reservation has its own key, so a write would leave a second row.
+    let another = command("anh-khong-co-origin", PNG, &picture).to_string();
+    let before = written(&pool).await;
+    for foreign in [
+        None,
+        Some(("origin", "null")),
+        Some(("origin", STAFF_ORIGIN)),
+    ] {
+        for (method, path, kind, body) in [
+            ("POST", images(WORK), as_json, another.clone().into_bytes()),
+            ("PUT", file.clone(), ("content-type", PNG), picture.clone()),
+            ("PUT", draft_path(WORK), as_json, save.clone().into_bytes()),
+        ] {
+            let headers: Vec<_> = [Some(owner), Some(kind), foreign]
+                .into_iter()
+                .flatten()
+                .collect();
+            let (status, answer) = ask(method, &path, &headers, body).await;
+            assert_eq!(status, 403, "{method} {path} {foreign:?}: {answer:?}");
+        }
+    }
+    // With the origin, another account still cannot touch this draft or its place.
+    let other = format!("Bearer {}", dev_seed::OTHER_PRINCIPAL);
+    let other = ("authorization", other.as_str());
+    for (method, path, kind, body) in [
+        ("POST", images(WORK), as_json, another.into_bytes()),
+        ("PUT", file.clone(), ("content-type", PNG), picture.clone()),
+        ("PUT", draft_path(WORK), as_json, save.clone().into_bytes()),
+    ] {
+        let (status, answer) = ask(method, &path, &[other, origin, kind], body).await;
+        assert_eq!(status, 404, "{method} {path}: {answer:?}");
+    }
+    assert_eq!(written(&pool).await, before);
+    assert_eq!(states(&pool).await, ["pending"]);
+    assert!(store.objects.is_empty());
+
+    let as_png = ("content-type", PNG);
+    let (status, receipt) = ask("PUT", &file, &[owner, origin, as_png], picture).await;
+    assert_eq!(status, 200, "{receipt:?}");
+    let (status, saved) = ask(
+        "PUT",
+        &draft_path(WORK),
+        &[owner, origin, as_json],
+        save.into(),
+    )
+    .await;
+    assert_eq!(status, 200, "{saved:?}");
+    assert_eq!(json(&saved)["image_ids"], json!([asset]));
+
+    // Reading needs no origin. Another account, a guest and an unknown credential get nothing.
+    let (status, draft) = ask("GET", &draft_path(WORK), &[owner], vec![]).await;
+    assert_eq!(status, 200);
+    assert_eq!(json(&draft)["document"]["source"], text.as_str());
+    let (status, bytes) = ask("GET", &file, &[owner], vec![]).await;
+    assert_eq!(status, 200);
+    assert_eq!(bytes, store.read(&object_of(&pool, &asset).await).unwrap());
+    assert_eq!(json(&receipt)["image"]["bytes"], bytes.len());
+    for (headers, expected) in [
+        (vec![other], 404),
+        (vec![], 401),
+        (vec![("authorization", "Bearer het-han")], 401),
+    ] {
+        for path in [&draft_path(WORK), &file] {
+            let (status, answer) = ask("GET", path, &headers, vec![]).await;
+            assert_eq!(status, expected, "{path} {headers:?}: {answer:?}");
+        }
+    }
+}
+
 async fn command_on(app: &Router, path: &str, body: Value) -> (StatusCode, Value) {
     let path = format!("/api/v1/works/{WORK}/{path}");
     let (status, _, body) = call(app, "POST", &path, OWNER, Some(ORIGIN), Some(body)).await;
