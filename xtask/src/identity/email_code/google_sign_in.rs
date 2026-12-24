@@ -324,7 +324,9 @@ impl Run<'_> {
         ] {
             let log = std::fs::read_to_string(self.log(name)).map_err(|e| e.to_string())?;
             if flow.secrets.iter().any(|secret| log.contains(secret)) {
-                return Err(format!("{name}.log contains a Google sign-in secret"));
+                return Err(format!(
+                    "{name}.log contains a Google sign-in secret or identifier"
+                ));
             }
         }
         // Later scenarios count sign-ins on this scratch database.
@@ -510,6 +512,30 @@ impl Flow<'_> {
         let code = answer["code"].as_str().ok_or("fixture issuer: no code")?;
         self.secrets.extend([code.to_owned(), sub.to_owned()]);
         Ok(attempt.callback(&format!("code={code}")))
+    }
+
+    /// Track IDs from Identity itself, independently of the names or format of log fields.
+    /// Use accounts that only sign in via Google, once for T2 and once for T3.
+    fn track_google_session(&mut self, jar: &Jar) -> Result<String, String> {
+        let credential = jar.get(SESSION)?;
+        let (status, body) = self.identity_rpc(
+            "/identity/v1/verify-credential",
+            &json!({"credential": credential}).to_string(),
+        )?;
+        let facts: Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+        let (200, Some(subject), Some(session)) = (
+            status,
+            facts["subject"]["id"].as_str(),
+            facts["session"]["id"].as_str(),
+        ) else {
+            return Err("expected a verified Google session".into());
+        };
+        self.secrets.extend([
+            credential.to_owned(),
+            subject.to_owned(),
+            session.to_owned(),
+        ]);
+        Ok(subject.to_owned())
     }
 
     /// Start, approve and return: the callback's reply, with the jar as the browser keeps it.
@@ -969,7 +995,7 @@ impl Flow<'_> {
         let reply = self.browse(&mut jar, "POST", LINK, Some(&body(&code)))?;
         reply.expect("new account", 200, "needs_principal")?;
         private(&reply, "new account")?;
-        self.secrets.push(jar.get(SESSION)?.to_owned());
+        self.track_google_session(&jar)?;
         check(
             jar.0.keys().eq([SESSION]),
             "the finished attempt left its cookies",

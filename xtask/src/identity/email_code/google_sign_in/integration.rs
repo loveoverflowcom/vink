@@ -100,10 +100,7 @@ impl Flow<'_> {
         let first = self.arrive(&mut browser.clone(), &path)?;
         landed(&first, "lost response", &format!("ok{NEXT}"))?;
         delivered.keep(&first);
-        let original = self.subject_of(&Client {
-            session: delivered.get(SESSION)?.to_owned(),
-        })?;
-        self.secrets.push(delivered.get(SESSION)?.to_owned());
+        let original = self.track_google_session(&delivered)?;
         let replay = self.arrive(&mut browser, &path)?;
         landed(&replay, "retry after lost response", "closed")?;
         no_cookies(&replay, "retry after lost response")?;
@@ -142,14 +139,16 @@ impl Flow<'_> {
             ("POST", LINK, Some(valid)),
             ("DELETE", CANCEL, None),
         ] {
-            for (what, origin) in [
-                ("missing Origin", None),
-                ("foreign Origin", Some("https://staff.example")),
+            for (what, origins) in [
+                ("missing Origin", &[][..]),
+                ("foreign Origin", &["https://staff.example"]),
+                (
+                    "ambiguous Origin",
+                    &[self.origin.as_str(), "https://staff.example"],
+                ),
             ] {
                 let mut headers = vec![("Cookie", cookie.as_str())];
-                if let Some(value) = origin {
-                    headers.push(("Origin", value));
-                }
+                headers.extend(origins.iter().map(|value| ("Origin", *value)));
                 let denied = exchange(self.port, method, route, &headers, body)?;
                 denied.expect(what, 403, "forbidden")?;
                 no_cookies(&denied, what)?;
