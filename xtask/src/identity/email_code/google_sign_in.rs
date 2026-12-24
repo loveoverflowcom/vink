@@ -4,6 +4,8 @@
 //! replayed over TCP, the Unix socket and both databases. Nothing reaches Google and no browser
 //! runs here: the order in which a real browser applies two `Set-Cookie` answers is not covered.
 
+mod integration;
+
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
@@ -149,7 +151,7 @@ fn private(reply: &Reply, what: &str) -> Result<(), String> {
         ("referrer-policy", "no-referrer"),
     ] {
         if header(reply, name) != Some(value) {
-            return Err(format!("{what}: {name} is {:?}", header(reply, name)));
+            return Err(format!("{what}: missing or unexpected {name}"));
         }
     }
     Ok(())
@@ -162,7 +164,7 @@ fn landed(reply: &Reply, what: &str, expected: &str) -> Result<(), String> {
     if reply.status != 303 || location != format!("/me?google={expected}") || !reply.body.is_empty()
     {
         return Err(format!(
-            "{what}: expected 303 google={expected}, got {} {location}",
+            "{what}: expected 303 google={expected}, got {} (Location and body omitted)",
             reply.status
         ));
     }
@@ -275,7 +277,7 @@ impl Run<'_> {
         let mut flow = flow(port);
         let checked = flow.check_google(&issuer);
         self.stop(identity)?;
-        let checked = checked.and_then(|(pending, callback)| {
+        let checked = checked.and_then(|(pending, callback, delivered)| {
             // Restart with the normal fixed endpoints, no issuer override and a refusing proxy.
             let (proxy, requests) = refusing_proxy()?;
             let mut blocked = native.to_vec();
@@ -305,7 +307,7 @@ impl Run<'_> {
                 Some(uid),
                 &native,
             )?;
-            let checked = flow.check_google_off(&pending, &callback);
+            let checked = flow.check_google_off(&pending, &callback, &delivered);
             self.stop(identity)?;
             checked?;
             flow.check_identity_down(&pending, &callback)
@@ -543,8 +545,8 @@ impl Flow<'_> {
             .expect("closed cancel", 204, "")
     }
 
-    /// Returns a browser with a pending attempt and the callback Google would send it to.
-    fn check_google(&mut self, issuer: &Issuer) -> Result<(Jar, String), String> {
+    /// Keep a pending attempt and a signed-in browser for the rollback checks.
+    fn check_google(&mut self, issuer: &Issuer) -> Result<(Jar, String, Jar), String> {
         let guest = self.state_of(&Jar::default())?;
         check(
             guest == json!({ "state": "anonymous", "google_available": true }),
@@ -569,6 +571,10 @@ impl Flow<'_> {
         self.check_confirmation(issuer)?;
         self.check_protobuf(issuer)?;
         self.check_network_limit()?;
+        self.check_logout_during_exchange(issuer)?;
+        self.check_directory_failure(issuer)?;
+        self.check_private_confirmations(issuer)?;
+        let delivered = self.check_lost_response(issuer)?;
 
         let s = self.run.scratch;
         let staff = sql(
@@ -586,7 +592,7 @@ impl Flow<'_> {
         let mut pending = Jar::default();
         let attempt = self.start(&mut pending)?;
         let callback = self.approve(issuer, &attempt, "Sub-Author", json!({}))?;
-        Ok((pending, callback))
+        Ok((pending, callback, delivered))
     }
 
     /// AC-02: nothing but the browser's own GET spends the attempt, and it works exactly once.
@@ -763,17 +769,19 @@ impl Flow<'_> {
         Ok((reply, jar))
     }
 
-    fn check_two_tabs(&mut self, issuer: &Issuer, principal: &str) -> Result<(), String> {
-        // Tab A waits for Google while tab B signs in with a code: B wins, A delivers nothing.
-        let mut tabs = Jar::default();
-        let attempt = self.start(&mut tabs)?;
-        let path = self.approve(issuer, &attempt, "Sub-Author", gmail(AUTHOR))?;
-        let mailed = self.ask_code(&tabs, AUTHOR)?;
+    /// Park a callback at the issuer, after T1 committed and before T2 can run.
+    fn while_exchanging<T>(
+        &self,
+        issuer: &Issuer,
+        tabs: &Jar,
+        path: &str,
+        while_held: impl FnOnce() -> Result<T, String>,
+    ) -> Result<(Reply, T), String> {
         let hits = issuer.token_hits()?;
         issuer.control("POST", "/hold", None)?;
         let (port, client) = (self.port, self.client.clone());
-        let (late, (reply, tab_b)) = std::thread::scope(|scope| {
-            let tab_a = scope.spawn(|| navigate(port, &client, &tabs, "GET", &path));
+        std::thread::scope(|scope| {
+            let tab_a = scope.spawn(|| navigate(port, &client, tabs, "GET", path));
             let deadline = Instant::now() + Duration::from_secs(2);
             let answered = (|| {
                 while issuer.token_hits()? == hits {
@@ -783,13 +791,23 @@ impl Flow<'_> {
                     )?;
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                self.enter_code(mailed)
+                while_held()
             })();
             let released = issuer.control("POST", "/release", None);
             let late = tab_a.join().map_err(|_| "tab A panicked".to_owned())?;
             released?;
             Ok::<_, String>((late?, answered?))
-        })?;
+        })
+    }
+
+    fn check_two_tabs(&mut self, issuer: &Issuer, principal: &str) -> Result<(), String> {
+        // Tab A waits for Google while tab B signs in with a code: B wins, A delivers nothing.
+        let mut tabs = Jar::default();
+        let attempt = self.start(&mut tabs)?;
+        let path = self.approve(issuer, &attempt, "Sub-Author", gmail(AUTHOR))?;
+        let mailed = self.ask_code(&tabs, AUTHOR)?;
+        let (late, (reply, tab_b)) =
+            self.while_exchanging(issuer, &tabs, &path, || self.enter_code(mailed))?;
         reply.expect("tab B signs in", 200, principal)?;
         self.secrets.push(tab_b.get(SESSION)?.to_owned());
         check(tab_b.get(GOOGLE).is_err(), "tab B kept the attempt")?;
@@ -1094,7 +1112,31 @@ impl Flow<'_> {
                 "closed",
             )?;
         }
-        landed(&self.arrive(&mut jar, path)?, "31st callback", "limited")
+        landed(&self.arrive(&mut jar, path)?, "31st callback", "limited")?;
+
+        // Keep the same network. A full callback bucket must not close any other operation.
+        for (route, method, body, limit, status) in [
+            (START, "POST", Some("{}"), 15, 200),
+            (LINK, "POST", Some(r#"{"code":"000000"}"#), 30, 409),
+            (CANCEL, "DELETE", None, 30, 204),
+        ] {
+            for _ in 0..limit {
+                let reply = self.browse(&mut jar, method, route, body)?;
+                check(reply.status == status, "Google rate limit fired too early")?;
+                if route == START {
+                    self.secrets.push(jar.get(GOOGLE)?.to_owned());
+                    self.attempt(reply.json()["authorize_url"].as_str().unwrap_or_default())?;
+                }
+            }
+            let reply = self.browse(&mut jar, method, route, body)?;
+            private(&reply, "network limit")?;
+            no_cookies(&reply, "network limit")?;
+            check(
+                reply.status == 429 && reply.retry_after.is_some(),
+                "missing Google network limit or Retry-After",
+            )?;
+        }
+        Ok(())
     }
 
     fn check_google_outage(&mut self) -> Result<(), String> {
@@ -1130,7 +1172,16 @@ impl Flow<'_> {
     }
 
     /// Identity's own flag is off while the App still offers Google.
-    fn check_google_off(&mut self, pending: &Jar, callback: &str) -> Result<(), String> {
+    fn check_google_off(
+        &mut self,
+        pending: &Jar,
+        callback: &str,
+        delivered: &Jar,
+    ) -> Result<(), String> {
+        check(
+            self.state_of(delivered)?["state"] == "needs_principal",
+            "disabling Google invalidated an already delivered session",
+        )?;
         self.next_client();
         self.browse(&mut Jar::default(), "POST", START, Some("{}"))?
             .expect("start with Google off", 501, "authority_not_configured")?;

@@ -225,6 +225,16 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(super::auth::routes())
         .fallback(|| async { ApiError::NotFound })
         .layer(same_origin.clone())
+        // The Origin guard can return 403 before any route handler runs.
+        // Keep Google's referrer policy outside that guard, including on rejections.
+        .merge(
+            super::auth::google_routes()
+                .layer(same_origin.clone())
+                .layer(SetResponseHeaderLayer::overriding(
+                    header::REFERRER_POLICY,
+                    HeaderValue::from_static("no-referrer"),
+                )),
+        )
         .merge(playground)
         .merge(super::collections::routes().layer(same_origin.clone()))
         .merge(super::saved_works::routes().layer(same_origin).layer(

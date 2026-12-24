@@ -69,16 +69,22 @@ pub const REGISTER_SESSION_COOKIE: &str = "__Host-vink_reg_session";
 // `max_request_bytes` of every negotiated auth command.
 pub(super) const AUTH_BODY_LIMIT: usize = 32 * 1024;
 
-pub fn routes() -> Router<AppState> {
-    let google_negotiated = Router::new()
+pub(super) fn google_routes() -> Router<AppState> {
+    Router::new()
         .route("/auth/google/start", post(google::start))
         .route("/auth/google/link/complete", post(google::link_complete))
         .route("/auth/google", axum::routing::delete(google::cancel))
         .route_layer(axum::middleware::from_fn(super::wire::negotiate))
+        // Only the browser redirect accepts text/html. The handler refuses HEAD.
+        .route("/auth/google/callback", get(google::callback))
+        .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
         .layer(SetResponseHeaderLayer::overriding(
-            header::REFERRER_POLICY,
-            HeaderValue::from_static("no-referrer"),
-        ));
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
+}
+
+pub fn routes() -> Router<AppState> {
     let negotiated = Router::new()
         .route("/auth/sign-in/challenges", post(start_sign_in))
         .route("/auth/sign-in/complete", post(complete_sign_in))
@@ -104,22 +110,12 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/session/account", get(current_account))
         .route("/auth/principal", post(provision_principal))
         .route_layer(axum::middleware::from_fn(super::wire::negotiate));
-    // OAuth callback is a browser redirect outside `wire::negotiate` so `Accept: text/html`
-    // succeeds. The handler refuses `HEAD`, which axum would otherwise run as a `GET`.
-    let google_callback = Router::new()
-        .route("/auth/google/callback", get(google::callback))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::REFERRER_POLICY,
-            HeaderValue::from_static("no-referrer"),
-        ));
     // JSON-only aliases kept for cached and rollback Web revisions (`compat_alias_pending_retire`).
     // Retirement criteria: #824.
     let aliases = Router::new()
         .route("/auth/register", post(register))
         .route("/auth/password/login", post(login));
     negotiated
-        .merge(google_negotiated)
-        .merge(google_callback)
         .merge(aliases)
         .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
         .layer(SetResponseHeaderLayer::overriding(
