@@ -1,0 +1,41 @@
+version = 1
+id = "VDR-BOT-TOKEN"
+revision = 1
+
+[content]
+kind = "architecture"
+domain = "account"
+title = "Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot"
+resolution = """
+Phần A ghi điều chủ sản phẩm đã chốt trong #1269 ngày 24/12/2026. Phần B là thiết kế đề xuất. Ký revision này là đồng ý cả hai phần. Muốn khác một điểm ở phần B thì viết revision mới trước khi ký.
+
+A. Đã chốt
+A1 (H3). Bot xác thực bằng token có hạn.
+A2 (Q3). Token mặc định 30 ngày, tối đa 90 ngày. Mỗi bot có tối đa hai token còn hiệu lực để xoay vòng.
+A3 (Q7). Thu hồi riêng một token không làm gián đoạn ca đang chờ. Đình chỉ cả bot chặn mọi token của bot đó.
+
+B. Thiết kế đề xuất
+B1. Identity sở hữu chủ thể automation và token, tách khỏi `accounts` và `sessions` của thành viên. Mục đích `automation` đứng cạnh `product` và `staff`. Phiên Product hay Staff không dùng thay token automation, và ngược lại.
+B2. App gắn mỗi chủ thể với một principal loại bot. App không đọc database Identity.
+B3. Token có tiền tố nhận dạng và 256 bit ngẫu nhiên. Identity chỉ lưu hàm băm với miền băm riêng. Token rõ hiện đúng một lần khi cấp, không vào database, log, trace, lỗi hay bằng chứng kiểm thử. Tiền tố không cấp quyền.
+B4 (N9). Người vận hành cấp, giữ, đổi và thu hồi token bằng lệnh vận hành. Không có refresh token và không tự gia hạn. Trần hai token được kiểm trong giao dịch cấp, kể cả khi hai lệnh chạy đồng thời.
+B5. Hết hạn, thu hồi hoặc đình chỉ có hiệu lực từ request kế tiếp. Quyền được kiểm lại tại commit theo D-05-C4.
+B6. Token chỉ dùng được cho danh sách đóng các cặp method và đường dẫn, trên tài nguyên của chính bot. Cặp ngoài danh sách bị từ chối trước khi xử lý nghiệp vụ, kể cả đường dẫn cũ và route công khai được gửi kèm token. Route mới mặc định không mở cho bot. Danh sách V1 ở docs/domains/accounts/bot-accounts.md.
+B7. Nhánh bot nhận đúng một header `Authorization` và không nhận `Cookie`. Chỉ nhánh này được thiếu `Origin`, sau khi Identity xác minh token và App xác nhận mục đích, liên kết và trạng thái của bot. Kiểm `Origin` với thành viên giữ nguyên.
+B8. App từ chối mọi token bot khi cổng cấu hình tắt. Cổng mặc định tắt. Lệnh ghi của mỗi bot có trần tần suất tính chung cho mọi token.
+"""
+rationale = """
+`sessions` trỏ tới tài khoản có email đã xác minh, còn bot không có hộp thư. Dùng phiên thành viên cho chương trình sẽ mở mọi quyền của thành viên và làm lệch số tài khoản mới. Giữ token ở Identity để một nơi quản lý mọi credential, đúng ranh giới của D-05.
+Token có hạn và hai token chồng nhau cho phép xoay mà không ngừng chạy. Đánh đổi: người vận hành phải theo dõi hạn, và bot dừng khi quên đổi. Cổng cấu hình tắt mặc định giữ token không dùng được cho tới khi mức duyệt, nhãn và số liệu đã sẵn sàng.
+Chưa kiểm: WAF và chống bot của Cloudflare với `Authorization` từ chương trình.
+"""
+requires = [
+    "D-05-C4@r1",
+    "D-05@r1",
+    "VDR-BOT-ACCOUNT@r1",
+]
+related_ids = [
+    "ACC-01",
+    "ACC-06",
+    "D-05",
+]

@@ -76,6 +76,11 @@ còn công khai/đọc được, actor chưa bị xóa (DEL-05), không bị cor
 bộ hay đã xóa không làm entitlement mất hiệu lực trong I/C, nhưng bị loại khỏi mọi đầu ra công khai
 (mục 7).
 
+**Tài khoản bot (đích, chưa triển khai).** Bot không là người nhận: không có điểm và không vào bảng nào, kể cả sau backfill,
+đối soát hay phục hồi. Thấm trên bài bot không tạo Ảnh hưởng. Người thật nhận Ưng trên nhận xét dưới bài bot vẫn hưởng
+Đóng góp. Chủ sản phẩm chốt ngày 24/12/2026 trong [#1269](https://github.com/loveoverflowcom/vink/issues/1269). [Quy tắc](../accounts/bot-accounts.md#ấn) · lát
+[#1295](https://github.com/loveoverflowcom/vink/issues/1295).
+
 ### 4.1 Trưởng thành (Q16, Q30, Q31, Q37, Q42)
 
 - Ngưỡng: `principals.created_at + 7 × 24 giờ`, UTC, thời gian trôi. Không hỏi Identity.

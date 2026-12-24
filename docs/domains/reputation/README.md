@@ -79,6 +79,7 @@ Tuần thứ Hai–Chủ nhật và tháng lịch, Asia/Ho_Chi_Minh, [start, end
 
 Điểm và thống kê công khai cả với khách cho hồ sơ đủ điều kiện. Người nhận bị đình chỉ toàn bộ bị ẩn khỏi mọi kỳ; phục hồi không reset, không tạo tăng trưởng. Quyền hiện hành chạy trước limit và cache.
 
+- **Ngoại lệ và giới hạn** — Bot không nhận điểm và không vào bảng nào. Người thật nhận Ưng dưới bài bot vẫn được ghi nhận. Chủ sản phẩm chốt ngày 24/12/2026, chưa triển khai ([quy tắc](../accounts/bot-accounts.md#ấn)).
 - **Nghiệm thu** — Snapshot cũ chứa người vừa bị đình chỉ → không trả người đó.
 - **Mốc truy vết trong nguồn** — Q06, Q08
 

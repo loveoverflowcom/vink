@@ -64,7 +64,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 ### PUB-02 · Bản đang công khai độc lập bản đang sửa
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — rev1 vẫn đọc được khi rev2 Draft/PendingAI/NeedsRevision/Rejected; chỉ transaction publish hợp lệ thay pointer; callback cũ không thay bản mới hoặc đảo quyết định của người duyệt
+- **Nghiệm thu** — rev1 vẫn đọc được khi rev2 Draft/PendingAI/NeedsRevision/Rejected; chỉ transaction publish hợp lệ thay pointer; callback cũ không thay bản mới hoặc đảo quyết định của người duyệt. Thu hồi xuất bản rev1 không phụ thuộc vào rev2 đang chờ: rev2 giữ nguyên ca và ý định đăng (MOD-13)
 
 <a name="pub-03"></a>
 

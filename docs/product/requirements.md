@@ -208,6 +208,7 @@ M04 hoãn hậu kiểm bài cũ khi đổi provider. M08 hoãn đánh giá lời
 
 Yêu cầu và điều kiện liên quan: [Kiểm duyệt (MOD-07…MOD-15)](../domains/moderation/README.md#mod-07).
 Quyền gửi User Report V1 theo OP-05 A nằm tại [MOD-16](../domains/moderation/README.md#mod-16).
+Mức duyệt và lý do biên tập của bài bot nằm tại [MOD-17](../domains/moderation/README.md#mod-17), ghi ngày 24/12/2026 và chưa có implementation.
 Hành vi đích, truy vết và bằng chứng theo lát: [Kiểm duyệt cộng đồng và Vink Admin V1](../domains/moderation/community-moderation-v1.md).
 
 ### 14.3. Bình luận (COM-09..11)
@@ -236,6 +237,8 @@ Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (HTG-01�
 **Đích Web của [#1117](https://github.com/loveoverflowcom/vink/issues/1117).** Sau khi xác nhận phiên, Tài khoản ưu tiên [Đọc gần đây và Đã lưu](../domains/accounts/README.md#acc-04). [Tối đa 16 bài gần đây](../domains/accounts/README.md#acc-05) đồng bộ theo tài khoản, chưa có nút xóa lịch sử. Xem trước tối đa 15 bài, mỗi trang 2–4 thẻ. Cài đặt mở riêng và chứa tùy chọn giao diện. Xem [bố cục, vòng đời và phạm vi kiểm chứng](../domains/accounts/personal-library.md).
 
 Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)](../domains/accounts/README.md#acc-03).
+
+**Loại tài khoản (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)).** Đích sản phẩm có hai loại tài khoản: thành viên và bot. Hiện chỉ có thành viên. Bot dành cho chương trình bên ngoài, có nhãn, dùng token có hạn thay cho đăng nhập và chỉ nộp bài để người duyệt. Các điều trong mục này về username, mật khẩu, email và khôi phục chỉ áp cho thành viên. Yêu cầu: [ACC-06](../domains/accounts/README.md#acc-06), mức duyệt ở [MOD-17](../domains/moderation/README.md#mod-17). [Đặc tả tài khoản bot](../domains/accounts/bot-accounts.md) tách điểm đã chốt với điểm đề xuất. Ba proposal còn `PENDING`, chưa có implementation.
 
 **Hiện trạng `persistence-api`.** Backend native có đăng ký và đăng nhập bằng username/mật khẩu
 (#152). Tài khoản có hai phương thức đăng nhập giữ cùng principal, bút danh và quyền với nội dung. Đăng ký mới yêu cầu phiên khách và đúng một địa chỉ email chuẩn hóa đã được xác minh trước khi tạo tài khoản. Mã chờ xác minh chưa cấp subject, principal hoặc phiên. Tài khoản chỉ dùng mã email vẫn hợp lệ.

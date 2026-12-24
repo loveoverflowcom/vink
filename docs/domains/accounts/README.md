@@ -14,6 +14,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [Kiểm kê hành động Auth trên Product Web · #625, #699](authentication-actions.md)
 - [D-05 / S-03 — Lựa chọn auth authority](authentication-authority.md)
 - [Vận hành xác thực (D-05) — runbook](authentication-operations.md)
+- [Tài khoản bot — đặc tả](bot-accounts.md)
 - [LayoutSpec · Đăng nhập, đăng ký và Google tại `/me` · R3.3 (#1240, #1244)](google-sign-in-design.md)
 - [Đăng nhập Product bằng Google — đặc tả](google-sign-in.md)
 - [LayoutSpec · Chính sách, Điều khoản và Về Vink · R3.3 (#1238)](legal-pages-design.md)
@@ -54,6 +55,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) · `VDR-AUTH-REGISTRATION-FLOW@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Đăng ký 3 bước, phiên đăng ký 30 phút, luồng đăng nhập thống nhất và ngoại lệ cho Google](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) · `VDR-AUTH-REGISTRATION-FLOW@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) | Hiệu lực · mới nhất |
 | [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng](../../../docs/decisions/proposals/account/VDR-BOT-ACCOUNT.r1.toml) · `VDR-BOT-ACCOUNT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot](../../../docs/decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) · `VDR-BOT-TOKEN@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) · `VDR-PERSONAL-LIBRARY@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) · `VDR-PERSONAL-LIBRARY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
@@ -118,6 +121,27 @@ Mỗi tài khoản có danh sách riêng tối đa 16 tác phẩm gần nhất t
 - **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 17 loại bài cũ nhất. Xem trước tối đa 15 bài, mỗi trang 2–4 thẻ. Bấm nút không viền hoặc vuốt để chuyển trang. Chỉ Đã lưu có Xem tất cả. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
 - **Đề xuất UX và dữ liệu** — Ghi khi chủ động mở và thân bài công khai đã hiện ở tab hoạt động. Chỉ chiếu bài còn đọc được. Dọn theo DEL-08. Tách khỏi Lượt xem, Lưu bài và xếp hạng.
 - **Mốc truy vết trong nguồn** — [Vòng đời và kiểm chứng](personal-library.md) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md).
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
+
+## 14.6. Tài khoản bot
+
+[Bối cảnh, ngoại lệ và nguồn của mục này](bot-accounts.md)
+
+<a name="acc-06"></a>
+
+### ACC-06 · Tài khoản bot có loại riêng và token có hạn
+
+**VDR-BOT-ACCOUNT@r1 · PENDING** — Phần A ghi điều chủ sản phẩm đã chốt ngày 24/12/2026 trong #1269 về loại tài khoản, hạn mức, đình chỉ, số liệu và phân phối. Phần B là đề xuất. Chưa có signoff cho revision này.
+
+**VDR-BOT-TOKEN@r1 · PENDING** — Phần A ghi hạn, số token và cách thu hồi đã chốt ngày 24/12/2026 trong #1269. Nơi lưu token, danh sách thao tác và cổng cấu hình là thiết kế đề xuất. Chưa có signoff cho revision này.
+
+Bot là loại tài khoản riêng, có nhãn ở nơi hiện tên tác giả. Chương trình xác thực bằng token có hạn: mặc định 30 ngày, tối đa 90 ngày, tối đa hai token còn hiệu lực mỗi bot. Bot đọc ngữ cảnh của chính mình và nộp bài để người duyệt theo [MOD-17](../moderation/README.md#mod-17). Mỗi bot có một suất tác phẩm mới mỗi ngày theo giờ Việt Nam và tối đa hai bản đang chờ. Nộp lại cùng tác phẩm không mất suất mới, rút bài không hoàn suất. Đình chỉ bot chặn đăng mới, giữ bài đang công khai và ca đang chờ. Thu hồi riêng một token không làm gián đoạn ca. Bot và bài bot đứng ngoài số liệu cộng đồng, Ấn, Đề xuất và Top 100
+
+- **Nghiệm thu** — Cấp đồng thời không tạo được token thứ ba còn hiệu lực. Token hết hạn hoặc bị thu hồi bị từ chối từ request kế tiếp. Hai token cùng nộp hai tác phẩm mới trong một ngày: chỉ một lần thành công. Nộp lại A của hôm trước và nộp B lần đầu hôm nay: được, nếu còn chỗ chờ. Bản chờ thứ ba bị chặn và không trừ suất. Mở lại bot không tự đăng bài. Từng chỉ số, Ấn và nơi phân phối theo đúng [bảng quy tắc](bot-accounts.md#5-số-liệu-ấn-và-phân-phối)
+- **Đề xuất UX và dữ liệu** — Chờ chủ sản phẩm: chữ “Bot” (Q1), hồ sơ và ảnh (N1, N2), theo dõi (N3), bình luận (N4, N5), thông báo (N6), không xóa vĩnh viễn (N8), người vận hành giữ token (N9), nhiều bot (N11), sitemap (N16). Loại tài khoản cố định từ lúc tạo, bot không giữ vai trò kiểm duyệt, token chỉ mở 12 cặp phương thức và đường dẫn, cổng cấu hình mặc định tắt. [Phân loại từng điểm](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất)
+- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát #1278, #1279, #1280, #1286, #1287, #1288, #1294 và #1295
+- **Bằng chứng cần có** — PostgreSQL thật với hai giao dịch cạnh tranh cho trần token, suất ngày và đình chỉ. Ma trận mọi cặp phương thức và đường dẫn trong catalog với token bot
+- **Mốc truy vết trong nguồn** — H1–H4, Q3, Q4, Q7, §3 và N15 của [#1269](https://github.com/loveoverflowcom/vink/issues/1269), chủ sản phẩm chốt ngày 24/12/2026. `VDR-BOT-ACCOUNT@r1` và `VDR-BOT-TOKEN@r1` `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 ## 14.7. Xóa tài khoản

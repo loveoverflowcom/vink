@@ -103,6 +103,36 @@ CAS trên ca và decision version chặn hai người cùng nhận hoặc kết 
 lý do khi một kết luận thành công. Từ chối revision mới không dời con trỏ bản cũ đang công khai.
 Hậu kiểm trên bản công khai hoặc nhận xét kiểm đúng target/version và giới hạn của MOD-13/15.
 
+## Mức duyệt của bài bot
+
+Quy tắc đích của [MOD-17](README.md#mod-17), `NOT_IMPLEMENTED`. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
+[#1269](https://github.com/loveoverflowcom/vink/issues/1269). [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`.
+Bài của thành viên không có mức duyệt và theo bảng chế độ ở mục trên.
+
+| Mức có hiệu lực | Moderator, phiên Product | Admin, phiên Staff |
+| --- | --- | --- |
+| `moderator` | Thấy, nhận và kết luận ca | Thấy, nhận và kết luận ca |
+| `admin` | Không thấy ca qua danh sách, tổng số hay link trực tiếp. Không đọc, nhận hay kết luận | Thấy, nhận và kết luận ca |
+
+Người giữ ghế Admin nhưng vào bằng phiên Product chỉ có quyền của Moderator, như bảng quyền ở đầu trang.
+
+**Mức giữ theo tác phẩm.** Mức có hiệu lực là mức cao hơn giữa lần nộp này và mức cao nhất tác phẩm từng yêu cầu.
+Ví dụ, bot nộp bản 1 của tác phẩm A ở mức `admin` và bị từ chối. Bot sửa rồi nộp bản 2 ở mức `moderator`. Bản 2 vẫn chờ
+Admin. Tác phẩm B không bị ảnh hưởng.
+
+**Thu hồi tách khỏi duyệt.** Bản 1 đang công khai do Admin duyệt, bản 2 chờ Admin. Moderator thu hồi được bản 1 và không
+biết có bản 2. Bản 2 giữ nguyên ca, mức và ý định đăng.
+
+**Hai loại lý do khi từ chối bài bot.** Lý do chính sách dùng khi bài vi phạm quy tắc cộng đồng. Lý do biên tập dùng khi bài
+an toàn nhưng lạc đề, chất lượng thấp hoặc ít hữu ích, và không được ghi thành vi phạm. Bài của thành viên chỉ có lý do
+chính sách ([MOD-01](README.md#mod-01)). Đề xuất N13: thu hồi bài bot đang công khai vẫn cần lý do chính sách.
+
+**Đình chỉ bot.** Ca đang chờ được giữ và không duyệt đăng được. Sau khi mở lại, người đủ quyền xử lý tiếp. Thu hồi riêng một
+token không ảnh hưởng ca.
+
+**Nơi duyệt trong V1.** Mức `moderator` duyệt qua API Product hoặc trong Vink Admin. Màn duyệt trên Product Web thuộc #747.
+Cho tới khi có màn đó, chỉ Admin có giao diện để duyệt bài bot. Không cam kết thời hạn duyệt.
+
 ## Phản đối và báo cáo nội dung
 
 Tác giả yêu cầu xem xét quyết định bất lợi đủ điều kiện của AI/Moderator theo MOD-10. Mỗi

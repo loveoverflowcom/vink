@@ -133,6 +133,7 @@ R1 chỉ đưa liên kết tùy chọn sang dashboard của nhà cung cấp khi 
 
 Chỉ tác phẩm có publication đọc công khai và tác giả còn đủ điều kiện vào kết quả có thể nhận diện. Nháp, riêng tư, ẩn, bị rút, đã xóa, tombstone và nhận xét không còn công khai bị loại. Khi thu hồi/xóa, dòng định danh và liên kết bị chặn trước lần đọc Staff tiếp theo, kể cả khi bản tổng hợp cũ hay worker dừng. Tổng gộp tính lại trong lô và ghi mốc. Chạy lại job trước/sau xóa không làm dữ liệu đã xóa xuất hiện lại. Quy tắc tác giả xem số lịch sử ở Bàn viết giữ nguyên.
 
+- **Ngoại lệ và giới hạn** — Bot và bài bot không vào số liệu cộng đồng, hoạt động của người thật dưới bài bot vẫn được đếm. Chủ sản phẩm chốt ngày 24/12/2026, chưa triển khai. Phạm vi từng chỉ số ở [bảng quy tắc](../accounts/bot-accounts.md#chỉ-số-trong-thống-kê).
 - **Nghiệm thu** — Ẩn/rút/xóa tác phẩm hoặc xóa tài khoản rồi replay job cũ không phục hồi số liệu định danh; thu hồi giữa lúc đang đọc không lọt vào lần đọc mới.
 - **Phạm vi lát triển khai gốc** — #1028, #1031, #1032, #1033
 - **Bằng chứng cần có** — PostgreSQL thật với hai kết nối cạnh tranh

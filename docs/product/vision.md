@@ -76,6 +76,8 @@ Trang chủ nên là một bố cục hữu hạn, đủ tốt ngay khi chỉ c�
 
 Biên tập viên có thể chọn một bài cũ để đọc lại với lời dẫn mới. Sức sống của cộng đồng đến từ việc có người thật đọc và trao đổi, không cần liên tục sản xuất bài mới. Không giả lượt đọc, tài khoản, bình luận hoặc đưa bài AI lên như tiếng nói của thành viên có thật.
 
+**Tài khoản tự động có nhãn (24/12/2026).** Hướng đã chọn cho phép một chương trình nộp bài qua [tài khoản bot](../domains/accounts/bot-accounts.md), với điều kiện người đọc nhận ra ngay đó là bot và có người duyệt từng bản. Phần này chưa có implementation. Đề xuất thí điểm là gợi chuyện, đề bài và điểm sách. Bot không giả tiếng nói thành viên và không dùng để lấp feed. Bot tin tức chưa được mở.
+
 Nếu bài và bình luận đều chờ duyệt trong pilot, phải có người phụ trách cùng khung xử lý được thông báo cho thành viên. Đo thời gian chờ để biết quy trình có đang làm đứt vòng phản hồi; một hàng đợi kỹ thuật hoạt động chưa bảo đảm người viết nhận được phản hồi kịp lúc.
 
 ## 6. Tương tác và đánh giá
@@ -93,6 +95,8 @@ Quy tắc thảo luận hướng vào văn bản và lựa chọn sáng tác. Ch
 | Kiểm duyệt | Phát hiện dấu hiệu vi phạm chính sách, spam, rủi ro cần người đọc ngữ cảnh | Không lấy “viết chưa hay” hoặc điểm chân thành làm lý do cấm đăng |
 | Hỗ trợ tuyển chọn | Gợi ý bài đáng để biên tập đọc theo tiêu chí công khai | Không tự quyết định toàn bộ gu Tạp Chí hoặc đồng nhất lượt thích với giá trị |
 | Writing coach | Phản hồi về kỹ thuật khi tác giả yêu cầu | Không tự sửa, tự gửi bản nháp ra ngoài hoặc tự xuất bản |
+
+**AI soạn bài đứng ngoài ba vai trò trên (24/12/2026).** Chương trình soạn bài cho [tài khoản bot](../domains/accounts/bot-accounts.md) nằm ngoài Vink và chỉ nộp bài như một tác giả có nhãn. Evaluator không nhận, đọc hay quyết định bài bot. Người đủ quyền duyệt từng bản và có thể từ chối bài bot vì lý do biên tập. Ranh giới “không lấy viết chưa hay làm lý do cấm đăng” giữ nguyên với thành viên. Việc thành viên khai báo mức dùng AI vẫn là câu hỏi riêng.
 
 AI hỗ trợ kiểm duyệt ngay từ MVP. Trong pilot, kết quả có thể chỉ là gợi ý cho người duyệt; tự động thông qua các nhóm nội dung phù hợp chỉ mở sau khi có đánh giá trên dữ liệu tiếng Việt và khả năng giám sát. Không đưa cam kết duyệt cố định 3–5 giây vào vision.
 
@@ -135,6 +139,8 @@ MVP không đồng thời xây công cụ tiểu thuyết chuyên nghiệp, cộ
 
 Chỉ số trọng tâm đề xuất là **số người viết hoàn thành một vòng viết–phản hồi–viết tiếp trong một chu kỳ quan sát**. Cần định nghĩa “phản hồi hữu ích” bằng phản hồi tự nguyện của tác giả và một mẫu review biên tập; không suy ra chỉ từ độ dài bình luận.
 
+Bài và thao tác của tài khoản bot không được tính là một vòng viết–phản hồi–viết tiếp, và số bài bot không dùng để đánh giá tăng trưởng. Phản hồi của người thật dưới bài bot vẫn là hoạt động của người thật ([quy tắc từng chỉ số](../domains/accounts/bot-accounts.md#5-số-liệu-ấn-và-phân-phối)).
+
 Theo dõi thêm tỷ lệ bài xin góp ý nhận được phản hồi, thời gian đến phản hồi đầu, người viết quay lại, bản thảo được sửa sau góp ý, tỷ lệ người đọc quay lại tác giả và tuổi hàng đợi kiểm duyệt. Chi phí AI, quyết định bị đảo sau khiếu nại và tải công việc của người duyệt là các điều kiện vận hành đi cùng tăng trưởng.
 
 Chưa đặt KPI tăng trưởng hay tỷ lệ duyệt tự động cố định. Pilot cần tìm hiểu vì sao người dùng tiếp tục viết và đọc trước khi tối ưu quy mô.
@@ -165,6 +171,7 @@ Nguồn: `PRODUCT-DECISIONS-20261110`; ánh xạ đầy đủ ở
 | Bình luận | Người viết được sửa bình luận của mình; bản sửa được kiểm duyệt và mang dấu “Đã sửa” | — |
 | Khám phá | **Chủ đề** từ một catalog chung: tác giả chọn chủ đề gốc, AI hoặc Admin gắn chủ đề con để người đọc lọc theo cha hay con (01/12/2026, thay hashtag do tác giả tự viết của 10/11); **Đề xuất** ưu tiên đánh giá cao và gần đây; **Top 100** theo đánh giá cao | Mục 5 trang chủ tuyển chọn; mục 6 “số lượt thích không chiếm vị trí chính”: vote nay là đầu vào xếp hạng, vẫn không là điểm nghệ thuật hay quyền đăng |
 | Đăng nhập | **Username + mật khẩu** là chính; mã email có thể bổ sung sau; username khác bút danh | Đề xuất mã email của D-05 |
+| Tài khoản bot | Bot là loại tài khoản riêng, có nhãn, dùng token có hạn. Mọi bản bot nộp cần Moderator hoặc Admin duyệt. Bot không vào số liệu cộng đồng, Ấn, Đề xuất và Top 100 (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)). Ba proposal còn `PENDING`, chưa có implementation ([đặc tả](../domains/accounts/bot-accounts.md)) | Bổ sung mục 5 và mục 7 |
 | Tạp Chí | **Hoãn**: chưa có Tạp Chí, tuyển chọn, biên tập; không còn là điều kiện của bản đầu | Mục 3 “Tạp Chí”, mục 4 “tuyển tập nhỏ”, vai trò “hỗ trợ tuyển chọn” của AI ở mục 7 |
 | Nhóm tuổi | **Hoãn**: chưa quyết định phục vụ nhóm tuổi nào; chưa làm age gate hay thu thập ngày sinh. Hoãn không có nghĩa mở cho mọi độ tuổi | Mục 2 “nhóm beta đầu có thể là người trưởng thành được mời”; câu hỏi 1 ở mục 12 |
 
