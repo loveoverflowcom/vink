@@ -128,15 +128,17 @@ và có thiết kế riêng (bản C, chủ sản phẩm duyệt ngày 24/12/202
 [VDR-SAVED-WORKS@r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PENDING`):
 
 - Theo yêu cầu thu gọn sau khi xem bản C ngày 24/12, cả hai màn dùng hàng ngang
-  có viền mảnh trên nền trang (liền ở xem trước theo ảnh 3, nét đứt ở danh sách đầy đủ), cùng bề rộng với thẻ thường, chiều cao theo nội dung.
-  Ở cỡ chữ mặc định, đệm dọc 8 px, biểu tượng tròn 32 px bên trái, cách nhóm chữ
-  căn trái 8 px. Không ép thẻ cao bằng bài có trích đoạn.
-- Ở cả hai màn, mỗi bài ẩn hoặc đã xóa có nút chữ “Bỏ lưu” ở cuối hàng,
-  tên truy cập trung tính và vùng bấm tối thiểu 44 × 44 px. Theo ảnh 3 ngày 24/12,
-  ở xem trước chữ nằm trong viên nhỏ có nền nhẹ. Màn đầy đủ giữ nút chữ không nền.
-  Giữ dòng và focus khi chờ phản hồi. Sau xác nhận, chuyển focus sang dòng kế,
-  rồi dòng trước hoặc tiêu đề Đã lưu nếu hết bài. Đọc lại để bù đủ tối đa ba dòng.
-  Khi thiếu chỗ, cho chữ và nút xuống hàng, giữ trọn bút danh cùng ngày giờ.
+  có nền như thẻ bài, cùng bề rộng và chiều cao theo nội dung. Ở cỡ chữ mặc định,
+  đệm dọc 8 px, biểu tượng tròn 32 px bên trái, cách nhóm chữ căn trái 8 px.
+- Theo ảnh hộp thoại ngày 24/12, cả hai màn dùng nút dấu trang đặc “Bỏ lưu”
+  48 × 48 px như bài thường, tên truy cập nêu trạng thái. Bấm dấu trang bỏ lưu trực tiếp.
+  Vùng còn lại là nút riêng mở hộp thoại, kích hoạt bằng Enter hoặc Space.
+- Hộp thoại có biểu tượng mắt gạch chéo, tiêu đề theo trạng thái, giải thích bài không còn
+  trên Vink hoặc hiện không công khai và hỏi có muốn gỡ khỏi Đã lưu. Chỉ dùng bút danh
+  như trên thẻ nếu có. “Đóng”, Escape hoặc bấm ngoài trả focus về thẻ, không gửi lệnh.
+  “Bỏ lưu” đóng hộp thoại và gọi cùng thao tác với dấu trang, không chuyển trang.
+- Giữ dòng khi chờ máy chủ xác nhận. Sau xác nhận chuyển focus sang dòng kế, rồi dòng
+  trước hoặc tiêu đề nếu hết bài. Xem trước đọc lại để bù đủ tối đa ba dòng.
 - Dùng chung một mẫu, cùng biểu tượng mắt gạch chéo, chỉ đổi câu “Nội dung đã được ẩn”
   hoặc “Nội dung đã được tác giả xoá”. Mỗi bài giữ một dòng riêng.
 - Dòng phụ có ảnh 24 px, bút danh không liên kết, mốc công khai đầu tiên

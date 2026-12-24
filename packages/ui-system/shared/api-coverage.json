@@ -1121,7 +1121,7 @@
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/list.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#saved-preview #saved-profile-link #saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta .vk-saved-skeleton"
+        "families": "#saved-explanation #saved-preview #saved-profile-link #saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta .vk-saved-skeleton"
       },
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",

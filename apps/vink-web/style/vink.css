@@ -3939,14 +3939,22 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 #saved-tail { text-align: center; }
 /* Unreadable works keep the same order and width, with no excerpt or reading link. */
 .vk-saved-card[data-neutral] {
-  background: transparent;
-  border: 1px dashed var(--vk-outline-variant);
   padding: var(--vk-space-2) min(var(--vk-space-3), 12px);
-  block-size: auto;
-}
-.vk-saved-card[data-neutral] {
-  grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--vk-space-2);
+}
+.vk-saved-card[data-neutral] .vk-saved-row__body .vk-ui-button {
+  position: static;
+  inline-size: 100%;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  font: inherit;
+  border-radius: var(--vk-radius-card);
+}
+.vk-saved-card[data-neutral] .vk-saved-row__body .vk-ui-button__label { inline-size: 100%; }
+/* The action and recovery controls sit above this enlarged hit area. */
+.vk-saved-card[data-neutral] .vk-saved-row__body .vk-ui-button::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
 }
 .vk-saved-neutral {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--vk-space-2); min-inline-size: 0;
@@ -3972,13 +3980,11 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   color: var(--vk-on-surface-variant);
   font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-font-ui);
 }
-/* Keep space for the pending indicator at the trailing edge of the text button. */
 @container saved-list (width < 28rem) {
-  .vk-saved-card[data-neutral] { padding-inline: var(--vk-space-2) var(--vk-space-1); column-gap: var(--vk-space-1); }
-  .vk-saved-card[data-neutral] .vk-ui-button { padding-inline-start: var(--vk-space-1); }
+  .vk-saved-card[data-neutral] { padding-inline: var(--vk-space-2); column-gap: var(--vk-space-1); }
   .vk-saved-neutral .vk-saved-row__fact > [aria-hidden] { display: none; }
 }
-@container saved-list (width < 19rem) {
+@container saved-list (width < 16rem) {
   .vk-saved-card[data-neutral] { grid-template-columns: minmax(0, 1fr); }
   .vk-saved-card[data-neutral] .vk-saved-row__action { justify-self: end; }
 }
@@ -3989,30 +3995,22 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   color: var(--vk-primary);
   background-color: var(--vk-bg-inset);
 }
-.vk-saved-card[data-neutral] .vk-ui-button {
-  min-block-size: var(--vk-size-hit-target);
-  min-inline-size: var(--vk-size-hit-target);
-  padding-block: var(--vk-space-1);
+.vk-saved-neutral__title { text-wrap: balance; }
+#saved-explanation {
+  inline-size: min(24rem, calc(100% - 2 * var(--vk-overlay-margin)));
+  text-align: center;
 }
-/* The small tonal label sits inside a full-size keyboard and touch target. */
-#saved-preview .vk-saved-card[data-neutral] { border-style: solid; }
-#saved-preview .vk-saved-neutral__title { text-wrap: balance; }
-#saved-preview .vk-saved-row__action .vk-ui-button {
-  padding-inline: 0;
-  font-size: var(--vk-type-caption-size);
+#saved-explanation .vk-ui-dialog__icon {
+  justify-self: center;
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 50%;
 }
-#saved-preview .vk-saved-row__action .vk-ui-button__label {
-  padding: var(--vk-space-1) var(--vk-space-2);
-  border-radius: var(--vk-radius-full);
-  background: var(--vk-action-tonal-container);
-  color: var(--vk-action-tonal-content);
-}
-#saved-preview .vk-saved-row__action .vk-ui-button[data-state="pending"] .vk-ui-button__label {
-  opacity: 0;
-}
-#saved-preview .vk-saved-row__action .vk-ui-button__status {
-  inset-inline-end: 50%;
-  translate: 50% -50%;
+#saved-explanation .vk-ui-dialog__icon .vk-ui-icon { inline-size: 32px; block-size: 32px; }
+#saved-explanation .vk-ui-dialog__title { text-wrap: balance; }
+#saved-explanation .vk-ui-dialog__context { overflow-wrap: anywhere; }
+@container vk-overlay (width >= 18rem) {
+  #saved-explanation .vk-ui-dialog__actions > .vk-ui-action { flex: 0 1 auto; }
 }
 .vk-saved-row__action .vk-ui-action__note {
   position: absolute;

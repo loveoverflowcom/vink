@@ -94,7 +94,7 @@ Chỉ chủ đọc được dữ liệu lưu của mình. Hai lịch sử lưu k
 
 Mỗi lần chiếu một dòng phải kiểm lại quyền đọc. Bài từng công khai được tác giả ẩn và bài đã xóa có trang thay thế dùng chung một mẫu hàng, chỉ khác câu mô tả trạng thái. Cả hai hiện ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu biết. Tài khoản đã xóa chỉ có nhãn trung tính thay cho tên và ảnh.
 
-- **Nghiệm thu** — Ẩn bài giữa hai trang rồi tải trang kế tiếp thì chỉ còn thông tin tác giả hiện hành và mốc công khai đầu tiên nếu biết. Ở cả xem trước và danh sách đầy đủ, giữ thứ tự lưu, bỏ qua bài bị gỡ hoặc thiếu. Nút Bỏ lưu trên cả hai màn giữ dòng đến khi xác nhận. Dòng trung tính không có nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc.
+- **Nghiệm thu** — Ẩn bài giữa hai trang rồi tải trang kế tiếp thì chỉ còn thông tin tác giả hiện hành và mốc công khai đầu tiên nếu biết. Ở cả xem trước và danh sách đầy đủ, giữ thứ tự lưu, bỏ qua bài bị gỡ hoặc thiếu. Dấu trang bỏ lưu trực tiếp. Thân thẻ mở hộp thoại giải thích và gợi ý bỏ lưu. Đóng không đổi quan hệ. Cả hai cách bỏ lưu giữ dòng đến khi xác nhận. Dòng trung tính không có nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc.
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="sav-inv-04"></a>

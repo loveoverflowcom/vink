@@ -93,6 +93,7 @@ impl List {
 #[derive(Clone, Copy)]
 struct ListOwner {
     state: RwSignal<List>,
+    explanation: RwSignal<Option<String>>,
     actor: StoredValue<VerifiedOwner>,
     path: &'static str,
     session: Session,
@@ -103,6 +104,7 @@ impl ListOwner {
     fn new(actor: StoredValue<VerifiedOwner>, on_denied: Callback<()>, path: &'static str) -> Self {
         Self {
             state: RwSignal::new(List::new(actor.get_value().scope)),
+            explanation: RwSignal::new(None),
             actor,
             path,
             session: Session::current(),
@@ -543,6 +545,7 @@ pub(super) fn SavedPreview(
                 }}
             </Show>
             <p id="saved-snack" role="status">{move || state.with(|s| s.notice.clone())}</p>
+            <SavedExplanation list />
         </section>
     }
 }
@@ -616,6 +619,68 @@ pub(in crate::pages::saved_profile) fn SavedList(
             </Show>
         </div>
         <p id="saved-snack" role="status">{move || state.with(|list| list.notice.clone())}</p>
+        <SavedExplanation list />
+    }
+}
+
+// One dialog for the whole list. Derive its copy from the current private projection
+// so that a refresh or a changed session cannot leave a stale name in the modal.
+#[component]
+fn SavedExplanation(list: ListOwner) -> impl IntoView {
+    use vink_ui::{Dialog, DismissPolicy};
+    let selected = list.explanation;
+    let details = Memo::new(move |_| {
+        let id = selected.get()?;
+        list.state.with(|state| {
+            let row = state.rows.iter().find(|row| row.work_id() == id)?;
+            let (title, work, reason) = match row {
+                SavedWorkRow::Hidden(work) => (super::HIDDEN, work, "hiện không công khai"),
+                SavedWorkRow::AuthorDeleted(work) => (super::DELETED, work, "không còn trên Vink"),
+                SavedWorkRow::Readable { .. } => return None,
+            };
+            let subject = work
+                .author
+                .as_ref()
+                .and_then(|author| {
+                    let (name, _) = author_name("", Some(author));
+                    (!crate::ui::adapters::neutral_label(Some(author), false)
+                        && !name.trim().is_empty())
+                    .then(|| format!("Bài viết của {name}"))
+                })
+                .unwrap_or_else(|| "Bài viết này".to_owned());
+            Some((
+                title,
+                format!("{subject} {reason}. Bạn có muốn gỡ bài này khỏi danh sách Đã lưu không?"),
+            ))
+        })
+    });
+    let open = Signal::derive(move || details.with(Option::is_some));
+    let title = Signal::derive(move || {
+        details.with(|d| {
+            d.as_ref()
+                .map(|(title, _)| title.to_string())
+                .unwrap_or_default()
+        })
+    });
+    let context = Signal::derive(move || {
+        details.with(|d| d.as_ref().map(|(_, body)| body.clone()).unwrap_or_default())
+    });
+    let close = move || selected.set(None);
+    view! {
+        <Dialog id="saved-explanation" open title context icon=IconName::VisibilityOff
+            dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| close()
+            actions=move || view! {
+                <Button id="saved-explanation-close" variant=ButtonVariant::Text autofocus=true
+                    on_press=move |_| close()>"Đóng"</Button>
+                <Button id="saved-explanation-remove" variant=ButtonVariant::Filled
+                    on_press=move |_| {
+                        if open.get_untracked() && let Some(work) = selected.get_untracked() {
+                            close();
+                            list.operate(work, false);
+                        }
+                    }>"Bỏ lưu"</Button>
+            }
+        />
     }
 }
 
@@ -650,7 +715,23 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
         Some(RowAction::Uncertain | RowAction::Retry) => ActionState::Disabled { reason: None },
         None => ActionState::Enabled,
     });
-    // A neutral row has nothing to mark: it names its only action instead.
+    let explain_state = Signal::derive(move || {
+        if action.get().is_some() {
+            ActionState::Disabled { reason: None }
+        } else {
+            ActionState::Enabled
+        }
+    });
+    let explain = move |message: &'static str, work: crate::contract::UnreadableSavedWork| {
+        view! {
+            <Button id=format!("saved-explain-{}", id.get_value()) variant=ButtonVariant::Text
+                has_popup="dialog" state=explain_state
+                on_press=move |_| list.explanation.set(Some(id.get_value()))>
+                <NeutralSaved message work />
+            </Button>
+        }
+        .into_any()
+    };
     let neutral = Memo::new(move |_| {
         row.with(|row| {
             matches!(
@@ -699,24 +780,14 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                 </p>
                             }.into_any()
                         }
-                        Some(SavedWorkRow::Hidden(work)) => view! { <NeutralSaved message=super::HIDDEN work /> }.into_any(),
-                        Some(SavedWorkRow::AuthorDeleted(work)) => view! { <NeutralSaved message=super::DELETED work /> }.into_any(),
+                        Some(SavedWorkRow::Hidden(work)) => explain(super::HIDDEN, work),
+                        Some(SavedWorkRow::AuthorDeleted(work)) => explain(super::DELETED, work),
                         None => ().into_any(),
                     }}
                 </div>
                 <div class="vk-saved-row__action">
-                    {move || if neutral.get() {
-                        view! {
-                            <Button id=format!("saved-remove-{}", id.get_value()) variant=ButtonVariant::Text
-                                accessible_label=label state=phase
-                                on_press=move |_| list.operate(id.get_value(), false)>"Bỏ lưu"</Button>
-                        }.into_any()
-                    } else {
-                        view! {
-                            <IconButton id=format!("saved-remove-{}", id.get_value()) icon=IconName::Bookmark label=label
-                                surface=ActionSurface::Tonal state=phase on_press=move |_| list.operate(id.get_value(), false) />
-                        }.into_any()
-                    }}
+                    <IconButton id=format!("saved-remove-{}", id.get_value()) icon=IconName::Bookmark label=label
+                        surface=ActionSurface::Tonal state=phase on_press=move |_| list.operate(id.get_value(), false) />
                 </div>
                 {move || match action.get() {
                     Some(RowAction::Writing) => view! {
