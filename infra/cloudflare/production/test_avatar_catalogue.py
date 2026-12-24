@@ -237,6 +237,7 @@ class Catalogue(unittest.TestCase):
         current = avatars.load(HERE / "avatar-catalogue/catalogue-r2.json")
         files = Path(__file__).resolve().parents[3] / "apps/vink-web/assets/avatars"
         robots = [row for row in current[1].values() if row["collection"] == "robot"]
+        self.assertEqual(list(current[1].values())[:16], list(pilot[1].values()))
         self.assertEqual(len(robots), 13)
         self.assertEqual(len({row["accessible_name"] for row in robots}), 13)
         self.assertTrue(all(row["selectable"] and not row["retired"] for row in robots))
@@ -245,9 +246,11 @@ class Catalogue(unittest.TestCase):
         expected = dict(avatars.assets(current, files))
         self.assertEqual(len(expected), 58)
         self.assertLessEqual(previous.keys(), expected.keys())
-        output = self.root / "catalogue-r2"
-        self.assertEqual(avatars.stage(current, files, output, pilot).keys(), expected.keys())
-        self.assert_http(output, expected)
+        for active, retained in ((current, pilot), (pilot, current)):
+            with self.subTest(active_release=active[0]):
+                output = self.root / f"catalogue-r{active[0]}"
+                self.assertEqual(avatars.stage(active, files, output, retained).keys(), expected.keys())
+                self.assert_http(output, expected)
 
 
 if __name__ == "__main__":

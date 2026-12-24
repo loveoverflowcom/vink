@@ -2,6 +2,7 @@
 // explicitly; every successful write goes through the real Profile command.
 import { q, fabricate } from './auth-smoke.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
+import { collectElementAccessibility } from './visual-evidence.mjs';
 
 const PROFILE = '/api/v1/me/profile';
 const COMMAND = PROFILE + '/avatar';
@@ -311,13 +312,13 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
   await page.waitFor(q(INFO_TIP) + '.hidden', 'touching the icon again dismisses the tooltip');
   const point = await page.eval(`(() => {
-    const tile = ${q(tile(FIRST))}; tile.scrollIntoView({block:'center'});
+    const tile = ${q(tile(ROBOT))}; tile.scrollIntoView({block:'center',behavior:'instant'});
     const rect = tile.getBoundingClientRect();
     return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
   })()`);
   await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
   await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
-  await page.waitFor(q(tile(FIRST)) + "?.getAttribute('aria-checked') === 'true'", 'touch chooses a preview');
+  await page.waitFor(q(tile(ROBOT)) + "?.getAttribute('aria-checked') === 'true'", 'touch previews Bút Đỏ');
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   await page.viewport(viewport.width, viewport.height);
   await layouts(page, check, mode);
@@ -327,13 +328,33 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   check(await page.eval("location.pathname === '/me/edit'"), 'Back leaves the profile route in place');
 
   await open(page);
-  await page.eval(`[...document.querySelectorAll('#avatar-filters button')]
-    .find(chip => chip.textContent.trim() === 'Robot văn chương').click()`);
+  const robotFilter = `[...document.querySelectorAll('#avatar-filters button')]
+    .find(chip => chip.textContent.trim() === 'Robot văn chương')`;
+  await page.eval(robotFilter + '.focus()');
+  await page.key('Enter');
   await page.waitFor(`(() => {
     const tiles = [...document.querySelectorAll('#avatar-grid [role="radio"]')];
-    return tiles.length === ${ROBOT_COUNT} && tiles.every(t => t.value.startsWith('robot-'));
+    return ${robotFilter}.getAttribute('aria-pressed') === 'true' &&
+      tiles.length === ${ROBOT_COUNT} && tiles.every(t => t.value.startsWith('robot-'));
   })()`, 'the robot filter shows only the 13 literary robots');
-  await pick(page, ROBOT);
+  const robots = await page.eval(`[...document.querySelectorAll('#avatar-grid [role="radio"]')].map(t => t.value)`);
+  const names = new Set();
+  for (const id of robots) {
+    const {ax} = await collectElementAccessibility(page, tile(id));
+    if (!ax.ignored && ax.role === 'radio' && ax.name?.trim()) names.add(ax.name);
+  }
+  check(names.size === ROBOT_COUNT &&
+    await page.eval(`document.querySelectorAll('#avatar-grid [tabindex="0"]').length === 1`),
+    'robot choices have distinct accessible names in Chrome and a single tab stop');
+  const chips = await page.eval("document.querySelectorAll('#avatar-filters button').length");
+  for (let i = 0; i < chips && await page.eval("!!document.activeElement.closest('#avatar-filters')"); i++) {
+    await page.key('Tab');
+  }
+  check(await page.eval(`document.activeElement === ${q(tile(ROBOT))} &&
+    document.activeElement.getAttribute('aria-label') === 'Robot Bút Đỏ'`), 'Tab enters the filtered grid at Bút Đỏ');
+  await page.key('Space');
+  await page.waitFor(q(tile(ROBOT)) + "?.getAttribute('aria-checked') === 'true'", 'Space selects Bút Đỏ');
+  await page.capture(`avatar-${mode}-robot`, {scenario:'Robot văn chương', requiredTargets:[tile(ROBOT), SAVE]});
   check(await page.eval(`${q('.vk-avatar-preview__meta')}.textContent.trim() === 'Bút Đỏ'`),
     'a member can preview the named robot');
   const refuse = await fabricate(page, 'PUT', COMMAND, 422, {error:{code:'validation_failed',field:'avatar_id'}});
@@ -355,6 +376,7 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await lost.finish(true);
   await closed(page);
   await page.waitFor(q('#avatar-saved') + "?.textContent.includes('Đã lưu')", 'receipt settles the lost ACK');
+  await page.waitFor("document.activeElement.id === 'avatar-entry'", 'saving the robot restores trigger focus');
   check(current(await own(page)) === ROBOT, 'same command committed the member’s robot exactly once');
   await page.waitFor(q('.vk-nav-account-avatar img') + "?.getAttribute('src')?.endsWith('-128.webp')",
     'the shell consumes the current account preset');
