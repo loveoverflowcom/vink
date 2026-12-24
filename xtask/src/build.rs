@@ -413,7 +413,7 @@ fn bundle_at(
 
 pub(crate) const AVATAR_DIR: &str = "apps/vink-web/assets/avatars";
 pub(crate) const AVATAR_MANIFEST: &str =
-    "infra/cloudflare/production/avatar-catalogue/pilot-b-r1.json";
+    "infra/cloudflare/production/avatar-catalogue/catalogue-r2.json";
 
 #[derive(serde::Deserialize)]
 struct AvatarCatalogue {

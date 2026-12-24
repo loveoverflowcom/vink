@@ -2,6 +2,7 @@
 // explicitly; every successful write goes through the real Profile command.
 import { q, fabricate } from './auth-smoke.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
+import { collectElementAccessibility } from './visual-evidence.mjs';
 
 const PROFILE = '/api/v1/me/profile';
 const COMMAND = PROFILE + '/avatar';
@@ -15,9 +16,14 @@ const INFO_TIP = INFO + '-tooltip';
 const infoVisible = `!${q(INFO_TIP)}.hidden && getComputedStyle(${q(INFO_TIP)}).visibility === 'visible'`;
 const FIRST = 'literary-fountain-nib';
 const SECOND = 'literary-sealed-letter';
+const ROBOT = 'robot-but-do';
+const ROBOT_COUNT = 13;
+const TOTAL = 16 + ROBOT_COUNT;
 const tile = id => '#avatar-grid [value="' + id + '"]';
 const own = page => page.eval("fetch('" + PROFILE + "').then(r => r.json())");
 const current = profile => profile.avatar_picker.current?.id ?? null;
+const showsInitials = page => page.eval(`!!${q('#avatar-hero .vk-ui-avatar__initials')}?.textContent.trim() &&
+  !${q('#avatar-hero img')}`);
 const closed = page => page.waitFor('!' + q(OPEN), 'avatar picker closed');
 
 async function pick(page, id) {
@@ -65,15 +71,17 @@ function measured(page, start) {
       reused: entries.filter(e => e.transferSize === 0).length,
       transferBytes: entries.reduce((sum, e) => sum + e.transferSize, 0),
       encodedBytes: entries.reduce((sum, e) => sum + e.encodedBodySize, 0),
+      robotBytes: entries.filter(e => new URL(e.name).pathname.includes('/avatars/robot-'))
+        .reduce((sum, e) => sum + e.encodedBodySize, 0),
       firstResponseMs: entries.length ? Math.round(Math.min(...entries.map(e => e.responseEnd)) - ${start}) : null,
     };
   })()`);
 }
 
 function waitGridImages(page) {
-  return page.waitFor(`document.querySelectorAll('#avatar-grid img').length === 16 &&
+  return page.waitFor(`document.querySelectorAll('#avatar-grid img').length === ${TOTAL} &&
     [...document.querySelectorAll('#avatar-grid img')].every(img => img.complete && img.naturalWidth === 128)`,
-    'all 16 real 128px derivatives decoded');
+    'all real 128px derivatives decoded');
 }
 
 async function layouts(page, check, mode) {
@@ -166,6 +174,8 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.goto(base + '/me/edit');
   await page.waitFor(q(ENTRY), 'active avatar capability');
   const startProfile = await own(page);
+  check(current(startProfile) === null && await showsInitials(page),
+    'before choosing an avatar the member sees initials');
   const {principal_id, profile_version, pen_name, bio, policies} = startProfile;
   const legacy = {...policies, avatar:'self'};
   const status = await page.eval(`fetch('${PROFILE}', {
@@ -208,8 +218,9 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.click('#avatar-catalogue-retry');
   await waitGridImages(page);
   const cold = await pickerMeasures(page);
-  check(cold.requests === 16 && cold.encodedBytes <= 32000 && cold.transferBytes > 0,
-    'cold picker decodes just the 16 small local variants');
+  check(cold.requests === TOTAL && cold.distinctImages === TOTAL && cold.transferBytes > 0 &&
+    cold.encodedBytes - cold.robotBytes <= 32000 && cold.robotBytes > 0 && cold.robotBytes <= 44000,
+    'cold picker loads only small images within the pilot and robot budgets');
   check((await own(page)).avatar_picker.legacy_notice, 'legacy self remains unacknowledged before saving');
   check(await page.eval(q(SAVE) + "?.getAttribute('aria-disabled') === 'true'"), 'unchanged selection cannot save');
   await page.eval(q(tile(FIRST)) + '.focus()');
@@ -245,16 +256,24 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await waitGridImages(page);
   const warm = await pickerMeasures(page);
   check(warm.transferBytes === 0, 'warm picker reuses immutable images');
-  await page.eval(q('#avatar-filters > :nth-last-child(2) button') + '.focus()');
+  // Only Tab should start the scroll; a second animation can race the first one.
+  await page.eval(q('#avatar-filters > :nth-last-child(2) button') + '.focus({preventScroll:true})');
   await page.key('Tab');
   await page.waitFor(`document.activeElement === ${q('#avatar-filters > :last-child button')} &&
     ${q('#avatar-filters')}.scrollLeft > 0`, 'Tab reaches the last filter and scrolls it into view');
-  // Tab starts a smooth scroll. Wait for the last chip to come into view before
-  // resetting the strip, or a late compositor frame can overwrite the reset.
   await page.waitFor(`(() => {
     const row = ${q('#avatar-filters')};
-    return row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1;
+    return row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1 &&
+      row.parentElement.dataset.after === 'false';
   })()`, 'keyboard scroll exposes the last chip');
+  // Move focus back before testing the pointer. Resetting scrollLeft while the
+  // last button still has focus can be undone by Chrome's smooth focus scroll.
+  await page.eval(q('#avatar-filters button') + '.focus()');
+  await page.waitFor(`(() => {
+    const row = ${q('#avatar-filters')};
+    return document.activeElement === row.querySelector('button') &&
+      row.scrollLeft <= 1 && row.parentElement.dataset.before === 'false';
+  })()`, 'keyboard focus returns to the first chip and clears the leading fade');
   const strip = await page.eval(`(async () => {
     const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const row = ${q('#avatar-filters')}, host = row.parentElement;
@@ -262,8 +281,6 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
     const shown = side => getComputedStyle(nudge(side)).display !== 'none';
     const native = getComputedStyle(row).scrollbarWidth === 'none' && row.offsetHeight === row.clientHeight;
     row.style.scrollBehavior = 'auto';
-    row.scrollTo({left: 0, behavior: 'instant'});
-    for (let i = 0; i < 30 && (row.scrollLeft > 1 || shown('before')); i++) await frame();
     const start = {before: shown('before'), after: shown('after'), fade: getComputedStyle(row).maskImage !== 'none',
       hidden: nudge('after').getAttribute('aria-hidden') === 'true' && nudge('after').tabIndex < 0};
     nudge('after').click(); await frame();
@@ -301,13 +318,13 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
   await page.waitFor(q(INFO_TIP) + '.hidden', 'touching the icon again dismisses the tooltip');
   const point = await page.eval(`(() => {
-    const tile = ${q(tile(FIRST))}; tile.scrollIntoView({block:'center'});
+    const tile = ${q(tile(ROBOT))}; tile.scrollIntoView({block:'center',behavior:'instant'});
     const rect = tile.getBoundingClientRect();
     return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
   })()`);
   await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
   await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
-  await page.waitFor(q(tile(FIRST)) + "?.getAttribute('aria-checked') === 'true'", 'touch chooses a preview');
+  await page.waitFor(q(tile(ROBOT)) + "?.getAttribute('aria-checked') === 'true'", 'touch previews Bút Đỏ');
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   await page.viewport(viewport.width, viewport.height);
   await layouts(page, check, mode);
@@ -317,13 +334,41 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   check(await page.eval("location.pathname === '/me/edit'"), 'Back leaves the profile route in place');
 
   await open(page);
-  await pick(page, FIRST);
+  const robotFilter = `[...document.querySelectorAll('#avatar-filters button')]
+    .find(chip => chip.textContent.trim() === 'Robot văn chương')`;
+  await page.eval(robotFilter + '.focus()');
+  await page.key('Enter');
+  await page.waitFor(`(() => {
+    const tiles = [...document.querySelectorAll('#avatar-grid [role="radio"]')];
+    return ${robotFilter}.getAttribute('aria-pressed') === 'true' &&
+      tiles.length === ${ROBOT_COUNT} && tiles.every(t => t.value.startsWith('robot-'));
+  })()`, 'the robot filter shows only the 13 literary robots');
+  const robots = await page.eval(`[...document.querySelectorAll('#avatar-grid [role="radio"]')].map(t => t.value)`);
+  const names = new Set();
+  for (const id of robots) {
+    const {ax} = await collectElementAccessibility(page, tile(id));
+    if (!ax.ignored && ax.role === 'radio' && ax.name?.trim()) names.add(ax.name);
+  }
+  check(names.size === ROBOT_COUNT &&
+    await page.eval(`document.querySelectorAll('#avatar-grid [tabindex="0"]').length === 1`),
+    'robot choices have distinct accessible names in Chrome and a single tab stop');
+  const chips = await page.eval("document.querySelectorAll('#avatar-filters button').length");
+  for (let i = 0; i < chips && await page.eval("!!document.activeElement.closest('#avatar-filters')"); i++) {
+    await page.key('Tab');
+  }
+  check(await page.eval(`document.activeElement === ${q(tile(ROBOT))} &&
+    document.activeElement.getAttribute('aria-label') === 'Robot Bút Đỏ'`), 'Tab enters the filtered grid at Bút Đỏ');
+  await page.key('Space');
+  await page.waitFor(q(tile(ROBOT)) + "?.getAttribute('aria-checked') === 'true'", 'Space selects Bút Đỏ');
+  await page.capture(`avatar-${mode}-robot`, {scenario:'Robot văn chương', requiredTargets:[tile(ROBOT), SAVE]});
+  check(await page.eval(`${q('.vk-avatar-preview__meta')}.textContent.trim() === 'Bút Đỏ'`),
+    'a member can preview the named robot');
   const refuse = await fabricate(page, 'PUT', COMMAND, 422, {error:{code:'validation_failed',field:'avatar_id'}});
   await page.click(SAVE);
   await refuse();
   await page.waitFor(q('#avatar-picker-actions [role="alert"]') + "?.textContent.includes('Chưa lưu được ảnh')",
     'a save error remains visible next to the footer actions');
-  check(await page.eval(`${q(tile(FIRST))}.getAttribute('aria-checked') === 'true' &&
+  check(await page.eval(`${q(tile(ROBOT))}.getAttribute('aria-checked') === 'true' &&
     ${q(SAVE)}.getAttribute('aria-disabled') !== 'true'`), 'save error preserves the preview for retry');
   // The retry writes to App. Lose its response while the modal is busy.
   const lost = await holdAnswer(page, 'PUT', COMMAND);
@@ -337,7 +382,8 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await lost.finish(true);
   await closed(page);
   await page.waitFor(q('#avatar-saved') + "?.textContent.includes('Đã lưu')", 'receipt settles the lost ACK');
-  check(current(await own(page)) === FIRST, 'same command committed exactly once');
+  await page.waitFor("document.activeElement.id === 'avatar-entry'", 'saving the robot restores trigger focus');
+  check(current(await own(page)) === ROBOT, 'same command committed the member’s robot exactly once');
   await page.waitFor(q('.vk-nav-account-avatar img') + "?.getAttribute('src')?.endsWith('-128.webp')",
     'the shell consumes the current account preset');
 
@@ -415,7 +461,7 @@ async function clearOpenPicker(page, check) {
   await closed(page);
   await page.reload();
   await page.waitFor(q(ENTRY), 'profile reloads after clearing');
-  check(current(await own(page)) === null && !await page.eval(q('#avatar-hero img') + ' !== null'),
+  check(current(await own(page)) === null && await showsInitials(page),
     'explicit clear survives reload and restores the shared fallback');
 }
 

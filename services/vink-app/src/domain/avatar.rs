@@ -3,7 +3,7 @@ use serde::Deserialize;
 use std::sync::OnceLock;
 
 const MANIFEST: &str =
-    include_str!("../../../../infra/cloudflare/production/avatar-catalogue/pilot-b-r1.json");
+    include_str!("../../../../infra/cloudflare/production/avatar-catalogue/catalogue-r2.json");
 
 #[derive(Deserialize)]
 struct Catalogue {

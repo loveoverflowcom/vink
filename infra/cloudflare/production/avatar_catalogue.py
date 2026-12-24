@@ -45,7 +45,7 @@ def load(manifest):
     for key, source in sources.items():
         require(matches(SLUG, key) and isinstance(source, dict)
                 and set(source) == {"kind", "reference", "author", "rights", "sha256"}
-                and source["kind"] in ("fixture", "pilot-approved")
+                and source["kind"] in ("fixture", "pilot-approved", "vink-generated")
                 and all(text(source[field]) for field in ("reference", "author", "rights"))
                 and matches(DIGEST, source["sha256"]), f"invalid source {key}")
     require(isinstance(doc["avatars"], list) and doc["avatars"], "empty avatar catalogue")
