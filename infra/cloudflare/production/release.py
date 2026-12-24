@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from artifacts import (MAX_FILE, PRECOMPRESS, PRECOMPRESS_MIN, PROJECT, content_paths, encode, record,
                        require, sha, stage, validate)
@@ -263,12 +263,8 @@ def schema_action(old, new, review, releases=Path("/opt/vink-prod/releases"), *,
         if bootstrap:
             require(not maintenance.has_notifications(old_tree) and maintenance.has_notifications(new_tree),
                     "bootstrap review requires first deployment of Notifications")
-        paths = ["services/postgres/compose.yaml", "infra/production/auth-resend.compose.yaml"]
-        if not bootstrap:
-            paths.append("infra/production/compose.yaml")
-        for path in paths:
-            require((old_tree / path).read_bytes() == (new_tree / path).read_bytes(),
-                    f"unclassified topology change in {path}")
+        changed = maintenance.topology_change(old_tree, new_tree, bootstrap=bootstrap)
+        require(changed is None, f"unclassified topology change in {changed}")
         return "expand-additive"
     return action
 
@@ -750,9 +746,11 @@ def main():
             origin = maintenance.Origin(a.previous_origin, spec, old_images)
             if not resume:
                 origin.preflight(evidence)
-        origin_args = [a.previous_origin, rev, images["web"], images["worker"], images["identity"], spec["platform"], schema]
-        if "notifications" in images:
-            origin_args.append(images["notifications"])
+        files = maintenance.unit_files()
+        if rollback_from:
+            require(last.get("compose_files") == files, "rollback Compose files differ from rollout")
+        origin_args = [a.previous_origin, rev, images["web"], images["worker"], images["identity"],
+                       spec["platform"], schema, images.get("notifications", ""), ",".join(files)]
         if not resume:
             run(HERE / "origin.sh", "plan", *origin_args)
         with tempfile.TemporaryDirectory(dir=STATE) as temp:
@@ -762,7 +760,8 @@ def main():
             result = {"release": spec, "account": a.account, "project": PROJECT, "previous_edge": predecessor,
                       "previous_origin": a.previous_origin, "asset_digest": manifest["asset_digest"],
                       "legacy_assets": legacy, "worker_digest": worker_digest, "retained": retained,
-                      "schema_action": schema, "schema_review": sha(a.schema_review.read_bytes()) if a.schema_review else None}
+                      "compose_files": files, "schema_action": schema,
+                      "schema_review": sha(a.schema_review.read_bytes()) if a.schema_review else None}
             if schema == "expand-additive" and not resume:
                 owners = set(maintenance.OWNERS)
                 if maintenance.has_notifications(maintenance.RELEASES / a.previous_origin):

@@ -11,11 +11,8 @@ archive=/var/lib/vink-production-release
 [[ $(realpath "$current") == "/opt/vink-prod/releases/$old" ]]
 [[ $(git -C "$target" rev-parse HEAD) == "$revision" && -z $(git -C "$target" status --porcelain) ]]
 [[ $(git -C "$current" rev-parse HEAD) == "$old" && -z $(git -C "$current" status --porcelain) ]]
-[[ $(grep -Fx "VINK_PROD_PLATFORM=$platform" "$envfile") ]]
+grep -Fxq "VINK_PROD_PLATFORM=$platform" "$envfile"
 export PODMAN_COMPOSE_PROVIDER=/usr/bin/podman-compose
-compose=(podman compose --project-name vink-prod --env-file "$envfile"
-    -f "$current/services/postgres/compose.yaml" -f "$current/infra/production/compose.yaml")
-# Preserve the existing opt-in overlay or stop if the running project has additional owners.
 service_id() {
     local id
     id=$(podman ps -q --filter label=io.podman.compose.project=vink-prod \
@@ -23,17 +20,17 @@ service_id() {
     [[ $id =~ ^[a-f0-9]{12,64}$ ]] || return 1
     printf '%s' "$id"
 }
-app=$(service_id app)
-test -n "$app"
-configs=$(podman inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$app")
-base="$current/services/postgres/compose.yaml,$current/infra/production/compose.yaml"
-case "$configs" in
-    "$base") ;;
-    "$base,$current/infra/production/auth-resend.compose.yaml")
-        test -f "$target/infra/production/auth-resend.compose.yaml"
-        compose+=(-f "$current/infra/production/auth-resend.compose.yaml");;
-    *) echo 'Running Compose project files need reconciliation before release' >&2; exit 1;;
-esac
+# The same discovery guards maintenance, rolling release and backout.
+expected_files=${10:-}
+discover() {
+    python3 -B "$(dirname "$0")/maintenance.py" "$target" "$expected_files"
+}
+snapshot=$(discover)
+read -r topology configs <<< "$snapshot"
+[[ -n $configs && ( $topology == same || $topology == changed ) ]]
+IFS=, read -r -a files <<< "$configs"
+compose=(podman compose --project-name vink-prod --env-file "$envfile")
+for file in "${files[@]}"; do compose+=(-f "$file"); done
 # Three-image predecessors remain valid for observation and backout. Bind the candidate
 # receipt to the services declared by its immutable checkout.
 old_services=(identity app worker)
@@ -48,6 +45,11 @@ else
     test -z "$notifications"
 fi
 observe() {
+    if [[ $mode == apply ]]; then
+        local observed
+        observed=$(discover)
+        [[ ${observed#* } == "$configs" ]]
+    fi
     for name in "${new_services[@]}"; do
         id=$(service_id "$name")
         test "$(podman inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$id")" = "$revision"
@@ -55,7 +57,7 @@ observe() {
         test "$(podman inspect --format '{{.Image}}' "$id")" = "$(podman image inspect --format '{{.Id}}' "$expected")"
         test "$(podman inspect --format '{{.State.Running}}' "$id")" = true
     done
-    for attempt in {1..30}; do
+    for _ in {1..30}; do
         if "${compose[@]}" exec -T app curl -fsS http://127.0.0.1:3000/health/ready >/dev/null &&
            "${compose[@]}" exec -T identity curl -fsS --unix-socket /run/vink-identity/identity.sock http://identity/health/ready >/dev/null; then
             if [[ -z $notifications ]] || {
@@ -99,10 +101,7 @@ esac
 needs_backup=true
 if [[ $schema_action == expand-additive ]]; then
     needs_backup=false
-elif [[ $schema_action == same ]] && [[ "${old_services[*]}" == "${new_services[*]}" ]] &&
-     cmp -s "$current/services/postgres/compose.yaml" "$target/services/postgres/compose.yaml" &&
-     cmp -s "$current/infra/production/compose.yaml" "$target/infra/production/compose.yaml" &&
-     cmp -s "$current/infra/production/auth-resend.compose.yaml" "$target/infra/production/auth-resend.compose.yaml"; then
+elif [[ $schema_action == same && $topology == same && "${old_services[*]}" == "${new_services[*]}" ]]; then
     needs_backup=false
 fi
 if [[ $needs_backup == true ]]; then

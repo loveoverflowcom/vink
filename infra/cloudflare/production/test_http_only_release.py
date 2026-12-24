@@ -25,6 +25,7 @@ REASON = "Operator approved HTTP smoke for this release"
 
 class HttpOnlyRelease(unittest.TestCase):
     def setUp(self):
+        self.unit = self.enterContext(patch.object(release.maintenance, "unit_files", return_value=release.maintenance.GOOGLE))
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.active = self.root / "active.json"
         self.journal = self.root / "pending.json"
@@ -97,7 +98,8 @@ class HttpOnlyRelease(unittest.TestCase):
         if "rev-parse" in args:
             return self.controller
         if str(args[0]).endswith("/origin.sh"):
-            mode, old, rev, web, worker, identity, platform, schema = args[1:]
+            mode, old, rev, web, worker, identity, platform, schema, notifications, files = args[1:]
+            self.assertEqual((notifications, files), ("", ",".join(self.unit.return_value)))
             images = spec(rev)["images"]
             self.assertEqual((web, worker, identity), (images["web"], images["worker"], images["identity"]))
             self.assertEqual((rev, platform, schema), (self.candidate, "linux/amd64", self.expected_schema))
@@ -159,6 +161,11 @@ class HttpOnlyRelease(unittest.TestCase):
         self.assertEqual(self.remote["id"], OLD_EDGE)
         self.assertEqual(self.live, A)
         saved = self.journal.read_bytes()
+        self.assertEqual(staged["compose_files"], release.maintenance.GOOGLE)
+        self.unit.return_value = release.maintenance.RESEND
+        with self.assertRaisesRegex(ValueError, "release bytes or target changed"):
+            self.execute("resume")
+        self.unit.return_value = release.maintenance.GOOGLE
         for reason in (None, "different reason"):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, "original browser coverage"):
                 self.execute("resume", reason=reason)
@@ -285,6 +292,10 @@ class HttpOnlyRelease(unittest.TestCase):
         self.execute("resume")
         self.select_release(A, NEW_EDGE, controller=B)
         rollback = "--rollback-predecessor"
+        self.unit.return_value = release.maintenance.RESEND
+        with self.assertRaisesRegex(ValueError, "rollback Compose"):
+            self.execute("plan", rollback, reader=READER)
+        self.unit.return_value = release.maintenance.GOOGLE
         staged = self.execute("apply", rollback, "--preview-only", reader=READER)
         self.assertEqual(staged["http_reader"], READER)
         self.assertEqual(self.live, B)
