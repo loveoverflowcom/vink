@@ -10,8 +10,8 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. [Gửi và xem đúng bản có ảnh](#duyệt-bản-có-ảnh-1221) đã có trong thử nghiệm khi cấu hình kho. Trong thử nghiệm, [Reader](#đọc-ảnh-công-khai-1222) nhận ảnh theo con trỏ công khai sau khi người duyệt kiểm tra đúng bản gửi. [CMP](../../../apps/vink-mobile/AGENTS.md) có thư viện Reader, chưa có trình viết sản phẩm. |
-| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219), [#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Đường đầy đủ từ `/desk/new` tới Reader đã chạy trên Chrome, Safari trong iOS Simulator và Gboard trong Android Emulator. [Nghiệm thu Web](#nghiệm-thu-web-1223) còn thiếu thiết bị thật và trình đọc màn hình, nên CMP chưa bắt đầu. |
+| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. [Gửi và xem đúng bản có ảnh](#duyệt-bản-có-ảnh-1221) đã có trong thử nghiệm khi cấu hình kho. Trong thử nghiệm, [Reader](#đọc-ảnh-công-khai-1222) nhận ảnh theo con trỏ công khai sau khi người duyệt kiểm tra đúng bản gửi. [Reader CMP](#đọc-ảnh-trên-android-và-ios-1224) đọc ảnh của bản đang đăng trong thư viện `:shared`, chưa có host sản phẩm và chưa có trình viết. |
+| Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219), [#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Đường đầy đủ từ `/desk/new` tới Reader đã chạy trên Chrome, Safari trong iOS Simulator và Gboard trong Android Emulator. [Nghiệm thu Web](#nghiệm-thu-web-1223) còn thiếu thiết bị thật và trình đọc màn hình. Reader CMP được giao làm trước khi mốc đó đủ. |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
 album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại ảnh hoặc quyền chuyển thể.
@@ -406,9 +406,57 @@ Khi tải lỗi, kiểm HEAD để phân biệt mất quyền với mất mạng
 Tab khách không nhận xác nhận thay đổi của tác giả và theo [nhịp READ-02](../public-reading/read-freshness.md#ảnh-của-bản-đăng-1222).
 Không hứa xóa bản sao đã tải hoặc thông báo đồng thời cho mọi tab.
 
+## Đọc ảnh trên Android và iOS (#1224)
+
+Thư viện `:shared` của [Reader CMP](../../../apps/vink-mobile/AGENTS.md) dùng cùng trường `images` và cùng URL ảnh với Reader Web.
+Wire chỉ có trong `shared.data`. `:core` giữ [model và ticket ảnh](../../../apps/vink-mobile/core/src/commonMain/kotlin/vink/mobile/core/reader/ReaderImages.kt).
+
+- **Chỉ ảnh được cấp.** Dựng ảnh khi nút ảnh Markdown và danh sách của đúng bản cùng nêu một ID. Ảnh chưa `ready`, kiểu lạ hoặc
+  kích thước ngoài giới hạn máy thì giữ mô tả trong câu, phần chữ vẫn đọc được. URL trong nguồn không bao giờ thành yêu cầu mạng.
+- **Ticket.** Gồm bài, bản, ảnh, thế hệ và lần mount. Runtime kiểm trước khi gửi và sau khi nhận. Đổi bài, A → B → A, bản mới chờ xem,
+  gỡ bài, rời màn hoặc tạo lại host đều làm ticket cũ hết hiệu lực và hủy yêu cầu đang chạy.
+- **Mất quyền.** `401`, `403`, `404`, `410` của một ảnh bỏ mọi khung và mô tả ảnh của bản đó rồi đọc lại bài một lần. Nếu bài vẫn công khai
+  thì chữ ở lại, ảnh không được hỏi lại cho tới khi có nội dung khác. Dòng đang đọc giữ nguyên vị trí.
+- **Không lưu.** Byte và điểm ảnh chỉ ở RAM, client HTTP tắt cache. Tải khi khung cách màn hình tối đa một chiều cao, bỏ điểm ảnh khi xa hơn ba.
+  Quay lại thì hỏi App lần nữa.
+- **Trước khi giải mã.** Nhận tối đa 16 MiB và 4.194.304 điểm ảnh. Đọc khung chứa WebP để từ chối tệp cắt cụt, ảnh động và ảnh khác kích thước đã nêu.
+- **Chưa có.** Host sản phẩm [#1062](https://github.com/loveoverflowcom/vink/issues/1062) và [#1063](https://github.com/loveoverflowcom/vink/issues/1063)
+  phải gọi làm mới khi app trở lại. Trước đó, bản đang mở chỉ biết mất quyền khi tải một ảnh hoặc khi người đọc làm mới.
+
+`CHOICE-01` chọn adapter riêng từng hệ, không thêm thư viện: Android dùng `ImageDecoder` (API 24–27 dùng `BitmapFactory`), iOS dùng codec Skia
+đi kèm Compose. Cả hai giải mã thẳng xuống cỡ khung, mỗi lúc một ảnh, ngoài luồng giao diện. Thư viện ảnh CMP cần tắt kho đĩa mặc định,
+thêm dung lượng tải và vẫn phải tự kiểm ticket, nên chưa đổi được gì cho một chỗ dùng.
+
+### Số đo trên máy ảo (24/12/2026)
+
+Host tạm mở `ReaderRoute` thật với máy chủ giả chạy tại máy, bốn ảnh trong một bài. Host và máy chủ không nằm trong repo.
+"Giải mã" tính cả bước đưa ảnh sang bộ vẽ. Đây là máy ảo trên máy Mac nên chỉ dùng để so cỡ, không thay máy thật.
+
+| Ảnh | iPhone 17, iOS 26.5 | Android API 37 | Android API 24 |
+| --- | --- | --- | --- |
+| 1240×1754, trang chữ | 1073×1518, 14–19 ms | 997×1409, 19–53 ms | 796×1125, 21 ms |
+| 1920×1920, nền trong | 1110×1110, 18–30 ms | 997×997, 24–43 ms | 997×997, 14 ms |
+| 1920×1920 | 1110×1110, 25 ms | chưa ghi số | 997×997, 26 ms |
+| 900×4000, ảnh dài | 342×1517, 36 ms | chưa ghi số | 254×1125, 23 ms |
+| Bộ nhớ cả app sau khi cuộn hết bài | 78 MB | 107 MB PSS | 70 MB PSS |
+
+Khung hình chậm nhất sau lúc khởi động là 16–34 ms trên iOS và 16–49 ms trên Android 37, 16 ms trên Android 24.
+Lúc khởi động là 93–136 ms trên iOS và 83 ms trên Android 37.
+
+| Tình huống | iOS | Android |
+| --- | --- | --- |
+| Ảnh tới muộn, ảnh lỗi rồi thử lại, chữ 200%, nền tối: dòng đang đọc không nhảy | PASS | PASS (API 37) |
+| Rút bài giữa lúc đọc: ảnh kế nhận `404`, app đọc lại và hiện "Nội dung đã được ẩn" | PASS | PASS (API 37) |
+| Thay bản giữa lúc đọc: gỡ ảnh cũ, giữ chữ, mời xem bản mới; bản mới hỏi ảnh theo revision mới | `NOT_RUN` | PASS (API 37) |
+| Xoay máy: host dựng lại và hỏi App lần nữa | `NOT_RUN` | PASS (API 37) |
+| Vùng lưu của app không có ảnh, UUID hay chữ của bài | PASS | PASS (API 37) |
+| Máy thật, VoiceOver, TalkBack, mạng di động chậm, ảnh xoay do App xử lý từ tệp gốc | `NOT_RUN` | `NOT_RUN` |
+
+Vì hàng cuối còn `NOT_RUN`, AC-03 của [#1224](https://github.com/loveoverflowcom/vink/issues/1224) vẫn mở.
+
 ## Nghiệm thu Web (#1223)
 
-Chưa đủ để bắt đầu CMP. Luồng chạy trọn trong môi trường thử, nhưng các dòng `NOT_RUN` dưới đây là phép kiểm bắt buộc.
+Chưa đủ để coi mốc Web là xong. Luồng chạy trọn trong môi trường thử, nhưng các dòng `NOT_RUN` dưới đây là phép kiểm bắt buộc.
 Giao diện khung ảnh theo [LayoutSpec R2](editor-images-layout.md) cũng chưa làm và phần lớn R2 còn chờ duyệt.
 
 | Tình huống | Kiểm ở đâu |

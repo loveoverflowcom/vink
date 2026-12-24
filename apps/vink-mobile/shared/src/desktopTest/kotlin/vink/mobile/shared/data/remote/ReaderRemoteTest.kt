@@ -3,7 +3,10 @@ package vink.mobile.shared.data.remote
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -18,9 +21,19 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import vink.mobile.core.Document
+import vink.mobile.core.DocumentFormat
+import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AssetId
+import vink.mobile.core.reader.Publication
 import vink.mobile.core.reader.ReadFailure
+import vink.mobile.core.reader.ReaderImage
+import vink.mobile.core.reader.ReaderImageAnswer
 import vink.mobile.core.reader.ReaderOutcome
+import vink.mobile.core.reader.ReaderState
+import vink.mobile.shared.data.READER_IMAGE_MAX_BYTES
+import vink.mobile.shared.testing.SamplePictures
 
 class ReaderRemoteTest {
     private val work = WorkId("33333333-3333-4333-8333-333333333333")
@@ -158,6 +171,121 @@ class ReaderRemoteTest {
         } finally {
             remote.close()
             server.stop(0)
+        }
+    }
+
+    private val picture = ReaderImage(checkNotNull(AssetId.parse("019b8000-0000-7000-8000-000000000001")), 48, 96)
+    private val ticket = run {
+        val revision = RevisionId("44444444-4444-4444-8444-444444444444")
+        val publication = Publication(
+            work, revision, "Mưa", "Nhật Ánh", null, "2026-12-24T08:00:00Z",
+            Document(DocumentFormat.Markdown, "Mưa"), emptyList(), emptyList(), listOf(picture),
+        )
+        val opening = ReaderState.mount(work)
+        checkNotNull(opening.state.complete(opening.load!!, ReaderOutcome.Published(publication)).imageTicket(picture))
+    }
+
+    @Test
+    fun aPictureIsAskedForByItsTicketAndCheckedBeforeItIsKept() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val requests = LinkedBlockingQueue<HttpExchange>()
+        val remote = ReaderRemote("http://127.0.0.1:${server.address.port}/", readerClient(3000))
+        server.createContext("/") { requests.add(it) }
+        server.start()
+        val file = SamplePictures.portrait
+        try {
+            suspend fun answer(code: Int = 200, body: ByteArray = file, mime: String = "image/webp", length: Long = body.size.toLong()) =
+                coroutineScope {
+                    val response = async(Dispatchers.IO) { remote.image(ticket) }
+                    val exchange = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+                    exchange.use {
+                        assertEquals("GET", it.requestMethod)
+                        assertEquals(
+                            "/api/v1/works/${work.value}/reader/44444444-4444-4444-8444-444444444444" +
+                                "/images/019b8000-0000-7000-8000-000000000001/content",
+                            it.requestURI.toString(),
+                        )
+                        assertEquals(listOf("image/webp"), it.requestHeaders["Accept"])
+                        assertTrue(it.requestHeaders.getFirst("Cache-Control").contains("no-store"))
+                        for (name in listOf("Authorization", "Cookie", "If-None-Match", "If-Modified-Since")) {
+                            assertTrue(name !in it.requestHeaders, name)
+                        }
+                        it.responseHeaders.add("Content-Type", mime)
+                        it.responseHeaders.add("ETag", "\"old\"")
+                        it.responseHeaders.add("Location", "/elsewhere.webp")
+                        it.sendResponseHeaders(code, if (code == 304 || body.isEmpty()) -1 else length)
+                        // The client may hang up on a file that is too large.
+                        runCatching { if (code != 304 && body.isNotEmpty()) it.responseBody.write(body) }
+                    }
+                    response.await()
+                }
+            repeat(2) { assertTrue(assertIs<ReaderImageAnswer.Loaded>(answer()).bytes.contentEquals(file)) }
+            for (code in listOf(401, 403, 404, 410)) assertEquals(ReaderImageAnswer.Refused, answer(code = code), "$code")
+            for (code in listOf(302, 304, 429, 500, 503)) assertEquals(ReaderImageAnswer.Failed, answer(code = code), "$code")
+            assertEquals(ReaderImageAnswer.Failed, answer(mime = "text/html"))
+            assertEquals(ReaderImageAnswer.Failed, answer(body = file.copyOf(file.size - 1)))
+            assertEquals(ReaderImageAnswer.Failed, answer(body = SamplePictures.losslessAlpha), "another picture's file")
+            // Declared and undeclared (chunked) lengths past the limit.
+            val huge = ByteArray(READER_IMAGE_MAX_BYTES + 1)
+            assertEquals(ReaderImageAnswer.Failed, answer(body = huge))
+            assertEquals(ReaderImageAnswer.Failed, answer(body = huge, length = 0))
+            assertTrue(requests.isEmpty())
+        } finally {
+            remote.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aSlowPictureOutlivesTheTextLimitAndCancellationHangsUp() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        val file = SamplePictures.portrait
+        val started = CompletableDeferred<Unit>()
+        val hungUp = CompletableDeferred<Unit>()
+        var stall = false
+        server.createContext("/") { exchange ->
+            exchange.responseHeaders.add("Content-Type", "image/webp")
+            if (stall) {
+                exchange.sendResponseHeaders(200, 0)
+                started.complete(Unit)
+                try {
+                    while (true) {
+                        exchange.responseBody.write(0)
+                        exchange.responseBody.flush()
+                        Thread.sleep(20)
+                    }
+                } catch (_: IOException) {
+                    hungUp.complete(Unit)
+                }
+            } else {
+                exchange.use {
+                    it.sendResponseHeaders(200, file.size.toLong())
+                    for (part in file.toList().chunked(file.size / 4)) {
+                        it.responseBody.write(part.toByteArray())
+                        it.responseBody.flush()
+                        Thread.sleep(200)
+                    }
+                }
+            }
+        }
+        server.start()
+        // The whole-request limit of the text is shorter than this picture takes.
+        val remote = ReaderRemote("http://127.0.0.1:${server.address.port}", readerClient(500))
+        try {
+            withTimeout(10_000) {
+                assertIs<ReaderImageAnswer.Loaded>(remote.image(ticket))
+                stall = true
+                val flight = async { remote.image(ticket) }
+                started.await()
+                flight.cancel()
+                assertFailsWith<CancellationException> { flight.await() }
+                hungUp.await()
+            }
+        } finally {
+            remote.close()
+            server.stop(0)
+            (server.executor as ExecutorService).shutdownNow()
         }
     }
 }

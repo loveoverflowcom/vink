@@ -8,6 +8,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
+import vink.mobile.core.reader.AssetId
+import vink.mobile.core.reader.ReaderImage
 
 /**
  * Cross-checks [ReaderDocument], [firstH1Projection], [leadingH1Projection] and
@@ -20,6 +22,58 @@ class ReaderCorpusTest {
     @Suppress("UNCHECKED_CAST")
     private fun readObjects(fileName: String): List<Map<String, Any?>> =
         CorpusJson.parse(File(fixtureDir(), fileName).readText()) as List<Map<String, Any?>>
+
+    /** The grammar every consumer shares: which image nodes name a stored picture (WR-08, #1216). */
+    @Test
+    fun mediaReferenceCorpusNamesTheSamePicturesAsTheApp() {
+        @Suppress("UNCHECKED_CAST")
+        val cases = CorpusJson.parse(File(checkNotNull(System.getProperty("vink.mediaReferences"))).readText()) as List<Map<String, Any?>>
+        assertTrue(cases.any { (it["ids"] as List<*>).isNotEmpty() } && cases.any { (it["malformed"] as List<*>).isNotEmpty() })
+        for (case in cases) {
+            @Suppress("UNCHECKED_CAST")
+            val named = case.getValue("ids") as List<String>
+            // The App links these too, but as on Web nothing is drawn inside a description or the title.
+            val ids = when (case["name"]) {
+                "ảnh lồng trong mô tả của ảnh khác" -> named.take(1)
+                "tiêu đề chỉ có ảnh thì chưa đủ chữ" -> emptyList()
+                else -> named
+            }
+            val images = named.map { ReaderImage(checkNotNull(AssetId.parse(it)), 10, 10) }
+            val document = ReaderDocument.project(Document(DocumentFormat.Markdown, case.getValue("source") as String))
+            assertEquals(ids, assets(document.blocks).map { it.value }.distinct(), "${case["name"]}: references")
+            assertEquals(ids, pictures(document.blocks.withPictures(images)).map { it.image.asset.value }.distinct(), "${case["name"]}: placed")
+            assertEquals(document.blocks, document.blocks.withPictures(emptyList()), "${case["name"]}: nothing listed")
+        }
+    }
+
+    private fun children(block: ReaderBlock): List<ReaderBlock> = when (block) {
+        is ReaderBlock.Quote -> block.blocks
+        is ReaderBlock.BulletList -> block.items.flatMap { it.blocks }
+        is ReaderBlock.OrderedList -> block.items.flatMap { it.blocks }
+        else -> emptyList()
+    }
+
+    private fun pictures(blocks: List<ReaderBlock>): List<ReaderBlock.Picture> =
+        blocks.flatMap { listOfNotNull(it as? ReaderBlock.Picture) + pictures(children(it)) }
+
+    private fun assets(blocks: List<ReaderBlock>): List<AssetId> {
+        fun of(inlines: List<ReaderInline>): List<AssetId> = inlines.flatMap {
+            when (it) {
+                is ReaderInline.ImageAlt -> listOfNotNull(it.asset)
+                is ReaderInline.Emphasis -> of(it.children)
+                is ReaderInline.Strong -> of(it.children)
+                is ReaderInline.Link -> of(it.children)
+                else -> emptyList()
+            }
+        }
+        return blocks.flatMap { block ->
+            when (block) {
+                is ReaderBlock.Paragraph -> of(block.inlines)
+                is ReaderBlock.Heading -> of(block.inlines)
+                else -> assets(children(block))
+            }
+        }
+    }
 
     @Test
     fun renderCorpusMatchesWebCommonMarkAndDefaultProjection() {
@@ -169,6 +223,8 @@ class ReaderCorpusTest {
                         }
                     }
                     ReaderBlock.Rule -> tags += "hr"
+                    // A projection alone never holds one; `withPictures` places them.
+                    is ReaderBlock.Picture -> error("unexpected picture")
                 }
             }
         }
@@ -240,13 +296,15 @@ class ReaderCorpusTest {
                     is ReaderBlock.BulletList -> block.items.forEach { walkBlock(it.blocks) }
                     is ReaderBlock.OrderedList -> block.items.forEach { walkBlock(it.blocks) }
                     ReaderBlock.Rule -> appendLine("---")
+                    // A projection alone never holds one; `withPictures` places them.
+                    is ReaderBlock.Picture -> error("unexpected picture")
                 }
             }
         }
         walkBlock(doc.blocks)
     }
 
-    private object CorpusJson {
+    internal object CorpusJson {
         fun parse(text: String): Any? {
             val parser = Parser(text)
             val value = parser.value()

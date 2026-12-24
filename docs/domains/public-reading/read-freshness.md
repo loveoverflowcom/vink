@@ -277,6 +277,9 @@ OkHttp không giữ kết nối rảnh và không tự gửi lại request. Mỗ
 kết nối server đã đóng. Darwin tự thay kết nối cũ, nhưng có thể gửi lại GET khi server ngắt sau khi nhận.
 Không áp dụng thời hạn cache thử nghiệm của Web.
 
+[Ảnh của bản đang đọc](../writing/editor-images.md#đọc-ảnh-trên-android-và-ios-1224) dùng cùng client. Mỗi lượt có giới hạn 60 giây và
+dừng sau 15 giây không có byte. Một ảnh bị từ chối làm Reader đọc lại bài một lần, chung với lượt đang chạy nếu có.
+
 Trên Android #1062 và iOS #1063, host cấp `baseUrl` HTTP(S) tuyệt đối từ cấu hình tin cậy,
 không kèm thông tin đăng nhập, query hay fragment. Không lấy host API từ liên kết người dùng.
 

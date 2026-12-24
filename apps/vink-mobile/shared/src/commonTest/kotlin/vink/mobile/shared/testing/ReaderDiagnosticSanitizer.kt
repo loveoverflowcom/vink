@@ -52,6 +52,7 @@ internal class DiagnosticAliases {
         ReaderIntent.Refresh -> "Refresh"
         ReaderIntent.Retry -> "Retry"
         is ReaderIntent.ShowUpdate -> "ShowUpdate(${revision(intent.revision)})"
+        is ReaderIntent.RefuseImages -> "RefuseImages(${work(intent.ticket.work)},${revision(intent.ticket.revision)})"
         ReaderIntent.Dispose -> "Dispose"
     }
 
