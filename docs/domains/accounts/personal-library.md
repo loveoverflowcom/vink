@@ -28,7 +28,7 @@ Screen #account — /me
       List #recent-works — tối đa 15 bài, mỗi thẻ có nhan đề, trích đoạn và tác giả
       State #recent-empty — sách có đồng hồ, “Bạn chưa đọc bài nào gần đây.”
     Region #saved-preview — Đã lưu (H2), Xem tất cả
-      List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ, dấu trang ở mép phải
+      List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ, dấu trang ở mép phải thẻ đọc được
       State #saved-preview-empty — sổ có dấu trang, “Bạn chưa lưu bài nào.”
 
 Screen #saved — /me/saved (về Tài khoản, Đã lưu)
@@ -75,7 +75,7 @@ Screen #author — /@handle
   11 rem, đưa thời gian xuống ngay dưới bút danh và bỏ dấu ngăn.
   Chỉ khi tràn mới hiện nút Trước và Sau không viền. Bấm nút hoặc vuốt để chuyển trang.
   Không tự chạy, không có Xem tất cả ở Đọc gần đây. Đã lưu là danh sách
-  dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài có một liên kết
+  dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài đọc được có một liên kết
   chính với tên truy cập đầy đủ. Tách Bỏ lưu khỏi liên kết bài trên màn đầy đủ.
 - **Tiêu đề và trạng thái trống (#1152).** Hai H2 có icon đầu (đồng hồ lịch sử, dấu trang)
   màu `primary` và chữ `on-primary-container`, để khác chữ thường mà không giống liên kết
@@ -123,8 +123,31 @@ Sửa [lời mời đăng nhập của Reader](../../../apps/vink-web/src/pages/
 “Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.” Sau đăng nhập, trả focus để người
 đọc tự bấm Lưu. Dùng lại [hợp đồng Lưu bài](../../../services/vink-app/contracts/http/v1/saved-works.md).
 Áp dụng cùng phép chiếu cho xem trước và danh sách đầy đủ, kể cả dòng trung tính khi
-tác giả ẩn hoặc xóa bài. Bài bị gỡ hoặc thiếu không hiện. Giữ thứ tự, phân trang, quyền
-bỏ lưu và đối soát theo [PRD §18](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works).
+tác giả ẩn hoặc xóa bài. Dòng trung tính nằm chung danh sách đúng thứ tự, không lọc riêng,
+và có thiết kế riêng (bản C, chủ sản phẩm duyệt ngày 24/12/2026;
+[VDR-SAVED-WORKS@r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PENDING`):
+
+- Theo yêu cầu thu gọn sau khi xem bản C ngày 24/12, cả hai màn dùng hàng ngang
+  có nền như thẻ bài, cùng bề rộng và chiều cao theo nội dung. Ở cỡ chữ mặc định,
+  đệm dọc 8 px, biểu tượng tròn 32 px bên trái, cách nhóm chữ căn trái 8 px.
+- Theo ảnh hộp thoại ngày 24/12, cả hai màn dùng nút dấu trang đặc “Bỏ lưu”
+  48 × 48 px như bài thường, tên truy cập nêu trạng thái. Nền nút trong suốt khi nghỉ,
+  chỉ hiện phản hồi theo tương tác thật. Bấm dấu trang bỏ lưu trực tiếp.
+  Vùng còn lại là nút riêng mở hộp thoại, kích hoạt bằng Enter hoặc Space.
+- Hộp thoại có biểu tượng mắt gạch chéo, tiêu đề theo trạng thái, giải thích bài không còn
+  trên Vink hoặc hiện không công khai và hỏi có muốn gỡ khỏi Đã lưu. Chỉ dùng bút danh
+  như trên thẻ nếu có. “Đóng”, Escape hoặc bấm ngoài trả focus về thẻ, không gửi lệnh.
+  “Bỏ lưu” đóng hộp thoại và gọi cùng thao tác với dấu trang, không chuyển trang.
+- Giữ dòng khi chờ máy chủ xác nhận. Sau xác nhận chuyển focus sang dòng kế, rồi dòng
+  trước hoặc tiêu đề nếu hết bài. Xem trước đọc lại để bù đủ tối đa ba dòng.
+- Dùng chung một mẫu, cùng biểu tượng mắt gạch chéo, chỉ đổi câu “Nội dung đã được ẩn”
+  hoặc “Nội dung đã được tác giả xoá”. Mỗi bài giữ một dòng riêng.
+- Dòng phụ có ảnh 24 px, bút danh không liên kết, mốc công khai đầu tiên
+  dạng `hh:mm, dd/mm/yyyy` theo giờ thiết bị, không kèm nhãn. Khoảng cách với câu trung tính là 8 px ở cỡ chữ mặc định. Tài khoản đã xóa chỉ ghi “Tài khoản đã xóa”, không ảnh hay chữ cái đại diện. Không rõ mốc thì bỏ ngày.
+- Khi App cũ chưa trả tác giả, dùng câu “Bạn vẫn đang lưu mục này.” cho cả hai trạng thái.
+- Không nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc.
+
+Bài bị gỡ hoặc thiếu không hiện. Giữ thứ tự, phân trang, quyền bỏ lưu và đối soát theo [PRD §18](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works).
 
 Với `/@handle/da-luu`, chờ xác nhận phiên, chủ và handle hiện hành theo quy tắc cũ.
 Đúng chủ thì thay mục lịch sử điều hướng bằng màn Đã lưu để Back không lặp. Khách, người

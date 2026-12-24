@@ -162,6 +162,7 @@ Head `VDR-PERSONAL-LIBRARY@r2` giữ 16 bài và xem trước 15. Bản
 [r1](proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) giữ 15 bài và vẫn `PENDING`.
 Thay đổi điểm vào kế thừa quy tắc lưu của bản trước.
 
+[VDR-SAVED-WORKS@r3](proposals/saved-works/VDR-SAVED-WORKS.r3.toml) (`PENDING`, 24/12/2026) thêm tác giả, mốc đăng đầu tiên và nút Bỏ lưu ở cả hai màn cho bài ẩn và bài đã xóa.
 Bản trước [VDR-SAVED-WORKS@r1](proposals/saved-works/VDR-SAVED-WORKS.r1.toml) vẫn `PENDING`. Xem [Epic #384 §8](https://github.com/loveoverflowcom/vink/issues/384) và [registry Lưu bài](../domains/saved-works/implementation.md).
 
 ### Bàn viết, Giao diện Web, Edge & Phân loại

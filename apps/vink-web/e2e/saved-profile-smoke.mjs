@@ -50,6 +50,16 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     (!ssr || (saved.status === 404 && unknown.status === 404 && saved.notFound === unknown.notFound)),
     '#389 documents omit private markup; SSR saved route has the ordinary 404 status and presentation');
   if (ssr) {
+    for (const route of ['/me', path]) {
+      const shell = await page.eval(`fetch('${route}', {cache:'no-store'}).then(async response => {
+        const html = await response.text();
+        const dom = new DOMParser().parseFromString(html, 'text/html');
+        return {status: response.status, privateRows: !!dom.querySelector('#saved-list,#saved-preview,.vk-saved-neutral')
+          || html.includes('saved-open-${WORK}') || html.includes('preview-open-${WORK}')
+          || html.includes('Nội dung đã được tác giả xoá') || html.includes('Nội dung đã được ẩn')};
+      })`);
+      check(shell.status === 200 && !shell.privateRows, 'SSR keeps private saved rows out of ' + route);
+    }
     const guest = await fetch(base + legacy);
     const html = await guest.text();
     check(guest.status === 404 && guest.headers.get('cache-control')?.includes('no-store')

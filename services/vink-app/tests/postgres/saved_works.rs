@@ -297,10 +297,12 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
     vink.set_private(author(), sample_work(), "saved-set-private", 2)
         .await
         .unwrap();
-    let neutral = |kind| json!({"kind":kind,"work_id":WORK,"generation":2});
+    let first = super::first_publication::exact_time(&pool, WORK).await;
     assert_eq!(
         page(&app, OWNER, None).await["items"],
-        json!([neutral("hidden")])
+        json!([{"kind":"hidden","work_id":WORK,"generation":2,
+            "author":original["author"],
+            "first_published_at":first.format(&time::format_description::well_known::Rfc3339).unwrap()}])
     );
     let denied = change(&app, "PUT", WORK, 1).await;
     assert_eq!(denied, change(&app, "PUT", Uuid::new_v4(), 1).await);
@@ -391,11 +393,30 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
         pointer_revision_id=NULL,pointer_intent_generation=NULL,intent_revision_id=NULL,intent_generation=NULL WHERE work_id=$1")
         .bind(WORK).execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
+    // A deleted work keeps its byline and first public time, and nothing else of the work.
     assert_eq!(
         page(&app, OWNER, None).await["items"],
-        json!([neutral("author_deleted")])
+        json!([{"kind":"author_deleted","work_id":WORK,"generation":2,
+            "author":original["author"],
+            "first_published_at":first
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap()}])
     );
     assert_eq!(change(&app, "DELETE", WORK, 2).await.0, StatusCode::OK);
+}
+
+/// The only fields a deleted row may carry (VDR-SAVED-WORKS@r3).
+pub(crate) fn assert_deleted_row(items: &serde_json::Value, work: Uuid, generation: i64) {
+    let rows = items.as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{items}");
+    let row = &rows[0];
+    assert!(row["author"]["kind"].is_string(), "{items}");
+    assert!(row["first_published_at"].is_string(), "{items}");
+    assert_eq!(
+        row,
+        &json!({"kind":"author_deleted","work_id":work,"generation":generation,
+            "author":row["author"],"first_published_at":row["first_published_at"]})
+    );
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -477,7 +498,9 @@ async fn tied_cursor_skips_gone_survives_clear_and_rechecks_access(pool: PgPool)
     assert_eq!(
         page(&app, OWNER, Some(cursor)).await["items"],
         json!([
-            {"kind":"hidden","work_id":work,"generation":2}
+            {"kind":"hidden","work_id":work,"generation":2,"author":last["items"][0]["author"],
+             "first_published_at":super::first_publication::exact_time(&pool, work).await
+                .format(&time::format_description::well_known::Rfc3339).unwrap()}
         ])
     );
     sqlx::query(
@@ -603,6 +626,49 @@ async fn commit_waits_for_withdrawal_and_suspension(pool: PgPool) {
     );
 }
 
+#[sqlx::test(migrations = false)]
+async fn legacy_pointer_is_not_a_first_publication_time(pool: PgPool) {
+    use vink_app::persistence::MIGRATOR;
+
+    MIGRATOR
+        .run_to(CANONICAL_DOCUMENT_MIGRATION, &pool)
+        .await
+        .unwrap();
+    seed(&pool).await;
+    MIGRATOR.run(&pool).await.unwrap();
+    let app = app_router(&pool);
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::OK);
+    vink.delete_work(author(), sample_work(), "saved-delete-legacy", 2)
+        .await
+        .unwrap();
+    let items = page(&app, OWNER, None).await;
+    let row = &items["items"][0];
+    assert_eq!(row["kind"], "author_deleted");
+    assert!(row["author"]["kind"].is_string());
+    assert!(row.get("first_published_at").is_none(), "{items}");
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn social_retirement_omits_a_hidden_work_without_a_tombstone(pool: PgPool) {
+    let app = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::OK);
+    vink.set_private(author(), sample_work(), "saved-before-retirement", 2)
+        .await
+        .unwrap();
+    assert_eq!(page(&app, OWNER, None).await["items"][0]["kind"], "hidden");
+    sqlx::query("INSERT INTO principal_bindings(authority,subject_id,principal_id) VALUES ('vink-identity',$1,$2)")
+        .bind(AUTHOR.to_string()).bind(AUTHOR).execute(&pool).await.unwrap();
+    vink.store()
+        .fence_social_retirement(SocialRetirement::new(author().unwrap(), Uuid::new_v4()).unwrap())
+        .await
+        .unwrap();
+    // A legacy Social fence alone is not proof of a public tombstone.
+    assert_eq!(page(&app, OWNER, None).await["items"], json!([]));
+    assert_eq!(change(&app, "DELETE", WORK, 2).await.0, StatusCode::OK);
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn retirement_purges_only_its_owner_including_cleared_fences(pool: PgPool) {
     let vink = seeded(&pool).await;
@@ -625,9 +691,12 @@ async fn retirement_purges_only_its_owner_including_cleared_fences(pool: PgPool)
         .fence_social_retirement(retirement(author().unwrap()))
         .await
         .unwrap();
+    // A retired author keeps no name or avatar on the row.
+    let items = page(&app, OWNER, None).await["items"].clone();
+    assert_deleted_row(&items, WORK, 2);
     assert_eq!(
-        page(&app, OWNER, None).await["items"],
-        json!([{"work_id":WORK,"generation":2,"kind":"author_deleted"}])
+        items[0]["author"],
+        json!({"kind":"deleted","label":"Tài khoản đã xóa"})
     );
     assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::NOT_FOUND);
     assert_eq!(change(&app, "DELETE", WORK, 2).await.0, StatusCode::OK);

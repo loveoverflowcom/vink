@@ -1025,7 +1025,7 @@ pub struct SavedWorkState {
     pub generation: i64,
 }
 
-/// The authenticated owner's current projection. Only readable rows carry metadata.
+/// The authenticated owner's current projection. Only readable rows carry the text of the work.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedWorksPage {
     pub items: Vec<SavedWorkRow>,
@@ -1049,30 +1049,33 @@ pub enum SavedWorkRow {
         excerpt: Option<String>,
         author: AuthorProjection,
     },
-    Hidden {
-        work_id: String,
-        generation: i64,
-    },
-    AuthorDeleted {
-        work_id: String,
-        generation: i64,
-    },
+    Hidden(UnreadableSavedWork),
+    AuthorDeleted(UnreadableSavedWork),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnreadableSavedWork {
+    pub work_id: String,
+    pub generation: i64,
+    /// Absent from older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<AuthorProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_published_at: Option<String>,
 }
 
 impl SavedWorkRow {
     pub fn work_id(&self) -> &str {
         match self {
-            Self::Readable { work_id, .. }
-            | Self::Hidden { work_id, .. }
-            | Self::AuthorDeleted { work_id, .. } => work_id,
+            Self::Readable { work_id, .. } => work_id,
+            Self::Hidden(work) | Self::AuthorDeleted(work) => &work.work_id,
         }
     }
 
     pub fn generation(&self) -> i64 {
         match self {
-            Self::Readable { generation, .. }
-            | Self::Hidden { generation, .. }
-            | Self::AuthorDeleted { generation, .. } => *generation,
+            Self::Readable { generation, .. } => *generation,
+            Self::Hidden(work) | Self::AuthorDeleted(work) => work.generation,
         }
     }
 }
@@ -1673,7 +1676,13 @@ mod tests {
     fn feed_and_saved_page_decode_provider_fixtures() {
         let page: SavedWorksPage = round_trip("saved-works.page.json");
         assert_eq!(page.items.len(), 3);
-        assert!(matches!(page.items[1], SavedWorkRow::Hidden { .. }));
+        assert!(matches!(&page.items[1], SavedWorkRow::Hidden(work)
+            if work.author.is_some() && work.first_published_at.as_deref() == Some("2026-01-02T08:00:00Z")));
+        for kind in ["hidden", "author_deleted"] {
+            let old = serde_json::json!({"kind":kind, "work_id":"older", "generation":2});
+            let row: SavedWorkRow = serde_json::from_value(old.clone()).unwrap();
+            assert_eq!(serde_json::to_value(row).unwrap(), old);
+        }
         assert!(matches!(&page.items[0],
             SavedWorkRow::Readable { published_at: Some(at), .. } if at == "2026-11-20T07:30:00Z"));
         assert!(matches!(&page.items[0],

@@ -98,8 +98,8 @@ pub enum SaveError {
     GenerationExhausted,
 }
 
-/// Only Readable permits the adapter to join title, form and author from that public
-/// revision in the current read snapshot. Neutral rows expose just enough to clear them.
+/// Only Readable permits title, form or excerpt. For the owner's two neutral rows,
+/// the adapter may project current attribution and the exact first public time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SavedRow {
     Readable {

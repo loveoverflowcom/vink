@@ -380,13 +380,15 @@ Quan hệ lưu giữ định danh và thời điểm lưu, không sao chép nhan
 
 | Trạng thái tại lần đọc | Dòng của chủ và điều kiện kiểm chứng |
 | --- | --- |
-| Công khai, đọc được | Hiện thể loại, ngày lưu, nhan đề và tác giả từ biểu diễn được phép; mở Reader theo WorkId. |
+| Công khai, đọc được | Hiện nhan đề, tác giả, thể loại và trích đoạn nếu có, cùng thời gian đăng của bản đang phục vụ. Mở Reader theo WorkId. |
 | Chưa từng công khai | Không thể tạo quan hệ, kể cả với nháp của mình. |
-| Từng công khai, tác giả chuyển riêng tư (PUB-07) | Chỉ hiện “Nội dung đã được ẩn” và Bỏ lưu. |
-| Tác giả xóa (PUB-04), hoặc tài khoản tác giả bị xóa (SOC-LIFE-02) | Với người lưu khác, hiện “Nội dung đã được tác giả xoá” và Bỏ lưu theo trang thay thế. Hai loại dòng trung tính đều không có nhan đề, tác giả, thẻ, ngày lưu hay liên kết đọc. |
+| Từng công khai, tác giả chuyển riêng tư (PUB-07) | Hiện “Nội dung đã được ẩn” cùng tác giả và giờ đăng đầu tiên theo quy tắc chung bên dưới. |
+| Tác giả xóa (PUB-04), hoặc tài khoản tác giả bị xóa (SOC-LIFE-02) | Khi Reader có trang thay thế, hiện “Nội dung đã được tác giả xoá” cùng tác giả và giờ đăng đầu tiên theo quy tắc chung bên dưới. Bỏ qua bài trả 404. |
 | Bản công khai bị thu hồi sau kiểm duyệt (`O-17@r2`), dữ liệu `removed` có sẵn hoặc không tìm thấy | Bỏ qua dòng, không để ô trống hay tiết lộ lý do. Giữ quan hệ khi còn khả năng khôi phục. |
 | Công khai lại, quan hệ vẫn còn | Dòng hiện lại với publication hiện tại, đúng thời điểm và vị trí lưu ban đầu. Nếu người dùng đã bỏ lưu thì không hiện lại. |
 | Xóa tài khoản người lưu | Xóa mọi quan hệ **và fence** của người đó, cả quan hệ đã bỏ lưu. Quan hệ do người khác tạo tuân theo trạng thái của tác phẩm. |
+
+Ngày 24/12/2026, chủ sản phẩm chọn giữ cả hai dòng trung tính xen với bài đọc được theo đúng thứ tự lưu ở `/me` và `/me/saved`. [Thiết kế C](../domains/accounts/personal-library.md#liên-kết-đã-lưu) dùng chung một mẫu hàng gọn, rộng bằng thẻ thường và cao theo nội dung. Chỉ câu mô tả trạng thái thay đổi. Cả hai hiện ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu xác định được, không kèm nhãn. Tài khoản tác giả đã xóa chỉ còn nhãn “Tài khoản đã xóa” thay cho tên và ảnh. Không hiện nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc. Trên cả hai màn, nút dấu trang bỏ lưu trực tiếp như bài thường. Bấm thân thẻ mở hộp thoại giải thích trạng thái và gợi ý bỏ lưu. Đóng không thay đổi quan hệ. Chỉ bỏ dòng khi máy chủ xác nhận. [VDR-SAVED-WORKS@r3](../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) vẫn `PENDING`.
 
 ### Bất biến
 

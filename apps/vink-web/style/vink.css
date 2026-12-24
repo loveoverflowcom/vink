@@ -3896,6 +3896,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: calc(-1 * var(--vk-size-focus-ring));
 }
+#saved-preview, .vk-saved-list { container: saved-list / inline-size; }
 .vk-saved-list {
   display: grid;
   gap: 8px;
@@ -3936,14 +3937,79 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-saved-row__fact { display: inline-flex; align-items: center; gap: 6px; }
 .vk-saved-row__excerpt { margin: 0; max-inline-size: 65ch; }
 #saved-tail { text-align: center; }
-.vk-saved-row__neutral { display: flex; align-items: center; gap: var(--vk-space-2); margin: 0; }
-.vk-saved-row__neutral svg { flex-shrink: 0; }
+/* Unreadable works keep the same order and width, with no excerpt or reading link. */
+.vk-saved-card[data-neutral] {
+  padding: var(--vk-space-2) min(var(--vk-space-3), 12px);
+  column-gap: var(--vk-space-2);
+}
+.vk-saved-card[data-neutral] .vk-saved-row__body .vk-ui-button {
+  position: static;
+  inline-size: 100%;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  font: inherit;
+  border-radius: var(--vk-radius-card);
+}
+.vk-saved-card[data-neutral] .vk-saved-row__body .vk-ui-button__label { inline-size: 100%; }
+/* The action and recovery controls sit above this enlarged hit area. */
+.vk-saved-card[data-neutral] .vk-saved-row__body .vk-ui-button::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+}
+.vk-saved-neutral {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--vk-space-2); min-inline-size: 0;
+}
+.vk-saved-neutral__mark {
+  display: grid; place-items: center; flex: none;
+  inline-size: var(--vk-size-avatar-sm); block-size: var(--vk-size-avatar-sm);
+  border-radius: 50%;
+  color: var(--vk-primary);
+  background: var(--vk-surface-container);
+}
+.vk-saved-neutral__mark .vk-ui-icon { inline-size: var(--vk-size-icon-sm); block-size: var(--vk-size-icon-sm); }
+.vk-saved-neutral__text {
+  display: grid; gap: var(--vk-space-2); flex: 1 1 8rem; min-inline-size: 0; overflow-wrap: anywhere;
+}
+.vk-saved-neutral__title {
+  color: var(--vk-on-surface);
+  font-family: var(--vk-type-title-font); font-size: var(--vk-type-body-size); line-height: 1.4;
+}
+.vk-saved-neutral .vk-ui-avatar { --vk-ui-avatar-size: var(--vk-size-icon); }
+.vk-saved-neutral__detail {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-inline-size: 0;
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-font-ui);
+}
+@container saved-list (width < 28rem) {
+  .vk-saved-card[data-neutral] { padding-inline: var(--vk-space-2); column-gap: var(--vk-space-1); }
+  .vk-saved-neutral .vk-saved-row__fact > [aria-hidden] { display: none; }
+}
+@container saved-list (width < 16rem) {
+  .vk-saved-card[data-neutral] { grid-template-columns: minmax(0, 1fr); }
+  .vk-saved-card[data-neutral] .vk-saved-row__action { justify-self: end; }
+}
 .vk-saved-row__action { position: relative; z-index: 1; }
 .vk-saved-row__action .vk-ui-icon-button {
   inline-size: 48px;
   block-size: 48px;
   color: var(--vk-primary);
-  background-color: var(--vk-bg-inset);
+}
+.vk-saved-neutral__title { text-wrap: balance; }
+#saved-explanation {
+  inline-size: min(24rem, calc(100% - 2 * var(--vk-overlay-margin)));
+  text-align: center;
+}
+#saved-explanation .vk-ui-dialog__icon {
+  justify-self: center;
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 50%;
+}
+#saved-explanation .vk-ui-dialog__icon .vk-ui-icon { inline-size: 32px; block-size: 32px; }
+#saved-explanation .vk-ui-dialog__title { text-wrap: balance; }
+#saved-explanation .vk-ui-dialog__context { overflow-wrap: anywhere; }
+@container vk-overlay (width >= 18rem) {
+  #saved-explanation .vk-ui-dialog__actions > .vk-ui-action { flex: 0 1 auto; }
 }
 .vk-saved-row__action .vk-ui-action__note {
   position: absolute;

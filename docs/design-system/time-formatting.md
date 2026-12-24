@@ -7,7 +7,8 @@ Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issu
 | Reader, Nhận xét | `published_at` của bản đang đọc, `created_at` của nhận xét | Tương đối rồi ngày lịch |
 | Bàn viết | `updated_at` của tác phẩm/nháp | Cập nhật + nhãn tương đối |
 | Khám phá, Đang theo dõi, tác phẩm trên hồ sơ | `first_published_at` từ projection, kể cả legacy có mốc | Ngày/tháng/năm để so các lần công khai đầu qua nhiều năm |
-| Đã lưu (danh sách và xem trước trong Tài khoản) | `published_at` của bản đang phục vụ, như Reader | Tương đối rồi ngày lịch, không kèm nhãn “Đã lưu” |
+| Bài đọc được trong Đã lưu (danh sách và xem trước trong Tài khoản) | `published_at` của bản đang phục vụ, như Reader | Tương đối rồi ngày lịch, không kèm nhãn “Đã lưu” |
+| Bài ẩn và bài đã xóa có trang thay thế trong Đã lưu (cả hai nơi) | `first_published_at` có nguồn `exact`. Mốc của con trỏ cũ (`legacy`) không chứng minh lần đầu | Giờ:phút, ngày/tháng/năm, không nhãn chữ (mô tả truy cập vẫn gọi “Đăng lần đầu”), bỏ khi không rõ mốc |
 | Đọc gần đây | `opened_at` của lượt đọc | “Đã đọc” + nhãn tương đối, đặt trên nhan đề |
 | Chuông, Inbox | `updated_at` của rollup và `revision_created_at` nếu có | Tương đối cho sự kiện, ngày lịch tạo bản chụp |
 | Chi tiết/lịch sử kiểm duyệt ([R8](../domains/publication/moderation-ux-r8.md)) | `decided_at` dưới kết quả khi có quyết định. `revision.created_at` cạnh link bản đã gửi. | “Quyết định lúc …” và “Tạo lúc …”, giờ:phút, ngày/tháng/năm. Không dùng nhãn “Thời điểm chụp bản / quyết định”. |

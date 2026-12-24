@@ -6,6 +6,7 @@ import { buildOverflowInspectionScript, evaluateOverflowReport } from './visual-
 
 const list = '/api/v1/me/saved-works';
 const open = (id) => '#saved-open-' + id;
+const explain = (id) => '#saved-explain-' + id;
 const remove = (id) => '#saved-remove-' + id;
 const row = (id) => '#saved-row-' + id;
 const count = (n) => `document.querySelectorAll('#saved-list > li').length === ${n}`;
@@ -20,7 +21,7 @@ function seed(principal) {
     INSERT INTO principals(id,display_name) VALUES ('${id}', '${name}');
     INSERT INTO principal_bindings(principal_id,authority,subject_id) VALUES ('${id}','vink-identity','${id}');
     INSERT INTO author_handle_names(principal_id,handle) VALUES ('${id}', '${handle}');
-    INSERT INTO author_profiles(principal_id,current_handle) VALUES ('${id}', '${handle}');`).join('\n');
+    INSERT INTO author_profiles(principal_id,current_handle,avatar_id) VALUES ('${id}', '${handle}', 'literary-fountain-nib');`).join('\n');
   const titles = [
     'Mưa trên phố cũ', 'Những mùa đông đi qua phố', 'Đào tẩu nhân sinh', 'Chuyện bên hiên nhà gỗ',
     'Hồi ức mùa mưa', 'Từ bến sông xưa', 'Mây qua dốc nhỏ', 'Tháng chạp trên những mái nhà',
@@ -221,6 +222,117 @@ async function projection(page, id) {
   })`);
 }
 
+async function checkNeutralLayout(page, check, selector) {
+  const cards = `[...document.querySelectorAll('${selector}')]`;
+  await page.waitFor(`${cards}.slice(0,2).every(row => row.querySelector('.vk-saved-byline img')?.naturalWidth > 0)`,
+    'both neutral rows show their real profile images in ' + selector);
+  check(await page.eval(`(() => {
+    const [deleted, hidden] = ${cards};
+    return deleted.querySelector('.vk-saved-byline__name').textContent === 'Minh An'
+      && hidden.querySelector('.vk-saved-byline__name').textContent === 'Trịnh Uyên Khiết'
+      && deleted.querySelector('.vk-saved-neutral__mark').innerHTML === hidden.querySelector('.vk-saved-neutral__mark').innerHTML
+      && [deleted, hidden].every(el => el.querySelector('.vk-ui-avatar').getBoundingClientRect().width === 24
+        && !!el.querySelector('time[datetime]') && !el.querySelector('a,strong,.vk-saved-row__excerpt,.vk-library-form')
+        && !el.textContent.includes('Mưa bên bậc cửa rồi lặng.') && !el.textContent.includes('Đăng lần đầu'));
+  })()`), 'deleted then hidden, same icon, 24px avatar, author and date in ' + selector);
+  await captureNeutralRows(page, check, selector, selector.startsWith('#saved-preview') ? 'account-saved' : 'saved-list');
+}
+
+async function explainRows(page, check, selector, name) {
+  const modal = '#saved-explanation';
+  for (const [index, reason, author, kind] of [
+    [1, 'không còn trên Vink', 'Minh An', 'deleted'],
+    [2, 'hiện không công khai', 'Trịnh Uyên Khiết', 'hidden'],
+  ]) {
+    const trigger = selector + ':nth-child(' + index + ') button[aria-haspopup=dialog]';
+    const pair = await page.eval(`${q(trigger)}.id.slice('saved-explain-'.length)`);
+    const deletes = captureRequest(page, 'DELETE', list + '/' + pair);
+    if (index === 1) {
+      await page.click(trigger);
+    } else {
+      await page.eval(`${q(trigger)}.focus()`);
+      await page.key('Space');
+    }
+    await page.waitFor(`${q(modal)}?.matches(':modal') && ${q(modal)}.contains(document.activeElement)`,
+      'a native dialog owns focus for ' + kind);
+    check(await page.eval(`(() => {
+      const d = ${q(modal)}, title = ${q(modal + '-title')}, context = ${q(modal + '-context')};
+      return title.textContent === ${q(trigger)}.querySelector('.vk-saved-neutral__title').textContent
+        && context.textContent.includes('${author}') && context.textContent.includes('${reason}')
+        && context.textContent.includes('Đã lưu') && !d.querySelector('a')
+        && d.scrollWidth <= d.clientWidth + 1 && !!d.querySelector('.vk-ui-dialog__icon')
+        && ${q(modal + '-close')}.textContent.trim() === 'Đóng'
+        && ${q(modal + '-remove')}.textContent.trim() === 'Bỏ lưu';
+    })()`), name + ' explains ' + kind + ' and offers an explicit choice');
+    await page.capture(name + '-' + kind, { boundary:'real-reader-library', requiredTargets:[modal] });
+    if (index === 1) await page.click(modal + '-close');
+    else await page.key('Escape');
+    await page.waitFor(`!${q(modal)}.open && document.activeElement === ${q(trigger)}`, 'dismissal returns focus to the same item');
+    check(deletes.count() === 0, 'opening and closing never unsaves ' + kind);
+    deletes.close();
+  }
+}
+
+async function captureNeutralRows(page, check, selector, prefix) {
+  const scenes = [
+    [1280, 900, 'light', 100], [1280, 900, 'dark', 100],
+    [390, 844, 'light', 100], [390, 844, 'dark', 100],
+    [320, 920, 'light', 100], [320, 920, 'light', 200], [320, 920, 'dark', 200],
+  ];
+  const prepare = async ([width, height, theme, scale]) => {
+    await page.viewport(width, height);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await page.eval(`document.documentElement.dataset.theme = '${theme}';
+      document.documentElement.style.fontSize = '${scale}%';
+      document.fonts.ready`);
+    await page.eval(`document.querySelector('${selector}').scrollIntoView({block:'start',behavior:'instant'});
+      window.scrollBy({top:-90,behavior:'instant'});
+      new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    check(await page.eval(`innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${16 * scale / 100}`),
+      prefix + ' viewport ' + width + ' and text ' + scale + '%');
+    return `${prefix}-unreadable-${width}-${theme}-${scale}`;
+  };
+  // Capture the resting library before any click or keyboard focus from the dialog tests.
+  for (const scene of scenes) {
+    const [width, , , scale] = scene;
+    const name = await prepare(scene);
+    await page.waitFor(`[...document.querySelectorAll('${selector} button')].every(b =>
+      getComputedStyle(b, '::after').opacity === '0')`, name + ' finishes any pointer transition');
+    check(await page.eval(`[...document.querySelectorAll('${selector}')].slice(0,2).every(li => {
+      const action = li.querySelector('.vk-ui-icon-button');
+      return !li.matches(':hover,:focus-within') && action?.dataset.surface === 'standard'
+        && getComputedStyle(action).backgroundColor === 'rgba(0, 0, 0, 0)';
+    })`), name + ' has transparent bookmarks and no hover or focus at rest');
+    const metrics = await page.eval(`[...document.querySelectorAll('${selector}')].slice(0,3).map(li => {
+      const card = li.firstElementChild, box = card.getBoundingClientRect(), style = getComputedStyle(card);
+      const rect = sel => li.querySelector(sel)?.getBoundingClientRect();
+      return { h: Math.round(box.height), padding: style.paddingBlock, scroll: document.scrollingElement.scrollWidth,
+        action: rect('.vk-ui-icon-button')?.height, targetWidth: rect('.vk-ui-icon-button')?.width,
+        gap: rect('.vk-saved-neutral__detail')?.top - rect('.vk-saved-neutral__title')?.bottom,
+        overflow: [...li.querySelectorAll('.vk-saved-neutral__title,.vk-saved-byline,time,button')].filter(el => {
+          const r = el.getBoundingClientRect();
+          return r.left < box.left - 1 || r.right > box.right + 1 || r.bottom > box.bottom + 1
+            || el.scrollWidth > el.clientWidth + 1;
+        }).map(el => el.className) };
+    })`);
+    const neutral = metrics.slice(0, 2);
+    check(neutral.every(row => !row.overflow.length && row.scroll <= width + 1
+      && row.action >= 48 && row.targetWidth >= 48
+      && (scale === 200 || (row.padding === '8px' && row.gap >= 7 && row.gap <= 9))
+      && (width !== 1280 || (row.h >= 60 && row.h <= 76))),
+      name + ' ' + JSON.stringify(metrics));
+    await page.capture(name, {boundary: 'real-reader-library', requiredTargets: [selector]});
+  }
+  for (const scene of scenes) {
+    const [width, , theme, scale] = scene;
+    if (width === 390 || (width === 1280 && theme === 'light') || scale === 200) {
+      await explainRows(page, check, selector, await prepare(scene));
+    }
+  }
+  await page.eval("document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme");
+  await page.viewport(1280, 900);
+}
+
 export async function savedProfileLifecycle(page, { args, check, paths }) {
   const { base } = args;
   const { path } = paths;
@@ -264,18 +376,69 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
       '#389 revoked Back anchor falls back to the verified heading');
     const projected = await Promise.all([projection(page, withdrawn.id), projection(page, deleted.id)]);
     check(projected[0]?.kind === 'hidden' && projected[1]?.kind === 'author_deleted' &&
-      projected.every(item => item.keys.join() === 'generation,kind,work_id') &&
-      await page.eval(`[${q(row(withdrawn.id))}, ${q(row(deleted.id))}].every(el => !el.querySelector('a,time,.vk-public-row__byline,.vk-public-row__title'))`),
-      '#389 both neutral projections have only their permitted fields and render no stale metadata or Reader link');
+      projected.every(item => item.keys.join() === 'author,first_published_at,generation,kind,work_id'),
+      '#389 both neutral projections have only their permitted fields');
+    for (const work of [withdrawn, deleted]) {
+      check(await page.eval(`(() => {
+        const el = ${q(row(work.id))};
+        return !el.querySelector('a,.vk-public-row__title') && !el.textContent.includes(${JSON.stringify(work.title)})
+          && /^\\d{2}:\\d{2}, \\d{2}\\/\\d{2}\\/\\d{4}$/.test(el.querySelector('time').textContent.trim());
+      })()`), 'VDR-SAVED-WORKS@r3 only the first public time remains with the author, never a title or link');
+    }
+    check(await page.eval(`[${q(remove(withdrawn.id))}, ${q(remove(deleted.id))}].every(b =>
+      b.querySelector('[data-icon=bookmark]') && b.getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung'))`),
+      '#389 neutral rows use the same named bookmark action');
+    await page.goto(base + '/me');
+    await page.waitFor(`document.querySelectorAll('#saved-preview li').length === 3 &&
+      !!document.querySelector('#saved-preview .vk-saved-card[data-neutral]')`, 'ACC-04 preview keeps the unreadable rows');
+    check(await page.eval(`(() => {
+      const cards = [...document.querySelectorAll('#saved-preview li > *')];
+      const neutral = cards.filter(card => card.matches('.vk-saved-card[data-neutral]'));
+      const readable = cards.filter(card => card.matches('a'));
+      return neutral.length === 2 && readable.length === 1
+        && neutral.some(card => card.textContent.includes('Nội dung đã được tác giả xoá'))
+        && neutral.some(card => card.textContent.includes('Nội dung đã được ẩn'))
+        && neutral.every(card => !card.querySelector('a,strong')
+          && card.querySelector('button[aria-haspopup=dialog]')
+          && card.querySelector('.vk-ui-icon-button [data-icon=bookmark]')
+          && card.querySelector('.vk-ui-icon-button').getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung')
+          && card.getBoundingClientRect().height <= readable[0].getBoundingClientRect().height * 1.25
+          && card.getBoundingClientRect().height >= 60 && card.getBoundingClientRect().height <= 76
+          && Math.abs(card.getBoundingClientRect().width - readable[0].getBoundingClientRect().width) <= 1)
+        && neutral.filter(card => card.querySelector('.vk-saved-byline') && card.querySelector('time')).length === 2;
+    })()`), 'ACC-04 unreadable cards keep the same width and fit two compact lines');
+    await checkNeutralLayout(page, check, '#saved-preview > li');
+    await page.click('#saved-profile-link');
+    await page.waitFor(`${q(row(deleted.id))} && ${q(row(withdrawn.id))}`, 'ACC-04 full list still keeps both rows');
+    await checkNeutralLayout(page, check, '#saved-list > li');
+    await page.viewport(1024, 900);
 
+    sql(`INSERT INTO social_retirements(principal_id, operation_id)
+      SELECT owner_id, '${randomUUID()}' FROM works WHERE id='${deleted.id}'`);
     restore(withdrawn.id);
     await page.reload();
     await page.waitFor(q(open(withdrawn.id)), '#389 public restoration brings back the work');
     check((await projection(page, withdrawn.id))?.savedAt === original?.savedAt,
       '#389 restored publication keeps the original save time');
-    await page.click(remove(deleted.id));
-    await page.waitFor(`!${q(row(deleted.id))} && ${q('#saved-snack')}?.textContent.trim() === 'Đã bỏ lưu.'`,
-      '#389 deleted row can be cleared with a neutral announcement');
+    check(await page.eval(`${q(row(deleted.id))}.querySelector('.vk-saved-byline__name').textContent === 'Tài khoản đã xóa'
+      && !${q(row(deleted.id))}.querySelector('.vk-ui-avatar,a,img') && !!${q(row(deleted.id))}.querySelector('time')
+      && !${q(row(deleted.id))}.textContent.includes('Minh An')`),
+      'a retired account retains only the neutral label and first date');
+    await page.click(explain(deleted.id));
+    await page.waitFor(`${q('#saved-explanation')}.open`, 'retired account explanation opens');
+    check(await page.eval(`!${q('#saved-explanation')}.textContent.includes('Minh An')
+      && !${q('#saved-explanation')}.querySelector('img,a')`), 'dialog never revives a retired author');
+    await page.key('Escape');
+    await page.waitFor(`!${q('#saved-explanation')}.open`, 'closed retired account explanation');
+    const unsave = await holdAnswer(page, 'DELETE', list + '/' + deleted.id);
+    await page.eval(`${q(remove(deleted.id))}.focus()`);
+    await page.key('Enter');
+    check(await unsave.held() === 200 && await page.eval(`document.activeElement === ${q(remove(deleted.id))}
+      && !!${q(row(deleted.id))}`), 'the neutral button keeps focus and its row while awaiting ACK');
+    await unsave.finish();
+    await page.waitFor(`!${q(row(deleted.id))} && ${q('#saved-snack')}?.textContent.trim() === 'Đã bỏ lưu.'
+      && document.activeElement === ${q(open(withdrawn.id))}`,
+      '#389 ACK clears the deleted row with a neutral announcement and focuses the next link');
 
     const pair = list + '/' + latest.id;
     const current = await page.eval(`fetch('${pair}').then(r => r.json()).then(pair => pair.generation)`);
@@ -293,6 +456,41 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
     readback.close();
     await page.click(row(latest.id) + ' .vk-saved-row__error button');
     await page.waitFor(`!${q(row(latest.id))}`, '#389 an explicit retry uses the newly confirmed generation');
+
+    // Exercise both buttons through the Account entry point with a real write and lost ACK.
+    const nextDeleted = records.at(-5);
+    hide(withdrawn.id);
+    deleteByAuthor(nextDeleted.id);
+    await page.viewport(390, 844);
+    await page.goto(base + '/me');
+    await page.waitFor(`${q(remove(withdrawn.id))} && ${q(remove(nextDeleted.id))}`, 'both preview actions mounted');
+    const three = "document.querySelectorAll('#saved-preview > li').length === 3";
+    const previewDelete = await holdAnswer(page, 'DELETE', list + '/' + withdrawn.id);
+    await page.eval(`${q(remove(withdrawn.id))}.focus()`);
+    await page.key('Enter');
+    check(await previewDelete.held() === 200 && await page.eval(`${three} &&
+      !${q('#saved-explanation')}.open && document.activeElement === ${q(remove(withdrawn.id))} && ${q(remove(withdrawn.id))}.getAttribute('aria-busy') === 'true'`),
+      'preview keeps the hidden row and keyboard focus until ACK');
+    await previewDelete.finish();
+    await page.waitFor(`${three} && !${q(remove(withdrawn.id))} && document.activeElement === ${q(remove(nextDeleted.id))}
+      && ${q('#saved-snack')}?.textContent.trim() === 'Đã bỏ lưu.'`, 'preview refills after ACK and focuses the next action');
+    const pairDeleted = list + '/' + nextDeleted.id;
+    const deletes = captureRequest(page, 'DELETE', pairDeleted);
+    const lost = await holdAnswer(page, 'DELETE', pairDeleted);
+    await page.click(explain(nextDeleted.id));
+    await page.waitFor(`${q('#saved-explanation')}.open`, 'dialog opens before offering to unsave');
+    await page.click('#saved-explanation-remove');
+    check(await lost.held() === 200 && await page.eval(`!${q('#saved-explanation')}.open && !!${q(row(nextDeleted.id))}
+      && ${q(remove(nextDeleted.id))}.getAttribute('aria-busy') === 'true'`), 'dialog invokes the same pending unsave');
+    await lost.finish(true, true);
+    const recovery = row(nextDeleted.id) + ' .vk-saved-row__error button';
+    await page.waitFor(`${q(recovery)}?.textContent.trim() === 'Kiểm tra lại'`, 'lost preview ACK retains the row for recovery');
+    await page.click(recovery);
+    await page.waitFor(`${three} && !${q(remove(nextDeleted.id))} && location.pathname === '/me'`,
+      'checking the pair confirms removal and refills the preview in place');
+    check(deletes.count() === 1, 'preview readback never sends a second DELETE');
+    deletes.close();
+    await page.viewport(1024, 900);
   } finally {
     // Memberships are private test data. The standalone runner drops the scratch DB and fixtures.
     sql(`DELETE FROM saved_works WHERE principal_id='${principal}' AND work_id IN (${records.map(({id}) => "'" + id + "'").join(',')});`);

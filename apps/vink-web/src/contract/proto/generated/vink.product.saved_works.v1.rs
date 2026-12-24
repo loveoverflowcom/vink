@@ -31,13 +31,21 @@ pub struct ReadableSavedWork {
     #[prost(string, optional, tag = "8")]
     pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
 }
-/// A saved work that is no longer readable, without metadata.
+/// A saved work that is no longer readable, without title, excerpt or form.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct UnreadableSavedWork {
     #[prost(string, tag = "1")]
     pub work_id: ::prost::alloc::string::String,
     #[prost(int64, tag = "2")]
     pub generation: i64,
+    /// Both hidden and author_deleted use current attribution. Absent on older servers.
+    #[prost(message, optional, tag = "3")]
+    pub author: ::core::option::Option<super::super::common::v1::AuthorProjection>,
+    /// Exact first public time only. Omitted for unknown and legacy pointer times.
+    #[prost(string, optional, tag = "4")]
+    pub first_published_at_rfc3339: ::core::option::Option<
+        ::prost::alloc::string::String,
+    >,
 }
 /// One row of the owner's projection (`kind` in JSON).
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

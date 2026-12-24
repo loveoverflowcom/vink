@@ -17,7 +17,8 @@ Mỗi người có một danh sách bài để đọc lại. Trạng thái duy�
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
 | [Lưu tác phẩm để đọc lại trong hồ sơ của chính mình](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) · `VDR-SAVED-WORKS@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Mở danh sách Đã lưu riêng từ Tài khoản](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) · `VDR-SAVED-WORKS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Mở danh sách Đã lưu riêng từ Tài khoản](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) · `VDR-SAVED-WORKS@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Bài ẩn và bài đã xóa trong Đã lưu có tác giả và ngày đăng](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) · `VDR-SAVED-WORKS@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 18. Lưu bài để đọc lại (Saved Works)
 
@@ -89,8 +90,11 @@ Chỉ chủ đọc được dữ liệu lưu của mình. Hai lịch sử lưu k
 
 ### SAV-INV-03 · Kiểm quyền mỗi lần hiển thị
 
-Mỗi lần chiếu một dòng phải kiểm lại quyền đọc. Ẩn bài giữa hai trang rồi tải trang kế tiếp thì không còn metadata cũ của bài đó.
+**VDR-SAVED-WORKS@r3 · PENDING** — Bài ẩn và bài đã xóa trong danh sách riêng có tác giả và mốc đăng đầu tiên. Chờ signoff cho revision này.
 
+Mỗi lần chiếu một dòng phải kiểm lại quyền đọc. Bài từng công khai được tác giả ẩn và bài đã xóa có trang thay thế dùng chung một mẫu hàng, chỉ khác câu mô tả trạng thái. Cả hai hiện ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu biết. Tài khoản đã xóa chỉ có nhãn trung tính thay cho tên và ảnh.
+
+- **Nghiệm thu** — Ẩn bài giữa hai trang rồi tải trang kế tiếp thì chỉ còn thông tin tác giả hiện hành và mốc công khai đầu tiên nếu biết. Ở cả xem trước và danh sách đầy đủ, giữ thứ tự lưu, bỏ qua bài bị gỡ hoặc thiếu. Dấu trang bỏ lưu trực tiếp. Thân thẻ mở hộp thoại giải thích và gợi ý bỏ lưu. Đóng không đổi quan hệ. Cả hai cách bỏ lưu giữ dòng đến khi xác nhận. Dòng trung tính không có nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc.
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="sav-inv-04"></a>

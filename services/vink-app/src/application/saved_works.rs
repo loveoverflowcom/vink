@@ -35,14 +35,16 @@ pub enum ListItem {
         excerpt: Option<String>,
         author: AuthorAttribution,
     },
-    Hidden {
-        work_id: Uuid,
-        generation: i64,
-    },
-    AuthorDeleted {
-        work_id: Uuid,
-        generation: i64,
-    },
+    Hidden(UnreadableWork),
+    AuthorDeleted(UnreadableWork),
+}
+
+/// Only the private list owner sees the byline and exact first public time.
+pub struct UnreadableWork {
+    pub work_id: Uuid,
+    pub generation: i64,
+    pub author: AuthorAttribution,
+    pub first_published_at: Option<OffsetDateTime>,
 }
 
 pub struct SavedPage {

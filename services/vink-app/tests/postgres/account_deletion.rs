@@ -289,6 +289,12 @@ async fn account_deletion_retries_atomically_and_keeps_only_neutral_public_proje
     .await
     .unwrap();
     assert_eq!(bookmark, ("author_deleted".into(), None));
+    let items = super::saved_works::page(&http, peer, None).await;
+    super::saved_works::assert_deleted_row(&items["items"], work, 2);
+    assert_eq!(
+        items["items"][0]["author"],
+        serde_json::json!({"kind":"deleted","label":"Tài khoản đã xóa"})
+    );
     let saved_but_hidden: (bool, bool) = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM saved_works WHERE principal_id = $1 AND work_id = $2),
                 EXISTS (SELECT 1 FROM saved_work_targets WHERE work_id = $2)",
