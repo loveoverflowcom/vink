@@ -2,6 +2,7 @@ import { replaceHeading, withHeading } from './document.mjs';
 // Real author session, provider-only mock. The browser, App, Identity, worker, relay
 // and receiver use the same scratch deployment throughout this journey.
 import { chooseAudience } from './editor-panel.mjs';
+import { reviewContrast } from './overlay-contrast.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -148,6 +149,19 @@ async function reviewRecovery(page, base, path, reviewPath, message, label) {
   await page.click('#desk-review-retry');
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, `${label}: retry restores the decision`);
   console.log(`  #706 ${label}: loading and error are not empty history; retry restores the decision`);
+}
+
+// #1154 AC-05 runs on every lane, unlike the capture matrix below.
+async function deskContrast(page, outcome) {
+  for (const theme of ['light', 'dark']) for (const width of [390, 1280]) {
+    await page.viewport(width, 900);
+    await page.eval(`document.documentElement.dataset.theme='${theme}'`);
+    await reviewContrast(page, { label: `Kiểm duyệt ${outcome} ${width}/${theme}`,
+      check: (pass, what) => { assert.ok(pass, what); console.log('  ok  ' + what); },
+      text: ['.vk-review-message__text', '.vk-review-message__label', '#review-time-toggle'], icons: ['.vk-review__chevron'] });
+  }
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await page.eval('delete document.documentElement.dataset.theme');
 }
 
 async function reflow(page, message, title, surface, outcome, textContrast) {
@@ -1053,6 +1067,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       await page.waitFor("document.querySelector('#review-time-toggle')?.getAttribute('aria-expanded') === 'false' && document.querySelector('#review-time-details')?.hidden === true", 'toggling timestamp collapses details');
       await page.capture(`evaluator-${outcome}-desk`);
       if (matrix) await reflow(page,message,title,'desk',outcome,textContrast);
+      await deskContrast(page, outcome);
       await page.key('Escape');
       await page.waitFor(`location.search === ${JSON.stringify(deskSearch)} && document.activeElement?.matches('${trigger}')`, 'Escape restores work card focus');
       await page.click(trigger);

@@ -161,7 +161,9 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.web != '[]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    # A diff in vink-web's sources adds up to three scenario runs after the full one, each with
+    # its own bundle and one of them in release: about 100 minutes, where the full run takes 40.
+    timeout-minutes: 120
     services:
       postgres:
         image: postgres:17.11-alpine

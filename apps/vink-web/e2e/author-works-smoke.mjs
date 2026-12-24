@@ -57,6 +57,10 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const row=document.querySelector('#draft-row-${published.work_id}'), link=row.querySelector('.vk-draft-row__link'), edit=row.querySelector('[data-testid=author-work-edit]');
       return link.getAttribute('href')==='/w/${published.work_id}' && edit?.getAttribute('href')==='/desk/${published.work_id}' && !link.contains(edit) && !link.querySelector('a, button');
     })()`), '#1153 a public row reads in the Reader first and keeps Sửa as a sibling link');
+    await page.click('#draft-sort-trigger');
+    await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
+    await page.click('#draft-sort [data-key="title"]');
+    await page.waitFor(`document.querySelector('#draft-sort-trigger')?.dataset.value==='title' && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false' && document.querySelector('#draft-row-${published.work_id}')`, 'the author sorts by title');
     await page.click(`#draft-row-${published.work_id} .vk-draft-row__link`);
     await page.waitFor(`location.pathname==='/w/${published.work_id}' && document.querySelector('#reader-paper')?.dataset.revision===${JSON.stringify(published.publication.current_public.revision_id)}`, '#1153 selecting a public work opens its current public revision in the Reader');
     await page.waitFor(`document.querySelector('#reader-author-menu-trigger')?.getAttribute('aria-haspopup')==='menu' && document.querySelector('#reader-author-menu [data-key="edit"]')?.textContent?.trim()==='Sửa bài viết' && document.activeElement?.id!=='reader-author-menu-trigger'`, '#1153 the owner sees the Reader author menu with Sửa bài viết without it taking focus');
@@ -70,6 +74,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     check(await page.eval(`!document.querySelector('.cm-editor, [contenteditable=true]')`), '#1153 reading opens no editor surface');
     await page.eval('history.back()');
     await page.waitFor(`location.pathname==='/desk' && document.querySelector('#draft-row-${published.work_id} .vk-draft-row__link') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`, '#514 browser Back restores the Desk');
+    await page.waitFor(`document.activeElement?.matches('#draft-row-${published.work_id} .vk-draft-row__link')`, '#1153 AC-06 Back from the Reader focuses the work that was opened');
+    check(await page.eval(`document.querySelector('#draft-sort-trigger')?.dataset.value==='title'`), '#1153 AC-06 Back from the Reader keeps the chosen order');
   }
   page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== recordReview);
   const title='Những ngày mưa ở khuỷu đường cũ, nơi người trở về vẫn nhớ tiếng Việt và những khổ thơ chưa kịp đặt tên'.normalize('NFD');

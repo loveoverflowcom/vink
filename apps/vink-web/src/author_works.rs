@@ -11,6 +11,12 @@ pub struct StatusFilter {
     pub(crate) label: &'static str,
 }
 
+impl Default for StatusFilter {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
 impl StatusFilter {
     const fn new(value: &'static str, label: &'static str) -> Self {
         Self { value, label }

@@ -27,17 +27,20 @@ use crate::ui::{
 pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
     let open_review = desk_review::use_open_review();
     let review_pointer = RwSignal::new(None::<bool>);
+    // Reading or editing a work leaves this page; coming back finds the same list (#1153 AC-06).
+    let desk_return = super::DeskReturn::current();
+    let place = desk_return.take_place(&scope);
     // The text being typed (and composed) stays apart from the submitted query.
-    let query = RwSignal::new(String::new());
-    let applied = RwSignal::new(String::new());
-    let status = RwSignal::new(StatusFilter::ALL);
-    let sort = RwSignal::new(DraftSort::Recent);
+    let query = RwSignal::new(place.name.clone());
+    let applied = RwSignal::new(place.name);
+    let status = RwSignal::new(place.status);
+    let sort = RwSignal::new(place.sort);
+    let returning = StoredValue::new(place.opened);
     // VDR-DESK-TABS@r1: the URL (`?tab=`) owns the tab; a switch replaces it. Name and status
     // stay with “Đã đăng” and come back when the author returns to it.
     let page_query = leptos_router::hooks::use_query_map();
     let tab =
         RwSignal::new(page_query.with_untracked(|q| DeskTab::from_query(q.get("tab").as_deref())));
-    let desk_return = super::DeskReturn::current();
     desk_return.remember(tab.get_untracked());
     // A review dialog (`?review=`) sits on top of the list and leaves its tab alone; any other
     // change of the URL, such as closing that dialog, Back or a link, says which tab shows.
@@ -99,6 +102,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     };
     #[cfg(feature = "browser")]
     let transport_owner = StoredValue::new(Owner::current().map(|o| o.downgrade()));
+    // Asks for the next page while the row the author left is not loaded yet.
+    let seek = RwSignal::new(0_usize);
     let read_list = Callback::new(move |intent: Intent| {
         #[cfg(feature = "browser")]
         {
@@ -172,6 +177,30 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         _ => {}
                     }
                     let recover = recovery_focus.try_update(std::mem::take).unwrap_or(false);
+                    let row = returning
+                        .try_update_value(Option::take)
+                        .flatten()
+                        .filter(|row| row.tab == ticket.scope.3);
+                    if let Some(row) = row.clone().filter(|_| settled.loaded()) {
+                        let (found, further) = list
+                            .try_with_untracked(|s| {
+                                (
+                                    s.pages.works.iter().any(|w| row_id(&w.work_id) == row.id),
+                                    s.pages.chain.pages < row.pages
+                                        && s.pages.chain.next_cursor.is_some(),
+                                )
+                            })
+                            .unwrap_or_default();
+                        if found {
+                            return_to_row(row);
+                        } else if further {
+                            returning.try_set_value(Some(row));
+                            seek.try_update(|n| *n += 1);
+                        }
+                        return;
+                    }
+                    // A failed read keeps the place, so “Thử lại” still returns there.
+                    returning.try_set_value(row);
                     match settled {
                         Settled::Failed { restart: true } if on_more => {
                             crate::pages::focus_recovery("restart-drafts")
@@ -204,9 +233,21 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 // “Bản nháp” has no tools: the newest draft always comes first.
                 (String::new(), DraftSort::Recent, StatusFilter::ALL, current)
             };
+            desk_return.keep_place(super::DeskPlace {
+                scope: scope.get_value(),
+                name: applied.get_untracked(),
+                status: status.get_untracked(),
+                sort: sort.get_untracked(),
+                opened: None,
+            });
             reads.update_value(|r| r.change_scope(requested));
             list.update(AuthorWorkReads::change_scope);
             read_list.run(Intent::Initial);
+        });
+        Effect::new(move |_| {
+            if seek.get() > 0 {
+                read_list.run(Intent::Append);
+            }
         });
         // The tab already fences private scopes on persisted pagehide and
         // checks the session on pageshow. Only a surviving scope needs to
@@ -227,7 +268,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         });
     }
     #[cfg(not(feature = "browser"))]
-    let _ = (session, scope, reads, wake, recovery_focus);
+    let _ = (session, scope, reads, wake, recovery_focus, returning, seek);
     let refresh_disabled = Signal::derive(move || list.with(AuthorWorkReads::refreshing));
     let refresh = Callback::new(move |()| {
         if refresh_disabled.get_untracked() {
@@ -375,6 +416,15 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 <h2 id="draft-list-title" class="vk-ui-visually-hidden" tabindex="-1">"Tác phẩm của bạn"</h2>
                 <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai. " {crate::work_view::VIEWS_DESCRIPTION_VI} " Số cộng dồn theo tác phẩm và cập nhật khi tải lại danh sách."</p>
                 <div class="vk-desk-works gap-vk-3 [min-inline-size:0]" data-testid="draft-content"
+                    on:click=move |event| {
+                        #[cfg(feature = "browser")]
+                        if let Some((id, top)) = opened_row(&event) {
+                            let pages = list.with_untracked(|s| s.pages.chain.pages);
+                            desk_return.keep_opened(super::OpenedRow { tab: tab.get_untracked(), id, top, pages });
+                        }
+                        #[cfg(not(feature = "browser"))]
+                        let _ = event;
+                    }
                     aria-busy=move || if loading.get() { "true" } else { "false" }>
                     // The tools/input retain one owner through loading, empty, query and error.
                     <AuthorWorkListView list=list.into() show_tools filtered first_use no_results
@@ -396,6 +446,61 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             <DeskReview session review_pointer />
         </Show>
     }.into_any()
+}
+
+#[cfg(feature = "browser")]
+fn row_id(work_id: &str) -> String {
+    format!("draft-row-{work_id}")
+}
+
+/// The row whose link this click follows in the same tab, and where it is on screen. The review
+/// note's link (`?review=`) opens a dialog over the list, so nothing was left behind.
+#[cfg(feature = "browser")]
+fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
+    use wasm_bindgen::JsCast;
+
+    if event.ctrl_key() || event.meta_key() || event.shift_key() {
+        return None;
+    }
+    let link = event
+        .target()?
+        .dyn_into::<web_sys::Element>()
+        .ok()?
+        .closest("a[href]")
+        .ok()??;
+    if link
+        .dyn_ref::<web_sys::HtmlAnchorElement>()
+        .is_none_or(|a| a.pathname() == crate::routes::DESK_PATH)
+    {
+        return None;
+    }
+    let row = link.closest(".vk-draft-row").ok()??;
+    Some((row.id(), row.get_bounding_client_rect().top()))
+}
+
+/// Puts the row back where the author left it and focuses its title. A control the author
+/// has moved to since then keeps both focus and position.
+#[cfg(feature = "browser")]
+fn return_to_row(row: super::OpenedRow) {
+    request_animation_frame(move || {
+        request_animation_frame(move || {
+            let doc = document();
+            if window().location().pathname().as_deref() != Ok(crate::routes::DESK_PATH)
+                || doc.active_element().is_some_and(|el| {
+                    !matches!(el.tag_name().as_str(), "BODY" | "HTML") && el.id() != "noi-dung"
+                })
+            {
+                return;
+            }
+            let Some(target) = doc.get_element_by_id(&row.id) else {
+                return;
+            };
+            window().scroll_by_with_x_and_y(0.0, target.get_bounding_client_rect().top() - row.top);
+            crate::shell::focus_without_scroll(
+                target.query_selector(".vk-draft-row__link").ok().flatten(),
+            );
+        });
+    });
 }
 
 #[cfg(feature = "browser")]

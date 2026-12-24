@@ -254,3 +254,149 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await page.eval(`document.documentElement.style.fontSize=''`);
   }
 }
+
+// #1153 AC-06: reading a work and coming back keeps the author's place in the list. The rows and
+// their drafts are real; only the “Đã đăng” summaries come from the transport fixture.
+export async function deskReturn(page, { args, check, DraftGate }) {
+  console.log('#1153 AC-06 return to Bàn viết: filter, sort, name and scroll position:');
+  const { drafts } = await (await fetch(args.base + '/api/v1/drafts')).json();
+  const corpus = drafts.slice(0, 40);
+  if (corpus.length < 40) throw new Error('desk return needs 40 real drafts, got ' + corpus.length);
+  const settled = () => page.waitFor(`location.pathname === '/desk' && document.querySelectorAll('[data-testid=draft-row]').length >= 24 &&
+    document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, 'the list settles');
+  const frames = () => page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  const scene = () => page.eval(`({ y: Math.round(scrollY), search: location.search,
+    rows: document.querySelectorAll('[data-testid=draft-row]').length,
+    status: document.querySelector('#draft-status-trigger')?.dataset.value,
+    sort: document.querySelector('#draft-sort-trigger')?.dataset.value,
+    name: document.querySelector('#draft-search')?.value })`);
+  // Open the row nearest the middle of the screen, as a reader who has scrolled would.
+  const read = async () => {
+    const row = await page.eval(`(async () => {
+      const middle = innerHeight / 2;
+      const row = [...document.querySelectorAll('[data-testid=draft-row]')].find(el => el.getBoundingClientRect().bottom > middle);
+      // page.click centers its target, so take the position the press will really have.
+      row.querySelector('.vk-draft-row__link').scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return { id: row.id, top: Math.round(row.getBoundingClientRect().top), href: row.querySelector('.vk-draft-row__link').getAttribute('href') };
+    })()`);
+    const before = await scene();
+    await page.click(`#${row.id} .vk-draft-row__link`);
+    await page.waitFor(`location.pathname === ${JSON.stringify(row.href)} && document.querySelector('#draft-read-content')`, 'the row opens its draft to read');
+    return { before, row };
+  };
+  const top = id => page.eval(`Math.round(document.querySelector('#${id}')?.getBoundingClientRect().top ?? NaN)`);
+  const near = (a, b) => Math.abs(a - b) <= 2;
+  const checkReturn = async (label, before, row) => {
+    await settled();
+    await frames();
+    const after = await scene(), at = await top(row.id);
+    check(JSON.stringify([after.search, after.status, after.sort, after.name]) === JSON.stringify([before.search, before.status, before.sort, before.name]),
+      `#1153 AC-06 ${label}: tab, filter, sort and name are kept ${JSON.stringify({ before, after })}`);
+    check(near(after.y, before.y) && near(at, row.top),
+      `#1153 AC-06 ${label}: the same row is at the same place ${JSON.stringify({ before: before.y, after: after.y, top: row.top, at })}`);
+    check(await page.eval(`document.activeElement?.matches('#${row.id} .vk-draft-row__link')`), `#1153 AC-06 ${label}: focus is on the title that was opened`);
+  };
+  const scrollDown = async () => {
+    await page.eval(`document.querySelectorAll('[data-testid=draft-row]')[14].scrollIntoView({ block: 'center' })`);
+    await frames();
+    check(await page.eval('scrollY > innerHeight'), 'the author has scrolled past the first screen');
+  };
+
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.viewport(width, height);
+    await page.goto(args.base + '/desk?tab=drafts');
+    await settled();
+    for (const [how, back] of [['browser Back', () => page.eval('history.back()')], ['the Bàn viết link', () => page.click('#draft-read-back')]]) {
+      await scrollDown();
+      const { before, row } = await read();
+      await back();
+      await checkReturn(`${width}px “Bản nháp”, ${how}`, before, row);
+    }
+  }
+
+  // A row from an appended page needs that page again before it can be found.
+  await page.goto(args.base + '/desk?tab=drafts');
+  await settled();
+  await page.click('#load-more-drafts');
+  await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length > 24`, 'the second page appends');
+  await settled();
+  await page.eval(`document.querySelectorAll('[data-testid=draft-row]')[30].scrollIntoView({ block: 'center' })`);
+  await frames();
+  const { before: deep, row: deepRow } = await read();
+  await page.eval('history.back()');
+  await page.waitFor(`document.querySelector('#${deepRow.id}')`, 'the appended page loads again');
+  await checkReturn('390px “Bản nháp”, a row of the second page', deep, deepRow);
+
+  await page.viewport(1440, 900);
+  const gate = new DraftGate(page);
+  gate.list = { body: { drafts: corpus.map(d => ({ work_id: d.work_id, title: '[Return1153] ' + (d.title || d.label || 'Mưa'), version: d.version,
+    updated_at: d.updated_at, status: 'private' })) } };
+  // CDP reads “?” in the gate's pattern as any character, so /drafts/{id} pauses too: let the App answer it.
+  const answerList = gate.answerGet.bind(gate);
+  gate.answerGet = id => new URL(gate.getURLs.get(id)).pathname.startsWith('/api/v1/drafts/')
+    ? page.send('Fetch.continueRequest', { requestId: id }) : answerList(id);
+  await gate.enable();
+  try {
+    await page.goto(args.base + '/desk');
+    await settled();
+    await page.click('#draft-sort-trigger');
+    await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
+    await page.click('#draft-sort [data-key="title"]');
+    await settled();
+    await page.click('#draft-status-trigger');
+    await page.waitFor(`document.querySelector('#draft-status [data-key="private"]')?.checkVisibility()`, 'status menu opens');
+    await page.click('#draft-status [data-key="private"]');
+    await settled();
+    await page.eval(`document.querySelector('#draft-search').focus()`);
+    await page.send('Input.insertText', { text: '[Return1153]' });
+    await page.key('Enter');
+    await page.waitFor(`document.querySelector('#draft-filter')`, 'the name applies');
+    await settled();
+    await scrollDown();
+    const { before, row } = await read();
+    check(before.status === 'private' && before.sort === 'title' && before.name === '[Return1153]', 'the author narrowed “Đã đăng”');
+    const reads = gate.requests.length;
+    await page.eval('history.back()');
+    await checkReturn('1440px “Đã đăng”, browser Back', before, row);
+    const asked = gate.requests.slice(reads).map(url => new URL(url).searchParams).find(p => p.get('limit') === '24');
+    check(asked?.get('status') === 'private' && asked.get('sort') === 'title' && asked.get('q') === '[Return1153]',
+      '#1153 AC-06 the returned list asks the server for the same narrowed page');
+    // The list can fail just as the author returns: “Thử lại” still leads to the same place.
+    const narrowed = gate.list;
+    const { before: left, row: leftRow } = await read();
+    gate.list = { status: 503, body: { error: { code: 'dependency_unavailable', message: 'test fixture' } } };
+    await page.eval('history.back()');
+    await page.waitFor(`document.querySelector('#retry-drafts')`, 'the returned list fails');
+    gate.list = narrowed;
+    await page.click('#retry-drafts');
+    await checkReturn('1440px “Đã đăng”, Back then “Thử lại”', left, leftRow);
+    // The memory belongs to this page, as the tab does: a reload starts over.
+    await page.reload();
+    await settled();
+    const fresh = await scene();
+    check(fresh.status === 'all' && fresh.sort === 'recent' && fresh.name === '', '#1153 AC-06 a reload opens the unfiltered list');
+    // The review note's link opens a dialog over the list. The row was not left, so a later
+    // return from elsewhere must not jump to it or take focus.
+    const pending = { audience: 'public', lifecycle: 'active', generation: 3, intent_revision_id: 'r2', intent_moderation: 'pending',
+      latest_revision_id: 'r2', latest_moderation: 'pending', review_withdrawn: false, has_review_context: true, has_draft_changes: true,
+      current_public: { revision_id: 'r1', title: 'Bản đang đăng', tham: 0, comments: 0 } };
+    const noted = narrowed.body.drafts[0].work_id;
+    gate.list = { body: { drafts: narrowed.body.drafts.map(d => d.work_id === noted ? { ...d, publication: pending } : d) } };
+    await page.goto(args.base + '/desk');
+    await settled();
+    await page.click(`#draft-row-${noted} .vk-author-work__note-link`);
+    await page.waitFor(`document.querySelector('#desk-review')?.open`, 'the note link opens the review dialog');
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('#desk-review')?.open && !location.search`, 'the review dialog closes');
+    await page.click('#navigation-primary a[href="/"]');
+    await page.waitFor(`location.pathname === '/' && !document.querySelector('#desk')`, 'the author goes elsewhere');
+    await page.eval('history.back()');
+    await settled();
+    await frames();
+    check(await page.eval(`!document.activeElement?.closest('[data-testid=draft-row]')`),
+      '#1153 AC-06 a row whose review was only looked at is not returned to');
+  } finally {
+    await gate.disable();
+  }
+}
