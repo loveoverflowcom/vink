@@ -10,7 +10,7 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` ngày 21/12/2026 theo yêu cầu chủ sản phẩm trong phiên giao #1212. Ảnh xen giữa chữ, ưu tiên trải nghiệm viết. Hoàn tất toàn bộ Web trước CMP Mobile. [VDR-EDITOR-IMAGES@r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) `PENDING`, chưa có revision hiệu lực. |
 | Kiến trúc | `ARCHITECTURE_DIRECTION_CONFIRMED` cùng phiên. Crate nội bộ `services/vink-media`, thư mục local trước, đổi kho qua adapter. [VDR-MEDIA-STORAGE@r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) `PENDING`, chưa có revision hiệu lực. Chi tiết hợp đồng bên dưới là đề xuất. |
-| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. [Gửi và xem đúng bản có ảnh](#duyệt-bản-có-ảnh-1221) đã có trong thử nghiệm khi cấu hình kho. Trong thử nghiệm, [Reader](#đọc-ảnh-công-khai-1222) nhận ảnh theo con trỏ công khai sau khi người duyệt kiểm tra đúng bản gửi. [Reader CMP](#đọc-ảnh-trên-android-và-ios-1224) đọc ảnh của bản đang đăng trong thư viện `:shared`, chưa có host sản phẩm và chưa có trình viết. |
+| Triển khai | `PARTIAL`, chỉ dùng được ở môi trường thử. App đã có `core` và `persistence-api` cho bước [tiếp nhận ảnh riêng tư](#tiếp-nhận-tại-app-1215) và [gắn vào nháp, đọc riêng](#gắn-vào-nháp-và-đọc-riêng-1216), **mặc định tắt**, dùng [thư viện media](../../../services/vink-media/README.md). [Đối soát và dọn tạm](#đối-soát-và-dọn-tạm-1217) đã có `core`, `persistence-api` và việc nền trong Worker, mặc định chỉ báo cáo. [Chuẩn bị ảnh](#chuẩn-bị-ảnh-tại-trình-duyệt-1218) và [chèn ảnh trong Editor](#chèn-ảnh-trong-editor-1219) đã có `web-ui`, lối thêm ảnh chỉ hiện khi App nhận ảnh. [Khôi phục, bảo vệ rời trang và mở lại nháp có ảnh](#khôi-phục-rời-trang-và-mở-lại-1220) đã có `web-ui`, ảnh đã gắn được đọc lại cả khi App ngừng nhận ảnh mới. [Gửi và xem đúng bản có ảnh](#duyệt-bản-có-ảnh-1221) đã có trong thử nghiệm khi cấu hình kho. Trong thử nghiệm, [Reader](#đọc-ảnh-công-khai-1222) nhận ảnh theo con trỏ công khai sau khi người duyệt kiểm tra đúng bản gửi. [Reader CMP](#đọc-ảnh-trên-android-và-ios-1224) đọc ảnh của bản đang đăng trong thư viện `:shared`, chưa có host sản phẩm. [Chèn ảnh trên CMP](#chèn-ảnh-trên-android-và-ios-1225) chưa bắt đầu vì chưa có trình viết. |
 | Kiểm chứng | Bước tiếp nhận kiểm bằng HTTP thật và PostgreSQL scratch trong [`work_images`](../../../services/vink-app/tests/postgres/work_images.rs), bước gắn và đọc trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs), bước đối soát trên thư mục thật trong [`media_reconcile`](../../../services/vink-app/tests/postgres/media_reconcile.rs). Lệnh và SHA ở PR của [#1215](https://github.com/loveoverflowcom/vink/issues/1215), [#1216](https://github.com/loveoverflowcom/vink/issues/1216) và [#1217](https://github.com/loveoverflowcom/vink/issues/1217). Bước chèn kiểm trên Chrome với App, PostgreSQL và kho thật qua `verify web --scenario editor-chrome` và `--scenario editor-first-draft` ([#1219](https://github.com/loveoverflowcom/vink/issues/1219), [#1220](https://github.com/loveoverflowcom/vink/issues/1220)). Đường đầy đủ từ `/desk/new` tới Reader đã chạy trên Chrome, Safari trong iOS Simulator và Gboard trong Android Emulator. [Nghiệm thu Web](#nghiệm-thu-web-1223) còn thiếu thiết bị thật và trình đọc màn hình. Reader CMP được giao làm trước khi mốc đó đủ. |
 
 Áp dụng cho ảnh tĩnh của tác giả trong bài. Giữ riêng avatar, bìa, ảnh giao diện, nhận xét,
@@ -454,6 +454,34 @@ Lúc khởi động là 93–136 ms trên iOS và 83 ms trên Android 37.
 
 Vì hàng cuối còn `NOT_RUN`, AC-03 của [#1224](https://github.com/loveoverflowcom/vink/issues/1224) vẫn mở.
 
+## Chèn ảnh trên Android và iOS (#1225)
+
+Chưa bắt đầu. Phần này nối ảnh vào trình viết CMP sản phẩm, mà trình viết đó chưa có. [#1225](https://github.com/loveoverflowcom/vink/issues/1225) không cho
+dựng màn viết tạm để thay thế, nên ba AC đều mở. Bảng dưới là kết quả kiểm `develop@4401a68e` ngày 24/12/2026.
+
+| Cần có | Đã có | Còn thiếu |
+| --- | --- | --- |
+| Web và Reader CMP đạt | [Web](#nghiệm-thu-web-1223) đạt 4/5 AC, [Reader CMP](#đọc-ảnh-trên-android-và-ios-1224) đạt 1/3 AC | Máy thật, bộ gõ máy tính và trình đọc màn hình: [#1223](https://github.com/loveoverflowcom/vink/issues/1223), [#1224](https://github.com/loveoverflowcom/vink/issues/1224) |
+| App cài được | Thư viện `:core`, `:shared` và host chẩn đoán | App Android [#1062](https://github.com/loveoverflowcom/vink/issues/1062) đang chờ [#1053](https://github.com/loveoverflowcom/vink/issues/1053), rồi tới iOS [#1063](https://github.com/loveoverflowcom/vink/issues/1063) |
+| Trình viết lưu theo phiên bản | Ô nhập `VinkTextArea` và [kết luận về bộ gõ](../../design-system/vietnamese-ime.md#ac-03--kết-luận-cho-editor) | Mở nháp, tự lưu, hoàn tác, xử lý xung đột phiên bản. Chưa có issue, chủ sản phẩm giữ phạm vi. Gõ bằng bàn phím thật ở [#1056](https://github.com/loveoverflowcom/vink/issues/1056) |
+| Phiên tác giả trên app | App nhận `Authorization: Bearer` ở mọi đường ảnh và nháp | Đăng nhập chỉ trả phiên qua cookie. Cách cấp phiên cho app, nơi cất và luật `Origin` còn mở ở [D-05](../accounts/authentication-authority.md#9-blocker-trước-khi-accepted) |
+| Quyền ảnh | Giữ chỗ, gửi byte, gắn vào nháp và đọc riêng dùng được như Web | Không thiếu đường nào. Nhận ảnh vẫn mặc định tắt |
+
+**Phiên Bearer hôm nay.** Đúng tác giả vẫn nhận `403` ở cả ba lệnh ghi (giữ chỗ, gửi byte, lưu nháp) khi yêu cầu thiếu `Origin` của
+Product hoặc mang `Origin` khác. Đọc nháp và ảnh không cần `Origin`. Tài khoản khác nhận `404`, phiên không hợp lệ nhận `401`. Phép kiểm
+`a_bearer_session_adds_an_image_only_with_the_product_origin` trong [`draft_images`](../../../services/vink-app/tests/postgres/draft_images.rs)
+giữ các điều này. App di động gửi được `Origin` như một header thường, nhưng đó chưa phải quyết định cho client native.
+
+Khi có trình viết, phần ảnh theo các luật đang chạy trên Web, không đặt luật mới:
+
+- **Nguồn ảnh.** Chỉ lấy ảnh khi tác giả bấm chọn hoặc dán. Dùng bộ chọn ảnh của hệ điều hành để không phải xin quyền đọc cả thư viện.
+  App chỉ nhận JPEG, PNG và WebP, nên ảnh HEIC của iPhone phải được chuyển trên máy. Bỏ metadata vị trí trước khi gửi.
+- **Vị trí và hoàn tác.** Mỗi ảnh một neo và một khóa lệnh, như [#1219](#chèn-ảnh-trong-editor-1219). Hủy bộ chọn không đổi chữ. Không ghi vào bài khi
+  bộ gõ còn vùng soạn.
+- **Đã lưu.** Theo [#1220](#khôi-phục-rời-trang-và-mở-lại-1220): chỉ báo đã lưu khi App trả ID ảnh trong `image_ids`. Chuyển nền, mất mạng hay mất phản hồi đều chưa phải đã lưu.
+- **Đổi phiên.** Mất phiên hoặc đổi tài khoản thì hủy yêu cầu đang gửi và bỏ phản hồi cũ. Không ghi đè nháp của chủ khác.
+- **Bị hệ điều hành đóng.** Mở lại từ bản App đã xác nhận. Giữ chữ hoặc ảnh chưa gửi trên máy cần một quyết định riêng.
+
 ## Nghiệm thu Web (#1223)
 
 Chưa đủ để coi mốc Web là xong. Luồng chạy trọn trong môi trường thử, nhưng các dòng `NOT_RUN` dưới đây là phép kiểm bắt buộc.
@@ -560,7 +588,7 @@ yêu cầu mới với bản sao người dùng đã tải ngoài Vink.
 | [01](https://github.com/loveoverflowcom/vink/issues/1213)–[05](https://github.com/loveoverflowcom/vink/issues/1217) | Kho thật, codec, HTTP và PostgreSQL scratch. Đua ghi cùng khóa, sai chủ, mất phản hồi, gắn tranh dọn và phục hồi. |
 | [06](https://github.com/loveoverflowcom/vink/issues/1218)–[10](https://github.com/loveoverflowcom/vink/issues/1222) | Chuẩn bị ảnh, Editor, đọc nháp, duyệt và đọc công khai. Kiểm trên host thật, cả đường gọi thẳng và hồi quy bài chỉ có chữ. |
 | [11 · Nghiệm thu Web](https://github.com/loveoverflowcom/vink/issues/1223) | Bàn viết tổng hợp bằng chứng App, Worker, Web desktop, trình duyệt điện thoại và Admin theo [R2](editor-images-layout.md). Giữ đường tắt ghi mới độc lập với đọc nội dung đã lưu. |
-| [12 · Reader CMP](https://github.com/loveoverflowcom/vink/issues/1224) và [13 · Editor CMP](https://github.com/loveoverflowcom/vink/issues/1225) | Chỉ bắt đầu sau nghiệm thu Web. Kiểm Android và iOS, đọc chéo cùng bản trên Web. Phần 13 còn phụ thuộc trình viết CMP sản phẩm. |
+| [12 · Reader CMP](https://github.com/loveoverflowcom/vink/issues/1224) và [13 · Editor CMP](https://github.com/loveoverflowcom/vink/issues/1225) | Chỉ bắt đầu sau nghiệm thu Web. Kiểm Android và iOS, đọc chéo cùng bản trên Web. Phần 13 chờ [trình viết CMP và phiên tác giả](#chèn-ảnh-trên-android-và-ios-1225). |
 
 Ghi theo từng AC, lệnh, SHA, môi trường, kết quả và giới hạn trong issue. Hồi quy phải
 đi qua đúng [ranh giới kiểm chứng](../../engineering/scoped-workflows.md). Bộ kiểm nguồn
