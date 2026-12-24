@@ -430,11 +430,12 @@ const LINKS: [(IconName, &str, &str); 2] = [
 ];
 
 /// The end of Khám phá. Server-rendered for every viewer and list state, so a crawler or a
-/// reader without JavaScript can tell what Vink is.
+/// reader without JavaScript can tell what Vink is. `/` and every tag page end with the same block,
+/// so it stays out of search snippets, which belong to each page's own content (#1210).
 #[component]
 pub(crate) fn AboutVink() -> impl IntoView {
     view! {
-        <section id="about-vink" class="vk-about" aria-labelledby="about-vink-title">
+        <section id="about-vink" data-nosnippet="" class="vk-about" aria-labelledby="about-vink-title">
             <div class="vk-about__intro">
                 <h2 id="about-vink-title">{mark()}<span>"Về Vink"</span></h2>
                 <p>"Nơi người Việt viết, đọc và góp ý cho thơ, tản văn và truyện ngắn."</p>
@@ -504,6 +505,8 @@ mod tests {
         for open in [false, true] {
             let html = render(open, || view! { <AboutVink /> }.into_any());
             assert!(html.contains("Nơi người Việt viết, đọc và góp ý"));
+            // Google honours the attribute on div, span and section only.
+            assert!(html.starts_with(r#"<section id="about-vink" data-nosnippet="""#));
             for (_, _, href) in LINKS {
                 assert_eq!(html.contains(&format!("href=\"{href}\"")), open, "{href}");
             }
