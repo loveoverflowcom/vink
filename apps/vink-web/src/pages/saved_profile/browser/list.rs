@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, ActionSurface, Button, ButtonVariant, Icon, IconButton, IconName, LoadingVariant,
+    ActionState, ActionSurface, Button, ButtonVariant, IconButton, IconName, LoadingVariant,
     LoadingView, SkeletonShape,
 };
 use wasm_bindgen::JsCast;
@@ -18,7 +18,7 @@ use crate::{
     },
 };
 
-use super::VerifiedOwner;
+use super::{NeutralSaved, VerifiedOwner};
 
 const HEADING: &str = "saved-heading";
 const MAX_PAGES: usize = 500;
@@ -532,9 +532,18 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
         Some(RowAction::Uncertain | RowAction::Retry) => ActionState::Disabled { reason: None },
         None => ActionState::Enabled,
     });
+    // A neutral row has nothing to mark: it names its only action instead.
+    let neutral = Memo::new(move |_| {
+        row.with(|row| {
+            matches!(
+                row,
+                Some(SavedWorkRow::Hidden { .. } | SavedWorkRow::AuthorDeleted { .. })
+            )
+        })
+    });
     view! {
         <li id=format!("saved-row-{work}") class="vk-public-row vk-saved-row wrap-anywhere">
-            <div class="vk-public-row__card vk-saved-card">
+            <div class="vk-public-row__card vk-saved-card" data-neutral=move || neutral.get().then_some("true")>
                 <div class="vk-saved-row__body">
                     {move || match row.get() {
                         Some(SavedWorkRow::Readable { title, form, published_at, excerpt, author, .. }) => {
@@ -572,14 +581,24 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                 </p>
                             }.into_any()
                         }
-                        Some(SavedWorkRow::Hidden { .. }) => view! { <NeutralRow icon=IconName::VisibilityOff message="Nội dung đã được ẩn" /> }.into_any(),
-                        Some(SavedWorkRow::AuthorDeleted { .. }) => view! { <NeutralRow icon=IconName::Block message="Nội dung đã được tác giả xoá" /> }.into_any(),
+                        Some(SavedWorkRow::Hidden { .. }) => view! { <NeutralSaved icon=IconName::VisibilityOff message="Nội dung đã được ẩn" /> }.into_any(),
+                        Some(SavedWorkRow::AuthorDeleted { author, first_published_at, .. }) => view! { <NeutralSaved icon=IconName::Block message="Nội dung đã được tác giả xoá" author first_published_at /> }.into_any(),
                         None => ().into_any(),
                     }}
                 </div>
                 <div class="vk-saved-row__action">
-                    <IconButton id=format!("saved-remove-{work}") icon=IconName::Bookmark label=label
-                        surface=ActionSurface::Tonal state=phase on_press=move |_| list.operate(id.get_value(), false) />
+                    {move || if neutral.get() {
+                        view! {
+                            <Button id=format!("saved-remove-{}", id.get_value()) variant=ButtonVariant::Tonal
+                                accessible_label=label state=phase
+                                on_press=move |_| list.operate(id.get_value(), false)>"Bỏ lưu"</Button>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <IconButton id=format!("saved-remove-{}", id.get_value()) icon=IconName::Bookmark label=label
+                                surface=ActionSurface::Tonal state=phase on_press=move |_| list.operate(id.get_value(), false) />
+                        }.into_any()
+                    }}
                 </div>
                 {move || match action.get() {
                     Some(RowAction::Writing) => view! {
@@ -603,9 +622,4 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
             </div>
         </li>
     }
-}
-
-#[component]
-fn NeutralRow(icon: IconName, message: &'static str) -> impl IntoView {
-    view! { <p class="vk-saved-row__neutral"><Icon name=icon />{message}</p> }
 }

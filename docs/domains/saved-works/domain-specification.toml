@@ -134,3 +134,9 @@ revision = "VDR-SAVED-WORKS@r2"
 payload_sha256 = "e25ea73caae42078a1202b98f0c18d4dd88e0c50c654d988f1c7474cbcf67bf6"
 requirement_id = "SAV-02"
 explanation = "Đích điều hướng của #1117. Quy tắc Lưu trong r1 được giữ nguyên ngoài thay đổi điểm vào."
+
+[[decision_reading]]
+revision = "VDR-SAVED-WORKS@r3"
+payload_sha256 = "29605911c7246632692054bebdddcf000488c37fabf4af44c1500e8148d7d03b"
+requirement_id = "SAV-INV-03"
+explanation = "Dòng bài đã xóa trong danh sách riêng có tác giả và mốc đăng đầu tiên. Chờ signoff cho revision này."

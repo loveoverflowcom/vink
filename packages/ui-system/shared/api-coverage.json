@@ -1114,14 +1114,19 @@
         "families": ".vk-ranking-incomplete .vk-rep-board .vk-rep-board__state .vk-rep-sentinel"
       },
       {
+        "owner": "apps/vink-web/src/pages/saved_profile/browser.rs",
+        "reason": "Thẻ trung tính cho bài đã ẩn hoặc đã xóa, dùng chung ở xem trước và danh sách Đã lưu.",
+        "families": ".vk-saved-neutral .vk-saved-neutral__detail .vk-saved-neutral__mark .vk-saved-neutral__text .vk-saved-neutral__title"
+      },
+      {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/list.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta .vk-saved-row__neutral .vk-saved-skeleton"
+        "families": "#saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta .vk-saved-skeleton"
       },
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-body .vk-library-byline .vk-library-card .vk-library-empty .vk-library-excerpt .vk-library-eyebrow .vk-library-form .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
+        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-body .vk-library-byline .vk-library-card .vk-library-card--neutral .vk-library-empty .vk-library-excerpt .vk-library-eyebrow .vk-library-form .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/draft_read.rs",

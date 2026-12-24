@@ -28,7 +28,7 @@ Screen #account — /me
       List #recent-works — tối đa 15 bài, mỗi thẻ có nhan đề, trích đoạn và tác giả
       State #recent-empty — sách có đồng hồ, “Bạn chưa đọc bài nào gần đây.”
     Region #saved-preview — Đã lưu (H2), Xem tất cả
-      List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ, dấu trang ở mép phải
+      List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ, dấu trang ở mép phải thẻ đọc được
       State #saved-preview-empty — sổ có dấu trang, “Bạn chưa lưu bài nào.”
 
 Screen #saved — /me/saved (về Tài khoản, Đã lưu)
@@ -123,8 +123,21 @@ Sửa [lời mời đăng nhập của Reader](../../../apps/vink-web/src/pages/
 “Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.” Sau đăng nhập, trả focus để người
 đọc tự bấm Lưu. Dùng lại [hợp đồng Lưu bài](../../../services/vink-app/contracts/http/v1/saved-works.md).
 Áp dụng cùng phép chiếu cho xem trước và danh sách đầy đủ, kể cả dòng trung tính khi
-tác giả ẩn hoặc xóa bài. Bài bị gỡ hoặc thiếu không hiện. Giữ thứ tự, phân trang, quyền
-bỏ lưu và đối soát theo [PRD §18](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works).
+tác giả ẩn hoặc xóa bài. Dòng trung tính nằm chung danh sách đúng thứ tự, không lọc riêng,
+và có thiết kế riêng (bản C, chủ sản phẩm duyệt ngày 24/12/2026;
+[VDR-SAVED-WORKS@r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PENDING`):
+
+- Khung viền nét đứt trên nền trang thay cho thẻ nền đặc, đệm trên dưới 16 px, chiều cao
+  theo nội dung, gần bằng thẻ đọc được.
+- Xem trước xếp dọc, căn giữa: biểu tượng tròn 40 px, câu trung tính, rồi dòng phụ. Danh
+  sách đầy đủ xếp ngang: biểu tượng 48 px, chữ, nút chữ “Bỏ lưu” có tên truy cập trung tính.
+  Xem trước không có thao tác trên thẻ này.
+- Dòng phụ của bài đã xóa: ảnh 24 px, bút danh không liên kết, mốc công khai đầu tiên
+  dạng `hh:mm, dd/mm/yyyy` theo giờ thiết bị, không kèm nhãn. Cách dòng câu trung tính 12 px. Tài khoản đã xóa ghi “Tài khoản đã xóa” với ảnh trống. Không rõ mốc thì bỏ ngày.
+- Dòng phụ của bài đã ẩn: “Bạn vẫn đang lưu mục này.”.
+- Không nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc.
+
+Bài bị gỡ hoặc thiếu không hiện. Giữ thứ tự, phân trang, quyền bỏ lưu và đối soát theo [PRD §18](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works).
 
 Với `/@handle/da-luu`, chờ xác nhận phiên, chủ và handle hiện hành theo quy tắc cũ.
 Đúng chủ thì thay mục lịch sử điều hướng bằng màn Đã lưu để Back không lặp. Khách, người

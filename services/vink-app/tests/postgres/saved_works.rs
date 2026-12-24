@@ -391,11 +391,37 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
         pointer_revision_id=NULL,pointer_intent_generation=NULL,intent_revision_id=NULL,intent_generation=NULL WHERE work_id=$1")
         .bind(WORK).execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
+    // A deleted work keeps its byline and first public time, and nothing else of the work.
+    let first: OffsetDateTime = sqlx::query_scalar(
+        "SELECT first_published_at FROM work_first_publications WHERE work_id=$1",
+    )
+    .bind(WORK)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(
         page(&app, OWNER, None).await["items"],
-        json!([neutral("author_deleted")])
+        json!([{"kind":"author_deleted","work_id":WORK,"generation":2,
+            "author":original["author"],
+            "first_published_at":first
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap()}])
     );
     assert_eq!(change(&app, "DELETE", WORK, 2).await.0, StatusCode::OK);
+}
+
+/// The only fields a deleted row may carry (VDR-SAVED-WORKS@r3).
+pub(crate) fn assert_deleted_row(items: &serde_json::Value, work: Uuid, generation: i64) {
+    let rows = items.as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{items}");
+    let row = &rows[0];
+    assert!(row["author"]["kind"].is_string(), "{items}");
+    assert!(row["first_published_at"].is_string(), "{items}");
+    assert_eq!(
+        row,
+        &json!({"kind":"author_deleted","work_id":work,"generation":generation,
+            "author":row["author"],"first_published_at":row["first_published_at"]})
+    );
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -625,9 +651,12 @@ async fn retirement_purges_only_its_owner_including_cleared_fences(pool: PgPool)
         .fence_social_retirement(retirement(author().unwrap()))
         .await
         .unwrap();
+    // A retired author keeps no name or avatar on the row.
+    let items = page(&app, OWNER, None).await["items"].clone();
+    assert_deleted_row(&items, WORK, 2);
     assert_eq!(
-        page(&app, OWNER, None).await["items"],
-        json!([{"work_id":WORK,"generation":2,"kind":"author_deleted"}])
+        items[0]["author"],
+        json!({"kind":"deleted","label":"Tài khoản đã xóa"})
     );
     assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::NOT_FOUND);
     assert_eq!(change(&app, "DELETE", WORK, 2).await.0, StatusCode::OK);

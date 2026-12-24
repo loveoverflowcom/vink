@@ -737,6 +737,8 @@ impl TryFrom<saved_works_pb::SavedWorksPage> for SavedWorksPage {
                         Kind::AuthorDeleted(work) => SavedWorkRow::AuthorDeleted {
                             work_id: work.work_id,
                             generation: work.generation,
+                            author: work.author.map(AuthorProjection::from),
+                            first_published_at: work.first_published_at_rfc3339,
                         },
                     })
                 })

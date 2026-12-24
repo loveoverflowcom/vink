@@ -144,6 +144,8 @@ struct PageRow {
     display_name: Option<String>,
     handle: Option<String>,
     avatar_id: Option<String>,
+    author_retired: bool,
+    first_published_at: Option<OffsetDateTime>,
 }
 
 impl PageRow {
@@ -199,6 +201,13 @@ impl PageRow {
             SavedRow::AuthorDeleted { work, generation } => ListItem::AuthorDeleted {
                 work_id: work.as_uuid(),
                 generation: generation.get(),
+                author: AuthorAttribution::project_with_avatar(
+                    self.display_name.ok_or_else(invalid_row)?,
+                    self.handle,
+                    self.author_retired,
+                    self.avatar_id.as_deref(),
+                ),
+                first_published_at: self.first_published_at,
             },
         })
     }

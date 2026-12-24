@@ -39,9 +39,14 @@ pub enum ListItem {
         work_id: Uuid,
         generation: i64,
     },
+    /// The work's text is gone. Its owner still learns who wrote it and when it was first
+    /// public (VDR-SAVED-WORKS@r3); no title, excerpt or form.
     AuthorDeleted {
         work_id: Uuid,
         generation: i64,
+        author: AuthorAttribution,
+        /// None = the first public time is unknown.
+        first_published_at: Option<OffsetDateTime>,
     },
 }
 

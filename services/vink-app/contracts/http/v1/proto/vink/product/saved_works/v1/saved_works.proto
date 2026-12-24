@@ -29,10 +29,15 @@ message ReadableSavedWork {
   optional string excerpt = 8;
 }
 
-// A saved work that is no longer readable, without metadata.
+// A saved work that is no longer readable, without title, excerpt or form.
 message UnreadableSavedWork {
   string work_id = 1;
   int64 generation = 2;
+  // `author_deleted` rows only (VDR-SAVED-WORKS@r3): who wrote the deleted work. A `hidden` row
+  // never carries it. Absent from an older App.
+  vink.product.common.v1.AuthorProjection author = 3;
+  // `author_deleted` rows only: when the work first became public. Absent when unknown.
+  optional string first_published_at_rfc3339 = 4;
 }
 
 // One row of the owner's projection (`kind` in JSON).

@@ -383,7 +383,7 @@ Quan hệ lưu giữ định danh và thời điểm lưu, không sao chép nhan
 | Công khai, đọc được | Hiện thể loại, ngày lưu, nhan đề và tác giả từ biểu diễn được phép; mở Reader theo WorkId. |
 | Chưa từng công khai | Không thể tạo quan hệ, kể cả với nháp của mình. |
 | Từng công khai, tác giả chuyển riêng tư (PUB-07) | Chỉ hiện “Nội dung đã được ẩn” và Bỏ lưu. |
-| Tác giả xóa (PUB-04), hoặc tài khoản tác giả bị xóa (SOC-LIFE-02) | Với người lưu khác, hiện “Nội dung đã được tác giả xoá” và Bỏ lưu theo trang thay thế. Hai loại dòng trung tính đều không có nhan đề, tác giả, thẻ, ngày lưu hay liên kết đọc. |
+| Tác giả xóa (PUB-04), hoặc tài khoản tác giả bị xóa (SOC-LIFE-02) | Với người lưu khác, hiện “Nội dung đã được tác giả xoá” và Bỏ lưu theo trang thay thế, kèm ảnh, bút danh tác giả (không liên kết) và giờ, ngày theo mốc công khai đầu tiên. Tài khoản tác giả đã xóa thì ghi “Tài khoản đã xóa”, không ảnh. Không rõ mốc thì bỏ ngày. Hai loại dòng trung tính đều không có nhan đề, trích đoạn, thẻ, ngày lưu hay liên kết đọc; dòng “đã được ẩn” cũng không có tác giả và ngày. Tác giả và ngày là lựa chọn của chủ sản phẩm ngày 24/12/2026, ghi tại [VDR-SAVED-WORKS@r3](../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) (`PENDING`). |
 | Bản công khai bị thu hồi sau kiểm duyệt (`O-17@r2`), dữ liệu `removed` có sẵn hoặc không tìm thấy | Bỏ qua dòng, không để ô trống hay tiết lộ lý do. Giữ quan hệ khi còn khả năng khôi phục. |
 | Công khai lại, quan hệ vẫn còn | Dòng hiện lại với publication hiện tại, đúng thời điểm và vị trí lưu ban đầu. Nếu người dùng đã bỏ lưu thì không hiện lại. |
 | Xóa tài khoản người lưu | Xóa mọi quan hệ **và fence** của người đó, cả quan hệ đã bỏ lưu. Quan hệ do người khác tạo tuân theo trạng thái của tác phẩm. |

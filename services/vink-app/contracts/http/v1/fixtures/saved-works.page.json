@@ -24,7 +24,12 @@
     {
       "kind": "author_deleted",
       "work_id": "66666666-6666-4666-8666-666666666666",
-      "generation": 2
+      "generation": 2,
+      "author": {
+        "kind": "deleted",
+        "label": "Tài khoản đã xóa"
+      },
+      "first_published_at": "2026-01-05T07:30:00Z"
     }
   ],
   "next_cursor": null

@@ -7731,6 +7731,20 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "3": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.AuthorProjection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "first_published_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},

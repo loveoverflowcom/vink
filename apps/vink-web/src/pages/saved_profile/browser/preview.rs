@@ -1,5 +1,5 @@
 //! Two independent, disposable reads for one confirmed session.
-use super::VerifiedOwner;
+use super::{NeutralSaved, VerifiedOwner};
 use crate::{
     account::{SAVED_HREF, Session},
     api,
@@ -44,7 +44,13 @@ enum Card {
         /// Đọc gần đây: when it was opened. Đã lưu: when the work was published, if known.
         at: Option<String>,
     },
-    Neutral(&'static str),
+    Neutral {
+        icon: IconName,
+        message: &'static str,
+        /// Đã xóa only.
+        author: Option<AuthorProjection>,
+        first_published_at: Option<String>,
+    },
 }
 
 async fn cards(principal: &str, recent: bool) -> Result<Vec<Card>, ApiError> {
@@ -86,8 +92,22 @@ async fn cards(principal: &str, recent: bool) -> Result<Vec<Card>, ApiError> {
                 author,
                 at: published_at,
             },
-            SavedWorkRow::Hidden { .. } => Card::Neutral("Nội dung đã được ẩn"),
-            SavedWorkRow::AuthorDeleted { .. } => Card::Neutral("Nội dung đã được tác giả xoá"),
+            SavedWorkRow::Hidden { .. } => Card::Neutral {
+                icon: IconName::VisibilityOff,
+                message: "Nội dung đã được ẩn",
+                author: None,
+                first_published_at: None,
+            },
+            SavedWorkRow::AuthorDeleted {
+                author,
+                first_published_at,
+                ..
+            } => Card::Neutral {
+                icon: IconName::Block,
+                message: "Nội dung đã được tác giả xoá",
+                author,
+                first_published_at,
+            },
         })
         .collect())
 }
@@ -167,7 +187,11 @@ fn Section(
                         on:scroll=move |_| if recent { measure(edges); }>
                         {rows.into_iter().map(move |card| view! {
                             <li>{match card {
-                                Card::Neutral(message)=>view! { <span class="vk-library-card">{message}</span> }.into_any(),
+                                Card::Neutral{icon,message,author,first_published_at}=>view! {
+                                    <span class="vk-library-card vk-library-card--neutral">
+                                        <NeutralSaved icon message author first_published_at />
+                                    </span>
+                                }.into_any(),
                                 Card::Work{work,title,excerpt,form,author,at}=>{
                                     let (name,_)=author_name("",Some(&author));
                                     let image=author_image(Some(&author));

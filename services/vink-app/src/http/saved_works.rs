@@ -76,6 +76,12 @@ enum Item {
     AuthorDeleted {
         work_id: Uuid,
         generation: i64,
+        author: AuthorProjection,
+        #[serde(
+            with = "time::serde::rfc3339::option",
+            skip_serializing_if = "Option::is_none"
+        )]
+        first_published_at: Option<OffsetDateTime>,
     },
 }
 
@@ -111,9 +117,13 @@ impl From<ListItem> for Item {
             ListItem::AuthorDeleted {
                 work_id,
                 generation,
+                author,
+                first_published_at,
             } => Self::AuthorDeleted {
                 work_id,
                 generation,
+                author: AuthorProjection::from(&author),
+                first_published_at,
             },
         }
     }
@@ -136,6 +146,8 @@ impl ToProto for Page {
         let unreadable = |work_id: &Uuid, generation: &i64| saved_works_pb::UnreadableSavedWork {
             work_id: work_id.to_string(),
             generation: *generation,
+            author: None,
+            first_published_at_rfc3339: None,
         };
         saved_works_pb::SavedWorksPage {
             items: self
@@ -169,7 +181,14 @@ impl ToProto for Page {
                         Item::AuthorDeleted {
                             work_id,
                             generation,
-                        } => Kind::AuthorDeleted(unreadable(work_id, generation)),
+                            author,
+                            first_published_at,
+                        } => Kind::AuthorDeleted(saved_works_pb::UnreadableSavedWork {
+                            author: Some(common_pb::AuthorProjection::from(author)),
+                            first_published_at_rfc3339: first_published_at
+                                .map(super::proto::rfc3339),
+                            ..unreadable(work_id, generation)
+                        }),
                     }),
                 })
                 .collect(),
@@ -496,6 +515,8 @@ mod tests {
                 ListItem::AuthorDeleted {
                     work_id: id("66666666-6666-4666-8666-666666666666"),
                     generation: 2,
+                    author: AuthorAttribution::Deleted,
+                    first_published_at: Some(datetime!(2026-01-05 07:30 UTC)),
                 },
             ]
             .into_iter()

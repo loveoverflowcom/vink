@@ -263,10 +263,50 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
       ${q(row(deleted.id))}?.textContent.includes('Nội dung đã được tác giả xoá') && document.activeElement?.id === 'saved-heading'`,
       '#389 revoked Back anchor falls back to the verified heading');
     const projected = await Promise.all([projection(page, withdrawn.id), projection(page, deleted.id)]);
-    check(projected[0]?.kind === 'hidden' && projected[1]?.kind === 'author_deleted' &&
-      projected.every(item => item.keys.join() === 'generation,kind,work_id') &&
-      await page.eval(`[${q(row(withdrawn.id))}, ${q(row(deleted.id))}].every(el => !el.querySelector('a,time,.vk-public-row__byline,.vk-public-row__title'))`),
-      '#389 both neutral projections have only their permitted fields and render no stale metadata or Reader link');
+    check(projected[0]?.kind === 'hidden' && projected[0].keys.join() === 'generation,kind,work_id' &&
+      projected[1]?.kind === 'author_deleted' &&
+      projected[1].keys.join() === 'author,first_published_at,generation,kind,work_id' &&
+      await page.eval(`[${q(row(withdrawn.id))}, ${q(row(deleted.id))}].every(el => !el.querySelector('a,.vk-public-row__title'))`),
+      '#389 both neutral projections have only their permitted fields and render no Reader link');
+    check(await page.eval(`!${q(row(withdrawn.id))}.querySelector('time,.vk-saved-byline') &&
+      !!${q(row(deleted.id))}.querySelector('.vk-saved-byline__name')?.textContent.trim() &&
+      !!${q(row(deleted.id))}.querySelector('time[datetime]') &&
+      /^\\d{2}:\\d{2}, \\d{2}\\/\\d{2}\\/\\d{4}$/.test(${q(row(deleted.id))}.querySelector('time').textContent.trim()) &&
+      !${q(row(deleted.id))}.textContent.includes('Đăng lần đầu') &&
+      !${q(row(deleted.id))}.textContent.includes(${JSON.stringify(deleted.title)})`),
+      'VDR-SAVED-WORKS@r3 only the deleted row names its author and first public date, never its title');
+    check(await page.eval(`[${q(remove(withdrawn.id))}, ${q(remove(deleted.id))}].every(b =>
+      b.textContent.trim() === 'Bỏ lưu' && b.getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung'))`),
+      '#389 neutral rows name the unsave action in text');
+    await page.goto(base + '/me');
+    await page.waitFor(`document.querySelectorAll('#saved-preview li').length === 3 &&
+      !!document.querySelector('#saved-preview .vk-library-card--neutral')`, 'ACC-04 preview keeps the unreadable rows');
+    check(await page.eval(`(() => {
+      const cards = [...document.querySelectorAll('#saved-preview li > *')];
+      const neutral = cards.filter(card => card.matches('.vk-library-card--neutral'));
+      const readable = cards.filter(card => card.matches('a'));
+      return neutral.length === 2 && readable.length === 1
+        && neutral.some(card => card.textContent.includes('Nội dung đã được tác giả xoá'))
+        && neutral.some(card => card.textContent.includes('Nội dung đã được ẩn'))
+        && neutral.every(card => !card.querySelector('a,strong')
+          && card.getBoundingClientRect().height <= readable[0].getBoundingClientRect().height * 1.25
+          && card.getBoundingClientRect().height >= readable[0].getBoundingClientRect().height * 0.75)
+        && neutral.filter(card => card.querySelector('.vk-saved-byline') && card.querySelector('time')).length === 1;
+    })()`), 'ACC-04 unreadable cards sit with the others at a comparable height');
+    for (const [width, height, theme] of [[390, 844, 'dark'], [1280, 900, 'light']]) {
+      await page.viewport(width, height);
+      await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
+      await page.capture(`account-saved-unreadable-${width}-${theme}`, {
+        boundary: 'real-reader-library', requiredTargets: ['#saved-preview'],
+      });
+    }
+    await page.goto(base + path);
+    await page.waitFor(`${q(row(deleted.id))} && ${q(row(withdrawn.id))}`, 'ACC-04 full list still keeps both rows');
+    await page.capture('saved-list-unreadable-1280-light', {
+      boundary: 'real-reader-library', requiredTargets: ['#saved-list'],
+    });
+    await page.eval(`delete document.documentElement.dataset.theme`);
+    await page.viewport(1024, 900);
 
     restore(withdrawn.id);
     await page.reload();

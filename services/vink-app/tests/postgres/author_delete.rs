@@ -366,9 +366,10 @@ async fn author_delete_rechecks_ownership_and_rolls_back_every_effect_with_the_r
     let (status, _, search) = call(&app, "GET", discovery, None, None, None).await;
     assert_eq!(status, StatusCode::OK, "{search}");
     assert!(!search.contains(&WORK.to_string()), "{search}");
-    assert_eq!(
-        saved_works::page(&app, READER, None).await["items"],
-        json!([{"kind":"author_deleted","work_id":WORK,"generation":2}])
+    saved_works::assert_deleted_row(
+        &saved_works::page(&app, READER, None).await["items"],
+        WORK,
+        2,
     );
     assert_eq!(
         call(
@@ -1138,9 +1139,10 @@ async fn author_delete_restore_stays_closed_until_newer_receipts_are_reapplied(p
         json(&body),
         json!({"status":"author_deleted","work_id":WORK})
     );
-    assert_eq!(
-        saved_works::page(&reopened, READER, None).await["items"],
-        json!([{"kind":"author_deleted","work_id":WORK,"generation":2}])
+    saved_works::assert_deleted_row(
+        &saved_works::page(&reopened, READER, None).await["items"],
+        WORK,
+        2,
     );
     let (status, replay) = delete(&reopened, Some(AUTHOR), "delete-after-backup", 2).await;
     assert_eq!(

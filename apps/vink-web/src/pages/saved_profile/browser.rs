@@ -85,3 +85,50 @@ pub(super) fn route_owner(segment: String) -> Memo<Option<VerifiedOwner>> {
     });
     owner
 }
+
+/// A saved work that can no longer be read (hidden or deleted by its author). It stays in the
+/// list with the others and says nothing of the work itself. A deleted one also names who wrote
+/// it and when it was first public (VDR-SAVED-WORKS@r3); a hidden one never does.
+#[component]
+fn NeutralSaved(
+    icon: vink_ui::IconName,
+    message: &'static str,
+    #[prop(optional_no_strip)] author: Option<crate::contract::AuthorProjection>,
+    #[prop(optional_no_strip)] first_published_at: Option<String>,
+) -> impl IntoView {
+    let detail = match author {
+        // A plain byline: the card carries no link.
+        Some(author) => {
+            let (name, _) = crate::ui::adapters::author_name("", Some(&author));
+            let neutral = crate::ui::adapters::neutral_label(Some(&author), false);
+            let image = crate::ui::adapters::author_image(Some(&author));
+            let date = first_published_at.filter(|at| vink_intl::timestamp_millis(at).is_some());
+            view! {
+                <span class="vk-saved-neutral__detail">
+                    <span class="vk-saved-byline" data-neutral=neutral.then_some("true")>
+                        <vink_ui::Avatar name=if neutral { String::new() } else { name.clone() }
+                            image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />
+                        <span class="vk-saved-byline__name">{name}</span>
+                    </span>
+                    {date.map(|at| view! {
+                        <span class="vk-saved-row__fact"><span aria-hidden="true">"·"</span>
+                            <vink_patterns::Timestamp instant=at context="Đăng lần đầu"
+                                mode=vink_patterns::TimeMode::Absolute /></span>
+                    })}
+                </span>
+            }
+            .into_any()
+        }
+        None => view! { <span class="vk-saved-neutral__detail">"Bạn vẫn đang lưu mục này."</span> }
+            .into_any(),
+    };
+    view! {
+        <span class="vk-saved-neutral">
+            <span class="vk-saved-neutral__mark"><vink_ui::Icon name=icon /></span>
+            <span class="vk-saved-neutral__text">
+                <span class="vk-saved-neutral__title">{message}</span>
+                {detail}
+            </span>
+        </span>
+    }
+}

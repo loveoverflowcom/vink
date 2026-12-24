@@ -1056,6 +1056,12 @@ pub enum SavedWorkRow {
     AuthorDeleted {
         work_id: String,
         generation: i64,
+        /// Absent from an App older than this field.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        author: Option<AuthorProjection>,
+        /// When the work first became public; absent = unknown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        first_published_at: Option<String>,
     },
 }
 
