@@ -3993,7 +3993,6 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   inline-size: 48px;
   block-size: 48px;
   color: var(--vk-primary);
-  background-color: var(--vk-bg-inset);
 }
 .vk-saved-neutral__title { text-wrap: balance; }
 #saved-explanation {

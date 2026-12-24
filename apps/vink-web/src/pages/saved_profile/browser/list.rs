@@ -787,7 +787,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                 </div>
                 <div class="vk-saved-row__action">
                     <IconButton id=format!("saved-remove-{}", id.get_value()) icon=IconName::Bookmark label=label
-                        surface=ActionSurface::Tonal state=phase on_press=move |_| list.operate(id.get_value(), false) />
+                        surface=ActionSurface::Standard state=phase on_press=move |_| list.operate(id.get_value(), false) />
                 </div>
                 {move || match action.get() {
                     Some(RowAction::Writing) => view! {

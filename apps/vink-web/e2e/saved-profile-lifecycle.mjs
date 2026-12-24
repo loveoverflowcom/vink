@@ -274,12 +274,14 @@ async function explainRows(page, check, selector, name) {
 }
 
 async function captureNeutralRows(page, check, selector, prefix) {
-  for (const [width, height, theme, scale] of [
+  const scenes = [
     [1280, 900, 'light', 100], [1280, 900, 'dark', 100],
     [390, 844, 'light', 100], [390, 844, 'dark', 100],
     [320, 920, 'light', 100], [320, 920, 'light', 200], [320, 920, 'dark', 200],
-  ]) {
+  ];
+  const prepare = async ([width, height, theme, scale]) => {
     await page.viewport(width, height);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await page.eval(`document.documentElement.dataset.theme = '${theme}';
       document.documentElement.style.fontSize = '${scale}%';
       document.fonts.ready`);
@@ -288,6 +290,19 @@ async function captureNeutralRows(page, check, selector, prefix) {
       new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     check(await page.eval(`innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${16 * scale / 100}`),
       prefix + ' viewport ' + width + ' and text ' + scale + '%');
+    return `${prefix}-unreadable-${width}-${theme}-${scale}`;
+  };
+  // Capture the resting library before any click or keyboard focus from the dialog tests.
+  for (const scene of scenes) {
+    const [width, , , scale] = scene;
+    const name = await prepare(scene);
+    await page.waitFor(`[...document.querySelectorAll('${selector} button')].every(b =>
+      getComputedStyle(b, '::after').opacity === '0')`, name + ' finishes any pointer transition');
+    check(await page.eval(`[...document.querySelectorAll('${selector}')].slice(0,2).every(li => {
+      const action = li.querySelector('.vk-ui-icon-button');
+      return !li.matches(':hover,:focus-within') && action?.dataset.surface === 'standard'
+        && getComputedStyle(action).backgroundColor === 'rgba(0, 0, 0, 0)';
+    })`), name + ' has transparent bookmarks and no hover or focus at rest');
     const metrics = await page.eval(`[...document.querySelectorAll('${selector}')].slice(0,3).map(li => {
       const card = li.firstElementChild, box = card.getBoundingClientRect(), style = getComputedStyle(card);
       const rect = sel => li.querySelector(sel)?.getBoundingClientRect();
@@ -300,7 +315,6 @@ async function captureNeutralRows(page, check, selector, prefix) {
             || el.scrollWidth > el.clientWidth + 1;
         }).map(el => el.className) };
     })`);
-    const name = `${prefix}-unreadable-${width}-${theme}-${scale}`;
     const neutral = metrics.slice(0, 2);
     check(neutral.every(row => !row.overflow.length && row.scroll <= width + 1
       && row.action >= 48 && row.targetWidth >= 48
@@ -308,8 +322,11 @@ async function captureNeutralRows(page, check, selector, prefix) {
       && (width !== 1280 || (row.h >= 60 && row.h <= 76))),
       name + ' ' + JSON.stringify(metrics));
     await page.capture(name, {boundary: 'real-reader-library', requiredTargets: [selector]});
-    if (width === 390 || (width === 1280 && theme === 'light') || (scale === 200 && theme === 'dark')) {
-      await explainRows(page, check, selector, name);
+  }
+  for (const scene of scenes) {
+    const [width, , theme, scale] = scene;
+    if (width === 390 || (width === 1280 && theme === 'light') || scale === 200) {
+      await explainRows(page, check, selector, await prepare(scene));
     }
   }
   await page.eval("document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme");
