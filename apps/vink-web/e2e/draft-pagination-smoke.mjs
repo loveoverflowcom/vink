@@ -362,11 +362,40 @@ export async function deskReturn(page, { args, check, DraftGate }) {
     const asked = gate.requests.slice(reads).map(url => new URL(url).searchParams).find(p => p.get('limit') === '24');
     check(asked?.get('status') === 'private' && asked.get('sort') === 'title' && asked.get('q') === '[Return1153]',
       '#1153 AC-06 the returned list asks the server for the same narrowed page');
+    // The list can fail just as the author returns: “Thử lại” still leads to the same place.
+    const narrowed = gate.list;
+    const { before: left, row: leftRow } = await read();
+    gate.list = { status: 503, body: { error: { code: 'dependency_unavailable', message: 'test fixture' } } };
+    await page.eval('history.back()');
+    await page.waitFor(`document.querySelector('#retry-drafts')`, 'the returned list fails');
+    gate.list = narrowed;
+    await page.click('#retry-drafts');
+    await checkReturn('1440px “Đã đăng”, Back then “Thử lại”', left, leftRow);
     // The memory belongs to this page, as the tab does: a reload starts over.
     await page.reload();
     await settled();
     const fresh = await scene();
     check(fresh.status === 'all' && fresh.sort === 'recent' && fresh.name === '', '#1153 AC-06 a reload opens the unfiltered list');
+    // The review note's link opens a dialog over the list. The row was not left, so a later
+    // return from elsewhere must not jump to it or take focus.
+    const pending = { audience: 'public', lifecycle: 'active', generation: 3, intent_revision_id: 'r2', intent_moderation: 'pending',
+      latest_revision_id: 'r2', latest_moderation: 'pending', review_withdrawn: false, has_review_context: true, has_draft_changes: true,
+      current_public: { revision_id: 'r1', title: 'Bản đang đăng', tham: 0, comments: 0 } };
+    const noted = narrowed.body.drafts[0].work_id;
+    gate.list = { body: { drafts: narrowed.body.drafts.map(d => d.work_id === noted ? { ...d, publication: pending } : d) } };
+    await page.goto(args.base + '/desk');
+    await settled();
+    await page.click(`#draft-row-${noted} .vk-author-work__note-link`);
+    await page.waitFor(`document.querySelector('#desk-review')?.open`, 'the note link opens the review dialog');
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('#desk-review')?.open && !location.search`, 'the review dialog closes');
+    await page.click('#navigation-primary a[href="/"]');
+    await page.waitFor(`location.pathname === '/' && !document.querySelector('#desk')`, 'the author goes elsewhere');
+    await page.eval('history.back()');
+    await settled();
+    await frames();
+    check(await page.eval(`!document.activeElement?.closest('[data-testid=draft-row]')`),
+      '#1153 AC-06 a row whose review was only looked at is not returned to');
   } finally {
     await gate.disable();
   }

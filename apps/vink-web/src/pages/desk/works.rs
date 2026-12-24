@@ -177,11 +177,11 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         _ => {}
                     }
                     let recover = recovery_focus.try_update(std::mem::take).unwrap_or(false);
-                    let row = returning.try_update_value(Option::take).flatten();
-                    if let Some(row) = row
-                        && settled.loaded()
-                        && row.tab == ticket.scope.3
-                    {
+                    let row = returning
+                        .try_update_value(Option::take)
+                        .flatten()
+                        .filter(|row| row.tab == ticket.scope.3);
+                    if let Some(row) = row.clone().filter(|_| settled.loaded()) {
                         let (found, further) = list
                             .try_with_untracked(|s| {
                                 (
@@ -199,6 +199,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         }
                         return;
                     }
+                    // A failed read keeps the place, so “Thử lại” still returns there.
+                    returning.try_set_value(row);
                     match settled {
                         Settled::Failed { restart: true } if on_more => {
                             crate::pages::focus_recovery("restart-drafts")
@@ -451,7 +453,8 @@ fn row_id(work_id: &str) -> String {
     format!("draft-row-{work_id}")
 }
 
-/// The row whose link this click follows in the same tab, and where it is on screen.
+/// The row whose link this click follows in the same tab, and where it is on screen. The review
+/// note's link (`?review=`) opens a dialog over the list, so nothing was left behind.
 #[cfg(feature = "browser")]
 fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
     use wasm_bindgen::JsCast;
@@ -465,6 +468,12 @@ fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
         .ok()?
         .closest("a[href]")
         .ok()??;
+    if link
+        .dyn_ref::<web_sys::HtmlAnchorElement>()
+        .is_none_or(|a| a.pathname() == crate::routes::DESK_PATH)
+    {
+        return None;
+    }
     let row = link.closest(".vk-draft-row").ok()??;
     Some((row.id(), row.get_bounding_client_rect().top()))
 }
