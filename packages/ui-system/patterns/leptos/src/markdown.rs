@@ -217,11 +217,31 @@ impl Markdown {
         pictures: &[StoredPicture],
         slot: impl Fn(usize) -> AnyView + Send + Sync + 'static,
     ) -> Vec<(StoredPicture, String)> {
+        self.place_pictures(pictures, slot, true)
+    }
+
+    /// Reader preserves ordinary text links. Only unwrap one around an
+    /// actual image slot, so that a retry button is never inside an anchor.
+    pub fn reader_pictures(
+        &mut self,
+        pictures: &[StoredPicture],
+        slot: impl Fn(usize) -> AnyView + Send + Sync + 'static,
+    ) -> Vec<(StoredPicture, String)> {
+        self.place_pictures(pictures, slot, false)
+    }
+
+    fn place_pictures(
+        &mut self,
+        pictures: &[StoredPicture],
+        slot: impl Fn(usize) -> AnyView + Send + Sync + 'static,
+        review: bool,
+    ) -> Vec<(StoredPicture, String)> {
         fn visit(
             nodes: &mut [Node],
             pictures: &[StoredPicture],
             slot: &ReviewSlot,
             placed: &mut Vec<(StoredPicture, String)>,
+            review: bool,
         ) {
             for node in nodes {
                 let Node::Group(element, children) = node else {
@@ -238,10 +258,13 @@ impl Markdown {
                     }
                     Element::Image(None) => {}
                     _ => {
-                        if let Element::Link(href) = element {
+                        let start = placed.len();
+                        visit(children, pictures, slot, placed, review);
+                        if let Element::Link(href) = element
+                            && (review || placed.len() > start)
+                        {
                             *href = None;
                         }
-                        visit(children, pictures, slot, placed);
                     }
                 }
             }
@@ -252,6 +275,7 @@ impl Markdown {
             pictures,
             &(std::sync::Arc::new(slot) as ReviewSlot),
             &mut placed,
+            review,
         );
         placed
     }

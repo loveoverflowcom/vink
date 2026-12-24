@@ -909,6 +909,54 @@ mod desk {
     }
 
     #[test]
+    fn reader_images_match_both_codecs() {
+        let link = crate::domain::work_image::LinkedImage {
+            asset: crate::domain::ids::AssetId::from_uuid(id(
+                "019b8000-0000-7000-8000-000000000001",
+            )),
+            width: 1240,
+            height: 1754,
+            bytes: 100452,
+        };
+        let mut work = Publication {
+            images: vec![],
+            work_id: WORK.into(),
+            revision_id: "44444444-4444-4444-8444-444444444444".into(),
+            title: "Mưa".into(),
+            author_display_name: "Nhật Ánh".into(),
+            author: AuthorProjection::Unavailable {
+                label: "Nhật Ánh".into(),
+            },
+            published_at: datetime!(2026-10-30 08:00 UTC),
+            document: DocumentData {
+                format: "markdown".into(),
+                source: format!(
+                    "# Mưa\n\n![Phố cũ](vink-media:{})\n\nMưa giăng.",
+                    link.asset
+                ),
+            },
+            tags: vec![],
+            child_tags: vec![],
+        };
+        let size = |work: &Publication| {
+            let value = ReaderResponse::Published(work.clone());
+            (
+                serde_json::to_vec(&value).unwrap().len(),
+                value.to_proto().encoded_len(),
+            )
+        };
+        let before = size(&work);
+        work.images.push((&link).into());
+        let after = size(&work);
+        println!("reader JSON/Protobuf bytes, same source: {before:?} -> {after:?}");
+        assert_pair(
+            "reader.images.json",
+            "reader.images.pb",
+            &ReaderResponse::Published(work),
+        );
+    }
+
+    #[test]
     fn reader_controls_and_appeals_have_protobuf_fixtures() {
         let tag = |n: u8, facet: &'static str, label: &str, slug: &str| PublicTag {
             tag_id: format!("a0000000-0000-4000-8000-0000000000{n:02}"),
@@ -919,6 +967,7 @@ mod desk {
         assert_pb(
             "reader.published.pb",
             &ReaderResponse::Published(Publication {
+            images: Vec::new(),
                 work_id: WORK.into(),
                 revision_id: "44444444-4444-4444-8444-444444444444".into(),
                 title: "Mưa trên phố cũ".into(),

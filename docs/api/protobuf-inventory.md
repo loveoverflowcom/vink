@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **239 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **240 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -12,12 +12,12 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | ---: |
 | Surface `identity-rpc` | 30 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 139 |
+| Surface `product` | 140 |
 | Surface `staff` | 57 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 43 |
 | Nhóm `PR-03` | 47 |
-| Nhóm `PR-04` | 44 |
+| Nhóm `PR-04` | 45 |
 | Nhóm `PR-05` | 46 |
 | Nhóm `PR-06` | 57 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
@@ -25,7 +25,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 215 |
+| Trạng thái `protobuf_dual` | 216 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -155,6 +155,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.publication.own_appeals` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.public` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.reader` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.reader_image` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.request_public` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.review` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.set_private` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |

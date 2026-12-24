@@ -100,6 +100,7 @@ async fn bench(pool: &PgPool) -> Bench {
         objects: Shared(files.clone()),
         refuse: AtomicUsize::default(),
         lose_answer: AtomicUsize::default(),
+        pause_read: Default::default(),
         unreadable: AtomicUsize::default(),
         refuse_delete: AtomicUsize::default(),
         lose_delete: AtomicUsize::default(),

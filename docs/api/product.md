@@ -877,7 +877,16 @@ Khách. Kiểm khả năng đọc trước ETag. Cờ author.is_moderator tùy c
 
 - `product.publication.reader` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `public_responses_match_fixtures`
-- Fixture: [reader.hidden.json](../../services/vink-app/contracts/http/v1/fixtures/reader.hidden.json)
+- Fixture: [reader.hidden.json](../../services/vink-app/contracts/http/v1/fixtures/reader.hidden.json), [reader.images.json](../../services/vink-app/contracts/http/v1/fixtures/reader.images.json)
+
+## `GET /api/v1/works/{work_id}/reader/{revision_id}/images/{asset_id}/content`
+
+Khách. Chỉ ảnh gắn với bản đang công khai. Kiểm lại trước HEAD, 304 và sau khi đọc tệp. private, no-store.
+
+- `product.publication.reader_image` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/work_images.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
+- Kết quả là byte thô `image/webp`. `Accept` chỉ chọn cách ghi lỗi.
 
 ## `GET /api/v1/works/{work_id}/revisions/{revision_id}`
 

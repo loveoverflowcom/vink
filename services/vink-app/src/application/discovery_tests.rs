@@ -597,6 +597,7 @@ fn publication_facts(overrides: Vec<Override>, catalog: Vec<CatalogTag>) -> Publ
     use crate::domain::document::{Document, DocumentFormat, TitledDocument};
     let document = Document::new(DocumentFormat::Default, "Bếp lửa chiều đông.").unwrap();
     PublicationFacts {
+        images: Vec::new(),
         work_id: work(1),
         revision_id: RevisionId::from_uuid(Uuid::from_u128(71)),
         content: TitledDocument::author(document, Some("Bếp lửa")).unwrap(),

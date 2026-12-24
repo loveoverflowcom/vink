@@ -616,12 +616,26 @@ impl PublicationStore for PgStore {
         let mut snapshots = snapshots(&mut tx, bound_snapshot.as_slice()).await?;
         let mut overrides = public_overrides(&mut tx, &[revision]).await?;
         let catalog = public_catalog(&mut tx, snapshots.values(), overrides.values()).await?;
+        // Same repeatable-read snapshot as the readable pointer. Historical text
+        // can name an asset without ever having been linked to it.
+        // Avoid opening the image store's tables on a text-only installation.
+        // All Markdown image forms (including references) begin with ![.
+        let images = if self.image_review && raw_document.source.contains("![") {
+            super::work_images::revision_images(&mut tx, work, revision)
+                .await?
+                .links()
+                .copied()
+                .collect()
+        } else {
+            Vec::new()
+        };
         tx.commit().await.map_err(classify)?;
         let content = content(raw_document, &raw_title)?;
         if crate::domain::revision::ContentHash::of(&content).as_str() != content_hash {
             return Err(integrity("public revision content hash mismatch", revision));
         }
         Ok(Some(PublicationFacts {
+            images,
             work_id: WorkId::from_uuid(work),
             revision_id: RevisionId::from_uuid(revision),
             content,

@@ -122,6 +122,8 @@ pub struct WorkCard {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Publication {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<super::work_images::DraftImage>,
     pub work_id: String,
     pub revision_id: String,
     pub title: String,
@@ -1263,6 +1265,7 @@ impl From<&WorkPage> for WorkList {
 impl From<&PublicWork> for Publication {
     fn from(work: &PublicWork) -> Self {
         Self {
+            images: work.images.iter().map(Into::into).collect(),
             work_id: work.work_id.to_string(),
             revision_id: work.revision_id.to_string(),
             title: work.content.title().as_str().to_string(),
@@ -3440,6 +3443,7 @@ mod tests {
             assert_matches("works.search.unmatched.json", &WorkList::from(&unmatched));
 
             let public = PublicWork {
+                images: Vec::new(),
                 work_id: work(),
                 revision_id: RevisionId::parse("44444444-4444-4444-8444-444444444444").unwrap(),
                 content: content(),

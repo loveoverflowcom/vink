@@ -936,7 +936,7 @@
       {
         "owner": "packages/ui-system/patterns/leptos/src/markdown.rs",
         "reason": "Prose và đoạn văn sinh từ nội dung, kể cả khi in.",
-        "families": ".vk-comment-markdown .vk-markdown .vk-markdown__image .vk-markdown__literal .vk-markdown__picture .vk-markdown__picture-problem"
+        "families": ".vk-comment-markdown .vk-markdown .vk-markdown__image .vk-markdown__literal .vk-markdown__picture .vk-markdown__picture-problem .vk-reader-picture .vk-reader-picture__frame .vk-reader-picture__error"
       },
       {
         "owner": "apps/vink-web/src/editor.rs",

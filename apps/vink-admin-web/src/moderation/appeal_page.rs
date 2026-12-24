@@ -437,7 +437,7 @@ pub fn AppealPage() -> impl IntoView {
                                                 </Heading>
                                                 <div id="appeal-snapshot-body" class="vk-admin-snapshot">
                                                     {body}
-                                                    {(illustrated && is_open).then(|| review.readiness())}
+                                                    {(illustrated && is_open).then(|| review.readiness(true))}
                                                 </div>
                                             </Stack>
                                         </section>

@@ -269,6 +269,10 @@ pub(super) fn routes(uploads: bool, reads: bool) -> Router<AppState> {
     let negotiated = || middleware::from_fn(super::wire::negotiate);
     Router::new()
         .route(
+            "/works/{work_id}/reader/{revision_id}/images/{asset_id}/content",
+            get(reader_image).route_layer(middleware::from_fn(super::wire::negotiate_refusals)),
+        )
+        .route(
             "/works/{work_id}/revisions/{revision_id}/images/{asset_id}/content",
             get(submitted_image).route_layer(middleware::from_fn(super::wire::negotiate_refusals)),
         )
@@ -434,6 +438,54 @@ impl ReadScope {
         )
             .into_response())
     }
+}
+
+/// No credentials. GET, HEAD and conditional reads all go through the current
+/// public pointer. Keep this under the same private, no-store layer as the other images.
+async fn reader_image(
+    State(state): State<AppState>,
+    Path((work, revision, asset)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let files = state.image_files.as_ref().ok_or(ApiError::NotFound)?;
+    let work = api::work_id(&work)?;
+    let revision = RevisionId::parse(&revision).ok_or(ApiError::NotFound)?;
+    let asset = AssetId::parse(&asset).ok_or(ApiError::NotFound)?;
+    let store = state.vink.store();
+    let image = store
+        .reader_image(work, revision, asset)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let tag = format!("{revision}-{asset}");
+    let mut response = if super::conditional::holds(&headers, &tag) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        // The store may be slow. Recheck after I/O, without holding any SQL locks.
+        let bytes = files.load(image).await;
+        if store.reader_image(work, revision, asset).await? != Some(image) {
+            return Err(ApiError::NotFound);
+        }
+        let bytes = bytes.map_err(|_| ApiError::DependencyUnavailable)?;
+        (
+            [(header::CONTENT_TYPE, vink_media::image::NORMALIZED_MIME)],
+            Body::from(bytes),
+        )
+            .into_response()
+    };
+    let headers = response.headers_mut();
+    headers.insert(
+        header::ETAG,
+        HeaderValue::try_from(format!(r#""{tag}""#)).map_err(|_| ApiError::Internal)?,
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    Ok(response)
 }
 
 async fn submitted_image(

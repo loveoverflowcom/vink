@@ -168,6 +168,11 @@ pub fn snapshot_weight_bytes(snapshot: &Snapshot) -> usize {
                 .saturating_add(pub_.author_display_name.len())
                 .saturating_add(pub_.author.as_ref().map_or(0, author_bytes))
                 .saturating_add(pub_.published_at.len());
+            for link in &pub_.images {
+                bytes = bytes
+                    .saturating_add(128)
+                    .saturating_add(link.asset_id.len());
+            }
             for tag in &pub_.tags {
                 bytes = bytes.saturating_add(public_tag_bytes(tag));
             }
@@ -1660,6 +1665,7 @@ mod tests {
 
     fn sample_pub(id: &str, rev: &str) -> Snapshot {
         Snapshot::Publication(Publication {
+            images: Vec::new(),
             work_id: id.into(),
             revision_id: rev.into(),
             title: format!("Title {id}"),
@@ -2359,6 +2365,7 @@ mod tests {
     fn heavy_pub(id: &str, block_count: usize, line_bytes: usize) -> Snapshot {
         let line = "a".repeat(line_bytes);
         Snapshot::Publication(Publication {
+            images: Vec::new(),
             work_id: id.into(),
             revision_id: format!("rev-{id}"),
             title: id.into(),
@@ -3000,6 +3007,7 @@ mod tests {
 
         fn wrap_pub(id: &str, doc: DocumentDto) -> Snapshot {
             Snapshot::Publication(Publication {
+                images: Vec::new(),
                 work_id: id.into(),
                 revision_id: "00000000-0000-4000-8000-000000000001".into(),
                 title: format!("[Mẫu] Kiểm thử {id}"),

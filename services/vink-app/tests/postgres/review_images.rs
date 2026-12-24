@@ -115,7 +115,7 @@ async fn bytes(app: &Router, path: &str, actor: Option<Uuid>, expected: u16) -> 
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn only_the_current_case_and_author_can_read_and_no_verdict_can_publish(pool: PgPool) {
+async fn only_the_current_case_and_author_can_read_and_missing_bytes_block_approval(pool: PgPool) {
     let host = host(&pool).await;
     let app = &host.app;
     let asset = prepare(&host).await;
@@ -248,12 +248,16 @@ async fn only_the_current_case_and_author_can_read_and_no_verdict_can_publish(po
         409
     );
     assert_eq!(
-        post("conclude", verdict(2, "approved")).await.0.as_u16(),
+        post("conclude", verdict(1, "approved")).await.0.as_u16(),
         409
     );
     let object = object_of(&pool, &asset).await;
     host.store.delete(&object).unwrap();
     bytes(app, &staff, Some(admin), 500).await;
+    assert_eq!(
+        post("conclude", verdict(2, "approved")).await.0.as_u16(),
+        409
+    );
     host.store.put_new(&object, b"khac").unwrap();
     bytes(app, &author_path, OWNER, 500).await;
     assert_eq!(

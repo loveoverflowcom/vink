@@ -194,6 +194,7 @@ fn public_work(facts: PublicationFacts) -> Result<PublicWork, StoreError> {
     let PublicationFacts {
         work_id,
         revision_id,
+        images,
         content,
         author,
         published_at,
@@ -206,6 +207,7 @@ fn public_work(facts: PublicationFacts) -> Result<PublicWork, StoreError> {
     Ok(PublicWork {
         work_id,
         revision_id,
+        images,
         content,
         author,
         published_at,

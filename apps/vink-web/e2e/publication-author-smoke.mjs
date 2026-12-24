@@ -916,7 +916,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   }
 
   await literaryFirstUse(author, { base, call, check });
-  await reviewImages(author, base, check, staff);
+  await reviewImages(author, base, check, staff, {openPage, Wire});
   const fixtures = await seedLiteraryDrafts(author, call);
   const pending = await submissionStructure(author, base, check);
   await productLedger(await openPage(), base, 'active', 'Author', check);

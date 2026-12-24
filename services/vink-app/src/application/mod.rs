@@ -46,6 +46,7 @@ use ports::{DraftStore, SaveOutcome, StoreError};
 /// Read model of the current public snapshot of a work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicWork {
+    pub images: Vec<crate::domain::work_image::LinkedImage>,
     pub work_id: WorkId,
     pub revision_id: RevisionId,
     /// The published revision's format, source and title, checked against its content hash.

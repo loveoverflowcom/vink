@@ -573,7 +573,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                     <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Quyết định cho bản gửi">
                                         <section id="work-case-actions" class="vk-admin-decision" aria-labelledby="work-actions-title">
                                             <Stack gap=Space::S4>
-                                                {illustrated.then(|| review.readiness())}
+                                                {illustrated.then(|| review.readiness(false))}
                                                 <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-actions-title">
                                                     {move || rev_label.get().map_or_else(
                                                         || "Quyết định cho bản gửi".to_owned(),
@@ -610,10 +610,10 @@ pub fn WorkCasePage() -> impl IntoView {
 
                                                             {(case.state == "claimed" && is_claimant).then(|| view! {
                                                                 <div class="vk-admin-decision__form">
-                                                                    <RadioGroup
+                                                                    {move || view! { <RadioGroup
                                                                         id="work-case-decision"
                                                                         legend="Kết quả cho bản gửi đang xét"
-                                                                        options=decision_options(illustrated)
+                                                                        options=decision_options(illustrated && !review.ready())
                                                                         value=choice
                                                                         required=true
                                                                         error=choice_error
@@ -622,7 +622,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                                             choice.set(Some(picked));
                                                                             choice_error.set(None);
                                                                         })
-                                                                    />
+                                                                    /> }}
                                                                     <Show when=move || choice.with(|c| c.as_deref() == Some("reject"))>
                                                                         <TextField
                                                                             id="work-case-reason"
@@ -645,7 +645,9 @@ pub fn WorkCasePage() -> impl IntoView {
                                                                         <Button
                                                                             id="work-case-conclude"
                                                                             variant=ButtonVariant::Filled
-                                                                            state=btn_state
+                                                                            state=Signal::derive(move || if illustrated && !review.ready() && choice.with(|c| c.as_deref() == Some("approve")) {
+                                                                                ActionState::disabled("Cần tải đủ ảnh trước khi công khai.")
+                                                                            } else { btn_state.get() })
                                                                             on_press=run_conclude
                                                                         >"Ghi quyết định"</Button>
                                                                     </div>

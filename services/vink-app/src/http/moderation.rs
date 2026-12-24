@@ -674,16 +674,42 @@ async fn conclude_work_moderation_case<const STAFF: bool>(
             field: "reason",
             message: e.to_string(),
         })?;
-    moderation_store::conclude_case(
-        state.vink.store().pool(),
-        actor,
-        case_id,
-        expected,
-        verdict,
-        reason,
-        OffsetDateTime::now_utc(),
-    )
-    .await?;
+    let store = state.vink.store();
+    if verdict == CaseVerdict::Approve
+        && let Some(files) = state.image_files.as_ref()
+    {
+        // Verify stored bytes outside the transaction. Don't use successful
+        // browser loads as proof, or hold any lock while waiting on storage.
+        let (case, _) = moderation_store::get_case_detail(store.pool(), actor, case_id).await?;
+        for link in case.images.links() {
+            let image = case.images.image(link.asset).ok_or(ApiError::Internal)?;
+            files
+                .load(image)
+                .await
+                .map_err(|_| ApiError::CaseConflict("images_not_reviewable"))?;
+        }
+        moderation_store::approve_checked_case(
+            store.pool(),
+            actor,
+            case_id,
+            expected,
+            &case.images,
+            reason,
+            OffsetDateTime::now_utc(),
+        )
+        .await?;
+    } else {
+        moderation_store::conclude_case(
+            state.vink.store().pool(),
+            actor,
+            case_id,
+            expected,
+            verdict,
+            reason,
+            OffsetDateTime::now_utc(),
+        )
+        .await?;
+    }
     Ok(Wired(ConcludeOutcomeDto {
         status: "ok",
         verdict: body.verdict,

@@ -125,6 +125,8 @@ enum class ColorRole(val token: String, val cssVar: String, val light: Long, val
     Outline("color.outline", "--vk-outline", 0xFF81768E, 0xFFA095AB),
     /** Decorative dividers; exempt from the non-text contrast check. */
     OutlineVariant("color.outline-variant", "--vk-outline-variant", 0xFFD6CADD, 0xFF50455A),
+    /** WR-08, LayoutSpec R2. Giữ nét mực tối trên ảnh trong suốt khi đọc. */
+    PictureMatte("color.picture-matte", "--vk-picture-matte", 0xFFFFFAFF, 0xFFE3D8EC),
     /** Main action and links. */
     Primary("color.primary", "--vk-primary", 0xFF6846A5, 0xFFD4BBFF),
     /** Selected navigation, resume card. */

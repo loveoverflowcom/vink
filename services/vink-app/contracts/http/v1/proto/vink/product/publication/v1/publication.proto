@@ -21,6 +21,8 @@ message Publication {
   vink.product.writing.v1.Document document = 7;
   repeated vink.product.common.v1.PublicTag tags = 8;
   repeated vink.product.common.v1.PublicTag child_tags = 9;
+  // Ready links of this exact public revision. Never use a URL from the source.
+  repeated vink.product.writing.v1.DraftImage images = 10;
 }
 
 // Reader control facts without a body.

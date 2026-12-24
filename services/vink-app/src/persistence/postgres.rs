@@ -30,7 +30,7 @@ impl PgStore {
         }
     }
 
-    /// The App has private image reads configured. This never enables public reads.
+    /// The App has a store for image review. Public reads also require the readable pointer.
     pub fn with_image_review(mut self, enabled: bool) -> Self {
         self.image_review = enabled;
         self

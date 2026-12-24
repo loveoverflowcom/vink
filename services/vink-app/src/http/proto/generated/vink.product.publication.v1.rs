@@ -21,6 +21,9 @@ pub struct Publication {
     pub tags: ::prost::alloc::vec::Vec<super::super::common::v1::PublicTag>,
     #[prost(message, repeated, tag = "9")]
     pub child_tags: ::prost::alloc::vec::Vec<super::super::common::v1::PublicTag>,
+    /// Ready links of this exact public revision. Never use a URL from the source.
+    #[prost(message, repeated, tag = "10")]
+    pub images: ::prost::alloc::vec::Vec<super::super::writing::v1::DraftImage>,
 }
 /// Reader control facts without a body.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

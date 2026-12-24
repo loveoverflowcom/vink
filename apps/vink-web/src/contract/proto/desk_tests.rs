@@ -418,6 +418,48 @@ fn tag_reads_writes_and_refusals_match_the_provider() {
 }
 
 #[test]
+fn reader_images_are_additive_for_old_and_new_readers() {
+    use crate::contract::ReaderResponse;
+    let ReaderResponse::Published(current) = twin("reader.images") else {
+        panic!("published")
+    };
+    assert_eq!(current.images[0].image.as_ref().unwrap().height, 1754);
+    // Decode with just the original Reader and Publication fields a text client used.
+    #[derive(prost::Message)]
+    struct OldReader {
+        #[prost(message, optional, tag = "1")]
+        published: Option<OldPublication>,
+    }
+    #[derive(prost::Message)]
+    struct OldPublication {
+        #[prost(string, tag = "3")]
+        title: String,
+        #[prost(message, optional, tag = "7")]
+        document: Option<writing_pb::Document>,
+    }
+    #[derive(serde::Deserialize)]
+    struct OldJson {
+        status: String,
+        title: String,
+        document: crate::contract::DocumentDto,
+    }
+    let old_json: OldJson = json("reader.images.json");
+    let old_pb = OldReader::decode(bytes("reader.images.pb").as_slice())
+        .unwrap()
+        .published
+        .unwrap();
+    assert_eq!(old_json.status, "published");
+    assert_eq!(old_json.title, current.title);
+    assert_eq!(old_pb.title, current.title);
+    assert_eq!(old_json.document, current.document);
+    assert_eq!(old_pb.document.unwrap().source, current.document.source);
+    let ReaderResponse::Published(old) = pb::<ReaderResponse>("reader.published.pb") else {
+        panic!("legacy")
+    };
+    assert!(old.images.is_empty());
+}
+
+#[test]
 fn publication_reads_match_the_provider() {
     use crate::contract::{Publication, ReaderResponse};
     let _: Publication = twin("publication.get");

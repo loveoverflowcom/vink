@@ -316,6 +316,7 @@ impl FromProto for SaveDraftTagsRequest {
 impl From<&Publication> for publication_pb::Publication {
     fn from(work: &Publication) -> Self {
         Self {
+            images: work.images.iter().map(ToProto::to_proto).collect(),
             work_id: work.work_id.clone(),
             revision_id: work.revision_id.clone(),
             title: work.title.clone(),

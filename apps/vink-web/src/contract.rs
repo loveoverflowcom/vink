@@ -172,6 +172,8 @@ impl FeedResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Publication {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<DraftImage>,
     pub work_id: String,
     pub revision_id: String,
     pub title: String,

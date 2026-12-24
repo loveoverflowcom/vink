@@ -40,6 +40,11 @@ fn command(key: &str, mime: &str, bytes: &[u8]) -> Value {
     json!({"command_key": key, "mime": mime, "bytes": bytes.len(), "sha256": digest})
 }
 
+type ReadPause = (
+    tokio::sync::oneshot::Sender<()>,
+    std::sync::mpsc::Receiver<()>,
+);
+
 /// What the store does with the next calls, around a store that keeps the objects.
 #[derive(Default)]
 struct ScriptedStore<S = MemoryMediaStore> {
@@ -47,6 +52,7 @@ struct ScriptedStore<S = MemoryMediaStore> {
     refuse: AtomicUsize,
     lose_answer: AtomicUsize,
     unreadable: AtomicUsize,
+    pause_read: std::sync::Mutex<Option<ReadPause>>,
     refuse_delete: AtomicUsize,
     lose_delete: AtomicUsize,
 }
@@ -79,6 +85,11 @@ impl<S: MediaStore> MediaStore for ScriptedStore<S> {
     fn read(&self, key: &ObjectKey) -> Result<Vec<u8>, StoreError> {
         if take(&self.unreadable) {
             return Err(down());
+        }
+        let pause = self.pause_read.lock().unwrap().take();
+        if let Some((started, release)) = pause {
+            started.send(()).unwrap();
+            release.recv_timeout(Duration::from_secs(15)).unwrap();
         }
         self.objects.read(key)
     }
