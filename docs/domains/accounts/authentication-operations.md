@@ -166,23 +166,31 @@ Ca này không kiểm project, quyền IAM hay cấu hình đã lưu ở Google.
    30 lượt cho từng thao tác callback, xác nhận, hủy. Lượt và OTP tối đa 10 phút, 5 lần sai,
    vẫn áp dụng trần thư §1. Identity giới hạn 8 lượt I/O Google, 3 giây chung token và JWKS,
    tải lại vì khóa lạ tối đa một lần/phút, chờ 5 giây sau lỗi tải. Không phát lại code.
-   Người dùng đều thấy `unavailable`, log Identity mới phân biệt nguyên nhân:
-   `google token endpoint is unreachable` và `google signing keys are unavailable` là mất đường ra,
-   `google client secret was refused` là tệp sai sau khi xoay (trường `reason` không chứa giá trị),
-   `google token endpoint refused the exchange` là Google từ chối, kèm mã HTTP.
+   Khi vượt giới hạn, callback trả về `google=limited`. Với `429`, đợi theo `Retry-After`
+   nếu có, tránh gửi lặp hoặc tăng trần để xử lý lỗi mạng. Khi nhận `unavailable`, phân
+   biệt nguyên nhân qua log Identity đã che dữ liệu.
+   Với `google token endpoint is unreachable`, kiểm tra kết nối đến token endpoint.
+   Với `google signing keys are unavailable`, kiểm tra cả kết nối lẫn phản hồi JWKS.
+   `google client secret was refused` báo lỗi tệp sau khi xoay (trường `reason` không chứa giá trị).
+   `google token endpoint refused the exchange` báo từ chối đổi mã, kèm mã HTTP.
 4. **Ngắt và hủy.** Đặt đúng `VINK_TEST_AUTH_GOOGLE` hoặc `VINK_PROD_AUTH_GOOGLE` về
-   `disabled` và recreate các App. Giữ nguyên sign-in chung, Identity và Resend. Kiểm khách
-   không thấy nút, start và xác nhận bị đóng, callback không cấp phiên. Hủy từ trình duyệt
+   `disabled` và tạo lại từng App với [cùng bộ tệp](../../../infra/auth-mail/README.md#giữ-nguyên-bộ-tệp-khi-phát-hành-và-phục-hồi).
+   Restart đơn thuần không nạp cờ mới. Đọc lại đúng cờ trong từng App, giữ nguyên sign-in
+   chung, Identity và Resend. Kiểm tra khách không thấy nút, không thể bắt đầu hay xác
+   nhận lượt mới và callback không cấp phiên. Hủy từ trình duyệt
    giữ cookie qua `DELETE /api/v1/auth/google` cùng Origin, kể cả khi cờ tắt. Cần `204`,
-   nếu `503` giữ cookie để thử lại. Hủy có thể thu hồi phiên vừa cấp của lượt đó.
+   sau đó kiểm hai cookie Google đã được xóa. Nếu `429` hoặc `503`, giữ cookie để thử
+   hủy lại, không gửi lại mã. Hủy có thể thu hồi phiên vừa cấp của lượt đó.
    Chờ request đang chạy kết thúc và mọi lượt cũ hết hạn, kiểm không còn lượt hay proof
    còn hiệu lực trước khi mở lại. Cờ tắt không tự thu hồi phiên đã giao hay gỡ liên kết.
    Khi cần ngắt egress, chỉ dừng listener Google. Kiểm lại phiên cũ, logout và cả hai lối cũ.
 5. **Xoay khóa.** Người có quyền [tạo secret mới trên cùng client](https://support.google.com/cloud/answer/15549257?hl=en)
    rồi lưu thành phiên bản mới trong kho. Nếu cả hai vị trí đã dùng, đối soát trước khi
    bỏ bản không còn sử dụng. Kiểm bộ tham chiếu, UID, mode và mount. Tạo tệp tạm cùng
-   thư mục với quyền đúng ngay khi tạo rồi đổi tên nguyên tử. Thử lượt mới khi được phép
-   trên mọi instance, vô hiệu hóa khóa cũ tại Google rồi kiểm lại trước khi xóa. Chỉ tắt
+   thư mục với quyền đúng ngay khi tạo rồi đổi tên nguyên tử. Kiểm lại UID trong container,
+   mode `0600` và mount chỉ đọc. Identity đọc lại tệp mỗi lần đổi mã. Trên từng instance,
+   khi được phép, dùng lượt mới để kiểm đổi mã và cấp phiên. Chỉ ghi thời điểm, bí danh
+   phiên bản và kết quả. Vô hiệu hóa khóa cũ tại Google rồi kiểm lại trước khi xóa. Chỉ tắt
    phiên bản trong kho không thu hồi khóa tại Google. Nếu thất bại, giữ cờ tắt, khôi phục
    phiên bản đã kiểm còn an toàn và còn hiệu lực. Khi nghi lộ, ngắt Google và thu hồi
    bản lộ ngay, không khôi phục bản đó. Đổi client hoặc callback cần kiểm lại ma trận và

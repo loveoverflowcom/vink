@@ -42,6 +42,7 @@ class ExternalBrowserRelease(unittest.TestCase):
             preview = dict(preview_deployment=PREVIEW, preview_url="https://22222222.vink-production.pages.dev",
                            preview_alias=f"https://r-{B[:26]}.vink-production.pages.dev")
             remote = {"canonical_deployment": {"id": PREVIOUS, "url": "https://11111111.vink-production.pages.dev"}}
+            stack.enter_context(patch.object(release.maintenance, "unit_files", return_value=release.maintenance.BASE))
             external = stack.enter_context(patch.object(release, "RemoteBrowser")).return_value
             binding = {"host": "mac-smoke", "ssh_config_sha256": "a" * 64, "known_hosts_sha256": "b" * 64}
             external.binding = binding

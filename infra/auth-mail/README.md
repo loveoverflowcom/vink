@@ -97,8 +97,9 @@ App `/health/ready` vẫn dành cho public read, kiểm riêng `integrations.ide
 Sức khỏe process/queue hoặc HTTPS probe **không** chứng minh Resend đã nhận hoặc mailbox đã nhận.
 Trước khi kích hoạt production, đối chiếu cấu hình unit cho cả up/stop và thứ tự khởi động
 proxy, network sau reboot. Dùng đường dẫn dưới `/opt/vink-prod/current` cho bộ ba file Compose.
-[Orchestrator VPS](../cloudflare/production/origin.sh) giữ overlay khi nhãn `config_files`
-của App khớp bộ ba theo đúng thứ tự và release mới có overlay. Unit mặc định chỉ dùng hai file.
+[Orchestrator VPS](../cloudflare/production/origin.sh) giữ bộ ba khi unit, nhãn Identity và
+cờ đang chạy khớp nhau. App và Worker cũ có thể còn nhãn bộ hai sau khi chỉ tạo lại Identity.
+Unit mặc định chỉ dùng hai tệp.
 Cổng schema của [release](../cloudflare/production/release.py) yêu cầu cả image cũ và mới
 đạt readiness trên schema sau migration. Trong rehearsal PostgreSQL 17.11, Identity có mã
 như `ac77a0f` trả 200 trước migration `20261120000000` và 503 (`schema=diverged`) sau đó.
@@ -135,9 +136,8 @@ làm emergency stop thay cho flag. Sau khi rollback kiểm lại origin và dữ
 trước khi cấp cấu hình thật. Hai tệp [test](../test/auth-google.compose.yaml) và
 [production](../production/auth-google.compose.yaml) là overlay thứ tư tùy chọn sau bộ ba Resend
 cùng môi trường. Thiếu tham chiếu thì dừng render. Không có tệp thứ tư thì Google vẫn tắt.
-[Release](../cloudflare/production/origin.sh) và [maintenance](../cloudflare/production/maintenance.py)
-hiện chỉ nhận hai hoặc ba tệp. **Chặn triển khai bộ bốn** cho đến khi đã đối soát riêng cả hai
-đường điều phối, unit, nhãn, reboot và rollback trên host đích. Không bỏ qua kiểm tra này.
+**Chưa nghiệm thu host đích.** Cần kiểm tra mạng, UID, unit, khởi động lại và khôi phục
+trên đúng host được giao trước khi dùng bộ bốn.
 
 1. Dùng cùng bridge mail nội bộ và /32 của Identity. Chọn **B**, chạy một tiến trình Squid
    riêng ở IP khác, alias `vink-google-egress:3128`, cùng giới hạn cô lập như proxy Resend.
@@ -163,6 +163,29 @@ hiện chỉ nhận hai hoặc ba tệp. **Chặn triển khai bộ bốn** cho 
    Identity so ba trường đầu với cấu hình khi khởi động và mỗi lần đổi code. Sai tệp lúc
    khởi động có thể làm toàn bộ Identity thoát 2. Luôn thử bằng instance cô lập trước khi thay
    instance đang phục vụ. Kiểm quyền qua stat và mount flags, không đọc nội dung ra terminal.
+
+### Giữ nguyên bộ tệp khi phát hành và phục hồi
+
+[Release](../cloudflare/production/release.py) và [maintenance](../cloudflare/production/maintenance.py)
+giữ cấu hình đã được cấp riêng. Hai đường này không tự thêm overlay. Với Google, cả `ExecStart`
+và `ExecStop` phải dùng đúng bốn đường dẫn sau theo thứ tự dưới `/opt/vink-prod/current/`.
+
+1. `services/postgres/compose.yaml`
+2. `infra/production/compose.yaml`
+3. `infra/production/auth-resend.compose.yaml`
+4. `infra/production/auth-google.compose.yaml`
+
+Kiểm cả hai cây release, kể cả bản sẽ quay về. Đối chiếu nhãn `config_files` của Identity,
+App, Worker và Notifications nếu có với bộ bốn, ngay cả khi cờ Google đang tắt. Kiểm cờ
+App với release env, Worker tắt và Identity dùng realm `prod` với đúng listener và đường dẫn
+tệp. Thiếu tệp hoặc lệch thứ tự thì dừng và đối soát. Không bỏ overlay để ép chạy tiếp.
+
+Thay đổi nội dung overlay Google cũng làm mất ngoại lệ miễn backup cho cùng schema và
+chặn phân loại `expand-additive`. Giữ backup đã xác minh và diễn tập tương thích theo
+[quy trình phát hành](../production/cloudflare-edge.md). Khi bị ngắt, đối chiếu bộ tệp trong
+journal với unit trước khi tiếp tục. Dùng đúng controller, giữ chốt khởi động cho tới khi
+xác nhận readiness. Không sửa journal hoặc tự chuyển sang rollback khi đã có thể mở ghi.
+Sau reboot hoặc khôi phục, kiểm lại thứ tự khởi động proxy, nhãn, mount và hai lối đăng nhập cũ.
 
 ## Kiểm trên máy phát triển
 

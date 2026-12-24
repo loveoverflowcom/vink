@@ -287,6 +287,15 @@ class Packages(unittest.TestCase):
                 release.schema_action(A, B, review, root)
             review.write_bytes(art.encode(additive | {"bootstrap_service": "notifications"}))
             self.assertEqual(release.schema_action(A, B, review, root), "expand-additive")
+            google = "infra/production/auth-google.compose.yaml"
+            (root / B / google).write_text("google")
+            with self.assertRaisesRegex(ValueError, "topology"):
+                release.schema_action(A, B, review, root)
+            (root / A / google).write_text("different")
+            with self.assertRaisesRegex(ValueError, "topology"):
+                release.schema_action(A, B, review, root)
+            (root / A / google).write_text("google")
+            self.assertEqual(release.schema_action(A, B, review, root), "expand-additive")
             review.write_bytes(art.encode(evidence | {"changes_existing_data": False,
                                                     "vink-app": {"old_on_result": "FAIL", "new_on_result": "PASS",
                                                                  "rehearsal": "scratch"}}))
@@ -480,6 +489,9 @@ class ContentAddressed(unittest.TestCase):
 
 
 class Recovery(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(release.maintenance, "unit_files", return_value=release.maintenance.BASE))
+
     def test_browser_launcher_selects_correct_smoke_case(self):
         reader = "33333333-3333-4333-8333-333333333333"
         user = SimpleNamespace(pw_uid=501, pw_gid=50)
@@ -551,7 +563,7 @@ class Recovery(unittest.TestCase):
                 if "rev-parse" in argv:
                     return B
                 if str(argv[0]).endswith("/origin.sh"):
-                    self.assertEqual(argv[-1], "same")
+                    self.assertEqual(argv[-3], "same")
                     calls.append(f"origin {argv[1]}")
                     if not same_schema:
                         raise ValueError("migration trees differ")
@@ -668,7 +680,8 @@ class Recovery(unittest.TestCase):
             pending = {"release": spec(B), "account": ACCOUNT, "project": art.PROJECT,
                        "previous_edge": "previous", "previous_origin": A, "edge": "new-edge", "origin_release": B,
                        "asset_digest": new["asset_digest"], "legacy_assets": A, "worker_digest": worker_digest,
-                       "retained": retained, "schema_action": "same", "schema_review": None,
+                       "retained": retained, "compose_files": release.maintenance.BASE,
+                       "schema_action": "same", "schema_review": None,
                        "reader_coverage": release.EMPTY_CATALOG, "phase": "http_verified"}
             journal.write_bytes(art.encode(pending))
             remote = {"canonical_deployment": {"id": "new-edge", "environment": "production",
@@ -1188,7 +1201,7 @@ class Maintenance(unittest.TestCase):
             self.assertEqual(calls, ["rollback", "rollback"])
 
     def test_unit_overlay_preserves_mixed_live_compose_labels(self):
-        from maintenance import CURRENT, observed_overlay
+        from maintenance import CURRENT, observed_overlay, startup_files
 
         paths = [str(CURRENT / value) for value in ("services/postgres/compose.yaml",
                  "infra/production/compose.yaml", "infra/production/auth-resend.compose.yaml")]
@@ -1198,8 +1211,8 @@ class Maintenance(unittest.TestCase):
         flags = {"app": {"VINK_AUTH_SIGN_IN": "enabled"}, "worker": {"VINK_AUTH_SIGN_IN": "disabled"},
                  "identity": {"VINK_IDENTITY_AUTHORITY": "native", "VINK_IDENTITY_MAIL_TRANSPORT": "resend-api"}}
         env = b"VINK_PROD_AUTH_SIGN_IN=enabled\n"
-        self.assertTrue(observed_overlay(unit, labels, flags, env))
+        self.assertTrue(observed_overlay(startup_files(unit), labels, flags, env))
         with self.assertRaisesRegex(ValueError, "Compose labels"):
-            observed_overlay(unit, labels | {"identity": base}, flags, env)
+            observed_overlay(startup_files(unit), labels | {"identity": base}, flags, env)
         with self.assertRaisesRegex(ValueError, "startup Compose"):
-            observed_overlay(unit + " -f /unexpected.yaml", labels, flags, env)
+            startup_files(unit + " -f /unexpected.yaml")

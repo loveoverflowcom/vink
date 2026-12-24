@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -21,6 +22,13 @@ RUNTIME = Path("/etc/vink-prod/runtime")
 BACKUPS = Path("/var/backups/vink-prod")
 OWNERS = {"vink": ("vink-app", "app"), "vink_identity": ("vink-identity", "identity")}
 SERVICES = {"app": ("APP", "web"), "worker": ("WORKER", "worker"), "identity": ("IDENTITY", "identity")}
+
+COMPOSE_FILES = ["services/postgres/compose.yaml", "infra/production/compose.yaml",
+                 "infra/production/auth-resend.compose.yaml", "infra/production/auth-google.compose.yaml"]
+BASE, RESEND, GOOGLE = COMPOSE_FILES[:2], COMPOSE_FILES[:3], COMPOSE_FILES
+GOOGLE_SETTINGS = {"VINK_IDENTITY_GOOGLE_REALM": "prod",
+                   "VINK_IDENTITY_GOOGLE_PROXY": "http://vink-google-egress:3128",
+                   "VINK_IDENTITY_GOOGLE_CLIENT_SECRET_FILE": "/run/vink-google/client.json"}
 
 
 def has_notifications(tree):
@@ -88,24 +96,108 @@ def boot_fence():
             "Podman boot restart must be inactive")
 
 
-def observed_overlay(unit, labels, flags, release_env):
-    base = [str(CURRENT / path) for path in ("services/postgres/compose.yaml", "infra/production/compose.yaml")]
-    resend = base + [str(CURRENT / "infra/production/auth-resend.compose.yaml")]
-    declared = re.findall(r"(?:^| )-f ([^ ;]+)", unit)
-    require(declared in (base, resend), "unknown Vink startup Compose files")
-    enabled = declared == resend
-    expected = ",".join(declared)
-    require(labels["identity"] == expected and all(
-        labels[service] in {",".join(base), expected} for service in ("app", "worker")),
-        "running Compose labels differ from the Vink unit")
-    sign_in = "enabled" if enabled and b"VINK_PROD_AUTH_SIGN_IN=enabled" in release_env.splitlines() else "disabled"
-    require(flags["app"].get("VINK_AUTH_SIGN_IN") == sign_in
-            and flags["worker"].get("VINK_AUTH_SIGN_IN") == "disabled", "running App/Worker auth differs")
-    require(not enabled or (flags["identity"].get("VINK_IDENTITY_AUTHORITY") == "native"
-            and flags["identity"].get("VINK_IDENTITY_MAIL_TRANSPORT") == "resend-api"), "running Identity overlay differs")
-    require(enabled or flags["identity"].get("VINK_IDENTITY_MAIL_TRANSPORT") != "resend-api",
-            "running Resend transport requires the unit overlay")
-    return enabled
+def overlay_files(overlay):
+    # Older maintenance journals only recorded whether Resend was present.
+    if type(overlay) is bool:
+        return RESEND if overlay else BASE
+    require(overlay in (BASE, RESEND, GOOGLE), "unknown journal Compose files")
+    return overlay
+
+
+def startup_files(unit):
+    # Include attached and long options in discovery so an extra file cannot hide behind them.
+    paths = re.findall(r"(?<!\S)(?:-f|--file)(?:\s+|=)?([^\s;]*)", unit)
+    for files in (BASE, RESEND, GOOGLE):
+        if paths == [str(CURRENT / path) for path in files]:
+            return files
+    raise ValueError("unknown Vink startup Compose files")
+
+
+def unit_files():
+    def files(prop):
+        return startup_files(readback(["systemctl", "show", "--value", "-p", prop, "vink-prod.service"]))
+
+    start = files("ExecStart")
+    require(start == files("ExecStop"), "Vink start and stop Compose files differ")
+    return start
+
+
+def check_files(files, *trees):
+    for tree in trees:
+        for name in files:
+            path = tree / name
+            require(path.is_file() and not path.is_symlink(), f"missing or unsafe Compose file: {name}")
+
+
+def topology_change(old, new, *, bootstrap=False):
+    """First manifest that prevents the unchanged-topology backup exemption."""
+    for name in COMPOSE_FILES:
+        if bootstrap and name == "infra/production/compose.yaml":
+            continue
+        before, after = old / name, new / name
+        if before.is_symlink() or after.is_symlink():
+            return name
+        if name == "infra/production/auth-google.compose.yaml" and not before.exists() and not after.exists():
+            continue  # Both releases predate the optional Google overlay.
+        if not before.is_file() or not after.is_file() or before.read_bytes() != after.read_bytes():
+            return name
+    return None
+
+
+def auth_flag(release_env, name, active):
+    prefix = f"VINK_PROD_AUTH_{name}=".encode()
+    values = [line[len(prefix):] for line in release_env.splitlines() if line.startswith(prefix)]
+    require(len(values) <= 1 and (not values or values[0] in (b"enabled", b"disabled")),
+            "invalid or duplicate release auth flag")
+    return "enabled" if active and values == [b"enabled"] else "disabled"
+
+
+def observed_overlay(files, labels, flags, release_env):
+    files = overlay_files(files)
+    expected = ",".join(str(CURRENT / path) for path in files)
+    # A legacy Resend rollout could recreate only Identity. Google requires the full project.
+    allowed = {expected, ",".join(str(CURRENT / path) for path in BASE)} if files == RESEND else {expected}
+    require(SERVICES.keys() <= labels.keys() == flags.keys() and labels["identity"] == expected
+            and all(value in allowed for value in labels.values()),
+            "running Compose labels differ from the Vink unit")
+    app, identity = flags["app"], flags["identity"]
+    sign_in = auth_flag(release_env, "SIGN_IN", files != BASE)
+    require(app.get("VINK_AUTH_SIGN_IN") == sign_in and flags["worker"].get("VINK_AUTH_SIGN_IN") == "disabled",
+            "running App/Worker auth differs")
+    if files != BASE:
+        require(identity.get("VINK_IDENTITY_AUTHORITY") == "native"
+                and identity.get("VINK_IDENTITY_MAIL_TRANSPORT") == "resend-api", "running Identity overlay differs")
+    else:
+        require(identity.get("VINK_IDENTITY_MAIL_TRANSPORT") != "resend-api",
+                "running Resend transport requires the unit overlay")
+    google = auth_flag(release_env, "GOOGLE", files == GOOGLE)
+    require((files != GOOGLE or "VINK_AUTH_GOOGLE" in app) and app.get("VINK_AUTH_GOOGLE", "disabled") == google
+            and all(values.get("VINK_AUTH_GOOGLE", "disabled") == "disabled"
+                    for name, values in flags.items() if name != "app"), "running Google flag differs")
+    for name, values in flags.items():
+        if files == GOOGLE and name == "identity":
+            require(GOOGLE_SETTINGS.items() <= values.items(), "running Identity Google overlay differs")
+        else:
+            require(not GOOGLE_SETTINGS.keys() & values.keys(), "unexpected Google settings")
+    return files
+
+
+def live_files(release_env, target, services, container):
+    files = unit_files()
+    check_files(files, CURRENT, target)
+    labels, flags = {}, {}
+    # Filter inside Podman. Never read the rest of Config.Env or pass it through a journal.
+    keys = ["VINK_AUTH_SIGN_IN", "VINK_AUTH_GOOGLE", "VINK_IDENTITY_AUTHORITY",
+            "VINK_IDENTITY_MAIL_TRANSPORT", *GOOGLE_SETTINGS]
+    template = ('{{range .Config.Env}}{{if eq (index (split . "=") 0) '
+                + " ".join(f'"{key}"' for key in keys) + '}}{{println .}}{{end}}{{end}}')
+    for service in services:
+        cid = container(service, running=True)
+        labels[service] = readback(["podman", "inspect", "--format",
+                                    '{{index .Config.Labels "com.docker.compose.project.config_files"}}', cid])
+        values = readback(["podman", "inspect", "--format", template, cid])
+        flags[service] = dict(line.split("=", 1) for line in values.splitlines())
+    return observed_overlay(files, labels, flags, release_env)
 
 
 def daily_backup(owners):
@@ -180,7 +272,8 @@ class Origin:
         self.before = {db: ledger_files(RELEASES, old, owner) for db, (owner, _) in self.owners.items()}
         self.after = {db: ledger_files(RELEASES, self.new, owner) for db, (owner, _) in self.owners.items()}
 
-    def container(self, name, running=False):
+    @staticmethod
+    def container(name, running=False):
         args = ["podman", "ps", "-q" if running else "-aq",
                 "--filter", "label=io.podman.compose.project=vink-prod",
                 "--filter", f"label=com.docker.compose.service={name}"]
@@ -379,11 +472,8 @@ class Origin:
         require(state["phase"] == "prepared", "origin preparation is not resumable at this phase")
 
     def compose(self, overlay):
-        paths = ["services/postgres/compose.yaml", "infra/production/compose.yaml"]
-        if overlay:
-            paths.append("infra/production/auth-resend.compose.yaml")
         argv = ["podman", "compose", "--project-name", "vink-prod", "--env-file", str(ENV)]
-        for path in paths:
+        for path in overlay_files(overlay):
             argv.extend(["-f", str(CURRENT / path)])
         return argv
 
@@ -404,11 +494,13 @@ class Origin:
                 old = old.rstrip("\n") + f"\n{name}={images['notifications']}\n"
         return old.encode()
 
-    def observe(self, rev, images):
+    def observe(self, rev, images, files=None):
         args = [images[key] for key in ("web", "worker", "identity")]
         script = RELEASES / self.new / "infra/cloudflare/production/origin.sh"
-        return subprocess.run([script, "observe", rev, rev, *args, self.spec["platform"], "same", images.get("notifications", "")],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        expected = ",".join(files) if files else ""
+        return subprocess.run([script, "observe", rev, rev, *args, self.spec["platform"], "same",
+                               images.get("notifications", ""), expected],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
 
     def start(self, state, rev, images, starting, complete):
         target = RELEASES / rev
@@ -426,10 +518,12 @@ class Origin:
                 link.symlink_to(target)
                 os.replace(link, CURRENT)
                 sync_dir(CURRENT.parent)
-        if not self.observe(rev, images):
-            subprocess.run([*self.compose(state["overlay"]), "up", "-d", "--no-build", "--no-deps",
+        files = overlay_files(state["overlay"])
+        if not self.observe(rev, images, files):
+            require(unit_files() == files, "maintenance Compose files changed before restart")
+            subprocess.run([*self.compose(files), "up", "-d", "--no-build", "--no-deps",
                             *running_services(images)], check=True)
-        require(self.observe(rev, images), "origin readiness not observed; resume forward only")
+        require(self.observe(rev, images, files), "origin readiness not observed; resume forward only")
         if state["phase"] == starting:
             write_state(self.state_path, state, complete)
         if GUARD.exists():
@@ -497,19 +591,9 @@ class Origin:
         current_env = ENV.read_bytes()
         require({b"VINK_PROD_SECRETS_DIR=/etc/vink-prod/runtime", b"VINK_PROD_UID=10001"}
                 <= set(current_env.splitlines()), "unknown runtime env directory or UID")
-        labels, flags = {}, {}
-        template = '{{index .Config.Labels "com.docker.compose.project.config_files"}}'
-        for service in running_services(self.old_images):
-            cid = self.container(service)
-            labels[service] = readback(["podman", "inspect", "--format", template, cid])
-            values = readback(["podman", "inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", cid])
-            # Only read back mode flags. Never put env values in the journal or output.
-            flags[service] = {key: value for key, _, value in
-                              (line.partition("=") for line in values.splitlines())
-                              if key in {"VINK_AUTH_SIGN_IN", "VINK_IDENTITY_AUTHORITY", "VINK_IDENTITY_MAIL_TRANSPORT"}}
-        unit = readback(["systemctl", "show", "--value", "-p", "ExecStart", "vink-prod.service"])
+        files = live_files(current_env, RELEASES / self.new, running_services(self.old_images), self.container)
         self.check_ledgers(self.before)
-        return current_env, observed_overlay(unit, labels, flags, current_env)
+        return current_env, files
 
     def state_key(self, evidence):
         return {"from": self.old, "release": self.spec, "old_images": self.old_images, "review": evidence}
@@ -517,6 +601,9 @@ class Origin:
     def read_state(self, key):
         state = json.loads(self.state_path.read_bytes())
         require(all(state.get(field) == value for field, value in key.items()), "maintenance inputs changed")
+        files = overlay_files(state.get("overlay"))
+        require(files == unit_files(), "maintenance Compose files changed")
+        check_files(files, RELEASES / self.old, RELEASES / self.new)
         return state
 
     def rollback_started(self, evidence, *, prepared):
@@ -570,3 +657,15 @@ class Origin:
                 self.prepare(state, evidence)
             else:
                 {"open": self.open, "rollback": self.rollback}[mode](state)
+
+
+if __name__ == "__main__":
+    # origin.sh consumes only topology and validated paths, never raw unit or label output.
+    target, expected = sys.argv[1:]
+    services = [*SERVICES]
+    if has_notifications(CURRENT):
+        services.append("notifications")
+    files = live_files(ENV.read_bytes(), Path(target), services, Origin.container)
+    require(not expected or expected == ",".join(files), "release Compose files changed")
+    topology = "changed" if topology_change(CURRENT, Path(target)) else "same"
+    print(topology, ",".join(str(CURRENT / path) for path in files))
