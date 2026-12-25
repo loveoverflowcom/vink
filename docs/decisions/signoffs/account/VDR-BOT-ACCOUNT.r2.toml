@@ -1,0 +1,10 @@
+version = 1
+id = "VDR-BOT-ACCOUNT"
+revision = 2
+sha256 = "27aa3b702ca4cf469eb4a10e4448b51670c38d98480ae45dcb1b0fb594904b08"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026, trả lời danh sách câu cần chốt. Câu 3 (#1269), phương án A: đồng ý tất cả đề xuất còn lại cho tài khoản bot. Chủ sản phẩm trả lời: “Chọn A cả ba câu”, rồi “Ký luôn cho tôi”.
+Các câu r2 ghi là vẫn mở không được chốt bởi chữ ký này.
+"""

@@ -1,0 +1,24 @@
+version = 1
+id = "O-18"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "a93c29108bb7fe46de1fad506b2d3806a27cab8593f9b55517902dc590df7de6"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Bổ nhiệm Moderator không có thời hạn mặc định"
+resolution = """
+Không đặt thời hạn mặc định hay thời hạn tối đa khi bổ nhiệm Moderator. Mỗi lần bổ nhiệm, Admin phải tự chọn có thời hạn hoặc không thời hạn. Giao diện có thể gợi ý 30 ngày, 90 ngày và 1 năm nhưng không chọn sẵn. Gia hạn và thu hồi theo ADM-01@r3.
+Phần thời hạn hồ sơ điều tra của r1 không còn đối tượng khi ADM-09@r2 có hiệu lực. Trước lúc đó, phần này giữ như r1.
+"""
+rationale = """
+ADM-01@r3 đã cho cả bổ nhiệm có hạn và không hạn, nên chỉ còn thiếu giá trị mặc định. Buộc chọn từng lần tránh việc quyền kéo dài hoặc tự mất ngoài ý muốn. Đánh đổi: thêm một thao tác khi bổ nhiệm, và quyền không hạn cần được Admin tự rà lại.
+"""
+requires = ["ADM-01@r3"]
+related_ids = [
+    "MOD-11",
+    "MOD-15",
+]

@@ -1,0 +1,9 @@
+version = 1
+id = "O-10"
+revision = 2
+sha256 = "9fa76c0db3fb156b529704f67aae90f9e5ff6866dc4b834f82a5ee5b8d5d7c4e"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026, trả lời danh sách câu cần chốt. Câu 2 (O-08, O-10), phương án A: “Xóa thật, dọn sớm nhất có thể và chậm nhất 30 ngày, không khôi phục.” Chủ sản phẩm trả lời: “Chọn A cả ba câu”, rồi “Ký luôn cho tôi”.
+"""

@@ -536,7 +536,7 @@ Tới lúc đó `r2` giữ `PENDING`, marker `active VDR-WORK-VIEWS@r1` giữ ng
 | Admin gỡ cả bài (L-14, `PUB-05 C`, `OQ-4`) | `CONDITIONAL_DEFERRED`: route phải giữ hàng Lượt xem, +0, và có test đọc lại | Publication / Moderation |
 | Signoff `r2` | `PENDING` | Chủ sản phẩm |
 | Mất phản hồi sau commit ở trình duyệt (AC-08) | `NOT_RUN` | Web (`#343` owner) |
-| `O-08` purge vật lý | `OPEN`, tách khỏi OQ-2 | Publication |
+| `O-08` purge vật lý | `O-08@r2` `PRODUCT_CONFIRMED`, chưa triển khai, tách khỏi OQ-2 | Publication |
 
 ## 14. Nghiệm thu Web của Epic #323 trên Mac mini
 

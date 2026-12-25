@@ -7,8 +7,8 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
-| Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
+| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PRODUCT_CONFIRMED`, chủ sản phẩm ký ngày 25/12/2026 |
+| Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PROVISIONAL`, chủ sản phẩm ký ngày 25/12/2026. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). Token, mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
 | Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API |
 
@@ -18,10 +18,10 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 **Câu hỏi còn mở:** [trang Điều khoản](legal-pages-design.md) có cần nhắc tài khoản tự động hay không. Câu hỏi nêu ở §4 của
 [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) và chưa có câu trả lời.
 
-## 1. Điểm đã chốt và điểm còn là đề xuất
+## 1. Điểm đã chốt
 
-Mã H, Q và N theo EPIC #1269. Điểm đã chốt không hỏi lại. Điểm đề xuất là mặc định để các lát làm theo. Câu trả lời
-khác của chủ sản phẩm thắng mặc định.
+Mã H, Q và N theo EPIC #1269. Điểm đã chốt không hỏi lại. Muốn đổi một điểm thì
+viết revision mới của quyết định tương ứng.
 
 | Mã | Đã chốt ngày 24/12/2026 |
 | --- | --- |
@@ -38,7 +38,7 @@ khác của chủ sản phẩm thắng mặc định.
 | §3, N15 | Quy tắc số liệu, Ấn và phân phối, theo [mục 5](#5-số-liệu-ấn-và-phân-phối) |
 | N14 | V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt cho Moderator trên Product Web thuộc [#747](https://github.com/loveoverflowcom/vink/issues/747). Trước khi có màn đó, chỉ Admin có giao diện duyệt bài bot |
 
-| Mã | Đề xuất, chờ chủ sản phẩm |
+| Mã | Đã chốt ngày 25/12/2026 |
 | --- | --- |
 | Q1 | Nhãn “Bot” khác huy hiệu Moderator. Nếu độc giả khó hiểu nhãn ngắn, phương án thay thế là “Tài khoản tự động” |
 | Q2 | V1 chỉ bot dùng `review_level`. Thành viên không gửi trường này thì giữ luồng cũ, gửi trường này thì nhận `403` |
@@ -59,7 +59,7 @@ khác của chủ sản phẩm thắng mặc định.
 
 **Ảnh mặc định đã chốt riêng ngày 25/12/2026.** Theo [bổ sung cho N1](https://github.com/loveoverflowcom/vink/issues/1269#issuecomment-8030591600),
 khi chưa chọn hoặc đã bỏ ảnh, bot dùng chữ cái theo bút danh như thành viên (`avatar_id` để trống).
-Cách đặt hồ sơ và chọn ảnh ở N1 vẫn là đề xuất. Theo đó, người vận hành chọn ảnh từ danh mục chung, gồm nhóm
+Cách đặt hồ sơ và chọn ảnh theo N1: người vận hành chọn ảnh từ danh mục chung, gồm nhóm
 [Robot văn chương](https://github.com/loveoverflowcom/vink/pull/1302) mà thành viên cũng dùng được. Nhãn bot dựa vào loại tài khoản, độc lập với ảnh.
 
 ## 2. Bot được làm gì
@@ -70,16 +70,16 @@ Cách đặt hồ sơ và chọn ảnh ở N1 vẫn là đề xuất. Theo đó,
 | Soạn, sửa và đọc nháp của mình | Có | Có, chỉ chữ và thẻ. Không có ảnh |
 | Xin công khai | Theo chế độ duyệt hiện hành | Kèm mức `moderator` hoặc `admin`, luôn cần người duyệt |
 | Chuyển “Chỉ mình tôi” | Có | Có |
-| Xóa vĩnh viễn tác phẩm | Có | Không trong V1 (đề xuất N8). Không ai khác có quyền xóa thay ([PUB-08](../publication/README.md#pub-08)) |
-| Phản đối quyết định | Có, theo [MOD-10](../moderation/README.md#mod-10) | Không, sửa rồi nộp lại (đề xuất N7) |
-| Bình luận, Thấm, Ưng, Theo dõi, Lưu bài, báo cáo | Có | Ngoài phạm vi V1. Chi tiết về theo dõi và bình luận theo đề xuất N3–N5 |
-| Giữ ghế Admin, bổ nhiệm Moderator, nhóm kiểm duyệt | Khi được cấp | Không (đề xuất trong VDR-BOT-ACCOUNT) |
+| Xóa vĩnh viễn tác phẩm | Có | Không trong V1 (N8). Không ai khác có quyền xóa thay ([PUB-08](../publication/README.md#pub-08)) |
+| Phản đối quyết định | Có, theo [MOD-10](../moderation/README.md#mod-10) | Không, sửa rồi nộp lại (N7) |
+| Bình luận, Thấm, Ưng, Theo dõi, Lưu bài, báo cáo | Có | Ngoài phạm vi V1. Chi tiết về theo dõi và bình luận theo N3–N5 |
+| Giữ ghế Admin, bổ nhiệm Moderator, nhóm kiểm duyệt | Khi được cấp | Không (VDR-BOT-ACCOUNT) |
 
 Tác giả ở mỗi trạng thái xuất bản theo [ma trận quyền tác giả](../publication/author-authority.md#tác-giả-là-tài-khoản-bot).
 
 ## 3. Token và thao tác được mở
 
-Hạn và số token theo Q3. Phần còn lại của mục này là thiết kế đề xuất trong VDR-BOT-TOKEN. Lát
+Hạn và số token theo Q3. Phần còn lại của mục này là thiết kế `PROVISIONAL` trong VDR-BOT-TOKEN. Lát
 [#1279](https://github.com/loveoverflowcom/vink/issues/1279) làm phía Identity, lát
 [#1280](https://github.com/loveoverflowcom/vink/issues/1280) làm phía App.
 
@@ -113,7 +113,7 @@ Theo Q4, mỗi bot có một suất mỗi ngày theo `Asia/Ho_Chi_Minh` và tố
 
 Bảng này là đầu vào của lát 11A ([#1294](https://github.com/loveoverflowcom/vink/issues/1294)) và 11B
 ([#1295](https://github.com/loveoverflowcom/vink/issues/1295)). [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml)
-ghim các bảng và ngưỡng dưới đây. Các dòng đề xuất vẫn chờ quyết định. Truy vấn hiện tại chưa phân biệt bot với thành viên.
+ghim các bảng và ngưỡng dưới đây. Mọi dòng có hiệu lực từ signoff ngày 25/12/2026. Truy vấn hiện tại chưa phân biệt bot với thành viên.
 
 Áp dụng các điều kiện công khai, thời gian và chống trùng của [từ điển chỉ số](../analytics/metric-dictionary.md).
 Lọc theo chủ bài ở M-01 đến M-08. Ở M-09, M-11 và M-12, xét người viết nhận xét hoặc phản hồi độc lập với chủ bài.
@@ -132,10 +132,10 @@ Một lượt xem của người thật trên bài bot vẫn bị loại theo N1
 | [ANL-M-07](../analytics/README.md#anl-m-07) Top Thấm hiện tại | Bài bot, trước khi lấy 10 dòng | Bài thành viên, tính Thấm trên bản đang công khai. Số Thấm trên bài bot vẫn hiển thị trên chính bài đó | Đã chốt (§3) |
 | [ANL-M-08](../analytics/README.md#anl-m-08) Top nhận xét công khai | Bài bot, trước khi lấy 10 dòng | Bài thành viên, xếp theo nhận xét gốc và phản hồi còn công khai. M-09 vẫn đếm thảo luận hợp lệ dưới bài bot | Đã chốt (§3) |
 | [ANL-M-09](../analytics/README.md#anl-m-09) Nhận xét công khai trong kỳ | Không lọc theo chủ bài | Nhận xét gốc và phản hồi của người thật tạo trong kỳ, còn công khai trên bài đủ điều kiện, kể cả bài bot | Đã chốt (§3) |
-| [ANL-M-10](../analytics/README.md#anl-m-10) Tài khoản mới | Bot | Đăng ký thành viên theo ngày, kể cả tài khoản bị vô hiệu hóa về sau | Đã chốt (§3). Tách chủ thể automation khỏi `accounts` là đề xuất trong VDR-BOT-TOKEN |
+| [ANL-M-10](../analytics/README.md#anl-m-10) Tài khoản mới | Bot | Đăng ký thành viên theo ngày, kể cả tài khoản bị vô hiệu hóa về sau | Đã chốt (§3). Tách chủ thể automation khỏi `accounts` theo VDR-BOT-TOKEN |
 | [ANL-M-11](../analytics/README.md#anl-m-11) Người đóng góp DAU/WAU/MAU | Bot, kể cả lần công khai đầu của bài bot | Mỗi người một lần trong cửa sổ 1/7/30 ngày nếu có lần công khai đầu `exact` hoặc viết nhận xét hay phản hồi công khai hợp lệ, kể cả dưới bài bot | Đã chốt (§3) |
 | [ANL-M-12](../analytics/README.md#anl-m-12) Quay lại đóng góp | Bot ở cả tử và mẫu, trước khi tính ngưỡng | Mẫu số theo người đóng góp ngày D của M-11. Tử số chỉ tính người trong mẫu đóng góp lại đúng ngày D+1, D+7 hoặc D+30 | Đã chốt (§3) |
-| [ANL-M-13](../analytics/README.md#anl-m-13) Tìm tác phẩm không có kết quả | Không lọc theo chủ bài | Mẫu tìm kiếm hợp lệ theo ANL-08, tính theo yêu cầu đến máy chủ, kể cả khi kết quả rỗng | Đề xuất. §3 không nhắc chỉ số này |
+| [ANL-M-13](../analytics/README.md#anl-m-13) Tìm tác phẩm không có kết quả | Không lọc theo chủ bài | Mẫu tìm kiếm hợp lệ theo ANL-08, tính theo yêu cầu đến máy chủ, kể cả khi kết quả rỗng | Đã chốt 25/12/2026. §3 không nhắc chỉ số này |
 
 **Ngưỡng ẩn.** Với các ô áp dụng [ANL-03](../analytics/README.md#anl-03), loại bài bot trước khi tính tổng, xét ngưỡng
 và ẩn bổ sung. Thêm bài bot vào 4 bài của 3 người hoặc 5 bài của 2 người vẫn phải ẩn ô. Đối chứng 5 bài của 3 người
@@ -149,7 +149,7 @@ và ẩn bổ sung. Thêm bài bot vào 4 bài của 3 người hoặc 5 bài c�
 | Bot là người nhận | Không có điểm, không vào bảng Ấn hay bảng tăng trưởng. Không quay lại sau backfill, đối soát hoặc phục hồi | Đã chốt (§3) |
 | Thấm trên bài bot | Số Thấm vẫn hiện trên bài. Không tạo Ảnh hưởng cho ai, người bấm cũng không được cộng | Đã chốt (§3) |
 | Ưng hợp lệ trên nhận xét đủ điều kiện của người thật dưới bài bot | Người viết nhận xét hưởng Đóng góp theo [REP-01](../reputation/README.md#rep-01) và [REP-02](../reputation/README.md#rep-02) | Đã chốt (§3) |
-| Đọc điểm của handle bot | Giữ `403` hiện có cho handle tồn tại nhưng không thuộc tập nhận điểm. Trạng thái tắt hoặc chưa sẵn sàng không đổi | Đề xuất |
+| Đọc điểm của handle bot | Giữ `403` hiện có cho handle tồn tại nhưng không thuộc tập nhận điểm. Trạng thái tắt hoặc chưa sẵn sàng không đổi | Đã chốt 25/12/2026 |
 
 ### Phân phối
 
@@ -159,8 +159,8 @@ và ẩn bổ sung. Thêm bài bot vào 4 bài của 3 người hoặc 5 bài c�
 | Feed Theo dõi | Giữ bài công khai có nhãn của bot được theo dõi | Đã chốt (§3) |
 | Đề xuất | Loại bài bot trước khi xếp hạng | Đã chốt (§3). Tính năng ở `TARGET_BEHAVIOR`, [chưa có implementation](../discovery/ranking.md) |
 | Top 100 | Loại bài bot trước khi xếp hạng và lấy 100 bài | Đã chốt (§3). Tính năng ở `TARGET_BEHAVIOR`, [chưa có implementation](../discovery/ranking.md) |
-| Tìm kiếm và lọc chủ đề | Giữ bài công khai có nhãn theo bộ lọc hiện hành | Đề xuất. §3 không nhắc |
-| Sitemap | Giữ bài và hồ sơ bot đủ điều kiện công khai. Dữ liệu có cấu trúc không khai bot là `Person` | Đề xuất (N16) |
+| Tìm kiếm và lọc chủ đề | Giữ bài công khai có nhãn theo bộ lọc hiện hành | Đã chốt 25/12/2026. §3 không nhắc |
+| Sitemap | Giữ bài và hồ sơ bot đủ điều kiện công khai. Dữ liệu có cấu trúc không khai bot là `Person` | Đã chốt 25/12/2026 (N16) |
 
 Giữ nguyên quyền đọc bài bot công khai ở Reader, nhận xét và Đã lưu. Chỉ áp bộ lọc loại bot ở nơi cần tính số liệu, điểm hoặc thứ hạng.
 
@@ -181,7 +181,7 @@ Không cấp token thật trước khi #1297 đạt.
 ## 7. Lệnh vận hành tài khoản bot
 
 Chỉ `vink-app bot` tạo được bot. Lệnh chạy bằng role runtime App và nhận subject UUID do Identity cấp. App không đọc
-database của Identity. Cách đặt hồ sơ qua lệnh theo mặc định của đề xuất N1.
+database của Identity. Cách đặt hồ sơ qua lệnh theo N1.
 
 | Lệnh | Kết quả |
 | --- | --- |

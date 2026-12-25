@@ -1,0 +1,30 @@
+version = 1
+id = "VDR-SUBMISSION-POLICY"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "09a610020ad9b8c485e0a2ccee2c058d1ee9c06d6e9fd1fd7b557397ea152d20"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Một điều kiện nội dung chung khi gửi duyệt, không đặt ngưỡng theo dạng bài"
+resolution = """
+1. Mọi dạng bài dùng chung điều kiện hiện có: thân bài có ít nhất một chữ hoặc số hiển thị. Tiêu đề và giới hạn độ dài giữ theo hợp đồng hiện hành.
+2. Không đặt số chữ, số dòng tối thiểu theo Thơ, Đoản văn, Văn xuôi dài hay Diễn đàn. Không bắt buộc chọn dạng bài để gửi.
+3. Các ý còn lại của r1 gồm chống trùng, giới hạn tần suất, gợi ý viết hoa hoặc lặp và bộ đếm không thuộc quyết định này. Cần đề xuất riêng khi có dữ liệu spam thật.
+"""
+rationale = """
+Thơ rất ngắn vẫn là tác phẩm trọn vẹn. Sàn 10 chữ của r1 có thể chặn thơ một câu, còn ngưỡng theo dạng buộc người viết phân loại trước khi gửi. Người duyệt hoặc evaluator xử lý bài không có nội dung thật. Đánh đổi: bài rất ngắn hoặc thử nghiệm vẫn vào hàng chờ.
+"""
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-DOCUMENT-SOURCE-FORMAT@r2",
+]
+related_ids = [
+    "MOD-05",
+    "PUB-01",
+    "TAG-FR-02",
+    "WR-01",
+]

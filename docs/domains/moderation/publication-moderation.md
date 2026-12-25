@@ -306,8 +306,8 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
 - Khi công khai lại, thông báo cho tác giả bài chỉ áp dụng cho sự kiện **mới** sau lúc công khai;
   sự kiện phát sinh lúc ẩn bị bỏ qua (O-19 giữ danh mục sự kiện).
 - Tombstone/trang ẩn không hiện tiêu đề, tên tác giả hay bất kỳ thẻ, chủ đề nào (O-09; câu gốc còn nhắc hashtag của hướng 10/11).
-- Còn `OPEN`: retention/purge vật lý (O-08), khôi phục bài đã xóa/gỡ (O-10). Đề xuất `O-08@r2` và
-  `O-10@r2` đang `PENDING`.
+- `O-08@r2` và `O-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026: tác giả xóa là vĩnh viễn, không khôi phục,
+  dọn dữ liệu chậm nhất 30 ngày. Job dọn từng tác phẩm chưa triển khai.
 
 ## 7. Bảng quyền
 

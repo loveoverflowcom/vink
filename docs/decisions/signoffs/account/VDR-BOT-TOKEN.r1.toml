@@ -1,0 +1,10 @@
+version = 1
+id = "VDR-BOT-TOKEN"
+revision = 1
+sha256 = "794430f3b2db1f54ed2c301e711268354b44bee0ead50c265f8c9d310fd17f2f"
+status = "PROVISIONAL"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026, trả lời danh sách câu cần chốt. Câu 3 (#1269), phương án A: đồng ý tất cả đề xuất còn lại cho tài khoản bot. Chủ sản phẩm trả lời: “Chọn A cả ba câu”, rồi “Ký luôn cho tôi”.
+Agent ghi PROVISIONAL vì thiết kế chưa triển khai và chưa kiểm WAF Cloudflare.
+"""

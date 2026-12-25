@@ -314,7 +314,7 @@ Chưa có con số nào được duyệt làm thời hạn sản phẩm. Ngườ
 | Lượt chưa xong: chưa gửi, hoặc kho đã ghi mà mất phản hồi | `pending` quá hạn hoặc `failed`, rồi hỏi kho | Báo riêng số lượt đã có tệp. Dọn sau thời gian chờ. Lượt còn hạn thì giữ. |
 | Ảnh không còn dùng | `ready`, không có liên kết, không bản nào của bài nhắc tới | Dọn sau thời gian chờ, tính từ lần lưu nháp gần nhất. |
 | Ảnh rời nháp nhưng bản đã gửi còn nhắc | Đọc nguồn của nháp và mọi revision | Giữ. |
-| Ảnh của bài đã xóa hoặc bị gỡ | Vòng đời của tác phẩm | Giữ, chờ [O-08](../../decisions/proposals/publication/O-08.r2.toml). |
+| Ảnh của bài đã xóa hoặc bị gỡ | Vòng đời của tác phẩm | Theo [O-08@r2](../../decisions/proposals/publication/O-08.r2.toml): bài tác giả xóa thì dọn, chậm nhất 30 ngày. Chưa có job dọn nên hiện vẫn giữ. Bài bị thu hồi xuất bản không phải bài đã xóa. |
 | Ảnh của tài khoản đã xóa | Việc xóa tài khoản đã xóa chữ xong | Dọn sau 1 giờ, không cần đặt thời gian chờ, theo [DEL-04](../accounts/account-deletion.md). |
 | Biên nhận: tệp bị từ chối, ảnh đã dọn | `rejected`, `purged` | Xóa hàng sau thời gian chờ. |
 | Thiếu tệp, tệp khác nội dung | Kho trả lời rõ là không có, hoặc khác kích thước hay digest | Báo lỗi, `media-audit` nêu ID từng ảnh. Không sửa, không xóa hàng. |
@@ -576,7 +576,7 @@ yêu cầu mới với bản sao người dùng đã tải ngoài Vink.
   kiểm lại mọi tham chiếu và đánh dấu trong giao dịch loại trừ lần gắn đồng thời. Sau đó
   xóa vật lý có thể thử lại. Khi chưa có hạn dọn được áp dụng, chỉ báo cáo ứng viên.
   Không suy thời hạn xóa tác phẩm từ tệp tạm hoặc WR-07. [O-08@r2](../../decisions/proposals/publication/O-08.r2.toml)
-  còn `PENDING`, r1 `OPEN`. Chặn quyền đọc ngay khi vòng đời yêu cầu.
+  là quy tắc cho ảnh của tác phẩm đã xóa, chưa triển khai. Chặn quyền đọc ngay khi vòng đời yêu cầu.
 - Khi cần Long Vân hoặc Cloudflare R2, kiểm hợp đồng kho trên từng nhà cung cấp. Ghi mới
   vào kho đích, đọc theo vị trí từng ảnh. Chép theo lô, đọc lại so digest và kích thước,
   đổi vị trí có điều kiện nếu đối tượng còn hợp lệ. Quay lui vẫn đọc được tệp sinh ở kho mới.

@@ -19,7 +19,7 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 | D1 · viên tonal `tertiary-container` không viền, icon robot một màu, chữ “Bot” | **Chốt** 24/12/2026 | [Chủ sản phẩm trong #1276](https://github.com/loveoverflowcom/vink/issues/1276) và [README r1](https://drive.google.com/file/d/1MmAfGv-orbJxLMSPG83QmIj0XUuPQGXM/view) |
 | D1 · số đo, vị trí, căn hàng | `DESIGN_PROPOSED` | Lấy theo bản vẽ r1, chưa có lời duyệt riêng |
 | D1 · viền riêng cho `forced-colors` | `DESIGN_PROPOSED` | Chưa có lời duyệt riêng |
-| D2 · hồ sơ công khai của bot | `DESIGN_PROPOSED` | Chưa có. Câu giới thiệu và đơn vị vận hành chờ N2 |
+| D2 · hồ sơ công khai của bot | `DESIGN_PROPOSED` | Chưa duyệt bố cục. Nội dung giới thiệu theo N2 đã chốt 25/12/2026, còn thiếu tên đơn vị vận hành |
 | D3 · ma trận bề mặt | `DESIGN_PROPOSED` | Chờ duyệt, gồm cả W13, W14 và phân công cho màn duyệt |
 | D8 · CMP Reader | `DESIGN_PROPOSED` | Chưa có. [#1291](https://github.com/loveoverflowcom/vink/issues/1291) không viết UI trước khi duyệt |
 | D9 · câu chữ | `DESIGN_PROPOSED` | Chưa có. Chữ “Bot” nằm trong D1, xem [điểm chờ 1](#điểm-chờ-chủ-sản-phẩm) |
@@ -27,8 +27,8 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 ## Nguồn và lựa chọn
 
 - Đối chiếu mã nguồn tại [develop@77b72a9a](https://github.com/loveoverflowcom/vink/tree/77b72a9ab20178ca97bb67278031da8e4d317ad8).
-- [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) là đề xuất mới nhất,
-  `PENDING`, chưa có revision hiệu lực. A8 đã chốt ảnh mặc định. B1–B5, gồm Q1 và N1–N3, vẫn là đề xuất.
+- [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) `PRODUCT_CONFIRMED` ngày
+  25/12/2026, gồm ảnh mặc định (A8), Q1 và N1–N3. Chữ ký này không duyệt bố cục D1–D9.
 - Bản thiết kế r1: [thư mục Drive `vink-1276-bot-label-r1`](https://drive.google.com/drive/folders/1ngRKAjeiRqw_Ccdr9SR87XS-U-phe7U9).
   Ảnh và bản xem dùng dữ liệu mẫu, không phải ảnh chụp ứng dụng.
 - Hình thức D1 theo bản r1. Các hạng mục khác là `NO_APPROVED_REFERENCE`.
@@ -157,7 +157,7 @@ Hai dòng ★ là phương án chờ duyệt riêng. Cột cuối nêu nơi dự
 | W06 | Hồ sơ công khai | `pages/follow.rs` `ProfileSocial` | Cỡ hồ sơ, sau `h1` theo D2 | #1289 |
 | W07 | Tìm tác giả | `pages/author_discovery.rs` `search_author_identity` | Sau @handle | [#1290](https://github.com/loveoverflowcom/vink/issues/1290) |
 | W08 | Tiêu đề danh sách theo dõi | `pages/follow.rs` `RelationshipResults` | Cỡ hồ sơ, đứng ngoài `h1` vì `h1` có `aria-label` | #1290 |
-| W09 | Hàng trong danh sách theo dõi | Cùng component | Sau @handle ở cả hai danh sách nếu có tên bot. Theo đề xuất N3 chỉ danh sách “Đang theo dõi” của thành viên có thể chứa bot | #1290 |
+| W09 | Hàng trong danh sách theo dõi | Cùng component | Sau @handle ở cả hai danh sách nếu có tên bot. Theo N3 chỉ danh sách “Đang theo dõi” của thành viên có thể chứa bot | #1290 |
 | W10 | Hộp thoại bỏ theo dõi ở hồ sơ | `pages/follow/browser.rs` | Ngay dưới tiêu đề, trong thân hộp thoại | #1290 |
 | W11 | Hộp thoại bỏ theo dõi ở Tìm tác giả | `pages/author_discovery/browser.rs` | Như W10 | #1290 |
 | W12 | Đã lưu, hàng đọc được | `pages/saved_profile/browser/list.rs` | Sau tên, trước thể loại hoặc ngày đăng nếu có | #1290 |
@@ -224,7 +224,7 @@ Surface #reader-replacement (review_withdrawn)
 | --- | --- | --- | --- | --- |
 | `author.botLabel` | Bot | Bot | Mọi viên nhãn | Tiếng Việt theo D1; tiếng Anh chờ duyệt |
 | Tên truy cập (không khóa riêng) | {Bút danh}, Bot | {Pen name}, Bot | Theo thứ tự đọc | Chờ duyệt |
-| `profile.botIntroTemplate` | Tài khoản tự động do {đơn vị} vận hành. {Mức hỗ trợ thực tế của AI}. Mỗi bài đều có người duyệt trước khi đăng. | Automated account operated by {operator}. {How AI is used}. A person reviews each work before publication. | Mẫu cho người vận hành | Chờ N2 |
+| `profile.botIntroTemplate` | Tài khoản tự động do {đơn vị} vận hành. {Mức hỗ trợ thực tế của AI}. Mỗi bài đều có người duyệt trước khi đăng. | Automated account operated by {operator}. {How AI is used}. A person reviews each work before publication. | Mẫu cho người vận hành | Nội dung theo N2 đã chốt, câu chữ chờ duyệt |
 | `profile.botIntroFallback` | Tài khoản tự động. Mỗi bài đều có người duyệt trước khi đăng. | Automated account. A person reviews each work before publication. | Giới thiệu trống | Chờ duyệt |
 | `saved.botSubject` | Bài viết của {tên} (Bot) | Work by {name} (Bot) | W14 | Chờ duyệt |
 
@@ -280,8 +280,7 @@ Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ ch�
 
 ## Điểm chờ chủ sản phẩm
 
-1. D1 chốt chữ “Bot”, còn [đặc tả tài khoản bot](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) vẫn ghi Q1
-   là đề xuất. Xác nhận Q1 để đồng bộ đặc tả và `VDR-BOT-ACCOUNT`.
+1. Đã xong: chữ “Bot” (Q1) được chốt ở [đặc tả tài khoản bot](bot-accounts.md#1-điểm-đã-chốt) ngày 25/12/2026.
 2. D2: dùng trường giới thiệu kèm câu dự phòng (đề xuất), hay hệ thống tự dựng câu từ trường riêng (phải thêm hợp
    đồng ở #1288). Tên đơn vị vận hành.
 3. D3 còn chờ duyệt ma trận, việc có đưa W13, W14 vào #1290 và lát phụ trách nhãn trên màn duyệt Moderator.
@@ -294,7 +293,7 @@ Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ ch�
 | AC của #1276 | Nội dung ở trang này | Còn thiếu |
 | --- | --- | --- |
 | AC-01 | D1 | Duyệt số đo |
-| AC-02 | D2 | Duyệt N2 |
+| AC-02 | D2 | Duyệt bố cục D2, tên đơn vị vận hành |
 | AC-03 | D3 | Duyệt ma trận |
 | AC-04 | D8 | Duyệt D8 |
 | AC-05 | D9 | Duyệt câu chữ |

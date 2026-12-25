@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-REVIEW-LEVEL"
+revision = 1
+sha256 = "88a8336aa74fcf60042db8c549abb7bc9120695661968f03ffe43ad6952107a2"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026, trả lời danh sách câu cần chốt. Câu 3 (#1269), phương án A: đồng ý tất cả đề xuất còn lại cho tài khoản bot. Chủ sản phẩm trả lời: “Chọn A cả ba câu”, rồi “Ký luôn cho tôi”.
+"""

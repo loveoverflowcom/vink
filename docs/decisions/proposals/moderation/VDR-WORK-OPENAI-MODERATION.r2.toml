@@ -1,0 +1,45 @@
+version = 1
+id = "VDR-WORK-OPENAI-MODERATION"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "db3fc9007ff0ec612e7a12b131b6d4e7899181b33b0ad9acd69bc12354c0aeb9"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Production duyệt tác phẩm bằng OpenAI omni-moderation, duyệt tay trong lúc chờ đủ điều kiện"
+resolution = """
+Áp dụng cho tác phẩm thành viên gửi công khai trên production. Thay r1.
+
+1. Đích: evaluator là OpenAI omni-moderation-latest qua API moderation miễn phí. Không gọi API có thể phát sinh phí. Endpoint và tên model là hằng trong code.
+2. Trong lúc chưa đủ điều kiện ở mục 3, production dùng duyệt tay (VINK_EVALUATOR=manual). Mock tự duyệt không còn là mặc định của production. Môi trường local và test vẫn được dùng mock.
+3. Chỉ bật OpenAI trên production khi đủ cả hai: chính sách quyền riêng tư đã xuất bản nêu rõ tiêu đề và nội dung bài gửi công khai được gửi tới OpenAI để kiểm duyệt; và các bước proxy, khóa, bài thử, quay lui trong runbook đã đạt.
+4. Không mục nào bị gắn cờ thì duyệt. Có mục bị gắn cờ thì chuyển người duyệt. Evaluator không từ chối bài.
+5. Lỗi, timeout, hết hạn mức hoặc kết quả sai dạng không bao giờ thành duyệt. Thử lại tối đa ba lượt rồi chuyển người duyệt.
+6. Chỉ gửi tiêu đề và nội dung của đúng bản tác giả đã gửi công khai. Không gửi nháp, bình luận, thẻ, ID, thông tin tác giả hay ảnh. Đọc lại ý định công khai, MOD-14 và chế độ duyệt ngay trước khi gửi.
+7. Chấp nhận bật trước khi có bộ đánh giá tiếng Việt của MOD-06. Đây là ngoại lệ riêng cho evaluator này. API và Vink Admin tiếp tục báo openai_moderation_unqualified, lịch sử ghi ai_real cùng tên model.
+8. Bài bot luôn cần người duyệt theo VDR-REVIEW-LEVEL và bản có ảnh luôn chuyển người duyệt. Không áp cho bình luận. Không quét lại bài mock đã duyệt.
+"""
+rationale = """
+Chủ sản phẩm chọn phương án A ngày 25/12/2026: OpenAI moderation miễn phí, bài không bị gắn cờ thì đăng, bài bị gắn cờ chờ người duyệt, chính sách quyền riêng tư phải nói rõ việc gửi bài ra ngoài, trong lúc chờ thì duyệt tay. Lời chọn có trước payload này nên chưa phải signoff.
+So với r1: production không còn mặc định mock, thêm điều kiện chính sách quyền riêng tư, ghi rõ ngoại lệ MOD-06. Đánh đổi: trong lúc duyệt tay, bài phải chờ người và không có cam kết thời hạn. Chất lượng tiếng Việt chưa đo, văn học có bạo lực hoặc tình dục có thể bị gắn cờ nhầm nên đích là người duyệt. Model không kiểm spam, bản quyền hay chất lượng văn chương.
+"""
+requires = [
+    "ADM-05@r1",
+    "USER-03@r1",
+    "USER-05@r1",
+    "USER-14@r1",
+    "VDR-REVIEW-LEVEL@r1",
+]
+related_ids = [
+    "INV-08",
+    "MOD-05",
+    "MOD-06",
+    "MOD-07",
+    "MOD-08",
+    "MOD-09",
+    "MOD-14",
+    "PUB-06",
+]

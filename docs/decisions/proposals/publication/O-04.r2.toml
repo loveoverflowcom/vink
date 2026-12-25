@@ -1,0 +1,27 @@
+version = 1
+id = "O-04"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "6143ecb2aba0c7125cfdad5b9442e7796e0bced97d120371ac292c82b416270c"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Bình luận gửi trước khi tác giả xóa bài vẫn được duyệt"
+resolution = """
+Bình luận đã gửi trước lúc tác giả xóa bài giữ vòng đời riêng. Người đủ quyền vẫn duyệt hoặc từ chối. Nếu được duyệt và trang thay thế ở URL cũ còn hiện nhận xét, bình luận hiện ở đó như các bình luận hợp lệ khác. Không nhận bình luận, phản hồi, bản sửa hay tương tác mới sau khi xóa. Người viết vẫn tự gỡ được bình luận của mình.
+Bài không để lại trang thay thế thì không mở lại trang để hiện bình luận.
+"""
+rationale = """
+Giữ đúng cách model hiện tại đang chạy và khớp với O-17@r2 về ca bình luận đã gửi trước khi bài bị thu hồi. Phương án đóng băng cần thêm mốc và trạng thái mới, đồng thời bỏ lời của người đã gửi đúng lúc bài còn mở. Đánh đổi: một nhận xét có thể xuất hiện sau thời điểm tác giả xóa bài.
+"""
+requires = [
+    "O-05@r2",
+    "O-17@r2",
+]
+related_ids = [
+    "PUB-04",
+    "PUB-05",
+]

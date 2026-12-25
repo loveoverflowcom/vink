@@ -259,7 +259,7 @@ soát quyền xuất bản, không sở hữu tác phẩm. Chỉ tác giả xóa
 hoặc thu hồi xuất bản bản đang công khai, nhưng không xóa tác phẩm, không đọc nội dung riêng tư theo
 chức vụ và không điều tra lại bản đã thành riêng tư. “Gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. Luật mới thay MOD-13 (gỡ cả bài) và MOD-15 (điều tra riêng) của 11/11/2026.
 Registry ghi ở `ADM-03@r2`, `ADM-09@r2`, `ADM-10@r2`; retention, khôi phục và xóa khi bản công khai
-bị thu hồi là đề xuất `O-08@r2`, `O-10@r2`, `O-17@r3`. Cả sáu revision còn `PENDING`.
+bị thu hồi ở `O-08@r2`, `O-10@r2`, `O-17@r3`. `O-08@r2` và `O-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026, bốn revision còn lại `PENDING`.
 [Ma trận và hợp đồng](../domains/publication/author-authority.md) ·
 [DecisionDelta §8](product-decision-history.md#8-bổ-sung-30112026--quyền-tác-giả-và-giới-hạn-kiểm-duyệt)
 

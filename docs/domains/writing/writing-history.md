@@ -141,8 +141,8 @@ theo dõi tuổi mốc quá hạn lâu nhất và báo lỗi khi vượt hạn. 
 trong biên nhận. Khi phục hồi hạ tầng, áp lại lần tắt, lần loại, xóa bài, xóa tài khoản
 và hạn theo giờ hiện tại trước khi mở đọc. Thiếu căn cứ thì giữ đóng lịch sử.
 
-**Phạm vi phê duyệt.** [O-08 và O-10](../publication/README.md) đều còn r1 `OPEN`,
-r2 `PENDING`. Xóa từng bài hiện chặn đọc và giữ dữ liệu dưới hàng rào xóa. [DEL-04 và DEL-08](../accounts/README.md#del-04)
+**Phạm vi phê duyệt.** [O-08@r2 và O-10@r2](../publication/README.md) `PRODUCT_CONFIRMED`
+ngày 25/12/2026: xóa vĩnh viễn, dọn chậm nhất 30 ngày. Hiện xóa từng bài mới chặn đọc và còn giữ dữ liệu dưới hàng rào xóa. [DEL-04 và DEL-08](../accounts/README.md#del-04)
 đã quy định dọn khi xóa tài khoản, còn [proposal tài khoản](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml)
 đang chờ ký. Quyết định R9 chỉ cho phép dọn mốc sáng tác mới theo hạn riêng. Không suy quyền dọn nháp hiện tại, revision hay hồ sơ duyệt.
 

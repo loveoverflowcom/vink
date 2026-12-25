@@ -1,0 +1,21 @@
+version = 1
+id = "O-09"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "5d9c38545bf69b1d6f3fa58d6a81e344cef05b6cac6158a2eeaf51d1b84cadd0"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Trang thay thế của bài đã xóa chỉ có câu thông báo và nhận xét đủ điều kiện"
+resolution = """
+Trang ở URL cũ sau khi tác giả xóa bài chỉ hiện câu “Nội dung đã được tác giả xoá” và các nhận xét đủ điều kiện. Không hiện tiêu đề, trích đoạn, thẻ, chủ đề, bộ sưu tập, tên hay ảnh tác giả, kể cả trong metadata và dữ liệu có cấu trúc.
+Quy tắc này chỉ áp cho trang công khai ở URL cũ. Danh sách Đã lưu riêng tư theo VDR-SAVED-WORKS. Trang thu hồi sau kiểm duyệt theo O-17.
+"""
+rationale = """
+Khớp với hành vi hiện tại và với quyền rút tác phẩm của tác giả. Hiện tiêu đề hoặc tên tác giả sẽ để lại một phần nội dung đã xóa. Đánh đổi: người mở liên kết cũ không biết đây từng là bài nào.
+"""
+requires = ["O-05@r2"]
+related_ids = ["PUB-04"]

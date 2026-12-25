@@ -50,7 +50,8 @@ Saved vẫn giữ quan hệ của người từng lưu và bỏ hàng khi Reader
 Migration 20261215000000 thêm receipt delete, cập nhật projection Saved, giới hạn revision xét
 duyệt và thêm marker Điểm Vink. Dữ liệu lifecycle terminal chặn UPDATE đảo trạng thái.
 Đổi nhãn dữ liệu cũ hoặc xóa payload riêng theo lịch giữ dữ liệu mới cần quyết định riêng.
-O-08@r2 và O-10@r2 vẫn PENDING. Lượt xóa từng tác phẩm giữ payload dưới hàng rào terminal.
+O-08@r2 và O-10@r2 đã được chủ sản phẩm ký ngày 25/12/2026. Runtime còn lệch: lượt xóa từng tác phẩm
+mới dựng hàng rào terminal và vẫn giữ payload. Job dọn chậm nhất 30 ngày là `NOT_IMPLEMENTED`.
 DEL tiếp tục dùng cleanup hiện có cho yêu cầu chủ tài khoản. Bản sao tạo sau commit đã có hàng
 rào trong App. Bản sao trước commit không được phục vụ cho tới khi có bằng chứng ở mục sau.
 
