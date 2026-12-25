@@ -217,8 +217,9 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   cho [#762](https://github.com/loveoverflowcom/vink/issues/762).
   Dữ liệu đang tải có status trong form; lỗi đọc có Thử lại. Trường có nhãn và lỗi gắn
   với input. Lỗi validate đưa focus về trường lỗi đầu, giữ Unicode và những lựa chọn khác.
-  Lỗi mạng giữ chữ. Theo #724, Bút danh và Giới thiệu lưu theo lần chốt hợp lệ sau cùng
-  ở từng trường. Nếu mất phản hồi ghi, form giữ chữ và hiện Thử lại. Quyền riêng tư
+  Lỗi mạng giữ chữ. Theo #724, Bút danh và Giới thiệu lưu theo lần xác nhận hợp lệ sau cùng
+  ở từng trường, bằng [nút ✓ cạnh ô](../accounts/account-profile-design.md#nút-xác-nhận-từng-trường)
+  hoặc bàn phím. Nếu mất phản hồi ghi, form giữ chữ và ✓ dùng để thử lại. Quyền riêng tư
   yêu cầu chọn lại khi phiên bản đã cũ. Đổi tài khoản xóa form và nháp của phiên cũ.
 - **Owner UI.** Dùng TextField, RadioGroup segmented, Button, InlineNotice theo owner hiện có.
   Cần form có version và state nháp theo phiên, dùng AccountPanel cho lối tài khoản.

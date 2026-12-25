@@ -16,6 +16,9 @@ const BACK = '#profile-back';
 const BIO_SCOPE = '#profile-bio-policy';
 const BIO_PUBLIC = BIO_SCOPE + '-everyone';
 const BIO_PRIVATE = BIO_SCOPE + '-self';
+const save = field => field + '-save';
+const cancel = field => field + '-cancel';
+const retries = field => `${q(save(field))}?.getAttribute('aria-label')?.startsWith('Thử lại')`;
 const SAME_NAME = 'Một bút danh tiếng Việt rất dài dùng chung trên tác phẩm và nhận xét';
 const own = (page) => page.eval(`fetch('${API}').then(r => r.json())`);
 const selector = (id) => '#' + id;
@@ -360,6 +363,42 @@ async function invalidFieldForcedColors(page, check) {
   }
 }
 
+// Only ✓ or the keyboard sends. Leaving the field keeps the text, ✕ returns the stored one.
+async function confirmPair(page, {check, writes, a}) {
+  const box = () => page.eval(`(() => {
+    const r = ${q(BIO)}.getBoundingClientRect(), n = ${q(NAME)}.getBoundingClientRect();
+    return [n.height, r.top - n.top, r.height].map(Math.round).join();
+  })()`);
+  await page.waitFor(`!${q(save(NAME))} && !${q(cancel(NAME))}`, 'stored text shows no pair');
+  await page.eval(`${q(NAME)}.blur()`);
+  const idle = await box();
+  await fill(page, NAME, 'Tên chưa bấm lưu');
+  await page.waitFor(`${q(save(NAME))} && ${q(cancel(NAME))}`, 'changed text offers ✓ and ✕');
+  await page.eval(`${q(BIO)}.focus()`);
+  await page.waitFor(`${q(NAME+'-feedback')}?.textContent.includes('Chưa lưu')`, 'leaving the field says it is not saved');
+  check(writes.length===0 && (await own(page)).pen_name===a.pen_name &&
+    await page.eval(`${q(NAME)}.value==='Tên chưa bấm lưu'`), 'leaving the field sends nothing and keeps the text');
+  check(await box()===idle, 'the pair and its status move neither field');
+  await page.click(cancel(NAME));
+  await page.waitFor(`${q(NAME)}.value===${JSON.stringify(a.pen_name)} && !${q(save(NAME))}`, '✕ returns the stored name');
+  await fill(page, NAME, 'Tên gõ rồi trả lại');
+  await fill(page, NAME, a.pen_name);
+  await page.waitFor(`!${q(save(NAME))} && !${q(NAME+'-feedback')}`, 'typing back to the stored name leaves nothing to save');
+  await fill(page, NAME, '   ');
+  await page.key('Tab');
+  await page.waitFor(`document.activeElement===${q(save(NAME))}`, 'Tab reaches ✓ after the field');
+  await page.key('Enter');
+  await page.waitFor(`${q(NAME)}.getAttribute('aria-invalid')==='true' && document.activeElement===${q(NAME)}`,
+    'an invalid ✓ returns focus to the text');
+  await page.key('Tab');
+  await page.key('Tab');
+  await page.waitFor(`document.activeElement===${q(cancel(NAME))}`, 'Tab reaches ✕ after ✓');
+  await page.key('Enter');
+  await page.waitFor(`${q(NAME)}.value===${JSON.stringify(a.pen_name)} && document.activeElement===${q(NAME)}`,
+    'a keyboard ✕ returns focus to the text');
+  check(writes.length===0, 'cancel and invalid text send no request');
+}
+
 async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   const writes = [];
   const watch = event => {
@@ -378,6 +417,7 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   await fill(page, NAME, '  ' + a.pen_name + '  ');
   await page.key('Enter');
   check(writes.length===0,'normalized identical name sends no request');
+  await confirmPair(page, {check, writes, a});
   // The real fields can hold separate drafts (e.g. user re-entry). Seed the second
   // native input without moving focus, then use keyboard commits on the active field.
   await page.eval(`(() => {
@@ -420,7 +460,7 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   check(await dropped.held()===200 && (await own(page)).bio===textWithoutAck,
     'the real Bio commit is visible to GET while its write response is held');
   await dropped.finish(true);
-  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Thử lại')`,
+  await page.waitFor(`${retries(BIO)} && ${q(cancel(BIO))}`,
     'a matching read-back after a lost ACK offers manual retry');
   check(await page.eval(`${q(BIO)}.value===${JSON.stringify(textWithoutAck)} &&
     !${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`),
@@ -443,7 +483,7 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   await page.send('Fetch.enable',{patterns:[{urlPattern:'*'+API,requestStage:'Request'}]});
   await fill(page,BIO,'Chữ chưa lưu');
   await page.key('Enter',2);
-  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Thử lại')`,'unknown result offers read-back');
+  await page.waitFor(`${retries(BIO)} && !${q(cancel(BIO))}`,'unknown result offers read-back and no way to undo it');
   page.cdp.listeners=page.cdp.listeners.filter(l=>l!==offline);
   await page.send('Fetch.disable');
   check(failed.join(',')==='PUT,GET' && (await own(page)).bio===bio,'unreachable write leaves durable bio alone');
@@ -452,23 +492,20 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   await page.click('#profile-leave-keep');
   await page.waitFor(q('#edit-profile-link'),'return to Account during unknown result');
   await page.click('#edit-profile-link');
-  await page.waitFor(`${q(BIO)}?.value==='Chữ chưa lưu' && ${q(BIO+'-feedback button')}?.textContent.includes('Thử lại')`,
+  await page.waitFor(`${q(BIO)}?.value==='Chữ chưa lưu' && ${retries(BIO)}`,
     'route re-entry keeps the uncertain command');
-  await page.click(BIO+'-feedback button');
-  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Thử lại') && ${q(BIO+'-feedback')}?.textContent.includes('Chưa xác nhận được lần lưu')`,'unchanged read-back requires explicit retry');
+  await page.click(save(BIO));
+  await page.waitFor(`${retries(BIO)} && ${q(cancel(BIO))} && ${q(BIO+'-feedback')}?.textContent.includes('Chưa xác nhận được lần lưu')`,'unchanged read-back requires explicit retry');
   check((await own(page)).bio===bio,'read-back does not replay an unseen command');
-  await page.click(BIO+'-feedback button');
+  await page.click(save(BIO));
   await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'explicit retry stored the requested bio');
   await fill(page,BIO,'');
-  await page.eval(`${q(BIO)}.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));${q(NAME)}.focus()`);
-  check((await own(page)).bio==='Chữ chưa lưu','blur during composition defers clearing the stored bio');
-  await page.eval(`${q(BIO)}.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))`);
-  await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'composition end settles the deferred blur');
+  await page.click(save(BIO));
+  await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'✓ clears the stored bio');
   check((await own(page)).bio===null,'clearing bio is persisted as null');
   await fill(page,BIO,bio);
-  await page.eval(`${q(NAME)}.focus()`);
-  await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'ordinary text blur commits bio');
-
+  await page.click(save(BIO));
+  await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'✓ restores the bio');
 }
 
 async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnswer, openPage, switchActor, b, bio}) {
@@ -529,7 +566,8 @@ async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnsw
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     delete window.profileAckGate;
   })()`);
-  check(await staleTab.eval(`${q(BIO)}.value==='Chữ mới chưa chốt' && !${q(BIO+'-feedback')}`) &&
+  check(await staleTab.eval(`${q(BIO)}.value==='Chữ mới chưa chốt' &&
+    !/Đã lưu|Đang lưu/.test(${q(BIO+'-feedback')}?.textContent ?? '')`) &&
     (await own(staleTab)).bio==='Chờ trả kết quả','late ACK cannot erase new text, claim Saved or send the old queue');
   await fill(staleTab,BIO,bio);
   await staleTab.key('Enter',4);
@@ -916,7 +954,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   staleTab.cdp.listeners=staleTab.cdp.listeners.filter(l=>l!==watchPut);
   check((await own(staleTab)).bio==='Một đoạn nữa.' &&
     await staleTab.eval(`document.activeElement===${q(BIO)} && ${q(BIO)}.value==='Một đoạn nữa.' &&
-      !${q(BIO+'-feedback button')} && !${q(NAME)}.readOnly`),
+      !${q(save(BIO))} && !${q(NAME)}.readOnly`),
     'the durable winner keeps focus and the other fields stay editable');
   await staleTab.capture('author-profile-same-field-saved',{scenario:'final intentional Bio save', textScale:100});
   await fill(staleTab,BIO,bio);

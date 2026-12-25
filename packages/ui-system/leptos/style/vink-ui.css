@@ -1055,6 +1055,26 @@
   inset-inline-end: 0;
   translate: 0 -50%;
 }
+/* Host actions sit inside the indicator line. The input reserves two targets even while the slot
+ * is empty, so neither the value nor the next field moves when they appear. */
+.vk-ui-field__actions {
+  position: absolute;
+  inset-block-end: 50%;
+  inset-inline-end: 0;
+  translate: 0 50%;
+  display: flex;
+}
+.vk-ui-input--area ~ .vk-ui-field__actions {
+  inset-block-end: 0;
+  translate: none;
+}
+.vk-ui-field--underline .vk-ui-field__control[data-actions] .vk-ui-input {
+  padding-inline-end: calc(2 * var(--vk-density-control-height));
+}
+.vk-ui-field--underline .vk-ui-field__control[data-actions] .vk-ui-input--area {
+  padding-inline-end: 0;
+  padding-block-end: var(--vk-density-control-height);
+}
 /* Label-size text in a select is shorter than body text in an input. Both keep the input's height,
  * so their lines meet when they share a row at any text size. */
 .vk-ui-field.vk-ui-field--underline .vk-ui-select--underline {

@@ -1111,7 +1111,7 @@
       {
         "owner": "apps/vink-web/src/pages/profile/browser.rs",
         "reason": "Nhãn trường, vùng nhập và trạng thái hiển thị hồ sơ.",
-        "families": "#quyen-rieng-tu .vk-profile-form .vk-profile-setting-row .vk-profile-setting-row--static .vk-profile-setting-row__value .vk-profile-settings-list"
+        "families": "#quyen-rieng-tu .vk-profile-confirm .vk-profile-form .vk-profile-setting-row .vk-profile-setting-row--static .vk-profile-setting-row__value .vk-profile-settings-list"
       },
       {
         "owner": "apps/vink-web/src/pages/profile/browser/avatar.rs",
@@ -1313,7 +1313,7 @@
       {
         "owner": "packages/ui-system/leptos/src/field.rs",
         "reason": "Control native, placeholder, nhãn và trạng thái validation.",
-        "families": ".vk-ui-choice .vk-ui-choice--switch .vk-ui-choice__input .vk-ui-choice__state .vk-ui-choice__target .vk-ui-field .vk-ui-field--auth .vk-ui-field--floating .vk-ui-field--underline .vk-ui-field__control .vk-ui-field__control--select .vk-ui-field__error .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-field__reveal .vk-ui-group .vk-ui-group--segmented .vk-ui-group__note .vk-ui-input .vk-ui-input--area .vk-ui-input--grow .vk-ui-link .vk-ui-otp__indicators .vk-ui-search .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__query .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__icon .vk-ui-segmented__target .vk-ui-select .vk-ui-select--icon-tonal .vk-ui-select--underline .vk-ui-visually-hidden"
+        "families": ".vk-ui-choice .vk-ui-choice--switch .vk-ui-choice__input .vk-ui-choice__state .vk-ui-choice__target .vk-ui-field .vk-ui-field--auth .vk-ui-field--floating .vk-ui-field--underline .vk-ui-field__actions .vk-ui-field__control .vk-ui-field__control--select .vk-ui-field__error .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-field__reveal .vk-ui-group .vk-ui-group--segmented .vk-ui-group__note .vk-ui-input .vk-ui-input--area .vk-ui-input--grow .vk-ui-link .vk-ui-otp__indicators .vk-ui-search .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__query .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__icon .vk-ui-segmented__target .vk-ui-select .vk-ui-select--icon-tonal .vk-ui-select--underline .vk-ui-visually-hidden"
       },
       {
         "owner": "packages/ui-system/leptos/src/layout.rs",

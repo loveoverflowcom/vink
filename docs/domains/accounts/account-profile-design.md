@@ -17,9 +17,9 @@ dùng dữ liệu minh họa. Product dùng token Vink và dữ liệu của phi
 | A3 Quản lý tài khoản (#718) | `/toi?quan-ly=tai-khoan`. BackLink về Tài khoản trả focus về hàng Quản lý tài khoản. Back và H1 hiện từ đầu vùng nội dung, kể cả lúc kiểm tra phiên. Cột `--vk-measure`. Icon Back, H1 và các nhóm cùng một trục trái; vùng chạm 48 px của Back lấn ra ngoài trục. H1 serif cỡ headline, dưới là dòng phụ màu dịu “Quản lý thông tin đăng nhập và dữ liệu cá nhân”. Tiêu đề nhóm là H2 sans cỡ label, màu dịu. Mỗi nhóm là danh sách phân đoạn không viền: mỗi hàng là một mặt `surface-container-low` cao tối thiểu 56 px, các hàng cách nhau khe 2 px, nhóm bo góc ngoài `radius-lg`. Nhóm **Đăng nhập và bảo mật** gồm Email đăng nhập, Phương thức đăng nhập, Thiết bị và phiên đăng nhập và Xác thực hai bước. Email là địa chỉ đã xác minh của phiên, chỉ đọc: nhãn nhỏ màu dịu, địa chỉ sáng hơn trên một dòng riêng, cuối hàng là nhãn nền tonal “Đã xác minh” kèm dấu tích (không dùng icon khiên trùng với Xác thực hai bước). Khi hẹp hoặc chữ lớn, nhãn này xuống dưới địa chỉ. Khi tải chậm, chỉ hàng Email có chỉ báo UIS-03, và khi lỗi có Thử lại ngay trong hàng. Nhóm **Dữ liệu tài khoản** gồm Tải dữ liệu của bạn và [Xóa tài khoản](account-deletion-design.md). Bốn chức năng chưa có là hàng tĩnh màu dịu với nhãn nền tonal “Sắp ra mắt”: không focus, không chevron, không request và không giả trạng thái. Xóa tài khoản là link thật duy nhất, nằm trong khối riêng nền pha màu lỗi, không viền, chữ và icon thùng rác màu lỗi, có dòng phụ “Xóa vĩnh viễn tài khoản và dữ liệu liên quan”. Khách và tài khoản bị đình chỉ chỉ thấy lời nhắc đăng nhập và Hỗ trợ quản lý tài khoản. |
 | A4 Quyền riêng tư (#858) | `/toi/quyen-rieng-tu`. Cùng cột với Chỉnh hồ sơ, từ trên xuống gồm BackLink Tài khoản, H1 Quyền riêng tư và vùng thiết lập. BackLink trả focus về hàng Quyền riêng tư. Vùng thiết lập dùng cùng radio, xác nhận, phiên bản và quy tắc lưu của R3 cho Giới thiệu, Người theo dõi bạn và Bạn đang theo dõi, kèm ghi chú ảnh đại diện khi có. Trên màn hẹp, các ô xuống dưới nhãn theo R3. Header hiện trong lúc đọc, chỉ vùng thiết lập chờ dữ liệu của phiên. Lỗi đọc có Thử lại tại chỗ. |
 | R1 Đầu trang (#778) | Back về Tài khoản ở dòng trên, H1 Chỉnh hồ sơ ở dòng riêng, cùng kiểu chữ Title với Tài khoản. Pill có chữ trên desktop, tròn 48 CSS px trên mobile. Link về entry của Tài khoản có sẵn khi mở trang trực tiếp. Trang dùng cùng cột với Tài khoản: căn trái theo vùng nội dung, rộng tối đa `--vk-measure`. |
-| R2 Nội dung (#778, delta #478) | Hai phần **Hồ sơ → Quyền riêng tư**, tách bằng khoảng trống thay cho đường kẻ. Vùng ảnh đại diện preset ([#762](https://github.com/loveoverflowcom/vink/issues/762)) là điểm nhấn, rồi Bút danh, Giới thiệu và hàng Địa chỉ tác giả. Bút danh và Giới thiệu dùng cùng TextField FloatingTonal: nhãn chỉ là “Bút danh”, “Giới thiệu”, không hiện “(bắt buộc)” hay dòng trợ giúp. “Luôn công khai, có thể trùng tên.” và “Lưu khi rời ô hoặc nhấn Ctrl + Enter.” là mô tả gắn qua `aria-describedby`; `required` native mang trạng thái bắt buộc. Giới thiệu có placeholder “Viết đôi lời về bạn…”, tăng 3–8 dòng, không có tay kéo. Trạng thái lưu và lỗi của từng ô hiện ngay dưới ô. Hàng Địa chỉ tác giả nền tonal gồm @handle, dòng phụ (“Chưa thiết lập”, “Còn n lượt đổi.” hoặc “Đã hết lượt đổi.”) và nút tonal **Thiết lập địa chỉ** hoặc **Đổi địa chỉ**, không có nút khi hết lượt. |
+| R2 Nội dung (#778, delta #478) | Hai phần **Hồ sơ → Quyền riêng tư**, tách bằng khoảng trống thay cho đường kẻ. Vùng ảnh đại diện preset ([#762](https://github.com/loveoverflowcom/vink/issues/762)) là điểm nhấn, rồi Bút danh, Giới thiệu và hàng Địa chỉ tác giả. Bút danh và Giới thiệu dùng cùng TextField FloatingTonal: nhãn chỉ là “Bút danh”, “Giới thiệu”, không hiện “(bắt buộc)” hay dòng trợ giúp. “Luôn công khai, có thể trùng tên. Nhấn Enter để lưu, Esc để hủy.” và “Nhấn Ctrl + Enter để lưu, Esc để hủy.” là mô tả gắn qua `aria-describedby`; `required` native mang trạng thái bắt buộc. Giới thiệu có placeholder “Viết đôi lời về bạn…”, tăng chiều cao theo nội dung, không có tay kéo và không cuộn bên trong ô. Trạng thái lưu và lỗi của từng ô hiện ngay dưới ô. Hàng Địa chỉ tác giả nền tonal gồm @handle, dòng phụ (“Chưa thiết lập”, “Còn n lượt đổi.” hoặc “Đã hết lượt đổi.”) và nút tonal **Thiết lập địa chỉ** hoặc **Đổi địa chỉ**, không có nút khi hết lượt. |
 | R3 Quyền riêng tư (#778, delta #478) | Danh sách cài đặt theo nhóm, không viền. Nhóm Quyền riêng tư (`#quyen-rieng-tu`) gồm ba nhóm có nhãn ngắn: **Hồ sơ** (hàng tĩnh Ảnh đại diện · “Luôn công khai” khi có bộ chọn preset [#762](https://github.com/loveoverflowcom/vink/issues/762), rồi Giới thiệu), **Người theo dõi bạn** (Danh sách, Số lượng) và **Bạn đang theo dõi** (Số lượng và danh sách, [#714](https://github.com/loveoverflowcom/vink/issues/714)). Các hàng của một nhóm là khối nền `surface-container-low` cách nhau 2 px, góc ngoài `lg`. Hàng chỉ hiện tên quyền; mô tả phạm vi là mô tả của radiogroup qua `aria-describedby`. Mỗi quyền có hai radio chia đều chiều rộng, nền `surface-container-high`. Ô đã lưu dùng `primary-container` với dấu tích trước chữ. Hàng có vùng nội dung từ 31rem đặt tên ở trái và cụm 18rem ở phải, căn giữa theo chiều dọc. Hẹp hơn thì cụm chiếm cả dòng dưới tên, xếp dọc khi không đủ chỗ. Khoảng cách giữa các nhóm 24px. Hàng tĩnh không focus. |
-| R4 Chốt từng trường (#609, delta #724) | Bút danh chốt khi rời ô hoặc Enter. Giới thiệu chốt khi rời ô hoặc Ctrl/Cmd+Enter. Escape khôi phục phần chưa chốt. Trường đang lưu hoặc gặp lỗi hiện lời nhắc ngắn cạnh ô, kèm Thử lại khi có thể. |
+| R4 Xác nhận từng trường (#609, #724, delta 25/12/2026) | Bút danh và Giới thiệu chỉ lưu khi người dùng xác nhận: bấm ✓, nhấn Enter ở Bút danh hoặc Ctrl/Cmd+Enter ở Giới thiệu. Rời ô không gửi gì. ✕ hoặc Escape trả về bản đã lưu. Bố cục và trạng thái ở [Nút xác nhận](#nút-xác-nhận-từng-trường). |
 
 Bố cục R1–R3 theo phương án A của [#778](https://github.com/loveoverflowcom/vink/issues/778),
 chủ sản phẩm chọn ngày 02/12/2026; thiết kế tương tác ở
@@ -30,7 +30,7 @@ Ngày 06/12/2026 chủ sản phẩm yêu cầu giảm chữ, đồng nhất Text
 và nhóm không nền của bản 02/12. Segmented vẫn hiện cả hai lựa chọn ngay tại hàng, không thêm bước
 mở hàng, để giữ hợp đồng bàn phím và xác nhận của R3. Trạng thái lưu của cả hai ô nằm ngay dưới ô.
 Concept có thanh “Hủy / Lưu thay đổi” và bốn hàng quyền Kết nối; A không dùng hai điểm này vì
-mâu thuẫn R4 và #714.
+mâu thuẫn R4 và #714. Nút xác nhận ngày 25/12/2026 thuộc riêng từng ô, trang vẫn không có thanh lưu chung.
 
 R2–R3 mô tả Web trước Avatar System. Khi triển khai [#762](https://github.com/loveoverflowcom/vink/issues/762),
 dùng [delta preset](../social-graph/social-profile-design.md#edit-profile) cho vùng ảnh,
@@ -46,7 +46,7 @@ label, lỗi và IME. Từ [R1-PR2 (#921)](../../../packages/ui-system/shared/co
 Bút danh, Giới thiệu và địa chỉ tác giả dùng nền trong suốt và nhãn cố định phía trên.
 Vạch đáy 1 px tăng lên 2 px khi focus. Lỗi giữ vạch màu lỗi và dòng lỗi có icon.
 Forced colors dùng outline `Highlight` khi focus. AuthTonal giữ công thức riêng.
-Giới thiệu tăng chiều cao khoảng 3–8 dòng
+Giới thiệu tăng chiều cao theo nội dung
 và bỏ tay kéo khi hỗ trợ `field-sizing`.
 Desktop/mobile dùng 100% và 125% từ Giao diện. 200% dùng root-font stress riêng.
 
@@ -87,6 +87,7 @@ thuộc màn bị hủy và trạng thái của màn cũ được bỏ.
   và thuộc tính `id` hoặc `data-profile-return` khi cần. Guard/router thuộc host.
 - `TextField variant=Underline mode=… described_by=…` và
   `TextArea variant=Underline grow=true mode=… described_by=…` dùng cùng recipe và input native.
+  Cả hai nhận `actions` cho cặp ✓ ✕.
   `described_by` nối mô tả của host trước trợ giúp và lỗi. Trạng thái disabled/read-only và giá
   trị theo phiên đến từ form.
 
@@ -100,10 +101,43 @@ thuộc màn bị hủy và trạng thái của màn cũ được bỏ.
 | Auth, editor format, Desk, discovery filters | Các control dùng variant hiện hành. Giao diện giữ RadioGroup chuẩn, theme/text/rail và storage scope theo thành viên. |
 | Microcopy | [PR #586](https://github.com/loveoverflowcom/vink/pull/586) là draft khi bắt đầu. Copy Bút danh, Giới thiệu, Thiết lập và Lưu trong các vùng R5 tương thích với PR đó. Auth và Following theo PR #586. |
 
+## Nút xác nhận từng trường
+
+Chủ sản phẩm chốt ngày 25/12/2026 theo [bản bấm thử](https://claude.ai/artifact/Dq9cWmBDGgc8iNtUPD1B9r)
+(riêng tư, chủ sở hữu chia sẻ khi cần). Phần này thay quy tắc chốt khi rời ô của #609 và #724.
+
+```text
+#profile-fields
+  Bút danh   [ chữ đang nhập                     (✓)(✕) ]   nút ở giữa hàng, sát phải
+             trạng thái hoặc lỗi
+  Giới thiệu [ chữ đang nhập, tăng theo nội dung        ]
+             [                                   (✓)(✕) ]   nút ở hàng cuối, trên vạch đáy
+             trạng thái hoặc lỗi
+```
+
+| Trạng thái | Nút | Dòng dưới ô |
+| --- | --- | --- |
+| Chữ đúng bằng bản đã lưu | Không có | Trống |
+| Chữ khác bản đã lưu, đang ở trong ô | ✓ ✕ | Trống |
+| Chữ khác bản đã lưu, đã rời ô | ✓ ✕ | “Chưa lưu.” |
+| Đang ghi đúng chữ trên màn hình | ✓ thành chỉ báo chờ | “Chờ lưu…”, “Đang lưu…” |
+| Lưu xong | Không có | “Đã lưu.” trong ba giây |
+| Lần ghi hỏng hoặc chưa rõ kết quả | ✓ thử lại, ✕ | “Chưa lưu được.” hoặc “Chưa xác nhận được lần lưu.”, kèm “Bấm dấu tích để thử lại.” |
+| Chưa đọc lại được sau khi mất phản hồi | Chỉ ✓ | “Chưa xác nhận được lần lưu. Bấm dấu tích để thử lại.” |
+| Chữ không hợp lệ khi bấm ✓ | ✓ ✕ | Lỗi của ô, focus về ô |
+
+- Chỗ của hai nút và một dòng trạng thái luôn được giữ, nên ô bên dưới không xê dịch khi chúng hiện ra.
+- ✕ vắng mặt khi kết quả của chính chữ đó còn chưa rõ, vì App có thể đã ghi. Gõ tiếp thì ✕ hiện lại.
+- Mỗi nút có vùng chạm 48 px, phần tô 36 px. ✓ dùng màu hành động chính, ✕ dùng nền trung tính.
+- Tab đi từ ô tới ✓ rồi ✕. Bấm bằng con trỏ giữ focus tại chỗ. Bấm bằng bàn phím trả focus về ô.
+- Tên tiếp cận là “Lưu bút danh”, “Hủy thay đổi bút danh”, và “Thử lại: Bút danh” khi cần thử lại.
+- Enter khi bộ gõ đang ghép chữ không lưu.
+- Rời trang khi còn chữ chưa lưu vẫn hỏi như trước.
+
 ## Chỉnh từng trường (#609, #724)
 
 [#724](https://github.com/loveoverflowcom/vink/issues/724) thay phần chọn phiên bản của #292/#336
-và #609 (PR #662). Bút danh và Giới thiệu lưu theo lần chốt hợp lệ sau cùng của từng ô. Bản lưu
+và #609 (PR #662). Bút danh và Giới thiệu lưu theo lần xác nhận hợp lệ sau cùng của từng ô. Bản lưu
 ở hai ô khác nhau được giữ đồng thời. Sau khi App từ chối vì phiên bản cũ, Web đọc hồ sơ hiện hành
 và thử lại tối đa một lần cho ý định nội dung đã chốt. Mất phản hồi giữ chữ và hiện Thử lại.
 “Đã lưu” chỉ xuất hiện khi nhận phản hồi ghi của lần lưu hiện tại.

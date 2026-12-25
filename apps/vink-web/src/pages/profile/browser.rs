@@ -5,7 +5,7 @@ mod read;
 
 use super::{
     ProfilePage,
-    inline::{Field, Policy, Status},
+    inline::{Confirm, Field, Policy, Status},
     privacy::{PrivacySelect, choice_id},
 };
 use crate::{
@@ -19,8 +19,9 @@ pub(super) use read::OwnProfileLink;
 use read::RetryProfileRead;
 pub(crate) use read::provide_profile;
 use vink_ui::{
-    Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant, Heading, HeadingLevel, Icon,
-    IconName, IconSize, TextArea, TextField, TextInput, TypeRole,
+    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant,
+    Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, TextArea, TextField, TextInput,
+    TypeRole,
 };
 use wasm_bindgen::JsCast;
 
@@ -139,30 +140,14 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
             }
         })
     };
-    let navigating = StoredValue::new(false);
-    let down = window_event_listener(leptos::ev::mousedown, move |ev| {
-        navigating.set_value(
-            ev.target()
-                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-                .and_then(|el| el.closest("a[href]").ok().flatten())
-                .is_some(),
-        );
-    });
-    let up = window_event_listener(leptos::ev::mouseup, move |_| navigating.set_value(false));
     let unload = window_event_listener(leptos::ev::beforeunload, move |ev| {
         if unsaved() {
             ev.prevent_default();
         }
     });
-    on_cleanup(move || {
-        down.remove();
-        up.remove();
-        unload.remove();
-    });
+    on_cleanup(move || unload.remove());
     let guard = crate::navigation::use_navigation_guard();
     let destination = RwSignal::new(None::<String>);
-    let skip_blur =
-        Signal::derive(move || navigating.get_value() || destination.with(Option::is_some));
     let source_link = StoredValue::new_local(None::<web_sys::HtmlAnchorElement>);
     let released = StoredValue::new(false);
     let registration = guard.register(move |to| {
@@ -183,7 +168,6 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
             return;
         };
         let link = source_link.get_value();
-        navigating.set_value(true);
         destination.set(None);
         // Let Dialog restore focus before the link's own return/focus handler runs.
         request_animation_frame(move || {
@@ -196,7 +180,6 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
                 guard.go(&to);
             }
             released.try_set_value(false);
-            navigating.try_set_value(false);
         });
     };
     on_cleanup(move || guard.unregister(registration));
@@ -224,8 +207,8 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
             {handle.map(|handle| view! {
                 <avatar::ProfileAvatar form />
                 <div id="profile-fields" class="vk-profile-identity grid min-w-0 gap-vk-4">
-                    <InlineText form field=Field::Name skip_blur />
-                    <InlineText form field=Field::Bio skip_blur />
+                    <InlineText form field=Field::Name />
+                    <InlineText form field=Field::Bio />
                     <handle::HandleRow controller=handle />
                 </div>
                 <handle::HandleDialog controller=handle />
@@ -292,50 +275,28 @@ fn link_destination(link: &web_sys::HtmlAnchorElement) -> String {
     format!("{}{}{}", link.pathname(), link.search(), link.hash())
 }
 
+/// One text field with its own ✓ / ✕. Only ✓ or the keyboard sends; leaving the field keeps the
+/// text on screen and says it is not saved.
 #[component]
-fn InlineText(form: Form, field: Field, skip_blur: Signal<bool>) -> impl IntoView {
+fn InlineText(form: Form, field: Field) -> impl IntoView {
     let composing = StoredValue::new(false);
-    let pending_blur = StoredValue::new(false);
+    let focused = RwSignal::new(false);
     let value = Memo::new(move |_| form.read(|e| e.text(field)));
+    let confirm = Memo::new(move |_| form.read(|e| e.confirm(field)));
     let error = Memo::new(move |_| {
-        form.read(|e| {
-            e.invalid(field)
-                .then(|| feedback(Status::Invalid, field).to_owned())
-        })
+        form.read(|e| e.invalid(field).then(|| feedback(Status::Invalid, field)))
+    });
+    let draft = Signal::derive(move || {
+        !focused.get() && matches!(confirm.get(), Confirm::Ready { retry: false, .. })
     });
     let typed = Callback::new(move |input: TextInput| {
         composing.set_value(input.composing);
         form.change(|e| e.input(field, input.value));
-        if !input.composing && pending_blur.get_value() {
-            // Some IMEs deliver the final input after compositionend in this frame.
-            request_animation_frame(move || {
-                if form.live()
-                    && pending_blur.try_get_value() == Some(true)
-                    && !composing.get_value()
-                {
-                    pending_blur.set_value(false);
-                    if !skip_blur.get_untracked() {
-                        form.commit(field);
-                    }
-                }
-            });
-        }
     });
     let is_field = move |target: Option<web_sys::EventTarget>| {
         target
             .and_then(|node| node.dyn_into::<web_sys::Element>().ok())
             .is_some_and(|node| node.id() == field.id())
-    };
-    let blur = move |event: web_sys::FocusEvent| {
-        // Removing a focused private field can dispatch focusout during scope teardown.
-        if !form.live() || !is_field(event.target()) || skip_blur.get_untracked() {
-            return;
-        }
-        if composing.get_value() {
-            pending_blur.set_value(true);
-        } else {
-            form.commit(field);
-        }
     };
     let keydown = move |event: web_sys::KeyboardEvent| {
         if !is_field(event.target())
@@ -353,38 +314,90 @@ fn InlineText(form: Form, field: Field, skip_blur: Signal<bool>) -> impl IntoVie
             }
             "Enter" if field == Field::Name || event.ctrl_key() || event.meta_key() => {
                 event.prevent_default();
-                form.commit(field);
+                form.save(field);
             }
             _ => {}
         }
     };
     let note_id = format!("{}-note", field.id());
     let note = if field == Field::Name {
-        "Luôn công khai, có thể trùng tên."
+        "Luôn công khai, có thể trùng tên. Nhấn Enter để lưu, Esc để hủy."
     } else {
-        "Lưu khi rời ô hoặc nhấn Ctrl + Enter."
+        "Nhấn Ctrl + Enter để lưu, Esc để hủy."
     };
+    let actions = move || view! { <ConfirmActions form field confirm /> };
     view! {
         <div class="grid min-w-0 gap-vk-1"
             on:compositionstart=move |_| composing.set_value(true)
-            on:focusin=move |_| pending_blur.set_value(false) on:focusout=blur on:keydown=keydown>
+            on:focusin=move |event| focused.set(is_field(event.target()))
+            on:focusout=move |_| { focused.try_set(false); }
+            on:keydown=keydown>
             // Scope and commit hints are descriptions, not visible help; errors and save status stay visible.
             {if field==Field::Name {
                 view!{<TextField id=field.id() label=field.label() value on_input=typed error required=true native_required=true
-                    variant=FieldVariant::Underline described_by=Some(note_id.clone()) />}.into_any()
+                    variant=FieldVariant::Underline described_by=Some(note_id.clone()) actions />}.into_any()
             } else {
-                view!{<TextArea id=field.id() label=field.label() value on_input=typed error rows=3 grow=true
+                view!{<TextArea id=field.id() label=field.label() value on_input=typed error rows=3 grow=true grow_unbounded=true
                     placeholder="Viết đôi lời về bạn…"
-                    variant=FieldVariant::Underline described_by=Some(note_id.clone()) />}.into_any()
+                    variant=FieldVariant::Underline described_by=Some(note_id.clone()) actions />}.into_any()
             }}
             <p id=note_id hidden>{note}</p>
-            <Feedback form field />
+            // One caption line stays reserved, so a status never moves the next field. The
+            // field's own error takes that line's place.
+            <div class="min-h-[1lh] min-w-0 text-vk-caption" class:hidden=move || error.with(Option::is_some)>
+                <Feedback form field draft />
+            </div>
         </div>
     }
 }
 
-fn feedback(status: Status, field: Field) -> &'static str {
-    match status {
+/// ✓ saves the text on screen and ✕ returns to the saved one, in the field's reserved space.
+#[component]
+fn ConfirmActions(form: Form, field: Field, confirm: Memo<Confirm>) -> impl IntoView {
+    let name = field.label().to_lowercase();
+    let cancel_label = format!("Hủy thay đổi {name}");
+    let save_label = Signal::derive(move || match confirm.get() {
+        Confirm::Ready { retry: true, .. } => format!("Thử lại: {}", field.label()),
+        _ => format!("Lưu {name}"),
+    });
+    let state = Signal::derive(move || match confirm.get() {
+        Confirm::Saving => ActionState::Pending {
+            status: feedback(Status::Saving, field),
+        },
+        _ => ActionState::Enabled,
+    });
+    // A pointer press leaves focus where it was. A keyboard press is on a button about to
+    // leave, so its focus returns to the text.
+    let act = move |run: &dyn Fn()| {
+        let on_button = document()
+            .active_element()
+            .is_some_and(|el| el.closest(".vk-ui-field__actions").ok().flatten().is_some());
+        run();
+        if on_button || form.read(|e| e.invalid(field)) {
+            super::super::focus_recovery(field.id());
+        }
+    };
+    let cancellable =
+        Memo::new(move |_| matches!(confirm.get(), Confirm::Ready { cancel: true, .. }));
+    view! {
+        <Show when=move || confirm.get() != Confirm::Hidden>
+            <span class="vk-profile-confirm">
+                <IconButton id=format!("{}-save", field.id()) icon=IconName::Check label=save_label state
+                    on_press=move |_| act(&|| form.save(field)) />
+            </span>
+        </Show>
+        <Show when=move || cancellable.get()>
+            <span class="vk-profile-confirm">
+                <IconButton id=format!("{}-cancel", field.id()) icon=IconName::Close label=cancel_label.clone()
+                    surface=ActionSurface::Tonal
+                    on_press=move |_| act(&|| form.change(|e| e.escape(field))) />
+            </span>
+        </Show>
+    }
+}
+
+fn feedback(status: Status, field: Field) -> String {
+    let message = match status {
         Status::Idle => "",
         Status::Queued => "Chờ lưu…",
         Status::Saving => "Đang lưu…",
@@ -395,33 +408,53 @@ fn feedback(status: Status, field: Field) -> &'static str {
         Status::ReviewPrivacy => "Hãy kiểm tra quyền hiện tại trước khi chọn lại.",
         Status::Invalid if field == Field::Name => "Nhập bút danh hợp lệ, tối đa 80 ký tự.",
         Status::Invalid => "Nhập Giới thiệu hợp lệ, tối đa 500 ký tự.",
+    };
+    if retryable(status) && !matches!(field, Field::Policy(_)) {
+        format!("{message} Bấm dấu tích để thử lại.")
+    } else {
+        message.into()
     }
 }
 
+fn retryable(status: Status) -> bool {
+    matches!(
+        status,
+        Status::Retry | Status::Unconfirmed | Status::CheckFailed | Status::RefreshFailed
+    )
+}
+
+/// `draft`: an edited text field without focus. A text field retries with its ✓; a privacy row
+/// has no such pair, so it keeps a button here.
 #[component]
-fn Feedback(form: Form, field: Field) -> impl IntoView {
+fn Feedback(
+    form: Form,
+    field: Field,
+    #[prop(optional, into)] draft: Signal<bool>,
+) -> impl IntoView {
     let status = Memo::new(move |_| form.read(|e| e.status(field)));
-    let refocus = move || match field {
-        Field::Policy(_) => super::super::focus_recovery(format!("{}-row", field.id())),
-        _ => super::super::focus_recovery(field.id()),
-    };
+    let message = Memo::new(move |_| match status.get() {
+        Status::Invalid => String::new(),
+        Status::Idle if draft.get() => "Chưa lưu.".into(),
+        status => feedback(status, field),
+    });
     let icon = move || match status.get() {
         Status::Saved => Some(IconName::Check),
-        Status::Retry | Status::Unconfirmed | Status::CheckFailed | Status::RefreshFailed => {
-            Some(IconName::Error)
-        }
+        status if retryable(status) => Some(IconName::Error),
         _ => None,
     };
     view! {
-        <Show when=move ||!matches!(status.get(),Status::Idle|Status::Invalid)>
+        <Show when=move || message.with(|text| !text.is_empty())>
             <div id=format!("{}-feedback",field.id()) class="flex min-w-0 flex-wrap items-center gap-x-vk-2 gap-y-vk-1 text-vk-caption text-vk-on-surface-variant wrap-anywhere">
                 <span class="inline-flex min-w-0 items-center gap-vk-1">
                     {move || icon().map(|name| view! { <Icon name size=IconSize::Small /> })}
-                    <span>{move ||feedback(status.get(),field)}</span>
+                    <span>{message}</span>
                 </span>
-                <Show when=move ||matches!(status.get(),Status::Retry|Status::Unconfirmed|Status::CheckFailed|Status::RefreshFailed)>
+                <Show when=move || matches!(field, Field::Policy(_)) && retryable(status.get())>
                     <Button variant=ButtonVariant::Text accessible_label=format!("Thử lại: {}",field.label())
-                        on_press=move |_|{form.retry(field);refocus();}>"Thử lại"</Button>
+                        on_press=move |_| {
+                            form.retry(field);
+                            super::super::focus_recovery(format!("{}-row", field.id()));
+                        }>"Thử lại"</Button>
                 </Show>
             </div>
         </Show>

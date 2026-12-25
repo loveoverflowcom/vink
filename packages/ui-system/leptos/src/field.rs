@@ -421,6 +421,7 @@ fn text_field(
     leading: Option<IconName>,
     description_id: Option<String>,
     area_ref: Option<NodeRef<leptos::html::Textarea>>,
+    actions: Option<ViewFn>,
     search_clear: SearchClear,
 ) -> impl IntoView {
     let invalid = Signal::derive(move || present(error.get()).is_some());
@@ -491,6 +492,7 @@ fn text_field(
     let clear_id = search_clear.id.unwrap_or_else(|| format!("{id}-clear"));
     let clear_available = search_clear.available;
     let on_clear = search_clear.on_clear;
+    let has_actions = actions.is_some().then_some("true");
     let clear = move || {
         (search
             && (clear_available.get() || !value.get().is_empty())
@@ -538,7 +540,8 @@ fn text_field(
                 </label>
             })}
             <div class="vk-ui-field__control" data-search=search.then_some("true")
-                data-reveal=move || reveal().then_some("true") data-leading=leading.map(|_| "true")>
+                data-reveal=move || reveal().then_some("true") data-leading=leading.map(|_| "true")
+                data-actions=has_actions>
                 {if search { Some(IconName::Search) } else { leading }.map(|name| view! { <Icon name /> })}
                 {text_control(control, props, node)}
                 {otp.then(|| view! {
@@ -553,6 +556,15 @@ fn text_field(
                     </label>
                 })}
                 {clear}
+                {actions.map(|actions| view! {
+                    // A pointer press leaves focus and caret in the text. An open composition
+                    // still ends by blur, so the host acts on the finished word.
+                    <span class="vk-ui-field__actions" on:mousedown=move |ev| {
+                        if !composing.get_value() {
+                            ev.prevent_default();
+                        }
+                    }>{actions.run()}</span>
+                })}
                 <Show when=reveal>
                     // Toggling a native type keeps the same node. Keep the caret even on a
                     // browser that resets selection when changing the input's type.
@@ -623,6 +635,10 @@ pub fn TextField(
     /// An existing context element, read before inline help and errors.
     #[prop(optional_no_strip)]
     described_by: Option<String>,
+    /// Up to two icon actions inside an `Underline` control, after the input in tab order. Their
+    /// space stays reserved while the slot renders nothing.
+    #[prop(optional, into)]
+    actions: Option<ViewFn>,
 ) -> impl IntoView {
     text_field(
         TextControl::Field {
@@ -650,6 +666,7 @@ pub fn TextField(
         leading,
         described_by,
         None,
+        actions,
         SearchClear::default(),
     )
 }
@@ -689,6 +706,7 @@ pub fn OtpField(
         None,
         described_by,
         None,
+        None,
         SearchClear::default(),
     )
 }
@@ -723,6 +741,10 @@ pub fn TextArea(
     #[prop(optional)] max_length: Option<u32>,
     #[prop(optional, into)] autocomplete: Option<String>,
     #[prop(optional, into)] on_focus: Option<Callback<()>>,
+    /// Up to two icon actions inside an `Underline` control, after the input in tab order. Their
+    /// space stays reserved while the slot renders nothing.
+    #[prop(optional, into)]
+    actions: Option<ViewFn>,
 ) -> impl IntoView {
     text_field(
         TextControl::Area {
@@ -751,6 +773,7 @@ pub fn TextArea(
         None,
         described_by,
         textarea_ref,
+        actions,
         SearchClear::default(),
     )
 }
@@ -834,6 +857,7 @@ pub fn SearchField(
         None,
         field_variant,
         false,
+        None,
         None,
         None,
         None,
@@ -1816,6 +1840,50 @@ mod tests {
             "{html}"
         );
         assert_eq!(html.matches("max-h-[8lh]").count(), 1, "{html}");
+    }
+
+    #[test]
+    fn host_actions_follow_the_input_and_keep_their_space_while_absent() {
+        let field = |filled: bool| {
+            render(move || {
+                view! {
+                    <TextField id="name" label="Bút danh" value=String::from("Lam Khê")
+                        on_input=|_: TextInput| {} variant=FieldVariant::Underline
+                        actions=move || filled.then(|| view! { <IconButton icon=IconName::Check label="Lưu bút danh" /> }) />
+                    <TextArea id="bio" label="Giới thiệu" value=String::new()
+                        on_input=|_: TextInput| {} variant=FieldVariant::Underline
+                        actions=move || filled.then(|| view! { <IconButton icon=IconName::Check label="Lưu giới thiệu" /> }) />
+                }
+                .into_any()
+            })
+        };
+        let filled = field(true);
+        assert_eq!(
+            filled.matches(r#"data-actions="true""#).count(),
+            2,
+            "{filled}"
+        );
+        for (input, action) in [
+            (r#"id="name""#, r#"aria-label="Lưu bút danh""#),
+            ("<textarea", r#"aria-label="Lưu giới thiệu""#),
+        ] {
+            assert!(filled.find(input) < filled.find(action), "{filled}");
+        }
+        let empty = field(false);
+        assert_eq!(
+            empty.matches(r#"data-actions="true""#).count(),
+            2,
+            "{empty}"
+        );
+        assert!(!empty.contains("<button"), "{empty}");
+        let plain = render(|| {
+            view! { <TextField id="name" label="Bút danh" value=String::new() on_input=|_: TextInput| {} /> }
+            .into_any()
+        });
+        assert!(
+            !plain.contains("data-actions") && !plain.contains("vk-ui-field__actions"),
+            "{plain}"
+        );
     }
 
     #[test]

@@ -277,9 +277,10 @@ impl Form {
         Some(driver)
     }
 
-    pub fn commit(self, field: Field) {
+    /// ✓ and the keyboard share this: queue the text on screen, then settle an unknown outcome.
+    pub fn save(self, field: Field) {
         self.change(|e| e.commit(field));
-        self.pump()
+        self.retry(field);
     }
     pub fn pump(self) {
         self.0.with_value(Driver::pump)
