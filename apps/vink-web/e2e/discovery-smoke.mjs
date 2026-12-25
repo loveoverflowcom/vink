@@ -21,8 +21,11 @@ async function publicLoading(page, args, check) {
   const held = await holdAnswer(page, 'GET', '/api/v1/works');
   await page.click('#close-public-search');
   check(await held.held() === 200, 'All results waits on the public list provider');
-  const shimmer = "document.querySelector('[data-testid=discovery-loading] .vk-ui-skeleton--card')";
+  const shimmer = "document.querySelector('[data-testid=discovery-loading] [data-shown=true] .vk-ui-skeleton--card')";
   await page.waitFor(shimmer, 'public loading gate elapsed');
+  const box = selector => page.eval(`(() => { const {x, y, width} = document.querySelector('${selector}').getBoundingClientRect(); return [x, y, width]; })()`);
+  const waiting = await box('[data-testid=discovery-loading] .vk-ui-skeleton--card');
+  check(await page.eval("document.querySelectorAll('[data-testid=discovery-loading] .vk-ui-skeleton--card').length") === 3, 'a waiting work list shows three cards');
   const shell = () => page.eval("JSON.stringify([...document.querySelectorAll('.vk-explore__top, .vk-explore-modes, #bottom-navigation')].map(el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}))");
   const before = await shell();
   const focus = await page.eval('document.activeElement.id');
@@ -32,6 +35,8 @@ async function publicLoading(page, args, check) {
   check(await page.eval("getComputedStyle("+shimmer+").animationIterationCount==='0' || getComputedStyle("+shimmer+").animationName==='none'"), 'reduced motion leaves a static public indicator');
   await held.finish();
   await page.waitFor("document.querySelector('#public-results') && !document.querySelector('[data-testid=discovery-loading]')", 'All results releases independently');
+  const landed = await box('#public-results .vk-public-row');
+  check(waiting.every((value, i) => Math.abs(value - landed[i]) <= 1), 'the first card lands on its placeholder ' + JSON.stringify({ waiting, landed }));
   check(before === await shell() && focus === await page.eval('document.activeElement.id'), 'loading and success preserve shell geometry and focus');
   await page.send('Emulation.setEmulatedMedia', {features:[]});
 }

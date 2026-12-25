@@ -448,7 +448,7 @@ pub fn TwoStepSignIn(
                                 }>"Quay lại"</Button>
                             {cancel()}
                             <Button id=format!("{id}-code-submit") kind=ButtonKind::Submit state=state
-                                variant=ButtonVariant::Filled leading=IconName::Key pending_in_leading=true>
+                                variant=ButtonVariant::Filled leading=IconName::Key>
                                 {move || if pending.get() { "Đang gửi…" } else { "Xác nhận" }}
                             </Button>
                         </div>

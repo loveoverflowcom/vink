@@ -57,7 +57,7 @@ Screen #admin — Vink Admin (constraint bố cục r1; vùng fixture Preview `#
           List #members-list → ListItem [data-member=principal_id] → liên kết tên + @handle + nhãn Moderator/Ghế Admin/Standing
           Region #members-more — “Tải thêm” (khi có next_cursor) | ListEnd
       Column #profile-page
-        Region #profile-back — “← Danh sách thành viên”
+        Region #profile-back — BackLink “Thành viên”
         Region #profile-heading — H1 tên + @handle + Standing; DescriptionList #profile-facts
         Region #profile-moderator — Surface: trạng thái, hạn, hành động Bổ nhiệm | Gia hạn · Thu hồi; InlineNotice #moderator-notice
         Region #profile-seat — Surface: ghế độc lập với Moderator; hành động Cấp | Thu hồi | Thu hồi ghế cuối…; InlineNotice #seat-notice
@@ -139,7 +139,7 @@ Screen #admin — trong vùng cuộn #adm-main
         Region #mod-more — “Tải thêm” (next_cursor + authority_key) | ListEnd
 
   Column #work-case-page — chi tiết ca / tác phẩm
-    Region #work-back — “← Hàng chờ Kiểm duyệt & AI” + nút “Đọc lại tác phẩm/ca”
+    Region #work-back — BackLink “Kiểm duyệt & AI” + nút “Đọc lại tác phẩm/ca”
     Region #work-heading — H1 tiêu đề tác phẩm + DescriptionList metadata (work_id, revision đang xem, con trỏ công khai,
       decision_version, case_id/case_version, origin, người nhận ca, tự né nếu là tác giả)
     InlineNotice #work-stale-notice — khi phiên bản đã đổi: khóa nút quyết định, chỉ mở nút “Đọc lại để tiếp tục”
@@ -156,7 +156,7 @@ Screen #admin — trong vùng cuộn #adm-main
         mã lý do, lý do, lời nhắn tới tác giả (hoặc thông báo đã che theo MOD-15), dấu publicly_withdrawn, Timestamp
 
   Column #appeal-page — chi tiết phản đối tác phẩm (MOD-10, Admin kết luận cuối V1)
-    Region #appeal-back — “← Hàng chờ Kiểm duyệt & AI” + nút “Đọc lại phản đối”
+    Region #appeal-back — BackLink “Kiểm duyệt & AI” + nút “Đọc lại phản đối”
     Region #appeal-heading — H1 tiêu đề tác phẩm + trạng thái phản đối (Đang mở / Giữ nguyên / Đảo quyết định / Đã tự đóng),
       decision_version bị phản đối, lý do của tác giả (author_reason)
     InlineNotice #appeal-stale-notice — khi decision_version/trạng thái vừa đổi: khóa kết luận, yêu cầu “Đọc lại”
@@ -166,7 +166,7 @@ Screen #admin — trong vùng cuộn #adm-main
     Surface #appeal-history — chuỗi quyết định của revision bị phản đối (đọc từ lịch sử tác phẩm)
 
   Column #comment-mod-page — chi tiết kiểm duyệt và hậu kiểm nhận xét
-    Region #comment-back — “← Hàng chờ Kiểm duyệt & AI” + nút “Đọc lại nhận xét”
+    Region #comment-back — BackLink “Kiểm duyệt & AI” + nút “Đọc lại nhận xét”
     Region #comment-heading — H1 ngữ cảnh bài viết + tác giả nhận xét + trạng thái (pending / approved / rejected · đã ẩn / removed · tác giả gỡ)
       + version CAS hiện hành + cờ tự né
     InlineNotice #comment-stale-notice — khi version nhận xét đã đổi: khóa quyết định, yêu cầu “Đọc lại”
@@ -203,7 +203,7 @@ States & Interaction:
   - Phiên bản đã đổi (xung đột 409): đóng dialog xác nhận (không tự gửi lại với phiên bản mới), bật cờ `stale`, khóa các nút quyết định,
     hiện `InlineNotice` cảnh báo kèm nút “Đọc lại”; bấm “Đọc lại” nạp snapshot + version + lịch sử mới rồi mới mở lại nút quyết định.
   - Mất kết nối khi ghi (`Uncertain`): không tự gửi lại; hiện `InlineNotice` cảnh báo + nút “Đọc lại”.
-  - Bấm `Back` trình duyệt hoặc nút `← Hàng chờ Kiểm duyệt & AI`: khôi phục bộ lọc loại mục, `q`, số trang đã tải, `scroll_top` và focus hàng vừa mở.
+  - Bấm `Back` trình duyệt hoặc BackLink “Kiểm duyệt & AI”: khôi phục bộ lọc loại mục, `q`, số trang đã tải, `scroll_top` và focus hàng vừa mở.
 Accessibility: mỗi trang có đúng một H1 (`#moderation-heading`, `#work-heading`, `#appeal-heading`, `#comment-heading`, `tabindex="-1"`),
   focus chuyển có chủ đích khi điều hướng hoặc `Back`, không tự cướp focus khi đọc lại hoàn tất hay khi phản hồi muộn bị bỏ qua.
 Invariants: tại 320 px và 200% chữ không cuộn ngang trong `#adm-main`; lịch sử một ca không trộn lẫn
@@ -256,7 +256,7 @@ Screen #admin — trong vùng cuộn #adm-main
         Region #fb-more — “Tải thêm” | ListEnd
 
   Column #feedback-detail-page — chi tiết một phản hồi
-    Region .vk-admin-backbar — “← Hộp phản hồi” (#fb-back) + “Đọc lại phản hồi” (#fb-reload-detail)
+    Region .vk-admin-backbar — BackLink về hộp phản hồi (#fb-back) + “Đọc lại phản hồi” (#fb-reload-detail)
     Region #feedback-detail-heading — H1 “<loại> · <lý do>”
     InlineNotice #fb-stale-notice — sau 409: khóa quyết định, nút “Đọc lại”
     InlineNotice #fb-read-error — đọc chi tiết lỗi, nút “Thử lại”
@@ -310,7 +310,7 @@ Compare: 1440, 390, 320 px; sáng/tối; chữ 100% và 200%; giảm chuyển đ
 
 | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- |
-| Hộp đang tải lần đầu | Skeleton; `#fb-summary` “Đang tải hộp phản hồi…” | Tự hoàn tất |
+| Hộp đang tải lần đầu | Khung chờ danh sách; `#fb-summary` giữ chỗ, “Đang tải hộp phản hồi…” chỉ cho trình đọc màn hình | Tự hoàn tất |
 | Hộp trống | Empty `FirstUse` “Hộp phản hồi đang trống” | — |
 | Không khớp bộ lọc | Empty `NoResults` nêu hai bộ lọc + “Xóa bộ lọc” | Về Tất cả loại · Mọi trạng thái |
 | Lỗi đọc hộp | Panel lỗi có “Thử lại”; nếu đã có trang trước thì giữ hàng đã tải | Thử lại đúng cursor |
@@ -408,12 +408,12 @@ Intent: trang đọc chỉ số, không có thao tác ghi. Người xem chọn k
   mẫu và mốc cập nhật. Số thiếu nguồn, bị ẩn hay lỗi được viết thành chữ, không bao giờ thành 0.
 Sources: develop@2c61260f, cây sạch; nguồn liệt kê ở trên. Gap: chưa có mốc thị giác được duyệt.
 References: không có mốc được duyệt. Phải giống trang Hệ thống/Nhật ký về nhịp trang, thẻ `Surface` Low,
-  “← Hệ thống” và H1 dùng font UI. Được đổi: lưới ô số và bảng ngày là mẫu riêng của màn này.
+  BackLink “Hệ thống” và H1 dùng font UI. Được đổi: lưới ô số và bảng ngày là mẫu riêng của màn này.
 
 Screen #admin-shell — rail (rộng) hoặc TopBar + BottomNavigation (hẹp); “Hệ thống” là mục hiện hành
   Region #main — cuộn chính
     Page #analytics-page — section, aria-labelledby H1
-      Region #analytics-header — “← Hệ thống” (#analytics-back), H1 “Thống kê” trong #analytics-heading
+      Region #analytics-header — BackLink “Hệ thống” (#analytics-back), H1 “Thống kê” trong #analytics-heading
         (tabindex -1). Một câu mô tả: số tổng hợp toàn site, ngày và giờ theo giờ Việt Nam (UTC+7),
         không gắn với người đọc hay một bài
       Region #analytics-controls — RadioGroup Segmented #analytics-period “Kỳ”: 7 ngày (mặc định) · 30 ngày ·
@@ -534,7 +534,7 @@ với **thao tác đang chờ** (`ActionState`). Dữ liệu cũ giữ nguyên k
 
 | Màn | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- | --- |
-| Danh sách Thành viên | Đang tải lần đầu | Skeleton; `#members-summary` “Đang tải thành viên” | Tự hoàn tất; không có thao tác chờ |
+| Danh sách Thành viên | Đang tải lần đầu | Khung chờ danh sách; `#members-summary` giữ chỗ, “Đang tải thành viên…” chỉ cho trình đọc màn hình | Tự hoàn tất; không có thao tác chờ |
 | | Có dữ liệu | Hàng + “Tải thêm” hoặc ListEnd; dòng “Đã tải N thành viên” | — |
 | | Rỗng hoặc không khớp | Empty `NoResults` kèm “Xóa tìm kiếm” | Xóa tìm kiếm trả về danh sách đầy đủ |
 | | Lỗi đọc (mất kết nối) | Panel lỗi có “Thử lại”; nếu đã có dữ liệu thì giữ dữ liệu và hiện InlineNotice | Thử lại; đổi truy vấn bỏ lỗi cũ |
@@ -563,7 +563,7 @@ với **thao tác đang chờ** (`ActionState`). Dữ liệu cũ giữ nguyên k
 Rail "Thành viên"  →  #members-search  →  liên kết hàng 1…n  →  “Tải thêm”
          │ mở hàng k
          ▼
-#profile-heading (tabindex -1) → “← Danh sách thành viên” → nút Moderator → nút ghế
+#profile-heading (tabindex -1) → BackLink “Thành viên” → nút Moderator → nút ghế
          │ Back / liên kết quay lại                                  │ nút “Thu hồi ghế cuối…”
          ▼                                                           ▼
 liên kết hàng k (nếu còn; không thì #members-heading)        #last-seat-heading → bước 1 → 2 → 3
@@ -572,8 +572,8 @@ liên kết hàng k (nếu còn; không thì #members-heading)        #last-seat
 Rail "Phản hồi" → #fb-reload → #fb-kind-filters → #fb-status-filters → liên kết #fb-item-{id} hàng k → “Tải thêm”
          │ mở hàng k
          ▼
-#feedback-detail-heading (tabindex -1) → “← Hộp phản hồi” / “Đọc lại phản hồi” → “Ghi đã xử lý” | “Bỏ qua”
-         │ Back / nút “← Hộp phản hồi”                                 │ xác nhận xong → #fb-outcome
+#feedback-detail-heading (tabindex -1) → BackLink về hộp phản hồi / “Đọc lại phản hồi” → “Ghi đã xử lý” | “Bỏ qua”
+         │ Back / BackLink về hộp phản hồi                                 │ xác nhận xong → #fb-outcome
          ▼
 liên kết #fb-item-{id} vừa mở (nếu còn; không thì #feedback-heading)
 
@@ -581,13 +581,13 @@ Rail "Kiểm duyệt & AI" → #mod-automation (MOD-14 / Works policy) → #mod-
          │ mở ca tác phẩm / phản đối / nhận xét
          ▼
 #work-heading | #appeal-heading | #comment-heading (tabindex -1) → nút “Đọc lại” → hành động → lịch sử ca
-         │ Back / nút “← Hàng chờ Kiểm duyệt & AI”
+         │ Back / BackLink “Kiểm duyệt & AI”
          ▼
 liên kết #mod-item-{id} vừa mở (nếu còn trong danh sách; không thì #moderation-heading)
 
 Dialog hành động (#member-action-dialog / #mod-action-dialog / #fb-resolve-dialog): mở → ô lý do (hoặc Select hạn) → Hủy/Xác nhận; đóng → nút đã mở dialog
 
-Rail "Hệ thống" → … → #system-analytics-link → #main (đầu trang Thống kê) → “← Hệ thống” → #analytics-period
+Rail "Hệ thống" → … → #system-analytics-link → #main (đầu trang Thống kê) → BackLink “Hệ thống” → #analytics-period
          (mũi tên đổi kỳ) → “Đọc lại” → các khối (chỉ liên kết traffic nhận focus)
 ```
 

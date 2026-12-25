@@ -551,8 +551,7 @@ fn GoogleSignInButton(
         let _ = (epoch, now);
     };
     view! {
-        <Button id="google-sign-in" variant=ButtonVariant::Tonal leading_mark=GoogleMark
-            pending_in_leading=true state on_press>"Tiếp tục với Google"</Button>
+        <Button id="google-sign-in" variant=ButtonVariant::Tonal leading_mark=GoogleMark state on_press>"Tiếp tục với Google"</Button>
     }
 }
 
@@ -1231,7 +1230,7 @@ fn EmailSignIn(
                     <div class="vk-code-context" data-countdown=move || resend_wait.get().map(|_| "true")>
                         <span class="vk-code-expiry">{move || challenge.with(|c| c.map(|value| instant(value.expires)))}</span>
                         <Button id="sign-in-resend" variant=ButtonVariant::Tonal
-                            leading=IconName::Mail pending_in_leading=true state=send_state
+                            leading=IconName::Mail state=send_state
                             on_press=move |_| request(address.get_untracked())>
                             {move || resend_wait.get().map_or_else(|| "Gửi lại mã".to_owned(), |seconds| format!("Gửi lại ({seconds}s)"))}
                         </Button>
@@ -1401,7 +1400,7 @@ pub(super) fn SignOut(epoch: u64, #[prop(optional)] in_settings: bool) -> impl I
             <Button id="sign-out"
                 variant=if in_settings { ButtonVariant::Text } else { ButtonVariant::Tonal }
                 attr:class=in_settings.then_some("vk-account-setting-action")
-                leading=IconName::Logout pending_in_leading=true state=state
+                leading=IconName::Logout state=state
                 on_press=move |_| {
                     session.dispatch(epoch, Command::SignOut, move |outcome| { error.try_set(outcome.err()); });
                 }>

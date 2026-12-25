@@ -9,9 +9,9 @@ use vink_ui::{
 };
 
 use super::{CreateDraftControls, DeskAccess, DeskHeading, DeskLoading, blocked};
-use crate::author_works::{DeskTab, StatusFilter, read_state::AuthorWorkReads};
 #[cfg(feature = "browser")]
-use crate::author_works::{paging::PAGE_SIZE, read_state::Settled};
+use crate::author_works::read_state::Settled;
+use crate::author_works::{DeskTab, StatusFilter, paging::PAGE_SIZE, read_state::AuthorWorkReads};
 use crate::contract::ApiError;
 use crate::contract::author_works::AuthorTabCounts;
 use crate::draft_list::{DraftSort, search_key};
@@ -672,17 +672,34 @@ fn AuthorWorkListView(
         MenuItem::new("title", "Tên A–Z", DraftSort::Title),
     ];
     // Keep the existing status row in flow during a refresh, but never add one for loading.
-    let scope_has_line = move || {
-        loaded.get()
-            && !first_use.get()
-            && (load_error.with(Option::is_some)
-                || page_error.with(Option::is_some)
-                || (filtered.get() && !no_results.get())
-                || list.with(|s| {
-                    s.pages.chain.pages > 1
-                        || s.pages.chain.next_cursor.is_some()
-                        || s.pages.part > 1
+    let awaiting_rows = move || !opening() && list.with(AuthorWorkReads::awaiting_rows);
+    // The result line shows for a filter or a second page, both known before the answer: keep its
+    // place so the waiting rows stand where the first row lands.
+    let line_expected = move || {
+        awaiting_rows()
+            && (filtered.get()
+                || counts.with(|c| {
+                    c.as_ref().is_some_and(|c| {
+                        let works = match tab.get() {
+                            DeskTab::Published => c.published,
+                            DeskTab::Drafts => c.drafts,
+                        };
+                        usize::try_from(works).is_ok_and(|works| works > PAGE_SIZE)
+                    })
                 }))
+    };
+    let scope_has_line = move || {
+        line_expected()
+            || loaded.get()
+                && !first_use.get()
+                && (load_error.with(Option::is_some)
+                    || page_error.with(Option::is_some)
+                    || (filtered.get() && !no_results.get())
+                    || list.with(|s| {
+                        s.pages.chain.pages > 1
+                            || s.pages.chain.next_cursor.is_some()
+                            || s.pages.part > 1
+                    }))
     };
     let scope_refreshing = move || list.with(AuthorWorkReads::refreshing);
     let refresh_progress =
@@ -779,6 +796,12 @@ fn AuthorWorkListView(
             </Show>
             <Show when=opening>
                 <DeskLoading />
+            </Show>
+            // A new tab, filter or query has no rows of its own yet: wait like any other list.
+            // `#draft-scope` already announces this read, so the rows stay decorative here.
+            <Show when=awaiting_rows>
+                <crate::ui::PendingList label="Đang tìm tác phẩm…" shape=vink_ui::SkeletonShape::Card
+                    attr:aria-hidden="true" attr:data-testid="draft-scope-loading" />
             </Show>
             {move || load_error.get().map(|error| {
                 let retryable = matches!(error, ApiError::Unavailable | ApiError::Network | ApiError::Unexpected { .. });

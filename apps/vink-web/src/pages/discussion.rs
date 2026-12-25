@@ -515,9 +515,8 @@ fn DiscussionSkeleton(slow: Signal<bool>) -> impl IntoView {
             <p role="status" class:vk-ui-visually-hidden=move || !slow.get()>
                 {move || if slow.get() { "Vẫn đang tải nhận xét…" } else { "Đang tải nhận xét…" }}
             </p>
-            <div class="vk-discussion-skeleton-list grid gap-vk-3" aria-hidden="true">
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) radius=vink_ui::Radius::Xl stationary=true />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) radius=vink_ui::Radius::Xl stationary=true />
+            <div class="vk-discussion-skeleton-list" aria-hidden="true">
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Byline) stationary=true rows=3u8 />
             </div>
         </div>
     }
@@ -1211,7 +1210,7 @@ fn OwnComments(
                 </Show>
                 <div id="own-comments-list" class="vk-discussion-own-list" hidden=move || !open.get()>
                 <Show when=move || state.read().own.loading && visible_ids.with(Vec::is_empty)>
-                    <crate::ui::PendingRead label="Đang tải nhận xét của bạn…" shape=vink_ui::SkeletonShape::ListItem />
+                    <crate::ui::PendingList label="Đang tải nhận xét của bạn…" shape=vink_ui::SkeletonShape::Byline rows=3 />
                 </Show>
                 <For each=move || visible_ids.get() key=|id| id.clone()
                     children=move |id| {

@@ -516,7 +516,7 @@ pub(super) fn ActiveFeed(
         <div class="vk-feed-content" aria-busy=move || (phase.get() == Phase::Loading || appending.get() || refreshing.get()).to_string()>
             <crate::ui::RefreshProgress active=refreshing />
             {move || match phase.get() {
-                Phase::Loading => view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" shape=vink_ui::SkeletonShape::Card attr:data-feed-state="loading" /> }.into_any(),
+                Phase::Loading => view! { <crate::ui::PendingList label="Đang tải tác phẩm…" shape=vink_ui::SkeletonShape::Card attr:data-feed-state="loading" /> }.into_any(),
                 Phase::Ready { has_following: false } if ids.with(Vec::is_empty) =>
                     view! { <NoFollows /> }.into_any(),
                 Phase::Ready { has_following: true } if ids.with(Vec::is_empty) => view! {
@@ -529,7 +529,7 @@ pub(super) fn ActiveFeed(
                 // A 401 already started a session check; its answer ends this mode for a
                 // guest. Only a session that stays active reaches the ordinary retry.
                 Phase::Expired if session.checking() => view! {
-                    <crate::ui::PendingRead label="Đang kiểm tra phiên…" attr:data-feed-state="checking" />
+                    <crate::ui::PendingList label="Đang kiểm tra phiên…" shape=vink_ui::SkeletonShape::Card attr:data-feed-state="checking" />
                 }.into_any(),
                 Phase::Restricted => view! { <Restricted /> }.into_any(),
                 Phase::Disabled => view! { <FeedOff /> }.into_any(),

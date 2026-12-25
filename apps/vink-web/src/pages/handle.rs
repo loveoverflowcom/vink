@@ -151,7 +151,7 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
     #[cfg(not(feature = "browser"))]
     let refresh = Callback::new(|()| {});
     view! {
-        <Transition fallback=|| view! { <crate::ui::PendingRead label="Đang mở trang tác giả…" shape=vink_ui::SkeletonShape::ListItem /> }>
+        <Transition fallback=|| view! { <crate::ui::PendingRead label="Đang mở trang tác giả…" shape=vink_ui::SkeletonShape::Byline /> }>
             {move || match data.get() {
                 Some((stamp, result)) if stamp >= floor.get() => {
                     let result = replacement.get().filter(|(key,_)| *key == stamp).map_or(result, |(_,next)| next);
@@ -175,7 +175,7 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
                         },
                     )
                 }
-                _ => view! { <crate::ui::PendingRead label="Đang mở trang tác giả…" shape=vink_ui::SkeletonShape::ListItem /> }.into_any(),
+                _ => view! { <crate::ui::PendingRead label="Đang mở trang tác giả…" shape=vink_ui::SkeletonShape::Byline /> }.into_any(),
             }}
         </Transition>
         <Show when=move || refresh_error.get()>

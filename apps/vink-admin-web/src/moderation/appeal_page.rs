@@ -350,12 +350,7 @@ pub fn AppealPage() -> impl IntoView {
     view! {
         <section id="appeal-page" class="vk-admin-page" aria-labelledby="appeal-heading">
             <div class="vk-admin-backbar">
-                <Button
-                    id="appeal-back"
-                    variant=ButtonVariant::Text
-                    leading=IconName::ArrowBack
-                    on_press=move |_| go_back()
-                >"← Hàng chờ Kiểm duyệt & AI"</Button>
+                <crate::BackToList id="appeal-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
                 <Button
                     id="appeal-reload"
                     variant=ButtonVariant::Outlined
@@ -374,7 +369,7 @@ pub fn AppealPage() -> impl IntoView {
             {move || (loading.get() && detail.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
                     <LoadingIndicator />
-                    <Text role=TypeRole::Body>"Đang tải hồ sơ phản đối…"</Text>
+                    <span class="vk-ui-visually-hidden">"Đang tải hồ sơ phản đối…"</span>
                 </div>
             })}
 

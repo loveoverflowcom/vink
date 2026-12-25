@@ -43,6 +43,7 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
         let _ = (metric, calendar);
         Callback::new(|()| {})
     };
+    let initial = move || status.get() == Status::Loading && rows.with(Vec::is_empty);
 
     view! {
         <section class="vk-rep-board" data-growth=growth.then_some("true") aria-label="Xếp hạng tác giả">
@@ -74,11 +75,12 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                         }
                     } />
             </ol>
+            <Show when=initial>
+                <crate::ui::PendingList label="Đang tải bảng xếp hạng" shape=vink_ui::SkeletonShape::Ranked />
+            </Show>
             <div data-nosnippet="" class="vk-rep-board__state" data-footer=move || rows.with(|r| !r.is_empty()).then_some("true")>
                 {move || match status.get() {
-                    Status::Loading if rows.with(Vec::is_empty) => view! {
-                        <crate::ui::PendingRead label="Đang tải bảng xếp hạng" shape=vink_ui::SkeletonShape::ListItem />
-                    }.into_any(),
+                    Status::Loading if initial() => ().into_any(),
                     Status::Loading => view! {
                         <LoadingView size=LoadingSize::Lg label="Đang tải thêm tác giả" />
                     }.into_any(),

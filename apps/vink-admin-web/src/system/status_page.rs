@@ -173,7 +173,7 @@ fn StatusCard() -> impl IntoView {
                 </div>
                 {move || error.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
                 {move || (status.with(Option::is_none) && error.with(Option::is_none)).then(|| view! {
-                    <p role="status">"Đang đọc trạng thái hệ thống…"</p>
+                    <p role="status" class="vk-ui-visually-hidden">"Đang đọc trạng thái hệ thống…"</p>
                 })}
                 {move || status.get().map(|status| {
                     let automation = status.automation;

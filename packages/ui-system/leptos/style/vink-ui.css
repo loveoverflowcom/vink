@@ -284,16 +284,34 @@
   overflow-wrap: anywhere;
 }
 
-/* Reserve the status slot even before pending; every variant keeps its width and label. */
-.vk-ui-button__status {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: calc((var(--vk-space-6) - var(--vk-size-indicator)) / 2);
-  display: grid;
-  translate: 0 -50%;
+/* A button without a leading glyph shows progress after its label. While pending, two equal
+ * spacers hold the label where it was; the arc sits in the trailing one. Only when the button has
+ * no spare room does the overflow, split over both sides, move label and arc together. Percentage
+ * minimums count as zero for the button's own width, so no neighbour moves. */
+.vk-ui-button__balance, .vk-ui-button__status:empty { display: none; }
+.vk-ui-button:has(> .vk-ui-button__status:not(:empty)) > .vk-ui-button__label {
+  flex-shrink: 0;
+  max-inline-size: 100%;
 }
-
-.vk-ui-button__status:empty { display: none; }
+.vk-ui-button:has(> .vk-ui-button__status:not(:empty)) > .vk-ui-button__balance {
+  display: block;
+  flex: 1 1 0;
+  inline-size: 0;
+  margin-inline-end: calc(-1 * var(--vk-space-2));
+}
+/* Text buttons have 12px less room before the label than after it. */
+:is(.vk-ui-button--text, .vk-ui-button--danger-text):has(> .vk-ui-button__status:not(:empty)) > .vk-ui-button__balance {
+  min-inline-size: min(var(--vk-space-3), 100%);
+}
+.vk-ui-button__status {
+  display: grid;
+  flex: 1 1 0;
+  justify-items: start;
+  inline-size: 0;
+  min-inline-size: min(var(--vk-space-2) + var(--vk-size-indicator), 100%);
+  margin-inline-start: calc(-1 * var(--vk-space-2));
+}
+.vk-ui-button__status > * { margin-inline-start: var(--vk-space-2); }
 
 
 .vk-ui-button--tonal {
@@ -1037,7 +1055,13 @@
   inset-inline-end: 0;
   translate: 0 -50%;
 }
+/* Label-size text in a select is shorter than body text in an input. Both keep the input's height,
+ * so their lines meet when they share a row at any text size. */
 .vk-ui-field.vk-ui-field--underline .vk-ui-select--underline {
+  min-block-size: max(
+    var(--vk-density-control-height),
+    calc(var(--vk-type-body-size) * var(--vk-type-body-line-height) + 2 * var(--vk-density-control-padding))
+  );
   padding-inline: 0 26px;
   text-overflow: ellipsis;
 }

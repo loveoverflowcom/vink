@@ -152,6 +152,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
             owner.load(false);
         }
     });
+    let waiting_rows = if compact { 3 } else { 6 };
     view! {
         <div class="vk-notif-body vk-state-slot" tabindex="-1" aria-busy=move || (owner.page_access.get() == PageAccess::Pending
             || owner.available() && owner.inbox.with(|inbox| inbox.first == Load::Loading)).to_string()>
@@ -176,7 +177,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
             </Show>
             {move || {
                 match owner.page_access.get() {
-                    PageAccess::Pending => return view! { <Loading /> }.into_any(),
+                    PageAccess::Pending => return view! { <Loading rows=waiting_rows /> }.into_any(),
                     PageAccess::SessionUnavailable => return view! {
                         <ReadFailure compact message="Chưa kiểm tra được phiên đăng nhập." retry=Callback::new(move |()| owner.session.refresh()) />
                     }.into_any(),
@@ -192,7 +193,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                 }
                 owner.inbox.with(|inbox| match (inbox.snapshot.is_some(), inbox.first, inbox.next.is_some()) {
                     (false, Load::Failed, _) => view! { <ReadFailure compact message="Chưa tải được thông báo." retry=refresh /> }.into_any(),
-                    (false, _, _) => view! { <Loading /> }.into_any(),
+                    (false, _, _) => view! { <Loading rows=waiting_rows /> }.into_any(),
                     (true, Load::Failed, _) => view! { <ReadFailure inline=true message="Chưa cập nhật được thông báo." retry=refresh /> }.into_any(),
                     (true, Load::Idle, false) if inbox.items.is_empty() => view! {
                         <EmptyState compact hook="vk-notif-empty" artwork=EmptyArtwork::Inbox
@@ -258,16 +259,12 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
     }
 }
 
+/// A short wait for the popover and the detail pages; the inbox page asks for a full list.
 #[component]
-pub(super) fn Loading() -> impl IntoView {
-    let gate = vink_ui::use_loading_gate(Signal::stored(true), vink_ui::Clock::Browser);
+pub(super) fn Loading(#[prop(default = 3)] rows: u8) -> impl IntoView {
     view! {
-        <div class="vk-notif-loading" role="status">
-            <span class="vk-ui-visually-hidden">"Đang tải thông báo…"</span>
-            <Show when=move || gate.visible.get()>
-                {(0..3).map(|_| view! { <vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::ListItem) /> }).collect_view()}
-            </Show>
-            <Show when=move || gate.slow.get()>"Vẫn đang tải…"</Show>
+        <div class="vk-notif-loading">
+            <crate::ui::PendingList label="Đang tải thông báo…" shape=vink_ui::SkeletonShape::Byline rows />
         </div>
     }
 }

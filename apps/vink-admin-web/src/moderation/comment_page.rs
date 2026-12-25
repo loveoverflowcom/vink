@@ -247,12 +247,7 @@ pub fn CommentPage() -> impl IntoView {
     view! {
         <section id="comment-mod-page" class="vk-admin-page" aria-labelledby="comment-heading">
             <div class="vk-admin-backbar">
-                <Button
-                    id="comment-back"
-                    variant=ButtonVariant::Text
-                    leading=IconName::ArrowBack
-                    on_press=move |_| go_back()
-                >"← Hàng chờ Kiểm duyệt & AI"</Button>
+                <crate::BackToList id="comment-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
                 <Button
                     id="comment-reload"
                     variant=ButtonVariant::Outlined
@@ -271,7 +266,7 @@ pub fn CommentPage() -> impl IntoView {
             {move || (loading.get() && history.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
                     <LoadingIndicator />
-                    <Text role=TypeRole::Body>"Đang tải lịch sử và trạng thái hậu kiểm nhận xét…"</Text>
+                    <span class="vk-ui-visually-hidden">"Đang tải lịch sử và trạng thái hậu kiểm nhận xét…"</span>
                 </div>
             })}
 

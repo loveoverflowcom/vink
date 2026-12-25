@@ -1727,6 +1727,12 @@ async function states(page, cdp) {
   check(Math.abs(widths[0] - widths[1]) < 0.5, `pending keeps the button width (${widths.map((w) => w.toFixed(1)).join(' = ')})`);
   const overlap = await page.eval(`(() => { const b = document.querySelector('[data-testid=button-pending] button'); const l = b.querySelector('.vk-ui-button__label').getBoundingClientRect(); const s = b.querySelector('.vk-ui-arc').getBoundingClientRect(); return s.left < l.right && l.left < s.right; })()`);
   check(!overlap, 'the MicroArc does not cover the label');
+  const labelIn = (width) => page.eval(`${PENDING_LABEL}(...['button-enabled', 'button-pending'].map((t) =>
+    document.querySelector('[data-testid=' + t + '] button')), '${width}')`);
+  const wide = await labelIn('320px'), fitted = await labelIn('');
+  check(Math.abs(wide.shift) < 0.5 && wide.grows < 0.5, `a pending button with room keeps its label still (${JSON.stringify(wide)})`);
+  check(fitted.end >= 8 && Math.abs(fitted.start - fitted.end) < 1 && fitted.grows < 0.5,
+    `a fitted pending button centres label and arc clear of its edge (${JSON.stringify(fitted)})`);
   // Timestamped frames: the animation clock advances between samples.
   const frames = [];
   for (let i = 0; i < 3; i += 1) {
@@ -2034,6 +2040,22 @@ async function search(page) {
   await type('');
 }
 
+// A pending button in the given width against its idle twin: how far the label moves and the free
+// space on either side of the label-and-arc pair.
+const PENDING_LABEL = `((idle, pending, width) => {
+  for (const button of [idle, pending]) button.style.inlineSize = width;
+  const place = (button) => {
+    const box = button.getBoundingClientRect();
+    const label = button.querySelector('.vk-ui-button__label').getBoundingClientRect();
+    return { width: box.width, height: box.height, start: label.left - box.left, right: box.right };
+  };
+  const before = place(idle), after = place(pending);
+  const arc = pending.querySelector('.vk-ui-arc').getBoundingClientRect();
+  for (const button of [idle, pending]) button.style.inlineSize = '';
+  return { shift: after.start - before.start, start: after.start, end: after.right - arc.right,
+    grows: Math.max(Math.abs(after.width - before.width), Math.abs(after.height - before.height)) };
+})`;
+
 async function underlineFields(page) {
   await page.viewport(390);
   await page.open('field.text-field', 'underline');
@@ -2062,6 +2084,16 @@ async function underlineFields(page) {
   check(select.native && select.icon.width === 18 && select.inset === 0 &&
     select.reserve === 26 && select.gap === 8 && await page.css(selector, 'text-overflow') === 'ellipsis',
     'Underline Select reserves the native value and keeps the trailing chevron clear');
+  for (const scale of ['100%', '200%']) {
+    await page.choose('scale', scale);
+    const height = async (entry, id) => {
+      await page.open(entry, 'underline');
+      return page.eval(`document.querySelector('${id}').getBoundingClientRect().height`);
+    };
+    const [field, choice] = [await height('field.text-field', '#underline-idle'), await height('field.select', '#underline-select-term')];
+    check(Math.abs(field - choice) < 0.5, `Underline Select is as tall as a one-line TextField at ${scale} (${choice} = ${field})`);
+  }
+  await page.choose('scale', '100%');
   await page.viewport(1440);
 }
 
@@ -2532,12 +2564,12 @@ async function discoveryReputation(page) {
   await capture('r1-board-states', 'board-states', 'dark');
   const slot = '.vk-rep-board__state';
   check(await page.eval(`(() => {
-    const initial = document.querySelector('${slot}:not([data-footer]) [role=status] .vk-ui-skeleton');
-    return initial?.getBoundingClientRect().width > 0 && initial.getAttribute('aria-hidden') === 'true' &&
+    const initial = document.querySelector('[role=status] > .vk-ui-skeleton-list');
+    return initial?.getBoundingClientRect().width > 0 && !initial.closest('${slot}') && initial.getAttribute('aria-hidden') === 'true' &&
       initial.closest('[role=status]').textContent.trim() === 'Đang tải bảng xếp hạng' &&
       !document.querySelector('${slot}:not([data-footer]) [role=progressbar]') &&
       [...document.querySelectorAll('${slot} p')].every(p => getComputedStyle(p).margin === '0px' && getComputedStyle(p).textAlign === 'center');
-  })()`), 'board states share centered feedback and a named initial list placeholder');
+  })()`), 'board states share centered feedback and a named list placeholder outside it');
   await page.click(slot + '[data-footer] button');
   await page.waitFor(`document.querySelector('${slot}[data-footer] [role=progressbar]')?.getBoundingClientRect().width === 24`,
     'retry shows compact footer loader');

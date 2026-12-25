@@ -32,6 +32,30 @@ const panel = (page) => page.eval(`(() => {
 const binaryAnswer = (wire, path, status) => wire.responses.some((r) =>
   r.path === path && r.status === status && r.contentType === PROTOBUF && r.cache === 'no-store');
 
+// The first read of Nhật ký: rows to come, and a status line that only assistive technology meets.
+const AUDIT_WAITING = `(() => {
+  const line = document.querySelector('#audit-summary');
+  return { rows: Boolean(document.querySelector('#audit-results .vk-ui-skeleton')?.checkVisibility({ opacityProperty: true })),
+    said: line.textContent.trim(), role: line.getAttribute('role'), seen: getComputedStyle(line).opacity !== '0' };
+})()`;
+// Filters keep the shared underline recipe, and fields that share a row share one line.
+const AUDIT_FIELDS = `(() => {
+  const fields = [...document.querySelectorAll('#audit-filters .vk-ui-field--underline .vk-ui-input')].map((el) => {
+    const css = getComputedStyle(el), box = el.getBoundingClientRect();
+    return { id: el.id, top: box.top, line: box.bottom, start: css.paddingInlineStart, edge: css.boxShadow };
+  });
+  const rows = [['audit-actor', 'audit-action', 'audit-target'], ['audit-from', 'audit-until']]
+    .map((ids) => ids.map((id) => fields.find((field) => field.id === id).line));
+  return { shared: fields.length === 5 && fields.every((field) => field.start === '0px' && / 0px -1px 0px 0px inset$/.test(field.edge)),
+    level: rows.every((lines) => Math.max(...lines) - Math.min(...lines) < 0.5), fields };
+})()`;
+// The shared back link: a real link, named by its destination, with one drawn arrow.
+const backLink = (id) => `(() => {
+  const link = document.getElementById('${id}');
+  return { tag: link.tagName, href: link.getAttribute('href'), name: link.getAttribute('aria-label'),
+    shared: link.classList.contains('vk-ui-back-link'), arrows: link.querySelectorAll('svg').length + (link.textContent.match(/←/g)?.length ?? 0) };
+})()`;
+
 async function checkNoOverflow(page, label, check) {
   for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
@@ -509,8 +533,21 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       '#929 sensitive actions and session expiry show their own server timestamps ' +
       JSON.stringify({ deadlines, recent: session.recent_until, expiry: session.expires_at }));
 
+    reads.holdResponse = { method: 'GET', suffix: AUDIT };
     await staff.click('#system-audit-link');
+    await reads.heldAnswer();
+    await staff.waitFor(`Boolean(document.querySelector('#audit-summary')) && ${AUDIT_WAITING}.rows`, 'Nhật ký waiting rows');
+    const waiting = await staff.eval(AUDIT_WAITING);
+    check(waiting.rows && !waiting.seen && waiting.role === 'status' && waiting.said === 'Đang tải nhật ký…',
+      'Nhật ký shows waiting rows and leaves the loading sentence to assistive technology ' + JSON.stringify(waiting));
+    await reads.releaseAnswer();
     await staff.waitFor("location.pathname === '/system/audit-log' && " + auditLoaded, 'Nhật ký first page');
+    check((await staff.eval(AUDIT_WAITING)).seen, 'Nhật ký shows its count once rows are loaded');
+    const back = await staff.eval(backLink('audit-back'));
+    check(back.shared && back.tag === 'A' && back.href === '/system' && back.name === 'Về Hệ thống' && back.arrows === 1,
+      'Nhật ký uses the shared back link ' + JSON.stringify(back));
+    const filters = await staff.eval(AUDIT_FIELDS);
+    check(filters.shared && filters.level, 'Nhật ký filters keep the shared underline and line up ' + JSON.stringify(filters));
     await staff.waitFor("document.activeElement?.id === 'audit-heading'", 'focus enters Nhật ký');
     await staff.viewport(320, 900);
     await staff.eval("document.documentElement.style.fontSize = '200%'");

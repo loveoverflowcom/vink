@@ -607,14 +607,6 @@
   .vk-discussion-root > .vk-discussion-thread > .vk-discussion-comment { padding-inline: 0; }
 }
 
-.vk-feedback-composer__footer .vk-ui-button[aria-busy="true"]:has(> .vk-ui-icon) > .vk-ui-icon { display: none; }
-.vk-feedback-composer__footer .vk-ui-button[aria-busy="true"]:has(> .vk-ui-icon) > .vk-ui-button__status {
-  position: static;
-  translate: none;
-  order: -1;
-  inline-size: var(--vk-size-icon-sm);
-  justify-items: center;
-}
 /* .vk-discussion-delivery[hidden] and .vk-discussion-composer-heading moved to App owner (apps/vink-web). */
 /* R4 (#360): the confirmation replaces “Gỡ nhận xét của tôi” in place with an error-bordered
    destructive alert card, and wraps its actions at text 200%. */
@@ -1140,9 +1132,6 @@
 .vk-rep-board__state:not([data-footer]) {
   min-block-size: calc(2 * var(--vk-size-hit-target));
   flex: 1 0 auto;
-}
-.vk-rep-board__state:has(.vk-ui-skeleton) {
-  grid-template-columns: minmax(0, 36rem);
 }
 .vk-rep-board__list {
   display: grid;

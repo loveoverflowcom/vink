@@ -244,325 +244,328 @@ pub fn ModerationHubPage() -> impl IntoView {
     };
 
     view! {
-        <section id="moderation-page" class="vk-admin-page" aria-labelledby="mod-heading">
-            <header class="vk-admin-page__header">
-                <div id="mod-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                    <Heading level=HeadingLevel::H1 id="admin-page-title">"Kiểm duyệt & AI"</Heading>
-                </div>
-            </header>
+           <section id="moderation-page" class="vk-admin-page" aria-labelledby="mod-heading">
+               <header class="vk-admin-page__header">
+                   <div id="mod-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                       <Heading level=HeadingLevel::H1 id="admin-page-title">"Kiểm duyệt & AI"</Heading>
+                   </div>
+               </header>
 
-            <crate::system::AutomationPanel />
+               <crate::system::AutomationPanel />
 
-            <section id="mod-queue-section" class="vk-admin-page" aria-labelledby="mod-queue-title">
-                <h2 id="mod-queue-title" class="vk-admin-sr-only">"Hàng chờ xử lý theo nguồn"</h2>
-                <div class="vk-admin-queue-head">
-                    <div id="mod-tabs" class="vk-admin-tabs" role="tablist" aria-label="Nguồn hàng chờ kiểm duyệt">
-                        {QueueTab::ALL
-                            .into_iter()
-                            .map(|tab| {
-                                let is_selected = Signal::derive(move || active_tab.get() == tab);
-                                let label = move || match tab {
-                                    QueueTab::Comments => match store.comments.with(|q| q.pending_total) {
-                                        Some(total) => format!("{} ({total})", tab.label()),
-                                        None => tab.label().to_string(),
-                                    },
-                                    _ => tab.label().to_string(),
-                                };
-                                view! {
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        id=format!("mod-tab-{}", tab.key())
-                                        class="vk-admin-tab"
-                                        aria-selected=move || if is_selected.get() { "true" } else { "false" }
-                                        data-selected=move || if is_selected.get() { "true" } else { "false" }
-                                        on:click=move |_| store.select_tab(tab)
-                                    >
-                                        {label}
-                                    </button>
-                                }
-                            })
-                            .collect_view()}
-                    </div>
-                    <Button
-                        id="mod-reload-tab"
-                        variant=ButtonVariant::Tonal
-                        leading=IconName::Refresh
-                        state=reload_state
-                        on_press=move |_| store.refresh_active()
-                    >"Đọc lại tab"</Button>
-                </div>
+               <section id="mod-queue-section" class="vk-admin-page" aria-labelledby="mod-queue-title">
+                   <h2 id="mod-queue-title" class="vk-admin-sr-only">"Hàng chờ xử lý theo nguồn"</h2>
+                   <div class="vk-admin-queue-head">
+                       <div id="mod-tabs" class="vk-admin-tabs" role="tablist" aria-label="Nguồn hàng chờ kiểm duyệt">
+                           {QueueTab::ALL
+                               .into_iter()
+                               .map(|tab| {
+                                   let is_selected = Signal::derive(move || active_tab.get() == tab);
+                                   let label = move || match tab {
+                                       QueueTab::Comments => match store.comments.with(|q| q.pending_total) {
+                                           Some(total) => format!("{} ({total})", tab.label()),
+                                           None => tab.label().to_string(),
+                                       },
+                                       _ => tab.label().to_string(),
+                                   };
+                                   view! {
+                                       <button
+                                           type="button"
+                                           role="tab"
+                                           id=format!("mod-tab-{}", tab.key())
+                                           class="vk-admin-tab"
+                                           aria-selected=move || if is_selected.get() { "true" } else { "false" }
+                                           data-selected=move || if is_selected.get() { "true" } else { "false" }
+                                           on:click=move |_| store.select_tab(tab)
+                                       >
+                                           {label}
+                                       </button>
+                                   }
+                               })
+                               .collect_view()}
+                       </div>
+                       <Button
+                           id="mod-reload-tab"
+                           variant=ButtonVariant::Tonal
+                           leading=IconName::Refresh
+                           state=reload_state
+                           on_press=move |_| store.refresh_active()
+                       >"Đọc lại tab"</Button>
+                   </div>
 
-                {move || authority_changed.get().then(|| view! {
-                    <InlineNotice
-                        tone=Tone::Info
-                        message="Phạm vi quyền kiểm duyệt vừa thay đổi giữa các trang con trỏ; danh sách đã tự nạp lại từ trang đầu của nguồn hiện hành."
-                    />
-                })}
+                   {move || authority_changed.get().then(|| view! {
+                       <InlineNotice
+                           tone=Tone::Info
+                           message="Phạm vi quyền kiểm duyệt vừa thay đổi giữa các trang con trỏ; danh sách đã tự nạp lại từ trang đầu của nguồn hiện hành."
+                       />
+                   })}
 
-                <div class="vk-admin-search">
-                    <div class="vk-admin-search__field">
-                        <SearchField
-                            id="mod-q"
-                            label="Lọc nhanh trong các mục đã tải"
-                            variant=SearchVariant::Bar
-                            value=filter
-                            on_input=Callback::new(move |input: TextInput| filter.set(input.value))
-                            on_submit=Callback::new(move |val: String| filter.set(val))
-                            clear_available=Signal::derive(move || !filter.with(String::is_empty))
-                            clear_id="mod-q-clear"
-                            on_clear=Callback::new(move |_| filter.set(String::new()))
-                            placeholder="Lọc theo tiêu đề, ID, tác giả hoặc trạng thái…"
-                        />
-                    </div>
-                </div>
-                <p id="mod-filter-scope" class="vk-admin-summary">
-                    "Chỉ lọc trên các mục đã tải ở tab đang chọn (API phân trang con trỏ không nhận tham số `q`)."
-                </p>
+                   <div class="vk-admin-search">
+                       <div class="vk-admin-search__field">
+                           <SearchField
+                               id="mod-q"
+                               label="Lọc nhanh trong các mục đã tải"
+                               variant=SearchVariant::Bar
+                               value=filter
+                               on_input=Callback::new(move |input: TextInput| filter.set(input.value))
+                               on_submit=Callback::new(move |val: String| filter.set(val))
+                               clear_available=Signal::derive(move || !filter.with(String::is_empty))
+                               clear_id="mod-q-clear"
+                               on_clear=Callback::new(move |_| filter.set(String::new()))
+                               placeholder="Lọc theo tiêu đề, ID, tác giả hoặc trạng thái…"
+                           />
+                       </div>
+                   </div>
+                   <p id="mod-filter-scope" class="vk-admin-summary">
+                       "Chỉ lọc trên các mục đã tải ở tab đang chọn (API phân trang con trỏ không nhận tham số `q`)."
+                   </p>
 
-                <p id="mod-summary" class="vk-admin-summary" role="status" aria-live="polite">
-                    {move || summary_text.get()}
-                </p>
+                   <p id="mod-summary" class="vk-admin-summary" role="status" aria-live="polite"
+    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
+                       {move || summary_text.get()}
+                   </p>
 
-                <div id="mod-results">
-                    <ContentRegion
-                        state=region_state
-                        label="Danh sách hàng chờ theo nguồn"
-                        problem=problem
-                        empty=empty
-                        skeleton=SkeletonShape::Byline
-                        heading=HeadingLevel::H3
-                        on_recover=on_recover
-                    >
-                        {move || match active_tab.get() {
-                            QueueTab::Works => view! {
-                                <ul id="mod-list" class="vk-admin-list">
-                                    <For
-                                        each=move || visible_works.get()
-                                        key=|item| format!("{}:{}", item.id, item.version)
-                                        children=move |case: api::CaseSummary| {
-                                            let case_id = case.id.clone();
-                                            let case_id_click = case_id.clone();
-                                            let href = format!("/moderation/cases/{case_id}");
-                                            let link_id = format!("mod-item-case-{case_id}");
-                                            let title = case
-                                                .title
-                                                .clone()
-                                                .filter(|t| !t.trim().is_empty())
-                                                .unwrap_or_else(|| format!("Tác phẩm {}", short_id(&case.work_id)));
-                                            let subtitle = format!(
-                                                "{} · qđ v{} · ca v{} · mã {}",
-                                                case_origin_label(&case.origin),
-                                                case.decision_version,
-                                                case.version,
-                                                short_id(&case.work_id)
-                                            );
-                                            let (pill_kind, state_pill) = case_queue_pill(&case.state, &case.origin);
-                                            view! {
-                                                <li class="vk-admin-list__item" data-mod-item=format!("case:{case_id}")>
-                                                    <a
-                                                        id=link_id
-                                                        class="vk-admin-row"
-                                                        href=href
-                                                        on:click=move |_| store.record_open_case(&case_id_click)
-                                                    >
-                                                        <span class="vk-admin-row__identity">
-                                                            <span class="vk-admin-row__title--reading">{title}</span>
-                                                            <span class="vk-admin-row__handle">
-                                                                {subtitle}
-                                                                {" · "}
-                                                                <Timestamp instant=case.created_at mode=TimeMode::Absolute />
-                                                            </span>
-                                                        </span>
-                                                        <span class="vk-admin-row__badges">
-                                                            <span class="vk-admin-pill" data-kind=pill_kind>{state_pill}</span>
-                                                            <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                                <Icon name=IconName::ExpandMore />
-                                                            </span>
-                                                        </span>
-                                                    </a>
-                                                </li>
-                                            }
-                                        }
-                                    />
-                                </ul>
-                            }.into_any(),
-                            QueueTab::Comments => view! {
-                                <ul id="mod-list" class="vk-admin-list">
-                                    <For
-                                        each=move || visible_comments.get()
-                                        key=|item| format!("{}:{}", item.comment_id, item.version)
-                                        children=move |entry: api::CommentQueueEntry| {
-                                            let cid = entry.comment_id.clone();
-                                            let entry_click = entry.clone();
-                                            let href = format!("/moderation/comments/{cid}");
-                                            let link_id = format!("mod-item-comment-{cid}");
-                                            let title = entry
-                                                .work_title
-                                                .clone()
-                                                .filter(|t| !t.trim().is_empty())
-                                                .unwrap_or_else(|| format!("Tác phẩm {}", short_id(&entry.work_id)));
-                                            let snippet = entry.body_text.chars().take(120).collect::<String>();
-                                            let subtitle = format!(
-                                                "{} · v{} · {}",
-                                                entry.author_display_name,
-                                                entry.version,
-                                                snippet
-                                            );
-                                            let pill_kind = if entry.can_decide { "neutral" } else { "warn" };
-                                            let pill_text = if entry.can_decide { "Chờ duyệt" } else { "Tự né (MOD-12)" };
-                                            view! {
-                                                <li class="vk-admin-list__item" data-mod-item=format!("comment:{cid}")>
-                                                    <a
-                                                        id=link_id
-                                                        class="vk-admin-row"
-                                                        href=href
-                                                        on:click=move |_| store.record_open_comment(&entry_click)
-                                                    >
-                                                        <span class="vk-admin-row__identity">
-                                                            <span class="vk-admin-row__title--reading">{title}</span>
-                                                            <span class="vk-admin-row__handle">
-                                                                {subtitle}
-                                                                {" · "}
-                                                                <Timestamp instant=entry.created_at mode=TimeMode::Absolute />
-                                                            </span>
-                                                        </span>
-                                                        <span class="vk-admin-row__badges">
-                                                            <span class="vk-admin-pill" data-kind=pill_kind>{pill_text}</span>
-                                                            <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                                <Icon name=IconName::ExpandMore />
-                                                            </span>
-                                                        </span>
-                                                    </a>
-                                                </li>
-                                            }
-                                        }
-                                    />
-                                </ul>
-                            }.into_any(),
-                            QueueTab::Appeals => view! {
-                                <ul id="mod-list" class="vk-admin-list">
-                                    <For
-                                        each=move || visible_appeals.get()
-                                        key=|item| format!("{}:{}", item.id, item.decision_version)
-                                        children=move |appeal: api::Appeal| {
-                                            let aid = appeal.id.clone();
-                                            let aid_click = aid.clone();
-                                            let href = format!("/moderation/appeals/{aid}");
-                                            let link_id = format!("mod-item-appeal-{aid}");
-                                            let title = format!("Phản đối tác phẩm {}", short_id(&appeal.work_id));
-                                            let reason_preview = appeal
-                                                .author_reason
-                                                .as_deref()
-                                                .filter(|r| !r.trim().is_empty())
-                                                .unwrap_or("Tác giả không ghi lý do bổ sung");
-                                            let subtitle = format!(
-                                                "rev {} · qđ v{} · {}",
-                                                short_id(&appeal.revision_id),
-                                                appeal.decision_version,
-                                                reason_preview
-                                            );
-                                            let state_pill = appeal_state_label(&appeal.state);
-                                            view! {
-                                                <li class="vk-admin-list__item" data-mod-item=format!("appeal:{aid}")>
-                                                    <a
-                                                        id=link_id
-                                                        class="vk-admin-row"
-                                                        href=href
-                                                        on:click=move |_| store.record_open_appeal(&aid_click)
-                                                    >
-                                                        <span class="vk-admin-row__identity">
-                                                            <span class="vk-admin-row__title--reading">{title}</span>
-                                                            <span class="vk-admin-row__handle">
-                                                                {subtitle}
-                                                                {" · "}
-                                                                <Timestamp instant=appeal.created_at mode=TimeMode::Absolute />
-                                                            </span>
-                                                        </span>
-                                                        <span class="vk-admin-row__badges">
-                                                            <span class="vk-admin-pill" data-kind="mod">{state_pill}</span>
-                                                            <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                                <Icon name=IconName::ExpandMore />
-                                                            </span>
-                                                        </span>
-                                                    </a>
-                                                </li>
-                                            }
-                                        }
-                                    />
-                                </ul>
-                            }.into_any(),
-                        }}
+                   <div id="mod-results">
+                       <ContentRegion
+                           state=region_state
+                           label="Danh sách hàng chờ theo nguồn"
+                           problem=problem
+                           empty=empty
+                           skeleton=SkeletonShape::Byline
+                           rows=SkeletonShape::Byline.list_rows()
+                           indicator_visible=crate::waiting_rows_visible(region_state)
+                           heading=HeadingLevel::H3
+                           on_recover=on_recover
+                       >
+                           {move || match active_tab.get() {
+                               QueueTab::Works => view! {
+                                   <ul id="mod-list" class="vk-admin-list">
+                                       <For
+                                           each=move || visible_works.get()
+                                           key=|item| format!("{}:{}", item.id, item.version)
+                                           children=move |case: api::CaseSummary| {
+                                               let case_id = case.id.clone();
+                                               let case_id_click = case_id.clone();
+                                               let href = format!("/moderation/cases/{case_id}");
+                                               let link_id = format!("mod-item-case-{case_id}");
+                                               let title = case
+                                                   .title
+                                                   .clone()
+                                                   .filter(|t| !t.trim().is_empty())
+                                                   .unwrap_or_else(|| format!("Tác phẩm {}", short_id(&case.work_id)));
+                                               let subtitle = format!(
+                                                   "{} · qđ v{} · ca v{} · mã {}",
+                                                   case_origin_label(&case.origin),
+                                                   case.decision_version,
+                                                   case.version,
+                                                   short_id(&case.work_id)
+                                               );
+                                               let (pill_kind, state_pill) = case_queue_pill(&case.state, &case.origin);
+                                               view! {
+                                                   <li class="vk-admin-list__item" data-mod-item=format!("case:{case_id}")>
+                                                       <a
+                                                           id=link_id
+                                                           class="vk-admin-row"
+                                                           href=href
+                                                           on:click=move |_| store.record_open_case(&case_id_click)
+                                                       >
+                                                           <span class="vk-admin-row__identity">
+                                                               <span class="vk-admin-row__title--reading">{title}</span>
+                                                               <span class="vk-admin-row__handle">
+                                                                   {subtitle}
+                                                                   {" · "}
+                                                                   <Timestamp instant=case.created_at mode=TimeMode::Absolute />
+                                                               </span>
+                                                           </span>
+                                                           <span class="vk-admin-row__badges">
+                                                               <span class="vk-admin-pill" data-kind=pill_kind>{state_pill}</span>
+                                                               <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                                   <Icon name=IconName::ExpandMore />
+                                                               </span>
+                                                           </span>
+                                                       </a>
+                                                   </li>
+                                               }
+                                           }
+                                       />
+                                   </ul>
+                               }.into_any(),
+                               QueueTab::Comments => view! {
+                                   <ul id="mod-list" class="vk-admin-list">
+                                       <For
+                                           each=move || visible_comments.get()
+                                           key=|item| format!("{}:{}", item.comment_id, item.version)
+                                           children=move |entry: api::CommentQueueEntry| {
+                                               let cid = entry.comment_id.clone();
+                                               let entry_click = entry.clone();
+                                               let href = format!("/moderation/comments/{cid}");
+                                               let link_id = format!("mod-item-comment-{cid}");
+                                               let title = entry
+                                                   .work_title
+                                                   .clone()
+                                                   .filter(|t| !t.trim().is_empty())
+                                                   .unwrap_or_else(|| format!("Tác phẩm {}", short_id(&entry.work_id)));
+                                               let snippet = entry.body_text.chars().take(120).collect::<String>();
+                                               let subtitle = format!(
+                                                   "{} · v{} · {}",
+                                                   entry.author_display_name,
+                                                   entry.version,
+                                                   snippet
+                                               );
+                                               let pill_kind = if entry.can_decide { "neutral" } else { "warn" };
+                                               let pill_text = if entry.can_decide { "Chờ duyệt" } else { "Tự né (MOD-12)" };
+                                               view! {
+                                                   <li class="vk-admin-list__item" data-mod-item=format!("comment:{cid}")>
+                                                       <a
+                                                           id=link_id
+                                                           class="vk-admin-row"
+                                                           href=href
+                                                           on:click=move |_| store.record_open_comment(&entry_click)
+                                                       >
+                                                           <span class="vk-admin-row__identity">
+                                                               <span class="vk-admin-row__title--reading">{title}</span>
+                                                               <span class="vk-admin-row__handle">
+                                                                   {subtitle}
+                                                                   {" · "}
+                                                                   <Timestamp instant=entry.created_at mode=TimeMode::Absolute />
+                                                               </span>
+                                                           </span>
+                                                           <span class="vk-admin-row__badges">
+                                                               <span class="vk-admin-pill" data-kind=pill_kind>{pill_text}</span>
+                                                               <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                                   <Icon name=IconName::ExpandMore />
+                                                               </span>
+                                                           </span>
+                                                       </a>
+                                                   </li>
+                                               }
+                                           }
+                                       />
+                                   </ul>
+                               }.into_any(),
+                               QueueTab::Appeals => view! {
+                                   <ul id="mod-list" class="vk-admin-list">
+                                       <For
+                                           each=move || visible_appeals.get()
+                                           key=|item| format!("{}:{}", item.id, item.decision_version)
+                                           children=move |appeal: api::Appeal| {
+                                               let aid = appeal.id.clone();
+                                               let aid_click = aid.clone();
+                                               let href = format!("/moderation/appeals/{aid}");
+                                               let link_id = format!("mod-item-appeal-{aid}");
+                                               let title = format!("Phản đối tác phẩm {}", short_id(&appeal.work_id));
+                                               let reason_preview = appeal
+                                                   .author_reason
+                                                   .as_deref()
+                                                   .filter(|r| !r.trim().is_empty())
+                                                   .unwrap_or("Tác giả không ghi lý do bổ sung");
+                                               let subtitle = format!(
+                                                   "rev {} · qđ v{} · {}",
+                                                   short_id(&appeal.revision_id),
+                                                   appeal.decision_version,
+                                                   reason_preview
+                                               );
+                                               let state_pill = appeal_state_label(&appeal.state);
+                                               view! {
+                                                   <li class="vk-admin-list__item" data-mod-item=format!("appeal:{aid}")>
+                                                       <a
+                                                           id=link_id
+                                                           class="vk-admin-row"
+                                                           href=href
+                                                           on:click=move |_| store.record_open_appeal(&aid_click)
+                                                       >
+                                                           <span class="vk-admin-row__identity">
+                                                               <span class="vk-admin-row__title--reading">{title}</span>
+                                                               <span class="vk-admin-row__handle">
+                                                                   {subtitle}
+                                                                   {" · "}
+                                                                   <Timestamp instant=appeal.created_at mode=TimeMode::Absolute />
+                                                               </span>
+                                                           </span>
+                                                           <span class="vk-admin-row__badges">
+                                                               <span class="vk-admin-pill" data-kind="mod">{state_pill}</span>
+                                                               <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                                   <Icon name=IconName::ExpandMore />
+                                                               </span>
+                                                           </span>
+                                                       </a>
+                                                   </li>
+                                               }
+                                           }
+                                       />
+                                   </ul>
+                               }.into_any(),
+                           }}
 
-                        <div id="mod-more" class="vk-admin-more">
-                            <Show
-                                when=move || has_more.get()
-                                fallback=move || view! {
-                                    <Show when=move || loaded.get()>
-                                        <ListEnd label="Đã hết trang của nguồn hiện tại." />
-                                    </Show>
-                                }
-                            >
-                                <Button
-                                    id="mod-more-btn"
-                                    variant=ButtonVariant::Tonal
-                                    state=load_more_state
-                                    on_press=move |_| store.load_more_active()
-                                >"Tải thêm"</Button>
-                            </Show>
-                        </div>
-                    </ContentRegion>
-                </div>
-            </section>
+                           <div id="mod-more" class="vk-admin-more">
+                               <Show
+                                   when=move || has_more.get()
+                                   fallback=move || view! {
+                                       <Show when=move || loaded.get()>
+                                           <ListEnd label="Đã hết trang của nguồn hiện tại." />
+                                       </Show>
+                                   }
+                               >
+                                   <Button
+                                       id="mod-more-btn"
+                                       variant=ButtonVariant::Tonal
+                                       state=load_more_state
+                                       on_press=move |_| store.load_more_active()
+                                   >"Tải thêm"</Button>
+                               </Show>
+                           </div>
+                       </ContentRegion>
+                   </div>
+               </section>
 
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Mở trực tiếp theo mã">
-                <section id="mod-lookup-section" aria-labelledby="mod-lookup-title">
-                    <Stack gap=Space::S3>
-                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="mod-lookup-title">
-                            "Mở trực tiếp theo mã (hậu kiểm, sửa sai & lịch sử)"
-                        </Heading>
-                        <Text role=TypeRole::Body tone=TextTone::Muted>
-                            "Dùng khi tác phẩm đã công khai, nhận xét đã rời hàng chờ (A-12) hoặc cần tra cứu trực tiếp theo UUID."
-                        </Text>
-                        <form id="mod-lookup-form" class="vk-admin-lookup" on:submit=on_lookup_submit>
-                            <div class="vk-admin-lookup__kind">
-                                <Select
-                                    id="mod-lookup-kind"
-                                    label="Loại đối tượng"
-                                    variant=SelectVariant::Underline
-                                    options=lookup_options()
-                                    value=lookup_kind
-                                    on_change=move |picked| lookup_kind.set(picked)
-                                />
-                            </div>
-                            <div class="vk-admin-lookup__id">
-                                <TextField
-                                    id="mod-lookup-id"
-                                    label="Mã UUID"
-                                    variant=FieldVariant::Underline
-                                    value=lookup_id
-                                    error=lookup_err
-                                    placeholder="Ví dụ: 0192f400-0000-7000-8000-000000000010"
-                                    on_input=move |input: TextInput| {
-                                        lookup_id.set(input.value);
-                                        if lookup_err.get_untracked().is_some() {
-                                            lookup_err.set(None);
-                                        }
-                                    }
-                                />
-                            </div>
-                            <div class="vk-admin-search__actions">
-                                <Button
-                                    id="mod-lookup-submit"
-                                    kind=ButtonKind::Submit
-                                    variant=ButtonVariant::Tonal
-                                    leading=IconName::Search
-                                >"Mở chi tiết"</Button>
-                            </div>
-                        </form>
-                    </Stack>
-                </section>
-            </Surface>
-        </section>
-    }
+               <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Mở trực tiếp theo mã">
+                   <section id="mod-lookup-section" aria-labelledby="mod-lookup-title">
+                       <Stack gap=Space::S3>
+                           <Heading level=HeadingLevel::H2 role=TypeRole::Title id="mod-lookup-title">
+                               "Mở trực tiếp theo mã (hậu kiểm, sửa sai & lịch sử)"
+                           </Heading>
+                           <Text role=TypeRole::Body tone=TextTone::Muted>
+                               "Dùng khi tác phẩm đã công khai, nhận xét đã rời hàng chờ (A-12) hoặc cần tra cứu trực tiếp theo UUID."
+                           </Text>
+                           <form id="mod-lookup-form" class="vk-admin-lookup" on:submit=on_lookup_submit>
+                               <div class="vk-admin-lookup__kind">
+                                   <Select
+                                       id="mod-lookup-kind"
+                                       label="Loại đối tượng"
+                                       variant=SelectVariant::Underline
+                                       options=lookup_options()
+                                       value=lookup_kind
+                                       on_change=move |picked| lookup_kind.set(picked)
+                                   />
+                               </div>
+                               <div class="vk-admin-lookup__id">
+                                   <TextField
+                                       id="mod-lookup-id"
+                                       label="Mã UUID"
+                                       variant=FieldVariant::Underline
+                                       value=lookup_id
+                                       error=lookup_err
+                                       placeholder="Ví dụ: 0192f400-0000-7000-8000-000000000010"
+                                       on_input=move |input: TextInput| {
+                                           lookup_id.set(input.value);
+                                           if lookup_err.get_untracked().is_some() {
+                                               lookup_err.set(None);
+                                           }
+                                       }
+                                   />
+                               </div>
+                               <div class="vk-admin-search__actions">
+                                   <Button
+                                       id="mod-lookup-submit"
+                                       kind=ButtonKind::Submit
+                                       variant=ButtonVariant::Tonal
+                                       leading=IconName::Search
+                                   >"Mở chi tiết"</Button>
+                               </div>
+                           </form>
+                       </Stack>
+                   </section>
+               </Surface>
+           </section>
+       }
 }

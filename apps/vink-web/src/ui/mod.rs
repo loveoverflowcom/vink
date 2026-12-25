@@ -4,6 +4,9 @@ pub mod empty_state;
 pub use vink_patterns as patterns;
 pub mod search_dock;
 
+mod pending_list;
+pub(crate) use pending_list::PendingList;
+
 use leptos::prelude::*;
 use vink_ui::{Clock, LoadingSize, LoadingVariant, LoadingView, SkeletonShape, use_loading_gate};
 

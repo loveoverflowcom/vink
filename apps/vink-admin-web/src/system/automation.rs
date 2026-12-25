@@ -306,7 +306,7 @@ pub fn AutomationPanel() -> impl IntoView {
                             <Text role=TypeRole::Caption tone=TextTone::Muted>"Chế độ duyệt tác phẩm"</Text>
                             {move || match state.get() {
                                 None if load_error.with(Option::is_none) => view! {
-                                    <p role="status" class="vk-admin-summary">"Đang đọc trạng thái tự động duyệt…"</p>
+                                    <p role="status" class="vk-ui-visually-hidden">"Đang đọc trạng thái tự động duyệt…"</p>
                                 }.into_any(),
                                 None => ().into_any(),
                                 Some(automation) => {

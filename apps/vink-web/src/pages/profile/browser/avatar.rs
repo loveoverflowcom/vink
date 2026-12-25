@@ -851,7 +851,7 @@ fn PickerActions(picker: Picker) -> impl IntoView {
             }}
             <Button id="avatar-cancel" variant=ButtonVariant::Text
                 state=Signal::derive(move || button_state(picker.saving.with(SaveState::busy))) on_press=move |_| picker.close()>"Hủy"</Button>
-            <Button id="avatar-save" leading=IconName::Check pending_in_leading=true
+            <Button id="avatar-save" leading=IconName::Check
                 state=Signal::derive(move || {
                     let progress = picker.saving.with(|state| match state {
                         SaveState::Saving => Some("Đang lưu…"),

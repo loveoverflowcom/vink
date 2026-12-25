@@ -148,102 +148,105 @@ pub fn AuditLogPage() -> impl IntoView {
     };
 
     view! {
-        <section id="audit-page" class="vk-admin-page" aria-labelledby="admin-page-title">
-            <header class="vk-admin-page__header">
-                <p><a class="vk-ui-link" id="audit-back" href="/system">"← Hệ thống"</a></p>
-                <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                    <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
-                </div>
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Sự kiện mới nhất ở trên. Nhật ký chỉ hiển thị mã, loại và kết quả."
-                </Text>
-            </header>
+           <section id="audit-page" class="vk-admin-page" aria-labelledby="admin-page-title">
+               <header class="vk-admin-page__header">
+                   <vink_ui::BackLink href="/system" label="Hệ thống" attr:id="audit-back" />
+                   <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                       <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
+                   </div>
+                   <Text role=TypeRole::Body tone=TextTone::Muted>
+                       "Sự kiện mới nhất ở trên. Nhật ký chỉ hiển thị mã, loại và kết quả."
+                   </Text>
+               </header>
 
-            <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
-                on:submit=move |ev| {
-                    ev.prevent_default();
-                    apply();
-                }>
-                <TextField id="audit-actor" label="Mã người thực hiện"
-                    variant=FieldVariant::Underline
-                    placeholder="UUID"
-                    value=Signal::derive(move || draft.with(|d| d.actor.clone()))
-                    error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
-                    on_input=move |input: TextInput| draft.update(|d| d.actor = input.value) />
-                <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
-                    variant=SelectVariant::Underline
-                    options=choices(ACTIONS)
-                    value=Signal::derive(move || draft.with(|d| d.action_kind.clone()))
-                    on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.action_kind = v)) />
-                <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
-                    variant=SelectVariant::Underline
-                    options=choices(TARGETS)
-                    value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
-                    on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
-                <div class="vk-admin-audit-dates">
-                    <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="YYYY-MM-DD"
-                        variant=FieldVariant::Underline
-                        value=Signal::derive(move || draft.with(|d| d.from.clone()))
-                        error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
-                        on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
-                    <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="YYYY-MM-DD"
-                        variant=FieldVariant::Underline
-                        value=Signal::derive(move || draft.with(|d| d.until.clone()))
-                        error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
-                        on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />
-                </div>
-                <div class="vk-admin-actions">
-                    <Button id="audit-apply" variant=ButtonVariant::Filled leading=IconName::Search
-                        kind=vink_ui::ButtonKind::Submit state=read_state("Đang đọc")>"Áp dụng"</Button>
-                    <Button id="audit-reset" variant=ButtonVariant::Text
-                        on_press=move |_| reset()>"Xóa bộ lọc"</Button>
-                    <Button id="audit-reload" variant=ButtonVariant::Outlined leading=IconName::Refresh
-                        state=read_state("Đang đọc") on_press=move |_| store.refresh()>"Đọc lại"</Button>
-                </div>
-            </form>
+               <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
+                   on:submit=move |ev| {
+                       ev.prevent_default();
+                       apply();
+                   }>
+                   <TextField id="audit-actor" label="Mã người thực hiện"
+                       variant=FieldVariant::Underline
+                       placeholder="UUID"
+                       value=Signal::derive(move || draft.with(|d| d.actor.clone()))
+                       error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
+                       on_input=move |input: TextInput| draft.update(|d| d.actor = input.value) />
+                   <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
+                       variant=SelectVariant::Underline
+                       options=choices(ACTIONS)
+                       value=Signal::derive(move || draft.with(|d| d.action_kind.clone()))
+                       on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.action_kind = v)) />
+                   <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
+                       variant=SelectVariant::Underline
+                       options=choices(TARGETS)
+                       value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
+                       on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
+                   <div class="vk-admin-audit-dates">
+                       <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="YYYY-MM-DD"
+                           variant=FieldVariant::Underline
+                           value=Signal::derive(move || draft.with(|d| d.from.clone()))
+                           error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
+                           on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
+                       <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="YYYY-MM-DD"
+                           variant=FieldVariant::Underline
+                           value=Signal::derive(move || draft.with(|d| d.until.clone()))
+                           error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
+                           on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />
+                   </div>
+                   <div class="vk-admin-actions">
+                       <Button id="audit-apply" variant=ButtonVariant::Filled leading=IconName::Search
+                           kind=vink_ui::ButtonKind::Submit state=read_state("Đang đọc")>"Áp dụng"</Button>
+                       <Button id="audit-reset" variant=ButtonVariant::Text
+                           on_press=move |_| reset()>"Xóa bộ lọc"</Button>
+                       <Button id="audit-reload" variant=ButtonVariant::Outlined leading=IconName::Refresh
+                           state=read_state("Đang đọc") on_press=move |_| store.refresh()>"Đọc lại"</Button>
+                   </div>
+               </form>
 
-            <Show when=move || draft.with(|d| store.applied_filter.with(|a| d != a))>
-                <p class="vk-admin-summary">"Bộ lọc đã thay đổi. Chọn Áp dụng để cập nhật kết quả."</p>
-            </Show>
-            <p id="audit-summary" class="vk-admin-summary" role="status" aria-live="polite">
-                {move || summary.get()}
-            </p>
+               <Show when=move || draft.with(|d| store.applied_filter.with(|a| d != a))>
+                   <p class="vk-admin-summary">"Bộ lọc đã thay đổi. Chọn Áp dụng để cập nhật kết quả."</p>
+               </Show>
+               <p id="audit-summary" class="vk-admin-summary" role="status" aria-live="polite"
+    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
+                   {move || summary.get()}
+               </p>
 
-            <div id="audit-results">
-                <ContentRegion
-                    state=region_state
-                    label="Sự kiện nhật ký"
-                    problem=problem
-                    empty=empty
-                    skeleton=SkeletonShape::Text { lines: 5 }
-                    heading=HeadingLevel::H2
-                    on_recover=on_recover
-                >
-                    <ul id="audit-list" class="vk-admin-event-list">
-                        <For
-                            each=move || list.with(|l| l.items.clone())
-                            key=|row| row.key.clone()
-                            children=move |row: AuditRow| view! { <AuditEventRow row /> }
-                        />
-                    </ul>
-                    <div id="audit-more" class="vk-admin-more">
-                        <Show
-                            when=move || has_more.get()
-                            fallback=move || view! {
-                                <Show when=move || loaded.get()>
-                                    <ListEnd label="Đã hết nhật ký khớp bộ lọc." />
-                                </Show>
-                            }
-                        >
-                            <Button id="audit-more-btn" variant=ButtonVariant::Outlined
-                                state=read_state("Đang tải thêm")
-                                on_press=move |_| store.load_more()>"Tải thêm"</Button>
-                        </Show>
-                    </div>
-                </ContentRegion>
-            </div>
-        </section>
-    }
+               <div id="audit-results">
+                   <ContentRegion
+                       state=region_state
+                       label="Sự kiện nhật ký"
+                       problem=problem
+                       empty=empty
+                       skeleton=SkeletonShape::Byline
+                       rows=SkeletonShape::Byline.list_rows()
+                       indicator_visible=crate::waiting_rows_visible(region_state)
+                       heading=HeadingLevel::H2
+                       on_recover=on_recover
+                   >
+                       <ul id="audit-list" class="vk-admin-event-list">
+                           <For
+                               each=move || list.with(|l| l.items.clone())
+                               key=|row| row.key.clone()
+                               children=move |row: AuditRow| view! { <AuditEventRow row /> }
+                           />
+                       </ul>
+                       <div id="audit-more" class="vk-admin-more">
+                           <Show
+                               when=move || has_more.get()
+                               fallback=move || view! {
+                                   <Show when=move || loaded.get()>
+                                       <ListEnd label="Đã hết nhật ký khớp bộ lọc." />
+                                   </Show>
+                               }
+                           >
+                               <Button id="audit-more-btn" variant=ButtonVariant::Outlined
+                                   state=read_state("Đang tải thêm")
+                                   on_press=move |_| store.load_more()>"Tải thêm"</Button>
+                           </Show>
+                       </div>
+                   </ContentRegion>
+               </div>
+           </section>
+       }
 }
 
 const NOT_RECORDED: &str = "Không ghi nhận (bản ghi cũ)";

@@ -510,7 +510,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                     <Button variant=ButtonVariant::Danger on_press=cancel_create>"Bỏ nội dung"</Button>
                 } />
             <section class="vk-collections__workspace" aria-label="Các tuyển tập của bạn">
-                <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Card /> }>
+                <Suspense fallback=|| view! { <crate::ui::PendingList label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Byline /> }>
                     {move || match list.get() {
                         Some(Ok(page)) => view! {
                             {(page.items.is_empty() && !create_open.get()).then(|| if cursor.get().is_some() {
@@ -810,7 +810,7 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                 </Show>
             </header>
             <Show when=move || settled.get().is_none()>
-                <crate::ui::PendingRead label="Đang tải tuyển tập…" shape=vink_ui::SkeletonShape::Card />
+                <crate::ui::PendingList label="Đang tải tuyển tập…" shape=vink_ui::SkeletonShape::Byline />
             </Show>
             {move || fault.get().map(|error| view! {
                 <ReadProblem label=if error == ApiError::NotFound { "Tuyển tập không còn khả dụng." } else { "Chưa tải được tuyển tập." }

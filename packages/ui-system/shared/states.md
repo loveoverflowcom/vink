@@ -27,7 +27,7 @@ kiểu dưới đây.
 | --- | --- | --- | --- |
 | Nội dung đang có | `Content`: `Absent` · `Empty(EmptyKind)` · `Present { low, partial }` | Resource/list của caller | `low`: ít nội dung thật; `partial`: một phần không tải được |
 | Pha yêu cầu | `Phase`: `Idle` · `Loading { slow }` · `Failed(ProblemKind)` · `Cancelled` | Resource/action của caller | `slow` đến từ `LoadingGate`, không phải timeout |
-| Khả dụng hành động | `ActionState` (UIS-02): `Enabled` · `Disabled { reason }` · `Pending { status }` | Caller | Nút pending giữ nhãn + vùng chạm, slot `status` có `LoadingIndicator` |
+| Khả dụng hành động | `ActionState` (UIS-02): `Enabled` · `Disabled { reason }` · `Pending { status }` | Caller | Nút pending giữ nhãn + vùng chạm; `LoadingIndicator` thay icon đầu, hoặc đứng ở slot `status` khi nút không có icon |
 | Kiểm hợp lệ | `FormSummary` + `error` của field (UIS-02) | Validator của caller | Giữ chữ thô; summary link tới field |
 | Tương tác | `ActionPhase`: `Idle` · `Dirty` · `Pending` · `Confirmed` · `Failed(ProblemKind)` · `Cancelled` · `Uncertain` | Reducer có ticket của caller (vd. `EditorSession`) | `Confirmed` chỉ sau ack của ticket hiện hành |
 | Thông báo | `NoticeSpec { placement, tone, announce, dismiss }` | Chính sách dưới đây | Vị trí theo tác động |
@@ -171,6 +171,7 @@ StatePanel #state-panel        — Symbol(icon, ẩn với AT) → Heading → E
 InlineNotice #inline-notice    — Icon + Title? + Message (không cắt, xuống dòng) + Action?; tone bằng icon + chữ
 Banner #banner                 — như InlineNotice, rộng hết vùng chứa, đầu trang/vùng; không che control
 Skeleton #skeleton             — cùng geometry/thứ tự đọc nội dung thật (dòng tiêu đề, meta, đoạn);
+                                 danh sách lặp hình theo `rows` từ mép trên, rộng hết vùng, mờ dần về cuối (Web);
                                  trang trí aria-hidden; nhãn "Đang tải …" nằm ở ContentRegion
 ContentRegion #region          — Notice? → Body (Skeleton | StatePanel | Content giữ mount); EdgeProgress? phủ mép trên,
                                  không chiếm chỗ (Web `absolute`, CMP lớp trên trong Box)
@@ -197,10 +198,10 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 
 | Component | Props chính | Sự kiện | Không sở hữu / khác biệt nền tảng |
 | --- | --- | --- | --- |
-| `ContentRegion` | `state: RegionState`, `label` (vd. "Danh sách tác phẩm"), `panel: PanelContent?`, `notices: RegionNotices` (copy), `skeleton: SkeletonShape`, `content` slot; CMP: `pending: PendingRecovery?`, `resultFocus: FocusRequester?` | `on_recover(intent)` | Fetch, cache, scroll restore khi đổi route. Web chưa có `pending`: trang giữ thẻ lỗi/nút thử lại (#860) |
+| `ContentRegion` | `state: RegionState`, `label` (vd. "Danh sách tác phẩm"), `panel: PanelContent?`, `notices: RegionNotices` (copy), `skeleton: SkeletonShape`, `content` slot; Web: `rows?` khi vùng là danh sách; CMP: `pending: PendingRecovery?`, `resultFocus: FocusRequester?` | `on_recover(intent)` | Fetch, cache, scroll restore khi đổi route. Web chưa có `pending`: trang giữ thẻ lỗi/nút thử lại (#860) |
 | `StatePanel` | `content: PanelContent` (`from_problem`, `empty`, `cancelled`), `heading: HeadingLevel`; optional caller action slot (`children` Web / `actions` CMP); CMP `pending: PendingRecovery?` | `on_recover(intent)` ×1; slot giữ callback/link của caller | Phân loại lỗi |
 | `InlineNotice` / `Banner` | `tone: Tone`, `title?`, `message`, `action: RecoveryAction?`, `announce: Announce`; dismiss tùy chọn | `on_recover`, `on_dismiss` | Tự ẩn |
-| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`) | — | Nhãn (ở `ContentRegion`) |
+| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`; Web thêm `Ranked` và `LoadingView.rows`) | — | Nhãn (ở `ContentRegion`) |
 | `LoadingIndicator` | `label?` (rỗng = trang trí), `size: IndicatorSize` | — | Tiến độ giả |
 | `EdgeProgress` | `progress: Progress` (`Indeterminate` / `Determinate(0..=1)`), `label` | — | Ước lượng phần trăm |
 | `StatusBadge` | `phase: ActionPhase`, `label` | — | Tự đổi phase |

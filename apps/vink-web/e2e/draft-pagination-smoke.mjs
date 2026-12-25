@@ -81,9 +81,40 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   // A transport/geometry fixture of the same summaries, now shown under “Đã đăng”.
   const fixture = { body: { drafts: corpus.map(d => ({ work_id: d.work_id, title: d.title, version: 2,
     updated_at: '2026-11-01T08:30:00Z', status: 'private' })) } };
-  gate.list = fixture;
   await gate.enable();
   try {
+    // Real tabs: the corpus fills more than one page of “Bản nháp”.
+    await page.click('#desk-tab-published'); await settled();
+    // LIST-WAIT: a tab without rows of its own waits with cards, after the shared 300 ms delay.
+    await page.eval(`(() => {
+      window.__listWait = {};
+      window.__listWaitObserver = new MutationObserver(() => {
+        const rows = document.querySelector('[data-testid=draft-scope-loading] .vk-pending-list__rows');
+        if (!rows) return;
+        __listWait.mounted ??= performance.now();
+        if (rows.dataset.shown === 'true') __listWait.shown ??= performance.now();
+      });
+      __listWaitObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-shown'] });
+    })()`);
+    gate.holdGets = true;
+    await page.click('#desk-tab-drafts');
+    const tabRead = await gate.next('gets');
+    await page.waitFor('window.__listWait.shown', 'the new tab shows its waiting cards');
+    const waiting = await page.eval(`(() => {
+      __listWaitObserver.disconnect();
+      const card = document.querySelector('[data-testid=draft-scope-loading] .vk-ui-skeleton--card').getBoundingClientRect();
+      return { delay: __listWait.shown - __listWait.mounted, box: [card.x, card.y, card.width],
+        cards: document.querySelectorAll('[data-testid=draft-scope-loading] .vk-ui-skeleton--card').length,
+        bar: !!document.querySelector('[data-testid=draft-content] .vk-ui-edge'), rows: document.querySelectorAll('[data-testid=draft-row]').length };
+    })()`);
+    check(waiting.delay >= 250 && waiting.cards === 3 && !waiting.bar && waiting.rows === 0,
+      'a new tab waits with three cards and no thin bar ' + JSON.stringify(waiting));
+    gate.holdGets = false;
+    await gate.answerGet(tabRead);
+    await settled();
+    const landed = await page.eval(`(() => { const {x, y, width} = document.querySelector('[data-testid=draft-row]').getBoundingClientRect(); return [x, y, width]; })()`);
+    check(waiting.box.every((value, i) => Math.abs(value - landed[i]) <= 1), 'the first work lands on its placeholder ' + JSON.stringify({ waiting: waiting.box, landed }));
+    gate.list = fixture;
     await page.click('#desk-tab-published'); await settled();
     await page.waitFor(`location.search === '' && document.querySelectorAll('[data-testid=draft-row]').length === 24 &&
       document.querySelector('#draft-search')`, '“Đã đăng” brings back search and the status filter');

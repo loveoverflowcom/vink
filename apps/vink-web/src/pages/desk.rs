@@ -254,16 +254,9 @@ fn DeskAccess(
 
 #[component]
 fn DeskLoading() -> impl IntoView {
-    let gate = vink_ui::use_loading_gate(Signal::stored(true), vink_ui::Clock::Browser);
     view! {
-        <div class="vk-desk-loading mx-auto self-center [inline-size:min(100%,24rem)]" data-testid="draft-loading">
-            <p class:vk-ui-visually-hidden=move || !gate.slow.get() role="status">
-                {move || if gate.slow.get() { "Vẫn đang mở Bàn viết…" } else { "Đang mở Bàn viết…" }}
-            </p>
-            <div class="vk-desk-loading__placeholder" aria-hidden="true" hidden=move || !gate.visible.get()>
-                <vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Card) />
-            </div>
-        </div>
+        <crate::ui::PendingList label="Đang mở Bàn viết…" slow_label="Vẫn đang mở Bàn viết…"
+            shape=vink_ui::SkeletonShape::Card attr:data-testid="draft-loading" />
     }
 }
 

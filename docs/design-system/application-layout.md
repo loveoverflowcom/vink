@@ -183,7 +183,9 @@ nhãn. Các biến thể bút danh, tạm khóa và kiểm tra lại phiên vẫ
 Phiên chưa đủ quyền không đọc danh sách riêng. Lần đầu giữ minh họa và dùng chung nút “Viết”
 có icon bút với danh sách có tác phẩm. Select giữ tên truy cập “Định dạng bản thảo” theo DQ-06. DQ-04 ẩn kính lúp/sắp xếp ở kho rỗng vẫn
 `OPEN`; đề xuất ẩn khi ô không có chữ phải giữ node và tái kiểm khi có query hoặc lỗi.
-Màn chờ hiện skeleton UIS-03 sau 300 ms. Lỗi ở vùng kết quả, có Thử lại khi thích hợp, giữ hàng
+Màn chờ, gồm cả lúc đổi tab hoặc bộ lọc, hiện [khung chờ danh sách](state-and-feedback.md#khung-chờ-danh-sách) sau 300 ms.
+Khi tab có hơn một trang hoặc đang lọc, chỗ của dòng đếm được giữ sẵn để hàng đầu không tụt xuống.
+Lỗi ở vùng kết quả, có Thử lại khi thích hợp, giữ hàng
 đã đọc và query nếu vẫn cùng phiên. Lỗi quyền có trạng thái riêng và gỡ dữ kiện riêng tư.
 
 ### 5.3. Thẻ tác phẩm

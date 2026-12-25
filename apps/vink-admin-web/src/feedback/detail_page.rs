@@ -539,12 +539,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             ReportLane::Escalated => "escalated",
         }>
             <div class="vk-admin-backbar">
-                <Button
-                    id="fb-back"
-                    variant=ButtonVariant::Text
-                    leading=IconName::ArrowBack
-                    on_press=move |_| go_back()
-                >{back_label}</Button>
+                <crate::BackToList id="fb-back" href="/feedback" label=back_label on_back=move |()| go_back() />
                 <Show when=move || !stale.get()>
                 <Button
                     id="fb-reload-detail"
@@ -567,7 +562,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             {move || (loading.get() && detail.with(Option::is_none) && load_error.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
                     <LoadingIndicator />
-                    <Text role=TypeRole::Body>"Đang tải hồ sơ…"</Text>
+                    <span class="vk-ui-visually-hidden">"Đang tải hồ sơ…"</span>
                 </div>
             })}
 

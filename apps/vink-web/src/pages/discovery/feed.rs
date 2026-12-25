@@ -54,7 +54,7 @@ pub(super) fn FollowingFeed(context: crate::discovery::ExploreContext) -> impl I
                     // While the member's session is rechecked the region keeps no rows.
                     view! {
                         <Show when=move || session.profile_scope.with(Option::is_none)>
-                            <crate::ui::PendingRead label="Đang kiểm tra phiên…" attr:data-feed-state="checking" />
+                            <crate::ui::PendingList label="Đang kiểm tra phiên…" shape=vink_ui::SkeletonShape::Card attr:data-feed-state="checking" />
                         </Show>
                         <For each=move || session.profile_scope.get().into_iter()
                             key=Clone::clone
