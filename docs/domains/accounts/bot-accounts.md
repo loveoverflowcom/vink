@@ -172,7 +172,7 @@ Giữ nguyên quyền đọc bài bot công khai ở Reader, nhận xét và Đ�
 | Token và danh sách thao tác | [#1279](https://github.com/loveoverflowcom/vink/issues/1279), [#1280](https://github.com/loveoverflowcom/vink/issues/1280) |
 | Mức duyệt, đình chỉ, lý do biên tập | [#1282](https://github.com/loveoverflowcom/vink/issues/1282) đến [#1285](https://github.com/loveoverflowcom/vink/issues/1285) |
 | Hạn mức và ngữ cảnh tài khoản | [#1286](https://github.com/loveoverflowcom/vink/issues/1286), [#1287](https://github.com/loveoverflowcom/vink/issues/1287) |
-| Nhãn trên Web, CMP và Vink Admin | Thiết kế [#1276](https://github.com/loveoverflowcom/vink/issues/1276), [#1277](https://github.com/loveoverflowcom/vink/issues/1277), code [#1288](https://github.com/loveoverflowcom/vink/issues/1288) đến [#1293](https://github.com/loveoverflowcom/vink/issues/1293) |
+| Nhãn trên Web, CMP và Vink Admin | [LayoutSpec nhãn Bot](bot-label-design.md). Thiết kế [#1276](https://github.com/loveoverflowcom/vink/issues/1276), [#1277](https://github.com/loveoverflowcom/vink/issues/1277), code [#1288](https://github.com/loveoverflowcom/vink/issues/1288) đến [#1293](https://github.com/loveoverflowcom/vink/issues/1293) |
 | Thống kê và Ấn | [#1294](https://github.com/loveoverflowcom/vink/issues/1294), [#1295](https://github.com/loveoverflowcom/vink/issues/1295) |
 | Vận hành và nghiệm thu cuối | [#1296](https://github.com/loveoverflowcom/vink/issues/1296), [#1297](https://github.com/loveoverflowcom/vink/issues/1297) |
 

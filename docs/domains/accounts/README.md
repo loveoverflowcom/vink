@@ -15,6 +15,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [D-05 / S-03 — Lựa chọn auth authority](authentication-authority.md)
 - [Vận hành xác thực (D-05) — runbook](authentication-operations.md)
 - [Tài khoản bot — đặc tả](bot-accounts.md)
+- [LayoutSpec · Nhãn Bot · r1 (#1276)](bot-label-design.md)
 - [LayoutSpec · Đăng nhập, đăng ký và Google tại `/me` · R3.3 (#1240, #1244)](google-sign-in-design.md)
 - [Đăng nhập Product bằng Google — đặc tả](google-sign-in.md)
 - [LayoutSpec · Chính sách, Điều khoản và Về Vink · R3.3 (#1238)](legal-pages-design.md)
