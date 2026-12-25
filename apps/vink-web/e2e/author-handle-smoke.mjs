@@ -37,13 +37,20 @@ async function visitFromDraft(page, check, url, keyboard) {
   check(opened, `${keyboard ? 'Enter' : 'pointer'} opens ${url} in a new tab`);
   try {
     const { sessionId } = await page.cdp.send('Target.attachToTarget', { targetId: opened.targetId, flatten: true });
-    const { result } = await page.cdp.send('Runtime.evaluate', {
-      expression: `(async () => {
-        if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, {once:true}));
-        return !window.opener && !!document.querySelector('#author-profile-heading');
-      })()`, awaitPromise: true,
-    }, sessionId);
-    check(result.value, 'new tab renders the public author profile without an opener');
+    // A target can advertise its final URL before the public profile has mounted.
+    let state;
+    for (let i = 0; i < 100; i++) {
+      const { result } = await page.cdp.send('Runtime.evaluate', {
+        expression: `({ url: location.href, opener: !!window.opener,
+          profile: !!document.querySelector('.vk-author-public #author-profile-heading'),
+          hydrated: document.documentElement?.dataset.hydrated })`, returnByValue: true,
+      }, sessionId);
+      state = result.value;
+      if (state?.profile && state.url === url) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    check(state?.profile && state.url === url, `new tab renders the public author profile ${JSON.stringify(state)}`);
+    check(!state.opener, 'public profile tab has no opener');
   } finally {
     await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
     await page.send('Page.bringToFront');
