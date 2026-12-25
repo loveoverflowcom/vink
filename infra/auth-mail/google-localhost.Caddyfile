@@ -1,0 +1,15 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+	# Callback errors may include the query string.
+	log default {
+		output discard
+	}
+}
+
+https://localhost:8443 {
+	bind 127.0.0.1
+	tls "{$HOME}/.vink-google-local/tls.pem" "{$HOME}/.vink-google-local/tls.key"
+	reverse_proxy 127.0.0.1:18443
+}
