@@ -10,6 +10,7 @@ Chrome, cache, viewport và số mẫu. Kết quả lab không thay thế RUM, S
 | --- | --- | --- |
 | Tổng tải sau thay đổi CSS | [Hành trình #234](#hành-trình-khám-phá-và-reader) | SSR release, khách, App và PostgreSQL scratch |
 | CSR có vượt trần | [Ngân sách #905](#ngân-sách-wasm-cho-standalone-905) | Startup và tổng module của một revision |
+| Bản đang phục vụ có vượt trần | [Ngân sách #490](#ngân-sách-khởi-động-cho-bản-ssr--hydrate-490) | Gói hydrate release của một revision |
 | Chi phí đăng ký thông báo | [Web Push](#chi-phí-khởi-động-của-web-push-940-941) | Shell khách trước opt-in |
 | Mở nháp riêng | [Bàn viết](#bàn-viết-sau-hydration-492) | Phiên đã đăng nhập |
 | Bài nhiều đoạn | [Reader](#reader-nhiều-đoạn-274) | Corpus riêng, có trường hợp 200.000 đoạn |
@@ -69,12 +70,19 @@ vì thiếu đối chứng toàn rollout và hành trình release có perf-probe
 
 [Guard release](../../xtask/src/web_split_budget.rs) giới hạn Brotli q11 ở **1.180.000 B**
 cho lõi WASM, **1.240.000 B** cho lõi + JS entry + loader + snippets và **2.200.000 B**
-cho toàn bộ WASM. Không áp các trần CSR này cho hydrate.
+cho toàn bộ WASM.
 
 `VINK_STANDALONE_PERF_PAIR=1 cargo xtask verify web --scenario standalone --release --capture checks`
 đo monolith và split trên hai origin cùng fixture, đảo thứ tự cặp. [Harness](../../apps/vink-web/e2e/web-split-performance.mjs)
 dùng 390 × 844, latency 40 ms, 20/4 Mbit/s, 5 mẫu CPU 1× và 20 mẫu 4× cho cold,
 reload và reopen. Gate p50 ≤ baseline × 1,10 + 100 ms, p95 ≤ baseline × 1,15 + 100 ms.
+
+## Ngân sách khởi động cho bản SSR + hydrate (#490)
+
+Cùng guard giới hạn lõi WASM, JS entry và snippets của bản hydrate release ở **2.850.000 B**
+Brotli q11. `build web --release`, image OCI và lane `perf-baseline --release` cùng dừng khi vượt.
+Lane đó thêm `perf-probe` nên lớn hơn bản phát hành một ít. Khi chạm trần, tìm phần mới vào gói
+trước khi nâng số.
 
 ## Chi phí khởi động của Web Push (#940, #941)
 

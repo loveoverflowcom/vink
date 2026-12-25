@@ -14,7 +14,7 @@ TYPES = {".js": "text/javascript", ".css": "text/css", ".wasm": "application/was
          ".woff2": "font/woff2", ".webp": "image/webp", ".png": "image/png",
          ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json",
          ".json": "application/json", ".txt": "text/plain", ".md": "text/plain"}
-SPLIT_DOMAINS = ('account', 'author', 'collection', 'collections', 'desk', 'editor', 'moderation', 'notifications', 'profile', 'ranking', 'search')
+SPLIT_DOMAINS = ('account', 'author', 'collection', 'collections', 'desk', 'editor', 'legal', 'moderation', 'notifications', 'profile', 'ranking', 'search')
 SPLIT_CHUNK = r"(?:split_(?:" + "|".join(SPLIT_DOMAINS) + r")|chunk_[0-9]+)\.wasm"
 AVATAR_FILE = r"avatars/(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\.r[1-9][0-9]*\.(?P<size>128|256)\.webp"
 # Only public build products. The old Handle assets remain allowlisted for retained rollback packages.

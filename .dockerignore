@@ -17,6 +17,7 @@
 infra/**
 !infra/cloudflare/
 !infra/cloudflare/production/
+!infra/cloudflare/production/precompress.mjs
 !infra/cloudflare/production/avatar-catalogue/
 !infra/cloudflare/production/avatar-catalogue/catalogue-r2.json
 !infra/test/

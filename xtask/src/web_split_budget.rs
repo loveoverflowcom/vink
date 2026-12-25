@@ -1,4 +1,5 @@
-//! Admission checks on the staged standalone release, including receipt hits.
+//! Admission checks on staged release bundles, including receipt hits: the split graph and size of
+//! the standalone app, and the size of the hydrated bundle that production serves (#490).
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -28,6 +29,8 @@ const ENTRY: &str = "vink.js";
 const CORE_MAX: u64 = 1_180_000;
 const STARTUP_MAX: u64 = 1_240_000;
 const ALL_WASM_MAX: u64 = 2_200_000;
+/// Everything a first visit to the SSR host downloads before it hydrates.
+const HYDRATE_STARTUP_MAX: u64 = 2_850_000;
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -75,16 +78,16 @@ fn graph(manifest: &Manifest) -> Result<BTreeSet<String>, String> {
 }
 
 fn enforce(core: u64, startup: u64, all_wasm: u64) -> Result<(), String> {
-    for (name, bytes, max) in [
-        ("core WASM", core, CORE_MAX),
-        ("startup JS + core", startup, STARTUP_MAX),
-        ("all WASM", all_wasm, ALL_WASM_MAX),
-    ] {
-        if bytes > max {
-            return Err(format!(
-                "WASM split Brotli budget: {name} is {bytes} B, limit {max} B"
-            ));
-        }
+    limit("WASM split", "core WASM", core, CORE_MAX)?;
+    limit("WASM split", "startup JS + core", startup, STARTUP_MAX)?;
+    limit("WASM split", "all WASM", all_wasm, ALL_WASM_MAX)
+}
+
+fn limit(bundle: &str, name: &str, bytes: u64, max: u64) -> Result<(), String> {
+    if bytes > max {
+        return Err(format!(
+            "{bundle} Brotli budget: {name} is {bytes} B, limit {max} B"
+        ));
     }
     Ok(())
 }
@@ -147,9 +150,50 @@ pub(crate) fn verify(root: &Path, stage: &Path) -> Result<(), String> {
         jobs.insert(digest, path);
     }
 
-    // Use the production packager's q11 settings and round-trip verification.
+    let variants = brotli(root, &jobs)?;
+    let size = |(digest, raw): &(String, u64)| variants.get(digest).copied().unwrap_or(*raw);
+    let core = size(&assets[CORE]);
+    let startup = core
+        + assets
+            .iter()
+            .filter(|(name, _)| name.ends_with(".js"))
+            .map(|(_, asset)| size(asset))
+            .sum::<u64>();
+    let all_wasm = wasm.iter().map(|name| size(&assets[name])).sum();
+    println!(
+        "==> WASM split Brotli q11: core {core} B, startup {startup} B, all WASM {all_wasm} B"
+    );
+    enforce(core, startup, all_wasm)
+}
+
+/// The hydrated release is one module, so its core, entry script and snippets all load at startup.
+pub(crate) fn verify_hydrate(root: &Path, stage: &Path) -> Result<(), String> {
+    let mut paths = vec![stage.join(CORE), stage.join(ENTRY)];
+    snippets(&stage.join("snippets"), &mut paths)?;
+    let mut jobs = BTreeMap::new();
+    let mut assets = Vec::new();
+    for path in paths {
+        let data = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let digest = crate::checks::sha256_hex(&data);
+        assets.push((digest.clone(), data.len() as u64));
+        jobs.insert(digest, path);
+    }
+    let variants = brotli(root, &jobs)?;
+    let startup = assets
+        .iter()
+        .map(|(digest, raw)| variants.get(digest).copied().unwrap_or(*raw))
+        .sum();
+    println!(
+        "==> hydrate Brotli q11: startup JS + WASM {startup} B, limit {HYDRATE_STARTUP_MAX} B"
+    );
+    limit("hydrate", "startup JS + WASM", startup, HYDRATE_STARTUP_MAX)
+}
+
+/// Brotli sizes by SHA-256, from the production packager's q11 settings and round-trip check.
+/// A file that does not shrink has no entry.
+fn brotli(root: &Path, jobs: &BTreeMap<String, PathBuf>) -> Result<BTreeMap<String, u64>, String> {
     let mut input = tempfile::tempfile().map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut input, &jobs).map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut input, jobs).map_err(|e| e.to_string())?;
     input
         .flush()
         .and_then(|()| input.rewind())
@@ -164,7 +208,7 @@ pub(crate) fn verify(root: &Path, stage: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     if !output.status.success() {
         return Err(format!(
-            "measure split Brotli: {}",
+            "measure bundle Brotli: {}",
             String::from_utf8_lossy(&output.stderr)
         ));
     }
@@ -174,19 +218,10 @@ pub(crate) fn verify(root: &Path, stage: &Path) -> Result<(), String> {
     }
     let variants: BTreeMap<String, Variant> =
         serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
-    let size = |(digest, raw): &(String, u64)| variants.get(digest).map_or(*raw, |br| br.bytes);
-    let core = size(&assets[CORE]);
-    let startup = core
-        + assets
-            .iter()
-            .filter(|(name, _)| name.ends_with(".js"))
-            .map(|(_, asset)| size(asset))
-            .sum::<u64>();
-    let all_wasm = wasm.iter().map(|name| size(&assets[name])).sum();
-    println!(
-        "==> WASM split Brotli q11: core {core} B, startup {startup} B, all WASM {all_wasm} B"
-    );
-    enforce(core, startup, all_wasm)
+    Ok(variants
+        .into_iter()
+        .map(|(digest, variant)| (digest, variant.bytes))
+        .collect())
 }
 
 #[cfg(test)]
@@ -203,6 +238,51 @@ mod tests {
         ] {
             assert!(enforce(core, startup, all_wasm).unwrap_err().contains(area));
         }
+    }
+
+    #[test]
+    fn the_pages_packager_admits_every_split_domain() {
+        let packager = include_str!("../../infra/cloudflare/production/artifacts.py");
+        let listed: BTreeSet<_> = packager
+            .lines()
+            .find_map(|line| line.strip_prefix("SPLIT_DOMAINS = ("))
+            .and_then(|list| list.strip_suffix(')'))
+            .expect("one-line SPLIT_DOMAINS tuple")
+            .split(',')
+            .map(|name| name.trim().trim_matches('\''))
+            .collect();
+        assert_eq!(listed, DOMAINS.iter().copied().collect());
+    }
+
+    #[test]
+    fn hydrate_gate_measures_the_whole_startup_and_rejects_an_overage() {
+        let root = crate::root();
+        let stage = tempfile::tempdir().unwrap();
+        let snippet = stage.path().join("snippets/vink-web-0");
+        fs::create_dir_all(&snippet).unwrap();
+        // A chain of digests does not compress, so each file counts close to its raw size.
+        let noise = |mut seed: String, bytes: usize| {
+            let mut out = Vec::new();
+            while out.len() < bytes {
+                seed = crate::checks::sha256_hex(seed.as_bytes());
+                out.extend(
+                    (0..64)
+                        .step_by(2)
+                        .map(|i| u8::from_str_radix(&seed[i..i + 2], 16).unwrap()),
+                );
+            }
+            out
+        };
+        let write = |path: PathBuf, bytes| {
+            fs::write(&path, noise(path.display().to_string(), bytes)).unwrap();
+        };
+        let max = HYDRATE_STARTUP_MAX as usize;
+        write(stage.path().join(CORE), max - 200_000);
+        write(stage.path().join(ENTRY), 100_000);
+        verify_hydrate(&root, stage.path()).unwrap();
+        write(snippet.join("bridge.js"), 150_000);
+        let error = verify_hydrate(&root, stage.path()).unwrap_err();
+        assert!(error.contains("hydrate Brotli budget"), "{error}");
     }
 
     #[test]
