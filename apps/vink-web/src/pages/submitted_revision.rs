@@ -586,6 +586,13 @@ mod tests {
         let revision = review.state.revisions[0].clone();
         let verdict = banner_verdict(&review, &revision.revision_id).expect("a listed revision");
         assert_eq!((verdict.label, verdict.tone), ("Đã duyệt", "success"));
+        review.state.revisions[0].moderation = Decision::Rejected;
+        review.appeals[0].state = "upheld".into();
+        let upheld = banner_verdict(&review, &revision.revision_id).unwrap();
+        assert_eq!((upheld.label, upheld.tone), ("Giữ nguyên", "error"));
+        review.state.revisions[0].decision_version = Some(review.appeals[0].decision_version);
+        let original = banner_verdict(&review, &revision.revision_id).unwrap();
+        assert_eq!(original.label, "Từ chối");
         assert_eq!(banner_verdict(&review, "absent"), None);
         review.state.revisions[0].moderation = Decision::Unsubmitted;
         assert_eq!(banner_verdict(&review, &revision.revision_id), None);

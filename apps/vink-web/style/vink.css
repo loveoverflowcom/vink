@@ -6075,6 +6075,12 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   .vk-review--overlay :is(.vk-review-actions, .vk-review-links) { flex-direction: column; gap: var(--vk-space-2); }
   .vk-review--overlay :is(.vk-review-actions, .vk-review-links) > *, .vk-review--overlay .vk-review-actions .vk-ui-button { inline-size: 100%; }
 }
+/* The submitted and public links need more room together than the edit/appeal pair.
+   Stack the whole row before the second link wraps at its intrinsic width. */
+@container vk-review (max-width: 30rem) {
+  :is(.vk-review-actions, .vk-review-links):has(> a ~ a) { flex-direction: column; }
+  :is(.vk-review-actions, .vk-review-links):has(> a ~ a) > * { inline-size: 100%; }
+}
 @container vk-review (max-width: 22rem) {
   .vk-review-actions, .vk-review-links { flex-direction: column; }
   :is(.vk-review-actions, .vk-review-links) > *, .vk-review-actions .vk-ui-button { inline-size: 100%; }

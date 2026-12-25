@@ -56,7 +56,7 @@ async function stop(child) {
 
 async function reviewHeadings(page, exact) {
   // The dialog and the exact page share #1154: two badges -> 24/600 work title -> optional message.
-  const order = ['#review-verdict', '#review-publication', '#review-work', '#review-message'];
+  const order = ['#review-verdict', '#review-publication', '#review-work', '#review-work-title', '#review-time-toggle', '#review-message', '#review-actions'];
   const outline = await page.eval(`(() => ({title:document.querySelector('#desk-review-content #review-work-title')?.tagName,
     messageHeading:Boolean(document.querySelector('.vk-review-message .vk-ui-heading, .vk-review-message > h2, .vk-review-message > h4')),
     prefix:document.querySelector('.vk-review-message__label')?.textContent,
@@ -168,11 +168,19 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
       const text = box?.querySelector('.vk-review-message__text');
       const sheet = document.querySelector('#desk-review-content');
       const heading = sheet?.querySelector('#review-work-title');
+      const time = sheet.querySelector('#review-time-toggle time');
+      const timeLines = time.getBoundingClientRect().height / parseFloat(getComputedStyle(time).lineHeight);
+      const row = sheet.querySelector('#review-actions');
+      const links = [...row.querySelectorAll(':scope > a')];
+      const stacked = links.length === 2 && links[1].getBoundingClientRect().top > links[0].getBoundingClientRect().top
+        && links.every(link => Math.abs(link.getBoundingClientRect().width - row.getBoundingClientRect().width) <= 1);
       const range = document.createRange(); range.selectNodeContents(heading);
       const lines = new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
       const painted = innerWidth === ${width} && matchMedia('(prefers-color-scheme: ${theme})').matches
         && Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 * 100) === ${scale};
-      resolve({ painted, message:text?.innerText, clipped:box?.scrollWidth > box?.clientWidth+1,
+      resolve({ painted, compactTime: ${scale} !== 100 || Math.abs(timeLines - 1) < 0.1,
+        linkLayout: ${outcome !== 'approved' || width > 390} || stacked,
+        message:text?.innerText, clipped:box?.scrollWidth > box?.clientWidth+1,
         overflow:sheet?.scrollWidth > sheet?.clientWidth+1 || document.documentElement.scrollWidth > innerWidth+1, title:heading?.textContent,
         titleClipped:heading?.scrollHeight > heading?.clientHeight+1, lines });
     })))`);
@@ -181,7 +189,7 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
         el.getBoundingClientRect().right > document.querySelector('#desk-review-content').getBoundingClientRect().right + 1)
         .map(el => [el.tagName, el.className, Math.round(el.getBoundingClientRect().width)])`));
     }
-    assert.deepEqual({...geometry, lines:undefined}, {painted:true, message, clipped:false, overflow:false, title, titleClipped:false, lines:undefined}, `${surface} ${width}/${theme}/${scale}`);
+    assert.deepEqual({...geometry, lines:undefined}, {painted:true, compactTime:true, linkLayout:true, message, clipped:false, overflow:false, title, titleClipped:false, lines:undefined}, `${surface} ${width}/${theme}/${scale}`);
     // The work name is the page-title heading (#1154): inside the 456px Desk dialog this long sample
     // name takes three lines; the wider exact page keeps two.
     const maxLines = surface === 'desk' ? 3 : 2;
@@ -341,14 +349,14 @@ async function fileFromReview(page, appDb, {work, revision, version, reason, exe
     assert.equal(await page.eval(`document.querySelector('${field}').value.length`), 2001, 'validation retains the entered reason');
     assert.equal(eventRows(appDb, revision).length, eventsBefore, 'invalid reason has no event');
     await fill(page, field, '');
+  }
+  if (reason) {
     await page.send('Input.imeSetComposition', {text:'hồ',selectionStart:2,selectionEnd:2});
     await page.waitFor(`document.querySelector('${submit}')?.getAttribute('aria-disabled') === 'true'`,
       'Chrome emulated composition disables submit');
     await page.send('Input.insertText', {text:reason});
     await page.waitFor(`document.querySelector('${field}')?.value === ${JSON.stringify(reason)}`,
       'committing the emulated composition keeps the exact Unicode reason');
-  } else if (reason) {
-    await fill(page, field, reason);
   } else {
     assert.equal(await page.eval(`document.querySelector('${field}').value`), '');
   }
@@ -363,6 +371,10 @@ async function fileFromReview(page, appDb, {work, revision, version, reason, exe
   requests.close();
   await page.waitFor("document.querySelector('#desk-review-content')?.innerText.includes('Đang xem xét lại')",
     'receipt is read back from App even when its response was dropped');
+  await page.waitFor(`document.activeElement?.id === 'desk-review-feedback'
+    && !document.querySelector('#review-edit, ${start}, ${submit}, ${field}')
+    && document.querySelector('#review-actions .vk-ui-button--filled')?.id === 'review-submitted'`,
+    'receipt takes focus and leaves the submitted revision as the main action');
   assert.equal(eventRows(appDb, revision).length, eventsBefore, 'filing has no inbox event');
   const appeal = (await get(page, `/api/v1/works/${work}/appeals`)).body.find(a => a.revision_id === revision);
   assert.equal(appeal.decision_version, version);
@@ -1061,6 +1073,10 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       await page.waitFor("document.querySelector('#review-time-toggle')?.getAttribute('aria-expanded') === 'true' && document.querySelector('#review-decided-at')?.checkVisibility() && document.querySelector('#review-revision')?.checkVisibility()", 'toggling timestamp reveals both full timestamps');
       await page.click('#review-time-toggle');
       await page.waitFor("document.querySelector('#review-time-toggle')?.getAttribute('aria-expanded') === 'false' && document.querySelector('#review-time-details')?.hidden === true", 'toggling timestamp collapses details');
+      await page.click('#review-time-toggle');
+      await page.waitFor("document.querySelector('#review-decided-at').checkVisibility()", 'reopen the time before Escape');
+      await page.key('Escape');
+      await page.waitFor("document.querySelector('#desk-review[open]') && document.activeElement?.id === 'review-time-toggle' && document.querySelector('#review-time-details').hidden", 'Escape closes only the time and keeps focus inside Desk');
       await page.capture(`evaluator-${outcome}-desk`);
       if (matrix) await reflow(page,message,title,'desk',outcome,textContrast);
       await deskContrast(page, outcome);

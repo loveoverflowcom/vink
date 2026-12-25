@@ -81,12 +81,15 @@ QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như
 
 ## Cây vùng
 
+Theo [quy ước URL](../../architecture/canonical-urls.md), liên kết cũ
+`/ban-viet?review=…&revision=…&decision=…` chuyển hướng tới `/desk` và giữ đúng ba khóa.
+
 ```text
 Overlay #desk-review (Sheet; giữa màn ≥ 760 px, neo đáy < 760 px)
   Region #entry-heading — “Kiểm duyệt” label 14/600 on-surface-variant + Đóng
   Article — cây chung (#1154), tiêu đề tác phẩm h3
 
-Screen #exact-review (/ban-viet?review=…&revision=…&decision=…)
+Screen #exact-review (/desk?review=…&revision=…&decision=…)
   BackLink #desk-decision-back — Bàn viết
   Article — cây chung; #review-verdict có h1 “Kiểm duyệt” + kết quả, tiêu đề tác phẩm h2
 
@@ -108,14 +111,14 @@ Step #review-appeal (thay nội dung #desk-review-content, QĐ-08)
   Field #appeal-reason — “Lý do (không bắt buộc)”, ≤ 2.000 ký tự, IME
   Row #appeal-actions — Gửi yêu cầu (chính) · Hủy (text)
 
-Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
+Screen #submitted-revision (/desk/{WorkId}/revisions/{RevisionId}, V1/V2)
   BackLink — “Kiểm duyệt”, mở lại dialog của đúng tác phẩm
   Banner #submitted-banner
     Title — “Bản bạn đã gửi duyệt” + nhãn kết quả lấy từ /publication/review, cùng nhãn với màn Kiểm duyệt
     Text — “Tạo lúc …”
     Text — “Bản này không thay đổi được · Chỉ bạn mở được trang này.”
       hoặc khi bản này là pointer: “Bản này đang công khai · Xem trang công khai”
-    Row — “Sửa bài” (link /ban-viet/{id}) + chú thích “Mở bản nháp hiện tại trong Bàn viết”
+    Row — “Sửa bài” (link /desk/{id}) + chú thích “Mở bản nháp hiện tại trong Bàn viết”
   Article #submitted-content — tiêu đề lúc gửi, thẻ của bản, thân bài chỉ đọc của Reader
 ```
 
@@ -131,7 +134,7 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
 | Lời nhắn | Có / thiếu / lý do kết luận | Nhãn “Lời nhắn kiểm duyệt”. Bản từ chối thiếu lời nhắn: “Không có lời nhắn.” Lý do kết luận thay lời nhắn gốc. |
 | Hành động | `action_required`, chưa có hồ sơ, quyết định hiện hành | “Sửa bài” và “Xem xét lại” theo server. Hồ sơ đã gửi: receipt hiện có, không hủy. |
 | Xem xét lại | Đang soạn, IME tổ hợp, đang gửi, lỗi phục hồi được, đã ghi nhận | Gửi khóa khi IME còn tổ hợp và khi đang gửi; giữ chữ khi lỗi và khi quay lại; “Đã ghi nhận · Đang xem xét” sau receipt. |
-| Lịch sử | Rỗng / có mục | Không có hàng Lịch sử khi rỗng. Mỗi mục có “Xem bản này” tới đúng revision. Quyết định hiện hành của một bản khác vẫn có “Xem xét lại” khi server cho phép (giữ nghiệp vụ R7); nút mở cùng bước `#review-appeal`. |
+| Lịch sử | Rỗng / có mục | Ẩn hàng Lịch sử khi rỗng. “Xem bản này” dẫn tới đúng bản đã gửi. Khi mở quyết định cũ, các mục của cùng bản chỉ cho đọc. Quyết định hiện hành của một bản khác vẫn có “Xem xét lại” khi server cho phép. Nút mở cùng bước `#review-appeal`. |
 | Dialog | Đang tải / lỗi tạm thời / thiếu quyền hoặc sai đích | Giữ hành vi hiện hành: đang đọc, “Thử lại” chỉ gửi GET, thông báo riêng cho đích không mở được. |
 | Bản đã gửi | Đang tải / 200 / 401 / 404 / 503 | Tải nhẹ; nội dung + banner; mời đăng nhập; “Không mở được bản này”; “Thử lại” chỉ gửi GET. |
 | Bản đã gửi | `/publication/review` lỗi | Vẫn hiện nội dung; banner không có chip kết quả, có “Thử lại”. |
@@ -143,7 +146,9 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
   trạng thái công khai là hai nhãn (#1154). Tiêu đề dialog “Kiểm duyệt” dùng label 14 px, 600,
   `on-surface-variant`. Không ô nền icon, không khối tonal bao kết quả.
 - **Link.** “Xem bản đã gửi” và “Xem trang công khai” là `<a href>` thật, không thay thế nhau.
-  “Sửa bài” là link thật tới `/ban-viet/{id}` để đi qua leave guard.
+  “Sửa bài” là link thật tới `/desk/{id}` để đi qua leave guard.
+  Chỉ một nút được nhấn mạnh, ưu tiên “Sửa bài”, rồi “Xem xét lại”, rồi liên kết đầu tiên.
+  “Xem trang công khai” chỉ đứng trước “Xem bản đã gửi” khi chính bản đang xem là bản công khai.
 - **Dialog.** Giữ primitive `Dialog` kiểu Sheet: Escape/Back/Đóng, nền inert, focus ban đầu vào tiêu
   đề, focus trả về nút đã mở hoặc tiêu đề Bàn viết. Viền focus quanh tiêu đề theo modality mở:
   bấm chuột/chạm trên hàng không vẽ viền; Tab rồi Enter vẽ viền ≥ 3:1; mở khi modality không rõ

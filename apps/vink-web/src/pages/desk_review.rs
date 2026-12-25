@@ -740,6 +740,7 @@ fn review_content(
                 let (row, step) = history_entry(
                     &data,
                     revision,
+                    index,
                     entry,
                     actions,
                     main_appeal.map(|a| a.id.as_str()),
@@ -877,6 +878,7 @@ fn history_projection(
 fn history_entry(
     data: &AuthorWorkReview,
     index: usize,
+    selected: usize,
     entry: HistoryEntry,
     actions: AppealActions,
     main_appeal_id: Option<&str>,
@@ -906,7 +908,9 @@ fn history_entry(
         message,
     } = judged(revision, decision);
     let appeal = appeal_for_decision(data, &revision.revision_id, version, false);
-    let can_submit = can_file_appeal(revision, decision, appeal);
+    // QĐ-09: when reading an older decision, the current one for this same revision
+    // can appear in history. Only another revision may offer an appeal from there.
+    let can_submit = index != selected && can_file_appeal(revision, decision, appeal);
     let label = verdict_label(status, appeal, version);
     let reason = message.map(str::to_owned).filter(|_| {
         !is_appeal_resolution(appeal, version)
@@ -1841,6 +1845,31 @@ mod tests {
     }
 
     #[test]
+    fn old_decision_cannot_start_an_appeal_for_a_newer_decision_on_the_same_revision() {
+        let mut data = fixture();
+        data.appeals.clear();
+        data.state.pointer = None;
+        data.state.revisions[0].moderation = Decision::Rejected;
+        data.state.revisions[0].can_appeal = true;
+        data.decisions[0].outcome = Decision::Rejected;
+        data.decisions[0].can_appeal = true;
+        data.decisions[0].action_required = true;
+        let current = render(data.clone(), exact(&data, 0));
+        assert!(current.contains("start-appeal-") && current.contains("review-edit"));
+
+        let mut other = data.state.revisions[0].clone();
+        other.revision_id = "0192f3a1-0000-7000-8000-0000000000b2".into();
+        let mut decision = data.decisions[0].clone();
+        decision.revision_id = other.revision_id.clone();
+        data.state.revisions.push(other);
+        data.decisions.push(decision);
+        let old = render(data.clone(), exact(&data, 1));
+        assert!(!old.contains("review-edit"));
+        assert!(!old.contains(&format!("start-appeal-{REVISION}-3")));
+        assert!(old.contains(&format!("start-appeal-{}-3", data.decisions[2].revision_id)));
+    }
+
+    #[test]
     fn edit_in_the_dialog_follows_the_exact_page_rule() {
         let mut data = fixture();
         data.decisions[0].action_required = true;
@@ -1868,7 +1897,7 @@ mod tests {
         let data = fixture();
         let revision = data.state.revisions[0].revision_id.clone();
         let html = Owner::new().with(|| {
-            history_entry(&data, 0, HistoryEntry::Decision(1), actions(), None)
+            history_entry(&data, 0, 0, HistoryEntry::Decision(1), actions(), None)
                 .0
                 .to_html()
         });
@@ -2110,6 +2139,28 @@ mod tests {
         assert!(!can_file_appeal(revision, Some(&data.decisions[0]), None));
         revision.can_appeal = false;
         assert!(!can_file_appeal(revision, None, None));
+    }
+
+    #[test]
+    fn filed_uses_the_servers_result_or_the_receipt_for_this_exact_target() {
+        Owner::new().with(|| {
+            let actions = actions();
+            let mut receipt = fixture().appeals.remove(0);
+            let target = (receipt.revision_id.clone(), receipt.decision_version);
+            let known = actions.filed(Some(&receipt), Some(target.clone()));
+            let local = actions.filed(None, Some(target.clone()));
+            let newer = actions.filed(None, Some((target.0, target.1 + 1)));
+            let other = actions.filed(None, Some(("other".into(), target.1)));
+            assert_eq!(local.get_untracked(), None);
+            receipt.state = "open".into();
+            receipt.resulting_decision_version = None;
+            receipt.resolution_reason = None;
+            actions.receipts.set(vec![receipt.clone()]);
+            assert_eq!(local.get_untracked(), Some(receipt));
+            assert_eq!(known.get_untracked().unwrap().state, "reversed");
+            assert_eq!(newer.get_untracked(), None);
+            assert_eq!(other.get_untracked(), None);
+        });
     }
 
     #[test]
