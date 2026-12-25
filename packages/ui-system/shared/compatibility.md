@@ -5,6 +5,11 @@ Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giớ
 Token source hiện hành 0.10.0, catalog 0.13.0, API admission map 0.6.0. Package nội bộ chưa phát
 hành registry.
 
+Nhãn Bot D1 (#1276) thêm icon `bot` (glyph Vink, provenance trong `icons.json`, sinh `IconName::Bot` ở
+Leptos và CMP) và component Web `BotBadge`. CMP chưa có component vì D8 chưa duyệt
+([LayoutSpec](../../../docs/domains/accounts/bot-label-design.md)). Chỉ thêm API; không đổi token, catalog
+hay caller hiện có.
+
 Spike IME (#1056, catalog 0.13.0): `composition.interaction` thêm kịch bản `ime` (vùng thơ, dòng đo
 composition và dạng Unicode). Chỉ thêm kịch bản diagnostic; không đổi component, token hay API.
 [Ma trận và kết luận](../../../docs/design-system/vietnamese-ime.md).

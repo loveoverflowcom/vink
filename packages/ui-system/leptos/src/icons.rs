@@ -26,6 +26,8 @@ pub enum IconName {
     Bookmark,
     /// Lưu bài
     BookmarkBorder,
+    /// Tài khoản bot — nhãn Bot r1
+    Bot,
     /// Không được duyệt, từ chối
     Cancel,
     /// Chưa có nhận xét nào
@@ -155,7 +157,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 71] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::ShortText, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 72] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Bot, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::ShortText, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -167,6 +169,7 @@ impl IconName {
             Self::Block => "block",
             Self::Bookmark => "bookmark",
             Self::BookmarkBorder => "bookmark-border",
+            Self::Bot => "bot",
             Self::Cancel => "cancel",
             Self::ChatBubbleOutline => "chat-bubble-outline",
             Self::Check => "check",
@@ -243,6 +246,7 @@ impl IconName {
             Self::Block => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z",
             Self::Bookmark => "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z",
             Self::BookmarkBorder => "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z",
+            Self::Bot => "M7 5h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4zM7 7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM11 3h2v3h-2zM12 .4a1.7 1.7 0 0 1 0 3.4a1.7 1.7 0 0 1 0-3.4zM.2 10.8a1 1 0 0 1 2 0v3.4a1 1 0 0 1-2 0zM21.8 10.8a1 1 0 0 1 2 0v3.4a1 1 0 0 1-2 0zM9 9.6a1.4 1.4 0 0 1 0 2.8a1.4 1.4 0 0 1 0-2.8zM15 9.6a1.4 1.4 0 0 1 0 2.8a1.4 1.4 0 0 1 0-2.8zM9.38 14.09Q12 15.51 14.62 14.09A.8.8 0 0 1 15.38 15.51Q12 17.29 8.62 15.51A.8.8 0 0 1 9.38 14.09z",
             Self::Cancel => "M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z",
             Self::ChatBubbleOutline => "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z",
             Self::Check => "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
@@ -319,6 +323,7 @@ impl IconName {
             Self::Block => "src/content/block/materialicons/24px.svg",
             Self::Bookmark => "src/action/bookmark/materialicons/24px.svg",
             Self::BookmarkBorder => "src/action/bookmark_border/materialicons/24px.svg",
+            Self::Bot => "https://drive.google.com/file/d/1TK5Xv-7pwFOOhdA3WjJ9Gj7CphcvwbL9/view",
             Self::Cancel => "src/navigation/cancel/materialicons/24px.svg",
             Self::ChatBubbleOutline => "src/communication/chat_bubble_outline/materialicons/24px.svg",
             Self::Check => "src/navigation/check/materialicons/24px.svg",

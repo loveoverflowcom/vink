@@ -281,6 +281,12 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/media.rs",
+      "symbol": "BotBadge",
+      "entry": "identity.author-byline"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/media.rs",
       "symbol": "ImageFrame",
       "entry": "identity.image-frame"
     },
@@ -1293,7 +1299,7 @@
       {
         "owner": "packages/ui-system/leptos/src/media.rs",
         "reason": "Tỉ lệ khung, kích thước và fallback ảnh theo vai trò.",
-        "families": ".vk-search-mark .vk-ui-avatar .vk-ui-avatar--feed .vk-ui-avatar--list .vk-ui-avatar--reader .vk-ui-avatar--sm .vk-ui-avatar--spotlight .vk-ui-avatar-group .vk-ui-avatar-group__more .vk-ui-avatar__image .vk-ui-avatar__initials .vk-ui-byline .vk-ui-byline__handle .vk-ui-byline__identity .vk-ui-byline__meta .vk-ui-byline__name .vk-ui-byline__person .vk-ui-byline__text .vk-ui-frame .vk-ui-frame--square .vk-ui-frame--wide .vk-ui-frame__fallback .vk-ui-frame__image .vk-ui-icon .vk-ui-icon--sm .vk-ui-identity-handle .vk-ui-identity-name .vk-ui-moderator-badge"
+        "families": ".vk-search-mark .vk-ui-avatar .vk-ui-avatar--feed .vk-ui-avatar--list .vk-ui-avatar--reader .vk-ui-avatar--sm .vk-ui-avatar--spotlight .vk-ui-avatar-group .vk-ui-avatar-group__more .vk-ui-avatar__image .vk-ui-avatar__initials .vk-ui-bot-badge .vk-ui-byline .vk-ui-byline__handle .vk-ui-byline__identity .vk-ui-byline__meta .vk-ui-byline__name .vk-ui-byline__person .vk-ui-byline__text .vk-ui-frame .vk-ui-frame--square .vk-ui-frame--wide .vk-ui-frame__fallback .vk-ui-frame__image .vk-ui-icon .vk-ui-icon--sm .vk-ui-identity-handle .vk-ui-identity-name .vk-ui-moderator-badge"
       },
       {
         "owner": "packages/ui-system/leptos/src/menu.rs",
