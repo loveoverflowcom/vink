@@ -125,6 +125,14 @@ pub struct CaseSummary {
     pub claimed_by: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, tag = "11")]
     pub created_at_rfc3339: ::prost::alloc::string::String,
+    /// Pen name of the author of the submitted revision.
+    #[prost(string, tag = "12")]
+    pub author_name: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "13")]
+    pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
+    /// Opening text of the exact submitted revision; absent when it has none to show.
+    #[prost(string, optional, tag = "14")]
+    pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -202,6 +210,8 @@ pub struct CaseDetail {
     /// Ready images bound to this exact revision. Never use the current draft.
     #[prost(message, repeated, tag = "18")]
     pub images: ::prost::alloc::vec::Vec<super::super::writing::v1::DraftImage>,
+    #[prost(message, optional, tag = "19")]
+    pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
 }
 /// Request of `POST …/cases/{case_id}/{claim,release,escalate}`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]

@@ -1209,6 +1209,7 @@ mod community {
     use super::*;
     use crate::application::author_discovery::AuthorPage;
     use crate::application::handle::AuthorRef;
+    use crate::application::profile::AvatarRef;
     use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry, RatingRank};
     use crate::domain::discussion::body::CommentFormat;
     use crate::domain::document::DocumentData;
@@ -2234,6 +2235,9 @@ mod community {
             state: "queued".into(),
             claimed_by: None,
             created_at: datetime!(2026-11-16 00:00 UTC),
+            author_name: "Nhật Ánh".into(),
+            avatar: None,
+            excerpt: Some("Phố cũ mưa giăng sợi mỏng.".into()),
         };
         assert_pb(
             "moderation.works.queue.pb",
@@ -2292,6 +2296,11 @@ mod community {
                 }),
                 author_id: VIEWER.into(),
                 author_name: "Nhật Ánh".into(),
+                avatar: Some(AvatarRef {
+                    id: "mau".into(),
+                    url_128: "/_h/0123456789abcdef/avatars/mau-128.webp".into(),
+                    url_256: "/_h/0123456789abcdef/avatars/mau-256.webp".into(),
+                }),
                 decision_version: 1,
                 origin: "automation_paused".into(),
                 version: 2,

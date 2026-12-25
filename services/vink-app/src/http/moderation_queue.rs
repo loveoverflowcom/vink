@@ -107,6 +107,9 @@ mod tests {
                 state: "queued".into(),
                 claimed_by: None,
                 created_at: at,
+                author_name: "Nhật Ánh".into(),
+                avatar: None,
+                excerpt: Some("Phố cũ mưa giăng sợi mỏng.".into()),
             }],
             next_cursor: Some(cursor.clone()),
         };

@@ -69,6 +69,11 @@ impl Decode for () {
 
 #[allow(clippy::all, dead_code)]
 pub(crate) mod shared {
+    pub mod common {
+        pub mod v1 {
+            include!("proto/generated/vink.product.common.v1.rs");
+        }
+    }
     pub mod moderation {
         pub mod v1 {
             include!("proto/generated/vink.product.moderation.v1.rs");

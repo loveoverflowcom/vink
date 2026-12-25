@@ -20,7 +20,7 @@ use crate::application::endorsement::{
     Capability, EndorsementOutcomeView, EndorsementResult, EndorsementSummaries, OwnEndorsement,
     OwnEndorsements, Summary,
 };
-use crate::application::profile::{AuthorAttribution, DELETED_AUTHOR_LABEL};
+use crate::application::profile::{AuthorAttribution, AvatarRef, DELETED_AUTHOR_LABEL};
 use crate::application::taxonomy::{DraftWorkTags, SavedWorkTags};
 use crate::application::{PublicWork, PublicWorkSummary, SavedDraft};
 use crate::domain::discussion::lifecycle::{CommentState, Review};
@@ -956,6 +956,12 @@ pub struct CaseSummaryDto {
     pub claimed_by: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    pub author_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<AvatarRef>,
+    /// Opening text of the exact submitted revision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -983,6 +989,8 @@ pub struct CaseDetailDto {
     pub document: Option<DocumentData>,
     pub author_id: String,
     pub author_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<AvatarRef>,
     pub decision_version: i64,
     pub origin: String,
     pub version: i64,

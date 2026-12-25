@@ -816,3 +816,69 @@ async fn protobuf_product_moderation_authority_recusal_conflict_and_staff_isolat
             .collect::<Vec<_>>()
     );
 }
+
+/// #1298: the Moderator card shows the author and the opening of the exact submitted revision.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn moderation_queue_and_case_name_the_author_of_the_submitted_revision(pool: PgPool) {
+    let app = app(&pool).await;
+    corpus(&pool, 1).await;
+    let (author, actor) = (dev_seed::SAMPLE_AUTHOR, dev_seed::OTHER_PRINCIPAL);
+    appoint(&pool, actor).await;
+    let case = format!("/api/v1/moderation/works/cases/{}", id(1));
+    let name: String = sqlx::query_scalar("SELECT display_name FROM principals WHERE id = $1")
+        .bind(author)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let card = page(&app, WORKS, actor).await["items"][0].clone();
+    assert_eq!(card["author_name"], name);
+    assert_eq!(card["excerpt"], "Hàng chờ mẫu");
+    assert!(
+        card.get("avatar").is_none(),
+        "no avatar is not a default one"
+    );
+    assert!(page(&app, &case, actor).await.get("avatar").is_none());
+
+    sqlx::query("INSERT INTO principal_bindings(principal_id,authority,subject_id) VALUES ($1,'vink-identity','queue-author')")
+        .bind(author)
+        .execute(&pool)
+        .await
+        .unwrap();
+    vink_app::persistence::handle::backfill(&pool)
+        .await
+        .unwrap();
+    let profile = page(&app, "/api/v1/me/profile", author).await;
+    let catalogue = page(&app, "/api/v1/me/profile/avatar/catalogue", author).await;
+    let chosen = catalogue[0]["id"].as_str().unwrap();
+    let (status, _, body) = call(
+        &app,
+        "PUT",
+        "/api/v1/me/profile/avatar",
+        Some(author),
+        Some(ORIGIN),
+        Some(json!({
+            "principal_id": author,
+            "expected_version": profile["profile_version"],
+            "command_id": Uuid::new_v4(),
+            "avatar_id": chosen,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // A newer draft never reaches the reviewer: the excerpt stays with the submitted revision.
+    sqlx::query("INSERT INTO revisions(id,work_id,title,document,content_hash,created_by) VALUES ($1,$2,'Bản mới', '{\"format\":\"default\",\"source\":\"Chữ của bản mới\"}',repeat('c',64),$3)")
+        .bind(Uuid::now_v7())
+        .bind(id(1))
+        .bind(author)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let card = page(&app, WORKS, actor).await["items"][0].clone();
+    assert_eq!(card["avatar"]["id"], chosen);
+    assert_eq!(card["excerpt"], "Hàng chờ mẫu");
+    let detail = page(&app, &case, actor).await;
+    assert_eq!(detail["avatar"], card["avatar"]);
+    assert_eq!(detail["author_name"], card["author_name"]);
+}
