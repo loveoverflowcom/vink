@@ -325,7 +325,7 @@ fn InlineText(form: Form, field: Field) -> impl IntoView {
     } else {
         "Nhấn Ctrl + Enter để lưu, Esc để hủy."
     };
-    let actions = move || view! { <ConfirmActions form field confirm /> };
+    let actions = move || view! { <ConfirmActions form field confirm composing /> };
     view! {
         <div class="grid min-w-0 gap-vk-1"
             on:compositionstart=move |_| composing.set_value(true)
@@ -353,10 +353,20 @@ fn InlineText(form: Form, field: Field) -> impl IntoView {
 
 /// ✓ saves the text on screen and ✕ returns to the saved one, in the field's reserved space.
 #[component]
-fn ConfirmActions(form: Form, field: Field, confirm: Memo<Confirm>) -> impl IntoView {
+fn ConfirmActions(
+    form: Form,
+    field: Field,
+    confirm: Memo<Confirm>,
+    composing: StoredValue<bool>,
+) -> impl IntoView {
     let name = field.label().to_lowercase();
     let cancel_label = format!("Hủy thay đổi {name}");
     let save_label = Signal::derive(move || match confirm.get() {
+        Confirm::Ready { retry: true, .. }
+            if form.read(|e| e.status(field)) == Status::CheckFailed =>
+        {
+            format!("Kiểm tra lần lưu: {}", field.label())
+        }
         Confirm::Ready { retry: true, .. } => format!("Thử lại: {}", field.label()),
         _ => format!("Lưu {name}"),
     });
@@ -366,15 +376,42 @@ fn ConfirmActions(form: Form, field: Field, confirm: Memo<Confirm>) -> impl Into
         },
         _ => ActionState::Enabled,
     });
-    // A pointer press leaves focus where it was. A keyboard press is on a button about to
-    // leave, so its focus returns to the text.
+    let on_button = move || {
+        document().active_element().is_some_and(|el| {
+            el.id()
+                .strip_prefix(field.id())
+                .is_some_and(|suffix| matches!(suffix, "-save" | "-cancel"))
+        })
+    };
+    let focus_text = move || {
+        if let Some(el) = document().get_element_by_id(field.id())
+            && let Some(input) = el.dyn_ref::<web_sys::HtmlElement>()
+        {
+            let _ = input.focus();
+        }
+    };
+    // A pending button remains tabbable. If an ACK removes it while focused, return
+    // focus to its own input, never to a field the user already left.
+    Effect::watch(
+        move || confirm.get(),
+        move |next, _, _| {
+            if *next == Confirm::Hidden && on_button() {
+                focus_text();
+            }
+        },
+        false,
+    );
     let act = move |run: &dyn Fn()| {
-        let on_button = document()
-            .active_element()
-            .is_some_and(|el| el.closest(".vk-ui-field__actions").ok().flatten().is_some());
+        // Blur is not proof that the IME committed its last syllable. Do not replay a
+        // click later: a following input may already belong to a different draft.
+        if composing.get_value() {
+            focus_text();
+            return;
+        }
+        let return_focus = on_button();
         run();
-        if on_button || form.read(|e| e.invalid(field)) {
-            super::super::focus_recovery(field.id());
+        if return_focus || form.read(|e| e.invalid(field)) {
+            focus_text();
         }
     };
     let cancellable =
@@ -409,7 +446,9 @@ fn feedback(status: Status, field: Field) -> String {
         Status::Invalid if field == Field::Name => "Nhập bút danh hợp lệ, tối đa 80 ký tự.",
         Status::Invalid => "Nhập Giới thiệu hợp lệ, tối đa 500 ký tự.",
     };
-    if retryable(status) && !matches!(field, Field::Policy(_)) {
+    if status == Status::CheckFailed && !matches!(field, Field::Policy(_)) {
+        format!("{message} Bấm dấu tích để kiểm tra.")
+    } else if retryable(status) && !matches!(field, Field::Policy(_)) {
         format!("{message} Bấm dấu tích để thử lại.")
     } else {
         message.into()
@@ -452,7 +491,7 @@ fn Feedback(
                 <Show when=move || matches!(field, Field::Policy(_)) && retryable(status.get())>
                     <Button variant=ButtonVariant::Text accessible_label=format!("Thử lại: {}",field.label())
                         on_press=move |_| {
-                            form.retry(field);
+                            form.save(field);
                             super::super::focus_recovery(format!("{}-row", field.id()));
                         }>"Thử lại"</Button>
                 </Show>
