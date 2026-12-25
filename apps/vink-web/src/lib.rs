@@ -150,25 +150,11 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <script inner_html=appearance::BOOTSTRAP></script>
                 <link as="image" rel="preload" href=asset_url("/pkg/brand/quote-mark-light.svg") type="image/svg+xml" />
                 <link as="image" rel="preload" href=asset_url("/pkg/brand/quote-mark-dark.svg") type="image/svg+xml" />
-                // Faces every current page renders above the fold: UI body text and the
-                // reading/heading serif. The 600 face is left to CSS discovery.
-                // `as` first: after a string value the macro would read it as a cast.
-                <link
-                    as="font"
-                    rel="preload"
-                    href=asset_url("/pkg/fonts/be-vietnam-pro-400.woff2")
-                    type="font/woff2"
-                    crossorigin="anonymous"
-                />
-                <link
-                    as="font"
-                    rel="preload"
-                    href=asset_url("/pkg/fonts/literata-variable.woff2")
-                    type="font/woff2"
-                    crossorigin="anonymous"
-                />
+                // The server's text paints as soon as this stylesheet arrives (#490). On a slow phone
+                // every other early download shares its bandwidth, so fonts are left to CSS discovery
+                // (`font-display: swap`) and `defer` gives the JS and WASM hints a low priority.
                 <link rel="stylesheet" href=asset_url("/pkg/vink.css?brand=quote") />
-                <HydrationScripts options root=option_env!("VINK_ASSET_PREFIX").unwrap_or("").to_string() />
+                <HydrationScripts options root=option_env!("VINK_ASSET_PREFIX").unwrap_or("").to_string() defer=true />
                 <MetaTags />
             </head>
             <body class="m-0 flex min-h-screen flex-col">

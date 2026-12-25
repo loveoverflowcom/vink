@@ -753,6 +753,12 @@ class Page {
     await this.waitFor(`location.href === ${JSON.stringify(expectedUrl)} && document.readyState === 'complete'`, `load ${expectedUrl} from ${url}`);
   }
 
+  // Hydration starts when the document is idle (#490), after `load`. Leaving a document whose
+  // bundle is blocked before that would skip its rejected import.
+  async waitForErrors(count) {
+    for (const deadline = Date.now() + 5000; this.errors.length < count && Date.now() < deadline;) await sleep(20);
+  }
+
   async reload() {
     await this.eval(`window.__beforeReload = true`);
     await this.send('Page.reload');
@@ -2242,7 +2248,9 @@ async function brandAssets(page) {
   for (const [theme, system] of [['light', 'light'], ['dark', 'light'], ['system', 'dark'], ['system', 'light']]) {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: system }] });
     await page.eval(theme === 'system' ? `localStorage.removeItem('vink.ui.theme')` : `localStorage.setItem('vink.ui.theme', '${theme}')`);
+    const errors = page.errors.length;
     await page.goto(`${args.base}/`);
+    await page.waitForErrors(errors + 1);
     check(await page.eval(`document.documentElement.dataset.hydrated !== 'true' &&
       !document.documentElement.hasAttribute('data-theme')`),
     `stored ${theme}/OS ${system}: bootstrap follows the OS before session confirmation`);
@@ -2251,7 +2259,6 @@ async function brandAssets(page) {
     await page.capture(`brand-before-hydration-${theme}${theme === 'system' ? '-' + system : ''}`);
   }
   await page.send('Network.setBlockedURLs', { urls: [] });
-  for (const deadline = Date.now() + 5000; page.errors.length < errorsBefore + 4 && Date.now() < deadline;) await sleep(50);
   const blocked = page.errors.splice(errorsBefore);
   const onlyBlocked = blocked.length === 4 && blocked.every((e) => e === blockedImport);
   check(onlyBlocked, `the blocked bundle caused only its four rejected hydration imports${onlyBlocked ? '' : `: ${JSON.stringify(blocked)}`}`);
@@ -3323,7 +3330,9 @@ async function appearanceFirstPaint(page) {
     for (const [width, rail, theme] of [[1100, 220, 'light'], [1099, 96, 'dark'], [760, 96, 'light'], [759, 0, 'dark'], [1440, 220, 'light'], [768, 96, 'dark'], [320, 0, 'dark']]) {
       await page.viewport(width, 900);
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      const errors = page.errors.length;
       await page.goto(args.base + '/me');
+      await page.waitForErrors(errors + 1);
       check(await page.eval(`document.documentElement.dataset.hydrated !== 'true' && ${defaults}
         && Math.abs(${RAIL_WIDTH} - ${rail}) <= 1`), `${width}px SSR before hydration ignores legacy storage and lays out contextual navigation`);
       if (width >= 760 && width < 1100) {
@@ -3343,7 +3352,6 @@ async function appearanceFirstPaint(page) {
     }
   } finally {
     await page.send('Network.setBlockedURLs', { urls: [] });
-    for (const deadline = Date.now() + 5000; page.errors.length < errorsBefore + 7 && Date.now() < deadline;) await sleep(50);
     const blocked = page.errors.splice(errorsBefore);
     check(blocked.length === 7 && blocked.every(error => error === `TypeError: Failed to fetch dynamically imported module: ${args.base}/pkg/vink.js`),
       'pre-hydration coverage incurred only the expected blocked module requests');

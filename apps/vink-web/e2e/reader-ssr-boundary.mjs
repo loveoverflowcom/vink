@@ -54,6 +54,7 @@ export async function readerBeforeHydration(page, { args, check }) {
   try {
     await page.send('Network.setBlockedURLs', { urls: assets });
     await page.goto(args.base + PATH);
+    await page.waitForErrors(errorsBefore + 1);
     check(await page.eval(`!(${READY}) && document.querySelector('.vk-document')?.textContent.includes(${JSON.stringify(TEXT)})`), 'failed bootstrap retains the complete SSR article');
     check(await page.eval(`document.querySelector('link[rel=canonical]')?.href===${JSON.stringify(args.base + PATH)} && !!document.querySelector('meta[name=description]') && !document.documentElement.outerHTML.includes('Khổ đang viết dở — chưa công khai.')`), 'unhydrated document retains canonical/description and excludes the private draft');
     check(await page.eval("document.querySelector('#root-composer-send')?.getAttribute('aria-disabled')==='true' && document.querySelector('#root-composer-send')?.type==='button'"), 'unready composer send is unavailable and has no native form submission');
@@ -62,9 +63,11 @@ export async function readerBeforeHydration(page, { args, check }) {
     noMutation('clicks before bootstrap do not submit a mutation');
     await page.click('#reader-return');
     await page.waitFor("location.pathname==='/' && !!document.querySelector('#open-public-search')", 'native Reader return without WASM');
+    await page.waitForErrors(errorsBefore + 2);
     await page.eval("document.querySelector('#open-public-search').focus()");
     await page.key('Enter', 0, {settle:false});
     await page.waitFor("new URL(location.href).searchParams.get('search')==='all' && !!document.querySelector('#public-query')", 'native keyboard opens Search after Reader return');
+    await page.waitForErrors(errorsBefore + 3);
     check(await page.eval(`!(${READY}) && document.querySelector('#public-search')?.method==='get'`), 'native Reader return reaches the real GET search without hydration');
     await page.typeAtEnd('#public-query', 'Mưa');
     await page.eval("document.querySelector('#public-search').requestSubmit()");
@@ -72,7 +75,7 @@ export async function readerBeforeHydration(page, { args, check }) {
     check(await page.eval(`!(${READY}) && !!document.querySelector('.vk-public-row__link')`), 'native GET search renders results without the bootstrap');
     // As in the existing brand bootstrap checks, Leptos reports one rejected import per
     // blocked document. Account for precisely those errors; preserve any unexpected error.
-    for (const deadline = Date.now() + 5000; page.errors.length < errorsBefore + 4 && Date.now() < deadline;) await sleep(50);
+    await page.waitForErrors(errorsBefore + 4);
     const blockedErrors = page.errors.slice(errorsBefore);
     check(blockedErrors.length === 4 && blockedErrors.every(error => error === blockedImport),
       'exactly the four intentionally blocked document imports fail; no unrelated error is ignored');
