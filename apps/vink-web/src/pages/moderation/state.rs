@@ -2,7 +2,9 @@
 use crate::contract::ApiError;
 use crate::contract::work_cases::{WorkCase, WorkCaseDetail, WorkCasePage};
 
+#[cfg(feature = "browser")]
 pub(super) const MESSAGE_LIMIT: usize = 240;
+#[cfg(feature = "browser")]
 pub(super) const NOTE_LIMIT: usize = 2_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,6 +212,18 @@ mod tests {
             ),
             Settled::Moved,
             "another Moderator was first"
+        );
+        for after in [detail(3, "queued", false), detail(4, "claimed", false)] {
+            assert_eq!(
+                settle(&Command::Release, &mine, &after, ME),
+                Settled::Applied,
+                "given back, whoever holds it now"
+            );
+        }
+        assert_eq!(
+            settle(&Command::Release, &mine, &detail(3, "claimed", true), ME),
+            Settled::Moved,
+            "still mine: only something else was written"
         );
         assert_eq!(
             settle(

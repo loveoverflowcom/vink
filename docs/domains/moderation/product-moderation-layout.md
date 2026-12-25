@@ -75,11 +75,11 @@ Dialogs
   Trình xem ảnh của Reader
 ```
 
-- **Cỡ:** hàng chờ rộng tối đa `--vk-size-page-column`. Cột đọc rộng tối đa `--vk-measure`; cột quyết định 20–24rem.
+- **Cỡ:** hàng chờ rộng tối đa `--vk-size-page-column`. Màn duyệt rộng tối đa `--vk-measure-wide`; cột quyết định 20–22rem, phần còn lại là cột đọc.
 - **Hai cột theo vùng nội dung, không theo cửa sổ:** rail mở chiếm 220 px nên cửa sổ 1100 px không đủ chỗ cho hai cột. Vùng nội dung từ 60rem trở lên mới xếp hai cột; hẹp hơn thì bài đọc trước, quyết định sau.
 - **Ô nhập:** không viền, nền `surface-container-high`; vòng nhấn chỉ hiện khi có focus.
 - **Lý do nút bị khóa** luôn hiện thành chữ cạnh nút và chỉ xuất hiện ở lựa chọn mà nó áp dụng.
-- **Focus:** đúng một H1 mỗi trang. Sau một lệnh làm nút cũ biến mất, focus về tiêu đề khung quyết định. Đóng hộp thoại kết quả thì focus về tiêu đề hàng chờ. Đóng hộp thoại trả focus về nút đã mở.
+- **Focus:** đúng một H1 mỗi trang. Sau một lệnh làm nút cũ biến mất, focus về tiêu đề khung quyết định. Lưu ghi chú xong thì ở lại ô ghi chú. Đóng hộp thoại kết quả thì focus về tiêu đề hàng chờ. Đóng hộp thoại trả focus về nút đã mở.
 - **Chữ hiện ra** không dùng từ “ca”, mã, phiên bản hay nguồn ca.
 
 ## 4. Trạng thái và cạnh tranh

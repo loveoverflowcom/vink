@@ -4,9 +4,9 @@
 // The author submits through the public API; every review action goes through the page. Faults drop
 // or block real traffic: an answer lost after the server committed, one picture that cannot load.
 import { execFileSync } from 'node:child_process';
-import { HYDRATED, fill } from './auth-smoke.mjs';
+import { HYDRATED, fill, openAccount, signOut } from './auth-smoke.mjs';
 import { savePictures } from './review-images-smoke.mjs';
-import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
+import { APPEARANCE_SETTLED, collectElementAccessibility } from './visual-evidence.mjs';
 import { Wire, call, enter, post } from './publication-author-smoke.mjs';
 
 const NOT_FOUND = '[data-panel="error:not-found"]';
@@ -118,7 +118,8 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   const operator = (...command) => execFileSync(process.env.VINK_E2E_APP_BIN, ['moderator', ...command], { env: process.env, stdio: 'pipe' });
   const context = await isolated();
   const mod = await openPage(context);
-  const other = await openPage(await isolated());
+  const otherContext = await isolated();
+  const other = await openPage(otherContext);
   const stamp = Date.now().toString(36);
   console.log('Moderator review (#1298): one author, two Moderators:');
 
@@ -151,14 +152,30 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   const pictures = await author.eval(`(${savePictures.toString()})()`);
   sent.pictures = await submit(author, { work: { id: pictures.work, version: pictures.version } });
   for (let at = 0; at < FILLERS; at += 1) await submit(author, { title: `Bài thứ ${at + 1}`, body: 'Một dòng ngắn.' });
-  const queue = [];
-  for (let next = null; next !== undefined;) {
-    const { body } = await call(other, `${API}/queue/page${next ? `?cursor=${next}` : ''}`);
-    queue.push(...body.items);
-    next = body.next_cursor ?? undefined;
-  }
+  // A Moderator's own submission waits for somebody else.
+  await mod.goto(base + '/desk');
+  const own = await submit(mod, { title: 'Bài của người duyệt', body: 'Tự mình không duyệt được.' });
+  const readQueue = async (page) => {
+    const items = [];
+    for (let next = null; next !== undefined;) {
+      const { body } = await call(page, `${API}/queue/page${next ? `?cursor=${next}` : ''}`);
+      items.push(...body.items);
+      next = body.next_cursor ?? undefined;
+    }
+    return items;
+  };
+  const queue = await readQueue(mod);
+  const ownCase = (await readQueue(other)).find((item) => item.revision_id === own.revision)?.id;
+  check(ownCase && !queue.some((item) => item.id === ownCase), 'the queue leaves out the Moderator’s own work, which others can review');
   const caseId = (key) => queue.find((item) => item.revision_id === sent[key].revision)?.id;
   check(Object.keys(sent).every(caseId), 'every submission waits for a person');
+
+  // What the author is told at Bàn viết.
+  const authorSees = async (work) => {
+    await author.goto(`${base}/desk?review=${work}`);
+    await author.waitFor(`document.querySelector('#desk-review-content .vk-review-message')`, 'the author opens the review result');
+    return text(author, '#desk-review-content');
+  };
 
   // ---- entry and queue -------------------------------------------------------------------------
   await mod.viewport(1280, 900);
@@ -185,7 +202,9 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   await matrix(mod, 'queue', check);
   await mod.eval(`scrollTo(0, document.body.scrollHeight)`);
   await mod.waitFor(`document.querySelector('#mod-queue-end')`, 'the rest loads near the end');
-  check(await count() === total && wire.count('GET', '/queue/page') === 2, 'the next page loads by itself, once');
+  check(wire.count('GET', '/queue/page') === 2, 'the next page loads by itself, once');
+  const shown = await mod.eval(`[...document.querySelectorAll('#mod-queue-list > li')].map((li) => li.id.replace('mod-case-', ''))`);
+  check(JSON.stringify(shown) === JSON.stringify(queue.map((item) => item.id)), 'both pages show every work once, oldest first');
 
   const last = queue.at(-1).id;
   await mod.click(`#mod-case-${last} a`);
@@ -203,7 +222,12 @@ export async function moderatorReview(author, { args, check, openPage, textContr
     'the served HTML is private, not indexed and holds no submitted work');
 
   // ---- claim, note, release with confirmation, approve with a lost answer ------------------------
+  const draft = (await call(author, `/api/v1/drafts/${sent.approve.work}`)).body;
+  const changed = await author.eval(`fetch('/api/v1/drafts/${sent.approve.work}', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_version: ${draft.version}, document: { format: 'markdown', source: '# Nháp mới\\n\\nChữ sửa sau khi gửi.' } }) }).then((r) => r.status)`);
+  check(changed === 200, 'the author keeps editing after submitting');
   await openCase(mod, base, caseId('approve'));
+  check(!(await text(mod, '#mod-case-manuscript')).includes('Chữ sửa sau khi gửi'), 'the newer draft does not reach the Moderator');
   check((await text(mod, '#mod-case-manuscript')).includes('Ngọn đèn ai thắp'), 'the exact submitted text is readable before claiming');
   await heading(mod, 'Chưa ai duyệt');
   await mod.click('#mod-claim');
@@ -250,6 +274,8 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   await heading(mod, 'Đã duyệt và công khai');
   check(wire.dropped === 1 && wire.count('POST', '/conclude') === 1, 'a lost answer is settled by reading, not by sending again');
   check((await call(author, `/api/v1/works/${sent.approve.work}/publication`)).status === 200, 'the approved work is public');
+  const told = await authorSees(sent.approve.work);
+  check(told.includes('Cảm ơn bạn đã gửi bài.') && !told.includes('Đã xem nguồn ảnh'), 'the author reads the message and never the internal note');
 
   // ---- pictures gate approval; rejecting shows the result in a dialog ----------------------------
   await wire.close();
@@ -294,7 +320,7 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   await mod.waitFor(`document.querySelector('#mod-queue-list') && !document.querySelector('#mod-case-${caseId('pictures')}')`, 'the rejected work left the queue');
   check(review.count('POST', '/conclude') === 1, 'the rejection is sent once');
   const rejected = (await call(author, `/api/v1/works/${sent.pictures.work}/publication/state`)).body;
-  check(rejected.revisions[0].moderation === 'rejected' && !rejected.pointer, 'the author sees the rejection; nothing became public');
+  check(rejected.revisions[0].moderation === 'rejected' && !rejected.pointer && (await authorSees(sent.pictures.work)).includes(REASON), 'the author reads the rejection and its message; nothing became public');
   await mod.eval('history.back()');
   await mod.waitFor(`location.pathname !== '/moderation'`, 'Back leaves the queue');
   check(!(await mod.eval(`location.pathname.includes('${caseId('pictures')}') || Boolean(document.querySelector('#mod-outcome[open]'))`)), 'Back neither reopens the rejected work nor repeats the dialog');
@@ -310,13 +336,31 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   check(!(await mod.eval(`document.documentElement.innerText.includes('Trần Bách') || document.documentElement.innerHTML.includes('${principalO}')`)), 'who holds the work stays private');
 
   // ---- escalate ------------------------------------------------------------------------------------
+  // The whole path by keyboard.
   await openCase(mod, base, caseId('escalate'));
-  await mod.click('#mod-claim');
+  const press = async (id, key = 'Enter') => {
+    await mod.eval(`document.getElementById('${id}').focus()`);
+    await mod.key(key);
+  };
+  await press('mod-claim');
   await heading(mod, 'Bạn đang duyệt');
-  await mod.click('#mod-escalate');
+  await mod.eval(`document.querySelector('#mod-verdict input[value=approve]').focus()`);
+  await mod.key('ArrowRight');
+  await mod.waitFor(`document.querySelector('#mod-verdict input[value=reject]').checked`, 'arrows choose the verdict');
+  const names = {};
+  for (const selector of ['#mod-verdict', '#mod-message', '#mod-decide', '#mod-release']) {
+    const seen = await collectElementAccessibility(mod, selector);
+    names[selector] = `${seen?.role ?? seen?.ax?.role}|${seen?.name ?? seen?.ax?.name}`;
+  }
+  check(names['#mod-verdict'].endsWith('|Quyết định') && names['#mod-message'].endsWith('|Lời nhắn gửi tác giả') && names['#mod-decide'].endsWith('|Từ chối') && names['#mod-release'].endsWith('|Thôi duyệt'),
+    `assistive technology reads each control by name ${JSON.stringify(names)}`);
+  await press('mod-escalate');
   await mod.waitFor(`document.querySelector('#mod-confirm')?.open`, 'escalation asks first');
   await mod.capture('mod-escalate-dialog');
-  await mod.click('#mod-confirm-go');
+  await focused(mod, 'mod-confirm-cancel');
+  await mod.key('Tab');
+  await focused(mod, 'mod-confirm-go');
+  await mod.key('Enter');
   await heading(mod, 'Đã chuyển lên Admin');
   check(review.count('POST', '/escalate') === 1, 'the escalation is sent once');
 
@@ -405,4 +449,17 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   check(!(await mod.eval(`document.documentElement.innerText.includes(${JSON.stringify(TITLES.revoked)})`)), 'the submitted text is gone from the page');
   await mod.waitFor(`!document.querySelector('nav a[href="/moderation"]')`, 'the entry goes away with the right');
   await noRight(mod, 'revoked Moderator');
+
+  // ---- an Admin seat alone opens nothing here -----------------------------------------------------------------
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalA, 'verify web #1298'], { env: process.env, stdio: 'pipe' });
+  await noRight(author, 'Admin seat only');
+
+  // ---- signing out in another tab ends the review ---------------------------------------------------------------
+  await openCase(other, base, ownCase);
+  const tab = await openPage(otherContext);
+  await openAccount(tab, base, 'active');
+  await signOut(tab, base);
+  await other.eval(`document.querySelector('#mod-claim')?.click()`);
+  await other.waitFor(`!document.querySelector('#mod-case-manuscript')`, 'the work leaves the page after a sign-out elsewhere');
+  check(!(await other.eval(`document.documentElement.innerText.includes('Tự mình không duyệt được')`)), 'nothing of the work stays after signing out');
 }
