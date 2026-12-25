@@ -1,0 +1,151 @@
+//! #1279 automation tokens with the real `vink-identity` binary: the operator CLI under the
+//! runtime role, verification over the private socket, revocation and disable on the next call,
+//! and no token in the database or any log.
+
+use std::ffi::OsStr;
+
+use super::{Run, expect, request, sql};
+
+const VERIFY: &str = "/identity/v1/verify-credential";
+
+impl Run<'_> {
+    /// One operator command. Its stdout may carry a token, so it is returned and never written
+    /// to the evidence directory.
+    fn automation_cli(&self, args: &[&str]) -> Result<(Option<i32>, String, String), String> {
+        let output = self
+            .binary()
+            .arg("automation")
+            .args(args)
+            .env("VINK_IDENTITY_DATABASE_URL", &self.scratch.identity_runtime)
+            .output()
+            .map_err(|e| format!("vink-identity automation: {e}"))?;
+        Ok((
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        ))
+    }
+
+    fn automation_ok(&self, args: &[&str]) -> Result<String, String> {
+        match self.automation_cli(args)? {
+            (Some(0), stdout, _) => Ok(stdout),
+            // The arguments never hold a token; stdout of a failed command is not printed.
+            (code, _, stderr) => Err(format!("automation {args:?}: {code:?}: {stderr}")),
+        }
+    }
+
+    /// `(token id, token)` from the one output that carries it.
+    fn issue_token(&self, subject: &str, label: &str) -> Result<(String, String), String> {
+        let stdout = self.automation_ok(&["token", "issue", subject, label])?;
+        let id = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("token id: "));
+        let token = stdout.lines().last();
+        match (id, token) {
+            (Some(id), Some(token))
+                if token.starts_with("vink_a1_") && stdout.matches("vink_a1_").count() == 1 =>
+            {
+                Ok((id.to_owned(), token.to_owned()))
+            }
+            _ => Err("token issue did not print one id and one token".into()),
+        }
+    }
+
+    pub(super) fn automation(&self) -> Result<(), String> {
+        let uid = self.uid()?;
+        let server = self.start_with(
+            "automation",
+            &self.scratch.identity_runtime,
+            Some(uid),
+            &[("VINK_IDENTITY_AUTHORITY", OsStr::new("password"))],
+        )?;
+        let checked = self.automation_answers();
+        self.stop(server)?;
+        checked
+    }
+
+    fn automation_answers(&self) -> Result<(), String> {
+        let subject = self
+            .automation_ok(&["subject", "create", "bot verify"])?
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let (first_id, first) = self.issue_token(&subject, "máy A")?;
+        let (second_id, second) = self.issue_token(&subject, "máy B")?;
+        let (code, stdout, stderr) = self.automation_cli(&["token", "issue", &subject, "máy C"])?;
+        if code != Some(2) || !stdout.is_empty() || !stderr.contains("active tokens") {
+            return Err(format!("a third active token: {code:?}: {stderr}"));
+        }
+
+        let verify = |what: &str, token: &str, purpose: &str, needle: &str| {
+            let body = format!(r#"{{"credential":"{token}"{purpose}}}"#);
+            // `expect` quotes only the answer, which never repeats a credential.
+            expect(
+                what,
+                request(&self.socket, "POST", VERIFY, &[], body.as_bytes()),
+                200,
+                needle,
+            )
+        };
+        const AUTOMATION: &str = r#","purpose":"automation""#;
+        verify(
+            "automation token",
+            &first,
+            AUTOMATION,
+            r#""authority":"vink-automation""#,
+        )?;
+        verify("token id and purpose", &first, AUTOMATION, &first_id)?;
+        verify(
+            "token as product",
+            &first,
+            "",
+            r#""reason":"wrong_purpose""#,
+        )?;
+        verify(
+            "token as staff",
+            &first,
+            r#","purpose":"staff""#,
+            r#""reason":"wrong_purpose""#,
+        )?;
+
+        self.automation_ok(&["token", "revoke", &first_id])?;
+        verify("revoked token", &first, AUTOMATION, r#""reason":"revoked""#)?;
+        verify("the other token", &second, AUTOMATION, &second_id)?;
+        let listed = self.automation_ok(&["token", "list", &subject])?;
+        if listed.contains("vink_a1_") || !listed.contains("2 token(s)") {
+            return Err("token list shows a token or misses one".into());
+        }
+        self.automation_ok(&["subject", "disable", &subject])?;
+        verify(
+            "disabled subject",
+            &second,
+            AUTOMATION,
+            r#""reason":"account_disabled""#,
+        )?;
+
+        let stored = sql(
+            &self.scratch.admin_identity,
+            "SELECT count(*) FROM automation_tokens t WHERE row_to_json(t)::text LIKE '%vink\\_a1\\_%'",
+        )?;
+        if stored != 0 {
+            return Err("a token is stored in the database".into());
+        }
+        let served = std::fs::read_to_string(self.log("automation")).map_err(|e| e.to_string())?;
+        if !served.contains(&first_id) {
+            return Err("the serve log does not name the verified token ID".into());
+        }
+        for entry in std::fs::read_dir(&self.dir).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.extension().is_some_and(|ext| ext == "log")
+                && std::fs::read_to_string(&path)
+                    .unwrap_or_default()
+                    .contains("vink_a1_")
+            {
+                return Err(format!("{} contains an automation token", path.display()));
+            }
+        }
+        println!("==> identity automation: issued once, purpose-bound, revocable, never logged");
+        Ok(())
+    }
+}
