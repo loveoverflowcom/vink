@@ -43,15 +43,35 @@
       "sha256": "39746f98f2efac9963afbed1b7ff18abe1247be47ebd51b21d0d85b900edd9c4",
       "derivation": "quote-badge.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
     },
+    "quote-tile.svg": {
+      "bytes": 542,
+      "sha256": "5456029f3baf90c57cc38b26a364c8f0b6b79caf4884c5be71a150102ca373d5",
+      "derivation": "Cùng hình và tỷ lệ với quote-badge.svg trên nền vuông phủ kín"
+    },
+    "quote-tile-180.png": {
+      "bytes": 2971,
+      "sha256": "428637eed3e3edbe0728bf35e6bf93cbd1022266d20ace051fea4ab4efeab9d0",
+      "derivation": "quote-tile.svg → @resvg/resvg-js 2.6.2, fitTo.width=180"
+    },
+    "quote-tile-192.png": {
+      "bytes": 3173,
+      "sha256": "b8ab74a3e070c1b5b8e159aee8191056235930dcbd6b795ca7fe98170a579795",
+      "derivation": "quote-tile.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
+    },
+    "quote-tile-512.png": {
+      "bytes": 9315,
+      "sha256": "23c47d11cb15bf9f7112c16b8e2b40b4f0d10bb2dcaa5b4aef50e6a42de12b93",
+      "derivation": "quote-tile.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
+    },
     "quote-manifest-light.webmanifest": {
-      "bytes": 585,
-      "sha256": "9d73c7fabf166c3c9a79c0b9541926802951904f9ff783bf71384670020b8f8d",
-      "derivation": "Web App Manifest dùng quote-badge.svg và PNG 192/512 px"
+      "bytes": 843,
+      "sha256": "62183ed815fa9b59accede0dbc963162e4b5d88f0db122790230048b3904bce1",
+      "derivation": "Web App Manifest dùng quote-badge.svg, PNG 192/512 px và quote-tile 192/512 px cho maskable"
     },
     "quote-manifest-dark.webmanifest": {
-      "bytes": 585,
-      "sha256": "71ea09469b29ae80ebe167bb0811fe541eb3af62434cb75c59679092c6721cdd",
-      "derivation": "Web App Manifest dùng quote-badge.svg và PNG 192/512 px"
+      "bytes": 843,
+      "sha256": "803b2346b28b5efe2d9e1469ccb00f14493e90225d4c1c9656ffceb90d368eef",
+      "derivation": "Web App Manifest dùng quote-badge.svg, PNG 192/512 px và quote-tile 192/512 px cho maskable"
     }
   }
 }

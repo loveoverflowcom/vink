@@ -9,6 +9,8 @@ test('appearance bootstrap follows the OS without touching storage', () => {
   const root = {dataset: {}};
   const links = new Map([
     ['vink-manifest', '/pkg/brand/quote-manifest-light.webmanifest'],
+    ['vink-bar-light', '#efe8f6'],
+    ['vink-bar-dark', '#17121d'],
   ]);
   let osChanged, themeChanged;
   const media = {matches: false, addEventListener(_, listener) { osChanged = listener; }};
@@ -35,6 +37,10 @@ test('appearance bootstrap follows the OS without touching storage', () => {
   runInNewContext(bootstrap, sandbox);
   const expectLinks = theme => {
     assert.equal(links.get('vink-manifest'), `/pkg/brand/quote-manifest-${theme}.webmanifest`);
+    // Both tags carry the shown theme, so the one matching the OS never keeps the other colour.
+    for (const bar of ['light', 'dark']) {
+      assert.equal(links.get('vink-bar-' + bar), {light: '#efe8f6', dark: '#17121d'}[theme]);
+    }
   };
   expectLinks('light');
   media.matches = true;
@@ -54,6 +60,8 @@ function createBootstrapSandbox(extra = {}) {
   const root = {dataset: {}};
   const links = new Map([
     ['vink-manifest', '/pkg/brand/quote-manifest-light.webmanifest'],
+    ['vink-bar-light', '#efe8f6'],
+    ['vink-bar-dark', '#17121d'],
   ]);
   const media = {matches: false, addEventListener() {}};
   const win = {};

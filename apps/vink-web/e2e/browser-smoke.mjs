@@ -2093,11 +2093,19 @@ async function chooseTheme(page, value, group = 'page-theme') {
   await assertBrand(page, value);
 }
 
+// The page token is the oracle: both theme-color tags follow the theme on screen.
+const BROWSER_BAR = `(() => {
+  const page = getComputedStyle(document.documentElement).getPropertyValue('--vk-bg-page').trim();
+  const bars = [...document.querySelectorAll('meta[name="theme-color"]')];
+  return page && bars.length === 2 && bars.every(bar => bar.content === page);
+})()`;
+
 async function assertBrand(page, preference) {
   const theme = preference === 'system'
     ? await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`)
     : preference;
   await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/quote-favicon.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/quote-manifest-${theme}.webmanifest'`, `${theme} head icons`);
+  await page.waitFor(BROWSER_BAR, `${theme} browser bar matches the page background`);
   await assertBrandPlacement(page);
   if (await page.eval(`location.pathname === '/'`)) {
     check(await page.eval(`(() => {
@@ -2154,8 +2162,9 @@ async function brandAssets(page) {
     const response = await fetch(`${args.base}/pkg/brand/quote-manifest-${theme}.webmanifest`);
     const manifest = await response.json();
     check(response.ok && response.headers.get('content-type')?.includes('manifest') && manifest.id === '/' &&
-      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith('/pkg/brand/quote-badge') && icon.purpose === 'any') &&
-      manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'), `${theme} manifest has stable identity and only quote any-purpose 192/512 icons`);
+      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith(icon.purpose === 'maskable' ? '/pkg/brand/quote-tile' : '/pkg/brand/quote-badge')) &&
+      ['any', 'maskable'].every(purpose => ['192x192', '512x512'].every(sizes => manifest.icons.some(icon => icon.purpose === purpose && icon.sizes === sizes))) &&
+      manifest.icons.every(icon => ['any', 'maskable'].includes(icon.purpose)), `${theme} manifest has stable identity and separate any and maskable quote icons at 192/512`);
     for (const icon of manifest.icons) {
       check((await fetch(new URL(icon.src, response.url))).ok, `${theme} manifest icon ${icon.src} exists`);
     }
@@ -2173,6 +2182,32 @@ async function brandAssets(page) {
       return alpha(0, 0) === 0 && alpha(${size} / 2, ${size} / 2) === 255;
     })()`), `${size}px PNG decodes at the declared size with transparent corners`);
   }
+  check(await page.eval(`(() => {
+    const links = document.querySelectorAll('link[rel="apple-touch-icon"]');
+    return links.length === 1 && links[0].sizes.value === '180x180' && links[0].getAttribute('href') === '/pkg/brand/quote-tile-180.png' &&
+      !document.querySelector('link[rel="preload"][href*="quote-tile"]');
+  })()`), 'one apple-touch-icon is declared and no install icon is preloaded');
+  for (const size of [180, 192, 512]) {
+    const path = `/pkg/brand/quote-tile-${size}.png`;
+    const response = await fetch(`${args.base}${path}`);
+    check(response.ok && response.headers.get('content-type')?.startsWith('image/png'), `${size}px install tile is served as an image`);
+    check(await page.eval(`(async () => {
+      const image = new Image(); image.src = '${path}'; await image.decode();
+      if (image.naturalWidth !== ${size} || image.naturalHeight !== ${size}) return false;
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = ${size};
+      const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, ${size}, ${size});
+      let marked = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] !== 255) return false;
+        if (data[i] === 0x2B && data[i + 1] === 0x10 && data[i + 2] === 0x50) continue;
+        marked += 1;
+        const x = (i / 4) % ${size} + .5 - ${size} / 2, y = Math.floor(i / 4 / ${size}) + .5 - ${size} / 2;
+        if (Math.hypot(x, y) > ${size} * .4) return false;
+      }
+      return marked > 0;
+    })()`), `${size}px install tile is opaque to its corners and keeps the mark inside the maskable safe zone`);
+  }
   for (const legacy of ['style6-favicon.svg', 'style6-mark-light.svg', 'style6-mark-light-96.png', 'vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
     check((await fetch(`${args.base}/pkg/brand/${legacy}`)).status === 404, `historical ${legacy} is not served`);
   }
@@ -2187,12 +2222,13 @@ async function brandAssets(page) {
       const mark = await svg('quote-mark-' + theme + '.svg');
       if (!same(paths(mark, 'fill'), fills) || !same(paths(mark, 'd'), paths(mono, 'd'))) return false;
     }
-    for (const name of ['quote-badge.svg', 'quote-favicon.svg']) {
+    for (const name of ['quote-badge.svg', 'quote-tile.svg', 'quote-favicon.svg']) {
       const badge = await svg(name);
       if (badge.querySelector('rect')?.getAttribute('fill') !== '#2B1050' || !same(paths(badge, 'fill'), ['#F0E3FF', '#FF6FAE'])) return false;
     }
-    return same(paths(await svg('quote-badge.svg'), 'd'), paths(mono, 'd'));
-  })()`), 'marks and badge share one shape, and each surface keeps its approved colours');
+    return same(paths(await svg('quote-badge.svg'), 'd'), paths(mono, 'd')) &&
+      same(paths(await svg('quote-tile.svg'), 'd'), paths(mono, 'd'));
+  })()`), 'marks, badge and tile share one shape, and each surface keeps its approved colours');
   // Suppress both hydration assets to inspect the real server document with CSS +
   // appearance bootstrap. Leaving the WASM preload active while its JS consumer is
   // blocked strands an unconsumed fetch across these rapid navigations, stalling

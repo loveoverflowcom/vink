@@ -12,6 +12,16 @@ const LARGE_TEXT: &str = "125";
 #[cfg(not(feature = "csr"))]
 pub(crate) const BOOTSTRAP: &str = include_str!("../appearance.js");
 
+/// The browser bar colour for one theme. Before `BOOTSTRAP` runs, the OS picks between the two.
+#[cfg(not(feature = "csr"))]
+pub(crate) fn browser_bar(theme: &'static str, tone: String) -> impl IntoView {
+    leptos::html::meta()
+        .id(format!("vink-bar-{theme}"))
+        .name("theme-color")
+        .attr("media", format!("(prefers-color-scheme: {theme})"))
+        .content(tone)
+}
+
 // This parser-time script updates only the toggle's attributes. The two icon shapes already
 // exist in the SSR markup and CSS selects the visible one from aria-expanded.
 pub(crate) fn rail_bootstrap(context: vink_ui::NavContext) -> String {
@@ -513,6 +523,20 @@ fn AppearanceRow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(feature = "csr"))]
+    #[test]
+    fn browser_bar_follows_the_os_until_the_bootstrap_runs() {
+        let html = browser_bar("dark", "#17121d".into()).to_html();
+        for part in [
+            r#"id="vink-bar-dark""#,
+            r#"name="theme-color""#,
+            r#"media="(prefers-color-scheme: dark)""#,
+            r##"content="#17121d""##,
+        ] {
+            assert!(html.contains(part), "{html}");
+        }
+    }
 
     #[test]
     fn vietnamese_initials_use_first_and_last_words() {
