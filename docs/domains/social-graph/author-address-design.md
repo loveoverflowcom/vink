@@ -4,7 +4,7 @@ Delta Web ngày 24/11/2026 dựa trên [Social R2 §3](social-profile-design.md#
 [Lavender R3](../../design-system/lavender-palette.md). Chủ sản phẩm yêu cầu “Phần này nên để chung
 trong chỉnh sửa tôi / thông tin cá nhân chứ? Không cần 1 màn riêng”.
 [Nguồn yêu cầu](https://github.com/loveoverflowcom/vink/issues/480) và
-[proposal r2](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) (`PENDING`).
+[proposal r2](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) (lịch sử; hiện hành là r7).
 Mốc UI mới chưa có ảnh app được duyệt.
 
 - `#dia-chi-tac-gia` cạnh bút danh. Giá trị đã đọc, số lượt, lối thiết lập hoặc đổi khi đủ quyền.

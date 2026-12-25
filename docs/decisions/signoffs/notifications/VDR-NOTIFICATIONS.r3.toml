@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-NOTIFICATIONS"
+revision = 3
+sha256 = "a2d6cb7b649563d42546e893e7f583166776ca851e1e2f658d08a8452fd5966f"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-NOTIFICATIONS@r3 với mã a2d6cb7b. Danh sách nêu rõ bản này gồm cả nội dung r1 và r2. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

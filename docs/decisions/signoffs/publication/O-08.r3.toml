@@ -1,0 +1,9 @@
+version = 1
+id = "O-08"
+revision = 3
+sha256 = "d32b48ad4c326e0a1fa18c3c44cbe3e7956e6d603a382b78547cc2eee3bc9e95"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-08@r3 với mã d32b48ad. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

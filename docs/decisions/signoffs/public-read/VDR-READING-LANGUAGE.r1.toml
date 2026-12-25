@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-READING-LANGUAGE"
+revision = 1
+sha256 = "11dee16748b0debccbb30d1cc5b20ded20889c8b379be9c33e71d40adabc421f"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-READING-LANGUAGE@r1 với mã 11dee167. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

@@ -98,7 +98,7 @@ Dùng cùng thẻ, kích thước, màu và bốn tầng ở phần D. Mép trê
 - **Nút Đổi và Gửi lại:** nền nhạt (`surface-container-high`), cao tối thiểu 44px vùng bấm (bề mặt 28px mở rộng hit area bằng `::before` 44px, hoặc cao trực tiếp 44px), chữ 14/600, có icon. Thiếu chỗ thì xuống dòng.
 - **Ô mã (`OtpField`):** sáu vị trí gạch chân cao 56px, chữ 26/600, một `<input autocomplete="one-time-code" inputmode="numeric">` thật bên dưới.
 - Người vào bằng Google bỏ qua bước 2 và 3 rồi tới màn bút danh, **không điền sẵn tên** từ Google.
-- Mức tối thiểu 15 ký tự đi theo giao diện hiện hành (`O-12@r3` vẫn `PENDING`).
+- Mức tối thiểu 15 ký tự đi theo giao diện hiện hành (`O-12@r3`, `PRODUCT_CONFIRMED`).
 
 ---
 

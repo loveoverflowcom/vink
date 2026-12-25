@@ -1,0 +1,9 @@
+version = 1
+id = "O-12"
+revision = 3
+sha256 = "d410710416b015850d6e1502ff0a20935c51b13a64da07c12cc155c17da0a1cb"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-12@r3 với mã d4107104. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

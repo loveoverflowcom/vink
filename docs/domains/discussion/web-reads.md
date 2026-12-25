@@ -73,7 +73,7 @@ Kế thừa Reader/R3.1 và Pen Flight, không đổi shared presentation.
 ```text
 #feedback-region
   #comments-mode / #root-composer — giữ native field, focus và receipt hiện hữu
-  #own-comments — heading “Nhận xét của bạn” (VDR-DISCUSSION-R4@r3, PENDING), làm mới và lỗi riêng
+  #own-comments — heading “Nhận xét của bạn” (VDR-DISCUSSION-R4@r3), làm mới và lỗi riêng
     #own-comments-privacy — khóa, tooltip “Chỉ bạn thấy cho đến khi được duyệt”
     #own-comments-toggle — một hàng thu gọn: số đếm theo trạng thái làm tiêu đề, chevron
     #own-comments-list[hidden] — rejected rồi pending; approved thuộc danh sách công khai

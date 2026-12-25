@@ -75,7 +75,7 @@ xuống dòng khi thiếu chỗ. Khách giữ tiêu đề form hiện có và H1
   theme, 320/390 px và desktop, 100%/150% cùng stress 200% riêng.
 
 Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 giữ `DESIGN_PROPOSED` và
-[`VDR-SOCIAL-GRAPH@r2`](../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) vẫn `PENDING`.
+[`VDR-SOCIAL-GRAPH@r7`](../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r7.toml) `PRODUCT_CONFIRMED` ngày 25/12/2026.
 
 ## 4. Khám phá
 

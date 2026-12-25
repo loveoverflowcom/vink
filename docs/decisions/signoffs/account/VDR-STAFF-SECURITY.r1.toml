@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-STAFF-SECURITY"
+revision = 1
+sha256 = "4da6ae375b998317fb4bf1dda28bce6b407defc0940b8ef7b1e53dfd9d0dd937"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-STAFF-SECURITY@r1 với mã 4da6ae37. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

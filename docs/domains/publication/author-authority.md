@@ -9,15 +9,13 @@ thuộc [#691](https://github.com/loveoverflowcom/vink/issues/691); Web, thông 
 **Lịch sử thay đổi:** [DecisionDelta §8](../../product/product-decision-history.md#8-bổ-sung-30112026--quyền-tác-giả-và-giới-hạn-kiểm-duyệt).
 
 <!-- vdr: active O-05@r2 -->
-<!-- vdr: active O-17@r2 -->
+<!-- vdr: active O-17@r3 -->
 
 **Bốn chiều trạng thái**
 
-1. **Quyết định sản phẩm:** chủ sản phẩm xác nhận hướng ngày 30/11/2026 trong brief #690 (`PRODUCT_DIRECTION_CONFIRMED`,
-   không phải chữ ký digest). Registry ghi hướng này ở `ADM-03@r3`, `ADM-09@r2`, `ADM-10@r2`; ba
-   revision `PENDING` chờ signoff đúng revision/SHA-256. Tới lúc đó `cargo xtask decision query`
-   vẫn trả r1 làm current. `O-08@r2` và `O-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026.
-   Điểm chưa chốt còn ở proposal `O-17@r3` (`PENDING`); `O-17@r2` vẫn `PRODUCT_CONFIRMED` hiện hành.
+1. **Quyết định sản phẩm:** chủ sản phẩm xác nhận hướng ngày 30/11/2026 trong brief #690.
+   Ký đúng revision/SHA-256 ngày 25/12/2026, đều `PRODUCT_CONFIRMED`: `ADM-03@r3`, `ADM-09@r2`,
+   `ADM-10@r2`, `O-04@r2`, `O-08@r3`, `O-09@r3`, `O-10@r2`, `O-17@r3`.
    Review [PR #697](https://github.com/loveoverflowcom/vink/pull/697) đồng ý hướng của sáu revision và
    đề nghị các chỉnh sửa đã đưa vào payload hiện tại; review đó không phải signoff.
 2. **Kiến trúc:** không ADR mới. Cách ghi registry theo `CHOICE-01 A` bên dưới.
@@ -115,13 +113,13 @@ và `no-store` (PUB-04 bỏ đề xuất `410` cũ).
 | Công khai r1, bản r2 chờ hoặc bị từ chối | Đọc r1 | Gửi bản mới, Chỉ mình tôi, xóa | Snapshot r2 của job mở | Đọc r1 như mọi người; r2 khi ca r2 mở; từ chối r2 không chạm r1 (PUB-02); thu hồi xuất bản r1 | Như moderator |
 | Công khai | Đọc bài, thảo luận theo luật thường | Gửi bản mới; Chỉ mình tôi → trang ẩn; xóa → trang thay thế | Không | Thu hồi xuất bản | Như moderator |
 | Trang ẩn (tác giả chuyển Chỉ mình tôi sau khi công khai) | `200` “Nội dung đã được ẩn” + nhận xét đủ điều kiện | Đọc mọi bản; công khai lại (duyệt lại theo PUB-06); xóa → trang thay thế (`O-05@r2`) | Không, trừ khi tác giả gửi lại | Không đọc thân bài | Không đọc thân bài; không điều tra |
-| Bị thu hồi xuất bản (`review_withdrawn`, `O-17@r2`) | `200` tên tác giả + câu thông báo + nhận xét đủ điều kiện | Gửi bản mới; phản đối quyết định của AI hoặc moderator; Chỉ mình tôi → `404`; xóa → `404` (đề xuất `O-17@r3`) | Chỉ snapshot của lượt gửi mới | Không đọc bản bị thu hồi; đọc bản mới trong ca mở | Đọc bản bị thu hồi chỉ khi hồ sơ phản đối đang mở |
+| Bị thu hồi xuất bản (`review_withdrawn`, `O-17@r3`) | `200` tên tác giả + câu thông báo + nhận xét đủ điều kiện | Gửi bản mới; phản đối quyết định của AI hoặc moderator; Chỉ mình tôi → `404`; xóa → `404` | Chỉ snapshot của lượt gửi mới | Không đọc bản bị thu hồi; đọc bản mới trong ca mở | Đọc bản bị thu hồi chỉ khi hồ sơ phản đối đang mở |
 | Tác giả xóa bài đang công khai hoặc đang ở trang ẩn | `200` “Nội dung đã được tác giả xoá” + nhận xét đủ điều kiện | Không lệnh; terminal (`O-10@r2`) | Không | Không | Không |
 | Tác giả xóa bài chưa từng công khai, riêng tư không có trang ẩn, hoặc bị thu hồi xuất bản | `404`, không đọc nhận xét | Không lệnh | Không | Không | Không |
 | `removed` có sẵn | `404`, không đọc nhận xét | Không lệnh; chủ đã bị retire (§7) | Không | Không | Không |
 
-Câu thông báo trên trang thu hồi hiện là “Bản này đã bị gỡ sau khi kiểm duyệt.” (`O-17@r2`). Đề xuất
-`O-17@r3` đổi thành “Bản công khai đã bị thu hồi sau kiểm duyệt.”; PR3 chỉ đổi copy sau signoff.
+Câu thông báo trên trang thu hồi hiện là “Bản này đã bị gỡ sau khi kiểm duyệt.” (`O-17@r2`). Quyết định
+`O-17@r3` đổi thành “Bản công khai đã bị thu hồi sau kiểm duyệt.”; đã ký ngày 25/12/2026, copy chưa đổi.
 
 **Ở URL cũ (COM-11, `O-03@r2`, `O-17@r2`).** Trên trang ẩn, trang thay thế và trang thu hồi: người
 khác đọc nhận xét đã duyệt; người viết thấy thêm nhận xét chờ/bị từ chối của mình và tự gỡ được;
@@ -244,13 +242,13 @@ trong view/trigger cần migration mới; không sửa migration đã áp dụng
 
 | Điểm | Hiện hành | Đề xuất | PR2/PR3 làm được ngay | Chờ chủ sản phẩm |
 | --- | --- | --- | --- | --- |
-| Retention sau khi tác giả xóa | `O-08@r2` `PRODUCT_CONFIRMED` 25/12/2026; runtime chưa dọn | `O-08@r2`: hàng rào ngay; dọn ngay khi khả thi, chậm nhất 30 ngày như DEL-08 | Hàng rào hiển thị trong commit (PUB-03/04); kiểm kê nơi có bản sao nội dung | Đã chốt; job dọn chưa triển khai |
+| Retention sau khi tác giả xóa | `O-08@r3` `PRODUCT_CONFIRMED` 25/12/2026; runtime chưa dọn | `O-08@r3`: hàng rào ngay; dọn ngay khi khả thi, chậm nhất 30 ngày như DEL-08 | Hàng rào hiển thị trong commit (PUB-03/04); kiểm kê nơi có bản sao nội dung | Đã chốt; job dọn chưa triển khai |
 | Khôi phục | `O-10@r2` `PRODUCT_CONFIRMED` 25/12/2026 | `O-10@r2`: không thùng rác, hoàn tác hay khôi phục; `removed` cũ giữ legacy trừ khi có bằng chứng; thu hồi xuất bản không terminal | Không thêm lệnh khôi phục | Đã chốt |
-| Trang thu hồi và xóa khi bị thu hồi xuất bản | `O-17@r2`: câu “Bản này đã bị gỡ sau khi kiểm duyệt.”; xóa không nêu | `O-17@r3`: câu “Bản công khai đã bị thu hồi sau kiểm duyệt.”; xóa → `404`, `AuthorDeleted(Hidden)`, bản ghi nhận xét giữ | Sửa provenance của luồng xóa tài khoản, giữ kết quả người dùng thấy | Đổi copy; route xóa của tác giả ở trạng thái này |
+| Trang thu hồi và xóa khi bị thu hồi xuất bản | `O-17@r2`: câu “Bản này đã bị gỡ sau khi kiểm duyệt.”; xóa không nêu | `O-17@r3`: câu “Bản công khai đã bị thu hồi sau kiểm duyệt.”; xóa → `404`, `AuthorDeleted(Hidden)`, bản ghi nhận xét giữ | Sửa provenance của luồng xóa tài khoản, giữ kết quả người dùng thấy | Đã chốt 25/12/2026; đổi copy và route xóa chưa triển khai |
 | Xác nhận xóa | PUB-04: xác nhận nêu không khôi phục được | `O-10@r2`: một hộp thoại, không hỏi mật khẩu hay mã | Hộp thoại; kiểm phiên và quyền sở hữu tại server | Đã chốt: không xác thực lại |
 | Thông báo | NOTIF-03 có `work.moderation.decided` | Không thêm loại thông báo mới cho xóa, thu hồi hay Lưu bài | Dùng loại hiện có | — |
 
-**Phạm vi dọn dữ liệu (`O-08@r2`)**
+**Phạm vi dọn dữ liệu (`O-08@r3`)**
 
 | Dữ liệu | Xử lý |
 | --- | --- |
@@ -259,7 +257,7 @@ trong view/trigger cần migration mới; không sửa migration đã áp dụng
 | Lượt xem | Xóa (OQ-2) |
 | Lời nhắn và lý do kiểm duyệt dạng văn bản, payload job đánh giá, ca, hồ sơ phản đối, outbox, cache, log ứng dụng | Xóa mọi bản sao nội dung; log không được chứa nội dung ngay từ đầu |
 | Nhận xét của người khác | Giữ theo vòng đời riêng |
-| Nhận xét của chính tác giả bài | `O-08@r2` chưa nêu. Đề xuất `O-08@r3` và `O-09@r3` (`PENDING`): giữ, ghi là “Tác giả” trên trang thay thế và trang ẩn |
+| Nhận xét của chính tác giả bài | `O-08@r3` và `O-09@r3`: giữ, ghi là “Tác giả” trên trang thay thế và trang ẩn. Code chưa theo |
 | Lịch sử quyết định kiểm duyệt | Giữ tối thiểu: mã lý do, actor, căn cứ quyền, policy, phiên bản; không thân bài hay trích đoạn |
 | `WorkId`, provenance, thời điểm, ID và digest revision, con trỏ tombstone, receipt | Giữ tối thiểu, không nội dung, để chống hồi sinh và replay |
 | Bản sao lưu hạ tầng | Theo chu kỳ hiện hành; khôi phục phải áp lại hàng rào xóa |
@@ -273,7 +271,7 @@ retention hay cấp quyền đọc để chờ các quyết định này.
 | --- | --- | --- |
 | Trang thay thế | “Nội dung đã được tác giả xoá” | Có |
 | Trang ẩn | “Nội dung đã được ẩn” | Có |
-| Trang thu hồi | Hiện “Bản này đã bị gỡ sau khi kiểm duyệt.”; đề xuất “Bản công khai đã bị thu hồi sau kiểm duyệt.” | Đổi sau signoff `O-17@r3` |
+| Trang thu hồi | Hiện “Bản này đã bị gỡ sau khi kiểm duyệt.”; đề xuất “Bản công khai đã bị thu hồi sau kiểm duyệt.” | `O-17@r3` đã ký 25/12/2026, code chưa đổi |
 | Thông báo cho tác giả khi bị thu hồi (`work.moderation.decided`) | Tiêu đề “Đã thu hồi xuất bản”; nội dung “Tác phẩm vẫn thuộc về bạn. Bạn có thể chỉnh sửa và gửi duyệt lại.”; liên kết “Xem lý do” mở chi tiết quyết định (P-12A) | `DESIGN_PROPOSED` |
 | Bàn viết, bản công khai bị thu hồi | “Bản công khai đã bị thu hồi sau kiểm duyệt. Tác phẩm vẫn thuộc về bạn: bạn có thể gửi bản mới hoặc phản đối quyết định.” | `DESIGN_PROPOSED` |
 | Hộp thoại xóa | Tiêu đề “Xóa tác phẩm?”; nội dung “Tác phẩm và các phiên bản của bạn sẽ bị xóa vĩnh viễn. Bạn không thể hoàn tác hành động này.”; nút “Hủy” và “Xóa vĩnh viễn” | Chốt theo `O-10@r2` |

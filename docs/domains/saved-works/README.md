@@ -18,7 +18,7 @@ Mỗi người có một danh sách bài để đọc lại. Trạng thái duy�
 | --- | --- | --- | --- |
 | [Lưu tác phẩm để đọc lại trong hồ sơ của chính mình](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) · `VDR-SAVED-WORKS@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Mở danh sách Đã lưu riêng từ Tài khoản](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) · `VDR-SAVED-WORKS@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Bài ẩn và bài đã xóa trong Đã lưu có tác giả và ngày đăng](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) · `VDR-SAVED-WORKS@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Bài ẩn và bài đã xóa trong Đã lưu có tác giả và ngày đăng](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) · `VDR-SAVED-WORKS@r3` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/saved-works/VDR-SAVED-WORKS.r3.toml) | Hiệu lực · mới nhất |
 
 ## 18. Lưu bài để đọc lại (Saved Works)
 
@@ -90,7 +90,7 @@ Chỉ chủ đọc được dữ liệu lưu của mình. Hai lịch sử lưu k
 
 ### SAV-INV-03 · Kiểm quyền mỗi lần hiển thị
 
-**VDR-SAVED-WORKS@r3 · PENDING** — Bài ẩn và bài đã xóa trong danh sách riêng có tác giả và mốc đăng đầu tiên. Chờ signoff cho revision này.
+**VDR-SAVED-WORKS@r3 · PRODUCT_CONFIRMED** — Bài ẩn và bài đã xóa trong danh sách riêng có tác giả và mốc đăng đầu tiên. Có hiệu lực từ signoff ngày 25/12/2026.
 
 Mỗi lần chiếu một dòng phải kiểm lại quyền đọc. Bài từng công khai được tác giả ẩn và bài đã xóa có trang thay thế dùng chung một mẫu hàng, chỉ khác câu mô tả trạng thái. Cả hai hiện ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu biết. Tài khoản đã xóa chỉ có nhãn trung tính thay cho tên và ảnh.
 

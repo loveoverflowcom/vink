@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-DISCOVERY-FOLLOWING-VISIBILITY"
+revision = 2
+sha256 = "2677bab8b40cdc7b3a478f93c20b651e84e442225fdc308fdfe5786e3c34f6ea"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-DISCOVERY-FOLLOWING-VISIBILITY@r2 với mã 2677bab8. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

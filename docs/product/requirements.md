@@ -147,7 +147,7 @@ Yêu cầu và điều kiện liên quan: [Ghi nhận văn học (LVE-UC-01…LV
 Vote không là điểm nghệ thuật khách quan, danh hiệu chuyên môn hay quyền publish/moderation/curation.
 Downvote, sao, leaderboard, AI chấm văn, native product app không được mở bởi slice này.
 
-> **Cập nhật 18–20/11/2026 ([Epic #305 R3](https://github.com/loveoverflowcom/vink/issues/305), [#345](https://github.com/loveoverflowcom/vink/issues/345)):** phần danh sách người đã **Thấm** công khai có phân trang (`WorkId + RevisionId`) được bổ sung tại [§16 (`NOTIF-08`)](#16-thông-báo-cộng-đồng-và-danh-sách-thấm-công-khai-notifications-v1) và đề xuất [LVE-PR-02-03-CHOICE-12@r2](../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) (`PENDING`; `LVE-PR-02-03-CHOICE-12@r1` `DESIGN_PROPOSED` vẫn hiệu lực đến khi có signoff). **Hữu ích** của bình luận bị loại khỏi phạm vi triển khai Epic Notifications (`REMOVED_FROM_SCOPE`) và giữ nguyên baseline hiện hữu. Lịch sử `LVE-FR-01..10` và `LVE-UC-01..18` giữ nguyên.
+> **Cập nhật 18–20/11/2026 ([Epic #305 R3](https://github.com/loveoverflowcom/vink/issues/305), [#345](https://github.com/loveoverflowcom/vink/issues/345)):** phần danh sách người đã **Thấm** công khai có phân trang (`WorkId + RevisionId`) được bổ sung tại [§16 (`NOTIF-08`)](#16-thông-báo-cộng-đồng-và-danh-sách-thấm-công-khai-notifications-v1) và đề xuất [LVE-PR-02-03-CHOICE-12@r2](../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) (`ACCEPTED`; `LVE-PR-02-03-CHOICE-12@r1` `DESIGN_PROPOSED` vẫn hiệu lực đến khi có signoff). **Hữu ích** của bình luận bị loại khỏi phạm vi triển khai Epic Notifications (`REMOVED_FROM_SCOPE`) và giữ nguyên baseline hiện hữu. Lịch sử `LVE-FR-01..10` và `LVE-UC-01..18` giữ nguyên.
 
 ## 13. Phân loại tác phẩm (TAG)
 
@@ -164,7 +164,7 @@ chung thay hướng hashtag của §14.5: chủ đề có gốc và con (đúng 
 chủ đề con trên đúng revision; lọc theo cha gồm bài có con hiệu lực của cha. Phân loại không đổi nội
 dung, hash, revision, metadata của tác giả, quyền xuất bản, Thấm hay Reputation.
 [Đặc tả V2 và truy vết Q01–Q25](../domains/discovery/taxonomy-v2.md). Registry: `USER-11@r2` và `D-15@r2`
-còn **PENDING**; `USER-11@r1` vẫn là current cho tới signoff. Sáu lát #735–#740 đã tích hợp trên
+được ký ngày 25/12/2026. Sáu lát #735–#740 đã tích hợp trên
 `develop` (`REAL_AI=NOT_RUN`, `PUBLIC_AI_PROJECTION=OFF`).
 
 Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (TAG-FR-01…TAG-FR-15)](../domains/discovery/README.md#tag-fr-01).
@@ -182,7 +182,7 @@ revision có signoff về sau, tra tại [kho TOML](../decisions/README.md).
 <!-- vdr: active USER-02@r1 -->
 <!-- vdr: active USER-08@r2 -->
 <!-- vdr: active O-05@r2 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-12@r3 -->
 
 Cột “Trạng thái” dùng nhãn của tài liệu đó: phần **luật** là `PRODUCT_CONFIRMED` trừ khi ghi khác;
 cột “Đề xuất UX/dữ liệu” luôn là `DESIGN_PROPOSED`. **Hiện trạng triển khai từng phần:** `#150`, `#151`, `#157` có lõi thuần + application planning cho publication, moderation evaluator/admin và tombstone lifecycle; `#158` có PostgreSQL + HTTP API v1 cho snapshot, `request-public`, `set-private` và đọc trạng thái của tác giả ([runtime](../domains/publication/implementation.md)); `#152` có backend native username/mật khẩu trong Identity + App ([ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)). [Auth Web](../domains/accounts/web-authentication.md) có đăng ký và đăng nhập. Các phần còn lại (sửa bình luận, xếp hạng) chưa có runtime; hashtag được thay ngày 01/12/2026 bằng [phân loại V2](../domains/discovery/taxonomy-v2.md), nền deterministic đã tích hợp qua #735–#740 (`REAL_AI=NOT_RUN`, `PUBLIC_AI_PROJECTION=OFF`). **11/11/2026** (`ADMIN-MODERATION-20261111`,
@@ -244,7 +244,7 @@ Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)
 (#152). Tài khoản có hai phương thức đăng nhập giữ cùng principal, bút danh và quyền với nội dung. Đăng ký mới yêu cầu phiên khách và đúng một địa chỉ email chuẩn hóa đã được xác minh trước khi tạo tài khoản. Mã chờ xác minh chưa cấp subject, principal hoặc phiên. Tài khoản chỉ dùng mã email vẫn hợp lệ.
 [ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)
 
-Web có đăng nhập bằng mật khẩu và mã email ([Auth Web](../domains/accounts/web-authentication.md)). CMP còn thiếu. Fixture khôi phục đã nối Auth R5, App API, Identity, PostgreSQL và worker email. Bản phát hành vẫn đóng luồng này. [Đặc tả recovery #181](../domains/accounts/password-recovery.md) và [LayoutSpec](../domains/accounts/password-recovery-design.md) chuẩn bị luồng riêng, cùng account/principal/dữ liệu; #607 đã thay thế đề xuất email tùy chọn. Cách xử lý phiên sau reset vẫn chờ duyệt. `O-11@r1` vẫn `OPEN`, proposal r3 chưa có signoff. Production mặc định `VINK_AUTH_SIGN_IN=disabled` và D-05 vẫn `PROVISIONAL`.
+Web có đăng nhập bằng mật khẩu và mã email ([Auth Web](../domains/accounts/web-authentication.md)). CMP còn thiếu. Fixture khôi phục đã nối Auth R5, App API, Identity, PostgreSQL và worker email. Bản phát hành vẫn đóng luồng này. [Đặc tả recovery #181](../domains/accounts/password-recovery.md) và [LayoutSpec](../domains/accounts/password-recovery-design.md) chuẩn bị luồng riêng, cùng account/principal/dữ liệu; #607 đã thay thế đề xuất email tùy chọn. Sau reset, mọi phiên bị thu hồi và người dùng đăng nhập lại (`O-11@r3`, `PRODUCT_CONFIRMED` 25/12/2026). Production mặc định `VINK_AUTH_SIGN_IN=disabled` và D-05 vẫn `PROVISIONAL`.
 
 ### 14.7. Xóa tài khoản
 
@@ -259,7 +259,7 @@ soát quyền xuất bản, không sở hữu tác phẩm. Chỉ tác giả xóa
 hoặc thu hồi xuất bản bản đang công khai, nhưng không xóa tác phẩm, không đọc nội dung riêng tư theo
 chức vụ và không điều tra lại bản đã thành riêng tư. “Gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. Luật mới thay MOD-13 (gỡ cả bài) và MOD-15 (điều tra riêng) của 11/11/2026.
 Registry ghi ở `ADM-03@r3`, `ADM-09@r2`, `ADM-10@r2`; retention, khôi phục và xóa khi bản công khai
-bị thu hồi ở `O-08@r2`, `O-10@r2`, `O-17@r3`. `O-08@r2` và `O-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026, bốn revision còn lại `PENDING`.
+bị thu hồi ở `O-08@r3`, `O-10@r2`, `O-17@r3`. Cả sáu revision `PRODUCT_CONFIRMED` ngày 25/12/2026.
 [Ma trận và hợp đồng](../domains/publication/author-authority.md) ·
 [DecisionDelta §8](product-decision-history.md#8-bổ-sung-30112026--quyền-tác-giả-và-giới-hạn-kiểm-duyệt)
 
@@ -308,9 +308,9 @@ chờ signoff nằm ở [kho quyết định](../decisions/README.md#thông-báo
 Yêu cầu và điều kiện liên quan: [Thông báo (NOTIF-01…NOTIF-10)](../domains/notifications/README.md#notif-01).
 
 **Trạng thái bốn chiều và phạm vi hoãn của §16:**
-- *Quyết định sản phẩm:* `N1–N8` và `P-01..P-14` (`NOTIF-01..10`) là `PRODUCT_CONFIRMED` trong brief Epic `#305` R1–R3 (18/11/2026); proposal [VDR-NOTIFICATIONS@r1](../decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) đang `PENDING` chờ signoff theo `VDR-DECISION-SIGNOFF@r1`.
-- *Delta ngày 20/11/2026:* Chủ sản phẩm chốt “Có, báo Ưng” và trích đoạn từ Gateway theo [#365](https://github.com/loveoverflowcom/vink/issues/365); [VDR-NOTIFICATIONS@r2](../decisions/proposals/notifications/VDR-NOTIFICATIONS.r2.toml) giữ `PENDING`.
-- *Quyết định kiến trúc:* hướng `K1–K6` (`ARCHITECTURE_DIRECTION_CONFIRMED` trong brief), delta Gateway `#348`/`#365` và mở rộng `P-08` cho Thấm nằm ở [VDR-NOTIFICATIONS-CONTRACT@r1](../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml), [VDR-NOTIFICATIONS-CONTRACT@r2](../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r2.toml) và [LVE-PR-02-03-CHOICE-12@r2](../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) (đều `PENDING`; `LVE-PR-02-03-CHOICE-12@r1` `DESIGN_PROPOSED` vẫn đang hiện hành).
+- *Quyết định sản phẩm:* `N1–N8` và `P-01..P-14` (`NOTIF-01..10`) là `PRODUCT_CONFIRMED` trong brief Epic `#305` R1–R3 (18/11/2026); [VDR-NOTIFICATIONS@r3](../decisions/proposals/notifications/VDR-NOTIFICATIONS.r3.toml) kế thừa r1 và r2, `PRODUCT_CONFIRMED` ngày 25/12/2026.
+- *Delta ngày 20/11/2026:* Chủ sản phẩm chốt “Có, báo Ưng” và trích đoạn từ Gateway theo [#365](https://github.com/loveoverflowcom/vink/issues/365); ghi ở [VDR-NOTIFICATIONS@r2](../decisions/proposals/notifications/VDR-NOTIFICATIONS.r2.toml), có hiệu lực qua r3.
+- *Quyết định kiến trúc:* hướng `K1–K6` (`ARCHITECTURE_DIRECTION_CONFIRMED` trong brief), delta Gateway `#348`/`#365` và mở rộng `P-08` cho Thấm nằm ở [VDR-NOTIFICATIONS-CONTRACT@r1](../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml), [VDR-NOTIFICATIONS-CONTRACT@r2](../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r2.toml) và [LVE-PR-02-03-CHOICE-12@r2](../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) (`LVE-PR-02-03-CHOICE-12@r2` `ACCEPTED` ngày 25/12/2026, hai contract kia `PENDING`).
 - *Mức triển khai* — App producer/relay (`#346`), Notification Service (`#347`), App Gateway inbox/quyết định riêng/Thấm công khai + trích đoạn nhận xét (`#348`/`#391`) ở mức `persistence-api`. Producer, rollup và DTO runtime cho **Ưng nhận xét** (`#365`) còn chờ; UI thuộc `#364`.
 - *Bằng chứng* — [Registry Notifications](../domains/notifications/implementation.md) ghi đầy đủ bằng chứng PostgreSQL và HTTP theo từng ranh giới.
 - *Hoãn (`DEFERRED`):* Follow Notifications (`#284`), gửi/soạn/sửa/rút/ủy quyền/broadcast thông báo quản trị (`P-05`), push OS, email thông báo, WebSocket/SSE, preference UI nâng cao, và mọi UI native/CMP (`P-14A`) đều `DEFERRED`.
@@ -391,7 +391,7 @@ Quan hệ lưu giữ định danh và thời điểm lưu, không sao chép nhan
 | Công khai lại, quan hệ vẫn còn | Dòng hiện lại với publication hiện tại, đúng thời điểm và vị trí lưu ban đầu. Nếu người dùng đã bỏ lưu thì không hiện lại. |
 | Xóa tài khoản người lưu | Xóa mọi quan hệ **và fence** của người đó, cả quan hệ đã bỏ lưu. Quan hệ do người khác tạo tuân theo trạng thái của tác phẩm. |
 
-Ngày 24/12/2026, chủ sản phẩm chọn giữ cả hai dòng trung tính xen với bài đọc được theo đúng thứ tự lưu ở `/me` và `/me/saved`. [Thiết kế C](../domains/accounts/personal-library.md#liên-kết-đã-lưu) dùng chung một mẫu hàng gọn, rộng bằng thẻ thường và cao theo nội dung. Chỉ câu mô tả trạng thái thay đổi. Cả hai hiện ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu xác định được, không kèm nhãn. Tài khoản tác giả đã xóa chỉ còn nhãn “Tài khoản đã xóa” thay cho tên và ảnh. Không hiện nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc. Trên cả hai màn, nút dấu trang bỏ lưu trực tiếp như bài thường. Bấm thân thẻ mở hộp thoại giải thích trạng thái và gợi ý bỏ lưu. Đóng không thay đổi quan hệ. Chỉ bỏ dòng khi máy chủ xác nhận. [VDR-SAVED-WORKS@r3](../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) vẫn `PENDING`.
+Ngày 24/12/2026, chủ sản phẩm chọn giữ cả hai dòng trung tính xen với bài đọc được theo đúng thứ tự lưu ở `/me` và `/me/saved`. [Thiết kế C](../domains/accounts/personal-library.md#liên-kết-đã-lưu) dùng chung một mẫu hàng gọn, rộng bằng thẻ thường và cao theo nội dung. Chỉ câu mô tả trạng thái thay đổi. Cả hai hiện ảnh, bút danh không liên kết và giờ, ngày công khai đầu tiên nếu xác định được, không kèm nhãn. Tài khoản tác giả đã xóa chỉ còn nhãn “Tài khoản đã xóa” thay cho tên và ảnh. Không hiện nhan đề, trích đoạn, thể loại, ngày lưu hay liên kết đọc. Trên cả hai màn, nút dấu trang bỏ lưu trực tiếp như bài thường. Bấm thân thẻ mở hộp thoại giải thích trạng thái và gợi ý bỏ lưu. Đóng không thay đổi quan hệ. Chỉ bỏ dòng khi máy chủ xác nhận. [VDR-SAVED-WORKS@r3](../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PRODUCT_CONFIRMED` ngày 25/12/2026.
 
 ### Bất biến
 

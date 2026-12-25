@@ -1,0 +1,9 @@
+version = 1
+id = "ADM-03"
+revision = 3
+sha256 = "e4959b44974aca01da1593f6f8b7aa9782ea1a07c37379ce1852c88533bc9d09"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu ADM-03@r3 với mã e4959b44. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

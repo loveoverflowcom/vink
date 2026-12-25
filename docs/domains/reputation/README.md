@@ -20,7 +20,7 @@
 | --- | --- | --- | --- |
 | [Điểm Vink V1 — hai thành phần, uy tín hiện hành, tăng trưởng theo kỳ và thống kê công khai](../../../docs/decisions/proposals/reputation/VDR-REPUTATION.r1.toml) · `VDR-REPUTATION@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/reputation/VDR-REPUTATION.r1.toml) | Hiệu lực · mới nhất |
 | [Kiến trúc backend Reputation V1: nguồn sự kiện, ledger, projection, snapshot và độ chính xác](../../../docs/decisions/proposals/reputation/VDR-REPUTATION-CONTRACT.r1.toml) · `VDR-REPUTATION-CONTRACT@r1` | Kiến trúc | [PROVISIONAL](../../../docs/decisions/signoffs/reputation/VDR-REPUTATION-CONTRACT.r1.toml) | Hiệu lực · mới nhất |
-| [Tên Ấn cho chỉ số tác giả công khai](../../../docs/decisions/proposals/reputation/VDR-REPUTATION-NAMING.r1.toml) · `VDR-REPUTATION-NAMING@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Tên Ấn cho chỉ số tác giả công khai](../../../docs/decisions/proposals/reputation/VDR-REPUTATION-NAMING.r1.toml) · `VDR-REPUTATION-NAMING@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/reputation/VDR-REPUTATION-NAMING.r1.toml) | Hiệu lực · mới nhất |
 
 ## 19. Ấn (Reputation V1)
 

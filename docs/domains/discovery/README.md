@@ -34,16 +34,16 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Phân loại tác phẩm (TAG, #94/#95): catalog, thẻ nháp, metadata công khai](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L57) · `D-15@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
-| [Phân loại tác phẩm V2: cây chủ đề hai cấp và nguồn AI/Admin theo đúng revision](../../../docs/decisions/proposals/taxonomy/D-15.r2.toml) · `D-15@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Phân loại tác phẩm (TAG, #94/#95): catalog, thẻ nháp, metadata công khai](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L57) · `D-15@r1` | Kiến trúc | DESIGN_PROPOSED | Lịch sử |
+| [Phân loại tác phẩm V2: cây chủ đề hai cấp và nguồn AI/Admin theo đúng revision](../../../docs/decisions/proposals/taxonomy/D-15.r2.toml) · `D-15@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/taxonomy/D-15.r2.toml) | Hiệu lực · mới nhất |
 | [“Đánh giá cao” khi bài đăng revision mới ảnh hưởng xếp hạng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L83) · `O-07@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Giới hạn hashtag mỗi bài](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L89) · `O-13@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Giới hạn hashtag mỗi bài](../../../docs/decisions/proposals/hashtags/O-13.r2.toml) · `O-13@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Giới hạn hashtag mỗi bài](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L89) · `O-13@r1` | Sản phẩm | OPEN | Lịch sử |
+| [Giới hạn hashtag mỗi bài](../../../docs/decisions/proposals/hashtags/O-13.r2.toml) · `O-13@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/hashtags/O-13.r2.toml) | Hiệu lực · mới nhất |
 | [Tham số `H`, cửa sổ, timestamp độ mới](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L90) · `O-14@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
 | [Điểm đề xuất](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L63) · `PRODUCT-DECISIONS-20261110-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [Phân trang Top 100](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L64) · `PRODUCT-DECISIONS-20261110-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Nhận diện hashtag](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L65) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
-| [Nhận diện hashtag](../../../docs/decisions/proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Nhận diện hashtag](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L65) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Lịch sử |
+| [Nhận diện hashtag](../../../docs/decisions/proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) | Hiệu lực · mới nhất |
 | [#95 CHOICE-01 taxonomy pilot, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L54) · `TAG-PR-01-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [#95 CHOICE-02 gắn metadata công khai, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L72) · `TAG-PR-01-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [#95 CHOICE-03 quản trị catalog, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L91) · `TAG-PR-01-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
@@ -58,13 +58,13 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 | [#99 CHOICE-01 bố cục: A, mục “Thông tin tác phẩm” inline sau trang viết, không lớp phủ, lát TAG-PR-05](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L31) · `TAG-PR-05-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [#99 CHOICE-02 ranh giới: A, composition TagSelector/TagChip trong vink-patterns, lát TAG-PR-05](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L32) · `TAG-PR-05-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [Chưa có Tạp Chí](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L43) · `USER-10@r1` | Sản phẩm | DEFERRED | Hiệu lực · mới nhất |
-| [Hashtag để lọc](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L44) · `USER-11@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Catalog chung thay hashtag tự do; chủ đề gốc/con và nguồn AI/Admin theo revision](../../../docs/decisions/proposals/hashtags/USER-11.r2.toml) · `USER-11@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Hashtag để lọc](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L44) · `USER-11@r1` | Sản phẩm | PRODUCT_CONFIRMED | Lịch sử |
+| [Catalog chung thay hashtag tự do; chủ đề gốc/con và nguồn AI/Admin theo revision](../../../docs/decisions/proposals/hashtags/USER-11.r2.toml) · `USER-11@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/hashtags/USER-11.r2.toml) | Hiệu lực · mới nhất |
 | [Đề xuất = đánh giá cao + gần đây](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L45) · `USER-12@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Top 100 theo đánh giá cao](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L46) · `USER-13@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Phân trang và tìm toàn corpus tác phẩm của tác giả](../../../docs/decisions/proposals/discovery/VDR-DESK-PAGINATION.r1.toml) · `VDR-DESK-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Phạm vi Search, bảng tác giả và lỗi Điểm Vink trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r1.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Phạm vi Search, bảng tác giả và lỗi Ấn trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r2.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Phạm vi Search, bảng tác giả và lỗi Ấn trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r2.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/discovery/VDR-DISCOVERY-REPUTATION-WEB.r2.toml) | Hiệu lực · mới nhất |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
@@ -118,7 +118,7 @@ Một catalog chung cho mọi nguồn phân loại: tác giả, AI và Admin. Ch
 
 ### TAG-FR-02 · Lựa chọn của tác giả: dạng bài và chủ đề gốc
 
-**USER-11@r2 · PENDING** — Hướng triển khai đã giao (Epic #734): tác giả chọn 0–1 dạng bài và 0–3 chủ đề gốc, không bắt buộc thẻ khi gửi duyệt. Revision chờ signoff; USER-11@r1 vẫn là current trong registry.
+**USER-11@r2 · PRODUCT_CONFIRMED** — Hướng triển khai đã giao (Epic #734): tác giả chọn 0–1 dạng bài và 0–3 chủ đề gốc, không bắt buộc thẻ khi gửi duyệt. Có hiệu lực từ signoff ngày 25/12/2026.
 
 Hai facet đóng. Tác giả chọn 0–1 dạng bài và 0–3 chủ đề **gốc** khác nhau sau alias/khử trùng, giữ thứ tự; không chọn chủ đề con, ở API cũng như Bàn viết. Gửi duyệt dùng validation nội dung hiện hành, không bắt buộc thẻ. Cha suy ra từ chủ đề con chỉ phục vụ khám phá, không chiếm suất của tác giả
 
@@ -194,7 +194,7 @@ Lỗi phân biệt: chưa xác thực, bị đình chỉ, không tìm thấy (g�
 
 ### TAG-FR-11 · Cây chủ đề hai cấp
 
-**USER-11@r2 · PENDING** — Q02/Q03: dạng bài độc lập, chủ đề tối đa hai cấp với đúng một cha gốc canonical.
+**USER-11@r2 · PRODUCT_CONFIRMED** — Q02/Q03: dạng bài độc lập, chủ đề tối đa hai cấp với đúng một cha gốc canonical.
 
 Dạng bài là facet độc lập, không có cấp. Chủ đề là gốc hoặc con của đúng một chủ đề gốc canonical. Cấm dạng bài làm cha hoặc làm con, cấp ba, tự trỏ, chu trình và nhiều cha. Không chuyển cha, không tái sử dụng danh tính. Khi nâng cấp từ V1, mọi chủ đề cũ thành gốc, dạng bài giữ nguyên. Slug của mọi cấp dùng chung một namespace
 
@@ -206,7 +206,7 @@ Dạng bài là facet độc lập, không có cấp. Chủ đề là gốc ho�
 
 ### TAG-FR-12 · Gộp thẻ
 
-**D-15@r2 · PENDING** — Vòng đời Active/Retired/Merged; merge không chuyển slug hay sửa snapshot, phân giải theo chuỗi về một đích. D-15@r1 vẫn là current cho tới signoff.
+**D-15@r2 · ACCEPTED** — Vòng đời Active/Retired/Merged; merge không chuyển slug hay sửa snapshot, phân giải theo chuỗi về một đích.
 
 Merge hợp nhất **cách phân giải** của một thẻ vào một danh tính còn hoạt động. Chỉ nhận nguồn và đích đang hoạt động, cùng facet và cùng cấp; hai con phải cùng cha; gốc nguồn từng có con (kể cả con đã ngừng dùng hay đã gộp) bị chặn; đích gốc đã có con vẫn nhận một gốc trống. ID nguồn, chủ sở hữu slug, snapshot, digest và audit vẫn truy vết được. Merge liên tiếp phân giải về một đích; ngừng dùng đích làm mọi đường cũ trả trạng thái ngừng dùng
 
@@ -218,7 +218,7 @@ Merge hợp nhất **cách phân giải** của một thẻ vào một danh tín
 
 ### TAG-FR-13 · Chủ đề con từ AI và Admin trên đúng một revision
 
-**D-15@r2 · PENDING** — Nguồn theo đúng (WorkId, RevisionId): generation mở cho AI, OverrideVersion riêng cho Admin, canonical hóa qua merge trước khi đếm (Q10).
+**D-15@r2 · ACCEPTED** — Nguồn theo đúng (WorkId, RevisionId): generation mở cho AI, OverrideVersion riêng cho Admin, canonical hóa qua merge trước khi đếm (Q10).
 
 Trên một revision, một lần AI thành công trả 0–5 ID chủ đề con hợp lệ, phân biệt sau canonical hóa, và thay trọn tập AI của revision đó; kết quả rỗng hợp lệ xóa tập AI. AI được chọn con của cha tác giả chưa chọn và chỉ chọn ID trong catalog được phép. Timeout, lỗi provider, phản hồi sai và kết quả của generation cũ không sửa tập. Admin thêm, loại hoặc bỏ ghi đè một chủ đề con mỗi lệnh, có version riêng; Admin không bị trần năm. Loại có hiệu lực qua mọi rerun; `clear` trả nhóm về kết quả AI hợp lệ gần nhất. Mọi ID được canonical hóa trước khi đếm; một lệnh mới quyết định cả nhóm canonical; khi merge làm thêm và loại đụng cùng đích, loại thắng. Revision khác ID bắt đầu trống dù hash trùng; khi R2 chờ hoặc bị bác, R1 công khai giữ phân loại của R1. Chỉ xử lý lượt công khai mới đủ điều kiện hoặc revision operator yêu cầu tường minh
 
@@ -424,7 +424,7 @@ Mỗi chủ đề con có đúng một cha là gốc; con đang hoạt động c
 
 **Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-14](#tag-fr-14)** — Mất mục tiêu: không có parser, liên kết hashtag trong bài hay tham số `hashtag=` (Q01). Tìm và lọc theo chủ đề gốc/con của catalog thay thế. Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
 
-**PRODUCT-DECISIONS-20261110-CHOICE-04@r2 · PENDING** — Disposition đề xuất: rút lựa chọn trích hashtag từ nội dung; không parser, không index. CHOICE-04@r1 vẫn hiển thị DESIGN_PROPOSED trong registry cho tới signoff.
+**PRODUCT-DECISIONS-20261110-CHOICE-04@r2 · ACCEPTED** — Rút lựa chọn trích hashtag từ nội dung; không parser, không index.
 
 Tác giả dùng hashtag như mạng xã hội để người đọc click/lọc/tìm
 
@@ -479,7 +479,7 @@ Index cập nhật khi bài đổi quyền, bị xóa hoặc đăng revision m�
 
 **Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-13](#tag-fr-13), [TAG-FR-14](#tag-fr-14)** — Mất mục tiêu: không UI hay search engine hashtag, không trần 10 hashtag (O-13@r2 ghi disposition). Trần duy nhất của nguồn tự động là 0–5 con AI mỗi revision. Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
 
-**O-13@r2 · PENDING** — Disposition đề xuất: không còn trần hashtag; trần của nguồn tự động là 0–5 con AI mỗi revision. O-13@r1 vẫn OPEN trong registry cho tới signoff.
+**O-13@r2 · PRODUCT_CONFIRMED** — Không còn trần hashtag; trần của nguồn tự động là 0–5 con AI mỗi revision.
 
 Chưa làm UI hashtag hay search engine mới trong lượt này
 

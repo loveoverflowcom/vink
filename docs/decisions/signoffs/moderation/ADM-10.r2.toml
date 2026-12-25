@@ -1,0 +1,9 @@
+version = 1
+id = "ADM-10"
+revision = 2
+sha256 = "da9389487b4761d3d52712e33c156731702e70902bdfe565d745c4e80e186c87"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu ADM-10@r2 với mã da938948. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-ACCOUNT-DELETION"
+revision = 1
+sha256 = "981e3b8068a17363df79b72b6ebf0490f621e7eece874634a6a486df03c39caa"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-ACCOUNT-DELETION@r1 với mã 981e3b80. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

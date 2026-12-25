@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-DISCOVERY-REPUTATION-WEB"
+revision = 2
+sha256 = "7de61718c976fe93b85c560143885bfb217d5e5abcce9a74195034030af2c0fc"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-DISCOVERY-REPUTATION-WEB@r2 với mã 7de61718. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

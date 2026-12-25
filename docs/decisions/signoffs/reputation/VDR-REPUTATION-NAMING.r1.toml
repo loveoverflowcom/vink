@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-REPUTATION-NAMING"
+revision = 1
+sha256 = "87c3b5baa78829ffed82847eda27d7f80d8e1f7442fed16b82221c71ab62c40a"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-REPUTATION-NAMING@r1 với mã 87c3b5ba. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

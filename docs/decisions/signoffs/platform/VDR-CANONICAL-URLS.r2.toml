@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-CANONICAL-URLS"
+revision = 2
+sha256 = "cbcd5e86859b140ff105ed197567a56c221f7c8800cb9bb2a3d318cad1d96139"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-CANONICAL-URLS@r2 với mã cbcd5e86. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

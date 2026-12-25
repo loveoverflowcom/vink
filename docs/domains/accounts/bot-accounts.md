@@ -7,7 +7,7 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PRODUCT_CONFIRMED`, chủ sản phẩm ký ngày 25/12/2026 |
+| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r2](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r2.toml) `PRODUCT_CONFIRMED`, chủ sản phẩm ký ngày 25/12/2026 |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PROVISIONAL`, chủ sản phẩm ký ngày 25/12/2026. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). Token, mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
 | Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API |

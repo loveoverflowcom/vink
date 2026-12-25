@@ -396,7 +396,7 @@ design_proposal = "CHOICE-03 A; cursor hết hạn → “Danh sách đã thay �
 revision = "USER-11@r2"
 payload_sha256 = "85bf3fe8f5674541e0fdd65e6c506f033b845be7ada487484a3307fbc000a01b"
 requirement_id = "TAG-FR-02"
-explanation = "Hướng triển khai đã giao (Epic #734): tác giả chọn 0–1 dạng bài và 0–3 chủ đề gốc, không bắt buộc thẻ khi gửi duyệt. Revision chờ signoff; USER-11@r1 vẫn là current trong registry."
+explanation = "Hướng triển khai đã giao (Epic #734): tác giả chọn 0–1 dạng bài và 0–3 chủ đề gốc, không bắt buộc thẻ khi gửi duyệt. Có hiệu lực từ signoff ngày 25/12/2026."
 
 [[decision_reading]]
 revision = "USER-11@r2"
@@ -408,7 +408,7 @@ explanation = "Q02/Q03: dạng bài độc lập, chủ đề tối đa hai cấ
 revision = "D-15@r2"
 payload_sha256 = "716842afee404c2856852f68ed184161d69922d3226e0131d9ec139ea4ee093b"
 requirement_id = "TAG-FR-12"
-explanation = "Vòng đời Active/Retired/Merged; merge không chuyển slug hay sửa snapshot, phân giải theo chuỗi về một đích. D-15@r1 vẫn là current cho tới signoff."
+explanation = "Vòng đời Active/Retired/Merged; merge không chuyển slug hay sửa snapshot, phân giải theo chuỗi về một đích."
 
 [[decision_reading]]
 revision = "D-15@r2"
@@ -420,13 +420,13 @@ explanation = "Nguồn theo đúng (WorkId, RevisionId): generation mở cho AI,
 revision = "PRODUCT-DECISIONS-20261110-CHOICE-04@r2"
 payload_sha256 = "65b67f8786ea4c173ab0aa94c876ae43e5d7b132802a0d42f26e0423065dc02d"
 requirement_id = "HTG-01"
-explanation = "Disposition đề xuất: rút lựa chọn trích hashtag từ nội dung; không parser, không index. CHOICE-04@r1 vẫn hiển thị DESIGN_PROPOSED trong registry cho tới signoff."
+explanation = "Rút lựa chọn trích hashtag từ nội dung; không parser, không index."
 
 [[decision_reading]]
 revision = "O-13@r2"
 payload_sha256 = "0c8a3ea6f165055a95181fdd5a75c4fa48f39c6f942f5afd7ac4580c3a82143b"
 requirement_id = "HTG-06"
-explanation = "Disposition đề xuất: không còn trần hashtag; trần của nguồn tự động là 0–5 con AI mỗi revision. O-13@r1 vẫn OPEN trong registry cho tới signoff."
+explanation = "Không còn trần hashtag; trần của nguồn tự động là 0–5 con AI mỗi revision."
 
 [[implementation]]
 requirement_id = "TAG-FR-02"

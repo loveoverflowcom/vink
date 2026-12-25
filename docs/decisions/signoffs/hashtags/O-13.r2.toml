@@ -1,0 +1,9 @@
+version = 1
+id = "O-13"
+revision = 2
+sha256 = "0c8a3ea6f165055a95181fdd5a75c4fa48f39c6f942f5afd7ac4580c3a82143b"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-13@r2 với mã 0c8a3ea6. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

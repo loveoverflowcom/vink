@@ -10,7 +10,7 @@ cách lưu, khóa, tra cứu, vận hành và bằng chứng của lát. Route v
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Hướng sản phẩm | Q01–Q25 của Epic #734 là căn cứ giao việc. `USER-11@r2`, `D-15@r2`, `O-13@r2`, `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` vẫn **PENDING** signoff; merge PR này không ký revision nào |
+| Hướng sản phẩm | Q01–Q25 của Epic #734 là căn cứ giao việc. `USER-11@r2`, `D-15@r2`, `O-13@r2`, `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` được ký ngày 25/12/2026, sau khi merge PR này |
 | Kiến trúc | Các lựa chọn ở mục 3 là lựa chọn triển khai của lát, có điều kiện xem lại; chưa phải decision record được ký |
 | Triển khai | Migration cộng thêm, adapter PostgreSQL, use case catalog và ghi đè, HTTP cộng thêm, CLI `vink-app tag`. Không public projection (#737), UI (#738), worker/AI (#739) |
 | Bằng chứng | Unit thuần, store giả, PostgreSQL thật (hai kết nối, SQL trực tiếp), binary CLI thật, pg_dump/pg_restore và benchmark ở mục 9. Chưa chạy production, browser hay CI |

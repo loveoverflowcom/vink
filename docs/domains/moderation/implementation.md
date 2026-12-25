@@ -8,8 +8,8 @@ và [registry quyết định](../../decisions/README.md).
 
 Bốn chiều trạng thái:
 
-1. **Product decision:** MOD-07..15 theo DecisionDelta 10/11 và 11/11; `O-17@r2` là
-   `PRODUCT_CONFIRMED`. `O-18@r1` (thời hạn grant mặc định) vẫn `OPEN`. Runtime dùng `expires_at`
+1. **Product decision:** MOD-07..15 theo DecisionDelta 10/11 và 11/11; `O-17@r3` là
+   `PRODUCT_CONFIRMED`. `O-18@r2` không đặt thời hạn bổ nhiệm mặc định. Runtime dùng `expires_at`
    tùy chọn theo từng grant. Ngoại lệ bootstrap mock ngày 25/11/2026 ([#536](https://github.com/loveoverflowcom/vink/issues/536),
    PRD MOD-06) có nguồn là lời chủ sản phẩm trong issue. Proposal
    [`VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r1`](../../decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r1.toml)
@@ -153,6 +153,10 @@ dùng bản sửa hoặc migration roll-forward giữ ba dạng audit.
   admin dừng tự động. Pilot không được dựa vào mặc định.
 
 ### 3.1. Mock bootstrap và công tắc vận hành (#536)
+
+> **Lệch với quyết định từ 25/12/2026.** `VDR-WORK-OPENAI-MODERATION@r2` (`PRODUCT_CONFIRMED`) yêu cầu production
+> duyệt tay cho tới khi đủ điều kiện bật OpenAI. Code vẫn mặc định `mock` ở mọi profile như mô tả dưới đây.
+> Production cần đặt `VINK_PROD_EVALUATOR=manual` cho tới khi mặc định được đổi.
 
 Chủ sản phẩm chốt ngày 25/11/2026: “Để tạo PR mock evaluator và cho phép, trên cả vps hay
 production nếu muốn. Mặc định là bật cho mock đã, tôi sửa sau.” ([#536](https://github.com/loveoverflowcom/vink/issues/536)).
@@ -371,9 +375,10 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
   và không phát thông báo. Dòng quyết định mới, con trỏ và thông báo nếu có cùng chốt trong PostgreSQL.
 - Decoder Vink Admin dùng fixtures App cho bốn route phản đối và các route lịch sử, sửa sai.
   Chỗ sử dụng UI thuộc lát sau. Quyền phân loại phản đối của Product Moderator vẫn theo OP-02
-  đang mở. Các proposal `ADM-04@r4` và `O-15@r4` vẫn ở
-  `PENDING` trong registry. `ADM-04@r4` thu hẹp route này về revision đang công khai với `rejected`; code hiện
-  còn nhận revision đã bị từ chối và `approved`, chỉ đổi sau signoff.
+  đang mở. `ADM-04@r4` và `O-15@r4` `PRODUCT_CONFIRMED`
+  ngày 25/12/2026. `ADM-04@r4` thu hẹp route này về revision đang công khai với `rejected`; code hiện
+  còn nhận revision đã bị từ chối và `approved`. `O-15@r4` chặn Moderator thu hồi
+  bản Admin đã đảo quyết định; code chưa có phép kiểm này.
 
 ## 7. Web kiểm duyệt
 

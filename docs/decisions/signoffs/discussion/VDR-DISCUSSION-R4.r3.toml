@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-DISCUSSION-R4"
+revision = 3
+sha256 = "ee31568020eeb38ae598cb0996b6ba89567b7fa7a90c4c6b382d240c1b1e268f"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-DISCUSSION-R4@r3 với mã ee315680. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

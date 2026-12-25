@@ -5,11 +5,9 @@
 > Hướng triển khai hiện hành là [Phân loại V2](taxonomy-v2.md); không xây parser, index, liên kết,
 > tham số `hashtag=` hay theo dõi hashtag. Ký tự `#` là chữ trong định dạng văn bản/Markdown của tác giả.
 >
-> **Registry.** `USER-11@r2`, `O-13@r2` và `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` ghi delta và
-> disposition, đang **PENDING**. Cho tới khi chủ sản phẩm ký đúng revision/SHA-256, `USER-11@r1`
-> (`PRODUCT_CONFIRMED`), `O-13@r1` (`OPEN`) và `CHOICE-04@r1` (`DESIGN_PROPOSED`) vẫn là current. Các
-> marker dưới đây ghim current; khi r2 có hiệu lực, `cargo xtask decision refs` báo lệch và marker
-> đổi sang `historical`.
+> **Registry.** `USER-11@r2`, `O-13@r2` (`PRODUCT_CONFIRMED`) và `PRODUCT-DECISIONS-20261110-CHOICE-04@r2`
+> (`ACCEPTED`) ghi delta và disposition, hiện hành từ ngày 25/12/2026. Các marker dưới đây ghim r1
+> của đặc tả lịch sử này.
 >
 > | Yêu cầu cũ | Đích thay |
 > | --- | --- |
@@ -19,9 +17,9 @@
 >
 > Phần dưới là đặc tả ngày 10/11/2026, giữ nguyên để truy lý do và để link cũ dùng được.
 
-<!-- vdr: active USER-11@r1 -->
-<!-- vdr: active O-13@r1 -->
-<!-- vdr: active PRODUCT-DECISIONS-20261110-CHOICE-04@r1 -->
+<!-- vdr: historical USER-11@r1 -->
+<!-- vdr: historical O-13@r1 -->
+<!-- vdr: historical PRODUCT-DECISIONS-20261110-CHOICE-04@r1 -->
 
 ## Đặc tả ngày 10/11/2026
 

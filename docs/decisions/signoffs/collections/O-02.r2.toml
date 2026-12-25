@@ -1,0 +1,9 @@
+version = 1
+id = "O-02"
+revision = 2
+sha256 = "323c0dab04a666fa8151d0b560dcddc4c23e14f62576ca04fc374192757582e3"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-02@r2 với mã 323c0dab. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

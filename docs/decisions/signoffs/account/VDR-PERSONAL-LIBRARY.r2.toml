@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-PERSONAL-LIBRARY"
+revision = 2
+sha256 = "1f12e46d21ac6313b9dfc78fa3b74d9699908f7351a314c64d09c5d9dcf3915f"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-PERSONAL-LIBRARY@r2 với mã 1f12e46d. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

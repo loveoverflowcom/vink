@@ -1,6 +1,6 @@
 # Đặc tả kiến trúc URL lai của Vink
 
-<!-- vdr: active VDR-CANONICAL-URLS@r1 -->
+<!-- vdr: active VDR-CANONICAL-URLS@r2 -->
 
 Tài liệu này là nguồn đặc tả dùng chung cho cấu trúc URL, quyền riêng tư tài liệu, quy tắc chuyển
 hướng 301, danh sách tên dành riêng và bộ fixture đối chiếu của Product Web, Cloudflare Edge,
@@ -10,7 +10,7 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
 
 | Chiều | Trạng thái hiện hành | Nguồn và phạm vi |
 | --- | --- | --- |
-| Quyết định sản phẩm | `PRODUCT_CONFIRMED` | [`VDR-CANONICAL-URLS@r1`](../decisions/proposals/platform/VDR-CANONICAL-URLS.r1.toml) · [signoff](../decisions/signoffs/platform/VDR-CANONICAL-URLS.r1.toml) ngày 15/12/2026 |
+| Quyết định sản phẩm | `PRODUCT_CONFIRMED` | [`VDR-CANONICAL-URLS@r2`](../decisions/proposals/platform/VDR-CANONICAL-URLS.r2.toml) · [signoff](../decisions/signoffs/platform/VDR-CANONICAL-URLS.r2.toml) ngày 25/12/2026, thay r1 ngày 15/12/2026 |
 | Quyết định kiến trúc | `Provisional` | CHOICE-01 phương án B (matcher có kiểu ở từng host đối chiếu cùng một fixture JSON) |
 | Mức triển khai | PR 1/4 ([#1130](https://github.com/loveoverflowcom/vink/pull/1130)): Product Web (`apps/vink-web`), legacy SSR (`services/vink-app/src/http/ssr.rs`), Edge Worker (`infra/cloudflare/production/worker.mjs`) và `APPROVED_ROUTES` cho các trang riêng Product · PR 2/4 ([#1133](https://github.com/loveoverflowcom/vink/pull/1133)): public resolver, Follow, sitemap, reserved handles · PR 3/4 ([#1134](https://github.com/loveoverflowcom/vink/pull/1134)): Vink Admin (`apps/vink-admin-web`), host kiểm thử Staff 301 và guard hai router (`xtask`) · PR 4/4 ([#1139](https://github.com/loveoverflowcom/vink/pull/1139)): thư viện CMP `:core`/`:shared` (`ReaderLink.kt`, `ReaderLinkHandler.kt`) và Preview specimens | Chưa triển khai trên host native thật: app shell Android ([#1062](https://github.com/loveoverflowcom/vink/issues/1062)), app shell iOS ([#1063](https://github.com/loveoverflowcom/vink/issues/1063)), định danh ký ứng dụng và xuất bản `.well-known` trên `vink.forum` |
 | Bằng chứng | Xem phần Kiểm chứng của PR triển khai từng lát và [fixture chuẩn](canonical-urls-fixtures.json) | Đối chiếu trực tiếp trên `worker.test.mjs`, unit `vink-web`, `ssr_boundary`, `verify admin`, `verify unit xtask`, `ui-preview cmp verify` (`:core`, `:shared`, Preview) và các kịch bản `verify web`; chưa có kiểm thiết bị Android/iOS đã ký |

@@ -14,7 +14,7 @@ không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh
 <!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
 <!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r2 -->
 <!-- vdr: active USER-08@r2 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-12@r3 -->
 <!-- vdr: active D-05@r1 -->
 
 **Ngoài phạm vi V1:** Vink Admin, nút Google trong Reader, ứng dụng mobile, tự gỡ liên kết, thêm mật khẩu sau đăng nhập
@@ -485,8 +485,8 @@ chênh lệch thời gian tại host. `NOT_RUN` với Google thật, proxy produ
 
 1. **Mất cả Google lẫn hộp thư.** Người đăng ký mới bằng Google không có mật khẩu và chưa có đường khôi phục này.
 2. **Google bị chiếm:** V1 chưa cho người dùng tự gỡ liên kết. PR 2 đề xuất lệnh vận hành gỡ liên kết và thu hồi phiên.
-3. **Quyết định liên quan chưa ký:** [VDR-AUTH-VERIFIED-EMAIL@r1](../../decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) và
-   [VDR-AUTH-PASSWORD-ENROLLMENT@r1](../../decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) vẫn `PENDING`.
+3. **Quyết định liên quan:** [VDR-AUTH-VERIFIED-EMAIL@r1](../../decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) và
+   [VDR-AUTH-PASSWORD-ENROLLMENT@r1](../../decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) `PRODUCT_CONFIRMED` ngày 25/12/2026.
 
 ## Nguồn (tra ngày 22/12/2026)
 

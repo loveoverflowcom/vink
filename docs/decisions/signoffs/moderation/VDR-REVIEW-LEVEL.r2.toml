@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-REVIEW-LEVEL"
+revision = 2
+sha256 = "e3c53657fe14e9e4a75962ad97404bcb8ce47e10c12260116382af6926c23d40"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-REVIEW-LEVEL@r2 với mã e3c53657. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

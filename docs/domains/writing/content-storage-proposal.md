@@ -28,8 +28,8 @@ khi thêm proposal:
 <!-- vdr: active USER-09@r1 -->
 <!-- vdr: active USER-02@r1 -->
 <!-- vdr: active ADM-06@r1 -->
-<!-- vdr: active O-08@r2 -->
-<!-- vdr: active O-17@r2 -->
+<!-- vdr: active O-08@r3 -->
+<!-- vdr: active O-17@r3 -->
 <!-- vdr: active D-02-CONTENT@r1 -->
 
 | Nguồn quyết định | Phạm vi áp dụng |
@@ -37,7 +37,7 @@ khi thêm proposal:
 | `USER-09@r1 PRODUCT_CONFIRMED`, [WR-04 DEFERRED](../../product/requirements.md) | Một bài ngắn là đơn vị người dùng. Payload/chunk là chi tiết lưu trữ bên trong cùng một tác phẩm. |
 | `USER-02@r1 PRODUCT_CONFIRMED`, AUD-01/02 và PUB-01/02 | Hai audience, lưu nháp riêng và công khai đúng snapshot có ý định của tác giả. |
 | `ADM-06@r1 PRODUCT_CONFIRMED`, PUB-06 và MOD-07..10 | Chỉ sử dụng quyết định còn hiệu lực cho đúng snapshot, đúng policy và theo thứ tự authority hiện hành. |
-| `O-17@r2 PRODUCT_CONFIRMED`, `O-08@r2 PRODUCT_CONFIRMED` | Trang thay thế sau kiểm duyệt có contract riêng. Sau khi tác giả xóa, dữ liệu chính được dọn sớm nhất có thể, chậm nhất 30 ngày. Job dọn chưa triển khai. Quyền truy cập lịch sử công khai cũng còn mở trong #231. |
+| `O-17@r3 PRODUCT_CONFIRMED`, `O-08@r3 PRODUCT_CONFIRMED` | Trang thay thế sau kiểm duyệt có contract riêng. Sau khi tác giả xóa, dữ liệu chính được dọn sớm nhất có thể, chậm nhất 30 ngày. Job dọn chưa triển khai. Quyền truy cập lịch sử công khai cũng còn mở trong #231. |
 | `D-02-CONTENT@r1 DESIGN_PROPOSED` | PostgreSQL là owner đang chạy. Hướng storage #231 là đề xuất kỹ thuật riêng. |
 | `VDR-PUBLIC-SNAPSHOT-STORAGE@r1`, `VDR-PUBLIC-OFFLINE-AGE@r1` | Cả hai `PENDING`; giữ gate #203 và chính sách đọc hiện hành. |
 

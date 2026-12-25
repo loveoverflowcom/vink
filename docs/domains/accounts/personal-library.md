@@ -8,7 +8,7 @@ hai việc này đứng trước các tùy chọn ít dùng. Người đọc v�
 | Chiều | Phạm vi |
 | --- | --- |
 | Sản phẩm | Chủ sản phẩm chọn lưu 16 bài gần đây đồng bộ theo tài khoản, chưa có nút xóa lịch sử, Đã lưu có mục riêng, bỏ tab hồ sơ nhưng giữ liên kết cũ, mở Cài đặt riêng. Xem [ACC-04](README.md#acc-04), [ACC-05](README.md#acc-05) và [SAV-02](../saved-works/README.md#sav-02). |
-| Quyết định và kiến trúc | [VDR-PERSONAL-LIBRARY@r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) là đề xuất `PENDING`. Thời điểm ghi, cách trình bày, số dòng xem trước và cách lưu dưới đây là đề xuất triển khai. |
+| Quyết định và kiến trúc | [VDR-PERSONAL-LIBRARY@r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) và [VDR-SAVED-WORKS@r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PRODUCT_CONFIRMED` ngày 25/12/2026. Thời điểm ghi, cách trình bày, số dòng xem trước và cách lưu dưới đây là đề xuất triển khai. |
 | Triển khai | [Reader và Tài khoản](../../../apps/vink-web/src/pages/saved_profile.rs) dùng [hợp đồng riêng](../../../services/vink-app/contracts/http/v1/saved-works.md#đọc-gần-đây-trong-tài-khoản) và [PostgreSQL](../../../services/vink-app/src/persistence/recent_reads.rs). Từ [#1123](https://github.com/loveoverflowcom/vink/issues/1123) ([đặc tả URL](../../architecture/canonical-urls.md)), Tài khoản chạy ở `/me`, Cài đặt ở `/settings`, Đã lưu ở `/me/saved` (GET/HEAD `/toi`, `/toi?quan-ly=cai-dat`, `/toi?quan-ly=da-luu` chuyển hướng 301 một bước). |
 | Kiểm chứng | [Ca PostgreSQL và HTTP](../../../services/vink-app/tests/postgres/saved_works.rs), [hành trình Web](../../../apps/vink-web/e2e/saved-profile-smoke.mjs), [giữ 16 và hiện 15](../../../apps/vink-web/e2e/saved-profile-lifecycle.mjs) và [ghi sau hydrate](../../../apps/vink-web/e2e/reader-ssr-boundary.mjs). Kết quả theo SHA nằm ở [#1119](https://github.com/loveoverflowcom/vink/pull/1119), [#1128](https://github.com/loveoverflowcom/vink/pull/1128) và PR của [#1152](https://github.com/loveoverflowcom/vink/issues/1152) (tiêu đề, trạng thái trống từng mục, tải, lỗi và Thử lại). Ca hai mục cùng trống kiểm tra giao diện sáng và tối ở 360, 390 và 1280 CSS px, thêm 320 px với chữ 200%. |
 
@@ -127,7 +127,7 @@ Sửa [lời mời đăng nhập của Reader](../../../apps/vink-web/src/pages/
 Áp dụng cùng phép chiếu cho xem trước và danh sách đầy đủ, kể cả dòng trung tính khi
 tác giả ẩn hoặc xóa bài. Dòng trung tính nằm chung danh sách đúng thứ tự, không lọc riêng,
 và có thiết kế riêng (bản C, chủ sản phẩm duyệt ngày 24/12/2026;
-[VDR-SAVED-WORKS@r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PENDING`):
+[VDR-SAVED-WORKS@r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) `PRODUCT_CONFIRMED`):
 
 - Theo yêu cầu thu gọn sau khi xem bản C ngày 24/12, cả hai màn dùng hàng ngang
   có nền như thẻ bài, cùng bề rộng và chiều cao theo nội dung. Ở cỡ chữ mặc định,

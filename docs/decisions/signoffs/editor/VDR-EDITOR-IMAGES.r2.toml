@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-EDITOR-IMAGES"
+revision = 2
+sha256 = "f4c2a2691e5a822466b54795654badb09f88719450c7971aebd0fa6b990b1318"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-EDITOR-IMAGES@r2 với mã f4c2a269. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

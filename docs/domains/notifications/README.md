@@ -20,7 +20,7 @@ Các yêu cầu dưới đây ghi lựa chọn trong brief sản phẩm. Bảng 
 | --- | --- | --- | --- |
 | [Phạm vi sản phẩm Notifications v1 và danh sách Thấm công khai](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) · `VDR-NOTIFICATIONS@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Bổ sung Ưng nhận xét và trích đoạn thông báo](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r2.toml) · `VDR-NOTIFICATIONS@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Thông báo kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r3.toml) · `VDR-NOTIFICATIONS@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Thông báo kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r3.toml) · `VDR-NOTIFICATIONS@r3` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/notifications/VDR-NOTIFICATIONS.r3.toml) | Hiệu lực · mới nhất |
 | [Hướng kiến trúc K1–K6, hợp đồng liên dịch vụ và phân giao T-01..T-08](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml) · `VDR-NOTIFICATIONS-CONTRACT@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Quét ứng viên hữu hạn, trích đoạn Gateway và hợp đồng Ưng (#348/#365)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r2.toml) · `VDR-NOTIFICATIONS-CONTRACT@r2` | Kiến trúc | PENDING | Lịch sử |
 | [Đích khai thác từ lịch sử kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r3.toml) · `VDR-NOTIFICATIONS-CONTRACT@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |

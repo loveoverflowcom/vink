@@ -1,0 +1,9 @@
+version = 1
+id = "LVE-PR-02-03-CHOICE-12"
+revision = 2
+sha256 = "0c0e978ea59408b426554d7ecea3113f22fcbb15d70bb1b6ad96883844cda850"
+status = "ACCEPTED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu LVE-PR-02-03-CHOICE-12@r2 với mã 0c0e978e. Danh sách nêu rõ quyết định kiến trúc được ghi là ACCEPTED. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

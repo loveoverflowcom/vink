@@ -21,7 +21,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
 | [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) | Hiệu lực · mới nhất |
 | [Ranh giới đọc, ghi và bàn giao Social Graph](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) · `VDR-SOCIAL-CONTRACT@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) · `VDR-SOCIAL-GRAPH@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) · `VDR-SOCIAL-GRAPH@r2` | Sản phẩm | PENDING | Lịch sử |
@@ -29,7 +29,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) · `VDR-SOCIAL-GRAPH@r4` | Sản phẩm | PENDING | Lịch sử |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) · `VDR-SOCIAL-GRAPH@r5` | Sản phẩm | PENDING | Lịch sử |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r6.toml) · `VDR-SOCIAL-GRAPH@r6` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r7.toml) · `VDR-SOCIAL-GRAPH@r7` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r7.toml) · `VDR-SOCIAL-GRAPH@r7` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/social-graph/VDR-SOCIAL-GRAPH.r7.toml) | Hiệu lực · mới nhất |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 

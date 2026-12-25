@@ -40,28 +40,28 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [D-05 §11 C3 giới hạn lạm dụng lấy PostgreSQL làm authority, edge là phòng thủ thêm](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L277) · `D-05-C3@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
 | [D-05 §11 C4 fence đình chỉ principal dùng chung tại commit](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L288) · `D-05-C4@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
 | [D-05 §11 C5 retention, dọn dẹp định kỳ và phục hồi dữ liệu tạm auth](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L300) · `D-05-C5@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
-| [Khôi phục tài khoản khi dùng username + password](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L87) · `O-11@r1` | Sản phẩm | OPEN | Hiệu lực |
+| [Khôi phục tài khoản khi dùng username + password](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L87) · `O-11@r1` | Sản phẩm | OPEN | Lịch sử |
 | [Khôi phục mật khẩu bằng email trong luồng riêng](../../../docs/decisions/proposals/account/O-11.r2.toml) · `O-11@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Đặt lại mật khẩu của cùng tài khoản và xử lý phiên](../../../docs/decisions/proposals/account/O-11.r3.toml) · `O-11@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Đặt lại mật khẩu của cùng tài khoản và xử lý phiên](../../../docs/decisions/proposals/account/O-11.r3.toml) · `O-11@r3` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-11.r3.toml) | Hiệu lực · mới nhất |
 | [Quy tắc username và mật khẩu](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L88) · `O-12@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Quy tắc username và mật khẩu](../../../docs/decisions/proposals/account/O-12.r2.toml) · `O-12@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-12.r2.toml) | Hiệu lực |
-| [Nâng mật khẩu mới tối thiểu lên 15 ký tự theo NIST SP 800-63B-4](../../../docs/decisions/proposals/account/O-12.r3.toml) · `O-12@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Quy tắc username và mật khẩu](../../../docs/decisions/proposals/account/O-12.r2.toml) · `O-12@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-12.r2.toml) | Lịch sử |
+| [Nâng mật khẩu mới tối thiểu lên 15 ký tự theo NIST SP 800-63B-4](../../../docs/decisions/proposals/account/O-12.r3.toml) · `O-12@r3` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-12.r3.toml) | Hiệu lực · mới nhất |
 | [Chưa xử lý nhóm tuổi](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L34) · `USER-01@r1` | Sản phẩm | DEFERRED | Hiệu lực |
 | [Chỉ mở ngày sinh tự nguyện trong hồ sơ tác giả](../../../docs/decisions/proposals/audience-age/USER-01.r2.toml) · `USER-01@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Phương thức đăng nhập được đề xuất trước 10/11/2026](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r1` | Kiến trúc | PROVISIONAL | Lịch sử |
 | [Username + mật khẩu là chính](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r2` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Xóa tài khoản vĩnh viễn sau xác minh](../../../docs/decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) · `VDR-ACCOUNT-DELETION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Xóa tài khoản vĩnh viễn sau xác minh](../../../docs/decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) · `VDR-ACCOUNT-DELETION@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-ACCOUNT-DELETION.r1.toml) | Hiệu lực · mới nhất |
 | [Đăng nhập Product bằng Google và quy tắc liên kết tài khoản](../../../docs/decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) · `VDR-AUTH-GOOGLE-SIGN-IN@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) | Hiệu lực · mới nhất |
-| [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) | Hiệu lực · mới nhất |
 | [Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) · `VDR-AUTH-REGISTRATION-FLOW@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Đăng ký 3 bước, phiên đăng ký 30 phút, luồng đăng nhập thống nhất và ngoại lệ cho Google](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) · `VDR-AUTH-REGISTRATION-FLOW@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) | Hiệu lực · mới nhất |
-| [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) | Hiệu lực · mới nhất |
 | [Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng](../../../docs/decisions/proposals/account/VDR-BOT-ACCOUNT.r1.toml) · `VDR-BOT-ACCOUNT@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng](../../../docs/decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) · `VDR-BOT-ACCOUNT@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-BOT-ACCOUNT.r2.toml) | Hiệu lực · mới nhất |
 | [Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot](../../../docs/decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) · `VDR-BOT-TOKEN@r1` | Kiến trúc | [PROVISIONAL](../../../docs/decisions/signoffs/account/VDR-BOT-TOKEN.r1.toml) | Hiệu lực · mới nhất |
 | [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) · `VDR-PERSONAL-LIBRARY@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) · `VDR-PERSONAL-LIBRARY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) · `VDR-PERSONAL-LIBRARY@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-PERSONAL-LIBRARY.r2.toml) | Hiệu lực · mới nhất |
+| [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-STAFF-SECURITY.r1.toml) | Hiệu lực · mới nhất |
 
 ## 8. Xác thực, dữ liệu và vận hành
 
@@ -96,7 +96,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 - **Ưu tiên** — Must — Pilot (10/11/2026)
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
 - **Nghiệm thu** — Đăng nhập bằng username + mật khẩu tạo cùng loại phiên như hiện nay; bút danh đổi không đổi username; lỗi đăng nhập không tiết lộ username có tồn tại
-- **Đề xuất UX và dữ liệu** — Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: ≥ 10 ký tự, không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`
+- **Đề xuất UX và dữ liệu** — Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu mới: 15–128 ký tự sau NFKC, từ chối mật khẩu phổ biến, không luật ký tự bắt buộc, Argon2id (`O-12@r3`, 25/12/2026); mật khẩu 10–14 ký tự đã có vẫn đăng nhập được. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) (`PRODUCT_CONFIRMED` ngày 25/12/2026)
 
 ## 14.6. Tìm lại bài trong Tài khoản
 
@@ -106,7 +106,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 
 ### ACC-04 · Tài khoản ưu tiên bài đọc và mở Cài đặt riêng
 
-**VDR-PERSONAL-LIBRARY@r2 · PENDING** — Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Chưa có signoff cho revision này.
+**VDR-PERSONAL-LIBRARY@r2 · PRODUCT_CONFIRMED** — Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Có hiệu lực từ signoff ngày 25/12/2026.
 
 Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã lưu ngay trong Tài khoản, kể cả khi chưa thiết lập địa chỉ tác giả. Mở Cài đặt để truy cập Quyền riêng tư, Quản lý tài khoản, Giao diện và Đăng xuất.
 

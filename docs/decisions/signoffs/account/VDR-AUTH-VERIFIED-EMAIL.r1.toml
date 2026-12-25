@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-AUTH-VERIFIED-EMAIL"
+revision = 1
+sha256 = "effe19011659877036da4bdb07b4965db7fa98ba030b399fa84a30a8ded8a6b8"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-AUTH-VERIFIED-EMAIL@r1 với mã effe1901. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

@@ -19,7 +19,7 @@ lõi quản trị ở [ADMIN-CORE-01](core.md#admin-moderation-core--admin-core-
 **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** chủ sản phẩm bỏ gỡ cả bài của admin và điều tra riêng.
 Kiểm duyệt chỉ từ chối xuất bản bản được gửi duyệt, thu hồi xuất bản bản đang công khai và đọc theo
 MOD-15; “gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. §2, §3, §5.1, §5.3, §5.7, §6–§8 đã theo
-hướng này; registry `ADM-03@r3`, `ADM-09@r2`, `ADM-10@r2` còn `PENDING`. Ma trận vai trò × trạng thái,
+hướng này; registry `ADM-03@r3`, `ADM-09@r2`, `ADM-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026. Ma trận vai trò × trạng thái,
 ma trận liên miền và bàn giao: [PUB-AUTHORITY-01](../publication/author-authority.md).
 
 ## 1. Hiện trạng (`CURRENT_IMPLEMENTATION`, base `develop@4aeb083` + lõi thuần #150/#151)
@@ -301,12 +301,12 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
   Không bình luận, phản hồi, bản sửa hay “Hữu ích” mới (O-03).
 - Bài đang công khai bị moderator hoặc admin **bác bản đang đăng**: bản đó ngừng hiển thị; URL cũ là
   trang thu hồi xuất bản có tên tác giả và bình luận theo `O-17@r2`; chuyển riêng tư đóng trang. Tác
-  phẩm vẫn thuộc tác giả. Đề xuất `O-17@r3` (`PENDING`): câu thông báo “Bản công khai đã bị thu hồi
+  phẩm vẫn thuộc tác giả. `O-17@r3` (`PRODUCT_CONFIRMED`, code chưa đổi): câu thông báo “Bản công khai đã bị thu hồi
   sau kiểm duyệt.”; xóa từ trạng thái này trả không tìm thấy.
 - Khi công khai lại, thông báo cho tác giả bài chỉ áp dụng cho sự kiện **mới** sau lúc công khai;
   sự kiện phát sinh lúc ẩn bị bỏ qua (O-19 giữ danh mục sự kiện).
 - Tombstone/trang ẩn không hiện tiêu đề, tên tác giả hay bất kỳ thẻ, chủ đề nào (O-09; câu gốc còn nhắc hashtag của hướng 10/11).
-- `O-08@r2` và `O-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026: tác giả xóa là vĩnh viễn, không khôi phục,
+- `O-08@r3` và `O-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026: tác giả xóa là vĩnh viễn, không khôi phục,
   dọn dữ liệu chậm nhất 30 ngày. Job dọn từng tác phẩm chưa triển khai.
 
 ## 7. Bảng quyền

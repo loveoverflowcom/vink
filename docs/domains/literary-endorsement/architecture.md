@@ -20,7 +20,7 @@ phần ngoài lát vẫn là đề xuất ở epic. Không đổi nghĩa các D/
 > Notifications (`REMOVED_FROM_SCOPE`, giữ nguyên code/tổng số hiện hữu). Lịch sử
 > `LVE-PR-02-03-CHOICE-12@r1` (`DESIGN_PROPOSED`) vẫn được giữ nguyên và là revision hiện hành
 > trong kho; proposal mở rộng chỉ cho Thấm nằm ở
-> [LVE-PR-02-03-CHOICE-12@r2](../../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) (`PENDING`),
+> [LVE-PR-02-03-CHOICE-12@r2](../../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) (`ACCEPTED`),
 > xem thêm [notifications.md](../notifications/architecture.md) và
 > [hợp đồng v1](../../../services/vink-app/contracts/http/v1/notifications.md).
 
@@ -40,7 +40,7 @@ record vẫn `DESIGN_PROPOSED`).
 <!-- vdr: active LVE-PR-02-03-CHOICE-03@r1 -->
 <!-- vdr: active LVE-PR-02-03-CHOICE-04@r1 -->
 <!-- vdr: active LVE-PR-02-03-CHOICE-05@r1 -->
-<!-- vdr: active LVE-PR-02-03-CHOICE-12@r1 -->
+<!-- vdr: active LVE-PR-02-03-CHOICE-12@r2 -->
 <!-- vdr: active LVE-PR-02-03-CHOICE-13@r1 -->
 <!-- vdr: active LVE-WP-04-CHOICE-07@r1 -->
 <!-- vdr: active LVE-WP-04-CHOICE-10@r1 -->

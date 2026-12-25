@@ -1,0 +1,9 @@
+version = 1
+id = "O-18"
+revision = 2
+sha256 = "f6a23692391da44dcbe173b17831d1f11eed8e68db6859544a2f4d118d3afd97"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-18@r2 với mã f6a23692. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

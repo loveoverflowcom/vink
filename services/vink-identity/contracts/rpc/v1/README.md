@@ -121,7 +121,7 @@ is informational and every value means "no authenticated subject".
   (no contract operation). Disabling revokes every session in the same transaction; re-enabling
   never restores them.
 
-- New passwords follow proposed `O-12@r3` (`PENDING`, superseding `O-12@r2`'s 10-character minimum). The raw UTF-8 field is at most 4096 bytes and NFKC normalization precedes the 15–128 code point check, common/trivial password rejection and Argon2id hash. Sign-in preserves compatibility with existing 10–128 code point passwords (`O-12@r2`) and pre-normalization 10–128 byte hashes.
+- New passwords follow `O-12@r3` (`PRODUCT_CONFIRMED`, superseding `O-12@r2`'s 10-character minimum). The raw UTF-8 field is at most 4096 bytes and NFKC normalization precedes the 15–128 code point check, common/trivial password rejection and Argon2id hash. Sign-in preserves compatibility with existing 10–128 code point passwords (`O-12@r2`) and pre-normalization 10–128 byte hashes.
 
 ### Session purpose (#744)
 

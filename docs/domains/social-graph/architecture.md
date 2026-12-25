@@ -9,13 +9,13 @@ ghi các issue tiêu thụ r1 và phép kiểm còn phải chạy.
 | Chiều | Trạng thái tại r1 |
 | --- | --- |
 | Sản phẩm | R1–R9 `PRODUCT_CONFIRMED` theo [R10 §2](https://github.com/loveoverflowcom/vink/issues/284). SHA-256 body gốc 17/11 theo #288 là `3b076a69470a3e0d8c0b386eefd4831bccb37ad3665e17a68c9724c0cbc02973`. Cập nhật đúng phạm vi issue con ngày 18/11 ở hai bảng dưới. |
-| Kiến trúc | `DESIGN_PROPOSED`. D-05@r1 `PROVISIONAL`, O-12@r2 `PRODUCT_CONFIRMED`. Các proposal Social và USER-01@r2 chờ signoff đúng revision/hash theo VDR-DECISION-SIGNOFF@r1. [Kho TOML](../../decisions/README.md#social-graph) |
+| Kiến trúc | `DESIGN_PROPOSED`. D-05@r1 `PROVISIONAL`, O-12@r3 và VDR-SOCIAL-GRAPH@r7 `PRODUCT_CONFIRMED`. VDR-SOCIAL-CONTRACT@r1 và USER-01@r2 chờ signoff đúng revision/hash theo VDR-DECISION-SIGNOFF@r1. [Kho TOML](../../decisions/README.md#social-graph) |
 | Triển khai | Xem [registry Social](implementation.md) cho mức triển khai và bằng chứng từng lát. |
 | Bằng chứng | Đối chiếu source tại develop `e0551edf08d4d44903f35717acffa6da70ce4bf3`. Kiểm tài liệu/registry theo SHA ở PR #288. Các phép kiểm Social model/PG/HTTP/Web là mục tiêu cho child. |
 
 <!-- vdr: active USER-01@r1 -->
 <!-- vdr: active D-05@r1 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-12@r3 -->
 <!-- vdr: active VDR-DECISION-SIGNOFF@r1 -->
 
 ## Ranh giới sở hữu
@@ -166,7 +166,7 @@ cập nhật đã có của child. Điểm mở chỉ chặn hành vi khác nhau
 | --- | --- | --- | --- |
 | SOC-OPEN-01 | Hộp thoại riêng cho mục sắp công khai | Đã chọn xác nhận từng mục, ẩn lưu ngay | Hướng sản phẩm ngày 15/12/2026, [SOC-PRIV-01](README.md#soc-priv-01). Ngày sinh vẫn hoãn. |
 | SOC-OPEN-02 | Xác nhận tường minh cả khi giữ gợi ý | Chờ lần đầu đặt tên riêng mới kết thúc setup | `PRODUCT_CONFIRMED` A theo lời chủ ở [#290 r2](https://github.com/loveoverflowcom/vink/issues/290), 18/11. #290 kiểm cả giữ và sửa tên rồi còn 2 lượt. |
-| SOC-OPEN-03 | Alias đã nghỉ vĩnh viễn không trở lại current | Chỉ chính Principal cũ được dùng lại, tính một lượt đổi bình thường sau setup | `PRODUCT_OPEN`, đề xuất B ở [VDR-SOCIAL-GRAPH@r6](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r6.toml) `PENDING` · #290, chỉ lệnh/UX reclaim. Người khác vĩnh viễn không được cấp tên này. |
+| SOC-OPEN-03 | Alias đã nghỉ vĩnh viễn không trở lại current | Chỉ chính Principal cũ được dùng lại, tính một lượt đổi bình thường sau setup | Chọn B ngày 25/12/2026 ở [VDR-SOCIAL-GRAPH@r7](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r7.toml), trừ tên dành riêng. Chưa triển khai · #290, chỉ lệnh/UX reclaim. Người khác vĩnh viễn không được cấp tên này. |
 | SOC-OPEN-04 | Avatar chữ theo phạm vi sản phẩm v1 | Upload có storage, thay/xóa ảnh gốc, thumbnails và quyền đọc bytes | `PRODUCT_CONFIRMED` · [#748](https://github.com/loveoverflowcom/vink/issues/748) chốt preset công khai tự chọn, có fallback hiện hành. Hai phương án trước được lưu để truy vết. #298 chỉ kích hoạt khi có quyết định cho upload. |
 | SOC-OPEN-05 | Exact Handle, tìm bút danh/Handle hiện tại, alias chỉ resolve ở URL | Thêm tìm alias về đúng một Principal, nêu rõ liên hệ lịch sử | `PRODUCT_CONFIRMED` A, mode **Tác giả** riêng trong Khám phá theo [#295](https://github.com/loveoverflowcom/vink/issues/295), 21/11/2026. |
 | SOC-OPEN-06 | Tập xếp hạng công khai trung tính, CTA theo viewer | Sau xếp hạng mới lọc mình/đã Follow bằng quyền của viewer | `PRODUCT_CONFIRMED` A theo [#295](https://github.com/loveoverflowcom/vink/issues/295), 21/11/2026. Phần Theo dõi dùng Graph #294 theo phiên. |

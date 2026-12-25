@@ -12,13 +12,13 @@ quyền khôi phục trong runtime; không mở production. Chủ sản phẩm x
 
 | Chiều | Kết luận của lượt này |
 | --- | --- |
-| Sản phẩm | Kênh email và luồng riêng đã được xác nhận ở issue; chi tiết dưới đây là proposal chưa duyệt |
-| Quyết định | `O-11@r1` vẫn `OPEN`; [O-11@r2](../../decisions/proposals/account/O-11.r2.toml) `PENDING`, không có signoff; `D-05@r1` vẫn `PROVISIONAL` |
+| Sản phẩm | Kênh email và luồng riêng đã được xác nhận ở issue; chi tiết dưới đây là snapshot của proposal r2 |
+| Quyết định | [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) `PRODUCT_CONFIRMED` ngày 25/12/2026 và thay đề xuất r2 dưới đây; `D-05@r1` vẫn `PROVISIONAL` |
 | Triển khai | Snapshot #181 trước #329 và #703. Hiện trạng fixture và gate ở đầu trang |
 | Bằng chứng | Trace source tại `4c78601b9f4d1361d9faf9dc0d2be290978e54d4`; kiểm tài liệu/registry, không tuyên bố runtime PASS |
 
-<!-- vdr: active O-11@r1 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-11@r3 -->
+<!-- vdr: active O-12@r3 -->
 <!-- vdr: active D-05@r1 -->
 
 Registry trước thay đổi: snapshot SHA-256

@@ -348,13 +348,13 @@ cùng tài khoản** (Argon2id, chuỗi PHC, rehash khi tham số đổi): đó 
    chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự. Dữ liệu nhập vượt 4096
    byte bị từ chối trước khi chuẩn hóa. Username giữ đề xuất trên.
 
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-12@r3 -->
 
 2. Lỗi đăng nhập đồng nhất (không lộ username tồn tại); rate limit theo mạng nguồn **và** theo
    username; đổi mật khẩu thu hồi phiên khác.
 3. Khôi phục tài khoản (O-11): ngày 13/11/2026 chủ sản phẩm xác nhận email và luồng riêng
    ([#181](https://github.com/loveoverflowcom/vink/issues/181)). [Đặc tả recovery](password-recovery.md)
-   giữ proof reset riêng. Phần email tùy chọn trong O-11@r2 đã được #607 thay thế. Chính sách thu hồi phiên khi reset vẫn chờ signoff.
+   giữ proof reset riêng. Phần email tùy chọn trong O-11@r2 đã được #607 thay thế. Chính sách thu hồi phiên khi reset theo `O-11@r3`, ký ngày 25/12/2026.
 4. Tài khoản mã email hiện có có thể thêm username và mật khẩu qua luồng triển khai bên dưới.
 5. Danh sách blocker §9 đổi trọng tâm: deliverability không còn chặn đăng nhập; thêm review lưu trữ
    mật khẩu, chống credential stuffing, và (sau) kiểm mật khẩu đã lộ.
@@ -371,7 +371,7 @@ khai trên Identity (`vink-identity`) và App (`vink-app`):
 - Identity contract v1: `POST /identity/v1/password/register` và `POST /identity/v1/password/sign-in`.
 - App HTTP v1 edge: `POST /api/v1/auth/register` và `POST /api/v1/auth/login`, rate limit theo mạng nguồn (`PASSWORD_REGISTER` 5/giờ, `PASSWORD_LOGIN` 15/15 phút) trong PostgreSQL, phát cookie `__Host-vink_session`, thu hồi phiên cũ.
 - `VINK_AUTH_SIGN_IN` vẫn mặc định `disabled` trong production. [Auth Web](web-authentication.md)
-  đã có form mật khẩu. CMP và khôi phục mật khẩu (`O-11`, `OPEN`) còn thiếu.
+  đã có form mật khẩu. CMP và khôi phục mật khẩu (`O-11@r3`) còn thiếu.
 
 ### Xác minh email khi tạo tài khoản (#607)
 

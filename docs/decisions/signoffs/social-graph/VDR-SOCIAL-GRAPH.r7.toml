@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-SOCIAL-GRAPH"
+revision = 7
+sha256 = "d546d97b4d58b24f507935170d2a10cb0b0d1e24bffe62086f0852c1b1acaf34"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-SOCIAL-GRAPH@r7 với mã d546d97b. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

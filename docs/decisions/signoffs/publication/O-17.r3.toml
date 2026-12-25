@@ -1,0 +1,9 @@
+version = 1
+id = "O-17"
+revision = 3
+sha256 = "b9752b7f9dbec232dac9e95c8eef8f8fcd139472b64303b0bff0954a204e85bb"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-17@r3 với mã b9752b7f. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

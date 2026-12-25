@@ -217,20 +217,20 @@ publication và trạng thái job `withdrawn`; lệnh operator/API; worker áp k
 “Tôi có chút thay đổi, vì mục đích kiểm duyệt chỉ là không cho công khai, nên admin sẽ không trực tiếp
 đọc bài riêng tư / chỉ mình tôi của tác giả , mà chỉ ngăn công khai, xuất bản là được. Quyền gỡ là quyền
 của tác giả”. Đây là xác nhận hướng sản phẩm, chưa phải signoff đúng revision/SHA-256: sáu revision
-dưới đây đều `PENDING`, revision cũ vẫn là current trong registry cho tới khi có signoff. Lượt này chỉ
+dưới đây khi đó đều `PENDING`; cột cuối ghi trạng thái sau lượt ký ngày 25/12/2026. Lượt này chỉ
 có PRD, đặc tả và registry; không code, migration hay UI.
 
 | Quyết định | ID canonical | Luật cũ | Luật mới hoặc đề xuất | Trạng thái registry |
 | --- | --- | --- | --- | --- |
-| Can thiệp | MOD-13, PUB-05, PUB-08 | Chỉ admin gỡ cả bài, kết thúc quyền đọc qua URL cũ | Moderator `works` và admin thu hồi xuất bản bản đang công khai; không ai ngoài tác giả xóa tác phẩm | `ADM-03@r2` `PENDING` |
-| Điều tra riêng | MOD-15 | Admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã riêng tư | Bỏ. Kiểm duyệt chỉ đọc bản đang công khai và snapshot tác giả đang gửi duyệt trong ca mở; snapshot đang bị phản đối chỉ admin đọc, khi hồ sơ mở | `ADM-09@r2` `PENDING` |
-| Mặc định và phạm vi | MOD-12, MOD-15 | “Quyền điều tra theo từng lần đọc” | Bỏ mệnh đề đó, giữ phần còn lại | `ADM-10@r2` `PENDING` |
-| Retention sau khi tác giả xóa | PUB-03/04, DEL-08 | `OPEN`, baseline không purge | Đề xuất: hàng rào ngay, dọn ngay khi khả thi và chậm nhất 30 ngày, kể cả bản sao trong lời nhắn, payload job và log; giữ audit tối thiểu không nội dung | `O-08@r2` `PRODUCT_CONFIRMED` 25/12/2026 |
+| Can thiệp | MOD-13, PUB-05, PUB-08 | Chỉ admin gỡ cả bài, kết thúc quyền đọc qua URL cũ | Moderator `works` và admin thu hồi xuất bản bản đang công khai; không ai ngoài tác giả xóa tác phẩm | `ADM-03@r3` `PRODUCT_CONFIRMED` |
+| Điều tra riêng | MOD-15 | Admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã riêng tư | Bỏ. Kiểm duyệt chỉ đọc bản đang công khai và snapshot tác giả đang gửi duyệt trong ca mở; snapshot đang bị phản đối chỉ admin đọc, khi hồ sơ mở | `ADM-09@r2` `PRODUCT_CONFIRMED` |
+| Mặc định và phạm vi | MOD-12, MOD-15 | “Quyền điều tra theo từng lần đọc” | Bỏ mệnh đề đó, giữ phần còn lại | `ADM-10@r2` `PRODUCT_CONFIRMED` |
+| Retention sau khi tác giả xóa | PUB-03/04, DEL-08 | `OPEN`, baseline không purge | Đề xuất: hàng rào ngay, dọn ngay khi khả thi và chậm nhất 30 ngày, kể cả bản sao trong lời nhắn, payload job và log; giữ audit tối thiểu không nội dung | `O-08@r3` `PRODUCT_CONFIRMED` 25/12/2026 |
 | Khôi phục | PUB-03/04 | `OPEN`, baseline terminal | Đề xuất: tác giả xóa là terminal, không thùng rác hay hoàn tác; `removed` cũ giữ legacy trừ khi có bằng chứng nguyên nhân; thu hồi xuất bản không terminal; hộp thoại xóa không xác thực lại | `O-10@r2` `PRODUCT_CONFIRMED` 25/12/2026 |
-| Trang thu hồi và xóa khi bản công khai bị thu hồi | PUB-05, COM-11 | `O-17@r2`: “Bản này đã bị gỡ sau khi kiểm duyệt.”; xóa không nêu | Đề xuất: câu “Bản công khai đã bị thu hồi sau kiểm duyệt.”; xóa thì URL cũ không tìm thấy, ghi tác giả xóa, bản ghi nhận xét giữ nguyên | `O-17@r3` `PENDING`; `O-17@r2` vẫn hiện hành |
+| Trang thu hồi và xóa khi bản công khai bị thu hồi | PUB-05, COM-11 | `O-17@r2`: “Bản này đã bị gỡ sau khi kiểm duyệt.”; xóa không nêu | Đề xuất: câu “Bản công khai đã bị thu hồi sau kiểm duyệt.”; xóa thì URL cũ không tìm thấy, ghi tác giả xóa, bản ghi nhận xét giữ nguyên | `O-17@r3` `PRODUCT_CONFIRMED` |
 
 Thuật ngữ theo review [PR #697](https://github.com/loveoverflowcom/vink/pull/697): hành động kiểm duyệt trên tác phẩm là
 “từ chối xuất bản” và “thu hồi xuất bản”; “gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. Identifier nội
-bộ như `ReviewWithdrawn` giữ nguyên. `O-18@r1` (thời hạn grant và hồ sơ điều tra) vẫn `OPEN`; phần hồ sơ
+bộ như `ReviewWithdrawn` giữ nguyên. `O-18@r2` (`PRODUCT_CONFIRMED` 25/12/2026) không đặt thời hạn bổ nhiệm mặc định; phần hồ sơ
 điều tra không còn đối tượng.
 Chi tiết, ma trận và bàn giao lịch sử cho #691/#692: [PUB-AUTHORITY-01](../domains/publication/author-authority.md) (kiểm tra `cargo xtask decision query` cho trạng thái signoff hiện hành của `ADM-03/09/10@r2` và `O-08/10/17`).

@@ -14,8 +14,8 @@ Chủ sản phẩm duyệt đúng revision và SHA-256 tại [PR #961](https://g
 | ADM-01@r3 — bổ nhiệm Moderator độc lập với ghế Admin | `PRODUCT_CONFIRMED` ([kiểm duyệt](../moderation/implementation.md)) |
 | #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
 | #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
-| [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PENDING` (chủ sản phẩm chọn ngày 02/12/2026, chưa ký đúng revision/SHA-256) |
-| O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
+| [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PRODUCT_CONFIRMED` (chọn ngày 02/12/2026, ký ngày 25/12/2026) |
+| O-11@r3 (phiên sau reset mật khẩu) | `PRODUCT_CONFIRMED` ngày 25/12/2026 |
 
 ## 1. Ai xác thực, ai quyết định
 
@@ -169,7 +169,7 @@ Staff kể cả nếu một bản sao lưu còn chứa dòng Staff (miền băm 
 ## 6. Reset mật khẩu, khôi phục PostgreSQL, tranh chấp
 
 - **Reset/đổi email/vô hiệu hóa** thu hồi mọi phiên của tài khoản, cả Product và Staff, trong cùng
-  transaction (theo hành vi hiện hành; O-11@r1 `OPEN`, r3 `PENDING` không đổi ở đây).
+  transaction (theo hành vi hiện hành; khớp O-11@r3).
 - **Khôi phục Identity từ bản sao lưu** có thể làm sống lại phiên đã thu hồi sau thời điểm sao lưu.
   Trước khi nhận lại traffic đặc quyền: đóng cửa Staff, chạy `vink-identity sessions revoke staff`,
   rồi mở lại; admin đăng nhập lại. Với Product, áp dụng runbook khôi phục hiện có.
@@ -191,7 +191,7 @@ nhận hậu quả và xác thực lại. Commit ghi audit và lần gọi sau k
 lại ghế. Đề xuất cho lát vận hành: diễn tập bootstrap/recovery bằng `vink-app admin add|remove|list`
 với quyền operator độc lập khỏi UI, cookie và Cloudflare Access; kiểm cả trường hợp không còn ghế.
 
-Đã triển khai trong lát Vink Admin (tham số theo VDR-STAFF-SECURITY@r1, `PENDING`): MFA mật
+Đã triển khai trong lát Vink Admin (tham số theo VDR-STAFF-SECURITY@r1): MFA mật
 khẩu + mã email, phiên Staff 8 giờ, xác thực lại 5 phút cho thao tác nhạy cảm, CSP và header
 bảo mật của host. [Runbook edge](../../../infra/production/admin-edge.md) chuẩn bị Cloudflare
 Access và origin cho `admin.vink.forum`, chưa kích hoạt. Còn mở trước production:

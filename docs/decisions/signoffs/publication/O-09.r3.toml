@@ -1,0 +1,9 @@
+version = 1
+id = "O-09"
+revision = 3
+sha256 = "263983a7a115fffdfa5805f1268079fdd40e328ddc13f8a5d9f303a6a600f2e4"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-09@r3 với mã 263983a7. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

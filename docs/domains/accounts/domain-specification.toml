@@ -33,7 +33,7 @@ priority = "Must — Pilot (10/11/2026)"
 priority_context = "Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14"
 statement = "**Username + mật khẩu** là đăng nhập chính. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt username hay mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r1`, mặc định tắt). Tài khoản đang hoạt động giữ các phương thức đã có. Username đăng nhập **khác** bút danh công khai; không yêu cầu trùng nhau. Đổi hướng không được bỏ session/rate-limit/security guard hiện có"
 acceptance = "Đăng nhập bằng username + mật khẩu tạo cùng loại phiên như hiện nay; bút danh đổi không đổi username; lỗi đăng nhập không tiết lộ username có tồn tại"
-design_proposal = "Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: ≥ 10 ký tự, không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`"
+design_proposal = "Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu mới: 15–128 ký tự sau NFKC, từ chối mật khẩu phổ biến, không luật ký tự bắt buộc, Argon2id (`O-12@r3`, 25/12/2026); mật khẩu 10–14 ký tự đã có vẫn đăng nhập được. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) (`PRODUCT_CONFIRMED` ngày 25/12/2026)"
 
 [[section]]
 kind = "requirement"
@@ -123,7 +123,7 @@ statement = "Dọn dữ liệu chính ngay nếu khả thi, tối đa 30 ngày. 
 revision = "VDR-PERSONAL-LIBRARY@r2"
 payload_sha256 = "1f12e46d21ac6313b9dfc78fa3b74d9699908f7351a314c64d09c5d9dcf3915f"
 requirement_id = "ACC-04"
-explanation = "Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Chưa có signoff cho revision này."
+explanation = "Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Có hiệu lực từ signoff ngày 25/12/2026."
 
 [[decision_reading]]
 revision = "VDR-BOT-ACCOUNT@r2"

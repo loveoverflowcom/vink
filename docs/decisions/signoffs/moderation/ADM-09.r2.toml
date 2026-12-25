@@ -1,0 +1,9 @@
+version = 1
+id = "ADM-09"
+revision = 2
+sha256 = "8337967ae1d0269bdf1be69b94b322785094ee591b72c9382a30f9b3f0c1cf17"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu ADM-09@r2 với mã 8337967a. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

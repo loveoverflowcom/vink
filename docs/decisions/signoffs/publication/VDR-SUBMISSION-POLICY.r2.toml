@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-SUBMISSION-POLICY"
+revision = 2
+sha256 = "66046435b3b014c9bb9f65bd14ea09cd7000799dde95572a1c3d3bf3d1393dac"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-SUBMISSION-POLICY@r2 với mã 66046435. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

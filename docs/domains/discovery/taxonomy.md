@@ -15,7 +15,7 @@ baseline `develop@6c97917b6a7aa4c51f3b2fe816462c8a0a47fc64`. **Trạng thái:** 
 > [Phân loại V2](taxonomy-v2.md) mở rộng catalog của tài liệu này thay cho hashtag: chủ đề có gốc và
 > con (một cha), tác giả chọn 0–1 dạng bài và 0–3 chủ đề **gốc**, AI/Admin gắn chủ đề con trên đúng
 > revision, có thao tác gộp. Mọi luật danh tính, slug, alias, đổi tên, thẻ nháp có version và snapshot
-> metadata dưới đây giữ nguyên. Registry: `D-15@r2` và `USER-11@r2` còn **PENDING**; `D-15@r1` vẫn current.
+> metadata dưới đây giữ nguyên. Registry: `D-15@r2` (`ACCEPTED`) và `USER-11@r2` (`PRODUCT_CONFIRMED`) hiện hành từ 25/12/2026.
 >
 > **Lịch sử 10/11/2026:** hashtag do tác giả tự viết là một hệ riêng cạnh catalog
 > ([đặc tả D-17, nay là lịch sử](hashtags.md)). Hướng đó được thay ngày 01/12/2026; không có code hashtag.
@@ -24,7 +24,7 @@ baseline `develop@6c97917b6a7aa4c51f3b2fe816462c8a0a47fc64`. **Trạng thái:** 
 `TAG-PR-01-CHOICE-01..03@r1` (`DESIGN_PROPOSED`). Luật core, hợp đồng và phần ngoài phạm vi vẫn thuộc
 tài liệu này.
 
-<!-- vdr: active D-15@r1 -->
+<!-- vdr: active D-15@r2 -->
 <!-- vdr: active TAG-PR-01-CHOICE-01@r1 -->
 <!-- vdr: active TAG-PR-01-CHOICE-02@r1 -->
 <!-- vdr: active TAG-PR-01-CHOICE-03@r1 -->

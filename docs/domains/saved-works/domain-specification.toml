@@ -140,4 +140,4 @@ explanation = "Đích điều hướng của #1117. Quy tắc Lưu trong r1 đư
 revision = "VDR-SAVED-WORKS@r3"
 payload_sha256 = "f04629566f81bca6d1727dcf95f84b8f2f72f042fa6c66cd1169740835a338f8"
 requirement_id = "SAV-INV-03"
-explanation = "Bài ẩn và bài đã xóa trong danh sách riêng có tác giả và mốc đăng đầu tiên. Chờ signoff cho revision này."
+explanation = "Bài ẩn và bài đã xóa trong danh sách riêng có tác giả và mốc đăng đầu tiên. Có hiệu lực từ signoff ngày 25/12/2026."

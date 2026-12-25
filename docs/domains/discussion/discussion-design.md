@@ -125,7 +125,7 @@ Discussion HTTP có deadline 30 giây cho mỗi transport attempt. Timeout/abort
 
 ## Trạng thái sau khi gửi trên Reader Web
 
-Theo hướng chủ sản phẩm ngày 18/12/2026, Web triển khai [VDR-DISCUSSION-R4@r2](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r2.toml) (`PENDING`), rồi đầu mục rút gọn của [r3](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r3.toml) (`PENDING`; khóa có tooltip, tiêu đề là số đếm, bỏ nhãn vị trí và câu cuối danh sách). Bản đã ký vẫn là r1. Các mô tả cũ về “Bạn đã gửi” và dòng biên nhận chờ duyệt dưới đây ghi lại thiết kế trước r2.
+Theo hướng chủ sản phẩm ngày 18/12/2026, Web triển khai [VDR-DISCUSSION-R4@r2](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r2.toml) , rồi đầu mục rút gọn của [r3](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r3.toml) (khóa có tooltip, tiêu đề là số đếm, bỏ nhãn vị trí và câu cuối danh sách). r3 `PRODUCT_CONFIRMED` ngày 25/12/2026 và thay r1. Các mô tả cũ về “Bạn đã gửi” và dòng biên nhận chờ duyệt dưới đây ghi lại thiết kế trước r2.
 
 | Tình huống | Kết quả quan sát được |
 | --- | --- |
@@ -151,9 +151,9 @@ và facts** vào controller/patterns, nối tối thiểu vào Reader Web để 
 R4 (nhóm nút liền góc trong 6px, nhóm Phản hồi tonal, desktop thụt theo cột tên, vùng tonal theo màu,
 skeleton 300 ms, vòng tiến trình thay icon) còn `NOT_IMPLEMENTED` và thuộc lát UI kế tiếp.
 Quyết định: [delta “Ưng”](../literary-endorsement/architecture.md#delta-thuật-ngữ-20112026--359)
-và `VDR-DISCUSSION-R4@r1` (`PRODUCT_CONFIRMED`, signoff 20/11/2026).
+và `VDR-DISCUSSION-R4@r1` (`PRODUCT_CONFIRMED`, signoff 20/11/2026), nay thay bằng r3 (signoff 25/12/2026).
 
-<!-- vdr: active VDR-DISCUSSION-R4@r1 -->
+<!-- vdr: active VDR-DISCUSSION-R4@r3 -->
 
 | Facts / quy tắc | Owner | Trình bày ở r1 |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ Delta [#328](https://github.com/loveoverflowcom/vink/issues/328) ngày 26/11/202
     - Đích không còn hiển thị: khối cảnh báo `--vk-warning-container` (`"Bình luận được trả lời không còn hiển thị"`, `"Sao chép nháp"` dùng `navigator.clipboard.writeText`, `"Chọn bình luận khác"` Filled), không suy `"đã xóa"`.
     - Thông báo cần xử lý ở r2 gồm `Uncertain` (xanh `--vk-info-container` + `"Kiểm tra lần gửi"` Filled + lý do khóa `Gửi` qua `aria-describedby`), `Refused` (đỏ `--vk-error-container`), `SignInAvailable` và `SignInClosed` (cùng nút Gửi, kể cả khi nháp trống. Auth chỉ mở sau khi kích hoạt, rồi hiển thị form hoặc lý do gate đóng), `Closed` (notice khóa ngắn theo `viewer_is_author`; ẩn ô soạn và hành động Trả lời; lần gửi chưa rõ vẫn có thể đối soát, nháp thật có thể sao chép).
     - Chân ô soạn có đúng một nút `Gửi`. Khi máy chủ nhận bài, trạng thái được đọc trong danh sách riêng. Nút Gửi dùng `SendEmphasis::Tonal` khi trống, `Filled` khi có chữ; chặn gửi toàn khoảng trắng và chốt IME trước khi gửi; khi `Sending`, `.vk-ui-button__status` `LoadingIndicator` thay chỗ icon `send` tại vị trí leading để không nhảy bề rộng.
-  - **`#own-comments` (“Nhận xét của bạn”, [VDR-DISCUSSION-R4@r3](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r3.toml) `PENDING`)** mặc định thu gọn thành một hàng: khóa có tooltip “Chỉ bạn thấy cho đến khi được duyệt”, tiêu đề là số đếm theo trạng thái (“2 chờ duyệt · 1 bị từ chối”) và chevron. Danh sách chỉ giữ Pending và Rejected (lý do chỉ người viết thấy), Rejected đứng trước; nhận xét đã duyệt thuộc danh sách công khai kể cả khi ở trang chưa tải, nhận xét đã gỡ không còn hiện. Chỉ hiện “Gỡ” khi máy chủ cấp quyền. Lỗi đọc riêng hoặc lỗi xác nhận quyền tạm thời có một “Thử lại” tại vùng này, hiện cả khi thu gọn.
+  - **`#own-comments` (“Nhận xét của bạn”, [VDR-DISCUSSION-R4@r3](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r3.toml) `PRODUCT_CONFIRMED`)** mặc định thu gọn thành một hàng: khóa có tooltip “Chỉ bạn thấy cho đến khi được duyệt”, tiêu đề là số đếm theo trạng thái (“2 chờ duyệt · 1 bị từ chối”) và chevron. Danh sách chỉ giữ Pending và Rejected (lý do chỉ người viết thấy), Rejected đứng trước; nhận xét đã duyệt thuộc danh sách công khai kể cả khi ở trang chưa tải, nhận xét đã gỡ không còn hiện. Chỉ hiện “Gỡ” khi máy chủ cấp quyền. Lỗi đọc riêng hoặc lỗi xác nhận quyền tạm thời có một “Thử lại” tại vùng này, hiện cả khi thu gọn.
   - **`.vk-discussion-remove` (`OwnRemoveAction`)**: khi mở xác nhận, chuyển thành khung cảnh báo viền `2px solid var(--vk-error)` tại chỗ với `"Gỡ nhận xét này? Sau khi gỡ, bạn không thể khôi phục."`, `"Giữ lại"` (nhận focus) và `"Gỡ"` (`ButtonVariant::Danger`), không thêm modal hay toast hoàn tác.
   - **Đọc / Skeleton / Lỗi / Phân trang**:
     - Skeleton tĩnh (`use_loading_gate`: trễ `300 ms`, hiện tối thiểu `500 ms`; ba hàng `Byline`, không dùng pulse/shimmer, không mang class `.vk-discussion-comment`) + `role="status"` cho screen reader.
@@ -337,7 +337,7 @@ premoderation, CAS, đối soát mất ACK, xác nhận gỡ, cursor, thứ tự
       .vk-discussion-closed-actions: Sao chép nháp + trạng thái; thất bại → chọn sẵn chữ, viền primary 2px
     .vk-discussion-delivery-slot · chỉ Uncertain/Refused/SessionChanged, khi closed có nhãn “Lần gửi trước”
       .vk-discussion-delivery[data-layout=block] · hành động đối soát khi chưa rõ kết quả
-  #own-comments · .vk-discussion-own-head (vạch trên outline-variant) (VDR-DISCUSSION-R4@r3, PENDING)
+  #own-comments · .vk-discussion-own-head (vạch trên outline-variant) (VDR-DISCUSSION-R4@r3)
     #own-comments-privacy · IconButton LockOutline, tooltip “Chỉ bạn thấy cho đến khi được duyệt”
       (hover, focus, chạm), glyph thẳng mép trái danh sách
     h3 chứa nút thu gọn: “N chờ duyệt · M bị từ chối” + chevron; tên heading “Nhận xét của bạn: …”,

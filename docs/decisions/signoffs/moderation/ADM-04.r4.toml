@@ -1,0 +1,9 @@
+version = 1
+id = "ADM-04"
+revision = 4
+sha256 = "62f7f2947ede5e3689a7709c853d0caa23f0b97b115bbaeab90291b0f4defc51"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu ADM-04@r4 với mã 62f7f294. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

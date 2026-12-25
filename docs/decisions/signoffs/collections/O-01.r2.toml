@@ -1,0 +1,9 @@
+version = 1
+id = "O-01"
+revision = 2
+sha256 = "cd1e6d9ed23c2074ef1238088899aed1e057ab2d8b105ed26b2aa52c421fae4c"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-01@r2 với mã cd1e6d9e. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

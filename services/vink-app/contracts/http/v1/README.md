@@ -648,7 +648,7 @@ from the body: unknown fields are `422`.
   limits, receipt expiry.
   *(R3 update #305/#345: runtime above remains unchanged today; the proposed public paginated
   “Thấm” list for works is specified in [notifications.md](notifications.md) and
-  `LVE-PR-02-03-CHOICE-12@r2` (`PENDING`), while comment “Hữu ích” stays excluded from Epic #305.)*
+  `LVE-PR-02-03-CHOICE-12@r2` (`ACCEPTED`), while comment “Hữu ích” stays excluded from Epic #305.)*
 
 ## Work tags (TAG-PR-03)
 

@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-USER-REPORT-ADMISSION"
+revision = 1
+sha256 = "29836661d87ce92ac7bc95b8327dde07be8b3a630b86ca376df54e484f403221"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-USER-REPORT-ADMISSION@r1 với mã 29836661. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

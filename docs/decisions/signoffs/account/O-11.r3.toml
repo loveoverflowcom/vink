@@ -1,0 +1,9 @@
+version = 1
+id = "O-11"
+revision = 3
+sha256 = "22b398011c9dcb07cbf001e7a5258f5d70263c51a903ef0c5632433ad820da23"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-11@r3 với mã 22b39801. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

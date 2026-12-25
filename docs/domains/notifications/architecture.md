@@ -12,15 +12,15 @@ ngữ nghĩa envelope, receipt/ACK, snapshot/version, cursor, lỗi và ví dụ
 
 | Chiều trạng thái | Ghi nhận tại mốc đặc tả #345–#346 (lịch sử) |
 | --- | --- |
-| Quyết định sản phẩm | `PRODUCT_CONFIRMED` trong brief `#305` R1–R3 (`N1–N8`, `P-01..P-14` / `NOTIF-01..10`). Proposal [VDR-NOTIFICATIONS@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) đang `PENDING` chờ signoff theo `VDR-DECISION-SIGNOFF@r1`. |
-| Quyết định kiến trúc | `DESIGN_PROPOSED` (`ARCHITECTURE_DIRECTION_CONFIRMED` cho `K1–K6` từ lời chủ sản phẩm, chưa phải ADR/TOML `ACCEPTED`). Proposal [VDR-NOTIFICATIONS-CONTRACT@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml) và [LVE-PR-02-03-CHOICE-12@r2](../../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) đang `PENDING`; `LVE-PR-02-03-CHOICE-12@r1` (`DESIGN_PROPOSED`) vẫn là revision hiện hành. `T-01..T-08` là `TECHNICAL_OPEN` giao `#346`–`#348`. |
+| Quyết định sản phẩm | `PRODUCT_CONFIRMED` trong brief `#305` R1–R3 (`N1–N8`, `P-01..P-14` / `NOTIF-01..10`). Proposal [VDR-NOTIFICATIONS@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) được [r3](../../decisions/proposals/notifications/VDR-NOTIFICATIONS.r3.toml) kế thừa, `PRODUCT_CONFIRMED` ngày 25/12/2026. |
+| Quyết định kiến trúc | `DESIGN_PROPOSED` (`ARCHITECTURE_DIRECTION_CONFIRMED` cho `K1–K6` từ lời chủ sản phẩm, chưa phải ADR/TOML `ACCEPTED`). Proposal [VDR-NOTIFICATIONS-CONTRACT@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml) đang `PENDING`; [LVE-PR-02-03-CHOICE-12@r2](../../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) `ACCEPTED` ngày 25/12/2026. `T-01..T-08` là `TECHNICAL_OPEN` giao `#346`–`#348`. |
 | Mức triển khai | `#346`: producer phía App (năm nhóm v1 + invalidation), outbox thông báo có kích hoạt và relay ACK có fence ở mức `persistence-api` ([registry §6](implementation.md#6-hiện-trạng-346-producer-outbox-và-relay-phía-app)); relay chưa chạy trong `vink-worker` vì chưa có transport `T-07` (#347). `NOT_IMPLEMENTED` cho Notification DB/service, Gateway inbox/`Seen`/`Read`/chi tiết quyết định, danh sách người Thấm công khai, LayoutSpec và UI Web ở mốc #346. Xem [LayoutSpec R4](design.md) và registry cho hiện trạng sau mốc này. |
 | Bằng chứng | Đối chiếu source trên `develop@1a0c4e31`, kiểm định kho TOML, link và ranh giới tài liệu qua `verify quick`. Kiểm thử runtime/unit/PostgreSQL/HTTP/browser/CMP cho Notifications: `NOT_RUN`. |
 
 <!-- vdr: active D-05@r1 -->
 <!-- vdr: active D-14@r1 -->
-<!-- vdr: active LVE-PR-02-03-CHOICE-12@r1 -->
-<!-- vdr: active O-17@r2 -->
+<!-- vdr: active LVE-PR-02-03-CHOICE-12@r2 -->
+<!-- vdr: active O-17@r3 -->
 <!-- vdr: active VDR-DECISION-SIGNOFF@r1 -->
 
 ---
@@ -31,7 +31,7 @@ Chủ sản phẩm chốt “Có, báo Ưng”. P-08b được mở lại cho **
 P-08a tiếp tục sở hữu danh sách **Thấm tác phẩm** công khai. Các bảng R3 dưới đây giữ mốc lịch sử
 18/11/2026. Đề xuất [VDR-NOTIFICATIONS@r2](../../decisions/proposals/notifications/VDR-NOTIFICATIONS.r2.toml)
 và [VDR-NOTIFICATIONS-CONTRACT@r2](../../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r2.toml)
-ghi delta và giữ `PENDING`.
+ghi delta. Phần sản phẩm có hiệu lực qua `VDR-NOTIFICATIONS@r3` ký ngày 25/12/2026; phần contract còn `PENDING`.
 
 | Phần bổ sung | Nguồn và vòng đời |
 | --- | --- |

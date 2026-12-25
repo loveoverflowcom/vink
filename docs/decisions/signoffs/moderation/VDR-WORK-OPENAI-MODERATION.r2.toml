@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-WORK-OPENAI-MODERATION"
+revision = 2
+sha256 = "65166e66496e73cd09174852362e01c2c4ad53065db751ed35ab9d9f9d491468"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu VDR-WORK-OPENAI-MODERATION@r2 với mã 65166e66. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

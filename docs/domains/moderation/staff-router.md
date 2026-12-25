@@ -6,7 +6,7 @@ Axum lắp Product tại `/api/v1` và Staff tại `/api/v1/staff` trong
 composition. Origin và cookie Staff theo [hợp đồng #744](../accounts/staff-session.md).
 Q02–Q05 và Q14 đã được chốt trong [#747](https://github.com/loveoverflowcom/vink/issues/747). Xem
 [đặc tả V1](community-moderation-v1.md) cho preset Product, phạm vi Staff và gate còn cần kiểm.
-Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current và proposal chờ ký](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
+Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current và proposal](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
 
 ## Cửa vào và lỗi
 

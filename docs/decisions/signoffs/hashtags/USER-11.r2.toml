@@ -1,0 +1,9 @@
+version = 1
+id = "USER-11"
+revision = 2
+sha256 = "85bf3fe8f5674541e0fdd65e6c506f033b845be7ada487484a3307fbc000a01b"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu USER-11@r2 với mã 85bf3fe8. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

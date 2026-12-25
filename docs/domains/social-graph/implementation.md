@@ -133,7 +133,7 @@ hồ sơ tác giả.
 | Chiều | Trạng thái và nguồn |
 | --- | --- |
 | Sản phẩm | [SOC-AVATAR-01](README.md#soc-avatar-01) theo quyết định 02/12/2026 ở [Epic #748](https://github.com/loveoverflowcom/vink/issues/748). [#292](https://github.com/loveoverflowcom/vink/issues/292) là nền Profile và policy cũ, [#662](https://github.com/loveoverflowcom/vink/issues/662) là nền lưu riêng từng trường. [#298](https://github.com/loveoverflowcom/vink/issues/298) chỉ áp dụng nếu có quyết định mở upload cá nhân. |
-| Registry | [VDR-SOCIAL-GRAPH@r4](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) bổ sung điều khoản avatar. [Bản mới nhất r5](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) giữ điều khoản này, đang `PENDING`. Chưa có revision hiệu lực. |
+| Registry | [VDR-SOCIAL-GRAPH@r4](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) bổ sung điều khoản avatar. [r7](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r7.toml) giữ điều khoản này, `PRODUCT_CONFIRMED` ngày 25/12/2026. |
 | Thiết kế | Pilot B r1 được chủ sản phẩm duyệt ngày 02/12/2026. 16 mẫu pilot cho tuyển chọn, hướng V1 32. [Hồ sơ r1](https://drive.google.com/drive/folders/1x4E1hQ-Rpd-6THY54uJPxOyXWWVYH3wy), [prototype](https://claude.ai/artifact/16HzTPLUYaVs8ii6LBLuiz) và [bàn giao LayoutSpec/D-01–D-16](https://docs.google.com/document/d/1xNyad5SmIogfv-zQzgmRmPkSLGvEAVJKS4IuqvTzm_Q/edit) cung cấp đầu vào cho các lát tương ứng. Revision package SHA-256 `733bb539130ea5ccb76eb7eb164bcd46a03d48889d646a428ae3cdb7752d0868`, catalogue metadata SHA-256 `f4f717e3bad886502c1ba6136bd0d78794a46896f1a583ba2f488b3714d7a60d`. Các nhãn CANDIDATE trong hồ sơ là nội dung lịch sử của r1. ID phát hành cần được xác lập riêng. |
 | Triển khai | `persistence-api` và `web` cho chọn, bỏ và hiển thị preset theo [hợp đồng](../../../services/vink-app/contracts/http/v1/social-graph.md#chuyển-tiếp-avatar-preset-748) và [LayoutSpec Compact](avatar-picker-design.md). [Danh mục r2](../../../infra/cloudflare/production/avatar-catalogue/README.md) giữ 16 mẫu Pilot B, thêm 13 mẫu **Robot văn chương** cho cả thành viên. Người vận hành bot chọn từ nhóm này qua lệnh hồ sơ dự kiến ở [#1278](https://github.com/loveoverflowcom/vink/issues/1278). Chưa chọn hoặc bỏ ảnh thì hiển thị chữ theo bút danh. Loại tài khoản quyết định nhãn Bot. |
 | Bằng chứng | `test_avatar_catalogue.py` kiểm 58 WebP bằng Pillow/libwebp và HTTP localhost qua gói Pages trong workerd. 128 px tổng 66.114 B, 256 px tổng 202.454 B. URL của 32 WebP Pilot B giữ nguyên. Fixture hai phiên bản kiểm cập nhật và rollback. Hiệu năng edge cần đo trên hạ tầng thật. |
@@ -148,7 +148,7 @@ hồ sơ tác giả.
 ## Hồ sơ và bút danh #292/#293
 
 - **Sản phẩm.** Các mặc định và ownership SOC theo #288. `USER-01@r1` còn `DEFERRED`,
-  `USER-01@r2` còn `PENDING`. SOC-OPEN-01 chọn xác nhận từng mục khi công khai (15/12/2026, [r5](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) còn `PENDING`).
+  `USER-01@r2` còn `PENDING`. SOC-OPEN-01 chọn xác nhận từng mục khi công khai (15/12/2026, hiện hành ở [r7](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r7.toml)).
   SOC-OPEN-04 đã chốt [preset công khai](#avatar-preset-748) theo #748. Hồ sơ chưa chọn dùng fallback.
 - **Kiến trúc.** CHOICE-05 dùng SSR công khai và reads riêng sau hydrate vì cả Reader và
   Tôi đã có hai ranh giới này. App chiếu một snapshot cho API và SSR. Version hồ sơ riêng

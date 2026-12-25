@@ -1,0 +1,9 @@
+version = 1
+id = "O-04"
+revision = 2
+sha256 = "8f2e750e598ff93b2bc25cbc9a3b40ad7668fb38db9abd1f1d898c36de781af0"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu O-04@r2 với mã 8f2e750e. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

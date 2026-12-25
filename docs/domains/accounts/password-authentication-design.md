@@ -98,7 +98,7 @@ kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có m�
 **Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
 (`PRODUCT_CONFIRMED`) giữ luồng email của r1. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) áp dụng tại `/me` từ #1244.
 Mức tối thiểu 15 ký tự dưới đây thuộc đề xuất
-[O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
+[O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PRODUCT_CONFIRMED`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
 `PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):
 
 - Ba bước đăng ký dùng chung URL `/me` với **ba vạch tiến độ 40 × 6px** (tên đọc `"Bước 1 trên 3"`,

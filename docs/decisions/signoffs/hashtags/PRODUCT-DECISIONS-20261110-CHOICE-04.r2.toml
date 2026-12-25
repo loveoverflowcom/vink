@@ -1,0 +1,9 @@
+version = 1
+id = "PRODUCT-DECISIONS-20261110-CHOICE-04"
+revision = 2
+sha256 = "65b67f8786ea4c173ab0aa94c876ae43e5d7b132802a0d42f26e0423065dc02d"
+status = "ACCEPTED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu PRODUCT-DECISIONS-20261110-CHOICE-04@r2 với mã 65b67f87. Danh sách nêu rõ quyết định kiến trúc được ghi là ACCEPTED. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""

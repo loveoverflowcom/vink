@@ -1,0 +1,9 @@
+version = 1
+id = "D-15"
+revision = 2
+sha256 = "716842afee404c2856852f68ed184161d69922d3226e0131d9ec139ea4ee093b"
+status = "ACCEPTED"
+decided_on = "2026-12-25"
+source = """
+Phiên Claude Code ngày 25/12/2026. Danh sách ký 38 bản nêu D-15@r2 với mã 716842af. Danh sách nêu rõ quyết định kiến trúc được ghi là ACCEPTED. Chủ sản phẩm trả lời: “Ký cả 38 bản”.
+"""
