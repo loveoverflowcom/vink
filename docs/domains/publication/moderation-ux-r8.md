@@ -56,11 +56,13 @@ artboard trước khi ghi kết quả.
 - Các dòng khác của R7 (Lượt xem, Editor, CHOICE-01, CHOICE-03, lỗi/thiếu quyền/lịch sử rỗng)
   giữ hiệu lực.
 
-### Thay đổi trình bày ở `#desk-review` (#1154)
+### Thay đổi trình bày của kết quả kiểm duyệt (#1154)
 
-Màn `#exact-review` từ Thông báo giữ nguyên bố cục R8 ở trên. Riêng overlay `#desk-review`
-mở từ Bàn viết rút gọn trình bày theo [#1154](https://github.com/loveoverflowcom/vink/issues/1154)
-mà không đổi API, quyền hay nghĩa dữ liệu của QĐ-02/03:
+Overlay `#desk-review` mở từ Bàn viết rút gọn trình bày theo
+[#1154](https://github.com/loveoverflowcom/vink/issues/1154). Ngày 25/12/2026 chủ sản phẩm yêu cầu
+trang `#exact-review` từ Thông báo dùng cùng bố cục đó. Hai nơi dựng từ một cây trong
+`revision_review`. Không đổi API, quyền hay nghĩa dữ liệu của QĐ-02/03; phần trình bày của QĐ-01,
+QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như sau:
 
 - **Hai nhãn trạng thái độc lập:** kết quả kiểm duyệt và trạng thái công khai tách thành hai
   pill icon + chữ (`#review-publication` chỉ rút thành “Đang công khai” khi `pointer.revision_id`
@@ -74,6 +76,8 @@ mà không đổi API, quyền hay nghĩa dữ liệu của QĐ-02/03:
   bỏ dấu `·` nối giữa các liên kết; đổi “Xem bản đã gửi” và “Xem trang công khai” (hoặc
   “Xem bản khác đang công khai”) thành nút hành động xếp theo ưu tiên, desktop (544 px) đặt
   phụ trái – chính phải, mobile đặt chính trên – phụ dưới toàn chiều ngang.
+- **Riêng trang `#exact-review`:** h1 gồm nhãn nhỏ “Kiểm duyệt” và nhãn kết quả; tên tác phẩm là h2.
+  Không có Đóng; các nút rộng theo chữ, cùng hàng từ trái, nút chính trước, xếp dọc khi hẹp.
 
 ## Cây vùng
 
@@ -101,8 +105,8 @@ Step #review-appeal (thay nội dung #desk-review-content, QĐ-08)
 
 Screen #exact-review (/ban-viet?review=…&revision=…&decision=…)
   BackLink #desk-decision-back — Bàn viết
-  Heading h1 — “Kiểm duyệt” + kết quả
-  Column — cùng thứ tự #review-verdict → #review-work → #review-message
+  Heading h1 — “Kiểm duyệt” + nhãn kết quả; nhãn công khai cùng hàng
+  Column — tên tác phẩm (h2) → giờ gọn → #review-message (#1154)
   Row #review-actions — nút rộng theo chữ, cùng hàng, nút chính trước
   Disclosure #desk-review-history — hàng mở rộng
 
@@ -123,7 +127,7 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
 | --- | --- | --- |
 | Kết quả | Đã duyệt, chờ, chuyển người duyệt, từ chối, giữ nguyên, chưa nhận diện | Nhãn kết quả hiện hành ở page-title, icon theo tone. Trạng thái chưa nhận diện không suy ra duyệt. |
 | Kết quả | Quyết định cũ (DecisionVersion không còn hiện hành) | Chip “Quyết định trước đây” cạnh kết quả; một dòng trạng thái hiện tại của chính revision đó; không Sửa bài, không Xem xét lại. |
-| Thẻ tác phẩm | Pointer trỏ bản này | “Đang công khai bản này” + “Xem trang công khai”. |
+| Thẻ tác phẩm | Pointer trỏ bản này | “Đang công khai” + “Xem trang công khai”. |
 | Thẻ tác phẩm | Pointer trỏ bản khác / không có pointer / chưa rõ | Nói đúng trạng thái công khai hiện tại; link trang công khai chỉ khi có pointer; không gắn “Đang công khai” cho bản đang xem. |
 | Link bản | Bản đã gửi duyệt (có dòng `work_revision_moderation`) | “Xem bản đã gửi” + “Tạo lúc …” từ `revision.created_at`. Bản chụp chưa gửi không có link. |
 | Lời nhắn | Có / thiếu / lý do kết luận | Nhãn “Lời nhắn kiểm duyệt”. Bản từ chối thiếu lời nhắn: “Không có lời nhắn.” Lý do kết luận thay lời nhắn gốc. |
@@ -150,7 +154,7 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
 - **Xem xét lại (QĐ-08).** Nút “Xem xét lại” thay nội dung dialog bằng bước lý do và đưa focus vào ô
   lý do. ←, Hủy hoặc Escape quay về kết quả, giữ chữ, focus về nút “Xem xét lại”; Escape lần nữa mới
   đóng dialog. “Gửi yêu cầu” mới tạo POST; chống gửi trùng và giữ đúng target.
-- **Trang exact.** h1 gồm “Kiểm duyệt” và kết quả. Nút rộng theo chữ, cùng hàng, nút chính trước; chỉ
+- **Trang exact.** h1 gồm “Kiểm duyệt” và kết quả; phân cấp theo #1154 ở trên. Nút rộng theo chữ, cùng hàng, nút chính trước; chỉ
   xuống hàng full width khi hẹp hoặc chữ 200%. Lịch sử là hàng mở rộng như trong dialog.
 - **Bản đã gửi.** Thân bài dùng renderer chỉ đọc của Reader (Literata, giữ đoạn và khổ thơ), không
   editor, không Thấm, Nhận xét hay lượt xem. Lối “Kiểm duyệt” mở lại dialog của đúng tác phẩm.

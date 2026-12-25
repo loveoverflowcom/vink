@@ -1081,21 +1081,18 @@ fn was_submitted(revision: &AuthorRevision, decided: bool) -> bool {
         )
 }
 
-/// One labelled instant, such as “Quyết định lúc 09:00, 24/11/2026” (QĐ-02). Only the main
-/// decision's instant opens its exact form in place; other instants stay plain text.
+/// One labelled history instant, such as “Quyết định lúc 09:00, 24/11/2026” (QĐ-02).
 #[component]
 fn ReviewInstant(
     label: &'static str,
     instant: String,
     kind: &'static str,
-    #[prop(optional)] id: Option<&'static str>,
-    #[prop(optional)] class: &'static str,
-    #[prop(optional)] disclosure: bool,
+    class: &'static str,
 ) -> impl IntoView {
     view! {
-        <p id=id class=class data-review-time=kind>
+        <p class=class data-review-time=kind>
             {label}" "
-            <vink_patterns::Timestamp instant mode=vink_patterns::TimeMode::Absolute disclosure context=label />
+            <vink_patterns::Timestamp instant mode=vink_patterns::TimeMode::Absolute context=label />
         </p>
     }
 }
@@ -1143,21 +1140,9 @@ impl ReviewPublication {
         }
     }
 
-    fn badge_label(self) -> &'static str {
-        match self {
-            Self::Current => "Đang công khai",
-            Self::Other => "Một bản khác đang công khai",
-            Self::NoPointer => "Chưa có bản công khai",
-            Self::Private => "Chỉ mình tôi",
-            Self::Removed => "Đã gỡ tác phẩm",
-            Self::Deleted => "Đã xóa tác phẩm",
-            Self::Unknown => "Chưa rõ trạng thái công khai",
-        }
-    }
-
     fn presentation(self) -> (&'static str, IconName) {
         match self {
-            Self::Current => ("Đang công khai bản này", IconName::PublicOutline),
+            Self::Current => ("Đang công khai", IconName::PublicOutline),
             Self::Other => ("Một bản khác đang công khai", IconName::PublicOutline),
             Self::NoPointer => ("Chưa có bản công khai", IconName::VisibilityOff),
             Self::Private => ("Chỉ mình tôi", IconName::Lock),
@@ -1314,9 +1299,10 @@ fn overlay_link_view(link: OverlayLink, variant: ButtonVariant) -> impl IntoView
     }
 }
 
-/// R8 order (QĐ-01): the result first, one work card with its revision and public state, the
-/// moderation message, actions, then a collapsed history. Xem xét lại replaces everything below
-/// the dialog title (or below the page heading) with its own step (QĐ-08).
+/// One layout for the Desk dialog and the exact page (#1154): result and public state as two
+/// badges, the work title as the main heading, one compact time, the message, actions, then a
+/// collapsed history. Xem xét lại replaces everything below the dialog title (or below the page
+/// heading) with its own step (QĐ-08).
 fn revision_review(
     data: &AuthorWorkReview,
     index: usize,
@@ -1351,7 +1337,7 @@ fn revision_review(
     .map(str::to_owned);
     let title = draft_list::display_title(&revision.title);
     let publication = review_publication(&data.state, &revision.revision_id);
-    let (public_note, public_icon) = publication.presentation();
+    let (pub_label, public_icon) = publication.presentation();
     let appeal = appeal_for_decision(data, &revision.revision_id, version, true);
     let resolution = is_appeal_resolution(appeal, version);
     let label = verdict_label(status, appeal, version);
@@ -1398,7 +1384,6 @@ fn revision_review(
             None
         }
     });
-    let can_start = move || can_submit && display_appeal.with(Option::is_none);
     // QĐ-07: the dialog follows the exact page. Sửa bài needs the current decision, the
     // server's action_required and no review request yet.
     let action_required = !historical && decision.is_some_and(|decision| decision.action_required);
@@ -1448,201 +1433,113 @@ fn revision_review(
         </div>
     });
 
-    if !exact {
-        let time_open = RwSignal::new(false);
-        let pub_badge = publication.badge_label();
-        let pub_id = publication.id();
-        let revision_id_attr = revision.revision_id.clone();
-        let created_at = revision.created_at.clone();
-        let decided_at = decision.map(|record| record.decided_at.clone());
-        let submitted_opt = has_submitted.then_some(revision_href);
-        let edit_opt = action_required.then_some(edit_href);
-        let plan = Memo::new(move |_| {
-            let appealed = display_appeal.with(Option::is_some);
-            overlay_action_plan(
-                publication,
-                submitted_opt.clone(),
-                public_href.clone(),
-                edit_opt.clone().filter(|_| !appealed),
-                can_submit && !appealed,
-            )
-        });
-        let verdict = view! {
-            <section id="review-verdict" class="vk-review__verdict" aria-label="Kết quả kiểm duyệt"
-                hidden=move || step.with(Option::is_some)>
-                <div class="vk-review-badges">
-                    <span class="vk-review-status vk-review-badge" data-tone=tone>
-                        <vink_ui::Icon name=status_icon(status) size=IconSize::Small />
-                        <span class="vk-review-status__label">{label}</span>
-                    </span>
-                    <span id="review-publication" class="vk-review-badge vk-review-badge--publication" data-publication=pub_id>
-                        <vink_ui::Icon name=public_icon size=IconSize::Small />
-                        <span>{pub_badge}</span>
-                    </span>
-                    {historical.then(|| view! {
-                        <span id="review-superseded" class="vk-review-chip">"Quyết định trước đây"</span>
-                    })}
-                </div>
-            </section>
-        };
-        let time_view = match decided_at {
-            Some(decided_at) => {
-                let decided_summary = decided_at.clone();
-                view! {
-                    <div
-                        class="vk-review-time"
-                        on:keydown=move |event| {
-                            if event.key() == "Escape" && time_open.get_untracked() {
-                                event.prevent_default();
-                                event.stop_propagation();
-                                time_open.set(false);
-                            }
-                        }
-                    >
-                        <Button
-                            id="review-time-toggle"
-                            variant=ButtonVariant::Text
-                            expanded=Signal::derive(move || time_open.get())
-                            controls="review-time-details"
-                            on_press=move |_| time_open.update(|open| *open = !*open)
-                        >
-                            <span class="sr-only">"Quyết định lúc "</span>
-                            <vink_patterns::Timestamp instant=decided_summary mode=vink_patterns::TimeMode::CompactDot context="Quyết định lúc" />
-                            <span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore size=IconSize::Small /></span>
-                            <span class="sr-only">" — Xem đủ mốc thời gian"</span>
-                        </Button>
-                        <div id="review-time-details" class="vk-review-time__details" hidden=move || !time_open.get()>
-                            <p id="review-decided-at" class="vk-review-time__row" data-review-time="decision">
-                                <span class="vk-review-time__label">"Quyết định lúc"</span>
-                                <vink_patterns::Timestamp instant=decided_at mode=vink_patterns::TimeMode::Absolute context="Quyết định lúc" />
-                            </p>
-                            <p id="review-revision" class="vk-review-time__row" data-review-time="capture">
-                                <span class="vk-review-time__label">"Tạo lúc"</span>
-                                <vink_patterns::Timestamp instant=created_at mode=vink_patterns::TimeMode::Absolute context="Tạo lúc" />
-                            </p>
-                        </div>
-                    </div>
-                }.into_any()
-            }
-            None => view! {
-                <p id="review-revision" class="vk-review-time__single" data-review-time="capture">
-                    <span class="vk-review-time__prefix">"Tạo · "</span>
-                    <vink_patterns::Timestamp instant=created_at mode=vink_patterns::TimeMode::CompactDot disclosure=true context="Tạo lúc" />
-                </p>
-            }.into_any(),
-        };
-        let card = view! {
-            <section id="review-work" class="vk-review-work" aria-labelledby="review-work-title"
-                data-review-revision=revision_id_attr>
-                <h3 id="review-work-title" class="vk-review-work__title">{title}</h3>
-                {time_view}
-                {current_state.map(|current| view! {
-                    <p id="review-current-state" class="vk-review-work__current">"Kết quả hiện tại của bản này: " {current}</p>
-                })}
-            </section>
-        };
-        let message = message.map(|text| {
-            view! {
-                <section id="review-message" class="vk-review-message" aria-labelledby="review-message-label">
-                    <p id="review-message-label" class="vk-review-message__label">{message_label}</p>
-                    <p class="vk-review-message__text wrap-anywhere whitespace-pre-wrap" data-muted=muted.then_some("true")>{text}</p>
-                </section>
-            }
-        });
-        return view! {
-            <article class="vk-review vk-review--overlay">
-                {verdict}
-                <div class="vk-review__body" hidden=move || step.with(Option::is_some)>
-                    {card}
-                    {message}
-                    {move || display_appeal.get().filter(|_| !resolution).map(|appeal| view! {
-                        <div class="vk-review__appeal">{appeal_summary(appeal)}</div>
-                    })}
-                    {move || {
-                        let current = plan.get();
-                        let primary_edit = current.primary_edit;
-                        let show_appeal = current.show_appeal;
-                        let appeal_variant = current.appeal_variant;
-                        let action_links = current.action_links;
-                        let secondary_links = current.secondary_links;
-                        view! {
-                            <div id="review-actions" class="vk-review-actions">
-                                {primary_edit.map(|href| view! {
-                                    // A real link, so the Desk's leave guard sees the navigation (QĐ-07).
-                                    <a id="review-edit" href=href class=ButtonVariant::Filled.classes()>
-                                        <vink_ui::Icon name=IconName::Edit size=IconSize::Small />
-                                        <span class="vk-ui-button__label">"Sửa bài"</span>
-                                    </a>
-                                })}
-                                {show_appeal.then(|| appeal_target.get_value().map(|target| view! {
-                                    <StartAppeal target actions variant=appeal_variant />
-                                }))}
-                                {action_links.into_iter().map(|(link, variant)| overlay_link_view(link, variant)).collect_view()}
-                            </div>
-                            {(!secondary_links.is_empty()).then(|| view! {
-                                <div class="vk-review-links">
-                                    {secondary_links.into_iter().map(|link| overlay_link_view(link, ButtonVariant::Tonal)).collect_view()}
-                                </div>
-                            })}
-                        }
-                    }}
-                    {history}
-                </div>
-                {move || step.get().map(|step| view! { <AppealStep step actions exact /> })}
-            </article>
-        }.into_any();
-    }
-
-    let status_line = view! {
-        <span class="vk-review-status" data-tone=tone>
-            <vink_ui::Icon name=status_icon(status) />
+    let time_open = RwSignal::new(false);
+    let pub_id = publication.id();
+    let revision_id_attr = revision.revision_id.clone();
+    let created_at = revision.created_at.clone();
+    let decided_at = decision.map(|record| record.decided_at.clone());
+    let submitted_opt = has_submitted.then_some(revision_href);
+    let edit_opt = action_required.then_some(edit_href);
+    let plan = Memo::new(move |_| {
+        let appealed = display_appeal.with(Option::is_some);
+        overlay_action_plan(
+            publication,
+            submitted_opt.clone(),
+            public_href.clone(),
+            edit_opt.clone().filter(|_| !appealed),
+            can_submit && !appealed,
+        )
+    });
+    let status_badge = view! {
+        <span class="vk-review-status vk-review-badge" data-tone=tone>
+            <vink_ui::Icon name=status_icon(status) size=IconSize::Small />
             <span class="vk-review-status__label">{label}</span>
         </span>
-        {historical.then(|| view! {
-            <span class="sr-only">" · "</span>
-            <span id="review-superseded" class="vk-review-chip">"Quyết định trước đây"</span>
-        })}
+    };
+    // The exact page has no dialog title, so its h1 names Kiểm duyệt and the result.
+    let result = if exact {
+        view! {
+            <h1 class="vk-review__heading">
+                <span class="vk-review__eyebrow">"Kiểm duyệt"<span class="sr-only">": "</span></span>
+                {status_badge}
+            </h1>
+        }
+        .into_any()
+    } else {
+        status_badge.into_any()
     };
     let verdict = view! {
         // The exact page's own section already names this region; the dialog names it here.
-        <section id="review-verdict" class="vk-review__verdict">
-            <h1 class="vk-review__heading">
-                <span class="vk-review__eyebrow">"Kiểm duyệt"<span class="sr-only">": "</span></span>
-                {status_line}
-            </h1>
-            {(decision.is_none() && matches!(status, Decision::Pending | Decision::NeedsAdmin)).then(|| view! {
-                <p class="vk-review__decided">"Chưa có quyết định"</p>
-            })}
-            {decision.map(|record| view! {
-                <ReviewInstant id="review-decided-at" label="Quyết định lúc" instant=record.decided_at.clone()
-                    kind="decision" class="vk-review__decided" disclosure=true />
-            })}
+        <section id="review-verdict" class="vk-review__verdict" aria-label=(!exact).then_some("Kết quả kiểm duyệt")
+            hidden=move || !exact && step.with(Option::is_some)>
+            <div class="vk-review-badges">
+                {result}
+                <span id="review-publication" class="vk-review-badge vk-review-badge--publication" data-publication=pub_id>
+                    <vink_ui::Icon name=public_icon size=IconSize::Small />
+                    <span>{pub_label}</span>
+                </span>
+                {historical.then(|| view! {
+                    <span id="review-superseded" class="vk-review-chip">"Quyết định trước đây"</span>
+                })}
+            </div>
         </section>
     };
-
-    let work_title =
-        view! { <h2 id="review-work-title" class="vk-review-work__title">{title}</h2> };
+    let time_view = match decided_at {
+        Some(decided_at) => {
+            let decided_summary = decided_at.clone();
+            view! {
+                <div
+                    class="vk-review-time"
+                    on:keydown=move |event| {
+                        if event.key() == "Escape" && time_open.get_untracked() {
+                            event.prevent_default();
+                            event.stop_propagation();
+                            time_open.set(false);
+                        }
+                    }
+                >
+                    <Button
+                        id="review-time-toggle"
+                        variant=ButtonVariant::Text
+                        expanded=Signal::derive(move || time_open.get())
+                        controls="review-time-details"
+                        on_press=move |_| time_open.update(|open| *open = !*open)
+                    >
+                        <span class="sr-only">"Quyết định lúc "</span>
+                        <vink_patterns::Timestamp instant=decided_summary mode=vink_patterns::TimeMode::CompactDot context="Quyết định lúc" />
+                        <span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore size=IconSize::Small /></span>
+                        <span class="sr-only">" — Xem đủ mốc thời gian"</span>
+                    </Button>
+                    <div id="review-time-details" class="vk-review-time__details" hidden=move || !time_open.get()>
+                        <p id="review-decided-at" class="vk-review-time__row" data-review-time="decision">
+                            <span class="vk-review-time__label">"Quyết định lúc"</span>
+                            <vink_patterns::Timestamp instant=decided_at mode=vink_patterns::TimeMode::Absolute context="Quyết định lúc" />
+                        </p>
+                        <p id="review-revision" class="vk-review-time__row" data-review-time="capture">
+                            <span class="vk-review-time__label">"Tạo lúc"</span>
+                            <vink_patterns::Timestamp instant=created_at mode=vink_patterns::TimeMode::Absolute context="Tạo lúc" />
+                        </p>
+                    </div>
+                </div>
+            }.into_any()
+        }
+        None => view! {
+            <p id="review-revision" class="vk-review-time__single" data-review-time="capture">
+                <span class="vk-review-time__prefix">"Tạo · "</span>
+                <vink_patterns::Timestamp instant=created_at mode=vink_patterns::TimeMode::CompactDot disclosure=true context="Tạo lúc" />
+            </p>
+        }.into_any(),
+    };
+    let work_title = if exact {
+        view! { <h2 id="review-work-title" class="vk-review-work__title">{title}</h2> }.into_any()
+    } else {
+        view! { <h3 id="review-work-title" class="vk-review-work__title">{title}</h3> }.into_any()
+    };
     let card = view! {
         <section id="review-work" class="vk-review-work" aria-labelledby="review-work-title"
-            data-review-revision=revision.revision_id.clone()>
+            data-review-revision=revision_id_attr>
             {work_title}
-            <p id="review-revision" class="vk-review-work__row">
-                {has_submitted.then(|| view! {
-                    <vink_ui::Link attr:id="review-submitted" href=revision_href>"Xem bản đã gửi"</vink_ui::Link>
-                    <span aria-hidden="true">"·"</span>
-                })}
-                <span data-review-time="capture">
-                    "Tạo lúc "
-                    <vink_patterns::Timestamp instant=revision.created_at.clone() mode=vink_patterns::TimeMode::Absolute context="Tạo lúc" />
-                </span>
-            </p>
-            <p id="review-publication" class="vk-review-work__row vk-review__note">
-                <vink_ui::Icon name=public_icon /><span>{public_note}</span>
-                {public_href.map(|href| view! {
-                    <span aria-hidden="true">"·"</span>
-                    <vink_ui::Link attr:id="review-public-page" href>"Xem trang công khai"</vink_ui::Link>
-                })}
-            </p>
+            {time_view}
             {current_state.map(|current| view! {
                 <p id="review-current-state" class="vk-review-work__current">"Kết quả hiện tại của bản này: " {current}</p>
             })}
@@ -1656,13 +1553,8 @@ fn revision_review(
             </section>
         }
     });
-    let start_variant = if action_required {
-        ButtonVariant::Tonal
-    } else {
-        ButtonVariant::Filled
-    };
     view! {
-        <article class="vk-review" data-exact="true">
+        <article class="vk-review" class:vk-review--overlay=!exact data-exact=exact.then_some("true")>
             {verdict}
             <div class="vk-review__body" hidden=move || step.with(Option::is_some)>
                 {card}
@@ -1670,20 +1562,34 @@ fn revision_review(
                 {move || display_appeal.get().filter(|_| !resolution).map(|appeal| view! {
                     <div class="vk-review__appeal">{appeal_summary(appeal)}</div>
                 })}
-                <div id="review-actions" class="vk-review-actions">
-                    {action_required.then(|| view! {
-                        <Show when=move || display_appeal.with(Option::is_none)>
-                            // A real link, so the Desk's leave guard sees the navigation (QĐ-07).
-                            <a id="review-edit" href=edit_href.clone() class=ButtonVariant::Filled.classes()>
-                                <vink_ui::Icon name=IconName::Edit size=vink_ui::IconSize::Small />
-                                <span class="vk-ui-button__label">"Sửa bài"</span>
-                            </a>
-                        </Show>
-                    })}
-                    <Show when=can_start>
-                        {appeal_target.get_value().map(|target| view! { <StartAppeal target actions variant=start_variant /> })}
-                    </Show>
-                </div>
+                {move || {
+                    let current = plan.get();
+                    let primary_edit = current.primary_edit;
+                    let show_appeal = current.show_appeal;
+                    let appeal_variant = current.appeal_variant;
+                    let action_links = current.action_links;
+                    let secondary_links = current.secondary_links;
+                    view! {
+                        <div id="review-actions" class="vk-review-actions">
+                            {primary_edit.map(|href| view! {
+                                // A real link, so the Desk's leave guard sees the navigation (QĐ-07).
+                                <a id="review-edit" href=href class=ButtonVariant::Filled.classes()>
+                                    <vink_ui::Icon name=IconName::Edit size=IconSize::Small />
+                                    <span class="vk-ui-button__label">"Sửa bài"</span>
+                                </a>
+                            })}
+                            {show_appeal.then(|| appeal_target.get_value().map(|target| view! {
+                                <StartAppeal target actions variant=appeal_variant />
+                            }))}
+                            {action_links.into_iter().map(|(link, variant)| overlay_link_view(link, variant)).collect_view()}
+                        </div>
+                        {(!secondary_links.is_empty()).then(|| view! {
+                            <div class="vk-review-links">
+                                {secondary_links.into_iter().map(|link| overlay_link_view(link, ButtonVariant::Tonal)).collect_view()}
+                            </div>
+                        })}
+                    }
+                }}
                 {history}
             </div>
             {move || step.get().map(|step| view! { <AppealStep step actions exact /> })}
@@ -1943,6 +1849,13 @@ mod tests {
             text.contains("Quyết định lúc") && text.contains("Tạo lúc"),
             "{text}"
         );
+        // Same hierarchy as the dialog (#1154): badges, then the work title, one compact time.
+        assert!(
+            opening_tag(&html, "id=\"review-work-title\"").starts_with("<h2"),
+            "{html}"
+        );
+        assert!(html.contains("id=\"review-time-toggle\""), "{html}");
+        assert!(!html.contains("vk-review--overlay"), "{html}");
         assert!(html.contains("datetime=\"2026-11-24T10:15:00Z\""));
         assert!(html.contains("datetime=\"2026-10-30T08:00:00Z\""));
         assert!(!text.contains("Thời điểm"), "{text}");
@@ -1952,7 +1865,7 @@ mod tests {
             "{html}"
         );
         assert!(html.contains(&format!("data-review-revision=\"{revision}\"")));
-        assert!(text.contains("Xem bản đã gửi") && text.contains("Đang công khai bản này"));
+        assert!(text.contains("Xem bản đã gửi") && text.contains("Đang công khai"));
         assert!(
             html.contains(&format!("href=\"/w/{work}\"")) && text.contains("Xem trang công khai")
         );
@@ -2455,7 +2368,6 @@ mod tests {
             text.contains("Đã duyệt") && text.contains("Đang công khai"),
             "{text}"
         );
-        assert!(!text.contains("Đang công khai bản này"), "{text}");
         assert!(
             opening_tag(&html, "id=\"review-work-title\"").starts_with("<h3"),
             "{html}"

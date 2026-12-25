@@ -55,19 +55,13 @@ async function stop(child) {
 }
 
 async function reviewHeadings(page, exact) {
-  // Exact notifications keep R8 order (verdict 24/600 -> work card -> message).
-  // Desk overlay (#1154) puts two badges -> 24/600 work title -> optional message.
-  const order = exact
-    ? ['#review-verdict', '#review-work', '#review-publication', '#review-message']
-    : ['#review-verdict', '#review-publication', '#review-work', '#review-message'];
+  // The dialog and the exact page share #1154: two badges -> 24/600 work title -> optional message.
+  const order = ['#review-verdict', '#review-publication', '#review-work', '#review-message'];
   const outline = await page.eval(`(() => ({title:document.querySelector('#desk-review-content #review-work-title')?.tagName,
     messageHeading:Boolean(document.querySelector('.vk-review-message .vk-ui-heading, .vk-review-message > h2, .vk-review-message > h4')),
     prefix:document.querySelector('.vk-review-message__label')?.textContent,
-    verdictLarger: ${exact}
-      ? parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize) >
-        parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize)
-      : parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize) >
-        parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize),
+    titleLarger: parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize) >
+      parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize),
     hierarchy: ${JSON.stringify(order)}.every((selector, index, order) => {
       const node = document.querySelector(selector);
       return node && (index === 0 || Boolean(document.querySelector(order[index - 1]).compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -75,7 +69,7 @@ async function reviewHeadings(page, exact) {
   const {nodes} = await page.send('Accessibility.getFullAXTree');
   const region = nodes.find(node => !node.ignored && node.name?.value === 'Kết quả kiểm duyệt' && ['region', 'section'].includes(node.role?.value));
   console.log(`  verdict outline ${exact ? 'exact' : 'Desk'}: ${JSON.stringify({...outline, region:region?.role?.value})}`);
-  assert.deepEqual(outline, {title:exact ? 'H2' : 'H3', messageHeading:false, prefix:'Lời nhắn kiểm duyệt', verdictLarger:true, hierarchy:true});
+  assert.deepEqual(outline, {title:exact ? 'H2' : 'H3', messageHeading:false, prefix:'Lời nhắn kiểm duyệt', titleLarger:true, hierarchy:true});
   assert.ok(region, 'verdict region reaches Chrome accessibility tree');
 }
 
@@ -188,15 +182,14 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
         .map(el => [el.tagName, el.className, Math.round(el.getBoundingClientRect().width)])`));
     }
     assert.deepEqual({...geometry, lines:undefined}, {painted:true, message, clipped:false, overflow:false, title, titleClipped:false, lines:undefined}, `${surface} ${width}/${theme}/${scale}`);
-    // R8 puts the work name in a padded card at section size (LayoutSpec R8): inside the 456px
-    // Desk dialog this long sample name takes three lines; the exact page keeps two.
+    // The work name is the page-title heading (#1154): inside the 456px Desk dialog this long sample
+    // name takes three lines; the wider exact page keeps two.
     const maxLines = surface === 'desk' ? 3 : 2;
     if (width === 1440 && scale === 100) assert.ok(geometry.lines <= maxLines, `${surface} standard title wraps to at most ${maxLines} lines (${geometry.lines})`);
     if (width === 1280 && scale === 100) {
-      const timeSelector = surface === 'desk' ? '#review-time-toggle' : '#review-revision';
       await textContrast(page, theme, `r7-review-${outcome}-${surface}`, [
         '#review-work-title', '.vk-review-status__label', '#review-publication > span',
-        '.vk-review-message__text', timeSelector, '.vk-review-message__label',
+        '.vk-review-message__text', '#review-time-toggle', '.vk-review-message__label',
       ]);
     }
     if (scale !== 150 || width === 1024) {
