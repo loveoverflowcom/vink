@@ -163,7 +163,7 @@ hồ sơ tác giả.
   định nghĩa cả projection công khai lẫn phiên bản được chủ sửa.
 - **Web.** [Tôi → Chỉnh hồ sơ](../../../apps/vink-web/src/pages/profile.rs) giữ nháp trong RAM
   của generation đang xác nhận. Theo [#609/#724](../accounts/account-profile-design.md),
-  mỗi lần chốt đưa riêng một trường vào PUT và giữ nguyên chữ đang gõ ở các ô khác. App trả 409
+  mỗi lần người dùng xác nhận đưa riêng một trường vào PUT và giữ nguyên chữ đang gõ ở các ô khác. Rời ô không gửi. App trả 409
   khi phiên bản cũ. Web đọc hồ sơ hiện hành rồi thử lại đúng trường nội dung tối đa một lần.
   Ẩn lưu ngay. Công khai cần xác nhận đúng mục trên phiên bản hiện hành. Khi mất phản hồi ghi, Web đọc lại trong
   đúng phiên và giữ chữ để thử lại. Phiên riêng dừng ngay khi có dấu hiệu đổi cookie.

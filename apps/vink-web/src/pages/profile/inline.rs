@@ -127,6 +127,17 @@ pub(super) enum Status {
     ReviewPrivacy,
     Saved,
 }
+/// What the ✓ / ✕ pair beside a text field can do now. Leaving the field decides nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Confirm {
+    /// The field shows the stored text.
+    Hidden,
+    /// The text on screen is the one being written.
+    Saving,
+    /// `cancel` is false while the outcome of exactly this text is unknown: nothing to return to.
+    Ready { retry: bool, cancel: bool },
+}
+
 #[derive(Debug, Default)]
 struct Edit {
     policy_version: Option<i64>,
@@ -190,8 +201,20 @@ impl Editor {
         true
     }
     pub fn input(&mut self, field: Field, raw: String) {
+        let stored = field.stored(&self.acked).display();
+        let active = self.flight.as_ref().is_some_and(|f| f.field == field);
         let edit = self.edits.entry(field).or_default();
-        if edit.raw.as_ref() == Some(&raw) {
+        if *edit.raw.as_ref().unwrap_or(&stored) == raw {
+            return;
+        }
+        // A finished attempt belongs to its original text. New typing must not inherit
+        // the retry action or keep a leave guard after restoring the current profile.
+        if !active && matches!(edit.status, Status::Retry | Status::Unconfirmed) {
+            *edit = Edit::default();
+        }
+        if !active && edit.intent.is_none() && raw == stored {
+            // Typing back to the stored text leaves nothing to save, cancel or guard.
+            *edit = Edit::default();
             return;
         }
         edit.raw = Some(raw);
@@ -286,20 +309,54 @@ impl Editor {
         self.edits.get(&field).is_some_and(|e| e.invalid)
     }
     pub fn status(&self, field: Field) -> Status {
-        if self.flight.as_ref().is_some_and(|f| f.field == field) {
-            return match (self.reading, self.recovery) {
-                (false, Some(ReadBack::Stale(_))) => Status::RefreshFailed,
-                (false, Some(ReadBack::Unknown)) => Status::CheckFailed,
-                _ => Status::Saving,
+        let active = self.flight.as_ref().is_some_and(|f| f.field == field);
+        if active
+            && !self.reading
+            && let Some(reason) = self.recovery
+        {
+            return match reason {
+                ReadBack::Stale(_) => Status::RefreshFailed,
+                ReadBack::Unknown => Status::CheckFailed,
             };
         }
         self.edits.get(&field).map_or(Status::Idle, |e| {
-            if e.invalid && e.status == Status::Idle {
+            if e.invalid {
                 Status::Invalid
+            } else if e.raw.is_some() && e.intent.as_ref().is_some_and(|(g, _)| *g != e.generation)
+            {
+                // The queue still owns an older confirmation, not the text on screen.
+                Status::Idle
+            } else if active {
+                Status::Saving
             } else {
                 e.status
             }
         })
+    }
+    pub fn confirm(&self, field: Field) -> Confirm {
+        let Some(edit) = self.edits.get(&field) else {
+            return Confirm::Hidden;
+        };
+        let decided = edit
+            .intent
+            .as_ref()
+            .is_some_and(|(generation, _)| *generation == edit.generation);
+        match self.status(field) {
+            Status::Queued | Status::Saving if decided => Confirm::Saving,
+            Status::CheckFailed | Status::RefreshFailed => Confirm::Ready {
+                retry: true,
+                cancel: !decided,
+            },
+            Status::Retry | Status::Unconfirmed => Confirm::Ready {
+                retry: true,
+                cancel: true,
+            },
+            _ if edit.raw.is_some() => Confirm::Ready {
+                retry: false,
+                cancel: true,
+            },
+            _ => Confirm::Hidden,
+        }
     }
     pub fn unsaved(&self) -> bool {
         self.flight.is_some()
@@ -363,7 +420,13 @@ impl Editor {
 
     fn apply_snapshot(&mut self, stored: OwnProfile) {
         for (&field, edit) in &mut self.edits {
-            if edit.intent.is_some()
+            if edit.intent.is_none()
+                && let Some(raw) = &edit.raw
+                && *raw == field.stored(&stored).display()
+            {
+                // The ACK or a peer update caught up with an uncommitted draft.
+                *edit = Edit::default();
+            } else if edit.intent.is_some()
                 && edit
                     .policy_version
                     .is_some_and(|version| version != stored.profile_version)
@@ -517,6 +580,158 @@ mod tests {
         );
         editor.clear_notices(stored.profile_version);
         assert_eq!(editor.status(field), Status::Idle);
+    }
+
+    #[test]
+    fn typing_alone_offers_save_and_cancel_without_queueing_a_write() {
+        let ready = Confirm::Ready {
+            retry: false,
+            cancel: true,
+        };
+        let mut e = Editor::new(initial());
+        assert_eq!(e.confirm(Name), Confirm::Hidden);
+        e.input(Name, "Tên mới".into());
+        assert_eq!(e.confirm(Name), ready);
+        assert!(e.start().is_none());
+        e.input(Name, initial().pen_name);
+        assert_eq!(e.confirm(Name), Confirm::Hidden);
+        assert!(!e.unsaved());
+
+        e.input(Name, "Tên mới".into());
+        e.escape(Name);
+        assert_eq!(e.text(Name), initial().pen_name);
+        assert_eq!(e.confirm(Name), Confirm::Hidden);
+        assert!(!e.unsaved());
+
+        commit(&mut e, Name, " ");
+        assert_eq!(e.status(Name), Status::Invalid);
+        assert_eq!(e.confirm(Name), ready);
+        assert!(e.start().is_none());
+    }
+
+    #[test]
+    fn confirm_follows_one_write_through_success_newer_typing_and_failure() {
+        let mut e = Editor::new(initial());
+        commit(&mut e, Name, "Tên");
+        assert_eq!(e.confirm(Name), Confirm::Saving);
+        e.start().unwrap();
+        assert_eq!(e.confirm(Name), Confirm::Saving);
+        // Typing back to the old stored text still differs from the write in progress.
+        e.input(Name, initial().pen_name);
+        assert!(matches!(
+            e.confirm(Name),
+            Confirm::Ready { retry: false, .. }
+        ));
+        e.escape(Name);
+        assert_eq!(e.text(Name), "Tên");
+        assert_eq!(e.confirm(Name), Confirm::Saving);
+
+        e.recovery = Some(ReadBack::Unknown);
+        assert_eq!(e.status(Name), Status::CheckFailed);
+        assert_eq!(
+            e.confirm(Name),
+            Confirm::Ready {
+                retry: true,
+                cancel: false
+            }
+        );
+        let mut stored = initial();
+        stored.pen_name = "Tên".into();
+        stored.profile_version += 1;
+        e.reconcile(stored.clone(), ReadBack::Unknown);
+        assert_eq!(
+            e.confirm(Name),
+            Confirm::Ready {
+                retry: true,
+                cancel: true
+            }
+        );
+        e.escape(Name);
+        assert_eq!(e.confirm(Name), Confirm::Hidden);
+
+        commit(&mut e, Name, "Tên khác");
+        e.start().unwrap();
+        stored.pen_name = "Tên khác".into();
+        stored.profile_version += 1;
+        e.acknowledge(stored);
+        assert_eq!(e.status(Name), Status::Saved);
+        assert_eq!(e.confirm(Name), Confirm::Hidden);
+    }
+
+    #[test]
+    fn settled_failure_does_not_follow_a_different_draft() {
+        for lost in [false, true] {
+            let mut e = Editor::new(initial());
+            commit(&mut e, Name, "Tên bị lỗi");
+            e.start().unwrap();
+            if lost {
+                e.reconcile(initial(), ReadBack::Unknown);
+            } else {
+                e.refused();
+            }
+            e.input(Name, "Nháp khác".into());
+            assert_eq!(e.status(Name), Status::Idle);
+            assert_eq!(
+                e.confirm(Name),
+                Confirm::Ready {
+                    retry: false,
+                    cancel: true
+                }
+            );
+            e.input(Name, initial().pen_name);
+            assert_eq!(e.confirm(Name), Confirm::Hidden);
+            assert!(!e.unsaved());
+            assert!(e.start().is_none());
+        }
+    }
+
+    #[test]
+    fn retyping_the_exact_in_flight_value_leaves_no_draft_after_ack() {
+        let mut e = Editor::new(initial());
+        commit(&mut e, Name, "Tên");
+        let mut stored = initial();
+        stored.pen_name = e.start().unwrap().command.pen_name;
+        stored.profile_version += 1;
+        e.input(Name, "Tên khác".into());
+        assert_eq!(e.status(Name), Status::Idle);
+        e.input(Name, stored.pen_name.clone());
+        assert!(e.unsaved());
+        e.acknowledge(stored);
+        assert_eq!(e.confirm(Name), Confirm::Hidden);
+        assert_eq!(e.status(Name), Status::Idle);
+        assert!(!e.unsaved());
+        assert!(e.start().is_none());
+    }
+
+    #[test]
+    fn privacy_write_and_repeated_confirmation_never_pick_up_another_draft() {
+        let mut e = Editor::new(initial());
+        e.input(Name, "Tên mới".into());
+        e.input(Bio, "Chưa công khai".into());
+        e.set_policy(Policy::Bio, Visibility::Everyone, e.acked.profile_version);
+        let privacy = e.start().unwrap().command;
+        assert_eq!(privacy.pen_name, initial().pen_name);
+        assert_eq!(privacy.bio, initial().bio);
+        assert_eq!(privacy.confirmed_public_field.as_deref(), Some("bio"));
+        e.commit(Name);
+        e.commit(Name);
+        assert!(e.start().is_none());
+        let mut stored = initial();
+        stored.profile_version += 1;
+        stored.policies = privacy.policies;
+        e.acknowledge(stored.clone());
+        let write = e.start().unwrap().command;
+        assert_eq!(write.expected_version, stored.profile_version);
+        assert_eq!(write.pen_name, "Tên mới");
+        assert_eq!(write.bio, initial().bio);
+        assert_eq!(write.confirmed_public_field, None);
+        e.commit(Name);
+        stored.pen_name = write.pen_name;
+        stored.profile_version += 1;
+        e.acknowledge(stored);
+        assert!(e.start().is_none());
+        assert_eq!(e.text(Bio), "Chưa công khai");
+        assert!(e.unsaved());
     }
 
     #[test]

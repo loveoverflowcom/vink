@@ -83,7 +83,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor(has('#author-handle-refresh'), 'Handle read failure offers a local retry');
   const beforeProfile = await page.eval("fetch('/api/v1/me/profile').then(r => r.json())");
   const bio = 'Bản nháp Bio trong khi đổi địa chỉ';
-  // Keep a separate unfinished profile edit without a text-field blur commit.
+  // Keep a separate unfinished profile edit while the Handle row changes.
   await page.eval(`(() => {const el=${has('#profile-bio')};el.value=${JSON.stringify(bio)};
     el.dispatchEvent(new InputEvent('input',{bubbles:true}));})()`);
   await page.click('#author-handle-refresh');

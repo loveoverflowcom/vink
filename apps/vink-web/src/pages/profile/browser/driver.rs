@@ -277,14 +277,12 @@ impl Form {
         Some(driver)
     }
 
-    pub fn commit(self, field: Field) {
-        self.change(|e| e.commit(field));
-        self.pump()
-    }
     pub fn pump(self) {
         self.0.with_value(Driver::pump)
     }
-    pub fn retry(self, field: Field) {
+    /// Text buttons and shortcuts share one validation pass. A failed read-back
+    /// must settle the outstanding write before the queue can advance.
+    pub fn save(self, field: Field) {
         if self.read(|e| matches!(e.status(field), Status::CheckFailed | Status::RefreshFailed)) {
             self.0.with_value(|d| {
                 if let Some(reason) = d.state.with_untracked(|e| e.recovery) {

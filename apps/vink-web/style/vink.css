@@ -6200,6 +6200,18 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 /* Chỉnh hồ sơ R5 (#478): borderless grouped settings. Required state and the scope/commit hints
  * live in native semantics and aria-describedby; errors and save status stay visible. */
 .vk-profile-form .vk-ui-field__required { display: none; }
+/* ✓ / ✕: a 36px painted tile centred in the full target, clear of the indicator line. */
+.vk-profile-confirm .vk-ui-icon-button {
+  padding: 5px;
+  border-radius: calc(var(--vk-radius-control-40) + 6px);
+  background-clip: content-box;
+}
+.vk-profile-confirm .vk-ui-icon-button::after { inset: 5px; border-radius: var(--vk-radius-control-40); }
+.vk-profile-confirm .vk-ui-icon-button[data-surface="standard"]:not([data-state="pending"]) {
+  background-color: var(--vk-action-primary-container);
+  color: var(--vk-action-primary-content);
+}
+.vk-profile-confirm .vk-ui-icon-button .vk-ui-icon { inline-size: var(--vk-size-icon-sm); block-size: var(--vk-size-icon-sm); }
 .vk-profile-settings-list { display: grid; gap: 2px; min-inline-size: 0; }
 .vk-profile-setting-row {
   container: vk-profile-setting / inline-size;
