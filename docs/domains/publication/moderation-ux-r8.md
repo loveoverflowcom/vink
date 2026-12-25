@@ -84,36 +84,34 @@ QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như
 ```text
 Overlay #desk-review (Sheet; giữa màn ≥ 760 px, neo đáy < 760 px)
   Region #entry-heading — “Kiểm duyệt” label 14/600 on-surface-variant + Đóng
-  Column #desk-review-content
-    Region #review-verdict — icon tone (không ô nền) + kết quả page-title 24/600
-      Chip #review-superseded — “Quyết định trước đây”, chỉ khi đích là quyết định cũ (QĐ-09)
-      Text #review-decided-at — “Quyết định lúc …” khi có decided_at
-    Card #review-work — tên tác phẩm của đúng bản đang xem
-      Row #review-revision — link “Xem bản đã gửi” + “Tạo lúc …” (QĐ-02/03)
-      Row #review-publication — trạng thái công khai theo pointer
-        Link #review-public-page — “Xem trang công khai”, chỉ khi có pointer, đặt trên dòng trạng thái
-      Text #review-current-state — quyết định cũ: trạng thái hiện tại của chính bản đó (QĐ-09)
-    Region #review-message — nhãn hiện “Lời nhắn kiểm duyệt” + lời nhắn; lý do kết luận thay lời nhắn gốc
-    Region #review-actions — Sửa bài (QĐ-07) · Xem xét lại (khi server cho phép); không có ở quyết định cũ
-    Disclosure #desk-review-history — hàng mở rộng “Lịch sử”, đóng mặc định
-      Item — kết quả · giờ quyết định · “Xem bản này” (WorkId + RevisionId)
+  Article — cây chung (#1154), tiêu đề tác phẩm h3
+
+Screen #exact-review (/ban-viet?review=…&revision=…&decision=…)
+  BackLink #desk-decision-back — Bàn viết
+  Article — cây chung; #review-verdict có h1 “Kiểm duyệt” + kết quả, tiêu đề tác phẩm h2
+
+Cây chung (#1154)
+  Region #review-verdict — nhãn kết quả + nhãn công khai #review-publication
+    Chip #review-superseded — “Quyết định trước đây”, chỉ khi đích là quyết định cũ (QĐ-09)
+  Region #review-work — tên tác phẩm của đúng bản đang xem, page-title 24/600
+    Button #review-time-toggle — giờ gọn, mở “Quyết định lúc” và “Tạo lúc”; khi chưa có quyết định
+      chỉ còn “Tạo · …”
+    Text #review-current-state — quyết định cũ: trạng thái hiện tại của chính bản đó (QĐ-09)
+  Region #review-message — nhãn hiện “Lời nhắn kiểm duyệt” + lời nhắn; lý do kết luận thay lời nhắn gốc
+  Row #review-actions — Sửa bài (QĐ-07) · Xem xét lại (khi server cho phép) · link bản đã gửi và
+    trang công khai; quyết định cũ chỉ còn link
+  Disclosure #desk-review-history — hàng mở rộng “Lịch sử”, đóng mặc định
+    Item — kết quả · giờ quyết định · “Xem bản này” (WorkId + RevisionId)
 
 Step #review-appeal (thay nội dung #desk-review-content, QĐ-08)
   Region #appeal-heading — nút ← quay lại + tên bước
   Field #appeal-reason — “Lý do (không bắt buộc)”, ≤ 2.000 ký tự, IME
   Row #appeal-actions — Gửi yêu cầu (chính) · Hủy (text)
 
-Screen #exact-review (/ban-viet?review=…&revision=…&decision=…)
-  BackLink #desk-decision-back — Bàn viết
-  Heading h1 — “Kiểm duyệt” + nhãn kết quả; nhãn công khai cùng hàng
-  Column — tên tác phẩm (h2) → giờ gọn → #review-message (#1154)
-  Row #review-actions — nút rộng theo chữ, cùng hàng, nút chính trước
-  Disclosure #desk-review-history — hàng mở rộng
-
 Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
   BackLink — “Kiểm duyệt”, mở lại dialog của đúng tác phẩm
   Banner #submitted-banner
-    Title — “Bản bạn đã gửi duyệt” + chip kết quả lấy từ /publication/review
+    Title — “Bản bạn đã gửi duyệt” + nhãn kết quả lấy từ /publication/review, cùng nhãn với màn Kiểm duyệt
     Text — “Tạo lúc …”
     Text — “Bản này không thay đổi được · Chỉ bạn mở được trang này.”
       hoặc khi bản này là pointer: “Bản này đang công khai · Xem trang công khai”
@@ -127,8 +125,8 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
 | --- | --- | --- |
 | Kết quả | Đã duyệt, chờ, chuyển người duyệt, từ chối, giữ nguyên, chưa nhận diện | Nhãn kết quả hiện hành ở page-title, icon theo tone. Trạng thái chưa nhận diện không suy ra duyệt. |
 | Kết quả | Quyết định cũ (DecisionVersion không còn hiện hành) | Chip “Quyết định trước đây” cạnh kết quả; một dòng trạng thái hiện tại của chính revision đó; không Sửa bài, không Xem xét lại. |
-| Thẻ tác phẩm | Pointer trỏ bản này | “Đang công khai” + “Xem trang công khai”. |
-| Thẻ tác phẩm | Pointer trỏ bản khác / không có pointer / chưa rõ | Nói đúng trạng thái công khai hiện tại; link trang công khai chỉ khi có pointer; không gắn “Đang công khai” cho bản đang xem. |
+| Công khai | Pointer trỏ bản này | “Đang công khai” + “Xem trang công khai”. |
+| Công khai | Pointer trỏ bản khác / không có pointer / chưa rõ | Nói đúng trạng thái công khai hiện tại; link trang công khai chỉ khi có pointer; không gắn “Đang công khai” cho bản đang xem. |
 | Link bản | Bản đã gửi duyệt (có dòng `work_revision_moderation`) | “Xem bản đã gửi” + “Tạo lúc …” từ `revision.created_at`. Bản chụp chưa gửi không có link. |
 | Lời nhắn | Có / thiếu / lý do kết luận | Nhãn “Lời nhắn kiểm duyệt”. Bản từ chối thiếu lời nhắn: “Không có lời nhắn.” Lý do kết luận thay lời nhắn gốc. |
 | Hành động | `action_required`, chưa có hồ sơ, quyết định hiện hành | “Sửa bài” và “Xem xét lại” theo server. Hồ sơ đã gửi: receipt hiện có, không hủy. |
@@ -141,9 +139,9 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
 
 ## Bố cục và tương tác
 
-- **Phân cấp.** Kết quả là chữ lớn duy nhất trong nội dung (page-title 24 px, 600). Tiêu đề dialog
-  “Kiểm duyệt” dùng label 14 px, 600, `on-surface-variant`. Tên tác phẩm trong thẻ dùng cỡ section.
-  Không ô nền icon, không khối tonal bao kết quả.
+- **Phân cấp.** Tên tác phẩm là chữ lớn duy nhất trong nội dung (page-title 24 px, 600); kết quả và
+  trạng thái công khai là hai nhãn (#1154). Tiêu đề dialog “Kiểm duyệt” dùng label 14 px, 600,
+  `on-surface-variant`. Không ô nền icon, không khối tonal bao kết quả.
 - **Link.** “Xem bản đã gửi” và “Xem trang công khai” là `<a href>` thật, không thay thế nhau.
   “Sửa bài” là link thật tới `/ban-viet/{id}` để đi qua leave guard.
 - **Dialog.** Giữ primitive `Dialog` kiểu Sheet: Escape/Back/Đóng, nền inert, focus ban đầu vào tiêu
