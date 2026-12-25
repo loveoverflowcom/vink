@@ -132,6 +132,9 @@ làm emergency stop thay cho flag. Sau khi rollback kiểm lại origin và dữ
 
 ## Google cho Product Web
 
+Để thử bằng tài khoản Google thật trên máy dev, xem [Google trên localhost](google-localhost.md).
+Phần dưới dành cho các môi trường triển khai bằng Compose.
+
 **Chưa bật.** Dùng [runbook Google](../../docs/domains/accounts/authentication-operations.md#32-google-cho-product-web)
 trước khi cấp cấu hình thật. Hai tệp [test](../test/auth-google.compose.yaml) và
 [production](../production/auth-google.compose.yaml) là overlay thứ tư tùy chọn sau bộ ba Resend

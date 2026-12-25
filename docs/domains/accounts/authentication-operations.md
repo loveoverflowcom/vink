@@ -118,6 +118,8 @@ Giữ ID thật, địa chỉ liên hệ, danh sách tài khoản và vị trí 
   staging. So Web client với `VINK_IDENTITY_GOOGLE_CLIENT_ID` và kiểm nguồn mount theo
   [tiền tố của từng overlay](../../../infra/auth-mail/README.md#google-cho-product-web).
   Với issuer giả và outbox local, bỏ realm và dùng fixture, không cần client thật.
+  Để thử [Google thật trên localhost](../../../infra/auth-mail/google-localhost.md), dùng
+  Web client dev, outbox local và bản Identity mặc định, bỏ realm và fixture.
 - **Branding và Audience.** Ghi tên, logo, email hỗ trợ, liên hệ nhận thông báo của Google,
   trạng thái xác minh, đối tượng, trạng thái xuất bản và nhóm tester đã được phép. Đối chiếu
   Authorized domains và quyền sở hữu trong Search Console cho mọi miền liên quan. Chỉ khai
