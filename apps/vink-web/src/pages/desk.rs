@@ -25,7 +25,7 @@ use crate::editor::{
 };
 use crate::navigation::NavigationGuard;
 use crate::pages::desk_review;
-use crate::pages::publication::{MISSING_BODY, MISSING_H1};
+use crate::pages::publication::{MISSING_BODY, MISSING_H1, RevisionTarget};
 use crate::pages::work_deletion::{DeleteWorkDialog, WorkDeletion};
 use crate::pages::work_info::TagLoad;
 use crate::tag_state::{TagStatus, TagTicket};
@@ -1326,12 +1326,18 @@ fn Editor(draft: Draft) -> impl IntoView {
     let layout = RwSignal::new(EditorLayoutState::desktop_default());
     let viewport_tier = RwSignal::new(EditorViewport::Desktop);
     let is_compact_overlay = RwSignal::new(false);
+    let revision_focus = RwSignal::new(None::<RevisionTarget>);
+    #[cfg(feature = "browser")]
+    let from_revision = StoredValue::new(false);
     let drawer = NodeRef::<html::Dialog>::new();
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
         let Some(panel) = drawer.get() else { return };
         let visible = layout.with(|l| l.panel_expanded && !l.writing_focus);
         let modal = viewport_tier.get() != EditorViewport::Desktop;
+        if !visible {
+            from_revision.set_value(false);
+        }
         if panel.open() && (!visible || panel.matches(":modal").unwrap_or(false) != modal) {
             panel.close();
         }
@@ -1354,7 +1360,6 @@ fn Editor(draft: Draft) -> impl IntoView {
     let writing_focus = Signal::derive(move || layout.with(|l| l.writing_focus));
     let panel_expanded = Signal::derive(move || layout.with(|l| l.panel_expanded));
     let panel_tab = Signal::derive(move || layout.with(|l| l.panel_tab));
-    let review_pending = RwSignal::new(false);
     let issues = RwSignal::new(SubmissionIssues::default());
     let validate = Callback::new(move |()| {
         let source = body.snapshot();
@@ -2120,7 +2125,9 @@ fn Editor(draft: Draft) -> impl IntoView {
         #[cfg(feature = "browser")]
         {
             close_editor_popover(super::work_info::PICKER_ID);
-            let target = if viewport_tier.get_untracked() == EditorViewport::Mobile {
+            let target = if from_revision.get_value() && revision_focus.get_untracked().is_some() {
+                "editor-submit-revision"
+            } else if viewport_tier.get_untracked() == EditorViewport::Mobile {
                 "editor-mobile-panel-toggle"
             } else {
                 "editor-rail-expand"
@@ -2246,6 +2253,30 @@ fn Editor(draft: Draft) -> impl IntoView {
                         <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                         <span>"Bàn viết"</span>
                     </a>
+                    <Show when=move || revision_focus.get().is_some()>
+                        <Button
+                            id="editor-submit-revision"
+                            variant=ButtonVariant::Tonal
+                            controls="publication"
+                            dialog_popup=Signal::derive(move || viewport_tier.get() != EditorViewport::Desktop)
+                            accessible_label=Signal::stored("Gửi bản mới, mở phần xác nhận gửi duyệt".to_owned())
+                            on_press=move |_| {
+                                heading_menu_open.set(false);
+                                select_panel_tab(EditorPanelTab::Options, true);
+                                #[cfg(feature = "browser")]
+                                {
+                                    from_revision.set_value(true);
+                                    request_animation_frame(move || {
+                                        if let Some(Some(target)) = revision_focus.try_get_untracked() {
+                                            target.focus();
+                                        }
+                                    });
+                                }
+                            }
+                        >
+                            "Gửi bản mới"
+                        </Button>
+                    </Show>
                     <div
                         id="save-slot"
                         class="vk-save-slot"
@@ -2818,7 +2849,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     }.into_any()}
                                 </div>
                                 {view! {
-                                    <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session review_pending issues validate show_issues
+                                    <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session revision_focus issues validate show_issues
                                         on_save=Callback::new(move |()| save())
                                         is_composing=Callback::new(move |()| body.is_composing())
                                         on_show_pictures />

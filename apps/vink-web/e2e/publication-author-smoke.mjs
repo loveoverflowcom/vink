@@ -1,3 +1,4 @@
+import { collectElementAccessibility } from './visual-evidence.mjs';
 import { reviewImages } from './review-images-smoke.mjs';
 import { replacedPictures } from './image-acceptance-smoke.mjs';
 import { replaceHeading, withHeading } from './document.mjs';
@@ -971,6 +972,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await author.eval('history.back()');
   await author.waitFor(`location.pathname === '/desk/${work}' && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, '#1153 Back reopens the editor');
   check(wire.count('POST', '/publication/request-public') === 1 && wire.count('POST', '/snapshots') === 1, '#1153 AC-01 Back does not send the work again');
+  check(await author.eval("!document.querySelector('#editor-submit-revision')"), '#1256 a first pending intent has no live revision');
   const submitted = await stateOf(author, work);
   const draft = await author.draft(work);
   const tagsNow = (await call(author, `/api/v1/drafts/${work}/tags`)).body;
@@ -1059,6 +1061,115 @@ async function readsAfterSession({ author, base, editorPath, check }) {
   }
 }
 
+// #1256: a confirmed draft and the revision readers see have separate lifetimes.
+async function sendRevision({ author, work, base, r1, check }, reopen) {
+  const shortcut = '#editor-submit-revision';
+  const position = () => author.eval(`(() => {
+    const button = document.querySelector('#editor-toolbar ${shortcut}');
+    if (!button?.checkVisibility() || button.innerText !== 'Gửi bản mới') return null;
+    const { x, y } = button.getBoundingClientRect();
+    return [x + scrollX, y + scrollY];
+  })()`);
+  await author.viewport(360, 844);
+  await reopen(author);
+  await author.waitStatus('saved');
+  await author.eval('document.fonts.ready');
+  const before = await author.draft(work);
+  const wire = new Wire(author);
+  const suffix = `/drafts/${work}`;
+  wire.holdResponse = { method: 'PUT', suffix };
+  await wire.enable();
+  try {
+    await author.typeInBody(' [thử hoàn tác]');
+    await author.key('z', author.mod);
+    check(await author.body() === storedText(before), '#1256 undo restores the manuscript before the revision');
+    await replaceHeading(author, TITLE_2);
+    await author.typeInBody('\n\n' + LINE_2.slice(0, -1));
+    await author.send('Input.imeSetComposition', { text: 'ư', selectionStart: 1, selectionEnd: 1 });
+    await sleep(1800);
+    const composing = await position();
+    check(wire.count('PUT', suffix) === 0 && (await author.draft(work)).version === before.version,
+      '#1256 composition holds the draft version');
+    await author.send('Input.insertText', { text: '.' });
+    await author.waitStatus('unsaved');
+    const waiting = await position();
+    check(await author.eval("document.querySelector('#save')?.innerText === 'Lưu'") &&
+      await primary(author) === 'Lưu và gửi duyệt', 'manual save and save-before-submit during debounce');
+    await wire.heldAnswer();
+    const saving = await position();
+    const saved = await author.draft(work);
+    check(await author.status() === 'saving' && await author.eval("!document.querySelector('#save')") &&
+      saved.version === before.version + 1 && storedText(saved) === '# ' + TITLE_2 + '\n\n' + BODY_1 + '\n\n' + LINE_2,
+      `#1256 silent autosave committed v${before.version} → v${saved.version} before ACK`);
+    const caret = () => author.eval("document.querySelector('.cm-content').cmTile.root.view.state.selection.main.head");
+    const head = await caret();
+    await wire.releaseAnswer();
+    await author.waitStatus('saved');
+    const confirmed = await position();
+    check(head === saved.document.source.length && await caret() === head, '#1256 ACK leaves the caret at the end of the committed text');
+    check(await author.eval("document.activeElement.matches('.cm-content') && !document.querySelector('#save, #editor-panel-content[open]')") &&
+      (await publicRead(base, work)).body.revision_id === r1, '#1256 ACK preserves typing focus, folded panel and public r1');
+    await author.eval('document.activeElement.blur(); scrollTo(0, 0)');
+    for (const [width, theme, scale] of [[360, 'dark', 100], [390, 'light', 100], [360, 'light', 200], [1280, 'dark', 100], [1280, 'light', 200]]) {
+      await author.viewport(width, width < 700 ? 844 : 960);
+      await author.eval(`document.documentElement.dataset.theme = '${theme}'; document.documentElement.style.fontSize = '${scale}%'`);
+      await author.waitFor(`document.querySelector('.vk-editor').dataset.viewport === '${width < 700 ? 'mobile' : 'desktop'}'`, 'responsive editor');
+      if (await author.eval("document.querySelector('#editor-panel-content').open")) await author.click('#work-options-toggle');
+      await author.eval('document.activeElement.blur(); scrollTo(0, 0)');
+      await author.waitFor("!document.querySelector('#editor-toolbar').getAnimations({subtree:true}).some(a => a.playState === 'running')", 'toolbar theme settled');
+      await author.capture(`revision-saved-${width}-${theme}-${scale}`);
+      check(await author.eval('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#editor-toolbar").scrollWidth <= innerWidth'),
+        `#1256 toolbar fits ${width} ${theme} ${scale}%`);
+    }
+    check(confirmed && [composing, waiting, saving].every(p => p && p.every((x, i) => Math.abs(x - confirmed[i]) <= 1)),
+      '#1256 Gửi bản mới stays in place through composition, debounce, PUT and ACK');
+    await openPanel(author); // Restore the docked preference after the collapsed desktop captures.
+    await author.viewport(390, 844);
+    await reopen(author);
+    await author.waitStatus('saved');
+    check(await position() && await author.body() === storedText(saved), '#1256 exact revision and shortcut survive reload');
+    const { ax } = await collectElementAccessibility(author, shortcut);
+    check(!ax.ignored && ax.role === 'button' && ax.name === 'Gửi bản mới, mở phần xác nhận gửi duyệt',
+      '#1256 accessible name distinguishes opening from confirming');
+    await choose(author, 'private');
+    await author.key('Escape');
+    await author.click(shortcut);
+    await author.waitFor("document.activeElement.id === 'audience-visibility-public'", 'shortcut points to the public option instead of withdrawal');
+    check(await author.eval("document.querySelector('#audience-visibility-private').checked") &&
+      (await stateOf(author, work)).pointer?.revision_id === r1, '#1256 opening preserves the local choice and the public pointer');
+    await choose(author, 'public');
+    await openPanel(author, 'outline');
+    await author.key('Escape');
+    await author.waitFor("!document.querySelector('#editor-panel-content').open", 'outline folded');
+    await author.eval(`document.querySelector('${shortcut}').focus()`);
+    await author.key('Enter');
+    await author.waitFor("document.activeElement.id === 'publication-primary'", 'keyboard shortcut opens the confirmation from Outline');
+    await author.key('Escape');
+    await author.waitFor(`document.activeElement.matches('${shortcut}')`, 'cancel returns to revision shortcut');
+    await author.eval('scrollTo(0, 0)');
+    const [x, y] = await position();
+    await author.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await author.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + 20, y: y + 20 }] });
+    await author.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await author.waitFor("document.activeElement.id === 'publication-primary'", 'touch opens confirmation');
+    await author.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    check(await primary(author) === 'Gửi bản mới' && await author.eval(`(() => {
+      const r = document.activeElement.getBoundingClientRect();
+      return document.activeElement.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+    })()`) && wire.count('POST', '/snapshots') === 0 && wire.count('POST', '/publication/request-public') === 0,
+      '#1256 opening, cancelling and reopening never submit and the confirmation is in reach');
+    await author.capture('revision-confirm-mobile');
+    await author.eval("{ const action = document.querySelector('#publication-primary'); action.click(); action.click(); }");
+    const result = await returnedToDesk(author, work, 'Gửi bản mới');
+    check(wire.count('PUT', suffix) === 1 && wire.count('POST', '/snapshots') === 1 &&
+      wire.count('POST', '/publication/request-public') === 1, '#1256 repeated confirmation sends the acknowledged revision once');
+    return result;
+  } finally {
+    await wire.close();
+    await author.send('Emulation.clearDeviceMetricsOverride');
+  }
+}
+
 async function rest(env) {
   const { author, mod, work, r1, base, check, openPage } = env;
   const editorPath = `/desk/${work}`;
@@ -1078,11 +1189,7 @@ async function rest(env) {
 
   // ---- AC-03: r1 public, r2 pending then rejected ----------------------------------------------
   console.log('  r1 stays public while r2 waits and is rejected:');
-  await replaceHeading(author, TITLE_2);
-  await author.typeInBody(`\n\n${LINE_2}`);
-  check((await primary(author)) === 'Lưu và gửi duyệt', 'a work that is public still offers to send a new version, saving first');
-  await author.click('#publication-primary');
-  const sentNew = await returnedToDesk(author, work, 'Gửi bản mới');
+  const sentNew = await sendRevision(env, reopen);
   check(!sentNew.review && !sentNew.editor && sentNew.published &&
     sentNew.note.startsWith('Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
   await author.eval('history.back()');
@@ -1094,7 +1201,10 @@ async function rest(env) {
   check(said.includes('Đang công khai · Bản mới: Đang chờ kiểm duyệt'), 'the region distinguishes the public pointer from the pending revision');
   check((await publicRead(base, work)).body.revision_id === r1 && (await publicRead(base, work)).body.title === TITLE_1, 'readers still get r1, text for text');
   await matrix(author, 'public-r1-pending-r2', check);
-  await conclude(mod, await openCase(mod, work, r2), 'rejected', 'Nội dung cần chỉnh theo chính sách (verify web)');
+  const secondCase = await openCase(mod, work, r2);
+  check(secondCase.document.source === '# ' + TITLE_2 + '\n\n' + BODY_1 + '\n\n' + LINE_2 &&
+    Boolean(two.revisions.find(r => r.revision_id === r2).metadata_snapshot_id), '#1256 moderator receives the confirmed text and a tag snapshot');
+  await conclude(mod, secondCase, 'rejected', 'Nội dung cần chỉnh theo chính sách (verify web)');
   await refreshOnReturn(author);
   await author.waitFor(`document.querySelector('#publication-status')?.innerText.includes('Đang công khai · Bản mới: Bị từ chối (Nội dung cần chỉnh theo chính sách')`, 'the rejection and its reason from the server');
   const rejected = await stateOf(author, work);
@@ -1204,8 +1314,13 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
   let wire = new Wire(author);
   wire.hold = { method: 'PUT', suffix: `/drafts/${work}` };
   await wire.enable();
+  await wire.heldRequest(); // Wait for the real autosave before asking for a snapshot.
+  await author.click('#editor-submit-revision');
+  await author.waitFor("document.activeElement.id === 'publication-primary'", 'dock focuses the revision action during autosave');
   await press(author);
-  await wire.heldRequest();
+  await waitPhase(author, 'saving');
+  check(wire.count('PUT', `/drafts/${work}`) === 1 && wire.count('POST', '/snapshots') === 0,
+    '#1256 confirmation waits for the existing save without starting another');
   await author.typeInBody(' [y]');
   await wire.release();
   await waitPhase(author, 'failed', 'the submission stops');

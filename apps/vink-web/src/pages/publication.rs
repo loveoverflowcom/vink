@@ -53,6 +53,45 @@ fn show_visible_status(summary: &Summary) -> bool {
         && summary.unsent == 0)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevisionTarget {
+    Confirm,
+    ChoosePublic,
+}
+
+#[cfg(feature = "browser")]
+impl RevisionTarget {
+    pub(super) fn focus(self) {
+        // Reveal the whole action, including any blocked reason below the button.
+        let (id, region, align_top) = match self {
+            Self::Confirm => ("publication-primary", "publication-actions", false),
+            Self::ChoosePublic => ("audience-visibility-public", "audience-choice", true),
+        };
+        if let Some(target) = document().get_element_by_id(id)
+            && target.get_bounding_client_rect().height() > 0.0
+        {
+            if let Some(section) = document().get_element_by_id(region) {
+                section.scroll_into_view_with_bool(align_top);
+            }
+            crate::shell::focus_without_scroll(Some(target));
+        }
+    }
+}
+
+/// The toolbar only navigates. A pending first publication has no public pointer,
+/// and a local private choice must never lead straight to the withdrawal button.
+fn revision_target(summary: Option<&Summary>, choice: &str) -> Option<RevisionTarget> {
+    let summary = summary?;
+    if summary.public.is_none() || summary.audience != Audience::Public {
+        return None;
+    }
+    Some(if choice == PUBLIC {
+        RevisionTarget::Confirm
+    } else {
+        RevisionTarget::ChoosePublic
+    })
+}
+
 /// One concise status line from server facts only.
 fn status_line(summary: &Summary) -> String {
     match (&summary.public, &summary.requested) {
@@ -508,7 +547,7 @@ fn restore_lost_focus() {
 pub fn PublicationPanel(
     work_id: String,
     session: RwSignal<DraftSession>,
-    review_pending: RwSignal<bool>,
+    revision_focus: RwSignal<Option<RevisionTarget>>,
     issues: RwSignal<SubmissionIssues>,
     validate: Callback<(), SubmissionIssues>,
     show_issues: Callback<SubmissionIssues>,
@@ -636,14 +675,7 @@ pub fn PublicationPanel(
     let facts_audience = Memo::new(move |_| controller.with(|c| c.facts().map(|f| f.audience)));
     let summary = Memo::new(move |_| controller.with(|c| c.facts().map(Summary::of)));
     Effect::new(move |_| {
-        review_pending.set(summary.with(|facts| {
-            facts
-                .as_ref()
-                .and_then(|s| s.requested.as_ref())
-                .is_some_and(|revision| {
-                    matches!(revision.decision, Decision::Pending | Decision::NeedsAdmin)
-                })
-        }));
+        revision_focus.set(summary.with(|s| choice.with(|c| revision_target(s.as_ref(), c))));
     });
     let pointer = Memo::new(move |_| {
         controller.with(|c| {
@@ -908,11 +940,22 @@ pub fn PublicationPanel(
                     _ => "",
                 }}
             </p>
+            <Show when=move || revision_focus.get().is_some()>
+                <p class=PUBLICATION_NOTE_CLASS id="revision-context">
+                    {move || if choice.get() == PUBLIC {
+                        "Người đọc vẫn thấy bản đang đăng cho đến khi bản mới được duyệt và đăng."
+                    } else {
+                        "Chọn Công khai để gửi bản mới đi duyệt."
+                    }}
+                </p>
+            </Show>
             {stale_note}
             {notice}
             <div class="vk-publication__actions flex flex-wrap items-center gap-vk-2 [min-inline-size:0] empty:hidden" id="publication-actions">
                 <Show when=move || primary.get() != Primary::Nothing>
                     <Button variant=ButtonVariant::Filled id="publication-primary" state=primary_state
+                        described_by="revision-context"
+                        describe_when=Signal::derive(move || revision_focus.get().is_some())
                         on_press=move |_| press_primary.run(())>
                         {move || primary_label(primary.get())}
                     </Button>
@@ -995,6 +1038,24 @@ mod tests {
             status_line(&Summary::of(&with_unsent)),
             "Chỉ mình tôi · 1 bản chưa gửi"
         );
+    }
+
+    #[test]
+    fn revision_shortcut_requires_a_live_publication_and_never_targets_withdrawal() {
+        assert_eq!(revision_target(None, PUBLIC), None);
+        let mut facts = state(Audience::Public);
+        let target = |facts: &AuthorPublicationState, choice| {
+            revision_target(Some(&Summary::of(facts)), choice)
+        };
+        assert_eq!(target(&facts, PUBLIC), None);
+        facts.pointer = Some(PublicPointer {
+            revision_id: "r1".into(),
+            intent_generation: 2,
+        });
+        assert_eq!(target(&facts, PUBLIC), Some(RevisionTarget::Confirm));
+        assert_eq!(target(&facts, PRIVATE), Some(RevisionTarget::ChoosePublic));
+        facts.audience = Audience::Private;
+        assert_eq!(target(&facts, PUBLIC), None);
     }
 
     #[test]

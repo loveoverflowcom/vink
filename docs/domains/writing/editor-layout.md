@@ -16,6 +16,11 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   nút “Lưu nháp” dùng biểu tượng lưu. Các lần sửa sau dùng “Lưu”. Khi chờ phản hồi, nút hiện
   “Đang lưu…” nếu tiến trình cần hiển thị. Nút lưu chính trong giao diện tối dùng cặp màu
   `primary-fixed` và `on-primary-fixed`. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
+- Trên Web `/desk/:id`, khi có bản đang đăng, thanh đầu đặt **Gửi bản mới** cạnh
+  **Bàn viết** ([#1256](https://github.com/loveoverflowcom/vink/issues/1256)). Nút này mở phần
+  xác nhận trong Tùy chọn, kể cả từ Mục lục và chế độ Tập trung. Ô Lưu và các nút khôi phục
+  vẫn riêng. Trên màn hẹp, nhóm thao tác có thể xuống hàng. Giữ nguyên đích chạm khi gõ,
+  trong lúc tự lưu và sau khi máy chủ xác nhận. Mở lại nháp vẫn có lối gửi.
 - Mặt giấy dùng `bg-content`, cột bên rộng 17rem (nới tới 19rem chỉ bằng phần giấy 48rem không dùng,
   #593) và giấy tối đa 48rem. Dòng chữ trên giấy dài tối đa bằng dòng Reader
   ([#1013](https://github.com/loveoverflowcom/vink/issues/1013), mục
