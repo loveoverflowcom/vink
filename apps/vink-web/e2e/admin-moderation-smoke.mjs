@@ -75,6 +75,23 @@ async function checkNoOverflow(page, label, check) {
   await page.viewport(1440, 900);
 }
 
+/**
+ * Opens one queue tab of the hub. The automation panel sits above the tabs and grows when its
+ * read returns, so a click aimed before that lands where the tab used to be.
+ */
+async function openQueueTab(page, origin, tab, label) {
+  await page.goto(origin + '/moderation');
+  await page.waitFor(
+    `Boolean(document.querySelector('#automation-mode')) && Boolean(document.querySelector('#mod-tab-${tab}'))`,
+    label,
+  );
+  await page.click(`#mod-tab-${tab}`);
+  await page.waitFor(
+    `document.querySelector('#mod-tab-${tab}')?.getAttribute('aria-selected') === 'true'`,
+    `${tab} tab selected`,
+  );
+}
+
 // R2 #914 comparison shots (04 hub, 06/13 case): only written with --capture full.
 async function captureR2(page, scene, sizes) {
   try {
@@ -366,9 +383,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
 
   // Age staff session > 5m, open appeal from Appeals tab, reverse with 2FA step-up.
   check(ageStaffSessions(10) >= 1, '#880 AC-03: aged Staff session past 5m before appeal conclude');
-  await staff.goto(origin + '/moderation');
-  await staff.waitFor("Boolean(document.querySelector('#mod-tab-appeals'))", 'hub ready for appeals tab');
-  await staff.click('#mod-tab-appeals');
+  await openQueueTab(staff, origin, 'appeals', 'hub ready for appeals tab');
   await staff.waitFor(`Boolean(document.getElementById('mod-item-appeal-${appealB.id}'))`, 'appealB listed in Appeals tab');
   await staff.click(`#mod-item-appeal-${appealB.id}`);
   await staff.waitFor(
@@ -473,9 +488,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   const c3Id = c3Resp.body.comment_id;
 
   // Staff opens Comments tab -> clicks c1 -> approves.
-  await staff.goto(origin + '/moderation');
-  await staff.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'hub ready for comments tab');
-  await staff.click('#mod-tab-comments');
+  await openQueueTab(staff, origin, 'comments', 'hub ready for comments tab');
   await staff.waitFor(`Boolean(document.getElementById('mod-item-comment-${c1Id}'))`, 'c1 visible in Comments tab');
   await staff.click(`#mod-item-comment-${c1Id}`);
   await staff.waitFor(
@@ -537,9 +550,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     !c3QueueStaff2.body.items.some((c) => c.comment_id === c3Id),
     '#880 AC-04: own pending comment is absent from staff2 comment queue (MOD-12)',
   );
-  await staff2.goto(origin + '/moderation');
-  await staff2.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'staff2 hub ready for comments tab');
-  await staff2.click('#mod-tab-comments');
+  await openQueueTab(staff2, origin, 'comments', 'staff2 hub ready for comments tab');
   await staff2.waitFor(
     "document.querySelector('#mod-tab-comments')?.getAttribute('aria-selected') === 'true' && " +
       "/^(Không có|Đã tải)/.test(document.querySelector('#mod-summary')?.textContent.trim() ?? '')",
@@ -549,9 +560,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     !(await staff2.eval(`Boolean(document.getElementById('mod-item-comment-${c3Id}'))`)),
     '#880 AC-04: staff2 Comments tab does not list own comment (MOD-12)',
   );
-  await staff.goto(origin + '/moderation');
-  await staff.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'hub ready for c3 approval');
-  await staff.click('#mod-tab-comments');
+  await openQueueTab(staff, origin, 'comments', 'hub ready for c3 approval');
   await staff.waitFor(`Boolean(document.getElementById('mod-item-comment-${c3Id}'))`, 'c3 visible in staff Comments tab');
   await staff.click(`#mod-item-comment-${c3Id}`);
   await staff.waitFor(`Boolean(document.querySelector('#comment-approve'))`, 'c3 approve CTA for staff');
