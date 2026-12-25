@@ -213,7 +213,8 @@ impl From<StoreError> for CatalogReadError {
             StoreError::Unavailable(_) => Self::Unavailable,
             StoreError::Integrity(_)
             | StoreError::UnknownPrincipal
-            | StoreError::PrincipalSuspended => Self::Internal,
+            | StoreError::PrincipalSuspended
+            | StoreError::BotRoleForbidden => Self::Internal,
         }
     }
 }
@@ -620,7 +621,8 @@ impl From<StoreError> for CatalogError {
             StoreError::Unavailable(_) => Self::Unavailable,
             StoreError::Integrity(_)
             | StoreError::UnknownPrincipal
-            | StoreError::PrincipalSuspended => Self::Internal,
+            | StoreError::PrincipalSuspended
+            | StoreError::BotRoleForbidden => Self::Internal,
         }
     }
 }

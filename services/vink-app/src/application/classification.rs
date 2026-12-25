@@ -187,7 +187,8 @@ impl From<StoreError> for OverrideError {
             StoreError::Unavailable(_) => Self::Unavailable,
             StoreError::Integrity(_)
             | StoreError::UnknownPrincipal
-            | StoreError::PrincipalSuspended => Self::Internal,
+            | StoreError::PrincipalSuspended
+            | StoreError::BotRoleForbidden => Self::Internal,
         }
     }
 }

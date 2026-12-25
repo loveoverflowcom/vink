@@ -2,7 +2,7 @@ use super::*;
 use vink_app::application::handle::{HandleCommand, HandleError};
 use vink_app::application::ports::StoreError;
 use vink_app::domain::handle::Intent;
-use vink_app::domain::principal::SubjectKey;
+use vink_app::domain::principal::{PenName, SubjectKey};
 use vink_app::persistence::handle::{backfill, retire};
 
 pub(super) async fn create(pool: &PgPool, subject: &str, name: &str) -> PrincipalId {
@@ -387,4 +387,76 @@ async fn profile_fields_upgrade_existing_handle_without_resetting_receipts(pool:
         store.handle_receipt(actor, setup.command_id).await.unwrap(),
         receipt
     );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn bot_profile_shares_member_rules_and_keeps_its_own_handle(pool: PgPool) {
+    use vink_app::application::profile::ProfileError;
+    use vink_app::persistence::bot::{self, BotEdit, BotError};
+    let member = create(&pool, "trung-ten", "Bút Đỏ").await;
+    let store = PgStore::new(pool.clone());
+    let bot = bot::create(&store, Uuid::now_v7(), &PenName::parse("Bút Đỏ").unwrap())
+        .await
+        .unwrap()
+        .bound
+        .principal;
+    let first = store.own_profile(bot).await.unwrap();
+    assert_eq!(first.pen_name, "Bút Đỏ");
+    assert_ne!(first.handle, store.own_handle(member).await.unwrap().handle);
+    assert!(!first.avatar_picker.has_selection);
+    let report = backfill(&pool).await.unwrap();
+    assert_eq!((report.created, report.existing), (0, 2));
+
+    let edit = |edit| bot::edit(&store, bot, edit);
+    edit(BotEdit::Avatar(Some("robot-but-do".into())))
+        .await
+        .unwrap();
+    edit(BotEdit::Bio(Some("Tổng hợp tin sách.".into())))
+        .await
+        .unwrap();
+    let saved = edit(BotEdit::PenName("  Bút Xanh ".into())).await.unwrap();
+    // Each edit changes one field and keeps the others.
+    assert_eq!(saved.pen_name, "Bút Xanh");
+    assert_eq!(saved.bio.as_deref(), Some("Tổng hợp tin sách."));
+    assert_eq!(
+        saved.avatar_picker.current.as_ref().unwrap().image.id,
+        "robot-but-do"
+    );
+    assert_eq!(saved.handle, first.handle);
+    for (bad, field) in [
+        (BotEdit::PenName("a\nb".into()), "pen_name"),
+        (BotEdit::Bio(Some("ơ".repeat(501))), "bio"),
+        (BotEdit::Avatar(Some("khong-co".into())), "avatar_id"),
+    ] {
+        let refused = edit(bad).await;
+        assert!(
+            matches!(&refused, Err(BotError::Profile(ProfileError::Invalid(name))) if *name == field),
+            "{field}: {refused:?}"
+        );
+    }
+    let cleared = edit(BotEdit::Avatar(None)).await.unwrap();
+    assert!(!cleared.avatar_picker.has_selection);
+    // The command never edits a member.
+    assert!(matches!(
+        bot::edit(&store, member, BotEdit::Bio(None)).await,
+        Err(BotError::NotBot)
+    ));
+
+    // A creation that fails after the binding leaves no principal, binding or profile.
+    sqlx::raw_sql("CREATE FUNCTION refuse_profile() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture'; END $$;
+        CREATE TRIGGER refuse_profile BEFORE INSERT ON author_profiles FOR EACH ROW EXECUTE FUNCTION refuse_profile()")
+        .execute(&pool).await.unwrap();
+    assert!(
+        bot::create(&store, Uuid::now_v7(), &PenName::parse("Dở dang").unwrap())
+            .await
+            .is_err()
+    );
+    let bots: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM principals WHERE kind = 'bot'),
+                (SELECT count(*) FROM principal_bindings WHERE authority = 'vink-automation')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bots, (1, 1));
 }

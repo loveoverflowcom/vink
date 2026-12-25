@@ -782,6 +782,9 @@ impl From<crate::application::ports::StoreError> for ApiError {
             crate::application::ports::StoreError::Unavailable(_) => Self::DependencyUnavailable,
             crate::application::ports::StoreError::UnknownPrincipal => Self::Unauthenticated,
             crate::application::ports::StoreError::PrincipalSuspended => Self::PrincipalSuspended,
+            crate::application::ports::StoreError::BotRoleForbidden => {
+                Self::CaseConflict("bot_role_forbidden")
+            }
             crate::application::ports::StoreError::Integrity(_) => Self::Internal,
         }
     }

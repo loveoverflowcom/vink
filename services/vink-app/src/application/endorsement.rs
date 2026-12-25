@@ -245,7 +245,7 @@ impl From<StoreError> for EndorsementError {
             // The resolved principal has no Vink record: not an authenticated Vink actor.
             StoreError::UnknownPrincipal => Self::Unauthenticated,
             StoreError::PrincipalSuspended => Self::Suspended,
-            StoreError::Integrity(_) => Self::Internal,
+            StoreError::BotRoleForbidden | StoreError::Integrity(_) => Self::Internal,
         }
     }
 }

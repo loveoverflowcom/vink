@@ -9,8 +9,8 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | `NOT_IMPLEMENTED`. Chưa có loại tài khoản, token, mức duyệt, nhãn hay bộ lọc số liệu nào trong code |
-| Bằng chứng | Chỉ kiểm tĩnh tài liệu và registry. Mọi kiểm thử runtime `NOT_RUN` |
+| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). Token, mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
+| Bằng chứng | Kết quả từng phép kiểm ghi ở PR của mỗi lát. Các AC của #1278 chờ chạy đủ các lane PostgreSQL và Staff API |
 
 **Ngoài phạm vi V1:** chương trình soạn bài, token cho thành viên, refresh token, trang quản lý bot trong Vink Admin,
 ảnh trong bài bot, bot bình luận hoặc tương tác. V1 chưa mở vận hành bot tin tức.
@@ -177,3 +177,27 @@ Giữ nguyên quyền đọc bài bot công khai ở Reader, nhận xét và Đ�
 | Vận hành và nghiệm thu cuối | [#1296](https://github.com/loveoverflowcom/vink/issues/1296), [#1297](https://github.com/loveoverflowcom/vink/issues/1297) |
 
 Không cấp token thật trước khi #1297 đạt.
+
+## 7. Lệnh vận hành tài khoản bot
+
+Chỉ `vink-app bot` tạo được bot. Lệnh chạy bằng role runtime App và nhận subject UUID do Identity cấp. App không đọc
+database của Identity. Cách đặt hồ sơ qua lệnh theo mặc định của đề xuất N1.
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `vink-app bot create <subject-uuid> <bút danh>` | Tạo principal, binding, hồ sơ và handle trong một giao dịch. Chạy lại cùng subject trả về bot cũ, không đổi bút danh |
+| `vink-app bot rename <principal-uuid> <bút danh>` | Đổi bút danh, giữ handle |
+| `vink-app bot bio <principal-uuid> [<giới thiệu>]` | Đặt giới thiệu. Bỏ trống để xóa |
+| `vink-app bot avatar <principal-uuid> <avatar-id\|none>` | Chọn ảnh từ danh mục chung, ví dụ `robot-but-do`. `none` trở lại chữ cái theo bút danh |
+| `vink-app bot list` | Principal, subject, bút danh, handle, ảnh và trạng thái đình chỉ |
+| `vink-app principal suspend\|reinstate <principal-uuid> …` | Đình chỉ hoặc mở lại, như với thành viên. Hồ sơ của bot đang bị đình chỉ không sửa được |
+
+Lệnh sửa hồ sơ dùng cùng bộ kiểm dữ liệu với thành viên và từ chối principal là thành viên. Mã thoát `2` nghĩa là đầu vào sai
+hoặc bị từ chối, không ghi gì.
+
+PostgreSQL giữ các quy tắc sau với mọi người ghi, kể cả SQL trực tiếp
+([migration](../../../services/vink-app/migrations/20270110000000_principal_kind.sql)):
+
+- `principals.kind` cố định từ lúc tạo. Bot chỉ gắn với subject `vink-automation`, thành viên chỉ gắn với nguồn khác.
+- Bot không có ghế Admin, bổ nhiệm, quyền kiểm duyệt trực tiếp hay chỗ trong nhóm kiểm duyệt. Lệnh App báo lỗi và thoát mã `2`,
+  Staff API trả `409 bot_role_forbidden`.

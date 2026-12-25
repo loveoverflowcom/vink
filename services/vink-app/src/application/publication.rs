@@ -214,7 +214,7 @@ impl From<StoreError> for AuthorPublicationError {
             StoreError::Unavailable(_) => Self::Unavailable,
             StoreError::UnknownPrincipal => Self::Unauthenticated,
             StoreError::PrincipalSuspended => Self::Suspended,
-            StoreError::Integrity(_) => Self::Internal,
+            StoreError::BotRoleForbidden | StoreError::Integrity(_) => Self::Internal,
         }
     }
 }

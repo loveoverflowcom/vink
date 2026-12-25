@@ -137,6 +137,7 @@ impl From<StoreError> for ModerationActionError {
             StoreError::Unavailable(_) => Self::Unavailable,
             StoreError::UnknownPrincipal => Self::Unauthenticated,
             StoreError::PrincipalSuspended => Self::Suspended,
+            StoreError::BotRoleForbidden => Self::Conflict("bot_role_forbidden"),
             StoreError::Integrity(_) => Self::Internal,
         }
     }

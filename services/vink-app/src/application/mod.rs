@@ -252,7 +252,8 @@ impl From<StoreError> for ReadError {
             StoreError::Unavailable(_) => Self::Unavailable,
             StoreError::Integrity(_)
             | StoreError::UnknownPrincipal
-            | StoreError::PrincipalSuspended => Self::Internal,
+            | StoreError::PrincipalSuspended
+            | StoreError::BotRoleForbidden => Self::Internal,
         }
     }
 }
@@ -264,7 +265,7 @@ impl From<StoreError> for DraftError {
             // The resolved principal has no Vink record: not an authenticated Vink actor.
             StoreError::UnknownPrincipal => Self::Unauthenticated,
             StoreError::PrincipalSuspended => Self::Suspended,
-            StoreError::Integrity(_) => Self::Internal,
+            StoreError::BotRoleForbidden | StoreError::Integrity(_) => Self::Internal,
         }
     }
 }
