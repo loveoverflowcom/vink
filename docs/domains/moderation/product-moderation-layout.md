@@ -71,7 +71,7 @@ Screen #moderation-case — /moderation/cases/:id
 Dialogs
   “Thôi duyệt bài này?” — bài trở lại hàng chờ, lời nhắn đang viết sẽ mất
   “Chuyển lên Admin?” — người chuyển không duyệt được bài này nữa
-  #mod-outcome “Đã từ chối” — mở trên hàng chờ, IconButton X tonal ở đầu hộp thoại, lời nhắn đã gửi
+  #mod-outcome “Đã từ chối” — mở trên hàng chờ; một hàng: icon X nền lỗi · tiêu đề · IconButton X tonal để đóng; dưới là lời nhắn đã gửi
   Trình xem ảnh của Reader
 ```
 

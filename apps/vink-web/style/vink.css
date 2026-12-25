@@ -6595,7 +6595,9 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-mod-viewer { display: grid; justify-items: center; background: var(--vk-picture-matte); }
 .vk-mod-viewer img { max-inline-size: 100%; block-size: auto; }
 .vk-mod-quote { margin: 0; padding: var(--vk-space-3) var(--vk-space-4); border-radius: var(--vk-radius-md); background: var(--vk-surface-container-low); color: var(--vk-on-surface); }
-.vk-ui-dialog:has(.vk-mod-quote) .vk-ui-dialog__icon { background: var(--vk-success-container); color: var(--vk-on-success-container); }
+/* The result reads in one row: icon, title, close. */
+#mod-outcome .vk-ui-dialog__panel { grid-template-columns: auto minmax(0, 1fr) auto; }
+#mod-outcome .vk-ui-dialog__icon { grid-column: auto; align-self: center; }
 @media (forced-colors: active) {
   .vk-mod-field .vk-ui-input, .vk-mod-pill, .vk-mod-card, .vk-mod-entry { border: 1px solid CanvasText; }
 }

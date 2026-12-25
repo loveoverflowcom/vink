@@ -314,6 +314,14 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   check(outcome.includes('Đã từ chối') && outcome.includes(REASON), 'the dialog repeats the message the author receives');
   const close = await mod.eval(`(() => { const b = document.querySelector('#mod-outcome-close'); return { surface: b.dataset.surface, label: b.getAttribute('aria-label') }; })()`);
   check(close.surface === 'tonal' && close.label === 'Đóng', `the dialog closes with the tonal X ${JSON.stringify(close)}`);
+  const head = await mod.eval(`(() => {
+    const at = (s) => document.querySelector('#mod-outcome ' + s).getBoundingClientRect();
+    const [icon, title, x] = [at('.vk-ui-dialog__icon'), at('.vk-ui-dialog__title'), at('#mod-outcome-close')];
+    const middle = (r) => r.top + r.height / 2;
+    return { row: Math.max(...[icon, title, x].map(middle)) - Math.min(...[icon, title, x].map(middle)) <= 1,
+      order: icon.right <= title.left && title.right <= x.left, tone: document.querySelector('#mod-outcome .vk-ui-dialog__icon').dataset.tone };
+  })()`);
+  check(head.row && head.order && head.tone === 'danger', `the rejection icon, title and close share one row ${JSON.stringify(head)}`);
   await matrix(mod, 'outcome', check);
   await mod.click('#mod-outcome-close');
   await focused(mod, 'mod-queue-title');

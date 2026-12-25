@@ -1,7 +1,9 @@
 //! What ended a case, handed from its page to the queue and shown there in a dialog.
 use leptos::prelude::*;
 use std::cell::RefCell;
-use vink_ui::{ActionSurface, Dialog, DismissPolicy, DismissReason, IconButton, IconName};
+use vink_ui::{
+    ActionSurface, Dialog, DialogIconTone, DismissPolicy, DismissReason, IconButton, IconName,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Finished {
@@ -38,7 +40,7 @@ pub(super) fn OutcomeDialog(finished: Finished) -> impl IntoView {
         Finished::Rejected(message) => (
             "Đã từ chối",
             "Tác giả sẽ nhận lời nhắn của bạn:",
-            IconName::Check,
+            IconName::Close,
             Some(message),
         ),
         Finished::MaybeRejected => (
@@ -54,8 +56,13 @@ pub(super) fn OutcomeDialog(finished: Finished) -> impl IntoView {
             None,
         ),
     };
+    let icon_tone = if quote.is_some() {
+        DialogIconTone::Danger
+    } else {
+        DialogIconTone::Neutral
+    };
     view! {
-        <Dialog id="mod-outcome" open title=title.to_owned() context=Signal::stored(text.to_owned()) icon
+        <Dialog id="mod-outcome" open title=title.to_owned() context=Signal::stored(text.to_owned()) icon icon_tone
             focus_title=true dismiss=DismissPolicy::EscapeAndOutside
             on_dismiss=move |_: DismissReason| close.run(())
             header_action=move || view! {
