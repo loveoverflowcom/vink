@@ -6598,6 +6598,13 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 /* The result reads in one row: icon, title, close. */
 #mod-outcome .vk-ui-dialog__panel { grid-template-columns: auto minmax(0, 1fr) auto; }
 #mod-outcome .vk-ui-dialog__icon { grid-column: auto; align-self: center; }
+/* The usual tonal fill equals the dialog's own surface; this one stays visible, like the quote. */
+#mod-outcome-close { background-color: var(--vk-surface-container-low); }
+/* Very large text on a small phone: the icon takes its own row so no word of the title breaks. */
+@container vk-overlay (max-width: 12em) {
+  #mod-outcome .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; }
+  #mod-outcome .vk-ui-dialog__icon { grid-column: 1 / -1; }
+}
 @media (forced-colors: active) {
   .vk-mod-field .vk-ui-input, .vk-mod-pill, .vk-mod-card, .vk-mod-entry { border: 1px solid CanvasText; }
 }

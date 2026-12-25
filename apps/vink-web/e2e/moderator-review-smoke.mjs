@@ -319,9 +319,20 @@ export async function moderatorReview(author, { args, check, openPage, textContr
     const [icon, title, x] = [at('.vk-ui-dialog__icon'), at('.vk-ui-dialog__title'), at('#mod-outcome-close')];
     const middle = (r) => r.top + r.height / 2;
     return { row: Math.max(...[icon, title, x].map(middle)) - Math.min(...[icon, title, x].map(middle)) <= 1,
-      order: icon.right <= title.left && title.right <= x.left, tone: document.querySelector('#mod-outcome .vk-ui-dialog__icon').dataset.tone };
+      order: icon.right <= title.left && title.right <= x.left, tone: document.querySelector('#mod-outcome .vk-ui-dialog__icon').dataset.tone,
+      filled: getComputedStyle(document.querySelector('#mod-outcome-close')).backgroundColor !== getComputedStyle(document.querySelector('#mod-outcome')).backgroundColor };
   })()`);
-  check(head.row && head.order && head.tone === 'danger', `the rejection icon, title and close share one row ${JSON.stringify(head)}`);
+  check(head.row && head.order && head.tone === 'danger' && head.filled, `the rejection icon, title and close share one row ${JSON.stringify(head)}`);
+  await mod.viewport(320, 844);
+  const lines = await mod.eval(`(async () => {
+    document.documentElement.style.fontSize = '200%';
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const node = document.createTreeWalker(document.querySelector('#mod-outcome .vk-ui-dialog__title'), NodeFilter.SHOW_TEXT).nextNode();
+    const words = [...node.data.matchAll(/\\S+/g)].map((m) => { const r = document.createRange(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length); return r.getClientRects().length; });
+    document.documentElement.style.fontSize = '';
+    return words;
+  })()`);
+  check(lines.length === 3 && lines.every((n) => n === 1), `no word of the title breaks at 320px and 200% ${JSON.stringify(lines)}`);
   await matrix(mod, 'outcome', check);
   await mod.click('#mod-outcome-close');
   await focused(mod, 'mod-queue-title');

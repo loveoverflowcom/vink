@@ -951,7 +951,7 @@
       {
         "owner": "apps/vink-web/src/pages/moderation/outcome.rs",
         "reason": "Hàng chờ và màn duyệt của Moderator (#1298).",
-        "families": ".vk-mod-quote"
+        "families": "#mod-outcome #mod-outcome-close .vk-mod-quote"
       },
       {
         "owner": "apps/vink-web/src/pages/moderation/pictures.rs",
@@ -1212,6 +1212,11 @@
         "owner": "packages/ui-system/leptos/src/field.rs",
         "reason": "Control native, placeholder, nhãn và trạng thái validation.",
         "families": ".vk-ui-choice__input .vk-ui-choice__label .vk-ui-choice__target .vk-ui-field .vk-ui-field--underline .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-group .vk-ui-group--segmented .vk-ui-input .vk-ui-input--area .vk-ui-link .vk-ui-radio-tile .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__target"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/layout.rs",
+        "reason": "Bán kính khung quyết định bằng khung bài đọc ở màn duyệt (#1298).",
+        "families": ".vk-ui-surface"
       },
       {
         "owner": "packages/ui-system/leptos/src/media.rs",
