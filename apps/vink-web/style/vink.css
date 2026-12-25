@@ -6035,6 +6035,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-label-line-height);
 }
 #review-time-toggle .vk-ui-button__label { display: inline-flex; align-items: center; gap: var(--vk-space-1); }
+#review-time-toggle time { white-space: nowrap; }
 #review-time-toggle:hover { background: var(--vk-state-hover); color: var(--vk-on-surface); }
 .vk-review-time__details {
   display: grid; gap: var(--vk-space-1); inline-size: 100%; box-sizing: border-box;

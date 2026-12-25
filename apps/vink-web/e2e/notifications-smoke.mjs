@@ -1234,7 +1234,8 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.goto(`${args.base}/desk?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=2`);
   await page.waitFor("document.querySelector('main #review-superseded')?.textContent === 'Quyết định trước đây'",
     'historical exact decision opens its own revision and decision');
-  check(await page.eval(`!document.querySelector('main #review-actions :is(a,button)')
+  check(await page.eval(`!document.querySelector('main :is(#review-edit, [id^="start-appeal-"])')
+      && document.querySelector('main #review-submitted')?.getAttribute('href') === '/desk/${selectedWork.work_id}/revisions/${selectedWork.revision_id}'
       && document.querySelector('main #review-verdict').textContent.includes('Quyết định trước đây')
       && /^Kết quả hiện tại của bản này: .+/.test(document.querySelector('#review-current-state')?.textContent ?? '')`),
     '#1003 AC-04 the old decision carries its chip and the revision\'s current state, with no edit or appeal action');
