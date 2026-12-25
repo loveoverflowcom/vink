@@ -347,13 +347,22 @@ const HEAVY_EXTENSIONS: [&str; 34] = [
     "webm", "pdf", "ttf", "otf", "woff", "woff2", "lottie", "wasm",
 ];
 /// Runtime and build inputs allowed to carry those kinds, each with the record that pins it.
-const HEAVY_OWNERS: [(&str, &[&str]); 6] = [
+const HEAVY_OWNERS: [(&str, &[&str]); 8] = [
     ("apps/vink-web/assets/brand/", &["png", "svg"]),
     ("apps/vink-web/assets/fonts/", &["woff2"]),
     ("apps/vink-web/assets/empty/", &["webp"]),
     ("apps/vink-web/assets/avatars/", &["webp"]),
     ("apps/vink-preview/cmp/fonts/", &["ttf"]),
     ("packages/expressions/assets/", &["svg"]),
+    // Derived from the brand SVGs; `launch_artwork_and_colours_follow_their_owners` compares them.
+    (
+        "packages/ui-system/cmp/launch/android/res/mipmap-xxxhdpi/",
+        &["png"],
+    ),
+    (
+        "packages/ui-system/cmp/launch/ios/AppIcon.icon/Assets/",
+        &["svg"],
+    ),
 ];
 
 /// Keep generated evidence, archives and oversized files out of Git.
@@ -1239,6 +1248,201 @@ mod tests {
                     artwork.contains(&format!("\"{path}\"")),
                     "CMP {half} path differs from {theme} SVG"
                 );
+            }
+        }
+    }
+
+    /// Launcher icon and splash of the native hosts (#1299): shapes and fills from the brand SVGs,
+    /// launch background from `color.surface`.
+    fn launch_problems(root: &Path) -> Vec<String> {
+        let brand = crate::root().join(BRAND_DIR);
+        let launch = |file: &str| read(&root.join(file)).unwrap_or_default();
+        let values = |text: &str, key: &str| -> Vec<String> {
+            text.split(&format!("{key}=\""))
+                .skip(1)
+                .map(|rest| rest.split('"').next().unwrap().to_owned())
+                .collect()
+        };
+        let svg = |name: &str| read(&brand.join(name)).unwrap();
+        let badge = svg("quote-badge.svg");
+        let paths = values(&badge, " d");
+        let [plate, first, second] = values(&badge, " fill").try_into().unwrap();
+        let mut problems = Vec::new();
+        let mut same = |label: &str, actual: Vec<String>, expected: Vec<String>| {
+            if actual != expected {
+                problems.push(format!("{label}: {actual:?} differs from {expected:?}"));
+            }
+        };
+        let white = "#FFFFFF".to_owned();
+        let (mark_first, mark_second) = (
+            "@color/vink_launch_mark_first".to_owned(),
+            "@color/vink_launch_mark_second".to_owned(),
+        );
+        for (name, fills) in [
+            ("launcher_foreground", vec![first.clone(), second.clone()]),
+            ("launcher_monochrome", vec![white.clone(), white]),
+            ("launch_mark", vec![mark_first, mark_second]),
+        ] {
+            let vector = launch(&format!("android/res/drawable/vink_{name}.xml"));
+            same(name, values(&vector, "android:pathData"), paths.clone());
+            same(name, values(&vector, "android:fillColor"), fills);
+        }
+        for (index, (name, fill)) in [("quote-first", &first), ("quote-second", &second)]
+            .into_iter()
+            .enumerate()
+        {
+            let layer = launch(&format!("ios/AppIcon.icon/Assets/{name}.svg"));
+            same(name, values(&layer, " d"), vec![paths[index].clone()]);
+            same(name, values(&layer, " fill"), vec![fill.clone()]);
+        }
+
+        // Android: one colour file per theme. The plate has a single value for both.
+        let colour = |file: &str, name: &str| -> Vec<String> {
+            launch(&format!("android/res/{file}/vink_launch_colors.xml"))
+                .split(&format!("<color name=\"vink_{name}\">"))
+                .skip(1)
+                .map(|rest| rest.split('<').next().unwrap().to_owned())
+                .collect()
+        };
+        same(
+            "Android plate",
+            colour("values", "launcher_background"),
+            vec![plate.clone()],
+        );
+        same(
+            "Android night plate",
+            colour("values-night", "launcher_background"),
+            vec![],
+        );
+        let tokens: serde_json::Value = serde_json::from_str(
+            &read(&crate::root().join("packages/ui-system/shared/tokens.json")).unwrap(),
+        )
+        .unwrap();
+        let surface = |theme: &str| -> String {
+            let alias = tokens["tokens"]["color.surface"][theme].as_str().unwrap();
+            tokens["primitives"][alias.trim_matches(['{', '}'])]["value"]
+                .as_str()
+                .expect("color.surface points at a primitive")
+                .to_uppercase()
+        };
+        for (file, theme) in [("values", "light"), ("values-night", "dark")] {
+            let mark = values(&svg(&format!("quote-mark-{theme}.svg")), " fill");
+            same(
+                file,
+                colour(file, "launch_background"),
+                vec![surface(theme)],
+            );
+            same(
+                file,
+                colour(file, "launch_mark_first"),
+                vec![mark[0].clone()],
+            );
+            same(
+                file,
+                colour(file, "launch_mark_second"),
+                vec![mark[1].clone()],
+            );
+        }
+
+        // iOS: the icon fill in the default and dark styles, then the launch colour set.
+        let json = |file: &str| -> serde_json::Value {
+            serde_json::from_str(&launch(file)).unwrap_or_default()
+        };
+        let icon = json("ios/AppIcon.icon/icon.json");
+        let channel = |hex: &str, at: usize| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+        let solid = format!(
+            "srgb:{},1.00000",
+            [1, 3, 5]
+                .map(|at| format!("{:.5}", f64::from(channel(&plate, at)) / 255.0))
+                .join(",")
+        );
+        for (index, style) in [(0, None), (1, Some("dark"))] {
+            let fill = &icon["fill-specializations"][index];
+            same(
+                "iOS plate",
+                vec![format!(
+                    "{:?} {}",
+                    fill["appearance"].as_str(),
+                    fill["value"]["solid"]
+                )],
+                vec![format!("{style:?} \"{solid}\"")],
+            );
+        }
+        let background = json("ios/Launch.xcassets/LaunchBackground.colorset/Contents.json");
+        for (index, theme) in ["light", "dark"].into_iter().enumerate() {
+            let components = &background["colors"][index]["color"]["components"];
+            let hex = ["red", "green", "blue"]
+                .map(|c| components[c].as_str().unwrap_or("0x??")[2..].to_owned())
+                .concat();
+            same("iOS launch", vec![format!("#{hex}")], vec![surface(theme)]);
+        }
+
+        let legacy = "android/res/mipmap-xxxhdpi/ic_launcher.png";
+        if std::fs::read(root.join(legacy)).ok()
+            != std::fs::read(brand.join("quote-badge-192.png")).ok()
+        {
+            problems.push(format!("{legacy}: differs from quote-badge-192.png"));
+        }
+        problems
+    }
+
+    #[test]
+    fn launch_artwork_and_colours_follow_their_owners() {
+        let source = crate::root().join("packages/ui-system/cmp/launch");
+        assert_eq!(launch_problems(&source), [""; 0]);
+
+        // Each edit changes one derived file and must be reported on its own.
+        let copy = std::env::temp_dir().join(format!("vink-launch-check-{}", std::process::id()));
+        for (file, from, to) in [
+            (
+                "android/res/drawable/vink_launcher_foreground.xml",
+                "M236 72",
+                "M230 72",
+            ),
+            (
+                "android/res/drawable/vink_launch_mark.xml",
+                "mark_second",
+                "mark_first",
+            ),
+            (
+                "android/res/values/vink_launch_colors.xml",
+                "#2B1050",
+                "#2B1051",
+            ),
+            (
+                "android/res/values-night/vink_launch_colors.xml",
+                "#17121D",
+                "#000000",
+            ),
+            (
+                "ios/AppIcon.icon/Assets/quote-second.svg",
+                "#FF6FAE",
+                "#C4166A",
+            ),
+            ("ios/AppIcon.icon/icon.json", "\"dark\"", "\"tinted\""),
+            (
+                "ios/Launch.xcassets/LaunchBackground.colorset/Contents.json",
+                "0x17",
+                "0x00",
+            ),
+        ] {
+            copy_tree(&source, &copy);
+            let text = read(&copy.join(file)).unwrap();
+            assert!(text.contains(from), "{file}: nothing to change");
+            std::fs::write(copy.join(file), text.replacen(from, to, 1)).unwrap();
+            assert_eq!(launch_problems(&copy).len(), 1, "{file}");
+            std::fs::remove_dir_all(&copy).unwrap();
+        }
+    }
+
+    fn copy_tree(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap().flatten() {
+            let target = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
             }
         }
     }

@@ -12,6 +12,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         let session = NativeSession(args: args)
         self.session = session
         let window = UIWindow(frame: UIScreen.main.bounds)
+        // Holds the launch colour until Compose draws its first frame.
+        window.backgroundColor = UIColor(named: "LaunchBackground")
         window.rootViewController = session.controller()
         window.makeKeyAndVisible()
         self.window = window

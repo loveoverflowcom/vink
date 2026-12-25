@@ -16,6 +16,7 @@ Logo vẽ mới cho Vink. Chủ sản phẩm chọn hình và màu ngày 17/12/2
 | Khám phá, xác thực, Admin, điều hướng CMP | `quote-mark-{light,dark}.svg` | Nền sáng `#4F2C93` và `#C4166A`. Nền tối `#E3D2FF` và `#FF6FAE` |
 | Web tương phản cao | `quote-mark-mono.svg` | Mặt nạ dùng màu hệ thống |
 | Biểu tượng cài đặt, chia sẻ | `quote-badge.svg`, `quote-badge-{96,192,512}.png` | Nền `#2B1050`, hai nửa `#F0E3FF` và `#FF6FAE` trên cả hai giao diện |
+| Icon và màn khởi động Android, iOS | [`packages/ui-system/cmp/launch`](../../../../packages/ui-system/cmp/launch/README.md) | Vẽ lại từ `quote-badge.svg` và `quote-mark-{light,dark}.svg`, được đối chiếu tự động |
 | Tab trình duyệt | `quote-favicon.svg` | Như biểu tượng cài đặt. Đuôi dày hơn và khe giữa rộng hơn cho cỡ 16–24 px |
 
 Trên `bg-page`, hai nửa đạt tương phản 8,3:1 và 4,8:1 ở giao diện sáng, 13,1:1 và 7,1:1

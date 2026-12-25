@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import vink.ui.preview.*
 
@@ -24,6 +25,8 @@ class DiagnosticActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Swaps the launch theme for Theme.Vink. No keep condition: the first frame ends it.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val args = listOf("entry", "scenario", "theme", "motion", "scale").mapNotNull { key ->

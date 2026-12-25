@@ -11,6 +11,7 @@ Gradle project riêng (single root `packages/ui-system/cmp`), không phụ thu�
 | Material 3 Multiplatform | 1.13.0 | [Giữ 1.13.0](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml) (đồng bộ Jetpack M3 1.5.0); dùng qua `libs.compose.material3` |
 | AndroidX Activity Compose | 1.13.0 | [Nâng từ 1.10.1](https://dl.google.com/dl/android/maven2/androidx/activity/activity-compose/maven-metadata.xml), một pin `libs.androidx.activity.compose` dùng chung cho `:ui` (`androidMain`) và `:androidDiagnostic` (`minCompileSdk=36`, `minAndroidGradlePluginVersion=8.9.1`, `minSdk=23`) |
 | AndroidX Compose UI Test JUnit4 | 1.13.1 | [Nâng từ 1.9.0](https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-junit4/maven-metadata.xml) trong `:androidDiagnostic` qua `libs.androidx.compose.ui.test.junit4` |
+| AndroidX Core SplashScreen | 1.2.0 | [Google Maven](https://dl.google.com/dl/android/maven2/androidx/core/core-splashscreen/maven-metadata.xml), chỉ app host Android dùng qua `libs.androidx.core.splashscreen` (`minCompileSdk=35`, `minAndroidGradlePluginVersion=8.6.0`) |
 | [JetBrains Markdown](https://repo.maven.apache.org/maven2/org/jetbrains/markdown/maven-metadata.xml) | 0.7.18 | Mới, chỉ `:shared` dùng AST CommonMark cho Reader qua `libs.jetbrains.markdown` |
 | AGP | 8.11.1 | Chỉ áp dụng khi `-Pvink.ui.nativeTargets=true`; `compileSdk` 36, `minSdk` 24 |
 
@@ -45,6 +46,9 @@ Từ UIS-06, `Workbench.kt`, `Components.kt`, `StateSpecimens.kt`, `NavigationSp
 `iosDiagnostic/project.yml` sinh Xcode simulator host gọi `NativeSession.controller()` từ cùng
 module. Settings chỉ include Android host khi native opt-in; Web/JVM không cần SDK/Xcode.
 Decoder ảnh nằm trong diagnostic expect/actual, không đưa Skia/BitmapFactory vào UI commonMain.
+
+Icon ứng dụng và màn khởi động của hai host nằm ở [`launch/`](launch/README.md), dùng chung cho app
+sản phẩm sau này. Cửa sổ Desktop dùng `quote-badge-512.png` làm biểu tượng.
 
 Android inject lifecycle và theo dõi Animator duration scale; iOS inject app active và Reduce
 Motion notification. UI giữ một call site specimen qua theme/utility; trường controlled dùng

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -66,7 +67,8 @@ fun main(args: Array<String>) = application {
             }
         }
     }
-    Window(onCloseRequest = ::exitApplication, title = "Vink UI · preview CMP", state = windowState) {
+    val icon = remember { PreviewIcon.load().also(PreviewIcon::showInDock).toPainter() }
+    Window(onCloseRequest = ::exitApplication, title = "Vink UI · preview CMP", state = windowState, icon = icon) {
         PreviewApp(model, fonts, readerFixtures)
     }
 }
