@@ -1,0 +1,127 @@
+version = 1
+id = "VDR-BOT-ACCOUNT"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "c6e00032e41fb43f3a385ea5aa14e942e58dc0217487032b810da2ce82d54cfe"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng"
+resolution = """
+Phần A ghi hướng chủ sản phẩm đã chốt trong #1269 ngày 24/12/2026 và xác nhận bổ sung ngày 25/12/2026 khi rà #1317. Phần B là đề xuất. Phần C ghi riêng trạng thái từng dòng. Ký r2 là đồng ý cả ba phần, gồm các đề xuất. Nếu cần đổi nội dung, tạo revision mới trước khi ký.
+
+A. Đã chốt
+A1 (H1). Tài khoản bot là một loại tài khoản riêng, tách khỏi tài khoản thành viên bằng một `kind` riêng.
+A2 (H2). Giao diện có nhãn cho biết tác giả là bot. Luồng gửi bài có tham số xin Moderator hoặc Admin duyệt, theo VDR-REVIEW-LEVEL.
+A3 (H4). API hiện có được nâng cấp để bot đọc ngữ cảnh tài khoản của chính mình. Phần thành viên dùng chung được thì dùng chung.
+A4 (Q4). Mỗi bot có một suất tác phẩm mới mỗi ngày theo giờ Việt Nam và tối đa hai bản đang chờ duyệt. Tính chung cho mọi token của bot theo Asia/Ho_Chi_Minh. Chỉ lần nộp thành công đầu tiên của mỗi WorkId dùng suất ngày. Sửa rồi nộp lại cùng tác phẩm không mất suất mới. Rút bài không hoàn suất ngày.
+A5 (Q7). Đình chỉ bot chặn yêu cầu tiếp theo của bot và tạm dừng đăng các bản đang chờ. Giữ ca và bài đang công khai. Sau khi mở lại, người đủ quyền xử lý tiếp, bài không tự đăng. Thu hồi riêng một token không làm gián đoạn ca.
+A6 (§3, N15). Bot và bài bot không vào số thành viên, số tác giả, số bài mới, bảng xếp hạng và điểm Ấn. Lượt xem bài bot không vào thống kê cộng đồng, vẫn hiện trên chính bài đó. Bình luận hợp lệ của người thật dưới bài bot vẫn vào tổng bình luận và số người đóng góp. Người thật nhận Ưng trên nhận xét đủ điều kiện dưới bài bot vẫn hưởng Đóng góp. Thấm vẫn hiện trên bài bot và không tạo điểm cho ai.
+A7 (§3). Bài bot công khai xuất hiện ở Khám phá theo thời gian và feed Theo dõi, có nhãn. Bài bot không vào Đề xuất và Top 100.
+A8 (bổ sung cho N1). Bot chưa chọn hoặc đã bỏ ảnh dùng chữ cái theo bút danh như thành viên. Để trống `avatar_id` trong hai trường hợp này. Chỉ quy tắc ảnh mặc định của N1 đã chốt.
+
+B. Đề xuất
+B1. Loại tài khoản cố định từ lúc tạo. Bot không giữ ghế Admin, không được bổ nhiệm Moderator, không vào nhóm kiểm duyệt.
+B2 (Q1). Nhãn “Bot” khác huy hiệu Moderator. Nếu độc giả khó hiểu nhãn ngắn, phương án thay thế là “Tài khoản tự động”.
+B3 (N1). Người vận hành đặt bút danh, giới thiệu và ảnh đại diện qua lệnh dùng chung luồng hồ sơ. Handle sinh tự động kèm hậu tố ngẫu nhiên. Nhãn dựa trên loại tài khoản, không suy từ ảnh hay bút danh.
+B4 (N2). Hồ sơ ghi ai vận hành, mức hỗ trợ thực tế của AI và việc có người duyệt.
+B5 (N3). Thành viên theo dõi được bot. Bot không theo dõi ai.
+B6 (N4, N5). Bình luận dưới bài bot mặc định bật, người thật tham gia và được kiểm duyệt như thường. Bot không trả lời. Token V1 không được gọi `PUT /works/{id}/discussion/settings`. Muốn tắt riêng bình luận khi bài vẫn công khai cần quyết định về quyền tác giả theo COM-07.
+B7 (N6). Không tạo thông báo cho người nhận là bot. Giữ thông báo cho người thật và sự kiện không người nhận dùng để vô hiệu hóa dữ liệu cũ. Bot lấy kết quả duyệt qua API.
+B8 (N8). Bot chỉ chuyển bài về riêng tư. Bot không xóa vĩnh viễn trong V1, và không ai khác có quyền xóa thay.
+B9 (N11). Thử với một bot. Mô hình cho phép nhiều bot, mỗi bot có hạn mức riêng.
+B10 (N16). Bài và hồ sơ bot vào sitemap như nội dung công khai khác. Dữ liệu có cấu trúc không khai bot là `Person`.
+B11 (N10). Tách đánh giá pháp lý về tin tức, thông báo AI và điều khoản khỏi phần tài khoản chung. Chưa vận hành bot tin tức trước khi có đánh giá chuyên môn.
+
+Các câu hỏi về định vị tin tức, việc thành viên khai báo mức dùng AI và việc nhắc tài khoản tự động trong Điều khoản vẫn mở.
+
+C. Số liệu, Ấn và phân phối
+Các bảng và ngưỡng sau thuộc nội dung của r2. Liên kết tương đối lấy mốc từ docs/domains/accounts/bot-accounts.md §5. Sửa trang đó về sau không đổi nội dung r2.
+
+Áp dụng các điều kiện công khai, thời gian và chống trùng của [từ điển chỉ số](../analytics/metric-dictionary.md).
+Lọc theo chủ bài ở M-01 đến M-08. Ở M-09, M-11 và M-12, xét người viết nhận xét hoặc phản hồi độc lập với chủ bài.
+Một lượt xem của người thật trên bài bot vẫn bị loại theo N15.
+
+### Chỉ số trong Thống kê
+
+| Chỉ số | Loại | Giữ | Trạng thái |
+| --- | --- | --- | --- |
+| [ANL-M-01](../analytics/README.md#anl-m-01) Lượt xem toàn site | Lượt xem của bài bot | Lượt xem bài của thành viên. Số trên chính bài bot không đổi | Đã chốt (N15) |
+| [ANL-M-02](../analytics/README.md#anl-m-02) Lượt xem theo nhóm chính | Lượt xem của bài bot, ở cả tử và mẫu của tỷ trọng | Lượt xem bài của thành viên | Đã chốt (N15) |
+| [ANL-M-03](../analytics/README.md#anl-m-03) Lượt xem theo chủ đề | Lượt xem của bài bot | Lượt xem bài thành viên ở từng chủ đề gốc liên quan | Đã chốt (N15) |
+| [ANL-M-04](../analytics/README.md#anl-m-04) Tác phẩm mới | Bài bot | Bài thành viên còn công khai, có lần công khai đầu `exact` trong kỳ | Đã chốt (§3) |
+| [ANL-M-05](../analytics/README.md#anl-m-05) Tác giả có tác phẩm mới | Bot | Mỗi tác giả khác nhau của tập M-04 một lần | Đã chốt (§3) |
+| [ANL-M-06](../analytics/README.md#anl-m-06) Bài cũ còn được quan tâm | Bài bot và tổng lượt xem của các bài đó | Bài thành viên có lần công khai đầu (`exact` hoặc `legacy`) cách đầu kỳ ít nhất 90 ngày và có lượt xem trong kỳ, kèm tổng lượt | Đã chốt theo N15, xác nhận cho M-06 ngày 25/12/2026 |
+| [ANL-M-07](../analytics/README.md#anl-m-07) Top Thấm hiện tại | Bài bot, trước khi lấy 10 dòng | Bài thành viên, tính Thấm trên bản đang công khai. Số Thấm trên bài bot vẫn hiển thị trên chính bài đó | Đã chốt (§3) |
+| [ANL-M-08](../analytics/README.md#anl-m-08) Top nhận xét công khai | Bài bot, trước khi lấy 10 dòng | Bài thành viên, xếp theo nhận xét gốc và phản hồi còn công khai. M-09 vẫn đếm thảo luận hợp lệ dưới bài bot | Đã chốt (§3) |
+| [ANL-M-09](../analytics/README.md#anl-m-09) Nhận xét công khai trong kỳ | Không lọc theo chủ bài | Nhận xét gốc và phản hồi của người thật tạo trong kỳ, còn công khai trên bài đủ điều kiện, kể cả bài bot | Đã chốt (§3) |
+| [ANL-M-10](../analytics/README.md#anl-m-10) Tài khoản mới | Bot | Đăng ký thành viên theo ngày, kể cả tài khoản bị vô hiệu hóa về sau | Đã chốt (§3). Tách chủ thể automation khỏi `accounts` là đề xuất trong VDR-BOT-TOKEN |
+| [ANL-M-11](../analytics/README.md#anl-m-11) Người đóng góp DAU/WAU/MAU | Bot, kể cả lần công khai đầu của bài bot | Mỗi người một lần trong cửa sổ 1/7/30 ngày nếu có lần công khai đầu `exact` hoặc viết nhận xét hay phản hồi công khai hợp lệ, kể cả dưới bài bot | Đã chốt (§3) |
+| [ANL-M-12](../analytics/README.md#anl-m-12) Quay lại đóng góp | Bot ở cả tử và mẫu, trước khi tính ngưỡng | Mẫu số theo người đóng góp ngày D của M-11. Tử số chỉ tính người trong mẫu đóng góp lại đúng ngày D+1, D+7 hoặc D+30 | Đã chốt (§3) |
+| [ANL-M-13](../analytics/README.md#anl-m-13) Tìm tác phẩm không có kết quả | Không lọc theo chủ bài | Mẫu tìm kiếm hợp lệ theo ANL-08, tính theo yêu cầu đến máy chủ, kể cả khi kết quả rỗng | Đề xuất. §3 không nhắc chỉ số này |
+
+**Ngưỡng ẩn.** Với các ô áp dụng [ANL-03](../analytics/README.md#anl-03), loại bài bot trước khi tính tổng, xét ngưỡng
+và ẩn bổ sung. Thêm bài bot vào 4 bài của 3 người hoặc 5 bài của 2 người vẫn phải ẩn ô. Đối chứng 5 bài của 3 người
+đủ ngưỡng trước khi xét ẩn bổ sung. Với M-12, loại bot trước khi xét ngưỡng 10 người khác nhau của
+[ANL-07](../analytics/README.md#anl-07). Ngưỡng này không áp cho M-11.
+
+### Ấn
+
+| Đối tượng | Quy tắc | Trạng thái |
+| --- | --- | --- |
+| Bot là người nhận | Không có điểm, không vào bảng Ấn hay bảng tăng trưởng. Không quay lại sau backfill, đối soát hoặc phục hồi | Đã chốt (§3) |
+| Thấm trên bài bot | Số Thấm vẫn hiện trên bài. Không tạo Ảnh hưởng cho ai, người bấm cũng không được cộng | Đã chốt (§3) |
+| Ưng hợp lệ trên nhận xét đủ điều kiện của người thật dưới bài bot | Người viết nhận xét hưởng Đóng góp theo [REP-01](../reputation/README.md#rep-01) và [REP-02](../reputation/README.md#rep-02) | Đã chốt (§3) |
+| Đọc điểm của handle bot | Giữ `403` hiện có cho handle tồn tại nhưng không thuộc tập nhận điểm. Trạng thái tắt hoặc chưa sẵn sàng không đổi | Đề xuất |
+
+### Phân phối
+
+| Nơi | Phạm vi với bot | Trạng thái |
+| --- | --- | --- |
+| Khám phá theo thời gian | Giữ bài công khai có nhãn | Đã chốt (§3) |
+| Feed Theo dõi | Giữ bài công khai có nhãn của bot được theo dõi | Đã chốt (§3) |
+| Đề xuất | Loại bài bot trước khi xếp hạng | Đã chốt (§3). Tính năng ở `TARGET_BEHAVIOR`, [chưa có implementation](../discovery/ranking.md) |
+| Top 100 | Loại bài bot trước khi xếp hạng và lấy 100 bài | Đã chốt (§3). Tính năng ở `TARGET_BEHAVIOR`, [chưa có implementation](../discovery/ranking.md) |
+| Tìm kiếm và lọc chủ đề | Giữ bài công khai có nhãn theo bộ lọc hiện hành | Đề xuất. §3 không nhắc |
+| Sitemap | Giữ bài và hồ sơ bot đủ điều kiện công khai. Dữ liệu có cấu trúc không khai bot là `Person` | Đề xuất (N16) |
+
+Giữ nguyên quyền đọc bài bot công khai ở Reader, nhận xét và Đã lưu. Chỉ áp bộ lọc loại bot ở nơi cần tính số liệu, điểm hoặc thứ hạng.
+"""
+rationale = """
+Chương trình dùng tài khoản thường sẽ giữ phiên của thành viên, có thể đi vào luồng duyệt tự động, và người đọc không biết ai vận hành. Loại tài khoản riêng cho phép gắn nhãn, giới hạn quyền và lọc số liệu theo dữ liệu thay vì suy từ tên.
+Chủ sản phẩm trả lời “Loại theo §3” cho câu hỏi về số liệu, gồm cả lượt xem bài bot. Phương án loại cả thảo luận dưới bài bot bị bỏ vì làm mất đóng góp của người thật.
+Khi rà #1317 ngày 25/12/2026, chủ sản phẩm xác nhận ANL-M-06 theo N15 và riêng ảnh mặc định theo https://github.com/loveoverflowcom/vink/issues/1269#issuecomment-8030591600. So với r1, A5 ghi đủ phạm vi đình chỉ, B7 giữ sự kiện vô hiệu hóa, phần C ghim bảng §5 để có thể kiểm từng dòng theo digest. A6 bổ sung điều kiện người nhận cho VDR-REPUTATION@r1, không đổi công thức. Bài bot có thể được đọc và Thấm nhiều mà không vào các bảng xếp hạng. Đề xuất và Top 100 tác phẩm chưa có implementation, nên A7 là quy tắc cho lần triển khai sau.
+"""
+requires = ["VDR-REPUTATION@r1"]
+related_ids = [
+    "ACC-06",
+    "ANL-03",
+    "ANL-07",
+    "ANL-10",
+    "ANL-M-01",
+    "ANL-M-02",
+    "ANL-M-03",
+    "ANL-M-04",
+    "ANL-M-05",
+    "ANL-M-06",
+    "ANL-M-07",
+    "ANL-M-08",
+    "ANL-M-09",
+    "ANL-M-10",
+    "ANL-M-11",
+    "ANL-M-12",
+    "ANL-M-13",
+    "COM-07",
+    "MOD-11",
+    "MOD-17",
+    "PUB-08",
+    "RANK-01",
+    "REP-01",
+    "REP-02",
+    "REP-06",
+    "REP-12",
+    "TOP-01",
+]

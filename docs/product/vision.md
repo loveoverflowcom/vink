@@ -76,7 +76,7 @@ Trang chủ nên là một bố cục hữu hạn, đủ tốt ngay khi chỉ c�
 
 Biên tập viên có thể chọn một bài cũ để đọc lại với lời dẫn mới. Sức sống của cộng đồng đến từ việc có người thật đọc và trao đổi, không cần liên tục sản xuất bài mới. Không giả lượt đọc, tài khoản, bình luận hoặc đưa bài AI lên như tiếng nói của thành viên có thật.
 
-**Tài khoản tự động có nhãn (24/12/2026).** Hướng đã chọn cho phép một chương trình nộp bài qua [tài khoản bot](../domains/accounts/bot-accounts.md), với điều kiện người đọc nhận ra ngay đó là bot và có người duyệt từng bản. Phần này chưa có implementation. Đề xuất thí điểm là gợi chuyện, đề bài và điểm sách. Bot không giả tiếng nói thành viên và không dùng để lấp feed. Bot tin tức chưa được mở.
+**Tài khoản tự động có nhãn (24/12/2026).** Hướng đã chọn cho phép một chương trình nộp bài qua [tài khoản bot](../domains/accounts/bot-accounts.md), với điều kiện người đọc nhận ra ngay đó là bot và có người duyệt từng bản. Phần này chưa có implementation. Đề xuất thí điểm là gợi chuyện, đề bài và điểm sách. Bot không giả tiếng nói thành viên và không dùng để lấp feed. Bot tin tức chưa được mở, và việc tin tức có hợp với định vị của Vink hay không vẫn là câu hỏi riêng.
 
 Nếu bài và bình luận đều chờ duyệt trong pilot, phải có người phụ trách cùng khung xử lý được thông báo cho thành viên. Đo thời gian chờ để biết quy trình có đang làm đứt vòng phản hồi; một hàng đợi kỹ thuật hoạt động chưa bảo đảm người viết nhận được phản hồi kịp lúc.
 
