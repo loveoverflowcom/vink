@@ -85,11 +85,13 @@ message SummaryPage {
   optional string next_cursor = 2;
 }
 
-// One member of the owner's view; `title` only while it is available.
+// One member of the owner's view; `title` and `status` only while it is available.
 message OwnerMember {
   string work_id = 1;
   bool available = 2;
   optional string title = 3;
+  // `published`, `hidden`, `private`, `pending`, `rejected` or `unpublished`. Absent on legacy servers.
+  optional string status = 4;
 }
 
 // Answer of `GET /api/v1/me/collections/{collection_id}`. `audience` is `private` or `public`.

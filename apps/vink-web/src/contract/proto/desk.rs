@@ -881,12 +881,15 @@ impl TryFrom<collections_pb::OwnerCollection> for OwnerCollection {
             members: pb
                 .members
                 .into_iter()
-                .map(|member| OwnerMember {
-                    work_id: member.work_id,
-                    available: member.available,
-                    title: member.title,
+                .map(|member| {
+                    Ok(OwnerMember {
+                        work_id: member.work_id,
+                        available: member.available,
+                        title: member.title,
+                        status: member.status.map(token).transpose()?,
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, Refusal>>()?,
         })
     }
 }

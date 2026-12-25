@@ -6,7 +6,7 @@ use vink_ui::{
     IconButton, IconName, IconSize, Menu, MenuItem, SearchField, SearchVariant, TextInput,
 };
 
-use super::super::{PickState, pick_empty, pick_heading};
+use super::super::{PickState, member_status_line, pick_empty, pick_heading};
 use super::{Editor, ReadProblem, action_state};
 use crate::api::collections as api;
 use crate::author_works::read_state::AuthorWorkReads;
@@ -288,6 +288,10 @@ fn MemberRow(
                 )
         })
     });
+    let status = Memo::new(move |_| {
+        let index = position.get()?;
+        detail.with(|value| member_status_line(value.as_ref()?.members.get(index)?.status))
+    });
     // #989 (CHOICE-C): Lên, Xuống, then Bỏ khỏi tuyển tập after a separator. An item a write or the
     // list edge forbids stays in the menu, disabled.
     let items = Signal::derive(move || {
@@ -355,9 +359,17 @@ fn MemberRow(
                     }
                 }
                 on:dragend=move |_| dragging.set(None)><Icon name=IconName::DragIndicator /></span>
-            <span class="vk-collections__member-title">{move || title.get()}<Show when=is_dragging>
-                <span class="vk-collections__drag-note">" · đang kéo"</span>
-            </Show></span>
+            <span class="vk-collections__member-main">
+                <span class="vk-collections__member-title">{move || title.get()}<Show when=is_dragging>
+                    <span class="vk-collections__drag-note">" · đang kéo"</span>
+                </Show></span>
+                {move || status.get().map(|(icon, text, attention)| view! {
+                    <span class="vk-collections__member-status"
+                        class:vk-collections__member-status--attention=attention>
+                        <Icon name=icon size=IconSize::Small /><span>{text}</span>
+                    </span>
+                })}
+            </span>
             <Menu id=format!("collection-menu-{}", work.get_value())
                 label=Signal::derive(move || format!("Thao tác · {}", title.get()))
                 items on_select=select />

@@ -11,9 +11,45 @@ use crate::{
     domain::{
         collections::{Error, PublicView},
         ids::{CollectionId, PrincipalId, RevisionId, WorkId},
+        publication::Audience,
     },
     persistence::{discussion::read_snapshot, postgres::title},
 };
+
+#[derive(sqlx::FromRow)]
+struct MemberRow {
+    work_id: Uuid,
+    available: bool,
+    title: Option<String>,
+    readable: bool,
+    hidden: bool,
+    is_public: bool,
+    moderation: Option<String>,
+}
+
+impl MemberRow {
+    fn member(self) -> Result<OwnerMember, StoreError> {
+        let status = self.available.then(|| {
+            MemberFacts {
+                readable: self.readable,
+                hidden: self.hidden,
+                audience: if self.is_public {
+                    Audience::Public
+                } else {
+                    Audience::Private
+                },
+                moderation: self.moderation.as_deref(),
+            }
+            .status()
+        });
+        Ok(OwnerMember {
+            work: WorkId::from_uuid(self.work_id),
+            available: self.available,
+            title: self.title.as_deref().map(title).transpose()?,
+            status,
+        })
+    }
+}
 
 #[derive(sqlx::FromRow)]
 struct SummaryRow {
@@ -44,10 +80,16 @@ pub(super) async fn owner_collection(
     }
     let row = owned_row(&mut tx, id, owner, false).await?;
     // The same owner title precedence as Bàn viết. Both title joins are fenced by
-    // owner and live-work availability. Neither reads document text.
-    let members = sqlx::query_as::<_, (Uuid, bool, Option<String>)>(
+    // owner and live-work availability. Neither reads document text. `readable` asks the same
+    // projection the public pages read, so the owner's status cannot disagree with them.
+    let members = sqlx::query_as::<_, MemberRow>(
         "SELECT m.work_id, live.id IS NOT NULL AS available,
-                coalesce(d.title, fallback.title) AS title
+                coalesce(d.title, fallback.title) AS title,
+                EXISTS (SELECT 1 FROM readable_collection_works b WHERE b.work_id = live.id) AS readable,
+                (wp.hidden_revision_id IS NOT NULL
+                 OR wp.review_withdrawn_revision_id IS NOT NULL) AS hidden,
+                coalesce(wp.audience = 'public', false) AS is_public,
+                review.moderation
            FROM personal_collection_members m
            LEFT JOIN LATERAL (
                SELECT w.id FROM works w LEFT JOIN work_publications p ON p.work_id = w.id
@@ -60,6 +102,11 @@ pub(super) async fn owner_collection(
                 WHERE r.work_id = live.id AND d.work_id IS NULL
                 ORDER BY r.created_at DESC, r.id DESC LIMIT 1
            ) fallback ON true
+           LEFT JOIN work_publications wp ON wp.work_id = live.id
+           LEFT JOIN work_revision_moderation review ON review.work_id = live.id
+                AND review.revision_id = coalesce(wp.intent_revision_id, (
+                    SELECT r.id FROM revisions r WHERE r.work_id = live.id
+                     ORDER BY r.created_at DESC, r.id DESC LIMIT 1))
           WHERE m.collection_id = $1 ORDER BY m.position LIMIT $3",
     )
     .bind(id.as_uuid())
@@ -69,13 +116,7 @@ pub(super) async fn owner_collection(
     .await
     .map_err(classify)?
     .into_iter()
-    .map(|(work, available, stored_title)| {
-        Ok(OwnerMember {
-            work: WorkId::from_uuid(work),
-            available,
-            title: stored_title.as_deref().map(title).transpose()?,
-        })
-    })
+    .map(MemberRow::member)
     .collect::<Result<Vec<_>, StoreError>>()?;
     let member_ids = members.iter().map(|member| member.work).collect();
     let collection = row.restore(member_ids)?;

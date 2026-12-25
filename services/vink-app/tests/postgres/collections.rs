@@ -380,8 +380,8 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
     assert_eq!(
         changed["members"],
         json!([
-            {"work_id":draft,"available":true,"title":""},
-            {"work_id":WORK,"available":true,"title":dev_seed::SAMPLE_TITLE}
+            {"work_id":draft,"available":true,"title":"","status":"private"},
+            {"work_id":WORK,"available":true,"title":dev_seed::SAMPLE_TITLE,"status":"published"}
         ])
     );
     assert_eq!(changed["order_version"], 6);
@@ -595,11 +595,74 @@ async fn collections_owner_titles_are_fenced_and_separate_from_the_public_revisi
     assert_eq!(
         detail["members"],
         json!([
-            {"work_id":WORK,"available":true,"title":dev_seed::SAMPLE_TITLE},
+            {"work_id":WORK,"available":true,"title":dev_seed::SAMPLE_TITLE,"status":"published"},
             {"work_id":foreign,"available":false}
         ])
     );
     assert!(!detail.to_string().contains("Chữ riêng của tài khoản khác"));
+}
+
+/// The owner's status and the public page read one projection: `published` exactly while the
+/// public collection lists the work, and the reason stays with the owner.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn collections_owner_member_status_agrees_with_the_public_page(pool: PgPool) {
+    let (app, _) = collections_app(&pool).await;
+    let id = make(&app, "Bộ nhiều trạng thái").await;
+    add(&app, id, WORK).await;
+    set_public(&app, id, 1).await;
+    let review = "UPDATE work_revision_moderation SET moderation='needs_admin',decision_version=3,
+        provenance_kind='ai_needs_admin',needs_admin_cause='uncertain' WHERE work_id=$1";
+    let steps: [(&[&str], &str); 6] = [
+        (&[], "published"),
+        // A doubt about the revision readers still have does not take it from them.
+        (&[review], "published"),
+        (
+            &[
+                "DELETE FROM publications WHERE work_id=$1",
+                "UPDATE work_publications SET pointer_revision_id=NULL,pointer_intent_generation=NULL,
+                 review_withdrawn_revision_id=(SELECT id FROM revisions WHERE work_id=$1 LIMIT 1),
+                 review_withdrawn_intent_generation=2 WHERE work_id=$1",
+            ],
+            "hidden",
+        ),
+        (
+            &["UPDATE work_publications SET review_withdrawn_revision_id=NULL,
+               review_withdrawn_intent_generation=NULL WHERE work_id=$1"],
+            "pending",
+        ),
+        (
+            &["UPDATE work_revision_moderation SET moderation='rejected',decision_version=4,
+               provenance_kind='ai_rejected',needs_admin_cause=NULL,
+               policy_reason_code='safety_policy' WHERE work_id=$1"],
+            "rejected",
+        ),
+        (
+            &["UPDATE work_publications SET audience='private',intent_revision_id=NULL,intent_generation=NULL
+               WHERE work_id=$1"],
+            "private",
+        ),
+    ];
+    for (statements, expected) in steps {
+        for &statement in statements {
+            sqlx::query(statement)
+                .bind(WORK)
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|error| panic!("{expected}: {error}"));
+        }
+        let (_, detail) = get(&app, &owner(id), Some(OWNER)).await;
+        assert_eq!(detail["members"][0]["status"], expected);
+        let (status, page) = get(&app, &public(id), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            page["readable_count"],
+            u64::from(expected == "published"),
+            "{expected}"
+        );
+        for item in page["members"]["items"].as_array().unwrap() {
+            assert!(item.get("status").is_none());
+        }
+    }
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

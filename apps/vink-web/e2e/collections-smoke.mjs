@@ -1197,6 +1197,21 @@ export async function collections(author, { args, check, openPage }) {
   }
   const order = async () => (await accepted(author, OWN + '/' + id)).members.map(member => member.work_id);
   check((await order()).join() === [first.id, hidden.id, last.id].join(), 'new private and public works append in the same order');
+  const statuses = await author.eval(`[...document.querySelectorAll('.vk-collections__member')].map(row => {
+    const line = row.querySelector('.vk-collections__member-status');
+    const title = row.querySelector('${MEMBER}').getBoundingClientRect();
+    return line && {text:line.innerText.trim(), icon:line.querySelector('svg[aria-hidden=true]')?.dataset.icon,
+      size:Math.round(line.querySelector('svg').getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize) * 16),
+      under:line.getBoundingClientRect().top >= title.bottom - 1 && Math.abs(line.getBoundingClientRect().left - title.left) <= 1};
+  })`);
+  const tones = await author.eval(`(() => {
+    const color = selector => getComputedStyle(document.querySelector(selector)).color;
+    return {title:color('#edit-collection-heading'), description:color('.vk-collections__detail-description'), status:color('.vk-collections__detail-status')};
+  })()`);
+  check(tones.description === tones.title && tones.status !== tones.description,
+    'the description reads as content, above a quieter count and audience line ' + JSON.stringify(tones));
+  check(JSON.stringify(statuses) === JSON.stringify([null, {text:'Chỉ mình tôi', icon:'lock', size:16, under:true}, null]),
+    'only the work the public cannot read has a status line, under its title ' + JSON.stringify(statuses));
   await captureCollectionRegion(author, 'members', '#collection-members-title');
   {
     const hierarchy = await author.eval(`(() => {

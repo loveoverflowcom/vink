@@ -3,7 +3,7 @@ use leptos_meta::{Meta, Title};
 use vink_ui::{BackLink, IconName, MenuItem};
 
 use crate::account::Session;
-use crate::contract::collections::{Audience, Command};
+use crate::contract::collections::{Audience, Command, MemberStatus};
 
 #[cfg(feature = "browser")]
 mod browser;
@@ -53,6 +53,22 @@ fn audience_label(audience: &Audience) -> &'static str {
     match audience {
         Audience::Private => "Chỉ mình tôi",
         Audience::Public => "Công khai",
+    }
+}
+
+/// The quiet line under a member the public cannot read, in Bàn viết's words. The last value marks
+/// a state that needs the author. A readable, unknown or missing state shows nothing.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn member_status_line(status: Option<MemberStatus>) -> Option<(IconName, &'static str, bool)> {
+    match status? {
+        MemberStatus::Published | MemberStatus::Unknown => None,
+        MemberStatus::Hidden => Some((IconName::VisibilityOff, "Đã ẩn", true)),
+        MemberStatus::Private => Some((IconName::Lock, "Chỉ mình tôi", false)),
+        MemberStatus::Pending => Some((IconName::Schedule, "Chờ duyệt", false)),
+        MemberStatus::Rejected => Some((IconName::Cancel, "Không được duyệt", true)),
+        MemberStatus::Unpublished => {
+            Some((IconName::VisibilityOff, "Chưa có bản công khai", false))
+        }
     }
 }
 
@@ -241,6 +257,26 @@ mod tests {
 
     use super::*;
     use crate::contract::collections::Metadata;
+
+    #[test]
+    fn only_a_member_the_public_cannot_read_has_a_status_line() {
+        let text = |status| member_status_line(status).map(|(_, text, _)| text);
+        for quiet in [
+            None,
+            Some(MemberStatus::Published),
+            Some(MemberStatus::Unknown),
+        ] {
+            assert_eq!(text(quiet), None, "{quiet:?}");
+        }
+        assert_eq!(text(Some(MemberStatus::Hidden)), Some("Đã ẩn"));
+        assert_eq!(text(Some(MemberStatus::Private)), Some("Chỉ mình tôi"));
+        assert_eq!(text(Some(MemberStatus::Pending)), Some("Chờ duyệt"));
+        assert_eq!(text(Some(MemberStatus::Rejected)), Some("Không được duyệt"));
+        assert_eq!(
+            text(Some(MemberStatus::Unpublished)),
+            Some("Chưa có bản công khai")
+        );
+    }
 
     #[test]
     fn audience_label_has_only_private_and_public() {
