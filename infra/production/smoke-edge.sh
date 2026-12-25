@@ -249,7 +249,7 @@ done
 
 if [ "$mode" = edge ] && [ -n "$release" ]; then
   # Static groups load from /_h/<group digest>/ and survive releases (#491). The release stylesheet
-  # names every font in both SSR and standalone SPA; SSR documents also preload two of them.
+  # names every font in both SSR and standalone SPA.
   fetch "$apex" https / 200 text/html
   grep -Eo '/_h/[0-9a-f]{64}/fonts/[A-Za-z0-9._-]+[.]woff2' "$tmp/body" > "$tmp/fonts" || :
   fetch "$apex" https "/_v/$release/pkg/vink.css" 200 text/css

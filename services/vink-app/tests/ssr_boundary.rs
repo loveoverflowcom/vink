@@ -389,6 +389,41 @@ async fn reader_long_default_document_ssr_streams_full_chunked_html() {
     assert!(doc_html.contains("CHUNK_PROBE_END"));
 }
 
+/// #490: the server's text paints when the stylesheet arrives, so nothing in `<head>` may take
+/// its bandwidth. Fonts wait for CSS and the hydration bundle is hinted at low priority.
+async fn head_downloads_yield_to_the_stylesheet() {
+    let probe = probe(Ok(ReaderResponse::Published(publication())));
+    probe.release.add_permits(1);
+    let response = router(probe)
+        .oneshot(
+            Request::get(format!("/tac-pham/{WORK}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let body = std::str::from_utf8(&body).unwrap();
+    let head = body.split_once("</head>").unwrap().0;
+    let links: Vec<_> = head
+        .split("<link")
+        .skip(1)
+        .map(|link| link.split_once('>').unwrap().0)
+        .collect();
+    assert!(links.iter().any(|link| link.contains("rel=\"stylesheet\"")));
+    assert!(
+        !links.iter().any(|link| link.contains("as=\"font\"")),
+        "font preloads delay the first paint: {links:?}"
+    );
+    for file in ["/pkg/vink.js\"", "/pkg/vink_bg.wasm\""] {
+        let hints: Vec<_> = links.iter().filter(|link| link.contains(file)).collect();
+        assert!(
+            matches!(hints[..], [hint] if hint.contains("fetchpriority=\"low\"")),
+            "{file} needs one low-priority hint: {hints:?}"
+        );
+    }
+}
+
 // Leptos 0.8.8 SuppressResourceLoad uses a process-global AtomicBool while generating
 // routes. Keep this HTTP/scheduling matrix in its own integration-test process: concurrent
 // library tests generate the real App route list and can otherwise suppress a pending read.
@@ -399,6 +434,7 @@ async fn reader_ssr_boundary() {
         reader_async_waits_for_secondary_before_committing_headers().await;
         reader_long_default_document_ssr_streams_full_chunked_html().await;
         reader_control_and_errors_commit_safe_status_and_metadata().await;
+        head_downloads_yield_to_the_stylesheet().await;
     })
     .await
     .expect("SSR matrix must complete within 30 seconds");

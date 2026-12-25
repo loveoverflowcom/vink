@@ -136,9 +136,12 @@ pub struct BotRecord {
     pub standing: Standing,
 }
 
+/// Principal, subject, pen name, handle, avatar and whether a suspension is open.
+type BotRow = (Uuid, String, String, Option<String>, Option<String>, bool);
+
 /// Every bot, oldest first.
 pub async fn list(pool: &PgPool) -> Result<Vec<BotRecord>, StoreError> {
-    let rows: Vec<(Uuid, String, String, Option<String>, Option<String>, bool)> = sqlx::query_as(
+    let rows: Vec<BotRow> = sqlx::query_as(
         "SELECT p.id, b.subject_id, p.display_name, a.current_handle, a.avatar_id,
                 EXISTS (SELECT FROM principal_suspensions s
                          WHERE s.principal_id = p.id AND s.lifted_at IS NULL)
