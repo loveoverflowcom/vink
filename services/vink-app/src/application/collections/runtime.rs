@@ -185,6 +185,54 @@ pub struct OwnerMember {
     pub work: WorkId,
     pub available: bool,
     pub title: Option<crate::domain::document::Title>,
+    /// Only while the work is available.
+    pub status: Option<MemberStatus>,
+}
+
+/// What stands between the public and one work of the owner's collection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberStatus {
+    /// The public reads it now, whatever happens to a newer revision (PUB-02).
+    Published,
+    Hidden,
+    Private,
+    Pending,
+    Rejected,
+    Unpublished,
+}
+
+/// Stored facts of one available work, all from the same snapshot.
+#[derive(Debug, Clone, Copy)]
+pub struct MemberFacts<'a> {
+    /// Member of the projection public collections read.
+    pub readable: bool,
+    pub hidden: bool,
+    pub audience: Audience,
+    /// Decision on the revision the author asked to publish, else on the latest one.
+    pub moderation: Option<&'a str>,
+}
+
+impl MemberFacts<'_> {
+    pub fn status(self) -> MemberStatus {
+        match self {
+            Self { readable: true, .. } => MemberStatus::Published,
+            Self { hidden: true, .. } => MemberStatus::Hidden,
+            Self {
+                audience: Audience::Private,
+                ..
+            } => MemberStatus::Private,
+            // An author waits on an evaluator and on a reviewer alike.
+            Self {
+                moderation: Some("pending" | "needs_admin"),
+                ..
+            } => MemberStatus::Pending,
+            Self {
+                moderation: Some("rejected"),
+                ..
+            } => MemberStatus::Rejected,
+            _ => MemberStatus::Unpublished,
+        }
+    }
 }
 
 pub struct PublicMember {
@@ -273,5 +321,80 @@ impl<S: CollectionRepository> Vink<S> {
         self.store()
             .collection_command(authority, key, command)
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn member_status_names_what_keeps_the_public_out() {
+        let facts = MemberFacts {
+            readable: false,
+            hidden: false,
+            audience: Audience::Public,
+            moderation: None,
+        };
+        let cases = [
+            // An edit under review or refused never hides the version readers still have.
+            (
+                MemberFacts {
+                    readable: true,
+                    moderation: Some("rejected"),
+                    ..facts
+                },
+                MemberStatus::Published,
+            ),
+            (
+                MemberFacts {
+                    hidden: true,
+                    moderation: Some("pending"),
+                    ..facts
+                },
+                MemberStatus::Hidden,
+            ),
+            (
+                MemberFacts {
+                    audience: Audience::Private,
+                    moderation: Some("pending"),
+                    ..facts
+                },
+                MemberStatus::Private,
+            ),
+            (
+                MemberFacts {
+                    moderation: Some("pending"),
+                    ..facts
+                },
+                MemberStatus::Pending,
+            ),
+            (
+                MemberFacts {
+                    moderation: Some("needs_admin"),
+                    ..facts
+                },
+                MemberStatus::Pending,
+            ),
+            (
+                MemberFacts {
+                    moderation: Some("rejected"),
+                    ..facts
+                },
+                MemberStatus::Rejected,
+            ),
+            // An approval alone is not a publication.
+            (
+                MemberFacts {
+                    moderation: Some("approved"),
+                    ..facts
+                },
+                MemberStatus::Unpublished,
+            ),
+            (facts, MemberStatus::Unpublished),
+        ];
+        for (facts, expected) in cases {
+            assert_eq!(facts.status(), expected, "{facts:?}");
+        }
     }
 }

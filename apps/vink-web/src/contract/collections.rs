@@ -81,6 +81,23 @@ pub struct OwnerMember {
     pub work_id: String,
     pub available: bool,
     pub title: Option<String>,
+    /// Absent for an unavailable work and on legacy servers.
+    #[serde(default)]
+    pub status: Option<MemberStatus>,
+}
+
+/// Why the public cannot read a member yet; `Published` means it can.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemberStatus {
+    Published,
+    Hidden,
+    Private,
+    Pending,
+    Rejected,
+    Unpublished,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

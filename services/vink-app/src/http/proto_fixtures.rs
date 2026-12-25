@@ -1154,11 +1154,13 @@ mod desk {
                         work_id: id(WORK),
                         available: true,
                         title: Some("Mưa cuối ngày".into()),
+                        status: Some(wire::MemberStatus::Pending),
                     },
                     wire::OwnerMember {
                         work_id: id("44444444-4444-4444-8444-444444444444"),
                         available: false,
                         title: None,
+                        status: None,
                     },
                 ],
             },
