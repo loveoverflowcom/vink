@@ -85,7 +85,7 @@ fn Recent(owner: StoredValue<VerifiedOwner>, on_denied: Callback<()>) -> impl In
         <section class="min-w-0" aria-labelledby="recent-heading">
             <div class="vk-library-head">
                 <h2 id="recent-heading" class="vk-profile-section__heading" tabindex="-1">
-                    <Icon name=IconName::History />"Đọc gần đây"
+                    "Đọc gần đây"
                 </h2>
                 <ScrollControls edges />
             </div>

@@ -3746,30 +3746,28 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); overflow-wrap: anywhere;
 }
 #account-session[data-standing="active"] { justify-items: stretch; }
-.vk-library { display: grid; min-inline-size: 0; gap: var(--vk-space-6); container-type: inline-size; }
+/* White space alone separates the two sections: the gap between them stays well above the 12 px
+ * that ties a heading to its own content. The margin adds to the page grid's 16 px gap. */
+.vk-library {
+  display: grid; min-inline-size: 0; gap: var(--vk-space-8); margin-block-start: var(--vk-space-2);
+  container-type: inline-size;
+}
 .vk-library-head {
   display: flex; flex-wrap: wrap; gap: var(--vk-space-2); align-items: center;
   justify-content: space-between; margin-block-end: var(--vk-space-3);
 }
-/* Section headings stay quieter than the page title but above the 18 px work titles: 18 px on
- * narrow screens and 20 px from 760 px at the default text size, both relative to the reader's
- * text-size choice (#1152, raised with the library cards' direction B). */
+/* Section headings use the reading face, like the work titles below them and a step larger:
+ * 22 px on narrow screens and 24 px from 760 px, relative to the reader's text-size choice.
+ * The looser section line height leaves room for stacked Vietnamese marks in Literata. */
 .vk-library-head h2 {
   margin: 0;
-  font-size: calc(var(--vk-type-body-size) * 1.125);
-  line-height: var(--vk-type-section-line-height);
-  font-weight: var(--vk-type-section-weight);
+  color: var(--vk-on-surface);
+  font: var(--vk-type-title-weight) var(--vk-type-title-size)/var(--vk-type-section-line-height) var(--vk-type-title-font);
 }
 @media (min-width: 760px) {
-  .vk-library-head h2 { font-size: calc(var(--vk-type-body-size) * 1.25); }
+  .vk-library { gap: var(--vk-space-12); margin-block-start: var(--vk-space-4); }
+  .vk-library-head h2 { font-size: calc(var(--vk-type-body-size) * 1.5); }
 }
-/* A leading mark and the primary-container ink tell the two library sections apart from the
- * page's body text without making the heading look like the “Xem tất cả” link beside it. */
-.vk-library-head h2 {
-  display: inline-flex; align-items: center; gap: var(--vk-space-2);
-  color: var(--vk-on-primary-container);
-}
-.vk-library-head h2 > svg { inline-size: 1.25em; block-size: 1.25em; flex: none; color: var(--vk-primary); }
 /* A successful empty read: a centred placeholder on the page's own background, without a card.
  * A 56 px line drawing sits above one 18 px sentence; the decoration stays hidden from assistive
  * tech and the section H2 remains the only heading. */
@@ -3817,15 +3815,17 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 #recent-works::after { grid-column: span var(--remaining, 1); }
 @container (width < 39rem) {
   #recent-works li:nth-child(2n+1) { scroll-snap-align: start; scroll-snap-stop: always; }
-  #recent-works:has(li:last-child:nth-child(2n+1))::after { content: ""; }
+  #recent-works:has(li:last-child:nth-child(2n+3))::after { content: ""; }
 }
-/* At most three cards a page: a single recent read keeps a readable card on a wide screen. */
+/* At most three cards a page, so each keeps a readable width on a wide screen. */
 @container (width >= 39rem) {
   #recent-works { --cards: 3; }
   #recent-works li:nth-child(3n+1) { scroll-snap-align: start; scroll-snap-stop: always; }
-  #recent-works:has(li:last-child:nth-child(3n+1))::after { content: ""; --remaining: 2; }
+  #recent-works:has(li:last-child:nth-child(3n+4))::after { content: ""; --remaining: 2; }
   #recent-works:has(li:last-child:nth-child(3n+2))::after { content: ""; }
 }
+/* A lone recent read fills the row instead of leaving the other columns blank. */
+#recent-works:has(> li:only-child) { --cards: 1; }
 @media (prefers-reduced-motion: no-preference) {
   #recent-works { scroll-behavior: smooth; }
 }
@@ -3842,7 +3842,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 /* The served publication's public excerpt: two lines, verse keeps its line breaks. */
 .vk-library-excerpt {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  white-space: pre-line; color: var(--vk-on-surface-variant);
+  max-inline-size: 65ch; white-space: pre-line; color: var(--vk-on-surface-variant);
   font: var(--vk-type-card-excerpt-weight) var(--vk-type-card-excerpt-size)/var(--vk-type-card-excerpt-line-height) var(--vk-type-card-excerpt-font);
 }
 /* Đã lưu leads with the work's form, a tonal pill above the title. */
@@ -3885,11 +3885,11 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   .vk-library-time > [aria-hidden] { display: none; }
 }
 @container (width < 28rem) {
-  #recent-works .vk-library-card { padding-inline: min(var(--vk-space-3), 12px); }
+  #recent-works > li:not(:only-child) .vk-library-card { padding-inline: min(var(--vk-space-3), 12px); }
 }
 /* Two cards a page leave too little width for an excerpt: the title and author carry them. */
 @container (width < 39rem) {
-  #recent-works .vk-library-excerpt { display: none; }
+  #recent-works > li:not(:only-child) .vk-library-excerpt { display: none; }
 }
 /* Đã lưu: the text column keeps a reading measure while the bookmark holds the trailing edge. */
 #saved-preview a.vk-library-card {
@@ -3899,7 +3899,6 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-library-body {
   display: flex; flex-direction: column; flex: 1; gap: var(--vk-space-2); min-inline-size: 0;
 }
-#saved-preview .vk-library-excerpt { max-inline-size: 65ch; }
 #saved-preview .vk-library-card > .vk-ui-icon { flex: none; color: var(--vk-primary); }
 a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hover { background: var(--vk-surface-container-highest); }
 .vk-library :is(a,button):focus-visible {

@@ -126,8 +126,8 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
         new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       check(await page.eval('document.scrollingElement.scrollWidth <= innerWidth + 1'),
         `#1117 library fits ${width}px at ${scale}%`);
-      if (scale === 100) check(await page.eval(headingFacts(width >= 760 ? 20 : 18)),
-        `#1152 AC-01 both H2 are ${width >= 760 ? 20 : 18}px at ${width}px with data`);
+      if (scale === 100) check(await page.eval(headingFacts(width >= 760 ? 24 : 22)),
+        `#1152 AC-01 both H2 are ${width >= 760 ? 24 : 22}px at ${width}px with data`);
       if (scale === 100) await page.capture(`account-library-${width}-${theme}`, {
         boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
       });
@@ -209,10 +209,11 @@ const SECTIONS = { recent: 'section[aria-labelledby="recent-heading"]', saved: '
 const EMPTY = { recent: ['#recent-empty', 'Bạn chưa đọc bài nào gần đây.', 'recent'],
   saved: ['#saved-preview-empty', 'Bạn chưa lưu bài nào.', 'bookmark'] };
 
-// Both H2 keep their level and focus target; only the size changes (#1152).
+// Both H2 keep their level and focus target, in the reading face without a leading icon.
 const headingFacts = px => `[...document.querySelectorAll('#recent-heading, #saved-preview-heading')].length === 2 &&
   [...document.querySelectorAll('#recent-heading, #saved-preview-heading')].every(h => h.tagName === 'H2'
     && h.getAttribute('tabindex') === '-1' && Math.abs(parseFloat(getComputedStyle(h).fontSize) - ${px}) < 0.1
+    && getComputedStyle(h).fontFamily.includes('Literata') && !h.querySelector('svg')
     && h.scrollHeight <= h.clientHeight + 1)`;
 
 // One state per section: the empty mark exists only for a successful empty read.
@@ -306,7 +307,7 @@ async function libraryStates(page, check, base) {
       await settle();
       const both = [await state('recent'), await state('saved')];
       check(both.every(s => s.empty && s.svg && s.message && s.once === 1 && s.quiet && !s.list && !s.more)
-        && await page.eval(headingFacts(width >= 760 ? 20 : 18)),
+        && await page.eval(headingFacts(width >= 760 ? 24 : 22)),
         `#1152 AC-01/02 both empty at ${width}px ${theme}: centred 56px hidden mark and one 18px sentence, no card ` + JSON.stringify(both));
       await page.capture(`account-library-empty-${width}-${theme}`, { scenario: '#1152', boundary: 'Chrome-CDP-fixture-empty',
         requestedScene: { width, height, scale: 100, theme },
@@ -344,6 +345,13 @@ async function libraryStates(page, check, base) {
     const savedOnly = [await state('recent'), await state('saved')];
     check(!savedOnly[0].empty && savedOnly[0].list && savedOnly[1].empty && savedOnly[1].svg && !savedOnly[1].more,
       '#1152 AC-02 Saved empty alone keeps Recent rows and hides Xem tất cả');
+    for (const [width, height, theme] of [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light']]) {
+      await page.viewport(width, height);
+      await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
+      await settle();
+      await page.capture(`account-library-saved-empty-${width}-${theme}`, { scenario: '#1152', boundary: 'Chrome-CDP-fixture-empty',
+        requestedScene: { width, height, scale: 100, theme }, requiredTargets: ['#recent-works', '#saved-preview-empty'] });
+    }
   } finally {
     await page.eval(`document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme`).catch(() => {});
     await routes.close();

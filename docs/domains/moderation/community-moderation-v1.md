@@ -107,18 +107,18 @@ Hậu kiểm trên bản công khai hoặc nhận xét kiểm đúng target/vers
 
 Quy tắc đích của [MOD-17](README.md#mod-17), `NOT_IMPLEMENTED`. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
 [#1269](https://github.com/loveoverflowcom/vink/issues/1269). [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`.
-Bài của thành viên không có mức duyệt và theo bảng chế độ ở mục trên.
+Theo đề xuất Q2, thành viên không gửi `review_level` thì theo bảng chế độ ở mục trên. Nếu gửi, họ nhận `403`.
 
 | Mức có hiệu lực | Moderator, phiên Product | Admin, phiên Staff |
 | --- | --- | --- |
 | `moderator` | Thấy, nhận và kết luận ca | Thấy, nhận và kết luận ca |
 | `admin` | Không thấy ca qua danh sách, tổng số hay link trực tiếp. Không đọc, nhận hay kết luận | Thấy, nhận và kết luận ca |
 
-Người giữ ghế Admin nhưng vào bằng phiên Product chỉ có quyền của Moderator, như bảng quyền ở đầu trang.
+Ghế Admin không cấp quyền kiểm duyệt trên Product. Người giữ ghế chỉ có quyền Moderator trên Product khi có bổ nhiệm Moderator còn hiệu lực và đủ điều kiện theo [MOD-11](README.md#mod-11). Ca mức `admin` đòi hỏi phiên Staff và quyền Admin hợp lệ.
 
 **Mức giữ theo tác phẩm.** Mức có hiệu lực là mức cao hơn giữa lần nộp này và mức cao nhất tác phẩm từng yêu cầu.
 Ví dụ, bot nộp bản 1 của tác phẩm A ở mức `admin` và bị từ chối. Bot sửa rồi nộp bản 2 ở mức `moderator`. Bản 2 vẫn chờ
-Admin. Tác phẩm B không bị ảnh hưởng.
+Admin. Tác phẩm B không bị ảnh hưởng. Theo đề xuất N12, chuyển cấp hoặc trả ca chỉ thay đổi điều phối, giữ nguyên mức của tác phẩm.
 
 **Thu hồi tách khỏi duyệt.** Bản 1 đang công khai do Admin duyệt, bản 2 chờ Admin. Moderator thu hồi được bản 1 và không
 biết có bản 2. Bản 2 giữ nguyên ca, mức và ý định đăng.
@@ -127,7 +127,7 @@ biết có bản 2. Bản 2 giữ nguyên ca, mức và ý định đăng.
 an toàn nhưng lạc đề, chất lượng thấp hoặc ít hữu ích, và không được ghi thành vi phạm. Bài của thành viên chỉ có lý do
 chính sách ([MOD-01](README.md#mod-01)). Đề xuất N13: thu hồi bài bot đang công khai vẫn cần lý do chính sách.
 
-**Đình chỉ bot.** Ca đang chờ được giữ và không duyệt đăng được. Sau khi mở lại, người đủ quyền xử lý tiếp. Thu hồi riêng một
+**Đình chỉ bot.** Yêu cầu tiếp theo của bot bị từ chối. Ca đang chờ được giữ và không duyệt đăng được. Sau khi mở lại, người đủ quyền xử lý tiếp. Thu hồi riêng một
 token không ảnh hưởng ca.
 
 **Nơi duyệt trong V1.** Mức `moderator` duyệt qua API Product hoặc trong Vink Admin. Màn duyệt trên Product Web thuộc #747.
