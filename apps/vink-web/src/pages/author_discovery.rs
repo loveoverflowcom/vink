@@ -128,7 +128,8 @@ pub(crate) fn author_search_content(
             <Title text="Tìm tác giả · Vink" />
             <super::PublicHead title="Tìm tác giả".to_owned() description="Tìm tác giả Vink theo bút danh hoặc @handle.".to_owned() canonical />
         })}
-        <section id=RESULTS_SECTION tabindex=combined.then_some("-1") aria-label=combined.then_some("Tác giả") aria-labelledby=(!combined).then_some(RESULTS_HEADING) class="vk-author-search vk-author-search__results grid [grid-template-columns:minmax(0,1fr)] gap-vk-3 [min-inline-size:0] wrap-anywhere">
+        <section id=RESULTS_SECTION tabindex=combined.then_some("-1") aria-label=combined.then_some("Tác giả") aria-labelledby=(!combined).then_some(RESULTS_HEADING) class="vk-author-search vk-author-search__results grid [grid-template-columns:minmax(0,1fr)] [min-inline-size:0] wrap-anywhere"
+            class=("gap-vk-2", combined) class=("gap-vk-3", !combined)>
             {(!combined).then(|| q.with_value(|q| results_heading(q)))}
             <Show when=move || return_notice.get()>
                 <p id="author-search-notice" role="status" class="vk-author-search__notice">

@@ -27,7 +27,7 @@ Search R3. Không thay theme authority, backend, editor hay Tôi.
 Shell/rail/bottom bar hiện có
   Explore
     native GET / role=search
-      SearchField Bar [submit search icon | input q + hidden native label | conditional clear link /]
+      SearchField Bar [input q + hidden native label | conditional clear link / | submit search icon]
       Trong danh sách đã tải (help ngoài shell)
     heading hiện có
     collection [một inventory/result status | tonal full-row links có gap]

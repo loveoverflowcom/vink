@@ -338,6 +338,8 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                     }
                     name=p.name
                     inputmode=(control == TextControl::Otp).then_some("numeric")
+                    enterkeyhint=(control == TextControl::Search).then_some("search")
+                    spellcheck=(control == TextControl::Search).then_some("false")
                     maxlength=p.max_length
                     on:focus=move |_| { if let Some(focus) = p.on_focus { focus.run(()); } }
                     value=initial
@@ -780,6 +782,10 @@ pub fn SearchField(
     #[prop(optional, into)] on_clear: Option<Callback<()>>,
     #[prop(optional)] input_ref: Option<NodeRef<leptos::html::Input>>,
     #[prop(optional, into)] leading: Option<ViewFn>,
+    /// Bar only: put the submit button after clear, at the end of the bar. While the field is
+    /// blank it keeps its place, and pressing it only returns focus to the field.
+    #[prop(optional)]
+    submit_at_end: bool,
 ) -> impl IntoView {
     if variant == SearchVariant::Bar {
         return search_bar(
@@ -799,6 +805,7 @@ pub fn SearchField(
             input_ref,
             compact_placeholder,
             leading,
+            submit_at_end,
         )
         .into_any();
     }
@@ -839,6 +846,15 @@ pub fn SearchField(
     .into_any()
 }
 
+/// Enter in the field also clicks the form's submit button: that click has no pointer behind it
+/// and focus is still in the field.
+fn submitted_by_enter(event: &leptos::ev::MouseEvent, field: NodeRef<leptos::html::Input>) -> bool {
+    event.detail() == 0
+        && field
+            .get_untracked()
+            .is_some_and(|input| input.matches(":focus").unwrap_or(false))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn search_bar(
     id: String,
@@ -857,6 +873,7 @@ fn search_bar(
     input_ref: Option<NodeRef<leptos::html::Input>>,
     compact_placeholder: Option<String>,
     leading: Option<ViewFn>,
+    submit_at_end: bool,
 ) -> impl IntoView {
     let node = input_ref.unwrap_or_default();
     let clear_id = clear_id.unwrap_or_else(|| format!("{id}-clear"));
@@ -895,20 +912,42 @@ fn search_bar(
             let _ = input.focus();
         }
     });
+    let submit_button = move || {
+        view! {
+            <button type="submit" class="vk-ui-icon-button" aria-label="Tìm kiếm"
+                disabled=move || mode != FieldMode::Editable
+                on:click=move |event| {
+                    if submit_at_end {
+                        let input = node.get_untracked();
+                        // A press can leave a word composing in the field; leaving it commits it.
+                        // Enter never gets here then: the field keeps it for the input method.
+                        if composing.get_value() && let Some(input) = &input {
+                            let _ = input.blur();
+                        }
+                        if value.with_untracked(|text| text.trim().is_empty())
+                            && !submitted_by_enter(&event, node)
+                        {
+                            event.prevent_default();
+                            if let Some(input) = &input {
+                                let _ = input.focus();
+                            }
+                            return;
+                        }
+                    }
+                    if let Some(submit) = on_submit {
+                        event.prevent_default();
+                        submit.run(value.get_untracked());
+                    }
+                }>
+                <Icon name=IconName::Search />
+            </button>
+        }
+    };
     view! {
         <div class="vk-ui-field vk-ui-search">
             <div class="vk-ui-search__shell">
                 {leading.map(|slot| slot.run())}
-                <button type="submit" class="vk-ui-icon-button" aria-label="Tìm kiếm"
-                    disabled=move || mode != FieldMode::Editable
-                    on:click=move |event| {
-                        if let Some(submit) = on_submit {
-                            event.prevent_default();
-                            submit.run(value.get_untracked());
-                        }
-                    }>
-                    <Icon name=IconName::Search />
-                </button>
+                {(!submit_at_end).then(submit_button)}
                 <div class="vk-ui-search__query">
                     {text_control(TextControl::Search, props, node)}
                     <label class="vk-ui-visually-hidden" for=id.clone() id=format!("{id}-label")>{label}</label>
@@ -932,6 +971,7 @@ fn search_bar(
                         view! { <IconButton icon=IconName::Close label="Xóa chữ tìm" id=clear_id.clone() on_press=clear /> }.into_any()
                     }
                 })}
+                {submit_at_end.then(submit_button)}
             </div>
             {messages(id, Signal::stored(help), Signal::default())}
         </div>
@@ -1550,6 +1590,62 @@ mod tests {
             .into_any()
         });
         assert!(fallback.contains("placeholder=\"Tìm kiếm\""), "{fallback}");
+    }
+
+    #[test]
+    fn search_bar_can_end_with_its_only_submit_button() {
+        for text in ["", "mưa"] {
+            let html = render(move || {
+                view! {
+                    <SearchField
+                        id="q"
+                        label="Tìm kiếm"
+                        variant=SearchVariant::Bar
+                        value=Signal::stored(text.to_owned())
+                        on_input=|_| {}
+                        submit_at_end=true
+                    />
+                }
+                .into_any()
+            });
+            assert_eq!(html.matches("type=\"submit\"").count(), 1, "{html}");
+            let submit = html.find("type=\"submit\"").unwrap();
+            assert!(html.find("<input").unwrap() < submit, "{html}");
+            match html.find("id=\"q-clear\"") {
+                Some(clear) => assert!(!text.is_empty() && clear < submit, "{html}"),
+                None => assert!(text.is_empty(), "{html}"),
+            }
+        }
+    }
+
+    #[test]
+    fn every_search_field_asks_for_a_search_key_and_no_spelling_marks() {
+        for variant in [
+            SearchVariant::Field,
+            SearchVariant::Bar,
+            SearchVariant::Underline,
+        ] {
+            let html = render(move || {
+                view! {
+                    <SearchField id="q" label="Tìm" variant
+                        value=Signal::stored(String::new()) on_input=|_| {} />
+                }
+                .into_any()
+            });
+            for needle in ["enterkeyhint=\"search\"", "spellcheck=\"false\""] {
+                assert_eq!(html.matches(needle).count(), 1, "{needle} in {html}");
+            }
+        }
+        let plain = render(|| {
+            view! {
+                <TextField id="t" label="Tên" value=Signal::stored(String::new()) on_input=|_| {} />
+            }
+            .into_any()
+        });
+        assert!(
+            !plain.contains("enterkeyhint") && !plain.contains("spellcheck"),
+            "{plain}"
+        );
     }
 
     #[test]

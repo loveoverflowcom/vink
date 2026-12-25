@@ -3425,11 +3425,13 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
  * min() keeps the inset compact at enlarged root text. */
 #discovery-search-dock { padding-block-start: min(var(--vk-space-4), 16px); margin-block-end: var(--vk-space-4); }
 #discovery-search-dock .vk-public-search { inline-size: 100%; }
-.vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); margin-block: var(--vk-space-3); }
+/* Back needs script. Its slot is held from the first paint, so the field does not move (#1250). */
+#discovery-search-dock .vk-search-close { display: inline-flex; visibility: hidden; }
+/* The tag button leaves this row in the Authors scope; its height stays so the chips do not move. */
+.vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); min-block-size: 56px; margin-block: var(--vk-space-3); }
 .vk-discovery-search-navigation > .vk-search-scopes { margin: 0; }
 .vk-discovery-search-navigation > :is(.vk-tag-launcher, .vk-tag-dock) { margin-inline-start: auto; }
-.vk-discovery[data-enhanced="true"] #discovery-search-dock .vk-search-close { display: inline-flex; }
-.vk-discovery[data-enhanced="true"] #discovery-search-dock button[type="submit"] { display: none; }
+.vk-discovery[data-enhanced="true"] #discovery-search-dock .vk-search-close { visibility: visible; }
 .vk-search-scopes {
   display: flex;
   flex-wrap: wrap;
@@ -3437,7 +3439,11 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   gap: var(--vk-space-2);
   margin-block: var(--vk-space-3);
 }
-.vk-search-group-heading { margin-block: var(--vk-space-3); }
+/* #1250: 24px between the groups; a heading stays closer to its own first row than to the
+   group above, also when that row centres a 44px avatar in 68px. */
+.vk-search-group-heading { margin-block: 0 var(--vk-space-2); }
+.vk-author-search__results > .vk-search-group-heading { margin-block: 0; }
+#community-stream + .vk-author-search__results { margin-block-start: var(--vk-space-6); }
 .vk-search-more {
   display: inline-flex;
   align-items: center;
@@ -3467,21 +3473,6 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 /* Flex siblings do not collapse margins. The mode row already supplies the full gap. */
 .vk-discovery-mode-row + .vk-ranking-controls { margin-block-start: 0; }
 .vk-rep-sentinel { block-size: 1px; }
-.vk-search-scopes a {
-  min-inline-size: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-decoration: none;
-}
-.vk-search-scopes a[aria-current="page"] {
-  background: var(--vk-primary-container);
-  color: var(--vk-on-primary-container);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-@media (forced-colors: active) {
-  .vk-search-scopes a[aria-current="page"] { outline: 1px solid Highlight; outline-offset: -3px; }
-}
 /* Khám phá keeps its 56 px wide-window and 48 px phone targets (R4.2 semi-square). */
 #open-public-search,
 .vk-search-launcher .vk-ui-icon-button,
@@ -3608,7 +3599,18 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   color: var(--vk-on-secondary-container);
   box-shadow: inset 0 0 0 1.5px var(--vk-primary);
 }
-@media (prefers-reduced-motion: reduce) { .vk-discovery-option { transition: none; } }
+/* #1250: a scope chip keeps one width. The room its check needs is split over both sides while
+   it is not chosen, so choosing a scope moves no chip under the pointer. */
+#discovery-search-dock .vk-search-scopes .vk-discovery-option {
+  --vk-scope-check: 1em;
+  gap: var(--vk-space-1);
+  padding-inline: calc(var(--vk-space-3) + (var(--vk-scope-check) + var(--vk-space-1)) / 2);
+  transition-property: border-radius, background-color;
+}
+#discovery-search-dock .vk-search-scopes .vk-discovery-option[aria-current] { padding-inline: var(--vk-space-3); }
+#discovery-search-dock .vk-search-scopes .vk-discovery-option[aria-current]::before { inline-size: var(--vk-scope-check); text-align: center; }
+/* Same selector as the base rule: a bare class loses to the id inside its :is(). */
+@media (prefers-reduced-motion: reduce) { :is(.vk-discovery-option, #avatar-filters .vk-ui-chip) { transition: none; } }
 .vk-discovery-branch {
   display: grid;
   gap: var(--vk-space-2);
@@ -4250,6 +4252,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   #open-public-search,
   .vk-search-launcher .vk-ui-icon-button,
   .vk-tag-launcher .vk-ui-icon-button { inline-size: 48px; block-size: 48px; }
+  .vk-discovery-search-navigation { min-block-size: 48px; }
   .vk-ui-scaffold[data-layout="auto"]:has(.vk-discovery:not(.vk-discovery--tag)[data-enhanced="true"][data-search="open"]) .vk-ui-bottom-nav { display: none; }
   .vk-ui-scaffold[data-layout="auto"]:has(.vk-discovery:not(.vk-discovery--tag)[data-enhanced="true"][data-search="open"]) .vk-ui-scaffold__content { padding-block-end: 0; }
 

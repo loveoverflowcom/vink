@@ -116,6 +116,9 @@ khi không JS, hydrated clear phát raw empty + callback rồi focus input; modi
 nghĩa link. Không có name thì không serialize query riêng vào form. Enter đang composition
 luôn chặn native submit (kể cả Safari keyCode229). CMP giữ API/hình học hiện có;
 Bar là Web-only, chưa tuyên bố parity/native qualification.
+Opt-in `submit_at_end` (#1250) đặt kính lúp sau clear, ở cuối Bar. Khi ô trống, nút giữ chỗ và bấm vào chỉ
+đưa focus về ô, còn Enter vẫn submit. Mặc định giữ kính lúp ở đầu. Trên Web, mọi `SearchField` có
+`enterkeyhint="search"` và `spellcheck="false"`.
 
 Surface R5.1 (#90) thay phần label của Web Bar: native label visually-hidden, placeholder
 và query cùng một dòng; chỉ kính lúp/input/conditional clear trong shell. Scope ngắn ở
