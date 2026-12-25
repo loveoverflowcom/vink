@@ -407,8 +407,9 @@ không có HTTP cấp token, refresh token hay token cho thành viên.
   [#1280](https://github.com/loveoverflowcom/vink/issues/1280)); chưa có route App nào nhận token.
 
 Thiết kế theo [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml), đang
-`PENDING`. Hạn và trần 2 token đã chốt trong EPIC; N9 (người vận hành cấp, giữ, đổi, thu hồi; không
-tự gia hạn) và N11 (thử một bot, mô hình cho nhiều bot) là mặc định **chưa được chủ sản phẩm duyệt**.
+`PENDING`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng
+[N9 và N11](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) ngày 25/12/2026 khi rà
+[#1332](https://github.com/loveoverflowcom/vink/pull/1332).
 
 ## Nguồn (truy cập 07/11/2026)
 
