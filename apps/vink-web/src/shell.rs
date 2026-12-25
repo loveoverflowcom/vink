@@ -447,7 +447,7 @@ fn account_name() -> Memo<Option<String>> {
 fn AccountLink(guest: Signal<bool>, current: Signal<bool>) -> impl IntoView {
     let sign_in_open = crate::api::sign_in_open();
     let (label, icon) = if sign_in_open {
-        ("Đăng nhập", IconName::Key)
+        ("Đăng nhập", IconName::Login)
     } else {
         ("Tài khoản", IconName::Person)
     };

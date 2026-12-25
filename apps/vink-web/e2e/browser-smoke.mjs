@@ -2701,7 +2701,7 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
   })()`);
   const wantExplore = 'explore-outline';
   const wantDesk = 'edit-outline';
-  const wantMe = report.signInOpen ? 'key' : 'person-outline';
+  const wantMe = report.signInOpen ? 'login' : 'person-outline';
   const meOk = guest === true
     ? report.me?.icon === wantMe && Boolean(report.me?.path)
     : guest === false
