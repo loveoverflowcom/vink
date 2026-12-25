@@ -350,7 +350,7 @@ async function retiredRoutes(page, base, role, check) {
   try {
     await page.goto(base + '/me');
     await page.waitFor(HYDRATED, 'account hydration');
-    for (const path of ['/members', '/feedback', '/system', '/moderation', '/moderation/cases/' + id,
+    for (const path of ['/members', '/feedback', '/system', '/moderation/works/' + id,
       '/kiem-duyet', '/kiem-duyet/ca/' + id, '/kiem-duyet/phan-doi/' + id]) {
       const direct = await page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({ status: r.status, html: await r.text() }))`);
       check(direct.status === 404 && !/id="(?:moderation-(?:home|case|appeal)|case-queue|author-profile-heading)"/.test(direct.html),

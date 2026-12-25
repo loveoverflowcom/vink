@@ -363,6 +363,7 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 | `publication` | App publication scratch migrate/seed/catalog + Identity scratch/local outbox | `publication-author`, rồi `admin-moderation`, `admin-feedback` và `admin-system` trên từng DB riêng |
 | `admin-system` | Admin CSR, App có seed/catalog và Identity scratch riêng, Chrome | Chạy riêng pha cuối của `publication` để kiểm bốn nhóm trong một phiên Staff, đọc lại qua phiên thứ hai, thử mất quyền và phân trang Nhật ký. Dùng `--capture full` để chụp ma trận #929. Chọn tường minh, không thay thế kết quả các pha trước. |
 | `collections` | App publication scratch, Identity/local outbox, ghế admin thật và proxy CSR | CRUD, thứ tự, đổi quyền trực tiếp và lọc quyền đọc từng tác phẩm qua Product Web SSR/hydration/CSR. Kiểm duyệt thật chỉ áp cho tác phẩm trong fixture. **Opt-in** |
+| `moderator-review` | Như `collections`, evaluator tạm dừng, hai Moderator do lệnh vận hành bổ nhiệm | Hàng chờ và màn duyệt tại `/moderation` qua SSR/hydration và CSR tách nhóm: quyền, phân trang, nhận, thôi duyệt, duyệt, từ chối, chuyển Admin, ghi chú, ảnh lỗi, mất câu trả lời, rút bài và thu hồi quyền giữa chừng. **Opt-in** |
 | `notifications` | Sample App scratch với loopback author; CDP mô phỏng Auth và các API Thông báo | `notifications` (tab đủ quyền, badge, popover, hộp thư, quyết định, reflow và fence ở client) |
 | `perf-baseline` | App scratch + catalog + 200 public works/1.000 comments tổng hợp, phiên khách | 10 cold SSR/hydration + 10 warm Reader/Back, ledger CDP, history và secondary; **opt-in** |
 | `return-position` | Cùng fixture công khai của `perf-baseline` | Back/Forward, liên kết quay về, scope/filter/cursor, 50 vòng và các ca focus; **opt-in** |
@@ -374,7 +375,7 @@ không chạy hai phép đo này. Xem [phương pháp #234](web-performance-base
 
 Khi nhiều opt-in cùng dùng hydrate, `verify changed` gộp các ca được chọn
 trong nhóm `account-deletion`, `admin-analytics`, `collections`, `evaluator-message`,
-`reputation`, `taxonomy-playground` vào một lệnh theo thứ tự tên. Ví dụ
+`moderator-review`, `reputation`, `taxonomy-playground` vào một lệnh theo thứ tự tên. Ví dụ
 `cargo xtask verify web --scenario account-deletion --scenario reputation`
 chuẩn bị artifact một lần, giữ khóa tới cuối và tạo lại DB, role, tiến trình,
 state và thư mục bằng chứng cho từng ca. Lỗi chạy hoặc dọn dẹp chặn các ca sau.

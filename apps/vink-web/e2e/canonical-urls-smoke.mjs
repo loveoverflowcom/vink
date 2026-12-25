@@ -56,6 +56,8 @@ export async function canonicalUrlRedirectsAndNav(page, { base, check, ssr = fal
     '/desk/collections',
     `/desk/${sampleWork}`,
     `/desk/${sampleWork}/revisions/44444444-4444-4444-8444-444444444444`,
+    '/moderation',
+    `/moderation/cases/${sampleWork}`,
     '/notifications',
     `/notifications/comments/${sampleWork}/2`,
     `/notifications/works/${sampleWork}/endorsers/44444444-4444-4444-8444-444444444444`,

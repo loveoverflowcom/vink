@@ -10,6 +10,7 @@ const DIRECT = [
   [AUTHOR, 'author'], [`${AUTHOR}/followers`, 'author'], ['/khong-co', 'author'],
   [`/collections/${ID}`, 'collection'], ['/desk/collections', 'collections'],
   ['/desk', 'desk'], [`/desk/${ID}/read`, 'desk'], [`/desk/${ID}`, 'editor'], ['/desk/new', 'editor'],
+  ['/moderation', 'moderator_review'], [`/moderation/cases/${ID}`, 'moderator_review'],
   ['/notifications', 'notifications'], ['/me', 'account'], ['/settings', 'account'],
   ['/settings/account', 'account'], ['/me/edit', 'profile'], ['/settings/privacy', 'profile'],
   ['/privacy', 'legal'], ['/terms', 'legal'],

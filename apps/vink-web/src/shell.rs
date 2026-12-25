@@ -28,7 +28,7 @@ use crate::appearance::{AccountAvatar, Appearance, rail_bootstrap};
 use crate::navigation::use_navigation_guard;
 use crate::notifications::{BELL, INBOX_PATH, InboxPopover, Notifications, POPOVER, RailBell};
 use crate::reading_language::{self, CopyKey};
-use crate::routes::{DESK_PATH, ME_PATH};
+use crate::routes::{DESK_PATH, ME_PATH, MODERATION_PATH};
 
 // Giao diện lives only under Settings (`/settings`); the rail carries no appearance utility (#413).
 const RAIL_MODAL: &str = "navigation-modal";
@@ -44,6 +44,7 @@ pub(crate) struct OwnProfileNav(pub RwSignal<Option<String>>);
 pub(crate) enum Destination {
     Explore,
     Desk,
+    Moderation,
     Notifications,
     Me,
 }
@@ -60,6 +61,7 @@ impl Destination {
             | ["bo-suu-tap", _]
             | ["the", _] => Some(Self::Explore),
             ["desk"] | ["desk", _] | ["desk", _, "revisions", _] => Some(Self::Desk),
+            ["moderation"] | ["moderation", "cases", _] => Some(Self::Moderation),
             ["notifications"]
             | ["notifications", "comments", _, _]
             | ["notifications", "works", _, "endorsers", _] => Some(Self::Notifications),
@@ -81,6 +83,7 @@ impl Destination {
         match self {
             Self::Explore => "explore",
             Self::Desk => "desk",
+            Self::Moderation => "moderation",
             Self::Notifications => "notifications",
             Self::Me => "me",
         }
@@ -90,6 +93,7 @@ impl Destination {
         let (label, icon, href) = match self {
             Self::Explore => ("Khám phá", IconName::Explore, "/"),
             Self::Desk => ("Bàn viết", IconName::Edit, DESK_PATH),
+            Self::Moderation => ("Kiểm duyệt", IconName::VerifiedUserOutline, MODERATION_PATH),
             Self::Notifications => ("Thông báo", IconName::NotificationsNone, INBOX_PATH),
             Self::Me => ("Tài khoản", IconName::Person, ME_PATH),
         };
@@ -269,6 +273,19 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
             })
             .collect::<Vec<_>>()
     };
+    // #1298: only a live Moderator of works has this item. It follows Bàn viết in the rail; the
+    // four tabs of the mobile bar stay as they are and Tài khoản stands for its pages there.
+    let reviews = Memo::new(move |_| session.standing.with(crate::pages::moderation::can_review));
+    let review_item = move |modal: bool| {
+        let selected = Signal::derive(move || {
+            (!modal || rail_open.get()) && current.get() == Some(Destination::Moderation)
+        });
+        view! {
+            <Show when=move || reviews.get()>
+                <NavItem destination=Destination::Moderation.nav() active=selected />
+            </Show>
+        }
+    };
     let toggle = Callback::new(move |()| {
         // Match CSS at the time of activation, including clicks between resize and its event.
         match current_window_class() {
@@ -336,7 +353,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         destinations=primary(false)
                         item_label=item_label
                         item_lang=item_lang
-                        utility=move || view! { <RailBell current=notifications_active.into() open=popover_open.into()
+                        utility=move || view! { {review_item(false)} <RailBell current=notifications_active.into() open=popover_open.into()
                             page_only on_open=open_notifications /> }
                         account=move || view! {
                             {language_trigger("language-rail")}
@@ -360,7 +377,11 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                                     active_icon=IconName::Notifications accessible_label=notification_name
                                     badge=move || view! { <NotificationBadge state=badge /> } />
                             </Show>
-                            <AccountLink guest=guest.into() current=active(Destination::Me) />
+                            <AccountLink guest=guest.into() current=Signal::derive(move || match current.get() {
+                                Some(Destination::Me) => true,
+                                Some(Destination::Moderation) => reviews.get(),
+                                _ => false,
+                            }) />
                         }
                     />
                 </div>
@@ -388,6 +409,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                             destinations=primary(true)
                             item_label=item_label
                             item_lang=item_lang
+                            utility=move || review_item(true)
                             account=move || view! {
                                 {language_trigger("language-expanded")}
                                 <AccountLink guest=guest.into()
@@ -772,6 +794,7 @@ mod tests {
                 Some("desk") => Some(Destination::Desk),
                 Some("notifications") => Some(Destination::Notifications),
                 Some("me") => Some(Destination::Me),
+                Some("moderation") => Some(Destination::Moderation),
                 None => None,
                 other => panic!("unexpected destination {other:?} for {}", case.path),
             };

@@ -23,6 +23,7 @@ use super::postgres::{classify, integrity};
 use super::principal::require_active;
 use crate::application::moderation::{ModerationActionError, case_refusal_to_action_error};
 use crate::application::ports::StoreError;
+use crate::application::profile::AvatarRef;
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{
@@ -630,6 +631,9 @@ pub struct CaseSummary {
     pub content_owner: PrincipalId,
     pub work_owner: PrincipalId,
     pub created_at: OffsetDateTime,
+    pub author_name: String,
+    pub avatar: Option<AvatarRef>,
+    pub excerpt: Option<String>,
 }
 
 impl CaseSummary {
@@ -675,6 +679,9 @@ pub async fn list_open_work_cases(
         target_content_owner: Uuid,
         target_work_owner: Uuid,
         created_at: OffsetDateTime,
+        document: sqlx::types::Json<DocumentData>,
+        author_name: String,
+        avatar_id: Option<String>,
     }
 
     let rows: Vec<Row> = query_as(WORK_QUEUE_SQL)
@@ -691,6 +698,12 @@ pub async fn list_open_work_cases(
     Ok((
         rows.into_iter()
             .map(|r| CaseSummary {
+                excerpt: super::postgres::decorative_excerpt(
+                    r.document,
+                    r.title.as_deref().unwrap_or_default(),
+                ),
+                author_name: r.author_name,
+                avatar: AvatarRef::resolve(r.avatar_id.as_deref()),
                 title: r.title,
                 id: CaseId::from_uuid(r.id),
                 subject_kind: r.subject_kind,
@@ -711,10 +724,13 @@ pub async fn list_open_work_cases(
 }
 
 pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.decision_version, c.origin, c.version, c.state,
-                c.claimed_by, c.target_content_owner, c.target_work_owner, c.created_at, r.title
+                c.claimed_by, c.target_content_owner, c.target_work_owner, c.created_at, r.title, r.document,
+                p.display_name AS author_name, a.avatar_id
            FROM moderation_cases c
+           JOIN principals p ON p.id = c.target_content_owner
+           LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
            JOIN LATERAL (
-               SELECT snapshot.title
+               SELECT snapshot.title, snapshot.document
                FROM work_review_targets t
                JOIN revisions snapshot ON snapshot.work_id = t.work_id AND snapshot.id = t.revision_id
                WHERE t.work_id = c.work_id AND t.revision_id = c.revision_id
@@ -750,6 +766,7 @@ pub struct CaseDetail {
     pub document: Option<DocumentData>,
     pub author_id: PrincipalId,
     pub author_name: String,
+    pub avatar: Option<AvatarRef>,
     pub work_owner: PrincipalId,
     pub decision_version: i64,
     pub origin: String,
@@ -791,6 +808,7 @@ pub async fn get_case_detail(
         target_content_owner: Uuid,
         target_work_owner: Uuid,
         author_name: String,
+        avatar_id: Option<String>,
         title: Option<String>,
         document: Option<sqlx::types::Json<DocumentData>>,
         revision_hash: Option<String>,
@@ -800,9 +818,10 @@ pub async fn get_case_detail(
         "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.content_digest,
                 c.decision_version, c.origin, c.version, c.state, c.claimed_by, c.created_at,
                 c.target_content_owner, c.target_work_owner, p.display_name AS author_name,
-                r.title, r.document, r.content_hash AS revision_hash
+                a.avatar_id, r.title, r.document, r.content_hash AS revision_hash
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
+           LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
            JOIN work_review_targets t ON t.work_id = c.work_id AND t.revision_id = c.revision_id
                 AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
                 AND t.content_hash = c.content_digest
@@ -882,6 +901,7 @@ pub async fn get_case_detail(
             document: r.document.map(|d| d.0),
             author_id: PrincipalId::from_uuid(r.target_content_owner),
             author_name: r.author_name,
+            avatar: AvatarRef::resolve(r.avatar_id.as_deref()),
             work_owner: PrincipalId::from_uuid(r.target_work_owner),
             decision_version: r.decision_version,
             origin: r.origin,

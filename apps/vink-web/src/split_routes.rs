@@ -33,6 +33,13 @@ route_group!(desk, load_desk, DESK, DeskPage {
     draft_read: DraftRead => crate::pages::draft_read::DraftReadPage
 });
 
+// #1298: only a Moderator who opens the page downloads it; the author's `moderation` group stays
+// separate.
+route_group!(moderator_review, load_moderator_review, MODERATOR_REVIEW, ModeratorPage {
+    review_queue: ReviewQueue => crate::pages::moderation::ReviewQueue,
+    review_case: ReviewCase => crate::pages::moderation::ReviewCase
+});
+
 route_group!(collections, load_collections, COLLECTIONS, CollectionsPage {
     collections: Collections => crate::pages::collections::owner::DeskCollections
 });
@@ -196,6 +203,9 @@ pub(crate) async fn preload(group: crate::routes::SplitGroup) -> bool {
         SplitGroup::Desk => fetch(&DESK, load_desk()).await.is_some(),
         SplitGroup::Editor => fetch(&EDITOR, load_editor()).await.is_some(),
         SplitGroup::Legal => fetch(&LEGAL, load_legal()).await.is_some(),
+        SplitGroup::ModeratorReview => fetch(&MODERATOR_REVIEW, load_moderator_review())
+            .await
+            .is_some(),
         SplitGroup::Notifications => fetch(&NOTIFICATIONS, load_notifications()).await.is_some(),
         SplitGroup::Profile => fetch(&PROFILE, load_profile()).await.is_some(),
     }

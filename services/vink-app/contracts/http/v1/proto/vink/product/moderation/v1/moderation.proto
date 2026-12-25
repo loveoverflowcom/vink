@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package vink.product.moderation.v1;
 
+import "vink/product/common/v1/common.proto";
 import "vink/product/writing/v1/writing.proto";
 
 // Product-surface community moderator queue, case and post-review operations (Epic #884 PR 05).
@@ -95,6 +96,11 @@ message CaseSummary {
   string state = 9;
   optional string claimed_by = 10;
   string created_at_rfc3339 = 11;
+  // Pen name of the author of the submitted revision.
+  string author_name = 12;
+  optional vink.product.common.v1.AvatarRef avatar = 13;
+  // Opening text of the exact submitted revision; absent when it has none to show.
+  optional string excerpt = 14;
 }
 
 // Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
@@ -144,6 +150,7 @@ message CaseDetail {
   string created_at_rfc3339 = 17;
   // Ready images bound to this exact revision. Never use the current draft.
   repeated vink.product.writing.v1.DraftImage images = 18;
+  optional vink.product.common.v1.AvatarRef avatar = 19;
 }
 
 // Request of `POST …/cases/{case_id}/{claim,release,escalate}`.

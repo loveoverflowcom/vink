@@ -751,6 +751,9 @@ impl From<&CaseSummaryDto> for moderation_pb::CaseSummary {
             state: summary.state.clone(),
             claimed_by: summary.claimed_by.clone(),
             created_at_rfc3339: rfc3339(summary.created_at),
+            author_name: summary.author_name.clone(),
+            avatar: summary.avatar.as_ref().map(Into::into),
+            excerpt: summary.excerpt.clone(),
         }
     }
 }
@@ -816,6 +819,7 @@ impl ToProto for CaseDetailDto {
             document: self.document.as_ref().map(Into::into),
             author_id: self.author_id.clone(),
             author_name: self.author_name.clone(),
+            avatar: self.avatar.as_ref().map(Into::into),
             decision_version: self.decision_version,
             origin: self.origin.clone(),
             version: self.version,

@@ -25,6 +25,7 @@ pub const SETTINGS_PRIVACY_PATH: &str = "/settings/privacy";
 pub const DESK_PATH: &str = "/desk";
 pub const DESK_COLLECTIONS_PATH: &str = "/desk/collections";
 pub const NOTIFICATIONS_PATH: &str = "/notifications";
+pub const MODERATION_PATH: &str = "/moderation";
 /// Public documents of the operator (#1238). `/settings/privacy` stays the member's own setting.
 pub const PRIVACY_PATH: &str = "/privacy";
 pub const TERMS_PATH: &str = "/terms";
@@ -47,6 +48,11 @@ pub fn desk_tab_href(tab: crate::author_works::DeskTab) -> String {
         crate::author_works::DeskTab::Published => DESK_PATH.to_owned(),
         tab => format!("{DESK_PATH}?tab={}", tab.value()),
     }
+}
+
+/// One submitted work in the Moderator's review pages (#1298).
+pub(crate) fn moderation_case_href(case_id: &str) -> String {
+    format!("{MODERATION_PATH}/cases/{}", encode_segment(case_id))
 }
 
 pub fn desk_review_href(work_id: &str) -> String {
@@ -310,6 +316,11 @@ pub fn resolve_static_redirect(path: &str, query: &str) -> Option<String> {
             let revision = decode_safe_segment(revision)?;
             Some(desk_submitted_revision_href(&id, &revision))
         }
+        ["moderation"] if trailing_slash => Some(MODERATION_PATH.to_owned()),
+        ["moderation", "cases", id] if trailing_slash => {
+            let id = decode_safe_segment(id)?;
+            Some(moderation_case_href(&id))
+        }
         ["notifications"] if trailing_slash => Some(NOTIFICATIONS_PATH.to_owned()),
         ["notifications", "comments", id, version] if trailing_slash => {
             let id = decode_safe_segment(id)?;
@@ -344,7 +355,8 @@ pub fn is_private_document(path: &str, query: &str) -> bool {
     let parts: Vec<&str> = trimmed.split('/').skip(1).collect();
     match parts.as_slice() {
         [
-            "me" | "settings" | "desk" | "notifications" | "toi" | "ban-viet" | "thong-bao",
+            "me" | "settings" | "desk" | "moderation" | "notifications" | "toi" | "ban-viet"
+            | "thong-bao",
             ..,
         ] => true,
         [author, "da-luu"] if author.starts_with('@') => true,
@@ -380,6 +392,8 @@ pub fn is_read_only_html_path(path: &str) -> bool {
             | ["desk", _]
             | ["desk", _, "read"]
             | ["desk", _, "revisions", _]
+            | ["moderation"]
+            | ["moderation", "cases", _]
             | ["notifications"]
             | ["notifications", "comments", _, _]
             | ["notifications", "works", _, "endorsers", _]
@@ -400,6 +414,7 @@ pub(crate) enum SplitGroup {
     Desk,
     Editor,
     Legal,
+    ModeratorReview,
     Notifications,
     Profile,
 }
@@ -418,6 +433,7 @@ pub(crate) fn split_group(path: &str) -> Option<SplitGroup> {
         ["desk", "collections"] => SplitGroup::Collections,
         ["desk"] | ["desk", _, "read"] | ["desk", _, "revisions", _] => SplitGroup::Desk,
         ["desk", _] => SplitGroup::Editor,
+        ["moderation"] | ["moderation", "cases", _] => SplitGroup::ModeratorReview,
         ["notifications"]
         | ["notifications", "comments", _, _]
         | ["notifications", "works", _, "endorsers", _] => SplitGroup::Notifications,
@@ -464,7 +480,8 @@ mod tests {
                 .collect();
             let actual = super::split_group(&path.join("/"))
                 .map(|group| format!("{group:?}").to_lowercase());
-            assert_eq!(actual.as_deref(), expected, "{pattern} renders {view}");
+            let expected_name = expected.map(|group| group.replace('_', ""));
+            assert_eq!(actual, expected_name, "{pattern} renders {view}");
             seen.extend(expected);
         }
         assert_eq!(seen, owners.into_values().collect());

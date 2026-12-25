@@ -906,7 +906,7 @@
       {
         "owner": "apps/vink-web/src/account.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#account-session #auth-card #language-mobile #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-appearance-card .vk-auth-entry .vk-auth-exit .vk-muted"
+        "families": "#account-session #auth-card #language-mobile #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-appearance-card .vk-auth-entry .vk-auth-exit .vk-mod-entry .vk-muted"
       },
       {
         "owner": "apps/vink-web/src/account/forms.rs",
@@ -937,6 +937,31 @@
         "owner": "packages/ui-system/patterns/leptos/src/markdown.rs",
         "reason": "Prose và đoạn văn sinh từ nội dung, kể cả khi in.",
         "families": ".vk-comment-markdown .vk-markdown .vk-markdown__image .vk-markdown__literal .vk-markdown__picture .vk-markdown__picture-problem"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/moderation.rs",
+        "reason": "Hàng chờ và màn duyệt của Moderator (#1298).",
+        "families": ".vk-mod-case .vk-mod-queue"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/moderation/case.rs",
+        "reason": "Hàng chờ và màn duyệt của Moderator (#1298).",
+        "families": ".vk-mod-bar .vk-mod-field .vk-mod-field--quiet .vk-mod-field__count .vk-mod-field__need .vk-mod-manuscript .vk-mod-manuscript__head .vk-mod-notes .vk-mod-notes__body .vk-mod-panel .vk-mod-panel__head .vk-mod-side .vk-mod-workspace"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/moderation/outcome.rs",
+        "reason": "Hàng chờ và màn duyệt của Moderator (#1298).",
+        "families": "#mod-outcome #mod-outcome-close .vk-mod-quote"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/moderation/pictures.rs",
+        "reason": "Hàng chờ và màn duyệt của Moderator (#1298).",
+        "families": ".vk-mod-picture__foot .vk-mod-viewer"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/moderation/queue.rs",
+        "reason": "Hàng chờ và màn duyệt của Moderator (#1298).",
+        "families": ".vk-mod-card .vk-mod-card__excerpt .vk-mod-card__meta .vk-mod-card__title .vk-mod-compact-only .vk-mod-end .vk-mod-list .vk-mod-pill"
       },
       {
         "owner": "apps/vink-web/src/pages/reader_images.rs",
@@ -1187,6 +1212,11 @@
         "owner": "packages/ui-system/leptos/src/field.rs",
         "reason": "Control native, placeholder, nhãn và trạng thái validation.",
         "families": ".vk-ui-choice__input .vk-ui-choice__label .vk-ui-choice__target .vk-ui-field .vk-ui-field--underline .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-group .vk-ui-group--segmented .vk-ui-input .vk-ui-input--area .vk-ui-link .vk-ui-radio-tile .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__target"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/layout.rs",
+        "reason": "Bán kính khung quyết định bằng khung bài đọc ở màn duyệt (#1298).",
+        "families": ".vk-ui-surface"
       },
       {
         "owner": "packages/ui-system/leptos/src/media.rs",

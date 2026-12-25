@@ -171,7 +171,7 @@ export function resolveStaticRedirect(rawPath, rawSearch = "") {
       if (s0 === "settings") return "/settings";
       if (s0 === "privacy" || s0 === "terms") return `/${s0}`;
       if (s0 === "desk") return deskWithQuery();
-      if (s0 === "notifications") return "/notifications";
+      if (s0 === "notifications" || s0 === "moderation") return `/${s0}`;
     }
     return null;
   }
@@ -210,6 +210,10 @@ export function resolveStaticRedirect(rawPath, rawSearch = "") {
     }
     if (trailingSlash && s0 === "settings" && s1 === "account" && s2 === "delete") {
       return "/settings/account/delete";
+    }
+    if (trailingSlash && s0 === "moderation" && s1 === "cases") {
+      const id = decodeSafeSegment(s2);
+      return id ? `/moderation/cases/${encodeSegment(id)}` : null;
     }
     return null;
   }
@@ -260,7 +264,7 @@ export function privateShell(path, html) {
 }
 
 export function privateDocument(url) {
-  return /^\/(?:me|settings|desk|notifications|ban-viet|toi|thong-bao)(?:\/|$)/.test(url.pathname) ||
+  return /^\/(?:me|settings|desk|moderation|notifications|ban-viet|toi|thong-bao)(?:\/|$)/.test(url.pathname) ||
     savedAlias(url.pathname) ||
     /^\/tac-pham\/[^/]+\/tham\/[^/]+\/?$/.test(url.pathname) ||
     (url.pathname === "/" && url.searchParams.getAll("mode").includes("following"));

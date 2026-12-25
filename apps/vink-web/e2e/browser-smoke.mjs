@@ -29,6 +29,7 @@ import { googleSignInChecks } from './google-sign-in-smoke.mjs';
 import { webPushStartup } from './web-push-release.mjs';
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
+import { moderatorReview } from './moderator-review-smoke.mjs';
 import { collections } from './collections-smoke.mjs';
 import { enter, enterAdmin, publicationAuthor } from './publication-author-smoke.mjs';
 import { adminModerationPhase } from './admin-moderation-smoke.mjs';
@@ -8231,6 +8232,7 @@ try {
   else if (args.phase === 'account-deletion') await accountDeletion(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'taxonomy-playground') await taxonomyPlayground(page,args);
   else if (args.phase === 'evaluator-message') await evaluatorMessage(page, args, isolated => openPage(cdp, isolated), textContrast);
+  else if (args.phase === 'moderator-review') await moderatorReview(page, { args, check, openPage: (isolated) => openPage(cdp, isolated), textContrast });
   else if (args.phase === 'collections') await collections(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'publication-author') await publicationAuthor(page, { args, check, openPage: (isolated) => openPage(cdp, isolated), capture: (target, name, evidence) => target.capture(name, evidence) });
   else if (args.phase === 'admin-moderation') await adminModerationPhase(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });

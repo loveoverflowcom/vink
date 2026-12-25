@@ -77,6 +77,8 @@ mod route_views {
     pub(super) use crate::pages::me::Me as account;
     pub(super) use crate::pages::me::SavedPage as saved_list;
     pub(super) use crate::pages::me::SettingsPage as settings;
+    pub(super) use crate::pages::moderation::ReviewCase as review_case;
+    pub(super) use crate::pages::moderation::ReviewQueue as review_queue;
     pub(super) use crate::pages::profile::EditProfile as edit_profile;
     pub(super) use crate::pages::profile::ProfilePrivacy as privacy;
     pub(super) use crate::pages::saved_profile::SavedProfile as saved;
@@ -224,6 +226,9 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/desk/:id/revisions/:revision") view=route_views::submitted />
                     // #1153: the author's private read of a draft; browser-read like the above.
                     <Route path=path!("/desk/:id/read") view=route_views::draft_read />
+                    // #1298: private and browser-read; without the right both are a not-found page.
+                    <Route path=path!("/moderation") view=route_views::review_queue />
+                    <Route path=path!("/moderation/cases/:id") view=route_views::review_case />
                     <Route path=path!("/notifications") view=route_views::inbox />
                     <Route path=path!("/notifications/comments/:id/:version") view=route_views::decision />
                     <Route path=path!("/notifications/works/:id/endorsers/:revision") view=route_views::endorsers />

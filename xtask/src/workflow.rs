@@ -102,7 +102,8 @@ pub fn artifacts(plan: &Plan) -> Result<(), String> {
             Artifact::Spa => build::spa(
                 plan.request.release,
                 plan.scenarios.contains(&Scenario::Standalone)
-                    || plan.scenarios.contains(&Scenario::Collections),
+                    || plan.scenarios.contains(&Scenario::Collections)
+                    || plan.scenarios.contains(&Scenario::ModeratorReview),
             )?,
             Artifact::App
                 if plan.request.target == Target::Api

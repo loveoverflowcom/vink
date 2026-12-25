@@ -1280,6 +1280,7 @@ fn every_hydrate_subset_preserves_fixtures_and_the_union_of_build_inputs() {
         "admin-analytics",
         "collections",
         "evaluator-message",
+        "moderator-review",
         "reputation",
         "taxonomy-playground",
     ];

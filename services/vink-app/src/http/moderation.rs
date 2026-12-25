@@ -446,6 +446,9 @@ async fn work_queue_page(
                     .filter(|p| matches!(actor, ReviewActor::Admin(_)) || *p == actor.principal())
                     .map(|p| p.to_string()),
                 created_at: c.created_at,
+                author_name: c.author_name,
+                avatar: c.avatar,
+                excerpt: c.excerpt,
             })
             .collect(),
     })
@@ -482,6 +485,7 @@ async fn get_work_moderation_case<const STAFF: bool>(
         document: detail.document,
         author_id: detail.author_id.to_string(),
         author_name: detail.author_name,
+        avatar: detail.avatar,
         decision_version: detail.decision_version,
         origin: detail.origin,
         version: detail.version,

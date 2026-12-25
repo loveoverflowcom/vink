@@ -345,6 +345,8 @@ pub enum Scenario {
     /// Vink Admin Thống kê (#1030) against real rollups, worker and both serving settings.
     AdminAnalytics,
     Collections,
+    /// Product Web /moderation for an appointed Moderator (#1298).
+    ModeratorReview,
     EvaluatorMessage,
     TaxonomyPlayground,
     Notifications,
@@ -376,7 +378,7 @@ impl Scenario {
         Self::Publication,
         Self::Notifications,
     ];
-    const OPT_IN: [Self; 10] = [
+    const OPT_IN: [Self; 11] = [
         Self::Reputation,
         Self::EvaluatorMessage,
         Self::TaxonomyPlayground,
@@ -385,6 +387,7 @@ impl Scenario {
         Self::Standalone,
         Self::AccountDeletion,
         Self::Collections,
+        Self::ModeratorReview,
         Self::AdminSystem,
         Self::AdminAnalytics,
     ];
@@ -439,6 +442,7 @@ impl Scenario {
             Self::AdminSystem => "admin-system",
             Self::AdminAnalytics => "admin-analytics",
             Self::Collections => "collections",
+            Self::ModeratorReview => "moderator-review",
             Self::Notifications => "notifications",
             Self::PerfBaseline => "perf-baseline",
             Self::ReturnPosition => "return-position",
@@ -460,6 +464,7 @@ impl Scenario {
                 | Self::AdminAnalytics
                 | Self::Collections
                 | Self::EvaluatorMessage
+                | Self::ModeratorReview
                 | Self::Reputation
                 | Self::TaxonomyPlayground
         )
@@ -481,6 +486,7 @@ impl Scenario {
                 | Self::AdminSystem
                 | Self::AdminAnalytics
                 | Self::Collections
+                | Self::ModeratorReview
                 | Self::Standalone
         )
     }
@@ -574,6 +580,9 @@ impl Scenario {
             }
             Self::Collections => {
                 "Product Web SSR and standalone CSR, real App/Identity, PostgreSQL and admin seat"
+            }
+            Self::ModeratorReview => {
+                "Product Web SSR and split standalone CSR, real App/Identity, PostgreSQL and an operator-appointed Moderator"
             }
             Self::Publication => {
                 "dedicated seeded App scratch/tag catalog and real Identity scratch/local outbox"
@@ -705,7 +714,11 @@ impl Plan {
             {
                 plan.artifacts.push(A::Admin);
             }
-            if plan.scenarios.contains(&Scenario::Collections) && !plan.artifacts.contains(&A::Spa)
+            if plan
+                .scenarios
+                .iter()
+                .any(|s| matches!(s, Scenario::Collections | Scenario::ModeratorReview))
+                && !plan.artifacts.contains(&A::Spa)
             {
                 plan.artifacts.push(A::Spa);
             }
