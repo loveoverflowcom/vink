@@ -54,11 +54,11 @@ use leptos_router::{SsrMode, path};
 use pages::{DraftEditor, Home, NotFound, Reader, TagDetail};
 use shell::AdaptiveShell;
 
-#[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+#[cfg(all(feature = "wasm-split", target_family = "wasm"))]
 mod split_routes;
-#[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+#[cfg(all(feature = "wasm-split", target_family = "wasm"))]
 use split_routes as route_views;
-#[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+#[cfg(not(all(feature = "wasm-split", target_family = "wasm")))]
 mod route_views {
     pub(super) use crate::notifications::CommentDecisionPage as decision;
     pub(super) use crate::notifications::EndorsersPage as endorsers;
@@ -284,19 +284,47 @@ fn mark_hydrated() {
 #[cfg(feature = "hydrate")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn hydrate() {
-    use crate::profile_return::can_hydrate_current_entry;
-
-    let location = window().location();
-    if let (Ok(path), Ok(query)) = (location.pathname(), location.search())
-        && !can_hydrate_current_entry(&route_fingerprint(
-            &path,
-            query.strip_prefix('?').unwrap_or(&query),
-        ))
-    {
+    if !document_matches_entry() {
         return;
     }
     console_error_panic_hook::set_once();
+    #[cfg(all(feature = "wasm-split", target_family = "wasm"))]
+    if let Some(group) = window()
+        .location()
+        .pathname()
+        .ok()
+        .and_then(|path| routes::split_group(&path))
+    {
+        wasm_bindgen_futures::spawn_local(hydrate_split_route(group));
+        return;
+    }
     leptos::mount::hydrate_body(App);
+}
+
+/// Hydration walks the server's HTML, so the route's own code must be here first (#490). Without
+/// it the page stays as the server sent it: text and links work, and a retry is offered.
+#[cfg(all(feature = "wasm-split", feature = "hydrate", target_family = "wasm"))]
+async fn hydrate_split_route(group: routes::SplitGroup) {
+    if split_routes::preload(group).await {
+        // Back or Forward can reach another entry of this document while the code loads.
+        if document_matches_entry() {
+            leptos::mount::hydrate_body(App);
+        }
+    } else {
+        split_routes::offer_reload();
+    }
+}
+
+#[cfg(feature = "hydrate")]
+fn document_matches_entry() -> bool {
+    let location = window().location();
+    let (Ok(path), Ok(query)) = (location.pathname(), location.search()) else {
+        return true;
+    };
+    crate::profile_return::can_hydrate_current_entry(&route_fingerprint(
+        &path,
+        query.strip_prefix('?').unwrap_or(&query),
+    ))
 }
 
 /// A static document has no server-rendered nodes or hydration payload.

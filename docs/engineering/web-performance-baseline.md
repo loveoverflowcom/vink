@@ -79,10 +79,18 @@ reload và reopen. Gate p50 ≤ baseline × 1,10 + 100 ms, p95 ≤ baseline × 1
 
 ## Ngân sách khởi động cho bản SSR + hydrate (#490)
 
-Cùng guard giới hạn lõi WASM, JS entry và snippets của bản hydrate release ở **2.850.000 B**
-Brotli q11. `build web --release`, image OCI và lane `perf-baseline --release` cùng dừng khi vượt.
-Lane đó thêm `perf-probe` nên lớn hơn bản phát hành một ít. Khi chạm trần, tìm phần mới vào gói
-trước khi nâng số.
+`build web --release` tách mã theo route như bản standalone. Trang chủ, tìm kiếm và Reader chỉ tải
+lõi. Route khác tải thêm nhóm của mình, theo bảng `split_group` trong
+[routes.rs](../../apps/vink-web/src/routes.rs), rồi mới hydrate HTML của máy chủ. Khi nhóm không tải
+được, trang giữ nội dung và liên kết, kèm nút Thử lại. Xếp hạng và tìm tác giả nằm trong lõi vì
+máy chủ dựng chúng ngay trong trang Khám phá.
+
+Cùng guard giới hạn Brotli q11 ở **1.850.000 B** cho lõi, **1.900.000 B** cho lõi + JS khởi động và
+**3.450.000 B** cho toàn bộ WASM. `build web --release`, image OCI và lane `perf-baseline --release`
+cùng dừng khi vượt. Lane đó thêm `perf-probe` nên lớn hơn bản phát hành một ít, và mở thẳng từng
+nhóm route bằng [hydrate-split-smoke](../../apps/vink-web/e2e/hydrate-split-smoke.mjs). Khi chạm
+trần, tìm phần mới vào gói trước khi nâng số. `VINK_WASM_SPLIT=0` dựng lại gói một khối để lùi,
+với trần **2.850.000 B**.
 
 ## Chi phí khởi động của Web Push (#940, #941)
 

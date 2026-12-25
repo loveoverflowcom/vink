@@ -467,9 +467,9 @@ struct StepInfo {
 
 #[component]
 fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl IntoView {
-    #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+    #[cfg(all(feature = "wasm-split", target_family = "wasm"))]
     return crate::split_routes::review(target, session, scope);
-    #[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+    #[cfg(not(all(feature = "wasm-split", target_family = "wasm")))]
     review_content_view(target, session, scope)
 }
 

@@ -386,8 +386,91 @@ pub fn is_read_only_html_path(path: &str) -> bool {
     )
 }
 
+/// Code groups that the hydrated app loads apart from its core (#490).
+#[cfg(any(
+    test,
+    all(feature = "wasm-split", feature = "hydrate", target_family = "wasm")
+))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SplitGroup {
+    Account,
+    Author,
+    Collection,
+    Collections,
+    Desk,
+    Editor,
+    Legal,
+    Notifications,
+    Profile,
+}
+
+/// The group that renders `path`, or `None` when the core does. Must agree with the router in
+/// `lib.rs`: hydrating a page whose code is absent fails.
+#[cfg(any(
+    test,
+    all(feature = "wasm-split", feature = "hydrate", target_family = "wasm")
+))]
+pub(crate) fn split_group(path: &str) -> Option<SplitGroup> {
+    let segments: Vec<_> = path.split('/').filter(|part| !part.is_empty()).collect();
+    Some(match segments[..] {
+        ["w" | "tac-pham" | "the", _] | ["w" | "tags", _, _] => return None,
+        ["collections" | "bo-suu-tap", _] | ["collections", _, _] => SplitGroup::Collection,
+        ["desk", "collections"] => SplitGroup::Collections,
+        ["desk"] | ["desk", _, "read"] | ["desk", _, "revisions", _] => SplitGroup::Desk,
+        ["desk", _] => SplitGroup::Editor,
+        ["notifications"]
+        | ["notifications", "comments", _, _]
+        | ["notifications", "works", _, "endorsers", _] => SplitGroup::Notifications,
+        ["me", "edit"] | ["settings", "privacy"] => SplitGroup::Profile,
+        ["me" | "settings"]
+        | ["me", "saved"]
+        | ["settings", "account"]
+        | ["settings", "account", "delete"] => SplitGroup::Account,
+        ["privacy" | "terms"] => SplitGroup::Legal,
+        [_]
+        | [
+            _,
+            "followers" | "nguoi-theo-doi" | "following" | "dang-theo-doi" | "da-luu",
+        ] => SplitGroup::Author,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    /// The router, the split declarations and the loader's path table are three lists. A route
+    /// missing from the last one would hydrate without its code.
+    #[test]
+    fn split_group_names_the_code_of_every_route() {
+        use std::collections::BTreeMap;
+        let split = include_str!("split_routes.rs");
+        let mut owners = BTreeMap::from([("DraftEditor", "editor")]);
+        for block in split.split("\nroute_group!(").skip(1) {
+            let block = block.split_once("});").unwrap().0;
+            let group = block.split_once(',').unwrap().0;
+            for line in block.lines().skip(1).filter(|line| line.contains("=>")) {
+                owners.insert(line.trim().split_once(':').unwrap().0, group);
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for tag in include_str!("lib.rs").split("<Route path=path!(\"").skip(1) {
+            let (pattern, rest) = tag.split_once("\") view=").unwrap();
+            let view = rest.split([' ', '/']).next().unwrap();
+            let view = view.strip_prefix("route_views::").unwrap_or(view);
+            let expected = owners.get(view).copied();
+            let path: Vec<_> = pattern
+                .split('/')
+                .map(|part| if part.starts_with(':') { "@x" } else { part })
+                .collect();
+            let actual = super::split_group(&path.join("/"))
+                .map(|group| format!("{group:?}").to_lowercase());
+            assert_eq!(actual.as_deref(), expected, "{pattern} renders {view}");
+            seen.extend(expected);
+        }
+        assert_eq!(seen, owners.into_values().collect());
+        assert_eq!(super::split_group("/a/b/c"), None);
+    }
+
     use super::*;
     use serde::Deserialize;
 

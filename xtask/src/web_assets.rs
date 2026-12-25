@@ -343,7 +343,7 @@ impl Package {
         let manifest = &self.next_manifest;
         let tool = reusable_bindgen(&manifest.wasm_bindgen_version);
         // Repeated Chrome journeys need executable code, not hundreds of MB of symbol names.
-        let split = manifest.feature == "csr,wasm-split";
+        let split = manifest.feature.ends_with(",wasm-split");
         let args: Vec<_> = BINDGEN_FLAGS
             .iter()
             .copied()

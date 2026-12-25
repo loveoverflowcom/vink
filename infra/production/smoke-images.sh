@@ -105,6 +105,12 @@ else
         fi
         app --fail -o /dev/null "http://127.0.0.1:3000$asset"
     done
+    # Private routes hydrate only after their own module arrives (#490).
+    app --fail "http://127.0.0.1:3000/_v/$revision/pkg/vink-split.json" > "$root/split.json"
+    jq -e '.routes | has("author") and has("editor")' "$root/split.json"
+    for asset in $(jq -r '.files | keys[]' "$root/split.json"); do
+        app --fail -o /dev/null "http://127.0.0.1:3000/_v/$revision/pkg/$asset"
+    done
 fi
 app --fail http://127.0.0.1:3000/api/v1/works | jq -e 'type == "object"'
 app --fail --unix-socket /run/vink-identity/identity.sock http://identity/health/ready |

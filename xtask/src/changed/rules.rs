@@ -354,6 +354,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
             &[S::Reader, S::Discussion, S::Appearance, S::Desk, S::Editor, S::EditorChrome, S::EditorFormat],
             &[]),
         ("apps/vink-web/e2e/web-perf-baseline.mjs", &[S::PerfBaseline], &[]),
+        ("apps/vink-web/e2e/hydrate-split-smoke.mjs", &[S::PerfBaseline], &[]),
         ("apps/vink-web/e2e/web-request-ledger.mjs", &[S::Reader], &[]),
         ("apps/vink-web/e2e/web-split-performance.mjs", &[S::Standalone, S::Collections], &[]),
         ("apps/vink-web/e2e/work-views-smoke.mjs", &[S::Reader, S::Standalone], &[]),

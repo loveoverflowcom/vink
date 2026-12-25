@@ -79,7 +79,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
                 "vink-web",
                 "--no-default-features",
                 "-F",
-                "hydrate",
+                "hydrate,wasm-split",
                 "--target",
                 "wasm32-unknown-unknown",
             ],
@@ -187,7 +187,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         ) {
             browser_graph(root, label, &tree)?;
         }
-        if label == "Web CSR" {
+        if matches!(label, "Web hydrate" | "Web CSR") {
             for pin in [
                 "leptos v0.8.23",
                 "wasm_split_macros v0.2.2",
