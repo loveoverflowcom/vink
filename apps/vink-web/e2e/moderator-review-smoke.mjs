@@ -327,12 +327,16 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   const lines = await mod.eval(`(async () => {
     document.documentElement.style.fontSize = '200%';
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // The fallback face is narrower than the title's own.
+    await document.fonts.ready;
     const node = document.createTreeWalker(document.querySelector('#mod-outcome .vk-ui-dialog__title'), NodeFilter.SHOW_TEXT).nextNode();
     const words = [...node.data.matchAll(/\\S+/g)].map((m) => { const r = document.createRange(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length); return r.getClientRects().length; });
+    const dialog = document.querySelector('#mod-outcome'), x = document.querySelector('#mod-outcome-close').getBoundingClientRect();
+    const fits = dialog.scrollWidth <= dialog.clientWidth && x.right <= dialog.getBoundingClientRect().right;
     document.documentElement.style.fontSize = '';
-    return words;
+    return { words, fits };
   })()`);
-  check(lines.length === 3 && lines.every((n) => n === 1), `no word of the title breaks at 320px and 200% ${JSON.stringify(lines)}`);
+  check(lines.words.length === 3 && lines.words.every((n) => n === 1) && lines.fits, `no word of the title breaks at 320px and 200%, and the close fits ${JSON.stringify(lines)}`);
   await matrix(mod, 'outcome', check);
   await mod.click('#mod-outcome-close');
   await focused(mod, 'mod-queue-title');
