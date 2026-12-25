@@ -8,7 +8,7 @@ use std::time::Instant;
 
 pub fn binary(artifact: Artifact, release: bool) -> Result<(), String> {
     process::run(
-        &mut binary_command(artifact, release, false)?,
+        &mut binary_command(artifact, release, false, asset_prefix().as_deref())?,
         &format!("build {artifact:?}"),
     )
 }
@@ -16,6 +16,7 @@ fn binary_command(
     artifact: Artifact,
     release: bool,
     api_only: bool,
+    prefix: Option<&str>,
 ) -> Result<std::process::Command, String> {
     let (package, bin) = match artifact {
         Artifact::App => ("vink-app", "vink-app"),
@@ -37,7 +38,29 @@ fn binary_command(
     if release {
         command.arg("--release");
     }
+    // Only the SSR App links vink-web, whose HTML must name the same static URLs as vink.css.
+    if artifact == Artifact::App && !api_only {
+        embed_static_digests(&mut command, release_digests(prefix)?.as_deref());
+    }
     Ok(command)
+}
+
+/// Release namespace of the versioned assets, e.g. `/_v/<sha>`. Development builds have none.
+fn asset_prefix() -> Option<String> {
+    std::env::var("VINK_ASSET_PREFIX").ok()
+}
+
+/// Release namespaces also address unchanged static groups by content (#491).
+fn release_digests(prefix: Option<&str>) -> Result<Option<String>, String> {
+    prefix.map(|_| static_digests(&root())).transpose()
+}
+
+/// Sets the map for one Cargo build of vink-web, or drops one inherited from the shell.
+fn embed_static_digests(command: &mut std::process::Command, digests: Option<&str>) {
+    match digests {
+        Some(digests) => command.env(STATIC_DIGESTS_ENV, digests),
+        None => command.env_remove(STATIC_DIGESTS_ENV),
+    };
 }
 
 fn server_cargo() -> std::process::Command {
@@ -97,12 +120,15 @@ pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(
         release || operation == Operation::Verify,
         false,
     )?;
+    if let Some(digests) = release_digests(asset_prefix().as_deref())? {
+        link_static_namespaces(&site, &pkg, &digests)?;
+    }
     link_avatar_namespaces(&site, &pkg)?;
     publish_service_worker(&site)
 }
 
 pub fn api(release: bool) -> Result<(), String> {
-    let mut command = binary_command(Artifact::App, release, true)?;
+    let mut command = binary_command(Artifact::App, release, true, None)?;
     process::run(&mut command, "build API without SSR")
 }
 
@@ -305,9 +331,7 @@ fn bundle_at(
     let node_version = doctor::node_version()?;
     doctor::npm_version()?;
     let profile = if release { "wasm-release" } else { "dev" };
-    let effective_prefix = prefix
-        .map(str::to_owned)
-        .or_else(|| std::env::var("VINK_ASSET_PREFIX").ok());
+    let effective_prefix = prefix.map(str::to_owned).or_else(asset_prefix);
     let feature = if split { "csr,wasm-split" } else { feature };
     let mut package = Package::new(
         &root,
@@ -331,19 +355,12 @@ fn bundle_at(
         "routes, resolved dependency graphs and runtime scripts checked".into(),
     );
 
-    // Release namespaces also address unchanged static groups by content (#491).
-    let static_digests = effective_prefix
-        .is_some()
-        .then(|| static_digests(&root))
-        .transpose()?;
+    let static_digests = release_digests(effective_prefix.as_deref())?;
     let mut wasm = cargo(&root);
     if let Some(prefix) = prefix {
         wasm.env("VINK_ASSET_PREFIX", prefix);
     }
-    match &static_digests {
-        Some(digests) => wasm.env(STATIC_DIGESTS_ENV, digests),
-        None => wasm.env_remove(STATIC_DIGESTS_ENV),
-    };
+    embed_static_digests(&mut wasm, static_digests.as_deref());
     wasm.args([
         if split { "rustc" } else { "build" },
         "--locked",
@@ -582,17 +599,8 @@ fn link_avatar_namespaces(site: &Path, pkg: &Path) -> Result<(), String> {
 pub fn legacy(env: &env::Env, release: bool) -> Result<(), String> {
     let _ = env;
     bundle(release, false, Operation::Build)?;
-    // SSR must render the same static URLs as the hydrated bundle.
-    let static_digests = std::env::var_os("VINK_ASSET_PREFIX")
-        .map(|_| static_digests(&root()))
-        .transpose()?;
     for artifact in [Artifact::App, Artifact::Worker, Artifact::Identity] {
-        let mut command = binary_command(artifact, release, false)?;
-        match &static_digests {
-            Some(digests) => command.env(STATIC_DIGESTS_ENV, digests),
-            None => command.env_remove(STATIC_DIGESTS_ENV),
-        };
-        process::run(&mut command, &format!("build {artifact:?}"))?;
+        binary(artifact, release)?;
     }
     Ok(())
 }
@@ -699,7 +707,7 @@ mod tests {
 
     #[test]
     fn api_build_leaves_both_worker_and_ssr_off() {
-        let cmd = binary_command(Artifact::App, true, true).unwrap();
+        let cmd = binary_command(Artifact::App, true, true, None).unwrap();
         assert!(cmd.get_args().eq([
             "build",
             "--locked",
@@ -721,7 +729,7 @@ mod tests {
             (Artifact::Worker, "vink-worker", "vink-worker"),
             (Artifact::Identity, "vink-identity", "vink-identity"),
         ] {
-            let cmd = binary_command(artifact, false, false).unwrap();
+            let cmd = binary_command(artifact, false, false, None).unwrap();
             let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
             let mut expected = vec!["build", "--locked", "-p", package, "--bin", bin];
             if artifact == Artifact::App {
@@ -729,5 +737,27 @@ mod tests {
             }
             assert_eq!(args, expected);
         }
+    }
+
+    #[test]
+    fn ssr_binary_embeds_the_static_digests_of_the_release_stylesheet() {
+        // The OCI build reaches the App through `binary`. Without the map its HTML preloads
+        // fonts from /_v/<sha>/pkg/ while vink.css loads them from /_h/<digest>/ (#491).
+        let embedded = |api_only, prefix| {
+            binary_command(Artifact::App, true, api_only, prefix)
+                .unwrap()
+                .get_envs()
+                .find(|(key, _)| *key == STATIC_DIGESTS_ENV)
+                .map(|(_, value)| value.map(|value| value.to_str().unwrap().to_owned()))
+        };
+        let release = Some("/_v/0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(
+            embedded(false, release),
+            Some(Some(static_digests(&root()).unwrap()))
+        );
+        // A development build must also drop a map inherited from the shell.
+        assert_eq!(embedded(false, None), Some(None));
+        // The API binary compiles without vink-web.
+        assert_eq!(embedded(true, release), None);
     }
 }

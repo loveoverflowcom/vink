@@ -92,6 +92,19 @@ if [[ $app_image == api ]]; then
 else
     app --fail http://127.0.0.1:3000/ > "$root/index.html"
     grep -q 'Khám phá' "$root/index.html"
+    # SSR and vink.css get their static URLs from two builds. A preload that names another URL
+    # makes every first visit download the same font or logo twice (#491).
+    app --fail "http://127.0.0.1:3000/_v/$revision/pkg/vink.css" > "$root/vink.css"
+    preloads=$(grep -Eo '<link[^>]* rel="preload"[^>]*>' "$root/index.html" |
+        grep -E ' as="(font|image)"' | grep -Eo 'href="[^"]+"' | cut -d'"' -f2)
+    test -n "$preloads"
+    for asset in $preloads; do
+        if ! grep -Fq "$asset" "$root/vink.css"; then
+            echo "SSR preloads $asset, which vink.css does not load" >&2
+            exit 1
+        fi
+        app --fail -o /dev/null "http://127.0.0.1:3000$asset"
+    done
 fi
 app --fail http://127.0.0.1:3000/api/v1/works | jq -e 'type == "object"'
 app --fail --unix-socket /run/vink-identity/identity.sock http://identity/health/ready |
