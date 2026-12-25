@@ -85,7 +85,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 Bài viết có đúng hai audience: **Chỉ mình tôi** và **Công khai**. Không unlisted, bạn bè, nhóm kín hay ACL chia sẻ
 
 - **Nghiệm thu** — API/schema không nhận giá trị thứ ba; không có đường đọc bằng “link bí mật”
-- **Đề xuất UX và dữ liệu** — Mặc định “Chỉ mình tôi”; bộ chọn hai lựa chọn có mô tả hệ quả
+- **Đề xuất UX và dữ liệu** — Nháp chưa từng gửi được chọn sẵn “Công khai” trong Bàn viết (chủ sản phẩm, 25/12/2026, thay mặc định “Chỉ mình tôi”). Đây là ý định chọn sẵn: máy chủ vẫn giữ nháp riêng tư đến khi tác giả bấm gửi duyệt, và màn soạn nói rõ điều đó. Bài đã chuyển riêng tư giữ “Chỉ mình tôi”
 
 <a name="aud-02"></a>
 

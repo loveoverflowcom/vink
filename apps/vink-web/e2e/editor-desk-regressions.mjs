@@ -69,7 +69,7 @@ export async function firstDraftFormat(page, { args, check }) {
   };
   page.cdp.listeners.push(watchEmpty);
   await markdownPlaceholderComposition(page, { check });
-  const cleanExit = `!document.querySelector('#leave-editor[open], #save') &&
+  const cleanExit = `!document.querySelector('#leave-editor[open], #save:not(.vk-ui-button--tonal)') &&
     document.querySelector('[data-testid=save-status]').textContent === '' &&
     window.dispatchEvent(new Event('beforeunload', {cancelable:true}))`;
   check(await page.eval(cleanExit), 'backspace after IME commit immediately clears both leave guards');

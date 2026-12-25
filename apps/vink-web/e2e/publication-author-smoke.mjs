@@ -950,7 +950,8 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   });
   await pickFormTag(author);
   await author.waitFor(`document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'the region has read the state');
-  check((await primary(author)) === null, 'a private draft offers no action before the author chooses');
+  check(await author.eval("document.querySelector('#audience-visibility-public').checked && document.querySelector('#publication-status').innerText === 'Chỉ mình bạn thấy cho đến khi bài được duyệt.'"),
+    'a new draft starts on Công khai and says it is still private');
   const before = await stateOf(author, work);
   check(before.audience === 'private' && before.revisions.length === 0 && !before.pointer, 'the server shows a private draft with no revision before the submission');
   // This case submits both dirty fields. Hold only the text debounce until
@@ -1098,7 +1099,7 @@ async function sendRevision({ author, work, base, r1, check }, reopen) {
     await wire.heldAnswer();
     const saving = await position();
     const saved = await author.draft(work);
-    check(await author.status() === 'saving' && await author.eval("!document.querySelector('#save')") &&
+    check(await author.status() === 'saving' && await author.eval("document.querySelector('#save')?.innerText === 'Lưu' && !document.querySelector('#save').ariaBusy") &&
       saved.version === before.version + 1 && storedText(saved) === '# ' + TITLE_2 + '\n\n' + BODY_1 + '\n\n' + LINE_2,
       `#1256 silent autosave committed v${before.version} → v${saved.version} before ACK`);
     const caret = () => author.eval("document.querySelector('.cm-content').cmTile.root.view.state.selection.main.head");
@@ -1107,7 +1108,7 @@ async function sendRevision({ author, work, base, r1, check }, reopen) {
     await author.waitStatus('saved');
     const confirmed = await position();
     check(head === saved.document.source.length && await caret() === head, '#1256 ACK leaves the caret at the end of the committed text');
-    check(await author.eval("document.activeElement.matches('.cm-content') && !document.querySelector('#save, #editor-panel-content[open]')") &&
+    check(await author.eval("document.activeElement.matches('.cm-content') && !document.querySelector('#editor-panel-content[open]')") &&
       (await publicRead(base, work)).body.revision_id === r1, '#1256 ACK preserves typing focus, folded panel and public r1');
     await author.eval('document.activeElement.blur(); scrollTo(0, 0)');
     for (const [width, theme, scale] of [[360, 'dark', 100], [390, 'light', 100], [360, 'light', 200], [1280, 'dark', 100], [1280, 'light', 200]]) {
@@ -1321,6 +1322,12 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
   await waitPhase(author, 'saving');
   check(wire.count('PUT', `/drafts/${work}`) === 1 && wire.count('POST', '/snapshots') === 0,
     '#1256 confirmation waits for the existing save without starting another');
+  check(await primary(author) === 'Đang gửi duyệt…' && await author.eval(`(() => {
+    const live = document.querySelector('#publication-live');
+    return live.textContent === 'Đang gửi duyệt…' && live.getBoundingClientRect().width <= 1 &&
+      !document.querySelector('#publication-primary-note')?.textContent &&
+      document.querySelector('[data-testid=save-status]').textContent === '' && document.querySelector('#save').innerText === 'Lưu';
+  })()`), 'the pressed button is the only visible progress');
   await author.typeInBody(' [y]');
   await wire.release();
   await waitPhase(author, 'failed', 'the submission stops');
@@ -1370,7 +1377,7 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
   await wire.close();
   await reopen(author);
 
-  check(await author.eval(`document.querySelector('#save') === null`), 'clean draft after commit has no prominent Save CTA');
+  check(await author.eval(`document.querySelector('#save')?.classList.contains('vk-ui-button--tonal')`), 'clean draft after commit keeps a quiet Lưu');
   await author.waitStatus('saved', 'saved text');
   await press(author);
   await returnedToDesk(author, work, 'r3');
