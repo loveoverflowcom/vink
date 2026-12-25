@@ -25,14 +25,16 @@ async fn concurrent_first_requests_provision_exactly_one_principal_without_orpha
     let vink = Arc::new(Vink::new(PgStore::new(pool.clone())));
     let key = subject("vink-identity", "018f3c2e-0000-7000-8000-00000000a001");
     let before = count(&pool, "SELECT count(*) FROM principals").await;
-    let tasks = (0..12).map(|i| {
-        let (vink, key) = (vink.clone(), key.clone());
-        tokio::spawn(async move {
-            vink.provision_principal(&key, &format!("Người viết {i}"))
-                .await
-                .unwrap()
+    let tasks = (0..12)
+        .map(|i| {
+            let (vink, key) = (vink.clone(), key.clone());
+            tokio::spawn(async move {
+                vink.provision_principal(&key, &format!("Người viết {i}"))
+                    .await
+                    .unwrap()
+            })
         })
-    });
+        .collect::<Vec<_>>();
     let mut principals = Vec::new();
     let mut created = 0;
     for task in tasks {
@@ -261,8 +263,44 @@ async fn suspension_closes_the_principal_until_lifted_and_keeps_history(pool: Pg
     );
 }
 
-// #1278: account kinds. Raw SQL below runs as the table owner, which may do at least what the
-// runtime role may; no rule depends on a missing privilege.
+// Exercise the same DML privileges as the App runtime (services/postgres/provision/owner.sql).
+pub(super) async fn runtime_pool(owner: &PgPool) -> (PgPool, String) {
+    let role = format!("principal_1278_{}", Uuid::now_v7().simple());
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE ROLE {role} NOLOGIN;
+         GRANT USAGE ON SCHEMA public TO {role};
+         GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role};
+         GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role};
+         REVOKE INSERT, UPDATE, DELETE ON _sqlx_migrations FROM {role};"
+    )))
+    .execute(owner)
+    .await
+    .unwrap();
+    let selected = role.clone();
+    let pool = PgPoolOptions::new()
+        .max_connections(3)
+        .after_connect(move |conn, _| {
+            let sql = format!("SET ROLE {selected}");
+            Box::pin(async move {
+                sqlx::query(sqlx::AssertSqlSafe(sql)).execute(conn).await?;
+                Ok(())
+            })
+        })
+        .connect_with(owner.connect_options().as_ref().clone())
+        .await
+        .unwrap();
+    (pool, role)
+}
+
+pub(super) async fn drop_runtime(owner: &PgPool, pool: PgPool, role: String) {
+    pool.close().await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP OWNED BY {role}; DROP ROLE {role};"
+    )))
+    .execute(owner)
+    .await
+    .unwrap();
+}
 
 /// The constraint that refused a statement.
 fn refused_by<T: std::fmt::Debug>(result: Result<T, sqlx::Error>) -> String {
@@ -285,7 +323,8 @@ async fn new_bot(pool: &PgPool, subject: Uuid, name: &str) -> PrincipalId {
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn principal_kind_is_fixed_and_matches_its_binding_in_direct_sql(pool: PgPool) {
+async fn principal_kind_is_fixed_and_matches_its_binding_in_direct_sql(owner: PgPool) {
+    let (pool, role) = runtime_pool(&owner).await;
     let vink = Vink::new(PgStore::new(pool.clone()));
     let member = vink
         .provision_principal(&subject("vink-identity", "thanh-vien"), "Thành viên")
@@ -325,6 +364,16 @@ async fn principal_kind_is_fixed_and_matches_its_binding_in_direct_sql(pool: PgP
         "principal_bindings_kind_fkey"
     );
     bind(unbound, "vink-identity").await.unwrap();
+    // Binding first cannot pre-claim a missing principal, even in a transaction.
+    let mut tx = pool.begin().await.unwrap();
+    let missing = sqlx::query(
+        "INSERT INTO principal_bindings (authority, subject_id, principal_id)
+         VALUES ('vink-automation', 'premature', gen_random_uuid())",
+    )
+    .execute(&mut *tx)
+    .await;
+    assert!(matches!(missing, Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation()));
+    tx.rollback().await.unwrap();
 
     // A bot row with a member binding, with no binding, and with an unknown kind.
     let insert = |kind: &'static str| {
@@ -351,6 +400,25 @@ async fn principal_kind_is_fixed_and_matches_its_binding_in_direct_sql(pool: PgP
         "principals_kind_check"
     );
 
+    // The original UUID gets a valid member binding. The moved bot still needs its own.
+    let mut tx = pool.begin().await.unwrap();
+    insert("bot").execute(&mut *tx).await.unwrap();
+    sqlx::query("UPDATE principals SET id = gen_random_uuid() WHERE id = $1")
+        .bind(Uuid::from_u128(0x1278))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    insert("member").execute(&mut *tx).await.unwrap();
+    sqlx::query(
+        "INSERT INTO principal_bindings (authority, subject_id, principal_id)
+         VALUES ('vink-identity', 'replacement', $1)",
+    )
+    .bind(Uuid::from_u128(0x1278))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(refused_by(tx.commit().await), "principals_bot_binding");
+
     // The member entrance cannot make a bot out of an automation subject either.
     let before = count(&pool, "SELECT count(*) FROM principals").await;
     assert!(
@@ -362,6 +430,7 @@ async fn principal_kind_is_fixed_and_matches_its_binding_in_direct_sql(pool: PgP
         count(&pool, "SELECT count(*) FROM principals").await,
         before
     );
+    drop_runtime(&owner, pool, role).await;
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -387,13 +456,23 @@ async fn an_unknown_stored_principal_kind_is_an_integrity_error(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn concurrent_bot_commands_create_one_principal_with_profile_and_handle(pool: PgPool) {
     let automation = Uuid::now_v7();
-    let tasks = (0..8).map(|i| {
-        let store = PgStore::new(pool.clone());
-        tokio::spawn(async move {
-            let name = PenName::parse(&format!("Bút Đỏ {i}")).unwrap();
-            bot::create(&store, automation, &name).await.unwrap()
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE principal_bindings IN SHARE MODE")
+        .execute(&mut *gate)
+        .await
+        .unwrap();
+    let tasks = (0..2)
+        .map(|i| {
+            let store = PgStore::new(pool.clone());
+            tokio::spawn(async move {
+                let name = PenName::parse(&format!("Bút Đỏ {i}")).unwrap();
+                bot::create(&store, automation, &name).await.unwrap()
+            })
         })
-    });
+        .collect::<Vec<_>>();
+    // Both candidates have inserted a principal and are waiting to write their binding.
+    wait_blocked(&pool, 2).await;
+    gate.commit().await.unwrap();
     let mut created = 0;
     let mut principals = Vec::new();
     for task in tasks {
@@ -409,15 +488,17 @@ async fn concurrent_bot_commands_create_one_principal_with_profile_and_handle(po
     assert_eq!(listed[0].subject, automation.to_string());
     assert_eq!(listed[0].avatar_id, None);
     assert!(listed[0].handle.is_some());
-    // The losers left no principal behind.
     assert_eq!(
-        count(
-            &pool,
-            "SELECT count(*) FROM principals WHERE kind = 'bot'
-              AND id NOT IN (SELECT principal_id FROM author_profiles)"
-        )
-        .await,
-        0
+        count(&pool, "SELECT count(*) FROM principals WHERE kind = 'bot'").await,
+        1
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM author_handle_names").await,
+        1
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM author_profiles").await,
+        1
     );
     let again = bot::create(
         &PgStore::new(pool.clone()),
@@ -512,5 +593,81 @@ async fn the_principal_kind_migration_reads_existing_rows_as_members(pool: PgPoo
     assert_eq!(
         bot::principal_kind(&pool, PrincipalId::from_uuid(member)).await,
         Ok(PrincipalKind::Member)
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn principal_kind_rollback_refuses_to_turn_a_bot_into_a_member(pool: PgPool) {
+    const DOWN: &str =
+        include_str!("../../migrations-rollback/20270110000000_principal_kind.down.sql");
+    let migrator = sqlx::migrate::Migrator::with_migrations(
+        vink_app::persistence::MIGRATOR
+            .iter()
+            .filter(|m| m.version <= PRINCIPAL_KIND_MIGRATION)
+            .cloned()
+            .collect(),
+    );
+    migrator.run(&pool).await.unwrap();
+    sqlx::raw_sql(DOWN).execute(&pool).await.unwrap();
+    migrator.run(&pool).await.unwrap();
+    let bot = new_bot(&pool, Uuid::now_v7(), "Bút Đỏ").await;
+    let mut conn = pool.acquire().await.unwrap();
+    let error = sqlx::raw_sql(DOWN).execute(&mut *conn).await.unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().message(),
+        "rollback would turn bot accounts into members"
+    );
+    sqlx::query("ROLLBACK").execute(&mut *conn).await.unwrap();
+    assert_eq!(
+        bot::principal_kind(&pool, bot).await,
+        Ok(PrincipalKind::Bot)
+    );
+    let applied: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM _sqlx_migrations WHERE version = $1 AND success)",
+    )
+    .bind(PRINCIPAL_KIND_MIGRATION)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(applied);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn moderator_appointment_cannot_race_bot_creation(pool: PgPool) {
+    use vink_app::domain::discussion::moderation::GrantNote;
+    use vink_app::persistence::appoint_moderator;
+    let bot = PrincipalId::from_uuid(Uuid::now_v7());
+    let note = GrantNote::parse("Bổ nhiệm thử").unwrap();
+    let mut creating = pool.begin().await.unwrap();
+    sqlx::query("INSERT INTO principals (id, display_name, kind) VALUES ($1, 'Bút Đỏ', 'bot')")
+        .bind(bot.as_uuid())
+        .execute(&mut *creating)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO principal_bindings (principal_id, authority, subject_id)
+         VALUES ($1, 'vink-automation', $2)",
+    )
+    .bind(bot.as_uuid())
+    .bind(Uuid::now_v7().to_string())
+    .execute(&mut *creating)
+    .await
+    .unwrap();
+    assert_eq!(
+        appoint_moderator(&pool, bot, &note, None).await,
+        Err(StoreError::UnknownPrincipal)
+    );
+    creating.commit().await.unwrap();
+    assert_eq!(
+        appoint_moderator(&pool, bot, &note, None).await,
+        Err(StoreError::BotRoleForbidden)
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM moderation_grants").await,
+        0
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM moderator_appointment_events").await,
+        0
     );
 }

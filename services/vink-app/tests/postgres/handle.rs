@@ -460,3 +460,30 @@ async fn bot_profile_shares_member_rules_and_keeps_its_own_handle(pool: PgPool) 
     .unwrap();
     assert_eq!(bots, (1, 1));
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn handle_backfill_repairs_a_bound_bot_without_a_profile(pool: PgPool) {
+    let id = Uuid::now_v7();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("INSERT INTO principals (id, display_name, kind) VALUES ($1, 'Bút Đỏ', 'bot')")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO principal_bindings (principal_id, authority, subject_id)
+         VALUES ($1, 'vink-automation', $2)",
+    )
+    .bind(id)
+    .bind(Uuid::now_v7().to_string())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let report = backfill(&pool).await.unwrap();
+    assert_eq!((report.created, report.existing), (1, 0));
+    let listed = vink_app::persistence::bot::list(&pool).await.unwrap();
+    assert_eq!(listed[0].principal.as_uuid(), id);
+    assert!(listed[0].handle.is_some());
+    assert_eq!(backfill(&pool).await.unwrap().created, 0);
+}

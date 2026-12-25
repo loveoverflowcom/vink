@@ -85,20 +85,6 @@ fn classify_inner(error: sqlx::Error) -> StoreError {
     {
         return StoreError::UnknownPrincipal;
     }
-    // Every writer that gives a moderation role checks the principal exists first, so these keys
-    // fail only for an account of the other kind.
-    if let sqlx::Error::Database(db) = &error
-        && matches!(
-            db.constraint(),
-            Some(
-                "moderation_admin_seats_member_fkey"
-                    | "moderation_grants_member_fkey"
-                    | "moderation_group_members_member_fkey"
-            )
-        )
-    {
-        return StoreError::BotRoleForbidden;
-    }
     if vink_store_postgres::is_unavailable(&error) {
         StoreError::Unavailable(error.to_string())
     } else {

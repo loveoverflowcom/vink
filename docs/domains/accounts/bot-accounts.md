@@ -10,7 +10,7 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). Token, mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
-| Bằng chứng | Kết quả từng phép kiểm ghi ở PR của mỗi lát. Các AC của #1278 chờ chạy đủ các lane PostgreSQL và Staff API |
+| Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API |
 
 **Ngoài phạm vi V1:** chương trình soạn bài, token cho thành viên, refresh token, trang quản lý bot trong Vink Admin,
 ảnh trong bài bot, bot bình luận hoặc tương tác. V1 chưa mở vận hành bot tin tức.
@@ -200,4 +200,8 @@ PostgreSQL giữ các quy tắc sau với mọi người ghi, kể cả SQL tr�
 
 - `principals.kind` cố định từ lúc tạo. Bot chỉ gắn với subject `vink-automation`, thành viên chỉ gắn với nguồn khác.
 - Bot không có ghế Admin, bổ nhiệm, quyền kiểm duyệt trực tiếp hay chỗ trong nhóm kiểm duyệt. Lệnh App báo lỗi và thoát mã `2`,
-  Staff API trả `409 bot_role_forbidden`.
+  Staff API trả `409 bot_role_forbidden` khi cấp ghế, bổ nhiệm hoặc thêm bot vào nhóm.
+  Đường cũ `POST /moderation/grants` vẫn từ chối cấp trực tiếp quyền `works` hoặc `comments` với mã `422` cho mọi tài khoản.
+
+[Tệp rollback](../../../services/vink-app/migrations-rollback/20270110000000_principal_kind.down.sql)
+chỉ chạy khi chưa có bot. Nếu đã có bot, PostgreSQL giữ nguyên loại tài khoản và lịch sử migration.

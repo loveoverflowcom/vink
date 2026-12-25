@@ -30,8 +30,9 @@ ALTER TABLE principal_bindings
     ADD CONSTRAINT principal_bindings_kind_fkey
         FOREIGN KEY (principal_id, principal_kind) REFERENCES principals (id, kind);
 
--- A bot always has its binding by commit. Bindings are never updated or deleted, so checking the
--- insertion is enough. Unbound member rows stay lawful (seed and technical principals).
+-- Queue a check for every UUID a new bot takes before binding. Checking only the inserted UUID
+-- misses a move followed by a member taking the old UUID. Bound rows cannot move (immutable
+-- bindings and their FK). Unbound member rows stay lawful (seed and technical principals).
 CREATE FUNCTION require_bot_binding() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NOT EXISTS (SELECT FROM principal_bindings WHERE principal_id = NEW.id) THEN
@@ -41,7 +42,7 @@ BEGIN
     RETURN NULL;
 END;
 $$;
-CREATE CONSTRAINT TRIGGER principals_bot_is_bound AFTER INSERT ON principals
+CREATE CONSTRAINT TRIGGER principals_bot_is_bound AFTER INSERT OR UPDATE OF id ON principals
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.kind = 'bot')
     EXECUTE FUNCTION require_bot_binding();
 
