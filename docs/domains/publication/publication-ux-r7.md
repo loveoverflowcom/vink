@@ -81,6 +81,18 @@ không giữ chỗ bề ngang khi trống nhưng giữ chiều cao, nên mặt g
 xuất hiện, tên màn có thể xuống dòng trong nhóm để giữ Quản lý cùng hàng. Ở vùng hẹp, hai nhóm
 có thể xuống hàng.
 
+### Gửi bản sửa từ Editor Web · [#1256](https://github.com/loveoverflowcom/vink/issues/1256)
+
+Thanh đầu dùng bản công khai hiện tại do máy chủ trả về (`pointer`) cùng quyền Công khai.
+Chỉ chọn Công khai, chờ duyệt lần đầu hoặc lưu nháp chưa đủ để hiện **Gửi bản mới**.
+Nút mở thẳng phần xác nhận, đưa focus đến **Lưu và gửi duyệt** hoặc **Gửi bản mới**.
+Nếu tác giả đã chọn Chỉ mình tôi, giữ lựa chọn đó và đưa focus đến lựa chọn Công khai.
+Mở và đóng bảng không ghi dữ liệu. Đóng bảng trên điện thoại trả focus về nút đã mở bảng.
+
+Chỉ xác nhận gửi mới khởi động luồng gửi duyệt hiện có. Chờ lưu xong cả chữ và thẻ,
+dừng nếu tác giả sửa thêm trong khi chờ. Khi bản sửa chờ duyệt hoặc bị từ chối, độc giả
+vẫn đọc bản đang đăng. Hiện lý do chặn và cách xử lý tại phần xác nhận hoặc thanh lưu.
+
 So sánh ảnh scratch Before/After cùng fixture, viewport và theme theo #894. Ảnh
 người dùng trong issue là mốc quan sát dark theme, chưa rõ build, không dùng làm
 baseline pixel. Kiểm chữ 100% và stress 200%, chiều ngang không vượt vùng chứa

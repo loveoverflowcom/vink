@@ -38,6 +38,8 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await sleep(1800);
   check((await page.draft(id)).version === 1 && await page.status() === 'saved' && await page.eval(silent), 'mount and reopen do not write and stay silent');
 
+  await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'private publication state');
+  check(await page.eval("!document.querySelector('#editor-submit-revision')"), '#1256 a private draft has no revision shortcut');
   const gate = new SaveGate(page);
   await gate.enable();
   await page.typeInBody('Mưa\n  qua hiên.');
@@ -54,6 +56,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   const stored = await page.draft(id);
   check(stored.version === 3 && stored.document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
   check(await page.eval(silent), 'acknowledged autosave is silent');
+  check(await page.eval("!document.querySelector('#editor-submit-revision')"), '#1256 saving a private draft does not offer a public revision');
   await gate.disable();
 
   await page.eval("{const v=document.querySelector('.cm-content').cmTile.root.view;v.focus();v.dispatch({selection:{anchor:v.state.doc.line(1).to}})}");

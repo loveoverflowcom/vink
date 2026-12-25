@@ -2124,6 +2124,11 @@ a {
 }
 .vk-editor-heading__back .vk-ui-icon { margin: 0; flex-shrink: 0; }
 
+/* Keep the revision shortcut beside Back, outside the changing save/recovery slot. */
+.vk-editor-topbar #editor-submit-revision {
+  padding-inline: var(--vk-space-4);
+}
+
 .vk-editor-topbar #save {
   min-block-size: var(--vk-density-control-height);
   padding-inline: var(--vk-space-4);
@@ -2452,6 +2457,9 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 @container vk-editor-page (max-width: 52rem) {
   .vk-editor-topbar :is(.vk-save-slot, .vk-save-slot__action) { inline-size: 10rem; }
   .vk-editor-topbar .vk-save-slot__readout { inline-size: 100%; }
+  .vk-editor-topbar__left:has(#editor-submit-revision) .vk-save-slot[data-quiet] {
+    inline-size: 0;
+  }
   .vk-editor-topbar__right { margin-inline-start: auto; }
 }
 @container vk-editor-page (max-width: 15rem) {
