@@ -179,6 +179,10 @@ async function followingGuest(page, base, check, outbox, openSibling) {
     !link.closest('#explore') && link.textContent.includes('Đăng nhập'))`;
   const memberFeed = `location.search === '?mode=following' && ${q('[data-feed-state="no-follows"]')}
     && ${q('#explore-mode-following[aria-current="page"]')}`;
+  // The own-profile read adds the address row above this link and moves it down on a phone: point
+  // at the link only once that read has settled.
+  const returnLink = `${STANDING} === 'active' && ${q('#me-return-link')}
+    && ${q('#account-profile-address[aria-busy="false"]')}`;
   let privateReads = 0;
   const watchFeed = ({sessionId, method, params}) => {
     if (sessionId === page.sessionId && method === 'Network.requestWillBeSent' &&
@@ -266,7 +270,7 @@ async function followingGuest(page, base, check, outbox, openSibling) {
   await page.waitFor(q('#pen-name'), 'Account still owns pen-name completion with the Following return');
   await fill(page, '#pen-name', 'Độc giả thử luồng theo dõi');
   await page.click('#pen-name-save');
-  await page.waitFor(`${STANDING} === 'active' && ${q('#me-return-link')}`, 'real principal and safe return link');
+  await page.waitFor(returnLink, 'real principal and safe return link');
   await page.click('#me-return-link');
   await page.waitFor(memberFeed, 'confirmed account returns to its own Following results and gets the selected tab');
   check(await page.eval(`fetch(location.href).then(response => response.text()).then(html =>
@@ -305,7 +309,7 @@ async function followingGuest(page, base, check, outbox, openSibling) {
   await fill(page, '#password-login-username', username);
   await fill(page, '#password-login-password', password);
   await page.click('#password-login-submit');
-  await page.waitFor(`${STANDING} === 'active' && ${q('#me-return-link')}`, 'password sign-in confirms a new session');
+  await page.waitFor(returnLink, 'password sign-in confirms a new session');
   await page.click('#me-return-link');
   await page.waitFor(memberFeed, 'existing account reads its Following results after password sign-in');
 }
@@ -804,7 +808,11 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     'append outage preserves the prior page and keeps the retry focused');
   await failAppend();
   await enter(page);
-  await page.waitFor(`${HAS_ROWS} === 16 && ${q(row(secondPageAuthor))}`, 'real second page after retry');
+  // The last page takes “Tải thêm” away, and the app moves its focus to the first new row a frame
+  // later. Choose another row only after that move.
+  await page.waitFor(`${HAS_ROWS} === 16 && ${q(row(secondPageAuthor))}
+    && document.querySelectorAll('#author-search-list > li')[12].contains(document.activeElement)`,
+    'real second page after retry, with focus on its first row');
   await page.eval(`${q(row(secondPageAuthor))}.focus()`);
   await enter(page);
   await page.waitFor(`location.pathname === '/@${secondPageAuthor}' && ${q('#author-profile-heading')}`,

@@ -788,6 +788,9 @@ async function pendingHandoff(page, args, check) {
     await held.finish(true).catch(() => {});
   }
   await page.waitFor(rows + ' > 0 && !document.querySelector(".vk-pending-list")', 'growth settled');
+  // PendingList counts a list opened within 100 ms (HANDOFF_MS) of the last one leaving as the same
+  // wait. This board is a new wait, so open it after that window.
+  await page.eval('new Promise(resolve => setTimeout(resolve, 150))');
   const fresh = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week');
   try {
     await page.eval(watch);
