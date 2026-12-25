@@ -94,7 +94,7 @@ test('versioned assets let the zone compress text and WebAssembly but keep binar
     'brand/quote-favicon.svg': 'image/svg+xml', 'brand/quote-manifest-light.webmanifest': 'application/manifest+json',
     'expressions/build.json': 'application/json', 'fonts/OFL-literata.txt': 'text/plain',
     'fonts/literata-variable.woff2': 'font/woff2', 'author-landscape.webp': 'image/webp',
-    'brand/quote-badge-192.png': 'image/png',
+    'brand/quote-badge-192.png': 'image/png', 'brand/quote-tile-180.png': 'image/png',
   };
   const exact = new Set(['font/woff2', 'image/webp', 'image/png']);
   const inventory = {};

@@ -12,6 +12,16 @@ const LARGE_TEXT: &str = "125";
 #[cfg(not(feature = "csr"))]
 pub(crate) const BOOTSTRAP: &str = include_str!("../appearance.js");
 
+/// The browser bar colour for one theme. Before `BOOTSTRAP` runs, the OS picks between the two.
+#[cfg(not(feature = "csr"))]
+pub(crate) fn browser_bar(theme: &'static str, tone: String) -> impl IntoView {
+    leptos::html::meta()
+        .id(format!("vink-bar-{theme}"))
+        .name("theme-color")
+        .attr("media", format!("(prefers-color-scheme: {theme})"))
+        .content(tone)
+}
+
 // This parser-time script updates only the toggle's attributes. The two icon shapes already
 // exist in the SSR markup and CSS selects the visible one from aria-expanded.
 pub(crate) fn rail_bootstrap(context: vink_ui::NavContext) -> String {
@@ -513,6 +523,51 @@ fn AppearanceRow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The browser bar, the install splash and the page share one background per theme.
+    #[test]
+    fn browser_bar_and_manifests_use_the_page_background() {
+        let page = vink_ui::ColorRole::BgPage;
+        let csr = include_str!("../index.html");
+        for (theme, tone, manifest) in [
+            (
+                "light",
+                page.light(),
+                include_str!("../assets/brand/quote-manifest-light.webmanifest"),
+            ),
+            (
+                "dark",
+                page.dark(),
+                include_str!("../assets/brand/quote-manifest-dark.webmanifest"),
+            ),
+        ] {
+            let tone = tone.css();
+            assert!(
+                csr.contains(&format!(
+                    r#"<meta id="vink-bar-{theme}" name="theme-color" media="(prefers-color-scheme: {theme})" content="{tone}">"#
+                )),
+                "CSR {theme}"
+            );
+            #[cfg(not(feature = "csr"))]
+            {
+                let html = browser_bar(theme, tone.clone()).to_html();
+                for part in [
+                    format!(r#"id="vink-bar-{theme}""#),
+                    r#"name="theme-color""#.to_owned(),
+                    format!(r#"media="(prefers-color-scheme: {theme})""#),
+                    format!(r#"content="{tone}""#),
+                ] {
+                    assert!(html.contains(&part), "SSR {theme}: {html}");
+                }
+            }
+            for key in ["theme_color", "background_color"] {
+                assert!(
+                    manifest.contains(&format!(r#""{key}": "{tone}""#)),
+                    "{theme} manifest {key}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn vietnamese_initials_use_first_and_last_words() {

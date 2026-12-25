@@ -410,7 +410,9 @@ async function firstPaintAppearance(page, base, check, mode, standing = 'guest')
       document.documentElement.dataset.hydrated !== 'true'`, `${mode}: first paint while the app bundle is blocked`);
     for (const theme of ['dark', 'light']) {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-      await page.waitFor(`document.querySelector('#vink-manifest')?.href.endsWith('-${theme}.webmanifest') && ${ROOT_DEFAULTS}`,
+      await page.waitFor(`document.querySelector('#vink-manifest')?.href.endsWith('-${theme}.webmanifest') && ${ROOT_DEFAULTS} &&
+        [...document.querySelectorAll('meta[name="theme-color"]')].map(bar => bar.content).join() ===
+          Array(2).fill(getComputedStyle(document.documentElement).getPropertyValue('--vk-bg-page').trim()).join()`,
       `${mode}: system ${theme} changes head assets without app hydration`);
     }
     await page.capture(`appearance-${mode}-${standing}-before-session`, { textScale: 100, textScaleLane: 'default-100' });

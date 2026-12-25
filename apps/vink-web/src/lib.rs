@@ -134,6 +134,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
                 <meta name="color-scheme" content="light dark" />
+                {appearance::browser_bar("light", vink_ui::ColorRole::BgPage.light().css())}
+                {appearance::browser_bar("dark", vink_ui::ColorRole::BgPage.dark().css())}
                 {fixture.map(|scope| view! { <meta name="vink-local-discussion-fixture" content=scope /> })}
                 {api::password_recovery_open().then(||view! { <meta name="vink-password-recovery" content="open"/> })}
                 {api::sign_in_open().then(|| view! { <meta name="vink-sign-in" content="open" /> })}
@@ -143,6 +145,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {api::work_images_enabled().then(|| view! { <meta name="vink-work-images" content="enabled" /> })}
                 <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/quote-badge-96.png" />
                 <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-favicon.svg") />
+                <link rel="apple-touch-icon" sizes="180x180" href=asset_url("/pkg/brand/quote-tile-180.png") />
                 <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/quote-manifest-light.webmanifest") />
                 <script inner_html=appearance::BOOTSTRAP></script>
                 <link as="image" rel="preload" href=asset_url("/pkg/brand/quote-mark-light.svg") type="image/svg+xml" />

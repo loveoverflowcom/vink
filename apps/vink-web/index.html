@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta id="vink-bar-light" name="theme-color" media="(prefers-color-scheme: light)" content="#efe8f6">
+  <meta id="vink-bar-dark" name="theme-color" media="(prefers-color-scheme: dark)" content="#17121d">
   <meta name="vink-service-worker" content="/vink-service-worker.js">
   <title>Vink — Việt Ink</title>
   {{FEATURES}}
   <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/quote-badge-96.png" />
   <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href="{{BRAND}}/quote-favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{BRAND}}/quote-tile-180.png">
   <link id="vink-manifest" rel="manifest" href="{{BRAND}}/quote-manifest-light.webmanifest">
   <script>{{APPEARANCE}}</script>
   <link rel="stylesheet" href="{{PREFIX}}/pkg/vink.css">
