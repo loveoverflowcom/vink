@@ -345,19 +345,6 @@ pub fn ModeratorBadge(#[prop(optional)] profile: bool) -> impl IntoView {
     }
 }
 
-/// The account type is a bot, from a verified public read (#1276 D1). A static label: no link,
-/// tooltip or focus stop. The caller places it outside the profile link and renders it only for a
-/// shown identity; `profile` selects the larger public-profile size.
-#[component]
-pub fn BotBadge(#[prop(optional)] profile: bool) -> impl IntoView {
-    view! {
-        <span data-nosnippet="" class="vk-ui-bot-badge" data-profile=profile.then_some("true")>
-            <Icon name=IconName::Bot />
-            <span>"Bot"</span>
-        </span>
-    }
-}
-
 /// Avatar → name → `@handle` (#352). With a verified `href` the three form one link target and
 /// the decorative avatar keeps the name read once; metadata such as time stays outside the link.
 /// A neutral byline shows the server label as plain text beside a generic avatar.
@@ -536,22 +523,6 @@ mod tests {
             .into_any()
         });
         assert!(!neutral.contains("vk-ui-moderator-badge"));
-    }
-
-    #[test]
-    fn bot_label_is_static_text_with_a_decorative_robot() {
-        for profile in [false, true] {
-            let html = render(move || view! { <BotBadge profile=profile /> }.into_any());
-            assert!(
-                html.contains("vk-ui-bot-badge") && html.contains(">Bot<"),
-                "{html}"
-            );
-            assert!(html.contains("data-icon=\"bot\"") && html.contains("aria-hidden=\"true\""));
-            assert_eq!(html.contains("data-profile=\"true\""), profile, "{html}");
-            for interactive in ["<a ", "<button", "title=", "tabindex=", "aria-label="] {
-                assert!(!html.contains(interactive), "{interactive}: {html}");
-            }
-        }
     }
 
     #[test]

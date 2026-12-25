@@ -6,13 +6,13 @@ use vink_ui::catalog::fixture;
 use vink_ui::identity_vectors::{BROKEN_WEBP_BASE64, PEOPLE, SAMPLE_WEBP_BASE64};
 use vink_ui::{
     ActionState, ActionSurface, Align, AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind,
-    AvatarSize, BotBadge, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption,
-    CompactStepper, Container, Direction, Divider, FieldMode, FieldVariant, FilterChip,
-    FormSummary, Grid, GridMin, Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName,
-    ImageFrame, ImageState, Link, LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField,
-    Person, RadioGroup, RadioVariant, Radius, SearchField, SearchVariant, Select, SelectVariant,
-    Space, Stack, Surface, SurfaceTone, Switch, Text, TextArea, TextField, TextInput, TextKind,
-    TextTag, TextTone, ThemePreference, ThemeScope, TypeRole,
+    AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, CompactStepper,
+    Container, Direction, Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin,
+    Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
+    LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField, Person, RadioGroup, RadioVariant,
+    Radius, SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone,
+    Switch, Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference,
+    ThemeScope, TypeRole,
 };
 
 /// The preview's event log; absent when a specimen is rendered in a unit test.
@@ -1349,11 +1349,6 @@ fn identity_byline(long: bool) -> AnyView {
                     neutral: false,
                     is_moderator: false,
                 } />
-            </div>
-            // D1 of #1276: the label alone in both sizes. No product byline shows it yet.
-            <div data-byline="bot-label" class="flex flex-wrap items-center gap-vk-2">
-                <BotBadge />
-                <BotBadge profile=true />
             </div>
             <div data-byline="blank"><AuthorByline name="  " meta=vec!["Tên trống được nói rõ".to_string()] /></div>
             <div data-byline="neutral"><AuthorByline name="Tài khoản đã xóa" neutral=true meta=vec!["Nhãn trung tính: không chữ cái đầu, handle hay link".to_string()] /></div>

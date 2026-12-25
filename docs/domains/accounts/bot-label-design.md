@@ -9,8 +9,8 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 | --- | --- |
 | Sản phẩm | D1 (hình thức viên nhãn) chủ sản phẩm chốt ngày 24/12/2026. D2, D3, D8, D9 `DESIGN_PROPOSED` |
 | Kiến trúc | Không đổi ranh giới. Nhãn dựa trên loại tài khoản `account_kind` mà [#1288](https://github.com/loveoverflowcom/vink/issues/1288) dự định thêm vào API |
-| Triển khai | Chỉ có phần tử Web `BotBadge` và icon `bot` theo D1, chưa nơi sản phẩm nào gọi. Mọi bề mặt ở D2, D3, D8 `NOT_IMPLEMENTED` |
-| Bằng chứng | Đối chiếu tĩnh và test render của `BotBadge`. Chưa thử trên app thật, trình đọc màn hình hay thiết bị |
+| Triển khai | `NOT_IMPLEMENTED` ở mọi bề mặt D1, D2, D3, D8 |
+| Bằng chứng | Đối chiếu tĩnh source và bản thiết kế. Chưa thử trên app thật, trình đọc màn hình hay thiết bị |
 
 ## Trạng thái duyệt từng hạng mục
 
@@ -67,8 +67,7 @@ bo `radius.full`, không viền. Tính lại từ [tokens.css](../../../packages
 | Tối | `#65364d` / `#ffd9e8` | 7,47:1 | 1,75:1 |
 
 Ranh giới viên mờ so với thẻ, nên **chữ và icon mang nghĩa**, không dựa vào màu nền. Icon là
-[`bot-icon.svg`](https://drive.google.com/file/d/1TK5Xv-7pwFOOhdA3WjJ9Gj7CphcvwbL9/view), đăng ký thành `bot` trong
-[`icons.json`](../../../packages/ui-system/shared/icons.json).
+[`bot-icon.svg`](https://drive.google.com/file/d/1TK5Xv-7pwFOOhdA3WjJ9Gj7CphcvwbL9/view).
 
 **Khác viên Moderator** ([đặc tả hiện hành](../moderation/community-moderation-v1.md#huy-hiệu-moderator--hướng-a-826-04122026)):
 
@@ -244,7 +243,7 @@ Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ ch�
 3. `.vk-ui-byline__person` cần căn giữa (xem D1).
 4. Nơi xóa danh tính chưa xác minh (`clear_card_attribution`, tên thay thế trong `public_reads.rs`) phải xóa luôn
    loại tài khoản.
-5. Cỡ hồ sơ cần hạ 2 px bằng CSS của trang hồ sơ; `BotBadge` không tự làm.
+5. Cỡ hồ sơ cần hạ 2 px bằng CSS của trang hồ sơ.
 
 ## Điểm chờ chủ sản phẩm
 
@@ -254,7 +253,7 @@ Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ ch�
    đồng ở #1288). Tên đơn vị vận hành.
 3. D3: nhận W13, W14 vào #1290; giao nhãn trên màn duyệt Moderator cho lát nào.
 4. D8: đồng ý thêm chỗ đặt nhãn vào `VinkAuthorByline`.
-5. Icon: xác nhận quyền với ảnh tham khảo dùng để vẽ, vì `icons.json` ghi `Vink-owned`.
+5. Icon: xác nhận quyền với ảnh tham khảo dùng để vẽ, trước khi ghi icon là tài sản của Vink.
 6. Chế độ `forced-colors` bỏ màu nền; có thêm viền hệ thống riêng cho chế độ này không.
 
 ## Kiểm chứng

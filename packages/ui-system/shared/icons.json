@@ -282,17 +282,6 @@
       "use": "Xem trước",
       "path": "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"
     },
-    "bot": {
-      "upstream": "https://drive.google.com/file/d/1TK5Xv-7pwFOOhdA3WjJ9Gj7CphcvwbL9/view",
-      "sha256": "e8ddd23d6cead2c41e093888cd5ddec8b5e61ecb634c4c9c5a6fa0d292e807a1",
-      "use": "Tài khoản bot — nhãn Bot r1",
-      "path": "M7 5h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4zM7 7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM11 3h2v3h-2zM12 .4a1.7 1.7 0 0 1 0 3.4a1.7 1.7 0 0 1 0-3.4zM.2 10.8a1 1 0 0 1 2 0v3.4a1 1 0 0 1-2 0zM21.8 10.8a1 1 0 0 1 2 0v3.4a1 1 0 0 1-2 0zM9 9.6a1.4 1.4 0 0 1 0 2.8a1.4 1.4 0 0 1 0-2.8zM15 9.6a1.4 1.4 0 0 1 0 2.8a1.4 1.4 0 0 1 0-2.8zM9.38 14.09Q12 15.51 14.62 14.09A.8.8 0 0 1 15.38 15.51Q12 17.29 8.62 15.51A.8.8 0 0 1 9.38 14.09z",
-      "provenance": {
-        "owner": "Vink",
-        "revision": "Nhãn Bot r1 · D1 · 2026-12-24",
-        "rights": "Vink-owned"
-      }
-    },
     "cancel": {
       "upstream": "src/navigation/cancel/materialicons/24px.svg",
       "sha256": "ea42aca7a1145208509d3c06af1081ec7bfc88309b99142003a5b11f5682566a",
