@@ -21,7 +21,7 @@ use vink_identity::accounts::{
 use vink_identity::authority::{Authority, MethodCapabilities};
 use vink_identity::automation::{AutomationToken, Label, TokenLifetime};
 use vink_identity::contract::{CredentialRejection, SessionPurpose};
-use vink_identity::email_code::Policy;
+use vink_identity::email_code::{ChallengeHandle, Policy};
 use vink_identity::http::{IdentityState, Peer, router};
 use vink_identity::password::{Password, Username};
 use vink_identity::persistence::{SchemaState, migrate, schema_state};
@@ -155,6 +155,30 @@ async fn a_token_lasts_thirty_days_unless_asked_and_never_more_than_ninety(pool:
 
 #[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
 async fn concurrent_issuance_never_passes_two_active_tokens(pool: PgPool) {
+    check_issuance_limit(pool).await;
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn issuance_still_sees_the_winner_when_the_role_defaults_to_repeatable_read(pool: PgPool) {
+    let options = pool
+        .connect_options()
+        .as_ref()
+        .clone()
+        .options([("default_transaction_isolation", "repeatable read")]);
+    let issuers = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(options)
+        .await
+        .unwrap();
+    let isolation: String = sqlx::query_scalar("SHOW transaction_isolation")
+        .fetch_one(&issuers)
+        .await
+        .unwrap();
+    assert_eq!(isolation, "repeatable read");
+    check_issuance_limit(issuers).await;
+}
+
+async fn check_issuance_limit(pool: PgPool) {
     let owner = subject(&pool).await;
     let first = issue(&pool, owner).await;
 
@@ -242,8 +266,7 @@ async fn only_the_hash_is_stored_and_listing_never_shows_a_token(pool: PgPool) {
     .unwrap();
     assert!(
         rows.iter()
-            .all(|row| !row.contains(secret) && !row.contains("vink_a1_")),
-        "{rows:?}"
+            .all(|row| !row.contains(secret) && !row.contains("vink_a1_"))
     );
     let stored: Vec<u8> =
         sqlx::query_scalar("SELECT token_hash FROM automation_tokens WHERE id = $1")
@@ -256,7 +279,7 @@ async fn only_the_hash_is_stored_and_listing_never_shows_a_token(pool: PgPool) {
     let listed = list_automation_tokens(&pool, owner).await.unwrap().unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, issued.id);
-    assert_eq!(listed[0].label, "máy chủ A");
+    assert!(listed[0].label == "máy chủ A");
     assert_eq!(listed[0].expires_at, issued.expires_at);
     assert_eq!(listed[0].state, TokenState::Active);
     assert!(!format!("{listed:?}{issued:?}").contains(secret));
@@ -352,6 +375,31 @@ async fn each_credential_verifies_only_for_its_own_purpose(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
+    let handle = ChallengeHandle::generate(Uuid::now_v7()).unwrap().encode();
+    for (path, body) in [
+        ("/identity/v1/email/verified", json!({"credential": token})),
+        (
+            "/identity/v1/email/verified",
+            json!({"credential": token, "purpose": "automation"}),
+        ),
+        (
+            "/identity/v1/staff/members/by-email",
+            json!({"credential": token, "email": "person@example.org"}),
+        ),
+        (
+            "/identity/v1/email-change/challenges",
+            json!({"credential": token, "email": "person@example.org"}),
+        ),
+        (
+            "/identity/v1/email-change/complete",
+            json!({"credential": token, "challenge": handle, "code": "042917"}),
+        ),
+    ] {
+        let (status, answer) = post(&pool, path, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(answer["error"]["code"], "credential_rejected", "{path}");
+    }
+
     // Refused before storage is read: a closed pool still answers the purpose.
     let closed = store(&pool);
     pool.close().await;
@@ -426,6 +474,19 @@ async fn expiry_revocation_and_disable_apply_to_the_next_verification(pool: PgPo
     assert_eq!(
         disable_automation_subject(&pool, owner).await.unwrap(),
         SubjectDisable::AlreadyDisabled
+    );
+    let reenabled = sqlx::query("UPDATE automation_subjects SET disabled_at = NULL WHERE id = $1")
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        reenabled.as_database_error().unwrap().code().as_deref(),
+        Some("23514")
+    );
+    assert_eq!(
+        verify(&pool, &second.token).await,
+        Err(CredentialRejection::AccountDisabled)
     );
     assert_eq!(
         disable_automation_subject(&pool, Uuid::now_v7())

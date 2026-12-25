@@ -28,7 +28,7 @@ impl AccountStore {
         };
         let row = sqlx::query(
             "SELECT t.id, t.subject_id, t.created_at, t.expires_at,
-                    t.revoked_at IS NOT NULL AS revoked, t.expires_at <= now() AS expired,
+                    t.revoked_at IS NOT NULL AS revoked, t.expires_at <= clock_timestamp() AS expired,
                     s.disabled_at IS NOT NULL AS disabled
                FROM automation_tokens t JOIN automation_subjects s ON s.id = t.subject_id
               WHERE t.token_hash = $1",
@@ -141,9 +141,11 @@ pub async fn issue_automation_token(
 ) -> Result<TokenIssue, StoreError> {
     let token = AutomationToken::generate()?;
     let id = Uuid::now_v7();
-    let mut tx = pool.begin().await?;
-    // Concurrent issuance for one subject waits here; the count below is a later statement, so
-    // under read committed it sees what the winner committed.
+    // The count needs a fresh snapshot after waiting for the subject lock. A connection
+    // defaulting to REPEATABLE READ would still see the state before the winner committed.
+    let mut tx = pool
+        .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+        .await?;
     let disabled: Option<bool> = sqlx::query_scalar(
         "SELECT disabled_at IS NOT NULL FROM automation_subjects WHERE id = $1 FOR UPDATE",
     )
@@ -225,7 +227,7 @@ pub async fn list_automation_tokens(
     }
     let rows = sqlx::query(
         "SELECT t.id, t.label, t.created_at, t.expires_at,
-                t.revoked_at IS NOT NULL AS revoked, t.expires_at <= now() AS expired,
+                t.revoked_at IS NOT NULL AS revoked, t.expires_at <= clock_timestamp() AS expired,
                 s.disabled_at IS NOT NULL AS disabled
            FROM automation_tokens t JOIN automation_subjects s ON s.id = t.subject_id
           WHERE t.subject_id = $1

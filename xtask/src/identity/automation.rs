@@ -4,7 +4,7 @@
 
 use std::ffi::OsStr;
 
-use super::{Run, expect, request, sql};
+use super::{Run, request, sql};
 
 const VERIFY: &str = "/identity/v1/verify-credential";
 
@@ -19,11 +19,13 @@ impl Run<'_> {
             .env("VINK_IDENTITY_DATABASE_URL", &self.scratch.identity_runtime)
             .output()
             .map_err(|e| format!("vink-identity automation: {e}"))?;
-        Ok((
-            output.status.code(),
-            String::from_utf8_lossy(&output.stdout).into_owned(),
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        ))
+        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        let issue = output.status.success() && args.starts_with(&["token", "issue"]);
+        if stderr.contains("vink_a1_") || (!issue && stdout.contains("vink_a1_")) {
+            return Err("automation CLI exposed a token outside token issue stdout".into());
+        }
+        Ok((output.status.code(), stdout, stderr))
     }
 
     fn automation_ok(&self, args: &[&str]) -> Result<String, String> {
@@ -80,13 +82,15 @@ impl Run<'_> {
 
         let verify = |what: &str, token: &str, purpose: &str, needle: &str| {
             let body = format!(r#"{{"credential":"{token}"{purpose}}}"#);
-            // `expect` quotes only the answer, which never repeats a credential.
-            expect(
-                what,
-                request(&self.socket, "POST", VERIFY, &[], body.as_bytes()),
-                200,
-                needle,
-            )
+            let (status, answer) = request(&self.socket, "POST", VERIFY, &[], body.as_bytes())
+                .map_err(|_| format!("{what}: verification failed"))?;
+            // Even a failing check must never print a response that echoed a credential.
+            if status != 200 || !answer.contains(needle) || answer.contains("vink_a1_") {
+                return Err(format!(
+                    "{what}: unexpected verification response ({status})"
+                ));
+            }
+            Ok(())
         };
         const AUTOMATION: &str = r#","purpose":"automation""#;
         verify(
@@ -126,7 +130,8 @@ impl Run<'_> {
 
         let stored = sql(
             &self.scratch.admin_identity,
-            "SELECT count(*) FROM automation_tokens t WHERE row_to_json(t)::text LIKE '%vink\\_a1\\_%'",
+            "SELECT (SELECT count(*) FROM automation_tokens t WHERE strpos(row_to_json(t)::text, 'vink_a1_') > 0)
+                  + (SELECT count(*) FROM automation_subjects s WHERE strpos(row_to_json(s)::text, 'vink_a1_') > 0)",
         )?;
         if stored != 0 {
             return Err("a token is stored in the database".into());
@@ -139,7 +144,7 @@ impl Run<'_> {
             let path = entry.map_err(|e| e.to_string())?.path();
             if path.extension().is_some_and(|ext| ext == "log")
                 && std::fs::read_to_string(&path)
-                    .unwrap_or_default()
+                    .map_err(|e| e.to_string())?
                     .contains("vink_a1_")
             {
                 return Err(format!("{} contains an automation token", path.display()));

@@ -111,6 +111,12 @@ thì thu hồi theo ID (xem bằng `token list`) rồi cấp lại. Không chuy�
 log. Mỗi subject có tối đa 2 token còn hiệu lực; không có gia hạn. Đường xác minh không ghi "lần dùng
 cuối" mà ghi log `token_id` mỗi lần xác minh thành công. Token không tạo tài khoản, phiên hay thư.
 
+Lưu ID subject cùng nhãn khi tạo. Sau khi khôi phục bản sao lưu cũ, token đã thu hồi hoặc subject
+đã vô hiệu có thể hoạt động trở lại. Giữ cổng bot ở App đóng và dừng cấp token trong lúc đối soát.
+Trước khi mở lại, thu hồi toàn bộ token còn hiệu lực trong bản khôi phục, áp dụng lại các lần vô
+hiệu subject và chỉ cấp mới sau khi xác nhận chủ thể. Quy trình vận hành chi tiết thuộc
+[#1296](https://github.com/loveoverflowcom/vink/issues/1296).
+
 Biến của App (`DATABASE_URL`, `VINK_MIGRATE_DATABASE_URL`) không được đọc. Lỗi cấu hình thoát `2`
 và không in URL.
 

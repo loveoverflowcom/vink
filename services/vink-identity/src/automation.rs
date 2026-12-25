@@ -133,7 +133,7 @@ mod tests {
             encoded.replacen("vink_a1_", "VINK_A1_", 1),
             encoded[TOKEN_PREFIX.len()..].into(),
         ] {
-            assert_eq!(AutomationToken::parse(&bad), None, "{bad:?}");
+            assert!(AutomationToken::parse(&bad).is_none());
         }
     }
 
@@ -173,7 +173,7 @@ mod tests {
             &"a".repeat(Label::MAX_CHARS + 1),
             &pasted,
         ] {
-            assert_eq!(Label::parse(bad), None, "{bad:?}");
+            assert!(Label::parse(bad).is_none());
         }
     }
 }

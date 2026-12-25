@@ -11,4 +11,5 @@
 DROP TABLE IF EXISTS automation_tokens;
 DROP TABLE IF EXISTS automation_subjects;
 DROP FUNCTION IF EXISTS automation_tokens_facts_are_immutable();
+DROP FUNCTION IF EXISTS automation_subjects_keep_disabled();
 DELETE FROM _sqlx_migrations WHERE version = 20261223000000;

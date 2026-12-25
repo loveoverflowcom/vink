@@ -167,7 +167,7 @@ tokens with `vink-identity automation …` ([service guide](../../../README.md))
 - `verify-credential` with `purpose: "automation"` (Protobuf `SESSION_PURPOSE_AUTOMATION`) answers
   `subject.authority: "vink-automation"`, `subject.id` = the automation subject, `session.id` = the
   token ID, `session.expires_at` = that token's expiry, `session.purpose: "automation"` and
-  `authenticated_at` = when the token was issued.
+  `authenticated_at` = when the token was issued. It is never evidence of a recent human sign-in.
 - The token is `vink_a1_…`: 256 random bits, its own hash domain, stored only as SHA-256. Nothing
   is trimmed, so a value with extra whitespace is `unknown`.
 - A token asked for as `product` or `staff`, and a session credential asked for as `automation`,

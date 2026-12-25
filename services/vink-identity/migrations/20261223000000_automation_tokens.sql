@@ -13,6 +13,22 @@ CREATE TABLE automation_subjects (
 COMMENT ON TABLE automation_subjects IS
     'A program that may hold automation tokens (authority vink-automation). Grants no role: what it may do is decided by the App.';
 
+-- Clearing disabled_at would silently reactivate every unexpired token of this subject.
+CREATE FUNCTION automation_subjects_keep_disabled() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.disabled_at IS NOT NULL AND NEW.disabled_at IS DISTINCT FROM OLD.disabled_at THEN
+        RAISE EXCEPTION 'automation subject cannot be re-enabled'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER automation_subjects_keep_disabled
+    BEFORE UPDATE ON automation_subjects
+    FOR EACH ROW EXECUTE FUNCTION automation_subjects_keep_disabled();
+
 CREATE TABLE automation_tokens (
     id uuid PRIMARY KEY,
     subject_id uuid NOT NULL REFERENCES automation_subjects (id),
