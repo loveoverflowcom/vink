@@ -14,6 +14,7 @@ use crate::{
 };
 
 const ROW: &str = "dia-chi-tac-gia";
+const OPEN: &str = "author-handle-open";
 const FIELD: &str = "author-handle";
 const RULE: &str = "Dùng 1–40 chữ thường a–z, số và dấu gạch nối giữa các nhóm.";
 
@@ -207,7 +208,16 @@ impl Controller {
                     .active_element()
                     .is_none_or(|active| active.tag_name() == "BODY")
             {
-                super::super::super::focus_recovery(ROW);
+                // The receipt action and pencil replace each other. The original opener
+                // may be detached by the time Dialog tries to restore keyboard focus.
+                use leptos::wasm_bindgen::JsCast;
+                if let Some(target) = document()
+                    .get_element_by_id(OPEN)
+                    .or_else(|| document().get_element_by_id(ROW))
+                    .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                {
+                    let _ = target.focus();
+                }
             }
         });
     }
@@ -489,11 +499,11 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                 })}
                 <Show when=can_open>
                     <Show when=recovering fallback=move || view! {
-                        <IconButton id="author-handle-open" icon=IconName::Edit label="Đổi liên kết"
+                        <IconButton id=OPEN icon=IconName::Edit label="Đổi liên kết"
                             state=Signal::derive(move || button_state(controller.busy.get()))
                             on_press=Callback::new(move |()| controller.open()) />
                     }>
-                        <Button id="author-handle-open" variant=ButtonVariant::Text
+                        <Button id=OPEN variant=ButtonVariant::Text
                             state=Signal::derive(move || button_state(controller.busy.get()))
                             on_press=Callback::new(move |()| controller.open())>"Kiểm tra kết quả"</Button>
                     </Show>
