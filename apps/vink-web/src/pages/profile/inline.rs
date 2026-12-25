@@ -496,13 +496,13 @@ impl Editor {
         let Some((generation, _)) = &edit.intent else {
             return;
         };
-        edit.status = if edit.generation != *generation {
+        edit.status = if *generation != flight.generation {
+            // This confirmation has never been sent. A later draft belongs to the
+            // input only and must neither replace nor cancel the queued value.
+            Status::Queued
+        } else if edit.generation != *generation {
             edit.intent = None;
             Status::Idle
-        } else if *generation != flight.generation {
-            // A newer explicit intent may use the latest CAS fence even if the old
-            // outcome is uncertain. Once the new write commits the old CAS must fail.
-            Status::Queued
         } else if matches!(reason, Some(ReadBack::Stale(_))) && !edit.rebased {
             edit.rebased = true;
             Status::Queued
@@ -806,6 +806,36 @@ mod tests {
             let retry = editor.start().unwrap();
             assert_eq!(retry.command.expected_version, stored.profile_version);
             assert_eq!(retry.command.pen_name, "Tên");
+        }
+    }
+
+    #[test]
+    fn recovering_a_write_keeps_the_queued_confirmation_and_the_later_draft_separate() {
+        let mut latest = initial();
+        latest.pen_name = "Tên từ tab khác".into();
+        latest.profile_version += 1;
+        for reason in [ReadBack::Unknown, ReadBack::Stale(latest.profile_version)] {
+            let mut e = Editor::new(initial());
+            commit(&mut e, Bio, "A");
+            e.start().unwrap();
+            commit(&mut e, Bio, "B");
+            e.input(Bio, "C".into());
+            e.reconcile(latest.clone(), reason);
+
+            let next = e.start().expect("B was confirmed but never sent");
+            assert_eq!(next.command.expected_version, latest.profile_version);
+            assert_eq!(next.command.pen_name, latest.pen_name);
+            assert_eq!(next.command.bio.as_deref(), Some("B"));
+            let mut saved = latest.clone();
+            saved.bio = next.command.bio;
+            saved.profile_version += 1;
+            e.acknowledge(saved);
+            assert_eq!(e.text(Bio), "C");
+            assert_eq!(e.status(Bio), Status::Idle);
+            assert!(e.start().is_none());
+            e.escape(Bio);
+            assert_eq!(e.text(Bio), "B");
+            assert!(!e.unsaved());
         }
     }
 

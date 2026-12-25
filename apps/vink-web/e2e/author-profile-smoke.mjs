@@ -419,6 +419,72 @@ async function confirmPair(page, {check, writes, a}) {
   await page.click(cancel(BIO));
 }
 
+async function shortcutRecovery(page, {base, openPage, check, holdAnswer, bio}) {
+  const peer = await openPage();
+  const writes = captureRequest(page, 'PUT', API);
+  await page.send('Page.bringToFront');
+  try {
+    for (const [field, modifiers, stored] of [[NAME, 0, SAME_NAME], [BIO, 2, bio]]) {
+      const enter = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', {
+        type, modifiers, autoRepeat, key:'Enter', code:'Enter', windowsVirtualKeyCode:13,
+        nativeVirtualKeyCode:13, ...(type === 'keyDown' ? {text:'\r'} : {}),
+      });
+      const before = writes.count();
+      const held = await holdAnswer(page, 'PUT', API);
+      await fill(page, field, 'Nội dung tab một');
+      await enter('keyDown');
+      check(await held.held() === 200, 'first keydown commits before its response is lost');
+      await edit(peer, base);
+      await peer.waitFor(`${q(field)}.value==='Nội dung tab một'`, 'peer sees the first write');
+      await fill(peer, field, stored);
+      await peer.key('Enter', modifiers);
+      await peer.waitFor(`${q(field+'-feedback')}?.textContent.includes('Đã lưu')`, 'peer saves newer text');
+      const version = (await own(peer)).profile_version;
+      await held.finish(true);
+      const retry = `${q(save(field))}?.ariaLabel?.startsWith('Thử lại')`;
+      await page.waitFor(retry, 'read-back still requires explicit retry');
+      await enter('keyDown', true);
+      await enter('keyUp');
+      const current = await own(page);
+      check(writes.count() === before + 1 && current.profile_version === version &&
+        current.pen_name === SAME_NAME && current.bio === bio &&
+        await page.eval(`${retry} && ${q(field)}.value==='Nội dung tab một'`),
+        'holding Enter never overwrites the peer or edits the draft in ' + field);
+      await page.key('Escape');
+      await page.waitFor(`${q(field)}.value===${JSON.stringify(stored)}`, 'Escape restores peer text');
+    }
+  } finally {
+    writes.close();
+    await peer.send('Page.close');
+  }
+}
+
+async function invalidDraftDuringRecovery(page, {check, holdAnswer}) {
+  const writes = captureRequest(page, 'PUT', API);
+  const held = await holdAnswer(page, 'PUT', API);
+  await fill(page, NAME, 'Tên trước lỗi');
+  await page.key('Enter');
+  check(await held.held() === 200, 'valid name committed before the invalid draft');
+  await fill(page, NAME, '   ');
+  await page.key('Enter');
+  await page.send('Network.setBlockedURLs', {urls:['*' + API]});
+  try {
+    await held.finish(true);
+    const feedback = q(NAME + '-feedback');
+    await page.waitFor(`${q(NAME)}.ariaInvalid==='true' && ${feedback}?.checkVisibility() &&
+      ${feedback}.textContent.includes('để kiểm tra.')`, 'validation leaves recovery instructions visible');
+  } finally {
+    await page.send('Network.setBlockedURLs', {urls:[]});
+  }
+  await page.click(save(NAME));
+  await page.waitFor(`${q(save(NAME))}?.ariaLabel==='Lưu bút danh' && ${q(NAME)}.ariaInvalid==='true'`,
+    'successful read-back returns to the validation error');
+  check(writes.count() === 1 && (await own(page)).pen_name === 'Tên trước lỗi', 'checking does not resubmit');
+  writes.close();
+  await fill(page, NAME, SAME_NAME);
+  await commitName(page);
+}
+
 async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   const writes = [];
   const watch = event => {
@@ -708,6 +774,8 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   const a = await own(page);
   const bio = 'Viết bằng mực tím.\n\nMột đoạn nữa.';
   await inlineCommits(page, {check, holdAnswer, a, bio});
+  await shortcutRecovery(page, {base, openPage, check, holdAnswer, bio});
+  await invalidDraftDuringRecovery(page, {check, holdAnswer});
   await page.click(BACK);
   await page.waitFor(`${q('#me-title')}?.textContent.trim() === ${JSON.stringify(SAME_NAME)}`, 'stored long name returns on Account');
   await page.viewport(320, 800);
@@ -929,6 +997,8 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.key('ArrowDown');
   await page.waitFor(`${priv}.checked && !${priv}.disabled && !${q(BIO_SCOPE+'-dialog[open]')}`,
     'hiding commits immediately without locking the row');
+  await page.waitFor(`${q('#profile-message')}.textContent.includes('Quyền xem Giới thiệu. Đã lưu.')`,
+    'the live region identifies the privacy setting separately from the bio text');
   await page.eval(`${priv}.focus()`);
   await page.key('ArrowUp');
   await page.waitFor(`${priv}.checked && document.activeElement===${q(BIO_SCOPE+'-cancel')}`,

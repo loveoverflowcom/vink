@@ -191,7 +191,11 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
                 .chain(Policy::ALL.map(Field::Policy))
                 .filter_map(|field| {
                     let msg = feedback(e.status(field), field);
-                    (!msg.is_empty()).then(|| format!("{}. {}", field.label(), msg))
+                    let label = match field {
+                        Field::Policy(Policy::Bio) => "Quyền xem Giới thiệu",
+                        _ => field.label(),
+                    };
+                    (!msg.is_empty()).then(|| format!("{label}. {msg}"))
                 })
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -314,7 +318,10 @@ fn InlineText(form: Form, field: Field) -> impl IntoView {
             }
             "Enter" if field == Field::Name || event.ctrl_key() || event.meta_key() => {
                 event.prevent_default();
-                form.save(field);
+                // A held shortcut must not retry a write after a lost response.
+                if !event.repeat() {
+                    form.save(field);
+                }
             }
             _ => {}
         }
@@ -342,9 +349,9 @@ fn InlineText(form: Form, field: Field) -> impl IntoView {
                     variant=FieldVariant::Underline described_by=Some(note_id.clone()) actions />}.into_any()
             }}
             <p id=note_id hidden>{note}</p>
-            // One caption line stays reserved, so a status never moves the next field. The
-            // field's own error takes that line's place.
-            <div class="min-h-[1lh] min-w-0 text-vk-caption" class:hidden=move || error.with(Option::is_some)>
+            // Validation takes the reserved line unless an earlier save also needs recovery.
+            <div class="min-h-[1lh] min-w-0 text-vk-caption"
+                class:hidden=move || form.read(|e| e.status(field) == Status::Invalid)>
                 <Feedback form field draft />
             </div>
         </div>
