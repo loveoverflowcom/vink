@@ -317,6 +317,11 @@ fn link_static_namespaces(site: &Path, pkg: &Path, digests: &str) -> Result<(), 
     Ok(())
 }
 
+/// Leptos then renders through one copy per output type instead of one per closure and tuple type.
+/// Only the split CSR release uses it: a hydrated page needs the same setting on its server.
+const ERASE_VIEW_TYPES: &str =
+    r#"target.wasm32-unknown-unknown.rustflags=["--cfg", "erase_components"]"#;
+
 fn bundle_at(
     release: bool,
     feature: &str,
@@ -376,6 +381,9 @@ fn bundle_at(
         profile,
         "--message-format=json-render-diagnostics",
     ]);
+    if split && feature.starts_with("csr,") {
+        wasm.args(["--config", ERASE_VIEW_TYPES]);
+    }
     if split {
         wasm.args(["--", "-C", "link-arg=--emit-relocs"]);
     }

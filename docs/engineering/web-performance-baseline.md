@@ -72,6 +72,12 @@ vì thiếu đối chứng toàn rollout và hành trình release có perf-probe
 cho lõi WASM, **1.240.000 B** cho lõi + JS entry + loader + snippets và **2.200.000 B**
 cho toàn bộ WASM.
 
+Bản standalone split dựng với `--cfg erase_components` của Leptos. Mỗi kiểu đầu ra dùng chung một bản mã
+render thay vì một bản cho từng closure. Trên cùng nguồn ngày 25/12/2026, lõi giảm từ 1.242.774
+xuống 1.091.368 B, startup từ 1.261.437 xuống 1.109.992 B và tổng WASM từ 2.439.933 xuống
+2.042.807 B. SSR và hydrate không bật cờ này, vì hai phía phải dựng cùng một cây node.
+`wasm-opt -Oz` làm file gốc nhỏ hơn nhưng Brotli q11 lớn hơn 8%, nên không dùng.
+
 `VINK_STANDALONE_PERF_PAIR=1 cargo xtask verify web --scenario standalone --release --capture checks`
 đo monolith và split trên hai origin cùng fixture, đảo thứ tự cặp. [Harness](../../apps/vink-web/e2e/web-split-performance.mjs)
 dùng 390 × 844, latency 40 ms, 20/4 Mbit/s, 5 mẫu CPU 1× và 20 mẫu 4× cho cold,
