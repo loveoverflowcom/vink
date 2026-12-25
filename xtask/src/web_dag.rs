@@ -379,7 +379,7 @@ const WASM_SPLIT_BUDGET_SPEC: WebArtifactSpec = WebArtifactSpec {
     feature_sensitive: true,
     prefix_sensitive: false,
     outputs: &[],
-    reuse_strategy: "validated-every-split-build",
+    reuse_strategy: "validated-every-release-or-split-build",
 };
 
 const SPA_INDEX_SPEC: WebArtifactSpec = WebArtifactSpec {

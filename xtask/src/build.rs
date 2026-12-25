@@ -388,15 +388,22 @@ fn bundle_at(
         .join("vink_web.wasm");
     let raw = package.record_rust_wasm(&root, &wasm_file, freshness, compile)?;
     package.bindgen(&wasm_file, raw, strip_names)?;
-    if split {
+    // The CSR monolith is only a reference for measurements, so it has no ceiling.
+    if split || (release && feature != "csr") {
         let started = Instant::now();
-        crate::web_split_budget::verify(&root, &package.stage())?;
+        let detail = if split {
+            crate::web_split_budget::verify(&root, &package.stage())?;
+            "manifest graph and Brotli q11 limits"
+        } else {
+            crate::web_split_budget::verify_hydrate(&root, &package.stage())?;
+            "Brotli q11 limit of the hydrated bundle"
+        };
         package.record_step(
             WebArtifactId::WasmSplitBudget,
             "VERIFIED",
             started.elapsed().as_millis() as u64,
             String::new(),
-            "manifest graph and Brotli q11 limits".into(),
+            detail.into(),
         );
     }
     package.editor_js(&root, &node_version)?;
