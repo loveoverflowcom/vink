@@ -76,7 +76,13 @@ pub(super) async fn appoint_in(
     let id = Uuid::now_v7();
     sqlx::query("INSERT INTO moderation_grants(id, grantee_kind, grantee_id, capability, scope_kind,
         expires_at, origin, created_by) VALUES ($1, 'principal', $2, 'moderator', 'global', $3, 'admin',$4)")
-        .bind(id).bind(principal.as_uuid()).bind(expires_at).bind(admin.map(|p| p.as_uuid())).execute(&mut *tx).await.map_err(classify)?;
+        .bind(id)
+        .bind(principal.as_uuid())
+        .bind(expires_at)
+        .bind(admin.map(|p| p.as_uuid()))
+        .execute(&mut *tx)
+        .await
+        .map_err(super::classify_role_insert)?;
     appointment_event(tx, id, "appointed", note, expires_at, None).await?;
     Ok(Some(GrantOutcome::Granted(id)))
 }

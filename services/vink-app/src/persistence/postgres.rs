@@ -58,6 +58,7 @@ pub(crate) fn classify(error: sqlx::Error) -> StoreError {
         StoreError::Unavailable(detail) => tracing::warn!(%detail, "postgres unavailable"),
         StoreError::Integrity(detail) => tracing::error!(%detail, "postgres integrity error"),
         StoreError::UnknownPrincipal => tracing::info!("principal has no Vink record"),
+        StoreError::BotRoleForbidden => tracing::info!("moderation role refused for a bot account"),
         StoreError::PrincipalSuspended => {}
     }
     classified

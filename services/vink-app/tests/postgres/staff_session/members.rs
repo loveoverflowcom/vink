@@ -447,3 +447,264 @@ async fn staff_self_removal_drains_existing_seat_reader_before_standing_lock(poo
     admitted.commit().await.unwrap();
     deleting.await.unwrap();
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn no_path_gives_a_bot_a_moderation_role(owner: PgPool) {
+    use vink_app::application::ports::StoreError;
+    use vink_app::domain::discussion::moderation::GrantNote;
+    use vink_app::domain::principal::PenName;
+    use vink_app::persistence::{appoint_moderator, bot};
+    let (pool, role) = principal::runtime_pool(&owner).await;
+    let app = app(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    let member = dev_seed::SAMPLE_AUTHOR;
+    seat_fixture(&pool, admin).await;
+    let bot = bot::create(
+        &PgStore::new(pool.clone()),
+        Uuid::now_v7(),
+        &PenName::parse("Bút Đỏ").unwrap(),
+    )
+    .await
+    .unwrap()
+    .bound
+    .principal;
+    let id = bot.as_uuid();
+    let group = staff_resource(
+        &app,
+        "POST",
+        "/moderation/groups",
+        admin,
+        Some(json!({"name":"Nhóm thử"})),
+        StatusCode::CREATED,
+    )
+    .await;
+    let group = Uuid::parse_str(group["group_id"].as_str().unwrap()).unwrap();
+    let traces = || async {
+        sqlx::query_as::<_, (i64, i64, i64, i64, i64, i64)>(
+            "SELECT (SELECT count(*) FROM moderation_admin_seats),
+                    (SELECT count(*) FROM moderation_grants),
+                    (SELECT count(*) FROM moderation_group_members),
+                    (SELECT count(*) FROM moderation_admin_audit),
+                    (SELECT count(*) FROM moderator_appointment_events),
+                    (SELECT count(*) FROM moderation_directory_audit)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before = traces().await;
+
+    // Staff API.
+    for (path, body) in [
+        (
+            format!("/members/{id}/moderator"),
+            json!({"reason":"Bổ nhiệm thử"}),
+        ),
+        (
+            "/admin-seats".to_owned(),
+            json!({"principal_id":id,"reason":"Cấp ghế thử"}),
+        ),
+        (
+            format!("/moderation/groups/{group}/members"),
+            json!({"principal_id":id}),
+        ),
+    ] {
+        let refused =
+            staff_resource(&app, "POST", &path, admin, Some(body), StatusCode::CONFLICT).await;
+        assert_eq!(refused["error"]["code"], "bot_role_forbidden", "{path}");
+    }
+    // The legacy grant endpoint rejects all direct capability grants in V1.
+    let refused = staff_resource(
+        &app,
+        "POST",
+        "/moderation/grants",
+        admin,
+        Some(json!({"grantee_kind":"principal","grantee_id":id,"capability":"works","scope_kind":"global"})),
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ).await;
+    assert_eq!(
+        refused["error"]["message"],
+        "moderator_appointment_required"
+    );
+
+    // Missing targets retain each endpoint's existing error, never a bot conflict.
+    let missing = Uuid::now_v7();
+    for (path, body, status, code) in [
+        (
+            format!("/members/{missing}/moderator"),
+            json!({"reason":"Bổ nhiệm thử"}),
+            StatusCode::NOT_FOUND,
+            "not_found",
+        ),
+        (
+            "/admin-seats".to_owned(),
+            json!({"principal_id":missing,"reason":"Cấp ghế thử"}),
+            StatusCode::NOT_FOUND,
+            "not_found",
+        ),
+        (
+            format!("/moderation/groups/{group}/members"),
+            json!({"principal_id":missing}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        ),
+    ] {
+        let error = staff_resource(&app, "POST", &path, admin, Some(body), status).await;
+        assert_eq!(error["error"]["code"], code, "{path}");
+        if status == StatusCode::UNPROCESSABLE_ENTITY {
+            assert_eq!(error["error"]["message"], "unknown_principal");
+        }
+    }
+    // Operator commands.
+    let note = GrantNote::parse("Bổ nhiệm thử").unwrap();
+    let missing = PrincipalId::from_uuid(missing);
+    assert_eq!(
+        appoint_moderator(&pool, missing, &note, None).await,
+        Err(StoreError::UnknownPrincipal)
+    );
+    assert_eq!(
+        moderation::add_admin_seat(&mut pool.acquire().await.unwrap(), "fixture", missing, None)
+            .await,
+        Err(StoreError::UnknownPrincipal)
+    );
+    assert_eq!(
+        appoint_moderator(&pool, bot, &note, None).await,
+        Err(StoreError::BotRoleForbidden)
+    );
+    assert_eq!(
+        moderation::add_admin_seat(&mut pool.acquire().await.unwrap(), "fixture", bot, None).await,
+        Err(StoreError::BotRoleForbidden)
+    );
+    assert_eq!(traces().await, before);
+
+    // Direct SQL, by insertion and by moving an existing row of a member.
+    sqlx::query(
+        "INSERT INTO moderation_group_members (group_id, principal_id, added_by) VALUES ($1, $2, $3)",
+    )
+    .bind(group)
+    .bind(member)
+    .bind(admin)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO moderation_grants (id, grantee_kind, grantee_id, capability, scope_kind, origin)
+         VALUES (gen_random_uuid(), 'principal', $1, 'works', 'global', 'admin'),
+                (gen_random_uuid(), 'group', $2, 'comments', 'global', 'admin')",
+    )
+    .bind(member)
+    .bind(group)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = traces().await;
+    for (statement, constraint) in [
+        (
+            "INSERT INTO moderation_admin_seats (principal_id) VALUES ($1)",
+            "moderation_admin_seats_member_fkey",
+        ),
+        (
+            "UPDATE moderation_admin_seats SET principal_id = $1",
+            "moderation_admin_seats_member_fkey",
+        ),
+        (
+            "INSERT INTO moderation_group_members (group_id, principal_id, added_by)
+             SELECT id, $1, created_by FROM moderation_groups",
+            "moderation_group_members_member_fkey",
+        ),
+        (
+            "UPDATE moderation_group_members SET principal_id = $1",
+            "moderation_group_members_member_fkey",
+        ),
+        (
+            "INSERT INTO moderation_grants (id, grantee_kind, grantee_id, capability, scope_kind, origin)
+             VALUES (gen_random_uuid(), 'principal', $1, 'moderator', 'global', 'admin')",
+            "moderation_grants_member_fkey",
+        ),
+        (
+            "INSERT INTO moderation_grants (id, grantee_kind, grantee_id, capability, scope_kind, origin)
+             VALUES (gen_random_uuid(), 'principal', $1, 'comments', 'global', 'admin')",
+            "moderation_grants_member_fkey",
+        ),
+        (
+            "UPDATE moderation_grants SET grantee_id = $1 WHERE grantee_kind = 'principal'",
+            "moderation_grants_member_fkey",
+        ),
+        (
+            "UPDATE moderation_grants SET grantee_kind = 'principal', grantee_id = $1
+              WHERE grantee_kind = 'group'",
+            "moderation_grants_member_fkey",
+        ),
+    ] {
+        let Err(sqlx::Error::Database(error)) =
+            sqlx::query(statement).bind(id).execute(&pool).await
+        else {
+            panic!("accepted: {statement}");
+        };
+        assert_eq!(error.constraint(), Some(constraint), "{statement}");
+    }
+    assert_eq!(traces().await, before);
+    // A member still receives every role.
+    appoint_moderator(&pool, PrincipalId::from_uuid(member), &note, None)
+        .await
+        .unwrap();
+    seat_fixture(&pool, member).await;
+    // The existing immutable-appointment trigger rejects this before the composite FK.
+    let moved = sqlx::query(
+        "UPDATE moderation_grants SET grantee_id = $1 WHERE appointment_principal_id = $2",
+    )
+    .bind(id)
+    .bind(member)
+    .execute(&pool)
+    .await;
+    assert!(matches!(moved, Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("23514")));
+    principal::drop_runtime(&owner, pool, role).await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn group_membership_reports_a_disappearing_principal_as_missing(pool: PgPool) {
+    let app = app(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    seat_fixture(&pool, admin).await;
+    let group = staff_resource(
+        &app,
+        "POST",
+        "/moderation/groups",
+        admin,
+        Some(json!({"name":"Nhóm thử"})),
+        StatusCode::CREATED,
+    )
+    .await;
+    let path = format!(
+        "/moderation/groups/{}/members",
+        group["group_id"].as_str().unwrap()
+    );
+    let target = Uuid::now_v7();
+    sqlx::query("INSERT INTO principals (id, display_name) VALUES ($1, 'Tạm')")
+        .bind(target)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut deleting = pool.begin().await.unwrap();
+    sqlx::query("DELETE FROM principals WHERE id = $1")
+        .bind(target)
+        .execute(&mut *deleting)
+        .await
+        .unwrap();
+    let adding = tokio::spawn(async move {
+        staff_resource(
+            &app,
+            "POST",
+            &path,
+            admin,
+            Some(json!({"principal_id":target})),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        )
+        .await
+    });
+    wait_blocked(&pool, 1).await;
+    deleting.commit().await.unwrap();
+    let refused = adding.await.unwrap();
+    assert_eq!(refused["error"]["code"], "validation_failed");
+    assert_eq!(refused["error"]["message"], "unknown_principal");
+}

@@ -88,6 +88,7 @@ impl From<StoreError> for WorkViewError {
             // invariant, never reported as a counted or skipped view.
             StoreError::UnknownPrincipal
             | StoreError::PrincipalSuspended
+            | StoreError::BotRoleForbidden
             | StoreError::Integrity(_) => Self::Internal,
         }
     }

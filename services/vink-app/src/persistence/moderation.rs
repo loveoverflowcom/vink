@@ -320,6 +320,25 @@ async fn write_directory_audit(
     Ok(())
 }
 
+/// Only for an INSERT whose target principal is already locked in this transaction.
+/// Without the lock the same composite FK can also mean that the principal is missing.
+fn classify_role_insert(error: sqlx::Error) -> StoreError {
+    if let sqlx::Error::Database(db) = &error
+        && db.is_foreign_key_violation()
+        && matches!(
+            db.constraint(),
+            Some(
+                "moderation_admin_seats_member_fkey"
+                    | "moderation_grants_member_fkey"
+                    | "moderation_group_members_member_fkey"
+            )
+        )
+    {
+        return StoreError::BotRoleForbidden;
+    }
+    classify(error)
+}
+
 /// Operator CLI: add an admin seat. Returns whether the seat was new; only a change is audited.
 pub async fn add_admin_seat(
     conn: &mut PgConnection,
@@ -358,7 +377,7 @@ async fn add_admin_seat_in(
     .bind(principal.as_uuid())
     .fetch_optional(&mut *conn)
     .await
-    .map_err(classify)?;
+    .map_err(classify_role_insert)?;
     if added.is_some() {
         insert_admin_audit(conn, operator, admin, "add", principal, reason).await?;
     }
@@ -1856,7 +1875,7 @@ pub async fn set_group_membership(
     if locked.is_none() {
         return Err(ModerationActionError::NotFound);
     }
-    let known: Option<i32> = query_scalar("SELECT 1 FROM principals WHERE id = $1")
+    let known: Option<i32> = query_scalar("SELECT 1 FROM principals WHERE id = $1 FOR KEY SHARE")
         .bind(member.as_uuid())
         .fetch_optional(&mut *tx)
         .await
@@ -1883,7 +1902,7 @@ pub async fn set_group_membership(
         .bind(admin.as_uuid())
         .execute(&mut *tx)
         .await
-        .map_err(classify)?;
+        .map_err(classify_role_insert)?;
     } else {
         query("DELETE FROM moderation_group_members WHERE group_id = $1 AND principal_id = $2")
             .bind(group.as_uuid())

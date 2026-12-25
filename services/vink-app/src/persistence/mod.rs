@@ -12,6 +12,7 @@ pub use author_discovery::AUTHOR_SEARCH_SQL;
 mod author_works;
 pub use author_works::{AUTHOR_METRICS_SQL, AUTHOR_VIEWS_SQL, author_page_sql};
 pub mod appeals;
+pub mod bot;
 mod collections;
 mod discovery;
 mod discussion;

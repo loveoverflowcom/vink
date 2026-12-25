@@ -68,6 +68,10 @@ pub enum StoreError {
     /// was written.
     #[error("principal suspended")]
     PrincipalSuspended,
+    /// The target of a moderation seat, appointment, grant or group is a bot account (#1278).
+    /// The schema refused the row; nothing was written.
+    #[error("a bot account cannot hold a moderation role")]
+    BotRoleForbidden,
     /// Stored data or a statement violated an invariant.
     #[error("storage integrity error: {0}")]
     Integrity(String),
