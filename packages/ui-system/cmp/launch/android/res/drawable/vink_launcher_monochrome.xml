@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon for Android 13+. The system replaces the colour and keeps the alpha. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.1091"
+        android:scaleY="0.1091"
+        android:translateX="26.0727"
+        android:translateY="26.2909">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M236 72C118 112 36 208 36 318C36 388 80 436 138 436C194 436 234 394 234 342C234 292 200 256 154 250C152 184 182 122 236 72Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M476 72C358 112 276 208 276 318C276 388 320 436 378 436C434 436 474 394 474 342C474 292 440 256 394 250C392 184 422 122 476 72Z" />
+    </group>
+</vector>

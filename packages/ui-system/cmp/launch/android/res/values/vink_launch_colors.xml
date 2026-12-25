@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vink_launcher_background">#2B1050</color>
+    <!-- color.surface, the first Reader frame. -->
+    <color name="vink_launch_background">#FFFAFF</color>
+    <color name="vink_launch_mark_first">#4F2C93</color>
+    <color name="vink_launch_mark_second">#C4166A</color>
+</resources>

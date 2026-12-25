@@ -16,6 +16,12 @@ val syncPreviewFonts by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("generated/preview-fonts/vink-fonts"))
 }
 
+// The window icon is the approved badge itself; the brand provenance pins its bytes.
+val syncPreviewIcon by tasks.registering(Sync::class) {
+    from(rootProject.layout.projectDirectory.dir("../../../apps/vink-web/assets/brand")) { include("quote-badge-512.png") }
+    into(layout.buildDirectory.dir("generated/preview-icon/vink-brand"))
+}
+
 // Keep the original inputs in the test classpath for format/decoder diagnostics only.
 val syncFontProbeSources by tasks.registering(Sync::class) {
     from(rootProject.layout.projectDirectory.dir("../../../apps/vink-web/assets/fonts")) { include("*.woff2") }
@@ -54,6 +60,7 @@ kotlin {
                 implementation(compose.desktop.currentOs)
             }
             resources.srcDir(files(layout.buildDirectory.dir("generated/preview-fonts")).builtBy(syncPreviewFonts))
+            resources.srcDir(files(layout.buildDirectory.dir("generated/preview-icon")).builtBy(syncPreviewIcon))
             resources.srcDir(files(layout.buildDirectory.dir("generated/reader-fixtures")).builtBy(syncReaderFixtures))
         }
         val desktopTest by getting {

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- quote-mark-light.svg or quote-mark-dark.svg, 120 dp wide in the 288 dp icon area without an icon background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:scaleX="0.2727"
+        android:scaleY="0.2727"
+        android:translateX="74.1818"
+        android:translateY="74.7273">
+        <path
+            android:fillColor="@color/vink_launch_mark_first"
+            android:pathData="M236 72C118 112 36 208 36 318C36 388 80 436 138 436C194 436 234 394 234 342C234 292 200 256 154 250C152 184 182 122 236 72Z" />
+        <path
+            android:fillColor="@color/vink_launch_mark_second"
+            android:pathData="M476 72C358 112 276 208 276 318C276 388 320 436 378 436C434 436 474 394 474 342C474 292 440 256 394 250C392 184 422 122 476 72Z" />
+    </group>
+</vector>
