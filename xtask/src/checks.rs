@@ -1252,6 +1252,41 @@ mod tests {
         }
     }
 
+    /// The sRGB value of a semantic colour that points at a primitive.
+    fn token_colour(role: &str, theme: &str) -> String {
+        let tokens: serde_json::Value = serde_json::from_str(
+            &read(&crate::root().join("packages/ui-system/shared/tokens.json")).unwrap(),
+        )
+        .unwrap();
+        let alias = tokens["tokens"][role][theme].as_str().unwrap();
+        tokens["primitives"][alias.trim_matches(['{', '}'])]["value"]
+            .as_str()
+            .expect("the role points at a primitive")
+            .to_owned()
+    }
+
+    /// The browser bar and the install splash open on the page background (#1300).
+    #[test]
+    fn web_browser_bar_and_manifests_use_the_page_background() {
+        let root = crate::root();
+        let csr = read(&root.join("apps/vink-web/index.html")).unwrap();
+        for theme in ["light", "dark"] {
+            let page = token_colour("color.bg-page", theme);
+            let bar = format!(
+                r#"<meta id="vink-bar-{theme}" name="theme-color" media="(prefers-color-scheme: {theme})" content="{page}">"#
+            );
+            assert!(csr.contains(&bar), "index.html misses {bar}");
+            let manifest = root
+                .join(BRAND_DIR)
+                .join(format!("quote-manifest-{theme}.webmanifest"));
+            let manifest: serde_json::Value =
+                serde_json::from_str(&read(&manifest).unwrap()).unwrap();
+            for key in ["theme_color", "background_color"] {
+                assert_eq!(manifest[key].as_str(), Some(page.as_str()), "{theme} {key}");
+            }
+        }
+    }
+
     /// Launcher icon and splash of the native hosts (#1299): shapes and fills from the brand SVGs,
     /// launch background from `color.surface`.
     fn launch_problems(root: &Path) -> Vec<String> {
@@ -1314,17 +1349,7 @@ mod tests {
             colour("values-night", "launcher_background"),
             vec![],
         );
-        let tokens: serde_json::Value = serde_json::from_str(
-            &read(&crate::root().join("packages/ui-system/shared/tokens.json")).unwrap(),
-        )
-        .unwrap();
-        let surface = |theme: &str| -> String {
-            let alias = tokens["tokens"]["color.surface"][theme].as_str().unwrap();
-            tokens["primitives"][alias.trim_matches(['{', '}'])]["value"]
-                .as_str()
-                .expect("color.surface points at a primitive")
-                .to_uppercase()
-        };
+        let surface = |theme: &str| token_colour("color.surface", theme).to_uppercase();
         for (file, theme) in [("values", "light"), ("values-night", "dark")] {
             let mark = values(&svg(&format!("quote-mark-{theme}.svg")), " fill");
             same(

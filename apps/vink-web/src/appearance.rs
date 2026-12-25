@@ -524,48 +524,17 @@ fn AppearanceRow(
 mod tests {
     use super::*;
 
-    /// The browser bar, the install splash and the page share one background per theme.
+    #[cfg(not(feature = "csr"))]
     #[test]
-    fn browser_bar_and_manifests_use_the_page_background() {
-        let page = vink_ui::ColorRole::BgPage;
-        let csr = include_str!("../index.html");
-        for (theme, tone, manifest) in [
-            (
-                "light",
-                page.light(),
-                include_str!("../assets/brand/quote-manifest-light.webmanifest"),
-            ),
-            (
-                "dark",
-                page.dark(),
-                include_str!("../assets/brand/quote-manifest-dark.webmanifest"),
-            ),
+    fn browser_bar_follows_the_os_until_the_bootstrap_runs() {
+        let html = browser_bar("dark", "#17121d".into()).to_html();
+        for part in [
+            r#"id="vink-bar-dark""#,
+            r#"name="theme-color""#,
+            r#"media="(prefers-color-scheme: dark)""#,
+            r##"content="#17121d""##,
         ] {
-            let tone = tone.css();
-            assert!(
-                csr.contains(&format!(
-                    r#"<meta id="vink-bar-{theme}" name="theme-color" media="(prefers-color-scheme: {theme})" content="{tone}">"#
-                )),
-                "CSR {theme}"
-            );
-            #[cfg(not(feature = "csr"))]
-            {
-                let html = browser_bar(theme, tone.clone()).to_html();
-                for part in [
-                    format!(r#"id="vink-bar-{theme}""#),
-                    r#"name="theme-color""#.to_owned(),
-                    format!(r#"media="(prefers-color-scheme: {theme})""#),
-                    format!(r#"content="{tone}""#),
-                ] {
-                    assert!(html.contains(&part), "SSR {theme}: {html}");
-                }
-            }
-            for key in ["theme_color", "background_color"] {
-                assert!(
-                    manifest.contains(&format!(r#""{key}": "{tone}""#)),
-                    "{theme} manifest {key}"
-                );
-            }
+            assert!(html.contains(part), "{html}");
         }
     }
 
