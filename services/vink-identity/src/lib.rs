@@ -19,7 +19,7 @@
 //! | Level | Modules | Role |
 //! | --- | --- | --- |
 //! | 0 | `email_code`, `password`, `persistence` | Pure credential policy (incl. session purpose), migrator and pools |
-//! | 1 | `contract`, `mail`, `external`, `google` | Wire types; mail transports; external identity policy; Google OIDC client |
+//! | 1 | `automation`, `contract`, `mail`, `external`, `google` | Automation token policy; wire types; mail transports; external identity policy; Google OIDC client |
 //! | 2 | `outcome`, `delivery`, `config` | Use-case outcomes; outbox and worker; configuration |
 //! | 3 | `accounts` | Transactions over the Identity database |
 //! | 4 | `authority` | Use cases: method gate and orchestration; the store stays inside |
@@ -31,6 +31,7 @@
 
 pub mod accounts;
 pub mod authority;
+pub mod automation;
 pub mod config;
 pub mod contract;
 pub mod delivery;
@@ -55,6 +56,7 @@ mod levels {
         ("email_code", &[]),
         ("password", &[]),
         ("persistence", &[]),
+        ("automation", &["email_code"]),
         ("contract", &["email_code", "password"]),
         ("proto", &["contract"]),
         ("mail", &["email_code"]),
@@ -66,6 +68,7 @@ mod levels {
         (
             "accounts",
             &[
+                "automation",
                 "contract",
                 "delivery",
                 "email_code",
@@ -79,6 +82,7 @@ mod levels {
             "authority",
             &[
                 "accounts",
+                "automation",
                 "contract",
                 "email_code",
                 "external",
@@ -108,9 +112,11 @@ mod levels {
 
     const SOURCES: &[(&str, &str)] = &[
         ("accounts", include_str!("accounts.rs")),
+        ("accounts", include_str!("accounts/automation.rs")),
         ("accounts", include_str!("accounts/deletion.rs")),
         ("accounts", include_str!("accounts/external.rs")),
         ("authority", include_str!("authority.rs")),
+        ("automation", include_str!("automation.rs")),
         ("config", include_str!("config.rs")),
         ("contract", include_str!("contract.rs")),
         ("delivery", include_str!("delivery.rs")),

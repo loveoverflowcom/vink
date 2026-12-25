@@ -94,6 +94,23 @@ Google quá hạn 1 ngày (cũng chạy mỗi giờ trong `serve`);
 `vink-identity mail test <địa-chỉ>` gửi một thư kiểm tra (không mã) qua đúng sender đã cấu hình,
 không cần database — kiểm egress/DNS/TLS/credential trước khi bật.
 
+### Token automation
+
+Token cho chương trình (#1279) do người vận hành cấp bằng CLI, dùng cùng `VINK_IDENTITY_DATABASE_URL`:
+
+| Lệnh | Việc |
+| --- | --- |
+| `vink-identity automation subject create <nhãn>` | Tạo subject, in ID |
+| `vink-identity automation token issue <subject> <nhãn> [--days 1..90]` | Cấp token (mặc định 30 ngày) |
+| `vink-identity automation token list <subject>` | ID, nhãn, ngày tạo, hạn, trạng thái |
+| `vink-identity automation token revoke <token-id>` | Thu hồi một token theo ID |
+| `vink-identity automation subject disable <subject>` | Vô hiệu subject và mọi token của nó, không bật lại |
+
+Token rõ chỉ in ra stdout một lần khi cấp, database chỉ giữ hash. Terminal đóng trước khi kịp chép
+thì thu hồi theo ID (xem bằng `token list`) rồi cấp lại. Không chuyển stdout của `token issue` vào
+log. Mỗi subject có tối đa 2 token còn hiệu lực; không có gia hạn. Đường xác minh không ghi "lần dùng
+cuối" mà ghi log `token_id` mỗi lần xác minh thành công. Token không tạo tài khoản, phiên hay thư.
+
 Biến của App (`DATABASE_URL`, `VINK_MIGRATE_DATABASE_URL`) không được đọc. Lỗi cấu hình thoát `2`
 và không in URL.
 

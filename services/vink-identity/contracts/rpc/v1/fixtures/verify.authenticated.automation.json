@@ -1,0 +1,13 @@
+{
+  "outcome": "authenticated",
+  "subject": {
+    "authority": "vink-automation",
+    "id": "018f3c2e-0000-7000-8000-00000000c001"
+  },
+  "authenticated_at": "2026-12-25T09:00:00Z",
+  "session": {
+    "id": "018f3c2e-0000-7000-8000-00000000c002",
+    "expires_at": "2027-01-24T09:00:00Z",
+    "purpose": "automation"
+  }
+}

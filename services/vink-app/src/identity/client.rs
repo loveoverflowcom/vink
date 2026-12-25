@@ -45,15 +45,19 @@ pub const MAX_CREDENTIAL_BYTES: usize = 4096;
 const MAX_USERNAME_FIELD_BYTES: usize = 64;
 const MAX_PASSWORD_FIELD_BYTES: usize = 4096;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024;
+/// The authority Identity names for a program's token (#1279), and for nothing else.
+const AUTOMATION_AUTHORITY: &str = "vink-automation";
 
-/// The surface a session is issued for and verified at (#744): the App's own copy of the
-/// contract's `purpose`. `Product` requests keep the pre-#744 wire byte for byte (no field);
-/// `Staff` requests name the purpose and require Identity to confirm it in the answer, so a
-/// verifier that cannot distinguish purposes never yields a Staff subject.
+/// What a credential is verified as (#744): the App's own copy of the contract's `purpose`.
+/// `Product` requests keep the pre-#744 wire byte for byte (no field); `Staff` and `Automation`
+/// requests name the purpose and require Identity to confirm it in the answer, so a verifier
+/// that cannot distinguish purposes never yields a Staff or program subject. `Automation` (#1279)
+/// is a program's token: it is only verified, never issued or revoked as a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionPurpose {
     Product,
     Staff,
+    Automation,
 }
 
 impl SessionPurpose {
@@ -61,29 +65,50 @@ impl SessionPurpose {
         match self {
             Self::Product => "product",
             Self::Staff => "staff",
+            Self::Automation => "automation",
         }
     }
 
     /// Whether an answer's `purpose` confirms this purpose. A Product answer from an Identity
-    /// written before purposes has none; a Staff answer must state `staff`.
+    /// written before purposes has none; a Staff or Automation answer must state its own.
     fn confirmed_by(self, echoed: Option<&str>) -> bool {
         match (self, echoed) {
             (Self::Product, None) => true,
             (purpose, Some(echoed)) => echoed == purpose.as_str(),
-            (Self::Staff, None) => false,
+            (Self::Staff | Self::Automation, None) => false,
+        }
+    }
+
+    /// Whether the facts of an answer can belong to this purpose. Only a program's answer names
+    /// the automation authority, and it is usable only whole: with the token's ID and expiry.
+    fn facts_fit(
+        self,
+        authority: &str,
+        session_id: Option<Uuid>,
+        expires_at: Option<OffsetDateTime>,
+    ) -> bool {
+        match self {
+            Self::Automation => {
+                authority == AUTOMATION_AUTHORITY && session_id.is_some() && expires_at.is_some()
+            }
+            Self::Product | Self::Staff => authority != AUTOMATION_AUTHORITY,
         }
     }
 
     /// The request body: `purpose` only when it is not Product.
     fn body(self, mut value: serde_json::Value) -> serde_json::Value {
-        if self == Self::Staff {
+        if self != Self::Product {
             value["purpose"] = serde_json::Value::from(self.as_str());
         }
         value
     }
 
     fn proto_opt(self) -> Option<i32> {
-        (self == Self::Staff).then_some(rpc_pb::SessionPurpose::Staff as i32)
+        match self {
+            Self::Product => None,
+            Self::Staff => Some(rpc_pb::SessionPurpose::Staff as i32),
+            Self::Automation => Some(rpc_pb::SessionPurpose::Automation as i32),
+        }
     }
 }
 
@@ -91,6 +116,7 @@ fn decode_proto_purpose(raw: i32) -> Option<&'static str> {
     match rpc_pb::SessionPurpose::try_from(raw) {
         Ok(rpc_pb::SessionPurpose::Product) => Some("product"),
         Ok(rpc_pb::SessionPurpose::Staff) => Some("staff"),
+        Ok(rpc_pb::SessionPurpose::Automation) => Some("automation"),
         Ok(rpc_pb::SessionPurpose::Unspecified) | Err(_) => None,
     }
 }
@@ -105,10 +131,13 @@ pub enum Verification {
         subject: String,
         /// When the session was issued, i.e. when its sign-in proofs were checked. Staff
         /// verification requires it (#747 Q14 recent authentication); Product ignores it.
+        /// For `Automation`, when the token was issued.
         authenticated_at: Option<OffsetDateTime>,
-        /// The session's absolute expiry, when Identity states it.
+        /// The session's or token's absolute expiry, when Identity states it; always present
+        /// for `Automation`.
         expires_at: Option<OffsetDateTime>,
-        /// Opaque reference for checking a Product session without its credential.
+        /// Opaque reference for checking a Product session without its credential; for
+        /// `Automation`, the token ID and always present.
         session_id: Option<Uuid>,
     },
     Rejected,
@@ -1344,18 +1373,23 @@ fn decode_verification(
                 if !purpose.confirmed_by(echoed) {
                     return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
                 }
+                let session_id = session
+                    .as_ref()
+                    .and_then(|facts| facts.id.as_deref())
+                    .and_then(|id| Uuid::try_parse(id).ok());
+                let expires_at = session
+                    .as_ref()
+                    .and_then(|facts| facts.expires_at.as_deref())
+                    .and_then(rfc3339);
+                if !purpose.facts_fit(&subject.authority, session_id, expires_at) {
+                    return Err(malformed());
+                }
                 Ok(Verification::Authenticated {
                     authority: subject.authority,
                     subject: subject.id,
                     authenticated_at: rfc3339(&authenticated_at),
-                    session_id: session
-                        .as_ref()
-                        .and_then(|facts| facts.id.as_deref())
-                        .and_then(|id| Uuid::try_parse(id).ok()),
-                    expires_at: session
-                        .as_ref()
-                        .and_then(|facts| facts.expires_at.as_deref())
-                        .and_then(rfc3339),
+                    session_id,
+                    expires_at,
                 })
             }
             Ok(WireVerification::Rejected) => Ok(Verification::Rejected),
@@ -1374,18 +1408,23 @@ fn decode_verification(
                     if !purpose.confirmed_by(echoed) {
                         return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
                     }
+                    let session_id = auth
+                        .session
+                        .as_ref()
+                        .and_then(|facts| Uuid::try_parse(&facts.id).ok());
+                    let expires_at = auth
+                        .session
+                        .as_ref()
+                        .and_then(|s| rfc3339(&s.expires_at_rfc3339));
+                    if !purpose.facts_fit(&subject.authority, session_id, expires_at) {
+                        return Err(malformed());
+                    }
                     Ok(Verification::Authenticated {
                         authority: subject.authority,
                         subject: subject.id,
                         authenticated_at: rfc3339(&auth.authenticated_at_rfc3339),
-                        session_id: auth
-                            .session
-                            .as_ref()
-                            .and_then(|facts| Uuid::try_parse(&facts.id).ok()),
-                        expires_at: auth
-                            .session
-                            .as_ref()
-                            .and_then(|s| rfc3339(&s.expires_at_rfc3339)),
+                        session_id,
+                        expires_at,
                     })
                 }
                 Outcome::Rejected(rej) => {
@@ -1454,7 +1493,8 @@ fn wire_issued_session_from_proto(pb: rpc_pb::IssuedSession) -> Option<WireIssue
         Ok(rpc_pb::SessionPurpose::Product) => Some("product".to_owned()),
         Ok(rpc_pb::SessionPurpose::Staff) => Some("staff".to_owned()),
         Ok(rpc_pb::SessionPurpose::Unspecified) => None,
-        Err(_) => return None,
+        // No session is ever issued for `automation`: such an answer is outside the contract.
+        Ok(rpc_pb::SessionPurpose::Automation) | Err(_) => return None,
     };
     Some(WireIssuedSession {
         credential: pb.credential,
@@ -2011,6 +2051,94 @@ mod tests {
         assert_eq!(
             error_for(StatusCode::NOT_IMPLEMENTED, Some(RpcCodec::Protobuf), b"{}"),
             CallError::Unavailable(Failure::MalformedResponse)
+        );
+    }
+
+    /// #1279: an automation answer is used only when it confirms the purpose and carries the
+    /// token's own facts, the same on both codecs.
+    #[test]
+    fn automation_verification_needs_a_confirmed_and_complete_answer() {
+        use SessionPurpose::{Automation, Product, Staff};
+        let json = fixture("verify.authenticated.automation.json");
+        let pb = fixture("verify.authenticated.automation.pb");
+        let decoded = decode_verification(Automation, Some(RpcCodec::Json), &json).unwrap();
+        assert_eq!(
+            decode_verification(Automation, Some(RpcCodec::Protobuf), &pb).unwrap(),
+            decoded
+        );
+        assert!(matches!(
+            &decoded,
+            Verification::Authenticated {
+                authority,
+                expires_at: Some(_),
+                session_id: Some(_),
+                ..
+            } if authority == AUTOMATION_AUTHORITY
+        ));
+        // A program's answer is never a person's.
+        for purpose in [Product, Staff] {
+            assert_eq!(
+                decode_verification(purpose, Some(RpcCodec::Json), &json),
+                Err(CallError::Unavailable(Failure::PurposeUnconfirmed)),
+                "{purpose:?}"
+            );
+        }
+
+        let whole: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let decode = |value: &serde_json::Value| {
+            decode_verification(
+                Automation,
+                Some(RpcCodec::Json),
+                &serde_json::to_vec(value).unwrap(),
+            )
+        };
+        // An Identity that predates purposes states none: nothing is granted.
+        let mut unconfirmed = whole.clone();
+        unconfirmed["session"]
+            .as_object_mut()
+            .unwrap()
+            .remove("purpose");
+        let mut absent = whole.clone();
+        absent.as_object_mut().unwrap().remove("session");
+        for value in [unconfirmed, absent] {
+            assert_eq!(
+                decode(&value),
+                Err(CallError::Unavailable(Failure::PurposeUnconfirmed))
+            );
+        }
+        for (field, key) in [("session", "expires_at"), ("session", "id")] {
+            let mut partial = whole.clone();
+            partial[field].as_object_mut().unwrap().remove(key);
+            assert_eq!(
+                decode(&partial),
+                Err(CallError::Unavailable(Failure::MalformedResponse)),
+                "{key}"
+            );
+        }
+        let mut person = whole.clone();
+        person["subject"]["authority"] = "vink-identity".into();
+        assert_eq!(
+            decode(&person),
+            Err(CallError::Unavailable(Failure::MalformedResponse))
+        );
+        // An Identity older than #1279 refuses the unknown purpose: unavailable, not a pass.
+        for (codec, file) in [
+            (RpcCodec::Json, "error.malformed_request.json"),
+            (RpcCodec::Protobuf, "error.malformed_request.pb"),
+        ] {
+            assert_eq!(
+                error_for(StatusCode::BAD_REQUEST, Some(codec), &fixture(file)),
+                CallError::Unavailable(Failure::UnexpectedStatus)
+            );
+        }
+
+        assert_eq!(
+            Automation.body(serde_json::json!({}))["purpose"],
+            "automation"
+        );
+        assert_eq!(
+            Automation.proto_opt(),
+            Some(rpc_pb::SessionPurpose::Automation as i32)
         );
     }
 

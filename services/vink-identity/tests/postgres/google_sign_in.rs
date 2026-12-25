@@ -275,8 +275,8 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
     let schema_before = schema_lines(&pool).await;
     let rows_before = existing_rows(&pool).await;
 
-    // Upgrade applies ONLY 20261222000000 and does not backfill any external links.
-    assert_eq!(migrate(&pool).await.unwrap().applied, [20261222000000]);
+    // Upgrade stops at 20261222000000 and does not backfill any external links.
+    MIGRATOR.run_to(20261222000000, &pool).await.unwrap();
     assert_eq!(
         count(&pool, "SELECT count(*) FROM account_external_identities").await,
         0,
@@ -453,7 +453,10 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
 
     // Re-upgrade cleanly; Google account now needs to re-link via Rule 3 OTP.
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
-    assert_eq!(migrate(&pool).await.unwrap().applied, [20261222000000]);
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [20261222000000, 20261223000000]
+    );
     let relink = rig.start_and_consume().await;
     assert!(matches!(
         rig.store

@@ -16,6 +16,8 @@ use vink_identity::persistence::{SchemaState, migrate, schema_state};
 
 const CALLER: u32 = 501;
 
+#[path = "postgres/automation.rs"]
+mod automation;
 #[path = "postgres/delivery.rs"]
 mod delivery;
 #[path = "postgres/email_code.rs"]
@@ -85,6 +87,7 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261211000000,
             20261214000000,
             20261222000000,
+            20261223000000,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
@@ -127,6 +130,8 @@ async fn identity_owns_only_credential_and_session_tables(pool: PgPool) {
             "account_external_identities",
             "account_passwords",
             "accounts",
+            "automation_subjects",
+            "automation_tokens",
             "email_challenges",
             "external_identity_unlinks",
             "external_link_proofs",

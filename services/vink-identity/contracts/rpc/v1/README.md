@@ -57,7 +57,7 @@ nhận `account_id`. [Vòng đời](../../../../../docs/domains/accounts/account
 | Request | Success | Errors |
 | --- | --- | --- |
 | `GET /identity/v1/capabilities` | `200` [not configured](fixtures/capabilities.not_configured.json), [email-code](fixtures/capabilities.email_code.json), [password](fixtures/capabilities.password.json) or [both](fixtures/capabilities.native.json) | `401` |
-| `POST /identity/v1/verify-credential` with [verify.request.json](fixtures/verify.request.json) | `200` [authenticated](fixtures/verify.authenticated.json) or [rejected](fixtures/verify.rejected.json); email-code adds [session facts](fixtures/verify.authenticated.session.json) or a [reason](fixtures/verify.rejected.revoked.json); [staff request](fixtures/verify.request.staff.json) → [staff facts](fixtures/verify.authenticated.staff.json) or [wrong purpose](fixtures/verify.rejected.wrong_purpose.json) | `401`, `400`, `413`, `501`, `503` |
+| `POST /identity/v1/verify-credential` with [verify.request.json](fixtures/verify.request.json) | `200` [authenticated](fixtures/verify.authenticated.json) or [rejected](fixtures/verify.rejected.json); email-code adds [session facts](fixtures/verify.authenticated.session.json) or a [reason](fixtures/verify.rejected.revoked.json); [staff request](fixtures/verify.request.staff.json) → [staff facts](fixtures/verify.authenticated.staff.json) or [wrong purpose](fixtures/verify.rejected.wrong_purpose.json); [automation request](fixtures/verify.request.automation.json) → [token facts](fixtures/verify.authenticated.automation.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/sign-in/challenges` with [request](fixtures/sign_in.challenge.request.json) | `202` [challenge.issued.json](fixtures/challenge.issued.json) | `401`, `400`, `413`, `422 invalid_email`, `429 rate_limited`, `501`, `503` |
 | `POST /identity/v1/sign-in/complete` with [request](fixtures/sign_in.complete.request.json) | `200` [authenticated](fixtures/sign_in.authenticated.json), `registration_required` (with 30-min `registration_token` + `expires_at` + `email` when password registration is enabled and the proven mailbox has no account yet) or [rejected](fixtures/sign_in.rejected.json); [staff second factor](fixtures/sign_in.complete.request.staff.json) → [staff session with both factors](fixtures/sign_in.authenticated.staff.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/sessions/revoke` with [Product request](fixtures/session.revoke.request.json) or [Staff request](fixtures/session.revoke.request.staff.json) | `200` [session.revoked.json](fixtures/session.revoked.json) | `401`, `400`, `413`, `501`, `503` |
@@ -157,6 +157,28 @@ owns the policy; this section is the wire.
 - Account-wide revocations (disable, password reset, email change) close sessions of both purposes.
   `vink-identity sessions revoke staff` (operator, no contract operation) revokes every open Staff
   session with `revoked_reason = purpose_retired` and leaves Product sessions alone.
+
+### Automation tokens (#1279)
+
+A program, not a person, presents an automation token. It is not a session and has no contract
+operation other than verification: an operator creates the subject, issues, lists and revokes
+tokens with `vink-identity automation …` ([service guide](../../../README.md)).
+
+- `verify-credential` with `purpose: "automation"` (Protobuf `SESSION_PURPOSE_AUTOMATION`) answers
+  `subject.authority: "vink-automation"`, `subject.id` = the automation subject, `session.id` = the
+  token ID, `session.expires_at` = that token's expiry, `session.purpose: "automation"` and
+  `authenticated_at` = when the token was issued.
+- The token is `vink_a1_…`: 256 random bits, its own hash domain, stored only as SHA-256. Nothing
+  is trimmed, so a value with extra whitespace is `unknown`.
+- A token asked for as `product` or `staff`, and a session credential asked for as `automation`,
+  are `wrong_purpose` before storage is read.
+- `rejected.reason` is `expired`, `revoked`, `account_disabled` (the subject is disabled) or
+  `unknown`; each takes effect on the next call. Lifetime is 30 days unless the operator asks for
+  1–90; no renewal. A subject holds at most two active tokens.
+- `sign-in/complete`, `password/sign-in` and `sessions/revoke` refuse `automation` with
+  `400 malformed_request`. An Identity older than #1279 refuses it the same way on
+  `verify-credential`; a caller treats that as unavailable, never as an authenticated answer, and
+  requires the `automation` echo, the token ID and the expiry.
 
 ## Errors
 

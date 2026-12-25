@@ -17,6 +17,7 @@ use time::OffsetDateTime;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
+use crate::automation::AutomationToken;
 use crate::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
 use crate::delivery;
 use crate::email_code::{
@@ -31,9 +32,15 @@ use crate::outcome::{
 };
 use crate::password::{Password, Username};
 
+mod automation;
 mod deletion;
 mod external;
 mod recovery;
+pub use automation::{
+    AutomationTokenRecord, IssuedAutomationToken, SubjectDisable, TokenIssue, TokenRevocation,
+    TokenState, create_automation_subject, disable_automation_subject, issue_automation_token,
+    list_automation_tokens, revoke_automation_token,
+};
 pub use deletion::{LegacyReviewError, review_legacy_email_accounts};
 pub use external::unlink_external_identity;
 
@@ -813,7 +820,12 @@ impl AccountStore {
         expected: SessionPurpose,
     ) -> Result<Result<ActiveSession, CredentialRejection>, StoreError> {
         let Some(credential) = SessionCredential::parse(credential) else {
-            return Ok(Err(CredentialRejection::Unknown));
+            // An automation token is a credential of another purpose, not an unknown one.
+            return Ok(Err(if AutomationToken::parse(credential).is_some() {
+                CredentialRejection::WrongPurpose
+            } else {
+                CredentialRejection::Unknown
+            }));
         };
         if credential.purpose() != expected {
             return Ok(Err(CredentialRejection::WrongPurpose));

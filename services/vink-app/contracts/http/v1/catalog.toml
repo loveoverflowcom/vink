@@ -3882,7 +3882,7 @@ surface = "identity-rpc"
 method = "POST"
 path = "/identity/v1/verify-credential"
 admission = "Unix socket; UID caller được cấu hình; no-store"
-fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "verify.authenticated.json", "verify.authenticated.session.json", "verify.authenticated.staff.json", "verify.rejected.json", "verify.rejected.revoked.json", "verify.rejected.wrong_purpose.json", "verify.request.json", "verify.request.staff.json"]
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "verify.authenticated.json", "verify.authenticated.automation.json", "verify.authenticated.session.json", "verify.authenticated.staff.json", "verify.rejected.json", "verify.rejected.revoked.json", "verify.rejected.wrong_purpose.json", "verify.request.json", "verify.request.automation.json", "verify.request.staff.json"]
 test_selector = "http::tests::protobuf_dual_negotiation_handles_accept_content_type_and_malformed_pb"
 disposition = "DOCUMENT"
 provider = "vink-identity"
@@ -3893,7 +3893,7 @@ proto_schema = "vink/identity/rpc/v1/identity.proto"
 proto_request = "vink.identity.rpc.v1.VerifyCredentialRequest"
 proto_response = "vink.identity.rpc.v1.VerifyCredentialResponse"
 proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
-proto_fixtures = ["verify.request.pb", "verify.request.staff.pb", "verify.authenticated.pb", "verify.authenticated.session.pb", "verify.authenticated.staff.pb", "verify.rejected.pb", "verify.rejected.revoked.pb", "verify.rejected.wrong_purpose.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb", "error.authority_not_configured.pb", "error.malformed_request.pb", "error.payload_too_large.pb"]
+proto_fixtures = ["verify.request.pb", "verify.request.automation.pb", "verify.request.staff.pb", "verify.authenticated.pb", "verify.authenticated.automation.pb", "verify.authenticated.session.pb", "verify.authenticated.staff.pb", "verify.rejected.pb", "verify.rejected.revoked.pb", "verify.rejected.wrong_purpose.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb", "error.authority_not_configured.pb", "error.malformed_request.pb", "error.payload_too_large.pb"]
 max_request_bytes = 8192
 cacheable = false
 
