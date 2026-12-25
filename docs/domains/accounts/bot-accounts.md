@@ -16,6 +16,9 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 ảnh trong bài bot, bot bình luận hoặc tương tác. Bot tin tức chưa được vận hành cho tới khi có đánh giá pháp lý
 riêng (N10).
 
+**Câu hỏi còn mở:** [trang Điều khoản](legal-pages-design.md) có cần nhắc tài khoản tự động hay không. Câu hỏi nêu ở §4 của
+[EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) và chưa có câu trả lời.
+
 ## 1. Điểm đã chốt và điểm còn là đề xuất
 
 Mã H, Q và N theo EPIC #1269. Điểm đã chốt không hỏi lại. Điểm đề xuất là mặc định để các lát làm theo. Câu trả lời
@@ -30,7 +33,7 @@ khác của chủ sản phẩm thắng mặc định.
 | Q3 | Token mặc định 30 ngày, tối đa 90 ngày, tối đa hai token còn hiệu lực mỗi bot |
 | Q4 | Một tác phẩm mới mỗi ngày và tối đa hai bản đang chờ, theo [mục 4](#4-hạn-mức) |
 | Q5, Q6, Q8 | Thu hồi, giữ mức Admin và lý do biên tập, theo [MOD-17](../moderation/README.md#mod-17) |
-| Q7 | Đình chỉ bot chặn đăng mới, giữ bài công khai và ca đang chờ. Mở lại không tự đăng. Thu hồi riêng một token không làm gián đoạn ca |
+| Q7 | Đình chỉ bot chặn yêu cầu tiếp theo của bot và việc đăng mới, giữ bài công khai và ca đang chờ. Mở lại không tự đăng. Thu hồi riêng một token không làm gián đoạn ca |
 | §3, N15 | Quy tắc số liệu, Ấn và phân phối, theo [mục 5](#5-số-liệu-ấn-và-phân-phối) |
 | N14 | V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt trên Product Web thuộc [#747](https://github.com/loveoverflowcom/vink/issues/747) |
 
@@ -43,7 +46,7 @@ khác của chủ sản phẩm thắng mặc định.
 | N3 | Thành viên theo dõi được bot, bot không theo dõi ai |
 | N4 | Bình luận dưới bài bot mặc định bật, người thật được kiểm duyệt như thường, bot không trả lời |
 | N5 | Bot không đổi cài đặt bình luận của bài |
-| N6 | Không tạo thông báo cho người nhận là bot, giữ thông báo cho người thật |
+| N6 | Không tạo thông báo cho người nhận là bot. Giữ thông báo cho người thật và sự kiện không người nhận dùng để vô hiệu hóa dữ liệu cũ. Bot lấy kết quả duyệt qua API |
 | N7 | Bot sửa và nộp bản mới, không mở phản đối |
 | N8 | Bot chỉ chuyển bài về riêng tư, không xóa vĩnh viễn |
 | N9 | Người vận hành cấp, giữ, đổi và thu hồi token. Không tự gia hạn |
