@@ -71,7 +71,9 @@ Icon chỉ giữ lại nơi giúp nhận diện: ô nhập (`PersonOutline`, `Lo
 (`Mail` cho Dùng mã email, chữ G bốn màu chuẩn trên nền trắng tròn cho Tiếp tục với Google, `Key` cho
 Dùng mật khẩu ở bước nhập email), nút Đổi/Gửi lại, hàng danh sách và tiêu đề mục.
 Đăng xuất dùng `Logout` trên hàng Text ở Cài đặt và nút Tonal khi cần bút danh hoặc phiên bị tạm khóa.
-NavItem giữ `Key` khi nhãn là Đăng nhập, biểu tượng tài khoản khi gate đóng và avatar khi có phiên đã xác nhận.
+NavItem dùng `Login` khi nhãn là Đăng nhập, biểu tượng tài khoản khi gate đóng và avatar khi có phiên đã xác nhận.
+Liên kết Đăng nhập ở Bàn viết, bản nháp, bản đã gửi và nút Quay về đăng nhập cũng dùng `Login`; `Key` chỉ dành cho
+mật khẩu, mã xác thực và phương thức đăng nhập.
 Liên kết giữ đích thật và các thao tác mở trong thẻ mới của trình duyệt.
 Nút chính chừa sẵn chỗ vòng chờ để bề rộng nút và vị trí nhãn giữ ổn định khi pending (sai số ≤ 1 CSS px).
 Trang Tài khoản giữ chỗ cho thanh cuộn dọc khi ghi chú chờ gửi lại mã thay đổi chiều cao trang. Ghi chú pending liên kết

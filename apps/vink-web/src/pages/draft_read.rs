@@ -64,7 +64,7 @@ fn SignInInvite(work: String) -> impl IntoView {
             }>
                 {open.then(|| view! {
                     <a id="draft-read-sign-in-link" class=ButtonVariant::Filled.classes() href=href.clone()>
-                        <Icon name=IconName::Key size=IconSize::Small />
+                        <Icon name=IconName::Login size=IconSize::Small />
                         <span class="vk-ui-button__label">"Đăng nhập"</span>
                     </a>
                 })}

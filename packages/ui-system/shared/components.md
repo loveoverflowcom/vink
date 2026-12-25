@@ -18,7 +18,7 @@ focus của host; vẫn một target và chặn activation khi disabled/pending.
 
 Navigation dùng glyph outlined cho cả hai trạng thái của cùng một đích. Container, màu,
 kiểu chữ và trạng thái current/selected phân biệt đích đang mở. Avatar thành viên và
-Key của Đăng nhập giữ ý nghĩa riêng. Xem [LayoutSpec](../../../docs/design-system/application-layout.md).
+Login của Đăng nhập giữ ý nghĩa riêng. Xem [LayoutSpec](../../../docs/design-system/application-layout.md).
 
 ## Inventory Web của #603
 
