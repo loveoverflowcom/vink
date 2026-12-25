@@ -419,7 +419,7 @@ impl ApiLiveScenario {
         match self {
             Self::All => "every headless multi-binary API live scenario",
             Self::IdentityRpc => {
-                "real vink-identity Unix socket contract, peer-UID refusal, deadline and Google sign-in up to a refusing proxy"
+                "real vink-identity Unix socket contract, peer-UID refusal, deadline, automation tokens and Google sign-in up to a refusing proxy"
             }
             Self::StaffSession => {
                 "real vink-app serve-api + vink-identity: Staff closed/locked, 2FA, 8h TTL, 5m reauth, isolation, seat/revoke/disable; Guest, Member, Author, editorial mock and in-flight Moderator revocation"

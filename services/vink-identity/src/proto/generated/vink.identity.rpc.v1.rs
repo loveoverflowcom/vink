@@ -664,6 +664,9 @@ pub enum SessionPurpose {
     Unspecified = 0,
     Product = 1,
     Staff = 2,
+    /// A program's automation token (#1279). Accepted by verify-credential only: no session is
+    /// issued or revoked with it.
+    Automation = 3,
 }
 impl SessionPurpose {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -675,6 +678,7 @@ impl SessionPurpose {
             Self::Unspecified => "SESSION_PURPOSE_UNSPECIFIED",
             Self::Product => "SESSION_PURPOSE_PRODUCT",
             Self::Staff => "SESSION_PURPOSE_STAFF",
+            Self::Automation => "SESSION_PURPOSE_AUTOMATION",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -683,6 +687,7 @@ impl SessionPurpose {
             "SESSION_PURPOSE_UNSPECIFIED" => Some(Self::Unspecified),
             "SESSION_PURPOSE_PRODUCT" => Some(Self::Product),
             "SESSION_PURPOSE_STAFF" => Some(Self::Staff),
+            "SESSION_PURPOSE_AUTOMATION" => Some(Self::Automation),
             _ => None,
         }
     }

@@ -1723,7 +1723,8 @@
           "values": {
             "0": "SESSION_PURPOSE_UNSPECIFIED",
             "1": "SESSION_PURPOSE_PRODUCT",
-            "2": "SESSION_PURPOSE_STAFF"
+            "2": "SESSION_PURPOSE_STAFF",
+            "3": "SESSION_PURPOSE_AUTOMATION"
           },
           "reserved_numbers": [],
           "reserved_names": []

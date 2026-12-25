@@ -389,6 +389,28 @@ PostgreSQL giữ bảng một-một `account_emails`. Khóa ngoại hoãn đến
 
 [Đặc tả đăng nhập Google](google-sign-in.md) thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) đã `PRODUCT_CONFIRMED` ngày 22/12/2026. Thiết kế kỹ thuật vẫn `DESIGN_PROPOSED`, code trong Identity mặc định tắt và không đổi trạng thái `PROVISIONAL` của D-05.
 
+### Token automation cho chương trình (#1279)
+
+Ngoài phiên `product` và `staff` của người, Identity cấp **token automation** cho chương trình
+([#1279](https://github.com/loveoverflowcom/vink/issues/1279), lát 04 của EPIC #1269). Token không
+phải phiên: subject riêng (`automation_subjects`, authority `vink-automation`), không gắn `accounts`,
+email hay mật khẩu; tiền tố `vink_a1_`, 256 bit ngẫu nhiên, miền băm riêng, chỉ lưu hash. Người vận
+hành cấp, liệt kê, thu hồi và vô hiệu bằng [CLI](../../../services/vink-identity/README.md#token-automation);
+không có HTTP cấp token, refresh token hay token cho thành viên.
+
+- Hạn mặc định 30 ngày, 1 đến 90 ngày, tối đa 2 token còn hiệu lực mỗi subject. Database từ chối
+  hạn quá 90 ngày và không cho sửa hạn.
+- Chỉ `verify-credential` với `purpose: automation` nhận token; mục đích khác trả `wrong_purpose`.
+  Hợp đồng ở [RPC Identity](../../../services/vink-identity/contracts/rpc/v1/README.md#automation-tokens-1279).
+- Identity chỉ khẳng định token còn hiệu lực. Token được làm gì, gắn với tài khoản bot nào và trạng
+  thái principal là quyết định của App (lát 05,
+  [#1280](https://github.com/loveoverflowcom/vink/issues/1280)); chưa có route App nào nhận token.
+
+Thiết kế theo [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml), đang
+`PENDING`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng
+[N9 và N11](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) ngày 25/12/2026 khi rà
+[#1332](https://github.com/loveoverflowcom/vink/pull/1332).
+
 ## Nguồn (truy cập 07/11/2026)
 
 - NIST SP 800-63B (rev. 4): <https://pages.nist.gov/800-63-4/sp800-63b.html> — email không dùng cho
