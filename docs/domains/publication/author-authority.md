@@ -14,7 +14,7 @@ thuộc [#691](https://github.com/loveoverflowcom/vink/issues/691); Web, thông 
 **Bốn chiều trạng thái**
 
 1. **Quyết định sản phẩm:** chủ sản phẩm xác nhận hướng ngày 30/11/2026 trong brief #690 (`PRODUCT_DIRECTION_CONFIRMED`,
-   không phải chữ ký digest). Registry ghi hướng này ở `ADM-03@r2`, `ADM-09@r2`, `ADM-10@r2`; ba
+   không phải chữ ký digest). Registry ghi hướng này ở `ADM-03@r3`, `ADM-09@r2`, `ADM-10@r2`; ba
    revision `PENDING` chờ signoff đúng revision/SHA-256. Tới lúc đó `cargo xtask decision query`
    vẫn trả r1 làm current. `O-08@r2` và `O-10@r2` `PRODUCT_CONFIRMED` ngày 25/12/2026.
    Điểm chưa chốt còn ở proposal `O-17@r3` (`PENDING`); `O-17@r2` vẫn `PRODUCT_CONFIRMED` hiện hành.
@@ -259,6 +259,7 @@ trong view/trigger cần migration mới; không sửa migration đã áp dụng
 | Lượt xem | Xóa (OQ-2) |
 | Lời nhắn và lý do kiểm duyệt dạng văn bản, payload job đánh giá, ca, hồ sơ phản đối, outbox, cache, log ứng dụng | Xóa mọi bản sao nội dung; log không được chứa nội dung ngay từ đầu |
 | Nhận xét của người khác | Giữ theo vòng đời riêng |
+| Nhận xét của chính tác giả bài | `O-08@r2` chưa nêu. Đề xuất `O-08@r3` và `O-09@r3` (`PENDING`): giữ, ghi là “Tác giả” trên trang thay thế và trang ẩn |
 | Lịch sử quyết định kiểm duyệt | Giữ tối thiểu: mã lý do, actor, căn cứ quyền, policy, phiên bản; không thân bài hay trích đoạn |
 | `WorkId`, provenance, thời điểm, ID và digest revision, con trỏ tombstone, receipt | Giữ tối thiểu, không nội dung, để chống hồi sinh và replay |
 | Bản sao lưu hạ tầng | Theo chu kỳ hiện hành; khôi phục phải áp lại hàng rào xóa |

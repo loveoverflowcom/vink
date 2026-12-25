@@ -1,0 +1,29 @@
+version = 1
+id = "O-15"
+revision = 4
+
+[base]
+revision = 3
+sha256 = "5e6752a94b1fe2208f6d4d58e3246d00cc0a1671980cce0330a3344386f1e0c4"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Admin là cấp kết luận cuối trong V1"
+resolution = """
+Trong V1, Admin kết luận phản đối đối với quyết định của AI và Moderator theo MOD-10. “Cấp cuối” nghĩa là không có cấp phản đối nào sau Admin.
+
+Khi Admin đã đảo quyết định để cho đăng một revision, qua phản đối hoặc qua một lần sửa sai đã ghi trước khi ADM-04@r4 có hiệu lực, chỉ Admin được thu hồi xuất bản đúng revision đó. Moderator thấy vấn đề thì chuyển ca cho Admin, không tự kết luận.
+
+Quyết định Admin duyệt ở lượt đầu không có ràng buộc này. Moderator vẫn thu hồi được revision đang công khai theo ADM-03, và tác giả phản đối được quyết định đó của Moderator. Revision mới của cùng tác phẩm là lượt duyệt mới.
+
+Admin chủ động sửa quyết định sai trong phạm vi ADM-04. Đây là nghiệp vụ riêng với kết luận phản đối.
+"""
+rationale = """
+Câu 1, phương án A. Phiên Claude Code ngày 25/12/2026, chủ sản phẩm trả lời danh sách mâu thuẫn: “Chọn A cả năm câu”. Lời này chốt hướng, chưa phải signoff đúng revision và SHA-256. O-15@r3 nói Admin là cấp cuối nhưng quyền thu hồi của Moderator vẫn áp cho bản Admin vừa cho đăng lại, nên tác giả thắng phản đối có thể bị thu hồi ngay và phải phản đối lại. Bản này giới hạn đúng trường hợp đó, giữ quyền thu hồi nhanh của Moderator với các bài còn lại. Đánh đổi: bản đã qua phản đối mà phát sinh vấn đề mới phải chờ Admin. Phần còn lại giữ hướng Q09=B của https://github.com/loveoverflowcom/vink/issues/747.
+"""
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "MOD-10",
+    "MOD-13",
+]

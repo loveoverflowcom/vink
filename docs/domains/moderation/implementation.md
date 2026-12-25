@@ -371,7 +371,9 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
   và không phát thông báo. Dòng quyết định mới, con trỏ và thông báo nếu có cùng chốt trong PostgreSQL.
 - Decoder Vink Admin dùng fixtures App cho bốn route phản đối và các route lịch sử, sửa sai.
   Chỗ sử dụng UI thuộc lát sau. Quyền phân loại phản đối của Product Moderator vẫn theo OP-02
-  đang mở. Các proposal `ADM-04@r3` và `O-15@r3` vẫn ở `PENDING` trong registry.
+  đang mở. Các proposal `ADM-04@r4` và `O-15@r4` vẫn ở
+  `PENDING` trong registry. `ADM-04@r4` thu hẹp route này về revision đang công khai với `rejected`; code hiện
+  còn nhận revision đã bị từ chối và `approved`, chỉ đổi sau signoff.
 
 ## 7. Web kiểm duyệt
 

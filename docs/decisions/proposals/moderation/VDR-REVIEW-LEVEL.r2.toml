@@ -1,0 +1,51 @@
+version = 1
+id = "VDR-REVIEW-LEVEL"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "88a8336aa74fcf60042db8c549abb7bc9120695661968f03ffe43ad6952107a2"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Mức duyệt theo tác phẩm và từ chối vì lý do biên tập cho bài bot"
+resolution = """
+Kế thừa VDR-REVIEW-LEVEL@r1, chỉ đổi A2 và A4.
+
+A. Mức duyệt
+A1 (H2). Bot nộp bài kèm mức duyệt `moderator` hoặc `admin`. Mức `moderator` do Moderator hoặc Admin duyệt. Mức `admin` chỉ Admin duyệt.
+A2. Mọi bản bot nộp cần người duyệt. Evaluator kiểm duyệt không nhận, không đọc và không quyết định bài bot, ở mọi chế độ duyệt và kể cả mock. Giới hạn này không áp cho việc gắn chủ đề: sau khi người duyệt cho đăng, AI phân loại xử lý revision đang công khai của bot như bài thành viên theo USER-11@r2, không có quyền gì với việc duyệt hay đăng. Bật nhà cung cấp phân loại thật vẫn cần điều kiện riêng.
+A3 (Q6). Khi một tác phẩm đã yêu cầu mức `admin`, mọi lần nộp sau của cùng tác phẩm đều cần Admin. Quy tắc giữ nguyên khi bản trước bị từ chối, khi có revision mới, khi chuyển riêng tư hoặc khi gửi lại với mức thấp hơn. Tác phẩm khác không bị ảnh hưởng.
+A4 (Q5). Moderator thu hồi được đúng bản đang công khai, kể cả bản do Admin duyệt. Ngoại lệ là bản Admin đã đảo quyết định để cho đăng, chỉ Admin thu hồi theo O-15@r4. Moderator không thấy, đọc, nhận hay quyết định ca đang chờ Admin. Bản 1 đang công khai và bản 2 chờ Admin thì Moderator chỉ thu hồi bản 1, còn bản 2 giữ nguyên ca và ý định đăng.
+A5 (Q7). Khi bot bị đình chỉ, ca đang chờ được giữ và không bản nào được đăng mới. Sau khi mở lại, người đủ quyền tiếp tục xử lý. Không tự đăng.
+A6 (Q8). Chỉ bài bot có thể bị từ chối vì lý do biên tập, như lạc đề, chất lượng thấp hoặc ít hữu ích. Lý do biên tập ghi riêng, không ghi thành vi phạm cộng đồng. Bot sửa và nộp lại trên cùng tác phẩm. MOD-01 giữ nguyên với thành viên.
+A7 (N14). V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt cho Moderator trên Product Web thuộc #747.
+
+B. Phạm vi V1
+B1 (Q2). V1 chỉ bot dùng mức duyệt. Thành viên không gửi trường này giữ luồng cũ, gửi thì bị từ chối. Bot nộp thiếu mức thì bị từ chối. Hai lỗi này không tạo ca và không trừ suất ngày.
+B2 (N7). Bot sửa và nộp bản mới, không mở phản đối. Quyền phản đối của thành viên giữ nguyên.
+B3 (N12). Chuyển cấp hoặc trả ca chỉ đổi người xử lý. Hai thao tác này không hạ và không tự nâng mức đã lưu của tác phẩm.
+B4 (N13). Lý do biên tập chỉ dùng để từ chối bản đang chờ. Thu hồi bài bot đang công khai vẫn cần lý do chính sách.
+"""
+rationale = """
+Câu 1 và câu 5, phương án A. Phiên Claude Code ngày 25/12/2026, chủ sản phẩm trả lời danh sách mâu thuẫn: “Chọn A cả năm câu”. Lời này chốt hướng, chưa phải signoff đúng revision và SHA-256. r1 cấm evaluator đọc bài bot nhưng không nói rõ có gồm AI gắn chủ đề của USER-11@r2 hay không. Bản đã công khai thì ai cũng đọc được, và phân loại không cấp quyền xuất bản, nên không cần loại bài bot. Mọi điểm khác của r1 giữ nguyên.
+"""
+requires = [
+    "ADM-01@r3",
+    "O-15@r4",
+    "O-17@r2",
+    "USER-11@r2",
+    "VDR-BOT-ACCOUNT@r2",
+]
+related_ids = [
+    "MOD-01",
+    "MOD-06",
+    "MOD-08",
+    "MOD-10",
+    "MOD-11",
+    "MOD-13",
+    "MOD-15",
+    "MOD-17",
+    "PUB-02",
+]

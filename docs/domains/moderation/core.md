@@ -100,7 +100,7 @@ PUB-06). Chỉ có **Rust thuần + model M4 + replay**; không migration, store
 Tên kiểu, mã từ chối và baseline kỹ thuật là `DESIGN_PROPOSED`; luật là `PRODUCT_CONFIRMED`.
 
 **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** điều tra riêng và gỡ cả bài
-bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). PR2 bỏ module điều tra riêng và lệnh admin gỡ tác phẩm
+bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r3`, `ADM-09@r2` `PENDING`). PR2 bỏ module điều tra riêng và lệnh admin gỡ tác phẩm
 ([PUB-AUTHORITY-01](../publication/author-authority.md#7-nguồn-trong-code-và-điểm-lệch-snapshot-develop5ae7f13e)).
 
 ### Module và hợp đồng

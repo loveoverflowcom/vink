@@ -1,0 +1,32 @@
+version = 1
+id = "O-09"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "5282a2a9faf9480136524e9ea4a10391dc12beaad56516fed47aeb8a1c602b2c"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Trang của bài đã xóa hoặc đã ẩn không để lộ tên tác giả"
+resolution = """
+Trang ở URL cũ sau khi tác giả xóa bài chỉ hiện câu “Nội dung đã được tác giả xoá” và các nhận xét đủ điều kiện. Trang của bài tác giả đã ẩn chỉ hiện câu “Nội dung đã được ẩn” và các nhận xét đủ điều kiện. Cả hai trang không hiện tiêu đề, trích đoạn, thẻ, chủ đề, bộ sưu tập, tên hay ảnh tác giả, kể cả trong metadata và dữ liệu có cấu trúc.
+
+Nhận xét của chính tác giả vẫn được giữ và ghi là “Tác giả”, không bút danh, ảnh, địa chỉ hay liên kết hồ sơ. Quy tắc áp cho cả nhãn “trả lời ai” và dữ liệu API công khai của trang. Tài khoản tác giả đã xóa thì ghi “Tài khoản đã xóa” như mọi nơi khác. Chữ trong nhận xét giữ nguyên, kể cả khi người viết tự nhắc tên tác giả. Tên hiện lại khi bài được công khai trở lại.
+
+Người duyệt nhận xét vẫn thấy danh tính theo quyền hiện hành. Danh sách Đã lưu riêng tư theo VDR-SAVED-WORKS. Trang thu hồi sau kiểm duyệt theo O-17 và vẫn hiện tên tác giả.
+"""
+rationale = """
+Câu 3, phương án A. Phiên Claude Code ngày 25/12/2026, chủ sản phẩm trả lời danh sách mâu thuẫn: “Chọn A cả năm câu”. Lời này chốt hướng, chưa phải signoff đúng revision và SHA-256. O-09@r2 ẩn tên tác giả của trang nhưng nhận xét do tác giả viết vẫn hiện bút danh, nên tên vẫn lộ. Bản này bịt chỗ đó và áp cùng quy tắc cho trang ẩn. Đánh đổi: người đọc biết nhận xét là của tác giả nhưng không biết đó là ai.
+"""
+requires = [
+    "ADM-07@r1",
+    "O-05@r2",
+    "O-08@r3",
+]
+related_ids = [
+    "COM-11",
+    "PUB-04",
+    "PUB-07",
+]

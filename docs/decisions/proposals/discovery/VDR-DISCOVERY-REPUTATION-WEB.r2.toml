@@ -1,0 +1,31 @@
+version = 1
+id = "VDR-DISCOVERY-REPUTATION-WEB"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "f921f6513f694d7d2d3a16a4d5341125af33b6b2f7be359d1d7926b3ffa6c4b6"
+
+[content]
+kind = "product"
+domain = "discovery"
+title = "Phạm vi Search, bảng tác giả và lỗi Ấn trên Web"
+resolution = """
+Khám phá có Tất cả, Đang theo dõi theo phiên và Xếp hạng tác giả theo cờ Reputation.
+Search có Tất cả, Tác phẩm, Tác giả, gồm tìm và gợi ý tác giả. P1=B: Đánh giá cao có
+một bảng điểm hiện hành; chỉ Đang lên có Tuần này / Tháng này, đều là kỳ đang mở.
+P2=A: Hồ sơ giữ khối Ấn với Thử lại riêng khi lỗi tạm thời; trạng thái tắt,
+không có quyền, không tìm thấy và đã xóa ẩn cả khối.
+"""
+rationale = """
+Kế thừa r1 (P1=B, P2=A, phạm vi Web ngày 29/11/2026 trong https://github.com/loveoverflowcom/vink/issues/676 và https://github.com/loveoverflowcom/vink/issues/677). Delta: dùng tên Ấn theo VDR-REPUTATION-NAMING@r1 thay cho “Điểm Vink”. Không đổi hành vi.
+"""
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-REPUTATION-NAMING@r1",
+]
+related_ids = [
+    "UX-02",
+    "VDR-DISCOVERY-FOLLOWING-VISIBILITY",
+    "VDR-REPUTATION",
+]

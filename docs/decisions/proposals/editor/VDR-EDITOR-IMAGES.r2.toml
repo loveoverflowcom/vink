@@ -1,0 +1,31 @@
+version = 1
+id = "VDR-EDITOR-IMAGES"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "7548867433c3551d5703aea940454b8a46703659645275cfcb4f1b9f3d851ac5"
+
+[content]
+kind = "product"
+domain = "editor"
+title = "Ảnh minh họa xen giữa các đoạn trong Bàn viết, đọc song song và viết Web trước"
+resolution = """
+Tác giả dán, thả hoặc chọn ảnh tĩnh ngay trong bài Markdown và tiếp tục viết khi đang tải. Hiện từng ảnh tại chỗ theo thứ tự tác giả đặt. Hủy, thử lại hoặc hoàn tác từng lượt mà không mất chữ, khổ thơ, vùng chọn hay bộ gõ tiếng Việt. Bảo vệ phần chưa lưu khi rời bài. Chỉ coi ảnh đã lưu khi máy chủ xác nhận phiên bản nháp có ảnh ấy. Giữ quy tắc có chữ để tạo nháp và gửi duyệt.
+Ảnh nháp thuộc tác giả. Bản gửi giữ đúng ảnh để kiểm duyệt. Quyền đọc ảnh theo đúng bản và quyền đọc tác phẩm hiện tại. Không tự gửi ảnh cho AI. Chưa mở gửi bài có ảnh khi người duyệt chưa xem được ảnh của bản đó. Giữ nguyên bình luận, avatar và lịch sử.
+Phần đọc ảnh trên CMP Mobile được làm song song với Web. Phần chèn ảnh khi viết trên CMP chỉ bắt đầu sau khi Web, kể cả trình duyệt di động, đã hoàn tất và nghiệm thu, và khi có host sản phẩm.
+"""
+rationale = """
+Câu 4, phương án A. Phiên Claude Code ngày 25/12/2026, chủ sản phẩm trả lời danh sách mâu thuẫn: “Chọn A cả năm câu”. Lời này chốt hướng, chưa phải signoff đúng revision và SHA-256. r1 buộc nghiệm thu toàn bộ Web trước mọi phần CMP, trong khi phần đọc ảnh CMP đã được giao và làm trước trong epic #1212. Đọc ảnh không đổi cách soạn nên làm song song được. Trải nghiệm chèn ảnh cần Web làm chuẩn trước. Ảnh gắn với mạch kể và đi cùng bản được duyệt, các phần khác của r1 giữ nguyên.
+"""
+related_ids = [
+    "MOD-05",
+    "PUB-01",
+    "PUB-02",
+    "PUB-03",
+    "WR-01",
+    "WR-02",
+    "WR-03",
+    "WR-07",
+    "WR-08",
+]

@@ -1,0 +1,34 @@
+version = 1
+id = "ADM-04"
+revision = 4
+
+[base]
+revision = 3
+sha256 = "722cc4de5792ad0961ba895fac5939c3ba2b044e561df5dc28f1fc72d13c94eb"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Kết luận phản đối V1 và sửa sai chủ động với bản đang công khai"
+resolution = """
+Giữ ADM-04@r1: quyết định bất lợi đủ điều kiện của AI hoặc Moderator có thể bị phản đối; một hồ sơ cho mỗi decision version. Chỉ Admin trên Staff kết luận hồ sơ mở, giữ hoặc đảo có lý do và phiên bản mới, chỉ công khai nếu ý định hiện hành còn trỏ đúng revision. Moderator có thể phân loại nếu policy cho phép, không có quyền kết luận hoặc đọc snapshot phản đối. Giữ Q1–Q5 của ADM-04@r2: lý do tùy chọn và payload đầu, xác nhận khi tiếp nhận và đúng một thông báo khi kết luận, tự đóng khi chuyển riêng tư/xóa và không hủy riêng, vào từ Bàn viết hoặc Thông báo, không SLA hoặc tự kết luận theo thời gian.
+
+Admin chủ động sửa sai chỉ với revision đang công khai, và kết quả duy nhất là thu hồi xuất bản. Việc này theo đúng quy trình thẩm quyền, target/version và audit, ghi quyết định kế tiếp và giữ lịch sử.
+
+Admin không chủ động duyệt lại revision đã bị từ chối hoặc đã bị thu hồi. Revision đó chỉ được công khai lại khi tác giả phản đối thành công. Khi không phản đối được hoặc không muốn phản đối, tác giả gửi revision mới. Khi phản đối còn mở, dùng đường kết luận hồ sơ.
+
+Quyết định của Admin không phản đối được. Nếu Admin thu hồi nhầm, đường để đăng lại là tác giả gửi revision mới.
+"""
+rationale = """
+Câu 2, phương án A. Phiên Claude Code ngày 25/12/2026, chủ sản phẩm trả lời danh sách mâu thuẫn: “Chọn A cả năm câu”. Lời này chốt hướng, chưa phải signoff đúng revision và SHA-256. ADM-04@r3 cho Admin đảo cả revision đã bị từ chối, trong khi ADM-09@r2 không cho đọc revision đó khi ca đã đóng và không có phản đối. Admin sẽ duyệt cho đăng một bài mình không được đọc. Bản này giữ giới hạn đọc và thu hẹp quyền sửa sai. Đánh đổi: một lần từ chối nhầm mà tác giả không phản đối thì Admin không tự sửa được. API sửa sai của #798 hiện còn nhận revision đã bị từ chối và verdict `approved`, cần thu hẹp sau signoff.
+"""
+requires = [
+    "ADM-09@r2",
+    "O-15@r4",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "MOD-10",
+    "MOD-13",
+    "MOD-15",
+]

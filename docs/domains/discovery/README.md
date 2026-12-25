@@ -63,7 +63,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 | [Đề xuất = đánh giá cao + gần đây](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L45) · `USER-12@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Top 100 theo đánh giá cao](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L46) · `USER-13@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Phân trang và tìm toàn corpus tác phẩm của tác giả](../../../docs/decisions/proposals/discovery/VDR-DESK-PAGINATION.r1.toml) · `VDR-DESK-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Phạm vi Search, bảng tác giả và lỗi Điểm Vink trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r1.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Phạm vi Search, bảng tác giả và lỗi Điểm Vink trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r1.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Phạm vi Search, bảng tác giả và lỗi Ấn trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r2.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 

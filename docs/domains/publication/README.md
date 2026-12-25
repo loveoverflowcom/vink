@@ -34,9 +34,11 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 | [Xóa bài khi đang “Chỉ mình tôi” (từng công khai) có để lại tombstone?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L81) · `O-05@r1` | Sản phẩm | OPEN | Lịch sử |
 | [Xóa bài khi đang “Chỉ mình tôi” (từng công khai) có để lại tombstone?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L188) · `O-05@r2` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Retention/purge vật lý sau khi tác giả xóa](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L84) · `O-08@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Retention/purge vật lý sau khi tác giả xóa](../../../docs/decisions/proposals/publication/O-08.r2.toml) · `O-08@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/publication/O-08.r2.toml) | Hiệu lực · mới nhất |
+| [Retention/purge vật lý sau khi tác giả xóa](../../../docs/decisions/proposals/publication/O-08.r2.toml) · `O-08@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/publication/O-08.r2.toml) | Hiệu lực |
+| [Retention/purge vật lý sau khi tác giả xóa](../../../docs/decisions/proposals/publication/O-08.r3.toml) · `O-08@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tombstone hiển thị gì ngoài câu thông báo](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L85) · `O-09@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Trang thay thế của bài đã xóa chỉ có câu thông báo và nhận xét đủ điều kiện](../../../docs/decisions/proposals/publication/O-09.r2.toml) · `O-09@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Trang thay thế của bài đã xóa chỉ có câu thông báo và nhận xét đủ điều kiện](../../../docs/decisions/proposals/publication/O-09.r2.toml) · `O-09@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Trang của bài đã xóa hoặc đã ẩn không để lộ tên tác giả](../../../docs/decisions/proposals/publication/O-09.r3.toml) · `O-09@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Khôi phục bài đã xóa / bài bị kiểm duyệt gỡ](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L86) · `O-10@r1` | Sản phẩm | OPEN | Lịch sử |
 | [Khôi phục bài đã xóa / bài bị kiểm duyệt gỡ](../../../docs/decisions/proposals/publication/O-10.r2.toml) · `O-10@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/publication/O-10.r2.toml) | Hiệu lực · mới nhất |
 | [Trang ở URL cũ sau khi moderator bác bản đang đăng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L190) · `O-17@r1` | Sản phẩm | OPEN | Lịch sử |
@@ -145,5 +147,5 @@ Chỉ tác giả xóa tác phẩm, ở mọi trạng thái đang hoạt động;
 
 - **Nghiệm thu** — Moderator hoặc admin xóa tác phẩm: không có lệnh. Tác giả xóa khi bài là nháp, đang chờ duyệt, đang công khai, ở trang ẩn hay bị thu hồi xuất bản: URL cũ đúng PUB-04/05 và O-17. Bản công khai bị thu hồi, tác giả gửi bản mới và bản đó được duyệt: bài trở lại. Xóa tài khoản không ghi tác phẩm là admin gỡ
 - **Đề xuất UX và dữ liệu** — Hành động kiểm duyệt trên tác phẩm gọi là “từ chối xuất bản” và “thu hồi xuất bản”; “gỡ” và “xóa” chỉ dành cho tác giả. Ma trận vai trò × trạng thái, chuyển trạng thái và ma trận liên miền ở [PUB-AUTHORITY-01](author-authority.md). Đề xuất `PENDING`: xóa khi bị thu hồi xuất bản trả không tìm thấy (O-17@r3). Đã chốt: terminal và hộp thoại xóa (O-10@r2), dọn dữ liệu (O-08@r2)
-- **Mốc truy vết trong nguồn** — [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026; registry ADM-03@r2, ADM-09@r2 `PENDING`
+- **Mốc truy vết trong nguồn** — [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026; registry ADM-03@r3, ADM-09@r2 `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

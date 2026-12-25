@@ -19,7 +19,7 @@ lõi quản trị ở [ADMIN-CORE-01](core.md#admin-moderation-core--admin-core-
 **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** chủ sản phẩm bỏ gỡ cả bài của admin và điều tra riêng.
 Kiểm duyệt chỉ từ chối xuất bản bản được gửi duyệt, thu hồi xuất bản bản đang công khai và đọc theo
 MOD-15; “gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. §2, §3, §5.1, §5.3, §5.7, §6–§8 đã theo
-hướng này; registry `ADM-03@r2`, `ADM-09@r2`, `ADM-10@r2` còn `PENDING`. Ma trận vai trò × trạng thái,
+hướng này; registry `ADM-03@r3`, `ADM-09@r2`, `ADM-10@r2` còn `PENDING`. Ma trận vai trò × trạng thái,
 ma trận liên miền và bàn giao: [PUB-AUTHORITY-01](../publication/author-authority.md).
 
 ## 1. Hiện trạng (`CURRENT_IMPLEMENTATION`, base `develop@4aeb083` + lõi thuần #150/#151)

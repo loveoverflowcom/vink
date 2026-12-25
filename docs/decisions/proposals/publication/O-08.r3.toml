@@ -1,0 +1,38 @@
+version = 1
+id = "O-08"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "771dab4ff54900e07ef292479d437b3623e7b7d753ce2e695eb4cd002d6ac23e"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Retention/purge vật lý sau khi tác giả xóa"
+resolution = """
+Khi tác giả xóa tác phẩm, hàng rào hiển thị có hiệu lực trong cùng commit: không còn đường đọc thân bài, tiêu đề, metadata, trích đoạn hay listing, và cache dùng chung không phục vụ lại nội dung. Dữ liệu chính được dọn ngay khi khả thi; 30 ngày như DEL-08 là hạn tối đa, không phải thời gian giữ có chủ đích.
+
+Phạm vi:
+- Xóa: bản nháp, nội dung và mọi revision; tiêu đề, metadata snapshot, thẻ và ảnh riêng của tác phẩm; lượt xem.
+- Xóa mọi bản sao nội dung nằm ngoài bảng chính: lời nhắn và lý do kiểm duyệt dạng văn bản, payload job đánh giá, ca, hồ sơ phản đối, outbox, cache và log ứng dụng.
+- Giữ theo vòng đời riêng: mọi nhận xét dưới tác phẩm, gồm cả nhận xét do chính tác giả viết. Tác giả vẫn tự gỡ được nhận xét của mình. Cách ghi tên trên trang ở URL cũ theo O-09@r3. Khi xóa tài khoản, nhận xét của người đó theo chính sách xóa tài khoản.
+- Giữ tối thiểu, không chứa nội dung: `WorkId`, chủ sở hữu, lifecycle và provenance xóa, thời điểm, ID và digest revision, lịch sử quyết định kiểm duyệt (mã lý do, actor, căn cứ quyền, policy, phiên bản) không kèm thân bài hay trích đoạn, receipt chống replay, và con trỏ tombstone không kèm nội dung khi O-05@r2 áp dụng.
+- Bản sao lưu hạ tầng theo chu kỳ hiện hành như DEL. Khôi phục từ bản sao lưu phải áp lại hàng rào xóa và không hồi sinh tác phẩm.
+
+Không kéo dài retention để phục vụ kiểm duyệt hay điều tra.
+"""
+rationale = """
+Câu 3, phương án A. Phiên Claude Code ngày 25/12/2026, chủ sản phẩm trả lời danh sách mâu thuẫn: “Chọn A cả năm câu”. Lời này chốt hướng, chưa phải signoff đúng revision và SHA-256. O-08@r2 chỉ nói giữ nhận xét của người khác, để trống nhận xét của chính tác giả. Bản này giữ cả hai loại để mạch trao đổi không bị đứt. Phạm vi dọn, hạn 30 ngày và quy tắc không khôi phục của O-08@r2 giữ nguyên.
+"""
+requires = [
+    "O-05@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "COM-11",
+    "DEL-08",
+    "PUB-03",
+    "PUB-04",
+    "PUB-08",
+]
