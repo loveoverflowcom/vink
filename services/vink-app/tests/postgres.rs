@@ -139,6 +139,8 @@ mod author_delete;
 mod author_discovery;
 #[path = "postgres/author_works.rs"]
 mod author_works;
+#[path = "postgres/automation.rs"]
+mod automation;
 #[path = "postgres/canonical_document.rs"]
 mod canonical_document;
 #[path = "postgres/collections.rs"]

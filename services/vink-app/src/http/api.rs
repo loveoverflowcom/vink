@@ -246,7 +246,9 @@ pub fn routes(state: AppState) -> Router<AppState> {
 }
 
 /// CSRF/Origin seam for unsafe methods: browsers always send `Origin` on PUT/POST, so a missing
-/// or foreign origin is refused before any use case runs.
+/// or foreign origin is refused before any use case runs. Only a bot that Identity confirmed for
+/// `automation` in this request may omit `Origin` (#1280): it sends no cookie, so there is no
+/// ambient credential to forge a request with. An `Origin` it does send must still match.
 async fn require_same_origin(
     State(state): State<AppState>,
     request: Request,
@@ -263,7 +265,9 @@ async fn require_same_origin(
     let allowed = origins.next().and_then(|value| value.to_str().ok())
         == Some(&*state.public_origin)
         && origins.next().is_none();
-    if allowed {
+    let program = super::automation::actor(request.extensions()).is_some()
+        && !request.headers().contains_key(header::ORIGIN);
+    if allowed || program {
         next.run(request).await
     } else {
         (

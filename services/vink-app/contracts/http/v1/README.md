@@ -94,7 +94,12 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
   content field. [Complete error fixture](fixtures/error.submission_validation_failed.json).
 - Unknown request fields are rejected.
 - Unsafe methods (`POST`, `PUT`, `DELETE`) require an `Origin` header equal to the server's
-  `VINK_PUBLIC_ORIGIN`; otherwise `403 forbidden` before any use case runs.
+  `VINK_PUBLIC_ORIGIN`; otherwise `403 forbidden` before any use case runs. Only a bot token that
+  Identity confirmed for `automation` in the same request may omit it.
+- **Bot tokens (#1280):** `Authorization: Bearer vink_a1_…`, without any `Cookie`, on twelve
+  operations while `VINK_AUTOMATION=enabled` (default `disabled`). Everywhere else, public routes
+  included, a request carrying one is refused before its handler. The operations and answers are in
+  [bot accounts](../../../../../docs/domains/accounts/bot-accounts.md#app-xử-lý-token-bot).
 - Draft endpoints act for the principal resolved **by the server**. No authority is
   configured in production yet (D-05), so they answer `401` there. Nothing in the request
   body or a header such as `x-user-id` selects the actor. Draft responses carry

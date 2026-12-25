@@ -25,8 +25,8 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 
-use axum::http::header;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, header};
 
 use client::{CallError, Verification};
 pub use client::{IdentityClient, SessionPurpose};
@@ -106,6 +106,59 @@ pub struct StaffSessionFacts {
     pub expires_at: OffsetDateTime,
 }
 
+/// Prefix of the tokens Identity issues for programs (#1279). It selects the automation branch
+/// of the HTTP edge and grants nothing.
+pub const AUTOMATION_TOKEN_PREFIX: &str = "vink_a1_";
+
+/// What a request presents at the automation branch.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AutomationPresented<'a> {
+    /// No automation token anywhere: a member, a guest or Staff, handled as before.
+    None,
+    Token(&'a str),
+    /// The prefix appears, but not as exactly one `Authorization: Bearer` without any cookie.
+    Refused,
+}
+
+/// The automation token of a request. The prefix anywhere in `Authorization` or `Cookie` claims
+/// the request for this branch, so a malformed or misplaced token is never read as no credential
+/// and a cookie next to it never acts.
+pub fn presented_automation_credential(headers: &HeaderMap) -> AutomationPresented<'_> {
+    let claims = |name| {
+        headers.get_all(name).iter().any(|value: &HeaderValue| {
+            value
+                .as_bytes()
+                .windows(AUTOMATION_TOKEN_PREFIX.len())
+                .any(|part| part == AUTOMATION_TOKEN_PREFIX.as_bytes())
+        })
+    };
+    if !claims(header::AUTHORIZATION) && !claims(header::COOKIE) {
+        return AutomationPresented::None;
+    }
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    match (values.next(), values.next()) {
+        (Some(value), None) if !headers.contains_key(header::COOKIE) => value
+            .to_str()
+            .ok()
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .filter(|token| token.starts_with(AUTOMATION_TOKEN_PREFIX) && acceptable(token))
+            .map_or(AutomationPresented::Refused, AutomationPresented::Token),
+        _ => AutomationPresented::Refused,
+    }
+}
+
+/// Identity's answer for an automation token. Authentication only: the App then checks the bot's
+/// binding and standing on every request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutomationCredential {
+    Subject(SubjectKey),
+    /// Unknown, expired, revoked, of a disabled subject, or not an automation token.
+    Rejected,
+    /// Identity could not decide or did not confirm the automation purpose.
+    Unavailable,
+}
+pub type AutomationFuture<'a> = Pin<Box<dyn Future<Output = AutomationCredential> + Send + 'a>>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
     /// The server decided that this request acts as this principal.
@@ -165,6 +218,13 @@ pub trait IdentityResolver: Send + Sync + 'static {
     fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
         let _ = credential;
         Box::pin(std::future::ready(StaffCredential::Rejected))
+    }
+
+    /// Verifies a program's token (#1280). Only the Identity-backed resolver can decide one; for
+    /// every other resolver nothing is verifiable, which is never the same as a wrong token.
+    fn verify_automation<'a>(&'a self, token: &'a str) -> AutomationFuture<'a> {
+        let _ = token;
+        Box::pin(std::future::ready(AutomationCredential::Unavailable))
     }
 
     /// Diagnostic host hint only. Production resolvers never expose a marker. It grants
@@ -353,6 +413,38 @@ impl IdentityResolver for IdentityService {
                         "identity could not decide a staff credential"
                     );
                     StaffCredential::Unavailable
+                }
+            }
+        })
+    }
+
+    fn verify_automation<'a>(&'a self, token: &'a str) -> AutomationFuture<'a> {
+        Box::pin(async move {
+            match self
+                .client
+                .verify_for(token, SessionPurpose::Automation)
+                .await
+            {
+                Ok(Verification::Authenticated {
+                    authority, subject, ..
+                }) => SubjectKey::new(&authority, &subject).map_or_else(
+                    || {
+                        tracing::warn!("identity answered a program outside the contract");
+                        AutomationCredential::Unavailable
+                    },
+                    AutomationCredential::Subject,
+                ),
+                Ok(Verification::Rejected) => AutomationCredential::Rejected,
+                Err(CallError::NoAuthority) => {
+                    tracing::warn!("identity has no authority to verify automation tokens");
+                    AutomationCredential::Unavailable
+                }
+                Err(CallError::Unavailable(failure)) => {
+                    tracing::warn!(
+                        reason = failure.label(),
+                        "identity could not decide an automation token"
+                    );
+                    AutomationCredential::Unavailable
                 }
             }
         })

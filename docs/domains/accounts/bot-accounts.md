@@ -9,7 +9,7 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App chưa nhận token ở route nào ([#1280](https://github.com/loveoverflowcom/vink/issues/1280)). Mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
+| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App nhận token bot ở đúng 12 thao tác khi `VINK_AUTOMATION=enabled`, mặc định tắt ([#1280](https://github.com/loveoverflowcom/vink/issues/1280), [mục 3](#app-xử-lý-token-bot)). Mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
 | Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API. [PR #1332](https://github.com/loveoverflowcom/vink/pull/1332) và [#1279](https://github.com/loveoverflowcom/vink/issues/1279) ghi kết quả kiểm token ở Identity và client App |
 
 **Ngoài phạm vi V1:** chương trình soạn bài, token cho thành viên, refresh token, trang quản lý bot trong Vink Admin,
@@ -99,6 +99,28 @@ Token chỉ dùng được cho 12 cặp phương thức và đường dẫn dư�
 | `POST /works/{id}/publication/request-public` · `POST /works/{id}/publication/set-private` | Xin công khai, chuyển riêng tư |
 
 Đường dẫn công khai như `GET /works` và `GET /tags` gọi không kèm token. Cặp mới thêm vào API mặc định không mở cho bot.
+
+### App xử lý token bot
+
+[Lớp chặn ở router](../../../services/vink-app/src/http/automation.rs) chạy trước mọi handler, route công khai và đường dẫn cũ.
+Lớp này so phương thức với mẫu route đã khớp. Request có tiền tố `vink_a1_` trong `Authorization` hoặc `Cookie`
+không bao giờ được xử lý như khách hay chủ của cookie.
+
+| Tình huống | Trả lời |
+| --- | --- |
+| Cổng `VINK_AUTOMATION` tắt hoặc thiếu | `401 unauthenticated` ở mọi đường dẫn |
+| Hai header `Authorization`, kèm `Cookie`, không phải `Bearer`, token sai dạng, sai, hết hạn hoặc đã thu hồi | `401 unauthenticated`, đếm theo mạng. Quá 30 lần trong 15 phút trả `429` kèm `Retry-After` |
+| Ngoài 12 cặp, kể cả host Staff | `403 forbidden`, không hỏi Identity và không đếm |
+| Token đúng nhưng chủ thể chưa gắn với bot | `401 unauthenticated`, không tự tạo principal |
+| Bot bị đình chỉ | `403 principal_suspended` |
+| Identity hoặc database App không trả lời được | `503 dependency_unavailable`, không đếm là token sai |
+| Lệnh ghi không có `Origin` | Được, chỉ sau khi Identity xác nhận `automation` |
+| Lệnh ghi có `Origin` khác origin công khai | `403 forbidden` |
+| Quá 60 lệnh ghi mỗi phút, tính chung mọi token của bot | `429 rate_limited` kèm `Retry-After` |
+
+`HEAD` theo quyền của `GET`. Mọi phản hồi là `no-store`. Token đúng vẫn dùng được khi mạng đó đã vượt trần token sai.
+Lệnh ghi kiểm lại đình chỉ trong giao dịch. Thu hồi token có hiệu lực từ request kế tiếp, không dừng request đã qua bước xác minh.
+Ngữ cảnh tài khoản của bot không có `notification_scope` và `web_push_available`.
 
 ## 4. Hạn mức
 

@@ -23,6 +23,7 @@ use serde_json::Value;
 use super::{Run, expect, request, sql};
 use crate::lifecycle;
 
+mod automation_edge;
 mod external_unlink;
 mod google_sign_in;
 mod password_cutover;

@@ -48,6 +48,9 @@ pub struct Config {
     /// `VINK_AUTH_GOOGLE`: whether Google OIDC sign-in routes are open. Default `disabled` in
     /// every profile; requires `VINK_AUTH_SIGN_IN=enabled` and `VINK_IDENTITY_SOCKET`.
     pub auth_google_enabled: bool,
+    /// `VINK_AUTOMATION`: whether bot tokens are accepted (#1280). Default `disabled` in every
+    /// profile; requires `VINK_IDENTITY_SOCKET`. No environment enables it before #1297.
+    pub automation_enabled: bool,
     /// Kill switch for the personalized Explore mode and its private reads.
     pub following_feed_enabled: bool,
     /// Shows the unapproved drafts of `/privacy` and `/terms` (#1238). Off everywhere by default.
@@ -175,6 +178,7 @@ impl fmt::Debug for Config {
             .field("identity", &self.identity)
             .field("sign_in_enabled", &self.sign_in_enabled)
             .field("auth_google_enabled", &self.auth_google_enabled)
+            .field("automation_enabled", &self.automation_enabled)
             .field("following_feed_enabled", &self.following_feed_enabled)
             .field("legal_draft", &self.legal_draft)
             .field("reputation_reads", &self.reputation_reads)
@@ -360,6 +364,20 @@ impl Config {
                 false
             }
         };
+        let automation_enabled = match value("VINK_AUTOMATION").as_deref().map(str::trim) {
+            None | Some("disabled") => false,
+            Some("enabled") => true,
+            Some(_) => {
+                problems.push("VINK_AUTOMATION: expected `enabled` or `disabled`".into());
+                false
+            }
+        };
+        if automation_enabled && identity.is_none() {
+            problems.push(
+                "VINK_AUTOMATION: `enabled` needs VINK_IDENTITY_SOCKET (the Identity process)"
+                    .into(),
+            );
+        }
         let reputation_reads = match value("VINK_REPUTATION_READS").as_deref() {
             None | Some("disabled") => false,
             Some("enabled") => true,
@@ -470,6 +488,7 @@ impl Config {
                 identity,
                 sign_in_enabled,
                 auth_google_enabled,
+                automation_enabled,
                 following_feed_enabled,
                 legal_draft,
                 reputation_reads,
@@ -943,6 +962,23 @@ mod tests {
         ])
         .unwrap_err();
         assert!(error.to_string().contains("VINK_IDENTITY_SOCKET"));
+        // Bot tokens (#1280): off in every profile, and only with an Identity to verify them.
+        assert!(!production.automation_enabled);
+        let local = with(&[("VINK_PROFILE", "local")]).unwrap();
+        assert!(!local.automation_enabled);
+        for (value, enabled) in [("enabled", true), ("disabled", false), (" ", false)] {
+            let config = with(&[("VINK_AUTOMATION", value)]).unwrap();
+            assert_eq!(config.automation_enabled, enabled, "{value:?}");
+        }
+        let error = with(&[("VINK_AUTOMATION", "yes")]).unwrap_err();
+        assert!(error.to_string().contains("VINK_AUTOMATION: expected"));
+        let error = load(&[
+            ("DATABASE_URL", URL),
+            ("VINK_PROFILE", "local"),
+            ("VINK_AUTOMATION", "enabled"),
+        ])
+        .unwrap_err();
+        assert!(error.to_string().contains("needs VINK_IDENTITY_SOCKET"));
         assert!(production.trusted_proxies.is_empty());
         assert!(
             with(&[("VINK_AUTH_SIGN_IN", "enabled")])

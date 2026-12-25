@@ -106,6 +106,7 @@ impl ApiDomain {
                 (U::App, Some("http::contract::")),
                 (U::App, Some("http::reports::tests::")),
                 (U::App, Some("http::auth::tests::")),
+                (U::App, Some("http::automation::tests::")),
                 (U::App, Some("http::auth::google::tests::")),
                 (U::App, Some("http::identity_tests::google_")),
                 (U::App, Some("http::auth::staff::tests::")),
@@ -123,6 +124,7 @@ impl ApiDomain {
             ],
             Self::Auth => &[
                 (U::App, Some("http::auth::tests::")),
+                (U::App, Some("http::automation::tests::")),
                 (U::App, Some("http::auth::google::tests::")),
                 (U::App, Some("http::identity_tests::google_")),
                 (U::App, Some("identity::client::")),
@@ -278,6 +280,7 @@ impl ApiDomain {
             Self::Auth => &[
                 (U::App, Some("principal::")),
                 (U::App, Some("abuse::")),
+                (U::App, Some("automation::")),
                 (U::App, Some("account_deletion::")),
                 (U::Identity, None),
             ],
@@ -419,7 +422,7 @@ impl ApiLiveScenario {
         match self {
             Self::All => "every headless multi-binary API live scenario",
             Self::IdentityRpc => {
-                "real vink-identity Unix socket contract, peer-UID refusal, deadline, automation tokens and Google sign-in up to a refusing proxy"
+                "real vink-identity Unix socket contract, peer-UID refusal, deadline, automation tokens (also through vink-app serve-api) and Google sign-in up to a refusing proxy"
             }
             Self::StaffSession => {
                 "real vink-app serve-api + vink-identity: Staff closed/locked, 2FA, 8h TTL, 5m reauth, isolation, seat/revoke/disable; Guest, Member, Author, editorial mock and in-flight Moderator revocation"
@@ -439,8 +442,9 @@ impl ApiLiveScenario {
         }
     }
 
+    /// Every scenario reaches `serve-api`, `identity-rpc` through its bot token step (#1280).
     pub fn needs_app(self) -> bool {
-        !matches!(self, Self::IdentityRpc)
+        true
     }
 
     pub fn needs_identity(self) -> bool {
@@ -713,7 +717,7 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                 id: format!("live:{}", concrete.name()),
                 kind: "live",
                 owner: match concrete {
-                    ApiLiveScenario::IdentityRpc => "vink-identity".into(),
+                    ApiLiveScenario::IdentityRpc => "vink-app (serve-api) + vink-identity".into(),
                     ApiLiveScenario::StaffSession => "vink-app (serve-api) + vink-identity + vink-worker".into(),
                     ApiLiveScenario::PasswordCutover => {
                         "vink-app (serve-api) + vink-identity".into()

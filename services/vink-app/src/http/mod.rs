@@ -5,6 +5,7 @@ mod appeals;
 mod auth;
 mod author_discovery;
 mod author_works;
+mod automation;
 #[cfg(test)]
 mod catalog_tests;
 mod collections;
@@ -129,6 +130,9 @@ pub struct AppState {
     /// Whether Google OIDC sign-in routes may start or complete flows (`VINK_AUTH_GOOGLE`).
     /// Off by default everywhere; requires `sign_in_enabled` and Identity capability.
     pub google_enabled: bool,
+    /// Whether bot tokens are accepted at all (`VINK_AUTOMATION`, #1280). Off by default
+    /// everywhere; while off, a request carrying one is refused, never served as a guest.
+    pub automation_enabled: bool,
     google_capabilities: Arc<auth::google::CapabilityCache>,
     recovery_fixture: bool,
     taxonomy_playground: bool,
@@ -205,6 +209,7 @@ impl AppState {
             sign_in: None,
             sign_in_enabled: true,
             google_enabled: false,
+            automation_enabled: false,
             google_capabilities: Arc::default(),
             recovery_fixture: false,
             taxonomy_playground: false,
@@ -279,6 +284,11 @@ impl AppState {
 
     pub fn with_google_enabled(mut self, enabled: bool) -> Self {
         self.google_enabled = enabled;
+        self
+    }
+
+    pub fn with_automation_enabled(mut self, enabled: bool) -> Self {
+        self.automation_enabled = enabled;
         self
     }
 
@@ -381,6 +391,10 @@ impl FromRequestParts<AppState> for Actor {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        // A bot was already verified, bound and admitted to this operation by the edge.
+        if let Some(bot) = automation::actor(&parts.extensions) {
+            return Ok(Self(Some(bot)));
+        }
         let peer = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
@@ -502,6 +516,10 @@ pub fn api_router(state: AppState) -> Router {
             state.clone(),
             documents::probe,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            automation::guard,
+        ))
         .layer(TraceLayer::new_for_http().make_span_with(request_span))
         .with_state(state)
 }
@@ -516,6 +534,10 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             documents::render,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            automation::guard,
         ))
         .layer(TraceLayer::new_for_http().make_span_with(request_span))
         .with_state(state)
@@ -1919,6 +1941,16 @@ mod identity_tests {
                 crate::domain::abuse::Admission::Admitted,
             )))
         }
+
+        fn admit_principal<'a>(
+            &'a self,
+            _: &'a crate::domain::abuse::RateLimit,
+            _: PrincipalId,
+        ) -> AdmitFuture<'a> {
+            Box::pin(std::future::ready(Ok(
+                crate::domain::abuse::Admission::Admitted,
+            )))
+        }
     }
 
     /// Refuses (`Some`) or cannot count (`None`), and records the networks it was asked about.
@@ -1943,6 +1975,14 @@ mod identity_tests {
                 )),
             };
             Box::pin(std::future::ready(answer))
+        }
+
+        fn admit_principal<'a>(
+            &'a self,
+            _: &'a crate::domain::abuse::RateLimit,
+            _: PrincipalId,
+        ) -> AdmitFuture<'a> {
+            unreachable!("sign-in counts networks only")
         }
     }
 
