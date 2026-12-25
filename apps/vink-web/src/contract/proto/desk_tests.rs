@@ -632,7 +632,7 @@ fn saved_works_match_the_provider() {
 #[test]
 fn collections_match_the_provider() {
     use crate::contract::collections::{
-        Audience, Command, Listing, Metadata, OwnerCollection, OwnerListing, Page,
+        Audience, Command, Listing, MemberStatus, Metadata, OwnerCollection, OwnerListing, Page,
         PublicCollection, ReadingContext, Receipt,
     };
     let _: PublicCollection = twin("collections.public-page");
@@ -649,6 +649,20 @@ fn collections_match_the_provider() {
     assert_eq!(detail.audience, Audience::Public);
     assert_eq!(owner.items[0].member_count, Some(detail.members.len()));
     assert_eq!(detail.members[1].title, None);
+    assert_eq!(detail.members[0].status, Some(MemberStatus::Pending));
+    assert_eq!(detail.members[1].status, None);
+    // A legacy server omits the field and a newer one may name a state this page lacks.
+    let mut wire =
+        collections_pb::OwnerCollection::decode(bytes("collections.owner-detail.pb").as_slice())
+            .unwrap();
+    for (sent, expected) in [
+        (None, None),
+        (Some("later".to_owned()), Some(MemberStatus::Unknown)),
+    ] {
+        wire.members[0].status = sent;
+        let detail = OwnerCollection::try_from(wire.clone()).unwrap();
+        assert_eq!(detail.members[0].status, expected);
+    }
     let listing: Page<Listing> = pb("collections.listing-page.pb");
     assert_eq!(listing.items[0].readable_count, 1);
     let context: Option<ReadingContext> = pb("collections.context.pb");

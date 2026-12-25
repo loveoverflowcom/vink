@@ -718,6 +718,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "4": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},

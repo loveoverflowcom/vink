@@ -715,6 +715,7 @@ impl ToProto for wire::OwnerCollection {
                     work_id: member.work_id.to_string(),
                     available: member.available,
                     title: member.title.clone(),
+                    status: member.status.as_ref().map(token),
                 })
                 .collect(),
         }

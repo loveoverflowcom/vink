@@ -37,11 +37,15 @@ chỉnh sửa bộ. Lệnh `edit` thiếu `expected_audience` cũng trả `422 v
 Trong Protobuf, `CommandRequest` `reserved` các số/tên `6 ("request_public")`, `7 ("make_private")`
 và `OwnerCollection` `reserved` `2 ("requested_audience")`, `3 ("review")`.
 
-Owner nhận đủ tối đa 256 `members` theo thứ tự, gồm `{work_id,available,title?}`.
+Owner nhận đủ tối đa 256 `members` theo thứ tự, gồm `{work_id,available,title?,status?}`.
 Tựa đề dùng bản đang viết, hoặc revision mới nhất khi thiếu bản đang viết, cùng nguồn với
 Bàn viết. App lấy tựa đề và membership trong một câu truy vấn của snapshot owner, không kèm
 nội dung tác phẩm. Khi `available=false`, App bỏ trường `title` và Web hiển thị mục không
-khả dụng. Các tham chiếu này vẫn có thể đổi thứ tự hoặc bỏ khỏi tuyển tập. Chủ sở hữu có thể thêm
+khả dụng. `status` cho tác giả biết vì sao khách chưa đọc được bài, xét theo thứ tự:
+`published` (đang có trong projection công khai, kể cả khi bản sửa chờ duyệt hoặc bị từ chối),
+`hidden` (bị ẩn sau kiểm duyệt), `private`, `pending` (chờ evaluator hoặc người duyệt), `rejected`,
+`unpublished`. App bỏ trường này khi `available=false`; máy chủ cũ không gửi. Web không hiện gì khi
+thiếu trường hoặc gặp giá trị lạ. Phản hồi công khai không có `status`. Các tham chiếu này vẫn có thể đổi thứ tự hoặc bỏ khỏi tuyển tập. Chủ sở hữu có thể thêm
 tác phẩm đang còn sống, kể cả bản nháp, bài riêng tư và bài đang chờ xét duyệt. Mỗi cặp tuyển tập/bài chỉ lưu một membership. Bỏ rồi thêm lại đưa bài về cuối.
 
 Sau thay đổi thật, version tương ứng tăng (`edit` và `set_audience` dùng chung `metadata_version`;

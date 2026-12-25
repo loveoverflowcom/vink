@@ -109,7 +109,7 @@ pub struct SummaryPage {
     #[prost(string, optional, tag = "2")]
     pub next_cursor: ::core::option::Option<::prost::alloc::string::String>,
 }
-/// One member of the owner's view; `title` only while it is available.
+/// One member of the owner's view; `title` and `status` only while it is available.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct OwnerMember {
     #[prost(string, tag = "1")]
@@ -118,6 +118,9 @@ pub struct OwnerMember {
     pub available: bool,
     #[prost(string, optional, tag = "3")]
     pub title: ::core::option::Option<::prost::alloc::string::String>,
+    /// `published`, `hidden`, `private`, `pending`, `rejected` or `unpublished`. Absent on legacy servers.
+    #[prost(string, optional, tag = "4")]
+    pub status: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/me/collections/{collection_id}`. `audience` is `private` or `public`.
 /// Legacy review fields `requested_audience` (2) and `review` (3) are reserved (#1201).

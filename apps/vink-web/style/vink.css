@@ -5760,7 +5760,10 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   background-color: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
-.vk-collections__detail-description, .vk-collections__detail-status { margin-block: var(--vk-space-2) 0; }
+/* The author's own words read as content; the count and audience stay a quiet line below. */
+.vk-collections__detail-description { margin-block: var(--vk-space-2) 0; }
+.vk-collections__detail .vk-collections__detail-description { color: var(--vk-on-surface); }
+.vk-collections__detail-status { margin-block: var(--vk-space-3) 0; }
 .vk-collections__detail-status {
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-label-size);
@@ -5839,7 +5842,20 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 .vk-collections__grip[draggable="false"] { cursor: default; }
 /* #987: the list is the easiest part to scan, so titles stay in body weight. */
+.vk-collections__member-main { display: grid; min-inline-size: 0; }
 .vk-collections__member-title { font-weight: var(--vk-type-body-weight); }
+/* A second line only for a work the public cannot read yet. */
+.vk-collections__member-status {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-1);
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+}
+.vk-collections__member-status > .vk-ui-icon { flex: none; inline-size: 1rem; block-size: 1rem; }
+.vk-collections__member-status--attention { color: var(--vk-error); }
+.vk-collections__member--dragging .vk-collections__member-status { color: inherit; }
 /* #989: a dragged row is tonal with a dashed edge and says so in its title. */
 .vk-collections__detail .vk-collections__member--dragging {
   color: var(--vk-on-secondary-container);
@@ -5874,7 +5890,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-collections__detail ol.vk-collections__items { container: vk-collection-members / inline-size; }
 @container vk-collection-members (max-width: 12rem) {
   .vk-collections__member { grid-template-columns: auto 1fr; }
-  .vk-collections__member-title { grid-column: 1 / -1; grid-row: 1; }
+  .vk-collections__member-main { grid-column: 1 / -1; grid-row: 1; }
   .vk-collections__member > .vk-ui-menu { justify-self: end; }
 }
 

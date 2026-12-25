@@ -153,6 +153,32 @@ pub struct OwnerMember {
     pub available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<MemberStatus>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemberStatus {
+    Published,
+    Hidden,
+    Private,
+    Pending,
+    Rejected,
+    Unpublished,
+}
+
+impl From<app::MemberStatus> for MemberStatus {
+    fn from(status: app::MemberStatus) -> Self {
+        match status {
+            app::MemberStatus::Published => Self::Published,
+            app::MemberStatus::Hidden => Self::Hidden,
+            app::MemberStatus::Private => Self::Private,
+            app::MemberStatus::Pending => Self::Pending,
+            app::MemberStatus::Rejected => Self::Rejected,
+            app::MemberStatus::Unpublished => Self::Unpublished,
+        }
+    }
 }
 
 impl From<app::OwnerCollection> for OwnerCollection {
@@ -169,6 +195,7 @@ impl From<app::OwnerCollection> for OwnerCollection {
                     work_id: member.work.as_uuid(),
                     available: member.available,
                     title: member.title.map(|title| title.as_str().to_owned()),
+                    status: member.status.map(Into::into),
                 })
                 .collect(),
         }

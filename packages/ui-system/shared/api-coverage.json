@@ -996,7 +996,7 @@
       {
         "owner": "apps/vink-web/src/pages/collections/owner/browser/members.rs",
         "reason": "Lưới, thứ tự và điều khiển theo trạng thái tuyển tập.",
-        "families": "#collection-add-works .vk-collections__drag-note .vk-collections__grip .vk-collections__member .vk-collections__member--dragging .vk-collections__member-title .vk-collections__members-heading .vk-collections__order-notice .vk-collections__order-notice-host .vk-collections__pick .vk-collections__pick-empty .vk-collections__pick-feedback .vk-collections__pick-label .vk-collections__pick-list .vk-collections__pick-more .vk-collections__pick-state .vk-collections__pick-title .vk-collections__section"
+        "families": "#collection-add-works .vk-collections__drag-note .vk-collections__grip .vk-collections__member .vk-collections__member--dragging .vk-collections__member-main .vk-collections__member-status .vk-collections__member-status--attention .vk-collections__member-title .vk-collections__members-heading .vk-collections__order-notice .vk-collections__order-notice-host .vk-collections__pick .vk-collections__pick-empty .vk-collections__pick-feedback .vk-collections__pick-label .vk-collections__pick-list .vk-collections__pick-more .vk-collections__pick-state .vk-collections__pick-title .vk-collections__section"
       },
       {
         "owner": "apps/vink-web/src/pages/desk.rs",
