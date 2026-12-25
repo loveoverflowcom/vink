@@ -21,7 +21,7 @@ phiên. Các ID dưới đây chỉ vùng thiết kế. Các màn con dùng
 ```text
 Screen #account — /me
   Column #main — Tài khoản
-    Row #identity — ảnh đại diện, bút danh, @handle nếu đã thiết lập
+    Row #identity — ảnh đại diện, bút danh, @handle khi có địa chỉ
       Link #settings-entry — bánh răng và Cài đặt
     Row #profile-actions — bút và Chỉnh hồ sơ, Xem hồ sơ khi có địa chỉ
     Region #recent — Đọc gần đây (H2)
@@ -51,8 +51,8 @@ Screen #author — /@handle
 ```
 
 - **Nhận diện.** Giữ [quy tắc R5](account-profile-design.md) về ảnh, bút danh và thiết lập
-  địa chỉ. Chưa có địa chỉ vẫn chỉnh được hồ sơ và dùng cả hai mục riêng. Chỉ ẩn Xem hồ sơ
-  và địa chỉ chưa xác nhận. Lỗi đọc địa chỉ cho thử lại tại chỗ. Hồ sơ giữ avatar thật,
+  địa chỉ. Tên gợi ý chưa xác nhận vẫn mở được trang tác giả nên hiện như địa chỉ đã
+  xác nhận. Chưa có địa chỉ vẫn chỉnh được hồ sơ và dùng cả hai mục riêng, chỉ ẩn Xem hồ sơ. Lỗi đọc địa chỉ cho thử lại tại chỗ. Hồ sơ giữ avatar thật,
   số theo dõi và Ấn khi được phép. Chỉ đánh dấu Tài khoản trên hồ sơ khi đã xác nhận đúng chủ.
   Đặt biểu tượng quyền xem cạnh nhãn Đang theo dõi. Hai mục Tác phẩm và Tuyển tập
   khi rỗng dùng minh hoạ trang viết và chồng sách. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.

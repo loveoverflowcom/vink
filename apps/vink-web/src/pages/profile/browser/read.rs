@@ -106,9 +106,9 @@ pub(crate) fn provide_profile(session: Session) {
                 Err(ApiError::Unauthenticated | ApiError::Forbidden)
             ) || clear && result.is_ok();
             let confirmed = result.ok().filter(|_| !clear).map(|profile| {
-                let href = (profile.handle_setup_complete
-                    && valid_canonical_handle(&profile.handle))
-                .then(|| format!("/@{}", profile.handle));
+                // A suggested Handle already resolves publicly, before its owner confirms it.
+                let href = valid_canonical_handle(&profile.handle)
+                    .then(|| format!("/@{}", profile.handle));
                 Confirmed {
                     driver: draft.mount(session, scope, profile),
                     href,

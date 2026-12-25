@@ -1,4 +1,5 @@
 // HANDLE-03/04. One real account, two owner tabs and an isolated guest in Chrome.
+import { captureRequest } from './auth-browser-network.mjs';
 import { authorFixtureSql } from './author-fixtures.mjs';
 import { profileUnavailablePlacement } from './author-follow-smoke.mjs';
 import { fabricate, fill, openAccount, openSettings } from './auth-smoke.mjs';
@@ -12,6 +13,74 @@ const canonical = '/me/edit#dia-chi-tac-gia';
 const has = (s) => 'document.querySelector(' + JSON.stringify(s) + ')';
 const enabled = (s) => has(s + ':not([aria-disabled="true"])');
 const own = (page) => page.eval('fetch("/api/v1/me/handle").then(r=>r.json())');
+
+const link = '#own-handle-public-link';
+const longHandle = 'nguyen-thi-hoang-anh-mua-thu-ha-noi-2f3d';
+
+async function visitFromDraft(page, check, url, keyboard) {
+  const prior = (await page.cdp.send('Target.getTargets')).targetInfos.map(t => t.targetId);
+  if (keyboard) {
+    await page.eval(`${has('#profile-bio')}.focus()`);
+    for (let i = 0; i < 4 && !await page.eval(`document.activeElement === ${has(link)}`); i++)
+      await page.key('Tab');
+    check(await page.eval(`document.activeElement === ${has(link)}`), 'Tab reaches the public link');
+    await page.key('Enter', 0, { settle: false });
+  } else {
+    await page.click(link);
+  }
+  let opened;
+  for (let i = 0; i < 80 && !opened; i++) {
+    const { targetInfos } = await page.cdp.send('Target.getTargets');
+    opened = targetInfos.find(t => t.type === 'page' && t.url === url && !prior.includes(t.targetId));
+    if (!opened) await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  check(opened, `${keyboard ? 'Enter' : 'pointer'} opens ${url} in a new tab`);
+  try {
+    const { sessionId } = await page.cdp.send('Target.attachToTarget', { targetId: opened.targetId, flatten: true });
+    // A target can advertise its final URL before the public profile has mounted.
+    let state;
+    for (let i = 0; i < 100; i++) {
+      const { result } = await page.cdp.send('Runtime.evaluate', {
+        expression: `({ url: location.href, opener: !!window.opener,
+          profile: !!document.querySelector('.vk-author-public #author-profile-heading'),
+          hydrated: document.documentElement?.dataset.hydrated })`, returnByValue: true,
+      }, sessionId);
+      state = result.value;
+      if (state?.profile && state.url === url) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    check(state?.profile && state.url === url, `new tab renders the public author profile ${JSON.stringify(state)}`);
+    check(!state.opener, 'public profile tab has no opener');
+  } finally {
+    await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
+    await page.send('Page.bringToFront');
+  }
+}
+
+async function longLink(page, check) {
+  await page.viewport(320);
+  for (const theme of ['light', 'dark']) {
+    const facts = await page.eval(`(async () => {
+      const root = document.documentElement;
+      root.dataset.theme = '${theme}';
+      root.style.fontSize = '200%';
+      await document.fonts.ready;
+      ${has(link)}.scrollIntoView({block:'center', behavior:'instant'});
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const a = ${has(link)}, b = ${has(edit)}.getBoundingClientRect();
+      const r = a.getBoundingClientRect();
+      return {left:r.left, end:r.right, pencil:b.left, width:b.width, right:b.right,
+        clipped:a.scrollWidth > a.clientWidth + 1, overflow:root.scrollWidth - root.clientWidth};
+    })()`);
+    check(facts.left >= 0 && facts.end <= facts.pencil && facts.width >= 44 && facts.right <= 321 &&
+      !facts.clipped && facts.overflow <= 1, `long public link and pencil at 320/200% ${theme} ${JSON.stringify(facts)}`);
+    await page.capture(`handle-long-320-${theme}-200`, {
+      scenario: 'handle-long', textScale: 200, requiredTargets: [link, edit],
+    });
+  }
+  await page.eval("document.documentElement.style.fontSize='';delete document.documentElement.dataset.theme");
+  await page.viewport(1280);
+}
 
 async function matrix(page, check, textContrast) {
   for (const width of [320, 390, 834, 1024, 1440])
@@ -65,8 +134,15 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor(has('#edit-profile-link'), 'owner profile entry');
   check(await page.eval("!document.querySelector('a[href=\"/toi/dia-chi\"]')"), 'Tôi has one entry to edit identity');
   await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'own profile address read settled');
-  check(await page.eval("!document.querySelector('#view-profile-link') && document.querySelectorAll('#edit-profile-link').length === 1 && !document.querySelector('.vk-account-profile-note')"),
-    '#521/#718 before setup: one edit entry, no dead View profile link and no redundant address reminder');
+  const suggested = (await own(page)).handle;
+  check(await page.eval(`${has('#view-profile-link')}?.getAttribute('href') === ${JSON.stringify('/@' + suggested)}
+    && document.querySelectorAll('#edit-profile-link').length === 1 && !document.querySelector('.vk-account-profile-note')`),
+    '#521/#718 before setup: one edit entry, the suggested address is already linked and no address reminder');
+  await page.click('#view-profile-link');
+  await page.waitFor(`location.pathname === ${JSON.stringify('/@' + suggested)} && ${has('#author-profile-heading')}`,
+    'View profile opens the suggested address before setup');
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === '/me' && ${has('#edit-profile-link')}`, 'Back to account before setup');
   await openSettings(page);
   await page.click('#profile-privacy-link');
   await page.waitFor("location.pathname === '/settings/privacy' && !location.hash && document.activeElement?.id === 'privacy-heading'",
@@ -83,14 +159,41 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor(has('#author-handle-refresh'), 'Handle read failure offers a local retry');
   const beforeProfile = await page.eval("fetch('/api/v1/me/profile').then(r => r.json())");
   const bio = 'Bản nháp Bio trong khi đổi địa chỉ';
-  // Keep a separate unfinished profile edit while the Handle row changes.
-  await page.eval(`(() => {const el=${has('#profile-bio')};el.value=${JSON.stringify(bio)};
-    el.dispatchEvent(new InputEvent('input',{bubbles:true}));})()`);
+  const name = 'Bút danh chưa lưu';
+  const writes = captureRequest(page, 'PUT', '/api/v1/me/profile');
+  await fill(page, '#profile-pen-name', name);
+  await fill(page, '#profile-bio', bio);
   await page.click('#author-handle-refresh');
   await page.waitFor(enabled(edit), 'retry loads the Handle row');
-  await page.click(edit);
+  check(await page.eval(`(() => {
+    const row = document.getElementById('dia-chi-tac-gia');
+    const link = row.querySelector('#own-handle-public-link');
+    const pencil = ${has(edit)};
+    return row.querySelector('h2').textContent === 'Liên kết' && !row.textContent.includes('Chưa thiết lập')
+      && link.getAttribute('href') === ${JSON.stringify('/@' + suggested)} && link.target === '_blank'
+      && pencil.getAttribute('aria-label') === 'Đổi liên kết' && pencil.textContent.trim() === ''
+      && row.querySelector('h2').getBoundingClientRect().bottom <= link.getBoundingClientRect().top + 1;
+  })()`), 'before setup the row shows its title above a working public link and a named pencil');
+  await page.capture('handle-suggested', {
+    scenario: 'handle-suggested', textScale: 100, requiredTargets: [link, edit, '#profile-pen-name-save', '#profile-bio-save'],
+  });
+  const bothDirty = `location.pathname === '/me/edit' && !${has('#profile-leave[open]')}
+    && ${has('#profile-pen-name')}.value === ${JSON.stringify(name)} && ${has('#profile-pen-name-save')}
+    && ${has('#profile-bio')}.value === ${JSON.stringify(bio)} && ${has('#profile-bio-save')}`;
+  await page.eval(`${has('#profile-bio')}.focus()`);
+  await visitFromDraft(page, check, base + '/@' + suggested, false);
+  check(writes.count() === 0 && await page.eval(`Boolean(${bothDirty})`),
+    'pointer blur and opening a suggested handle keep both drafts without a profile write');
+  await visitFromDraft(page, check, base + '/@' + suggested, true);
+  check(writes.count() === 0 && await page.eval(`Boolean(${bothDirty})`),
+    'keyboard blur and opening a suggested handle keep both drafts without a profile write');
+  await page.key('Tab');
+  await page.waitFor(`document.activeElement === ${has(edit)}`, 'Tab from link to pencil');
+  await page.key('Enter');
   await page.waitFor(has(dialog + '[open] ' + field), 'setup dialog with the suggested handle');
   const initial = (await own(page)).handle;
+  check(await page.eval(`${has(submit)}.textContent.trim() === 'Dùng tên này' &&
+    ${has(dialog)}.textContent.includes('Lần đầu không tính vào 2 lượt đổi.')`), 'setup explains the free confirmation');
   await matrix(page, check, textContrast);
   const { nodes } = await page.send('Accessibility.getFullAXTree');
   check(nodes.some(n => n.role?.value === 'textbox' && n.name?.value === 'Tên trong liên kết'),
@@ -125,17 +228,10 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.click(submit);
   await page.waitFor(`${has(saved)} && !${has(dialog + '[open]')}`, 'suggestion accepted');
   const afterSetup = await own(page);
-  await page.click('#own-handle-public-link');
-  await page.waitFor(has('#profile-leave[open]'), 'unfinished profile text protected on Handle link');
-  await page.click('#profile-leave-keep');
-  await page.waitFor(`location.pathname === ${JSON.stringify('/@' + initial)} && ${has('#author-profile-heading')}`,
-    'open the public profile from the Handle row');
-  await page.eval('history.back()');
-  await page.waitFor(`location.pathname === '/me/edit' && ${enabled(edit)}`,
-    'return to the hydrated profile form');
+  await visitFromDraft(page, check, base + '/@' + initial, false);
   const unchangedProfile = await page.eval("fetch('/api/v1/me/profile').then(r => r.json())");
   check(afterSetup.remaining_changes === 2 && unchangedProfile.profile_version === beforeProfile.profile_version
-    && await page.eval(`document.querySelector('#profile-bio').value === ${JSON.stringify(bio)}`),
+    && writes.count() === 0 && await page.eval(`Boolean(${bothDirty})`),
     'setup and a visit to the public profile leave the draft, version and both turns intact');
   await page.eval("document.querySelector('#profile-bio').focus()");
   await page.key('Enter', 2);
@@ -144,6 +240,14 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     (await own(page)).version === afterSetup.version, 'profile save runs independently and keeps the confirmed address');
 
   await page.waitFor(enabled(edit), 'profile save revalidation settles');
+  const committed = await page.eval("fetch('/api/v1/me/profile').then(r => r.json())");
+  check(writes.count() === 1 && committed.bio === bio && committed.pen_name === beforeProfile.pen_name &&
+    committed.profile_version === beforeProfile.profile_version + 1 &&
+    await page.eval(`${has('#profile-pen-name')}.value === ${JSON.stringify(name)} &&
+      ${has('#profile-pen-name-save')} && !${has('#profile-bio-save')}`),
+    'Ctrl+Enter sends exactly one profile write for Bio and leaves Pen name dirty');
+  writes.close();
+  await page.click('#profile-pen-name-cancel');
   await page.click(edit);
   await page.waitFor(has(dialog + '[open]'), 'open an edit before the address becomes unavailable');
   await fill(page, field, 'can-doi-chieu');
@@ -198,7 +302,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor(`${has('#author-handle-error')}?.textContent.includes('dành riêng') && ${enabled(submit)}`,
     'reserved name is rejected with a useful explanation');
   check((await own(page)).remaining_changes === 2, 'reserved name keeps both turns');
-  await fill(page, field, 'dem-mua');
+  await fill(page, field, longHandle);
   const held = await holdAnswer(page, 'POST', '/api/v1/me/handle');
   await page.click(submit);
   check((await held.held()) === 200, 'rename committed before lost ACK');
@@ -209,10 +313,17 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     'pending command survives reload');
   await page.click(edit);
   await page.waitFor(has(dialog + '[open] input[readonly]'), 'pending command keeps its original payload');
+  await page.key('Escape');
+  await page.waitFor(`document.activeElement === ${has(edit)} && ${has(edit)}.textContent.includes('Kiểm tra kết quả')`,
+    'Escape returns focus to the recovery action');
+  await page.key('Enter');
+  await page.waitFor(has(dialog + '[open] input[readonly]'), 'reopen recovery by keyboard');
   await page.click('#author-handle-receipt');
-  await page.waitFor(`${has(saved)}?.textContent === '@dem-mua' && !${has(dialog + '[open]')}`, 'receipt and current state settle');
+  await page.waitFor(`${has(saved)}?.textContent === '@${longHandle}' && !${has(dialog + '[open]')}`, 'receipt and current state settle');
+  await page.waitFor(`document.activeElement === ${has(edit)}`, 'receipt returns focus to the pencil');
+  await longLink(page, check);
   check((await own(page)).remaining_changes === 1, 'receipt recovery spends exactly one change');
-  await hub.waitFor(hubHref + " === '/@dem-mua'", '#521 hub rereads the canonical address after a rename in another tab');
+  await hub.waitFor(hubHref + ` === '/@${longHandle}'`, '#521 hub rereads the canonical address after a rename in another tab');
   await tab.waitFor(enabled(submit), 'other tab can attempt the stale command');
   await tab.click(submit);
   await tab.waitFor(`${has('#author-handle-error')}?.textContent.includes('phiên khác')`,
@@ -234,7 +345,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
       'direct canonical navigation, fragment preserved',
     );
   }
-  await visit(initial, 'dem-mua');
+  await visit(initial, longHandle);
   check(
     await guest.eval(
       `!${has(field)} && ${has('.vk-author-public')}?.textContent.includes('Chưa có tác phẩm công khai')`,
@@ -267,12 +378,13 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     (await own(tab)).remaining_changes === 0 && !(await tab.eval(`Boolean(${has(edit)})`)),
     'exhaustion removes rename action',
   );
+  check(await tab.eval(`${has('#author-handle-exhausted')}?.textContent === 'Đã hết lượt đổi.'`), 'exhaustion says why the pencil is gone');
   await hub.waitFor(hubHref + " === '/@mua-ngo'", '#521 the hub link follows the final confirmed address');
   await hub.click('#view-profile-link');
   await hub.waitFor("location.pathname === '/@mua-ngo' && " + has('#author-profile-heading'),
     '#521 View profile opens the canonical author route');
   await visit(initial, 'mua-ngo');
-  await visit('dem-mua', 'mua-ngo');
+  await visit(longHandle, 'mua-ngo');
   for (const [segment, current] of [['nguoi-theo-doi','followers'], ['dang-theo-doi','following']]) {
     const aliasList = await fetch(`${base}/@${initial}/${segment}?cursor=tiep`, {redirect: 'manual'});
     check(aliasList.status === 301 && aliasList.headers.get('location') === '/@mua-ngo/' + current + '?cursor=tiep' &&
@@ -280,7 +392,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
       segment + ' alias keeps its direction and resolves to the canonical handle with the same cursor');
   }
   for (const method of ['GET', 'HEAD']) {
-    for (const alias of [initial, 'dem-mua']) {
+    for (const alias of [initial, longHandle]) {
       const result = await fetch(`${base}/@${alias}?next=elsewhere`, {method, redirect: 'manual'});
       check(result.status === 301 && result.headers.get('location') === '/@mua-ngo' &&
         result.headers.get('cache-control')?.includes('no-store'), `${method} on ${alias} redirects directly to the canonical profile`);
@@ -351,7 +463,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     "document.querySelector('main h1')?.textContent==='Hồ sơ không còn trên Vink'",
     'Back after retirement rechecks the profile',
   );
-  for (const name of [initial, 'dem-mua', 'mua-ngo']) {
+  for (const name of [initial, longHandle, 'mua-ngo']) {
     await guest.goto(base + '/@' + name);
     await guest.waitFor(
       "document.querySelector('main h1')?.textContent==='Hồ sơ không còn trên Vink'",
@@ -363,7 +475,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     check(result.status === 410 && !result.headers.has('location') &&
       result.headers.get('cache-control')?.includes('no-store'), `${method} on a retired alias returns 410 with no redirect`);
     const html = await result.text();
-    check(!html.includes('mua-ngo') && !html.includes('dem-mua') && !html.includes(initial) && !html.includes(formerName) &&
+    check(!html.includes('mua-ngo') && !html.includes(longHandle) && !html.includes(initial) && !html.includes(formerName) &&
       (method !== 'GET' || (html.includes('Hồ sơ không còn trên Vink') && !html.includes('rel="canonical"'))),
       `${method} on a retired alias omits old byline links, canonical and handles`);
   }

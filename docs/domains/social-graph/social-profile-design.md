@@ -236,7 +236,7 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   hiện hành và số lượt còn lại. Công khai chỉ đọc Handle hiện tại qua ref. Quay lại
   giữ form hồ sơ của phiên hiện tại và đưa focus về lối vào vùng địa chỉ.
 - **Interaction.** `SOC-OPEN-02` đã chọn A ở [#290 r2](https://github.com/loveoverflowcom/vink/issues/290).
-  **Dùng địa chỉ này** → pending → commit thành công kết thúc setup dù giữ gợi ý
+  **Dùng tên này** → pending → commit thành công kết thúc setup dù giữ gợi ý
   hay sửa, còn đủ 2 lượt. Sau setup, đổi thành công trừ một lượt; ghi lại cùng tên
   là no-op. Trước commit giải thích URL cũ dẫn tới người này khi tài khoản còn hiệu
   lực. Hủy xác nhận giữ input và trả focus. Trùng/reserved/không hợp lệ giữ input,

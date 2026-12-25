@@ -63,7 +63,7 @@ nằm ở mép phải theo quyền phiên. Bên dưới là “Xem hồ sơ” v
 xuống dòng khi thiếu chỗ. Khách giữ tiêu đề form hiện có và H1 trong cây trợ năng.
 
 - CHOICE-02 dùng một lần đọc hồ sơ chính chủ theo phạm vi phiên và đọc lại khi nhận tín hiệu đổi hồ sơ.
-  “Xem hồ sơ” chỉ hiện khi địa chỉ tác giả đã thiết lập và hợp lệ. Khi thiếu địa chỉ, dẫn bằng lời
+  “Xem hồ sơ” hiện khi có địa chỉ tác giả hợp lệ, kể cả tên gợi ý chưa xác nhận. Khi thiếu địa chỉ, dẫn bằng lời
   tới “Chỉnh hồ sơ”. Khi lỗi, hiện trạng thái và cho thử lại.
 - CHOICE-01 gom “Quyền riêng tư”, email xác minh, “Giao diện” và
   “Đăng xuất” dưới H2 “Cài đặt” theo quyền hiện có. Quyền riêng tư trỏ thẳng tới vùng policy

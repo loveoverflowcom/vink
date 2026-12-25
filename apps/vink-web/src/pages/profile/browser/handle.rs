@@ -1,7 +1,7 @@
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DismissPolicy, FieldMode, FieldVariant, Link,
-    TextField, TextInput,
+    ActionState, Button, ButtonVariant, Dialog, DismissPolicy, FieldMode, FieldVariant, IconButton,
+    IconName, Link, LinkTarget, TextField, TextInput,
 };
 
 use crate::{
@@ -14,6 +14,7 @@ use crate::{
 };
 
 const ROW: &str = "dia-chi-tac-gia";
+const OPEN: &str = "author-handle-open";
 const FIELD: &str = "author-handle";
 const RULE: &str = "Dùng 1–40 chữ thường a–z, số và dấu gạch nối giữa các nhóm.";
 
@@ -207,7 +208,16 @@ impl Controller {
                     .active_element()
                     .is_none_or(|active| active.tag_name() == "BODY")
             {
-                super::super::super::focus_recovery(ROW);
+                // The receipt action and pencil replace each other. The original opener
+                // may be detached by the time Dialog tries to restore keyboard focus.
+                use leptos::wasm_bindgen::JsCast;
+                if let Some(target) = document()
+                    .get_element_by_id(OPEN)
+                    .or_else(|| document().get_element_by_id(ROW))
+                    .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                {
+                    let _ = target.focus();
+                }
             }
         });
     }
@@ -278,7 +288,7 @@ impl Controller {
         self.message.set(if receipt_only {
             "Đang kiểm tra kết quả…"
         } else {
-            "Đang lưu địa chỉ…"
+            "Đang lưu liên kết…"
         });
         spawn_local(async move {
             let result = if receipt_only {
@@ -311,7 +321,7 @@ impl Controller {
                         Some(own) if own.version >= receipt.accepted_version => {
                             self.confirmed.set(Some(own));
                             self.remember(None);
-                            self.message.set("Đã lưu địa chỉ tác giả.");
+                            self.message.set("Đã lưu liên kết.");
                             self.close();
                         }
                         _ if self.live() => {
@@ -334,7 +344,7 @@ impl Controller {
                     self.editing.set(None);
                     self.unavailable.set(true);
                     self.message
-                        .set("Không tìm thấy địa chỉ tác giả. Hãy tải lại để kiểm tra.");
+                        .set("Không tìm thấy liên kết. Hãy tải lại để kiểm tra.");
                 }
                 Err(refused) if !receipt_only && refusal_message(&refused).is_some() => {
                     self.remember(None);
@@ -472,48 +482,48 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                         .is_some_and(|own| !own.setup_complete || own.remaining_changes > 0)
                 }))
     };
+    // The dialog's opener stays the pencil while a write is in flight, so closing can return to it.
+    let recovering = move || controller.pending.with(Option::is_some) && !controller.opened.get();
     view! {
         <section id=ROW node_ref=row tabindex="-1" aria-labelledby="author-handle-heading"
-            class="grid min-w-0 gap-vk-2 rounded-vk-lg wrap-anywhere focus-visible:[outline:var(--vk-size-focus-ring)_solid_var(--vk-focus-ring)]">
-            <h2 id="author-handle-heading" class="m-0 text-[length:var(--vk-type-body-size)] font-vk-role-label">"Địa chỉ tác giả"</h2>
-            <div class="flex flex-wrap items-center justify-between gap-vk-3 min-w-0 rounded-vk-lg bg-vk-surface-container-low py-vk-3 ps-vk-4 pe-vk-3">
-                <div class="grid min-w-0 flex-[1_1_12rem] gap-vk-1">
-                    {move || controller.confirmed.get().map(|own| view! {
-                        <p class="m-0 font-vk-role-label" id="handle-saved"
-                            data-setup=own.setup_complete.to_string()>{format!("@{}", own.handle)}</p>
-                        <p class="m-0 text-vk-caption text-vk-on-surface-variant">{if !own.setup_complete {
-                            "Chưa thiết lập".to_string()
-                        } else if own.remaining_changes == 0 {
-                            "Đã hết lượt đổi.".to_string()
-                        } else {
-                            format!("Còn {} lượt đổi.", own.remaining_changes)
-                        }}</p>
-                    })}
-                </div>
+            class="grid min-w-0 rounded-vk-sm wrap-anywhere focus-visible:[outline:var(--vk-size-focus-ring)_solid_var(--vk-focus-ring)]">
+            <h2 id="author-handle-heading" class="m-0 text-vk-label font-vk-role-label">"Liên kết"</h2>
+            <div class="flex min-w-0 items-center gap-vk-1">
+                {move || controller.confirmed.get().map(|own| view! {
+                    <Link attr:id="own-handle-public-link" attr:class="min-w-0 py-vk-2"
+                        target=LinkTarget::NewTab href=format!("/@{}", own.handle)>
+                        <span id="handle-saved" data-setup=own.setup_complete.to_string()>
+                            {format!("@{}", own.handle)}
+                        </span>
+                    </Link>
+                })}
                 <Show when=can_open>
-                    <Button id="author-handle-open" variant=ButtonVariant::Tonal
-                        state=Signal::derive(move || button_state(controller.busy.get()))
-                        on_press=Callback::new(move |()| controller.open())>
-                        {move || if controller.pending.with(Option::is_some) {
-                            "Kiểm tra kết quả"
-                        } else if controller.confirmed.with(|own| own.as_ref().is_some_and(|own| own.setup_complete)) {
-                            "Đổi địa chỉ"
-                        } else {
-                            "Thiết lập địa chỉ"
-                        }}
-                    </Button>
+                    <Show when=recovering fallback=move || view! {
+                        <IconButton id=OPEN icon=IconName::Edit label="Đổi liên kết"
+                            state=Signal::derive(move || button_state(controller.busy.get()))
+                            on_press=Callback::new(move |()| controller.open()) />
+                    }>
+                        <Button id=OPEN variant=ButtonVariant::Text
+                            state=Signal::derive(move || button_state(controller.busy.get()))
+                            on_press=Callback::new(move |()| controller.open())>"Kiểm tra kết quả"</Button>
+                    </Show>
                 </Show>
             </div>
-            <Show when=reading><crate::ui::PendingRead label="Đang tải địa chỉ tác giả…" /></Show>
+            <Show when=move || controller.pending.with(Option::is_none)
+                && controller.confirmed.with(|own| own.as_ref()
+                    .is_some_and(|own| own.setup_complete && own.remaining_changes == 0))>
+                <p id="author-handle-exhausted" class="m-0 text-vk-caption text-vk-on-surface-variant">"Đã hết lượt đổi."</p>
+            </Show>
+            <Show when=reading><crate::ui::PendingRead label="Đang tải liên kết…" /></Show>
             <p id="author-handle-status" role="status" aria-atomic="true" class="m-0 empty:hidden">{move || {
                 if controller.opened.get() {
                     ""
                 } else if controller.unavailable.get() {
-                    "Chưa tải được địa chỉ tác giả."
+                    "Chưa tải được liên kết."
                 } else if reading() {
                     ""
                 } else if controller.pending.with(Option::is_some) && controller.message.get().is_empty() {
-                    "Có yêu cầu địa chỉ đang chờ xác nhận."
+                    "Chưa rõ lần đổi trước đã xong chưa."
                 } else {
                     controller.message.get()
                 }
@@ -523,24 +533,18 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                     state=Signal::derive(move || button_state(controller.busy.get()))
                     on_press=Callback::new(move |()| controller.refresh())>"Thử lại"</Button>
             </Show>
-            {move || controller.confirmed.get().filter(|own| own.setup_complete).map(|own| view! {
-                <div class="flex flex-wrap items-start gap-vk-2 min-w-0">
-                    <Link attr:id="own-handle-public-link" attr:data-profile-return="true"
-                        href=format!("/@{}", own.handle)>"Xem trang tác giả"</Link>
-                    {(!own.aliases.is_empty()).then(|| view! {
-                        <vink_ui::SupportingDetails summary=format!("Liên kết cũ ({})", own.aliases.len()) id="author-handle-history">
-                            <ul class="m-0 list-none p-0">
-                                {own.aliases.into_iter().filter(|handle| valid_handle(handle)).map(|name| {
-                                    let href = format!("/@{name}");
-                                    view! {
-                                        <li><Link attr:id=format!("own-handle-alias-{name}")
-                                            attr:data-profile-return="true" href=href.clone()>{href}</Link></li>
-                                    }
-                                }).collect_view()}
-                            </ul>
-                        </vink_ui::SupportingDetails>
-                    })}
-                </div>
+            {move || controller.confirmed.get().filter(|own| !own.aliases.is_empty()).map(|own| view! {
+                <vink_ui::SupportingDetails summary=format!("Liên kết cũ ({})", own.aliases.len()) id="author-handle-history">
+                    <ul class="m-0 list-none p-0">
+                        {own.aliases.into_iter().filter(|handle| valid_handle(handle)).map(|name| {
+                            let href = format!("/@{name}");
+                            view! {
+                                <li><Link attr:id=format!("own-handle-alias-{name}")
+                                    target=LinkTarget::NewTab href=href.clone()>{href}</Link></li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                </vink_ui::SupportingDetails>
             })}
         </section>
     }
@@ -580,11 +584,9 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
         <Dialog id="author-handle-dialog"
             open=controller.opened
             title=Signal::derive(move || if pending() {
-                "Kiểm tra địa chỉ tác giả"
-            } else if setup() {
-                "Thiết lập địa chỉ"
+                "Kiểm tra liên kết"
             } else {
-                "Đổi địa chỉ"
+                "Đổi liên kết"
             }.to_string())
             dismiss=DismissPolicy::EscapeOnly
             on_dismiss=move |_| controller.close()
@@ -599,7 +601,7 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
                             busy() || controller.unavailable.get() || controller.editing.with(|own|
                                 own.as_ref().is_none_or(|own| own.setup_complete && own.remaining_changes == 0))))
                         on_press=Callback::new(move |()| controller.submit())>
-                        {move || if setup() { "Dùng địa chỉ này" } else { "Xác nhận đổi" }}
+                        {move || if setup() { "Dùng tên này" } else { "Xác nhận đổi" }}
                     </Button>
                 }>
                     <Button id="author-handle-receipt"
@@ -636,7 +638,7 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
                     <p class="m-0 vk-muted">{if own.setup_complete {
                         format!("Hiện tại @{}. Còn {} lượt đổi. Các liên kết cũ vẫn dẫn đến bạn.", own.handle, own.remaining_changes)
                     } else {
-                        "Dùng địa chỉ gợi ý hoặc chọn địa chỉ khác. Bạn vẫn giữ nguyên lượt đổi.".to_string()
+                        "Giữ tên này hoặc chọn tên khác. Lần đầu không tính vào 2 lượt đổi.".to_string()
                     }}</p>
                 })}
                 <p class="m-0" id="author-handle-proposed">{move || format!("@{}", controller.draft.get())}</p>
@@ -646,7 +648,7 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
                 </p>
                 <Show when=move || controller.unavailable.get() && !pending()>
                     <Button variant=ButtonVariant::Text state=Signal::derive(move || button_state(busy()))
-                        on_press=Callback::new(move |()| controller.refresh())>"Kiểm tra địa chỉ"</Button>
+                        on_press=Callback::new(move |()| controller.refresh())>"Tải lại liên kết"</Button>
                 </Show>
             </form>
         </Dialog>
