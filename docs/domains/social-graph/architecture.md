@@ -56,7 +56,7 @@ chưa cấp ── provision hợp lệ ──► current H0, chờ setup, còn 
   mọi trạng thái đã cấp ── xóa ──► mọi tên đã dùng là tombstone vĩnh viễn
 ```
 
-“Dùng địa chỉ này” kết thúc setup ở **commit thành công**, kể cả khi giữ H0. Sau setup,
+“Dùng tên này” kết thúc setup ở **commit thành công**, kể cả khi giữ H0. Sau setup,
 ghi lại cùng tên là no-op. Hai principal không thể giữ cùng khóa chuẩn hóa giữa ba trạng thái.
 Kiểm grammar, từ dành riêng, độ dài và dạng chuẩn ở ingress và tại ràng buộc lưu trữ. Tên gợi ý
 chưa commit không giữ chỗ vô hạn. Sinh với số lần thử hữu hạn, hết ngân sách thì trả lỗi có

@@ -102,7 +102,7 @@ cứ của preview #289/#290/#291 là bản thiết kế đã ghi trong từng i
 
 ## Địa chỉ tác giả #290
 
-Tôi → **Chỉnh hồ sơ** → **Địa chỉ tác giả** mở hộp thoại theo [#480](author-address-design.md).
+Tôi → **Chỉnh hồ sơ** → **Liên kết** mở hộp thoại theo [#480](author-address-design.md).
 `/toi/dia-chi` chỉ chuyển hướng tới hàng đó. Tài khoản đã có binding nhận hồ sơ ngay khi
 lưu bút danh. Xác nhận tên gợi ý hoặc tên tự nhập đều kết thúc thiết lập và giữ hai lượt
 đổi. Khi mất phản hồi, Web giữ nguyên tên đã gửi, tra receipt rồi đọc lại địa chỉ và số lượt

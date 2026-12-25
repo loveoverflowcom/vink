@@ -65,8 +65,10 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor(has('#edit-profile-link'), 'owner profile entry');
   check(await page.eval("!document.querySelector('a[href=\"/toi/dia-chi\"]')"), 'Tôi has one entry to edit identity');
   await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'own profile address read settled');
-  check(await page.eval("!document.querySelector('#view-profile-link') && document.querySelectorAll('#edit-profile-link').length === 1 && !document.querySelector('.vk-account-profile-note')"),
-    '#521/#718 before setup: one edit entry, no dead View profile link and no redundant address reminder');
+  const suggested = (await own(page)).handle;
+  check(await page.eval(`${has('#view-profile-link')}?.getAttribute('href') === ${JSON.stringify('/@' + suggested)}
+    && document.querySelectorAll('#edit-profile-link').length === 1 && !document.querySelector('.vk-account-profile-note')`),
+    '#521/#718 before setup: one edit entry, the suggested address is already linked and no address reminder');
   await openSettings(page);
   await page.click('#profile-privacy-link');
   await page.waitFor("location.pathname === '/settings/privacy' && !location.hash && document.activeElement?.id === 'privacy-heading'",
@@ -88,6 +90,15 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     el.dispatchEvent(new InputEvent('input',{bubbles:true}));})()`);
   await page.click('#author-handle-refresh');
   await page.waitFor(enabled(edit), 'retry loads the Handle row');
+  check(await page.eval(`(() => {
+    const row = document.getElementById('dia-chi-tac-gia');
+    const link = row.querySelector('#own-handle-public-link');
+    const pencil = ${has(edit)};
+    return row.querySelector('h2').textContent === 'Liên kết' && !row.textContent.includes('Chưa thiết lập')
+      && link.getAttribute('href') === ${JSON.stringify('/@' + suggested)} && link.target === '_blank'
+      && pencil.getAttribute('aria-label') === 'Đổi liên kết' && pencil.textContent.trim() === ''
+      && row.querySelector('h2').getBoundingClientRect().bottom <= link.getBoundingClientRect().top + 1;
+  })()`), 'before setup the row shows its title above a working public link and a named pencil');
   await page.click(edit);
   await page.waitFor(has(dialog + '[open] ' + field), 'setup dialog with the suggested handle');
   const initial = (await own(page)).handle;
@@ -125,14 +136,20 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.click(submit);
   await page.waitFor(`${has(saved)} && !${has(dialog + '[open]')}`, 'suggestion accepted');
   const afterSetup = await own(page);
+  // The public page opens in its own tab, so the unfinished profile text needs no leave prompt.
+  const priorTabs = (await page.cdp.send('Target.getTargets')).targetInfos.map(target => target.targetId);
   await page.click('#own-handle-public-link');
-  await page.waitFor(has('#profile-leave[open]'), 'unfinished profile text protected on Handle link');
-  await page.click('#profile-leave-keep');
-  await page.waitFor(`location.pathname === ${JSON.stringify('/@' + initial)} && ${has('#author-profile-heading')}`,
-    'open the public profile from the Handle row');
-  await page.eval('history.back()');
-  await page.waitFor(`location.pathname === '/me/edit' && ${enabled(edit)}`,
-    'return to the hydrated profile form');
+  let publicTab;
+  for (let attempt = 0; attempt < 50 && !publicTab; attempt++) {
+    const { targetInfos } = await page.cdp.send('Target.getTargets');
+    publicTab = targetInfos.find(target => target.type === 'page' && target.url === base + '/@' + initial
+      && !priorTabs.includes(target.targetId));
+    if (!publicTab) await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  check(publicTab && await page.eval(`location.pathname === '/me/edit' && !${has('#profile-leave[open]')}`),
+    'the Handle link opens the public profile in a new tab and keeps the form');
+  await page.cdp.send('Target.closeTarget', { targetId: publicTab.targetId });
+  await page.send('Page.bringToFront');
   const unchangedProfile = await page.eval("fetch('/api/v1/me/profile').then(r => r.json())");
   check(afterSetup.remaining_changes === 2 && unchangedProfile.profile_version === beforeProfile.profile_version
     && await page.eval(`document.querySelector('#profile-bio').value === ${JSON.stringify(bio)}`),
@@ -267,6 +284,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     (await own(tab)).remaining_changes === 0 && !(await tab.eval(`Boolean(${has(edit)})`)),
     'exhaustion removes rename action',
   );
+  check(await tab.eval(`${has('#author-handle-exhausted')}?.textContent === 'Đã hết lượt đổi.'`), 'exhaustion says why the pencil is gone');
   await hub.waitFor(hubHref + " === '/@mua-ngo'", '#521 the hub link follows the final confirmed address');
   await hub.click('#view-profile-link');
   await hub.waitFor("location.pathname === '/@mua-ngo' && " + has('#author-profile-heading'),

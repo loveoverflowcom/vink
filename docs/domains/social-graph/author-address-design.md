@@ -7,10 +7,15 @@ trong chỉnh sửa tôi / thông tin cá nhân chứ? Không cần 1 màn riên
 [proposal r2](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) (`PENDING`).
 Mốc UI mới chưa có ảnh app được duyệt.
 
-- `#dia-chi-tac-gia` cạnh bút danh. Giá trị đã đọc, số lượt, lối thiết lập hoặc đổi khi đủ quyền.
-  Hết lượt hiển thị địa chỉ, trang tác giả và lịch sử liên kết. Nếu tải lỗi, Thử lại chỉ tác động hàng này.
-- Một `Dialog` M3 cho setup/đổi, có tên trường, địa chỉ dạng @, quyết định quota/liên kết cũ và
-  hành động xác nhận. Form dialog là anh em của form Chỉnh hồ sơ. Hủy, Escape và Back trả focus về hành
+- `#dia-chi-tac-gia` dưới Bút danh và Giới thiệu, theo mockup C1 chủ sản phẩm chọn ngày 25/12/2026.
+  Hàng không có nền. Tiêu đề “Liên kết” dùng cỡ nhãn của hai ô trên. Dòng dưới là @handle dạng link và
+  nút bút có tên “Đổi liên kết”, đặt sát nhau từ lề đầu dòng; tên dài xuống dòng, nút bút giữ chỗ.
+- Link mở trang tác giả ở tab mới nên form và nháp đứng yên. Tên gợi ý đã mở được trang công khai, vì vậy
+  link hiện cả trước khi xác nhận và hàng không nhắc “chưa thiết lập”. Số lượt nằm trong hộp thoại.
+- Hết lượt thì bỏ nút bút và hiện “Đã hết lượt đổi.” Có tên cũ thì thêm “Liên kết cũ (n)”. Lệnh chưa rõ
+  kết quả đổi nút bút thành nút chữ “Kiểm tra kết quả”. Nếu tải lỗi, Thử lại chỉ tác động hàng này.
+- Một `Dialog` M3 “Đổi liên kết” cho setup/đổi, có tên trường, địa chỉ dạng @, quyết định quota/liên kết cũ
+  và hành động xác nhận. Lần đầu dùng “Dùng tên này” và nói rõ không tính vào 2 lượt đổi. Form dialog là anh em của form Chỉnh hồ sơ. Hủy, Escape và Back trả focus về hành
   động hoặc hàng nếu hết lượt. IME chưa commit thì Enter không gửi.
 - Chọn CHOICE-01 A. Controller Handle riêng sử dụng `profile_scope` của form, không thay nháp Profile.
   Refresh Handle sau Profile ACK và khi nhận thông báo thay đổi từ tab khác. Receipt và lần đọc
