@@ -1,6 +1,6 @@
 # Tài khoản · Đọc gần đây, Đã lưu và Cài đặt
 
-[Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Product Web · LayoutSpec R3, 20/12/2026
+[Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Product Web · LayoutSpec R4, 25/12/2026
 
 Người đọc muốn mở tiếp một bài vừa xem hoặc tìm bài đã chủ động lưu. Trên Tài khoản,
 hai việc này đứng trước các tùy chọn ít dùng. Người đọc vẫn có thể mở Cài đặt từ đầu trang.
@@ -12,7 +12,7 @@ hai việc này đứng trước các tùy chọn ít dùng. Người đọc v�
 | Triển khai | [Reader và Tài khoản](../../../apps/vink-web/src/pages/saved_profile.rs) dùng [hợp đồng riêng](../../../services/vink-app/contracts/http/v1/saved-works.md#đọc-gần-đây-trong-tài-khoản) và [PostgreSQL](../../../services/vink-app/src/persistence/recent_reads.rs). Từ [#1123](https://github.com/loveoverflowcom/vink/issues/1123) ([đặc tả URL](../../architecture/canonical-urls.md)), Tài khoản chạy ở `/me`, Cài đặt ở `/settings`, Đã lưu ở `/me/saved` (GET/HEAD `/toi`, `/toi?quan-ly=cai-dat`, `/toi?quan-ly=da-luu` chuyển hướng 301 một bước). |
 | Kiểm chứng | [Ca PostgreSQL và HTTP](../../../services/vink-app/tests/postgres/saved_works.rs), [hành trình Web](../../../apps/vink-web/e2e/saved-profile-smoke.mjs), [giữ 16 và hiện 15](../../../apps/vink-web/e2e/saved-profile-lifecycle.mjs) và [ghi sau hydrate](../../../apps/vink-web/e2e/reader-ssr-boundary.mjs). Kết quả theo SHA nằm ở [#1119](https://github.com/loveoverflowcom/vink/pull/1119), [#1128](https://github.com/loveoverflowcom/vink/pull/1128) và PR của [#1152](https://github.com/loveoverflowcom/vink/issues/1152) (tiêu đề, trạng thái trống từng mục, tải, lỗi và Thử lại). Ca hai mục cùng trống kiểm tra giao diện sáng và tối ở 360, 390 và 1280 CSS px, thêm 320 px với chữ 200%. |
 
-## LayoutSpec R3
+## LayoutSpec R4
 
 Giữ nhãn **Tài khoản** trong điều hướng hiện có. Màn chính dành cho thành viên đã xác nhận
 phiên. Các ID dưới đây chỉ vùng thiết kế. Các màn con dùng
@@ -58,7 +58,8 @@ Screen #author — /@handle
   khi rỗng dùng minh hoạ trang viết và chồng sách. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.
 - **Bố cục.** Trên màn rộng, đặt Chỉnh hồ sơ và Cài đặt bên phải thông tin cá nhân.
   Đọc gần đây xem trước tối đa 15 trong 16 bài, chia trang 2 thẻ khi vùng hẹp hơn 39 rem
-  và 3 thẻ từ 39 rem, để một bài đọc gần đây vẫn có thẻ đủ rộng trên màn lớn.
+  và 3 thẻ từ 39 rem. Khi chỉ có một bài, thẻ rộng hết hàng ở mọi bề rộng, giữ trích đoạn
+  với độ đo tối đa 65 ký tự, để không bỏ trống phần còn lại của hàng.
   Thẻ dùng padding 20 px, các dòng cách nhau 8 px. Nhan đề Literata 18 px, tối đa hai dòng
   ở Đọc gần đây. Trích đoạn công khai (`excerpt`, cùng quy tắc với thẻ Khám phá) đứng giữa
   nhan đề và tác giả: Literata 15 px, tối đa hai dòng, màu `on-surface-variant`, giữ ngắt
@@ -77,19 +78,20 @@ Screen #author — /@handle
   Không tự chạy, không có Xem tất cả ở Đọc gần đây. Đã lưu là danh sách
   dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài đọc được có một liên kết
   chính với tên truy cập đầy đủ. Tách Bỏ lưu khỏi liên kết bài trên màn đầy đủ.
-- **Tiêu đề và trạng thái trống (#1152).** Hai H2 có icon đầu (đồng hồ lịch sử, dấu trang)
-  màu `primary` và chữ `on-primary-container`, để khác chữ thường mà không giống liên kết
-  Xem tất cả. Hai H2 Đọc gần đây và Đã lưu dùng cỡ tương đối
-  với cỡ chữ người đọc chọn: 18 px dưới 760 px và 20 px từ 760 px ở cỡ mặc định, lớn hơn
-  nhan đề tác phẩm 18 px trong thẻ. Chủ sản phẩm chọn mức này cùng hướng B ngày 20/12/2026,
-  thay mức 16/17 px của #1152. Giữ H2, focus trả về, Xem tất cả và nút cuộn. Chỉ khi đọc thành công
-  mà rỗng, mục mới hiện một khối căn giữa ngay trên nền trang, không có thẻ hay nền riêng: SVG
-  nét 56 px màu `primary` (sách có đồng hồ hoặc sổ có dấu trang), ẩn với trình đọc màn hình,
-  rồi đúng một câu 18 px (cỡ `section`) màu `on-surface-variant`. Trạng thái trống không có
-  tiêu đề riêng, không có dòng gợi ý và không phải live region, để tránh lặp lại tiêu đề hoặc
-  câu mô tả. Đang tải và lỗi không có biểu tượng này. Bản căn giữa thay CHOICE-01 (hàng minh
-  hoạ 40 px căn đầu dòng) theo góp ý của chủ sản phẩm ngày 18/12/2026; vẫn là đề xuất triển
-  khai chưa có thiết kế duyệt.
+- **Tiêu đề, khoảng cách và trạng thái trống.** Chủ sản phẩm chọn hướng A ngày 25/12/2026:
+  phân vùng bằng khoảng trắng và tiêu đề chữ đọc, không thêm khung hay đường kẻ.
+  Hai H2 Đọc gần đây và Đã lưu dùng Literata màu `on-surface`, không icon, cỡ tương đối với
+  cỡ chữ người đọc chọn: 22 px dưới 760 px và 24 px từ 760 px ở cỡ mặc định, lớn hơn nhan đề
+  tác phẩm 18 px trong thẻ. Hai mục cách nhau 32 px dưới 760 px và 48 px từ 760 px, còn tiêu
+  đề cách nội dung của nó 12 px, để tiêu đề thuộc rõ về phần bên dưới. Khoảng từ thẻ nhận
+  diện tới mục đầu là 24 px và 32 px. Giữ H2, focus trả về, Xem tất cả và nút cuộn.
+  Chỉ khi đọc thành công mà rỗng, mục mới hiện một khối căn giữa ngay trên nền trang, không
+  có thẻ hay nền riêng: SVG nét 56 px màu `primary` (sách có đồng hồ hoặc sổ có dấu trang)
+  ở trên, ẩn với trình đọc màn hình, rồi đúng một câu 18 px (cỡ `section`) màu
+  `on-surface-variant` ở dưới. Trạng thái trống không có tiêu đề riêng, không có dòng gợi ý
+  và không phải live region, để tránh lặp lại tiêu đề hoặc câu mô tả. Đang tải và lỗi không
+  có biểu tượng này. Hướng A thay tiêu đề sans 18/20 px có icon (20/12/2026); khối trống căn
+  giữa giữ theo góp ý ngày 18/12/2026, chủ sản phẩm xác nhận lại ngày 25/12/2026.
 - **Màn hẹp và chữ lớn.** Cho tên và hàng thao tác xuống dòng, giữ nút Cài đặt dễ thấy.
   Thẻ vừa vùng đọc, cho phép ngắt nhan đề dài. Khi phóng to 200%, chỉ dải thẻ cuộn ngang.
   Thẻ cuối vẫn mở được bằng bàn phím.

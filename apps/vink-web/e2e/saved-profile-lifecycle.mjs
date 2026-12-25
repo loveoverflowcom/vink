@@ -59,6 +59,30 @@ function seed(principal) {
 
 async function libraryPages(page, { base, check, principal, records }) {
   const recent = records.slice(-16).reverse();
+  // A lone recent read fills its row and keeps the excerpt, also below the two-card breakpoint.
+  sql(`BEGIN;
+    DELETE FROM recent_reads WHERE principal_id='${principal}';
+    INSERT INTO recent_reads(principal_id,work_id,opened_at) VALUES ('${principal}', '${recent[0].id}', now());
+    COMMIT;`);
+  await page.goto(base + '/me');
+  await page.waitFor(`document.querySelectorAll('#recent-works li').length === 1 &&
+    document.querySelectorAll('#saved-preview li').length === 3`, 'one recent read beside the saved preview');
+  for (const width of [1440, 834, 390, 320]) {
+    await page.viewport(width, 900);
+    await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const lone = await page.eval(`(() => {
+      const row = document.querySelector('#recent-works'), card = row.querySelector('a');
+      const gap = document.querySelector('#saved-preview-heading').closest('section').getBoundingClientRect().top
+        - row.closest('section').getBoundingClientRect().bottom;
+      return { fills: Math.abs(card.getBoundingClientRect().width - row.clientWidth) <= 1,
+        still: row.scrollWidth <= row.clientWidth + 1 && document.querySelector('#recent-next').getClientRects().length === 0,
+        excerpt: getComputedStyle(card.querySelector('.vk-library-excerpt')).display !== 'none', gap: Math.round(gap) };
+    })()`);
+    check(lone.fills && lone.still && lone.excerpt && lone.gap === (width >= 760 ? 48 : 32),
+      `a lone recent read fills the row and the sections stay apart at ${width}px ` + JSON.stringify(lone));
+    if (width === 1440 || width === 390) await page.capture(`account-library-lone-${width}`, {
+      boundary:'real-reader-library', requiredTargets:['#recent-works','#saved-preview'] });
+  }
   sql(`BEGIN;
     UPDATE author_profiles SET setup_complete=true WHERE principal_id='${principal}';
     DELETE FROM recent_reads WHERE principal_id='${principal}';
