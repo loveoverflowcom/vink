@@ -540,11 +540,16 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'✓ clears the stored bio');
   check((await own(page)).bio===null,'clearing bio is persisted as null');
   // Chromium finishes a native composition on pointer blur before the click.
+  const restore = await holdAnswer(page, 'PUT', API);
   const ending = 'nữa.';
   await fill(page,BIO,bio.slice(0,-ending.length));
   await page.send('Input.imeSetComposition', { text:ending, selectionStart:ending.length, selectionEnd:ending.length });
   await page.click(save(BIO));
+  check(await restore.held()===200, 'pointer save commits after composition');
+  await page.eval(`${q(NAME)}.focus()`);
+  await restore.finish();
   await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'✓ restores the bio');
+  check(await page.eval(`document.activeElement===${q(NAME)}`), 'a late receipt leaves focus in the new field');
   check((await own(page)).bio===bio, 'pointer save includes the final composed text');
 }
 

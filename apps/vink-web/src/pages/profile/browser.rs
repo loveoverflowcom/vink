@@ -390,17 +390,15 @@ fn ConfirmActions(
             let _ = input.focus();
         }
     };
-    // A pending button remains tabbable. If an ACK removes it while focused, return
-    // focus to its own input, never to a field the user already left.
-    Effect::watch(
-        move || confirm.get(),
-        move |next, _, _| {
-            if *next == Confirm::Hidden && on_button() {
-                focus_text();
-            }
-        },
-        false,
-    );
+    // Check focus before Show removes the button. By the next effect the browser
+    // may already have moved focus to body, losing which field owned it.
+    let show_save = move || {
+        let visible = confirm.get() != Confirm::Hidden;
+        if !visible && on_button() {
+            focus_text();
+        }
+        visible
+    };
     let act = move |run: &dyn Fn()| {
         // Blur is not proof that the IME committed its last syllable. Do not replay a
         // click later: a following input may already belong to a different draft.
@@ -417,7 +415,7 @@ fn ConfirmActions(
     let cancellable =
         Memo::new(move |_| matches!(confirm.get(), Confirm::Ready { cancel: true, .. }));
     view! {
-        <Show when=move || confirm.get() != Confirm::Hidden>
+        <Show when=show_save>
             <span class="vk-profile-confirm">
                 <IconButton id=format!("{}-save", field.id()) icon=IconName::Check label=save_label state
                     on_press=move |_| act(&|| form.save(field)) />
