@@ -7,6 +7,9 @@ enum SessionPurpose {
   SESSION_PURPOSE_UNSPECIFIED = 0;
   SESSION_PURPOSE_PRODUCT = 1;
   SESSION_PURPOSE_STAFF = 2;
+  // A program's automation token (#1279). Accepted by verify-credential only: no session is
+  // issued or revoked with it.
+  SESSION_PURPOSE_AUTOMATION = 3;
 }
 
 // Availability of an Identity authority capability.

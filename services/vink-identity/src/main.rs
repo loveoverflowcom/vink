@@ -1,19 +1,26 @@
-//! `vink-identity [serve|migrate|account …|sessions revoke …|maintenance prune|mail status]` — private Identity
-//! server, its explicit migration command and operator commands.
+//! `vink-identity [serve|migrate|account …|automation …|sessions revoke …|maintenance prune|mail status]` —
+//! private Identity server, its explicit migration command and operator commands.
 //!
 //! `serve` uses the runtime credential and never migrates; with the email-code authority it also
 //! runs the mail delivery worker and an hourly retention prune. `migrate` uses only the migration
 //! credential. Operator commands use the runtime credential; no contract operation disables an
-//! account. Exit codes: 0 success, 1 runtime failure, 2 invalid configuration or usage.
+//! account. `automation token issue` writes the new token to stdout once; nothing else does, and no
+//! usage error repeats an argument. Exit codes: 0 success, 1 runtime failure, 2 invalid
+//! configuration or usage.
 
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use time::format_description::well_known::Rfc3339;
 use tokio::sync::{Notify, watch};
 use uuid::Uuid;
-use vink_identity::accounts::{self, AccountChange, AccountStore, Retention};
+use vink_identity::accounts::{
+    self, AccountChange, AccountStore, Retention, SubjectDisable, TokenIssue, TokenRevocation,
+};
 use vink_identity::authority::Authority;
+use vink_identity::automation::{Label, MAX_ACTIVE_TOKENS, TokenLifetime};
 use vink_identity::config::{
     AuthorityChoice, MailChoice, MailConfig, MigrateConfig, OperatorConfig, ServeConfig,
 };
@@ -28,7 +35,7 @@ use vink_identity::outcome::ExternalIdentityUnlink;
 use vink_identity::server::{self, SocketError};
 use vink_identity::{persistence, runtime};
 
-const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity account unlink google <subject-uuid> <provider-subject>\n       vink-identity sessions revoke staff\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
+const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity account unlink google <subject-uuid> <provider-subject>\n       vink-identity automation subject create <label>\n       vink-identity automation subject disable <subject-uuid>\n       vink-identity automation token issue <subject-uuid> <label> [--days <1..90>]\n       vink-identity automation token list <subject-uuid>\n       vink-identity automation token revoke <token-uuid>\n       vink-identity sessions revoke staff\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
 
 /// How often `serve` prunes closed records.
 const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
@@ -43,6 +50,54 @@ enum AccountCommand {
         account: Uuid,
         subject: ProviderSubject,
     },
+}
+
+/// Operator command on automation subjects and tokens (#1279), parsed before any configuration
+/// is read.
+#[derive(Debug, PartialEq, Eq)]
+enum AutomationCommand {
+    CreateSubject(Label),
+    DisableSubject(Uuid),
+    IssueToken {
+        subject: Uuid,
+        label: Label,
+        lifetime: TokenLifetime,
+    },
+    ListTokens(Uuid),
+    RevokeToken(Uuid),
+}
+
+/// The errors are fixed strings: an argument may be a pasted token and is never repeated.
+fn parse_automation(args: &[String]) -> Result<AutomationCommand, &'static str> {
+    const ID: &str = "expected a UUID";
+    const LABEL: &str = "a label is 1..=100 characters on one line and never carries a token";
+    const DAYS: &str = "`--days` takes a whole number from 1 to 90";
+    let id = |raw: &str| Uuid::try_parse(raw).map_err(|_| ID);
+    let label = |raw: &str| Label::parse(raw).ok_or(LABEL);
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["subject", "create", name] => Ok(AutomationCommand::CreateSubject(label(name)?)),
+        ["subject", "disable", subject] => Ok(AutomationCommand::DisableSubject(id(subject)?)),
+        ["token", "issue", subject, name, rest @ ..] => {
+            let lifetime = match rest {
+                [] => TokenLifetime::default(),
+                ["--days", days] => days
+                    .parse()
+                    .ok()
+                    .and_then(TokenLifetime::from_days)
+                    .ok_or(DAYS)?,
+                _ => return Err(DAYS),
+            };
+            Ok(AutomationCommand::IssueToken {
+                subject: id(subject)?,
+                label: label(name)?,
+                lifetime,
+            })
+        }
+        ["token", "list", subject] => Ok(AutomationCommand::ListTokens(id(subject)?)),
+        ["token", "revoke", token] => Ok(AutomationCommand::RevokeToken(id(token)?)),
+        _ => Err("expected `subject create|disable …` or `token issue|list|revoke …`"),
+    }
 }
 
 /// `sessions revoke staff`: close every open session of a purpose (#744 rollback/restore).
@@ -119,6 +174,7 @@ enum Loaded {
     Serve(ServeConfig),
     Migrate(MigrateConfig),
     Account(OperatorConfig, AccountCommand),
+    Automation(OperatorConfig, AutomationCommand),
     RevokePurpose(OperatorConfig, SessionPurpose),
     Maintenance(OperatorConfig, Maintenance),
     MailTest(MailConfig, EmailAddress),
@@ -131,53 +187,64 @@ enum Failure {
 
 fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_else(|| "serve".into());
-    let loaded = match command.as_str() {
-        "serve" => ServeConfig::from_env().map(Loaded::Serve),
-        "migrate" => MigrateConfig::from_env().map(Loaded::Migrate),
-        "account" => {
-            let args: Vec<String> = std::env::args().skip(2).collect();
-            match parse_account(&args) {
-                Ok(operation) => {
-                    OperatorConfig::from_env().map(|config| Loaded::Account(config, operation))
-                }
-                Err(error) => {
-                    eprintln!("vink-identity account: {error}\n{USAGE}");
-                    return ExitCode::from(2);
-                }
-            }
-        }
-        "sessions" => {
-            let args: Vec<String> = std::env::args().skip(2).collect();
-            match parse_sessions(&args) {
-                Ok(purpose) => {
-                    OperatorConfig::from_env().map(|config| Loaded::RevokePurpose(config, purpose))
-                }
-                Err(error) => {
-                    eprintln!("vink-identity sessions: {error}\n{USAGE}");
-                    return ExitCode::from(2);
+    let loaded =
+        match command.as_str() {
+            "serve" => ServeConfig::from_env().map(Loaded::Serve),
+            "migrate" => MigrateConfig::from_env().map(Loaded::Migrate),
+            "account" => {
+                let args: Vec<String> = std::env::args().skip(2).collect();
+                match parse_account(&args) {
+                    Ok(operation) => {
+                        OperatorConfig::from_env().map(|config| Loaded::Account(config, operation))
+                    }
+                    Err(error) => {
+                        eprintln!("vink-identity account: {error}\n{USAGE}");
+                        return ExitCode::from(2);
+                    }
                 }
             }
-        }
-        "maintenance" | "mail" => {
-            let args: Vec<String> = std::env::args().skip(2).collect();
-            match parse_maintenance(&command, &args) {
-                Ok(Maintenance::MailTest(to)) => {
-                    MailConfig::from_env().map(|config| Loaded::MailTest(config, to))
-                }
-                Ok(task) => {
-                    OperatorConfig::from_env().map(|config| Loaded::Maintenance(config, task))
-                }
-                Err(error) => {
-                    eprintln!("vink-identity {command}: {error}\n{USAGE}");
-                    return ExitCode::from(2);
+            "automation" => {
+                let args: Vec<String> = std::env::args().skip(2).collect();
+                match parse_automation(&args) {
+                    Ok(operation) => OperatorConfig::from_env()
+                        .map(|config| Loaded::Automation(config, operation)),
+                    Err(error) => {
+                        eprintln!("vink-identity automation: {error}\n{USAGE}");
+                        return ExitCode::from(2);
+                    }
                 }
             }
-        }
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
-        }
-    };
+            "sessions" => {
+                let args: Vec<String> = std::env::args().skip(2).collect();
+                match parse_sessions(&args) {
+                    Ok(purpose) => OperatorConfig::from_env()
+                        .map(|config| Loaded::RevokePurpose(config, purpose)),
+                    Err(error) => {
+                        eprintln!("vink-identity sessions: {error}\n{USAGE}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            "maintenance" | "mail" => {
+                let args: Vec<String> = std::env::args().skip(2).collect();
+                match parse_maintenance(&command, &args) {
+                    Ok(Maintenance::MailTest(to)) => {
+                        MailConfig::from_env().map(|config| Loaded::MailTest(config, to))
+                    }
+                    Ok(task) => {
+                        OperatorConfig::from_env().map(|config| Loaded::Maintenance(config, task))
+                    }
+                    Err(error) => {
+                        eprintln!("vink-identity {command}: {error}\n{USAGE}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        };
     let loaded = match loaded {
         Ok(loaded) => loaded,
         Err(error) => {
@@ -189,6 +256,7 @@ fn main() -> ExitCode {
         Loaded::Serve(config) => config.log_format,
         Loaded::Migrate(config) => config.log_format,
         Loaded::Account(config, _)
+        | Loaded::Automation(config, _)
         | Loaded::Maintenance(config, _)
         | Loaded::RevokePurpose(config, _) => config.log_format,
         Loaded::MailTest(config, _) => config.log_format,
@@ -205,6 +273,7 @@ fn main() -> ExitCode {
             Loaded::Serve(config) => serve(config).await,
             Loaded::Migrate(config) => migrate(&config).await,
             Loaded::Account(config, operation) => account(&config, operation).await,
+            Loaded::Automation(config, operation) => automation(&config, operation).await,
             Loaded::RevokePurpose(config, purpose) => revoke_purpose(&config, purpose).await,
             Loaded::Maintenance(config, task) => maintenance(&config, task).await,
             Loaded::MailTest(config, to) => mail_test(&config, to).await,
@@ -284,6 +353,116 @@ async fn account(config: &OperatorConfig, command: AccountCommand) -> Result<(),
                     "{account}: no matching {} link",
                     provider.as_str()
                 ))),
+            }
+        }
+    }
+}
+
+async fn automation(config: &OperatorConfig, command: AutomationCommand) -> Result<(), Failure> {
+    let pool = persistence::connect(&config.database_url)
+        .await
+        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
+    let result = run_automation(&pool, command).await;
+    pool.close().await;
+    result
+}
+
+async fn run_automation(pool: &sqlx::PgPool, command: AutomationCommand) -> Result<(), Failure> {
+    let failed = |_| Failure::Runtime("automation command failed".into());
+    let unprinted = |_| Failure::Runtime("cannot write to stdout".into());
+    let mut out = std::io::stdout();
+    match command {
+        AutomationCommand::CreateSubject(label) => {
+            let id = accounts::create_automation_subject(pool, &label)
+                .await
+                .map_err(failed)?;
+            writeln!(out, "{id}: subject created").map_err(unprinted)
+        }
+        AutomationCommand::DisableSubject(id) => {
+            match accounts::disable_automation_subject(pool, id)
+                .await
+                .map_err(failed)?
+            {
+                SubjectDisable::Disabled => {
+                    writeln!(out, "{id}: disabled; none of its tokens verifies").map_err(unprinted)
+                }
+                SubjectDisable::AlreadyDisabled => {
+                    writeln!(out, "{id}: already disabled; nothing changed").map_err(unprinted)
+                }
+                SubjectDisable::UnknownSubject => {
+                    Err(Failure::Usage(format!("{id}: no such subject")))
+                }
+            }
+        }
+        AutomationCommand::IssueToken {
+            subject,
+            label,
+            lifetime,
+        } => {
+            let issued = match accounts::issue_automation_token(pool, subject, &label, lifetime)
+                .await
+                .map_err(failed)?
+            {
+                TokenIssue::Issued(issued) => issued,
+                TokenIssue::UnknownSubject => {
+                    return Err(Failure::Usage(format!("{subject}: no such subject")));
+                }
+                TokenIssue::SubjectDisabled => {
+                    return Err(Failure::Usage(format!("{subject}: subject is disabled")));
+                }
+                TokenIssue::LimitReached => {
+                    return Err(Failure::Usage(format!(
+                        "{subject}: already holds {MAX_ACTIVE_TOKENS} active tokens; revoke one first"
+                    )));
+                }
+            };
+            let expires_at = issued.expires_at.format(&Rfc3339).unwrap_or_default();
+            // The only place a token leaves the process.
+            writeln!(
+                out,
+                "token id: {}\nexpires at: {expires_at}\ntoken (shown once, cannot be read back):\n{}",
+                issued.id,
+                issued.token.encode()
+            )
+            .and_then(|()| out.flush())
+            .map_err(|_| {
+                Failure::Runtime(format!(
+                    "token {} was issued but could not be written; revoke it",
+                    issued.id
+                ))
+            })
+        }
+        AutomationCommand::ListTokens(subject) => {
+            let tokens = accounts::list_automation_tokens(pool, subject)
+                .await
+                .map_err(failed)?
+                .ok_or_else(|| Failure::Usage(format!("{subject}: no such subject")))?;
+            for token in &tokens {
+                writeln!(
+                    out,
+                    "{}\t{}\tcreated {}\texpires {}\t{}",
+                    token.id,
+                    token.label,
+                    token.created_at.format(&Rfc3339).unwrap_or_default(),
+                    token.expires_at.format(&Rfc3339).unwrap_or_default(),
+                    token.state.as_str()
+                )
+                .map_err(unprinted)?;
+            }
+            writeln!(out, "{} token(s)", tokens.len()).map_err(unprinted)
+        }
+        AutomationCommand::RevokeToken(id) => {
+            match accounts::revoke_automation_token(pool, id)
+                .await
+                .map_err(failed)?
+            {
+                TokenRevocation::Revoked => writeln!(out, "{id}: revoked").map_err(unprinted),
+                TokenRevocation::AlreadyRevoked => {
+                    writeln!(out, "{id}: already revoked; nothing changed").map_err(unprinted)
+                }
+                TokenRevocation::UnknownToken => {
+                    Err(Failure::Usage(format!("{id}: no such token")))
+                }
             }
         }
     }
@@ -592,6 +771,70 @@ mod tests {
             &["list", "staff"][..],
         ] {
             assert!(parse_sessions(&args(bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn automation_arguments_are_exact_and_never_echoed() {
+        let id = "01890a5d-ac96-774b-bcce-b302099a8057";
+        let uuid = Uuid::try_parse(id).unwrap();
+        let label = Label::parse("máy chủ A").unwrap();
+        for (raw, expected) in [
+            (
+                &["subject", "create", "máy chủ A"][..],
+                AutomationCommand::CreateSubject(label.clone()),
+            ),
+            (
+                &["subject", "disable", id][..],
+                AutomationCommand::DisableSubject(uuid),
+            ),
+            (
+                &["token", "issue", id, "máy chủ A"][..],
+                AutomationCommand::IssueToken {
+                    subject: uuid,
+                    label: label.clone(),
+                    lifetime: TokenLifetime::default(),
+                },
+            ),
+            (
+                &["token", "issue", id, "máy chủ A", "--days", "90"][..],
+                AutomationCommand::IssueToken {
+                    subject: uuid,
+                    label: label.clone(),
+                    lifetime: TokenLifetime::from_days(90).unwrap(),
+                },
+            ),
+            (
+                &["token", "list", id][..],
+                AutomationCommand::ListTokens(uuid),
+            ),
+            (
+                &["token", "revoke", id][..],
+                AutomationCommand::RevokeToken(uuid),
+            ),
+        ] {
+            assert_eq!(parse_automation(&args(raw)), Ok(expected), "{raw:?}");
+        }
+        let token = "vink_a1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        for bad in [
+            &[][..],
+            &["subject"][..],
+            &["subject", "create"][..],
+            &["subject", "create", ""][..],
+            &["subject", "create", token][..],
+            &["subject", "enable", id][..],
+            &["token", "issue", id][..],
+            &["token", "issue", id, "a", "--days"][..],
+            &["token", "issue", id, "a", "--days", "0"][..],
+            &["token", "issue", id, "a", "--days", "91"][..],
+            &["token", "issue", id, "a", "--days", "-1"][..],
+            &["token", "issue", id, "a", "--days", "30", "extra"][..],
+            &["token", "issue", id, "a", "30"][..],
+            &["token", "revoke", token][..],
+            &["token", "list"][..],
+        ] {
+            let refused = parse_automation(&args(bad)).expect_err("refused");
+            assert!(!refused.contains("vink_a1_"), "{refused}");
         }
     }
 

@@ -20,14 +20,14 @@ use sqlx::PgPool;
 use crate::authority::{Authority, AuthorityError, Method, subject};
 use crate::contract::{
     AuthenticationFactor, CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection,
-    ContractError, EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse,
-    IssuedSession, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
-    RegisterPasswordRequest, RegisterPasswordResponse, RevokeRegistrationRequest,
-    RevokeRegistrationResponse, RevokeSessionRequest, RevokeSessionResponse, SessionPurpose,
-    SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest,
-    SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest, VerifiedEmail,
-    VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
-    VerifyRegistrationResponse,
+    ContractError, CredentialPurpose, EmailChangeChallengeRequest, EmailChangeCompleteRequest,
+    EmailChangeResponse, IssuedSession, MAX_PASSWORD_BODY_BYTES, Operations,
+    RegisterPasswordRejection, RegisterPasswordRequest, RegisterPasswordResponse,
+    RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
+    RevokeSessionResponse, SessionPurpose, SignInChallengeRequest, SignInCompleteRequest,
+    SignInPasswordRejection, SignInPasswordRequest, SignInPasswordResponse, SignInResponse,
+    StaffMemberByEmailRequest, VerifiedEmail, VerifyCredentialRequest, VerifyCredentialResponse,
+    VerifyRegistrationRequest, VerifyRegistrationResponse,
 };
 use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress, RegistrationToken};
@@ -672,7 +672,7 @@ async fn verified_email(
         >(&headers, body, TryInto::try_into)
         .await?;
         // The private address belongs to Product account settings, never to a Staff session.
-        if request.purpose != SessionPurpose::Product {
+        if request.purpose != CredentialPurpose::Product {
             return Err(ContractError::CredentialRejected);
         }
         let email = state
@@ -1789,7 +1789,7 @@ mod tests {
                     session: Some(SessionFacts {
                         id: "018f3c2e-0000-7000-8000-00000000b001".into(),
                         expires_at: datetime!(2026-12-07 10:01:00 UTC),
-                        purpose: Some(SessionPurpose::Product),
+                        purpose: Some(CredentialPurpose::Product),
                     }),
                 })
                 .unwrap(),
@@ -1880,7 +1880,7 @@ mod tests {
                     session: Some(SessionFacts {
                         id: "018f3c2e-0000-7000-8000-00000000b002".into(),
                         expires_at: datetime!(2026-12-02 17:00:00 UTC),
-                        purpose: Some(SessionPurpose::Staff),
+                        purpose: Some(CredentialPurpose::Staff),
                     }),
                 })
                 .unwrap(),
@@ -1924,13 +1924,13 @@ mod tests {
         }
         let verify: VerifyCredentialRequest =
             serde_json::from_value(fixture("verify.request.staff.json")).unwrap();
-        assert_eq!(verify.purpose, SessionPurpose::Staff);
+        assert_eq!(verify.purpose, CredentialPurpose::Staff);
         let revoke: RevokeSessionRequest =
             serde_json::from_value(fixture("session.revoke.request.staff.json")).unwrap();
         assert_eq!(revoke.purpose, SessionPurpose::Staff);
         let legacy: VerifyCredentialRequest =
             serde_json::from_value(fixture("verify.request.json")).unwrap();
-        assert_eq!(legacy.purpose, SessionPurpose::Product);
+        assert_eq!(legacy.purpose, CredentialPurpose::Product);
         let password: SignInPasswordRequest =
             serde_json::from_value(fixture("password.sign_in.request.staff.json")).unwrap();
         assert_eq!(password.purpose, SessionPurpose::Staff);
@@ -2162,6 +2162,85 @@ mod tests {
             .unwrap()
     }
 
+    /// #1279: `automation` is a purpose of verification only; sign-in and logout refuse it on
+    /// both codecs, so no session is ever issued or closed with it.
+    #[test]
+    fn automation_purpose_is_accepted_by_verification_only() {
+        use crate::contract::*;
+        use crate::proto::rpc_pb;
+        use time::macros::datetime;
+
+        let request: VerifyCredentialRequest =
+            serde_json::from_value(fixture("verify.request.automation.json")).unwrap();
+        assert_eq!(request.purpose, CredentialPurpose::Automation);
+        assert_eq!(
+            serde_json::to_value(VerifyCredentialResponse::Authenticated {
+                subject: Subject {
+                    authority: crate::automation::AUTHORITY.into(),
+                    id: "018f3c2e-0000-7000-8000-00000000c001".into(),
+                },
+                authenticated_at: datetime!(2026-12-25 09:00:00 UTC),
+                session: Some(SessionFacts {
+                    id: "018f3c2e-0000-7000-8000-00000000c002".into(),
+                    expires_at: datetime!(2027-01-24 09:00:00 UTC),
+                    purpose: Some(CredentialPurpose::Automation),
+                }),
+            })
+            .unwrap(),
+            fixture("verify.authenticated.automation.json")
+        );
+
+        let automation = Some(rpc_pb::SessionPurpose::Automation as i32);
+        let decoded = VerifyCredentialRequest::try_from(rpc_pb::VerifyCredentialRequest {
+            credential: Some("opaque".into()),
+            purpose: automation,
+        })
+        .unwrap();
+        assert_eq!(decoded.purpose, CredentialPurpose::Automation);
+
+        for name in [
+            "session.revoke.request.staff.json",
+            "password.sign_in.request.staff.json",
+            "sign_in.complete.request.staff.json",
+        ] {
+            let mut raw = fixture(name);
+            raw["purpose"] = "automation".into();
+            let decodes = match name {
+                "session.revoke.request.staff.json" => {
+                    serde_json::from_value::<RevokeSessionRequest>(raw).is_ok()
+                }
+                "password.sign_in.request.staff.json" => {
+                    serde_json::from_value::<SignInPasswordRequest>(raw).is_ok()
+                }
+                _ => serde_json::from_value::<SignInCompleteRequest>(raw).is_ok(),
+            };
+            assert!(!decodes, "{name}");
+        }
+        assert!(
+            RevokeSessionRequest::try_from(rpc_pb::RevokeSessionRequest {
+                credential: Some("opaque".into()),
+                purpose: automation,
+            })
+            .is_err()
+        );
+        assert!(
+            SignInCompleteRequest::try_from(rpc_pb::SignInCompleteRequest {
+                challenge: Some("c".into()),
+                code: Some("000000".into()),
+                purpose: automation,
+            })
+            .is_err()
+        );
+        assert!(
+            SignInPasswordRequest::try_from(rpc_pb::SignInPasswordRequest {
+                username: Some("author_01".into()),
+                password: Some("p".into()),
+                purpose: automation,
+            })
+            .is_err()
+        );
+    }
+
     #[test]
     fn pb_fixtures_are_non_empty_and_match_canonical_contracts() {
         use crate::contract::*;
@@ -2214,8 +2293,22 @@ mod tests {
                 purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
             },
         );
+        let verify_automation_req = fixture("verify.request.automation.json");
+        check(
+            "verify.request.automation.pb",
+            &rpc_pb::VerifyCredentialRequest {
+                credential: Some(
+                    verify_automation_req["credential"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned(),
+                ),
+                purpose: Some(rpc_pb::SessionPurpose::Automation as i32),
+            },
+        );
         for name in [
             "verify.authenticated",
+            "verify.authenticated.automation",
             "verify.authenticated.session",
             "verify.authenticated.staff",
             "verify.rejected",

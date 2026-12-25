@@ -686,9 +686,10 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
             20261210000000,
             20261211000000,
             20261214000000,
-            20261222000000
+            20261222000000,
+            20261223000000
         ],
-        "only the purpose, second-factor, registration-session and google-sign-in migrations were pending"
+        "only the purpose, second-factor, registration-session, google-sign-in and automation migrations were pending"
     );
     assert_eq!(verify(&rig, &legacy, Product).await, Ok(legacy.account_id));
     assert_eq!(
@@ -802,7 +803,12 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
     );
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261211000000, 20261214000000, 20261222000000]
+        [
+            20261211000000,
+            20261214000000,
+            20261222000000,
+            20261223000000
+        ]
     );
     assert_eq!(
         rig.store.verify_for(&single.encode(), Staff).await.unwrap(),

@@ -54,6 +54,15 @@ pub struct ActiveSession {
     pub purpose: crate::contract::SessionPurpose,
 }
 
+/// An automation token that is active now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActiveAutomationToken {
+    pub token_id: Uuid,
+    pub subject_id: Uuid,
+    pub issued_at: OffsetDateTime,
+    pub expires_at: OffsetDateTime,
+}
+
 #[derive(Debug)]
 pub struct NewSession {
     pub session_id: Uuid,

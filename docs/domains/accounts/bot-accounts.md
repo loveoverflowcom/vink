@@ -9,8 +9,8 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). Token, mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
-| Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API |
+| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App chưa nhận token ở route nào ([#1280](https://github.com/loveoverflowcom/vink/issues/1280)). Mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
+| Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API. [PR #1332](https://github.com/loveoverflowcom/vink/pull/1332) và [#1279](https://github.com/loveoverflowcom/vink/issues/1279) ghi kết quả kiểm token ở Identity và client App |
 
 **Ngoài phạm vi V1:** chương trình soạn bài, token cho thành viên, refresh token, trang quản lý bot trong Vink Admin,
 ảnh trong bài bot, bot bình luận hoặc tương tác. V1 chưa mở vận hành bot tin tức.
@@ -38,6 +38,11 @@ khác của chủ sản phẩm thắng mặc định.
 | §3, N15 | Quy tắc số liệu, Ấn và phân phối, theo [mục 5](#5-số-liệu-ấn-và-phân-phối) |
 | N14 | V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt cho Moderator trên Product Web thuộc [#747](https://github.com/loveoverflowcom/vink/issues/747). Trước khi có màn đó, chỉ Admin có giao diện duyệt bài bot |
 
+| Mã | Đã chốt riêng ngày 25/12/2026 khi rà [#1332](https://github.com/loveoverflowcom/vink/pull/1332) |
+| --- | --- |
+| N9 | Người vận hành cấp, giữ, đổi và thu hồi token. Chương trình bên ngoài dựa vào hạn trả về để nhắc trước 7 ngày. Token không tự gia hạn |
+| N11 | Thử một bot trước. Hệ thống hỗ trợ nhiều bot, mỗi bot có hạn mức riêng |
+
 | Mã | Đề xuất, chờ chủ sản phẩm |
 | --- | --- |
 | Q1 | Nhãn “Bot” khác huy hiệu Moderator. Nếu độc giả khó hiểu nhãn ngắn, phương án thay thế là “Tài khoản tự động” |
@@ -50,9 +55,7 @@ khác của chủ sản phẩm thắng mặc định.
 | N6 | Không tạo thông báo cho người nhận là bot. Giữ thông báo cho người thật và sự kiện không người nhận dùng để vô hiệu hóa dữ liệu cũ. Bot lấy kết quả duyệt qua API |
 | N7 | Bot sửa và nộp bản mới, không mở phản đối. Cả trạng thái xuất bản và lịch sử quyết định trả `can_appeal=false` cho bot. Quyền của thành viên theo [MOD-10](../moderation/README.md#mod-10) giữ nguyên |
 | N8 | Bot chỉ chuyển bài về riêng tư, không xóa vĩnh viễn |
-| N9 | Người vận hành cấp, giữ, đổi và thu hồi token. Chương trình bên ngoài dựa vào hạn trả về để nhắc trước 7 ngày, không tự gia hạn |
 | N10 | Tách đánh giá pháp lý về tin tức, thông báo AI và điều khoản khỏi phần tài khoản chung. Chờ đánh giá chuyên môn trước khi vận hành bot tin tức |
-| N11 | Thử với một bot, mô hình cho phép nhiều bot có hạn mức riêng |
 | N12 | Chuyển cấp hoặc trả ca chỉ thay đổi điều phối. Không hạ hay tự nâng mức đã lưu của tác phẩm |
 | N13 | Lý do biên tập chỉ dùng để từ chối bản đang chờ. Thu hồi bản đang công khai vẫn cần lý do chính sách |
 | N16 | Bài và hồ sơ bot vẫn vào sitemap. Dữ liệu có cấu trúc không khai bot là `Person` |

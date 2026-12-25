@@ -4,6 +4,7 @@
 //! [`crate::provision`]. Without an authority no check expects an authenticated answer; the
 //! D-05/S-03 email-code spike has its own end-to-end step ([`email_code`]) with both binaries.
 
+mod automation;
 mod email_code;
 mod google;
 mod verified_email_cutover;
@@ -82,6 +83,9 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         "identity: wrong or missing caller stays closed; forged headers change nothing",
         || run.callers(),
     ) && report.step(
+        "#1279 automation tokens: operator CLI under the runtime role, purpose-bound verification, revoke and disable, no token in database or logs",
+        || run.automation(),
+    ) && report.step(
         "ACC-03 Google sign-in: exact configuration, closed by default, proxied egress only, no replay, cancel",
         || run.google_sign_in(),
     ) && report.step(
@@ -130,6 +134,7 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
         "identity-rpc" => {
             run.contract()?;
             run.callers()?;
+            run.automation()?;
             run.google_sign_in()?;
         }
         "staff-session" => run.staff_session_end_to_end(true)?,

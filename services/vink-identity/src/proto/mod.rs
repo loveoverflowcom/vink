@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::contract::{
     AccountDeletion, AuthenticationFactor, Availability, Bounded, Capabilities, ChallengeIssued,
-    ChallengeRejection, ContractError, Credential, CredentialRejection,
+    ChallengeRejection, ContractError, Credential, CredentialPurpose, CredentialRejection,
     EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, ErrorEnvelope,
     GoogleCancelRequest, GoogleCancelResponse, GoogleCompleteRequest, GoogleCompleteResponse,
     GoogleLinkCompleteRequest, GoogleLinkCompleteResponse, GoogleLinkRejection,
@@ -62,11 +62,21 @@ pub(crate) fn parse_purpose(opt: Option<i32>) -> Result<SessionPurpose, Contract
         Some(raw) => match rpc_pb::SessionPurpose::try_from(raw) {
             Ok(rpc_pb::SessionPurpose::Product) => Ok(SessionPurpose::Product),
             Ok(rpc_pb::SessionPurpose::Staff) => Ok(SessionPurpose::Staff),
-            Ok(rpc_pb::SessionPurpose::Unspecified) | Err(_) => {
-                Err(ContractError::MalformedRequest)
-            }
+            // `automation` names no session: sign-in and logout refuse it.
+            Ok(rpc_pb::SessionPurpose::Automation | rpc_pb::SessionPurpose::Unspecified)
+            | Err(_) => Err(ContractError::MalformedRequest),
         },
     }
+}
+
+/// The purpose of a verification, which may also be `automation` (#1279).
+pub(crate) fn parse_credential_purpose(
+    opt: Option<i32>,
+) -> Result<CredentialPurpose, ContractError> {
+    if opt == Some(rpc_pb::SessionPurpose::Automation as i32) {
+        return Ok(CredentialPurpose::Automation);
+    }
+    parse_purpose(opt).map(Into::into)
 }
 
 pub(crate) fn req_bounded<const N: usize>(
@@ -91,6 +101,16 @@ impl From<SessionPurpose> for rpc_pb::SessionPurpose {
         match purpose {
             SessionPurpose::Product => Self::Product,
             SessionPurpose::Staff => Self::Staff,
+        }
+    }
+}
+
+impl From<CredentialPurpose> for rpc_pb::SessionPurpose {
+    fn from(purpose: CredentialPurpose) -> Self {
+        match purpose {
+            CredentialPurpose::Product => Self::Product,
+            CredentialPurpose::Staff => Self::Staff,
+            CredentialPurpose::Automation => Self::Automation,
         }
     }
 }
@@ -230,7 +250,7 @@ impl TryFrom<rpc_pb::VerifyCredentialRequest> for VerifyCredentialRequest {
     fn try_from(req: rpc_pb::VerifyCredentialRequest) -> Result<Self, Self::Error> {
         Ok(Self {
             credential: req_credential(req.credential)?,
-            purpose: parse_purpose(req.purpose)?,
+            purpose: parse_credential_purpose(req.purpose)?,
         })
     }
 }

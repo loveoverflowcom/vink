@@ -34,15 +34,47 @@ pub const MAX_PASSWORD_BODY_BYTES: usize = 32 * 1024;
 /// this wire contract as a snake_case string (`product` | `staff`).
 pub use crate::email_code::SessionPurpose;
 
+/// What a verification asks a credential to be: a session of one [`SessionPurpose`], or a
+/// program's automation token (#1279). Sign-in and revocation take [`SessionPurpose`] only, so no
+/// session can be issued or logged out as `automation`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialPurpose {
+    #[default]
+    Product,
+    Staff,
+    Automation,
+}
+
+impl CredentialPurpose {
+    /// The session purpose asked for; `None` for `automation`, which names no session.
+    pub const fn session(self) -> Option<SessionPurpose> {
+        match self {
+            Self::Product => Some(SessionPurpose::Product),
+            Self::Staff => Some(SessionPurpose::Staff),
+            Self::Automation => None,
+        }
+    }
+}
+
+impl From<SessionPurpose> for CredentialPurpose {
+    fn from(purpose: SessionPurpose) -> Self {
+        match purpose {
+            SessionPurpose::Product => Self::Product,
+            SessionPurpose::Staff => Self::Staff,
+        }
+    }
+}
+
 /// Body of `POST /identity/v1/verify-credential`. Unknown fields, such as a caller-chosen
-/// `subject`, are rejected rather than ignored. `purpose` (added within v1) is the surface the
-/// caller verifies for; absent is `product`.
+/// `subject`, are rejected rather than ignored. `purpose` (added within v1) is what the caller
+/// verifies for; absent is `product`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerifyCredentialRequest {
     pub credential: Credential,
     #[serde(default)]
-    pub purpose: SessionPurpose,
+    pub purpose: CredentialPurpose,
 }
 
 /// An opaque credential an end user presented to the caller (for example a session token issued
@@ -101,16 +133,18 @@ pub enum VerifyCredentialResponse {
     },
 }
 
-/// Facts about a session; the credential itself is never repeated after issuance.
+/// Facts about a session or, for `automation`, about the token presented; the credential itself
+/// is never repeated after issuance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionFacts {
     pub id: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
-    /// Added within v1 (#744): the purpose the session was issued for, always equal to the
-    /// purpose the caller verified for. A caller that needs `staff` requires it to be present.
+    /// Added within v1 (#744): the purpose the credential was issued for, always equal to the
+    /// purpose the caller verified for. A caller that needs `staff` or `automation` requires it
+    /// to be present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<SessionPurpose>,
+    pub purpose: Option<CredentialPurpose>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

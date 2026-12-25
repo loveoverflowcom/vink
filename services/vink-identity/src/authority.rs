@@ -23,8 +23,10 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::accounts::{AccountStore, StoreError};
+use crate::automation;
 use crate::contract::{
-    Availability, Credential, SessionFacts, SessionPurpose, Subject, VerifyCredentialResponse,
+    Availability, Credential, CredentialPurpose, SessionFacts, SessionPurpose, Subject,
+    VerifyCredentialResponse,
 };
 use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress, RegistrationToken};
 use crate::external::{ExternalProvider, ExternalSignInHandle};
@@ -206,29 +208,17 @@ impl Authority {
     pub(crate) async fn verify(
         &self,
         credential: &Credential,
-        expected: SessionPurpose,
+        expected: CredentialPurpose,
     ) -> Result<VerifyCredentialResponse, AuthorityError> {
         match &self.kind {
             Kind::NotConfigured => {
                 let _ = (credential, expected);
                 Err(AuthorityError::NotConfigured)
             }
-            Kind::Native { store, .. } => Ok(
-                match store.verify_for(credential.expose(), expected).await? {
-                    Ok(session) => VerifyCredentialResponse::Authenticated {
-                        subject: subject(session.account_id),
-                        authenticated_at: session.authenticated_at,
-                        session: Some(SessionFacts {
-                            id: session.session_id.to_string(),
-                            expires_at: session.expires_at,
-                            purpose: Some(session.purpose),
-                        }),
-                    },
-                    Err(reason) => VerifyCredentialResponse::Rejected {
-                        reason: Some(reason),
-                    },
-                },
-            ),
+            Kind::Native { store, .. } => match expected.session() {
+                Some(purpose) => verify_session(store, credential, purpose).await,
+                None => verify_automation(store, credential).await,
+            },
             #[cfg(test)]
             Kind::Fixture(fixture) => fixture.verify(credential, expected),
         }
@@ -664,6 +654,53 @@ fn serves(methods: MethodCapabilities, method: Method, google: bool) -> bool {
     }
 }
 
+async fn verify_session(
+    store: &AccountStore,
+    credential: &Credential,
+    expected: SessionPurpose,
+) -> Result<VerifyCredentialResponse, AuthorityError> {
+    Ok(
+        match store.verify_for(credential.expose(), expected).await? {
+            Ok(session) => VerifyCredentialResponse::Authenticated {
+                subject: subject(session.account_id),
+                authenticated_at: session.authenticated_at,
+                session: Some(SessionFacts {
+                    id: session.session_id.to_string(),
+                    expires_at: session.expires_at,
+                    purpose: Some(session.purpose.into()),
+                }),
+            },
+            Err(reason) => VerifyCredentialResponse::Rejected {
+                reason: Some(reason),
+            },
+        },
+    )
+}
+
+/// The facts of a program's token (#1279): its own authority, subject, ID and expiry.
+async fn verify_automation(
+    store: &AccountStore,
+    credential: &Credential,
+) -> Result<VerifyCredentialResponse, AuthorityError> {
+    Ok(match store.verify_automation(credential.expose()).await? {
+        Ok(token) => VerifyCredentialResponse::Authenticated {
+            subject: Subject {
+                authority: automation::AUTHORITY.into(),
+                id: token.subject_id.to_string(),
+            },
+            authenticated_at: token.issued_at,
+            session: Some(SessionFacts {
+                id: token.token_id.to_string(),
+                expires_at: token.expires_at,
+                purpose: Some(CredentialPurpose::Automation),
+            }),
+        },
+        Err(reason) => VerifyCredentialResponse::Rejected {
+            reason: Some(reason),
+        },
+    })
+}
+
 /// The subject for an account of this authority.
 pub(crate) fn subject(account: Uuid) -> Subject {
     Subject {
@@ -678,7 +715,7 @@ pub(crate) mod fixture {
     use time::macros::datetime;
 
     use crate::contract::{
-        Credential, CredentialRejection, SessionPurpose, Subject, VerifyCredentialResponse,
+        Credential, CredentialPurpose, CredentialRejection, Subject, VerifyCredentialResponse,
     };
 
     use super::AuthorityError;
@@ -700,11 +737,11 @@ pub(crate) mod fixture {
         pub fn verify(
             &self,
             credential: &Credential,
-            expected: SessionPurpose,
+            expected: CredentialPurpose,
         ) -> Result<VerifyCredentialResponse, AuthorityError> {
             match self {
                 Fixture::Unavailable => Err(AuthorityError::Unavailable),
-                Fixture::Answers if expected != SessionPurpose::Product => {
+                Fixture::Answers if expected != CredentialPurpose::Product => {
                     Ok(VerifyCredentialResponse::Rejected {
                         reason: Some(CredentialRejection::WrongPurpose),
                     })
