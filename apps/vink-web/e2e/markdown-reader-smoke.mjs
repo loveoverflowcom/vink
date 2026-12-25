@@ -310,11 +310,16 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     check(!draftOnlySearch.data.works.some(card => card.work_id === work), 'public search cannot match a draft H1');
 
     await page.goto(author + '/desk');
-    await page.waitFor(`${ready} && document.querySelector('#draft-search')`, 'Desk search');
+    // `#create-draft` lands above the search row with the first answer and moves it down: point at
+    // the row only once that read has settled.
+    const deskSettled = "document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'";
+    await page.waitFor(`${ready} && document.querySelector('#draft-search') && ${deskSettled}`, 'Desk search');
     await page.typeAtEnd('#draft-search', privateTitle);
     await page.click('.vk-draft-search button[type=submit]');
     const deskRow = `#draft-row-${work} .vk-draft-row__link[href="/w/${work}"]`;
-    await page.waitFor(`document.querySelector(${JSON.stringify(deskRow)})?.textContent.includes(${JSON.stringify(privateTitle)})`, 'Desk search shows the later draft title');
+    // The unfiltered list already holds this row; `#draft-filter` shows that the search applied.
+    await page.waitFor(`document.querySelector('#draft-filter') && ${deskSettled}
+      && document.querySelector(${JSON.stringify(deskRow)})?.textContent.includes(${JSON.stringify(privateTitle)})`, 'Desk search shows the later draft title');
 
     check(await page.eval(`document.querySelector('#draft-row-${work} [data-testid=author-work-edit]')?.getAttribute('href') === '/desk/${work}'`),
       'the draft title opens the public version and only Sửa opens the newer draft');

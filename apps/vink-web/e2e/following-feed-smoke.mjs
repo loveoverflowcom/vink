@@ -274,7 +274,9 @@ export async function followingFeed(control, other, {base, openPage, check, hold
     '#704 guest Following URL has no gate, sign-in invitation or private region');
   const target = '/me?next=' + encodeURIComponent(FEED);
   await page.goto(base + target);
-  await page.waitFor(q('#me-return-link'), 'active native account can resume the guest route');
+  // The own-profile read can move this link: wait for it to settle before pointing at the link.
+  await page.waitFor(`${q('#me-return-link')} && ${q('#account-profile-address[aria-busy="false"]')}`,
+    'active native account can resume the guest route');
   await page.click('#me-return-link');
   await page.waitFor(state('no-follows'), 'account with no active follows gets its own empty state');
   await noFollowsLayout(page, check, textContrast);

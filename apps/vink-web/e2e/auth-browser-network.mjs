@@ -62,7 +62,11 @@ export async function holdAnswer(page, method, path, matchesUrl = () => true) {
       try {
         if (drop) await page.send('Fetch.failRequest', { requestId: held.requestId, errorReason: 'ConnectionClosed' });
         else if (networkDone !== 'Network.loadingFailed') {
-          await page.send('Fetch.continueRequest', { requestId: held.requestId });
+          // The page can abort the held read just before this call: Chrome drops the interception,
+          // then reports `loadingFailed`. Only that report explains a refused release.
+          await page.send('Fetch.continueRequest', { requestId: held.requestId }).catch(async (error) => {
+            if (await waitForDisposition() !== 'Network.loadingFailed') throw error;
+          });
         }
         if (waitForDelivery) {
           await waitForDisposition();
