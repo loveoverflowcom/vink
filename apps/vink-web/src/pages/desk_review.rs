@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
+use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, FieldVariant,
     IconButton, IconName, IconSize, TextArea, TextInput,
@@ -404,7 +405,26 @@ struct AppealActions {
     history_open: RwSignal<bool>,
 }
 
+fn covers(appeal: &Appeal, (revision, version): &AppealTarget) -> bool {
+    appeal.revision_id == *revision && appeal.decision_version == *version
+}
+
 impl AppealActions {
+    /// The request on file for one decision: the server's, else the receipt from this detail.
+    fn filed(self, known: Option<&Appeal>, target: Option<AppealTarget>) -> Memo<Option<Appeal>> {
+        let known = StoredValue::new(known.cloned());
+        let target = StoredValue::new(target);
+        Memo::new(move |_| {
+            known.get_value().or_else(|| {
+                target.with_value(|target| {
+                    let target = target.as_ref()?;
+                    self.receipts
+                        .with(|rows| rows.iter().find(|row| covers(row, target)).cloned())
+                })
+            })
+        })
+    }
+
     /// Xem xét lại replaces the result with the reason step and focuses its field (QĐ-08).
     fn begin(self, target: AppealTarget) {
         if self.busy.get_untracked() {
@@ -478,9 +498,8 @@ pub(crate) fn review_content_view(
                 && let Ok(review) = &result
                 && let Some((revision, version)) = unconfirmed.get_untracked()
             {
-                let recorded = review.appeals.iter().any(|appeal| {
-                    appeal.revision_id == revision && appeal.decision_version == version
-                });
+                let target = (revision, version);
+                let recorded = review.appeals.iter().any(|appeal| covers(appeal, &target));
                 feedback.set(if recorded {
                     "Vink đã ghi nhận yêu cầu xem xét."
                 } else {
@@ -505,16 +524,13 @@ pub(crate) fn review_content_view(
         {
             return;
         }
-        if receipts.with_untracked(|rows| {
-            rows.iter()
-                .any(|a| a.revision_id == revision && a.decision_version == version)
-        }) {
+        let key = (revision.clone(), version);
+        if receipts.with_untracked(|rows| rows.iter().any(|appeal| covers(appeal, &key))) {
             return;
         }
         let work = target.with_value(|target| target.work_id.clone());
         let expected_scope = scope.get_value();
         let generation_at_start = generation.get_untracked();
-        let key = (revision.clone(), version);
         let request = FileAppealRequest {
             expected_decision_version: version,
             author_reason: reasons.with_untracked(|values| values.get(&key).cloned()),
@@ -879,41 +895,24 @@ fn history_entry(
                 <p class="vk-review-history__top"><strong>"Xem xét lại"</strong></p>
                 <ReviewInstant label="Gửi lúc" instant=date kind="appeal" class="vk-review-history__time" />
                 {appeal_summary(appeal)}
-                <p class="vk-review-history__link"><vink_ui::Link href=revision_href>"Xem bản này"</vink_ui::Link></p>
+                {history_link(revision_href)}
             </li> }.into_any(), None);
         }
     };
-    let status = decision.map_or(revision.moderation, |d| d.outcome);
-    let version = decision
-        .map(|d| d.decision_version)
-        .or(revision.decision_version);
-    let historical = decision
-        .is_some_and(|d| !d.is_current || Some(d.decision_version) != revision.decision_version);
-    let (message, code, alias) = decision.map_or(
-        (
-            &revision.reason_message,
-            &revision.reason_code,
-            &revision.decision_reason,
-        ),
-        |d| (&d.reason_message, &d.reason_code, &d.reason),
-    );
-    let reason = author_message(
+    let Judged {
         status,
-        message.as_deref(),
-        code.as_deref(),
-        alias.as_deref(),
-    )
-    .map(str::to_owned);
+        version,
+        historical,
+        message,
+    } = judged(revision, decision);
     let appeal = appeal_for_decision(data, &revision.revision_id, version, false);
     let can_submit = can_file_appeal(revision, decision, appeal);
     let label = verdict_label(status, appeal, version);
-    let reason = reason.filter(|_| {
+    let reason = message.map(str::to_owned).filter(|_| {
         !is_appeal_resolution(appeal, version)
             || appeal.is_some_and(|a| Some(a.id.as_str()) == main_appeal_id)
     });
-    let appeal = appeal
-        .filter(|a| Some(a.id.as_str()) != main_appeal_id)
-        .cloned();
+    let appeal = appeal.filter(|a| Some(a.id.as_str()) != main_appeal_id);
     let target = version.map(|v| (revision.revision_id.clone(), v));
     let step = target
         .clone()
@@ -923,34 +922,16 @@ fn history_entry(
             label,
             title: draft_list::display_title(&revision.title),
         });
+    let current_appeal = actions.filed(appeal, target.clone());
     let target = StoredValue::new(target);
-    let initial_appeal = StoredValue::new(appeal);
-    let current_appeal = Memo::new(move |_| {
-        initial_appeal.get_value().or_else(|| {
-            target.get_value().and_then(|(revision, version)| {
-                actions.receipts.with(|rows| {
-                    rows.iter()
-                        .find(|a| a.revision_id == revision && a.decision_version == version)
-                        .cloned()
-                })
-            })
-        })
-    });
     let public = !historical
         && review_publication(&data.state, &revision.revision_id) == ReviewPublication::Current;
-    let instant = match decision {
-        Some(record) => view! {
-            <ReviewInstant label="Quyết định lúc" instant=record.decided_at.clone() kind="decision" class="vk-review-history__time" />
-        }
-        .into_any(),
-        None => view! {
-            <ReviewInstant label="Tạo lúc" instant=revision.created_at.clone() kind="capture" class="vk-review-history__time" />
-        }
-        .into_any(),
+    let (time_label, instant, time_kind) = match decision {
+        Some(record) => ("Quyết định lúc", &record.decided_at, "decision"),
+        None => ("Tạo lúc", &revision.created_at, "capture"),
     };
-    let link = was_submitted(revision, decision.is_some()).then(|| view! {
-        <p class="vk-review-history__link"><vink_ui::Link href=revision_href>"Xem bản này"</vink_ui::Link></p>
-    });
+    let instant = instant.clone();
+    let link = was_submitted(revision, decision.is_some()).then(|| history_link(revision_href));
     let row = view! { <li class="vk-review-history__entry" data-review-revision=revision_id>
         <span class="vk-review-history__icon" data-tone=review_tone(status) aria-hidden="true"><vink_ui::Icon name=status_icon(status) /></span>
         <p class="vk-review-history__top"><strong>{label}</strong>
@@ -958,7 +939,7 @@ fn history_entry(
             {public.then(|| view! { <span class="vk-review-tag">"Công khai"</span> })}
         </p>
         {reason.map(|text| view! { <p class="vk-review-history__reason wrap-anywhere whitespace-pre-wrap">{text}</p> })}
-        {instant}
+        <ReviewInstant label=time_label instant kind=time_kind class="vk-review-history__time" />
         {link}
         {move || current_appeal.get().map(appeal_summary)}
         <Show when=move || can_submit && current_appeal.with(Option::is_none)>
@@ -972,24 +953,62 @@ fn history_entry(
     (row, step)
 }
 
+fn history_link(href: String) -> impl IntoView {
+    view! { <p class="vk-review-history__link"><vink_ui::Link href=href>"Xem bản này"</vink_ui::Link></p> }
+}
+
+/// What one row judges: a recorded decision, or else the revision's own current state.
+struct Judged<'a> {
+    status: Decision,
+    version: Option<i64>,
+    /// A later decision on the same revision replaced this one (QĐ-09).
+    historical: bool,
+    message: Option<&'a str>,
+}
+
+fn judged<'a>(
+    revision: &'a AuthorRevision,
+    decision: Option<&'a AuthorWorkDecision>,
+) -> Judged<'a> {
+    let status = decision.map_or(revision.moderation, |d| d.outcome);
+    let version = decision
+        .map(|d| d.decision_version)
+        .or(revision.decision_version);
+    let (message, code, alias) = decision.map_or(
+        (
+            &revision.reason_message,
+            &revision.reason_code,
+            &revision.decision_reason,
+        ),
+        |d| (&d.reason_message, &d.reason_code, &d.reason),
+    );
+    Judged {
+        status,
+        version,
+        historical: decision.is_some_and(|d| !d.is_current) || version != revision.decision_version,
+        message: author_message(
+            status,
+            message.as_deref(),
+            code.as_deref(),
+            alias.as_deref(),
+        ),
+    }
+}
+
 fn can_file_appeal(
     revision: &AuthorRevision,
     decision: Option<&AuthorWorkDecision>,
     appeal: Option<&Appeal>,
 ) -> bool {
-    let version = decision
-        .map(|d| d.decision_version)
-        .or(revision.decision_version);
-    let historical =
-        decision.is_some_and(|d| !d.is_current) || version != revision.decision_version;
+    let judged = judged(revision, decision);
     revision.can_appeal
         && decision.is_none_or(|d| d.can_appeal)
-        && !historical
+        && !judged.historical
         && appeal.is_none()
-        && version.is_some()
+        && judged.version.is_some()
 }
 
-pub(super) fn review_tone(status: crate::contract::publication::Decision) -> &'static str {
+fn review_tone(status: crate::contract::publication::Decision) -> &'static str {
     use crate::contract::publication::Decision;
     match status {
         Decision::Approved => "success",
@@ -1016,7 +1035,7 @@ fn author_message<'a>(
 
 /// Result links resolve through the exact work/revision/resulting-decision binding. The
 /// original decision link remains valid, including for records predating the result projection.
-pub(super) fn appeal_for_decision<'a>(
+fn appeal_for_decision<'a>(
     review: &'a AuthorWorkReview,
     revision: &str,
     version: Option<i64>,
@@ -1042,7 +1061,7 @@ fn is_appeal_resolution(appeal: Option<&Appeal>, version: Option<i64>) -> bool {
     version.is_some() && appeal.is_some_and(|appeal| appeal.resulting_decision_version == version)
 }
 
-pub(super) fn status_icon(status: crate::contract::publication::Decision) -> IconName {
+fn status_icon(status: crate::contract::publication::Decision) -> IconName {
     use crate::contract::publication::Decision;
     match status {
         Decision::Approved => IconName::Check,
@@ -1054,7 +1073,7 @@ pub(super) fn status_icon(status: crate::contract::publication::Decision) -> Ico
 
 /// R1 short labels. An upheld appeal names the resulting decision "Giữ nguyên"; a reversed one
 /// carries the outcome the admin recorded.
-pub(super) fn verdict_label(
+fn verdict_label(
     status: crate::contract::publication::Decision,
     appeal: Option<&Appeal>,
     version: Option<i64>,
@@ -1071,6 +1090,44 @@ pub(super) fn verdict_label(
     }
 }
 
+/// One revision's result: the same label, tone and icon wherever it is shown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Verdict {
+    pub(super) label: &'static str,
+    pub(super) tone: &'static str,
+    icon: IconName,
+}
+
+impl Verdict {
+    fn new(status: Decision, appeal: Option<&Appeal>, version: Option<i64>) -> Self {
+        Self {
+            label: verdict_label(status, appeal, version),
+            tone: review_tone(status),
+            icon: status_icon(status),
+        }
+    }
+
+    /// The revision's current result, including a concluded review of it.
+    pub(super) fn current(review: &AuthorWorkReview, revision: &AuthorRevision) -> Self {
+        let version = revision.decision_version;
+        let appeal = appeal_for_decision(review, &revision.revision_id, version, true);
+        Self::new(revision.moderation, appeal, version)
+    }
+}
+
+#[component]
+pub(super) fn VerdictBadge(
+    verdict: Verdict,
+    #[prop(optional)] id: Option<&'static str>,
+) -> impl IntoView {
+    view! {
+        <span id=id class="vk-review-status vk-review-badge" data-tone=verdict.tone>
+            <vink_ui::Icon name=verdict.icon size=IconSize::Small />
+            <span class="vk-review-status__label">{verdict.label}</span>
+        </span>
+    }
+}
+
 /// Only a revision sent for review has a Bản đã gửi page. An unsent or unrecognised snapshot
 /// without a decision has no link (LayoutSpec R8, Link bản).
 fn was_submitted(revision: &AuthorRevision, decided: bool) -> bool {
@@ -1081,20 +1138,68 @@ fn was_submitted(revision: &AuthorRevision, decided: bool) -> bool {
         )
 }
 
-/// One labelled history instant, such as “Quyết định lúc 09:00, 24/11/2026” (QĐ-02).
+/// One labelled instant, such as “Quyết định lúc 09:00, 24/11/2026” (QĐ-02).
 #[component]
 fn ReviewInstant(
     label: &'static str,
     instant: String,
     kind: &'static str,
     class: &'static str,
+    #[prop(optional)] id: Option<&'static str>,
 ) -> impl IntoView {
     view! {
-        <p class=class data-review-time=kind>
-            {label}" "
-            <vink_patterns::Timestamp instant mode=vink_patterns::TimeMode::Absolute context=label />
+        <p id=id class=class data-review-time=kind>
+            <span class="vk-review-time__label">{label}</span>" "
+            <Timestamp instant mode=TimeMode::Absolute context=label />
         </p>
     }
+}
+
+/// One compact time, the decision's when there is one; the two labelled instants open on demand.
+#[component]
+fn ReviewTime(created_at: String, decided_at: Option<String>) -> impl IntoView {
+    let Some(decided_at) = decided_at else {
+        return view! {
+            <p id="review-revision" class="vk-review-time__single" data-review-time="capture">
+                <span class="vk-review-time__prefix">"Tạo · "</span>
+                <Timestamp instant=created_at mode=TimeMode::CompactDot disclosure=true context="Tạo lúc" />
+            </p>
+        }
+        .into_any();
+    };
+    let open = RwSignal::new(false);
+    // The button owns its copy: its children outlive this view's borrow.
+    let summary = decided_at.clone();
+    view! {
+        <div
+            class="vk-review-time"
+            on:keydown=move |event| {
+                if event.key() == "Escape" && open.get_untracked() {
+                    event.prevent_default();
+                    event.stop_propagation();
+                    open.set(false);
+                }
+            }
+        >
+            <Button
+                id="review-time-toggle"
+                variant=ButtonVariant::Text
+                expanded=Signal::derive(move || open.get())
+                controls="review-time-details"
+                on_press=move |_| open.update(|open| *open = !*open)
+            >
+                <span class="sr-only">"Quyết định lúc "</span>
+                <Timestamp instant=summary mode=TimeMode::CompactDot context="Quyết định lúc" />
+                <span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore size=IconSize::Small /></span>
+                <span class="sr-only">" — Xem đủ mốc thời gian"</span>
+            </Button>
+            <div id="review-time-details" class="vk-review-time__details" hidden=move || !open.get()>
+                <ReviewInstant id="review-decided-at" label="Quyết định lúc" instant=decided_at kind="decision" class="vk-review-time__row" />
+                <ReviewInstant id="review-revision" label="Tạo lúc" instant=created_at kind="capture" class="vk-review-time__row" />
+            </div>
+        </div>
+    }
+    .into_any()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1154,7 +1259,7 @@ impl ReviewPublication {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct OverlayLink {
+struct ActionLink {
     id: &'static str,
     href: String,
     label: &'static str,
@@ -1162,140 +1267,96 @@ struct OverlayLink {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct OverlayActionPlan {
-    primary_edit: Option<String>,
-    show_appeal: bool,
-    appeal_variant: ButtonVariant,
-    action_links: Vec<(OverlayLink, ButtonVariant)>,
-    secondary_links: Vec<OverlayLink>,
+struct ActionPlan {
+    edit: Option<ActionLink>,
+    /// Xem xét lại and its emphasis, when it is offered.
+    appeal: Option<ButtonVariant>,
+    links: Vec<(ActionLink, ButtonVariant)>,
+    /// Sửa bài and Xem xét lại fill the first row together; the links take their own.
+    links_below: bool,
 }
 
-fn overlay_action_plan(
+/// One filled action: Sửa bài, else Xem xét lại, else the first link (#1154).
+fn action_plan(
     publication: ReviewPublication,
     submitted_href: Option<String>,
-    public_href: Option<String>,
+    public_href: String,
     edit_href: Option<String>,
     can_appeal: bool,
-) -> OverlayActionPlan {
-    let submitted_link = submitted_href.map(|href| OverlayLink {
+) -> ActionPlan {
+    let submitted = submitted_href.map(|href| ActionLink {
         id: "review-submitted",
         href,
         label: "Xem bản đã gửi",
         icon: IconName::VisibilityOutline,
     });
-    let public_link = public_href.and_then(|href| match publication {
-        ReviewPublication::Current => Some(OverlayLink {
-            id: "review-public-page",
-            href,
-            label: "Xem trang công khai",
-            icon: IconName::PublicOutline,
-        }),
-        ReviewPublication::Other => Some(OverlayLink {
-            id: "review-public-page",
-            href,
-            label: "Xem bản khác đang công khai",
-            icon: IconName::PublicOutline,
-        }),
+    let public = match publication {
+        ReviewPublication::Current => Some("Xem trang công khai"),
+        ReviewPublication::Other => Some("Xem bản khác đang công khai"),
         _ => None,
+    }
+    .map(|label| ActionLink {
+        id: "review-public-page",
+        href: public_href,
+        label,
+        icon: IconName::PublicOutline,
     });
-
-    if let Some(edit) = edit_href {
-        let mut links = Vec::new();
-        if publication == ReviewPublication::Current {
-            if let Some(link) = public_link {
-                links.push(link);
-            }
-            if let Some(link) = submitted_link {
-                links.push(link);
-            }
-        } else {
-            if let Some(link) = submitted_link {
-                links.push(link);
-            }
-            if let Some(link) = public_link {
-                links.push(link);
-            }
-        }
-        return if can_appeal {
-            OverlayActionPlan {
-                primary_edit: Some(edit),
-                show_appeal: true,
-                appeal_variant: ButtonVariant::Tonal,
-                action_links: Vec::new(),
-                secondary_links: links,
-            }
-        } else {
-            OverlayActionPlan {
-                primary_edit: Some(edit),
-                show_appeal: false,
-                appeal_variant: ButtonVariant::Tonal,
-                action_links: links
-                    .into_iter()
-                    .map(|link| (link, ButtonVariant::Tonal))
-                    .collect(),
-                secondary_links: Vec::new(),
-            }
-        };
-    }
-
-    if can_appeal {
-        let mut action_links = Vec::new();
-        if publication == ReviewPublication::Current {
-            if let Some(link) = public_link {
-                action_links.push((link, ButtonVariant::Tonal));
-            }
-            if let Some(link) = submitted_link {
-                action_links.push((link, ButtonVariant::Tonal));
-            }
-        } else {
-            if let Some(link) = submitted_link {
-                action_links.push((link, ButtonVariant::Tonal));
-            }
-            if let Some(link) = public_link {
-                action_links.push((link, ButtonVariant::Tonal));
-            }
-        }
-        return OverlayActionPlan {
-            primary_edit: None,
-            show_appeal: true,
-            appeal_variant: ButtonVariant::Filled,
-            action_links,
-            secondary_links: Vec::new(),
-        };
-    }
-
-    let ordered: Vec<OverlayLink> = match publication {
-        ReviewPublication::Current => public_link.into_iter().chain(submitted_link).collect(),
-        ReviewPublication::Other => submitted_link.into_iter().chain(public_link).collect(),
-        _ => submitted_link.into_iter().collect(),
+    // The public page leads only when it shows this very revision.
+    let ordered = if publication == ReviewPublication::Current {
+        [public, submitted]
+    } else {
+        [submitted, public]
     };
-    let action_links = ordered
-        .into_iter()
-        .enumerate()
-        .map(|(idx, link)| {
-            let variant = if idx == 0 {
-                ButtonVariant::Filled
-            } else {
-                ButtonVariant::Tonal
-            };
-            (link, variant)
-        })
-        .collect();
-    OverlayActionPlan {
-        primary_edit: None,
-        show_appeal: false,
-        appeal_variant: ButtonVariant::Filled,
-        action_links,
-        secondary_links: Vec::new(),
+    let edit = edit_href.map(|href| ActionLink {
+        id: "review-edit",
+        href,
+        label: "Sửa bài",
+        icon: IconName::Edit,
+    });
+    let links_lead = edit.is_none() && !can_appeal;
+    ActionPlan {
+        appeal: can_appeal.then_some(if edit.is_some() {
+            ButtonVariant::Tonal
+        } else {
+            ButtonVariant::Filled
+        }),
+        links_below: edit.is_some() && can_appeal,
+        links: ordered
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .map(|(index, link)| {
+                if links_lead && index == 0 {
+                    (link, ButtonVariant::Filled)
+                } else {
+                    (link, ButtonVariant::Tonal)
+                }
+            })
+            .collect(),
+        edit,
     }
 }
 
-fn overlay_link_view(link: OverlayLink, variant: ButtonVariant) -> impl IntoView {
+fn action_link(link: ActionLink, variant: ButtonVariant) -> impl IntoView {
     view! {
         <a id=link.id href=link.href class=variant.classes()>
             <vink_ui::Icon name=link.icon size=IconSize::Small />
             <span class="vk-ui-button__label">{link.label}</span>
         </a>
+    }
+}
+
+/// The exact page's sections are h2 under its h1; the dialog's are h3 under its h2 title.
+fn section_heading(
+    exact: bool,
+    id: &'static str,
+    class: &'static str,
+    content: impl IntoView + 'static,
+) -> AnyView {
+    if exact {
+        view! { <h2 id=id class=class>{content}</h2> }.into_any()
+    } else {
+        view! { <h3 id=id class=class>{content}</h3> }.into_any()
     }
 }
 
@@ -1314,47 +1375,28 @@ fn revision_review(
 ) -> AnyView {
     let revision: &AuthorRevision = &data.state.revisions[index];
     let work_id = &data.state.work_id;
-    let version = decision
-        .map(|decision| decision.decision_version)
-        .or(revision.decision_version);
-    let historical = decision.is_some_and(|decision| !decision.is_current)
-        || version != revision.decision_version;
-    let status = decision.map_or(revision.moderation, |decision| decision.outcome);
-    let (message, code, alias) = match decision {
-        Some(d) => (&d.reason_message, &d.reason_code, &d.reason),
-        None => (
-            &revision.reason_message,
-            &revision.reason_code,
-            &revision.decision_reason,
-        ),
-    };
-    let reason = author_message(
+    let Judged {
         status,
-        message.as_deref(),
-        code.as_deref(),
-        alias.as_deref(),
-    )
-    .map(str::to_owned);
+        version,
+        historical,
+        message,
+    } = judged(revision, decision);
     let title = draft_list::display_title(&revision.title);
     let publication = review_publication(&data.state, &revision.revision_id);
     let (pub_label, public_icon) = publication.presentation();
     let appeal = appeal_for_decision(data, &revision.revision_id, version, true);
     let resolution = is_appeal_resolution(appeal, version);
-    let label = verdict_label(status, appeal, version);
+    let verdict = Verdict::new(status, appeal, version);
     // The conclusion of a review replaces the original message; no reason stays a quiet fact.
     let (message_label, message) =
         match (resolution, appeal.and_then(|a| a.resolution_reason.clone())) {
             (true, Some(conclusion)) => ("Lý do kết luận", Some(conclusion)),
             (true, None) => ("Lời nhắn kiểm duyệt", None),
-            (false, _) => ("Lời nhắn kiểm duyệt", reason),
+            (false, _) => ("Lời nhắn kiểm duyệt", message.map(str::to_owned)),
         };
     let muted = message.as_deref() == Some(NO_MESSAGE);
     // QĐ-09: an old decision also says where this very revision stands now.
-    let current_state = historical.then(|| {
-        let current =
-            appeal_for_decision(data, &revision.revision_id, revision.decision_version, true);
-        verdict_label(revision.moderation, current, revision.decision_version)
-    });
+    let current_state = historical.then(|| Verdict::current(data, revision).label);
     let appeal_target = version.map(|version| (revision.revision_id.clone(), version));
     let can_submit = can_file_appeal(revision, decision, appeal);
     if let Some(target) = appeal_target.clone().filter(|_| can_submit) {
@@ -1362,28 +1404,13 @@ fn revision_review(
             0,
             StepInfo {
                 target,
-                label,
+                label: verdict.label,
                 title: title.clone(),
             },
         );
     }
-    let appeal = StoredValue::new(appeal.cloned());
+    let display_appeal = actions.filed(appeal, appeal_target.clone());
     let appeal_target = StoredValue::new(appeal_target);
-    let display_appeal = Memo::new(move |_| {
-        if let Some((revision, version)) = appeal_target.get_value() {
-            appeal.get_value().or_else(|| {
-                actions.receipts.with(|rows| {
-                    rows.iter()
-                        .find(|item| {
-                            item.revision_id == revision && item.decision_version == version
-                        })
-                        .cloned()
-                })
-            })
-        } else {
-            None
-        }
-    });
     // QĐ-07: the dialog follows the exact page. Sửa bài needs the current decision, the
     // server's action_required and no review request yet.
     let action_required = !historical && decision.is_some_and(|decision| decision.action_required);
@@ -1407,16 +1434,6 @@ fn revision_review(
         });
     }
 
-    let tone = review_tone(status);
-    let revision_href = submitted_revision_href(work_id, &revision.revision_id);
-    let has_submitted = was_submitted(revision, decision.is_some());
-    let public_href = matches!(
-        publication,
-        ReviewPublication::Current | ReviewPublication::Other
-    )
-    .then(|| crate::routes::Page::Work.href(work_id, None));
-    let edit_href = crate::routes::desk_draft_href(work_id);
-
     let history = history.map(|(count, rows)| view! {
         <div class="vk-review-history">
             <Button id="desk-review-history-toggle" variant=ButtonVariant::Text leading=IconName::History
@@ -1433,113 +1450,53 @@ fn revision_review(
         </div>
     });
 
-    let time_open = RwSignal::new(false);
-    let pub_id = publication.id();
-    let revision_id_attr = revision.revision_id.clone();
-    let created_at = revision.created_at.clone();
-    let decided_at = decision.map(|record| record.decided_at.clone());
-    let submitted_opt = has_submitted.then_some(revision_href);
-    let edit_opt = action_required.then_some(edit_href);
+    let submitted_href = was_submitted(revision, decision.is_some())
+        .then(|| submitted_revision_href(work_id, &revision.revision_id));
+    let public_href = crate::routes::Page::Work.href(work_id, None);
+    let edit_href = action_required.then(|| crate::routes::desk_draft_href(work_id));
     let plan = Memo::new(move |_| {
         let appealed = display_appeal.with(Option::is_some);
-        overlay_action_plan(
+        action_plan(
             publication,
-            submitted_opt.clone(),
+            submitted_href.clone(),
             public_href.clone(),
-            edit_opt.clone().filter(|_| !appealed),
+            edit_href.clone().filter(|_| !appealed),
             can_submit && !appealed,
         )
     });
-    let status_badge = view! {
-        <span class="vk-review-status vk-review-badge" data-tone=tone>
-            <vink_ui::Icon name=status_icon(status) size=IconSize::Small />
-            <span class="vk-review-status__label">{label}</span>
-        </span>
-    };
+
+    let badge = view! { <VerdictBadge verdict /> };
     // The exact page has no dialog title, so its h1 names Kiểm duyệt and the result.
     let result = if exact {
         view! {
             <h1 class="vk-review__heading">
                 <span class="vk-review__eyebrow">"Kiểm duyệt"<span class="sr-only">": "</span></span>
-                {status_badge}
+                {badge}
             </h1>
         }
         .into_any()
     } else {
-        status_badge.into_any()
+        badge.into_any()
     };
-    let verdict = view! {
-        // The exact page's own section already names this region; the dialog names it here.
-        <section id="review-verdict" class="vk-review__verdict" aria-label=(!exact).then_some("Kết quả kiểm duyệt")
+    // The exact page's own section already names this region; the dialog names it here.
+    let badges = view! {
+        <section id="review-verdict" class="vk-review-badges" aria-label=(!exact).then_some("Kết quả kiểm duyệt")
             hidden=move || !exact && step.with(Option::is_some)>
-            <div class="vk-review-badges">
-                {result}
-                <span id="review-publication" class="vk-review-badge vk-review-badge--publication" data-publication=pub_id>
-                    <vink_ui::Icon name=public_icon size=IconSize::Small />
-                    <span>{pub_label}</span>
-                </span>
-                {historical.then(|| view! {
-                    <span id="review-superseded" class="vk-review-chip">"Quyết định trước đây"</span>
-                })}
-            </div>
+            {result}
+            <span id="review-publication" class="vk-review-badge vk-review-badge--publication" data-publication=publication.id()>
+                <vink_ui::Icon name=public_icon size=IconSize::Small />
+                <span>{pub_label}</span>
+            </span>
+            {historical.then(|| view! {
+                <span id="review-superseded" class="vk-review-chip">"Quyết định trước đây"</span>
+            })}
         </section>
     };
-    let time_view = match decided_at {
-        Some(decided_at) => {
-            let decided_summary = decided_at.clone();
-            view! {
-                <div
-                    class="vk-review-time"
-                    on:keydown=move |event| {
-                        if event.key() == "Escape" && time_open.get_untracked() {
-                            event.prevent_default();
-                            event.stop_propagation();
-                            time_open.set(false);
-                        }
-                    }
-                >
-                    <Button
-                        id="review-time-toggle"
-                        variant=ButtonVariant::Text
-                        expanded=Signal::derive(move || time_open.get())
-                        controls="review-time-details"
-                        on_press=move |_| time_open.update(|open| *open = !*open)
-                    >
-                        <span class="sr-only">"Quyết định lúc "</span>
-                        <vink_patterns::Timestamp instant=decided_summary mode=vink_patterns::TimeMode::CompactDot context="Quyết định lúc" />
-                        <span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore size=IconSize::Small /></span>
-                        <span class="sr-only">" — Xem đủ mốc thời gian"</span>
-                    </Button>
-                    <div id="review-time-details" class="vk-review-time__details" hidden=move || !time_open.get()>
-                        <p id="review-decided-at" class="vk-review-time__row" data-review-time="decision">
-                            <span class="vk-review-time__label">"Quyết định lúc"</span>
-                            <vink_patterns::Timestamp instant=decided_at mode=vink_patterns::TimeMode::Absolute context="Quyết định lúc" />
-                        </p>
-                        <p id="review-revision" class="vk-review-time__row" data-review-time="capture">
-                            <span class="vk-review-time__label">"Tạo lúc"</span>
-                            <vink_patterns::Timestamp instant=created_at mode=vink_patterns::TimeMode::Absolute context="Tạo lúc" />
-                        </p>
-                    </div>
-                </div>
-            }.into_any()
-        }
-        None => view! {
-            <p id="review-revision" class="vk-review-time__single" data-review-time="capture">
-                <span class="vk-review-time__prefix">"Tạo · "</span>
-                <vink_patterns::Timestamp instant=created_at mode=vink_patterns::TimeMode::CompactDot disclosure=true context="Tạo lúc" />
-            </p>
-        }.into_any(),
-    };
-    let work_title = if exact {
-        view! { <h2 id="review-work-title" class="vk-review-work__title">{title}</h2> }.into_any()
-    } else {
-        view! { <h3 id="review-work-title" class="vk-review-work__title">{title}</h3> }.into_any()
-    };
-    let card = view! {
+    let work = view! {
         <section id="review-work" class="vk-review-work" aria-labelledby="review-work-title"
-            data-review-revision=revision_id_attr>
-            {work_title}
-            {time_view}
+            data-review-revision=revision.revision_id.clone()>
+            {section_heading(exact, "review-work-title", "vk-review-work__title", title)}
+            <ReviewTime created_at=revision.created_at.clone() decided_at=decision.map(|d| d.decided_at.clone()) />
             {current_state.map(|current| view! {
                 <p id="review-current-state" class="vk-review-work__current">"Kết quả hiện tại của bản này: " {current}</p>
             })}
@@ -1554,40 +1511,30 @@ fn revision_review(
         }
     });
     view! {
-        <article class="vk-review" class:vk-review--overlay=!exact data-exact=exact.then_some("true")>
-            {verdict}
+        <article class="vk-review" class:vk-review--overlay=!exact>
+            {badges}
             <div class="vk-review__body" hidden=move || step.with(Option::is_some)>
-                {card}
+                {work}
                 {message}
                 {move || display_appeal.get().filter(|_| !resolution).map(|appeal| view! {
                     <div class="vk-review__appeal">{appeal_summary(appeal)}</div>
                 })}
                 {move || {
-                    let current = plan.get();
-                    let primary_edit = current.primary_edit;
-                    let show_appeal = current.show_appeal;
-                    let appeal_variant = current.appeal_variant;
-                    let action_links = current.action_links;
-                    let secondary_links = current.secondary_links;
+                    let ActionPlan { edit, appeal, links, links_below } = plan.get();
+                    let links = (!links.is_empty()).then(|| {
+                        links.into_iter().map(|(link, variant)| action_link(link, variant)).collect_view()
+                    });
+                    let (inline, below) = if links_below { (None, links) } else { (links, None) };
                     view! {
                         <div id="review-actions" class="vk-review-actions">
-                            {primary_edit.map(|href| view! {
-                                // A real link, so the Desk's leave guard sees the navigation (QĐ-07).
-                                <a id="review-edit" href=href class=ButtonVariant::Filled.classes()>
-                                    <vink_ui::Icon name=IconName::Edit size=IconSize::Small />
-                                    <span class="vk-ui-button__label">"Sửa bài"</span>
-                                </a>
+                            // A real link, so the Desk's leave guard sees the navigation (QĐ-07).
+                            {edit.map(|link| action_link(link, ButtonVariant::Filled))}
+                            {appeal.zip(appeal_target.get_value()).map(|(variant, target)| view! {
+                                <StartAppeal target actions variant />
                             })}
-                            {show_appeal.then(|| appeal_target.get_value().map(|target| view! {
-                                <StartAppeal target actions variant=appeal_variant />
-                            }))}
-                            {action_links.into_iter().map(|(link, variant)| overlay_link_view(link, variant)).collect_view()}
+                            {inline}
                         </div>
-                        {(!secondary_links.is_empty()).then(|| view! {
-                            <div class="vk-review-links">
-                                {secondary_links.into_iter().map(|link| overlay_link_view(link, ButtonVariant::Tonal)).collect_view()}
-                            </div>
-                        })}
+                        {below.map(|links| view! { <div class="vk-review-links">{links}</div> })}
                     }
                 }}
                 {history}
@@ -1696,13 +1643,6 @@ fn AppealStep(step: StepInfo, actions: AppealActions, exact: bool) -> impl IntoV
             ActionState::Enabled
         }
     });
-    let heading = if exact {
-        view! { <h2 id="review-appeal-title" class="vk-review-step__title">"Yêu cầu xem xét lại"</h2> }
-            .into_any()
-    } else {
-        view! { <h3 id="review-appeal-title" class="vk-review-step__title">"Yêu cầu xem xét lại"</h3> }
-            .into_any()
-    };
     view! {
         <section id="review-appeal" class="vk-review-step" aria-labelledby="review-appeal-title"
             on:keydown=move |event: leptos::ev::KeyboardEvent| {
@@ -1716,7 +1656,7 @@ fn AppealStep(step: StepInfo, actions: AppealActions, exact: bool) -> impl IntoV
             <div id="appeal-heading" class="vk-review-step__heading">
                 <IconButton id="appeal-back" label="Quay lại kết quả kiểm duyệt" icon=IconName::ArrowBack
                     state=held on_press=move |_| actions.back() />
-                {heading}
+                {section_heading(exact, "review-appeal-title", "vk-review-step__title", "Yêu cầu xem xét lại")}
             </div>
             <p class="vk-review-step__context">
                 <span>{label}</span><span aria-hidden="true">"·"</span><span>{title}</span>
@@ -2277,44 +2217,38 @@ mod tests {
     }
 
     #[test]
-    fn overlay_action_plan_orders_buttons_by_priority_and_valid_links() {
-        let sub = Some("/desk/w/revisions/r2".to_owned());
-        let pub_url = Some("/w/w".to_owned());
-        let edit = Some("/desk/w".to_owned());
+    fn one_action_is_filled_and_the_public_page_leads_only_for_its_own_revision() {
+        use ButtonVariant::{Filled, Tonal};
+        let plan = |publication, edit: bool, appeal: bool| {
+            action_plan(
+                publication,
+                Some("/desk/w/revisions/r2".into()),
+                "/w/w".into(),
+                edit.then(|| "/desk/w".into()),
+                appeal,
+            )
+        };
+        let links = |plan: &ActionPlan| {
+            plan.links
+                .iter()
+                .map(|(link, variant)| (link.label, *variant))
+                .collect::<Vec<_>>()
+        };
 
-        // Current + approved (no edit, no appeal) -> public primary, submitted secondary
-        let current = overlay_action_plan(
-            ReviewPublication::Current,
-            sub.clone(),
-            pub_url.clone(),
-            None,
-            false,
+        let current = plan(ReviewPublication::Current, false, false);
+        assert_eq!(
+            links(&current),
+            [("Xem trang công khai", Filled), ("Xem bản đã gửi", Tonal)]
         );
-        assert_eq!(current.primary_edit, None);
-        assert!(!current.show_appeal);
-        assert_eq!(current.action_links.len(), 2);
-        assert_eq!(current.action_links[0].0.id, "review-public-page");
-        assert_eq!(current.action_links[0].0.label, "Xem trang công khai");
-        assert_eq!(current.action_links[0].1, ButtonVariant::Filled);
-        assert_eq!(current.action_links[1].0.id, "review-submitted");
-        assert_eq!(current.action_links[1].1, ButtonVariant::Tonal);
-        assert!(current.secondary_links.is_empty());
-
-        // Other public revision -> submitted primary, other public secondary
-        let other = overlay_action_plan(
-            ReviewPublication::Other,
-            sub.clone(),
-            pub_url.clone(),
-            None,
-            false,
+        assert!(current.edit.is_none() && current.appeal.is_none() && !current.links_below);
+        assert_eq!(
+            links(&plan(ReviewPublication::Other, false, false)),
+            [
+                ("Xem bản đã gửi", Filled),
+                ("Xem bản khác đang công khai", Tonal)
+            ]
         );
-        assert_eq!(other.action_links[0].0.id, "review-submitted");
-        assert_eq!(other.action_links[0].1, ButtonVariant::Filled);
-        assert_eq!(other.action_links[1].0.id, "review-public-page");
-        assert_eq!(other.action_links[1].0.label, "Xem bản khác đang công khai");
-        assert_eq!(other.action_links[1].1, ButtonVariant::Tonal);
-
-        // No pointer / private / removed -> only submitted link
+        // Without a public revision of this work there is no public link to offer.
         for state in [
             ReviewPublication::NoPointer,
             ReviewPublication::Private,
@@ -2322,32 +2256,19 @@ mod tests {
             ReviewPublication::Deleted,
             ReviewPublication::Unknown,
         ] {
-            let plan = overlay_action_plan(state, sub.clone(), pub_url.clone(), None, false);
-            assert_eq!(plan.action_links.len(), 1);
-            assert_eq!(plan.action_links[0].0.id, "review-submitted");
-            assert_eq!(plan.action_links[0].1, ButtonVariant::Filled);
+            assert_eq!(
+                links(&plan(state, false, false)),
+                [("Xem bản đã gửi", Filled)]
+            );
         }
 
-        // Appeal eligible without edit -> appeal Filled, links Tonal
-        let appeal = overlay_action_plan(
-            ReviewPublication::Other,
-            sub.clone(),
-            pub_url.clone(),
-            None,
-            true,
-        );
-        assert!(appeal.show_appeal);
-        assert_eq!(appeal.appeal_variant, ButtonVariant::Filled);
-        assert_eq!(appeal.action_links.len(), 2);
-        assert_eq!(appeal.action_links[0].1, ButtonVariant::Tonal);
-
-        // Action required + appeal -> edit Filled, appeal Tonal, links in secondary_links
-        let edit_appeal = overlay_action_plan(ReviewPublication::Other, sub, pub_url, edit, true);
-        assert_eq!(edit_appeal.primary_edit.as_deref(), Some("/desk/w"));
-        assert!(edit_appeal.show_appeal);
-        assert_eq!(edit_appeal.appeal_variant, ButtonVariant::Tonal);
-        assert!(edit_appeal.action_links.is_empty());
-        assert_eq!(edit_appeal.secondary_links.len(), 2);
+        let appeal = plan(ReviewPublication::Other, false, true);
+        assert_eq!(appeal.appeal, Some(Filled));
+        assert!(appeal.links.iter().all(|(_, variant)| *variant == Tonal) && !appeal.links_below);
+        let edit_appeal = plan(ReviewPublication::Other, true, true);
+        assert_eq!(edit_appeal.edit.as_ref().unwrap().href, "/desk/w");
+        assert_eq!(edit_appeal.appeal, Some(Tonal));
+        assert!(edit_appeal.links.len() == 2 && edit_appeal.links_below);
     }
 
     #[test]

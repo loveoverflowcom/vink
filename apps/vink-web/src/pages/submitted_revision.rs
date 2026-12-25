@@ -13,7 +13,7 @@ use vink_ui::{
     PanelContent, PanelKind, ProblemKind, StatePanel, TypeRole,
 };
 
-use super::desk_review::{self, ReviewPublication};
+use super::desk_review::{self, ReviewPublication, Verdict, VerdictBadge};
 use crate::account::Session;
 use crate::contract::ApiError;
 use crate::contract::moderation::AuthorWorkReview;
@@ -297,31 +297,15 @@ fn public_line(review: Option<&AuthorWorkReview>, revision_id: &str) -> PublicLi
     }
 }
 
-/// The current verdict of this revision, labelled as the review dialog labels it. A revision
-/// the review does not list, or one never submitted, has no chip: it is not guessed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Verdict {
-    label: &'static str,
-    tone: &'static str,
-    icon: IconName,
-}
-
+/// The revision's current verdict, as the review dialog shows it. A revision the review does
+/// not list, or one never submitted, has no badge: it is not guessed.
 fn banner_verdict(review: &AuthorWorkReview, revision_id: &str) -> Option<Verdict> {
     let revision = review
         .state
         .revisions
         .iter()
         .find(|revision| revision.revision_id == revision_id)?;
-    if revision.moderation == Decision::Unsubmitted {
-        return None;
-    }
-    let version = revision.decision_version;
-    let appeal = desk_review::appeal_for_decision(review, revision_id, version, true);
-    Some(Verdict {
-        label: desk_review::verdict_label(revision.moderation, appeal, version),
-        tone: desk_review::review_tone(revision.moderation),
-        icon: desk_review::status_icon(revision.moderation),
-    })
+    (revision.moderation != Decision::Unsubmitted).then(|| Verdict::current(review, revision))
 }
 
 #[component]
@@ -355,12 +339,7 @@ fn SubmittedBanner(
             }>
             <div class="vk-submitted-banner__title">
                 <p id="submitted-banner-title" class="vk-submitted-banner__heading">"Bản bạn đã gửi duyệt"</p>
-                {move || verdict.get().map(|verdict| view! {
-                    <span id="submitted-verdict" class="vk-submitted-chip" data-tone=verdict.tone>
-                        <Icon name=verdict.icon size=IconSize::Small />
-                        <span>{verdict.label}</span>
-                    </span>
-                })}
+                {move || verdict.get().map(|verdict| view! { <VerdictBadge verdict id="submitted-verdict" /> })}
             </div>
             <p id="submitted-created" class="vk-submitted-banner__meta">
                 "Tạo lúc "
@@ -606,7 +585,7 @@ mod tests {
         let mut review = review();
         let revision = review.state.revisions[0].clone();
         let verdict = banner_verdict(&review, &revision.revision_id).expect("a listed revision");
-        assert_eq!(verdict.tone, desk_review::review_tone(revision.moderation));
+        assert_eq!((verdict.label, verdict.tone), ("Đã duyệt", "success"));
         assert_eq!(banner_verdict(&review, "absent"), None);
         review.state.revisions[0].moderation = Decision::Unsubmitted;
         assert_eq!(banner_verdict(&review, &revision.revision_id), None);

@@ -1195,8 +1195,9 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
       const back=document.querySelector('#desk-decision-back'), time=document.querySelector('#review-time-toggle');
       return getComputedStyle(edit).textDecorationLine === 'none' && Boolean(edit.querySelector('svg[data-icon]'))
         && (!back || (back.textContent.trim() === 'Bàn viết' && back.getAttribute('aria-label') === 'Về Bàn viết'))
-        && time.getBoundingClientRect().height >= 44 && document.querySelector('#review-time-details').hidden; })()`),
-    '#975 XB-04/05/06 Sửa bài has no underline and an icon, the back link names Bàn viết, one compact time is a full target');
+        && time.getBoundingClientRect().height >= 44 && document.querySelector('#review-time-details').hidden
+        && time.querySelector('time').getBoundingClientRect().height <= parseFloat(getComputedStyle(time).lineHeight) + 2; })()`),
+    '#975 XB-04/05/06 Sửa bài has no underline and an icon, the back link names Bàn viết, one compact time keeps one line and a full target');
   const workTimes = await page.eval(`(() => {
     const row = el => ({ instant: el?.querySelector('time')?.dateTime, label: el?.textContent.trim(), interactive: Boolean(el?.querySelector('button')) });
     const text = document.querySelector('main').innerText;

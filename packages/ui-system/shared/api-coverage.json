@@ -1016,7 +1016,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk_review.rs",
         "reason": "Bố cục biên nhận, lịch sử duyệt và hành động khi văn bản dài.",
-        "families": "#desk-review #desk-review-content #desk-review-feedback #desk-review-history-toggle #review-time-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review--overlay .vk-review-actions .vk-review-appeal .vk-review-badge .vk-review-badge--publication .vk-review-badges .vk-review-chip .vk-review-field .vk-review-field__count .vk-review-history .vk-review-history__appeal .vk-review-history__count .vk-review-history__entries .vk-review-history__entry .vk-review-history__icon .vk-review-history__link .vk-review-history__time .vk-review-history__top .vk-review-links .vk-review-message .vk-review-message__label .vk-review-message__text .vk-review-status .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-tag .vk-review-time .vk-review-time__details .vk-review-time__label .vk-review-time__row .vk-review-time__single .vk-review-work .vk-review-work__current .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__eyebrow .vk-review__heading .vk-review__verdict"
+        "families": "#desk-review #desk-review-content #desk-review-feedback #desk-review-history-toggle #review-time-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review--overlay .vk-review-actions .vk-review-appeal .vk-review-badge .vk-review-badge--publication .vk-review-badges .vk-review-chip .vk-review-field .vk-review-field__count .vk-review-history .vk-review-history__appeal .vk-review-history__count .vk-review-history__entries .vk-review-history__entry .vk-review-history__icon .vk-review-history__link .vk-review-history__time .vk-review-history__top .vk-review-links .vk-review-message .vk-review-message__label .vk-review-message__text .vk-review-status .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-tag .vk-review-time .vk-review-time__details .vk-review-time__label .vk-review-time__row .vk-review-time__single .vk-review-work .vk-review-work__current .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__eyebrow .vk-review__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/discovery.rs",
@@ -1136,7 +1136,7 @@
       {
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",
         "reason": "Nội dung và ảnh của bản đã gửi, banner cùng dòng thao tác khi nhãn xuống hàng.",
-        "families": "#submitted-back #submitted-content .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-chip .vk-submitted-content .vk-submitted-state"
+        "families": "#submitted-back #submitted-content .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-content .vk-submitted-state"
       },
       {
         "owner": "apps/vink-web/src/pages/work_deletion.rs",
