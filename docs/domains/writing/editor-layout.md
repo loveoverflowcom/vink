@@ -14,7 +14,9 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
 - Route `/ban-viet/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,
   tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. Trước lần lưu đầu,
   nút “Lưu nháp” dùng biểu tượng lưu. Các lần sửa sau dùng “Lưu”. Khi chờ phản hồi, nút hiện
-  “Đang lưu…” nếu tiến trình cần hiển thị. Nút lưu chính trong giao diện tối dùng cặp màu
+  “Đang lưu…” nếu tiến trình cần hiển thị. Từ 25/12/2026 (chủ sản phẩm chọn phương án A), nút “Lưu” luôn ở
+  chỗ này khi bài đã có bản lưu: nền đậm khi còn thay đổi, nền nhạt khi không còn gì để gửi. Bấm lúc nền nhạt
+  không gửi request, nút đổi thành “Đã lưu” kèm dấu tích trong 2 giây. Nút lưu chính trong giao diện tối dùng cặp màu
   `primary-fixed` và `on-primary-fixed`. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
 - Trên Web `/desk/:id`, khi có bản đang đăng, thanh đầu đặt **Gửi bản mới** cạnh
   **Bàn viết** ([#1256](https://github.com/loveoverflowcom/vink/issues/1256)). Nút này mở phần
@@ -57,7 +59,7 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   “Bỏ thay đổi” dùng nền cảnh báo nhẹ. Nút chính giữ nền đặc.
   Nút đóng nằm cuối hàng tiêu đề. Nút này và Escape đều trở về vùng viết.
 - Lưu yên lặng (#593 AC-12–14, [#1009](https://github.com/loveoverflowcom/vink/issues/1009),
-  [VDR-EDITOR-SAVE-PROJECTION@r3](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml)
+  [VDR-EDITOR-SAVE-PROJECTION@r4](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r4.toml)
   `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”.
   Khi lưu không thành, readout nói rõ loại sự cố bằng chữ ngay trên thanh lưu (CHOICE-03 đề xuất chờ chủ
   sản phẩm chốt): “Mất kết nối” (`Offline`), “Chưa rõ đã lưu” (`Network`, `Unexpected`), “Máy chủ lỗi”
@@ -80,7 +82,8 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   nhận) thì hiện “Chưa lưu”. Live region `role=status` luôn có mặt, thông báo một lần khi chuyển
   sang lỗi, giữ yên khi gõ tiếp với cùng lỗi và khi lưu thành công.
   `#save-slot[data-status]` và `#work-info[data-tag-status]` giữ trạng thái thật cho owner và test.
-  Focus rơi về “Chi tiết lưu” khi nút Lưu đang focus biến mất sau ACK.
+  Focus ở nguyên nút Lưu sau ACK. Khi bấm gửi duyệt, thanh lưu không báo tiến trình của lần lưu đó;
+  nút gửi báo thay ([vùng công khai](../publication/author-publication-design.md#states)).
 - Dạng bài dùng select, giữ tối đa ba chủ đề và giữ ô tìm/chip đã chọn khi gập bảng. Định dạng giữ
   xem trước đích, Hủy và Áp dụng. Công tắc Công khai chỉ đổi ý định; trạng thái áp dụng và tên bản
   đang chờ duyệt lấy từ máy chủ, chỉ thay đổi qua hành động riêng hiện có. Bảng gập vẫn báo Chờ duyệt.

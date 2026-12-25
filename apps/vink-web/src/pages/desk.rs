@@ -1246,6 +1246,36 @@ fn Editor(draft: Draft) -> impl IntoView {
     let empty_edit =
         Memo::new(move |_| session.with(|s| s.text.is_empty() && s.text.has_unsaved_text()));
     let empty_hint = RwSignal::new(false);
+    // A press on “Lưu” with nothing left to send answers “Đã lưu” for a moment.
+    let saved_hint = RwSignal::new(false);
+    #[cfg(feature = "browser")]
+    let saved_hint_timer: StoredValue<Option<TimeoutHandle>, LocalStorage> =
+        StoredValue::new_local(None);
+    let end_saved_hint = move || {
+        saved_hint.try_set(false);
+        #[cfg(feature = "browser")]
+        if let Some(Some(timer)) = saved_hint_timer.try_update_value(Option::take) {
+            timer.clear();
+        }
+    };
+    #[cfg(feature = "browser")]
+    on_cleanup(end_saved_hint);
+    let confirm_saved = move || {
+        end_saved_hint();
+        saved_hint.set(true);
+        #[cfg(feature = "browser")]
+        {
+            let timer = set_timeout_with_handle(
+                move || {
+                    saved_hint.try_set(false);
+                },
+                SAVED_HINT,
+            );
+            saved_hint_timer.set_value(timer.ok());
+        }
+    };
+    // The publication panel is saving in order to submit: its button is the one progress shown.
+    let submission_saving = RwSignal::new(false);
     let observe_body = move |s: &mut DraftSession| {
         let source = body.snapshot();
         s.observe_pictures(&source);
@@ -1287,6 +1317,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let edit_scope = StoredValue::new((None::<String>, false));
     let edited = move || {
         empty_hint.set(false);
+        end_saved_hint();
         #[cfg(feature = "browser")]
         edit_scope.set_value((
             tab.profile_scope.get_untracked(),
@@ -1822,6 +1853,8 @@ fn Editor(draft: Draft) -> impl IntoView {
             .flatten()
         {
             send(ticket, reconcile);
+        } else {
+            confirm_saved();
         }
     };
     #[cfg(feature = "browser")]
@@ -2083,6 +2116,10 @@ fn Editor(draft: Draft) -> impl IntoView {
             view.action = SaveSlotAction::None;
         } else if empty_hint.get() && view.status_text.is_empty() {
             view.status_text = "Chưa có nội dung để lưu.".into();
+        } else if submission_saving.get() && view.status_token == "saving" {
+            // “Gửi duyệt” started this save and reports it; a failure still shows here.
+            view.status_text.clear();
+            view.action = SaveSlotAction::Idle;
         }
         view
     });
@@ -2113,8 +2150,16 @@ fn Editor(draft: Draft) -> impl IntoView {
     let action_is_save_or_retry = move || {
         matches!(
             slot_action.get(),
-            SaveSlotAction::Save { .. } | SaveSlotAction::Retry { .. }
+            SaveSlotAction::Idle | SaveSlotAction::Save { .. } | SaveSlotAction::Retry { .. }
         )
+    };
+    // Reads as “Đã lưu” only while the server has confirmed everything on the page.
+    let shows_saved =
+        Memo::new(move |_| saved_hint.get() && slot_view.with(|v| v.status_token == "saved"));
+    let save_icon = move || match slot_action.get() {
+        SaveSlotAction::Save { icon, .. } | SaveSlotAction::Retry { icon, .. } => icon,
+        _ if shows_saved.get() => DraftActionIcon::Check,
+        _ => DraftActionIcon::Save,
     };
     let action_is_recover = move || matches!(slot_action.get(), SaveSlotAction::Recover { .. });
     let md_tools_disabled = move || body.state.get() != BodyState::Ready;
@@ -2306,6 +2351,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                             </Show>
                             <p
                                 class="vk-save-status"
+                                class:vk-ui-visually-hidden=move || shows_saved.get()
                                 role="status"
                                 aria-live="polite"
                                 aria-atomic="true"
@@ -2314,7 +2360,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 data-problem=slot_problem
                                 data-quiet=slot_quiet
                             >
-                                {move || status_label.get()}
+                                {move || if shows_saved.get() { "Đã lưu".to_owned() } else { status_label.get() }}
                             </p>
                         </span>
                     </div>
@@ -2325,7 +2371,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                             <PlainTooltip id="save-tooltip" text=Signal::derive(move || shortcut.get())>
                                 <Button
                                     variant=Signal::derive(move || match slot_action.get() {
-                                        SaveSlotAction::Retry { .. } => ButtonVariant::Tonal,
+                                        SaveSlotAction::Idle | SaveSlotAction::Retry { .. } => ButtonVariant::Tonal,
                                         _ if writing_focus.get() => ButtonVariant::Tonal,
                                         _ => ButtonVariant::Filled,
                                     })
@@ -2340,24 +2386,15 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 >
                                     <span
                                         class="vk-draft-action-content"
-                                        data-draft-icon=move || match slot_action.get() {
-                                            SaveSlotAction::Save { icon, .. }
-                                            | SaveSlotAction::Retry { icon, .. } => icon.id(),
-                                            _ => DraftActionIcon::Save.id(),
-                                        }
+                                        data-draft-icon=move || save_icon().id()
                                     >
-                                        {move || match slot_action.get() {
-                                            SaveSlotAction::Save { icon, .. }
-                                            | SaveSlotAction::Retry { icon, .. } => {
-                                                render_draft_action_icon(icon).into_any()
-                                            }
-                                            _ => render_draft_action_icon(DraftActionIcon::Save).into_any(),
-                                        }}
+                                        {move || render_draft_action_icon(save_icon())}
                                         <span>
                                             {move || match slot_action.get() {
                                                 SaveSlotAction::Save { label, .. } => label,
                                                 SaveSlotAction::Retry { label, .. } => label,
-                                                _ => "Đang lưu…",
+                                                _ if shows_saved.get() => "Đã lưu",
+                                                _ => "Lưu",
                                             }}
                                         </span>
                                     </span>
@@ -2849,7 +2886,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     }.into_any()}
                                 </div>
                                 {view! {
-                                    <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session revision_focus issues validate show_issues
+                                    <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session revision_focus submission_saving issues validate show_issues
                                         on_save=Callback::new(move |()| save())
                                         is_composing=Callback::new(move |()| body.is_composing())
                                         on_show_pictures />
@@ -3229,6 +3266,7 @@ fn render_editor_icon(icon: EditorIcon) -> AnyView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DraftActionIcon {
     Save,
+    Check,
     Spin,
 }
 
@@ -3236,6 +3274,7 @@ impl DraftActionIcon {
     fn id(self) -> &'static str {
         match self {
             Self::Save => "save",
+            Self::Check => "check",
             Self::Spin => "spin",
         }
     }
@@ -3248,6 +3287,7 @@ impl DraftActionIcon {
                 "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7",
                 "M7 3v4a1 1 0 0 0 1 1h7",
             ],
+            Self::Check => &["M5 12l5 5L20 7"],
             Self::Spin => &[],
         }
     }
@@ -3432,6 +3472,9 @@ enum SaveSlotAction {
         pending: bool,
         icon: DraftActionIcon,
     },
+    /// Nothing to send. The button stays in place, so the author always finds “Lưu”; a press
+    /// writes nothing and only confirms.
+    Idle,
     Retry {
         label: &'static str,
         pending: bool,
@@ -3471,6 +3514,10 @@ const QUIET_AUTOSAVE_GRACE: std::time::Duration = std::time::Duration::from_mill
 /// An autosave send slower than this shows “Đang lưu”; quicker ones finish without a flash.
 #[cfg(feature = "browser")]
 const QUIET_AUTOSAVE_SLOW: std::time::Duration = std::time::Duration::from_millis(1200);
+
+/// How long “Đã lưu” answers a press that had nothing to send.
+#[cfg(feature = "browser")]
+const SAVED_HINT: std::time::Duration = std::time::Duration::from_millis(2000);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveSlotFacts {
@@ -3566,7 +3613,9 @@ fn sync_save_slot_focus(
         let target_selector = match next_action {
             SaveSlotAction::None => Some("#editor-work-actions-toggle"),
             SaveSlotAction::Recover { .. } => Some("#save-recovery-jump"),
-            SaveSlotAction::Save { .. } | SaveSlotAction::Retry { .. } => None,
+            SaveSlotAction::Idle | SaveSlotAction::Save { .. } | SaveSlotAction::Retry { .. } => {
+                None
+            }
         };
         crate::shell::focus_without_scroll(
             target_selector.and_then(|sel| doc.query_selector(sel).ok().flatten()),
@@ -3623,7 +3672,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         && matches!(facts.tags, Some(TagStatus::Saved { .. }));
     let (status_text, status_token, problem_kind, action) = match (&facts.text, &facts.tags) {
         (SaveStatus::Saving, Some(TagStatus::Saved { .. })) if quiet => {
-            ("", "saving", None, SaveSlotAction::None)
+            ("", "saving", None, SaveSlotAction::Idle)
         }
         (SaveStatus::Unsaved, Some(TagStatus::Saved { .. })) if quiet => {
             ("", "unsaved", None, save)
@@ -3709,10 +3758,10 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         }
         // Success is silent: no readout, icon or announcement; the details keep the version.
         (SaveStatus::Saved { .. }, Some(TagStatus::Saved { .. })) => {
-            ("", "saved", None, SaveSlotAction::None)
+            ("", "saved", None, SaveSlotAction::Idle)
         }
         // Saved text while tags load has nothing unsaved to report; a failed load is above.
-        (_, None) => ("", "loading", None, SaveSlotAction::None),
+        (_, None) => ("", "loading", None, SaveSlotAction::Idle),
     };
     SaveSlotView {
         status_text: status_text.into(),
@@ -3905,12 +3954,12 @@ mod editor_presentation_tests {
             successor_id: None,
         });
 
-        // Clean state: no prominent Save CTA, explicit server explanation, no local/device save claim.
+        // Clean state: a quiet “Lưu” with nothing to send, explicit server explanation, no local/device save claim.
         let clean = project_save_slot(&facts(
             SaveStatus::Saved { version: 5 },
             Some(saved_tags.clone()),
         ));
-        assert_eq!(clean.action, SaveSlotAction::None);
+        assert_eq!(clean.action, SaveSlotAction::Idle);
         assert_eq!(clean.status_token, "saved");
         assert!(clean.detail_text.contains("phiên bản 5"));
         assert!(clean.detail_text.contains("trên máy chủ"));
@@ -4143,7 +4192,7 @@ mod editor_presentation_tests {
         ));
         assert_eq!(clean.status_text, "");
         assert_eq!(clean.status_token, "saved");
-        assert_eq!(clean.action, SaveSlotAction::None);
+        assert_eq!(clean.action, SaveSlotAction::Idle);
         assert!(clean.detail_text.contains("phiên bản 4 trên máy chủ"));
         assert_eq!(tag_status_label(&TagStatus::Saved { version: 2 }), None);
         assert_eq!(
@@ -4184,8 +4233,8 @@ mod editor_presentation_tests {
         );
         assert_eq!(
             sending.action,
-            SaveSlotAction::None,
-            "no flashing pending button"
+            SaveSlotAction::Idle,
+            "the button stays without a flash of progress"
         );
 
         // The same states without the quiet window are announced as before.

@@ -1,0 +1,32 @@
+version = 1
+id = "VDR-EDITOR-SAVE-PROJECTION"
+revision = 4
+
+[base]
+revision = 3
+sha256 = "d505f251f96080bf0d6fc487c772730d28612e42a2679ba083de2cad46c49701"
+
+[content]
+kind = "architecture"
+domain = "editor"
+title = "Projection lưu thống nhất chữ và thẻ, nút Lưu luôn có mặt, lỗi nêu rõ loại sự cố"
+resolution = """
+Giữ r1, r2 và r3: một save-slot tổng hợp chữ/thẻ và TagLoad; readout yên lặng khi chữ và thẻ cùng được máy chủ xác nhận; nhịp autosave 1,5 s với cửa sổ yên lặng 5 s / 1,2 s; bộ nhãn lỗi ngắn theo loại sự cố; recovery ngoài disclosure; không thêm lưu cục bộ hoặc offline.
+Thay việc ẩn nút Lưu khi clean và khi autosave đang gửi: từ khi bài có bản lưu, nút “Lưu” ở nguyên chỗ, nền nhạt khi không còn gì để gửi, nền đậm khi còn thay đổi. Bấm lúc không còn gì để gửi không tạo request; nút đáp “Đã lưu” kèm dấu tích trong 2 giây và live region đọc một lần. Focus ở nguyên nút sau ACK. Không thêm nhãn “Đã lưu” thường trực.
+Khi gửi duyệt khởi chạy lần lưu, thanh lưu không báo tiến trình của lần đó: nút gửi là chỗ báo duy nhất. Lưu lỗi, chưa xác nhận hoặc xung đột vẫn hiện ở thanh lưu kèm hành động.
+Không đổi API, chính sách autosave, DraftSession, retry hay hợp đồng HTTP.
+"""
+rationale = """
+Ngày 25/12/2026, chủ sản phẩm hỏi trong phiên làm việc: “khi sửa bản nháp, cũng cần có nút lưu chứ nhỉ ?”, và “Với khi bấm gửi duyệt, loading icon hiện, nhưng tận 3 cái chữ nhỏ loading thì phải, cần làm gọn gàng hơn phần này”. Sau khi xem phác thảo trước/sau, chủ sản phẩm trả lời “Phương án A”. Phương án B (nút đổi hẳn thành “Đã lưu”) bị bỏ vì đưa nhãn thành công thường trực trở lại, trái #593 AC-12. Ngưỡng 2 giây là lựa chọn triển khai. Revision này giữ PENDING, không coi merge là signoff.
+"""
+requires = [
+    "D-04@r1",
+    "TAG-PR-03-CHOICE-01@r1",
+]
+related_ids = [
+    "INV-08",
+    "UX-01",
+    "WR-01",
+    "WR-02",
+    "WR-05",
+]

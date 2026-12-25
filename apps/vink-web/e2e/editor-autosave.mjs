@@ -17,7 +17,9 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   const ready = "document.querySelector('.cm-content[contenteditable=true]')";
   const label = "document.querySelector('[data-testid=save-status]').textContent";
   // #593 AC-12: success is silent; the token and the server version stay the oracle.
-  const silent = `${label} === '' && !document.querySelector('#save-slot .vk-save-slot__icon') && !document.querySelector('#save') && !document.querySelector('[data-testid=tag-status]')`;
+  // The quiet “Lưu” stays in place with nothing to send (owner, 25/12/2026).
+  const idle = "document.querySelector('#save')?.textContent === 'Lưu' && document.querySelector('#save').classList.contains('vk-ui-button--tonal') && !document.querySelector('#save').ariaBusy";
+  const silent = `${label} === '' && !document.querySelector('#save-slot .vk-save-slot__icon') && ${idle} && !document.querySelector('[data-testid=tag-status]')`;
   await page.goto(base + '/desk');
   await page.waitFor("document.querySelector('#create-draft')", 'desk for autosave');
   await page.click('#create-draft');
@@ -46,8 +48,8 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   check(await page.eval(`${label} === '' && document.querySelector('#save')?.textContent === 'Lưu'`),
     'an edit waiting for autosave is silent and keeps manual Lưu');
   const first = await gate.next();
-  check(await page.status() === 'saving' && await page.eval(`${label} === '' && !document.querySelector('#save')`),
-    'a quick autosave send shows no progress or pending button');
+  check(await page.status() === 'saving' && await page.eval(`${label} === '' && ${idle}`),
+    'a quick autosave send keeps Lưu in place without progress');
   await page.waitFor(`${label} === 'Đang lưu'`, 'a slow autosave send shows progress', 5000);
   await page.typeInBody('\n\nĐêm về.');
   await gate.release(first); await page.waitStatus('unsaved');
@@ -57,6 +59,12 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   check(stored.version === 3 && stored.document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
   check(await page.eval(silent), 'acknowledged autosave is silent');
   check(await page.eval("!document.querySelector('#editor-submit-revision')"), '#1256 saving a private draft does not offer a public revision');
+  await page.click('#save');
+  await page.waitFor("document.querySelector('#save').textContent === 'Đã lưu' && document.querySelector('#save [data-draft-icon=check]')", 'a press with nothing to send answers Đã lưu');
+  check(await page.eval(`${label} === 'Đã lưu' && document.querySelector('[data-testid=save-status]').getBoundingClientRect().width <= 1 && document.activeElement.id === 'save'`),
+    'the answer is announced once, not shown twice, and focus stays on Lưu');
+  await page.waitFor(silent, 'the answer goes away by itself', 5000);
+  check(!gate.held.length && (await page.draft(id)).version === 3, 'the clean press writes nothing');
   await gate.disable();
 
   await page.eval("{const v=document.querySelector('.cm-content').cmTile.root.view;v.focus();v.dispatch({selection:{anchor:v.state.doc.line(1).to}})}");

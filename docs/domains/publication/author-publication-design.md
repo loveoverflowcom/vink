@@ -96,7 +96,7 @@ chọn) để không bị đẩy xuống dưới hai nút khi chữ 200%. Hành 
 
 | Điều kiện (từ dữ kiện máy chủ + editor) | Hành động chính |
 | --- | --- |
-| Chọn “Công khai”, editor sạch | “Gửi duyệt” |
+| Chọn “Công khai” (chọn sẵn khi nháp chưa từng gửi hoặc rút, 25/12/2026), editor sạch | “Gửi duyệt”; khi chưa có bản gửi, dòng trạng thái ghi “Chỉ mình bạn thấy cho đến khi bài được duyệt.” |
 | Chọn “Công khai”, editor còn chữ/thẻ chưa lưu | “Lưu và gửi duyệt” |
 | Chọn “Công khai”, đã có bản đang công khai/đang gửi | “Gửi bản mới” (cùng luồng) |
 | Chọn “Chỉ mình tôi”, máy chủ đang công khai | “Chuyển riêng tư” |
@@ -150,8 +150,7 @@ Focus dùng viền của primitive. Không thêm token mới.
 | `unavailable` | thông báo + “Tải lại”; mất quyền/không tìm thấy xóa dữ kiện riêng cũ, mất mạng giữ dữ kiện gần nhất |
 | `unreadable` | “Chưa hiểu trạng thái máy chủ trả về. Không gửi gì. Hãy tải lại.” — khóa mọi lệnh |
 | `ready` | tóm tắt + lựa chọn + hành động |
-| `saving` | “Đang lưu bản nháp…” (trạng thái lưu vẫn thuộc thanh editor) |
-| `capturing` / `requesting_public` | nút pending “Đang gửi duyệt…”; mọi nút khác khóa |
+| `saving` / `capturing` / `requesting_public` | nút pending “Đang gửi duyệt…” là chỗ báo tiến trình duy nhất, giữ một nhãn đến khi xong; mọi nút khác khóa. `role=status` đọc cùng câu nhưng ẩn khỏi màn hình; thanh lưu yên lặng, chỉ hiện lại khi lưu lỗi |
 | `making_private` | nút pending “Đang chuyển riêng tư…” |
 | `uncertain(stage)` | thông báo cảnh báo: chưa rõ lệnh đã được ghi hay chưa; “Kiểm tra lại” |
 | `conflict` | nêu đúng loại: nháp / thông tin tác phẩm (thẻ) / trạng thái công khai; “Đã hiểu”; khi đã chụp bản và xung đột là của trạng thái công khai: thêm “Gửi lại bản đã chụp” |

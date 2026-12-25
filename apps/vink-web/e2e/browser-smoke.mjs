@@ -4789,9 +4789,9 @@ async function editorChrome(page) {
               return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width']) === 0) && s.boxShadow === 'none' && s.backgroundImage === 'none' && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
             });
             const expected = { clean:'', dirty:'Chưa lưu', saving:'Đang lưu', failed:'Chưa rõ đã lưu', offline:'Mất kết nối', conflict:'Xung đột' };
-            // #593 AC-12: clean has no Save, success icon, success copy or tag label; the save
+            // #593 AC-12: clean keeps a quiet Lưu but no success icon, success copy or tag label; the save
             // details stay the visible focus owner and the internal states stay truthful.
-            const cleanSlotOk = '${state}' !== 'clean' || (!document.querySelector('#save') && !document.querySelector('#save-slot .vk-save-slot__icon') &&
+            const cleanSlotOk = '${state}' !== 'clean' || (document.querySelector('#save')?.textContent === 'Lưu' && document.querySelector('#save').classList.contains('vk-ui-button--tonal') && !document.querySelector('#save-slot .vk-save-slot__icon') &&
               !document.querySelector('[data-testid=tag-status]') && !document.querySelector('#save-slot').textContent.includes('Đã lưu') && !document.querySelector('#work-info')?.textContent.includes('Đã lưu thẻ') &&
               document.querySelector('#save-slot').dataset.status === 'saved' && document.querySelector('#editor-work-actions-toggle').checkVisibility() &&
               getComputedStyle(document.querySelector('[data-testid=save-status]'), '::before').content === 'none');
@@ -5258,7 +5258,7 @@ async function editorChrome(page) {
   await page.click('#save');
   await page.waitStatus('saved');
 
-  // Verify dirty -> pending -> saved keyboard handoff to the work menu trigger
+  // Verify dirty -> pending -> saved keeps keyboard focus on the Save button,
   // without leaking focus to <body>, and Ctrl/Cmd+S from body preserves CodeMirror focus.
   await gate.enable();
   await page.eval(`window.__afterReloadEditor = document.querySelector('.cm-editor')`);
@@ -5270,8 +5270,7 @@ async function editorChrome(page) {
   await page.waitStatus('saving');
   await gate.release(handoffReq);
   await page.waitStatus('saved');
-  await page.waitFor(`document.activeElement?.matches('#editor-work-actions-toggle')`, 'save acknowledgement moves focus to the work menu trigger');
-  check(await page.eval(`document.querySelector('#save') === null && document.activeElement?.matches('#editor-work-actions-toggle') && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'keyboard save dirty -> pending -> saved hands focus to visible closed tools');
+  check(await page.eval(`document.activeElement?.id === 'save' && document.querySelector('#save').textContent === 'Lưu' && document.activeElement.checkVisibility()`), 'keyboard save dirty -> pending -> saved keeps focus on the quiet Lưu');
   // Reflow can move the destination to a new row: check actual clipping/hit testing,
   // not only activeElement, in a narrow enlarged-text short viewport.
   await setEditorScene(page, {width:320,height:420,scale:200,theme:'dark'});
@@ -5279,12 +5278,12 @@ async function editorChrome(page) {
   await page.click('#save');
   const narrowAck = await gate.next();
   await gate.release(narrowAck); await page.waitStatus('saved');
-  await page.waitFor(`document.activeElement.matches('#editor-work-actions-toggle')`, 'narrow ACK destination');
-  const narrowFocus = await editorTarget(page, '#editor-work-actions-toggle');
-  check(fitsEditorAction(narrowFocus) && narrowFocus.focused && !await page.eval(`document.querySelector('#editor-work-actions')?.open || document.querySelector('#editor-work-actions')?.matches(':popover-open')`), '320x420/text200 ACK hands off to a fully visible closed tools trigger');
+  await page.waitFor(`document.activeElement.id === 'save' && document.activeElement.textContent === 'Lưu'`, 'narrow ACK destination');
+  const narrowFocus = await editorTarget(page, '#save');
+  check(fitsEditorAction(narrowFocus) && narrowFocus.focused && !await page.eval(`document.querySelector('#editor-work-actions')?.open || document.querySelector('#editor-work-actions')?.matches(':popover-open')`), '320x420/text200 ACK keeps focus on a fully visible Lưu');
   await captureEditorScene(page, 'paper-ack-focus', {width:320,height:420,scale:200,theme:'dark'}, {action:narrowFocus});
   await setEditorScene(page, {width:1440,height:900,scale:100,theme:'light'});
-  // A keyboard save should keep an open menu and hand focus back to its trigger.
+  // A keyboard save should keep an open menu and its own focus.
   await page.typeInBody(' Lưu khi công cụ còn mở.');
   // Changing breakpoints replaces the mobile trigger. Open the desktop popover
   // after typing so the editor click cannot light-dismiss it before Save.
@@ -5295,8 +5294,8 @@ async function editorChrome(page) {
   await page.key('Enter');
   await gate.release(await gate.next());
   await page.waitStatus('saved');
-  await page.waitFor(`document.activeElement.matches('#editor-work-actions-toggle')`, 'open-tools ACK focus');
-  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.checkVisibility()`), 'save ACK retains open tools and focuses the work menu trigger');
+  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.id === 'save'`), 'save ACK retains open tools and focus on Lưu');
+  await page.eval(`document.querySelector('#editor-work-actions-toggle').focus()`);
   await page.key('Space');
   await page.eval(`document.querySelector('.cm-content').focus()`);
   await page.typeInBody(' Giữ con trỏ.');
@@ -5974,7 +5973,7 @@ async function markdownLivePreview(page) {
       'v1 pending state switches to Đang lưu… with spinner icon');
     await gate.release(firstPut);
     await page.waitStatus('saved');
-    check(await page.eval(`document.querySelector('[data-testid=save-status]')?.textContent.trim() === '' && !document.querySelector('#save')`), 'clean acknowledgment returns the toolbar to its quiet saved state');
+    check(await page.eval(`document.querySelector('[data-testid=save-status]')?.textContent.trim() === '' && document.querySelector('#save')?.textContent === 'Lưu'`), 'clean acknowledgment returns the toolbar to its quiet saved state');
     workId = await page.eval(`location.pathname.split('/').pop()`);
     const savedV2 = await page.draft(workId);
     check(savedV2.version === 1 && savedV2.title === 'Tiếng mưa qua hiên' && savedV2.document.format === 'markdown',
@@ -6263,7 +6262,7 @@ async function markdownLivePreview(page) {
 // Confirmed tags show no label (#593 AC-12); the truthful tag state lives on #work-info.
 const TAGS_READY = `document.querySelector('#work-info')?.dataset.tagStatus && document.querySelector('#work-tags-query')`;
 
-const SAVE_SILENT = `document.querySelector('[data-testid=save-status]')?.textContent === '' && !document.querySelector('[data-testid=tag-status]') && !document.querySelector('#save-slot .vk-save-slot__icon') && !document.querySelector('#save')`;
+const SAVE_SILENT = `document.querySelector('[data-testid=save-status]')?.textContent === '' && !document.querySelector('[data-testid=tag-status]') && !document.querySelector('#save-slot .vk-save-slot__icon') && document.querySelector('#save')?.textContent === 'Lưu'`;
 
 function tagStatus(page) {
   return page.eval(`document.querySelector('#work-info')?.dataset.tagStatus ?? null`);

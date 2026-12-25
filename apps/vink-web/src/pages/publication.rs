@@ -92,6 +92,15 @@ fn revision_target(summary: Option<&Summary>, choice: &str) -> Option<RevisionTa
     })
 }
 
+/// The author has never asked to publish this work nor withdrawn it: each of those commands
+/// raises the generation. Such a draft starts on “Công khai” (owner, 25/12/2026). It is only the
+/// preselected intent: the work stays private until the author submits it.
+fn never_requested(facts: &AuthorPublicationState) -> bool {
+    facts.audience == Audience::Private && facts.generation <= 1
+}
+
+const STILL_PRIVATE: &str = "Chỉ mình bạn thấy cho đến khi bài được duyệt.";
+
 /// One concise status line from server facts only.
 fn status_line(summary: &Summary) -> String {
     match (&summary.public, &summary.requested) {
@@ -177,10 +186,10 @@ fn blocked_note(blocked: Blocked, phase: Phase) -> Option<&'static str> {
 fn live_text(phase: Phase) -> &'static str {
     match phase {
         Phase::Reading => "Đang đọc trạng thái công khai…",
-        Phase::Saving => "Đang lưu bản nháp để gửi duyệt…",
-        Phase::Capturing => "Đang chụp bản đã lưu…",
-        Phase::RequestingPublic => "Đang gửi yêu cầu công khai…",
-        Phase::MakingPrivate => "Đang chuyển riêng tư…",
+        // One press, one sentence: the stages behind it are not the author's to follow.
+        Phase::Saving | Phase::Capturing | Phase::RequestingPublic | Phase::MakingPrivate => {
+            pending_label(phase)
+        }
         Phase::Reconciled(Done::Requested) => "Đã ghi nhận yêu cầu công khai.",
         Phase::Reconciled(Done::MadePrivate) => "Đã chuyển riêng tư.",
         Phase::Ready
@@ -362,8 +371,7 @@ fn primary_label(primary: Primary) -> &'static str {
 
 fn pending_label(phase: Phase) -> &'static str {
     match phase {
-        Phase::MakingPrivate => "Đang chuyển riêng tư…",
-        Phase::Saving => "Đang lưu…",
+        Phase::MakingPrivate | Phase::Uncertain(UncertainStage::Making) => "Đang chuyển riêng tư…",
         _ => "Đang gửi duyệt…",
     }
 }
@@ -548,6 +556,8 @@ pub fn PublicationPanel(
     work_id: String,
     session: RwSignal<DraftSession>,
     revision_focus: RwSignal<Option<RevisionTarget>>,
+    /// Whether the editor's running save belongs to a submission reported here.
+    submission_saving: RwSignal<bool>,
     issues: RwSignal<SubmissionIssues>,
     validate: Callback<(), SubmissionIssues>,
     show_issues: Callback<SubmissionIssues>,
@@ -691,7 +701,10 @@ pub fn PublicationPanel(
         if previous.is_none_or(|before| before != now) {
             match now {
                 Some(Audience::Public) => choice.set(PUBLIC.into()),
-                Some(Audience::Private) => choice.set(PRIVATE.into()),
+                Some(Audience::Private) => {
+                    let new = controller.with_untracked(|c| c.facts().is_some_and(never_requested));
+                    choice.set(if new { PUBLIC } else { PRIVATE }.into());
+                }
                 _ => {}
             }
         }
@@ -720,11 +733,15 @@ pub fn PublicationPanel(
         Primary::Withdraw => controller.with(Controller::can_withdraw),
         Primary::Nothing => Ok(()),
     });
+    Effect::new(move |_| {
+        submission_saving.set(phase.get() == Phase::Saving);
+    });
     let has_issues = Memo::new(move |_| !issues.get().is_empty());
     let working = Memo::new(move |_| controller.with(Controller::working));
     let primary_state = Signal::derive(move || {
         if working.get() {
-            return ActionState::pending(pending_label(phase.get()));
+            // The button's own label carries the progress; a note would repeat it.
+            return ActionState::pending("");
         }
         if tab.checking() || tab.private_scope_fenced() {
             return ActionState::Disabled { reason: None };
@@ -782,7 +799,10 @@ pub fn PublicationPanel(
                     return;
                 }
                 let facts = editor.get_untracked();
-                controller.try_update(|c| c.start_submit(&facts))
+                let step = controller.try_update(|c| c.start_submit(&facts));
+                // Before the save starts, so the toolbar never flashes its own progress.
+                submission_saving.set(controller.with_untracked(Controller::waiting_for_editor));
+                step
             }
             Primary::Withdraw => controller.try_update(Controller::start_private),
             Primary::Nothing => return,
@@ -876,9 +896,13 @@ pub fn PublicationPanel(
 
     let status = Memo::new(move |_| {
         summary.with(|s| {
-            s.as_ref()
-                .filter(|sum| show_visible_status(sum))
-                .map(status_line)
+            let summary = s.as_ref()?;
+            if show_visible_status(summary) {
+                Some(status_line(summary))
+            } else {
+                // “Công khai” is selected but nothing was submitted: say who can read it now.
+                (choice.get() == PUBLIC).then(|| STILL_PRIVATE.to_string())
+            }
         })
     });
     let review_link_visible = Memo::new(move |_| {
@@ -923,7 +947,8 @@ pub fn PublicationPanel(
             </Show>
             <p
                 class="vk-publication__live"
-                class:vk-ui-visually-hidden=move || has_issues.get() || matches!(phase.get(), Phase::Reconciled(_))
+                // While a command runs the button shows the same words; only announce them here.
+                class:vk-ui-visually-hidden=move || has_issues.get() || working.get() || matches!(phase.get(), Phase::Reconciled(_))
                 id="publication-live"
                 role="status"
                 aria-atomic="true"
@@ -957,7 +982,7 @@ pub fn PublicationPanel(
                         described_by="revision-context"
                         describe_when=Signal::derive(move || revision_focus.get().is_some())
                         on_press=move |_| press_primary.run(())>
-                        {move || primary_label(primary.get())}
+                        {move || if working.get() { pending_label(phase.get()) } else { primary_label(primary.get()) }}
                     </Button>
                 </Show>
                 <Show when=move || matches!(primary.get(), Primary::Submit { .. })
@@ -1273,6 +1298,12 @@ mod tests {
             live_text(Phase::Reconciled(Done::Requested)).contains("Đã ghi nhận yêu cầu công khai")
         );
         assert!(!live_text(Phase::RequestingPublic).contains("Đã "));
+        // The stages of one press read as one sentence, the same the button shows.
+        for phase in [Phase::Saving, Phase::Capturing, Phase::RequestingPublic] {
+            assert_eq!(live_text(phase), "Đang gửi duyệt…");
+            assert_eq!(pending_label(phase), "Đang gửi duyệt…");
+        }
+        assert_eq!(live_text(Phase::MakingPrivate), "Đang chuyển riêng tư…");
     }
 
     #[test]
@@ -1299,6 +1330,20 @@ mod tests {
             blocked_note(Blocked::Busy, Phase::Uncertain(UncertainStage::Requesting)).is_some()
         );
         assert!(blocked_note(Blocked::Busy, Phase::Acknowledged(Done::Requested)).is_some());
+    }
+
+    #[test]
+    fn only_a_draft_never_sent_nor_withdrawn_starts_on_public() {
+        let mut facts = state(Audience::Private);
+        facts.generation = 1;
+        assert!(never_requested(&facts));
+        // Submitted then withdrawn: the author's own choice stands.
+        facts.generation = 3;
+        assert!(!never_requested(&facts));
+        facts.generation = 1;
+        facts.audience = Audience::Public;
+        assert!(!never_requested(&facts));
+        assert!(!STILL_PRIVATE.contains("Đang công khai"));
     }
 
     #[test]

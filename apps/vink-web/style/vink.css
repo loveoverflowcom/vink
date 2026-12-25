@@ -2739,7 +2739,8 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
    beside its own button even when the original measured coordinates go stale. */
 .vk-editor-panel__header > .vk-ui-plain-tooltip,
 .vk-editor-rail > .vk-ui-plain-tooltip,
-.vk-editor-topbar__right > .vk-ui-plain-tooltip { align-self: center; }
+.vk-editor-topbar__right > .vk-ui-plain-tooltip,
+.vk-save-slot__action > .vk-ui-plain-tooltip { align-self: center; }
 @supports (anchor-scope: --vk-panel-button) and (top: anchor(bottom)) {
   .vk-editor-panel__header,
   .vk-editor-rail > .vk-ui-plain-tooltip {
@@ -2911,6 +2912,12 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   inline-size: 100%;
   justify-content: center;
   border-radius: var(--vk-radius-full);
+}
+/* Full width leaves the reserved edge slot far from the words: keep progress beside them. */
+.vk-editor-panel .vk-publication__actions .vk-ui-button__status {
+  position: static;
+  order: -1;
+  translate: none;
 }
 
 /* Outline inside Panel */
@@ -3247,7 +3254,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 
 .vk-draft-action-content {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--vk-space-draft-action-gap);
 }
