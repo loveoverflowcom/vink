@@ -14,7 +14,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 - [LayoutSpec R4.4 · Kiểm duyệt trong Bàn viết](desk-moderation-design.md)
 - [Đặc tả pilot AI kiểm duyệt tác phẩm bằng bài gửi thật (Shadow / Parallel Comparison)](evaluator-pilot.md)
 - [Work moderation runtime — MOD-RUNTIME-01 (#159 và phần hoàn thiện sau #170)](implementation.md)
-- [LayoutSpec R1 · Kiểm duyệt tác phẩm cho Moderator (Product Web)](product-moderation-layout.md)
+- [LayoutSpec R2 · Kiểm duyệt tác phẩm cho Moderator (Product Web)](product-moderation-layout.md)
 - [Xuất bản, audience và kiểm duyệt bằng trợ lý AI — đặc tả đích](publication-moderation.md)
 - [Cửa kiểm duyệt Product và Staff (#745)](staff-router.md)
 
@@ -233,7 +233,7 @@ Bot nộp bài kèm mức duyệt theo [ACC-06](../accounts/README.md#acc-06). M
 
 - **Nghiệm thu** — Dưới mock, AI, Hybrid và Human: mỗi bản bot nộp có một ca chờ người, không có job evaluator, không tự đăng, kết quả evaluator muộn không có hiệu lực. A từng yêu cầu `admin` thì nộp lại mức `moderator` vẫn cần Admin, kể cả sau khi bị từ chối, đổi revision hay chuyển riêng tư. Người chỉ có ghế Admin không nhận được ca qua Product. Bản 1 do Admin duyệt đang công khai, bản 2 chờ Admin: Moderator thu hồi được bản 1, không thấy bản 2, bản 2 giữ nguyên ca và ý định đăng theo [MOD-13](#mod-13) và [PUB-02](../publication/README.md#pub-02). Bot bị đình chỉ trước khi kết luận commit: không đăng, ca còn. Từ chối bài thành viên với lý do biên tập: bị từ chối
 - **Đề xuất UX và dữ liệu** — Chờ chủ sản phẩm: chỉ bot dùng `review_level` trong V1, thành viên gửi trường này nhận `403`, bỏ qua thì giữ luồng cũ (Q2). Các đề xuất khác gồm bot không mở phản đối (N7), chuyển cấp hoặc trả ca không đổi mức đã lưu (N12), lý do biên tập không dùng để thu hồi bản đang công khai (N13)
-- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát #1282 đến #1286 và #1292. V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt trên Product Web thuộc #747
+- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát #1282 đến #1286 và #1292. V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt tác phẩm trên Product Web thuộc #1298
 - **Bằng chứng cần có** — PostgreSQL thật cho mọi đường có thể công khai bài, nâng mức khi ca đang được nhận, và đình chỉ cạnh tranh với kết luận ở cả hai thứ tự commit
 - **Mốc truy vết trong nguồn** — H2, Q5–Q8 và N14 của [#1269](https://github.com/loveoverflowcom/vink/issues/1269), chủ sản phẩm chốt ngày 24/12/2026. `VDR-REVIEW-LEVEL@r1` `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

@@ -536,6 +536,14 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                     </Show>
                 </div>
             </Show>
+            // #1298: the mobile way in. Wider screens have it in the rail (CSS hides this row).
+            <Show when=move || standing.with(crate::pages::moderation::can_review)>
+                <a id="me-moderation-link" class="vk-mod-entry" href=crate::routes::MODERATION_PATH>
+                    <Icon name=IconName::VerifiedUserOutline />
+                    <span>"Kiểm duyệt"</span>
+                    <Icon name=IconName::ArrowForward size=IconSize::Small />
+                </a>
+            </Show>
             {children()}
             <div id="account-session" class="vk-account-session w-full min-w-0" data-standing=move || standing.with(standing_id)>
                 {crate::shell::language_trigger("language-mobile")}

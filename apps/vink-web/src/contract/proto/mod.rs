@@ -124,6 +124,8 @@ mod community_tests;
 mod desk;
 mod product;
 #[cfg(any(test, feature = "browser"))]
+mod work_cases;
+#[cfg(any(test, feature = "browser"))]
 pub(crate) use product::AvatarCatalogue;
 #[cfg(test)]
 mod desk_tests;

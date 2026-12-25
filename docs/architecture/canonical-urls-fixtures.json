@@ -388,6 +388,20 @@
       "private": true
     },
     {
+      "id": "canonical-moderation-trailing-slash",
+      "input": "/moderation/",
+      "status": 301,
+      "location": "/moderation",
+      "private": true
+    },
+    {
+      "id": "canonical-moderation-case-trailing-slash",
+      "input": "/moderation/cases/33333333-3333-4333-8333-333333333333/",
+      "status": 301,
+      "location": "/moderation/cases/33333333-3333-4333-8333-333333333333",
+      "private": true
+    },
+    {
       "id": "canonical-notifications-trailing-slash",
       "input": "/notifications/",
       "status": 301,
@@ -514,6 +528,9 @@
     { "path": "/desk/new", "destination": "desk", "inbox_page": false, "editor_context": true },
     { "path": "/desk/33333333-3333-4333-8333-333333333333", "destination": "desk", "inbox_page": false, "editor_context": true },
     { "path": "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444", "destination": "desk", "inbox_page": false, "editor_context": false },
+    { "path": "/moderation", "destination": "moderation", "inbox_page": false, "editor_context": false },
+    { "path": "/moderation/cases/33333333-3333-4333-8333-333333333333", "destination": "moderation", "inbox_page": false, "editor_context": false },
+    { "path": "/moderation/works/33333333-3333-4333-8333-333333333333", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/notifications", "destination": "notifications", "inbox_page": true, "editor_context": false },
     { "path": "/notifications/", "destination": "notifications", "inbox_page": true, "editor_context": false },
     { "path": "/notifications/comments/33333333-3333-4333-8333-333333333333/2", "destination": "notifications", "inbox_page": false, "editor_context": false },

@@ -13,6 +13,7 @@ pub(crate) mod handle;
 pub(crate) mod legal;
 pub(crate) mod me;
 mod metadata;
+pub(crate) mod moderation;
 pub(crate) mod profile;
 pub(crate) mod publication;
 mod reader_images;

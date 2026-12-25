@@ -924,7 +924,7 @@ async function seatAdmin(principal, account, ctx) {
 
 export async function collections(author, { args, check, openPage }) {
   const base = args.base;
-  const csr = process.env.VINK_COLLECTIONS_CSR;
+  const csr = process.env.VINK_PRODUCT_CSR;
   const ctx = { args, base, seen:new Set() };
   const isolated = async () => openPage((await author.cdp.send('Target.createBrowserContext', { disposeOnDetach:false })).browserContextId);
   const adminProduct = await isolated();

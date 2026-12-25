@@ -451,6 +451,7 @@ enum IdentityPhase {
         serving: bool,
     },
     Collections,
+    ModeratorReview,
     Review {
         author: u16,
         reader: u16,
@@ -643,6 +644,7 @@ fn auth_web(
                 | IdentityPhase::AdminSystem
                 | IdentityPhase::AdminAnalytics { .. }
                 | IdentityPhase::Collections
+                | IdentityPhase::ModeratorReview
                 | IdentityPhase::TaxonomyPlayground
                 | IdentityPhase::EvaluatorMessage => "native",
                 _ => "email-code",
@@ -688,7 +690,10 @@ fn auth_web(
         )?;
     }
     let mut app = server.with_identity(free_port()?, &socket, uid);
-    if matches!(phase, IdentityPhase::PublicationAuthor) {
+    if matches!(
+        phase,
+        IdentityPhase::PublicationAuthor | IdentityPhase::ModeratorReview
+    ) {
         app = app.with_images(&state.with_file_name("publication-media"))?;
     }
     // Bind the fixture to a different host so Chrome enforces host-only cookies on both origins.
@@ -925,7 +930,7 @@ fn auth_web(
         IdentityPhase::EvaluatorMessage => evaluator_message::run(
             root, &app, admin_url, chrome, state, &outbox, &origin, &sock_dir,
         ),
-        IdentityPhase::Collections => {
+        IdentityPhase::Collections | IdentityPhase::ModeratorReview => {
             let port = free_port()?;
             let mut proxy = Command::new("node");
             crate::env::clear_capabilities(&mut proxy);
@@ -948,13 +953,18 @@ fn auth_web(
                     app.binary(root, "vink-app").display().to_string(),
                 ),
                 (
-                    "VINK_COLLECTIONS_CSR".into(),
+                    "VINK_PRODUCT_CSR".into(),
                     format!("http://127.0.0.1:{port}"),
                 ),
             ]);
+            let phase_arg = if matches!(phase, IdentityPhase::ModeratorReview) {
+                "moderator-review"
+            } else {
+                "collections"
+            };
             smoke_with_env(
                 root,
-                &["--phase", "collections", "--outbox", &outbox],
+                &["--phase", phase_arg, "--outbox", &outbox],
                 chrome,
                 &origin,
                 state,
@@ -1123,6 +1133,13 @@ fn publication_author(
         let own = server.with_database(database)?;
         prepare_app(root, &own, true)?;
         seed_tag_catalog(root, &own)?;
+        if matches!(phase, IdentityPhase::ModeratorReview) {
+            // Every submission waits for a person; no worker runs in this scenario.
+            crate::identity::sql(
+                &with_database(admin_url, database)?,
+                "UPDATE moderation_automation_state SET mode = 'paused' WHERE id = 1",
+            )?;
+        }
         if matches!(phase, IdentityPhase::EvaluatorMessage) {
             initialize_scratch_reputation(root, &own, "author deletion lifecycle fixture")?;
             crate::process::run(
@@ -1538,9 +1555,11 @@ fn verify_fixtures(
                     }
                     Scenario::EvaluatorMessage
                     | Scenario::TaxonomyPlayground
-                    | Scenario::Collections => {
+                    | Scenario::Collections
+                    | Scenario::ModeratorReview => {
                         let phase = match scenario {
                             Scenario::Collections => IdentityPhase::Collections,
+                            Scenario::ModeratorReview => IdentityPhase::ModeratorReview,
                             Scenario::TaxonomyPlayground => IdentityPhase::TaxonomyPlayground,
                             _ => IdentityPhase::EvaluatorMessage,
                         };
@@ -1567,9 +1586,10 @@ fn verify_fixtures(
         if !matches!(result, Ok(true)) {
             for scenario in scenarios {
                 let database = match scenario {
-                    Scenario::Publication | Scenario::Collections | Scenario::EvaluatorMessage => {
-                        PUBLICATION_DATABASE
-                    }
+                    Scenario::Publication
+                    | Scenario::Collections
+                    | Scenario::ModeratorReview
+                    | Scenario::EvaluatorMessage => PUBLICATION_DATABASE,
                     Scenario::Password
                     | Scenario::GoogleSignIn
                     | Scenario::AccountDeletion

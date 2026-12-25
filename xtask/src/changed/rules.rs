@@ -323,6 +323,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/evaluator-message.mjs", &[S::EvaluatorMessage], &[]),
         ("apps/vink-web/e2e/image-acceptance-smoke.mjs", &[S::EditorFirstDraft, S::EditorChrome, S::Publication], &[]),
         ("apps/vink-web/e2e/image-editor-cost.mjs", &[], &["editor-images-cost"]),
+        ("apps/vink-web/e2e/moderator-review-smoke.mjs", &[S::ModeratorReview], &[]),
         ("apps/vink-web/e2e/legal-smoke.mjs", &[S::Appearance, S::Standalone], &[]),
         ("apps/vink-web/e2e/markdown-reader-smoke.mjs", &[S::Review], &[]),
         ("apps/vink-web/e2e/notifications-smoke.mjs", &[S::Notifications], &[]),

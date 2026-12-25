@@ -9,6 +9,8 @@ pub(crate) mod collections;
 pub(crate) mod draft_images;
 #[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
 pub(crate) mod wire;
+#[cfg(feature = "browser")]
+pub(crate) mod work_cases;
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};

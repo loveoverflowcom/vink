@@ -29,6 +29,14 @@ Lệnh nội bộ `vink-app moderator appoint|renew <principal> <RFC3339|never> 
 cũ khỏi DTO quản trị khi kiểm xong các caller đọc lịch sử. Trước khi xóa `GrantScope::Work` và nhánh SQL phân trang theo danh sách WorkId, owner App/Moderation phải thay oracle kế hoạch truy vấn và đối chiếu decoder Staff. Resolver V1 luôn trả toàn Vink cho bổ nhiệm hợp lệ. Nhóm và các FK giải thích quyết định
 cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả huy hiệu của người viết.
 
+### Màn duyệt tác phẩm trên Product Web (#1298)
+
+`/moderation` và `/moderation/cases/:id` dùng API hai cửa sẵn có qua cửa Product. Trang vỏ không mang dữ liệu của bài,
+trình duyệt đọc sau khi phiên xác nhận `CurrentAccount.moderation.works`. Mã ở `apps/vink-web/src/pages/moderation/`,
+bố cục và luật trạng thái ở [LayoutSpec R2](product-moderation-layout.md). `CaseSummary` có thêm `author_name`, `avatar`,
+`excerpt`; `CaseDetail` có thêm `avatar`. Trích đoạn lấy từ đúng bản đã gửi, ảnh đại diện đi qua `public_author_attribution`.
+Kiểm bằng `cargo xtask verify web --scenario moderator-review` và PG `moderation_queue`.
+
 ### User Report V1 (#800)
 
 Mức triển khai `persistence-api` của #800 áp dụng [OP-05 A](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin) theo lựa chọn

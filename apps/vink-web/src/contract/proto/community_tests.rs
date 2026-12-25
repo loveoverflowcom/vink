@@ -16,6 +16,7 @@ use crate::contract::reports::{
     ReportQueue, ReportReceipt, ReportResolution, ReportSummary, ResolveReport, SubmitReport,
 };
 use crate::contract::reputation::{Fault, Page as ReputationPage, Score as ReputationScore};
+use crate::contract::work_cases::{WorkCaseDetail, WorkCasePage};
 use crate::contract::{
     ApiError, CommentEndorsementRequest, CommentPostReview, CommentsSettings,
     CommentsSettingsRequest, DiscussionCapability, DiscussionPage, EndorsementSummaries,
@@ -217,15 +218,14 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
     )
     .unwrap();
     assert_eq!(works_queue.items.len(), 1);
-    let works_page = moderation_pb::WorkModerationPage::decode(
-        fixture_bytes("moderation.works.page.pb").as_slice(),
-    )
-    .unwrap();
+    let works_page: WorkCasePage = assert_pair("moderation.works.page");
     assert!(works_page.next_cursor.is_some());
-    let works_end = moderation_pb::WorkModerationPage::decode(
-        fixture_bytes("moderation.works.end.pb").as_slice(),
-    )
-    .unwrap();
+    assert_eq!(works_page.items[0].author_name, "Nhật Ánh");
+    assert_eq!(
+        works_page.items[0].excerpt.as_deref(),
+        Some("Phố cũ mưa giăng sợi mỏng.")
+    );
+    let works_end: WorkCasePage = assert_pair("moderation.works.end");
     assert!(works_end.next_cursor.is_none());
     let empty_page = moderation_pb::WorkModerationPage::decode(
         fixture_bytes("moderation.queue.empty.pb").as_slice(),
@@ -242,7 +242,9 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
     )
     .unwrap();
     assert!(!detail.viewer_is_admin);
+    let detail = WorkCaseDetail::try_from(detail).unwrap();
     assert!(detail.document.is_some());
+    assert_eq!(detail.avatar.unwrap().id, "mau");
     let status = moderation_pb::CaseStatus::decode(
         fixture_bytes("moderation.work_case.status.pb").as_slice(),
     )

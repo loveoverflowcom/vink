@@ -18,6 +18,7 @@ const DOMAINS: &[&str] = &[
     "editor",
     "legal",
     "moderation",
+    "moderator_review",
     "notifications",
     "profile",
     "ranking",

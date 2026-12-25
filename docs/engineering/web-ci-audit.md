@@ -100,6 +100,7 @@ các opt-in Identity chạy ở vòng sau fixture theo catalog, bất kể thứ
 | `standalone` | DB password, proxy CSR gọi serve-api | Chọn riêng dùng Spa + App API + I, ghép thì thêm Spa và I vào SSR |
 | `account-deletion` | DB password, phiên thật và fixture xóa tài khoản | I |
 | `collections` | DB publication, admin seat, proxy CSR và SSR | Spa, I |
+| `moderator-review` | DB publication, evaluator tạm dừng, hai Moderator, proxy CSR và SSR | Spa, I |
 | `admin-analytics` | Hai DB/state, `admin-analytics` rồi `admin-analytics-off` | Admin, W, I, psql |
 
 ### Công việc vật lý lặp lại
