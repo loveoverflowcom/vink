@@ -54,6 +54,7 @@ import { deskBudget, markdownBudget } from './editor-markdown-budget.mjs';
 import { documentBudget, readerLongDocumentBudget } from './document-budget.mjs';
 import { readerIntentCost } from './reader-intent-cost.mjs';
 import { webPerfBaseline } from './web-perf-baseline.mjs';
+import { hydrateSplit } from './hydrate-split-smoke.mjs';
 import { measureStandalonePair } from './web-split-performance.mjs';
 import { readerContainment } from './reader-containment.mjs';
 import { discoveryReturnPosition } from './discovery-return-position.mjs';
@@ -8101,7 +8102,10 @@ try {
   else if (args.phase === 'document-budget') await documentBudget(page, { args, check });
   else if (args.phase === 'reader-document-budget') await readerLongDocumentBudget(page, { args, check, chromePid: chrome.child.pid });
   else if (args.phase === 'reader-intent-cost') await readerIntentCost(page, { args, check });
-  else if (args.phase === 'perf-baseline') await webPerfBaseline(page, { args, check });
+  else if (args.phase === 'perf-baseline') {
+    await webPerfBaseline(page, { args, check });
+    await hydrateSplit(page, { args, check });
+  }
   else if (args.phase === 'reader-containment') await readerContainment(page, { args, check });
   else if (args.phase === 'reputation') {
     const { reputation } = await import('./reputation-smoke.mjs');

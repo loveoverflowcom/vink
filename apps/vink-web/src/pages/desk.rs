@@ -463,9 +463,9 @@ pub fn DraftEditor() -> impl IntoView {
         }
         (scope, principal.or(typed_as))
     });
-    #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+    #[cfg(all(feature = "wasm-split", target_family = "wasm"))]
     return crate::split_routes::editor(draft);
-    #[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+    #[cfg(not(all(feature = "wasm-split", target_family = "wasm")))]
     draft_editor_content(draft)
 }
 

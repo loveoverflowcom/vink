@@ -118,7 +118,7 @@ pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(
         &pkg,
         None,
         release || operation == Operation::Verify,
-        false,
+        wasm_split(release)?,
     )?;
     if let Some(digests) = release_digests(asset_prefix().as_deref())? {
         link_static_namespaces(&site, &pkg, &digests)?;
@@ -332,7 +332,8 @@ fn bundle_at(
     doctor::npm_version()?;
     let profile = if release { "wasm-release" } else { "dev" };
     let effective_prefix = prefix.map(str::to_owned).or_else(asset_prefix);
-    let feature = if split { "csr,wasm-split" } else { feature };
+    let split_feature = format!("{feature},wasm-split");
+    let feature = if split { &split_feature } else { feature };
     let mut package = Package::new(
         &root,
         pkg,
@@ -392,7 +393,7 @@ fn bundle_at(
     if split || (release && feature != "csr") {
         let started = Instant::now();
         let detail = if split {
-            crate::web_split_budget::verify(&root, &package.stage())?;
+            crate::web_split_budget::verify(&root, &package.stage(), feature)?;
             "manifest graph and Brotli q11 limits"
         } else {
             crate::web_split_budget::verify_hydrate(&root, &package.stage())?;

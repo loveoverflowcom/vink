@@ -1,5 +1,5 @@
 //! Admission checks on staged release bundles, including receipt hits: the split graph and size of
-//! the standalone app, and the size of the hydrated bundle that production serves (#490).
+//! the standalone and hydrated apps, and the size of an unsplit hydrated bundle (#490).
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -26,10 +26,32 @@ const DOMAINS: &[&str] = &[
 const CORE: &str = "vink_bg.wasm";
 const LOADER: &str = "__wasm_split.js";
 const ENTRY: &str = "vink.js";
-const CORE_MAX: u64 = 1_180_000;
-const STARTUP_MAX: u64 = 1_240_000;
-const ALL_WASM_MAX: u64 = 2_200_000;
-/// Everything a first visit to the SSR host downloads before it hydrates.
+
+/// Brotli q11 ceilings of one split bundle, and the groups it keeps in its core.
+struct Budget {
+    name: &'static str,
+    in_core: &'static [&'static str],
+    core: u64,
+    startup: u64,
+    all_wasm: u64,
+}
+
+const STANDALONE: Budget = Budget {
+    name: "standalone split",
+    in_core: &[],
+    core: 1_180_000,
+    startup: 1_240_000,
+    all_wasm: 2_200_000,
+};
+/// Production's bundle. The server renders `ranking` and `search` inside core routes.
+const HYDRATE: Budget = Budget {
+    name: "hydrate split",
+    in_core: &["ranking", "search"],
+    core: 1_850_000,
+    startup: 1_900_000,
+    all_wasm: 3_450_000,
+};
+/// Everything a first visit downloads before an unsplit bundle (`VINK_WASM_SPLIT=0`) hydrates.
 const HYDRATE_STARTUP_MAX: u64 = 2_850_000;
 
 #[derive(Deserialize)]
@@ -39,8 +61,12 @@ struct Manifest {
     files: BTreeMap<String, String>,
 }
 
-fn graph(manifest: &Manifest) -> Result<BTreeSet<String>, String> {
-    let expected: BTreeSet<_> = DOMAINS.iter().copied().collect();
+fn graph(manifest: &Manifest, budget: &Budget) -> Result<BTreeSet<String>, String> {
+    let expected: BTreeSet<_> = DOMAINS
+        .iter()
+        .copied()
+        .filter(|name| !budget.in_core.contains(name))
+        .collect();
     if manifest.schema != 1
         || manifest
             .routes
@@ -49,7 +75,10 @@ fn graph(manifest: &Manifest) -> Result<BTreeSet<String>, String> {
             .collect::<BTreeSet<_>>()
             != expected
     {
-        return Err("WASM split manifest differs from the standalone domain inventory".into());
+        return Err(format!(
+            "WASM split manifest differs from the {} domain inventory",
+            budget.name
+        ));
     }
     let mut wasm = BTreeSet::from([CORE.to_owned()]);
     for (route, deps) in &manifest.routes {
@@ -77,10 +106,10 @@ fn graph(manifest: &Manifest) -> Result<BTreeSet<String>, String> {
     Ok(wasm)
 }
 
-fn enforce(core: u64, startup: u64, all_wasm: u64) -> Result<(), String> {
-    limit("WASM split", "core WASM", core, CORE_MAX)?;
-    limit("WASM split", "startup JS + core", startup, STARTUP_MAX)?;
-    limit("WASM split", "all WASM", all_wasm, ALL_WASM_MAX)
+fn enforce(budget: &Budget, core: u64, startup: u64, all_wasm: u64) -> Result<(), String> {
+    limit(budget.name, "core WASM", core, budget.core)?;
+    limit(budget.name, "startup JS + core", startup, budget.startup)?;
+    limit(budget.name, "all WASM", all_wasm, budget.all_wasm)
 }
 
 fn limit(bundle: &str, name: &str, bytes: u64, max: u64) -> Result<(), String> {
@@ -108,12 +137,19 @@ fn snippets(dir: &Path, outputs: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn verify(root: &Path, stage: &Path) -> Result<(), String> {
+/// `feature` is the Cargo feature list of the staged split bundle.
+pub(crate) fn verify(root: &Path, stage: &Path, feature: &str) -> Result<(), String> {
     use crate::checks::sha256_hex;
+
+    let budget = if feature.starts_with("csr,") {
+        &STANDALONE
+    } else {
+        &HYDRATE
+    };
 
     let data = fs::read(stage.join("vink-split.json")).map_err(|e| e.to_string())?;
     let manifest: Manifest = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
-    let wasm = graph(&manifest)?;
+    let wasm = graph(&manifest, budget)?;
     let actual_wasm = fs::read_dir(stage)
         .map_err(|e| e.to_string())?
         .map(|entry| entry.map(|file| file.file_name().to_string_lossy().into_owned()))
@@ -161,12 +197,13 @@ pub(crate) fn verify(root: &Path, stage: &Path) -> Result<(), String> {
             .sum::<u64>();
     let all_wasm = wasm.iter().map(|name| size(&assets[name])).sum();
     println!(
-        "==> WASM split Brotli q11: core {core} B, startup {startup} B, all WASM {all_wasm} B"
+        "==> {} Brotli q11: core {core} B, startup {startup} B, all WASM {all_wasm} B",
+        budget.name
     );
-    enforce(core, startup, all_wasm)
+    enforce(budget, core, startup, all_wasm)
 }
 
-/// The hydrated release is one module, so its core, entry script and snippets all load at startup.
+/// Without a split, the hydrated release's module, entry script and snippets all load at startup.
 pub(crate) fn verify_hydrate(root: &Path, stage: &Path) -> Result<(), String> {
     let mut paths = vec![stage.join(CORE), stage.join(ENTRY)];
     snippets(&stage.join("snippets"), &mut paths)?;
@@ -230,13 +267,17 @@ mod tests {
 
     #[test]
     fn byte_gate_rejects_each_overage() {
-        assert!(enforce(CORE_MAX, STARTUP_MAX, ALL_WASM_MAX).is_ok());
-        for (core, startup, all_wasm, area) in [
-            (CORE_MAX + 1, STARTUP_MAX, ALL_WASM_MAX, "core WASM"),
-            (CORE_MAX, STARTUP_MAX + 1, ALL_WASM_MAX, "startup JS + core"),
-            (CORE_MAX, STARTUP_MAX, ALL_WASM_MAX + 1, "all WASM"),
-        ] {
-            assert!(enforce(core, startup, all_wasm).unwrap_err().contains(area));
+        for budget in [&STANDALONE, &HYDRATE] {
+            let (core, startup, all) = (budget.core, budget.startup, budget.all_wasm);
+            assert!(enforce(budget, core, startup, all).is_ok());
+            for (core, startup, all, area) in [
+                (core + 1, startup, all, "core WASM"),
+                (core, startup + 1, all, "startup JS + core"),
+                (core, startup, all + 1, "all WASM"),
+            ] {
+                let error = enforce(budget, core, startup, all).unwrap_err();
+                assert!(error.contains(area) && error.contains(budget.name));
+            }
         }
     }
 
@@ -302,12 +343,32 @@ mod tests {
             routes,
             files,
         };
-        assert!(graph(&manifest).is_ok());
+        assert!(graph(&manifest, &STANDALONE).is_ok());
+        let hydrate = Manifest {
+            schema: 1,
+            routes: manifest.routes.clone(),
+            files: manifest.files.clone(),
+        };
+        assert!(graph(&hydrate, &HYDRATE).is_err());
+        let hydrate = HYDRATE.in_core.iter().fold(hydrate, |mut manifest, name| {
+            manifest.routes.remove(*name);
+            manifest.files.remove(&format!("split_{name}.wasm"));
+            manifest
+        });
+        assert!(graph(&hydrate, &HYDRATE).is_ok());
 
         let desk = manifest.routes.get_mut("desk").unwrap();
         desk.push("split_editor".into());
-        assert!(graph(&manifest).unwrap_err().contains("edges for desk"));
+        assert!(
+            graph(&manifest, &STANDALONE)
+                .unwrap_err()
+                .contains("edges for desk")
+        );
         manifest.routes.remove("desk");
-        assert!(graph(&manifest).unwrap_err().contains("domain inventory"));
+        assert!(
+            graph(&manifest, &STANDALONE)
+                .unwrap_err()
+                .contains("domain inventory")
+        );
     }
 }

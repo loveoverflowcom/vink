@@ -888,11 +888,9 @@ impl Plan {
         } else {
             "dev"
         };
+        let split = crate::build::wasm_split(self.request.release) == Ok(true);
         for artifact in &self.artifacts {
             let feature = match artifact {
-                Artifact::Spa if crate::build::wasm_split(self.request.release) == Ok(true) => {
-                    "csr,wasm-split"
-                }
                 Artifact::Spa => "csr",
                 Artifact::Bundle
                     if self.scenarios.iter().any(|s| {
@@ -907,10 +905,15 @@ impl Plan {
                 Artifact::Bundle => "hydrate",
                 _ => continue,
             };
+            let feature = if split {
+                format!("{feature},wasm-split")
+            } else {
+                feature.to_owned()
+            };
             dag.push_str(&crate::web_dag::describe_dag(
                 *artifact == Artifact::Spa,
                 profile,
-                feature,
+                &feature,
             ));
         }
         let staff_note = if self.request.staff {

@@ -1,33 +1,43 @@
-//! On-demand standalone CSR views. A split returns its renderer after the shared loader succeeds.
-use crate::pages::{DraftResource, draft_editor_content, ranking_content};
+//! Views whose code loads on demand. A split returns its renderer after the shared loader succeeds.
+//! The standalone app mounts them when they arrive. The hydrated app first loads the group that
+//! [`crate::routes::split_group`] names for the server's document, then hydrates it in place.
+#[cfg(feature = "csr")]
+use crate::pages::ranking_content;
+use crate::pages::{DraftResource, draft_editor_content};
 use leptos::{prelude::*, wasm_split::SplitLoaderError};
+use std::{cell::Cell, thread::LocalKey};
+
+/// A group's renderer once its code has arrived, so a later mount needs no pending state.
+type Ready<R> = LocalKey<Cell<Option<R>>>;
 
 macro_rules! route_group {
-    ($group:ident, $load:ident, $page:ident { $($entry:ident: $variant:ident => $view:path),+ }) => {
+    ($group:ident, $load:ident, $ready:ident, $page:ident { $($entry:ident: $variant:ident => $view:path),+ }) => {
         #[derive(Clone, Copy)]
         enum $page { $($variant),+ }
+
+        thread_local!(static $ready: Cell<Option<fn($page) -> AnyView>> = const { Cell::new(None) });
 
         #[leptos::wasm_split::wasm_split($group, wasm_split_path = ::leptos::wasm_split, fallible)]
         fn $load() -> Result<fn($page) -> AnyView, SplitLoaderError> {
             Ok(|page| match page { $($page::$variant => $view().into_any()),+ })
         }
         $(pub(super) fn $entry() -> impl IntoView {
-            deferred($load, |render| render($page::$variant))
+            deferred(&$ready, $load, |render| render($page::$variant))
         })+
     }
 }
 
-route_group!(desk, load_desk, DeskPage {
+route_group!(desk, load_desk, DESK, DeskPage {
     desk: Desk => crate::pages::DeskIndex,
     submitted: Submitted => crate::pages::submitted_revision::SubmittedRevisionPage,
     draft_read: DraftRead => crate::pages::draft_read::DraftReadPage
 });
 
-route_group!(collections, load_collections, CollectionsPage {
+route_group!(collections, load_collections, COLLECTIONS, CollectionsPage {
     collections: Collections => crate::pages::collections::owner::DeskCollections
 });
 
-route_group!(account, load_account, AccountPage {
+route_group!(account, load_account, ACCOUNT, AccountPage {
     account: Account => crate::pages::me::Me,
     saved_list: SavedList => crate::pages::me::SavedPage,
     settings: Settings => crate::pages::me::SettingsPage,
@@ -35,64 +45,81 @@ route_group!(account, load_account, AccountPage {
     account_deletion: AccountDeletion => crate::pages::me::AccountDeletionRoute
 });
 
-route_group!(profile, load_profile, ProfilePage {
+route_group!(profile, load_profile, PROFILE, ProfilePage {
     edit_profile: EditProfile => crate::pages::profile::EditProfile,
     privacy: Privacy => crate::pages::profile::ProfilePrivacy
 });
 
-route_group!(notifications, load_notifications, NotificationsPage {
+route_group!(notifications, load_notifications, NOTIFICATIONS, NotificationsPage {
     inbox: Inbox => crate::notifications::InboxPage,
     decision: Decision => crate::notifications::CommentDecisionPage,
     endorsers: Endorsers => crate::notifications::EndorsersPage
 });
 
-route_group!(author, load_author, AuthorPage {
+route_group!(author, load_author, AUTHOR, AuthorPage {
     author: Author => crate::pages::handle::Author,
     followers: Followers => crate::pages::follow::FollowersList,
     following: Following => crate::pages::follow::FollowingList,
     saved: Saved => crate::pages::saved_profile::SavedProfile
 });
 
-route_group!(legal, load_legal, LegalPage {
+route_group!(legal, load_legal, LEGAL, LegalPage {
     privacy_policy: PrivacyPolicy => crate::pages::legal::PrivacyPolicy,
     terms: Terms => crate::pages::legal::Terms
 });
 
-route_group!(collection, load_collection, CollectionPage {
+route_group!(collection, load_collection, COLLECTION, CollectionPage {
     collection: Collection => crate::pages::collections::CollectionPage
 });
 
+type EditorRenderer = fn(DraftResource) -> AnyView;
+
+thread_local!(static EDITOR: Cell<Option<EditorRenderer>> = const { Cell::new(None) });
 #[leptos::wasm_split::wasm_split(editor, wasm_split_path = ::leptos::wasm_split, fallible)]
-fn load_editor() -> Result<fn(DraftResource) -> AnyView, SplitLoaderError> {
+fn load_editor() -> Result<EditorRenderer, SplitLoaderError> {
     Ok(|draft| draft_editor_content(draft).into_any())
 }
 pub(crate) fn editor(draft: DraftResource) -> impl IntoView {
-    deferred(load_editor, move |render| render(draft))
+    deferred(&EDITOR, load_editor, move |render| render(draft))
 }
 
+// `/` and `/tags/…` can render these inside the server's document, so the hydrated app keeps them
+// in its core and only the standalone app splits them.
+#[cfg(feature = "csr")]
+type RankingRenderer = fn(RwSignal<bool>) -> AnyView;
+
+#[cfg(feature = "csr")]
+thread_local!(static RANKING: Cell<Option<RankingRenderer>> = const { Cell::new(None) });
+#[cfg(feature = "csr")]
 #[leptos::wasm_split::wasm_split(ranking, wasm_split_path = ::leptos::wasm_split, fallible)]
-fn load_ranking() -> Result<fn(RwSignal<bool>) -> AnyView, SplitLoaderError> {
+fn load_ranking() -> Result<RankingRenderer, SplitLoaderError> {
     Ok(|stuck| ranking_content(stuck).into_any())
 }
+#[cfg(feature = "csr")]
 pub(crate) fn ranking(stuck: RwSignal<bool>) -> impl IntoView {
-    deferred(load_ranking, move |render| render(stuck))
+    deferred(&RANKING, load_ranking, move |render| render(stuck))
 }
 
+#[cfg(feature = "csr")]
 type SearchRenderer =
     fn(crate::discovery::ExploreContext, crate::pages::AuthorSearchRead, RwSignal<u64>) -> AnyView;
 
+#[cfg(feature = "csr")]
+thread_local!(static SEARCH: Cell<Option<SearchRenderer>> = const { Cell::new(None) });
+#[cfg(feature = "csr")]
 #[leptos::wasm_split::wasm_split(search, wasm_split_path = ::leptos::wasm_split, fallible)]
 fn load_search() -> Result<SearchRenderer, SplitLoaderError> {
     Ok(|context, read, refresh| {
         crate::pages::author_search_content(context, read, refresh).into_any()
     })
 }
+#[cfg(feature = "csr")]
 pub(crate) fn author_search(
     context: crate::discovery::ExploreContext,
     read: crate::pages::AuthorSearchRead,
     refresh: RwSignal<u64>,
 ) -> impl IntoView {
-    deferred(load_search, move |render| {
+    deferred(&SEARCH, load_search, move |render| {
         render(context.clone(), read, refresh)
     })
 }
@@ -100,6 +127,7 @@ pub(crate) fn author_search(
 type ReviewRenderer =
     fn(crate::pages::desk_review::ReviewTarget, crate::account::Session, String) -> AnyView;
 
+thread_local!(static REVIEW: Cell<Option<ReviewRenderer>> = const { Cell::new(None) });
 #[leptos::wasm_split::wasm_split(moderation, wasm_split_path = ::leptos::wasm_split, fallible)]
 fn load_review() -> Result<ReviewRenderer, SplitLoaderError> {
     Ok(|target, session, scope| {
@@ -111,34 +139,89 @@ pub(crate) fn review(
     session: crate::account::Session,
     scope: String,
 ) -> impl IntoView {
-    deferred(load_review, move |render| {
+    deferred(&REVIEW, load_review, move |render| {
         render(target.clone(), session, scope.clone())
     })
 }
 
+async fn fetch<R: Copy + 'static>(
+    ready: &'static Ready<R>,
+    load: impl Future<Output = Result<R, SplitLoaderError>>,
+) -> Option<R> {
+    let render = load.await.ok()?;
+    ready.set(Some(render));
+    Some(render)
+}
+
 fn deferred<R, F>(
+    ready: &'static Ready<R>,
     load: impl Fn() -> F + 'static,
     mount: impl Fn(R) -> AnyView + Send + Sync + 'static,
-) -> impl IntoView
+) -> AnyView
 where
     R: Copy + Send + Sync + 'static,
     F: Future<Output = Result<R, SplitLoaderError>> + 'static,
 {
-    let page = LocalResource::new(move || {
-        let next = load();
-        async move { next.await.ok() }
-    });
-    move || match page.get() {
+    if let Some(render) = ready.get() {
+        return untrack(|| mount(render));
+    }
+    let page = LocalResource::new(move || fetch(ready, load()));
+    (move || match page.get() {
         None => view! { <crate::ui::PendingRead label="Đang mở trang…" /> }.into_any(),
         Some(Some(render)) => untrack(|| mount(render)),
         Some(None) => view! {
             <crate::ui::empty_state::ReadFailure
-                message="Không tải được trang. Kiểm tra kết nối rồi thử lại."
+                message=LOAD_FAILED
                 retry=Callback::new(move |()| {
                     crate::pages::focus_recovery("noi-dung");
                     page.refetch();
                 }) />
         }
         .into_any(),
+    })
+    .into_any()
+}
+
+const LOAD_FAILED: &str = "Không tải được trang. Kiểm tra kết nối rồi thử lại.";
+
+/// Loads the code of the route that the server rendered. `false` when it did not arrive.
+#[cfg(feature = "hydrate")]
+pub(crate) async fn preload(group: crate::routes::SplitGroup) -> bool {
+    use crate::routes::SplitGroup;
+    match group {
+        SplitGroup::Account => fetch(&ACCOUNT, load_account()).await.is_some(),
+        SplitGroup::Author => fetch(&AUTHOR, load_author()).await.is_some(),
+        SplitGroup::Collection => fetch(&COLLECTION, load_collection()).await.is_some(),
+        SplitGroup::Collections => fetch(&COLLECTIONS, load_collections()).await.is_some(),
+        SplitGroup::Desk => fetch(&DESK, load_desk()).await.is_some(),
+        SplitGroup::Editor => fetch(&EDITOR, load_editor()).await.is_some(),
+        SplitGroup::Legal => fetch(&LEGAL, load_legal()).await.is_some(),
+        SplitGroup::Notifications => fetch(&NOTIFICATIONS, load_notifications()).await.is_some(),
+        SplitGroup::Profile => fetch(&PROFILE, load_profile()).await.is_some(),
+    }
+}
+
+/// A notice above the server's content, which nothing else will hydrate.
+#[cfg(feature = "hydrate")]
+pub(crate) fn offer_reload() {
+    use wasm_bindgen::JsCast;
+    let Some(main) = document().get_element_by_id("noi-dung") else {
+        return;
+    };
+    let Some(slot) = document()
+        .create_element("div")
+        .ok()
+        .and_then(|slot| slot.dyn_into::<web_sys::HtmlElement>().ok())
+    else {
+        return;
+    };
+    if main.prepend_with_node_1(&slot).is_ok() {
+        leptos::mount::mount_to(slot, || {
+            view! {
+                <crate::ui::empty_state::ReadFailure inline=true message=LOAD_FAILED
+                    retry=Callback::new(|()| { let _ = window().location().reload(); }) />
+            }
+        })
+        .forget();
     }
 }
