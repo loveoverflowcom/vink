@@ -510,7 +510,7 @@ pub(super) fn SavedPreview(
         <section class="min-w-0" aria-labelledby=PREVIEW_HEADING>
             <div class="vk-library-head">
                 <h2 id=PREVIEW_HEADING class="vk-profile-section__heading" tabindex="-1">
-                    <Icon name=IconName::Bookmark />"Đã lưu"
+                    "Đã lưu"
                 </h2>
                 <Show when=move || populated.get()>
                     <Link attr:id="saved-profile-link" attr:data-profile-return="true"
