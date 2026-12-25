@@ -1478,6 +1478,8 @@ async function typedSearch(page, { args, check }) {
   await open('/?search=all&q=' + encodeURIComponent('kiem thu'));
   await page.waitFor("document.querySelector('#author-search-list li') && document.querySelector('#public-results .vk-public-row')", 'both groups');
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  check(await page.eval("[...document.querySelectorAll('.vk-search-scopes a')].every(a => getComputedStyle(a).transitionDuration.split(',').every(d => parseFloat(d) === 0))"),
+    '#1250 AC-04 reduced motion switches the scope chips at once');
   const settle = 'document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))';
   try {
     for (const [width, height] of [[320, 800], [390, 844], [760, 900], [1440, 900]]) {

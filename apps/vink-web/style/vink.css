@@ -3609,7 +3609,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 }
 #discovery-search-dock .vk-search-scopes .vk-discovery-option[aria-current] { padding-inline: var(--vk-space-3); }
 #discovery-search-dock .vk-search-scopes .vk-discovery-option[aria-current]::before { inline-size: var(--vk-scope-check); text-align: center; }
-@media (prefers-reduced-motion: reduce) { .vk-discovery-option { transition: none; } }
+/* Same selector as the base rule: a bare class loses to the id inside its :is(). */
+@media (prefers-reduced-motion: reduce) { :is(.vk-discovery-option, #avatar-filters .vk-ui-chip) { transition: none; } }
 .vk-discovery-branch {
   display: grid;
   gap: var(--vk-space-2);
