@@ -2129,6 +2129,10 @@ mod tests {
             .with_ansi(false)
             .with_writer(move || writer.clone())
             .finish();
+        // With a single live dispatcher, `tracing` caches a new callsite's interest from the
+        // registering thread's default: a parallel test reaching a line first would switch it
+        // off here too. A second one makes registration ask every live dispatcher.
+        let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
         let _guard = tracing::subscriber::set_default(subscriber);
         let key = Es256Key::generate("kid-1");
         let rig = Rig::with_keys(&[&key.jwk]).await;
