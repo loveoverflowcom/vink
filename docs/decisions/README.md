@@ -129,7 +129,7 @@ Importer sổ D/ADR (`xtask/src/decision/decision_log.rs`) chỉ chép trạng t
 - [#703](https://github.com/loveoverflowcom/vink/issues/703): [VDR-AUTH-PASSWORD-ENROLLMENT@r1](proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) (`PENDING`).
 - Đăng nhập Google ([đặc tả](../domains/accounts/google-sign-in.md)): [VDR-AUTH-GOOGLE-SIGN-IN@r1](proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) (`PRODUCT_CONFIRMED`) và [VDR-AUTH-REGISTRATION-FLOW@r2](proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) (`PRODUCT_CONFIRMED`; chỉ thêm ngoại lệ cho Google so với r1).
 
-- Tài khoản bot ([#1269](https://github.com/loveoverflowcom/vink/issues/1269), [đặc tả](../domains/accounts/bot-accounts.md)): [VDR-BOT-ACCOUNT@r1](proposals/account/VDR-BOT-ACCOUNT.r1.toml), [VDR-BOT-TOKEN@r1](proposals/account/VDR-BOT-TOKEN.r1.toml) và [VDR-REVIEW-LEVEL@r1](proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) đều `PENDING`, chưa có revision hiệu lực. Phần A của mỗi proposal ghi điều đã chốt trong EPIC, phần B là đề xuất.
+- Tài khoản bot ([#1269](https://github.com/loveoverflowcom/vink/issues/1269), [đặc tả](../domains/accounts/bot-accounts.md)): [VDR-BOT-ACCOUNT@r2](proposals/account/VDR-BOT-ACCOUNT.r2.toml), [VDR-BOT-TOKEN@r1](proposals/account/VDR-BOT-TOKEN.r1.toml) và [VDR-REVIEW-LEVEL@r1](proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) đều `PENDING`, chưa có revision hiệu lực. Phần A ghi hướng đã chốt, phần B là đề xuất. [#1317](https://github.com/loveoverflowcom/vink/pull/1317) bổ sung Q7, N6, ảnh mặc định và ghim bảng §5 kèm trạng thái từng dòng vào phần C của r2. Hai proposal về token và mức duyệt vẫn tham chiếu [VDR-BOT-ACCOUNT@r1](proposals/account/VDR-BOT-ACCOUNT.r1.toml) chưa ký.
 
 <a name="điểm-vink-reputation-v1"></a>
 

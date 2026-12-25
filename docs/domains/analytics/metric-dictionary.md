@@ -38,7 +38,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Quyền | Chỉ Staff Admin (ANL-01). Số tổng không gắn được với một người đọc hay một bài. |
 | Backfill | Chỉ từ dữ liệu thật trong phạm vi lưu giữ của nguồn và sau mốc thu của nguồn; theo lô, dừng được, ngoài giờ cao điểm. Không suy số từ nguồn khác. |
 
-**Tài khoản bot (đích, chưa triển khai).** Chủ sản phẩm chốt ngày 24/12/2026 ([#1269](https://github.com/loveoverflowcom/vink/issues/1269)): bot và bài bot không vào số liệu cộng đồng, hoạt động của người thật dưới bài bot vẫn được đếm. [Bảng quy tắc từng chỉ số](../accounts/bot-accounts.md#5-số-liệu-ấn-và-phân-phối) giữ phạm vi loại cho M-01 đến M-13. Các bảng dưới đây mô tả công thức đang chạy, chưa có bộ lọc này. Lát [#1294](https://github.com/loveoverflowcom/vink/issues/1294) cập nhật dòng Quần thể và Loại trừ khi đổi truy vấn.
+**Tài khoản bot (đích, chưa triển khai).** Chủ sản phẩm chốt ngày 24/12/2026 ([#1269](https://github.com/loveoverflowcom/vink/issues/1269)): loại bài bot và lượt xem trên các bài đó khỏi thống kê cộng đồng. M-09, M-11 và M-12 vẫn tính nhận xét và phản hồi hợp lệ của người thật dưới bài bot. Giữ điều kiện công khai của ANL-10 khi xét thảo luận, không dùng tập đã loại bài bot của M-08 cho M-09. [Bảng quy tắc từng chỉ số](../accounts/bot-accounts.md#5-số-liệu-ấn-và-phân-phối) giữ phạm vi loại cho M-01 đến M-13. Các bảng dưới đây mô tả công thức đang chạy, chưa có bộ lọc này. Lát [#1294](https://github.com/loveoverflowcom/vink/issues/1294) cập nhật dòng Quần thể và Loại trừ khi đổi truy vấn.
 
 ## Từ điển metric
 
