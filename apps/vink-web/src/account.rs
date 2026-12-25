@@ -317,7 +317,7 @@ pub(crate) fn UnavailableSession(id: &'static str) -> impl IntoView {
     let session = Session::current();
     view! {
         <p role="status">"Chưa kiểm tra được phiên đăng nhập."</p>
-        <Button id variant=ButtonVariant::Tonal pending_in_leading=true leading=IconName::Refresh
+        <Button id variant=ButtonVariant::Tonal leading=IconName::Refresh
             state=Signal::derive(move || session.check_action())
             on_press=move |_| session.refresh()>"Kiểm tra lại"</Button>
     }

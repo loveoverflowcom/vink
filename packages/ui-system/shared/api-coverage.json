@@ -911,7 +911,7 @@
       {
         "owner": "apps/vink-web/src/account/forms.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#google-confirm-form #google-sign-in #pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note #sign-out .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-alternatives .vk-auth-brand .vk-auth-divider .vk-auth-forgot .vk-auth-heading .vk-auth-lead .vk-auth-note .vk-auth-note__body .vk-auth-stepper .vk-auth-stepper__bar .vk-auth-title .vk-auth-title-row .vk-code-context .vk-code-expiry .vk-google-confirm .vk-google-confirm__exit .vk-google-mark .vk-reader-auth-lead"
+        "families": "#google-confirm-form #google-sign-in #pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-alternatives .vk-auth-brand .vk-auth-divider .vk-auth-forgot .vk-auth-heading .vk-auth-lead .vk-auth-note .vk-auth-note__body .vk-auth-stepper .vk-auth-stepper__bar .vk-auth-title .vk-auth-title-row .vk-code-context .vk-code-expiry .vk-google-confirm .vk-google-confirm__exit .vk-google-mark .vk-reader-auth-lead"
       },
       {
         "owner": "apps/vink-web/src/account/forms/deletion.rs",
@@ -966,7 +966,7 @@
       {
         "owner": "apps/vink-web/src/notifications/inbox.rs",
         "reason": "Trạng thái đọc và bố cục mục thông báo.",
-        "families": "#notification-read-all #notification-read-all-note .vk-notif-body .vk-notif-header-row .vk-notif-loading .vk-notif-more .vk-notif-page__head .vk-notif-popover__foot .vk-notif-popover__head .vk-notif-popover__scroll .vk-notif-title .vk-notif-unread"
+        "families": "#notification-read-all #notification-read-all-note .vk-notif-body .vk-notif-header-row .vk-notif-more .vk-notif-page__head .vk-notif-popover__foot .vk-notif-popover__head .vk-notif-popover__scroll .vk-notif-title .vk-notif-unread"
       },
       {
         "owner": "apps/vink-web/src/pages/author_discovery.rs",
@@ -1001,7 +1001,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk.rs",
         "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
-        "families": "#create-draft-note #editor-focus-toggle #editor-mobile-panel-toggle #editor-rail-expand #editor-rail-options #editor-rail-outline #editor-submit-revision #editor-work-actions #editor-work-actions-toggle #leave-discard #md-bold #md-find #md-heading-tool #md-italic #md-link #save #submission-body-errors #work-options-toggle #work-tags-query-toggle .vk-desk .vk-desk--editor .vk-desk--index .vk-desk-access .vk-desk-access--guest .vk-desk-create .vk-desk-heading .vk-desk-loading .vk-desk-loading__placeholder .vk-desk-prompt .vk-desk-prompt__avatar .vk-desk-prompt__cta .vk-desk-prompt__text .vk-draft-action-content .vk-draft-action-icon .vk-editor .vk-editor-body__pending .vk-editor-glyph .vk-editor-heading__back .vk-editor-mobile-panel-btn .vk-editor-outline .vk-editor-outline__empty .vk-editor-outline__entry .vk-editor-outline__item--h2 .vk-editor-outline__item--sub .vk-editor-outline__item--title .vk-editor-outline__list .vk-editor-panel .vk-editor-panel__body .vk-editor-panel__drawer .vk-editor-panel__header .vk-editor-paper .vk-editor-paper__column .vk-editor-rail .vk-editor-tabs .vk-editor-topbar .vk-editor-topbar__left .vk-editor-topbar__right .vk-editor-work-actions .vk-editor-work-actions__chevron .vk-editor-work-actions__danger .vk-editor-work-actions__note .vk-editor-work-actions__recover-wrap .vk-editor-work-actions__row .vk-editor-work-actions__row-head .vk-editor-work-actions__row-icon .vk-editor-work-actions__row-label .vk-editor-work-actions__rows .vk-editor-work-actions__shortcut-item .vk-editor-work-actions__shortcuts-disclosure .vk-editor-work-actions__shortcuts-list .vk-editor-work-actions__shortcuts-title .vk-editor-work-actions__shortcuts-toggle .vk-editor-work-actions__value .vk-editor-workspace .vk-field .vk-md-heading-menu .vk-md-heading-menu__entry .vk-md-toolbar .vk-options-preview .vk-save-slot .vk-save-slot__action .vk-save-slot__icon .vk-save-slot__readout .vk-save-status .vk-work-options__body"
+        "families": "#create-draft-note #editor-focus-toggle #editor-mobile-panel-toggle #editor-rail-expand #editor-rail-options #editor-rail-outline #editor-submit-revision #editor-work-actions #editor-work-actions-toggle #leave-discard #md-bold #md-find #md-heading-tool #md-italic #md-link #save #submission-body-errors #work-options-toggle #work-tags-query-toggle .vk-desk .vk-desk--editor .vk-desk--index .vk-desk-access .vk-desk-access--guest .vk-desk-create .vk-desk-heading .vk-desk-prompt .vk-desk-prompt__avatar .vk-desk-prompt__cta .vk-desk-prompt__text .vk-draft-action-content .vk-draft-action-icon .vk-editor .vk-editor-body__pending .vk-editor-glyph .vk-editor-heading__back .vk-editor-mobile-panel-btn .vk-editor-outline .vk-editor-outline__empty .vk-editor-outline__entry .vk-editor-outline__item--h2 .vk-editor-outline__item--sub .vk-editor-outline__item--title .vk-editor-outline__list .vk-editor-panel .vk-editor-panel__body .vk-editor-panel__drawer .vk-editor-panel__header .vk-editor-paper .vk-editor-paper__column .vk-editor-rail .vk-editor-tabs .vk-editor-topbar .vk-editor-topbar__left .vk-editor-topbar__right .vk-editor-work-actions .vk-editor-work-actions__chevron .vk-editor-work-actions__danger .vk-editor-work-actions__note .vk-editor-work-actions__recover-wrap .vk-editor-work-actions__row .vk-editor-work-actions__row-head .vk-editor-work-actions__row-icon .vk-editor-work-actions__row-label .vk-editor-work-actions__rows .vk-editor-work-actions__shortcut-item .vk-editor-work-actions__shortcuts-disclosure .vk-editor-work-actions__shortcuts-list .vk-editor-work-actions__shortcuts-title .vk-editor-work-actions__shortcuts-toggle .vk-editor-work-actions__value .vk-editor-workspace .vk-field .vk-md-heading-menu .vk-md-heading-menu__entry .vk-md-toolbar .vk-options-preview .vk-save-slot .vk-save-slot__action .vk-save-slot__icon .vk-save-slot__readout .vk-save-status .vk-work-options__body"
       },
       {
         "owner": "apps/vink-web/src/pages/desk/images.rs",
@@ -1121,7 +1121,7 @@
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/list.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#saved-explanation #saved-preview #saved-profile-link #saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta .vk-saved-skeleton"
+        "families": "#saved-explanation #saved-initial #saved-preview #saved-profile-link #saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta"
       },
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",
@@ -1137,11 +1137,6 @@
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",
         "reason": "Nội dung và ảnh của bản đã gửi, banner cùng dòng thao tác khi nhãn xuống hàng.",
         "families": "#submitted-back #submitted-content .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-chip .vk-submitted-content .vk-submitted-state"
-      },
-      {
-        "owner": "apps/vink-web/src/pages/work_deletion.rs",
-        "reason": "Giữ trạng thái chờ của nút xóa cho trình đọc màn hình.",
-        "families": "#confirm-work-deletion"
       },
       {
         "owner": "apps/vink-web/src/pages/work_info.rs",
@@ -1169,6 +1164,11 @@
         "families": ".vk-pending-read .vk-refresh-progress"
       },
       {
+        "owner": "apps/vink-web/src/ui/pending_list.rs",
+        "reason": "Điều chỉnh bố cục và trạng thái con riêng của màn hình theo container.",
+        "families": ".vk-pending-list .vk-pending-list__rows .vk-pending-list__slow"
+      },
+      {
         "owner": "apps/vink-web/src/ui/search_dock.rs",
         "reason": "Vị trí mở và đóng thanh tìm kiếm của trang.",
         "families": ".vk-search-close .vk-search-launcher"
@@ -1176,7 +1176,7 @@
       {
         "owner": "packages/ui-system/leptos/src/action.rs",
         "reason": "Trạng thái nút, vòng focus và vùng nhấn dùng chung.",
-        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--filled .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button"
+        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--filled .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__balance .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button"
       },
       {
         "owner": "packages/ui-system/leptos/src/feedback.rs",
@@ -1273,7 +1273,7 @@
       {
         "owner": "packages/ui-system/leptos/src/action.rs",
         "reason": "Trạng thái nút, vòng focus và vùng nhấn dùng chung.",
-        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--danger .vk-ui-button--danger-text .vk-ui-button--outlined .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button .vk-ui-link--standalone"
+        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--danger .vk-ui-button--danger-text .vk-ui-button--outlined .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__balance .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button .vk-ui-link--standalone"
       },
       {
         "owner": "packages/ui-system/leptos/src/feedback.rs",

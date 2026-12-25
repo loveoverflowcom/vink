@@ -91,7 +91,7 @@ fn loading(scenario: &str) -> AnyView {
         }
         .into_any(),
         _ => view! {
-            {note("Skeleton cùng hình học với thẻ thật (tiêu đề → byline → đoạn trích); trang trí ẩn với AT, vùng có aria-busy và một nhãn.")}
+            {note("Skeleton cùng hình học với thẻ thật (ngày → tiêu đề → đoạn trích → số liệu và tác giả). Danh sách lặp hình đó theo số hàng và mờ dần; trang trí ẩn với AT, vùng có aria-busy và một nhãn.")}
             <Stack gap=Space::S6>
                 <ContentRegion state=RegionState::new(Content::Absent, Phase::LOADING) label="Tác phẩm [Mẫu]">
                     {works(3)}
@@ -100,6 +100,7 @@ fn loading(scenario: &str) -> AnyView {
                     state=RegionState::new(Content::Absent, Phase::LOADING)
                     label="Tác giả [Mẫu]"
                     skeleton=SkeletonShape::Byline
+                    rows=SkeletonShape::Byline.list_rows()
                 >
                     {works(1)}
                 </ContentRegion>

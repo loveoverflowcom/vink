@@ -416,7 +416,9 @@ fn r4_orders_endorsement_before_reply_and_keeps_read_only_static() {
     assert!(
         composer_locked.contains("readonly")
             && composer_locked.contains("aria-busy=\"true\"")
-            && composer_locked.contains("data-icon=\"send\""),
-        "tonal composer keeps readonly textarea, busy indicator, and Send icon: {composer_locked}"
+            && composer_locked.contains("data-slot=\"leading\"")
+            && composer_locked.contains("vk-ui-arc")
+            && !composer_locked.contains("data-icon=\"send\""),
+        "tonal composer keeps its readonly textarea and shows progress in place of the Send icon: {composer_locked}"
     );
 }

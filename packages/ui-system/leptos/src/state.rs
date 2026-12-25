@@ -551,11 +551,12 @@ pub enum SkeletonShape {
     Text {
         lines: u8,
     },
-    /// A work card: title, byline, two lines of excerpt.
+    /// A work card: meta, title, two lines of excerpt, then facts and author.
     Card,
-    /// Avatar and two short lines.
+    /// A list row: avatar or mark and two short lines.
     Byline,
-    ListItem,
+    /// A [`Self::Byline`] row between its position and its value.
+    Ranked,
     Rectangle,
     Pill,
     Circle,
@@ -567,10 +568,19 @@ impl SkeletonShape {
             Self::Text { .. } => "text",
             Self::Card => "card",
             Self::Byline => "byline",
-            Self::ListItem => "list-item",
+            Self::Ranked => "ranked",
             Self::Rectangle => "rectangle",
             Self::Pill => "pill",
             Self::Circle => "circle",
+        }
+    }
+
+    /// Rows a waiting list shows when its owner does not know a better count: about one screen,
+    /// fading out, so it does not promise how many items will come.
+    pub const fn list_rows(self) -> u8 {
+        match self {
+            Self::Card => 3,
+            _ => 6,
         }
     }
 }

@@ -274,6 +274,7 @@ pub enum LoadingVariant {
 
 /// Presentation only. The owning region gates visibility and announces decorative placeholders.
 /// Width and height are CSS pixels. A circle defaults to the selected Arc size.
+/// `rows` repeats a Shimmer shape as a list that fades out towards its end.
 #[component]
 pub fn LoadingView(
     #[prop(optional)] variant: LoadingVariant,
@@ -285,6 +286,7 @@ pub fn LoadingView(
     #[prop(optional)] height: Option<u16>,
     #[prop(optional)] radius: Option<crate::Radius>,
     #[prop(optional)] stationary: bool,
+    #[prop(optional_no_strip, into)] rows: Option<u8>,
 ) -> impl IntoView {
     match variant {
         LoadingVariant::Arc => arc(size, tone, label).into_any(),
@@ -293,7 +295,22 @@ pub fn LoadingView(
         }
         .into_any(),
         LoadingVariant::Shimmer(shape) => {
-            shimmer(shape, size, width, height, radius, stationary).into_any()
+            let row = move || shimmer(shape, size, width, height, radius, stationary);
+            match rows {
+                None => row().into_any(),
+                Some(rows) => view! {
+                    <span
+                        class=match shape {
+                            SkeletonShape::Card => "vk-ui-skeleton-list grid [gap:var(--vk-space-card-gap)] [mask-image:linear-gradient(var(--vk-on-surface)_35%,transparent)]",
+                            _ => "vk-ui-skeleton-list grid gap-vk-1 [mask-image:linear-gradient(var(--vk-on-surface)_35%,transparent)]",
+                        }
+                        aria-hidden="true"
+                    >
+                        {(0..rows.max(1)).map(|_| row()).collect_view()}
+                    </span>
+                }
+                .into_any(),
+            }
         }
     }
 }
@@ -394,11 +411,19 @@ fn shimmer(
 ) -> impl IntoView {
     const LINE: &str = "vk-ui-skeleton__line block [block-size:1em] rounded-vk-sm";
     const SHORT_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--short block [block-size:1em] [inline-size:60%] rounded-vk-sm";
-    const META_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--meta block [block-size:1em] [inline-size:40%] flex-[0_1_40%] rounded-vk-sm";
-    const BYLINE: &str = "vk-ui-skeleton__byline flex items-center gap-vk-3";
-    const AVATAR: &str = "vk-ui-skeleton__avatar block flex-none [inline-size:var(--vk-size-avatar-sm)] [block-size:var(--vk-size-avatar-sm)] rounded-vk-full";
+    const META_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--meta block [block-size:.8em] [inline-size:20%] rounded-vk-sm";
+    const AVATAR: &str = "vk-ui-skeleton__avatar block flex-none rounded-vk-full";
 
     let line = |class: &'static str| view! { <span class=class></span> };
+    let person = || {
+        view! {
+            <span class=format!("{AVATAR} [inline-size:var(--vk-size-avatar-md)] [block-size:var(--vk-size-avatar-md)]")></span>
+            <span class="vk-ui-skeleton__stack grid flex-1 gap-vk-2">
+                <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:45%] rounded-vk-sm"></span>
+                <span class="vk-ui-skeleton__line block [block-size:.8em] [inline-size:28%] rounded-vk-sm"></span>
+            </span>
+        }
+    };
     let body = match shape {
         SkeletonShape::Text { lines } => (0..lines.max(1))
             .map(|i| {
@@ -411,24 +436,23 @@ fn shimmer(
             .collect_view()
             .into_any(),
         SkeletonShape::Card => view! {
-            <span class="vk-ui-skeleton__line vk-ui-skeleton__line--title block [inline-size:70%] [block-size:1.5em] rounded-vk-sm"></span>
-            <span class=BYLINE>
-                <span class=AVATAR></span>
-                <span class=META_LINE></span>
-            </span>
-            <span class=LINE></span>
+            <span class=META_LINE></span>
+            <span class="vk-ui-skeleton__line vk-ui-skeleton__line--title block [inline-size:55%] [block-size:1.5em] rounded-vk-sm"></span>
+            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:80%] rounded-vk-sm"></span>
             <span class=SHORT_LINE></span>
+            <span class="vk-ui-skeleton__byline flex items-center gap-vk-2">
+                <span class="vk-ui-skeleton__line me-auto block [block-size:1em] [inline-size:24%] rounded-vk-sm"></span>
+                <span class=format!("{AVATAR} [inline-size:var(--vk-size-avatar-sm)] [block-size:var(--vk-size-avatar-sm)]")></span>
+                <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:24%] rounded-vk-sm"></span>
+            </span>
         }
         .into_any(),
         SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => ().into_any(),
-        SkeletonShape::Byline | SkeletonShape::ListItem => view! {
-            <span class=BYLINE>
-                <span class=AVATAR></span>
-                <span class="vk-ui-skeleton__stack grid flex-1 gap-vk-2">
-                    <span class=META_LINE></span>
-                    <span class=SHORT_LINE></span>
-                </span>
-            </span>
+        SkeletonShape::Byline => person().into_any(),
+        SkeletonShape::Ranked => view! {
+            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:1.5ch] rounded-vk-sm"></span>
+            {person()}
+            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:3ch] rounded-vk-sm"></span>
         }
         .into_any(),
     };
@@ -436,8 +460,9 @@ fn shimmer(
         <span
             class=match shape {
                 SkeletonShape::Text { .. } => "vk-ui-skeleton vk-ui-skeleton--text grid gap-vk-3 p-0",
-                SkeletonShape::Card => "vk-ui-skeleton vk-ui-skeleton--card grid gap-vk-3 p-vk-4",
-                SkeletonShape::Byline | SkeletonShape::ListItem => "vk-ui-skeleton vk-ui-skeleton--byline grid gap-vk-3 p-vk-4",
+                SkeletonShape::Card => "vk-ui-skeleton vk-ui-skeleton--card grid gap-vk-3 py-vk-4 [padding-inline:clamp(16px,4vw,20px)]",
+                SkeletonShape::Byline => "vk-ui-skeleton vk-ui-skeleton--row flex items-center gap-vk-3 px-vk-3 py-vk-2 rounded-vk-md [min-block-size:4rem]",
+                SkeletonShape::Ranked => "vk-ui-skeleton vk-ui-skeleton--row flex items-center gap-vk-3 px-vk-3 py-vk-2 rounded-vk-md [min-block-size:3.5rem]",
                 SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => "vk-ui-skeleton vk-ui-skeleton--block",
             }
             data-shape=shape.id()
@@ -1071,6 +1096,9 @@ pub fn ContentRegion(
     empty: Signal<Option<PanelContent>>,
     #[prop(optional)] copy: Option<RegionCopy>,
     #[prop(optional)] skeleton: Option<SkeletonShape>,
+    /// The region holds a list: repeat the skeleton this many times (see [`LoadingView`]).
+    #[prop(optional)]
+    rows: Option<u8>,
     /// From [`use_loading_gate`]; until it is true the skeleton keeps its space but stays hidden.
     #[prop(optional, into)]
     indicator_visible: Option<Signal<bool>>,
@@ -1196,7 +1224,7 @@ pub fn ContentRegion(
                 .into_any(),
                 Ok(Body::Skeleton) => view! {
                     <div class="vk-ui-region__skeleton" data-shown=move || if shown.get() { "true" } else { "false" }>
-                        <LoadingView variant=LoadingVariant::Shimmer(shape) />
+                        <LoadingView variant=LoadingVariant::Shimmer(shape) rows=rows />
                     </div>
                 }
                 .into_any(),
@@ -1234,7 +1262,7 @@ mod tests {
                 <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Rectangle) width=88 height=120 />
                 <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Pill) width=96 />
                 <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::ListItem) />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Ranked) />
                 <LoadingView variant=LoadingVariant::Edge label="Đang làm mới" />
                 <LoadingView variant=LoadingVariant::Edge label="Đang tải lên" progress=Progress::Determinate(0.42) />
             }
@@ -1249,8 +1277,8 @@ mod tests {
         }
         let buttons = render(|| {
             view! {
-                <div><Button leading=IconName::Check pending_in_leading=true>"Lưu"</Button></div>
-                <div><Button leading=IconName::Check pending_in_leading=true state=crate::ActionState::pending("Đang lưu")>"Lưu"</Button></div>
+                <div><Button leading=IconName::Check>"Lưu"</Button></div>
+                <div><Button leading=IconName::Check state=crate::ActionState::pending("Đang lưu")>"Lưu"</Button></div>
             }
             .into_any()
         });
@@ -1264,6 +1292,48 @@ mod tests {
             .unwrap();
         assert_eq!(text.matches("class=\"vk-ui-skeleton__line ").count(), 3);
         assert!(html.contains("inline-size:88px") && html.contains("block-size:120px"));
+    }
+
+    #[test]
+    fn a_waiting_list_repeats_one_shape_as_a_single_decoration() {
+        for shape in [
+            SkeletonShape::Card,
+            SkeletonShape::Byline,
+            SkeletonShape::Ranked,
+        ] {
+            let html = render(move || {
+                view! { <LoadingView variant=LoadingVariant::Shimmer(shape) rows=shape.list_rows() /> }
+                    .into_any()
+            });
+            assert_eq!(html.matches("vk-ui-skeleton-list").count(), 1, "{html}");
+            assert_eq!(
+                html.matches(&format!("data-shape=\"{}\"", shape.id()))
+                    .count(),
+                usize::from(shape.list_rows()),
+                "{html}"
+            );
+            assert!(!html.contains("role="), "the region names the wait: {html}");
+        }
+        // A list always shows a row, and one shape without `rows` stays a single block.
+        let html = render(|| {
+            view! {
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) rows=0u8 />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) />
+            }
+            .into_any()
+        });
+        assert_eq!(html.matches("data-shape=\"card\"").count(), 2, "{html}");
+        assert_eq!(html.matches("vk-ui-skeleton-list").count(), 1, "{html}");
+        let html = render(|| {
+            view! {
+                <ContentRegion state=RegionState::new(Content::Absent, Phase::LOADING) label="Hàng chờ"
+                    skeleton=SkeletonShape::Byline rows=4>
+                    "Nội dung"
+                </ContentRegion>
+            }
+            .into_any()
+        });
+        assert_eq!(html.matches("data-shape=\"byline\"").count(), 4, "{html}");
     }
 
     fn region(state: RegionState) -> String {

@@ -562,17 +562,12 @@ a {
 .vk-account-error { color: var(--vk-error); }
 /* Every field in this surface is required; the native accessibility state carries that fact. */
 .vk-account-form .vk-ui-field__required { display: none; }
-/* The button's reserved spinner and aria-describedby carry progress without moving the form. */
 /* A concurrent submit also disables resend. Keep its explanation accessible
    without adding a line above the pending submit button. */
 #sign-in-code [data-countdown] #sign-in-resend-note,
 #sign-in-code:has(#sign-in-complete[aria-busy="true"]) #sign-in-resend-note,
 #registration-verify:has(#registration-verify-submit[aria-busy="true"]) #registration-resend-note,
-#password-register:has(#password-register-submit[aria-busy="true"]) #registration-resend-note,
-:is(.vk-account, .vk-auth-entry) .vk-ui-action:has(> [aria-busy="true"]) > .vk-ui-action__note,
-/* Sign out and work deletion show progress with the button's own spinner only; the pending
-   status stays linked through aria-describedby instead of adding a caption under the button. */
-.vk-ui-action:has(> :is(#sign-out, #confirm-work-deletion)[aria-busy="true"]) > .vk-ui-action__note {
+#password-register:has(#password-register-submit[aria-busy="true"]) #registration-resend-note {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -1271,14 +1266,6 @@ a {
 .vk-discussion-inline-error p { margin: 2px 0 0; overflow-wrap: anywhere; }
 
 .vk-discussion-load-error > p { flex: 1 1 10rem; min-inline-size: 0; margin: 0; }
-/* The button already shows progress in place. Keep its description available to AT. */
-.vk-discussion-load-error .vk-ui-button[aria-busy="true"] + .vk-ui-action__note {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 
 /* #808 A: the unsent draft, its copy action and the copy outcome form one recovery card. */
 .vk-discussion-draft-recovery__title {
@@ -1841,7 +1828,6 @@ a {
   background: var(--vk-error-container);
   color: var(--vk-on-error-container);
 }
-.vk-desk-loading__placeholder[hidden] { display: none; }
 /* Desk prompt bar + subdued list filters. */
 .vk-desk-create {
   inline-size: 100%;
@@ -3242,7 +3228,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 
 /* Draft save action: 18px stroke icon + 8px gap. */
-#save:has(.vk-draft-action-content) .vk-ui-button__status {
+#save:has(.vk-draft-action-content) :is(.vk-ui-button__balance, .vk-ui-button__status) {
   display: none;
 }
 
@@ -3436,7 +3422,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 /* Back needs script. Its slot is held from the first paint, so the field does not move (#1250). */
 #discovery-search-dock .vk-search-close { display: inline-flex; visibility: hidden; }
 /* The tag button leaves this row in the Authors scope; its height stays so the chips do not move. */
-.vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); min-block-size: 56px; margin-block: var(--vk-space-3); }
+.vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); min-block-size: 56px; margin-block-start: var(--vk-space-3); }
 .vk-discovery-search-navigation > .vk-search-scopes { margin: 0; }
 .vk-discovery-search-navigation > :is(.vk-tag-launcher, .vk-tag-dock) { margin-inline-start: auto; }
 .vk-discovery[data-enhanced="true"] #discovery-search-dock .vk-search-close { visibility: visible; }
@@ -4029,7 +4015,6 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-saved-row__error { position: relative; z-index: 1; grid-column: 1 / -1; }
 .vk-saved-row__error p { margin: 0; }
-.vk-saved-skeleton { display: grid; gap: var(--vk-space-2); }
 #saved-snack:empty { margin: 0; padding: 0; }
 #saved-snack {
   position: sticky;
@@ -4312,19 +4297,44 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
  * marked `.vk-state-page` (through at most one `.vk-state-slot`). A full-size state lives only
  * inside one of those owners. Region states (`--compact`, and `--region` with artwork since
  * #587) stay in normal flow. */
-.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading),
-.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
+.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region)),
+.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region)) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
   .vk-discovery, #community-stream, #public-collection, #public-results,
   .vk-rel-wrapper:has(> .vk-state-page), .vk-state-page, .vk-state-page > .vk-state-slot) {
   display: flex;
   flex-direction: column;
 }
-.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
+.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region)) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
   .vk-discovery, #community-stream, #public-collection, #public-results,
   .vk-rel-wrapper:has(> .vk-state-page), .vk-state-page, .vk-state-page > .vk-state-slot) {
   flex: 1 0 auto;
 }
-/* Initial results occupy the free stream space; overlays and subsections stay in flow. */
+/* A list without rows yet waits where its first row will be, at the list's own width (LIST-WAIT).
+ * The reserved space keeps the page still before the gate; the slow note floats over the rows. */
+.vk-pending-list {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.vk-pending-list__rows[data-shown="false"] { visibility: hidden; }
+.vk-pending-list__slow {
+  position: absolute;
+  inset-block-start: var(--vk-space-12);
+  justify-self: center;
+  max-inline-size: 100%;
+  padding: var(--vk-space-1) var(--vk-space-4);
+  border-radius: var(--vk-radius-xl);
+  background: var(--vk-inverse-surface);
+  color: var(--vk-inverse-on-surface);
+}
+.vk-discovery #community-stream > .vk-pending-list { margin-block: 0; }
+.vk-desk-panel > .vk-pending-list { margin-block-start: var(--vk-space-2); }
+@container vk-desk-index (max-width: 18rem) {
+  .vk-desk-panel > .vk-pending-list { margin-block-start: 0; }
+}
+#saved-initial > .vk-pending-list { margin-block-start: var(--vk-space-6); }
 .vk-pending-read {
   display: grid;
   place-content: center;
@@ -4337,15 +4347,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   justify-items: stretch;
   inline-size: 100%;
 }
-.vk-main:has([data-testid="discovery-loading"], [data-feed-state="loading"]),
-.vk-main:has([data-testid="discovery-loading"], [data-feed-state="loading"]) :is(.vk-discovery, #community-stream, .vk-feed-content) {
-  display: flex;
-  flex-direction: column;
-  flex: 1 0 auto;
-}
-.vk-main:has([data-testid="discovery-loading"], [data-feed-state="loading"]) > .vk-discovery { inline-size: 100%; }
-.vk-discovery #community-stream > :is([data-testid="discovery-loading"], [data-testid="public-invalid"], [data-testid="public-not-found"], [data-testid="public-unavailable"]),
-.vk-discovery .vk-feed-content > [data-feed-state="loading"] { margin-block: auto; }
+.vk-discovery #community-stream > :is([data-testid="public-invalid"], [data-testid="public-not-found"], [data-testid="public-unavailable"]) { margin-block: auto; }
 .vk-feed-content, .vk-discovery #public-collection { position: relative; }
 .vk-refresh-progress { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; }
 .vk-desk-tabs + .vk-refresh-progress { inset: 100% 0 auto; }
@@ -4363,11 +4365,10 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   animation: none;
 }
 /* Auto inline margins disable flex stretch, so keep each owner's measure instead of shrinking to content. */
-.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading) > :is(.vk-desk--index, .vk-discovery, .vk-state-page) { inline-size: 100%; }
+.vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region)) > :is(.vk-desk--index, .vk-discovery, .vk-state-page) { inline-size: 100%; }
 .vk-main :is(#public-results, .vk-draft-list, .vk-desk-panel) > :has(> .vk-empty-state) { margin-block: auto; }
 .vk-main :is(.vk-state-page, .vk-state-page > .vk-state-slot) > .vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region) { margin-block: auto; }
-.vk-desk--index > :is(.vk-desk-access, .vk-desk-loading),
-:is(.vk-draft-list, .vk-desk-panel) > .vk-desk-loading { margin-block: auto; }
+.vk-desk--index > .vk-desk-access { margin-block: auto; }
 /* The tab panel lays its children out in the list's own grid (VDR-DESK-TABS@r1). */
 .vk-desk-panel { display: contents; }
 .vk-desk-access--guest {
@@ -4397,7 +4398,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 /* Only real rows need room below the error. Empty retained results still center the state. */
 .vk-desk-panel:has(> #draft-results:not(:empty)) > .vk-desk-list-error--retained { margin-block: 0; }
 /* Flex keeps the margins block layout used to collapse, so a nav without links must not offset it. */
-.vk-main:has(.vk-empty-state, .vk-desk-loading) .vk-public-pagination:empty { display: none; }
+.vk-main:has(.vk-empty-state) .vk-public-pagination:empty { display: none; }
 .vk-empty-state {
   display: grid;
   justify-items: center;
@@ -5199,7 +5200,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-notif-header-row > :is(.vk-ui-action, .vk-ui-plain-tooltip) { flex: none; align-self: center; }
 .vk-notif-popover__head { padding: 16px 8px 8px 22px; }
 #notification-read-all { min-inline-size: 48px; min-block-size: 48px; }
-#notification-read-all[aria-busy="true"] > .vk-ui-icon { opacity: 0.6; }
 #notification-read-all-note {
   position: absolute;
   inline-size: 1px;
@@ -5298,10 +5298,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 .vk-read-failure p { margin: 0; }
 .vk-notif-more > .vk-read-failure { flex: 1 1 100%; }
-.vk-notif-loading {
-  display: grid;
-  gap: var(--vk-space-2);
-}
 .vk-notif-decision { max-inline-size: min(100%, 48rem); }
 .vk-notif-decision__panel,
 .vk-notif-decision__reason { border-radius: var(--vk-radius-lg); }

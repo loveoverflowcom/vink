@@ -200,7 +200,7 @@ fn results_heading(q: &str) -> impl IntoView + use<> {
 
 fn search_loading(suggestions: bool) -> impl IntoView {
     view! {
-        <crate::ui::PendingRead shape=vink_ui::SkeletonShape::ListItem attr:id="author-search-loading"
+        <crate::ui::PendingList shape=vink_ui::SkeletonShape::Byline attr:id="author-search-loading"
             label=if suggestions { "Đang tải tác giả đề xuất…" } else { "Đang tìm tác giả…" } />
     }
 }

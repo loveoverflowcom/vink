@@ -204,9 +204,9 @@ fn board_rows(board: Board) -> impl IntoView {
 #[component]
 fn BoardLoading() -> impl IntoView {
     view! {
-        <span role="status" class="w-full">
+        <span role="status">
             <span class="vk-ui-visually-hidden">"Đang tải bảng xếp hạng"</span>
-            <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::ListItem) />
+            <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Ranked) rows=SkeletonShape::Ranked.list_rows() />
         </span>
     }
 }
@@ -215,18 +215,20 @@ fn BoardLoading() -> impl IntoView {
 fn BoardRetry(message: &'static str, #[prop(optional)] footer: bool) -> impl IntoView {
     let retrying = RwSignal::new(false);
     view! {
-        <div class="vk-rep-board__state" data-footer=footer.then_some("true")>
-            <Show when=move || retrying.get() fallback=move || view! {
-                <p role="status">{message}</p>
-                <Button variant=ButtonVariant::Tonal on_press=move |_| retrying.set(true)>"Thử lại"</Button>
-            }>
-                {if footer {
-                    view! { <LoadingView size=LoadingSize::Lg label="Đang tải thêm tác giả" /> }.into_any()
-                } else {
-                    view! { <BoardLoading /> }.into_any()
-                }}
-            </Show>
-        </div>
+        // Waiting rows start where the ranking starts; only messages use the centred slot.
+        <Show when=move || retrying.get() && !footer>
+            <BoardLoading />
+        </Show>
+        <Show when=move || !retrying.get() || footer>
+            <div class="vk-rep-board__state" data-footer=footer.then_some("true")>
+                <Show when=move || retrying.get() fallback=move || view! {
+                    <p role="status">{message}</p>
+                    <Button variant=ButtonVariant::Tonal on_press=move |_| retrying.set(true)>"Thử lại"</Button>
+                }>
+                    <LoadingView size=LoadingSize::Lg label="Đang tải thêm tác giả" />
+                </Show>
+            </div>
+        </Show>
     }
 }
 
@@ -234,9 +236,7 @@ fn BoardRetry(message: &'static str, #[prop(optional)] footer: bool) -> impl Int
 fn BoardStates() -> impl IntoView {
     view! {
         <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Trạng thái bảng tác giả"</Heading>
-        <div class="vk-rep-board__state">
-            <BoardLoading />
-        </div>
+        <BoardLoading />
         <div class="vk-rep-board__state"><p role="status">"Chưa có tác giả trong bảng hiện hành."</p></div>
         <BoardRetry message="Bảng kỳ này chưa đầy đủ." />
         <BoardRetry message="Bảng xếp hạng tạm chưa sẵn sàng." />

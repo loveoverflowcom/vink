@@ -7425,17 +7425,17 @@ async function discussionReadingAndWrites(page) {
       '#616 reply-to-reply posts the exact target and composed draft through the existing request');
     const compactPending = await page.eval(`(() => {
       const b=document.querySelector('#reply-composer-${rootId}-send'), f=document.querySelector('#reply-composer-${rootId}');
-      const icon=b?.querySelector(':scope > .vk-ui-icon'), status=b?.querySelector('.vk-ui-button__status svg');
+      const icon=b?.querySelector(':scope > .vk-ui-icon'), status=b?.querySelector('.vk-ui-action__leading svg');
       const r=b?.getBoundingClientRect(), sr=status?.getBoundingClientRect();
       return {busy:b?.getAttribute('aria-busy'), state:b?.dataset.state, readOnly:f?.readOnly,
-        iconDisplay:icon && getComputedStyle(icon).display, spinner:!!status && status.checkVisibility(),
+        idleIcon:!!icon, spinner:!!status && status.checkVisibility(),
         spinnerBox:sr && {left:sr.left,right:sr.right,top:sr.top,bottom:sr.bottom},
         buttonBox:r && {left:r.left,right:r.right,top:r.top,bottom:r.bottom},
         name:b?.getAttribute('aria-label') || b?.textContent.trim()};
     })()`);
     console.log('compact pending:', JSON.stringify(compactPending));
     check(compactPending.busy==='true' && compactPending.state==='pending' && compactPending.readOnly===false &&
-      compactPending.iconDisplay==='none' && compactPending.spinner && compactPending.name.includes('Gửi') &&
+      !compactPending.idleIcon && compactPending.spinner && compactPending.name.includes('Gửi') &&
       compactPending.spinnerBox.left>=compactPending.buttonBox.left && compactPending.spinnerBox.right<=compactPending.buttonBox.right &&
       compactPending.spinnerBox.top>=compactPending.buttonBox.top && compactPending.spinnerBox.bottom<=compactPending.buttonBox.bottom,
       'compact Sending retains editable field and named busy target with visible contained spinner');

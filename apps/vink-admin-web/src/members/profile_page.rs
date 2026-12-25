@@ -756,12 +756,7 @@ pub fn ProfilePage() -> impl IntoView {
     view! {
         <section id="profile-page" class="vk-admin-page" aria-labelledby="profile-heading">
             <div id="profile-back" class="vk-admin-backbar">
-                <Button
-                    id="profile-back-btn"
-                    variant=ButtonVariant::Text
-                    leading=IconName::ArrowBack
-                    on_press=go_back_to_list
-                >"Danh sách thành viên"</Button>
+                <crate::BackToList id="profile-back-btn" href="/members" label="Thành viên" on_back=go_back_to_list />
                 <Button
                     id="profile-reload"
                     variant=ButtonVariant::Outlined
@@ -804,7 +799,7 @@ pub fn ProfilePage() -> impl IntoView {
                             </header>
                             <div class="vk-admin-loading" role="status">
                                 <LoadingIndicator />
-                                <Text role=TypeRole::Body>"Đang đọc hồ sơ thành viên…"</Text>
+                                <span class="vk-ui-visually-hidden">"Đang đọc hồ sơ thành viên…"</span>
                             </div>
                         }
                         .into_any()

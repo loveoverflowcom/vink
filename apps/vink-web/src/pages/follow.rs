@@ -518,7 +518,7 @@ fn RelationshipListPage(
                     view! { <span></span> }.into_any()
                 }
             }
-            <Transition fallback=|| view! { <crate::ui::PendingRead label="Đang mở danh sách…" shape=vink_ui::SkeletonShape::Card /> }>
+            <Transition fallback=|| view! { <crate::ui::PendingList label="Đang mở danh sách…" shape=vink_ui::SkeletonShape::Byline /> }>
                 {move || data.get().map(|(_, result)| view! {
                     <RelationshipListProjection
                         name=name_for_view.get_value()
@@ -935,7 +935,7 @@ fn render_list_status(
     match state {
         #[cfg(feature = "browser")]
         LiveListState::Loading => {
-            view! { <crate::ui::PendingRead label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Card /> }.into_any()
+            view! { <crate::ui::PendingList label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Byline /> }.into_any()
         }
         LiveListState::Page { .. } => ().into_any(),
         LiveListState::Alias { href } => {

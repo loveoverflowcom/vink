@@ -33,6 +33,40 @@ use reauth::{Reauth, ReauthDialog};
 use session::{AdminSession, Gate};
 use sign_in::TwoStepSignIn;
 
+/// The list region has no rows yet and waits for its first read.
+fn awaiting_rows(region: Signal<vink_ui::RegionState>) -> bool {
+    region
+        .get()
+        .layout()
+        .is_ok_and(|layout| layout.body == vink_ui::Body::Skeleton)
+}
+
+/// When a list region may paint its waiting rows: the same delay and minimum as Product.
+fn waiting_rows_visible(region: Signal<vink_ui::RegionState>) -> Signal<bool> {
+    let waiting = Signal::derive(move || awaiting_rows(region));
+    vink_ui::use_loading_gate(waiting, vink_ui::Clock::Browser).visible
+}
+
+/// The shared back link to a list. A plain click runs `on_back`, which can restore the row and
+/// filters the person left; a modified click keeps the browser's own link behaviour.
+#[component]
+fn BackToList(
+    id: &'static str,
+    href: &'static str,
+    label: &'static str,
+    #[prop(into)] on_back: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <vink_ui::BackLink href label attr:id=id
+            on:click=move |ev: leptos::ev::MouseEvent| {
+                if ev.button() == 0 && !(ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key()) {
+                    ev.prevent_default();
+                    on_back.run(());
+                }
+            } />
+    }
+}
+
 /// The rail choice a person already made in this document (`:root[data-rail]`). CSS honors it
 /// over the window class, and it outlives a Shell remounted for another principal.
 fn rail_choice() -> Option<bool> {

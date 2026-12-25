@@ -229,7 +229,7 @@ pub(super) fn RecoveryForm(
                             input_ref=email.node value=empty_value() on_input=email.edit() error=field_error(email, error, |e| Step::Email.has_field_error(e))/>
                         <p>"Bạn cần truy cập được hộp thư đã xác minh của tài khoản."</p>
                         <div class="vk-account-actions">
-                            <Button id="recovery-request" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Mail pending_in_leading=true state=issue_state>"Yêu cầu mã"</Button>
+                            <Button id="recovery-request" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Mail state=issue_state>"Yêu cầu mã"</Button>
                         </div>
                     </form> }.into_any()
                 }
@@ -248,7 +248,7 @@ pub(super) fn RecoveryForm(
                             error=field_error(code, error, |e| Step::Code.has_field_error(e))/>
                         <div class="vk-account-actions">
                             <Button id="recovery-next" kind=ButtonKind::Submit variant=ButtonVariant::Filled state=navigation>"Tiếp tục"</Button>
-                            <Button id="recovery-resend" variant=ButtonVariant::Text leading=IconName::Mail pending_in_leading=true state=issue_state on_press=move |_| issue(true)>"Yêu cầu mã mới"</Button>
+                            <Button id="recovery-resend" variant=ButtonVariant::Text leading=IconName::Mail state=issue_state on_press=move |_| issue(true)>"Yêu cầu mã mới"</Button>
                             <Button id="recovery-change-email" variant=ButtonVariant::Text state=navigation on_press=move |_| reset()>"Đổi email"</Button>
                         </div>
                     </form> }.into_any()
@@ -262,7 +262,7 @@ pub(super) fn RecoveryForm(
                             on_input=password.edit_error(error, secret_error) error=field_error(password, error, secret_error)/>
                         <p>"Sau khi đặt lại, bạn cần đăng nhập lại trên các thiết bị."</p>
                         <div class="vk-account-actions">
-                            <Button id="recovery-complete" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Lock pending_in_leading=true state=commit_state>"Đặt lại mật khẩu"</Button>
+                            <Button id="recovery-complete" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Lock state=commit_state>"Đặt lại mật khẩu"</Button>
                         </div>
                     </form> }.into_any()
                 }

@@ -72,7 +72,7 @@ pub fn AnalyticsPage() -> impl IntoView {
     view! {
         <section id="analytics-page" class="vk-admin-page" aria-labelledby="admin-page-title">
             <header id="analytics-header" class="vk-admin-page__header">
-                <p><a class="vk-ui-link" id="analytics-back" href="/system">"← Hệ thống"</a></p>
+                <vink_ui::BackLink href="/system" label="Hệ thống" attr:id="analytics-back" />
                 <div id="analytics-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Thống kê"</Heading>
                 </div>
@@ -112,13 +112,13 @@ pub fn AnalyticsPage() -> impl IntoView {
                         (None, true) => view! {
                             <p class="vk-admin-analytics__reading">
                                 <LoadingIndicator />
-                                <span>{format!("Đang đọc số liệu {label}…")}</span>
+                                <span class="vk-ui-visually-hidden">{format!("Đang đọc số liệu {label}…")}</span>
                             </p>
                         }.into_any(),
                         (Some(overview), reading) => view! {
                             <p id="analytics-period-line">{period_line(overview)}</p>
                             {reading.then(|| view! {
-                                <p class="vk-admin-summary">{format!("Đang đọc lại số liệu {label}…")}</p>
+                                <p class="vk-ui-visually-hidden">{format!("Đang đọc lại số liệu {label}…")}</p>
                             })}
                         }.into_any(),
                         (None, false) => view! {

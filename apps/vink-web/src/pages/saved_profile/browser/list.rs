@@ -1,10 +1,7 @@
 use std::collections::HashMap;
 
 use leptos::{prelude::*, task::spawn_local};
-use vink_ui::{
-    ActionState, ActionSurface, Button, ButtonVariant, IconButton, IconName, LoadingVariant,
-    LoadingView, SkeletonShape,
-};
+use vink_ui::{ActionState, ActionSurface, Button, ButtonVariant, IconButton, IconName};
 use wasm_bindgen::JsCast;
 
 use crate::{
@@ -562,10 +559,6 @@ pub(in crate::pages::saved_profile) fn SavedList(
     );
     let state = list.state;
     let initial = Memo::new(move |_| state.with(|list| list.chain.pages == 0));
-    let gate = vink_ui::use_loading_gate(
-        Signal::derive(move || initial.get() && !state.with(|s| s.initial_error)),
-        vink_ui::Clock::Browser,
-    );
     let empty = Memo::new(move |_| {
         state.with(|list| {
             list.chain.pages > 0 && list.rows.is_empty() && list.chain.next_cursor.is_none()
@@ -584,10 +577,7 @@ pub(in crate::pages::saved_profile) fn SavedList(
                     }.into_any()
                 } else {
                     view! {
-                        <p role="status" class:vk-ui-visually-hidden=move || !gate.slow.get()>{move || if gate.slow.get() { "Vẫn đang tải…" } else { "Đang tải danh sách…" }}</p>
-                        <Show when=move || gate.visible.get()>
-                            <div class="vk-saved-skeleton" aria-hidden="true">{(0..3).map(|_| view! { <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) /> }).collect_view()}</div>
-                        </Show>
+                        <crate::ui::PendingList label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Card />
                     }.into_any()
                 }}
             </div>

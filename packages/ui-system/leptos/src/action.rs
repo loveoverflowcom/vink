@@ -1,6 +1,6 @@
 //! Actions: Button, IconButton, Link, FilterChip. One native target each, one dispatch per
 //! activation, none while disabled or pending. Fetching, retrying and permission stay with the
-//! caller; a pending Button shows the UIS-03 `LoadingView` in a reserved slot.
+//! caller; a pending Button shows the UIS-03 `LoadingView` in its leading slot, or after its label.
 
 use leptos::prelude::*;
 use leptos::tachys::html::attribute::custom::custom_attribute;
@@ -40,6 +40,10 @@ impl ActionState {
         matches!(self, Self::Enabled)
     }
 
+    pub const fn is_pending(&self) -> bool {
+        matches!(self, Self::Pending { .. })
+    }
+
     pub const fn id(&self) -> &'static str {
         match self {
             Self::Enabled => "enabled",
@@ -48,7 +52,7 @@ impl ActionState {
         }
     }
 
-    /// The visible text explaining a disabled or pending action.
+    /// The text explaining a disabled or pending action.
     pub fn note(&self) -> Option<String> {
         match self {
             Self::Enabled => None,
@@ -142,11 +146,16 @@ pub enum ButtonKind {
     Submit,
 }
 
-/// The note under an action, linked by `aria-describedby` when the caller gave an `id`.
-fn note_view(state: Signal<ActionState>, note_id: Option<String>) -> impl IntoView {
+/// The note under an action, linked by `aria-describedby` when the caller gave an `id`. A
+/// disabled reason is visible. A pending status only describes the target to assistive
+/// technology when the action already `spins`.
+fn note_view(state: Signal<ActionState>, note_id: Option<String>, spins: bool) -> impl IntoView {
     move || {
+        let quiet = spins && state.with(ActionState::is_pending);
         state.get().note().map(|text| {
-            view! { <span class="vk-ui-action__note" id=note_id.clone()>{text}</span> }
+            view! {
+                <span class="vk-ui-action__note" class:vk-ui-visually-hidden=quiet id=note_id.clone()>{text}</span>
+            }
         })
     }
 }
@@ -176,9 +185,6 @@ pub fn Button(
     /// A decorative brand mark the caller owns, instead of a registry icon in the leading slot.
     #[prop(optional, into)]
     leading_mark: Option<ViewFn>,
-    /// Show pending progress in place of the leading icon or mark, if one is present.
-    #[prop(optional)]
-    pending_in_leading: bool,
     /// Needed to link a disabled reason or pending status (`{id}-note`).
     #[prop(optional, into)]
     id: Option<String>,
@@ -219,13 +225,22 @@ pub fn Button(
 ) -> impl IntoView {
     let note_id = id.as_ref().map(|id| format!("{id}-note"));
     let described = note_id.clone();
-    let leading_pending = pending_in_leading && (leading.is_some() || leading_mark.is_some());
+    let has_leading = leading.is_some() || leading_mark.is_some();
     let loading_tone = move || match variant.get() {
         ButtonVariant::Filled => crate::LoadingTone::OnPrimary,
         ButtonVariant::Danger => crate::LoadingTone::Inherit,
         _ => crate::LoadingTone::Lavender,
     };
-    let pending = move || state.with(|s| matches!(s, ActionState::Pending { .. }));
+    let pending = move || state.with(ActionState::is_pending);
+    // Progress takes the place of the leading glyph, so the label and the width stay put.
+    let leading_progress = move || {
+        view! {
+            <span class="vk-ui-action__leading" data-slot="leading" aria-hidden="true">
+                <LoadingView tone=loading_tone() />
+            </span>
+        }
+        .into_any()
+    };
     view! {
         <span class="vk-ui-action">
             <button
@@ -239,7 +254,7 @@ pub fn Button(
                 class=move || variant.get().classes()
                 data-state=move || state.with(ActionState::id)
                 aria-disabled=move || (!state.with(ActionState::is_enabled)).then_some("true")
-                aria-busy=move || state.with(|s| matches!(s, ActionState::Pending { .. })).then_some("true")
+                aria-busy=move || state.with(ActionState::is_pending).then_some("true")
                 aria-expanded=move || expanded.and_then(|value| value.try_get()).map(|value| value.to_string())
                 aria-selected=move || selected.and_then(|value| value.try_get()).map(|value| value.to_string())
                 {..custom_attribute("popovertarget", popover_target.clone())}
@@ -256,38 +271,29 @@ pub fn Button(
                 }
                 on:click=press_handler(state, on_press)
             >
-                {leading.map(|name| {
-                    if leading_pending {
-                        view! {
-                            <span class="vk-ui-action__leading" data-slot="leading" aria-hidden="true">
-                                {move || if pending() {
-                                    view! { <LoadingView tone=loading_tone() /> }.into_any()
-                                } else {
-                                    view! { <Icon name size=IconSize::Small /> }.into_any()
-                                }}
-                            </span>
-                        }.into_any()
-                    } else {
-                        view! { <Icon name size=IconSize::Small /> }.into_any()
-                    }
+                {leading.map(|name| move || if pending() {
+                    leading_progress()
+                } else {
+                    view! { <Icon name size=IconSize::Small /> }.into_any()
                 })}
-                {leading_mark.map(|mark| view! {
-                    <span class="vk-ui-action__leading" data-slot="leading" aria-hidden="true">
-                        {move || if leading_pending && pending() {
-                            view! { <LoadingView tone=loading_tone() /> }.into_any()
-                        } else {
-                            mark.run()
-                        }}
-                    </span>
+                {leading_mark.map(|mark| move || if pending() {
+                    leading_progress()
+                } else {
+                    view! {
+                        <span class="vk-ui-action__leading" data-slot="leading" aria-hidden="true">{mark.run()}</span>
+                    }.into_any()
+                })}
+                {(!has_leading).then(|| view! {
+                    <span class="vk-ui-button__balance" aria-hidden="true"></span>
                 })}
                 <span class="vk-ui-button__label">{children()}</span>
-                {(!leading_pending).then(|| view! {
+                {(!has_leading).then(|| view! {
                     <span class="vk-ui-button__status" data-slot="status" aria-hidden="true">
                         {move || pending().then(|| view! { <LoadingView tone=loading_tone() /> })}
                     </span>
                 })}
             </button>
-            {note_view(state, note_id)}
+            {note_view(state, note_id, true)}
         </span>
     }
 }
@@ -342,7 +348,7 @@ pub fn IconButton(
                 aria-pressed=move || pressed.map(|p| if p.get() { "true" } else { "false" })
                 data-state=move || state.with(ActionState::id)
                 aria-disabled=move || (!state.with(ActionState::is_enabled)).then_some("true")
-                aria-busy=move || state.with(|s| matches!(s, ActionState::Pending { .. })).then_some("true")
+                aria-busy=move || state.with(ActionState::is_pending).then_some("true")
                 aria-describedby=move || {
                     let mut ids = described_by.clone().filter(|_| describe_when.is_none_or(|show| show.get())).into_iter().collect::<Vec<_>>();
                     if let Some(note) = state.with(ActionState::note).and(note_id.map(|id| id.get())) { ids.push(note); }
@@ -351,7 +357,7 @@ pub fn IconButton(
                 on:click=press_handler(state, on_press)
             >
                 {move || {
-                    if state.with(|s| matches!(s, ActionState::Pending { .. })) {
+                    if state.with(ActionState::is_pending) {
                         return view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any();
                     }
                     let name = match pressed_icon {
@@ -361,7 +367,7 @@ pub fn IconButton(
                     view! { <Icon name /> }.into_any()
                 }}
             </button>
-            {move || note_view(state, note_id.map(|id| id.get()))}
+            {move || note_view(state, note_id.map(|id| id.get()), true)}
         </span>
     }
 }
@@ -512,7 +518,7 @@ pub fn FilterChip(
                 </span>
                 <span>{label}</span>
             </button>
-            {note_view(state, note_id)}
+            {note_view(state, note_id, false)}
         </span>
     }
 }
@@ -617,6 +623,24 @@ mod tests {
     }
 
     #[test]
+    fn a_spinner_speaks_for_a_pending_action_and_a_disabled_reason_stays_visible() {
+        let note = |state: ActionState| {
+            let html = render(move || {
+                let icon_state = state.clone();
+                view! {
+                    <Button state=state.clone()>"Lưu"</Button>
+                    <IconButton icon=IconName::Refresh label="Tải lại" state=icon_state />
+                }
+                .into_any()
+            });
+            assert_eq!(html.matches("vk-ui-action__note").count(), 2, "{html}");
+            html.matches("vk-ui-visually-hidden").count()
+        };
+        assert_eq!(note(ActionState::pending("Đang lưu…")), 2);
+        assert_eq!(note(ActionState::disabled("Chưa có thay đổi")), 0);
+    }
+
+    #[test]
     fn buttons_never_submit_by_default_and_link_their_reason() {
         let html = render(|| view! { <Button>"Lưu"</Button> }.into_any());
         assert!(html.contains("type=\"button\""), "{html}");
@@ -662,6 +686,18 @@ mod tests {
             "vk-ui-arc",
         ] {
             assert!(html.contains(needle), "{needle} in {html}");
+        }
+        let with_icon = render(|| {
+            view! {
+                <Button id="send" leading=IconName::Check state=ActionState::pending("Đang lưu…")>"Lưu"</Button>
+            }
+            .into_any()
+        });
+        // Progress replaces the glyph in the leading slot; no second slot is left at the end.
+        assert!(with_icon.contains("data-slot=\"leading\""), "{with_icon}");
+        assert!(with_icon.contains("vk-ui-arc"), "{with_icon}");
+        for gone in ["data-slot=\"status\"", "vk-ui-icon"] {
+            assert!(!with_icon.contains(gone), "{gone} in {with_icon}");
         }
         let blank = ActionState::Disabled {
             reason: Some("  ".into()),

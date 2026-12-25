@@ -1424,7 +1424,7 @@ fn WorkResults(
                 {loading_tags.then(|| view! {
                     <div data-nosnippet="" class="vk-tag-loading-card" aria-hidden="true"><vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Text { lines: 2 }) /></div>
                 })}
-                <crate::ui::PendingRead label="Đang tải kết quả…" shape=vink_ui::SkeletonShape::Card
+                <crate::ui::PendingList label="Đang tải kết quả…" shape=vink_ui::SkeletonShape::Card
                     attr:aria-busy="true" attr:data-testid="discovery-loading" />
             }>
                 {move || {

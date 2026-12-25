@@ -552,17 +552,17 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
 
 function pendingGeometry({ contrast }) {
   const board = document.querySelector('.vk-rep-board');
-  const slot = board.querySelector('.vk-rep-board__state').getBoundingClientRect();
-  const indicators = board.querySelectorAll('[role=progressbar], .vk-ui-skeleton');
-  const box = indicators[0].getBoundingClientRect();
+  const slot = board.getBoundingClientRect();
+  const indicators = board.querySelectorAll('[role=progressbar], .vk-ui-skeleton-list');
+  const rows = indicators[0].querySelectorAll('.vk-ui-skeleton[data-shape=ranked]');
+  const box = rows[0].getBoundingClientRect();
   const track = document.querySelector('.vk-ranking-period');
   const metrics = document.querySelector('.vk-ranking-metrics').getBoundingClientRect();
   const result = {
-    count: indicators.length, name: indicators[0].ariaLabel ?? indicators[0].closest('[role=status]').textContent.trim(), size: [box.width, box.height],
-    dx: box.x + box.width/2 - slot.x - slot.width/2,
-    dy: box.y + box.height/2 - slot.y - slot.height/2,
+    count: indicators.length, rows: rows.length, name: indicators[0].closest('[role=status]').textContent.trim(), size: [box.width, box.height],
+    dx: box.x - slot.x, dw: box.width - slot.width, dy: box.y - slot.y,
     left: box.left, controls: metrics.left, top: slot.top, height: slot.height,
-    iterations: getComputedStyle(indicators[0].querySelector('svg') ?? indicators[0]).animationIterationCount,
+    iterations: getComputedStyle(rows[0]).animationIterationCount,
   };
   if (track) {
     const active = getComputedStyle(track.querySelector('[aria-current=page]'));
@@ -757,6 +757,50 @@ async function shortBoards(page, base, check) {
   }
 }
 
+// Leaving a board that is still waiting keeps waiting rows on screen instead of blanking for
+// another 300 ms; a board opened after a settled one starts its own delay.
+async function pendingHandoff(page, args, check) {
+  const watch = `(() => {
+    window.__boards = { lists: new Set(), blank: 0 };
+    const first = document.querySelector('.vk-pending-list');
+    window.__boardsObserver = new MutationObserver(() => {
+      const list = document.querySelector('.vk-pending-list');
+      if (!list || list === first) return;
+      __boards.lists.add(list);
+      if (list.querySelector('.vk-pending-list__rows').dataset.shown !== 'true') __boards.blank++;
+    });
+    __boardsObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-shown'] });
+  })()`;
+  const seen = () => page.eval('(__boardsObserver.disconnect(), { lists: __boards.lists.size, blank: __boards.blank })');
+  const held = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week');
+  try {
+    await page.goto(args.base + ranking);
+    check(await held.held() === 200, 'held the board being left');
+    await page.waitFor(HYDRATED, 'ranking hydrated');
+    await page.waitFor("document.querySelector('.vk-rep-board [data-shown=true]')", 'the first board is waiting');
+    await page.eval(watch);
+    await page.click('#ranking-metric-growth');
+    await page.waitFor("document.querySelector('#ranking-metric-growth[aria-current=page]') && __boards.lists.size > 0", 'the next board waits');
+    const next = await seen();
+    check(next.lists >= 1 && next.blank === 0, 'the next board continues the same wait ' + JSON.stringify(next));
+  } finally {
+    // The board being left may already have cancelled its read.
+    await held.finish(true).catch(() => {});
+  }
+  await page.waitFor(rows + ' > 0 && !document.querySelector(".vk-pending-list")', 'growth settled');
+  const fresh = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week');
+  try {
+    await page.eval(watch);
+    await page.click('#ranking-metric-rating');
+    check(await fresh.held() === 200, 'held the board being opened');
+    await page.waitFor("document.querySelector('.vk-rep-board [data-shown=true]')", 'the delay elapsed');
+    const next = await seen();
+    check(next.lists >= 1 && next.blank > 0, 'a board opened after a settled one starts its own delay ' + JSON.stringify(next));
+  } finally {
+    await fresh.finish(false, true);
+  }
+}
+
 async function pendingBoards(page, args, check) {
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
   for (const [board, calendar] of [['rating','week'], ['growth','week'], ['growth','month']]) {
@@ -769,7 +813,7 @@ async function pendingBoards(page, args, check) {
       await page.goto(args.base + ranking + query);
       check(await held.held() === 200, 'held ' + board + '/' + calendar);
       await page.waitFor(HYDRATED, 'ranking hydrated');
-      await page.waitFor("document.querySelector('.vk-rep-board .vk-ui-skeleton[data-shape=list-item]')", 'ranking gate elapsed');
+      await page.waitFor("document.querySelector('.vk-rep-board [data-shown=true] .vk-ui-skeleton[data-shape=ranked]')", 'ranking gate elapsed');
       for (const [width,height] of [[320,820],[390,820],[834,820],[1440,820],[320,320]]) {
         await page.viewport(width,height);
         for (const theme of ['light','dark']) for (const scale of [100,200]) {
@@ -779,9 +823,9 @@ async function pendingBoards(page, args, check) {
           writeFileSync(join(dirname(args.state), 'pending-' + scene + '.png'), Buffer.from(data, 'base64'));
           const g = await page.eval(`(${pendingGeometry})((${rankingColors})())`);
           console.log('pending ' + scene + ' ' + JSON.stringify(g));
-          check(g.count === 1 && g.name === 'Đang tải bảng xếp hạng' && g.iterations === '0' &&
-            g.size[0] > 100 && g.size[0] <= width && g.size[1] > 40 && g.height >= 88 && Math.abs(g.dx) <= 1 && Math.abs(g.dy) <= 1,
-            scene + ' single static loader centered in results');
+          check(g.count === 1 && g.rows === 6 && g.name === 'Đang tải bảng xếp hạng' && g.iterations === '0' &&
+            g.size[0] > 100 && g.size[0] <= width && g.size[1] >= 56 && Math.abs(g.dx) <= 1 && Math.abs(g.dw) <= 1 && Math.abs(g.dy) <= 1,
+            scene + ' static waiting rows start and span like the ranking');
           if (board === 'growth') {
             const { selected, activeText, inactiveText } = g.ratios;
             check(selected >= 3 && activeText >= 4.5 && inactiveText >= 4.5, scene + ' period contrast');
@@ -835,6 +879,8 @@ export async function reputation(page, { args, check }) {
     await pendingBoards(page, args, check);
     check(reads('pending').filter(r => r.path.endsWith('/rating/week') && r.response_status === 200).length === 2,
       'one initial Rating response and one successful retry');
+    phase = 'handoff';
+    await pendingHandoff(page, args, check);
     phase = 'short-boards';
     await shortBoards(page, base, check);
     phase = 'r7-profile';
@@ -908,7 +954,13 @@ export async function reputation(page, { args, check }) {
       await page.click('.vk-rep-board button');
       check(await append.held() === 200, 'cursor retry held');
       pendingScroll = await page.eval('scrollY');
-      const footer = await page.eval(`(${pendingGeometry})((${rankingColors})())`);
+      const footer = await page.eval(`(() => {
+        const slot = document.querySelector('.vk-rep-board__state').getBoundingClientRect();
+        const indicators = document.querySelectorAll('.vk-rep-board :is([role=progressbar], .vk-ui-skeleton)');
+        const box = indicators[0].getBoundingClientRect();
+        return { count: indicators.length, name: indicators[0].ariaLabel, size: [box.width, box.height], height: slot.height,
+          dx: box.x + box.width/2 - slot.x - slot.width/2, dy: box.y + box.height/2 - slot.y - slot.height/2 };
+      })()`);
       check(footer.count === 1 && footer.name === 'Đang tải thêm tác giả' && footer.size.every(v => v === 24) &&
         footer.height <= 64 && Math.abs(footer.dx) <= 1 && Math.abs(footer.dy) <= 1 &&
         JSON.stringify(await page.eval(links)) === JSON.stringify(before), 'compact append retains ranked authors');

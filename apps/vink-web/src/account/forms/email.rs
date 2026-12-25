@@ -431,7 +431,7 @@ fn RegistrationVerifyStage(
                     <div class="vk-code-context">
                         <span class="vk-code-expiry">{move || challenge.get().expires.map(instant)}</span>
                         <Button id="registration-resend" variant=ButtonVariant::Tonal
-                            leading=IconName::Mail pending_in_leading=true
+                            leading=IconName::Mail
                             state=Signal::derive(move || match (resend_state.get(), waiting.get()) {
                                 (ActionState::Disabled { .. }, Some(_)) => ActionState::Disabled { reason: None },
                                 (state, _) => state,
@@ -793,7 +793,7 @@ fn RegistrationAccountStage(
                                         waiting=resend_waiting />
                                     <div class="vk-account-actions">
                                         <Button id="registration-reverify-send" variant=ButtonVariant::Tonal
-                                            leading=IconName::Mail pending_in_leading=true
+                                            leading=IconName::Mail
                                             state=reverify_send_state
                                             on_press=move |_| send_reverify()>"Gửi mã mới"</Button>
                                     </div>
@@ -827,7 +827,7 @@ fn RegistrationAccountStage(
                                         <div class="vk-code-row">
                                             <span>{expires.map(instant)}</span>
                                             <Button id="registration-reverify-resend" variant=ButtonVariant::Text
-                                                leading=IconName::Mail pending_in_leading=true
+                                                leading=IconName::Mail
                                                 state=Signal::derive(move || match (reverify_send_state.get(), resend_waiting.get()) {
                                                     (ActionState::Disabled { .. }, Some(_)) => ActionState::Disabled { reason: None },
                                                     (state, _) => state,
@@ -844,7 +844,7 @@ fn RegistrationAccountStage(
                                             password_fields=true waiting=session.retry_wait(Operation::RegistrationVerify, now) />
                                         <div class="vk-account-actions">
                                             <Button id="registration-reverify-submit" variant=ButtonVariant::Tonal
-                                                leading=IconName::Check pending_in_leading=true
+                                                leading=IconName::Check
                                                 state=Signal::derive(move || if !closed {
                                                     reverify_verify_state.get()
                                                 } else {

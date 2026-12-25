@@ -64,10 +64,10 @@ Divider #divider               — <hr> có nghĩa | trang trí (aria-hidden)
 
 Button #action
   Control #control             — <button type=button|submit> / Material Button; một target
-    Slot #leading              — Icon trang trí (tùy chọn), Web có thể dùng cùng ô cho MicroArc
+    Slot #leading              — Icon trang trí (tùy chọn); Web thay bằng MicroArc khi pending
     Label #label               — chữ luôn đọc được, không đổi khi pending
-    Slot #status               — chỗ dành cho chỉ báo của UIS-03 (rỗng trong UIS-02)
-  Note #note                   — lý do disabled / chữ trạng thái pending (id `{id}-note`)
+    Slot #status               — MicroArc sau nhãn khi nút không có leading
+  Note #note                   — lý do disabled; trạng thái pending ở Web chỉ cho trình đọc màn hình (id `{id}-note`)
 IconButton #action             — Icon + label bắt buộc (accessible name), pressed tùy chọn
 Link #link                     — <a href> thật; Web Standalone có thể có leading; NewTab báo "(mở tab mới)"
 FilterChip #chip               — toggle (aria-pressed / selected), dấu ✓ khi chọn
@@ -177,7 +177,7 @@ nguyên cho TextField, TextArea, Select và SearchField.
 
 Chip idle dùng SurfaceContainer, selected dùng SecondaryContainer + check/pressed; slot check
 được giữ để toggle không dịch hàng. Filled/Tonal/Text/Outlined/Danger/DangerText và action guards giữ nguyên;
-status slot của cả Text/DangerText button được chừa trước pending. Tonal dành cho hành động phụ, Filled cho
+khi pending, bề rộng của mọi variant giữ nguyên. Tonal dành cho hành động phụ, Filled cho
 hành động chính, `DangerText` cho cảnh báo bước đầu phá hủy, và `Danger` đặc chỉ cho xác nhận phá hủy cuối;
 Web `Button.variant` nhận `Signal<ButtonVariant>` để đổi cấp mà không remount nút.
 
@@ -295,12 +295,11 @@ Tên dùng chung; Leptos viết `snake_case` và component không tiền tố (`
 `ActionState`: `Enabled` · `Disabled { reason }` · `Pending { status }`. Web dùng `aria-disabled`
 (+`aria-busy` khi pending) để control vẫn nhận focus và đọc được lý do; click bị chặn và
 `preventDefault` nên Submit không gửi form. CMP: `Disabled` dùng `enabled = false` (TalkBack vẫn đọc),
-`Pending` giữ node có focus, bỏ qua click và đặt `stateDescription`. Bề rộng không đổi khi pending
-(label giữ nguyên, slot status có kích thước cố định).
-Web `Button.pending_in_leading` cho phép thay glyph trang trí bằng cùng MicroArc UIS-03
-trong ô `size.icon-sm`. Cách này dùng một ô duy nhất; tên, đích focus và
-`aria-describedby` tới ghi chú của owner giữ nguyên quan hệ khi chuyển trạng thái.
-Khi không có leading hoặc không bật tùy chọn, Button dùng ô status cuối như mặc định.
+`Pending` giữ node có focus, bỏ qua click và đặt `stateDescription`. Bề rộng không đổi khi pending.
+Web `Button` pending chỉ hiện MicroArc UIS-03. Có `leading` thì vòng thay glyph ngay trong ô
+`size.icon-sm`, nhãn đứng yên. Không có `leading` thì vòng đứng sau nhãn, cách `space.2`. Nút còn
+chỗ trống thì nhãn đứng yên; nút vừa khít nhãn thì cả cụm được canh giữa trong bề rộng cũ. Chữ `Pending.status` không hiện dưới `Button` và `IconButton`; nó ở
+lại trong DOM cho `aria-describedby`. Lý do của `Disabled` vẫn hiện dưới nút.
 Web `Link.leading` áp dụng cho `Standalone`; tên truy cập vẫn đến từ nhãn của anchor.
 
 `FieldMode`: `Editable` · `ReadOnly` (chọn/copy được, không sửa; Web `readonly`, CMP `readOnly`)
@@ -439,9 +438,9 @@ Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố �
 | --- | --- | --- |
 | `TextField` / `TextArea` (`vink-ui/src/field.rs`) | Thêm `FieldVariant::Underline` (opt-in) | CHOICE-01 A: giữ nguyên `ExternalLabel` / `FloatingTonal` / `AuthTonal` cho caller chưa migrate |
 | `SearchField` (`vink-ui/src/field.rs`) | Thêm `SearchVariant::Underline` (opt-in) | CHOICE-02 A: inline search trong form/bảng; giữ `SearchVariant::Bar` tonal cho global search dock; nối `clear_available`/`clear_id`/`on_clear` cho search field |
-| `Select` (`vink-ui/src/field.rs`) | Thêm `SelectVariant::Underline` (opt-in) | CHOICE-02 A: giữ native `<select>`, chevron 18px ở cạnh phải (reserve 26px, gap 8px) |
+| `Select` (`vink-ui/src/field.rs`) | Thêm `SelectVariant::Underline` (opt-in) | CHOICE-02 A: giữ native `<select>`, chevron 18px ở cạnh phải (reserve 26px, gap 8px); cao bằng `TextField` một dòng để hai vạch đáy thẳng hàng |
 | `FilterChip` (`vink-ui/src/action.rs`) | Giữ nguyên | Chip lọc (`aria-pressed` + ✓) giữ nguyên vai trò chip và wrap nhiều dòng |
-| `apps/vink-admin-web` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (mốc PR1); [D0 r4](../../../docs/domains/accounts/admin-auth-design.md) áp dụng Underline cho cả trang Staff, cổng hết phiên và dialog xác thực lại |
+| `apps/vink-admin-web` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (mốc PR1); [D0 r4](../../../docs/domains/accounts/admin-auth-design.md) áp dụng Underline cho cả trang Staff, cổng hết phiên và dialog xác thực lại. Ô nhập và ô chọn dùng nguyên vạch, lề và cỡ chữ của `vink-ui.css`; `admin.css` chỉ xếp chỗ |
 | `apps/vink-preview/leptos` | Thêm scenario `underline` | `field.text-field`, `field.text-area`, `field.search-field`, `field.select` |
 | Editor chính & Composer (`apps/vink-web/src/editor.rs`, `desk.rs`, `discussion/compact.rs`) | Excluded | Bảo vệ CodeMirror, tiêu đề tác phẩm và comment composer theo quyết định đã chốt |
 | Product Web & Product Auth (`apps/vink-web`) | Product Web theo #921, Auth khách và bút danh theo #952 | Xem bảng Adoption Product Web (R1-PR2 · #921) bên dưới |

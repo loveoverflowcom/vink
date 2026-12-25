@@ -375,12 +375,7 @@ pub fn WorkPage() -> impl IntoView {
     view! {
         <section id="work-page" class="vk-admin-page" aria-labelledby="work-page-heading">
             <div class="vk-admin-backbar">
-                <Button
-                    id="work-back"
-                    variant=ButtonVariant::Text
-                    leading=IconName::ArrowBack
-                    on_press=move |_| go_back()
-                >"← Hàng chờ Kiểm duyệt & AI"</Button>
+                <crate::BackToList id="work-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
                 <Button
                     id="work-reload"
                     variant=ButtonVariant::Outlined
@@ -399,7 +394,7 @@ pub fn WorkPage() -> impl IntoView {
             {move || (loading.get() && history.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
                     <LoadingIndicator />
-                    <Text role=TypeRole::Body>"Đang tải lịch sử và trạng thái hậu kiểm…"</Text>
+                    <span class="vk-ui-visually-hidden">"Đang tải lịch sử và trạng thái hậu kiểm…"</span>
                 </div>
             })}
 

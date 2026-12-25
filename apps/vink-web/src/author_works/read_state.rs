@@ -171,10 +171,15 @@ impl AuthorWorkReads {
         self.loading && !self.appending
     }
 
-    /// A head read is in flight after the mounted scope has already loaded once (tab switch,
-    /// filter/sort change, or refresh). The first opening uses `opening()` instead.
+    /// The current query, status or sort has no accepted page yet and its head read is in
+    /// flight: the list waits with placeholder rows.
+    pub fn awaiting_rows(&self) -> bool {
+        self.refreshing() && !self.pages.loaded
+    }
+
+    /// The accepted rows of this scope stay on screen while a head read replaces them.
     pub fn shows_refresh_progress(&self) -> bool {
-        self.ready && self.refreshing()
+        self.refreshing() && self.pages.loaded
     }
 
     /// Nothing has succeeded yet and a read is in flight.
@@ -462,24 +467,23 @@ mod tests {
     }
 
     #[test]
-    fn refresh_progress_covers_tab_switch_filter_and_refresh_but_not_opening_or_append() {
+    fn refresh_progress_needs_accepted_rows_and_a_new_scope_waits_for_its_own() {
         let mut owner = Owner::new(scope("published"));
         let mut state = AuthorWorkReads::new();
-        // Initial opening uses DeskLoading (shimmer), not RefreshProgress.
-        assert!(state.opening() && !state.shows_refresh_progress());
+        assert!(state.opening() && state.awaiting_rows() && !state.shows_refresh_progress());
 
         let loaded = Ok(page(0, 1, true));
         assert!(read(&mut state, &mut owner, Intent::Initial, loaded).is_some_and(Settled::loaded));
         assert!(state.ready && !state.shows_refresh_progress());
 
-        // Switching tab/filter resets `pages.loaded` while keeping `ready = true`.
+        // Switching tab/filter drops the old rows while keeping `ready = true`.
         owner.change_scope(scope("drafts"));
         state.change_scope();
         let tab_ticket = owner
             .begin(Intent::Initial, state.request(Intent::Initial).unwrap())
             .unwrap();
         state.begin(Intent::Initial);
-        assert!(!state.opening() && !state.pages.loaded && state.shows_refresh_progress());
+        assert!(!state.opening() && state.awaiting_rows() && !state.shows_refresh_progress());
         assert!(
             state
                 .settle(&mut owner, &tab_ticket, Ok(page(0, 1, true)))
@@ -487,12 +491,12 @@ mod tests {
         );
         assert!(!state.shows_refresh_progress());
 
-        // Same-scope refresh also shows RefreshProgress.
+        // A same-scope refresh keeps its rows under RefreshProgress.
         let refresh_ticket = owner
             .begin(Intent::Refresh, state.request(Intent::Refresh).unwrap())
             .unwrap();
         state.begin(Intent::Refresh);
-        assert!(state.pages.loaded && state.shows_refresh_progress());
+        assert!(!state.awaiting_rows() && state.shows_refresh_progress());
         assert!(
             state
                 .settle(&mut owner, &refresh_ticket, Ok(page(0, 1, true)))
@@ -504,7 +508,7 @@ mod tests {
             .begin(Intent::Append, state.request(Intent::Append).unwrap())
             .unwrap();
         state.begin(Intent::Append);
-        assert!(state.appending && !state.shows_refresh_progress());
+        assert!(state.appending && !state.awaiting_rows() && !state.shows_refresh_progress());
         assert!(
             state
                 .settle(&mut owner, &append_ticket, Ok(page(1, 1, false)))

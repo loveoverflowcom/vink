@@ -7,7 +7,7 @@ use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, FieldVariant, Heading,
     HeadingLevel, Icon, IconName, InlineNotice, LoadingIndicator, RadioGroup, Radius, Space, Stack,
-    Surface, SurfaceTone, Text, TextArea, TextField, TextInput, Tone, TypeRole,
+    Surface, SurfaceTone, TextArea, TextField, TextInput, Tone, TypeRole,
 };
 
 use super::shared::{
@@ -429,12 +429,7 @@ pub fn WorkCasePage() -> impl IntoView {
     view! {
         <section id="work-case-page" class="vk-admin-page" aria-labelledby="work-heading">
             <div class="vk-admin-backbar">
-                <Button
-                    id="work-case-back"
-                    variant=ButtonVariant::Text
-                    leading=IconName::ArrowBack
-                    on_press=move |_| go_back()
-                >"Hàng chờ tác phẩm"</Button>
+                <crate::BackToList id="work-case-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
                 <Button
                     id="work-case-reload"
                     variant=ButtonVariant::Outlined
@@ -453,7 +448,7 @@ pub fn WorkCasePage() -> impl IntoView {
             {move || (loading.get() && detail.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
                     <LoadingIndicator />
-                    <Text role=TypeRole::Body>"Đang tải chi tiết ca kiểm duyệt…"</Text>
+                    <span class="vk-ui-visually-hidden">"Đang tải chi tiết ca kiểm duyệt…"</span>
                 </div>
             })}
 
