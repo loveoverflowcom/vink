@@ -286,6 +286,12 @@ impl ExploreContext {
             ..self.clone()
         }
     }
+    /// The first page of `scope` for the text now in the search field, submitted or not (#1250).
+    pub(crate) fn search_for(&self, scope: SearchScope, q: String) -> Self {
+        let mut next = self.search_in(scope);
+        next.query.q = q;
+        next
+    }
     pub fn canonical(&self, list: &WorkList) -> Self {
         let tag_page = self.tag_page.as_ref().map(|slug| {
             list.filters
@@ -363,6 +369,19 @@ mod tests {
         assert_eq!(
             context.search_in(SearchScope::Authors).href(None),
             "/?q=M%C6%B0a%20%26%20n%E1%BA%AFng&tag=tho&search=authors&mode=following"
+        );
+        // #1250: a scope link follows the text in the field, also when it was emptied.
+        assert_eq!(
+            context
+                .search_for(SearchScope::Works, "manh".into())
+                .href(None),
+            "/?q=manh&tag=tho&search=works&mode=following"
+        );
+        assert_eq!(
+            context
+                .search_for(SearchScope::Authors, String::new())
+                .href(None),
+            "/?tag=tho&search=authors&mode=following"
         );
         assert!(
             context

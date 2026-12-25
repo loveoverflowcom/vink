@@ -219,12 +219,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     }
     await page.eval("document.querySelector('#public-query').focus(); document.querySelector('#public-query').select()");
     await page.send('Input.insertText', { text: q });
-    const hasSubmit = await page.eval("getComputedStyle(document.querySelector('#public-search button[type=submit]')).display !== 'none'");
-    if (hasSubmit) {
-      await page.click('#public-search button[type=submit]');
-    } else {
-      await page.key('Enter');
-    }
+    await page.click('#public-search button[type=submit]');
     await page.waitFor("document.querySelector('#public-query')?.value === " + JSON.stringify(q) + " && new URL(location.href).searchParams.get('q') === " + JSON.stringify(q), 'applied query URL');
     await page.waitFor("document.querySelector('#public-results')", 'new query result');
   };
@@ -572,8 +567,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     const nav=document.querySelector('#bottom-navigation'), close=document.querySelector('#close-public-search'),
       sub=document.querySelector('#public-search button[type=submit]'), st=document.querySelector('#public-results > .vk-public-scope');
     return getComputedStyle(nav).display==='none' && close.getClientRects().length>0 &&
-      getComputedStyle(sub).display==='none' && st.classList.contains('vk-ui-visually-hidden');
-  })()`), '#308 r1 mobile open search hides bottom nav & submit icon, shows Back and hides the page count');
+      sub.checkVisibility({visibilityProperty:true}) && sub.getBoundingClientRect().width>=48 && st.classList.contains('vk-ui-visually-hidden');
+  })()`), '#1250 mobile open search hides bottom nav and the page count, shows Back and the submit icon');
   await page.capture('discovery-mobile-search-open', { boundary: 'real-public-api', scenario: 'r1-mobile-search' });
   await page.eval("document.querySelector('#public-query').dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))");
   await page.key('Escape');
@@ -1049,9 +1044,9 @@ async function desktopSearchDock(page, {args, check, ready}) {
     return {url: location.href, height: shell.height, radius: getComputedStyle(field).borderTopLeftRadius,
       exclusive: !document.querySelector('#open-public-search, .vk-explore-modes, #open-tag-filters') && document.querySelectorAll('[role=search]').length === 1 && document.querySelectorAll('.vk-search-scopes').length === 1,
       close: document.querySelector('#close-public-search').getClientRects().length > 0,
-      submitHidden: getComputedStyle(document.querySelector('#public-search button[type=submit]')).display === 'none'};
+      submits: [...document.querySelectorAll('#public-search button[type=submit]')].filter(button => button.checkVisibility({visibilityProperty: true})).length};
   })()`);
-  check(new URL(dock.url).searchParams.get('search') === 'all' && Math.abs(dock.height - 56) < 1 && parseFloat(dock.radius) >= dock.height / 2 && dock.exclusive && dock.close && dock.submitHidden,
+  check(new URL(dock.url).searchParams.get('search') === 'all' && Math.abs(dock.height - 56) < 1 && parseFloat(dock.radius) >= dock.height / 2 && dock.exclusive && dock.close && dock.submits === 1,
     '#717 Search replaces browse chrome with one dock and scope row ' + JSON.stringify(dock));
   await page.capture('discovery-r4-dock-1440-light', { boundary: 'real-public-api', scenario: 'r4-search-dock' });
   await page.send('Input.insertText', { text: 'chưa gửi' });
@@ -1382,6 +1377,165 @@ async function unifiedSearch(page, { args, check, textContrast }) {
   }
 }
 
+// #1250: every way to search uses the text now in the field, and the chosen scope reads without colour.
+async function typedSearch(page, { args, check }) {
+  const base = args.base;
+  const input = "document.querySelector('#public-query')";
+  const submit = '#public-search button[type=submit]';
+  const chip = scope => '#search-scope-' + scope;
+  const at = expected => `(() => { const url = new URL(location.href).searchParams;
+    return url.get('search') === '${expected.search}' && url.get('q') === ${JSON.stringify(expected.q)}
+      && url.getAll('tag').join() === ${JSON.stringify(expected.tag ?? '')} && !url.has('cursor')
+      && document.querySelector('${chip(expected.search)}')?.getAttribute('aria-current') === 'page'
+      && ${input}.value === ${JSON.stringify(expected.q ?? '')}; })()`;
+  const open = async path => {
+    await page.goto(base + path);
+    await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && ${input}`, 'Search hydrates at ' + path);
+  };
+  const type = async text => {
+    await page.eval(`${input}.focus(); ${input}.select()`);
+    if (text) await page.send('Input.insertText', { text });
+    else await page.key('Backspace');
+    await page.waitFor(`${input}.value === ${JSON.stringify(text)}`, 'typed ' + JSON.stringify(text));
+  };
+  const html = await (await fetch(base + '/?search=all&q=mua')).text();
+  const field = html.match(/<input\b[^>]*\bid="public-query"[^>]*>/)?.[0] ?? '';
+  check(field.includes('enterkeyhint="search"') && field.includes('spellcheck="false"') && field.includes('type="search"')
+    && (html.match(/type="submit"[^>]*aria-label="Tìm kiếm"|aria-label="Tìm kiếm"[^>]*type="submit"/g) ?? []).length === 1,
+    '#1250 AC-02/03 SSR has the input hints and one submit button ' + field);
+
+  const tag = (await (await fetch(base + '/api/v1/tags')).json()).tags[0].slug;
+  await page.viewport(1440, 900);
+  for (const search of ['all', 'works', 'authors']) {
+    await open('/?search=all&q=mua&tag=' + encodeURIComponent(tag));
+    await type('manh');
+    await page.click(chip(search));
+    await page.waitFor(at({ search, q: 'manh', tag }), `#1250 AC-01 ${search} searches the typed text and keeps the tag`);
+    await page.eval('history.back()');
+    await page.waitFor(at({ search: 'all', q: 'mua', tag }), `#1250 AC-01 Back from ${search} restores the submitted text`);
+    await page.eval('history.forward()');
+    await page.waitFor(at({ search, q: 'manh', tag }), `#1250 AC-01 Forward returns to ${search} with the typed text`);
+  }
+  await page.waitFor("document.querySelector('#author-search-results-heading')?.textContent === 'Tác giả khớp “manh”'",
+    '#1250 AC-01 the authors heading names the typed text');
+  await type('');
+  await page.click(chip('works'));
+  await page.waitFor(at({ search: 'works', q: null, tag }), '#1250 AC-01 an emptied field searches nothing');
+
+  // A blank field: the button keeps its place and the results stay.
+  await open('/?search=works&q=mua');
+  const place = () => page.eval(`(() => { const r = document.querySelector('${submit}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  const filled = await place();
+  await type('');
+  await page.click(submit);
+  const blank = await page.eval(`({ q: new URL(location.href).searchParams.get('q'), focus: document.activeElement?.id, rows: document.querySelectorAll('.vk-public-row').length })`);
+  check(blank.q === 'mua' && blank.focus === 'public-query' && blank.rows > 0 && JSON.stringify(await place()) === JSON.stringify(filled),
+    '#1250 AC-02 pressing the button on a blank field keeps the results and its place ' + JSON.stringify(blank));
+  await page.key('Enter');
+  await page.waitFor(at({ search: 'works', q: null }), 'Enter on the emptied field still clears the query');
+  await type('mua');
+  await page.click(submit);
+  await page.waitFor(at({ search: 'works', q: 'mua' }) + " && document.activeElement?.id === 'community-stream'",
+    '#1250 AC-02 the button searches and moves focus like Enter');
+
+  // Native composition: a tap that leaves the field focused commits the word before searching.
+  for (const [name, target] of [['chip', chip('authors')], ['button', submit]]) {
+    await open('/?search=works&q=mua');
+    await type('');
+    await page.send('Input.imeSetComposition', { text: 'mưa', selectionStart: 3, selectionEnd: 3 });
+    await page.eval(`document.querySelector('${target}').click()`);
+    await page.waitFor(at({ search: name === 'chip' ? 'authors' : 'works', q: 'mưa' }), `#1250 a ${name} press commits the composed word`);
+  }
+  // A composition the input method never ends is neither searched nor lost.
+  await open('/?search=works&q=mua');
+  await type('đườ');
+  await page.eval(`${input}.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))`);
+  await page.eval(`document.querySelector('${chip('authors')}').click()`);
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  check(await page.eval(`${input}.value === 'đườ' && new URL(location.href).searchParams.get('q') === 'mua' && new URL(location.href).searchParams.get('search') === 'works'`),
+    '#1250 AC-01 an open composition is neither searched nor cut');
+  await page.eval(`${input}.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))`);
+  await page.click(chip('authors'));
+  await page.waitFor(at({ search: 'authors', q: 'đườ' }), '#1250 the chip works again after the composition');
+
+  // Phone: from browse, chip, button and Enter all stay one history entry.
+  await page.viewport(390, 844);
+  for (const [name, act] of [['chip', () => page.click(chip('authors'))], ['button', () => page.click(submit)], ['Enter', () => page.key('Enter')]]) {
+    await page.goto(base + '/');
+    await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#open-public-search')", 'browse');
+    await page.click('#open-public-search');
+    await page.waitFor("document.activeElement?.id === 'public-query'", 'phone search opens');
+    for (const q of ['manh', 'mua']) {
+      await type(q);
+      await act();
+      await page.waitFor(at({ search: name === 'chip' ? 'authors' : 'all', q }), `phone ${name} searches ${q}`);
+    }
+    await page.eval('history.back()');
+    await page.waitFor("location.search === '' && document.querySelector('#explore').dataset.search === 'closed'",
+      `#1250 AC-01 phone Back after two ${name} searches returns to browse`);
+  }
+
+  await open('/?search=all&q=' + encodeURIComponent('kiem thu'));
+  await page.waitFor("document.querySelector('#author-search-list li') && document.querySelector('#public-results .vk-public-row')", 'both groups');
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const settle = 'document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))';
+  try {
+    for (const [width, height] of [[320, 800], [390, 844], [760, 900], [1440, 900]]) {
+      await page.viewport(width, height);
+      for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+        await page.eval(`document.documentElement.dataset.theme = '${theme}'; document.documentElement.dataset.text = '${scale}'; ${settle}`);
+        const facts = await page.eval(`(() => {
+          const lum = value => { const c = value.match(/[\\d.]+/g).slice(0, 3).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+          const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+          const box = el => (typeof el === 'string' ? document.querySelector(el) : el).getBoundingClientRect();
+          const [on, off] = ['${chip('all')}', '${chip('works')}'].map(s => getComputedStyle(document.querySelector(s)));
+          const query = box('#public-query'), clear = box('#clear-public-search'), send = box('${submit}');
+          const works = document.querySelector('#work-search-results-heading'), authors = document.querySelector('#author-search-results-heading');
+          const more = document.querySelector('#search-more-works'), row = document.querySelector('#author-search-list li');
+          return {
+            overflow: document.documentElement.scrollWidth - innerWidth, query: query.width,
+            order: query.right <= clear.left && clear.right <= send.left, targets: [clear, send].every(r => r.width >= 48 && r.height >= 48),
+            chips: ratio(on.backgroundColor, off.backgroundColor), check: getComputedStyle(document.querySelector('${chip('all')}'), '::before').content,
+            underline: on.textDecorationLine, between: box(authors).top - box(more).bottom,
+            worksToRow: box('#public-results .vk-public-row').top - box(works).bottom,
+            authorsToRow: box(row).top - box(authors).bottom,
+            // A wrapped name makes the row taller than its centred avatar, so take whichever starts first.
+            authorsToContent: Math.min(...['.vk-ui-avatar', '.vk-ui-byline__name'].map(s => box(row.querySelector(s)).top)) - box(authors).bottom,
+            rem: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16,
+            avatar: box(row.querySelector('.vk-ui-avatar')).height, row: box(row).height,
+          };
+        })()`);
+        const scene = [width, theme, scale].join('/');
+        check(facts.overflow <= 1 && facts.order && facts.targets && facts.query >= 48, `#1250 AC-02 clear then search at the end ${scene} ${JSON.stringify(facts)}`);
+        check(facts.chips >= 3 && facts.check.includes('✓') && facts.underline === 'none', `#1250 AC-04 the chosen scope stands out without an underline ${scene}`);
+        check(Math.abs(facts.between - 24 * facts.rem) <= 1 && [facts.worksToRow, facts.authorsToRow, facts.authorsToContent].every(gap => gap >= 0 && gap < facts.between)
+          && facts.avatar === 44 && facts.row >= 68, `#1250 AC-05 each heading sits with its own group ${scene} ${JSON.stringify(facts)}`);
+        await page.capture(`search-1250-${width}-${theme}-${scale}`, { boundary: 'real App + scratch PostgreSQL', scenario: 'typed-search' });
+      }
+      await page.eval(`document.documentElement.dataset.theme = 'light'; document.documentElement.dataset.text = '100'; ${settle}`);
+      const chips = () => page.eval(`[...document.querySelectorAll('.vk-search-scopes a')].map(a => { const r = a.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 10) / 10); })`);
+      const before = JSON.stringify(await chips());
+      if (width >= 390) check(new Set(JSON.parse(before).map(([, top]) => top)).size === 1, `#1250 AC-04 the scopes share one line at ${width} ${before}`);
+      for (const search of ['works', 'authors', 'all']) {
+        await page.click(chip(search));
+        await page.waitFor(`document.querySelector('${chip(search)}').getAttribute('aria-current') === 'page'`, search + ' chosen');
+        await page.eval('scrollTo(0, 0)');
+        check(JSON.stringify(await chips()) === before, `#1250 AC-04 choosing ${search} moves no chip at ${width}`);
+      }
+      await page.waitFor("document.querySelector('#author-search-list li') && document.querySelector('#search-more-works')", 'both groups again');
+    }
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+    check(await page.eval(`(() => { const [on, off] = ['${chip('all')}', '${chip('works')}'].map(s => getComputedStyle(document.querySelector(s)));
+      return on.backgroundColor !== off.backgroundColor && [on, off].every(s => s.borderTopStyle === 'solid' && parseFloat(s.borderTopWidth) >= 1); })()`),
+      '#1250 AC-04 forced colors keep the borders and the chosen scope');
+    await page.capture('search-1250-forced-colors', { boundary: 'real App + scratch PostgreSQL', scenario: 'typed-search' });
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.eval('delete document.documentElement.dataset.theme; delete document.documentElement.dataset.text');
+    await page.viewport(1440, 900);
+  }
+}
+
 // #738: the sheet narrows from a root to a child and back with minimal URLs and focus targets.
 async function taxonomyBranches(page, { args, check }) {
   const catalog = await (await fetch(args.base + '/api/v1/tags')).json();
@@ -1453,6 +1607,7 @@ async function taxonomyBranches(page, { args, check }) {
 
 export async function discoveryCorpus(page, { args, check, textContrast }) {
   await unifiedSearch(page, { args, check, textContrast });
+  await typedSearch(page, { args, check });
   await publicLoading(page, args, check);
   await invalidCursorRecovery(page, args, check);
   await discoveryChipGeometry(page, { args, check });
@@ -1753,7 +1908,7 @@ export async function searchR5(page, {base, check, textContrast}) {
         const mid = rect => (rect.top + rect.bottom) / 2;
         const bar = box('#public-search .vk-ui-search__shell');
         const field = box('#public-query');
-        const icons = ['#close-public-search', '#clear-public-search'].map(selector => ({
+        const icons = ['#close-public-search', '#public-search button[type=submit]', '#clear-public-search'].map(selector => ({
           button: box(selector), icon: box(selector + ' svg'),
         }));
         const barStyle = getComputedStyle(document.querySelector('#public-search .vk-ui-search__shell'));
@@ -1778,14 +1933,14 @@ export async function searchR5(page, {base, check, textContrast}) {
         facts.border === '0px' && facts.fieldWidth > 0 && facts.uiFont && facts.inputWeight === '400' &&
         facts.inputSize === (16 * scale / 100) + 'px' && Math.abs(facts.inset[0] - facts.inset[1]) <= 1 &&
         facts.targets.every(([w, h, glyph, center]) => w >= 48 && h >= 48 && glyph >= 24 && Math.abs(center) <= 1) &&
-        facts.targets[0][2] === facts.targets[1][2] && facts.copy && facts.resultActions === 0,
+        facts.targets.every(([,, glyph]) => glyph === facts.targets[0][2]) && facts.copy && facts.resultActions === 0,
         '#621 Search R5 geometry and recovery ' + scene + ' ' + JSON.stringify(facts));
       if (width === 834 && scale === 100) {
         await textContrast(page, theme, 'search-r5', ['#public-query', '#search-scope-authors',
           '.vk-discovery-query-miss .vk-empty-state__message']);
       }
       await page.capture('search-r5-' + scene, {
-        requiredTargets: ['#close-public-search', '#public-query', '#clear-public-search', '#search-scope-authors'],
+        requiredTargets: ['#close-public-search', '#public-query', '#clear-public-search', '#public-search button[type=submit]', '#search-scope-authors'],
         boundary: 'Product SSR + Chrome hydration + App PostgreSQL scratch',
         scenario: 'guest-search-query-miss',
       });
@@ -1834,7 +1989,7 @@ export async function searchR5(page, {base, check, textContrast}) {
       {name: 'forced-colors', value: 'active'}, {name: 'prefers-reduced-motion', value: 'reduce'},
     ]});
     await page.eval("document.querySelector('#close-public-search').focus()");
-    for (const selector of ['#public-query', '#clear-public-search']) {
+    for (const selector of ['#public-query', '#clear-public-search', '#public-search button[type=submit]']) {
       await page.key('Tab');
       check(await page.eval(`(() => {
         const shell = document.querySelector('#public-search .vk-ui-search__shell');

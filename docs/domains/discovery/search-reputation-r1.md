@@ -37,8 +37,8 @@ Delta [#720](https://github.com/loveoverflowcom/vink/issues/720) ngày 30/11: t�
 Khám phá
   Header: logo Vink · H1 · nút tìm
   Chế độ Khám phá: Tất cả | Đang theo dõi (gated) | Xếp hạng (gated)
-  Khi tìm kiếm: Search dock thay header và hàng chế độ: Back · SearchField Bar (q, X)
-    Phạm vi tìm kiếm duy nhất: Tất cả | Tác phẩm | Tác giả
+  Khi tìm kiếm: Search dock thay header và hàng chế độ: Back · SearchField Bar (q, X, nút tìm)
+    Phạm vi tìm kiếm duy nhất: Tất cả | Tác phẩm | Tác giả (✓ ở phạm vi đang chọn)
     Thẻ tác phẩm đang áp dụng và lối sửa/xóa khi phạm vi có tác phẩm
   Tất cả trong Search với q
     Tác phẩm → WorkCard · Xem thêm tác phẩm nếu còn kết quả
@@ -59,8 +59,8 @@ Hồ sơ
 
 - Delta #717: browse giữ header, brand và hàng chế độ; Search thay chúng bằng dock rộng
   cùng trục nội dung, không giữ launcher hay hàng browse khi tìm. Shell giữ rail/bottom bar
-  theo host và target 48/56 CSS px. Nhóm link URL có nhãn nav riêng và `aria-current`. Phạm vi dùng nút/link tonal, khác
-  thanh chế độ gạch dưới. Khi thiếu chỗ, nhóm xuống hàng, không giữ nhãn một dòng
+  theo host và target 48/56 CSS px. Nhóm link URL có nhãn nav riêng và `aria-current`. Phạm vi dùng chip
+  theo [delta #1250](#delta-1250-25122026--ấn-để-tìm), khác thanh chế độ gạch dưới. Khi thiếu chỗ, nhóm xuống hàng, không giữ nhãn một dòng
   bằng cách co chữ. Trên Compact, dock dùng Back và X, bottom bar ẩn khi mở. Tablet
   và desktop giữ shell đang có. Màu sáng/tối dùng token on-surface/primary-container
   cùng dấu hiệu chọn bằng chữ và hình học. Forced colors giữ focus/selection.
@@ -81,7 +81,7 @@ Hồ sơ
   khi nguồn sẵn có, không đọc thêm hồ sơ để suy ra. Search không hiện Ấn.
 - Native GET và điều hướng hydrate cùng dùng URL. `search=all|works|authors`
   ổn định qua reload và Back/Forward. `mode=authors` cũ mở phạm vi Tác giả. URL
-  `q` cũ giữ kết quả tác phẩm. Chuyển phạm vi giữ q/tag, bỏ cursor. Provider tác giả
+  `q` cũ giữ kết quả tác phẩm. Chuyển phạm vi tìm theo chữ đang có trong ô, giữ tag, bỏ cursor (#1250). Provider tác giả
   chỉ nhận q/cursor của mình; thẻ chỉ lọc tác phẩm, kể cả trong Tất cả, và không
   hiển thị như bộ lọc tác giả. Query đã gửi sống ở URL và chữ đang gõ sống ở ô nhập.
   Enter trong composition giữ chữ Việt. Submit ngoài composition đưa focus tới
@@ -144,8 +144,27 @@ Dùng Preview Leptos `composition.discovery-reputation` với fixture đã gắn
 và route Web thật cho Search. Đối chiếu 320/390 CSS px, tablet và desktop,
 light/dark, ở 100% và 200% chữ. Hai mức phải giữ nhãn/đích focus, không cuộn ngang
 hay cắt dấu. Ở 200% cho phép reflow và tăng chiều cao. Kiểm keyboard, focus-visible,
-reduced motion, Enter/IME, Back/Forward, retry và thứ tự nhóm. Kiểm browser fixture
+reduced motion, Enter/IME, nút tìm, chip khi chưa Enter, Back/Forward, retry và thứ tự nhóm. Kiểm browser fixture
 ghi riêng với SSR/CSR thật, request count và số đo build, hydration hoặc mạng.
+
+## Delta #1250 (25/12/2026) — Ấn để tìm
+
+[#1250](https://github.com/loveoverflowcom/vink/issues/1250), phần A. Giữ cách ấn Enter mới tìm. Layout `DESIGN_PROPOSED`.
+
+- **Một từ khóa cho mọi cách tìm.** Enter, nút kính lúp và ba chip phạm vi (kể cả chip đang chọn) đều tìm
+  theo chữ đang có trong ô. Ô đã xóa trống thì chip tìm với từ khóa trống. Link của chip mang sẵn chữ đó nên
+  mở tab mới cũng cho cùng kết quả. Trên điện thoại, khi vào Search từ Khám phá, cả ba cách thay entry hiện tại
+  trong history và Back về Khám phá. Các trường hợp khác thêm entry mới.
+- **Đang ghép dấu.** Bấm chip hoặc kính lúp thì ô nhả focus để bộ gõ chốt từ, rồi mới tìm. Nếu bộ gõ chưa chốt,
+  giữ nguyên chữ và kết quả đang xem.
+- **Nút tìm ở mép phải.** Khi có chữ, thứ tự là X rồi kính lúp, target 48 CSS px, tên “Tìm kiếm”, hiện ở mọi bề rộng.
+  Trước và sau hydrate là cùng một nút. Khi ô trống, nút giữ chỗ và bấm vào chỉ đưa focus về ô. Chỗ của nút Back được
+  giữ từ lần vẽ đầu để ô nhập không dịch khi hydrate. Trang thẻ giữ kính lúp bên trái.
+- **Chip đang chọn** dùng kiểu `.vk-discovery-option`: dấu ✓, nền `primary`, chữ `on-primary`, không gạch chân.
+  Chỗ của dấu ✓ được chia đều hai bên khi chưa chọn, nên đổi phạm vi không đổi bề rộng hay vị trí chip.
+  Forced colors giữ viền và màu hệ thống của mục chọn.
+- **Khoảng cách nhóm.** Ở Tất cả, nhóm Tác giả cách nhóm Tác phẩm 24 CSS px (`space-6`). Tiêu đề cách hàng đầu
+  của nhóm 8 CSS px (`space-2`), nhỏ hơn khoảng giữa hai nhóm cả khi đo tới nội dung đầu tiên của hàng. Giữ avatar 44 và hàng tối thiểu 68 CSS px.
 
 ## Delta #804 (03/12/2026) — Search pagination & Ranking R2 (`PRODUCT_DIRECTION_CONFIRMED`)
 

@@ -591,7 +591,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                     <h1 class="vk-ui-visually-hidden">"Tìm kiếm"</h1>
                     <DiscoverySearch context authors=authored dock=search_dock />
                     <div class="vk-discovery-search-navigation">
-                        <SearchScopes context search_open browse_scroll_y />
+                        <SearchScopes context search_open dock=search_dock />
                         <Show when=move || context.with(|ctx| {
                                 ctx.mode == ExploreMode::Works && ctx.scope != Some(SearchScope::Authors)
                             })>
@@ -659,9 +659,13 @@ fn DiscoveryContent(
 fn SearchScopes(
     context: Memo<ExploreContext>,
     search_open: Memo<bool>,
-    browse_scroll_y: RwSignal<Option<f64>>,
+    dock: SearchDock,
 ) -> impl IntoView {
     let navigate = leptos_router::hooks::use_navigate();
+    // The link itself carries the text in the field, so opening it in a new tab agrees too.
+    let href = move |scope| {
+        context.with(|context| context.search_for(scope, dock.buffer.get()).href(None))
+    };
     let links = [
         (SearchScope::All, "Tất cả"),
         (SearchScope::Works, "Tác phẩm"),
@@ -672,18 +676,18 @@ fn SearchScopes(
             {links.into_iter().map(move |(scope, label)| {
                 let navigate = navigate.clone();
                 view! {
-                <a class=ButtonVariant::Tonal.classes() id=format!("search-scope-{}", scope.param())
-                    href=move || context.with(|context| context.search_in(scope).href(None))
+                <a class="vk-discovery-option" id=format!("search-scope-{}", scope.param())
+                    href=move || href(scope)
                     on:click=move |event: leptos::ev::MouseEvent| {
-                        if event.button() == 0 && !event.ctrl_key() && !event.meta_key()
-                            && !event.shift_key() && !event.alt_key() && is_mobile_search()
-                            && browse_scroll_y.get_untracked().is_some()
-                            && context.with_untracked(|page| page.query.q.trim().is_empty())
+                        if event.button() != 0 || event.ctrl_key() || event.meta_key()
+                            || event.shift_key() || event.alt_key()
                         {
-                            event.prevent_default();
-                            let href = context.with_untracked(|page| page.search_in(scope).href(None));
-                            navigate(&href, leptos_router::NavigateOptions {
-                                replace: true, scroll: false, ..Default::default()
+                            return;
+                        }
+                        event.prevent_default();
+                        if dock.commit_composition() {
+                            navigate(&untrack(|| href(scope)), leptos_router::NavigateOptions {
+                                replace: dock.replaces_history(), scroll: false, ..Default::default()
                             });
                         }
                     }
@@ -693,7 +697,7 @@ fn SearchScopes(
                         ));
                         (active == scope).then_some("page")
                     }>
-                    {label}
+                    <span>{label}</span>
                 </a>
             }}).collect_view()}
         </nav>
@@ -896,6 +900,29 @@ struct SearchDock {
     browse_scroll_y: RwSignal<Option<f64>>,
 }
 
+impl SearchDock {
+    /// A tap may leave the field focused with a word still being composed. Leaving the field
+    /// commits that word instead of dropping it. False while the input method still holds it.
+    fn commit_composition(self) -> bool {
+        #[cfg(feature = "browser")]
+        if self.composing.get_value()
+            && let Some(field) = document()
+                .get_element_by_id("public-query")
+                .and_then(|field| {
+                    wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(field).ok()
+                })
+        {
+            let _ = field.blur();
+        }
+        !self.composing.get_value()
+    }
+
+    /// On a phone, a search opened from browse stays one history entry: Back returns to browse.
+    fn replaces_history(self) -> bool {
+        is_mobile_search() && self.browse_scroll_y.with_untracked(Option::is_some)
+    }
+}
+
 #[component]
 fn DiscoverySearch(
     context: Memo<ExploreContext>,
@@ -992,8 +1019,7 @@ fn DiscoverySearch(
         navigate(
             &next.href(None),
             leptos_router::NavigateOptions {
-                replace: is_mobile_search()
-                    && dock.is_some_and(|dock| dock.browse_scroll_y.get_untracked().is_some()),
+                replace: dock.is_some_and(SearchDock::replaces_history),
                 scroll: false,
                 ..Default::default()
             },
@@ -1018,7 +1044,15 @@ fn DiscoverySearch(
                 compact_placeholder=if is_tag { "Tìm trong thẻ" } else { "Tìm kiếm" }
                 name="q"
                 variant=SearchVariant::Bar
-                value=buffer on_input=move |input: vink_ui::TextInput| buffer.set(input.value)
+                value=buffer
+                on_input=move |input: vink_ui::TextInput| {
+                    // The field also ends a composition whose end event was lost.
+                    if let Some(dock) = dock {
+                        dock.composing.set_value(input.composing);
+                    }
+                    buffer.set(input.value);
+                }
+                submit_at_end=dock.is_some()
                 leading=move || dock.map(|dock| view! {
                     <SearchDockBack id="close-public-search" label="Đóng tìm kiếm" on_press=dock.close />
                 })
