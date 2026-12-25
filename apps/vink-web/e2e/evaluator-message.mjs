@@ -624,7 +624,10 @@ async function deleteAndCheck(page, other, base, work, {
     assert.ok(saved.cache?.split(',').some(directive => directive.trim() === 'no-store'));
     const row = saved.body.items.find(item => item.work_id === work);
     assert.equal(row.kind, 'author_deleted');
-    assert.ok(!('title' in row) && !('author' in row));
+    // The saved-works contract sends the byline and first public time, never the title or a link (#1270).
+    const allowed = ['kind', 'work_id', 'generation', 'author', 'first_published_at'];
+    assert.deepEqual(Object.keys(row).filter(key => !allowed.includes(key)), []);
+    assert.ok(row.author);
     if (profileUrl) {
       const profile = await (await fetch(profileUrl)).json();
       assert.ok(!(profile.publications?.works ?? []).some(item => item.work_id === work));

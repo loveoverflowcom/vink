@@ -4,7 +4,7 @@ import { pagedWake } from './paged-wake.mjs';
 // SQL publications in the dedicated phase qualify public reading, never author publication.
 import { discoveryChipGeometry } from './discovery-chip-geometry.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
-import { collectElementAccessibility } from './visual-evidence.mjs';
+import { APPEARANCE_SETTLED, collectElementAccessibility } from './visual-evidence.mjs';
 import { taxonomyRequestLedger } from './discovery-taxonomy-ledger.mjs';
 
 // The fixture disables reputation reads. Following is available only to a member.
@@ -1330,6 +1330,8 @@ async function unifiedSearch(page, { args, check, textContrast }) {
         return document.documentElement.scrollWidth <= innerWidth + 1
           && document.querySelectorAll('.vk-search-scopes [aria-current=page]').length === 1;
       })()`), `#677 scope labels reflow at ${width}/${theme}/${size}`);
+      // The scope click above can still be fading its chip; Chrome reports that colour as oklab.
+      await page.waitFor(APPEARANCE_SETTLED, `scope chip colours settled at ${width}/${theme}/${size}`);
       await textContrast(page, theme, 'Search R1 scopes', [allLink, workLink, authorLink]);
       const inset = await page.eval(`(() => {
         const dock = document.querySelector('#discovery-search-dock');
