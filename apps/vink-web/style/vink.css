@@ -4154,10 +4154,11 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-public-row__eyebrow {
   color: var(--vk-tertiary);
   font-size: var(--vk-type-caption-size);
-  font-weight: var(--vk-type-label-weight);
+  font-weight: var(--vk-type-section-weight);
   line-height: var(--vk-type-caption-line-height);
 }
 .vk-discovery .vk-public-row__main > .vk-public-row__eyebrow {
+  font-weight: var(--vk-type-label-weight);
   order: -1;
   display: flex;
   flex-wrap: wrap;

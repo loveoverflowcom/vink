@@ -792,12 +792,12 @@
 /* VDR-DESK-TABS@r2 (#1346, CHOICE-01 A): secondary ink and tighter cadence at the foot of flat
    work rows (Khám phá, hồ sơ; #1371 reuses this for Bàn viết). Base .vk-work-stats stays intact. */
 .vk-work-stats--quiet {
-  column-gap: 0.875rem;
+  column-gap: 14px;
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-label-size);
   font-weight: var(--vk-type-body-weight);
 }
-.vk-work-stats--quiet .vk-work-stat { gap: 0.3125rem; }
+.vk-work-stats--quiet .vk-work-stat { gap: 5px; }
 .vk-work-stats--quiet .vk-work-stat > .vk-ui-icon,
 .vk-work-stats--quiet .vk-work-stat > [data-icon="pen-flight"] {
   inline-size: var(--vk-size-icon-sm);

@@ -2757,7 +2757,9 @@ fn WorkCardRow(
                 let navigate = navigate.clone();
                 let query = context.query.q.clone();
                 let author = adapters::card_author(&work, cached_unverified.get());
-                let primary_tag = work.tags.first().map(|tag| tag.label.clone());
+                let form = work.tags.iter()
+                    .find(|tag| tag.facet == "form" && !tag.label.trim().is_empty())
+                    .map(|tag| tag.label.clone());
                 let excerpt = work
                     .excerpt
                     .clone()
@@ -2810,9 +2812,9 @@ fn WorkCardRow(
                                     }
                                 }>{highlighted_text(&work.title, &query)}</a>
                             </h2>
-                            {(primary_tag.is_some() || date.is_some()).then(|| view! {
+                            {(form.is_some() || date.is_some()).then(|| view! {
                                 <div data-nosnippet="" class="vk-public-row__eyebrow wrap-anywhere">
-                                    {primary_tag.map(|tag| view! { <span class="vk-public-row__tag">{tag}</span> })}
+                                    {form.map(|tag| view! { <span class="vk-public-row__tag">{tag}</span> })}
                                     {date}
                                 </div>
                             })}
@@ -3683,7 +3685,9 @@ mod tests {
         let full = crate::contract::WorkCard {
             work_id: "44444444-4444-4444-8444-444444444444".into(),
             title: "Ngõ chiều mưa".into(),
-            excerpt: Some("Mưa khẽ chạm vào ô cửa nhỏ\nMột dòng còn đợi nét mực khô".into()),
+            excerpt: Some(
+                "Mưa khẽ chạm vào ô cửa nhỏ\nGió về\n\nMột dòng còn đợi nét mực khô".into(),
+            ),
             author_display_name: "Công Tằng Tôn Nữ Hoàng Thị Phương Khanh".into(),
             author: None,
             published_at: "2026-12-22T08:00:00Z".into(),
@@ -3737,7 +3741,8 @@ mod tests {
                 && html.contains("title=\"Chưa có Thấm\"")
                 && html.contains("title=\"1.528 nhận xét\"")
                 && html.contains(">1,5 N</span>")
-                && html.contains("Mưa khẽ chạm vào ô cửa nhỏ\nMột dòng còn đợi nét mực khô"),
+                && html
+                    .contains("Mưa khẽ chạm vào ô cửa nhỏ\nGió về\n\nMột dòng còn đợi nét mực khô"),
             "{html}"
         );
 
@@ -3758,7 +3763,7 @@ mod tests {
             "cached unverified work must never show stale counts: {unverified}"
         );
 
-        // Deleted author, absent tag/date, blank excerpt and absent stats leave no empty slots.
+        // A theme without a form must not fill the missing form slot.
         let sparse = crate::contract::WorkCard {
             work_id: "55555555-5555-4555-8555-555555555555".into(),
             title: "Bài không trích đoạn".into(),
@@ -3770,7 +3775,12 @@ mod tests {
             published_at: "2026-12-22T08:00:00Z".into(),
             first_published_at: None,
             child_tags: vec![],
-            tags: vec![],
+            tags: vec![PublicTagDto {
+                tag_id: "22222222-2222-4222-8222-222222222222".into(),
+                facet: "theme".into(),
+                label: "Tuổi thơ".into(),
+                slug: "tuoi-tho".into(),
+            }],
             stats: None,
         };
         let sparse_html = render(

@@ -29,8 +29,12 @@ async function publicLoading(page, args, check) {
     const rows = [...document.querySelectorAll('[data-testid=discovery-loading] .vk-ui-skeleton--work-row')];
     if (rows.length !== 3) return false;
     const first = getComputedStyle(rows[0]), second = getComputedStyle(rows[1]);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const pad = rows[0].clientWidth >= 32 * rem ? 1.5 * rem : 1.25 * rem;
     return first.backgroundColor === 'rgba(0, 0, 0, 0)' && first.borderTopLeftRadius === '0px'
-      && first.borderTopWidth === '0px' && second.borderTopWidth === '1px';
+      && first.borderTopWidth === '0px' && second.borderTopWidth === '1px'
+      && parseFloat(first.paddingTop) === rem / 2 && parseFloat(first.paddingBottom) === pad
+      && parseFloat(second.paddingTop) === pad && parseFloat(second.paddingBottom) === pad;
   })()`), 'a waiting work list shows three flat work-row skeletons');
   const shell = () => page.eval("JSON.stringify([...document.querySelectorAll('.vk-explore__top, .vk-explore-modes, #bottom-navigation')].map(el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}))");
   const before = await shell();
@@ -546,7 +550,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     })()`);
     check(cardLayout.named && cardLayout.flat && cardLayout.date && cardLayout.ordered && cardLayout.square && cardLayout.fits && Math.abs(cardLayout.diameter - 28 * scale / 100) < 1,
       '#1346 VDR-DESK-TABS@r2 flat row on bg-page with 1px hairline, plain tertiary eyebrow, 4-line excerpt, author left and quiet stats right ' + [theme,width,scale,JSON.stringify(cardLayout)].join('/'));
-    if (width === 390 && scale === 100) {
+    if (width === 390 && [100, 200].includes(scale)) {
       // VDR-DESK-TABS@r2 / VDR-WORK-VIEWS@r6 (#1346): quiet stats with 20px icons, 14/400 numbers,
       // 5px/14px gaps, secondary ink; a zero is the icon alone and its full name lives in tooltip and AX.
       const stats = await page.eval(`(() => {
@@ -576,7 +580,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       })()`);
       check(
         stats && stats.variant === 'quiet' && stats.color === stats.expectedColor
-          && stats.fontSize === '14px' && stats.fontWeight === '400' && stats.columnGap === '14px'
+          && parseFloat(stats.fontSize) === 14 * scale / 100 && stats.fontWeight === '400' && stats.columnGap === '14px'
           && Array.isArray(stats.items) && stats.items.length >= 2
           && stats.items.map(s => s.icon).join(',').startsWith('pen-flight,chat-bubble-outline')
           && stats.items.every(s => s.width === 20 && s.gap === '5px' && s.title === s.said
@@ -598,6 +602,22 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         card.ordered && card.overflow <= 1,
         `320px / 200% ${theme}: enlarged card stacks without overflow (${JSON.stringify(card)})`,
       );
+    }
+    if ([320,390,834,1440].includes(width) && [100,200].includes(scale)) {
+      await page.eval("document.querySelector('#community-stream').focus({preventScroll:true})");
+      await page.key('Tab');
+      const ring = await page.eval(`(() => {
+        const row = document.querySelector('.vk-public-row');
+        const link = row.querySelector('.vk-public-row__link');
+        const box = row.getBoundingClientRect(), style = getComputedStyle(link, '::after');
+        const offset = parseFloat(style.outlineOffset), ink = offset + parseFloat(style.outlineWidth);
+        return link.matches(':focus-visible') && style.outlineStyle === 'solid'
+          && box.left >= ink && box.right + ink <= innerWidth + 1
+          && box.top + parseFloat(style.top) - offset < row.querySelector('.vk-public-row__eyebrow').getBoundingClientRect().top
+          && parseFloat(style.bottom) >= ink && row.scrollWidth <= row.clientWidth + 1;
+      })()`);
+      check(ring, '#1346 keyboard ring clears the eyebrow, viewport and divider ' + [theme,width,scale].join('/'));
+      await page.eval('document.activeElement.blur(); scrollTo(0, 0)');
     }
     if ([320,390,834,1440].includes(width)) await page.capture('discovery-' + [theme,width,scale].join('-'), {
       boundary: 'real-public-api',
@@ -1662,7 +1682,10 @@ async function taxonomyBranches(page, { args, check }) {
 export async function discoveryCorpus(page, { args, check, textContrast }) {
   await unifiedSearch(page, { args, check, textContrast });
   await typedSearch(page, { args, check });
-  await publicLoading(page, args, check);
+  for (const width of [390, 1440]) {
+    await page.viewport(width, 900);
+    await publicLoading(page, args, check);
+  }
   await invalidCursorRecovery(page, args, check);
   await discoveryChipGeometry(page, { args, check });
   const load = async path => (await fetch(args.base+path)).json();

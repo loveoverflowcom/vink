@@ -98,7 +98,16 @@ async function captureLayouts(page, check, name, target) {
           await document.fonts.ready;
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           const targets = [...document.querySelectorAll(${JSON.stringify(target)})];
+          const stats = document.querySelector('.vk-profile-work > .vk-work-stats');
+          const rem = parseFloat(getComputedStyle(root).fontSize);
+          const box = stats?.getBoundingClientRect(), row = stats?.parentElement.getBoundingClientRect();
+          const edge = row?.width < 20 * rem ? 'left' : 'right';
           return {
+            quiet: !!stats && Math.abs(box[edge] - row[edge]) <= 1
+              && parseFloat(getComputedStyle(stats).fontSize) === 0.875 * rem
+              && getComputedStyle(stats).columnGap === '14px'
+              && [...stats.children].every(el => getComputedStyle(el).columnGap === '5px'
+                && el.querySelector('[data-icon]').getBoundingClientRect().width === 20),
             width: root.clientWidth, scroll: root.scrollWidth, targets: targets.length,
             inside: targets.every(el => {
               const rect = el.getBoundingClientRect();
@@ -106,7 +115,7 @@ async function captureLayouts(page, check, name, target) {
             })
           };
         })()`);
-        check(facts.targets > 0 && facts.inside && facts.scroll <= facts.width + 1,
+        check((name !== 'public' || facts.quiet) && facts.targets > 0 && facts.inside && facts.scroll <= facts.width + 1,
           `#292/#293 ${name} ${width}px ${theme} ${scale}% ${JSON.stringify(facts)}`);
         if (width === 320 && theme === 'dark' && scale === 200 ||
             width === 1440 && theme === 'light' && scale === 100) {

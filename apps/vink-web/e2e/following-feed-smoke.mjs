@@ -375,8 +375,22 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   ) ORDER BY f.first_published_at DESC, f.work_id DESC)
     FROM work_first_publications f JOIN publications p USING(work_id)
     WHERE f.provenance='exact' AND f.work_id IN (${bWorks.map(literal).join(',')});`));
+  await page.viewport(1440, 900);
+  const reload = await holdAnswer(page, 'GET', API);
   await page.goto(base + FEED);
+  check(await reload.held() === 200, 'direct Following reload awaits the real feed');
+  const placeholder = '[data-feed-state=loading] [data-shown=true] .vk-ui-skeleton--work-row';
+  await page.waitFor(q(placeholder), 'Following shows flat rows before the first page arrives');
+  const firstBox = selector => page.eval(`(() => {
+    const {x, y, width} = ${q(selector)}.getBoundingClientRect();
+    return [x, y, width];
+  })()`);
+  const waiting = await firstBox(placeholder);
+  await reload.finish();
   await page.waitFor(`${ROWS}===12 && ${q('#feed-load-more')}`, 'direct reload reads the current Feed after republishing');
+  const landed = await firstBox('#following-cards > li');
+  check(waiting.every((v, i) => Math.abs(v - landed[i]) <= 1),
+    '#1346 first Following row lands on its placeholder ' + JSON.stringify({waiting, landed}));
   const workFacts = await page.eval(`Array.from(document.querySelectorAll('#following-cards > li'), row => ({
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone, id: row.dataset.workId, date: row.querySelector('time')?.dateTime,
     label: row.querySelector('time')?.textContent, excerpt: row.querySelector('.vk-public-row__excerpt')?.textContent,

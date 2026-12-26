@@ -1547,6 +1547,12 @@ async function states(page, cdp) {
   // Lawful region states render as their layout says.
   await page.open('state.loading');
   check(await page.eval(`[...document.querySelectorAll('.vk-ui-region')].every((r) => r.getAttribute('aria-busy') === 'true' && r.querySelector('.vk-ui-skeleton[aria-hidden=true]'))`), 'initial loading: skeleton is decorative and the region is aria-busy');
+  check(await page.eval(`(() => {
+    const rows = document.querySelectorAll('.vk-ui-skeleton--work-row');
+    return rows.length === 3 && getComputedStyle(rows[0]).borderTopWidth === '0px'
+      && getComputedStyle(rows[1]).borderTopWidth === '1px'
+      && getComputedStyle(rows[0]).backgroundColor === 'rgba(0, 0, 0, 0)';
+  })()`), '#1346 loading includes three flat work rows with dividers');
   check((await running('.vk-ui-skeleton')) >= 1, 'SurfacePulse runs by default');
   await page.open('state.loading', 'slow');
   check((await text('.vk-ui-notice[data-tone=info]'))?.includes('Vẫn đang tải'), 'slow loading is an info notice, not an error');
