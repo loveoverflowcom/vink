@@ -1,14 +1,14 @@
 # Hàng bài ở Khám phá và Bàn viết · Web và CMP
 
-LayoutSpec r2, 26/12/2026 · bộ thiết kế trên Drive: [vink-1346-work-list-r1](https://drive.google.com/drive/folders/1K-osdVpl73mSiMsACK-a_mzajbqW9J0u) ·
+LayoutSpec r2, 26/12/2026 · bộ thiết kế trên Drive: [vink-1346-work-list-r2](https://drive.google.com/drive/folders/1LaDci6-XaPD411aF-PjSuPuBU6RsP3Xh) ·
 [canvas Vink Mobile, trang Web](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws)
 
 | Chiều | Trạng thái |
 | --- | --- |
 | Sản phẩm | [`VDR-DESK-TABS@r1`](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) đã chọn danh sách phẳng cho Khám phá và hồ sơ. Ngày 26/12/2026 chủ sản phẩm muốn dùng khung tablet của CMP cho cả Web. Khung này để tác giả và số liệu ở cuối hàng, khác r1. Cùng ngày chủ sản phẩm muốn Bàn viết theo cùng khung, thao tác ở cuối hàng, icon số liệu to hơn. Tất cả ghi trong [`VDR-DESK-TABS@r2`](../../decisions/proposals/writing/VDR-DESK-TABS.r2.toml), đang `PENDING`. |
 | Mốc thị giác | `NO_APPROVED_REFERENCE` |
-| Triển khai | Chưa có mã: [#1346](https://github.com/loveoverflowcom/vink/issues/1346) cho Web, [#1347](https://github.com/loveoverflowcom/vink/issues/1347) cho CMP. Web đang dùng thẻ rời theo [R4.3 §4](../../design-system/application-layout.md#4-khám-phá); `WorkCard` của CMP đang là mặt nền bo góc. |
-| Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. Lượt thử đó dùng icon 16 và số 13 của r1; cỡ r2 và Bàn viết mới có mock tĩnh trên canvas, chưa thử trên trang thật. Ảnh và CSS trên Drive còn theo r1. |
+| Triển khai | Chưa có mã: [#1346](https://github.com/loveoverflowcom/vink/issues/1346) cho Khám phá Web, [#1371](https://github.com/loveoverflowcom/vink/issues/1371) cho Bàn viết Web, [#1347](https://github.com/loveoverflowcom/vink/issues/1347) và [#1348](https://github.com/loveoverflowcom/vink/issues/1348) cho CMP. Web đang dùng thẻ rời theo [R4.3 §4](../../design-system/application-layout.md#4-khám-phá); `WorkCard` của CMP đang là mặt nền bo góc. |
+| Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. Lượt thử dùng cỡ số liệu r2. Bàn viết mới chạy qua trong preview HTML ở 320, 390 và 768 px, chữ 100%, 150%, 200%, sáng và tối; chưa thử trên trang thật. |
 
 Áp dụng cho Tất cả, Đang theo dõi, kết quả tìm tác phẩm, trang thẻ và danh sách tác phẩm của hồ sơ. Hồ sơ trên Web đã phẳng sẵn:
 chỉ đưa số liệu về cỡ, màu và mép phải như bảng dưới, không thêm tên tác giả. Bàn viết dùng cùng khung với các khác biệt ở [mục riêng](#bàn-viết). Không áp dụng cho Đã lưu,

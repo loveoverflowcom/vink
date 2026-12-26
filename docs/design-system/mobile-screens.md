@@ -3,7 +3,7 @@
 LayoutSpec r3, 26/12/2026 · liên quan [#1104](https://github.com/loveoverflowcom/vink/issues/1104),
 [#1117](https://github.com/loveoverflowcom/vink/issues/1117) ·
 [canvas Vink Mobile](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws) (riêng tư, chủ sản phẩm mở được) ·
-[ảnh và bản bấm thử trên Drive](https://drive.google.com/drive/folders/1K-osdVpl73mSiMsACK-a_mzajbqW9J0u)
+[ảnh và bản bấm thử trên Drive](https://drive.google.com/drive/folders/1LaDci6-XaPD411aF-PjSuPuBU6RsP3Xh)
 
 | Chiều | Trạng thái |
 | --- | --- |
