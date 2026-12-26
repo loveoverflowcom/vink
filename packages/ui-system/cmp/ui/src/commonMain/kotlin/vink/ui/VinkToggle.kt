@@ -152,7 +152,7 @@ data class ToggleCopy(
     val pendingOn: String = "Đang gửi…",
     val pendingOff: String = "Đang gửi…",
     val uncertain: String = "Chưa xác nhận được.",
-    val failed: String = "Chưa thực hiện được. Bạn có thể thử lại.",
+    val failed: String = "Chưa thực hiện được",
     val unknown: String = "Chưa rõ trạng thái.",
     val reconcile: String = "Kiểm tra lại",
 ) {
@@ -277,7 +277,9 @@ fun VinkToggleAction(
                     VinkText(note, Modifier.align(Alignment.CenterVertically).semantics { liveRegion = LiveRegionMode.Polite }, TypeRole.Caption, TextTone.Muted)
                 }
                 if (view.reconcile) {
-                    VinkButton(copy.reconcile, onPress = { onRecover(RecoveryIntent.Reconcile) }, variant = ButtonVariant.Text)
+                    VinkButton(copy.reconcile, onPress = { onRecover(RecoveryIntent.Reconcile) }, variant = ButtonVariant.Text, leading = IconName.Refresh)
+                } else if (view.note == ToggleNote.Failed && view.dispatch != null) {
+                    VinkButton("Thử lại", { onSet(view.dispatch) }, variant = ButtonVariant.Text, leading = IconName.Refresh)
                 }
             }
         }

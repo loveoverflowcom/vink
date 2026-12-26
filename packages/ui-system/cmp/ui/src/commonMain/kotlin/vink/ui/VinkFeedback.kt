@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -306,6 +308,7 @@ fun VinkStatePanel(
                         action.label,
                         { onRecover(action.intent) },
                         variant = if (i == 0) ButtonVariant.Filled else ButtonVariant.Text,
+                        leading = recoveryIcon(action.intent),
                         state = if (pending?.intent == action.intent) ActionState.Pending(pending.status) else ActionState.Enabled,
                     )
                 }
@@ -314,6 +317,15 @@ fun VinkStatePanel(
         }
         content.code?.let { VinkText("Mã: $it", role = TypeRole.Caption, tone = TextTone.Muted) }
     }
+}
+
+private fun recoveryIcon(intent: RecoveryIntent) = when (intent) {
+    RecoveryIntent.Retry, RecoveryIntent.Reconcile -> IconName.Refresh
+    RecoveryIntent.Reauthenticate -> IconName.Login
+    RecoveryIntent.Return -> IconName.ArrowBack
+    RecoveryIntent.ClearFilter -> IconName.Close
+    RecoveryIntent.Export -> IconName.Download
+    RecoveryIntent.Start -> IconName.Add
 }
 
 @Composable
@@ -350,6 +362,8 @@ private fun NoticeBox(
                     // Aligned with the message; the 48dp target comes from the height and min width.
                     contentPadding = PaddingValues(horizontal = 0.dp),
                 ) {
+                    VinkIcon(recoveryIcon(it.intent), size = IconSize.Small, tint = ink)
+                    Spacer(Modifier.width(VinkDimens.Space2))
                     Text(it.label, style = vink.text(VinkTextRoles.Label).copy(fontWeight = FontWeight(VinkTextRoles.Label.weight), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
                 }
             }
@@ -735,7 +749,7 @@ fun VinkContentRegion(
                 is RegionNotice.Refresh -> {
                     val p = problemFor(notice.kind)
                     VinkInlineNotice(
-                        notice.kind.tone, p.message, title = p.title,
+                        notice.kind.tone, p.message.ifBlank { p.title }, title = p.title.takeIf { p.message.isNotBlank() },
                         action = p.actions.firstOrNull { it.intent == RecoveryIntent.Retry }, onRecover = onRecover,
                     )
                 }
