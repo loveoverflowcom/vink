@@ -10,8 +10,9 @@ LayoutSpec r1, 26/12/2026 · bộ thiết kế trên Drive: [vink-work-list-r1](
 | Triển khai | Chưa có mã. Web đang dùng thẻ rời theo [R4.3 §4](../../design-system/application-layout.md#4-khám-phá); `WorkCard` của CMP đang là mặt nền bo góc. |
 | Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. |
 
-Áp dụng cho Tất cả, Đang theo dõi, kết quả tìm tác phẩm, trang thẻ và danh sách tác phẩm của hồ sơ. Không áp dụng cho
-Bàn viết (giữ thẻ PA2), Đã lưu, Đọc gần đây và bảng Xếp hạng.
+Áp dụng cho Tất cả, Đang theo dõi, kết quả tìm tác phẩm, trang thẻ và danh sách tác phẩm của hồ sơ. Hồ sơ trên Web đã phẳng sẵn:
+chỉ đưa số liệu về cỡ, màu và mép phải như bảng dưới, không thêm tên tác giả. Không áp dụng cho Bàn viết (giữ thẻ PA2), Đã lưu,
+Đọc gần đây và bảng Xếp hạng.
 
 ## Cây vùng
 
@@ -78,7 +79,9 @@ Nét ngăn hàng chỉ đạt 1,31 (sáng) và 2,05 (tối). Nét là trang trí
 ## Việc khi triển khai
 
 - **Web:** `.vk-public-row` trong [vink.css](../../../apps/vink-web/style/vink.css), `WorkCardRow` trong [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs)
-  (đưa số liệu ra sau tác giả trong DOM), khung chờ `SkeletonShape::Card` cần một hình phẳng riêng vì Bàn viết vẫn dùng thẻ.
+  (đưa số liệu ra sau tác giả trong DOM), khung chờ `SkeletonShape::Card` cần một hình phẳng riêng vì Bàn viết và hàng chờ duyệt vẫn dùng thẻ.
+  Đã lưu dùng chung lớp `.vk-public-row`, nên giữ các luật mới trong `.vk-discovery`. Hồ sơ nằm ở
+  [handle.rs](../../../apps/vink-web/src/pages/handle.rs) với lớp `.vk-profile-work`.
 - **Phép kiểm đang khóa kiểu cũ:** [discovery-smoke.mjs](../../../apps/vink-web/e2e/discovery-smoke.mjs) đòi nền `bg-content`, bo 20, khe 8, trích đoạn tối đa 2 dòng, số liệu bên trái
   tác giả, icon 22/20/20. Đổi các ý này theo bảng trên, giữ nguyên các phép kiểm tên đọc, số 0, tràn ngang và tiêu điểm.
 - **CMP:** `WorkCard` trong [Patterns.kt](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt) và mẫu `screen.explore`.
