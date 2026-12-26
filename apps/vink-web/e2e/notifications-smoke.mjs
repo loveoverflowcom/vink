@@ -917,8 +917,9 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     && latest(markAll).body.up_to_snapshot === 's1.45.A', '#602 retry sends the same snapshot exactly once');
 
   // Two day groups in the first page, so the popover renders the day labels the matrix measures.
-  const recent = source[2].updated_at;
-  source[2].updated_at = source[3].updated_at;
+  const { rows } = controlled;
+  const recent = rows[2].updated_at;
+  rows[2].updated_at = rows[3].updated_at;
   await page.goto(`${args.base}/`);
   await page.waitFor(`${mounted} && ${visible(mobile)}`, 'mobile home');
   state.marked = false;
@@ -982,7 +983,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
       }
     }
   }
-  source[2].updated_at = recent;
+  rows[2].updated_at = recent;
   mkdirSync(dirname(args.state), { recursive: true });
   writeFileSync(join(dirname(args.state), 'notifications-geometry.json'), JSON.stringify(report, null, 2));
 
