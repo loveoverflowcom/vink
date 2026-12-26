@@ -199,6 +199,20 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
         .bind(Uuid::parse_str(appointment["grant_id"].as_str().unwrap()).unwrap()).bind(admin).fetch_all(&pool).await.unwrap();
     assert_eq!(events, ["appointed", "renewed", "revoked"]);
 
+    // Seats, appointments and group membership name the person acted on; a group has none.
+    let audit = staff_resource(&app, "GET", "/system/audit", admin, None, StatusCode::OK).await;
+    let person = |action: &str| {
+        let items = audit["items"].as_array().unwrap();
+        let event = items.iter().find(|e| e["action_kind"] == action).unwrap();
+        event["target_person"]["principal_id"].clone()
+    };
+    assert_eq!(person("seat_added"), admin.to_string());
+    assert_eq!(person("moderator_renewed"), first.to_string());
+    assert_eq!(person("group_member_added"), first.to_string());
+    assert_eq!(person("group_created"), Value::Null);
+    let seats = staff_resource(&app, "GET", "/admin-seats", admin, None, StatusCode::OK).await;
+    assert_eq!(seats[0]["principal_id"], admin.to_string());
+
     let page1 = staff_resource(&app, "GET", "/members?limit=1", admin, None, StatusCode::OK).await;
     let cursor = page1["next_cursor"].as_str().unwrap();
     let page2 = staff_resource(

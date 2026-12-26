@@ -18,7 +18,7 @@ use super::state::{
     rfc3339_after_days,
 };
 use super::{MembersStore, browser_back};
-use crate::api::{self, Failure, MemberLookup};
+use crate::api::{self, Failure};
 use crate::reauth::Reauth;
 use crate::session::Answer;
 
@@ -36,7 +36,6 @@ struct PendingWrite {
     reason: String,
     expires_at: Option<String>,
     original_appointment_id: Option<String>,
-    hint: Option<String>,
 }
 
 fn term_options() -> Vec<ChoiceOption> {
@@ -191,32 +190,25 @@ pub fn ProfilePage() -> impl IntoView {
         else {
             return;
         };
-        let hint = store.hint_for(&pid);
         loading.set(true);
         load_error.set(None);
         lookup_note.set(None);
         leptos::task::spawn_local(async move {
-            let member_res = api::find_member_by_id(&pid, hint.as_deref()).await;
+            let member_res = api::find_member_by_id(&pid).await;
             if !read_current(&ticket) {
                 return;
             }
             match member_res {
-                Ok(MemberLookup::Found(member)) => {
+                Ok(Some(member)) => {
                     store.sync_member(&member);
                     if !member.group_ids.is_empty() {
                         store.ensure_groups();
                     }
                     profile.set(Some(member));
                 }
-                Ok(MemberLookup::NotFound) => {
+                Ok(None) => {
                     profile.set(None);
                     lookup_note.set(Some("Không tìm thấy thành viên này trong danh bạ.".into()));
-                }
-                Ok(MemberLookup::ScanLimitReached) => {
-                    lookup_note.set(Some(
-                        "Danh bạ vượt quá giới hạn quét trực tiếp (2.000 mục). Quay lại Danh sách thành viên để tìm theo tên, @handle hoặc email."
-                            .into(),
-                    ));
                 }
                 Err(err) => {
                     if err.ends_session() {
@@ -336,8 +328,7 @@ pub fn ProfilePage() -> impl IntoView {
                 }
 
                 leptos::task::spawn_local(async move {
-                    let member_res =
-                        api::find_member_by_id(&write.target_id, write.hint.as_deref()).await;
+                    let member_res = api::find_member_by_id(&write.target_id).await;
                     let seats_res = api::list_admin_seats().await;
                     if profile.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                         return;
@@ -355,7 +346,7 @@ pub fn ProfilePage() -> impl IntoView {
                         Err(_) => store.seats.with_untracked(|s| s.as_ref().map(Vec::len)),
                     };
                     match member_res {
-                        Ok(MemberLookup::Found(member)) => {
+                        Ok(Some(member)) => {
                             let name = member.display_name.clone();
                             store.sync_member(&member);
                             if principal_id.get_untracked() == write.target_id {
@@ -413,13 +404,13 @@ pub fn ProfilePage() -> impl IntoView {
                     };
                     leptos::task::spawn_local(async move {
                         let latest_member =
-                            api::find_member_by_id(&replay.target_id, replay.hint.as_deref()).await;
+                            api::find_member_by_id(&replay.target_id).await;
                         let latest_seats = api::list_admin_seats().await;
                         if profile.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                             return;
                         }
                         let (member, seats) = match (latest_member, latest_seats) {
-                            (Ok(MemberLookup::Found(member)), Ok(seats)) => (member, seats),
+                            (Ok(Some(member)), Ok(seats)) => (member, seats),
                             (Err(err), _) | (_, Err(err)) if err.ends_session() => {
                                 in_flight.update(|g| {
                                     g.finish(&replay_ticket);
@@ -427,7 +418,7 @@ pub fn ProfilePage() -> impl IntoView {
                                 store.session.refused(&err);
                                 return;
                             }
-                            (Ok(MemberLookup::NotFound), _) => {
+                            (Ok(None), _) => {
                                 in_flight.update(|g| {
                                     g.finish(&replay_ticket);
                                 });
@@ -444,17 +435,6 @@ pub fn ProfilePage() -> impl IntoView {
                                     g.finish(&replay_ticket);
                                 });
                                 load_error.set(Some(err.message()));
-                                return;
-                            }
-                            _ => {
-                                in_flight.update(|g| {
-                                    g.finish(&replay_ticket);
-                                });
-                                replay_notice.set(Some(CardNotice {
-                                    tone: Tone::Warning,
-                                    message: Failure::Conflict.message(),
-                                    reconcile: true,
-                                }));
                                 return;
                             }
                         };
@@ -525,7 +505,7 @@ pub fn ProfilePage() -> impl IntoView {
                                     return;
                                 }
                                 let after_member =
-                                    api::find_member_by_id(&replay.target_id, replay.hint.as_deref()).await;
+                                    api::find_member_by_id(&replay.target_id).await;
                                 let after_seats = api::list_admin_seats().await;
                                 if profile.is_disposed()
                                     || store.session.scope().as_ref() != Some(&scope)
@@ -544,7 +524,7 @@ pub fn ProfilePage() -> impl IntoView {
                                     }
                                     Err(_) => store.seats.with_untracked(|s| s.as_ref().map(Vec::len)),
                                 };
-                                if let Ok(MemberLookup::Found(updated)) = after_member {
+                                if let Ok(Some(updated)) = after_member {
                                     let name = updated.display_name.clone();
                                     store.sync_member(&updated);
                                     if principal_id.get_untracked() == replay.target_id {
@@ -672,7 +652,6 @@ pub fn ProfilePage() -> impl IntoView {
         };
         let original_appointment_id =
             profile.with_untracked(|p| p.as_ref().and_then(|m| m.appointment_id.clone()));
-        let hint = store.hint_for(&target_id);
 
         let write = PendingWrite {
             target_id,
@@ -680,7 +659,6 @@ pub fn ProfilePage() -> impl IntoView {
             reason: note,
             expires_at,
             original_appointment_id,
-            hint,
         };
 
         leptos::task::spawn_local(async move {

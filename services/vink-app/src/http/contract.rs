@@ -20,6 +20,7 @@ use crate::application::endorsement::{
     Capability, EndorsementOutcomeView, EndorsementResult, EndorsementSummaries, OwnEndorsement,
     OwnEndorsements, Summary,
 };
+use crate::application::moderation::StaffPerson;
 use crate::application::profile::{AuthorAttribution, AvatarRef, DELETED_AUTHOR_LABEL};
 use crate::application::taxonomy::{DraftWorkTags, SavedWorkTags};
 use crate::application::{PublicWork, PublicWorkSummary, SavedDraft};
@@ -481,6 +482,9 @@ pub struct QueueEntry {
     pub body_format: CommentFormat,
     pub body_text: String,
     pub body: String,
+    /// Public avatar of the comment writer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<AvatarRef>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     /// Send back as `expected_version` with the decision.
@@ -1136,10 +1140,16 @@ pub struct StaffAuditEventDto {
     #[serde(with = "time::serde::rfc3339")]
     pub occurred_at: OffsetDateTime,
     pub actor_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor: Option<StaffPerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor_role: Option<String>,
     pub action_kind: String,
     pub target_type: String,
     pub target_id: Option<String>,
     pub related_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_person: Option<StaffPerson>,
     pub result: Option<String>,
 }
 
@@ -1638,6 +1648,7 @@ impl From<&ModerationQueue> for ModerationQueueResponse {
                     body_text: item.body_format.visible_text(&item.body),
                     body_format: item.body_format,
                     body: item.body.clone(),
+                    avatar: item.avatar.clone(),
                     created_at: item.created_at,
                     version: item.version.get(),
                     can_decide: item.can_decide,
@@ -2897,6 +2908,7 @@ mod tests {
                         work_title: title.clone(),
                         is_root: true,
                         writer: person(2, "Minh"),
+                        avatar: Some(crate::http::proto_fixtures::avatar()),
                         body_format: Default::default(),
                         body: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
                         created_at: AT,
@@ -2909,6 +2921,7 @@ mod tests {
                         work_title: title,
                         is_root: false,
                         writer: person(7, "Lan"),
+                        avatar: None,
                         body_format: Default::default(),
                         body: "Mình cũng thấy vậy.".into(),
                         created_at: AT,

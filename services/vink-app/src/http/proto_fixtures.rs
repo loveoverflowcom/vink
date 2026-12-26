@@ -54,6 +54,30 @@ pub(crate) fn assert_pair<T: Serialize + ToProto>(json: &str, pb: &str, value: &
     assert_pb(pb, value);
 }
 
+pub(crate) fn avatar() -> crate::application::profile::AvatarRef {
+    crate::application::profile::AvatarRef {
+        id: "mau".into(),
+        url_128: "/_h/0123456789abcdef/avatars/mau-128.webp".into(),
+        url_256: "/_h/0123456789abcdef/avatars/mau-256.webp".into(),
+    }
+}
+
+/// Someone a Staff fixture names, active and with an address.
+pub(crate) fn person(
+    id: &str,
+    name: &str,
+    handle: &str,
+    avatar: Option<crate::application::profile::AvatarRef>,
+) -> crate::application::moderation::StaffPerson {
+    crate::application::moderation::StaffPerson::new(
+        uuid::Uuid::parse_str(id).unwrap(),
+        name.into(),
+        Some(handle.into()),
+        avatar,
+        "active".into(),
+    )
+}
+
 /// A typed refusal in Protobuf, the same envelope the JSON fixture carries.
 pub(crate) fn assert_error(name: &str, error: ApiError) {
     let envelope = error.envelope();
@@ -1209,7 +1233,6 @@ mod community {
     use super::*;
     use crate::application::author_discovery::AuthorPage;
     use crate::application::handle::AuthorRef;
-    use crate::application::profile::AvatarRef;
     use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry, RatingRank};
     use crate::domain::discussion::body::CommentFormat;
     use crate::domain::document::DocumentData;
@@ -2301,11 +2324,7 @@ mod community {
                 }),
                 author_id: VIEWER.into(),
                 author_name: "Nhật Ánh".into(),
-                avatar: Some(AvatarRef {
-                    id: "mau".into(),
-                    url_128: "/_h/0123456789abcdef/avatars/mau-128.webp".into(),
-                    url_256: "/_h/0123456789abcdef/avatars/mau-256.webp".into(),
-                }),
+                avatar: Some(super::avatar()),
                 decision_version: 1,
                 origin: "automation_paused".into(),
                 version: 2,
@@ -2373,6 +2392,7 @@ mod community {
                         body_format: CommentFormat::Plain,
                         body_text: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
                         body: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
+                        avatar: Some(super::avatar()),
                         created_at: datetime!(2026-11-03 08:00 UTC),
                         version: 1,
                         can_decide: true,
@@ -2386,6 +2406,7 @@ mod community {
                         body_format: CommentFormat::Plain,
                         body_text: "Mình cũng thấy vậy.".into(),
                         body: "Mình cũng thấy vậy.".into(),
+                        avatar: None,
                         created_at: datetime!(2026-11-03 08:00 UTC),
                         version: 1,
                         can_decide: true,

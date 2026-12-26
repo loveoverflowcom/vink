@@ -2,6 +2,7 @@ use sqlx::{PgPool, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::people::{self, People};
 use super::{admin_read_snapshot, load_automation};
 use crate::application::moderation::ModerationActionError;
 use crate::domain::ids::PrincipalId;
@@ -16,11 +17,15 @@ pub struct AuditRecord {
     id: Uuid,
     position_version: i64,
     pub actor_id: Option<Uuid>,
+    /// As the source row recorded it; `None` when it does not.
+    pub actor_role: Option<String>,
     pub action_kind: String,
     pub target_type: String,
     pub target_id: Option<Uuid>,
     pub related_id: Option<Uuid>,
     pub result: Option<String>,
+    /// Seat holder, appointee or group member.
+    pub person_id: Option<Uuid>,
 }
 
 impl AuditRecord {
@@ -38,14 +43,14 @@ pub async fn audit(
     pool: &PgPool,
     reader: PrincipalId,
     page: &AuditQuery<'_>,
-) -> Result<Vec<AuditRecord>, ModerationActionError> {
+) -> Result<(Vec<AuditRecord>, People), ModerationActionError> {
     let mut tx = admin_read_snapshot(pool, reader).await?;
     // Filter selectivity varies by actor and action. Plan against the supplied filters.
     sqlx::query("SET LOCAL plan_cache_mode = force_custom_plan")
         .execute(&mut *tx)
         .await
         .map_err(classify)?;
-    let rows = query_as(include_str!("system_audit.sql"))
+    let rows: Vec<AuditRecord> = query_as(include_str!("system_audit.sql"))
         .bind(page.actor)
         .bind(page.action_kind)
         .bind(page.target_type)
@@ -59,8 +64,10 @@ pub async fn audit(
         .fetch_all(&mut *tx)
         .await
         .map_err(classify)?;
+    let named = rows.iter().flat_map(|row| [row.actor_id, row.person_id]);
+    let people = people::load(&mut tx, named).await?;
     tx.commit().await.map_err(classify)?;
-    Ok(rows)
+    Ok((rows, people))
 }
 
 pub async fn status(

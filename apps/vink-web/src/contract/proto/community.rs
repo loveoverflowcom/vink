@@ -764,6 +764,7 @@ mod governance {
                             body_format: comment_format(&e.body_format)?,
                             body: e.body,
                             body_text: Some(e.body_text),
+                            avatar: e.avatar.map(Into::into),
                             created_at: e.created_at_rfc3339,
                             version: e.version,
                             can_decide: e.can_decide,

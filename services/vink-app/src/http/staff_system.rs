@@ -57,7 +57,8 @@ async fn audit(
         field,
         message: "invalid audit filter or cursor".into(),
     })?;
-    let mut rows = system::audit(state.vink.store().pool(), admin.principal, &page).await?;
+    let (mut rows, people) =
+        system::audit(state.vink.store().pool(), admin.principal, &page).await?;
     let has_next = rows.len() > page.limit;
     rows.truncate(page.limit);
     let next_cursor = rows
@@ -70,10 +71,13 @@ async fn audit(
             .map(|row| StaffAuditEventDto {
                 occurred_at: row.occurred_at,
                 actor_id: row.actor_id.map(|id| id.to_string()),
+                actor: people.get(row.actor_id),
+                actor_role: row.actor_role,
                 action_kind: row.action_kind,
                 target_type: row.target_type,
                 target_id: row.target_id.map(|id| id.to_string()),
                 related_id: row.related_id.map(|id| id.to_string()),
+                target_person: people.get(row.person_id),
                 result: row.result,
             })
             .collect(),
@@ -98,4 +102,34 @@ async fn status(
             reauthentication_window_seconds: REAUTHENTICATION_WINDOW.whole_seconds(),
         },
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::proto_fixtures::{assert_pair, person};
+
+    #[test]
+    fn audit_page_names_the_actor_in_both_codecs() {
+        let actor = "44444444-4444-4444-8444-444444444444";
+        assert_pair(
+            "staff.system.audit.json",
+            "staff.system.audit.pb",
+            &StaffAuditPageDto {
+                items: vec![StaffAuditEventDto {
+                    occurred_at: time::macros::datetime!(2026-12-04 10:00 UTC),
+                    actor_id: Some(actor.into()),
+                    actor: Some(person(actor, "Quản trị thử", "quan-tri-thu", None)),
+                    actor_role: Some("admin".into()),
+                    action_kind: "work_policy_changed".into(),
+                    target_type: "automation".into(),
+                    target_id: None,
+                    related_id: None,
+                    target_person: None,
+                    result: Some("human".into()),
+                }],
+                next_cursor: None,
+            },
+        );
+    }
 }

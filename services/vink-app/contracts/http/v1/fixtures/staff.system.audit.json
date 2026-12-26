@@ -3,6 +3,13 @@
     {
       "occurred_at": "2026-12-04T10:00:00Z",
       "actor_id": "44444444-4444-4444-8444-444444444444",
+      "actor": {
+        "principal_id": "44444444-4444-4444-8444-444444444444",
+        "display_name": "Quản trị thử",
+        "handle": "quan-tri-thu",
+        "standing": "active"
+      },
+      "actor_role": "admin",
       "action_kind": "work_policy_changed",
       "target_type": "automation",
       "target_id": null,

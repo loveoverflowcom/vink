@@ -18,7 +18,7 @@ use super::proto::{rfc3339, vink::staff::reports::v1 as staff_pb};
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
 use crate::application::{
-    moderation::ModerationActionError,
+    moderation::{ModerationActionError, StaffPerson},
     reports::{ReportDetail, ReportEvent, ReportSummary},
 };
 use crate::domain::{
@@ -240,6 +240,8 @@ struct EventDto {
     version: i64,
     disposition: String,
     actor_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor: Option<StaffPerson>,
     moderator_grant_id: Option<Uuid>,
     reason: String,
     related_decision_version: Option<i64>,
@@ -253,6 +255,7 @@ impl From<ReportEvent> for EventDto {
             version: event.version,
             disposition: event.disposition,
             actor_id: event.actor_id,
+            actor: event.actor,
             moderator_grant_id: event.moderator_grant_id,
             reason: event.reason,
             related_decision_version: event.related_decision_version,
@@ -264,6 +267,8 @@ impl From<ReportEvent> for EventDto {
 #[derive(Serialize)]
 pub(super) struct StaffDetailDto {
     reporter_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reporter: Option<StaffPerson>,
     details: Option<String>,
     history: Vec<EventDto>,
 }
@@ -282,6 +287,7 @@ impl From<ReportDetail> for DetailDto {
             report: row.summary.into(),
             staff: row.staff.map(|staff| StaffDetailDto {
                 reporter_id: staff.reporter_id,
+                reporter: staff.reporter,
                 details: staff.details,
                 history: staff.history.into_iter().map(EventDto::from).collect(),
             }),
@@ -443,6 +449,7 @@ impl ToProto for StaffWire<DetailDto> {
                 .as_ref()
                 .map(|staff| staff_pb::StaffReportData {
                     reporter_id: staff.reporter_id.to_string(),
+                    reporter: staff.reporter.as_ref().map(Into::into),
                     details: staff.details.clone(),
                     history: staff
                         .history
@@ -455,6 +462,7 @@ impl ToProto for StaffWire<DetailDto> {
                             reason: event.reason.clone(),
                             related_decision_version: event.related_decision_version,
                             created_at: rfc3339(event.created_at),
+                            actor: event.actor.as_ref().map(Into::into),
                         })
                         .collect(),
                 }),
@@ -591,6 +599,8 @@ mod tests {
             fixture("reports.product.page.json")
         );
         let reporter = uuid::uuid!("22222222-2222-4222-8222-222222222222");
+        use crate::http::proto_fixtures::{avatar, person};
+        let named_reporter = person(&reporter.to_string(), "Bạn đọc thử", "ban-doc-thu", None);
         let mut feedback = work();
         feedback.report_id = FEEDBACK_REPORT;
         feedback.kind = "account_privacy_tech".into();
@@ -602,6 +612,7 @@ mod tests {
             report: feedback,
             staff: Some(StaffDetailDto {
                 reporter_id: reporter,
+                reporter: Some(named_reporter.clone()),
                 details: Some("Xin kiểm tra quyền riêng tư".into()),
                 history: vec![],
             }),
@@ -613,11 +624,18 @@ mod tests {
             report: escalated,
             staff: Some(StaffDetailDto {
                 reporter_id: reporter,
+                reporter: Some(named_reporter),
                 details: Some("Thông tin bổ sung".into()),
                 history: vec![EventDto {
                     version: 2,
                     disposition: "escalated".into(),
                     actor_id: uuid::uuid!("66666666-6666-4666-8666-666666666666"),
+                    actor: Some(person(
+                        "66666666-6666-4666-8666-666666666666",
+                        "Kiểm duyệt thử",
+                        "kiem-duyet-thu",
+                        Some(avatar()),
+                    )),
                     moderator_grant_id: Some(uuid::uuid!("77777777-7777-4777-8777-777777777777")),
                     reason: "Cần Staff xem thêm".into(),
                     related_decision_version: None,
@@ -632,9 +650,9 @@ mod tests {
             );
             use prost::Message;
             let detail = StaffWire(detail);
-            assert_eq!(
-                detail.to_proto().encode_to_vec(),
-                binary_fixture(&format!("reports.staff.{lane}.detail.pb"))
+            crate::http::proto_fixtures::assert_pb(
+                &format!("reports.staff.{lane}.detail.pb"),
+                &detail,
             );
             let queue = StaffWire(QueueDto {
                 items: vec![detail.0.report],

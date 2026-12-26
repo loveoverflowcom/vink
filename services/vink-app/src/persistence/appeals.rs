@@ -1,17 +1,19 @@
 //! Durable work appeals (MOD-10). Commands share the author/worker work lock, standing fence,
 //! and pure AppealBook. Filing is silent; only a valid conclusion writes an outbox event.
+use std::collections::HashMap;
+
 use sqlx::{PgConnection, PgPool, query, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::moderation::{load_moderation_directory, lock_admin_seat};
+use super::moderation::{load_moderation_directory, lock_admin_seat, people};
 use super::moderation_write::{
     DecisionSource, apply_pointer_effect, lock_work, sync_job_states, write_decision,
     write_publication_pointers,
 };
 use super::postgres::{classify, integrity};
 use super::principal::require_active;
-use crate::application::moderation::ModerationActionError as Error;
+use crate::application::moderation::{ModerationActionError as Error, StaffPerson};
 use crate::application::ports::StoreError;
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{AppealId, PrincipalId, RevisionId, WorkId};
@@ -53,6 +55,42 @@ pub struct AppealRecord {
     decided_by: String,
     moderator_id: Option<Uuid>,
     close_reason: Option<String>,
+}
+
+/// An appeal as Staff reads it. Product keeps [`AppealRecord`], which names nobody.
+pub struct StaffAppeal {
+    pub record: AppealRecord,
+    pub appellant: Option<StaffPerson>,
+    /// Title of the exact revision under appeal.
+    pub title: Option<String>,
+}
+
+/// Two statements for any page size. Call inside the transaction that admitted the Admin.
+async fn staff_view(
+    conn: &mut PgConnection,
+    records: Vec<AppealRecord>,
+) -> Result<Vec<StaffAppeal>, StoreError> {
+    if records.is_empty() {
+        return Ok(Vec::new());
+    }
+    let people = people::load(conn, records.iter().map(|a| Some(a.appellant_id))).await?;
+    let revisions: Vec<Uuid> = records.iter().map(|a| a.revision_id).collect();
+    let titles: HashMap<Uuid, String> =
+        query_as("SELECT id, title FROM revisions WHERE id = ANY($1) AND title IS NOT NULL")
+            .bind(&revisions)
+            .fetch_all(conn)
+            .await
+            .map_err(classify)?
+            .into_iter()
+            .collect();
+    Ok(records
+        .into_iter()
+        .map(|record| StaffAppeal {
+            appellant: people.get(Some(record.appellant_id)),
+            title: titles.get(&record.revision_id).cloned(),
+            record,
+        })
+        .collect())
 }
 
 impl AppealRecord {
@@ -236,7 +274,7 @@ pub async fn conclude(
     expected: DecisionVersion,
     verdict: AppealVerdict,
     reason: DecisionReason,
-) -> Result<AppealRecord, Error> {
+) -> Result<StaffAppeal, Error> {
     let mut tx = pool.begin().await.map_err(classify)?;
     let work: Option<Uuid> = query_scalar("SELECT work_id FROM work_appeals WHERE id = $1")
         .bind(id.as_uuid())
@@ -318,8 +356,12 @@ pub async fn conclude(
         .into_iter()
         .find(|a| a.id == id.as_uuid())
         .ok_or(Error::Internal)?;
+    let appeal = staff_view(&mut tx, vec![record])
+        .await?
+        .pop()
+        .ok_or(Error::Internal)?;
     tx.commit().await.map_err(classify)?;
-    Ok(record)
+    Ok(appeal)
 }
 
 pub async fn list_own(
@@ -351,7 +393,7 @@ pub async fn list_open(
     pool: &PgPool,
     actor: PrincipalId,
     page: &crate::domain::moderation_queue::QueueQuery,
-) -> Result<Vec<AppealRecord>, Error> {
+) -> Result<Vec<StaffAppeal>, Error> {
     let mut tx = super::moderation::queue_snapshot(pool).await?;
     let now = query_scalar("SELECT transaction_timestamp()")
         .fetch_one(&mut *tx)
@@ -362,21 +404,22 @@ pub async fn list_open(
         .require_admin(actor, now)
         .map_err(|e| Error::Forbidden(e.as_str()))?;
     let (at, id) = page.bounds();
-    Ok(query_as(APPEAL_QUEUE_SQL)
+    let records = query_as(APPEAL_QUEUE_SQL)
         .bind(actor.as_uuid())
         .bind(at)
         .bind(id)
         .bind(page.fetch())
         .fetch_all(&mut *tx)
         .await
-        .map_err(classify)?)
+        .map_err(classify)?;
+    Ok(staff_view(&mut tx, records).await?)
 }
 
 pub async fn detail(
     pool: &PgPool,
     actor: PrincipalId,
     id: AppealId,
-) -> Result<(AppealRecord, String, DocumentData, super::RevisionImages), Error> {
+) -> Result<(StaffAppeal, String, DocumentData, super::RevisionImages), Error> {
     let mut tx = super::discussion::read_snapshot(pool).await?;
     load_moderation_directory(&mut tx, OffsetDateTime::now_utc())
         .await?
@@ -399,5 +442,12 @@ pub async fn detail(
     let (title, document): (String, sqlx::types::Json<DocumentData>) = query_as("SELECT title, document FROM revisions WHERE work_id = $1 AND id = $2 AND content_hash = $3 AND title IS NOT NULL AND document IS NOT NULL")
         .bind(row.work_id).bind(row.revision_id).bind(&row.content_digest).fetch_optional(&mut *tx).await.map_err(classify)?.ok_or(Error::NotFound)?;
     let images = super::work_images::revision_images(&mut tx, row.work_id, row.revision_id).await?;
-    Ok((row, title, document.0, images))
+    let appeal = StaffAppeal {
+        appellant: people::load(&mut tx, [Some(row.appellant_id)])
+            .await?
+            .get(Some(row.appellant_id)),
+        title: Some(title.clone()),
+        record: row,
+    };
+    Ok((appeal, title, document.0, images))
 }

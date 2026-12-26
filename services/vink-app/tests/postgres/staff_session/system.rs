@@ -81,7 +81,29 @@ async fn staff_system_audit_is_authorized_paginated_and_redacted(pool: PgPool) {
         assert_eq!(items[0]["action_kind"], expected);
         assert_eq!(items[0]["actor_id"], STAFF_ACTOR.to_string());
         assert_eq!(items[0]["occurred_at"], "2026-12-04T10:00:00Z");
-        assert_eq!(items[0].as_object().unwrap().len(), 7);
+        let mut fields: Vec<_> = items[0].as_object().unwrap().keys().collect();
+        fields.retain(|field| *field != "target_person");
+        fields.sort();
+        assert_eq!(
+            fields,
+            [
+                "action_kind",
+                "actor",
+                "actor_id",
+                "actor_role",
+                "occurred_at",
+                "related_id",
+                "result",
+                "target_id",
+                "target_type"
+            ]
+        );
+        let acted_on = items[0].get("target_person").map(|p| &p["principal_id"]);
+        let expected_person = json!(author);
+        assert_eq!(
+            acted_on,
+            (expected == "seat_added").then_some(&expected_person)
+        );
         let wire = page.to_string();
         for private in [
             REASON,
@@ -130,6 +152,13 @@ async fn staff_system_audit_is_authorized_paginated_and_redacted(pool: PgPool) {
     ))
     .unwrap();
     fixture["items"][0]["actor_id"] = json!(STAFF_ACTOR);
+    let name: String = sqlx::query_scalar("SELECT display_name FROM principals WHERE id = $1")
+        .bind(STAFF_ACTOR)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    fixture["items"][0]["actor"] =
+        json!({"principal_id":STAFF_ACTOR,"display_name":name,"standing":"active"});
     assert_eq!(page, fixture);
     for suffix in [
         "target_type=draft",

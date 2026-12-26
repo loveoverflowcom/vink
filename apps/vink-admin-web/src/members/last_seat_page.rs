@@ -15,7 +15,7 @@ use super::MembersStore;
 use super::state::{
     Blocked, FlowOwner, MAX_REASON, Step, SubjectReads, begin_subject_read, code_digits,
 };
-use crate::api::{self, Failure, MemberLookup};
+use crate::api::{self, Failure};
 use crate::reauth::Reauth;
 use crate::session::Answer;
 
@@ -81,7 +81,6 @@ pub fn LastSeatPage() -> impl IntoView {
                 && store.session.scope().as_deref() == Some(ticket.scope.0.as_str())
                 && principal_id.try_get_untracked().as_deref() == Some(ticket.scope.1.as_str())
         };
-        let hint = store.hint_for(&pid);
         leptos::task::spawn_local(async move {
             let seats_res = api::list_admin_seats().await;
             if !current() {
@@ -102,11 +101,11 @@ pub fn LastSeatPage() -> impl IntoView {
             };
             store.seats.set(Some(seats.clone()));
 
-            let member_res = api::find_member_by_id(&pid, hint.as_deref()).await;
+            let member_res = api::find_member_by_id(&pid).await;
             if !current() {
                 return;
             }
-            if let Ok(MemberLookup::Found(member)) = member_res {
+            if let Ok(Some(member)) = member_res {
                 target_display.set(Some(member.display_name.clone()));
                 store.sync_member(&member);
             }

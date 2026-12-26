@@ -1,0 +1,12 @@
+{
+  "principal_id": "22222222-2222-4222-8222-222222222222",
+  "display_name": "Tài khoản đã xóa",
+  "handle": null,
+  "standing": "deleted",
+  "admin_seat": false,
+  "is_moderator": false,
+  "appointment_id": null,
+  "appointment_expires_at": null,
+  "grant_ids": [],
+  "group_ids": []
+}

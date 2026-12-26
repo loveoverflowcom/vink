@@ -2312,7 +2312,8 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
     let app = app(&pool).await;
     let vink = seeded(&pool).await;
     let owner = dev_seed::SAMPLE_AUTHOR;
-    let reviewer = super::super::handle::create(&pool, "moderation-history", "Kiểm duyệt lịch sử")
+    let account = Uuid::new_v4();
+    let reviewer = super::super::handle::create(&pool, &account.to_string(), "Kiểm duyệt lịch sử")
         .await
         .as_uuid();
     let admin = Uuid::now_v7();
@@ -2382,6 +2383,28 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
     assert_eq!(events[2]["author_message"], "Ẩn để đối chiếu.");
     assert_eq!(events[3]["actor_id"], admin.to_string());
     assert!(!body.contains("Thân nhận xét"));
+    assert!(events[0].get("actor").is_none() && events[0].get("actor_role").is_none());
+    let old_handle = events[2]["actor"]["handle"].clone();
+    assert_eq!(
+        events[2]["actor"],
+        json!({"principal_id":reviewer,"display_name":"Kiểm duyệt lịch sử","handle":old_handle,"standing":"active"})
+    );
+    assert_eq!(events[3]["actor"]["display_name"], "Quản trị lịch sử");
+    let roles = |history: &Value| -> Vec<Value> {
+        let events = history["events"].as_array().unwrap();
+        events.iter().map(|e| e["actor_role"].clone()).collect()
+    };
+    assert_eq!(
+        roles(&before),
+        [
+            Value::Null,
+            json!("moderator"),
+            json!("moderator"),
+            json!("admin")
+        ]
+    );
+    assert!(before["work_title"].is_string());
+    assert_eq!(before["work_author"]["principal_id"], owner.to_string());
 
     for (intent, handle) in [("setup", "reviewer-cu"), ("rename", "reviewer-moi")] {
         let own = PgStore::new(pool.clone())
@@ -2401,7 +2424,12 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
         (status, cache.as_deref()),
         (StatusCode::OK, Some("no-store"))
     );
-    assert_eq!(json(&body), before);
+    // The recorded role outlives the revoked grant; only the current address changed.
+    let mut renamed = before.clone();
+    for event in [1, 2] {
+        renamed["events"][event]["actor"]["handle"] = json!("reviewer-moi");
+    }
+    assert_eq!(json(&body), renamed);
     let (status, _, audit) = call(
         &app,
         "GET",
@@ -2419,6 +2447,49 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
         comment.as_uuid().to_string()
     );
     assert!(!audit.contains("Ẩn để đối chiếu."));
+    let event = &json(&audit)["items"][0];
+    assert_eq!(event["actor"]["handle"], "reviewer-moi");
+    assert_eq!(event["actor_role"], "moderator");
+    assert!(event.get("target_person").is_none());
+
+    // The directory row and the single read agree, before and after the account is deleted.
+    let member = format!("/api/v1/staff/members/{reviewer}");
+    let (status, _, body) = call(&app, "GET", &member, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let found = json(&body);
+    assert_eq!(found["handle"], "reviewer-moi");
+    let directory = "/api/v1/staff/members?q=reviewer-moi";
+    let (_, _, body) = call(&app, "GET", directory, Some(admin), None, None).await;
+    assert_eq!(json(&body)["items"], json!([found]));
+    for unknown in ["khong-phai-id".to_string(), Uuid::now_v7().to_string()] {
+        let path = format!("/api/v1/staff/members/{unknown}");
+        let (status, _, _) = call(&app, "GET", &path, Some(admin), None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
+    }
+    let (status, _, _) = call(&app, "GET", &member, Some(reviewer), None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    PgStore::new(pool.clone())
+        .apply_account_deletion(vink_app::application::account::AccountDeletion {
+            account_id: account,
+            operation_id: Uuid::new_v4(),
+            accepted_at: time::OffsetDateTime::now_utc()
+                .replace_nanosecond(0)
+                .unwrap(),
+        })
+        .await
+        .unwrap();
+    let deleted =
+        json!({"principal_id":reviewer,"display_name":"Tài khoản đã xóa","standing":"deleted"});
+    let (status, _, body) = call(&app, "GET", &history, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json(&body)["events"][2]["actor"], deleted);
+    assert_eq!(json(&body)["events"][2]["actor_role"], "moderator");
+    let (status, _, body) = call(&app, "GET", &member, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let gone = json(&body);
+    assert_eq!(gone["display_name"], deleted["display_name"]);
+    assert_eq!(gone["standing"], "deleted");
+    assert!(gone["handle"].is_null() && gone.get("avatar").is_none());
 
     vink.remove_own_comment(principal(owner), sample_work(), comment)
         .await
@@ -2434,6 +2505,7 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
             .iter()
             .all(|e| e["reason"].is_null() && e["author_message"].is_null())
     );
+    assert!(after.get("work_title").is_none() && after.get("work_author").is_none());
 }
 
 #[path = "comment_moderation_governance/withdraw_readable.rs"]
