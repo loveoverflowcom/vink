@@ -2484,11 +2484,24 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
             problems.push(format!("{at}: ids are kebab-case"));
         }
-        if item.get("outlined").is_some() {
+        let variant = field(item, "variant");
+        let upstream = field(item, "upstream");
+        let has_outline = item.get("outlined").is_some();
+        if !matches!(
+            (variant.as_str(), has_outline),
+            ("outlined" | "single", false) | ("filled", true)
+        ) || (upstream.ends_with("/materialiconsoutlined/24px.svg") && variant != "outlined")
+        {
+            problems.push(format!(
+                "{at}: declare variant outlined, single or filled; only filled requires an outlined pair"
+            ));
+        }
+        if has_outline {
             let outline = field(item, "outlined");
             if !paired.insert(id.clone())
                 || !paired.insert(outline.clone())
-                || !doc["icons"][&outline].is_object()
+                || doc["icons"][&outline]["variant"] != "outlined"
+                || doc["icons"][&outline]["path"] == item["path"]
             {
                 problems.push(format!(
                     "{at}: `outlined` must pair two distinct registry icons exactly once"
@@ -2570,7 +2583,7 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
         }
         icons.push(Icon {
             id: id.clone(),
-            upstream: field(item, "upstream"),
+            upstream,
             usage,
             path,
         });
@@ -3028,6 +3041,27 @@ mod tests {
             doc["icons"]["edit"]["outlined"] = Value::from(name);
             let errors = generate_assets("0", &doc.to_string(), &identity, |_| true).unwrap_err();
             assert!(mentions(&errors, "`outlined`"), "{name}: {errors:?}");
+        }
+    }
+
+    #[test]
+    fn icon_defaults_cannot_be_undeclared_or_filled() {
+        let (icons, _) = asset_sources();
+        let registry: Value = serde_json::from_str(&icons).unwrap();
+        for (name, key) in [("mail", "variant"), ("bookmark", "outlined")] {
+            let mut doc = registry.clone();
+            doc["icons"][name].as_object_mut().unwrap().remove(key);
+            let errors = parse_icons(&doc.to_string(), |_| true).err().unwrap();
+            assert!(mentions(&errors, "variant"), "{errors:?}");
+        }
+        for wrong in ["login", "person", "edit-outline"] {
+            let mut doc = registry.clone();
+            doc["icons"]["edit"]["outlined"] = Value::from(wrong);
+            if wrong == "edit-outline" {
+                doc["icons"]["edit-outline"]["path"] = doc["icons"]["edit"]["path"].clone();
+            }
+            let errors = parse_icons(&doc.to_string(), |_| true).err().unwrap();
+            assert!(mentions(&errors, "must pair"), "{errors:?}");
         }
     }
 

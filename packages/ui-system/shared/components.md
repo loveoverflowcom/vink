@@ -19,7 +19,8 @@ focus của host; vẫn một target và chặn activation khi disabled/pending.
 Biểu tượng mặc định dùng nét viền, kể cả trong nút có nền màu và sau khi xác nhận
 Lưu, Thấm, Ưng hoặc Theo dõi. Chỉ mục đang chọn trên thanh điều hướng dưới hoặc bên
 dùng bản tô đặc khi có cặp tương ứng trong [danh mục](icons.json). Trạng thái hiện hành
-vẫn có nền, màu, kiểu chữ và `current`/`selected`. Avatar và logo giữ nguyên. Xem [LayoutSpec](../../../docs/design-system/application-layout.md).
+vẫn có nền, màu, kiểu chữ và `current`/`selected`. Avatar và logo giữ nguyên.
+Xem [quy tắc và cách nghiệm thu biểu tượng](../../../docs/design-system/README.md#biểu-tượng).
 
 ## Inventory Web của #603
 
