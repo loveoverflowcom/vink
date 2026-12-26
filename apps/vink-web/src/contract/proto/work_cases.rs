@@ -12,6 +12,8 @@ type Refusal = &'static str;
 impl From<moderation_pb::CaseSummary> for WorkCase {
     fn from(pb: moderation_pb::CaseSummary) -> Self {
         Self {
+            review_level: pb.review_level,
+            author_kind: pb.author_kind,
             id: pb.id,
             title: pb.title,
             state: pb.state,
@@ -48,6 +50,8 @@ impl TryFrom<moderation_pb::CaseDetail> for WorkCaseDetail {
                 .into_iter()
                 .map(DraftImage::try_from)
                 .collect::<Result<_, _>>()?,
+            review_level: pb.review_level,
+            author_kind: pb.author_kind,
             id: pb.id,
             revision_id: pb.revision_id,
             title: pb.title,

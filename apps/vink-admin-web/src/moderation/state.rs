@@ -752,6 +752,8 @@ mod tests {
 
     fn sample_case(id: &str) -> api::CaseSummary {
         api::CaseSummary {
+            review_level: None,
+            author_kind: None,
             title: Some(format!("Tác phẩm {id}")),
             id: id.into(),
             subject_kind: "work_revision".into(),

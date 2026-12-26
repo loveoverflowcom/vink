@@ -1185,6 +1185,8 @@ pub struct WorkCorrection {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct CaseSummary {
+    pub review_level: Option<String>,
+    pub author_kind: Option<String>,
     pub title: Option<String>,
     pub id: String,
     pub subject_kind: String,
@@ -1215,6 +1217,8 @@ pub struct NoteRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct CaseDetail {
+    pub review_level: Option<String>,
+    pub author_kind: Option<String>,
     #[serde(default)]
     pub images: Vec<ReviewImage>,
     pub viewer_is_admin: bool,
@@ -1351,6 +1355,8 @@ impl From<proto::shared::moderation::v1::CaseSummary> for CaseSummary {
         Self {
             title: value.title,
             id: value.id,
+            review_level: value.review_level,
+            author_kind: value.author_kind,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -1395,6 +1401,8 @@ impl proto::Decode for CaseDetail {
                 .collect::<Option<_>>()?,
             viewer_is_admin: value.viewer_is_admin,
             id: value.id,
+            review_level: value.review_level,
+            author_kind: value.author_kind,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -2752,7 +2760,13 @@ mod tests {
             assert_eq!(CommentDecision::decode(200, &pb(name)), Some(expected));
         }
 
-        assert!(CaseDetail::decode(200, &pb("moderation.work_case.detail")).is_some());
+        let detail = CaseDetail::decode(200, &pb("moderation.work_case.detail")).unwrap();
+        assert_eq!(
+            detail,
+            decode::<CaseDetail>("moderation.work_case.detail.json")
+        );
+        assert_eq!(detail.review_level.as_deref(), Some("moderator"));
+        assert_eq!(detail.author_kind.as_deref(), Some("bot"));
         assert!(CaseOpened::decode(201, &pb("moderation.work_case.opened")).is_some());
         assert!(CaseStatus::decode(200, &pb("moderation.work_case.status")).is_some());
         assert!(

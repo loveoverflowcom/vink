@@ -463,6 +463,17 @@ Historical groups and single-domain grants remain available for Staff audit. Eve
 response is `no-store`. A reviewer never reads or takes a case on their own work (`403` code
 `recused`). Details and lock order: [moderation runtime](../../../../../docs/domains/moderation/implementation.md).
 
+Theo [MOD-17](../../../../../docs/domains/moderation/README.md#mod-17), ca chờ mức `admin` chỉ
+hiện trên Staff với ghế Admin hợp lệ. Product lọc trước khi phân trang. Đọc trực tiếp, đọc ảnh,
+ghi lệnh và mở can thiệp vào bản chờ này đều trả cùng `404` như ID không tồn tại.
+Moderator vẫn có thể mở can thiệp để thu hồi đúng bản đang công khai. Nếu mức có hiệu lực
+là `admin`, kết luận duy nhất Moderator được phép ghi là `rejected` có lý do.
+
+Tóm tắt và [chi tiết ca](fixtures/moderation.work_case.detail.json) ở cả hai cửa có thêm
+`review_level` (`automatic`, `moderator`, `admin`) và `author_kind` (`member`, `bot`).
+Máy khách cũ bỏ qua hai trường này. Máy khách mới coi trường thiếu là chưa biết và luôn
+để máy chủ kiểm quyền.
+
 | Method and path | Who | Success | Errors |
 | --- | --- | --- | --- |
 | `GET /api/v1/moderation/works/queue` | Product Moderator or Staff admin | `200` open cases the caller may review | `401`, `403` |
@@ -534,6 +545,9 @@ Cả hai route đọc cùng bề mặt Staff có `Cache-Control: no-store`.
 - `GET /api/v1/moderation/works/queue/page`, bản Staff `GET /api/v1/staff/moderation/works/queue/page` và `GET /api/v1/staff/moderation/appeals/page`
   trả `{items, next_cursor, authority_key}`. Query duy nhất: `limit` (mặc định 50, 1–100) và `cursor`.
   `next_cursor: null` chỉ có nghĩa hết trang sau response 200. Không có total.
+- Từ #1283, hàng chờ tác phẩm của Staff có phạm vi cursor và `authority_key` riêng. Staff
+  nhận `422` cho cursor cũ và cần tải lại từ đầu. Product vẫn nhận cursor v1 kể cả khi ca
+  đánh dấu vị trí vừa lên mức Admin.
 - Cursor v1 hex chính tắc, ràng buộc actor + loại queue + limit + thứ tự cố định
   `created_at ASC, id ASC`; chỉ chứa vị trí của mục cuối được phép trả về. Không chứa lookahead
   bị từ chối. Không phải chữ ký hay quyền; sửa vị trí không bỏ được bất kỳ kiểm tra quyền nào.

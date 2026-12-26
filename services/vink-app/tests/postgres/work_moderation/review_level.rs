@@ -31,6 +31,9 @@ use vink_app::application::moderation::{ModerationActionError, WorkCorrection};
 use vink_app::domain::moderation::{AdminVerdict, DecisionVersion, WorkEvaluatorAnswer};
 use vink_app::persistence::moderation::{CaseCommand, case_command, open_intervention_case};
 
+#[path = "admin_cases.rs"]
+mod admin_cases;
+
 const DOWN: &str =
     include_str!("../../../migrations-rollback/20270112000000_work_review_level.down.sql");
 
@@ -646,23 +649,31 @@ async fn pointer_guards_and_choice_04_protect_published_revisions(pool: PgPool) 
 
     // Moderator cannot approve r2.
     let case2 = open_case_id(&pool, work, r2).await;
-    let claimed = claim(&pool, ReviewActor::Moderator(moderator), case2).await;
-    let err = conclude_case(
-        &pool,
-        ReviewActor::Moderator(moderator),
-        case2,
-        claimed,
-        CaseVerdict::Approve,
-        Some(DecisionReason::parse("Không đủ quyền").unwrap()),
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap_err();
+    let actor = ReviewActor::Moderator(moderator);
     assert!(matches!(
-        err,
-        vink_app::application::moderation::ModerationActionError::Forbidden(
-            "insufficient_review_level"
+        case_command(
+            &pool,
+            actor,
+            case2,
+            CaseVersion::FIRST,
+            CaseCommand::Claim,
+            OffsetDateTime::now_utc()
         )
+        .await,
+        Err(ModerationActionError::NotFound)
+    ));
+    assert!(matches!(
+        conclude_case(
+            &pool,
+            actor,
+            case2,
+            CaseVersion::FIRST,
+            CaseVerdict::Approve,
+            None,
+            OffsetDateTime::now_utc()
+        )
+        .await,
+        Err(ModerationActionError::NotFound)
     ));
 
     // Direct SQL cannot point publications at unapproved r2.
@@ -710,7 +721,6 @@ async fn pointer_guards_and_choice_04_protect_published_revisions(pool: PgPool) 
     assert_eq!(json(&body), before);
 
     // Q5: withdrawing r1 must not clear the newer intent or touch its case.
-    let actor = ReviewActor::Moderator(moderator);
     let intervention = open_intervention_case(&pool, actor, work, r1, OffsetDateTime::now_utc())
         .await
         .unwrap();
@@ -731,7 +741,7 @@ async fn pointer_guards_and_choice_04_protect_published_revisions(pool: PgPool) 
         &pool,
         ReviewActor::Admin(admin),
         case2,
-        claimed,
+        CaseVersion::FIRST,
         CaseCommand::TakeOver(DecisionReason::parse("Nhận ca cần Admin").unwrap()),
         OffsetDateTime::now_utc(),
     )
@@ -983,12 +993,24 @@ async fn admin_upgrade_races_a_claimed_moderator_in_both_orders(pool: PgPool) {
         if upgrade_first {
             let (up, verdict) = ordered_race(&pool, work, upgrade, approve).await;
             up.unwrap();
-            assert!(matches!(
-                verdict,
-                Err(ModerationActionError::Forbidden(
-                    "insufficient_review_level"
-                ))
-            ));
+            assert!(matches!(verdict, Err(ModerationActionError::NotFound)));
+            let rows: Vec<(Uuid, String, i64, bool)> = sqlx::query_as(
+                "SELECT id, state, version,
+                        claimed_by IS NULL AND claimed_basis_kind IS NULL AND claimed_basis_grant_id IS NULL
+                 FROM moderation_cases WHERE work_id=$1 AND state IN ('queued','claimed','escalated')",
+            ).bind(work.as_uuid()).fetch_all(&pool).await.unwrap();
+            assert_eq!(
+                rows,
+                [(case.as_uuid(), "queued".into(), claimed.get() + 1, true)]
+            );
+            let history: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM work_revision_decision_history WHERE work_id=$1",
+            )
+            .bind(work.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(history, 1);
             assert_eq!(work_min_level(&pool, work).await, "admin");
             assert_eq!(public_pointer(&pool, work.as_uuid()).await, None);
         } else {

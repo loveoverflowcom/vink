@@ -962,6 +962,10 @@ pub struct CaseSummaryDto {
     /// Opening text of the exact submitted revision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
+    /// Level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+    pub review_level: &'static str,
+    /// Kind of the author account: `member` or `bot`.
+    pub author_kind: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -999,6 +1003,10 @@ pub struct CaseDetailDto {
     pub notes: Vec<NoteRecordDto>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+    pub review_level: &'static str,
+    /// Kind of the author account: `member` or `bot`.
+    pub author_kind: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

@@ -469,6 +469,7 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
         .bind(None::<time::OffsetDateTime>)
         .bind(None::<Uuid>)
         .bind(2i64)
+        .bind(false)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -484,6 +485,7 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
         .bind(None::<time::OffsetDateTime>)
         .bind(None::<Uuid>)
         .bind(51i64)
+        .bind(false)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -506,6 +508,7 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
         .bind(Some(at))
         .bind(Some(id(5900)))
         .bind(51i64)
+        .bind(false)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -881,4 +884,72 @@ async fn moderation_queue_and_case_name_the_author_of_the_submitted_revision(poo
     let detail = page(&app, &case, actor).await;
     assert_eq!(detail["avatar"], card["avatar"]);
     assert_eq!(detail["author_name"], card["author_name"]);
+}
+
+/// MOD-17. The v1 Product keyset remains a position even if its row becomes hidden.
+/// Staff starts from its own first page, including Admin rows before that position.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn moderation_queue_filters_admin_before_limit_on_both_entrances(pool: PgPool) {
+    let app = app(&pool).await;
+    corpus(&pool, 80).await;
+    let actor = dev_seed::OTHER_PRINCIPAL;
+    appoint(&pool, actor).await;
+    crate::work_moderation::seat_admin(&pool, actor).await;
+    let old = page(&app, &format!("{WORKS}?limit=2"), actor).await;
+    let prior = old["next_cursor"].as_str().unwrap();
+    let visible = [id(9), id(26), id(39), id(60)];
+    sqlx::query("UPDATE work_publications SET min_review_level='admin' WHERE work_id<>ALL($1) AND work_id<>$2")
+        .bind(&visible[..]).bind(dev_seed::SAMPLE_WORK).execute(&pool).await.unwrap();
+
+    let first = page(&app, &format!("{WORKS}?limit=2"), actor).await;
+    assert_eq!(
+        first,
+        page(&app, &format!("{WORKS}?limit=2&cursor={prior}"), actor).await
+    );
+    assert!(first.get("total").is_none());
+    assert_eq!(first["items"].as_array().unwrap().len(), 2);
+    let next = first["next_cursor"].as_str().unwrap();
+    let end = page(&app, &format!("{WORKS}?limit=2&cursor={next}"), actor).await;
+    assert!(end["next_cursor"].is_null());
+    let ids: Vec<_> = [&first, &end]
+        .into_iter()
+        .flat_map(|p| p["items"].as_array().unwrap())
+        .map(|row| {
+            assert_eq!(row["review_level"], "automatic");
+            assert_eq!(row["author_kind"], "member");
+            row["id"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(ids, visible.map(|id| id.to_string()));
+    let (status, headers, legacy) = send_raw_request(
+        &app,
+        "GET",
+        "/api/v1/moderation/works/queue?limit=2",
+        Some(actor),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&legacy).unwrap(),
+        first["items"]
+    );
+    assert_eq!(
+        headers[header::LINK],
+        format!("</api/v1/moderation/works/queue?limit=2&cursor={next}>; rel=\"next\"")
+    );
+
+    let staff = "/api/v1/staff/moderation/works/queue/page";
+    let all = page(&app, &format!("{staff}?limit=2"), actor).await;
+    assert_eq!(all["items"][0]["id"], id(1).to_string());
+    assert_eq!(all["items"][0]["review_level"], "admin");
+    assert_ne!(first["authority_key"], all["authority_key"]);
+    let staff_cursor = all["next_cursor"].as_str().unwrap();
+    for path in [
+        format!("{staff}?limit=2&cursor={prior}"),
+        format!("{WORKS}?limit=2&cursor={staff_cursor}"),
+    ] {
+        refused(&app, &path, actor, StatusCode::UNPROCESSABLE_ENTITY).await;
+    }
 }

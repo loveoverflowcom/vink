@@ -523,6 +523,10 @@ pub(crate) async fn open_work_case(
         .iter()
         .find(|r| r.revision == revision)
         .ok_or_else(|| integrity("case for undecided revision facts", revision))?;
+    // A resubmission may raise the level without changing the decision version. In
+    // the same work transaction, fence the old Product claim on this exact pending
+    // revision. Never disturb a Staff claim or an intervention on a different pointer.
+    let admin_only = moderation.min_review_level.max(decision.review_level) == ReviewLevel::Admin;
     query(
         "INSERT INTO moderation_cases (
              id, subject_kind, work_id, revision_id, content_digest, decision_version,
@@ -531,7 +535,10 @@ pub(crate) async fn open_work_case(
          )
          VALUES ($1, 'work_revision', $2, $3, $4, $5, $6, $6, $7, 1, 'queued', now(), now())
          ON CONFLICT (work_id, revision_id) WHERE (state IN ('queued', 'claimed', 'escalated') AND subject_kind = 'work_revision')
-         DO NOTHING",
+         DO UPDATE SET state = 'queued', version = moderation_cases.version + 1,
+                       claimed_by = NULL, claimed_basis_kind = NULL, claimed_basis_grant_id = NULL,
+                       updated_at = now()
+         WHERE $8 AND moderation_cases.state = 'claimed' AND moderation_cases.claimed_basis_kind = 'grant'",
     )
     .bind(Uuid::now_v7())
     .bind(moderation.work.as_uuid())
@@ -540,6 +547,7 @@ pub(crate) async fn open_work_case(
     .bind(decision.version.get())
     .bind(owner.as_uuid())
     .bind(origin_str(origin))
+    .bind(admin_only)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;

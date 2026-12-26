@@ -770,6 +770,26 @@ fn metadata_moderation_restore_matches_full_domain_for_jobs_policy_and_digest() 
 }
 
 #[test]
+fn work_case_visibility_depends_on_entrance_and_public_intervention() {
+    use super::authority::ReviewActor;
+    let product = ReviewActor::Moderator(admin());
+    let staff = ReviewActor::Admin(admin());
+    for level in [
+        ReviewLevel::Automatic,
+        ReviewLevel::Moderator,
+        ReviewLevel::Admin,
+    ] {
+        assert!(staff.can_access_work_case(level, false));
+        assert!(staff.can_access_work_case(level, true));
+        assert!(product.can_access_work_case(level, true));
+        assert_eq!(
+            product.can_access_work_case(level, false),
+            level != ReviewLevel::Admin
+        );
+    }
+}
+
+#[test]
 fn review_level_effective_table_and_monotonicity() {
     assert!(ReviewLevel::Automatic < ReviewLevel::Moderator);
     assert!(ReviewLevel::Moderator < ReviewLevel::Admin);

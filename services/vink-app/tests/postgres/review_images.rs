@@ -388,3 +388,51 @@ async fn evaluator_cannot_read_or_promote_illustrated_work_even_with_a_legacy_jo
     assert_ne!(previous, revision);
     assert_eq!(public().await.unwrap(), previous);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn review_images_hide_existing_bytes_at_admin_level_on_product(pool: PgPool) {
+    let host = host(&pool).await;
+    let app = &host.app;
+    let asset = prepare(&host).await;
+    let (_, snap) = command_on(app, "snapshots", capture()).await;
+    let revision = snap["revision_id"].as_str().unwrap();
+    let (status, _) = command_on(
+        app,
+        "publication/request-public",
+        json!({"command_key":"gui-anh-admin-1283","expected_generation":2,"revision_id":revision}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let case: Uuid = sqlx::query_scalar("SELECT id FROM moderation_cases WHERE revision_id=$1")
+        .bind(Uuid::parse_str(revision).unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    appoint(&pool, OTHER.unwrap()).await;
+    crate::work_moderation::seat_admin(&pool, OTHER.unwrap()).await;
+    let path = format!("/api/v1/moderation/works/cases/{case}/images/{asset}/content");
+    let original = bytes(app, &path, OTHER, 200).await;
+    // Isolate the work floor from the submitted revision's own level.
+    sqlx::query("UPDATE work_publications SET min_review_level='admin' WHERE work_id=$1")
+        .bind(WORK)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let missing = path.replace(&case.to_string(), &Uuid::now_v7().to_string());
+    let get = async |url: &str| {
+        send_raw_request(
+            app,
+            "GET",
+            url,
+            OTHER,
+            &[("accept", "image/webp"), ("if-none-match", "*")],
+            vec![],
+        )
+        .await
+    };
+    let denied = get(&path).await;
+    assert_eq!(denied.0, StatusCode::NOT_FOUND);
+    assert_eq!(denied, get(&missing).await);
+    let staff = path.replace("/api/v1/", "/api/v1/staff/");
+    assert_eq!(bytes(app, &staff, OTHER, 200).await, original);
+}

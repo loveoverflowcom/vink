@@ -381,17 +381,25 @@ fn expected_case_version(raw: i64) -> Result<CaseVersion, ApiError> {
     })
 }
 
+fn work_queue_query(
+    actor: ReviewActor,
+    raw: RawQuery,
+) -> Result<crate::domain::moderation_queue::QueueQuery, ApiError> {
+    use crate::domain::moderation_queue::QueueKind;
+    let kind = match actor {
+        ReviewActor::Moderator(_) => QueueKind::Works,
+        ReviewActor::Admin(_) => QueueKind::StaffWorks,
+    };
+    super::moderation_queue::query(actor.principal(), kind, raw)
+}
+
 async fn list_work_moderation_queue<const STAFF: bool>(
     State(state): State<AppState>,
     OriginalUri(uri): OriginalUri,
     Reviewer(actor): Reviewer<STAFF>,
     raw: RawQuery,
 ) -> Result<impl IntoResponse, ApiError> {
-    let query = super::moderation_queue::query(
-        actor.principal(),
-        crate::domain::moderation_queue::QueueKind::Works,
-        raw,
-    )?;
+    let query = work_queue_query(actor, raw)?;
     let size = query.size();
     let page = work_queue_page(&state, actor, &query).await?;
     let headers =
@@ -403,11 +411,7 @@ async fn list_work_moderation_page<const STAFF: bool>(
     Reviewer(actor): Reviewer<STAFF>,
     raw: RawQuery,
 ) -> Result<Wired<super::moderation_queue::QueuePage<CaseSummaryDto>>, ApiError> {
-    let query = super::moderation_queue::query(
-        actor.principal(),
-        crate::domain::moderation_queue::QueueKind::Works,
-        raw,
-    )?;
+    let query = work_queue_query(actor, raw)?;
     Ok(Wired(work_queue_page(&state, actor, &query).await?))
 }
 async fn work_queue_page(
@@ -449,6 +453,8 @@ async fn work_queue_page(
                 author_name: c.author_name,
                 avatar: c.avatar,
                 excerpt: c.excerpt,
+                review_level: c.review_level.as_str(),
+                author_kind: c.author_kind.as_str(),
             })
             .collect(),
     })
@@ -506,6 +512,8 @@ async fn get_work_moderation_case<const STAFF: bool>(
             })
             .collect(),
         created_at: detail.created_at,
+        review_level: detail.review_level.as_str(),
+        author_kind: detail.author_kind.as_str(),
     }))
 }
 

@@ -105,7 +105,8 @@ Hậu kiểm trên bản công khai hoặc nhận xét kiểm đúng target/vers
 
 ## Mức duyệt của bài bot
 
-Quy tắc đích của [MOD-17](README.md#mod-17), `NOT_IMPLEMENTED`. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
+[MOD-17](README.md#mod-17) đã có [lưu mức và phân quyền ca ở App](implementation.md#phân-quyền-ca-theo-mức-duyệt-1283).
+Đình chỉ và lý do biên tập thuộc các lát tiếp theo. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
 [#1269](https://github.com/loveoverflowcom/vink/issues/1269). [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`.
 Theo đề xuất Q2, thành viên không gửi `review_level` thì theo bảng chế độ ở mục trên. Nếu gửi, họ nhận `403`.
 

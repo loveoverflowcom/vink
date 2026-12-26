@@ -3813,6 +3813,20 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "20": {
+              "name": "review_level",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "21": {
+              "name": "author_kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -3970,6 +3984,20 @@
             },
             "14": {
               "name": "excerpt",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "15": {
+              "name": "review_level",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "16": {
+              "name": "author_kind",
               "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
