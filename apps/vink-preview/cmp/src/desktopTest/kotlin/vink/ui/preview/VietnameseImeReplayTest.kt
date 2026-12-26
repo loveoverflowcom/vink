@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -127,9 +128,10 @@ class VietnameseImeReplayTest {
         send(session, listOf(ImeOp.Commit("# Mùa ")))
         send(session, listOf(ImeOp.Compose("mưa")))
         assertEquals(TextRange(6, 9), checkNotNull(session.request).value().composition)
-        onNodeWithText("Lưu").assertIsEnabled().performClick()
+        // Like a touch, the semantics press leaves focus in the field; a desktop click would blur
+        // it and commit the word before the action runs.
+        onNodeWithText("Lưu").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         onNodeWithText("Mẫu · Đã lưu").assertExists()
-        // The press can move focus and close that input session, so read the field itself.
         onNode(hasSetTextAction()).holds(TextFieldValue("# Mùa mưa", TextRange(9)))
         onNodeWithContentDescription("Đậm").assertIsEnabled()
     }
@@ -152,7 +154,7 @@ class VietnameseImeReplayTest {
         send(session, listOf(ImeOp.Commit("Hay ")))
         for (frame in listOf("q", "qu", "quá")) send(session, listOf(ImeOp.Compose(frame)))
         assertEquals(TextRange(4, 7), value.value.composition)
-        onNodeWithText("Gửi").assertIsEnabled().performClick()
+        onNodeWithText("Gửi").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf(TextFieldValue("Hay quá", TextRange(7))), sent)
     }
 
