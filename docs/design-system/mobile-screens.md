@@ -1,6 +1,6 @@
 # Màn mobile CMP · Khám phá, Đọc, Bàn viết, Viết, Tài khoản
 
-LayoutSpec r2, 26/12/2026 · liên quan [#1104](https://github.com/loveoverflowcom/vink/issues/1104),
+LayoutSpec r3, 26/12/2026 · liên quan [#1104](https://github.com/loveoverflowcom/vink/issues/1104),
 [#1117](https://github.com/loveoverflowcom/vink/issues/1117) ·
 [canvas Vink Mobile](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws) (riêng tư, chủ sản phẩm mở được) ·
 [ảnh và bản bấm thử trên Drive](https://drive.google.com/drive/folders/1K-osdVpl73mSiMsACK-a_mzajbqW9J0u)
@@ -118,13 +118,15 @@ Hàng Thấm và Lưu nằm cuối bài, không ghim trên màn đọc.
 Screen #desk
   Row #top — Bàn viết (H1), Tìm (chỉ ở Đã đăng)
   Row #tabs — Đã đăng, Bản nháp kèm số; Lọc và sắp xếp, ở Bản nháp chỉ còn Sắp xếp
-  List #works — thẻ bg-content, bo 20, cách 8
-    Item — dạng bài · ngày / nhan đề / trích đoạn / số liệu khi đã đăng; Sửa
+  List #works — hàng phẳng trên bg-page, cách nhau bằng nét mảnh
+    Item — dạng bài · ngày / nhan đề / trích đoạn
     Row #review — trạng thái duyệt, cả dải mở chi tiết
+    Row foot — Sửa ở trái, số liệu khi đã đăng ở phải
   Fab #write — Viết
 ```
 
-Hai tab, lọc và tìm theo [VDR-DESK-TABS@r1](../decisions/proposals/writing/VDR-DESK-TABS.r1.toml).
+Hai tab, lọc và tìm theo [VDR-DESK-TABS@r1](../decisions/proposals/writing/VDR-DESK-TABS.r1.toml). Hàng tác phẩm theo
+[LayoutSpec hàng bài](../domains/discovery/work-list-design.md#bàn-viết), chờ duyệt cùng `VDR-DESK-TABS@r2`.
 
 | Trạng thái | Trên màn | Ngữ nghĩa |
 | --- | --- | --- |
