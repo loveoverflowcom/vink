@@ -1,6 +1,8 @@
 //! Staff adapters for the existing directory, appointments and operator seat writers.
 use super::appointments::{self, GrantOutcome};
+use super::people::{self, standing_sql};
 use super::*;
+use crate::application::moderation::StaffPerson;
 use crate::domain::discussion::moderation::GrantNote;
 use serde::Serialize;
 
@@ -110,11 +112,21 @@ pub async fn change_appointment(
 pub async fn seats(
     pool: &PgPool,
     actor: PrincipalId,
-) -> Result<Vec<AdminSeatRecord>, ModerationActionError> {
+) -> Result<Vec<(StaffPerson, OffsetDateTime)>, ModerationActionError> {
     let mut tx = admin_read_snapshot(pool, actor).await?;
-    let rows = list_admin_seats(&mut tx).await?;
+    let seats = list_admin_seats(&mut tx).await?;
+    let holders = seats.iter().map(|seat| Some(seat.principal_id.as_uuid()));
+    let people = people::load(&mut tx, holders).await?;
     tx.commit().await.map_err(classify)?;
-    Ok(rows)
+    Ok(seats
+        .into_iter()
+        .filter_map(|seat| {
+            Some((
+                people.get(Some(seat.principal_id.as_uuid()))?,
+                seat.created_at,
+            ))
+        })
+        .collect())
 }
 
 pub enum SeatChange {
@@ -282,6 +294,9 @@ pub struct Member {
     pub principal_id: Uuid,
     pub display_name: String,
     pub handle: Option<String>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<AvatarRef>,
     pub standing: String,
     pub admin_seat: bool,
     pub is_moderator: bool,
@@ -290,6 +305,68 @@ pub struct Member {
     pub appointment_expires_at: Option<OffsetDateTime>,
     pub grant_ids: Vec<Uuid>,
     pub group_ids: Vec<Uuid>,
+}
+
+#[derive(sqlx::FromRow)]
+struct MemberRow {
+    #[sqlx(flatten)]
+    member: Member,
+    avatar_id: Option<String>,
+}
+
+impl From<MemberRow> for Member {
+    fn from(MemberRow { member, avatar_id }: MemberRow) -> Self {
+        let person = StaffPerson::new(
+            member.principal_id,
+            member.display_name,
+            member.handle,
+            AvatarRef::resolve(avatar_id.as_deref()),
+            member.standing,
+        );
+        Self {
+            display_name: person.display_name,
+            handle: person.handle,
+            avatar: person.avatar,
+            standing: person.standing,
+            ..member
+        }
+    }
+}
+
+macro_rules! member_sql {
+    ($rest:literal) => {
+        concat!(
+            "SELECT p.id AS principal_id,p.display_name,h.current_handle AS handle,h.avatar_id,",
+            standing_sql!(),
+            " AS standing,
+        EXISTS(SELECT FROM moderation_admin_seats a WHERE a.principal_id=p.id) AS admin_seat,
+        public_moderator_badge(p.id) AS is_moderator, appointment.id AS appointment_id, appointment.expires_at AS appointment_expires_at,
+        ARRAY(SELECT g.id FROM moderation_grants g WHERE NOT g.revoked AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
+            AND ((g.grantee_kind='principal' AND g.grantee_id=p.id) OR (g.grantee_kind='group' AND EXISTS
+                 (SELECT FROM moderation_group_members m WHERE m.group_id=g.grantee_id AND m.principal_id=p.id))) ORDER BY g.id) AS grant_ids,
+        ARRAY(SELECT m.group_id FROM moderation_group_members m WHERE m.principal_id=p.id ORDER BY m.group_id) AS group_ids
+        FROM principals p LEFT JOIN author_profiles h ON h.principal_id=p.id
+        LEFT JOIN moderation_grants appointment ON appointment.capability='moderator' AND appointment.appointment_principal_id=p.id AND NOT appointment.revoked
+        WHERE ",
+            $rest
+        )
+    };
+}
+
+/// One directory row by ID, deleted accounts included.
+pub async fn member(
+    pool: &PgPool,
+    actor: PrincipalId,
+    target: PrincipalId,
+) -> Result<Option<Member>, ModerationActionError> {
+    let mut tx = admin_read_snapshot(pool, actor).await?;
+    let row: Option<MemberRow> = query_as(member_sql!("p.id=$1"))
+        .bind(target.as_uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+    tx.commit().await.map_err(classify)?;
+    Ok(row.map(Into::into))
 }
 
 pub async fn members(
@@ -301,24 +378,21 @@ pub async fn members(
     limit: i64,
 ) -> Result<Vec<Member>, ModerationActionError> {
     let mut tx = admin_read_snapshot(pool, actor).await?;
-    let rows = query_as("SELECT p.id AS principal_id,p.display_name,h.current_handle AS handle,
-        CASE WHEN EXISTS(SELECT FROM account_deletions d WHERE d.principal_id=p.id) THEN 'deleted'
-             WHEN EXISTS(SELECT FROM principal_suspensions s WHERE s.principal_id=p.id AND s.lifted_at IS NULL) THEN 'suspended'
-             ELSE 'active' END AS standing,
-        EXISTS(SELECT FROM moderation_admin_seats a WHERE a.principal_id=p.id) AS admin_seat,
-        public_moderator_badge(p.id) AS is_moderator, appointment.id AS appointment_id, appointment.expires_at AS appointment_expires_at,
-        ARRAY(SELECT g.id FROM moderation_grants g WHERE NOT g.revoked AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
-            AND ((g.grantee_kind='principal' AND g.grantee_id=p.id) OR (g.grantee_kind='group' AND EXISTS
-                 (SELECT FROM moderation_group_members m WHERE m.group_id=g.grantee_id AND m.principal_id=p.id))) ORDER BY g.id) AS grant_ids,
-        ARRAY(SELECT m.group_id FROM moderation_group_members m WHERE m.principal_id=p.id ORDER BY m.group_id) AS group_ids
-        FROM principals p LEFT JOIN author_profiles h ON h.principal_id=p.id
-        LEFT JOIN moderation_grants appointment ON appointment.capability='moderator' AND appointment.appointment_principal_id=p.id AND NOT appointment.revoked
-        WHERE ($2::uuid IS NULL OR p.id>$2)
+    let rows: Vec<MemberRow> = query_as(member_sql!(
+        "($2::uuid IS NULL OR p.id>$2)
         AND (($1::text IS NOT NULL AND ($1='' OR strpos(p.display_name_search_key,vink_search_key($1))>0
             OR strpos(h.current_handle,lower($1))>0)) OR EXISTS(SELECT FROM principal_bindings b
                 WHERE b.principal_id=p.id AND b.authority=$3 AND b.subject_id=$4))
-        ORDER BY p.id LIMIT $5").bind(q).bind(after).bind(subject.map(|s| s.authority()))
-        .bind(subject.map(|s| s.id())).bind(limit).fetch_all(&mut *tx).await.map_err(classify)?;
+        ORDER BY p.id LIMIT $5"
+    ))
+    .bind(q)
+    .bind(after)
+    .bind(subject.map(|s| s.authority()))
+    .bind(subject.map(|s| s.id()))
+    .bind(limit)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(classify)?;
     tx.commit().await.map_err(classify)?;
-    Ok(rows)
+    Ok(rows.into_iter().map(Into::into).collect())
 }

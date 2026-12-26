@@ -13,11 +13,12 @@ use super::auth::staff::{SensitiveOperation, StaffAdmin};
 use super::proto::{OwnAppeals, publication_pb, rfc3339, vink::staff::moderation::v1 as staff_pb};
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState};
+use crate::application::moderation::StaffPerson;
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{AppealId, RevisionId, WorkId};
 use crate::domain::moderation::appeal::AppealVerdict;
 use crate::domain::moderation::{DecisionReason, DecisionVersion};
-use crate::persistence::appeals::{self, AppealRecord};
+use crate::persistence::appeals::{self, AppealRecord, StaffAppeal};
 
 impl From<AppealRecord> for AppealDto {
     fn from(a: AppealRecord) -> Self {
@@ -35,6 +36,29 @@ impl From<AppealRecord> for AppealDto {
         }
     }
 }
+
+/// The Staff projection adds who appealed and the title they appealed. [`AppealDto`] also serves
+/// the author on Product, so neither fact belongs there.
+#[derive(Serialize)]
+struct StaffAppealDto {
+    #[serde(flatten)]
+    appeal: AppealDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    appellant: Option<StaffPerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+}
+
+impl From<StaffAppeal> for StaffAppealDto {
+    fn from(appeal: StaffAppeal) -> Self {
+        Self {
+            appeal: appeal.record.into(),
+            appellant: appeal.appellant,
+            title: appeal.title,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileRequest {
@@ -80,7 +104,7 @@ impl ToProto for FiledDto {
 struct DetailDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     images: Vec<super::work_images::DraftImage>,
-    appeal: AppealDto,
+    appeal: StaffAppealDto,
     title: String,
     document: DocumentData,
 }
@@ -195,7 +219,7 @@ async fn queue_page(
         principal: actor, ..
     }: StaffAdmin,
     raw: RawQuery,
-) -> Result<Wired<super::moderation_queue::QueuePage<AppealDto>>, ApiError> {
+) -> Result<Wired<super::moderation_queue::QueuePage<StaffAppealDto>>, ApiError> {
     let q = super::moderation_queue::query(
         actor,
         crate::domain::moderation_queue::QueueKind::Appeals,
@@ -207,12 +231,15 @@ async fn load_page(
     state: &AppState,
     actor: crate::domain::ids::PrincipalId,
     q: &crate::domain::moderation_queue::QueueQuery,
-) -> Result<super::moderation_queue::QueuePage<AppealDto>, ApiError> {
+) -> Result<super::moderation_queue::QueuePage<StaffAppealDto>, ApiError> {
     let mut rows = appeals::list_open(state.vink.store().pool(), actor, q).await?;
     let more = rows.len() > q.size();
     rows.truncate(q.size());
     let next_cursor = more
-        .then(|| rows.last().map(|a| q.cursor_after(a.created_at, a.id)))
+        .then(|| {
+            rows.last()
+                .map(|a| q.cursor_after(a.record.created_at, a.record.id))
+        })
         .flatten();
     Ok(super::moderation_queue::QueuePage {
         authority_key: q.authority_key(true, &[]),
@@ -262,7 +289,7 @@ async fn conclude(
     }: StaffAdmin,
     Path(raw): Path<String>,
     request: Result<WireBody<ConcludeRequest>, WireBodyRejection>,
-) -> Result<Wired<AppealDto>, ApiError> {
+) -> Result<Wired<StaffAppealDto>, ApiError> {
     admin.require_recent_authentication(
         SensitiveOperation::AppealConclusion,
         time::OffsetDateTime::now_utc(),
@@ -321,26 +348,29 @@ impl FromProto for ConcludeRequest {
     }
 }
 
-impl ToProto for AppealDto {
+impl ToProto for StaffAppealDto {
     type Proto = staff_pb::Appeal;
 
     fn to_proto(&self) -> Self::Proto {
+        let appeal = &self.appeal;
         staff_pb::Appeal {
-            id: self.id.clone(),
-            work_id: self.work_id.clone(),
-            revision_id: self.revision_id.clone(),
-            decision_version: self.decision_version,
-            state: self.state.clone(),
-            notice: self.notice.into(),
-            resolution_reason: self.resolution_reason.clone(),
-            author_reason: self.author_reason.clone(),
-            resulting_decision_version: self.resulting_decision_version,
-            created_at: rfc3339(self.created_at),
+            id: appeal.id.clone(),
+            work_id: appeal.work_id.clone(),
+            revision_id: appeal.revision_id.clone(),
+            decision_version: appeal.decision_version,
+            state: appeal.state.clone(),
+            notice: appeal.notice.into(),
+            resolution_reason: appeal.resolution_reason.clone(),
+            author_reason: appeal.author_reason.clone(),
+            resulting_decision_version: appeal.resulting_decision_version,
+            created_at: rfc3339(appeal.created_at),
+            appellant: self.appellant.as_ref().map(Into::into),
+            title: self.title.clone(),
         }
     }
 }
 
-impl ToProto for Vec<AppealDto> {
+impl ToProto for Vec<StaffAppealDto> {
     type Proto = staff_pb::Appeals;
 
     fn to_proto(&self) -> Self::Proto {
@@ -350,7 +380,7 @@ impl ToProto for Vec<AppealDto> {
     }
 }
 
-impl ToProto for super::moderation_queue::QueuePage<AppealDto> {
+impl ToProto for super::moderation_queue::QueuePage<StaffAppealDto> {
     type Proto = staff_pb::AppealPage;
 
     fn to_proto(&self) -> Self::Proto {
@@ -392,7 +422,6 @@ impl ToProto for DetailDto {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, from_str, to_value};
     use time::macros::datetime;
 
     fn sample_appeal() -> AppealDto {
@@ -412,60 +441,66 @@ mod tests {
 
     #[test]
     fn staff_appeal_resources_match_admin_fixtures() {
-        let queue = to_value([sample_appeal()]).unwrap();
-        let expected: Value = from_str(include_str!(
-            "../../contracts/http/v1/fixtures/moderation.appeals.queue.json"
-        ))
-        .unwrap();
-        assert_eq!(queue, expected);
-
-        let paged = super::super::moderation_queue::QueuePage {
-            items: vec![sample_appeal()],
-            next_cursor: None,
-            authority_key: "c4f9059bf0769b555dc612165be844550f91e70aab018bb210eb42c946da05e0"
-                .into(),
+        use crate::http::proto_fixtures::{assert_pair, avatar, person};
+        let staff = |appeal| StaffAppealDto {
+            appeal,
+            appellant: Some(person(
+                "0192f400-0000-7000-8000-000000000021",
+                "Nhật Ánh",
+                "nhat-anh",
+                Some(avatar()),
+            )),
+            title: Some("Bản gửi duyệt".into()),
         };
-        let expected: Value = from_str(include_str!(
-            "../../contracts/http/v1/fixtures/moderation.appeals.page.json"
-        ))
-        .unwrap();
-        assert_eq!(to_value(paged).unwrap(), expected);
+        assert_pair(
+            "moderation.appeals.queue.json",
+            "moderation.appeals.queue.pb",
+            &vec![staff(sample_appeal())],
+        );
+        assert_pair(
+            "moderation.appeals.page.json",
+            "moderation.appeals.page.pb",
+            &super::super::moderation_queue::QueuePage {
+                items: vec![staff(sample_appeal())],
+                next_cursor: None,
+                authority_key: "c4f9059bf0769b555dc612165be844550f91e70aab018bb210eb42c946da05e0"
+                    .into(),
+            },
+        );
 
         let mut appeal = sample_appeal();
         appeal.author_reason = Some("Xin đọc lại đoạn đã gửi.".into());
         let detail = DetailDto {
             images: vec![],
-            appeal,
+            appeal: staff(appeal),
             title: "Bản gửi duyệt".into(),
             document: DocumentData {
                 format: "default".into(),
                 source: "Nội dung bản gửi duyệt.".into(),
             },
         };
-        let expected: Value = from_str(include_str!(
-            "../../contracts/http/v1/fixtures/moderation.appeal.detail.json"
-        ))
-        .unwrap();
-        assert_eq!(to_value(&detail).unwrap(), expected);
+        assert_pair(
+            "moderation.appeal.detail.json",
+            "moderation.appeal.detail.pb",
+            &detail,
+        );
 
-        let request: ConcludeRequest = from_str(include_str!(
+        let request: ConcludeRequest = serde_json::from_str(include_str!(
             "../../contracts/http/v1/fixtures/moderation.appeal.conclude.request.json"
         ))
         .unwrap();
         assert_eq!(request.verdict, "reverse");
         let mut concluded = detail.appeal;
-        assert_eq!(
-            concluded.decision_version,
-            request.expected_decision_version
+        let appeal = &mut concluded.appeal;
+        assert_eq!(appeal.decision_version, request.expected_decision_version);
+        appeal.state = "reversed".into();
+        appeal.resolution_reason = Some(request.reason);
+        appeal.resulting_decision_version = Some(request.expected_decision_version + 1);
+        assert_pair(
+            "moderation.appeal.conclude.response.json",
+            "moderation.appeal.conclude.response.pb",
+            &concluded,
         );
-        concluded.state = "reversed".into();
-        concluded.resolution_reason = Some(request.reason);
-        concluded.resulting_decision_version = Some(request.expected_decision_version + 1);
-        let expected: Value = from_str(include_str!(
-            "../../contracts/http/v1/fixtures/moderation.appeal.conclude.response.json"
-        ))
-        .unwrap();
-        assert_eq!(to_value(concluded).unwrap(), expected);
     }
 }
 

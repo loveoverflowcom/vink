@@ -1,6 +1,18 @@
 {
   "work_id": "0192f400-0000-7000-8000-000000000010",
   "comment_id": "0192f400-0000-7000-8000-000000000033",
+  "work_title": "Bản gửi duyệt",
+  "work_author": {
+    "principal_id": "0192f400-0000-7000-8000-000000000021",
+    "display_name": "Nhật Ánh",
+    "handle": "nhat-anh",
+    "avatar": {
+      "id": "mau",
+      "url_128": "/_h/0123456789abcdef/avatars/mau-128.webp",
+      "url_256": "/_h/0123456789abcdef/avatars/mau-256.webp"
+    },
+    "standing": "active"
+  },
   "events": [
     {
       "revision_id": null,
@@ -36,6 +48,18 @@
       "source_kind": "human",
       "provenance_kind": "admin",
       "actor_id": "0192f400-0000-7000-8000-000000000022",
+      "actor": {
+        "principal_id": "0192f400-0000-7000-8000-000000000022",
+        "display_name": "Quản trị thử",
+        "handle": "quan-tri-thu",
+        "avatar": {
+          "id": "mau",
+          "url_128": "/_h/0123456789abcdef/avatars/mau-128.webp",
+          "url_256": "/_h/0123456789abcdef/avatars/mau-256.webp"
+        },
+        "standing": "active"
+      },
+      "actor_role": "admin",
       "grant_id": null,
       "policy": null,
       "evaluation_id": null,

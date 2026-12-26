@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package vink.staff.reports.v1;
 
+import "vink/staff/moderation/v1/moderation.proto";
+
 message ReportSummary {
   string report_id = 1;
   string kind = 2;
@@ -30,12 +32,14 @@ message ReportEvent {
   optional int64 related_decision_version = 6;
   // RFC 3339 UTC.
   string created_at = 7;
+  optional vink.staff.moderation.v1.StaffPersonRef actor = 8;
 }
 
 message StaffReportData {
   string reporter_id = 1;
   optional string details = 2;
   repeated ReportEvent history = 3;
+  optional vink.staff.moderation.v1.StaffPersonRef reporter = 4;
 }
 
 message ReportDetail {

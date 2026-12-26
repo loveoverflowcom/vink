@@ -47,7 +47,7 @@ use crate::application::discussion::{
     ReplyPage, RootEntry, RootItem, RootPage, SubmitOutcome,
 };
 use crate::application::ports::{DiscussionStore, StoreError};
-use crate::application::profile::AuthorAttribution;
+use crate::application::profile::{AuthorAttribution, AvatarRef};
 use crate::domain::discussion::admission::AdmissionFacts;
 use crate::domain::discussion::lifecycle::{
     CommentState, LifecycleError, ModerationVersion, Removal, Review, Transition,
@@ -156,6 +156,7 @@ struct QueueRow {
     is_root: bool,
     author_id: Uuid,
     display_name: String,
+    avatar_id: Option<String>,
     body_format: String,
     body: Option<String>,
     created_at: OffsetDateTime,
@@ -189,6 +190,7 @@ impl QueueRow {
                 id: writer,
                 attribution: self.display_name.into(),
             },
+            avatar: AvatarRef::resolve(self.avatar_id.as_deref()),
             body_format: stored_format(&self.body_format)?,
             body: self
                 .body
@@ -1354,12 +1356,13 @@ impl DiscussionStore for PgStore {
         let (after_at, after_id) = page_bounds(after);
         let rows: Vec<QueueRow> = sqlx::query_as(
             "SELECT c.id, t.work_id, rv.title AS work_title, c.kind = 'root' AS is_root,
-                    c.author_id, a.display_name, c.body, c.body_format, c.created_at, c.moderation_version,
-                    w.owner_id
+                    c.author_id, a.display_name, face.avatar_id, c.body, c.body_format, c.created_at,
+                    c.moderation_version, w.owner_id
                FROM comments c
                JOIN discussion_threads t ON t.id = c.thread_id
                JOIN works w ON w.id = t.work_id
                JOIN principals a ON a.id = c.author_id
+               LEFT JOIN public_author_attribution face ON face.id = c.author_id
                LEFT JOIN readable_work_publications p ON p.work_id = w.id
                LEFT JOIN revisions rv ON rv.id = p.revision_id
               WHERE c.review = 'pending'

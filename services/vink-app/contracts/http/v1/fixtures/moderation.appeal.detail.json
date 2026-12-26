@@ -8,7 +8,19 @@
     "notice": "not_sent",
     "resolution_reason": null,
     "created_at": "2026-11-12T00:00:00Z",
-    "author_reason": "Xin đọc lại đoạn đã gửi."
+    "author_reason": "Xin đọc lại đoạn đã gửi.",
+    "appellant": {
+      "principal_id": "0192f400-0000-7000-8000-000000000021",
+      "display_name": "Nhật Ánh",
+      "handle": "nhat-anh",
+      "avatar": {
+        "id": "mau",
+        "url_128": "/_h/0123456789abcdef/avatars/mau-128.webp",
+        "url_256": "/_h/0123456789abcdef/avatars/mau-256.webp"
+      },
+      "standing": "active"
+    },
+    "title": "Bản gửi duyệt"
   },
   "title": "Bản gửi duyệt",
   "document": {

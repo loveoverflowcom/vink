@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::PgStore;
 use super::abuse::count;
-use super::moderation::lock_actor_authority;
+use super::moderation::{lock_actor_authority, people};
 use super::postgres::classify;
 use super::principal::require_active;
 use crate::application::{
@@ -427,7 +427,7 @@ impl ReportStore for PgStore {
         let staff = if matches!(reviewer, ReportReviewer::Product(_)) {
             None
         } else {
-            let history = query_as::<
+            let mut history: Vec<ReportEvent> = query_as::<
                 _,
                 (
                     i64,
@@ -462,6 +462,7 @@ impl ReportStore for PgStore {
                     version,
                     disposition,
                     actor_id,
+                    actor: None,
                     moderator_grant_id,
                     reason,
                     related_decision_version,
@@ -469,8 +470,14 @@ impl ReportStore for PgStore {
                 },
             )
             .collect();
+            let named = history.iter().map(|event| event.actor_id);
+            let people = people::load(&mut tx, named.chain([row.reporter_id]).map(Some)).await?;
+            for event in &mut history {
+                event.actor = people.get(Some(event.actor_id));
+            }
             Some(StaffReportDetail {
                 reporter_id: row.reporter_id,
+                reporter: people.get(Some(row.reporter_id)),
                 details: row.details.take(),
                 history,
             })

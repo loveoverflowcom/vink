@@ -6,6 +6,7 @@ use super::wire::{
     FromProto, ToProto, WireBody, WireBodyRejection, Wired, required, required_uuid,
 };
 use super::{ApiError, AppState};
+use crate::application::profile::AvatarRef;
 use crate::domain::discussion::moderation::GrantNote;
 use crate::domain::ids::PrincipalId;
 use crate::identity::{StaffPresented, presented_staff_credential};
@@ -24,6 +25,7 @@ use uuid::Uuid;
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/members", get(members))
+        .route("/members/{principal_id}", get(member))
         .route("/moderation/groups/{group_id}", get(group))
         .route(
             "/members/{principal_id}/moderator",
@@ -144,6 +146,17 @@ async fn members(
     Ok(Wired(Page { items, next_cursor }))
 }
 
+async fn member(
+    State(state): State<AppState>,
+    admin: StaffAdmin,
+    Path(raw): Path<String>,
+) -> Result<Wired<store::Member>, ApiError> {
+    store::member(state.vink.store().pool(), admin.principal, principal(&raw)?)
+        .await?
+        .map(Wired)
+        .ok_or(ApiError::NotFound)
+}
+
 pub(super) async fn list_groups(
     State(state): State<AppState>,
     admin: StaffAdmin,
@@ -257,6 +270,10 @@ async fn revoke(
 struct Seat {
     principal_id: Uuid,
     display_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    handle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    avatar: Option<AvatarRef>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
 }
@@ -268,10 +285,12 @@ async fn seats(
         store::seats(state.vink.store().pool(), admin.principal)
             .await?
             .into_iter()
-            .map(|s| Seat {
-                principal_id: s.principal_id.as_uuid(),
-                display_name: s.display_name,
-                created_at: s.created_at,
+            .map(|(person, created_at)| Seat {
+                principal_id: person.principal_id,
+                display_name: person.display_name,
+                handle: person.handle,
+                avatar: person.avatar,
+                created_at,
             })
             .collect(),
     ))
@@ -353,27 +372,32 @@ async fn remove_seat(
     Ok(StatusCode::NO_CONTENT)
 }
 
+impl ToProto for store::Member {
+    type Proto = pb::Member;
+
+    fn to_proto(&self) -> Self::Proto {
+        pb::Member {
+            principal_id: self.principal_id.to_string(),
+            display_name: self.display_name.clone(),
+            handle: self.handle.clone(),
+            standing: self.standing.clone(),
+            admin_seat: self.admin_seat,
+            is_moderator: self.is_moderator,
+            appointment_id: self.appointment_id.map(|id| id.to_string()),
+            appointment_expires_at: self.appointment_expires_at.map(rfc3339),
+            grant_ids: self.grant_ids.iter().map(ToString::to_string).collect(),
+            group_ids: self.group_ids.iter().map(ToString::to_string).collect(),
+            avatar: self.avatar.as_ref().map(Into::into),
+        }
+    }
+}
+
 impl ToProto for Page {
     type Proto = pb::MemberPage;
 
     fn to_proto(&self) -> Self::Proto {
         pb::MemberPage {
-            items: self
-                .items
-                .iter()
-                .map(|member| pb::Member {
-                    principal_id: member.principal_id.to_string(),
-                    display_name: member.display_name.clone(),
-                    handle: member.handle.clone(),
-                    standing: member.standing.clone(),
-                    admin_seat: member.admin_seat,
-                    is_moderator: member.is_moderator,
-                    appointment_id: member.appointment_id.map(|id| id.to_string()),
-                    appointment_expires_at: member.appointment_expires_at.map(rfc3339),
-                    grant_ids: member.grant_ids.iter().map(ToString::to_string).collect(),
-                    group_ids: member.group_ids.iter().map(ToString::to_string).collect(),
-                })
-                .collect(),
+            items: self.items.iter().map(ToProto::to_proto).collect(),
             next_cursor: self.next_cursor.clone(),
         }
     }
@@ -451,6 +475,8 @@ impl ToProto for Vec<Seat> {
                     principal_id: seat.principal_id.to_string(),
                     display_name: seat.display_name.clone(),
                     created_at: rfc3339(seat.created_at),
+                    handle: seat.handle.clone(),
+                    avatar: seat.avatar.as_ref().map(Into::into),
                 })
                 .collect(),
         }
@@ -501,27 +527,51 @@ mod tests {
         let principal_id = Uuid::parse_str("11111111-1111-4111-8111-111111111111").unwrap();
         let group_id = Uuid::parse_str("33333333-3333-4333-8333-333333333333").unwrap();
         let grant_id = Uuid::parse_str("44444444-4444-4444-8444-444444444444").unwrap();
-        let page = Page {
-            items: vec![store::Member {
-                principal_id,
-                display_name: "Thành viên thử".into(),
-                handle: Some("thanh-vien-thu".into()),
-                standing: "active".into(),
-                admin_seat: false,
-                is_moderator: true,
-                appointment_id: Some(grant_id),
-                appointment_expires_at: None,
-                grant_ids: vec![grant_id],
-                group_ids: vec![group_id],
-            }],
-            next_cursor: None,
+        use crate::http::proto_fixtures::{assert_pair, avatar};
+        let member = || store::Member {
+            principal_id,
+            display_name: "Thành viên thử".into(),
+            handle: Some("thanh-vien-thu".into()),
+            avatar: Some(avatar()),
+            standing: "active".into(),
+            admin_seat: false,
+            is_moderator: true,
+            appointment_id: Some(grant_id),
+            appointment_expires_at: None,
+            grant_ids: vec![grant_id],
+            group_ids: vec![group_id],
         };
         let group = store::Group {
             group_id,
             name: "Nhóm thử".into(),
             members: vec![principal_id],
         };
-        assert_eq!(to_value(page).unwrap(), fixture("staff.members.page.json"));
+        assert_pair(
+            "staff.members.page.json",
+            "staff.members.page.pb",
+            &Page {
+                items: vec![member()],
+                next_cursor: None,
+            },
+        );
+        assert_pair("staff.member.json", "staff.member.pb", &member());
+        assert_pair(
+            "staff.member.deleted.json",
+            "staff.member.deleted.pb",
+            &store::Member {
+                principal_id: Uuid::parse_str("22222222-2222-4222-8222-222222222222").unwrap(),
+                display_name: crate::application::profile::DELETED_AUTHOR_LABEL.into(),
+                handle: None,
+                avatar: None,
+                standing: "deleted".into(),
+                admin_seat: false,
+                is_moderator: false,
+                appointment_id: None,
+                appointment_expires_at: None,
+                grant_ids: vec![],
+                group_ids: vec![],
+            },
+        );
         assert_eq!(
             to_value(&group).unwrap(),
             fixture("staff.moderation.group.json")
@@ -534,15 +584,16 @@ mod tests {
             to_value(AppointmentId { grant_id }).unwrap(),
             fixture("staff.moderator.appointed.json")
         );
-        let created_at = time::macros::datetime!(2026-12-04 04:00 UTC);
-        assert_eq!(
-            to_value([Seat {
+        assert_pair(
+            "staff.admin_seats.json",
+            "staff.admin_seats.pb",
+            &vec![Seat {
                 principal_id,
                 display_name: "Quản trị thử".into(),
-                created_at
-            }])
-            .unwrap(),
-            fixture("staff.admin_seats.json")
+                handle: Some("quan-tri-thu".into()),
+                avatar: Some(avatar()),
+                created_at: time::macros::datetime!(2026-12-04 04:00 UTC),
+            }],
         );
     }
 }

@@ -6,6 +6,7 @@
 
 pub mod appointments;
 pub mod history;
+pub mod people;
 pub mod staff;
 pub mod system;
 

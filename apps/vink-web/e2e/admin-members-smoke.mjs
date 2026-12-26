@@ -307,9 +307,16 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await checkNoOverflow(staff, '/members/:principal_id', check);
 
   // Deep-link reload against PostgreSQL resolves exact `principal_id` without confusing anh-thu-2.
-  await staff.send('Page.reload', { ignoreCache: true });
-  await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active' && Boolean(document.querySelector('#profile-facts'))",
-    'deep-link reload restores active profile via find_member_by_id');
+  const lookupWire = new Wire(staff);
+  try {
+    await staff.send('Page.reload', { ignoreCache: true });
+    await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active' && Boolean(document.querySelector('#profile-facts'))",
+      'deep-link reload restores active profile via find_member_by_id');
+    check(lookupWire.count('GET', `${memberSearch}/${ANH_THU_1}`) === 1 && lookupWire.count('GET', memberSearch) === 0,
+      '#1349 AC-04: a deep link reads the member once and never scans the directory');
+  } finally {
+    await lookupWire.close();
+  }
   const resolvedName = await staff.eval("document.querySelector('#admin-page-title')?.textContent.trim()");
   const resolvedHandle = await staff.eval("document.querySelector('#profile-facts')?.innerText ?? ''");
   check(

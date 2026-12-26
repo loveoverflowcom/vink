@@ -4128,6 +4128,13 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "12": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -10002,6 +10009,20 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "11": {
+              "name": "appellant",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "12": {
+              "name": "title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -10167,6 +10188,27 @@
             "7": {
               "name": "result",
               "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "actor",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "9": {
+              "name": "actor_role",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "10": {
+              "name": "target_person",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
@@ -10714,6 +10756,20 @@
               "label": "repeated",
               "proto3_optional": false,
               "oneof": null
+            },
+            "4": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "work_author",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -10868,6 +10924,20 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "22": {
+              "name": "actor",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "23": {
+              "name": "actor_role",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -10944,6 +11014,13 @@
               "wire_type": "String",
               "label": "repeated",
               "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
               "oneof": null
             }
           },
@@ -11043,6 +11120,20 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "4": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -11104,6 +11195,48 @@
               "name": "items",
               "wire_type": ".vink.staff.moderation.v1.Seat",
               "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffPersonRef": {
+          "fields": {
+            "1": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "display_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "standing",
+              "wire_type": "String",
+              "label": "optional",
               "proto3_optional": false,
               "oneof": null
             }
@@ -11341,6 +11474,13 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "8": {
+              "name": "actor",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -11529,6 +11669,13 @@
               "wire_type": ".vink.staff.reports.v1.ReportEvent",
               "label": "repeated",
               "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "reporter",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
               "oneof": null
             }
           },

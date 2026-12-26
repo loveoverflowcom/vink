@@ -463,7 +463,7 @@ async fn query_text_reaches_no_row_payload_or_log(pool: PgPool) {
 
 /// Number of statements sqlx sends while the future runs.
 #[derive(Clone, Default)]
-struct Statements(Arc<Mutex<usize>>);
+pub(super) struct Statements(pub(super) Arc<Mutex<usize>>);
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Statements {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {

@@ -1778,7 +1778,8 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(json(&body)["document"].is_object());
+    let detail = json(&body);
+    assert!(detail["document"].is_object());
     let (status, _, body) = call(
         &app,
         "POST",
@@ -1789,7 +1790,10 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(json(&body)["state"], "reversed");
+    let concluded = json(&body);
+    assert_eq!(concluded["state"], "reversed");
+    assert_eq!(concluded["title"], detail["title"]);
+    assert_eq!(concluded["appellant"], detail["appeal"]["appellant"]);
     assert_eq!(
         first_publication::exact_time(&pool, dev_seed::SAMPLE_WORK).await,
         first
@@ -3321,6 +3325,8 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
     assert_eq!(event["target_id"], r1.to_string());
     assert_eq!(event["actor_id"], admin.to_string());
     assert!(event.get("reason").is_none());
+    assert_eq!(event["actor"]["principal_id"], admin.to_string());
+    assert_eq!(event["actor_role"], "admin");
     let (status, _, audit) = call(
         &app,
         "GET",
@@ -3332,6 +3338,32 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
     .await;
     assert_eq!(status, StatusCode::OK, "{audit}");
     assert_eq!(json(&audit)["items"][0]["target_id"], appeal_id);
+    assert_eq!(json(&audit)["items"][0]["actor_role"], "author");
+    assert_eq!(wire["work_title"], "Bản công khai ba");
+    assert_eq!(wire["work_author"]["principal_id"], author.to_string());
+    assert_eq!(r1_events[1]["actor"]["principal_id"], admin.to_string());
+    assert_eq!(r1_events[1]["actor_role"], "admin");
+    assert!(r1_events[0].get("actor").is_none() && r1_events[0].get("actor_role").is_none());
+    // The appeal keeps the title it was filed against although a newer revision is public.
+    let detail = format!("/api/v1/staff/moderation/appeals/{appeal_id}");
+    let (status, _, detail) = call(&app, "GET", &detail, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let detail = json(&detail);
+    assert_eq!(detail["appeal"]["title"], detail["title"]);
+    assert_ne!(detail["appeal"]["title"], wire["work_title"]);
+    assert_eq!(
+        detail["appeal"]["appellant"]["principal_id"],
+        author.to_string()
+    );
+    let queue = "/api/v1/staff/moderation/appeals/page";
+    let (status, _, queue) = call(&app, "GET", queue, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    assert_eq!(json(&queue)["items"], json!([detail["appeal"]]));
+    // MOD-04: the author's own read of the same appeal names nobody.
+    let own = format!("/api/v1/works/{work}/appeals");
+    let (status, _, own) = call(&app, "GET", &own, Some(author), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert!(own.contains(appeal_id) && !own.contains("appellant") && !own.contains("actor"));
     assert!(events.iter().any(|e| e["revision_id"] == r3
         && e["source_kind"] == "ai_mock"
         && e["author_message"].is_string()));
@@ -3343,6 +3375,22 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
     assert!(
         !body.contains(&private) && !body.contains("Nháp riêng") && !body.contains("Thân bài ba")
     );
+
+    // "Only me" hides the title and the author from history before any deletion does.
+    let (status, body) = post(
+        &app,
+        &set_private_path(work),
+        author,
+        json!({"command_key":"private-after-history","expected_generation":generation}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let generation = json(&body)["generation"].as_i64().unwrap();
+    let (status, _, body) = call(&app, "GET", &history_path, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let wire = json(&body);
+    assert!(wire.get("work_title").is_none() && wire.get("work_author").is_none());
+    assert!(!body.contains("Bản công khai ba"));
 
     let (status, body) = post(
         &app,
@@ -3363,6 +3411,7 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
             .all(|e| e["reason"].is_null() && e["author_message"].is_null())
     );
     assert!(!body.contains("Thân bài ba") && !body.contains("Đang viết riêng"));
+    assert!(wire.get("work_title").is_none() && wire.get("work_author").is_none());
     let (status, _) = post(&app, &r1_path, admin, json!({"expected_decision_version":3,"verdict":"approved","reason":"Không khôi phục nội dung đã xóa."})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }

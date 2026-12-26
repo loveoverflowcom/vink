@@ -677,6 +677,8 @@ pub struct QueueEntry {
     pub body: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<profile::AvatarRef>,
     pub created_at: String,
     pub version: i64,
     pub can_decide: bool,

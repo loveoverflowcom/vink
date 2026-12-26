@@ -10,6 +10,11 @@
       "body_format": "plain",
       "body_text": "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.",
       "body": "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.",
+      "avatar": {
+        "id": "mau",
+        "url_128": "/_h/0123456789abcdef/avatars/mau-128.webp",
+        "url_256": "/_h/0123456789abcdef/avatars/mau-256.webp"
+      },
       "created_at": "2026-11-03T08:00:00Z",
       "version": 1,
       "can_decide": true

@@ -81,5 +81,6 @@ WITH target AS (
     FROM work_appeals a JOIN target t USING (work_id)
     WHERE a.state = 'closed'
 )
-SELECT e.* FROM events e JOIN revisions r ON r.id = e.revision_id AND r.work_id = $1
+SELECT e.*, t.disclose_text
+FROM events e CROSS JOIN target t JOIN revisions r ON r.id = e.revision_id AND r.work_id = $1
 ORDER BY r.created_at, e.revision_id, e.decision_version, e.step

@@ -722,6 +722,7 @@ impl From<&QueueEntry> for moderation_pb::CommentQueueEntry {
             created_at_rfc3339: rfc3339(entry.created_at),
             version: entry.version,
             can_decide: entry.can_decide,
+            avatar: entry.avatar.as_ref().map(Into::into),
         }
     }
 }

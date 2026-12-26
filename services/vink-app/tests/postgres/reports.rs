@@ -382,6 +382,10 @@ async fn reports_queues_isolate_staff_and_enforce_recusal(pool: PgPool) {
     let (_, detail) = report_call(&app, "GET", &format!("{FEEDBACK}/{privacy}"), admin, None).await;
     assert_eq!(detail["staff"]["details"], SECRET);
     assert_eq!(detail["staff"]["reporter_id"], REPORTER.to_string());
+    assert_eq!(
+        detail["staff"]["reporter"]["principal_id"],
+        REPORTER.to_string()
+    );
 
     let route = format!("{PRODUCT}/{work}/resolve");
     let (bad_origin, _, _) = call(
@@ -406,6 +410,10 @@ async fn reports_queues_isolate_staff_and_enforce_recusal(pool: PgPool) {
     assert_eq!(
         escrow["staff"]["history"][0]["moderator_grant_id"],
         grant.to_string()
+    );
+    assert_eq!(
+        escrow["staff"]["history"][0]["actor"]["principal_id"],
+        moderator.to_string()
     );
     let resolution = post_action(
         &app,
@@ -443,7 +451,15 @@ async fn reports_queues_isolate_staff_and_enforce_recusal(pool: PgPool) {
         None,
     )
     .await;
-    assert_eq!(audit["items"].as_array().unwrap().len(), 3);
+    let items = audit["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    for item in items {
+        // Only the moderator's event carries a grant; the Admin events record no role.
+        let by_moderator = item["actor_id"] == moderator.to_string();
+        assert_eq!(item["actor_role"] == "moderator", by_moderator);
+        assert_eq!(item.get("actor_role").is_some(), by_moderator);
+        assert_eq!(item["actor"]["principal_id"], item["actor_id"]);
+    }
     assert!(!audit.to_string().contains(SECRET));
     assert!(!audit.to_string().contains("Lý do xử lý thử"));
 }
