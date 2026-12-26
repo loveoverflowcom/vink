@@ -708,7 +708,6 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
 
 /* Same editor nodes in both layouts. Keep the example label visible in focus mode. */
 .vkp-history-editor > div:first-child { justify-content: flex-end; }
-.vkp-history-editor .vk-editor-toolbar { max-inline-size: 100%; }
 .vkp-history-editor h2 { font-family: var(--vk-font-reading); }
 .vkp-page:has(.vkp-writing-focus) :is(.vkp-header, .vkp-nav, .vkp-controls, .vkp-specimen__head, .vkp-inspector) {
   /* Override the gallery's display utilities only in focus mode. */

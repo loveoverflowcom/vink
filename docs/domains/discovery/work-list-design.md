@@ -112,8 +112,8 @@ Nét ngăn hàng chỉ đạt 1,31 (sáng) và 2,05 (tối). Nét là trang trí
 - [WorkCardRow](../../../apps/vink-web/src/pages/discovery.rs) giữ nhan đề trước trong DOM và đặt tác giả trước số liệu.
   [CSS Khám phá](../../../apps/vink-web/style/vink.css) giới hạn các luật hàng phẳng trong `.vk-discovery` vì Đã lưu cũng dùng `.vk-public-row`.
   [Hồ sơ](../../../apps/vink-web/src/pages/handle.rs) dùng cùng biến thể `WorkStatsVariant::Quiet`.
-- [LoadingView](../../../packages/ui-system/leptos/src/feedback.rs) dùng `SkeletonShape::WorkRow` cho hai danh sách Khám phá.
+- [LoadingView](../../../packages/ui-system/leptos/src/loading.rs) dùng `SkeletonShape::WorkRow` cho hai danh sách Khám phá.
   [Kiểm thử Khám phá](../../../apps/vink-web/e2e/discovery-smoke.mjs) và [Đang theo dõi](../../../apps/vink-web/e2e/following-feed-smoke.mjs)
   đối chiếu vị trí hàng đầu với khung chờ. [Kiểm thử hồ sơ](../../../apps/vink-web/e2e/author-profile-smoke.mjs) kiểm tra vị trí và cỡ số liệu.
-- Bàn viết do `AuthorWorkRow` trong [patterns Web](../../../packages/ui-system/patterns/leptos/src/lib.rs) và luật `.vk-author-work` phụ trách.
+- Bàn viết do `AuthorWorkRow` trong [patterns Web](../../../packages/ui-system/patterns/leptos/src/author_work.rs) và luật `.vk-author-work` phụ trách.
   CMP dùng `WorkCard` trong [Patterns.kt](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt) và mẫu `screen.explore`.

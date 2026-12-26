@@ -21,35 +21,39 @@
     )
 )]
 
-pub mod action;
+mod action;
 #[rustfmt::skip]
 pub mod catalog;
-pub mod feedback;
-pub mod field;
+mod feedback;
+mod field;
 mod href;
 #[rustfmt::skip]
 pub mod icons;
 pub mod identity;
 #[rustfmt::skip]
 pub mod identity_vectors;
-pub mod layout;
-pub mod media;
-pub mod menu;
-pub mod navigation;
+mod layout;
+mod loading;
+mod media;
+mod menu;
+mod navigation;
+#[cfg(test)]
 #[rustfmt::skip]
-pub mod navigation_vectors;
+mod navigation_vectors;
 mod notification;
-pub mod root;
-pub mod state;
+mod root;
+mod state;
 mod stepper;
-pub mod support;
+mod support;
+#[cfg(test)]
 #[rustfmt::skip]
-pub mod state_vectors;
-pub mod text;
+mod state_vectors;
+mod text;
 pub mod theme;
-pub mod toggle;
+mod toggle;
+#[cfg(test)]
 #[rustfmt::skip]
-pub mod toggle_vectors;
+mod toggle_vectors;
 #[rustfmt::skip]
 pub mod tokens;
 pub mod values;
@@ -59,11 +63,8 @@ pub use action::{
     IconButton, Link, LinkTarget, LinkVariant,
 };
 pub use feedback::{
-    Banner, Clock, ContentRegion, Dialog, DialogIconTone, EdgeProgress, GateView, InlineNotice,
-    ListEnd, LoadingIndicator, LoadingSize, LoadingTone, LoadingVariant, LoadingView,
-    MotionActivity, MotionActivityScope, Skeleton, Snackbar, StatePanel, StatusBadge,
-    document_visibility, motion_active, provide_motion_activity, use_loading_gate,
-    use_snackbar_timeout,
+    Banner, Clock, ContentRegion, Dialog, DialogIconTone, GateView, InlineNotice, ListEnd,
+    Snackbar, StatePanel, StatusBadge, use_loading_gate, use_snackbar_timeout,
 };
 pub use field::{
     Checkbox, ChoiceOption, FieldMode, FieldVariant, FormSummary, HiddenField, OtpField,
@@ -75,6 +76,10 @@ pub use icons::IconName;
 pub use layout::{
     Align, Container, Direction, Divider, Grid, GridMin, Measure, Radius, Space, Stack, Surface,
     SurfaceTag, SurfaceTone,
+};
+pub use loading::{
+    EdgeProgress, LoadingIndicator, LoadingSize, LoadingTone, LoadingVariant, LoadingView,
+    MotionActivityScope, Skeleton, document_visibility, provide_motion_activity,
 };
 pub use media::{
     AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind, AvatarSize, Icon, IconSize,
@@ -90,10 +95,9 @@ pub use notification::{BadgeState, ExpressiveShape, NotificationBadge, ShapeMark
 pub use root::{ThemeScope, UiRoot};
 pub use state::{
     ActionPhase, Announce, Body, Content, DiagnosticCode, DialogKind, DialogRole, Dismiss,
-    DismissPolicy, DismissReason, EmptyKind, IndicatorSize, LoadingGate, LoadingPolicy, NoticeSpec,
-    PanelContent, PanelKind, Phase, Placement, Problem, ProblemKind, Progress, RecoveryAction,
-    RecoveryIntent, RegionCopy, RegionLayout, RegionNotice, RegionState, SkeletonShape,
-    SnackbarMessage, Tone, placement_for,
+    DismissPolicy, DismissReason, EmptyKind, IndicatorSize, NoticeSpec, PanelContent, PanelKind,
+    Phase, Placement, Problem, ProblemKind, Progress, RecoveryAction, RecoveryIntent, RegionCopy,
+    RegionLayout, RegionNotice, RegionState, SkeletonShape, SnackbarMessage, Tone, placement_for,
 };
 pub use stepper::CompactStepper;
 pub use support::{PlainTooltip, SupportingDetails, TooltipIconButton, TooltipTextButton};
@@ -103,8 +107,7 @@ pub use theme::{
     ThemePreference,
 };
 pub use toggle::{
-    CountFact, ToggleAction, ToggleCopy, ToggleLink, ToggleNote, ToggleOutcome, TogglePhase,
-    ToggleValue, ToggleView,
+    CountFact, ToggleAction, ToggleCopy, ToggleLink, ToggleOutcome, TogglePhase, ToggleValue,
 };
 pub use tokens::ColorRole;
 
@@ -115,5 +118,147 @@ pub(crate) mod tests {
     /// Server-render a view to a string inside a fresh reactive owner.
     pub fn render(view: impl FnOnce() -> AnyView + 'static) -> String {
         Owner::new().with(|| view().to_html())
+    }
+}
+
+/// Physical levels (Lakos): a module names only modules on lower levels, so each one can be read,
+/// tested and changed without the ones above it. Production code names a module by its path; a
+/// root re-export (`crate::Button`) would hide the edge, so it has no row here and fails.
+#[cfg(test)]
+mod levels {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// `(module, modules it may name)`, from the ground up. Every row names only rows above it.
+    const ALLOWED: &[(&str, &[&str])] = &[
+        ("href", &[]),
+        ("icons", &[]),
+        ("identity_vectors", &[]),
+        ("layout", &[]),
+        ("navigation_vectors", &[]),
+        ("state_vectors", &[]),
+        ("toggle_vectors", &[]),
+        ("values", &[]),
+        ("catalog", &["values"]),
+        ("identity", &["identity_vectors"]),
+        ("notification", &["icons"]),
+        ("tokens", &["values"]),
+        ("media", &["href", "icons", "identity"]),
+        ("state", &["icons", "tokens"]),
+        ("text", &["tokens", "values"]),
+        ("theme", &["tokens"]),
+        ("loading", &["layout", "state"]),
+        ("navigation", &["icons", "media"]),
+        ("root", &["theme"]),
+        ("stepper", &["icons", "media"]),
+        ("action", &["href", "icons", "loading", "media"]),
+        (
+            "feedback",
+            &[
+                "action", "icons", "loading", "media", "state", "text", "tokens",
+            ],
+        ),
+        ("field", &["action", "icons", "media"]),
+        ("menu", &["action", "icons", "media"]),
+        (
+            "support",
+            &["action", "feedback", "icons", "media", "state"],
+        ),
+        (
+            "toggle",
+            &["action", "icons", "loading", "media", "state", "support"],
+        ),
+    ];
+
+    /// Every module file, read from the tree so a new one cannot stay unchecked.
+    fn sources() -> BTreeMap<String, String> {
+        std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.file_name().is_some_and(|name| name != "lib.rs"))
+            .map(|path| {
+                assert_eq!(path.extension().unwrap(), "rs", "flat modules: {path:?}");
+                let module = path.file_stem().unwrap().to_str().unwrap().to_owned();
+                (module, std::fs::read_to_string(&path).unwrap())
+            })
+            .collect()
+    }
+
+    /// Modules named by the code before the unit tests, comments left out.
+    fn edges(source: &str) -> BTreeSet<&str> {
+        let production = source.split("\n#[cfg(test)]\nmod tests").next().unwrap();
+        production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(|line| line.split("crate::").skip(1))
+            .map(|rest| {
+                let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+                &rest[..end.unwrap_or(rest.len())]
+            })
+            .collect()
+    }
+
+    fn violations(module: &str, source: &str) -> Vec<String> {
+        let (_, allowed) = ALLOWED
+            .iter()
+            .find(|(name, _)| *name == module)
+            .unwrap_or_else(|| panic!("module `{module}` has no row in ALLOWED"));
+        edges(source)
+            .into_iter()
+            .filter(|target| *target != module && !allowed.contains(target))
+            .map(|target| format!("{module} -> {target}"))
+            .collect()
+    }
+
+    #[test]
+    fn every_module_names_only_lower_levels() {
+        let sources = sources();
+        assert_eq!(
+            sources.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+            ALLOWED.iter().map(|(module, _)| *module).collect(),
+        );
+        let found: Vec<_> = sources
+            .iter()
+            .flat_map(|(module, source)| violations(module, source))
+            .collect();
+        assert!(found.is_empty(), "{found:#?}");
+    }
+
+    #[test]
+    fn the_table_is_acyclic_and_small_at_the_bottom() {
+        let mut closure = BTreeMap::<&str, BTreeSet<&str>>::new();
+        for (module, allowed) in ALLOWED {
+            let mut needs = BTreeSet::from([*module]);
+            for lower in *allowed {
+                needs.extend(closure.get(lower).unwrap_or_else(|| {
+                    panic!("{module} names {lower}, which is not on a lower level")
+                }));
+            }
+            closure.insert(module, needs);
+        }
+        // An icon needs neither buttons nor dialogs (#1366): 11 modules before, 5 now.
+        assert_eq!(
+            closure["media"],
+            BTreeSet::from(["href", "icons", "identity", "identity_vectors", "media"])
+        );
+    }
+
+    #[test]
+    fn the_check_sees_real_and_forbidden_edges() {
+        assert!(edges(include_str!("toggle.rs")).contains("support"));
+        assert_eq!(
+            violations("media", "use crate::action::Button;\n"),
+            ["media -> action"]
+        );
+        assert_eq!(
+            violations("media", "fn f() { crate::Button; }"),
+            ["media -> Button"]
+        );
+        assert!(
+            violations(
+                "media",
+                "// see crate::action\n\n#[cfg(test)]\nmod tests { use crate::action; }"
+            )
+            .is_empty()
+        );
     }
 }

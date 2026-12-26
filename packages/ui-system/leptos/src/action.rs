@@ -5,9 +5,9 @@
 use leptos::prelude::*;
 use leptos::tachys::html::attribute::custom::custom_attribute;
 
-use crate::feedback::LoadingView;
 use crate::href::{internal_path, safe_href};
 use crate::icons::IconName;
+use crate::loading::{LoadingSize, LoadingTone, LoadingView};
 use crate::media::{Icon, IconSize};
 
 /// Whether an action can run. Disabled and pending stay focusable (`aria-disabled`) so the
@@ -228,9 +228,9 @@ pub fn Button(
     let described = note_id.clone();
     let has_leading = leading.is_some() || leading_mark.is_some();
     let loading_tone = move || match variant.get() {
-        ButtonVariant::Filled => crate::LoadingTone::OnPrimary,
-        ButtonVariant::Danger => crate::LoadingTone::Inherit,
-        _ => crate::LoadingTone::Lavender,
+        ButtonVariant::Filled => LoadingTone::OnPrimary,
+        ButtonVariant::Danger => LoadingTone::Inherit,
+        _ => LoadingTone::Lavender,
     };
     let pending = move || state.with(ActionState::is_pending);
     // Progress takes the place of the leading glyph, so the label and the width stay put.
@@ -359,7 +359,7 @@ pub fn IconButton(
             >
                 {move || {
                     if state.with(ActionState::is_pending) {
-                        return view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any();
+                        return view! { <LoadingView size=LoadingSize::Sm /> }.into_any();
                     }
                     let name = match pressed_icon {
                         Some(alternate) if pressed.is_some_and(|p| p.get()) => alternate,

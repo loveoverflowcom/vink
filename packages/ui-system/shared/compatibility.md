@@ -131,3 +131,9 @@ Underline Field System (#920, PR 1/2): Leptos bổ sung opt-in `FieldVariant::Un
 nền trong suốt; caller cũ giữ nguyên mặc định (`ExternalLabel` / `Field` / `Standard`) nên không đổi
 Product Web hay Auth #848. Catalog bổ sung scenario `underline` cho `field.text-field`,
 `field.text-area`, `field.search-field` và `field.select`; CMP chưa mở rollout native trong PR1.
+
+Tinh gọn UI System (#1364, 27/12/2026), Leptos: hai crate chỉ còn đường dẫn gốc cho component; module
+nội bộ thành riêng tư, trừ bảy module nêu ở [README Leptos](../leptos/README.md). Bỏ `DraftResume`,
+`DraftRow`, `DraftMetadata`, `FeedbackThread`, `FeedbackItem`, `ParticipantSummary`, `RecentFeedback` và
+`EditorToolbar` của `vink-patterns` vì không màn nào vẽ; trạng thái lưu của trang soạn thảo thành
+`SaveSlot`. Component Kotlin không đổi.

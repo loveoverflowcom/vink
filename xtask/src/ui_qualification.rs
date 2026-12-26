@@ -143,6 +143,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
             "{COVERAGE}: public component lacks scenario mapping: {key:?}"
         ));
     }
+    check_consumers(root, &coverage, problems);
     for manifest in [
         "apps/vink-web/Cargo.toml",
         "packages/ui-system/patterns/leptos/Cargo.toml",
@@ -309,6 +310,115 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
                 }
             }
         }
+    }
+}
+
+const PRODUCT_SOURCES: [&str; 2] = ["apps/vink-web/src", "apps/vink-admin-web/src"];
+
+/// Rust source as the compiler ships it: no line comments, no unit-test module.
+fn production_code(source: &str) -> String {
+    source
+        .split("\n#[cfg(test)]\nmod tests")
+        .next()
+        .unwrap_or_default()
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn names_word(code: &str, word: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(word)
+        .any(|(at, _)| !code[..at].ends_with(part) && !code[at + word.len()..].starts_with(part))
+}
+
+/// Names a crate root re-exports, in this repository's `pub use module::{A, B};` form.
+fn exported_names(lib: &str) -> BTreeSet<String> {
+    production_code(lib)
+        .split("pub use ")
+        .skip(1)
+        .filter_map(|rest| rest.split(';').next()?.split_once("::"))
+        .flat_map(|(_, names)| {
+            names
+                .trim_matches(['{', '}'])
+                .split(',')
+                .map(|name| name.trim().trim_matches(['{', '}']).trim().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+/// Every Leptos component names the product file that uses it, or says why it has none:
+/// `library` (another shared component or the contract needs it) or `planned` (with its document).
+/// Every other public name is used by a product, or listed under `exports` with a reason. A word
+/// match is the bound: it catches a stale path or an orphan, not a name two owners share.
+fn check_consumers(root: &Path, coverage: &Value, problems: &mut Vec<String>) {
+    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    let text = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().trim().to_owned();
+    let mut components = BTreeSet::new();
+    for row in coverage["components"].as_array().into_iter().flatten() {
+        if row["renderer"] != "leptos" {
+            continue;
+        }
+        let (symbol, consumer) = (text(row, "symbol"), text(row, "consumer"));
+        let explained = !text(row, "reason").is_empty();
+        let valid = match consumer.as_str() {
+            "library" => explained,
+            "planned" => {
+                let document = text(row, "document");
+                explained && document.starts_with("docs/") && root.join(document).is_file()
+            }
+            path => {
+                PRODUCT_SOURCES
+                    .iter()
+                    .any(|dir| path.starts_with(&format!("{dir}/")))
+                    && names_word(&production_code(&read(path)), &symbol)
+            }
+        };
+        if !valid {
+            problems.push(format!(
+                "{COVERAGE}: {symbol} has no product consumer or reason: {consumer:?}"
+            ));
+        }
+        components.insert(symbol);
+    }
+    let sources = |dirs: &[&str]| -> Vec<String> {
+        dirs.iter()
+            .flat_map(|dir| files(&root.join(dir), "rs"))
+            .map(|file| production_code(&std::fs::read_to_string(file).unwrap_or_default()))
+            .collect()
+    };
+    let products = sources(&PRODUCT_SOURCES);
+    let patterns = sources(&["packages/ui-system/patterns/leptos/src"]);
+    let mut exported = BTreeSet::new();
+    let listed: BTreeSet<String> = coverage["exports"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| !text(row, "reason").is_empty())
+        .map(|row| text(row, "symbol"))
+        .collect();
+    for (lib, shared) in [
+        ("packages/ui-system/leptos/src/lib.rs", patterns.as_slice()),
+        ("packages/ui-system/patterns/leptos/src/lib.rs", &[]),
+    ] {
+        for name in exported_names(&read(lib)) {
+            let used = products
+                .iter()
+                .chain(shared)
+                .any(|code| names_word(code, &name));
+            if !used && !components.contains(&name) && !listed.contains(&name) {
+                problems.push(format!(
+                    "{COVERAGE}: {lib} exports `{name}` without a product consumer or reason"
+                ));
+            }
+            exported.insert(name);
+        }
+    }
+    for name in listed.difference(&exported) {
+        problems.push(format!("{COVERAGE}: stale export reason: {name}"));
     }
 }
 
@@ -1178,6 +1288,109 @@ mod tests {
             "transition: opacity var(--vk-duration-short) var(--vk-ease-emphasized)",
         ] {
             assert!(!style_literal(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn public_ui_names_need_a_product_consumer_or_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            "packages/ui-system/leptos/src/lib.rs",
+            "pub use action::{Button,\n    Orphan, Kept};\npub use text::Text;\n",
+        );
+        write("packages/ui-system/patterns/leptos/src/lib.rs", "");
+        write("docs/plan.md", "plan");
+        write(
+            "apps/vink-web/src/page.rs",
+            "view! { <Button/> <Text/> }\n// Orphan\n#[cfg(test)]\nmod tests { use x::Orphan; }\n",
+        );
+        write("apps/vink-web/src/other.rs", "fn buttons() {}\n");
+        let row = |symbol: &str, consumer: &str, extra: Value| {
+            let mut row =
+                serde_json::json!({"renderer":"leptos","symbol":symbol,"consumer":consumer});
+            row.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            row
+        };
+        let none = serde_json::json!({});
+        let check = |components: Vec<Value>, exports: Value| {
+            let mut problems = vec![];
+            check_consumers(
+                root,
+                &serde_json::json!({"components": components, "exports": exports}),
+                &mut problems,
+            );
+            problems
+        };
+        let button = row("Button", "apps/vink-web/src/page.rs", none.clone());
+        let reasons = serde_json::json!([
+            {"symbol":"Orphan","reason":"return type"},
+            {"symbol":"Kept","reason":"contract"}
+        ]);
+        assert_eq!(
+            check(vec![button.clone()], reasons.clone()),
+            Vec::<String>::new()
+        );
+        let orphans = check(
+            vec![button],
+            serde_json::json!([{"symbol":"Gone","reason":"old"}]),
+        );
+        for expected in [
+            "exports `Orphan`",
+            "exports `Kept`",
+            "stale export reason: Gone",
+        ] {
+            assert!(orphans.iter().any(|p| p.contains(expected)), "{orphans:?}");
+        }
+        for (row, ok) in [
+            (
+                row("Button", "apps/vink-web/src/other.rs", none.clone()),
+                false,
+            ),
+            (
+                row(
+                    "Button",
+                    "packages/ui-system/leptos/src/lib.rs",
+                    none.clone(),
+                ),
+                false,
+            ),
+            (row("Button", "", none.clone()), false),
+            (row("Button", "library", none), false),
+            (
+                row(
+                    "Button",
+                    "library",
+                    serde_json::json!({"reason":"composed"}),
+                ),
+                true,
+            ),
+            (
+                row(
+                    "Button",
+                    "planned",
+                    serde_json::json!({"reason":"soon","document":"docs/no.md"}),
+                ),
+                false,
+            ),
+            (
+                row(
+                    "Button",
+                    "planned",
+                    serde_json::json!({"reason":"soon","document":"docs/plan.md"}),
+                ),
+                true,
+            ),
+        ] {
+            let problems = check(vec![row.clone()], reasons.clone());
+            assert_eq!(problems.is_empty(), ok, "{row}: {problems:?}");
         }
     }
 

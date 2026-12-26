@@ -445,6 +445,7 @@ fn action_link(long: bool) -> AnyView {
                 <Link href="/tac-pham/mau-1">"Ghi chép từ phố Hàng Đường"</Link>
                 " trên Khám phá."
             </p>
+            <vink_ui::BackLink href="/" label="Danh mục" />
             <Link href="/ban-viet" variant=LinkVariant::Standalone>"Về Bàn viết"</Link>
             <Link href="https://github.com/google/material-design-icons" target=LinkTarget::NewTab variant=LinkVariant::Standalone>
                 "Nguồn icon (Apache-2.0)"
@@ -1031,7 +1032,6 @@ fn field_select(scenario: &str) -> AnyView {
     let audience = RwSignal::new(Some("everyone".to_string()));
     view! {
       <Stack gap=Space::S4>
-        <vink_ui::BackLink href="/" label="Danh mục" />
         <Select
             id="audience-select" label="Ai có thể xem"
             options=vec![

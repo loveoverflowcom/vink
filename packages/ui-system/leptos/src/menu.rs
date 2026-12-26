@@ -7,7 +7,9 @@
 
 use leptos::prelude::*;
 
-use crate::{ActionSurface, Icon, IconName, IconSize};
+use crate::action::ActionSurface;
+use crate::icons::IconName;
+use crate::media::{Icon, IconSize};
 
 /// Visual tone of one menu item. Danger marks a destructive or irreversible intent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

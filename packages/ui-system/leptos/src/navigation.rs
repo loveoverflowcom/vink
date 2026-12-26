@@ -758,6 +758,7 @@ mod tests {
 
     #[test]
     fn window_classes_match_the_shared_breakpoints() {
+        assert_eq!(vectors::VERSION, "navigation-contract-v1");
         assert_eq!(
             vectors::CSS_PX,
             (WindowClass::CSS_PX.0 as u32, WindowClass::CSS_PX.1 as u32)

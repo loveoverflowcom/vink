@@ -31,6 +31,7 @@ use crate::pages::work_info::TagLoad;
 use crate::tag_state::{TagStatus, TagTicket};
 use crate::ui::empty_state::{EmptyState, ExploreRecovery};
 use vink_markdown_text::submission::{SubmissionBody, SubmissionIssues, check_submission};
+use vink_patterns::{SaveSlot, SaveSlotProblem, SaveSlotState};
 
 mod images;
 mod prompts;
@@ -2122,13 +2123,13 @@ fn Editor(draft: Draft) -> impl IntoView {
     let slot_view = Memo::new(move |_| {
         let mut view = project_save_slot(&slot_facts.get());
         if empty_edit.get() {
-            if view.problem_kind.is_none() && view.status_token != "saving" {
+            if view.state.problem().is_none() && view.state != SaveSlotState::Saving {
                 view.status_text = "Chưa lưu · Hãy nhập tiêu đề hoặc nội dung".into();
             }
             view.action = SaveSlotAction::None;
         } else if empty_hint.get() && view.status_text.is_empty() {
             view.status_text = "Chưa có nội dung để lưu.".into();
-        } else if submission_saving.get() && view.status_token == "saving" {
+        } else if submission_saving.get() && view.state == SaveSlotState::Saving {
             // “Gửi duyệt” started this save and reports it; a failure still shows here.
             view.status_text.clear();
             view.action = SaveSlotAction::Idle;
@@ -2140,8 +2141,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let title_invalid = move || status() == SaveStatus::Failed(Failure::InvalidTitle);
     let tag_status = Memo::new(move |_| slot_facts.with(|f| f.tags.clone()));
     let status_label = Memo::new(move |_| slot_view.with(|v| v.status_text.clone()));
-    let status_token = Memo::new(move |_| slot_view.with(|v| v.status_token.to_string()));
-    let status_problem = Memo::new(move |_| slot_view.with(|v| v.problem_kind.map(str::to_string)));
+    let slot_state = Memo::new(move |_| slot_view.with(|v| v.state));
     let slot_action = Memo::new(move |_| slot_view.with(|v| v.action));
     let shortcut = RwSignal::new("Lưu nháp (Ctrl/⌘ + S)".to_string());
     let is_mac = RwSignal::new(false);
@@ -2167,7 +2167,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     };
     // Reads as “Đã lưu” only while the server has confirmed everything on the page.
     let shows_saved =
-        Memo::new(move |_| saved_hint.get() && slot_view.with(|v| v.status_token == "saved"));
+        Memo::new(move |_| saved_hint.get() && slot_state.get() == SaveSlotState::Saved);
     let save_icon = move || match slot_action.get() {
         SaveSlotAction::Save { icon, .. } | SaveSlotAction::Retry { icon, .. } => icon,
         _ if shows_saved.get() => DraftActionIcon::Check,
@@ -2217,8 +2217,6 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
         body.focus();
     });
-    let slot_problem = move || status_problem.get();
-    let slot_quiet = move || status_label.with(String::is_empty).then_some("true");
 
     view! {
         <form
@@ -2334,48 +2332,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                             "Gửi bản mới"
                         </Button>
                     </Show>
-                    <div
-                        id="save-slot"
-                        class="vk-save-slot"
-                        data-status=move || status_token.get()
-                        data-problem=slot_problem
-                        data-quiet=slot_quiet
-                    >
-                        <span class="vk-save-slot__readout inline-flex items-center gap-vk-2 min-w-0">
-                            <Show when=move || {
-                                slot_quiet().is_none()
-                                    && matches!(status_token.get().as_str(), "failed" | "conflict")
-                            }>
-                                <span class="vk-save-slot__icon inline-flex flex-none items-center" aria-hidden="true">
-                                    {move || {
-                                        let token = status_token.get();
-                                        let kind = slot_problem();
-                                        match token.as_str() {
-                                            "conflict" => view! { <Icon name=IconName::Warning size=IconSize::Small /> }.into_any(),
-                                            "failed" if kind.as_deref() == Some("uncertain") => {
-                                                view! { <Icon name=IconName::Warning size=IconSize::Small /> }.into_any()
-                                            }
-                                            "failed" => view! { <Icon name=IconName::Error size=IconSize::Small /> }.into_any(),
-                                            _ => ().into_any(),
-                                        }
-                                    }}
-                                </span>
-                            </Show>
-                            <p
-                                class="vk-save-status"
-                                class:vk-ui-visually-hidden=move || shows_saved.get()
-                                role="status"
-                                aria-live="polite"
-                                aria-atomic="true"
-                                data-testid="save-status"
-                                data-status=move || status_token.get()
-                                data-problem=slot_problem
-                                data-quiet=slot_quiet
-                            >
-                                {move || if shows_saved.get() { "Đã lưu".to_owned() } else { status_label.get() }}
-                            </p>
-                        </span>
-                    </div>
+                    <SaveSlot state=slot_state status=status_label confirms_saved=shows_saved />
                 </div>
                 <div class="vk-editor-topbar__right">
                     <div class="vk-save-slot__action">
@@ -3564,10 +3521,9 @@ const UNLINKED_PICTURE: &str = "Ảnh chưa được lưu vào bản nháp.";
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveSlotView {
     /// Empty when nothing needs the author: clean, tags still loading, or quiet autosave.
-    /// The live region stays mounted and `status_token` keeps the truthful state.
+    /// The live region stays mounted and `state` keeps the truth.
     status_text: String,
-    status_token: &'static str,
-    problem_kind: Option<&'static str>,
+    state: SaveSlotState,
     #[cfg_attr(not(test), allow(dead_code))]
     detail_text: String,
     action: SaveSlotAction,
@@ -3682,17 +3638,16 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
     let quiet = facts.quiet_autosave
         && !facts.first_send
         && matches!(facts.tags, Some(TagStatus::Saved { .. }));
-    let (status_text, status_token, problem_kind, action) = match (&facts.text, &facts.tags) {
+    let (status_text, state, action) = match (&facts.text, &facts.tags) {
         (SaveStatus::Saving, Some(TagStatus::Saved { .. })) if quiet => {
-            ("", "saving", None, SaveSlotAction::Idle)
+            ("", SaveSlotState::Saving, SaveSlotAction::Idle)
         }
         (SaveStatus::Unsaved, Some(TagStatus::Saved { .. })) if quiet => {
-            ("", "unsaved", None, save)
+            ("", SaveSlotState::Unsaved, save)
         }
         (SaveStatus::Saving, _) | (_, Some(TagStatus::Saving)) => (
             "Đang lưu",
-            "saving",
-            None,
+            SaveSlotState::Saving,
             Save {
                 label: "Đang lưu…",
                 pending: true,
@@ -3702,7 +3657,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         (SaveStatus::Conflict { .. }, _) => {
             let action =
                 tags_only.unwrap_or(recover("Xử lý xung đột", RecoveryTarget::TextConflict));
-            ("Xung đột", "conflict", Some("conflict"), action)
+            ("Xung đột", SaveSlotState::Conflict, action)
         }
         (_, Some(TagStatus::Conflict { .. })) => {
             let action = if text_dirty {
@@ -3714,7 +3669,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
             } else {
                 recover("Xử lý xung đột thẻ", RecoveryTarget::TagConflict)
             };
-            ("Xung đột", "conflict", Some("conflict"), action)
+            ("Xung đột", SaveSlotState::Conflict, action)
         }
         (SaveStatus::Failed(reason), _) | (_, Some(TagStatus::Failed(reason))) => {
             let action = match facts.text {
@@ -3729,11 +3684,11 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
             };
             let label = failure_short_label(*reason);
             let problem = if crate::tag_state::uncertain(*reason) {
-                "uncertain"
+                SaveSlotProblem::Uncertain
             } else {
-                "rejected"
+                SaveSlotProblem::Rejected
             };
-            (label, "failed", Some(problem), action)
+            (label, SaveSlotState::Failed(problem), action)
         }
         (_, Some(TagStatus::Refused(_))) => {
             let action = if text_dirty {
@@ -3745,7 +3700,11 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
             } else {
                 recover("Kiểm tra thẻ", RecoveryTarget::TagRefused)
             };
-            ("Thẻ bị từ chối", "failed", Some("refused"), action)
+            (
+                "Thẻ bị từ chối",
+                SaveSlotState::Failed(SaveSlotProblem::Refused),
+                action,
+            )
         }
         (_, None) if let TagLoad::Failed(reason) = facts.tags_read => {
             let action = if text_dirty {
@@ -3758,27 +3717,32 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
                 Failure::Network | Failure::Unexpected | Failure::InvalidTitle => "Lỗi tải thẻ",
                 other => failure_short_label(other),
             };
-            (label, "failed", Some("partial"), action)
+            (
+                label,
+                SaveSlotState::Failed(SaveSlotProblem::Partial),
+                action,
+            )
         }
         (SaveStatus::Unsaved, _) | (_, Some(TagStatus::Unsaved)) => {
-            ("Chưa lưu", "unsaved", None, save)
+            ("Chưa lưu", SaveSlotState::Unsaved, save)
         }
-        (SaveStatus::Saved { version: 0 }, None) => ("", "new", None, SaveSlotAction::None),
+        (SaveStatus::Saved { version: 0 }, None) => ("", SaveSlotState::New, SaveSlotAction::None),
         // The words are saved and an image in them is not: that is not a success to stay silent on.
-        (SaveStatus::Saved { .. }, _) if facts.unlinked_picture => {
-            (UNLINKED_PICTURE, "unsaved", None, SaveSlotAction::None)
-        }
+        (SaveStatus::Saved { .. }, _) if facts.unlinked_picture => (
+            UNLINKED_PICTURE,
+            SaveSlotState::Unsaved,
+            SaveSlotAction::None,
+        ),
         // Success is silent: no readout, icon or announcement; the details keep the version.
         (SaveStatus::Saved { .. }, Some(TagStatus::Saved { .. })) => {
-            ("", "saved", None, SaveSlotAction::Idle)
+            ("", SaveSlotState::Saved, SaveSlotAction::Idle)
         }
         // Saved text while tags load has nothing unsaved to report; a failed load is above.
-        (_, None) => ("", "loading", None, SaveSlotAction::Idle),
+        (_, None) => ("", SaveSlotState::Loading, SaveSlotAction::Idle),
     };
     SaveSlotView {
         status_text: status_text.into(),
-        status_token,
-        problem_kind,
+        state,
         detail_text: detail,
         action,
     }
@@ -3911,21 +3875,24 @@ mod editor_presentation_tests {
         let saved_tags = TagStatus::Saved { version: 2 };
         let text = SaveStatus::Saved { version: 7 };
         assert_eq!(slot_view(text, Some(&saved_tags)).status_text, "");
-        assert_eq!(slot_view(text, Some(&saved_tags)).status_token, "saved");
+        assert_eq!(
+            slot_view(text, Some(&saved_tags)).state,
+            SaveSlotState::Saved
+        );
         assert_eq!(
             slot_view(text, None).status_text,
             "",
             "saved text while tags load reports nothing unsaved"
         );
-        assert_eq!(slot_view(text, None).status_token, "loading");
+        assert_eq!(slot_view(text, None).state, SaveSlotState::Loading);
         assert_eq!(
             slot_view(text, Some(&TagStatus::Unsaved)).status_text,
             "Chưa lưu",
             "a tag-only change names the partial state truthfully"
         );
         assert_eq!(
-            slot_view(text, Some(&TagStatus::Saving)).status_token,
-            "saving"
+            slot_view(text, Some(&TagStatus::Saving)).state,
+            SaveSlotState::Saving
         );
         assert_eq!(
             slot_view(text, Some(&TagStatus::Failed(Failure::Network))).status_text,
@@ -3973,7 +3940,7 @@ mod editor_presentation_tests {
             Some(saved_tags.clone()),
         ));
         assert_eq!(clean.action, SaveSlotAction::Idle);
-        assert_eq!(clean.status_token, "saved");
+        assert_eq!(clean.state, SaveSlotState::Saved);
         assert!(clean.detail_text.contains("phiên bản 5"));
         assert!(clean.detail_text.contains("trên máy chủ"));
         assert!(
@@ -4014,14 +3981,14 @@ mod editor_presentation_tests {
 
         let both_dirty = project_save_slot(&facts(SaveStatus::Unsaved, Some(TagStatus::Unsaved)));
         assert_eq!(both_dirty.status_text, "Chưa lưu");
-        assert_eq!(both_dirty.problem_kind, None);
+        assert_eq!(both_dirty.state, SaveSlotState::Unsaved);
 
         // Pending with newer local edits while saving keeps newer edit truth visible.
         let pending_newer = project_save_slot(&SaveSlotFacts {
             text_pending_newer: true,
             ..facts(SaveStatus::Saving, Some(saved_tags.clone()))
         });
-        assert_eq!(pending_newer.status_token, "saving");
+        assert_eq!(pending_newer.state, SaveSlotState::Saving);
         assert_eq!(pending_newer.status_text, "Đang lưu");
         assert!(pending_newer.detail_text.contains("gõ thêm chữ mới"));
 
@@ -4038,7 +4005,10 @@ mod editor_presentation_tests {
             }
         );
         assert_eq!(refused_clean_text.status_text, "Thẻ bị từ chối");
-        assert_eq!(refused_clean_text.problem_kind, Some("refused"));
+        assert_eq!(
+            refused_clean_text.state,
+            SaveSlotState::Failed(SaveSlotProblem::Refused)
+        );
 
         // Refused tags with dirty text offers saving text only.
         let refused_dirty_text = project_save_slot(&facts(SaveStatus::Unsaved, Some(refused)));
@@ -4204,7 +4174,7 @@ mod editor_presentation_tests {
             Some(TagStatus::Saved { version: 2 }),
         ));
         assert_eq!(clean.status_text, "");
-        assert_eq!(clean.status_token, "saved");
+        assert_eq!(clean.state, SaveSlotState::Saved);
         assert_eq!(clean.action, SaveSlotAction::Idle);
         assert!(clean.detail_text.contains("phiên bản 4 trên máy chủ"));
         assert_eq!(tag_status_label(&TagStatus::Saved { version: 2 }), None);
@@ -4229,8 +4199,8 @@ mod editor_presentation_tests {
 
         let waiting = quiet(SaveStatus::Unsaved, saved_tags.clone(), false);
         assert_eq!(
-            (waiting.status_text.as_str(), waiting.status_token),
-            ("", "unsaved")
+            (waiting.status_text.as_str(), waiting.state),
+            ("", SaveSlotState::Unsaved)
         );
         assert_eq!(
             waiting.action,
@@ -4241,8 +4211,8 @@ mod editor_presentation_tests {
 
         let sending = quiet(SaveStatus::Saving, saved_tags.clone(), false);
         assert_eq!(
-            (sending.status_text.as_str(), sending.status_token),
-            ("", "saving")
+            (sending.status_text.as_str(), sending.state),
+            ("", SaveSlotState::Saving)
         );
         assert_eq!(
             sending.action,
@@ -4348,7 +4318,7 @@ mod editor_presentation_tests {
         };
         let view = project_save_slot(&unlinked);
         assert_eq!(view.status_text, UNLINKED_PICTURE);
-        assert_eq!(view.status_token, "unsaved");
+        assert_eq!(view.state, SaveSlotState::Unsaved);
         assert_eq!(
             project_work_save_details(&unlinked).draft.note.as_deref(),
             Some(UNLINKED_PICTURE)
@@ -4377,13 +4347,12 @@ mod editor_presentation_tests {
         for (failure, expected_label) in expected_labels {
             let view = slot_view(SaveStatus::Failed(failure), Some(&saved_tags));
             assert_eq!(view.status_text, expected_label, "{failure:?}");
-            assert_eq!(view.status_token, "failed", "{failure:?}");
             assert_eq!(
-                view.problem_kind,
-                Some(if crate::tag_state::uncertain(failure) {
-                    "uncertain"
+                view.state,
+                SaveSlotState::Failed(if crate::tag_state::uncertain(failure) {
+                    SaveSlotProblem::Uncertain
                 } else {
-                    "rejected"
+                    SaveSlotProblem::Rejected
                 }),
                 "{failure:?}"
             );

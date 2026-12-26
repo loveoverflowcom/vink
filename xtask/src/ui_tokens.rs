@@ -1808,7 +1808,7 @@ fn rust_tokens(source: &Source) -> String {
     out.push_str(
         "//!\n//! Typed accessors for every token. Colours carry resolved light/dark values for previews\n\
          //! and checks; components style through `css_var()` so themes, scopes and overrides apply.\n\n\
-         use crate::values::{\n    ContrastPair, Dimension, Duration, Easing, FontFace, FontFamily, NativeFamily, Rgba, TextRole,\n    TextSize, WebUnit,\n};\n\n",
+         use crate::values::{\n    Dimension, Duration, Easing, FontFace, FontFamily, NativeFamily, Rgba, TextRole, TextSize,\n    WebUnit,\n};\n\n",
     );
     let _ = writeln!(
         out,
@@ -1864,7 +1864,7 @@ fn rust_tokens(source: &Source) -> String {
     out.truncate(out.trim_end().len());
     out.push_str("\n}\n\n");
 
-    out.push_str("/// Declared contrast pairs; the generator rejects a source where one falls below `min`.\npub const CONTRAST: &[ContrastPair] = &[\n");
+    out.push_str("/// A foreground and background role that must keep `min` contrast in both themes.\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct ContrastPair {\n    pub fg: ColorRole,\n    pub bg: ColorRole,\n    pub min: f64,\n    pub usage: &'static str,\n}\n\n/// Declared contrast pairs; the generator rejects a source where one falls below `min`.\npub const CONTRAST: &[ContrastPair] = &[\n");
     for pair in &source.contrast {
         let _ = writeln!(
             out,

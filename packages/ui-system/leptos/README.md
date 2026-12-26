@@ -10,11 +10,13 @@ Leptos **0.8** (workspace pin, không hạ về 0.7 của Cantos). Crate không 
 | `src/catalog.rs` | **Sinh ra.** `ENTRIES`, `STATUSES`, `fixture::*` |
 | `src/icons.rs`, `src/identity_vectors.rs` | **Sinh ra.** `IconName` (path, upstream), golden vectors + người/ảnh `[Mẫu]` |
 | `src/text.rs`, `src/layout.rs` | `Text`, `Heading`, `Surface`, `Container`, `Stack`, `Grid`, `Divider` |
-| `src/action.rs` | `Button`, `IconButton`, `Link` (`safe_href`), `FilterChip`, `ActionState` |
+| `src/href.rs` | Một quy tắc địa chỉ, thuần: `internal_path`, `safe_href`, `safe_image_src` |
+| `src/action.rs` | `Button`, `IconButton`, `Link`, `BackLink`, `FilterChip`, `ActionState` |
 | `src/field.rs` | `TextField`, `TextArea`, `SearchField`, `Checkbox`, `Switch`, `RadioGroup`, `Select`, `FormSummary` |
-| `src/media.rs`, `src/identity.rs` | `Icon`, `Avatar`, `AvatarGroup`, `AuthorByline`, `ImageFrame` (`safe_image_src`); `initials`, `tone` thuần |
+| `src/media.rs`, `src/identity.rs` | `Icon`, `Avatar`, `AvatarGroup`, `AuthorByline`, `ImageFrame`; `initials`, `tone` thuần |
 | `src/state.rs`, `src/state_vectors.rs` | Contract thuần UIS-03 (`RegionState::layout`, `Problem`, `placement_for`, `NoticeSpec`, `LoadingGate`…); vectors **sinh ra** |
-| `src/feedback.rs` | `ContentRegion`, `StatePanel`, `InlineNotice`, `Banner`, `Skeleton`, `LoadingIndicator`, `EdgeProgress`, `StatusBadge`, `ListEnd`, `Snackbar`, `Dialog`; `MotionActivity`/`provide_motion_activity`, `document_visibility()`, `use_loading_gate`, `use_snackbar_timeout` |
+| `src/loading.rs` | `LoadingView`, `EdgeProgress`, `Skeleton`; `provide_motion_activity`, `MotionActivityScope`, `document_visibility()` |
+| `src/feedback.rs` | `ContentRegion`, `StatePanel`, `InlineNotice`, `Banner`, `StatusBadge`, `ListEnd`, `Snackbar`, `Dialog`; `use_loading_gate`, `use_snackbar_timeout` |
 | `src/toggle.rs`, `src/toggle_vectors.rs` | LVE #73: `ToggleValue`/`TogglePhase`/`CountFact`, `ToggleView::resolve` thuần, `ToggleCopy`; `ToggleAction` (một `<button>`, tên theo giá trị đã xác nhận, số đếm + ghi chú qua `aria-describedby`, live region, “Kiểm tra lại”); vectors `toggle-contract-v1` **sinh ra** |
 | `src/navigation.rs`, `src/navigation_vectors.rs` | UIS-04: `WindowClass`, `NavLayout::resolve`, `RailPreference`, `OverlayLayer`/`CloseReason`/`FocusReturn` thuần; `NavItem`, `NavUtility`, `NavigationRail` (toggle thường trực + tooltip ngoài rail), `BottomNavigation` (đo chiều cao → `--vk-ui-bar-height`), `TopBar`, `AdaptiveScaffold` (`data-layout` auto bằng CSS hoặc cố định); vectors **sinh ra** |
 | `src/values.rs` | Kiểu giá trị (`Rgba::contrast`, `Dimension::var`, `TextRole::style`…) |
@@ -25,6 +27,11 @@ Leptos **0.8** (workspace pin, không hạ về 0.7 của Cantos). Crate không 
 | `style/vink-ui.css` | CSS renderer legacy: gốc `.vk-ui` và class `vk-ui-*` chưa migrate; không selector tag toàn cục. Phần shell/điều hướng tự mang kiểu chữ/focus ring nên app dùng được dưới token cấp document (`<html data-theme>`, `:root[data-rail]`) trước khi có `UiRoot` |
 | `tailwind/` | Package compiler pin (`package.json`, `package-lock.json` với `tailwindcss` + `@tailwindcss/cli` `4.3.5`) cùng `web.css` và `preview.css` (`@layer` không Preflight + `source(none)` allowlist) |
 | `e2e/select-geometry.mjs` | Probe hình học `Select` dùng chung cho runner Web (`apps/vink-web/e2e`) và Preview; không ship |
+
+Module xếp tầng một chiều: mỗi module chỉ gọi tên module ở tầng thấp hơn. Bảng cạnh được phép và phép
+kiểm nằm ở `mod levels` trong [src/lib.rs](src/lib.rs); module mới phải có một hàng. Module là riêng tư,
+trừ những module bên ngoài cần theo đường dẫn: `catalog`, `icons`, `identity`, `identity_vectors`,
+`theme`, `tokens`, `values`.
 
 Host preview (crate `vink-ui-preview`, `index.html`, `style/preview.css`, `e2e/preview-smoke.mjs`) đã chuyển sang [app Preview](../../../apps/vink-preview/README.md) (#552); `tailwind/preview.css` vẫn nằm cạnh compiler pin vì cần `node_modules` của package này. Crate `vink-ui` không phụ thuộc preview.
 

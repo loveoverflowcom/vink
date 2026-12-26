@@ -55,6 +55,10 @@ và API typed nhận immutable facts + callback; không nhận DTO, token hay se
 2. Thêm API ở Leptos và CMP commonMain, cùng state/identity vectors nếu có luật thuần.
    Không import HTTP/DB/router/auth; platform API đi qua adapter/expect-actual.
 3. Đăng ký stable entry/scenario ở `preview-catalog.json`, cập nhật version và `api-coverage.json`.
+   Hàng Leptos ghi `consumer`: file sản phẩm gọi component, `library` kèm `reason` khi chỉ component
+   khác hay contract cần, hoặc `planned` kèm `reason` và `document`. Kiểu hay hàm công khai không màn
+   nào gọi tên thì có `reason` ở `exports`. Guard từ chối mục trỏ sai file và phụ thuộc Cargo ngoài
+   `UI_DEPENDENCIES` trong [checks.rs](../../xtask/src/checks.rs).
    Thêm vào REGISTERED độc lập của hai preview và render bằng exported component thật.
    Không lấy danh sách REGISTERED từ catalog để tự chứng minh completeness.
 4. Một renderer thiếu counterpart phải ghi `unsupported.<renderer>` với lý do rõ. Native target

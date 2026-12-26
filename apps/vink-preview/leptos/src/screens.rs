@@ -67,34 +67,6 @@ fn discussion_sample(anchor: bool) -> DiscussionThreadFacts {
     }
 }
 
-fn comments() -> Vec<Feedback> {
-    vec![Feedback {
-        id: "feedback-01".into(),
-        person: Person {
-            name: Some("[Mẫu] Lê Mai".into()),
-            key: Some("screen-commenter".into()),
-            image: ImageState::Absent,
-        },
-        text: fixture::BODY.into(),
-        context: fixture::TITLE.into(),
-        href: "#screen.reader/feedback".into(),
-    }]
-}
-
-fn draft(long: bool) -> DraftSummary {
-    DraftSummary {
-        title: if long {
-            fixture::LONG_TITLE
-        } else {
-            fixture::TITLE
-        }
-        .into(),
-        version: 7,
-        updated_at: "2026-11-02T02:00:00Z".into(),
-        href: "#screen.editor/dirty".into(),
-    }
-}
-
 pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
     if !id.starts_with("screen.") && id != "composition.feedback" {
         return None;
@@ -198,7 +170,6 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                 <ReaderHeader title=title.get_untracked() author=Signal::stored(author(long)) />
                 <Text role=TypeRole::Reading>{fixture::READING}</Text>
                 {(scenario == "feedback").then(|| view! {
-                    <FeedbackThread items=comments() />
                     <FeedbackComposer id="reader-feedback" intent=FeedbackIntent::Impressions
                         value=input on_input=move |e: TextInput| input.set(e.value)
                         state=blocked.clone() on_submit=submit />
@@ -207,9 +178,8 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
             "screen.desk" => view! {
                 <Heading level=HeadingLevel::H1>"Bàn viết"</Heading>
                 <SearchField id="sample-draft-search" label="Tìm bản thảo — mẫu" value=search on_input=move |e: TextInput| search.set(e.value) />
-                <Text role=TypeRole::Caption>"Mẫu hàng bản thảo · Không nối tìm kiếm/phân trang. Bàn viết Web tìm toàn bộ nháp, 24 mục/trang và tối đa 240 mục/phần."</Text>
+                <Text role=TypeRole::Caption>"Mẫu hàng tác phẩm · Không nối tìm kiếm/phân trang. Bàn viết Web tìm toàn bộ nháp, 24 mục/trang và tối đa 240 mục/phần."</Text>
                 <Surface tone=SurfaceTone::Low padding=Space::None>
-                    <DraftRow draft=draft(long) />
                     {[
                         ("[Dữ liệu mẫu] Bản đã đăng có bản sửa", AuthorWorkViews::Counted {
                             count: 1234,
@@ -245,19 +215,13 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
             }.into_any(),
             "screen.editor" if scenario == "default" => view! { <super::writing_history::HistorySample /> }.into_any(),
             "screen.editor" => {
-                let sample_token = match scenario.as_str() {
-                    "dirty" => "unsaved",
-                    "pending" => "saving",
-                    "error" | "uncertain" => "failed",
-                    "conflict" => "conflict",
-                    _ => "saved",
-                }
-                .to_string();
-                let sample_problem = match scenario.as_str() {
-                    "uncertain" => Some("uncertain".to_string()),
-                    "error" => Some("rejected".to_string()),
-                    "conflict" => Some("conflict".to_string()),
-                    _ => None,
+                let sample_state = match scenario.as_str() {
+                    "dirty" => SaveSlotState::Unsaved,
+                    "pending" => SaveSlotState::Saving,
+                    "error" => SaveSlotState::Failed(SaveSlotProblem::Rejected),
+                    "uncertain" => SaveSlotState::Failed(SaveSlotProblem::Uncertain),
+                    "conflict" => SaveSlotState::Conflict,
+                    _ => SaveSlotState::Saved,
                 };
                 let sample_label = match scenario.as_str() {
                     "dirty" => "Mẫu · Chưa lưu (chưa nối máy chủ)".to_string(),
@@ -279,43 +243,18 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                 } else {
                     ButtonVariant::Filled
                 };
-                let action_state = blocked.clone();
-                let save_action = action_label.map(|label| -> ChildrenFn {
-                    let action_state = action_state.clone();
-                    std::sync::Arc::new(move || {
-                        view! {
-                            <Button variant=action_variant state=action_state.clone() on_press=move |_| {
-                                record("editor → save intent (sample)");
-                                message.set("Mẫu · Chỉ ghi intent, chưa lưu lên máy chủ.".into());
-                            }>{label}</Button>
-                        }
-                        .into_any()
-                    })
+                let save_action = action_label.map(|label| view! {
+                    <Button variant=action_variant state=blocked.clone() on_press=move |_| {
+                        record("editor → save intent (sample)");
+                        message.set("Mẫu · Chỉ ghi intent, chưa lưu lên máy chủ.".into());
+                    }>{label}</Button>
                 });
-                let toolbar = match save_action {
-                    Some(save_action) => view! {
-                        <EditorToolbar
-                            status_detail="Mẫu · Chưa nối dữ liệu máy chủ."
-                            status=sample_label
-                            status_token=sample_token
-                            status_problem=Signal::stored(sample_problem)
-                            save_action=save_action
-                        />
-                    }
-                    .into_any(),
-                    None => view! {
-                        <EditorToolbar
-                            status_detail="Mẫu · Chưa nối dữ liệu máy chủ."
-                            status=sample_label
-                            status_token=sample_token
-                            status_problem=Signal::stored(sample_problem)
-                        />
-                    }
-                    .into_any(),
-                };
                 view! {
                     <Heading level=HeadingLevel::H1 role=TypeRole::Title>"Chỉnh sửa tác phẩm — mẫu chrome"</Heading>
-                    {toolbar}
+                    <div class="flex flex-wrap items-center gap-y-vk-2 gap-x-vk-4 min-w-0">
+                        <SaveSlot state=sample_state status=sample_label />
+                        <div class="vk-save-slot__action">{save_action}</div>
+                    </div>
                     <TextField id="sample-title" label="Tiêu đề" value=title max_length=200 on_input=move |e: TextInput| title.set(e.value) />
                     <TextArea id="sample-body" label="Nội dung — controlled specimen" value=input on_input=move |e: TextInput| input.set(e.value) />
                     <Text role=TypeRole::Caption>"Mẫu không có CodeMirror, backend hay native editor parity. Editor app được kiểm riêng."</Text>
@@ -331,7 +270,6 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                     value=Signal::derive(move || Some(theme.get())) on_change=move |v: String| theme.set(v) />
             }.into_any(),
             _ => view! {
-                <RecentFeedback items=comments() />
                 {scenario.starts_with("discussion-").then(|| view! {
                     <DiscussionThread facts=discussion_sample(scenario == "discussion-anchor")
                         on_reply=move |_: String| record("feedback → reply intent (sample)")

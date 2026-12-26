@@ -554,6 +554,7 @@ async function selectChevron(page) {
     ${audience}.parentElement.querySelector(".vk-ui-select__value-icon [data-icon=lock-outline]")`,
     'Preview value icon follows the native keyboard choice');
   await page.viewport(390);
+  await page.open('action.link');
   check(await page.eval(`(() => {
     const a = document.querySelector('.vk-ui-back-link'), r = a.getBoundingClientRect();
     const glyph = a.querySelector('svg').getBoundingClientRect();

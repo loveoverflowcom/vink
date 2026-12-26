@@ -1,7 +1,10 @@
 //! Private writing history. The host supplies localized metadata separately from the one
 //! authorized document. Keys are opaque, local to one list, never rendered or persisted.
 use leptos::prelude::*;
-use vink_ui::*;
+use vink_ui::{
+    ActionState, Button, ButtonVariant, Dialog, DialogKind, Icon, IconButton, IconName, IconSize,
+    Menu, MenuItem,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {

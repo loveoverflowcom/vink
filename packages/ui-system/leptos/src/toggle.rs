@@ -9,11 +9,12 @@
 
 use leptos::prelude::*;
 
-use crate::action::{Button, ButtonVariant};
-use crate::feedback::LoadingView;
+use crate::action::{ActionSurface, Button, ButtonVariant, Link};
 use crate::icons::IconName;
+use crate::loading::{LoadingSize, LoadingView};
 use crate::media::{Icon, IconSize};
 use crate::state::RecoveryIntent;
+use crate::support::PlainTooltip;
 
 /// What the owner last confirmed for this viewer. `Unknown`: not read yet, failed to read or
 /// not the viewer's to know; it never defaults to Off.
@@ -227,7 +228,7 @@ impl ToggleCopy {
     }
 
     /// The text for a note; `Blocked` uses the caller's reason.
-    pub fn note(&self, note: ToggleNote, reason: Option<&str>) -> Option<String> {
+    pub(crate) fn note(&self, note: ToggleNote, reason: Option<&str>) -> Option<String> {
         Some(match note {
             ToggleNote::PendingOn => self.pending_on.clone(),
             ToggleNote::PendingOff => self.pending_off.clone(),
@@ -260,7 +261,7 @@ pub struct ToggleOutcome {
     pub link: Option<ToggleLink>,
 }
 
-/// A same-origin link shown after an outcome. Unsafe schemes are dropped by [`crate::Link`].
+/// A same-origin link shown after an outcome. Unsafe schemes are dropped by [`Link`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToggleLink {
     pub id: String,
@@ -277,7 +278,7 @@ pub struct ToggleLink {
 pub fn ToggleAction(
     /// Independent of the confirmed value, phase and availability.
     #[prop(optional, into)]
-    surface: Signal<crate::ActionSurface>,
+    surface: Signal<ActionSurface>,
     /// Stable, unique: `{id}-count` and `{id}-note` are derived from it for SSR/hydration.
     #[prop(into)]
     id: String,
@@ -478,7 +479,7 @@ pub fn ToggleAction(
                     {move || {
                         let v = view.get();
                         if v.busy {
-                            Some(view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any())
+                            Some(view! { <LoadingView size=LoadingSize::Sm /> }.into_any())
                         } else {
                             (v.pressed == Some(true)).then(|| {
                                 view! { <Icon name=IconName::Check size=IconSize::Small /> }.into_any()
@@ -493,10 +494,10 @@ pub fn ToggleAction(
             {if let Some(action) = count_action {
                 let control = if let Some((text, tip_id)) = hint {
                     view! {
-                        <crate::PlainTooltip id=tip_id.get_value()
+                        <PlainTooltip id=tip_id.get_value()
                             text=Signal::derive(move || if can_turn_on() { text.to_owned() } else { String::new() })>
                             {control}
-                        </crate::PlainTooltip>
+                        </PlainTooltip>
                     }.into_any()
                 } else {
                     control.into_any()
@@ -530,7 +531,7 @@ pub fn ToggleAction(
                         </span>
                         {outcome.link.map(|link| view! {
                             <span class="vk-ui-toggle__outcome-link" id=link.id>
-                                <crate::Link href=link.href>{link.label}</crate::Link>
+                                <Link href=link.href>{link.label}</Link>
                             </span>
                         })}
                     }
@@ -553,7 +554,7 @@ pub fn ToggleAction(
 fn note_mark(note: Option<ToggleNote>) -> Option<AnyView> {
     let inner = match note? {
         ToggleNote::PendingOn | ToggleNote::PendingOff => {
-            view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any()
+            view! { <LoadingView size=LoadingSize::Sm /> }.into_any()
         }
         ToggleNote::Failed => {
             view! { <Icon name=IconName::Error size=IconSize::Small /> }.into_any()

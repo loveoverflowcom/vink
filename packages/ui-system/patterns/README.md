@@ -12,18 +12,21 @@ fixture adapter → cùng API vink-patterns (gallery Web)
 fixture adapter → :patterns (CMP common) → :ui → semantic tokens
 ```
 
+Bản Leptos chia theo chủ đề trong `leptos/src`: `author`, `work_card`, `author_work`, `discussion`,
+`endorsement`, `save`, `save_slot`, `tags`, `notification`, `timestamp`, `markdown`,
+`writing_history`. `lib.rs` chỉ khai báo module và danh sách xuất.
+
 | Composition | Trách nhiệm |
 | --- | --- |
-| `WorkCard`, `WorkByline`, `ReaderHeader` | Tiêu đề, tác giả được cấp, thời gian tuyệt đối (Web: device zone sau hydrate, fallback UTC), đích đọc do host cấp |
+| `WorkCard`, `ReaderHeader` | Tiêu đề, tác giả được cấp, thời gian tuyệt đối (Web: device zone sau hydrate, fallback UTC), đích đọc do host cấp |
 | `AuthorWorkRow` (Web) | Status/counters/title/scope và href do host cấp; không DTO/fetch/mutation; recipe `screen.desk` có specimen mẫu (#214) |
-| `DraftResume`, `DraftRow` (Web), `DraftMetadata` | Tiêu đề/thời điểm từ card; row Web bỏ version nhìn thấy (#213), DraftMetadata/resume specimen giữ version; không tải manuscript |
-| `EditorToolbar` | Thanh lưu Editor R4: slot `#save-slot` với một live readout, optional `save_action` (`ChildrenFn`) / `status_problem`, rồi native `<details id="editor-save-details">` “Chi tiết lưu” chứa `status_detail` bắt buộc. Không container, summary luôn hiển thị cho focus handoff; không sở hữu body hay save state ([#217](../../../docs/domains/writing/unified-save-design.md), [Editor R4](../../../docs/domains/writing/editor-layout.md)) |
+| `DraftResume`, `DraftMetadata` (CMP) | Mẫu native cũ; bản Web đã bỏ ở #1366 vì không màn nào vẽ |
+| `SaveSlot` (Web) | Readout duy nhất của trạng thái lưu, `#save-slot`; nhận `SaveSlotState` và câu hiển thị, im lặng khi câu rỗng nhưng giữ live region. Trang soạn thảo giữ nút lưu, chi tiết và quyền lưu ([#217](../../../docs/domains/writing/unified-save-design.md), [Editor R4](../../../docs/domains/writing/editor-layout.md)). CMP còn `EditorToolbar` mẫu |
 | `FeedbackComposer` | Giá trị controlled + `field_mode` (`ReadOnly` giữ node/selection khi khóa; đang gửi vẫn gõ được vào cùng ô); intent độc lập với comments mode; bản `tonal` của Reader đặt `Send` icon + vòng tiến trình tại vị trí leading |
-| `FeedbackItem`/`FeedbackThread`, `ParticipantSummary` | Chỉ người được trả về, khử trùng theo key theo thứ tự đầu; không suy tổng số |
+| `FeedbackItem`/`FeedbackThread`, `ParticipantSummary`, `RecentFeedback` (CMP) | Mẫu native: chỉ người được trả về, khử trùng theo key, không suy tổng số; bản Web đã bỏ ở #1366 |
 | `DiscussionThread` | Root/neo + một danh sách replies phẳng; desktop `>=1024px` thụt thân/nhánh theo cột tên. Slot Web tùy chọn `CommentEndorsements` render `Ưng` trước `Trả lời` (cụm segmented pill tonal ở root, nút chữ nhỏ ở reply; khi `read_only` ẩn `Trả lời`, hiện nhãn tĩnh `Ưng` không số và giữ Gỡ theo `can_remove`); CMP chưa có các slot R4 này |
 | `EndorsementAction` | Ghi nhận văn học (#73) cho một đích: `EndorsementKind::{Work, Comment}` chọn copy “Thấm”/“Ưng” (đổi từ “Hữu ích” ngày 20/11/2026, #359), `EndorsementBlock` thành mô tả truy cập hoặc phản hồi tại nút; nhận `EndorsementFacts` (giá trị đã xác nhận, phase, số đếm của riêng đích) và phát trạng thái mong muốn qua `ToggleAction`. Không giữ `command_key`/order/session, không cộng số lên gốc/tác phẩm, glyph trang trí 20px từ registry: Pen Flight R2 A · Mềm (CHOICE-07) giữ nguyên mọi phase cho “Thấm”; “Ưng” luôn dùng `heart-outline`. Slot cuối riêng cho tiến trình/✓. Web dùng tên cố định và `aria-pressed` theo giá trị đã xác nhận; Thấm/Ưng đã chọn dùng màu primary (#807) |
 | `TagSelector`, `TagChip` | Thẻ tác phẩm (#99): nhóm “Dạng bài” (chip chọn một) và “Chủ đề” (chip có nút bỏ tên riêng, ô tìm giữ raw query qua composition, status polite, gợi ý có alias/mô tả, disclosure các chủ đề có sẵn). Thẻ ngừng dùng/bị từ chối ghi bằng chữ và “Thay bằng …” khi có kế nhiệm. Nhận `TagFacts`/`TagOptions`/`CatalogFacts` và phát intent; không fetch, không version, không lưu, không giới hạn thay server. Bàn viết (`apps/vink-web/src/pages/work_info.rs`) dùng chế độ compact với một popover cho catalog và tìm kiếm. #100 dùng lại cho bộ lọc |
-| `RecentFeedback` | Mẫu ghi rõ, không gọi là nhận xét mới nhất khi chưa có timestamp có thẩm quyền |
 
 `Author.key = None` khi API chưa cấp author ID. Không dùng display name hoặc work ID thay identity;
 initials vẫn từ tên thật được cấp, tone trung tính. Không suy profile URL, ảnh, intent, excerpt,
@@ -53,10 +56,8 @@ CSS composition ở [leptos/patterns.css](leptos/patterns.css), được build p
 CSS app chỉ giữ bố cục màn, host CodeMirror và hành vi sticky. Lệnh do
 [development guide](../../../docs/engineering/README.md) sở hữu.
 
-Delta #213: Desk Web và recipe `screen.desk` không mount `DraftResume`; pattern và
-`DraftMetadata` mặc định còn được giữ tương thích, không còn là bố cục Desk hiện hành.
-Recipe CMP chứa khối viết tiếp được ghi rõ là mẫu cũ, không đại diện Bàn viết native (chưa có).
-Row Web dùng thời gian local sau hydrate, fallback UTC ở SSR và không version nhìn thấy.
+Bàn viết Web dựng hàng bằng `AuthorWorkRow`; recipe CMP còn khối viết tiếp ghi rõ là mẫu cũ, không
+đại diện Bàn viết native (chưa có).
 
 #224 thêm optional `surface: ActionSurface` vào `EndorsementAction` của hai renderer;
 Standard mặc định, chuyển thẳng tới ToggleAction. Không đổi facts, copy, Pen Flight hoặc guard.

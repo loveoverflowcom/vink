@@ -3,10 +3,13 @@
 
 use leptos::prelude::*;
 
-use crate::{
-    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DismissPolicy, Icon, IconButton,
-    IconName,
+use crate::action::{
+    ActionState, ActionSurface, Button, ButtonVariant, IconButton, IconButtonProps,
 };
+use crate::feedback::Dialog;
+use crate::icons::IconName;
+use crate::media::Icon;
+use crate::state::DismissPolicy;
 
 /// A hoverable, persistent plain tooltip. The trigger keeps its own accessible name and
 /// references `id` only for additional description. Empty text suppresses a state-dependent
@@ -297,7 +300,7 @@ pub fn TooltipIconButton(
     let dialog_title = label.clone();
     let dialog_text = text.clone();
     let dialog_id = format!("{id}-dialog");
-    let mut button = crate::action::IconButtonProps::builder()
+    let mut button = IconButtonProps::builder()
         .id(id)
         .icon(icon)
         .label(label)

@@ -4,7 +4,11 @@
 
 use leptos::prelude::*;
 use leptos::tachys::html::attribute::custom::custom_attribute;
-use vink_ui::*;
+use vink_ui::{
+    ActionState, Button, ButtonVariant, ChoiceOption, FilterChip, Icon, IconButton, IconName,
+    IconSize, SearchField, SearchVariant, Select, SelectVariant, SupportingDetails, Text,
+    TextInput, TextTone, TypeRole,
+};
 
 /// The most themes a work carries in the current contract; the host still enforces it.
 pub const THEME_LIMIT: usize = 3;
@@ -79,7 +83,7 @@ pub enum CatalogFacts {
 }
 
 /// The polite status line under the query, in words; empty while idle or composing.
-pub fn options_status(options: &TagOptions, query: &str, themes: usize) -> String {
+fn options_status(options: &TagOptions, query: &str, themes: usize) -> String {
     let query = query.trim();
     match options {
         TagOptions::Idle | TagOptions::Composing => String::new(),
