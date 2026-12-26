@@ -335,17 +335,16 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một bản khác đang công khai')`, '#706 r2 pending preserves r1 public pointer');
     const r8 = await page.eval(`(() => {
       const content = document.querySelector('#desk-review-content'), title = getComputedStyle(document.querySelector('#desk-review-title'));
-      const order = ['#review-verdict', '#review-publication', '#review-work', '#review-actions', '.vk-review-history'].map(s => content.querySelector(s));
+      const order = ['#review-verdict', '#review-work-title', '#review-publication', '#review-actions', '.vk-review-history'].map(s => content.querySelector(s));
       const status = getComputedStyle(content.querySelector('.vk-review-status'));
       const workTitle = getComputedStyle(content.querySelector('#review-work-title'));
       const sub = content.querySelector('#review-submitted'), pub = content.querySelector('#review-public-page');
       return {
         title: [title.fontSize, title.fontWeight],
-        titleMuted: (() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--vk-on-surface-variant)'; const muted = getComputedStyle(probe).color; probe.remove(); return title.color === muted; })(),
         status: [status.fontSize, status.fontWeight], label: content.querySelector('.vk-review-status__label')?.textContent,
         workTitle: [workTitle.fontSize, workTitle.fontWeight],
         ordered: order.every((node, i) => node && (i === 0 || order[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)),
-        decided: Boolean(content.querySelector('#review-decided-at')), tile: Boolean(content.querySelector('.vk-review-tile')),
+        decided: Boolean(content.querySelector('#review-decided-at')), icon: Boolean(content.querySelector('.vk-review-head__icon > svg')),
         submitted: sub?.getAttribute('href'),
         submittedFilled: sub?.classList.contains('vk-ui-button--filled') ?? false,
         publicPage: pub?.getAttribute('href'),
@@ -356,10 +355,10 @@ export async function markdownReader(page, { args, staff, check, textContrast })
         leaked: content.innerText.includes(${JSON.stringify(r2.data.revision_id)}) || /Thời điểm|Mã bản/.test(content.innerText),
       };
     })()`);
-    check(r8.title[0] === '14px' && r8.title[1] === '600' && r8.titleMuted &&
-      r8.workTitle[0] === '24px' && r8.workTitle[1] === '600' && parseFloat(r8.status[0]) < parseFloat(r8.workTitle[0]) &&
-      r8.label === 'Chờ duyệt' && r8.ordered && !r8.decided && !r8.tile && r8.heading === 'H3' && !r8.leaked,
-      `#1154 AC-01 Desk overlay uses 14/600 muted header, independent badges and 24/600 work heading ${JSON.stringify(r8)}`);
+    check(r8.title[0] === '18px' && r8.title[1] === '600' &&
+      r8.workTitle[0] === '24px' && r8.workTitle[1] === '500' && parseFloat(r8.status[0]) < parseFloat(r8.workTitle[0]) &&
+      r8.label === 'Chờ duyệt' && r8.ordered && !r8.decided && r8.icon && r8.heading === 'H3' && !r8.leaked,
+      `#1154 AC-01 Desk overlay uses an 18/600 title, the result, a 24/500 work heading and then the public state ${JSON.stringify(r8)}`);
     check(r8.submitted === `/desk/${work}/revisions/${r2.data.revision_id}` && r8.submittedFilled && r8.submittedBeforePublic &&
       r8.publicPage === readerPath && r8.publicLabel === 'Xem bản khác đang công khai' &&
       r8.publication === 'Một bản khác đang công khai' && !r8.edit,

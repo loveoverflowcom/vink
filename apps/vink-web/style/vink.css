@@ -5293,7 +5293,10 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 
 .vk-notif-header-row .vk-notif-title { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .vk-notif-header-row > :is(.vk-ui-action, .vk-ui-plain-tooltip) { flex: none; align-self: center; }
-.vk-notif-popover__head { padding: 16px 8px 8px 22px; }
+/* The title and the day labels start where the row content does: the scroll inset plus the row's own. */
+.vk-notif-popover__head { padding: 12px 8px 4px calc(8px + var(--vk-space-3)); }
+.vk-notif-popover__head .vk-notif-title { font-size: var(--vk-type-title-size); line-height: var(--vk-type-title-line-height); }
+.vk-notif-popover .vk-notif-group__heading { margin-inline: var(--vk-space-3); }
 #notification-read-all { min-inline-size: 48px; min-block-size: 48px; }
 #notification-read-all-note {
   position: absolute;
@@ -5394,6 +5397,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-read-failure p { margin: 0; }
 .vk-notif-more > .vk-read-failure { flex: 1 1 100%; }
 .vk-notif-decision { max-inline-size: min(100%, 48rem); }
+/* The arrow's touch area reaches past the card edge, as on the account pages. */
+.vk-notif-decision > .vk-ui-back-link { margin-inline-start: calc(-1 * var(--vk-space-2)); }
 .vk-notif-decision__panel,
 .vk-notif-decision__reason { border-radius: var(--vk-radius-lg); }
 .vk-notif-decision__panel {
@@ -6058,14 +6063,18 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   }
 }
 
-/* Kiểm duyệt R8 (#1003, LayoutSpec moderation-ux-r8): the result is the only large text, then one
- * work card, the moderation message, the actions and a collapsed history row. No tonal block or icon
- * tile. The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */
+/* Kiểm duyệt R8 (#1003, #1154, LayoutSpec moderation-ux-r8): one header with the result, the work
+ * title and a quiet line for the public state and time, then the moderation message, the actions and
+ * a collapsed history row. The same article serves the Desk dialog, on the dialog's surface, and the
+ * exact decision page opened from Thông báo, on a card. */
+#desk-review { background-color: var(--vk-surface); }
 #desk-review .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 #desk-review .vk-ui-dialog__title {
-  font-family: var(--vk-font-ui); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight);
-  line-height: var(--vk-type-label-line-height); color: var(--vk-on-surface-variant);
+  font-family: var(--vk-font-ui); font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-section-line-height);
 }
+/* The close glyph, not its touch area, sits near the content edge. */
+#desk-review .vk-ui-dialog__header-action { margin-inline-end: calc(-1 * var(--vk-space-2)); }
 #desk-review .vk-ui-dialog__content { grid-column: 1 / -1; min-inline-size: 0; }
 @media (max-width: 759.98px) {
   #desk-review.vk-ui-dialog--sheet {
@@ -6085,25 +6094,46 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-review p { margin: 0; }
 .vk-review [hidden] { display: none; }
 .vk-review__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; }
-.vk-review__heading { display: flex; flex-direction: column; align-items: flex-start; gap: var(--vk-space-2); max-inline-size: 100%; margin: 0; min-inline-size: 0; font-family: var(--vk-font-ui); }
-.vk-review__eyebrow { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-label-line-height); }
-.vk-review-status[data-tone="success"] > .vk-ui-icon { color: var(--vk-success); }
-.vk-review-status[data-tone="error"] > .vk-ui-icon { color: var(--vk-error); }
-.vk-review-status[data-tone="attention"] > .vk-ui-icon { color: var(--vk-tertiary); }
-.vk-review-badges { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--vk-space-2); min-inline-size: 0; }
+.vk-notif-decision .vk-review { padding: clamp(16px, 4vw, 24px); border-radius: var(--vk-radius-card); background: var(--vk-bg-content); }
+.vk-review-head {
+  display: grid; grid-template-columns: 3rem minmax(0, 1fr); column-gap: var(--vk-space-4); min-inline-size: 0;
+  --vk-review-tile: var(--vk-surface-container-high); --vk-on-review-tile: var(--vk-on-surface); --vk-review-result: var(--vk-on-surface-variant);
+}
+.vk-review-head[data-tone="success"] { --vk-review-tile: var(--vk-success-container); --vk-on-review-tile: var(--vk-on-success-container); --vk-review-result: var(--vk-success); }
+.vk-review-head[data-tone="error"] { --vk-review-tile: var(--vk-error-container); --vk-on-review-tile: var(--vk-on-error-container); --vk-review-result: var(--vk-error); }
+.vk-review-head[data-tone="attention"] { --vk-review-tile: var(--vk-warning-container); --vk-on-review-tile: var(--vk-on-warning-container); --vk-review-result: var(--vk-warning); }
+.vk-review-head__icon {
+  grid-row: 1 / span 2; display: grid; place-items: center; align-self: start; inline-size: 3rem; block-size: 3rem;
+  border-radius: var(--vk-radius-control-48); background: var(--vk-review-tile); color: var(--vk-on-review-tile);
+}
+.vk-review-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-1) var(--vk-space-2); min-inline-size: 0; }
+.vk-review__heading { margin: 0; min-inline-size: 0; font: inherit; }
+.vk-review-status { color: var(--vk-review-result); font-family: var(--vk-font-ui); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-label-line-height); }
+.vk-review-work { grid-column: 2; min-inline-size: 0; }
+/* A narrow or strongly enlarged review keeps the icon beside the result and gives the title the full width. */
+@container vk-review (max-width: 17rem) {
+  .vk-review-head { grid-template-columns: auto minmax(0, 1fr); gap: var(--vk-space-2); align-items: center; }
+  .vk-review-head__icon { grid-row: 1; inline-size: 2rem; block-size: 2rem; border-radius: var(--vk-radius-sm); }
+  .vk-review-work { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) {
+  .vk-review-head__icon { border: 1px solid CanvasText; }
+}
+/* The same result as a badge, on Bản đã gửi. */
+.vk-review-badge[data-tone="success"] > .vk-ui-icon { color: var(--vk-success); }
+.vk-review-badge[data-tone="error"] > .vk-ui-icon { color: var(--vk-error); }
+.vk-review-badge[data-tone="attention"] > .vk-ui-icon { color: var(--vk-tertiary); }
 .vk-review-badge {
   display: inline-flex; align-items: center; gap: var(--vk-space-1); max-inline-size: 100%; min-inline-size: 0;
   padding: var(--vk-space-1) var(--vk-space-3); border: 1px solid transparent; border-radius: var(--vk-radius-full);
   background: var(--vk-surface-container); color: var(--vk-on-surface);
   font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-label-line-height);
 }
-.vk-review-badge > .vk-ui-icon { flex: none; inline-size: 1.125rem; block-size: 1.125rem; color: inherit; }
+.vk-review-badge > .vk-ui-icon { flex: none; inline-size: 1.125rem; block-size: 1.125rem; }
 .vk-review-badge[data-tone="success"] { background: var(--vk-success-container); color: var(--vk-on-success-container); }
 .vk-review-badge[data-tone="error"] { background: var(--vk-error-container); color: var(--vk-on-error-container); }
 .vk-review-badge[data-tone="attention"] { background: var(--vk-warning-container); color: var(--vk-on-warning-container); }
-.vk-review-badge[data-tone="neutral"], .vk-review-badge--publication { border-color: var(--vk-outline-variant); }
-.vk-review-badge--publication[data-publication="current"] { border-color: transparent; background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
-.vk-review-badge--publication[data-publication="other"] { border-color: transparent; background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+.vk-review-badge[data-tone="neutral"] { border-color: var(--vk-outline-variant); }
 @media (forced-colors: active) {
   .vk-review-badge { border-color: CanvasText; }
 }
@@ -6112,11 +6142,20 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   border: 1px solid var(--vk-outline); border-radius: var(--vk-radius-sm);
   color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-caption-line-height);
 }
-.vk-review-work { display: grid; gap: var(--vk-space-2); min-inline-size: 0; }
-.vk-review-work__title { margin: 0; font-family: var(--vk-font-ui); font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-page-title-weight); line-height: var(--vk-type-page-title-line-height); color: var(--vk-on-surface); }
-.vk-review-time { display: grid; gap: var(--vk-space-2); justify-items: start; min-inline-size: 0; }
-/* Optical alignment with the title. On the wrapper: a negative margin on the button itself shrinks
-   the wrapper's fit-content width and forces the time onto two lines. */
+/* Literata is taller than this line height; the inset keeps the last line's marks inside the heading. */
+.vk-review-work__title { margin: 0; padding-block-end: 0.125em; font-family: var(--vk-font-reading); font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-title-weight); line-height: var(--vk-type-page-title-line-height); color: var(--vk-on-surface); }
+/* The public state and the time share one line when both fit; the opened instants take a full one. */
+.vk-review-meta {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--vk-space-2); min-inline-size: 0;
+  color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); line-height: var(--vk-type-label-line-height);
+}
+.vk-review-publication { display: inline-flex; align-items: center; gap: var(--vk-space-1); min-inline-size: 0; margin-block-start: var(--vk-space-1); }
+.vk-review-publication > .vk-ui-icon { flex: none; inline-size: 1.125rem; block-size: 1.125rem; margin: 0; color: inherit; }
+@container vk-review (min-width: 28rem) {
+  .vk-review-publication { margin-block-start: 0; }
+  .vk-review-publication::after { content: "·"; content: "·" / ""; margin-inline-start: var(--vk-space-1); }
+}
+.vk-review-time { display: contents; }
 .vk-review-time > .vk-ui-action { margin-inline-start: calc(-1 * var(--vk-space-1)); }
 #review-time-toggle {
   min-block-size: var(--vk-size-hit-target); padding: 0 var(--vk-space-1);
@@ -6126,7 +6165,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 #review-time-toggle .vk-ui-button__label { display: inline-flex; align-items: center; gap: var(--vk-space-1); }
 #review-time-toggle:hover { background: var(--vk-state-hover); color: var(--vk-on-surface); }
 .vk-review-time__details {
-  display: grid; gap: var(--vk-space-1); inline-size: 100%; box-sizing: border-box;
+  display: grid; flex: 1 0 100%; gap: var(--vk-space-1); min-inline-size: 0; box-sizing: border-box;
   padding: var(--vk-space-2) var(--vk-space-3); border-radius: var(--vk-radius-md);
   background: var(--vk-surface-container); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size);
 }

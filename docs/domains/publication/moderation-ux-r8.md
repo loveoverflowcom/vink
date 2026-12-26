@@ -60,23 +60,28 @@ artboard trước khi ghi kết quả.
 
 Overlay `#desk-review` mở từ Bàn viết rút gọn trình bày theo
 [#1154](https://github.com/loveoverflowcom/vink/issues/1154). Ngày 25/12/2026 chủ sản phẩm yêu cầu
-trang `#exact-review` từ Thông báo dùng cùng bố cục đó. Hai nơi dựng từ một cây trong
+trang `#exact-review` từ Thông báo dùng cùng bố cục đó. Ngày 26/12/2026 chủ sản phẩm chọn phần đầu
+mới dưới đây, thay hai pill và cho phép ô nền icon mà QĐ-01 bỏ. Hai nơi dựng từ một cây trong
 `revision_review`. Không đổi API, quyền hay nghĩa dữ liệu của QĐ-02/03; phần trình bày của QĐ-01,
 QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như sau:
 
-- **Hai nhãn trạng thái độc lập:** kết quả kiểm duyệt và trạng thái công khai tách thành hai
-  pill icon + chữ (`#review-publication` chỉ rút thành “Đang công khai” khi `pointer.revision_id`
+- **Một phần đầu:** ô biểu tượng theo kết quả, bên cạnh là kết quả kiểm duyệt (14/600, màu theo kết quả),
+  tên tác phẩm (Literata 24/500, tiêu đề chính) và một dòng phụ gồm trạng thái công khai cùng giờ. Hẹp
+  hoặc chữ rất lớn thì tên tác phẩm xuống dưới biểu tượng và rộng hết vùng.
+- **Hai trạng thái độc lập:** kết quả kiểm duyệt và trạng thái công khai luôn là hai chỗ riêng, mỗi chỗ có
+  icon + chữ (`#review-publication` chỉ rút thành “Đang công khai” khi `pointer.revision_id`
   trùng bản đang xem; giữ nguyên “Một bản khác đang công khai”, “Chưa có bản công khai”,
   “Chỉ mình tôi”, “Đã gỡ tác phẩm”, “Đã xóa tác phẩm”, “Chưa rõ trạng thái công khai”).
-- **Tên tác phẩm và thời gian:** bỏ thẻ lồng `.vk-review-work`; tên tác phẩm là tiêu đề chính
-  (24/600); giờ rút thành một dòng gọn `HH:MM · DD/MM/YYYY` ưu tiên giờ quyết định (`Tạo · …`
+- **Thời gian:** giờ rút thành một dòng gọn `HH:MM · DD/MM/YYYY` ưu tiên giờ quyết định (`Tạo · …`
   khi chưa có quyết định), cho phép mở đủ hai mốc “Quyết định lúc” và “Tạo lúc” qua nút
   `#review-time-toggle` bằng bàn phím hoặc cảm ứng.
+- **Nền:** hộp thoại dùng `surface` như hộp thoại Thông báo. Trang `#exact-review` đặt cây chung trong một
+  thẻ `bg-content`, để vùng lời nhắn (`surface-container`) tách khỏi nền.
 - **Lời nhắn và cụm nút:** chỉ hiện vùng `#review-message` trên nền nhẹ khi có nội dung;
   bỏ dấu `·` nối giữa các liên kết; đổi “Xem bản đã gửi” và “Xem trang công khai” (hoặc
   “Xem bản khác đang công khai”) thành nút hành động xếp theo ưu tiên, desktop (544 px) đặt
   phụ trái – chính phải, mobile đặt chính trên – phụ dưới toàn chiều ngang.
-- **Riêng trang `#exact-review`:** h1 gồm nhãn nhỏ “Kiểm duyệt” và nhãn kết quả; tên tác phẩm là h2.
+- **Riêng trang `#exact-review`:** h1 gồm “Kiểm duyệt” (chỉ cho trình đọc màn hình) và kết quả; tên tác phẩm là h2.
   Không có Đóng; các nút rộng theo chữ, cùng hàng từ trái, nút chính trước, xếp dọc khi hẹp.
 
 ## Cây vùng
@@ -86,7 +91,7 @@ Theo [quy ước URL](../../architecture/canonical-urls.md), liên kết cũ
 
 ```text
 Overlay #desk-review (Sheet; giữa màn ≥ 760 px, neo đáy < 760 px)
-  Region #entry-heading — “Kiểm duyệt” label 14/600 on-surface-variant + Đóng
+  Region #entry-heading — “Kiểm duyệt” 18/600 on-surface + Đóng (nền trong suốt)
   Article — cây chung (#1154), tiêu đề tác phẩm h3
 
 Screen #exact-review (/desk?review=…&revision=…&decision=…)
@@ -94,9 +99,10 @@ Screen #exact-review (/desk?review=…&revision=…&decision=…)
   Article — cây chung; #review-verdict có h1 “Kiểm duyệt” + kết quả, tiêu đề tác phẩm h2
 
 Cây chung (#1154)
-  Region #review-verdict — nhãn kết quả + nhãn công khai #review-publication
+  Region #review-verdict — kết quả, cạnh ô biểu tượng
     Chip #review-superseded — “Quyết định trước đây”, chỉ khi đích là quyết định cũ (QĐ-09)
-  Region #review-work — tên tác phẩm của đúng bản đang xem, page-title 24/600
+  Region #review-work — tên tác phẩm của đúng bản đang xem, Literata 24/500
+    Text #review-publication — trạng thái công khai, cùng dòng với giờ khi đủ chỗ
     Button #review-time-toggle — giờ gọn, mở “Quyết định lúc” và “Tạo lúc”; khi chưa có quyết định
       chỉ còn “Tạo · …”
     Text #review-current-state — quyết định cũ: trạng thái hiện tại của chính bản đó (QĐ-09)
@@ -126,7 +132,7 @@ Screen #submitted-revision (/desk/{WorkId}/revisions/{RevisionId}, V1/V2)
 
 | Vùng | Dữ liệu | Cách hiện |
 | --- | --- | --- |
-| Kết quả | Đã duyệt, chờ, chuyển người duyệt, từ chối, giữ nguyên, chưa nhận diện | Nhãn kết quả hiện hành ở page-title, icon theo tone. Trạng thái chưa nhận diện không suy ra duyệt. |
+| Kết quả | Đã duyệt, chờ, chuyển người duyệt, từ chối, giữ nguyên, chưa nhận diện | Kết quả hiện hành ngay trên tên tác phẩm, icon theo tone. Trạng thái chưa nhận diện không suy ra duyệt. |
 | Kết quả | Quyết định cũ (DecisionVersion không còn hiện hành) | Chip “Quyết định trước đây” cạnh kết quả; một dòng trạng thái hiện tại của chính revision đó; không Sửa bài, không Xem xét lại. |
 | Công khai | Pointer trỏ bản này | “Đang công khai” + “Xem trang công khai”. |
 | Công khai | Pointer trỏ bản khác / không có pointer / chưa rõ | Nói đúng trạng thái công khai hiện tại; link trang công khai chỉ khi có pointer; không gắn “Đang công khai” cho bản đang xem. |
@@ -142,9 +148,9 @@ Screen #submitted-revision (/desk/{WorkId}/revisions/{RevisionId}, V1/V2)
 
 ## Bố cục và tương tác
 
-- **Phân cấp.** Tên tác phẩm là chữ lớn duy nhất trong nội dung (page-title 24 px, 600); kết quả và
-  trạng thái công khai là hai nhãn (#1154). Tiêu đề dialog “Kiểm duyệt” dùng label 14 px, 600,
-  `on-surface-variant`. Không ô nền icon, không khối tonal bao kết quả.
+- **Phân cấp.** Tên tác phẩm là chữ lớn duy nhất trong nội dung (Literata 24 px, 500). Kết quả đứng ngay
+  trên, trạng thái công khai và giờ ở dòng phụ ngay dưới (#1154). Tiêu đề dialog “Kiểm duyệt” dùng
+  section 18 px, 600. Không khối tonal bao kết quả.
 - **Link.** “Xem bản đã gửi” và “Xem trang công khai” là `<a href>` thật, không thay thế nhau.
   “Sửa bài” là link thật tới `/desk/{id}` để đi qua leave guard.
   Chỉ một nút được nhấn mạnh, ưu tiên “Sửa bài”, rồi “Xem xét lại”, rồi liên kết đầu tiên.
