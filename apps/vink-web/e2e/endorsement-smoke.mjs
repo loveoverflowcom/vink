@@ -349,7 +349,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   }
   await checkControls('ready at 1440px');
   async function countMatrix(selected) {
-    // An earlier click can leave the pointer over the count link, whose hover layer is translucent.
+    // Measure resting colours. The pointer stays where the last click left it, and can end up over the count link.
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     for (const width of [320, 390, 1280]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
       await page.viewport(width);
