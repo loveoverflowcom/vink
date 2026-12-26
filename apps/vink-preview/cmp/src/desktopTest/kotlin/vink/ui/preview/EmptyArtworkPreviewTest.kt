@@ -46,7 +46,7 @@ class EmptyArtworkPreviewTest {
                     assertTrue(abs((slot.right - slot.left).value - 176f) < 1)
                     assertTrue(abs((slot.right - slot.left).value / (slot.bottom - slot.top).value - 512f / 427f) < 0.02f)
                     onNodeWithTag("empty-artwork-ready").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-                    val label = if (sample == "no-results") "Xóa tìm kiếm" else if (screen == "screen.desk") "Viết bản thảo đầu tiên" else "Bắt đầu viết"
+                    val label = if (sample == "no-results") "Xóa tìm kiếm" else if (screen == "screen.desk") "Viết" else "Bắt đầu viết"
                     onNodeWithText(label).performScrollTo().assertIsDisplayed()
                 } else onNodeWithTag("empty-artwork-panel").assertDoesNotExist()
             }
@@ -54,12 +54,13 @@ class EmptyArtworkPreviewTest {
             input.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
             onNodeWithTag("sample-result").assertTextEquals("Mẫu · Đã xóa tìm kiếm; không gọi dịch vụ.")
             runOnIdle { scenario = "empty" }
-            onNodeWithText(if (screen == "screen.desk") "Viết bản thảo đầu tiên" else "Bắt đầu viết")
+            onNodeWithText(if (screen == "screen.desk") "Viết" else "Bắt đầu viết")
                 .performScrollTo().performClick()
-            onNodeWithTag("sample-result").assertTextEquals("Mẫu · Đích #screen.editor/dirty")
+            onNodeWithTag("sample-result").assertTextEquals(if (screen == "screen.desk") "Mẫu · Đích #screen.editor/default" else "Mẫu · Đích #screen.editor/dirty")
         }
         assertEquals(2, events.count { it == "screen → clear search (sample)" })
-        assertEquals(2, events.count { it == "screen → #screen.editor/dirty (sample)" })
+        assertEquals(1, events.count { it == "screen → #screen.editor/dirty (sample)" })
+        assertEquals(1, events.count { it == "screen → #screen.editor/default (sample)" })
     }
 
     @Test fun panelReflowsAtActualWidthsAndBothTextScales() = runComposeUiTest {
@@ -69,7 +70,7 @@ class EmptyArtworkPreviewTest {
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, scale)) {
                 VinkTheme(VinkPreferences()) {
                     Column(Modifier.width(width.dp).height(600.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        EmptyArtworkPanel(null, "Một trang dành riêng cho những điều bạn muốn viết.", "Viết bản thảo đầu tiên", {})
+                        EmptyArtworkPanel(null, "Chưa có tác phẩm nào", "Viết", {})
                     }
                 }
             }
@@ -79,10 +80,10 @@ class EmptyArtworkPreviewTest {
             val slot = onNodeWithTag("empty-artwork-slot").performScrollTo().getUnclippedBoundsInRoot()
             assertTrue(abs((slot.right - slot.left).value - if (w < 500) 176f else 240f) < 1)
             assertTrue(abs((slot.right - slot.left).value / (slot.bottom - slot.top).value - 512f / 427f) < 0.02f)
-            onNodeWithText("Viết bản thảo đầu tiên").performScrollTo().assertIsDisplayed()
+            onNodeWithText("Viết").performScrollTo().assertIsDisplayed()
             // One centered cluster (Web parity): artwork, wrapped sentence and CTA share the panel axis.
             val axis = onNodeWithTag("empty-artwork-panel").getUnclippedBoundsInRoot().let { (it.left + it.right).value / 2 }
-            for (node in listOf(onNodeWithTag("empty-artwork-slot"), onNodeWithTag("empty-artwork-text"), onNodeWithText("Viết bản thảo đầu tiên"))) {
+            for (node in listOf(onNodeWithTag("empty-artwork-slot"), onNodeWithTag("empty-artwork-text"), onNodeWithText("Viết"))) {
                 val box = node.getUnclippedBoundsInRoot()
                 assertTrue(abs((box.left + box.right).value / 2 - axis) <= 1f, "center delta at ${w}dp × $s")
             }

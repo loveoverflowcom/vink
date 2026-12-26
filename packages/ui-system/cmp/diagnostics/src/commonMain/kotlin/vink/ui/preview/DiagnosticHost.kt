@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.Font
 import vink.ui.*
 import vink.ui.preview.resources.*
@@ -98,8 +99,14 @@ fun DiagnosticHost(model: PreviewModel) {
                     },
                     bar = { VinkBottomNavigation(sampleDestinations, current?.key, navigate) },
                 ) {
+                    // The paper and list own their scroll, so the toolbar and FAB stay in reach.
+                    val bounded = !controls && maxHeight >= 480.dp && (
+                        entry.id == "screen.editor" ||
+                            (entry.id == "screen.desk" && config.scenario in listOf("default", "long"))
+                    )
+                    val scroll = rememberScrollState()
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        Modifier.fillMaxSize().then(if (bounded) Modifier else Modifier.verticalScroll(scroll))
                             .padding(VinkDimens.Space4).testTag("diagnostic-root"),
                         verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
                         horizontalAlignment = Alignment.CenterHorizontally,

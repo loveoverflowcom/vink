@@ -34,7 +34,7 @@ class ParityTest {
                 }
             }
         }
-        for ((id, route) in listOf("screen.explore" to "#screen.reader/default", "screen.desk" to "#screen.editor/dirty")) {
+        for ((id, route) in listOf("screen.explore" to "#screen.reader/default", "screen.desk" to "#screen.reader/street")) {
             runOnIdle { entry = id; events.clear() }
             onAllNodesWithText(VinkFixture.TITLE.removePrefix("[Mẫu] ")).assertCountEquals(1)
             onNode(hasText(VinkFixture.TITLE.removePrefix("[Mẫu] ")) and hasClickAction())
@@ -69,7 +69,7 @@ class ParityTest {
                 }
             }
         }
-        val body = onAllNodes(hasSetTextAction())[1]
+        val body = onNode(hasSetTextAction())
         body.performScrollTo().performTextReplacement(text)
         body.performTextInputSelection(TextRange(2, 5))
         for (w in listOf(700, 1000, 320)) {
@@ -131,7 +131,7 @@ class ParityTest {
             }
         }
         onAllNodes(hasSetTextAction())[0].performTextReplacement("Cửa sổ\nnhà tôi Ỗ")
-        onAllNodes(hasSetTextAction())[0].assertTextContains("Cửa sổ nhà tôi Ỗ")
+        onAllNodes(hasSetTextAction())[0].assertTextContains("Cửa sổ\nnhà tôi Ỗ")
         runOnIdle { id = "screen.reader" }
         onNodeWithContentDescription("Quay lại Khám phá").assertHasClickAction().performClick()
         runOnIdle { assertEquals(listOf("screen → #screen.explore/default (sample)"), events) }
@@ -141,6 +141,15 @@ class ParityTest {
         for (theme in ResolvedTheme.entries) {
             val colors = VinkColors(theme)
             for ((fg, bg) in listOf(
+                ColorRole.OnSurface to ColorRole.BgPage,
+                ColorRole.OnSurfaceVariant to ColorRole.BgPage,
+                ColorRole.Primary to ColorRole.BgPage,
+                ColorRole.Primary to ColorRole.BgContent,
+                ColorRole.OnSurface to ColorRole.ErrorContainer,
+                ColorRole.Primary to ColorRole.ErrorContainer,
+                ColorRole.OnSecondaryContainer to ColorRole.SecondaryContainer,
+                ColorRole.ActionPrimaryContent to ColorRole.ActionPrimaryContainer,
+                ColorRole.ActionTonalContent to ColorRole.ActionTonalContainer,
                 ColorRole.OnPrimary to ColorRole.Primary,
                 ColorRole.OnSurface to ColorRole.SurfaceContainerHigh,
                 ColorRole.OnSurfaceVariant to ColorRole.Surface,

@@ -74,7 +74,7 @@ final class DiagnosticTests: XCTestCase {
         let app = launch("composition.feedback", "sharing", "dark")
         XCTAssertTrue(app.staticTexts["Chỉ chia sẻ"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.textViews.firstMatch.exists)
-        let submit = app.buttons["Gửi nhận xét"]
+        let submit = app.buttons["Gửi"]
         for _ in 0..<5 {
             if submit.isHittable { break }
             app.swipeUp()
@@ -150,7 +150,7 @@ final class DiagnosticTests: XCTestCase {
                 for theme in ["light", "dark"] {
                     let app = launch(entry, scenario, theme, "200")
                     let label = scenario == "no-results" ? "Xóa tìm kiếm" :
-                        (entry == "screen.desk" ? "Viết bản thảo đầu tiên" : "Bắt đầu viết")
+                        (entry == "screen.desk" ? "Viết" : "Bắt đầu viết")
                     let action = app.buttons[label]
                     // With a two-line bar at 200%, Compose may only expose the button
                     // to accessibility after its scroll parent brings it on screen.
@@ -166,7 +166,7 @@ final class DiagnosticTests: XCTestCase {
                     capture.lifetime = .keepAlways
                     add(capture)
                     action.tap()
-                    let result = scenario == "no-results" ? "Mẫu · Đã xóa tìm kiếm; không gọi dịch vụ." : "Mẫu · Đích #screen.editor/dirty"
+                    let result = scenario == "no-results" ? "Mẫu · Đã xóa tìm kiếm; không gọi dịch vụ." : (entry == "screen.desk" ? "Mẫu · Đích #screen.editor/default" : "Mẫu · Đích #screen.editor/dirty")
                     assertResult(result, in: app)
                     app.terminate()
                 }

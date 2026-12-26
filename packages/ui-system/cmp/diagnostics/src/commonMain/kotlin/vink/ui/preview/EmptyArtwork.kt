@@ -63,7 +63,8 @@ internal fun ArtworkEmptyState(artwork: EmptyArtwork, text: String, actionLabel:
     LaunchedEffect(artwork, viewport, active) {
         if (active && image == null) image = decodeEmptyArtwork(artwork, viewport)
     }
-    EmptyArtworkPanel(image, text, actionLabel, onAction, Modifier.onSizeChanged { viewport = it })
+    EmptyArtworkPanel(image, text, actionLabel, onAction, Modifier.onSizeChanged { viewport = it },
+        leading = if (artwork == EmptyArtwork.NoResults) IconName.Close else IconName.Edit)
 }
 
 /**
@@ -71,7 +72,7 @@ internal fun ArtworkEmptyState(artwork: EmptyArtwork, text: String, actionLabel:
  * One centered cluster like Web `.vk-empty-state`: artwork, a muted centered sentence, the CTA.
  */
 @Composable
-fun EmptyArtworkPanel(image: ImageBitmap?, text: String, actionLabel: String, onAction: () -> Unit, imageModifier: Modifier = Modifier) {
+fun EmptyArtworkPanel(image: ImageBitmap?, text: String, actionLabel: String, onAction: () -> Unit, imageModifier: Modifier = Modifier, leading: IconName? = null) {
     val vink = LocalVink.current
     Column(
         Modifier.fillMaxWidth().testTag("empty-artwork-panel"),
@@ -88,6 +89,6 @@ fun EmptyArtworkPanel(image: ImageBitmap?, text: String, actionLabel: String, on
         // VinkText has no alignment parameter; #261 CHOICE-02 keeps the `:ui` API unchanged.
         Text(text, Modifier.testTag("empty-artwork-text"), color = vink.colors[ColorRole.OnSurfaceVariant],
             style = vink.text(TypeRole.Body.role).copy(textAlign = TextAlign.Center))
-        VinkButton(actionLabel, onAction)
+        VinkButton(actionLabel, onAction, leading = leading)
     }
 }
