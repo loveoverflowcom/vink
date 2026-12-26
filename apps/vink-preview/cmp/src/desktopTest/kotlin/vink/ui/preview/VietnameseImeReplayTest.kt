@@ -129,7 +129,9 @@ class VietnameseImeReplayTest {
         assertEquals(TextRange(6, 9), checkNotNull(session.request).value().composition)
         onNodeWithText("Lưu").assertIsEnabled().performClick()
         onNodeWithText("Mẫu · Đã lưu").assertExists()
-        assertEquals(TextFieldValue("# Mùa mưa", TextRange(9)), checkNotNull(session.request).value())
+        // The press can move focus and close that input session, so read the field itself.
+        onNode(hasSetTextAction()).holds(TextFieldValue("# Mùa mưa", TextRange(9)))
+        onNodeWithContentDescription("Đậm").assertIsEnabled()
     }
 
     @Test fun sendingDuringCompositionEndsItAndSubmitsTheWholeTextOnce() = runComposeUiTest {
