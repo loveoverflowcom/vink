@@ -960,6 +960,14 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
         if (width < 760) await checkBottomNavigation(page, '/notifications', name);
         await screenshot(name, width, scale, theme);
         if (modal) {
+          // Day labels show only when the rows span more than one group.
+          const starts = await page.eval(`['.vk-notif-title', '.vk-notif-day h3', '.vk-notif-row__leading']
+            .map(selector => document.querySelector('${popup} ' + selector)).filter(Boolean).map(node => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return range.getBoundingClientRect().left;
+            })`);
+          check(starts.length >= 2 && Math.max(...starts) - Math.min(...starts) <= 1, `#1154 ${name}: title, day label and row marks share one edge ${JSON.stringify(starts)}`);
           check(await page.eval(`getComputedStyle(document.querySelector('${popup}')).animationName === 'none'`),
             'AC-05 reduced motion opens without animation');
           await page.key('Escape');
@@ -1183,18 +1191,19 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main #review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
     '#477 R1 exact decision keeps Sửa bài before Xem xét lại');
   check(await page.eval(`(() => {
-      const order = ['#review-verdict', '#review-publication', '#review-work', '#review-work-title', '#review-time-toggle',
+      const order = ['#review-verdict', '#review-work', '#review-work-title', '#review-publication', '#review-time-toggle',
         '#review-message', '#review-actions', '#review-submitted', '.vk-review-history'].map(s => document.querySelector('main ' + s));
-      const status = getComputedStyle(document.querySelector('main .vk-review-status')), icon = document.querySelector('main .vk-review-status > svg');
+      const status = getComputedStyle(document.querySelector('main .vk-review-status')), icon = document.querySelector('main .vk-review-head__icon > svg');
       return order.every((node, i) => node && (i === 0 || order[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
-        && getComputedStyle(icon).backgroundColor === 'rgba(0, 0, 0, 0)' && !document.querySelector('main .vk-review-tile')
+        && Boolean(icon)
+        && getComputedStyle(document.querySelector('main .vk-review')).backgroundColor !== getComputedStyle(document.querySelector('#review-message')).backgroundColor
         && document.querySelector('#review-message-label')?.textContent === 'Lời nhắn kiểm duyệt'
         && parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize) === 24
-        && getComputedStyle(document.querySelector('#review-work-title')).fontWeight === '600'
+        && getComputedStyle(document.querySelector('#review-work-title')).fontWeight === '500'
         && parseFloat(status.fontSize) < 24 && status.fontWeight === '600'
         && document.querySelectorAll('main .vk-review .vk-ui-button--filled').length === 1
         && document.querySelector('#review-edit').classList.contains('vk-ui-button--filled');
-    })()`), '#1154 the exact page shares the dialog hierarchy: badges, 24/600 work title, message, actions and history');
+    })()`), '#1154 the exact page shares the dialog hierarchy: result, 24/500 work title, public state, a message area that stands out from the card, actions and history');
   check(await page.eval(`(() => { const edit=document.querySelector('main a[href="/desk/${work}"]');
       const back=document.querySelector('#desk-decision-back'), time=document.querySelector('#review-time-toggle');
       return getComputedStyle(edit).textDecorationLine === 'none' && Boolean(edit.querySelector('svg[data-icon]'))

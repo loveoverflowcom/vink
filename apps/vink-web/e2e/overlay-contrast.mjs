@@ -100,5 +100,5 @@ export async function overlayContrast(page, { check, label, root, text, icons })
 export function reviewContrast(page, { check, label, text = [], icons = [] }) {
   return overlayContrast(page, { check, label, root: '#desk-review',
     text: ['#desk-review-title', '.vk-review-status__label', '#review-publication > span', '#review-work-title', ...text],
-    icons: ['#desk-review-close .vk-ui-icon', '.vk-review-status .vk-ui-icon', '#review-publication .vk-ui-icon', ...icons] });
+    icons: ['#desk-review-close .vk-ui-icon', '.vk-review-head__icon .vk-ui-icon', '#review-publication .vk-ui-icon', ...icons] });
 }

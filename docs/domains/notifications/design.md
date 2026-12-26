@@ -92,8 +92,8 @@ HTML là concept được chọn cho vùng này. App dùng glyph và token của
 ```text
 Overlay #notif-popover — dialog modal (OverlayLayer), neo #bell (đỉnh thẳng đỉnh chuông), nền surface, bo 32
   Column
-    Row #pop-head — padding 16/8/8/22
-      Heading #pt "Thông báo" (Literata 30; tabindex=-1; focus khi mở)
+    Row #pop-head — padding 12/8/4/20; tiêu đề, nhãn ngày và biểu tượng đầu dòng thẳng một lề (#1154)
+      Heading #pt "Thông báo" (Literata 22; tabindex=-1; focus khi mở)
       IconButton #read-all Double Check (Standard; chỉ khi có dòng chưa đọc)
       IconButton #pop-close "Đóng thông báo" (48)
     Region #pop-body — cuộn riêng, đệm 6/8/8
@@ -104,7 +104,8 @@ Overlay #notif-popover — dialog modal (OverlayLayer), neo #bell (đỉnh thẳ
       Region #state — Skeleton | StatePanel(empty) | thông báo lỗi trên nền chung + Button “Thử lại”
       Region #load-more — Xem thêm | Chưa tải thêm được + Thử lại
     Link #pop-more "Mở trang Thông báo →" (khi còn next_cursor)
-Hierarchy: tiêu đề → dòng chưa đọc → đọc/đã đọc
+Hierarchy: tiêu đề → dòng chưa đọc → đọc/đã đọc; trong dòng, tên tác phẩm (18) nổi hơn câu thông báo (14) và giờ (13).
+  Nhãn ngày 14/600
 Sizing: rộng 400 (tối đa 100% − 24); cao tối đa viewport − 24 − đáy neo; chỉ #pop-body cuộn
 Responsive: không dùng < 760 hoặc chữ ≥ 150% (chuyển sang §4)
 Scroll: #pop-body cuộn; header + footer cố định; vòng focus không bị cắt nhờ đệm ≥ 6 px

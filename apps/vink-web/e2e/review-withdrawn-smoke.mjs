@@ -189,7 +189,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     return {header:title.textContent.trim(), titleSize:titleStyle.fontSize, titleWeight:titleStyle.fontWeight,
       statusSize:statusStyle.fontSize, nameSize:parseFloat(nameStyle.fontSize),
       sameRow:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<12, closeWidth:b.width, closeHeight:b.height, width:dialog.getBoundingClientRect().width,
-      badgesBeforeName:s.bottom<=n.top+1 && pub.getBoundingClientRect().bottom<=n.top+1,
+      resultNamePublic:s.bottom<=n.top+1 && pub.getBoundingClientRect().top>=n.bottom-1,
       messageAfterName:m.top>=n.bottom-1, actionAfterMessage:c.top>=m.bottom-1, actionHeight:c.height,
       noField:!document.querySelector('[id^="appeal-reason"]'), filled:action.classList.contains('vk-ui-button--filled'), radius:parseFloat(getComputedStyle(action).borderRadius),
       message:reason.querySelector('.vk-review-message__text')?.textContent.trim(), label:reason.querySelector('.vk-review-message__label')?.textContent,
@@ -200,15 +200,15 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
       strayDot:/(^|\\s)·(\\s|$)/.test(linksText),
       leaked:document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(revision)})};
   })()`);
-  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.titleSize === '14px' && reviewLayout.titleWeight === '600' &&
+  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.titleSize === '18px' && reviewLayout.titleWeight === '600' &&
     reviewLayout.nameSize === 24 && parseFloat(reviewLayout.statusSize) < reviewLayout.nameSize &&
     reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 &&
     reviewLayout.width >= 520 && reviewLayout.width <= 560 &&
-    reviewLayout.badgesBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage &&
+    reviewLayout.resultNamePublic && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage &&
     reviewLayout.actionHeight >= 44 && reviewLayout.submittedHeight >= 44 && reviewLayout.noField &&
     reviewLayout.filled === !expectEdit && reviewLayout.radius >= 12 && reviewLayout.message &&
     reviewLayout.label === 'Lời nhắn kiểm duyệt' && !reviewLayout.strayDot && !reviewLayout.leaked,
-    `#1154 AC-01 Desk overlay: 14/600 title, two badges, 24px work title, notes and actions in 520-560px frame ${JSON.stringify(reviewLayout)}`);
+    `#1154 AC-01 Desk overlay: 18/600 title, result, 24px work title, public state, notes and actions in 520-560px frame ${JSON.stringify(reviewLayout)}`);
   check(reviewLayout.edit === (expectEdit ? `/desk/${work}` : null) && reviewLayout.editFirst &&
     reviewLayout.submitted === `/desk/${work}/revisions/${revision}` && !reviewLayout.publicPage,
     `#1154 AC-02 Sửa bài matches action_required (${expectEdit}); Xem bản đã gửi names the revision; a removed work has no Reader link ${JSON.stringify(reviewLayout)}`);
