@@ -302,6 +302,7 @@ pub fn LoadingView(
                     <span
                         class=match shape {
                             SkeletonShape::Card => "vk-ui-skeleton-list grid [gap:var(--vk-space-card-gap)] [mask-image:linear-gradient(var(--vk-on-surface)_35%,transparent)]",
+                            SkeletonShape::WorkRow => "vk-ui-skeleton-list grid gap-0 [mask-image:linear-gradient(var(--vk-on-surface)_35%,transparent)]",
                             _ => "vk-ui-skeleton-list grid gap-vk-1 [mask-image:linear-gradient(var(--vk-on-surface)_35%,transparent)]",
                         }
                         aria-hidden="true"
@@ -447,6 +448,18 @@ fn shimmer(
             </span>
         }
         .into_any(),
+        SkeletonShape::WorkRow => view! {
+            <span class=META_LINE></span>
+            <span class="vk-ui-skeleton__line vk-ui-skeleton__line--title block [inline-size:62%] [block-size:1.35em] rounded-vk-sm"></span>
+            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:92%] rounded-vk-sm"></span>
+            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:78%] rounded-vk-sm"></span>
+            <span class="vk-ui-skeleton__byline flex items-center gap-vk-2">
+                <span class=format!("{AVATAR} [inline-size:1.75rem] [block-size:1.75rem]")></span>
+                <span class="vk-ui-skeleton__line me-auto block [block-size:.9em] [inline-size:28%] rounded-vk-sm"></span>
+                <span class="vk-ui-skeleton__line block [block-size:.9em] [inline-size:22%] rounded-vk-sm"></span>
+            </span>
+        }
+        .into_any(),
         SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => ().into_any(),
         SkeletonShape::Byline => person().into_any(),
         SkeletonShape::Ranked => view! {
@@ -461,6 +474,7 @@ fn shimmer(
             class=match shape {
                 SkeletonShape::Text { .. } => "vk-ui-skeleton vk-ui-skeleton--text grid gap-vk-3 p-0",
                 SkeletonShape::Card => "vk-ui-skeleton vk-ui-skeleton--card grid gap-vk-3 py-vk-4 [padding-inline:clamp(16px,4vw,20px)]",
+                SkeletonShape::WorkRow => "vk-ui-skeleton vk-ui-skeleton--work-row grid gap-vk-2",
                 SkeletonShape::Byline => "vk-ui-skeleton vk-ui-skeleton--row flex items-center gap-vk-3 px-vk-3 py-vk-2 rounded-vk-md [min-block-size:4rem]",
                 SkeletonShape::Ranked => "vk-ui-skeleton vk-ui-skeleton--row flex items-center gap-vk-3 px-vk-3 py-vk-2 rounded-vk-md [min-block-size:3.5rem]",
                 SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => "vk-ui-skeleton vk-ui-skeleton--block",
@@ -1268,6 +1282,7 @@ mod tests {
                 <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Rectangle) width=88 height=120 />
                 <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Pill) width=96 />
                 <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::WorkRow) />
                 <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Ranked) />
                 <LoadingView variant=LoadingVariant::Edge label="Đang làm mới" />
                 <LoadingView variant=LoadingVariant::Edge label="Đang tải lên" progress=Progress::Determinate(0.42) />
@@ -1277,7 +1292,11 @@ mod tests {
         assert_eq!(html.matches("role=\"progressbar\"").count(), 3);
         assert_eq!(html.matches("aria-valuenow").count(), 1);
         assert!(html.contains("aria-valuenow=\"42\""));
-        assert_eq!(html.matches("data-shape=").count(), 6);
+        assert_eq!(html.matches("data-shape=").count(), 7);
+        assert!(
+            html.contains("vk-ui-skeleton--work-row") && html.contains("data-shape=\"work-row\""),
+            "{html}"
+        );
         for size in ["xs", "sm", "md", "lg", "xl", "xxl"] {
             assert!(html.contains(&format!("var(--vk-size-loading-{size})")));
         }
@@ -1304,6 +1323,7 @@ mod tests {
     fn a_waiting_list_repeats_one_shape_as_a_single_decoration() {
         for shape in [
             SkeletonShape::Card,
+            SkeletonShape::WorkRow,
             SkeletonShape::Byline,
             SkeletonShape::Ranked,
         ] {

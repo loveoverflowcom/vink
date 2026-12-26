@@ -475,14 +475,14 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   check(await initialError.held() === 200, 'Back requests fresh authorization from the real provider');
   await page.waitFor(`${state('loading')} && ${ROWS}===0 && document.activeElement?.id !== 'following-feed-heading'`,
     'Back is pending, with zero cached rows and no fallback focus');
-  await page.waitFor("document.querySelector('[data-feed-state=loading] [data-shown=true] .vk-ui-skeleton--card')", 'member Following gate expires');
+  await page.waitFor("document.querySelector('[data-feed-state=loading] [data-shown=true] .vk-ui-skeleton--work-row')", 'member Following gate expires');
   check(await page.eval(`(() => {
     const loading = document.querySelector('[data-feed-state=loading]');
     return loading.getAttribute('role') === 'status' && loading.closest('[aria-busy=true]')
       && !document.querySelector('[data-testid=discovery-loading]');
   })()`), 'held authenticated feed uses only its own busy state');
   const followingMotion = () => page.eval(`(() => {
-    const shimmer = document.querySelector('[data-feed-state=loading] .vk-ui-skeleton--card');
+    const shimmer = document.querySelector('[data-feed-state=loading] .vk-ui-skeleton--work-row');
     const style = getComputedStyle(shimmer);
     return {name: style.animationName, iterations: style.animationIterationCount};
   })()`);

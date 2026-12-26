@@ -98,6 +98,14 @@ fn loading(scenario: &str) -> AnyView {
                 </ContentRegion>
                 <ContentRegion
                     state=RegionState::new(Content::Absent, Phase::LOADING)
+                    label="Khám phá hàng phẳng [Mẫu]"
+                    skeleton=SkeletonShape::WorkRow
+                    rows=SkeletonShape::WorkRow.list_rows()
+                >
+                    {works(3)}
+                </ContentRegion>
+                <ContentRegion
+                    state=RegionState::new(Content::Absent, Phase::LOADING)
                     label="Tác giả [Mẫu]"
                     skeleton=SkeletonShape::Byline
                     rows=SkeletonShape::Byline.list_rows()

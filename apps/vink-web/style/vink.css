@@ -3484,8 +3484,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 /* R4.2 AppliedRow (#404): the count follows the chips and “Xóa lọc”, aligned to the start. */
 .vk-discovery #public-results > .vk-public-scope { text-align: start; }
 .vk-discovery #public-results > .vk-public-list { margin-top: 0; }
-/* R4.2 (#405): separate bg-content cards, equal 20px corners and an 8px gap of page background. */
-.vk-discovery .vk-public-list { gap: var(--vk-space-card-gap); margin: 0; }
+/* VDR-DESK-TABS@r2 (#1346): flat list directly on bg-page, separated by 1px hairlines. */
+.vk-discovery .vk-public-list { gap: 0; margin: 0; }
 /* Only the pill removes a public filter. Keep explanatory copy outside its hit area. */
 .vk-applied-filter {
   --vk-filter-icon: var(--vk-size-icon-sm);
@@ -4087,34 +4087,42 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   font-weight: var(--vk-type-caption-weight);
 }
 
-/* R4.2 (#405): separate bg-content cards, equal 20px corners, 8px gap, no divider lines. */
+/* VDR-DESK-TABS@r2 (#1346): flat rows directly on bg-page, separated by 1px outline-variant
+   hairlines (no divider before the first row), no card surface or corners. */
 .vk-discovery .vk-public-row {
-  position: relative;
-  border-bottom: 0;
-  border-radius: var(--vk-radius-card);
-  background: var(--vk-bg-content);
-  scroll-margin-block-start: 5.5rem;
-}
-/* The title link covers the card. The byline sits above it and opens the author profile. */
-.vk-discovery .vk-public-row__card {
   container: discovery-card / inline-size;
   position: relative;
-  padding: min(var(--vk-space-4), 16px) clamp(16px, 4vw, 20px);
+  border-bottom: 0;
+  border-radius: 0;
+  background: none;
+  scroll-margin-block-start: 5.5rem;
+}
+.vk-discovery .vk-public-row + .vk-public-row {
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
+/* The title link covers the row. The byline and stats sit above it at the row foot. */
+.vk-discovery .vk-public-row__card {
+  position: relative;
+  padding: 1.25rem 0;
   color: var(--vk-on-surface);
+}
+.vk-discovery .vk-public-row:first-child .vk-public-row__card {
+  padding-block-start: var(--vk-space-2);
 }
 .vk-discovery .vk-public-row__link {
   color: inherit;
   text-decoration: none;
   scroll-margin-block-start: 5.5rem;
 }
-/* Cover the rounded card itself without bleeding into the 8px gap between cards. */
+/* Cover the flat row without expanding scrollWidth. On keyboard focus, outline-offset draws the
+   12px-radius ring (4px + 8px) 8px outside the text edges while clearing eyebrow and hairlines. */
 .vk-discovery .vk-public-row__link::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--vk-radius-card);
+  border-radius: var(--vk-radius-md);
 }
-/* The title's overlay spans the card; as a scroll anchor it would let a late title font in a
+/* The title's overlay spans the row; as a scroll anchor it would let a late title font in a
    row above push the restored row. Anchoring uses the byline, excerpt or row instead. */
 .vk-discovery .vk-public-row__title { overflow-anchor: none; }
 .vk-discovery .vk-public-row__link:hover {
@@ -4124,57 +4132,114 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-discovery .vk-public-row__link:focus-visible { outline: none; }
 .vk-discovery .vk-public-row__link:focus-visible::after {
+  inset: 12px 0;
+  border-radius: 4px;
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
-  outline-offset: var(--vk-size-focus-offset);
+  outline-offset: 8px;
 }
-.vk-public-row__main { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
-.vk-public-row__main > .vk-public-row__excerpt { margin-block-start: var(--vk-space-2); }
-.vk-public-row__main > .vk-public-row__eyebrow {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-1) var(--vk-space-2);
-  margin: 0;
+.vk-discovery .vk-public-row:first-child .vk-public-row__link:focus-visible::after {
+  inset-block-start: 4px;
+}
+@media (forced-colors: active) {
+  .vk-discovery .vk-public-row__link:focus-visible::after { outline-color: Highlight; }
+}
+/* VDR-DESK-TABS@r2 (#1346): heading stays first in DOM (heading nav, Tab: work → author);
+   plain form · date eyebrow draws above it, excerpt keeps up to 4 lines, and foot wraps
+   author (left, unclamped) with quiet stats (right, or left below 20rem). */
+.vk-discovery .vk-public-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 .vk-public-row__eyebrow {
   color: var(--vk-tertiary);
   font-size: var(--vk-type-caption-size);
-  font-weight: var(--vk-type-section-weight);
+  font-weight: var(--vk-type-label-weight);
   line-height: var(--vk-type-caption-line-height);
 }
-.vk-public-row__main .vk-public-row__tag {
-  background: var(--vk-surface-container); padding: 2px var(--vk-space-2);
-  border-radius: var(--vk-radius-sm);
+.vk-discovery .vk-public-row__main > .vk-public-row__eyebrow {
+  order: -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  margin: 0;
 }
-.vk-public-row__main .vk-feed-date { color: var(--vk-on-surface-variant); }
-/* Shared card parts (VDR-DESK-TABS@r1 WorkShared, DISC-CARD-01): tag · date above the title,
-   the title and a two-line excerpt in the Bàn viết card's type, then Thấm → Nhận xét → Lượt
-   xem and the author. The heading stays first in the DOM (heading navigation; Tab: work →
-   author); the meta line is only drawn above it. */
-.vk-public-row__main > .vk-public-row__eyebrow { order: -1; margin-block-end: var(--vk-space-2); }
-.vk-public-row__main > .vk-public-row__title {
+.vk-discovery .vk-public-row__main .vk-public-row__tag {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+.vk-discovery .vk-public-row__tag + .vk-feed-date::before {
+  content: "·";
+  content: "·" / "";
+  margin-inline: var(--vk-space-1);
+}
+.vk-discovery .vk-public-row__main .vk-feed-date {
+  color: var(--vk-on-surface-variant);
+  font-weight: var(--vk-type-caption-weight);
+}
+.vk-discovery .vk-public-row__main > .vk-public-row__title {
   font-family: var(--vk-type-card-title-font);
   font-size: var(--vk-type-card-title-size);
   font-weight: var(--vk-type-card-title-weight);
   line-height: var(--vk-type-card-title-line-height);
   letter-spacing: normal;
+  text-wrap: pretty;
 }
-.vk-public-row__main > .vk-public-row__excerpt {
+.vk-discovery .vk-public-row__main > .vk-public-row__excerpt {
+  margin: 0;
+  max-inline-size: var(--vk-measure);
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   font-family: var(--vk-type-card-excerpt-font);
   font-size: var(--vk-type-card-excerpt-size);
   font-weight: var(--vk-type-card-excerpt-weight);
   line-height: var(--vk-type-card-excerpt-line-height);
 }
-.vk-public-row__main > .vk-work-stats { margin-block-start: var(--vk-space-3); }
-.vk-public-row__main > .vk-public-row__byline { margin-block-start: var(--vk-space-3); }
+.vk-discovery .vk-public-row__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2) var(--vk-space-4);
+  margin-block-start: var(--vk-space-1);
+  min-inline-size: 0;
+}
+.vk-discovery .vk-public-row__foot > .vk-public-row__byline {
+  margin: 0;
+  max-inline-size: 100%;
+}
+/* Never clamp a long pen name to make room for stats: stats wrap to the next line instead. */
+.vk-discovery .vk-public-row__byline .vk-ui-identity-name {
+  display: block;
+  overflow: visible;
+}
+/* Keep a moderator byline sized to its content so stats share the same foot row when space allows. */
+.vk-discovery .vk-public-row__byline .vk-ui-byline[data-moderator] {
+  container-type: normal;
+  inline-size: auto;
+}
+.vk-discovery .vk-public-row__byline .vk-ui-byline__person {
+  inline-size: auto;
+  align-items: center;
+}
+.vk-discovery .vk-public-row__foot > .vk-work-stats {
+  margin: 0 0 0 auto;
+}
 @container discovery-card (width >= 32rem) {
-  .vk-public-row__main { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: var(--vk-space-3); }
-  .vk-public-row__main > :is(.vk-public-row__title, .vk-public-row__excerpt, .vk-public-row__eyebrow) { grid-column: 1 / -1; }
-  .vk-public-row__main > .vk-work-stats { grid-column: 1; }
-  .vk-public-row__main > .vk-public-row__byline { grid-column: 2; justify-self: end; max-inline-size: 100%; }
-  .vk-public-row__main > .vk-work-stats + .vk-public-row__byline { margin-block-start: var(--vk-space-3); }
-  .vk-public-row__main:not(:has(> .vk-work-stats)) > .vk-public-row__byline { grid-column: 1 / -1; }
+  .vk-discovery .vk-public-row__card { padding-block: var(--vk-space-6); }
+  .vk-discovery .vk-public-row:first-child .vk-public-row__card { padding-block-start: var(--vk-space-2); }
+  .vk-discovery .vk-public-row__main { gap: var(--vk-space-2); }
+  .vk-discovery .vk-public-row__main > .vk-public-row__excerpt {
+    font-size: var(--vk-type-excerpt-size);
+    line-height: var(--vk-type-excerpt-line-height);
+  }
+}
+@container discovery-card (width < 20rem) {
+  .vk-discovery .vk-public-row__foot > .vk-work-stats { margin-inline-start: 0; }
 }
 /* Above the title link's overlay, which covers the flat row. */
 .vk-public-row__byline a.vk-ui-byline__identity {
@@ -4283,8 +4348,8 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
     scroll-margin-block-start: 8.5rem;
     scroll-margin-block-end: 1rem;
   }
-  /* R4.2 (#405): separate cards keep the 8px gap on phones too. */
-  .vk-discovery .vk-public-list { gap: var(--vk-space-card-gap); }
+  /* VDR-DESK-TABS@r2 (#1346): flat rows stay separated by 1px hairlines on phones too. */
+  .vk-discovery .vk-public-list { gap: 0; }
 }
 @media (max-width: 359px) {
   .vk-main:has(> .vk-reader-page) { padding-inline: 12px; }
@@ -4792,6 +4857,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
  * follows the heading in the DOM and is drawn above it. Profile sizes keep the tabs distinct from the titles. */
 .vk-author-works { margin: 0 0 var(--vk-space-4); padding: 0; list-style: none; }
 .vk-profile-work {
+  container: profile-work / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -4848,7 +4914,17 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   overflow-wrap: anywhere;
 }
 .vk-profile-work__excerpt--lines { -webkit-line-clamp: 4; }
-.vk-profile-work > .vk-work-stats { margin-block-start: var(--vk-space-2); }
+.vk-profile-work > .vk-work-stats {
+  align-self: flex-end;
+  justify-content: flex-end;
+  margin-block-start: var(--vk-space-2);
+}
+@container profile-work (width < 20rem) {
+  .vk-profile-work > .vk-work-stats {
+    align-self: flex-start;
+    justify-content: flex-start;
+  }
+}
 @container (min-width: 40rem) {
   .vk-author-public .vk-author-identity__name h1 { font-size: var(--vk-text-profile-name-wide); }
 }

@@ -916,7 +916,17 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
     const stats = work?.stats;
     const expected = stats ? [[stats.tham, 'Thấm'], [stats.comments, 'nhận xét']] : [];
     if (stats?.views) expected.push([stats.views.count, 'lượt xem']);
-    const counters = [...item.querySelectorAll('[data-testid=public-work-stats] .vk-work-stat')];
+    const statsEl = item.querySelector('[data-testid=public-work-stats]');
+    const counters = [...(statsEl?.querySelectorAll('.vk-work-stat') ?? [])];
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--vk-on-surface-variant)';
+    document.body.append(probe);
+    const expectedStatColor = getComputedStyle(probe).color;
+    probe.remove();
+    const statsStyle = statsEl ? getComputedStyle(statsEl) : null;
+    const itemBox = item.getBoundingClientRect();
+    const statsBox = statsEl?.getBoundingClientRect();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     item.scrollIntoView({block:'center'});
     const meta = item.querySelector('.vk-profile-work__meta'), excerpt = item.querySelector('.vk-profile-work__excerpt');
     const title = item.querySelector('h3'), r = excerpt?.getBoundingClientRect();
@@ -939,13 +949,21 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
         return counter.title.split(', tính từ ')[0] === label &&
           counter.querySelector('.vk-ui-visually-hidden')?.textContent === counter.title;
       }),
+      quietStats: !!statsEl && statsEl.dataset.variant === 'quiet'
+        && statsStyle.color === expectedStatColor && statsStyle.fontSize === '14px'
+        && statsStyle.fontWeight === '400' && statsStyle.columnGap === '14px'
+        && counters.every(c => c.querySelector('[data-icon]')?.getBoundingClientRect().width === 20
+          && getComputedStyle(c).columnGap === '5px')
+        && (itemBox.width < 20 * rem
+          ? Math.abs(statsBox.left - itemBox.left) <= 2
+          : Math.abs(statsBox.right - itemBox.right) <= 2),
     };
   })()`);
   check(row.row && row.heading && row.name === 'Tác phẩm thứ nhất của riêng người viết A' &&
     row.href === readerPath && row.back === 'true' && row.targets === 1 &&
     row.date && row.meta === 'Tản văn · ' + row.label && row.excerpt === 'Mưa bên bậc cửa rồi lặng.' &&
-    row.above && row.whole && !row.chevron && row.noByline && row.publicCounters,
-    `#587 editorial row keeps one link and shows only public facts ${JSON.stringify(row)}`);
+    row.above && row.whole && !row.chevron && row.noByline && row.publicCounters && row.quietStats,
+    `#587/#1346 editorial row keeps one link, public facts and quiet trailing stats ${JSON.stringify(row)}`);
   await guest.capture('author-public-desktop', {scenario:'guest with Bio and works', textScale:100});
   check(await guest.eval("!document.querySelector('#profile-an') && !document.querySelector('.vk-author-social__facts a[href*=ranking]')"),
     'with Reputation reads disabled, the public profile has no empty score slot or ranking link');
