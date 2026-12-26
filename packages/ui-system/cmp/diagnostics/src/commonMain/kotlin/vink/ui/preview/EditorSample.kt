@@ -105,7 +105,7 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
                 field.requestFocus()
             }
             failed -> EditorAlert("Chưa lưu được", "Thử lại", IconName.Refresh, !blocked) { save() }
-            conflict && prompt == null -> EditorAlert("Bài đã được sửa ở nơi khác", "Xem", IconName.Info, true) { prompt = Prompt.Conflict }
+            conflict && prompt == null -> EditorAlert("Bài đã được sửa ở nơi khác", "Xem", IconName.InfoOutline, true) { prompt = Prompt.Conflict }
             scenario == "pending" -> SampleStatus("Đang lưu…")
             scenario == "uncertain" -> SampleStatus("Chưa rõ kết quả, cần đối chiếu trước khi lưu lại.")
             note.isNotBlank() -> SampleStatus(note)
@@ -154,7 +154,7 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
                 }
                 Prompt.Conflict -> {
                     VinkText("Lưu đè sẽ thay bản đó.")
-                    VinkButton("Ở lại viết", { prompt = null }, Modifier.fillMaxWidth(), leading = IconName.Edit)
+                    VinkButton("Ở lại viết", { prompt = null }, Modifier.fillMaxWidth(), leading = IconName.EditOutline)
                     VinkButton("Lưu đè", { save(overwrite = true) }, Modifier.fillMaxWidth(), ButtonVariant.Danger, enabled, IconName.Save)
                 }
                 Prompt.Options -> {
@@ -171,7 +171,7 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
         actions = {
             if (active != Prompt.Conflict) {
                 val stay = active == Prompt.Leave
-                VinkButton(if (stay) "Ở lại viết" else "Hủy", { prompt = null }, variant = ButtonVariant.Text, leading = if (stay) IconName.Edit else null)
+                VinkButton(if (stay) "Ở lại viết" else "Hủy", { prompt = null }, variant = ButtonVariant.Text, leading = if (stay) IconName.EditOutline else null)
             }
         },
     )

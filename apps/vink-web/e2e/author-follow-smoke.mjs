@@ -25,7 +25,7 @@ export async function checkPrivateRelationship(page, profilePath, check, label) 
     return {
       heading: h1?.tagName === 'H1' && h1.textContent === 'Danh sách riêng tư',
       message: panel.querySelector('p')?.textContent,
-      lock: panel.querySelector('[data-icon=lock]')?.getAttribute('aria-hidden'),
+      lock: panel.querySelector('[data-icon=lock-outline]')?.getAttribute('aria-hidden'),
       links: panel.querySelectorAll('a').length,
       href: back?.getAttribute('href'),
       label: back?.textContent.trim(),
@@ -829,6 +829,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
 
   await guest.waitFor(q('#follow-sign-in'), 'guest sees follow sign-in CTA');
   check(await guest.eval(`${q('#follow-sign-in')}.textContent.trim() === 'Theo dõi' &&
+    ${q('#follow-sign-in svg[data-icon=person-add][aria-hidden=true]')} &&
     !document.querySelector('main').textContent.includes('Đăng nhập để theo dõi') &&
     ${q('.vk-author-social')}.contains(${q('#follow-sign-in')})`),
     'guest sees only the compact Theo dõi action in the header social row');
@@ -954,6 +955,8 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.waitFor(q('#follow-action'), 'member sees #follow-action on other profile');
   await profileWake(page, await openPage(), '#follow-action', check);
   const followButton = q('#follow-action');
+  check(await page.eval(`!!${followButton}.querySelector('svg[data-icon=person-add][aria-hidden=true]')`),
+    'member Follow uses the same decorative person-add as guest Follow');
   const actionPath = `/api/v1/authors/${handleB}/relationship/me`;
   const confirm = '#follow-confirm[open]';
   let ax = await page.send('Accessibility.getFullAXTree');
@@ -966,6 +969,9 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.key('Enter');
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'true' &&
     ${q('#follow-status')}?.textContent?.trim() === 'Đã theo dõi tác giả.'`, 'keyboard Follow commits and announces once');
+  check(await page.eval(`!!${followButton}.querySelector('.vk-follow-label__state [data-icon=check]') &&
+    !!${followButton}.querySelector('.vk-follow-label__unfollow [data-icon=person-remove]')`),
+    'confirmed state retains the check and provides the Unfollow glyph on focus');
   await oldProfile.finish(false, true);
   check(await page.eval(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '1'`),
     'late pre-Follow response cannot roll back the confirmed count');

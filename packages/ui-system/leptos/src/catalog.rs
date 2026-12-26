@@ -1334,7 +1334,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
         id: "composition.endorsement",
         family: "composition",
         label: "Ghi nhận văn học — Mẫu",
-        summary: "Ghi nhận văn học cho tác phẩm (Thấm), nhận xét gốc và phản hồi (Ưng) qua ToggleAction; dữ liệu Mẫu, không gọi dịch vụ, không xác nhận ghi; Pen Flight R2 A · Mềm (CHOICE-07) cho Thấm, tim viền/đặc theo giá trị đã xác nhận cho Ưng.",
+        summary: "Ghi nhận văn học cho tác phẩm (Thấm), nhận xét gốc và phản hồi (Ưng) qua ToggleAction; dữ liệu Mẫu, không gọi dịch vụ, không xác nhận ghi; Pen Flight R2 A · Mềm (CHOICE-07) cho Thấm, tim viền cho Ưng. Dấu ✓ chỉ hiện khi đã xác nhận bật.",
         scenarios: &[
             Scenario {
                 id: "default",
@@ -1372,7 +1372,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
         id: "composition.save-pair",
         family: "composition",
         label: "Thấm · Lưu — Mẫu",
-        summary: "Cặp nút ngang hàng cuối Reader (SAV-04, #388): ActionPair gom Thấm và SaveAction trong một nhóm có tên; Lưu giữ nhãn và tên “Lưu”, trạng thái đã xác nhận qua aria-pressed, dấu trang đặc và hình viên thuốc. Dữ liệu Mẫu, không gọi dịch vụ, không xác nhận ghi.",
+        summary: "Cặp nút ngang hàng cuối Reader (SAV-04, #388): ActionPair gom Thấm và SaveAction trong một nhóm có tên; Lưu giữ nhãn và tên “Lưu”, dấu trang luôn có nét viền. Trạng thái đã lưu thể hiện qua aria-pressed, dấu ✓ và hình viên thuốc. Dữ liệu Mẫu, không gọi dịch vụ, không xác nhận ghi.",
         scenarios: &[
             Scenario {
                 id: "default",

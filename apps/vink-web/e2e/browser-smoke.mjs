@@ -2475,7 +2475,7 @@ async function accountAppearance(page) {
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'canonical Tôi route for the appearance matrix');
   await page.waitFor(`[${JSON.stringify(RAIL_ME)}, '#page-account', '#bottom-navigation a[href="/me"]'].every(selector => {
     const badge = document.querySelector(selector + ' [data-kind=account]');
-    return badge?.dataset.initials === 'TT' && !badge.querySelector('[data-icon=person]');
+    return badge?.dataset.initials === 'TT' && !badge.querySelector('[data-icon=person-outline]');
   })`, 'the same current account initials appear on the rail, bottom bar and Tôi');
   check(await page.eval(`fetch('/api/v1/auth/session/account').then(async response => {
     const body = await response.json();
@@ -2686,7 +2686,7 @@ async function accountNavigationGeometry(page, selector, labelVisible, scenario)
   `${scenario}: 32px circular account avatar and expected /me label (${JSON.stringify(account)})`);
 }
 
-/** Navigation keeps its outlined glyph and identifies the selected route with aria-current. */
+/** Only the current route uses the filled glyph. The member avatar replaces the account glyph. */
 async function assertNavIcons(page, scope, activeDestination, { guest = false, label }) {
   const report = await page.eval(`(() => {
     const root = document.querySelector(${JSON.stringify(scope)});
@@ -2706,9 +2706,9 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
     const signInOpen = Boolean(document.querySelector('meta[name=vink-sign-in]'));
     return { present: true, signInOpen, explore: inspect('explore'), desk: inspect('desk'), me: inspect('me') };
   })()`);
-  const wantExplore = 'explore-outline';
-  const wantDesk = 'edit-outline';
-  const wantMe = report.signInOpen ? 'login' : 'person-outline';
+  const wantExplore = activeDestination === 'explore' ? 'explore' : 'explore-outline';
+  const wantDesk = activeDestination === 'desk' ? 'edit' : 'edit-outline';
+  const wantMe = report.signInOpen ? 'login' : activeDestination === 'me' ? 'person' : 'person-outline';
   const meOk = guest === true
     ? report.me?.icon === wantMe && Boolean(report.me?.path)
     : guest === false
@@ -2722,7 +2722,7 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
     report.explore.icon === wantExplore && Boolean(report.explore.path) &&
     report.desk.icon === wantDesk && Boolean(report.desk.path) &&
     meOk,
-  `#427 AC-04 ${label}: outlined current and inactive destinations (${JSON.stringify(report)})`);
+  `#427 AC-04 ${label}: filled current and outlined inactive destinations (${JSON.stringify(report)})`);
   return report;
 }
 
@@ -3065,8 +3065,8 @@ async function adaptiveShell(page) {
   await page.goto(`${args.base}/`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'shell hydration after unknown routes');
   const homeIcons = await assertNavIcons(page, '#navigation', 'explore', { guest: 'auto', label: 'desktop rail /' });
-  check(homeIcons.explore.path === deskIcons.explore.path && homeIcons.desk.path === deskIcons.desk.path,
-    '#809 current and inactive destinations keep their outlined SVG paths');
+  check(homeIcons.explore.path !== deskIcons.explore.path && homeIcons.desk.path !== deskIcons.desk.path,
+    'Explore and Desk switch SVG paths with the current route');
   await page.eval(`(() => { for (const href of ['/desk', '/', '/desk']) document.querySelector('#navigation-primary a[href="' + href + '"]').click(); })()`);
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'rapid navigations settle on the last intent');
   check(await page.eval(`document.querySelector('#navigation-primary a[href="/desk"]').getAttribute('aria-current') === 'page' && [...document.querySelectorAll('[aria-current=page]')].filter(el => el.getClientRects().length).length === 1`), 'rapid navigations leave exactly the final destination active');
@@ -3943,7 +3943,7 @@ async function draftDashboard(page) {
           Math.abs(sortBox.right - createBox.right) < 1 && (!standard || Math.abs(statusBox.top - sortBox.top) < 1)) &&
         create.querySelector('.vk-desk-prompt__cta-label')?.textContent === 'Viết' &&
         create.querySelector('[data-testid=desk-prompt-text]')?.textContent === ${JSON.stringify(deskVisitPrompt)} &&
-        !!cta.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
+        !!cta.querySelector('[data-icon=edit-outline]') && !create.querySelector('[data-icon=add]') &&
         createStyle.borderTopLeftRadius === '20px' && createStyle.borderTopWidth === '0px' && createStyle.boxShadow === 'none' &&
         (!showAvatar || (avatarBox && avatarBox.width >= 39 && avatarBox.height >= 39)) &&
         (${width} > 390 || !avatarBox || avatarBox.width === 0) &&
@@ -4005,7 +4005,7 @@ async function draftDashboard(page) {
         picks.every(p=>p.getAttribute('aria-haspopup')==='menu' && p.querySelectorAll('svg[data-icon=expand-more]').length===1) &&
         label?.textContent==='Viết' && !!create.querySelector('.vk-desk-prompt') &&
         getComputedStyle(cta).backgroundColor!=='rgba(0, 0, 0, 0)' &&
-        cta.querySelectorAll('svg[data-icon=edit][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
+        cta.querySelectorAll('svg[data-icon=edit-outline][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
         r.width>=48 && r.height>=48 && r.left>=0 && r.right<=innerWidth &&
         [...range.getClientRects()].every(t=>t.left>=r.left-1 && t.right<=r.right+1 && t.top>=r.top-1 && t.bottom<=r.bottom+1) &&
         !create.querySelector('button,a,input') &&

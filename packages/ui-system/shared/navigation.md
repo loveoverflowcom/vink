@@ -33,6 +33,10 @@ Thư viện không thêm tab (Thư viện/Thảo luận/Kiểm duyệt) và khô
 danh sách đã lọc theo capability thật. Điều hướng route **không** dùng `role=tablist`; tab chỉ dành cho
 panel trong một trang.
 
+Trên thanh dưới và rail, dùng [quy tắc biểu tượng](../../../docs/design-system/README.md#biểu-tượng).
+Cùng trạng thái hiện hành điều khiển hình tô đặc, nền và ngữ nghĩa lựa chọn. Khi host
+chặn đổi trang, giữ nét viền cho đích vừa bấm và giữ nguyên đích hiện tại.
+
 ## Chọn khung (`NavLayout::resolve`)
 
 | Kiểu | Giá trị | Owner |

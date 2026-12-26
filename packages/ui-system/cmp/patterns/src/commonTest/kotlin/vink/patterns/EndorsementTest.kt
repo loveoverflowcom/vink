@@ -33,17 +33,15 @@ class EndorsementTest {
         assertEquals("Cần đăng nhập để Thấm.", EndorsementKind.Work.reason(EndorsementBlock.SignedOut))
     }
 
-    /** Same oracle as the Leptos `a_selected_glyph_follows_only_the_confirmed_value`. */
     @Test
-    fun ungUsesAnOutlineHeartUntilTheConfirmedValueIsOn() {
-        assertEquals(IconName.PenFlight, EndorsementKind.Work.icon(selected = true))
-        assertEquals(IconName.HeartOutline, EndorsementKind.Comment.icon(selected = false))
-        assertEquals(IconName.Heart, EndorsementKind.Comment.icon(selected = true))
-        val outline = EndorsementKind.Comment.icon(selected = false)
-        val filled = EndorsementKind.Comment.icon(selected = true)
-        assertEquals(filled, toggleGlyph(outline, filled, pressed = true))
-        assertEquals(outline, toggleGlyph(outline, filled, pressed = false))
-        assertEquals(outline, toggleGlyph(outline, filled, pressed = null))
-        assertEquals(outline, toggleGlyph(outline, null, pressed = true))
+    fun endorsementsKeepTheirOutlinedGlyphAcrossConfirmedAndUnknownValues() {
+        for ((kind, expected) in listOf(
+            EndorsementKind.Work to IconName.PenFlight,
+            EndorsementKind.Comment to IconName.HeartOutline,
+        )) {
+            for (pressed in listOf(true, false, null)) {
+                assertEquals(expected, toggleGlyph(kind.icon, null, pressed), kind.id)
+            }
+        }
     }
 }

@@ -69,5 +69,9 @@ Giữ các trường và nguồn lịch sử khi sửa issue.
   cho từng hướng. Nếu chỉ có một hướng hợp lệ, ghi ràng buộc.
   Agent triển khai tự chọn và giải thích. AC đánh giá kết quả, không ép hướng ưu tiên.
 - UI dùng `LAYOUT_SPEC`, thêm `UX_CRITERIA` khi cần. Ghi nguồn, revision và `NOT_INSPECTED` cho ảnh chưa xem.
+- Khi thêm hoặc đổi icon, dẫn [đặc tả biểu tượng](../../../../docs/design-system/README.md#biểu-tượng)
+  và ghi vào AC hình cần thấy trước và sau thao tác. Nút thường giữ nét viền kể cả khi bật.
+  Trên thanh dưới và rail, chỉ đích đang chọn được tô đặc. Trong `VERIFY`, kiểm cả đích cũ
+  và đích mới khi chuyển mục, hoặc trạng thái chờ và xác nhận nếu là nút bật/tắt.
 - Nhiều issue thì ghi quan hệ cha con, thứ tự phụ thuộc, người tích hợp và ca nghiệm thu toàn luồng.
   Với `BLOCKERS`, ghi AC bị chặn, điều kiện còn thiếu và phép kiểm để tiếp tục.

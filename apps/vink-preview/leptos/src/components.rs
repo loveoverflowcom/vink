@@ -1165,6 +1165,7 @@ fn identity_icon() -> AnyView {
         <Grid min=GridMin::Small gap=Space::S2>
             {IconName::ALL
                 .into_iter()
+                .filter(|name| name.outlined() == *name)
                 .map(|name| view! {
                     <div class="vkp-icon-cell" data-icon-cell=name.id()>
                         <Icon name=name label=name.id() />

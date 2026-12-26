@@ -105,11 +105,12 @@ fn reader_actions_keep_confirmed_values_and_counts_in_every_mutation_phase() {
                 "{html}"
             );
             assert_eq!(html.contains("Kiểm tra lại"), recovery, "{html}");
-            // One decorative glyph that follows only the confirmed value (#359: “Ưng” heart).
-            let glyph = format!("data-icon=\"{}\"", kind.icon(pressed == "true").id());
-            let other = format!("data-icon=\"{}\"", kind.icon(pressed != "true").id());
+            let expected = match kind {
+                EndorsementKind::Work => "pen-flight",
+                EndorsementKind::Comment => "heart-outline",
+            };
+            let glyph = format!("data-icon=\"{expected}\"");
             assert_eq!(html.matches(glyph.as_str()).count(), 1, "{html}");
-            assert!(glyph == other || !html.contains(&other), "{html}");
             assert!(
                 opening_tag(&html, &glyph).contains("aria-hidden=\"true\""),
                 "{html}"
@@ -359,8 +360,9 @@ fn r4_orders_endorsement_before_reply_and_keeps_read_only_static() {
         .map(|(_, rest)| rest.split_once("</button>").unwrap().0)
         .unwrap();
     assert!(
-        root_heart.contains("aria-pressed=\"true\"") && root_heart.contains("data-icon=\"heart\""),
-        "confirmed Ưng keeps its pressed state and filled heart: {root_heart}"
+        root_heart.contains("aria-pressed=\"true\"")
+            && root_heart.contains("data-icon=\"heart-outline\""),
+        "confirmed Ưng keeps its pressed state and outlined heart: {root_heart}"
     );
     assert!(
         interactive.matches("vk-ui-avatar--reader").count() == 1

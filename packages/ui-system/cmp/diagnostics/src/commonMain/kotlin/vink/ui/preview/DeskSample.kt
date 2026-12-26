@@ -140,7 +140,7 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
                 }
             }
             if (!searching) Box(Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp)) {
-                VinkButton("Viết", write, leading = IconName.Edit)
+                VinkButton("Viết", write, leading = IconName.EditOutline)
             }
         }
     }
@@ -190,7 +190,7 @@ private fun DeskRow(work: DeskWork, draft: Boolean, first: Boolean, term: String
             Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { navigate("#screen.editor/dirty/${work.id}") }
                 .semantics { contentDescription = "Sửa ${work.title}" }.padding(end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VinkIcon(IconName.Edit, size = IconSize.Small, tint = theme.colors[ColorRole.Primary])
+                VinkIcon(IconName.EditOutline, size = IconSize.Small, tint = theme.colors[ColorRole.Primary])
                 VinkText("Sửa", role = TypeRole.Label, tone = TextTone.Primary)
             }
             work.counts?.let { WorkCounts(it, Modifier.weight(1f)) }

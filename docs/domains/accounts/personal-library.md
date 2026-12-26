@@ -132,7 +132,7 @@ và có thiết kế riêng (bản C, chủ sản phẩm duyệt ngày 24/12/202
 - Theo yêu cầu thu gọn sau khi xem bản C ngày 24/12, cả hai màn dùng hàng ngang
   có nền như thẻ bài, cùng bề rộng và chiều cao theo nội dung. Ở cỡ chữ mặc định,
   đệm dọc 8 px, biểu tượng tròn 32 px bên trái, cách nhóm chữ căn trái 8 px.
-- Theo ảnh hộp thoại ngày 24/12, cả hai màn dùng nút dấu trang đặc “Bỏ lưu”
+- Cả hai màn dùng nút dấu trang nét viền “Bỏ lưu”
   48 × 48 px như bài thường, tên truy cập nêu trạng thái. Nền nút trong suốt khi nghỉ,
   chỉ hiện phản hồi theo tương tác thật. Bấm dấu trang bỏ lưu trực tiếp.
   Vùng còn lại là nút riêng mở hộp thoại, kích hoạt bằng Enter hoặc Space.

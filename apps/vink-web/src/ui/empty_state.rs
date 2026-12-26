@@ -208,7 +208,9 @@ mod tests {
         assert!(link.contains("href=\"/?q=tho\""));
         let (_, glyph) = link.split_once("<svg").unwrap();
         let (svg, label) = glyph.split_once("</svg>").unwrap();
-        assert!(svg.contains("data-icon=\"explore\"") && svg.contains("aria-hidden=\"true\""));
+        assert!(
+            svg.contains("data-icon=\"explore-outline\"") && svg.contains("aria-hidden=\"true\"")
+        );
         assert!(label.contains("Về Khám phá"));
         assert!(out.contains("<h1") && out.contains("vk-ui-type-title"));
     }

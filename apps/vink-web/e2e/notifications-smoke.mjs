@@ -379,7 +379,7 @@ async function inboxSessionStates(page, { args, check }, controlled) {
   ]) {
     state.session = session;
     const response = await fetch(args.base + path);
-    check(response.status === 404 && (await response.text()).includes('data-icon="explore"'), 'SSR exposes the existing 404 for '+scene);
+    check(response.status === 404 && (await response.text()).includes('data-icon="explore-outline"'), 'SSR exposes the existing 404 for '+scene);
     await page.goto(args.base + path);
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('${explore}')`, 'hydrated '+scene);
     const {ax} = await collectElementAccessibility(page, explore);
@@ -399,7 +399,7 @@ async function inboxSessionStates(page, { args, check }, controlled) {
       const recovery = await page.eval(`(() => {
         const link = document.querySelector('${explore}');
         const rect = link.getBoundingClientRect();
-        const icon = link.querySelector('svg[data-icon=explore][aria-hidden=true]');
+        const icon = link.querySelector('svg[data-icon=explore-outline][aria-hidden=true]');
         const label = link.querySelector('.vk-ui-button__label');
         const title = document.querySelector('${notFound} h1');
         const probe = document.createElement('span');
@@ -1132,7 +1132,8 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   });
   await page.goto(`${args.base}/notifications`);
   await page.waitFor(`document.querySelector('${mobile}')?.getAttribute('aria-current') === 'page' &&
-    document.querySelector('main ${row}')`, 'direct Inbox entry selects the eligible tab');
+    document.querySelector('${mobile} svg[data-icon=notifications]') &&
+    document.querySelector('main ${row}')`, 'direct Inbox entry selects the eligible tab and fills the bell');
   await preferences(page, 320, 'dark', 200, 800);
   await checkBottomNavigation(page, '/notifications', 'Inbox direct 320/200/Dark');
   await page.capture('608-inbox-direct-320-200-dark', {

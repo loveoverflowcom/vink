@@ -47,6 +47,43 @@ từng LayoutSpec không trở thành phê duyệt chỉ vì code đã merge.
 - **Chưa kiểm định kỳ:** zoom trình duyệt thật, Safari/Firefox, thiết bị thật, IME hệ điều hành,
   screen reader.
 
+## Biểu tượng
+
+Quy tắc này áp dụng cho Web, Admin, Compose Multiplatform và các màn mẫu. Chọn hình
+theo **vai trò tại nơi dùng**. Cùng một cây bút có thể xuất hiện ở nhiều nơi trên một màn.
+
+| Nơi dùng | Hình cần thấy |
+| --- | --- |
+| Nút, liên kết, ô nhập, trạng thái, số liệu và danh sách | Nét viền (`outlined`), cả khi nút có nền màu, đang nhấn, chờ, đã bật hoặc bị vô hiệu hóa. Ví dụ Dùng mã email, Tạo tài khoản, Theo dõi, Bỏ theo dõi, Chỉnh sửa và Bỏ lưu. |
+| Lưu, Thấm và Ưng | Giữ nét viền. Dấu ✓ báo trạng thái đã xác nhận. Giữ tên truy cập và trạng thái nhấn. Các hàng Đã lưu vẫn dùng dấu trang nét viền. |
+| Tab điều hướng trên thanh dưới hoặc thanh bên (rail) | Chỉ đích hiện tại dùng bản tô đặc (`filled`). Các đích còn lại dùng nét viền. Khi chọn đích khác, icon cũ trở về nét viền. |
+| Tiện ích trên rail | Chuông tô đặc khi hộp thư là trang hiện tại hoặc bảng thông báo đang mở. Nút thu gọn, mở rộng và các thao tác khác giữ nét viền. |
+
+Bám theo trạng thái lựa chọn thực của giao diện (`aria-current`, `aria-selected` hoặc
+`selected`). Di chuột, đưa tiêu điểm tới một mục hay bấm nhưng chưa chuyển trang đều
+giữ nguyên mục đang chọn. Mở liên kết trực tiếp, quay lại bằng lịch sử và đổi giữa
+thanh dưới với rail phải cho cùng kết quả. Giữ nguyên logo, ảnh đại diện và biểu tượng
+chỉ có một hình như mũi tên. Nền nút và nét biểu tượng là hai thuộc tính độc lập.
+
+### Nghiệm thu biểu tượng
+
+Khi issue thêm hoặc đổi biểu tượng, ghi vai trò, ID trong [danh mục](../../packages/ui-system/shared/icons.json)
+và hình cần thấy ở các trạng thái liên quan. Đối chiếu trên từng nền tảng thuộc phạm vi issue.
+
+- **Nút thường** — Mở Bàn viết. Bút ở nút Viết và Sửa phải có nét viền ngay cả khi bút
+  trên tab Bàn viết đang tô đặc. Với nút bật/tắt, kiểm tra cả trước và sau khi xác nhận.
+- **Điều hướng** — Từ Khám phá, đưa tiêu điểm tới Bàn viết rồi kích hoạt. Chỉ khi
+  đích thay đổi, la bàn trở về nét viền và bút được tô đặc. Quay lại để kiểm chiều ngược.
+  Thử trên thanh dưới và rail nếu có cả hai.
+- **Kiểm chứng** — So hình SVG hoặc vector thực tế với trạng thái lựa chọn và nhãn
+  truy cập. Kiểm tra cả nền sáng và tối. Khi đổi danh mục, chạy `cargo xtask ui-tokens`
+  và `cargo xtask verify static tokens`. Phép kiểm tĩnh xác minh khai báo và mã sinh.
+  Vẫn cần xem hình và thử tương tác.
+
+Xem [quy ước nguồn icon](../../packages/ui-system/shared/assets.md),
+[thành phần dùng chung](../../packages/ui-system/shared/components.md) và
+[điều hướng](../../packages/ui-system/shared/navigation.md).
+
 ## LayoutSpec hiện hành theo bề mặt
 
 | Bề mặt | Đặc tả |

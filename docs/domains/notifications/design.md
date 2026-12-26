@@ -59,7 +59,7 @@ Screen #shell — ≥ 760: rail + main; < 760: main + bottom bar
     Region #rail (NavigationRail 220 | 96; nền bg-nav = bg-page)
       Action #nav-toggle
       Link #nav-explore (Khám phá) · Link #nav-desk (Bàn viết)
-      NavUtility #bell          — mới, ngay dưới Bàn viết; icon notifications-none cả khi đang mở, badge
+      NavUtility #bell          — ngay dưới Bàn viết, notifications-none khi nghỉ, notifications khi mở hoặc đang ở hộp thư, giữ badge
       Region #account (chân rail)
         Link #nav-me (Tôi)      — như hiện hành
     Region #noi-dung (main; không remount khi đổi khung)

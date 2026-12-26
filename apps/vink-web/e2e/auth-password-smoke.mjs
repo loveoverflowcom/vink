@@ -1229,7 +1229,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.key('Space');
   check(registration.count() === 0 && await page.eval(`
     ${q(REGISTER + '-password')}.type === 'password' && document.activeElement?.id === 'password-register-password-reveal' &&
-    ${q(REGISTER + '-password-reveal [data-icon="visibility"]')} &&
+    ${q(REGISTER + '-password-reveal [data-icon="visibility-outline"]')} &&
     ${q(REGISTER + '-password-reveal')}.getAttribute('aria-pressed') === 'false'
   `), 'keyboard conceal keeps focus on the toggle and sends no mutation');
   await page.eval(`(() => {
@@ -1417,7 +1417,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const revoked = await notificationGateway(page, beforeLogout.notification_scope);
   check(revoked.current.status === 401 && revoked.current.noStore, '#608 the real Gateway fences the scope after logout');
   await page.goto(base + '/notifications');
-  await page.waitFor(`${openInbox} && ${guestTabs} && ${q('main a[href="/"] > svg[data-icon=explore]')}`,
+  await page.waitFor(`${openInbox} && ${guestTabs} && ${q('main a[href="/"] > svg[data-icon=explore-outline]')}`,
     '#608 anonymous direct Inbox uses the shared NotFound link with leading Explore');
   await page.viewport(desktop.width, desktop.height);
   await openAccount(page, base, 'anonymous');
@@ -2009,7 +2009,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.goto(base + '/desk');
   await page.waitFor(q('.vk-desk-access--guest'), '#612 standalone resolves the guest Desk');
   check(await page.eval(`Boolean(document.querySelector('#desk-sign-in.vk-ui-button--filled')) &&
-    Boolean(document.querySelector('.vk-desk-access--guest a.vk-ui-button--tonal > svg[data-icon=explore]:first-child')) &&
+    Boolean(document.querySelector('.vk-desk-access--guest a.vk-ui-button--tonal > svg[data-icon=explore-outline]:first-child')) &&
     !performance.getEntriesByType('resource').some(e =>
       ['/api/v1/author/works', '/api/v1/drafts'].includes(new URL(e.name).pathname))`),
     '#612 standalone guest actions render without any private list request');

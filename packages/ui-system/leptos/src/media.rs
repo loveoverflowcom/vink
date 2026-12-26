@@ -16,6 +16,13 @@ pub enum IconSize {
     Medium,
 }
 
+impl IconName {
+    /// Default glyph for actions, including pressed and pending states.
+    pub const fn outlined(self) -> Self {
+        self.glyph(false)
+    }
+}
+
 /// A registry icon drawn in `currentColor`. Without `label` it is decorative (hidden from
 /// assistive technology), so a labelled control never announces its icon twice.
 #[component]
@@ -24,6 +31,10 @@ pub fn Icon(
     #[prop(optional, into)] label: Option<String>,
     #[prop(optional)] size: IconSize,
 ) -> impl IntoView {
+    render_icon(name.outlined(), label, size)
+}
+
+pub(crate) fn render_icon(name: IconName, label: Option<String>, size: IconSize) -> impl IntoView {
     let class = match size {
         IconSize::Small => "vk-ui-icon vk-ui-icon--sm",
         IconSize::Medium => "vk-ui-icon",
@@ -504,6 +515,30 @@ mod tests {
     use crate::tests::render;
 
     #[test]
+    fn actions_use_the_outline_even_when_given_a_filled_name() {
+        for (input, expected) in [
+            (IconName::Edit, IconName::EditOutline),
+            (IconName::Bookmark, IconName::BookmarkBorder),
+            (IconName::Person, IconName::PersonOutline),
+            (IconName::PenFlightFilled, IconName::PenFlight),
+            (IconName::Heart, IconName::HeartOutline),
+        ] {
+            let html = render(move || view! { <Icon name=input /> }.into_any());
+            assert!(
+                html.contains(&format!("data-icon=\"{}\"", expected.id())),
+                "{html}"
+            );
+            assert!(
+                html.contains(&format!("d=\"{}\"", expected.path())),
+                "{html}"
+            );
+        }
+        for icon in [IconName::Mail, IconName::PersonAdd, IconName::PersonRemove] {
+            assert!(icon.upstream().ends_with("/materialiconsoutlined/24px.svg"));
+        }
+    }
+
+    #[test]
     fn moderator_label_is_text_outside_the_profile_link() {
         let html = render(|| {
             view! {
@@ -576,7 +611,7 @@ mod tests {
         );
         let html = render(|| view! { <Avatar decorative=true /> }.into_any());
         assert!(html.contains("data-tone=\"neutral\""), "{html}");
-        assert!(html.contains("data-icon=\"person\""), "{html}");
+        assert!(html.contains("data-icon=\"person-outline\""), "{html}");
         assert!(!html.contains("role=\"img\""), "{html}");
     }
 
@@ -620,8 +655,8 @@ mod tests {
         assert!(renamed.contains(">MC<"), "{renamed}");
         // No letters: a bookmark, never a person; no ID: the neutral tone.
         let symbol = mark("🌧️", Some("col-002"));
-        assert!(symbol.contains("data-icon=\"bookmark\""), "{symbol}");
-        assert!(!symbol.contains("data-icon=\"person\""), "{symbol}");
+        assert!(symbol.contains("data-icon=\"bookmark-border\""), "{symbol}");
+        assert!(!symbol.contains("data-icon=\"person-outline\""), "{symbol}");
         let orphan = mark("Tháng Chạp", None);
         assert_eq!(tone(&orphan).as_deref(), Some("neutral"));
         // Named but not decorative: the collection fallback name, not a person's.

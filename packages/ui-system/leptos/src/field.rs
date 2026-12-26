@@ -2098,15 +2098,15 @@ mod segmented_tests {
             "id=\"aud-everyone\"",
             "id=\"aud-self\"",
             "aria-describedby=\"aud-help\"",
-            "data-icon=\"public\"",
+            "data-icon=\"public-outline\"",
             "data-icon=\"check\"",
         ] {
             assert!(html.contains(needle), "{needle}: {html}");
         }
         // Every tile keeps its own icon first; the check is reserved on each tile and shown by CSS.
-        assert!(html.contains("data-icon=\"lock\""), "{html}");
+        assert!(html.contains("data-icon=\"lock-outline\""), "{html}");
         assert_eq!(html.matches("vk-ui-segmented__check").count(), 2, "{html}");
-        let lock = html.find("data-icon=\"lock\"").unwrap();
+        let lock = html.find("data-icon=\"lock-outline\"").unwrap();
         let label = html.find("Chỉ mình tôi").unwrap();
         assert!(lock < label, "lock leads its label: {html}");
         assert_eq!(html.matches("type=\"radio\"").count(), 2, "{html}");

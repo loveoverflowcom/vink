@@ -27,132 +27,162 @@
   },
   "icons": {
     "add": {
+      "variant": "single",
       "upstream": "src/content/add/materialicons/24px.svg",
       "sha256": "475c29758b4a689598f80099714362c0340ad3a4bc111e2d88807bbf4b0f817e",
       "use": "Tạo mới",
       "path": "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"
     },
     "arrow-back": {
+      "variant": "single",
       "upstream": "src/navigation/arrow_back/materialicons/24px.svg",
       "sha256": "e1590e051f577d02ec994e7cc6005a2bc96407a3d1ba2d7ce6825fb80402684c",
       "use": "Quay lại",
       "path": "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"
     },
     "block": {
+      "variant": "single",
       "upstream": "src/content/block/materialicons/24px.svg",
       "sha256": "4cec22a2c15c22cf5b55514c1afeeab8855b5f44b43bd94c92137dd7efb55baf",
       "use": "Không có quyền",
       "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z"
     },
     "bookmark": {
+      "variant": "filled",
       "upstream": "src/action/bookmark/materialicons/24px.svg",
       "sha256": "2da2cc7c80170bd0a75628f8dd516510a0ebb40e3959fd9bc4e0373d8d84f746",
-      "use": "Đã lưu bài (Lưu đã xác nhận)",
-      "path": "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z"
+      "use": "Dấu trang đặc",
+      "path": "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z",
+      "outlined": "bookmark-border"
     },
     "bookmark-border": {
+      "variant": "outlined",
       "upstream": "src/action/bookmark_border/materialicons/24px.svg",
       "sha256": "9414a0cbfd6fb81208d9db330d5a9cb3834a787b76c860152067aa7e90ec93b6",
-      "use": "Lưu bài",
+      "use": "Lưu bài, bỏ lưu và danh sách Đã lưu",
       "path": "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"
     },
     "check": {
+      "variant": "single",
       "upstream": "src/navigation/check/materialicons/24px.svg",
       "sha256": "3f622661988927d85b134f07b0aa7842aeb404c71735d3c32f31de6c695b8d31",
       "use": "Chip đang chọn, xác nhận",
       "path": "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"
     },
     "close": {
+      "variant": "single",
       "upstream": "src/navigation/close/materialicons/24px.svg",
       "sha256": "b54342456d5a7f2da53795147f8af36ec76fbf5b57d792fe75f07538e6c6783e",
       "use": "Xóa chữ, đóng",
       "path": "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
     },
     "devices": {
+      "variant": "single",
       "upstream": "src/device/devices/materialicons/24px.svg",
       "sha256": "2b198db04b4527f5ae082188b62161c54cc06d9ca253a418a783bc7c679d81d7",
       "use": "Thiết bị và phiên đăng nhập",
       "path": "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z"
     },
     "done-all": {
+      "variant": "single",
       "upstream": "src/action/done_all/materialicons/24px.svg",
       "sha256": "ab638eee38e46129552d79463b36a387b10e7739c940d02c6d630d12e0f82b47",
       "use": "Đánh dấu tất cả thông báo là đã đọc",
       "path": "M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z"
     },
     "download": {
-      "upstream": "src/file/file_download/materialicons/24px.svg",
-      "sha256": "f36ef37a9435741781187cd25129ff3b74636806c4d19383a4dfe707b6046fa0",
+      "variant": "outlined",
+      "upstream": "src/file/file_download/materialiconsoutlined/24px.svg",
+      "sourceLayout": "grouped",
+      "sha256": "0792f47a4113f34431b152cfb03d6ccc79540f9fdd3844d902492283971fd612",
       "use": "Tải bản thảo về máy",
-      "path": "M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"
+      "path": "M18,15v3H6v-3H4v3c0,1.1,0.9,2,2,2h12c1.1,0,2-0.9,2-2v-3H18z M17,11l-1.41-1.41L13,12.17V4h-2v8.17L8.41,9.59L7,11l5,5 L17,11z"
     },
     "edit": {
+      "variant": "filled",
       "upstream": "src/image/edit/materialicons/24px.svg",
       "sha256": "2301568113724db8d9e6c1cdf649d16af34da24e223a1f6a295d867a2b2037c9",
-      "use": "Sửa",
-      "path": "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
+      "use": "Bàn viết đang chọn",
+      "path": "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
+      "outlined": "edit-outline"
     },
     "error": {
-      "upstream": "src/alert/error/materialicons/24px.svg",
-      "sha256": "f54a85491fe6508849e9b8cf7de88eca054f34e0f3d4026214de66a2b99c9ccc",
+      "variant": "outlined",
+      "upstream": "src/alert/error_outline/materialicons/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "4b32665bf18a247817e50c34f115089e6342cd53d1832eb456842743c3dcd44c",
       "use": "Lỗi field, tóm tắt lỗi",
-      "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"
+      "path": "M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"
     },
     "expand-more": {
+      "variant": "single",
       "upstream": "src/navigation/expand_more/materialicons/24px.svg",
       "sha256": "fe0ef658114738f046347758fc2f00dddd7e98fadc930048e34675d9153472ac",
       "use": "Mở danh sách chọn",
       "path": "M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"
     },
     "explore": {
+      "variant": "filled",
       "upstream": "src/action/explore/materialicons/24px.svg",
       "sha256": "5fdb65e9bc24dacac5c1e1d88c546858a8fc9e8842b744a5c306334544696d20",
       "use": "Điểm đến Khám phá",
-      "path": "M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19z"
+      "path": "M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19z",
+      "outlined": "explore-outline"
     },
     "filter-list": {
+      "variant": "single",
       "upstream": "src/content/filter_list/materialicons/24px.svg",
       "sha256": "da5f9ac466b2a296bdbbcee8eef2eaecf992207e83b8304451701e2e13a2bc0f",
       "use": "Mở bộ lọc thẻ",
       "path": "M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"
     },
     "heart": {
+      "variant": "filled",
       "upstream": "src/action/favorite/materialicons/24px.svg",
       "sha256": "1bf0227e5a365e53b79673f3cd27a10283a0d73aab0c1de35cd4f6b757ccdc20",
-      "use": "Ưng nhận xét — đã chọn (tim đặc)",
-      "path": "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+      "use": "Tim đặc",
+      "path": "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z",
+      "outlined": "heart-outline"
     },
     "heart-outline": {
+      "variant": "outlined",
       "upstream": "src/action/favorite_border/materialicons/24px.svg",
       "sha256": "bf59014a89434764f79c960a32ce2f9a83f81c0751f93cead050381ad26ce375",
-      "use": "Ưng nhận xét — chưa chọn hoặc chưa rõ (tim viền)",
+      "use": "Ưng nhận xét",
       "path": "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"
     },
     "history": {
+      "variant": "single",
       "upstream": "src/action/history/materialicons/24px.svg",
       "sha256": "3d63bf10617ed68dde0d0c99d5d38892317a6439d6582f30b08bc3727cb26f14",
       "use": "Lịch sử kiểm duyệt",
       "path": "M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"
     },
     "help": {
-      "upstream": "src/action/help/materialicons/24px.svg",
-      "sha256": "130d5d3eaa72de2905720c0aeedac65f688eb224188b04134f2ae998dd85d0e6",
+      "variant": "outlined",
+      "upstream": "src/action/help_outline/materialicons/24px.svg",
+      "sha256": "7da2dfc6cdefefd7135fff26e760afa90804d32ac593c623e98a467c2a228766",
       "use": "Chưa rõ kết quả",
-      "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z"
+      "path": "M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"
     },
     "image": {
-      "upstream": "src/image/image/materialicons/24px.svg",
-      "sha256": "6cb8813b8bd05133f2871ff948814cb258c599d5931e2a4e9bf165675d99fc07",
+      "variant": "outlined",
+      "upstream": "src/image/image/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "f31284efab911e5ff3e6b4972cc425da80036e7f1be70c7f96e476263ef0bbba",
       "use": "Khung ảnh chưa có hoặc lỗi",
-      "path": "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"
+      "path": "M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4.86 8.86l-3 3.87L9 13.14 6 17h12l-3.86-5.14z"
     },
     "info": {
+      "variant": "filled",
       "upstream": "src/action/info/materialicons/24px.svg",
       "sha256": "5e3fe070eee9ca124d7591296c8052943d43d412aa25193284e7fde535180aa7",
       "use": "Ghi chú, gợi ý",
-      "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
+      "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
+      "outlined": "info-outline"
     },
     "info-outline": {
+      "variant": "outlined",
       "upstream": "src/action/info/materialiconsoutlined/24px.svg",
       "frame": "M0 0h24v24H0V0z",
       "sha256": "196cbf2420d05da17413907eb7ba67d66a799feb9e04fe60053394cf15af5225",
@@ -160,25 +190,30 @@
       "path": "M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"
     },
     "key": {
-      "upstream": "src/communication/key/materialicons/24px.svg",
-      "sha256": "d51e2d789f77a78b33a3fa1dacb46166ba71b0b1941be638f7f907f41682a8cf",
-      "sourceLayout": "grouped",
+      "variant": "outlined",
+      "upstream": "src/communication/vpn_key/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "c5851000083b6a32aff7776edf27387e01751f7b8b21d85c07754e7a13ed6de8",
       "use": "Mật khẩu, mã xác thực, phương thức đăng nhập",
-      "path": "M21,10h-8.35C11.83,7.67,9.61,6,7,6c-3.31,0-6,2.69-6,6s2.69,6,6,6c2.61,0,4.83-1.67,5.65-4H13l2,2l2-2l2,2l4-4.04L21,10z M7,15c-1.65,0-3-1.35-3-3c0-1.65,1.35-3,3-3s3,1.35,3,3C10,13.65,8.65,15,7,15z"
+      "path": "M22 19h-6v-4h-2.68c-1.14 2.42-3.6 4-6.32 4-3.86 0-7-3.14-7-7s3.14-7 7-7c2.72 0 5.17 1.58 6.32 4H24v6h-2v4zm-4-2h2v-4h2v-2H11.94l-.23-.67C11.01 8.34 9.11 7 7 7c-2.76 0-5 2.24-5 5s2.24 5 5 5c2.11 0 4.01-1.34 4.71-3.33l.23-.67H18v4zM7 15c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3zm0-4c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"
     },
     "language": {
+      "variant": "single",
       "upstream": "src/action/language/materialicons/24px.svg",
       "sha256": "db9cffe859b42529b8f13f3faae868c15100e824a26abd5bace0902ee29e00ab",
       "use": "Ngôn ngữ đọc",
       "path": "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"
     },
     "lock": {
+      "variant": "filled",
       "upstream": "src/action/lock/materialicons/24px.svg",
       "sha256": "33b9bc04d9e69c5f4eb8ea5d49b240c4fdc1da973c7571235cbca1fa6f80394d",
       "use": "Riêng tư, mật khẩu, trạng thái cần đăng nhập",
-      "path": "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"
+      "path": "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+      "outlined": "lock-outline"
     },
     "login": {
+      "variant": "single",
       "upstream": "src/action/login/materialicons/24px.svg",
       "sha256": "90d76e08dabf131d2f9a961625c4b21c8385182e8f9400165ee4fbc6471a751b",
       "sourceLayout": "grouped",
@@ -186,24 +221,29 @@
       "path": "M11,7L9.6,8.4l2.6,2.6H2v2h10.2l-2.6,2.6L11,17l5-5L11,7z M20,19h-8v2h8c1.1,0,2-0.9,2-2V5c0-1.1-0.9-2-2-2h-8v2h8V19z"
     },
     "logout": {
+      "variant": "single",
       "upstream": "src/action/logout/materialicons/24px.svg",
       "sha256": "dfd10768cf720b008e5781cc7fd14cb0466893df980431a1067fddf1405d2a20",
       "use": "Đăng xuất",
       "path": "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"
     },
     "mail": {
-      "upstream": "src/content/mail/materialicons/24px.svg",
-      "sha256": "b7c7b51f3cbd8b13183ac99b71b238be3c68f0b7763e49828ac5fedf3fadc8c5",
+      "variant": "outlined",
+      "upstream": "src/content/mail/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "ceac2d253c42740aab4197fd8214cf770b91c25009ca0d43ee1649bc49a4b822",
       "use": "Dùng mã email",
-      "path": "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"
+      "path": "M22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6zm-2 0l-8 4.99L4 6h16zm0 12H4V8l8 5 8-5v10z"
     },
     "menu": {
+      "variant": "single",
       "upstream": "src/navigation/menu/materialicons/24px.svg",
       "sha256": "5222c9f8a54b1023571595636174fa96d136a3c245d80168702888151193762f",
       "use": "Mở rộng rail điều hướng",
       "path": "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"
     },
     "menu-open": {
+      "variant": "single",
       "upstream": "src/navigation/menu_open/materialicons/24px.svg",
       "sha256": "7ea6c10f79479f0834b314b0e4a07cfd8c6c053051c5b57e83742f6562b3505d",
       "use": "Thu gọn rail điều hướng",
@@ -211,19 +251,22 @@
       "path": "M3 18h13v-2H3v2zm0-5h10v-2H3v2zm0-7v2h13V6H3zm18 9.59L17.42 12 21 8.41 19.59 7l-5 5 5 5L21 15.59z"
     },
     "military-tech": {
-      "upstream": "src/social/military_tech/materialicons/24px.svg",
-      "sha256": "0a4980442b67bb49491f7144cca2db1559f96040d8d791b0872a50202533d9cd",
+      "variant": "outlined",
+      "upstream": "src/social/military_tech/materialiconsoutlined/24px.svg",
+      "sourceLayout": "nested-group",
+      "sha256": "63b3c588426993944cc54dd2cf19862e12b4faf3d9832069dfca5d4023ce2d3c",
       "use": "Huy chương cho bảng Đánh giá cao",
-      "sourceLayout": "grouped",
-      "path": "M17,10.43V2H7v8.43c0,0.35,0.18,0.68,0.49,0.86l4.18,2.51l-0.99,2.34l-3.41,0.29l2.59,2.24L9.07,22L12,20.23L14.93,22 l-0.78-3.33l2.59-2.24l-3.41-0.29l-0.99-2.34l4.18-2.51C16.82,11.11,17,10.79,17,10.43z M13,12.23l-1,0.6l-1-0.6V3h2V12.23z"
+      "path": "M17,10.43V2H7v8.43c0,0.35,0.18,0.68,0.49,0.86l4.18,2.51l-0.99,2.34l-3.41,0.29l2.59,2.24L9.07,22L12,20.23L14.93,22 l-0.78-3.33l2.59-2.24l-3.41-0.29l-0.99-2.34l4.18-2.51C16.82,11.11,17,10.79,17,10.43z M11,11.07l-2-1.2V4h2V11.07z M15,9.87 l-2,1.2V4h2V9.87z"
     },
     "open-in-new": {
+      "variant": "single",
       "upstream": "src/action/open_in_new/materialicons/24px.svg",
       "sha256": "fe2c764701d194a633c6d1c904adc07ae445323c77ae16fa49ad96d1b17127e2",
       "use": "Link mở tab mới",
       "path": "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"
     },
     "pen-flight": {
+      "variant": "outlined",
       "upstream": "https://drive.google.com/file/d/1KeBVl1G0HwP8T91z2L38ELpgngLaiGKI/view",
       "sha256": "085f379202df6d1d8a011d3ae0abcbdad5e38d203aa77462449da224c02249c8",
       "use": "Thấm tác phẩm — Pen Flight R2 A · Mềm",
@@ -235,42 +278,52 @@
       }
     },
     "pen-flight-filled": {
+      "variant": "filled",
       "upstream": "https://drive.google.com/file/d/1KeBVl1G0HwP8T91z2L38ELpgngLaiGKI/view",
       "sha256": "232de8b2555b0f0ee11679c6415a4dbc7c37465cbd7daf00e9c47549b67ce1a2",
-      "use": "Thấm đã xác nhận — Pen Flight tô đầy",
+      "use": "Pen Flight tô đầy",
       "path": "M11.33 2.88a.75.75 0 0 1 1.34 0l7.52 15.04a.75.75 0 0 1-.67 1.08h-4.1l-1.3 2.43a.75.75 0 0 1-.66.4h-2.92a.75.75 0 0 1-.66-.4L8.58 19h-4.1a.75.75 0 0 1-.67-1.08ZM11.2 5.15v6.98a2 2 0 1 0 1.6 0V5.15Z",
       "provenance": {
         "owner": "Vink",
         "revision": "Biến thể tô đầy từ Pen Flight R2 · CHOICE-07 A · PR #1208",
         "rights": "Vink-owned"
-      }
+      },
+      "outlined": "pen-flight"
     },
     "person": {
+      "variant": "filled",
       "upstream": "src/social/person/materialicons/24px.svg",
       "sha256": "b3a98217a56e54c9ec91138f1c22c0c85163407c955dfd0c8c46b9192e5667f5",
-      "use": "Avatar/khung ảnh trung tính",
-      "path": "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"
+      "use": "Tài khoản đang chọn",
+      "path": "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
+      "outlined": "person-outline"
     },
     "person-remove": {
-      "upstream": "src/social/person_remove/materialicons/24px.svg",
-      "sourceLayout": "grouped",
-      "sha256": "fd007484fd7f2cf4f2720be2c21aee45c54d869060cb459fd367f3229620e952",
+      "variant": "outlined",
+      "upstream": "src/social/person_remove/materialiconsoutlined/24px.svg",
+      "sourceLayout": "person-remove",
+      "bodyPath": "M2,18v2h16v-2c0-2.66-5.33-4-8-4C7.33,14,2,15.34,2,18z M4,18c0.2-0.71,3.3-2,6-2c2.69,0,5.77,1.28,6,2H4z",
+      "sha256": "915188c77a9c83f75d07b5d4ac81832fcafb8e09b94c3b3da9275cf11e34deeb",
       "use": "Bỏ theo dõi",
-      "path": "M14,8c0-2.21-1.79-4-4-4S6,5.79,6,8s1.79,4,4,4S14,10.21,14,8z M17,10v2h6v-2H17z M2,18v2h16v-2c0-2.66-5.33-4-8-4 S2,15.34,2,18z"
+      "path": "M14,8c0-2.21-1.79-4-4-4C7.79,4,6,5.79,6,8c0,2.21,1.79,4,4,4C12.21,12,14,10.21,14,8z M12,8c0,1.1-0.9,2-2,2 c-1.1,0-2-0.9-2-2s0.9-2,2-2C11.1,6,12,6.9,12,8z"
     },
     "public": {
+      "variant": "filled",
       "upstream": "src/social/public/materialicons/24px.svg",
       "sha256": "c60043260a530ae01a2bf4214d7e91465284184145d77025689bb1c684ac41af",
       "use": "Công khai, mọi người có thể xem",
-      "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+      "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z",
+      "outlined": "public-outline"
     },
     "refresh": {
+      "variant": "single",
       "upstream": "src/navigation/refresh/materialicons/24px.svg",
       "sha256": "48954ebff577688aa2c6d5816133726035103938ab766f6f8763a5da6d0e5fb9",
       "use": "Thử lại, làm mới",
       "path": "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
     },
     "save": {
+      "variant": "outlined",
       "upstream": "https://drive.google.com/file/d/17dQJEpS9MJVbIjSOP7x9YHXbBlzS3Wcx/view",
       "sha256": "7474df8d61b2ba32b6f3799184dea476aaa517e2bef8f6b4e4b97982aacb9c21",
       "use": "Lưu bản nháp",
@@ -282,6 +335,7 @@
       }
     },
     "settings": {
+      "variant": "outlined",
       "upstream": "src/action/settings/materialiconsoutlined/24px.svg",
       "frame": "M0 0h24v24H0V0z",
       "sha256": "814b7a6eea050c073d4a8d7b1f72512b0bd4f71b33beb584c8063fb0bfa78d41",
@@ -289,24 +343,30 @@
       "path": "M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.09-.16-.26-.25-.44-.25-.06 0-.12.01-.17.03l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.06-.02-.12-.03-.18-.03-.17 0-.34.09-.43.25l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98 0 .33.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.09.16.26.25.44.25.06 0 .12-.01.17-.03l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.06.02.12.03.18.03.17 0 .34-.09.43-.25l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zm-1.98-1.71c.04.31.05.52.05.73 0 .21-.02.43-.05.73l-.14 1.13.89.7 1.08.84-.7 1.21-1.27-.51-1.04-.42-.9.68c-.43.32-.84.56-1.25.73l-1.06.43-.16 1.13-.2 1.35h-1.4l-.19-1.35-.16-1.13-1.06-.43c-.43-.18-.83-.41-1.23-.71l-.91-.7-1.06.43-1.27.51-.7-1.21 1.08-.84.89-.7-.14-1.13c-.03-.31-.05-.54-.05-.74s.02-.43.05-.73l.14-1.13-.89-.7-1.08-.84.7-1.21 1.27.51 1.04.42.9-.68c.43-.32.84-.56 1.25-.73l1.06-.43.16-1.13.2-1.35h1.39l.19 1.35.16 1.13 1.06.43c.43.18.83.41 1.23.71l.91.7 1.06-.43 1.27-.51.7 1.21-1.07.85-.89.7.14 1.13zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"
     },
     "search": {
+      "variant": "single",
       "upstream": "src/action/search/materialicons/24px.svg",
       "sha256": "c25d4cdca9972ef7ed9f8e9f32553d0444afd6a7cf8cc6ca9eebf5b4073ef308",
       "use": "Ô tìm kiếm",
       "path": "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
     },
     "visibility": {
+      "variant": "filled",
       "upstream": "src/action/visibility/materialicons/24px.svg",
       "sha256": "c95003a018f3776b3107d3a70057e18e7e1f1810bbcbadd32eebb04238c75bbf",
       "use": "Xem trước",
-      "path": "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"
+      "path": "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
+      "outlined": "visibility-outline"
     },
     "cancel": {
-      "upstream": "src/navigation/cancel/materialicons/24px.svg",
-      "sha256": "ea42aca7a1145208509d3c06af1081ec7bfc88309b99142003a5b11f5682566a",
+      "variant": "outlined",
+      "upstream": "src/navigation/cancel/materialiconsoutlined/24px.svg",
+      "sourceLayout": "faint-frame",
+      "sha256": "787d3c3090d367ad2b98f6bf166ef1186cbd5cddb5b9c6ec55083d022aeb07d9",
       "use": "Không được duyệt, từ chối",
-      "path": "M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z"
+      "path": "M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.59-13L12 10.59 8.41 7 7 8.41 10.59 12 7 15.59 8.41 17 12 13.41 15.59 17 17 15.59 13.41 12 17 8.41z"
     },
     "chat-bubble-outline": {
+      "variant": "outlined",
       "upstream": "src/communication/chat_bubble_outline/materialicons/24px.svg",
       "sha256": "a7453c5e9a22a53376c278bf5c6990b9a4f0470f6e22c21faf5ff2393cdaa7e0",
       "frame": "M0 0h24v24H0V0z",
@@ -314,18 +374,21 @@
       "path": "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"
     },
     "content-copy": {
+      "variant": "single",
       "upstream": "src/content/content_copy/materialicons/24px.svg",
       "sha256": "6f6b2c7038f181364540792ce558bbf09980b0204b2faee0f3964ec100b4739e",
       "use": "Sao chép nháp",
       "path": "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
     },
     "reply": {
+      "variant": "single",
       "upstream": "src/content/reply/materialicons/24px.svg",
       "sha256": "5c1de44566257ccdb39a06e39db3a527cdf9c4f4ae4bc8464c981d04492a997f",
       "use": "Trả lời nhận xét",
       "path": "M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"
     },
     "schedule": {
+      "variant": "outlined",
       "upstream": "src/action/schedule/materialiconsoutlined/24px.svg",
       "sha256": "357d248d4a4a329a232e51253be220c9ab5b0e7473c32cf3f8bdfe44bdc368b9",
       "frame": "M0 0h24v24H0V0z",
@@ -333,84 +396,102 @@
       "path": "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"
     },
     "send": {
-      "upstream": "src/content/send/materialicons/24px.svg",
-      "sha256": "9b8c4252dd3956aa029ef1395e1b7c0627e908b98fb74dd36394458ac8f152db",
+      "variant": "outlined",
+      "upstream": "src/content/send/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "76ade4ccc99eefed7e7b7dfbc72597eebe0afb3c45f633d71283f090a18d64ee",
       "use": "Gửi nhận xét",
-      "path": "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"
+      "path": "M4.01 6.03l7.51 3.22-7.52-1 .01-2.22m7.5 8.72L4 17.97v-2.22l7.51-1M2.01 3L2 10l15 2-15 2 .01 7L23 12 2.01 3z"
     },
     "trending-up": {
+      "variant": "single",
       "upstream": "src/action/trending_up/materialicons/24px.svg",
       "sha256": "8e8a53e1d83fe24e44fc5681383ba0dc5215d45db4279606d00d9b8217e436f7",
       "use": "Bảng Đang lên và điểm tăng trưởng",
       "path": "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"
     },
     "verified-user": {
+      "variant": "filled",
       "upstream": "src/action/verified_user/materialicons/24px.svg",
       "sha256": "776b777deab1dcb069c834d6e5d58aaf01a45ac4a5ab97f1c9a0b04f8b8b9a02",
-      "use": "Duyệt trước khi hiện công khai",
-      "path": "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"
+      "use": "Kiểm duyệt đang chọn",
+      "path": "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z",
+      "outlined": "verified-user-outline"
     },
     "verified-user-outline": {
+      "variant": "outlined",
       "upstream": "src/action/verified_user/materialiconsoutlined/24px.svg",
       "sha256": "5baad6e1a5461b0e8586cc46196735a203bc1038074eef57012876ede475baa9",
       "frame": "M0 0h24v24H0V0z",
-      "use": "Quyền riêng tư trong Cài đặt tài khoản",
+      "use": "Kiểm duyệt, quyền riêng tư",
       "path": "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm7 10c0 4.52-2.98 8.69-7 9.93-4.02-1.24-7-5.41-7-9.93V6.3l7-3.11 7 3.11V11zm-11.59.59L6 13l4 4 8-8-1.41-1.42L10 14.17z"
     },
     "visibility-off": {
-      "upstream": "src/action/visibility_off/materialicons/24px.svg",
-      "sha256": "e28996cb2ef8ad3377e4500d4714bb99462593d611a6f7b0c43d662dda9863b6",
-      "frame": "M0 0h24v24H0zm0 0h24v24H0zm0 0h24v24H0zm0 0h24v24H0z",
+      "variant": "outlined",
+      "upstream": "src/action/visibility_off/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0zm0 0h24v24H0V0zm0 0h24v24H0V0zm0 0h24v24H0V0z",
+      "sha256": "79b56dc8bb6b083a0589a5c11bc25c77d37b5fdc3c58e4353e76dba156b3e5b6",
       "use": "Nội dung không còn hiển thị",
-      "path": "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"
+      "path": "M12 6c3.79 0 7.17 2.13 8.82 5.5-.59 1.22-1.42 2.27-2.41 3.12l1.41 1.41c1.39-1.23 2.49-2.77 3.18-4.53C21.27 7.11 17 4 12 4c-1.27 0-2.49.2-3.64.57l1.65 1.65C10.66 6.09 11.32 6 12 6zm-1.07 1.14L13 9.21c.57.25 1.03.71 1.28 1.28l2.07 2.07c.08-.34.14-.7.14-1.07C16.5 9.01 14.48 7 12 7c-.37 0-.72.05-1.07.14zM2.01 3.87l2.68 2.68C3.06 7.83 1.77 9.53 1 11.5 2.73 15.89 7 19 12 19c1.52 0 2.98-.29 4.32-.82l3.42 3.42 1.41-1.41L3.42 2.45 2.01 3.87zm7.5 7.5l2.61 2.61c-.04.01-.08.02-.12.02-1.38 0-2.5-1.12-2.5-2.5 0-.05.01-.08.01-.13zm-3.4-3.4l1.75 1.75c-.23.55-.36 1.15-.36 1.78 0 2.48 2.02 4.5 4.5 4.5.63 0 1.23-.13 1.77-.36l.98.98c-.88.24-1.8.38-2.75.38-3.79 0-7.17-2.13-8.82-5.5.7-1.43 1.72-2.61 2.93-3.53z"
     },
     "warning": {
-      "upstream": "src/alert/warning/materialicons/24px.svg",
-      "sha256": "a9706960208156a1de89bbfca8abeffa8771ba9332fcb9605e277bfd8b4eb3b8",
+      "variant": "outlined",
+      "upstream": "src/alert/warning_amber/materialiconsoutlined/24px.svg",
+      "frame": "",
+      "sha256": "fc42aa44a2a9ec7fb65ab036b511ce9c9fa1a048f29c0af81a56e65433f5e1a6",
       "use": "Cảnh báo, kết quả chưa chắc chắn",
-      "path": "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"
+      "path": "M12 5.99L19.53 19H4.47L12 5.99M12 2L1 21h22L12 2zm1 14h-2v2h2v-2zm0-6h-2v4h2v-4z"
     },
     "notifications": {
+      "variant": "filled",
       "upstream": "src/social/notifications/materialicons/24px.svg",
       "sha256": "c43e401f607f9c98627a7c3d6fa5c5a959498adfd419c6d6272c15c559b6965d",
       "use": "Thông báo đang mở",
       "path": "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z",
-      "frame": ""
+      "frame": "",
+      "outlined": "notifications-none"
     },
     "notifications-none": {
+      "variant": "outlined",
       "upstream": "src/social/notifications_none/materialicons/24px.svg",
       "sha256": "c1f1e1f555e04b9444d6af02d8db242c4dc3d0bb34467f11a6b7c538dfd2f584",
       "use": "Mở thông báo",
       "path": "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"
     },
     "explore-outline": {
+      "variant": "outlined",
       "upstream": "src/action/explore/materialiconsoutlined/24px.svg",
       "sha256": "2cfc40f7f33e2fe3dc591b4ad68128e9a564e3f0c1c7edc73d0d684d4f038b1d",
-      "use": "Khám phá chưa chọn",
+      "use": "Khám phá, quay về Khám phá",
       "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z",
       "frame": "M0 0h24v24H0V0z"
     },
     "edit-outline": {
+      "variant": "outlined",
       "upstream": "src/image/edit/materialiconsoutlined/24px.svg",
       "sha256": "df1143921a7b3e43027aaa3d3e6b027e2ca853e4d140ba73c943faaad7fb5ebe",
-      "use": "Bàn viết chưa chọn",
+      "use": "Sửa, viết, Bàn viết chưa chọn",
       "path": "M14.06 9.02l.92.92L5.92 19H5v-.92l9.06-9.06M17.66 3c-.25 0-.51.1-.7.29l-1.83 1.83 3.75 3.75 1.83-1.83c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.2-.2-.45-.29-.71-.29zm-3.6 3.19L3 17.25V21h3.75L17.81 9.94l-3.75-3.75z",
       "frame": "M0 0h24v24H0V0z"
     },
     "person-add": {
-      "upstream": "src/social/person_add/materialicons/24px.svg",
-      "sha256": "aaae616ad0d15f6033a28ab1eea1b4771935b4974fcdb9f7506316e24c4ea8f9",
-      "use": "Tạo tài khoản",
-      "path": "M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"
+      "variant": "outlined",
+      "upstream": "src/social/person_add/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "378b7e04a1027496a830db8bf2b7517b4e848b5c52247e98a012ba269b7161ad",
+      "use": "Tạo tài khoản, theo dõi tác giả",
+      "path": "M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0-6c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 8c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm-6 4c.22-.72 3.31-2 6-2 2.7 0 5.8 1.29 6 2H9zm-3-3v-3h3v-2H6V7H4v3H1v2h3v3z"
     },
     "person-outline": {
+      "variant": "outlined",
       "upstream": "src/social/person/materialiconsoutlined/24px.svg",
       "sha256": "505afee5ac41b4d8ce4d032645ec56fa0ee64c57781ad33e67a74a21cbdf5e15",
-      "use": "Tôi chưa chọn",
+      "use": "Tài khoản chưa chọn, hồ sơ và ảnh đại diện mặc định",
       "path": "M12 6c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2m0 10c2.7 0 5.8 1.29 6 2H6c.23-.72 3.31-2 6-2m0-12C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 10c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
       "frame": "M0 0h24v24H0V0z"
     },
     "visibility-outline": {
+      "variant": "outlined",
       "upstream": "src/action/visibility/materialiconsoutlined/24px.svg",
       "sha256": "bdd8f956ba9573ff18136d5c3afa560dc72bd7e8262ea6bb0c3989e80e0c06c8",
       "use": "Lượt xem tác phẩm trong Bàn viết",
@@ -418,6 +499,7 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "lock-outline": {
+      "variant": "outlined",
       "upstream": "src/action/lock/materialiconsoutlined/24px.svg",
       "sha256": "befa5bc9f2b296dece0f0c716226cdbfbfbd9ff2d25a61d6077dfe9581452124",
       "use": "Chỉ mình tôi cho Đang theo dõi",
@@ -425,6 +507,7 @@
       "sourceLayout": "two-transparent-paths"
     },
     "public-outline": {
+      "variant": "outlined",
       "upstream": "src/social/public/materialiconsoutlined/24px.svg",
       "sha256": "a632332cb95e06cd683f892a839fa0e61fc9922f8e4a8cd2ac8c1190fabf637f",
       "use": "Công khai Đang theo dõi",
@@ -432,6 +515,7 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "drag-indicator": {
+      "variant": "single",
       "upstream": "src/action/drag_indicator/materialicons/24px.svg",
       "sha256": "5737806d54eae03d5cc02f2dbf7753ecb800fb8fba6ce93e5b1d1c3a9ed5b87b",
       "use": "Tay nắm kéo để sắp xếp",
@@ -439,6 +523,7 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "delete-outline": {
+      "variant": "outlined",
       "upstream": "src/action/delete_outline/materialicons/24px.svg",
       "sha256": "d8a008dbf82f57c53a1edacf5b8e3302e465d94706561423dce7a60846f57735",
       "use": "Xóa tuyển tập",
@@ -446,12 +531,14 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "more-vert": {
+      "variant": "single",
       "upstream": "src/navigation/more_vert/materialicons/24px.svg",
       "sha256": "4f59e208f5babcf58c07505356ca1f109a9e1972e839b991dff19f709a28eeba",
       "use": "Tùy chọn tác phẩm",
       "path": "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
     },
     "arrow-upward": {
+      "variant": "single",
       "upstream": "src/navigation/arrow_upward/materialicons/24px.svg",
       "sha256": "473799e3e3c53c8f7417f80fe797cf6c2a55886cc415f8a7972b8e55abd82ec1",
       "use": "Di chuyển lên",
@@ -459,6 +546,7 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "arrow-downward": {
+      "variant": "single",
       "upstream": "src/navigation/arrow_downward/materialicons/24px.svg",
       "sha256": "61643262c55c5fe4022407585d2609a7e3e73420ff93267931148a5eb9782790",
       "use": "Di chuyển xuống",
@@ -466,18 +554,22 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "library-books": {
-      "upstream": "src/av/library_books/materialicons/24px.svg",
-      "sha256": "01795b113ea6460b3eb1ad100cb49306800b05a3f5a859dd2cff2e0e7e6ec98f",
+      "variant": "outlined",
+      "upstream": "src/av/library_books/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "f696829dd2398219fe7865e9a126efa29c399a8353818cf06ded7658b565d62b",
       "use": "Tuyển tập",
-      "path": "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"
+      "path": "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zM10 9h8v2h-8zm0 3h4v2h-4zm0-6h8v2h-8z"
     },
     "more-horiz": {
+      "variant": "single",
       "upstream": "src/navigation/more_horiz/materialicons/24px.svg",
       "sha256": "e98c48cbb8a16a5f548ccc43acb78c42e61a3699cc61852d9b16c4a431a86e5f",
       "use": "Thao tác khác",
       "path": "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
     },
     "insert-drive-file-outline": {
+      "variant": "outlined",
       "upstream": "src/editor/insert_drive_file/materialiconsoutlined/24px.svg",
       "sha256": "d2bd23399ef788a0952085a20c26cd4318ef71ae0d7d6751d257e2042cce9d61",
       "use": "Bản nháp trên thẻ Bàn viết",
@@ -485,6 +577,7 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "description-outline": {
+      "variant": "outlined",
       "upstream": "src/action/description/materialiconsoutlined/24px.svg",
       "sha256": "cc5c99ae6288288fb9ecde81513dff609504ef3c5ab1b46ca43e0e56d0fa8b2c",
       "use": "Điều khoản sử dụng và mục văn bản",
@@ -492,16 +585,26 @@
       "frame": "M0 0h24v24H0V0z"
     },
     "arrow-forward": {
+      "variant": "single",
       "upstream": "src/navigation/arrow_forward/materialicons/24px.svg",
       "sha256": "2f48309fb6ccc7b38a6412757801cd7d07e40b492f64e7146e8899d5a0e7c39a",
       "use": "Đi tiếp sang trang liên quan",
       "path": "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"
     },
     "short-text": {
+      "variant": "outlined",
       "upstream": "src/editor/short_text/materialiconsoutlined/24px.svg",
       "sha256": "dc1b4d326ebb08e5f308fc889fd7ba3b904860a86416d7f0d430ef9f9c8b06fa",
       "use": "Mục tóm tắt",
       "path": "M4 9h16v2H4V9zm0 4h10v2H4v-2z"
+    },
+    "chat-bubble": {
+      "variant": "filled",
+      "upstream": "src/communication/chat_bubble/materialicons/24px.svg",
+      "sha256": "0798a74fb5345389d6147486b4dfee03578b475b959e4e9e3b0c5fea2cff2df0",
+      "use": "Phản hồi đang chọn",
+      "path": "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
+      "outlined": "chat-bubble-outline"
     }
   }
 }

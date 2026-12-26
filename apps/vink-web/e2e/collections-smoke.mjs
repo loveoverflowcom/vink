@@ -1210,7 +1210,7 @@ export async function collections(author, { args, check, openPage }) {
   })()`);
   check(tones.description === tones.title && tones.status !== tones.description,
     'the description reads as content, above a quieter count and audience line ' + JSON.stringify(tones));
-  check(JSON.stringify(statuses) === JSON.stringify([null, {text:'Chỉ mình tôi', icon:'lock', size:16, under:true}, null]),
+  check(JSON.stringify(statuses) === JSON.stringify([null, {text:'Chỉ mình tôi', icon:'lock-outline', size:16, under:true}, null]),
     'only the work the public cannot read has a status line, under its title ' + JSON.stringify(statuses));
   await captureCollectionRegion(author, 'members', '#collection-members-title');
   {

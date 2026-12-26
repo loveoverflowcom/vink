@@ -410,7 +410,7 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
       })()`), 'VDR-SAVED-WORKS@r3 only the first public time remains with the author, never a title or link');
     }
     check(await page.eval(`[${q(remove(withdrawn.id))}, ${q(remove(deleted.id))}].every(b =>
-      b.querySelector('[data-icon=bookmark]') && b.getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung'))`),
+      b.querySelector('[data-icon=bookmark-border]') && b.getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung'))`),
       '#389 neutral rows use the same named bookmark action');
     await page.goto(base + '/me');
     await page.waitFor(`document.querySelectorAll('#saved-preview li').length === 3 &&
@@ -424,7 +424,7 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
         && neutral.some(card => card.textContent.includes('Nội dung đã được ẩn'))
         && neutral.every(card => !card.querySelector('a,strong')
           && card.querySelector('button[aria-haspopup=dialog]')
-          && card.querySelector('.vk-ui-icon-button [data-icon=bookmark]')
+          && card.querySelector('.vk-ui-icon-button [data-icon=bookmark-border]')
           && card.querySelector('.vk-ui-icon-button').getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung')
           && card.getBoundingClientRect().height <= readable[0].getBoundingClientRect().height * 1.25
           && card.getBoundingClientRect().height >= 60 && card.getBoundingClientRect().height <= 76

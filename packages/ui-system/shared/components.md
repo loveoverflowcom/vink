@@ -16,9 +16,11 @@ UIS-05 bổ sung seam cho consumer thật, không đổi owner dữ liệu: Web 
 SSR và editor dùng cùng primitive mà giữ focus/giới hạn 200. `Button.button_ref` là điểm trả
 focus của host; vẫn một target và chặn activation khi disabled/pending.
 
-Navigation dùng glyph outlined cho cả hai trạng thái của cùng một đích. Container, màu,
-kiểu chữ và trạng thái current/selected phân biệt đích đang mở. Avatar thành viên và
-Login của Đăng nhập giữ ý nghĩa riêng. Xem [LayoutSpec](../../../docs/design-system/application-layout.md).
+Biểu tượng mặc định dùng nét viền, kể cả trong nút có nền màu và sau khi xác nhận
+Lưu, Thấm, Ưng hoặc Theo dõi. Chỉ mục đang chọn trên thanh điều hướng dưới hoặc bên
+dùng bản tô đặc khi có cặp tương ứng trong [danh mục](icons.json). Trạng thái hiện hành
+vẫn có nền, màu, kiểu chữ và `current`/`selected`. Avatar và logo giữ nguyên.
+Xem [quy tắc và cách nghiệm thu biểu tượng](../../../docs/design-system/README.md#biểu-tượng).
 
 ## Inventory Web của #603
 

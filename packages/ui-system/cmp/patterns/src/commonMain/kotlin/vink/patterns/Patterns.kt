@@ -274,11 +274,11 @@ enum class EndorsementKind(val id: String) {
             )
         }
 
-    /** Decorative glyph for a confirmed selection: Pen Flight for “Thấm”, outline/filled heart for “Ưng”. */
-    fun icon(selected: Boolean): IconName = when (this) {
-        Work -> IconName.PenFlight
-        Comment -> if (selected) IconName.Heart else IconName.HeartOutline
-    }
+    val icon: IconName
+        get() = when (this) {
+            Work -> IconName.PenFlight
+            Comment -> IconName.HeartOutline
+        }
 
     /** Visible text, never hover-only; no login control is implied (no auth authority yet). */
     fun reason(block: EndorsementBlock): String = when (block) {
@@ -304,7 +304,7 @@ data class EndorsementFacts(
 /**
  * The endorsement control for one target. A press emits the desired selection; the adapter owns
  * `command_key`, `expected_order`, session fencing and late answers. CHOICE-07 A: Pen Flight R2 for
- * “Thấm”; “Ưng” shows an outline heart until the confirmed value is on.
+ * “Thấm” and an outline heart for “Ưng”. The check marks confirmed selections.
  */
 @Composable
 fun EndorsementAction(
@@ -324,8 +324,7 @@ fun EndorsementAction(
         phase = facts.phase,
         count = facts.count,
         blocked = facts.block?.let(kind::reason),
-        icon = kind.icon(selected = false),
+        icon = kind.icon,
         surface = surface,
-        selectedIcon = kind.icon(selected = true),
     )
 }

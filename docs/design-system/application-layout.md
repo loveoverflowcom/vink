@@ -43,11 +43,12 @@ Active đã xác nhận mới chỉnh Giao diện tại Cài đặt (`/settings`
 phiên được xác nhận, màu theo hệ thống, chữ 100% và rail theo ngữ cảnh. Stress 200% có phương pháp
 và metadata riêng.
 
-[#427 AC-04](https://github.com/loveoverflowcom/vink/issues/427#acceptance) giữ tên đích và
-`aria-current="page"`, theo [#809](https://github.com/loveoverflowcom/vink/issues/809) mọi đích dùng icon outlined cả khi chọn. Container, màu và chữ thể hiện trạng thái hiện hành.
-Áp dụng cho ba đích Khám phá (`explore`), Bàn viết (`edit`) và Tài khoản (`person` khi chưa có avatar). Phối hợp #413 để
-thêm biến thể outlined một lần vào [catalog icon](../../packages/ui-system/shared/icons.json),
-ghi nguồn Material Icons Outlined cùng commit upstream và kiểm generated output. Việc đổi
+Giữ tên đích và `aria-current="page"` theo [#427 AC-04](https://github.com/loveoverflowcom/vink/issues/427#acceptance).
+Thanh dưới và rail ở mọi kích thước dùng biểu tượng nét viền cho mục chưa chọn và tô đặc
+mục hiện tại. Khám phá, Bàn viết, Tài khoản, Kiểm duyệt và Thông báo dùng các cặp trong
+[danh mục chung](../../packages/ui-system/shared/icons.json). Chuông cũng được chọn khi mở
+bảng thông báo. Khi chuyển trang bằng bàn phím hoặc lịch sử, biểu tượng theo cùng trạng thái
+với nền và nhãn. Nút Đăng nhập chỉ có một biến thể. Việc đổi
 Giao diện qua Tài khoản trong khi đang viết đi qua guard rời editor. Thiết kế lối tắt và canvas editor thuộc [#428](https://github.com/loveoverflowcom/vink/issues/428).
 
 [#520](https://github.com/loveoverflowcom/vink/issues/520) cập nhật mục Tài khoản khi đã đăng nhập.
