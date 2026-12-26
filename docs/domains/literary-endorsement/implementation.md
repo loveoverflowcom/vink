@@ -97,7 +97,7 @@ gọi `public_count`: tác phẩm không công khai → `404`; bình luận thi�
 | F3 | Replay bị hiểu là trạng thái hiện tại? | `Replay` trả `committed` riêng với `observed`; response đặt trạng thái hiện tại ở `endorsement`, lịch sử ở `committed` | Test replay sau khi bỏ chọn không hồi sinh |
 | F4 | Thứ tự bảo đảm ở phạm vi nào? | Theo (actor, đích); khóa lệnh theo actor trên **mọi** đích | Advisory lock theo (actor, key); test cùng key hai đích → một thắng, một `KeyReused` |
 | F5 | Ranh giới app/store giữ facts tới commit? | Store gọi lõi trong transaction; app không đọc trước rồi ghi | Port chỉ có lệnh nguyên tử |
-| F6 | Skeleton giả readiness? | Lát gộp nối `PgStore` thật; production `401` | Test router với `NoAuthority`, Identity giả, DB down |
+| F6 | Skeleton giả readiness? | Lát gộp nối `PgStore` thật; khách nhận `401` | Test router với `NoAuthority`, Identity giả, DB down |
 | F7 | Hàng vắng có phải khóa? | Không | `INSERT … ON CONFLICT DO NOTHING` + đọc lại + quyết định lại; test hai thứ tự commit |
 | F8 | Lock order có đảo với submission/moderation/close? | Cùng tiền tố SHARE rồi chỉ khóa lệnh + hàng của mình | Test chờ khóa hai chiều với kiểm duyệt, rút/tái bản |
 | F9 | Gỡ của chính mình khi đích ẩn có lộ đích của tác phẩm khác? | Hàng bình luận chỉ được đọc khi bình luận thuộc tác phẩm trên route | Test: hàng của bình luận tác phẩm khác không gỡ được qua route này |
@@ -145,8 +145,9 @@ gọi `public_count`: tác phẩm không công khai → `404`; bình luận thi�
   của [`owner.sql`](../../../services/postgres/provision/owner.sql); `DELETE` bị trigger từ chối, runtime
   không có `TRUNCATE`. `verify postgres` kiểm trên database đã provision (INSERT/UPDATE được,
   `DELETE` → `23000`, `TRUNCATE` → `42501`; App thật trả tổng số `200` bằng role runtime).
-- **Tắt khi rollout:** production đã `401` cho ghi. Muốn tắt cả đọc: gỡ `merge(endorsement)` trong
-  `http/api.rs` và deploy lại; schema giữ nguyên.
+- **Tắt khẩn cấp:** thành viên có phiên đang ghi được trên production. Gỡ `merge(endorsement)` trong
+  `http/api.rs` rồi deploy lại sẽ tắt cả đọc và ghi; schema giữ nguyên. Đặt
+  `VINK_PROD_AUTH_SIGN_IN=disabled` chỉ chặn phiên mới, phiên đang có vẫn ghi.
 - **Backout schema** (chấp nhận mất mọi ghi nhận và receipt): `DROP TABLE endorsement_receipts,
   work_endorsements, comment_endorsements; DROP FUNCTION guard_endorsement_update(),
   reject_endorsement_removal();` rồi xóa dòng `20261105000000` và `20261105120000` khỏi

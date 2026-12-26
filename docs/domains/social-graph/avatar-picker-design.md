@@ -13,7 +13,7 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
 
 ```text
 #edit-profile
-  #avatar-hero — Avatar 112, nút bút chì 48, bút danh, @địa chỉ, tên mẫu, status
+  #avatar-hero — Avatar 112, nút bút chì 40 trong vùng bấm 48, bút danh, @địa chỉ, tên mẫu, status
   #profile-fields — Bút danh, Giới thiệu, lối đổi địa chỉ theo luồng hiện hành
   #quyen-rieng-tu — Ảnh đại diện · Luôn công khai, các nút quyền còn lại
 #avatar-picker — Dialog rộng tối đa 36 rem; sheet đáy dưới 760 CSS px

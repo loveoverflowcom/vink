@@ -208,7 +208,7 @@ M04 hoãn hậu kiểm bài cũ khi đổi provider. M08 hoãn đánh giá lời
 
 Yêu cầu và điều kiện liên quan: [Kiểm duyệt (MOD-07…MOD-15)](../domains/moderation/README.md#mod-07).
 Quyền gửi User Report V1 theo OP-05 A nằm tại [MOD-16](../domains/moderation/README.md#mod-16).
-Mức duyệt và lý do biên tập của bài bot nằm tại [MOD-17](../domains/moderation/README.md#mod-17), ghi ngày 24/12/2026 và chưa có implementation.
+Mức duyệt và lý do biên tập của bài bot nằm tại [MOD-17](../domains/moderation/README.md#mod-17), ghi ngày 24/12/2026. App đã lưu mức và phân quyền ca; lý do biên tập chưa có.
 Hành vi đích, truy vết và bằng chứng theo lát: [Kiểm duyệt cộng đồng và Vink Admin V1](../domains/moderation/community-moderation-v1.md).
 
 ### 14.3. Bình luận (COM-09..11)
@@ -238,9 +238,9 @@ Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (HTG-01�
 
 Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)](../domains/accounts/README.md#acc-03).
 
-**Loại tài khoản (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)).** Đích sản phẩm có hai loại tài khoản: thành viên và bot. Đã có loại tài khoản, token và 12 thao tác App, mặc định tắt. Bot dành cho chương trình bên ngoài, có nhãn, dùng token có hạn thay cho đăng nhập và chỉ nộp bài để người duyệt. Các điều trong mục này về đăng nhập, mật khẩu, email và khôi phục chỉ áp cho thành viên. Yêu cầu: [ACC-06](../domains/accounts/README.md#acc-06), mức duyệt ở [MOD-17](../domains/moderation/README.md#mod-17). [Đặc tả tài khoản bot](../domains/accounts/bot-accounts.md) tách điểm đã chốt với điểm đề xuất. Ba proposal còn `PENDING`; mức duyệt, nhãn và bộ lọc số liệu chưa có.
+**Loại tài khoản (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)).** Đích sản phẩm có hai loại tài khoản: thành viên và bot. Đã có loại tài khoản, token và 12 thao tác App, mặc định tắt. Bot dành cho chương trình bên ngoài, có nhãn, dùng token có hạn thay cho đăng nhập và chỉ nộp bài để người duyệt. Các điều trong mục này về đăng nhập, mật khẩu, email và khôi phục chỉ áp cho thành viên. Yêu cầu: [ACC-06](../domains/accounts/README.md#acc-06), mức duyệt ở [MOD-17](../domains/moderation/README.md#mod-17). [Đặc tả tài khoản bot](../domains/accounts/bot-accounts.md) tách điểm đã chốt với điểm đề xuất. Ba proposal còn `PENDING`. App đã lưu mức duyệt và loại bot khỏi Ấn; nhãn và bộ lọc Thống kê chưa có.
 
-**Đổi hướng đăng nhập (26/12/2026, [#1355](https://github.com/loveoverflowcom/vink/issues/1355)).** Đăng nhập chính là email đã xác minh và mật khẩu; bỏ tên đăng nhập ([USER-08@r3](../decisions/proposals/account/USER-08.r3.toml)). Mật khẩu mới dài 10–128 ký tự ([O-12@r5](../decisions/proposals/account/O-12.r5.toml)). Đăng ký bằng email chỉ đặt mật khẩu ([VDR-AUTH-REGISTRATION-FLOW@r3](../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)). Thời gian chuyển cho tên cũ ở [ACC-03](../domains/accounts/README.md#acc-03). Code chưa đổi; đoạn dưới mô tả bản đang có.
+**Đổi hướng đăng nhập (26/12/2026, [#1355](https://github.com/loveoverflowcom/vink/issues/1355)).** Đăng nhập chính là email đã xác minh và mật khẩu; bỏ tên đăng nhập ([USER-08@r3](../decisions/proposals/account/USER-08.r3.toml)). Mật khẩu mới dài 10–128 ký tự ([O-12@r5](../decisions/proposals/account/O-12.r5.toml)). Đăng ký bằng email chỉ đặt mật khẩu ([VDR-AUTH-REGISTRATION-FLOW@r3](../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)). Thời gian chuyển cho tên cũ ở [ACC-03](../domains/accounts/README.md#acc-03). Code đã nhận mật khẩu 10–128 ký tự; đăng nhập và đăng ký bằng email chưa đổi, đoạn dưới mô tả bản đang có.
 
 **Hiện trạng `persistence-api`.** Backend native có đăng ký và đăng nhập bằng username/mật khẩu
 (#152). Tài khoản có hai phương thức đăng nhập giữ cùng principal, bút danh và quyền với nội dung. Đăng ký mới yêu cầu phiên khách và đúng một địa chỉ email chuẩn hóa đã được xác minh trước khi tạo tài khoản. Mã chờ xác minh chưa cấp subject, principal hoặc phiên. Tài khoản chỉ dùng mã email vẫn hợp lệ.
