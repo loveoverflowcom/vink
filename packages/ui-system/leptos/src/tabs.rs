@@ -103,7 +103,7 @@ where
                         >
                             <span class="vk-ui-button__label">
                                 {move || label.get()}
-                                {move || count.get().map(|count| view! { <span class="vk-ui-tab__count">{count}</span> })}
+                                {move || count.get().map(|count| view! { " " <span class="vk-ui-tab__count">{count}</span> })}
                             </span>
                         </button>
                     </span>
@@ -194,6 +194,8 @@ mod tests {
         assert_eq!(html.matches("aria-controls=\"panel\"").count(), 2, "{html}");
         assert_eq!(html.matches("aria-controls=\"other\"").count(), 1, "{html}");
         assert!(html.contains("vk-ui-tab__count\">12<"), "{html}");
+        // The space keeps the accessible name “Nhận xét 12”, not “Nhận xét12”.
+        assert!(html.contains(" <span class=\"vk-ui-tab__count"), "{html}");
         assert!(
             html.contains("type=\"button\"") && !html.contains("style="),
             "{html}"
