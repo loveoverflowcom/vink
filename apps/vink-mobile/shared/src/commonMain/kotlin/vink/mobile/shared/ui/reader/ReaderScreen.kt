@@ -398,7 +398,9 @@ private fun ReaderBodyViewport(
                         leading = IconName.Refresh,
                     )
                 }
-            } else if (manualRefresh && state.failure == ReadFailure.Unavailable && state.inFlight == null) {
+            }
+            // A failed refresh can leave a previously fetched update available.
+            if (manualRefresh && state.failure == ReadFailure.Unavailable && state.inFlight == null) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(horizontalPadding)) {
                     VinkContainer(measure = Measure.Reading) {
                         VinkInlineNotice(
