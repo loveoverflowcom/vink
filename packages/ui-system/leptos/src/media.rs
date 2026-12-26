@@ -524,8 +524,14 @@ mod tests {
             (IconName::Heart, IconName::HeartOutline),
         ] {
             let html = render(move || view! { <Icon name=input /> }.into_any());
-            assert!(html.contains(expected.path()), "{html}");
-            assert!(!html.contains(input.path()), "{html}");
+            assert!(
+                html.contains(&format!("data-icon=\"{}\"", expected.id())),
+                "{html}"
+            );
+            assert!(
+                html.contains(&format!("d=\"{}\"", expected.path())),
+                "{html}"
+            );
         }
         for icon in [IconName::Mail, IconName::PersonAdd, IconName::PersonRemove] {
             assert!(icon.upstream().ends_with("/materialiconsoutlined/24px.svg"));
