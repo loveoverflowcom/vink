@@ -10,7 +10,7 @@ Tại base `develop@c066e890`, `VDR-NOTIFICATIONS@r3` và `VDR-NOTIFICATIONS-CON
 | --- | --- |
 | NOTIF-01–03 | Một công tắc từng thiết bị. Sau opt-in, dùng tín hiệu nhận xét gốc và phản hồi đã duyệt, cùng quyết định kiểm duyệt hiện hữu liên quan chính người nhận. Loại cùng người gửi và gộp recipient trùng của tương tác vẫn theo inbox. Mạnh chọn đưa cả kết luận giữ nguyên và đảo của #732 vào allowlist ngày 09/12/2026. Việc tiếp nhận chỉ có biên nhận. Product r2 đã có signoff theo revision và digest. |
 | NOTIF-04–06 | Theo từng tín hiệu mới thật sự của nhóm. Thấm/Ưng mặc định tắt; Follow/Admin hoãn. Push độc lập badge, Seen, Read và xác nhận snapshot. |
-| NOTIF-07–08 | Màn khóa đề xuất một câu “Bạn có thông báo mới”. Đích cố định `/thong-bao` trên Product origin. Gateway áp dụng quyền của phiên hiện tại, bao gồm khi trình duyệt đổi tài khoản hoặc mở khi offline rồi kết nối lại. Đường đọc Thấm công khai giữ quyền guest hiện hành. |
+| NOTIF-07–08 | Màn khóa đề xuất một câu “Bạn có thông báo mới”. Đích cố định `/notifications` trên Product origin. Gateway áp dụng quyền của phiên hiện tại, bao gồm khi trình duyệt đổi tài khoản hoặc mở khi offline rồi kết nối lại. Đường đọc Thấm công khai giữ quyền guest hiện hành. |
 | NOTIF-09–10 | Tuổi inbox giữ theo #305. Push có mốc activation, thời hạn ngắn riêng và cổng phục hồi. Hợp đồng Product Protobuf tách khỏi DOM, private RPC tách khỏi Product và Staff wire. |
 
 Product r2 là `PRODUCT_CONFIRMED` và Contract r3 là `ACCEPTED` trong registry. Web Push chưa được bật production. #937 cung cấp wire, catalog và fixture tổng hợp. #938 mount route và cung cấp fixture runtime local qua App, Identity và Notifications. [Cách chạy fixture](../../../services/vink-notifications/README.md#fixture-web-push-local-938).
@@ -32,7 +32,7 @@ Giữ nguyên cũng tăng phiên bản dù verdict giống quyết định gốc
 trễ và reaffirmation thông thường không tạo tín hiệu push. [Nguồn kết luận](../../../services/vink-app/src/persistence/appeals.rs) · [#732](https://github.com/loveoverflowcom/vink/issues/732).
 
 Gateway dựa trên nối đúng work/revision/version và hồ sơ để chiếu `work_appeal_upheld` hoặc
-`work_appeal_reversed` cho tác giả. Hai nhãn chỉ dùng trong phần đọc inbox. Push giữ cùng một event và payload trung tính. Dùng chung payload `{"v":1}` và click `/thong-bao`.
+`work_appeal_reversed` cho tác giả. Hai nhãn chỉ dùng trong phần đọc inbox. Push giữ cùng một event và payload trung tính. Dùng chung payload `{"v":1}` và click `/notifications`.
 [Nguồn phép đọc](../../../services/vink-app/src/persistence/notification_reads.rs).
 
 ## Authority và subscription
@@ -80,7 +80,7 @@ vấn đề delivery và tuân thời hạn. Recovery không backfill sau đổi
 | Browser chung hoặc request đến muộn | Fixture Product guest, Staff, Origin/scope, cross-owner và lệnh trễ; model có hai recipient, late opt-in, revoke rồi A→B→A, duplicate, restore. Runtime lifecycle, commit fence và race cần PostgreSQL/Identity ở lát tiếp theo. |
 | Dữ liệu lưu, backup, log | Endpoint, p256dh, auth secret và installation/session token chỉ trong biên được cấp quyền. Mã hóa vật liệu chuyển phát khi lưu bằng khóa tách khỏi DB/backup, giải mã có scope, log chỉ outcome và ID vận hành mờ. Xóa ciphertext và liên kết khi thu hồi/xóa tài khoản. Tag chống tái sử dụng tách liên kết với tài khoản; thời hạn giữ và điều kiện xóa theo phương án chờ duyệt bên dưới. Không ghi key tài khoản/VAPID private key, raw endpoint, secrets, token, nội dung, recipient hoặc path chứa ID vào telemetry. |
 | Egress | Lát transport thực thi allowlist provider theo môi trường, HTTPS có chứng thư hợp lệ, chặn redirect và kiểm đích mạng tại connect; fail closed nếu DNS/route hoặc cấu hình không xác minh được. PR này chỉ dùng địa chỉ .invalid giả, không gửi request. |
-| Màn khóa và click | Payload V1 chỉ có `{"v":1}` (copy nằm trong Product), không title/tên tác giả, actor count, loại sự kiện, trích đoạn, ID, reason hoặc URL từ dữ liệu. Service Worker chỉ mở `/thong-bao` cố định trên cùng origin. `accepted_by_provider`, OS đã hiển thị, click/open và Seen/Read là các kết quả độc lập; contract này không ghi nhận OS đã hiện. |
+| Màn khóa và click | Payload V1 chỉ có `{"v":1}` (copy nằm trong Product), không title/tên tác giả, actor count, loại sự kiện, trích đoạn, ID, reason hoặc URL từ dữ liệu. Service Worker chỉ mở `/notifications` cố định trên cùng origin. `accepted_by_provider`, OS đã hiển thị, click/open và Seen/Read là các kết quả độc lập; contract này không ghi nhận OS đã hiện. |
 
 ### Giới hạn giữ tag endpoint và cửa sổ khóa
 

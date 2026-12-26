@@ -3,7 +3,7 @@
 
 Mỗi người có một danh sách bài để đọc lại. Trạng thái duyệt trong brief của Epic và signoff cho payload trong kho quyết định được ghi riêng.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -12,13 +12,11 @@ Mỗi người có một danh sách bài để đọc lại. Trạng thái duy�
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Lưu tác phẩm để đọc lại trong hồ sơ của chính mình](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) · `VDR-SAVED-WORKS@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Mở danh sách Đã lưu riêng từ Tài khoản](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) · `VDR-SAVED-WORKS@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Bài ẩn và bài đã xóa trong Đã lưu có tác giả và ngày đăng](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) · `VDR-SAVED-WORKS@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-SAVED-WORKS` | Bài ẩn và bài đã xóa trong Đã lưu có tác giả và ngày đăng | Sản phẩm | ∅ | [r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) PENDING | [r1](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) PENDING · [r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) PENDING |
 
 ## 18. Lưu bài để đọc lại (Saved Works)
 

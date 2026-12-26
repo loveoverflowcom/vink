@@ -8,8 +8,8 @@ title; [#255](https://github.com/loveoverflowcom/vink/issues/255) sở hữu doc
 hai format (#256) và Reader đọc bản Markdown đã duyệt ([#264](document-format-implementation.md#2-pipeline-đọc-web)).
 Kiến trúc `VDR-DOCUMENT-SOURCE-FORMAT@r2` có trạng thái `ACCEPTED`. EPIC
 [#1106](https://github.com/loveoverflowcom/vink/issues/1106) đề xuất `@r3` (`PENDING`, chờ chủ sản
-phẩm ký đúng revision/digest) cho quy tắc tên Markdown và nhãn tự suy dưới đây; PR 1 của EPIC đã
-triển khai phía App, Bàn viết và trình đọc theo hai PR sau.
+phẩm ký đúng revision/digest) cho quy tắc tên Markdown và nhãn tự suy dưới đây; App,
+Bàn viết và Reader đã theo quy tắc này.
 
 ## Tên tác phẩm và nhãn tự suy (#1106)
 
@@ -80,8 +80,8 @@ scalar values **sau** NFC (không phải byte hay grapheme). `RevisionContent::n
 cho mọi format: nhãn tự suy và “Bản nháp mới” chỉ là tên hiển thị của danh sách riêng
 (`desk_title_key` dùng chúng làm khóa tìm và sắp xếp), không vào source, metadata hay vượt
 `MissingTitle`. Gợi ý “# Tên tác phẩm” trên body Markdown trống
-([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) và ô tên Mặc định “Chưa đặt tên”
-cũng chỉ là lớp phủ UI với cùng ràng buộc; PR 2 của #1106 thay chúng.
+([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) chỉ là lớp
+phủ UI.
 
 ## Triển khai
 
@@ -110,7 +110,7 @@ cũng chỉ là lớp phủ UI với cùng ràng buộc; PR 2 của #1106 thay c
   application), [`names.json`](../../../services/vink-app/tests/fixtures/title-authority/names.json)
   (29 ca tên và nhãn, gồm bảng ví dụ, NFD, emoji, 63/64/65 grapheme, viết tắt, hashtag, Setext)
   và [`rename.json`](../../../services/vink-app/tests/fixtures/title-authority/rename.json)
-  (16 ca đặt và bỏ tên, oracle chung cho Editor ở PR 2).
+  (16 ca đặt và bỏ tên, oracle chung cho Editor).
 
 ## Tích hợp lịch sử #263
 
@@ -121,7 +121,7 @@ cũng chỉ là lớp phủ UI với cùng ràng buộc; PR 2 của #1106 thay c
 | `persistence/postgres.rs`, `publication.rs`, `discovery.rs` | Title + document cùng CAS; snapshot title từ source đã capture; đọc kiểm `from_stored` + hash. | PG `canonical_document::*`. |
 | `drafts.rs`, `author_works.rs`, discovery search | Đọc cột `title`, `label` và khóa sinh sẵn — cùng phiên bản với source. | PG drafts/author works/discovery hiện có. |
 | `http/contract.rs`, `contracts/http/v1/` | `title` tùy chọn theo format; response `title` là title hiệu lực, `label` là nhãn (`null` khi chưa biết). | Provider/consumer fixture tests. |
-| Web `pages/desk.rs`, `draft_list.rs`, `ui/adapters.rs` | Bàn viết dùng title draft mới nhất; kiểm trước khi gửi dùng H1 mở đầu. Danh sách hiện tên, nhãn hoặc “Bản nháp mới”. Outline, ô tên Mặc định và gợi ý H1 chờ PR 2. | CodeMirror corpus và Web main. |
+| Web `pages/desk.rs`, `draft_list.rs`, `ui/adapters.rs` | Bàn viết dùng title draft mới nhất; kiểm trước khi gửi dùng H1 mở đầu. Danh sách hiện tên, nhãn hoặc “Bản nháp mới”. | CodeMirror corpus và Web main. |
 | Web `pages/mod.rs` | Reader lấy title từ snapshot đã công khai. Nhân sự đọc snapshot qua API được cấp quyền. H1 đầu tiên của Markdown chiếm đúng vị trí nội dung, kể cả Setext hoặc H1 trong trích dẫn. | Corpus và Web review cùng PostgreSQL scratch. |
 
 ## Lịch sử

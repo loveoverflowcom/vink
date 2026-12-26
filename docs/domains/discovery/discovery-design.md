@@ -1,24 +1,23 @@
 # HOW · Khám phá tìm, lọc và quay lại kết quả
 
 Người đọc mở `/?q=...`, thêm một thẻ rồi vào Reader. Đường dẫn giữ ngữ cảnh đã áp dụng,
-kể cả khi mở trực tiếp hoặc dùng Back. Chữ đang soạn và lựa chọn chưa áp dụng sống ở giao diện.
+kể cả khi mở trực tiếp hoặc dùng Back. Chữ đang soạn sống ở giao diện.
 
 1. [DiscoveryPage và DiscoverShell](../../../apps/vink-web/src/pages/discovery.rs) đọc
    mode, scope tìm, q, tag và cursor từ router. Thanh chế độ và Search dock giữ
    hai nhóm link riêng. URL tìm tác giả cũ tiếp tục vào phạm vi Tác giả. Trang
    `/tags/:tagId/:slug` (cũ `/the/:slug` → 301) giữ ô “Tìm trong thẻ” riêng. [LayoutSpec R1](search-reputation-r1.md)
    sở hữu anatomy và tương tác hiện hành.
-2. [works_resource](../../../apps/vink-web/src/api.rs#L579) ở SSR gọi `SharedPublicReads` trực
-   tiếp. [PublicReadsAdapter::works](../../../services/vink-app/src/http/ssr.rs#L152) gọi
-   [discover_works](../../../services/vink-app/src/application/discovery.rs#L176) để đọc snapshot
+2. [works_resource](../../../apps/vink-web/src/api.rs) ở SSR gọi `SharedPublicReads` trực
+   tiếp. [PublicReadsAdapter::works](../../../services/vink-app/src/http/ssr.rs) gọi
+   [discover_works](../../../services/vink-app/src/application/discovery.rs) để đọc snapshot
    công khai qua store. SSR không gọi HTTP vòng về chính server. Trình duyệt hydrate dùng
    resource và adapter public-read. Lần điều hướng sau có thể đọc HTTP `GET /api/v1/works`
-   qua [gateway](../../../services/vink-app/src/http/api.rs#L363) với chính sách
+   qua [gateway](../../../services/vink-app/src/http/api.rs) với chính sách
    [READ-01/02](../public-reading/read-freshness.md).
 3. [Search submit](../../../apps/vink-web/src/pages/discovery.rs) thay q, reset cursor và
-   điều hướng. [FilterForm](../../../apps/vink-web/src/pages/discovery.rs) dùng GET để Áp
-   dụng, với tag draft tách riêng. Preview lựa chọn và “Bỏ chọn” trong sheet thay draft; thay đổi
-   áp dụng mới thành URL. Giữ tối đa 4 thẻ theo AND ở [hợp đồng discovery](discovery-api.md).
+   điều hướng. [FilterForm](../../../apps/vink-web/src/pages/discovery.rs) dựng mỗi lựa chọn
+   thành một link GET, bấm là đổi URL ngay; “Xóa lọc” bỏ mọi thẻ. Giữ tối đa 4 thẻ theo AND ở [hợp đồng discovery](discovery-api.md).
 4. [Rows](../../../apps/vink-web/src/pages/discovery.rs) dựng liên kết Reader mang ngữ
    cảnh. [Registry Khám phá](discovery-interface.md) mô tả context quay lại, focus hàng
    và đích dự phòng khi hàng biến mất. [Đóng dock](../../../apps/vink-web/src/pages/discovery.rs)

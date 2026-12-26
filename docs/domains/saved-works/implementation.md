@@ -52,7 +52,7 @@ Bỏ lưu dùng generation từ đúng dòng, kể cả hai dòng trung tính. P
 | Tab hiện lại, khôi phục từ lịch sử | Đọc lại khi rảnh, tối đa một lần mỗi 15 giây, để hai tab không giữ trạng thái cũ quá lâu. |
 | Trang ẩn, gỡ sau kiểm duyệt, đã xóa | Không có nhóm nút; chỉ trang công khai dựng `WorkEndorsement`. |
 
-Dialog đăng nhập chuyển lên cấp trang Reader để composer và Lưu dùng chung, mỗi nơi gọi tự nêu điều kiện “owner riêng đã áp phiên mới”. `ToggleAction` có thêm các tùy chọn Web không đổi `toggle-contract-v1` ([components](../../../packages/ui-system/shared/components.md)). Nhóm Thấm · Lưu chỉ đặt chữ `on-surface` và nền `action.neutral.container` bên trong nhóm, nên Ưng và các ToggleAction khác giữ nguyên token. Liên kết “Mở Đã lưu” lấy handle từ `GET /api/v1/me/profile` của đúng principal và trỏ tới `/@handle/da-luu` của #389. Ngày 26/11/2026 chủ sản phẩm chốt ba điểm mở của lát này (tên truy cập “Lưu” + `aria-pressed`, link tới trang #389 trả NotFound đến khi PR3 merge, Thấm của khách giữ lý do hiện có); chi tiết ở [LayoutSpec](design.md#cặp-thấm--lưu).
+Dialog đăng nhập chuyển lên cấp trang Reader để composer và Lưu dùng chung, mỗi nơi gọi tự nêu điều kiện “owner riêng đã áp phiên mới”. `ToggleAction` có thêm các tùy chọn Web không đổi `toggle-contract-v1` ([components](../../../packages/ui-system/shared/components.md)). Nhóm Thấm · Lưu chỉ đặt chữ `on-surface` và nền `action.neutral.container` bên trong nhóm, nên Ưng và các ToggleAction khác giữ nguyên token. Liên kết “Mở Đã lưu” trỏ tới `/me/saved`. Ngày 26/11/2026 chủ sản phẩm chốt ba điểm mở của lát này (tên truy cập “Lưu” + `aria-pressed`, link tới trang #389 trả NotFound đến khi PR3 merge, Thấm của khách giữ lý do hiện có); chi tiết ở [LayoutSpec](design.md#cặp-thấm--lưu).
 
 ### Kiểm chứng #388
 
@@ -64,7 +64,7 @@ Base `f9c14d0b`, working tree của PR trước khi commit; code của commit gi
 
 | Chiều | Kết quả | Bằng chứng | Giới hạn |
 | --- | --- | --- | --- |
-| Functional | PASS | Lưu/bỏ lưu qua reload; sheet khách không tự lưu, trả focus; mất ACK đọc lại đúng trạng thái đã commit; tab cũ bị 409 rồi hiện trạng thái mới hơn; phản hồi muộn của A không hiện cho khách hay B | Trang Đã lưu (#389) chưa có nên “Mở Đã lưu” dẫn tới NotFound. Chưa kiểm lỗi hạn mức 10.000 trên browser (unit có) |
+| Functional | PASS | Lưu/bỏ lưu qua reload; sheet khách không tự lưu, trả focus; mất ACK đọc lại đúng trạng thái đã commit; tab cũ bị 409 rồi hiện trạng thái mới hơn; phản hồi muộn của A không hiện cho khách hay B | Tại SHA của bảng này, trang Đã lưu (#389) chưa có. Chưa kiểm lỗi hạn mức 10.000 trên browser (unit có) |
 | Geometry | PASS | Cao 56 ± 0,5, hai nửa bằng nhau, khe 2, nhóm ≤ 400 px ở 100%. Xếp dọc đúng khi host < 20rem; không tràn ở 320/390/1024 × sáng/tối × 100/150/200/300%. Số 4 và 7 chữ số không tràn, 7 chữ số chỉ xuống dòng ở 200% | Số dài được thay trong DOM để đo |
 | Visual | PASS có giới hạn | Đã mở 6 ảnh: nhóm nối, viên thuốc + ✓, sáng/tối, sheet | Nút chọn và chưa chọn chỉ khác 1,02:1 ở theme sáng (OPEN-2 đã chấp nhận); trạng thái dựa vào hình, icon đặc và ✓. Icon giữ 20–24 px nên nhỏ so với chữ 200% |
 | Accessibility/Responsive | PASS có giới hạn | `aria-pressed` theo dữ liệu xác nhận, tên “Lưu” cố định, `aria-busy` khi chờ; ghi chú `aria-live=polite`; Enter/Space; link ≥ 44 px; reduced motion 0,01 ms | Chưa chạy VoiceOver/NVDA/TalkBack hay forced colors trên thiết bị thật |

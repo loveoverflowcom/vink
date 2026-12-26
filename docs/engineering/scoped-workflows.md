@@ -34,10 +34,10 @@ Tất cả ví dụ chạy ở repo root. Dùng `cargo xtask --help` để xem c
 | Preview Leptos | `cargo xtask dev preview` | wasm target/bindgen, Node/npm (Tailwind v4 CLI) | Static host của preview (`vink-preview.css`), không App/Identity/DB |
 | Kiểm preview | `cargo xtask verify preview` | wasm target/bindgen, Node/npm, Chrome | Giữ toàn bộ assertion preview hiện hữu trên `vink-preview.css` |
 | Một Web scenario | `cargo xtask verify web --scenario password` | Web tools + Chrome, test PG credential | App + Identity và scratch của scenario; không worker |
-| Web regression đầy đủ | `cargo xtask verify web` | Web tools + Chrome, test PG credential | 18 suite mặc định, gồm storage đúng một lần và capture đầy đủ |
+| Web regression đầy đủ | `cargo xtask verify web` | Web tools + Chrome, test PG credential | 19 suite mặc định, gồm storage đúng một lần và capture đầy đủ |
 | Regression hiện hữu | `cargo xtask verify all` | Theo từng lane | Vẫn quick → discussion → expressions → postgres → web; Kani riêng |
 
-`build` nhận `api|spa|web|worker|identity|preview`; `--release` áp dụng cho mọi target trừ
+`build` nhận `api|spa|web|worker|identity|preview|admin`; `--release` áp dụng cho mọi target trừ
 preview. `build web` tạo browser bundle và App.
 
 Để kiểm ảnh Reader #1222 qua cả CSR và proxy cục bộ, chạy `cargo xtask build spa` rồi
@@ -78,7 +78,7 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   `verify api pg --domain <d> [--filter NAME]`, `verify api live --scenario <s|all>` kiểm API
   không build WASM và không chạy Chrome. Miền hợp lệ: `all`, `auth`, `staff`, `publication`,
   `moderation`, `discussion`, `drafts`, `endorsement`, `discovery`, `notifications`, `collections`,
-  `social`. Kịch bản live: `identity-rpc`, `staff-session`, `password-cutover`,
+  `social`, `reports`. Kịch bản live: `identity-rpc`, `staff-session`, `password-cutover`,
   `google-sign-in`, `notifications-gateway`, `notifications-web-push`, `all` (tái dùng harness hai/nhiều binary thật với `vink-app serve-api`
   không SSR). `google-sign-in` build thêm `vink-identity` với `google-fixture` và issuer giả
   [google-fixture-issuer](../../services/vink-identity/examples/google_fixture_issuer.rs), rồi build lại

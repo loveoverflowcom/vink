@@ -18,7 +18,7 @@ Back của trình duyệt có thể đưa focus về hàng hoặc link nguồn n
 
 Đối chiếu Product ở 320/390/834/1440 CSS px.
 Chủ luôn đọc cả hai hướng; người ngoài chỉ thấy Đang theo dõi khi cặp list và count cùng công khai.
-Người theo dõi giữ quyền đọc list/count riêng. Cỡ 100% và 150% lấy từ Giao diện, còn 200%
+Người theo dõi giữ quyền đọc list/count riêng. Cỡ 100% và 125% lấy từ Giao diện, còn 200%
 là kiểm thử root font riêng. Dùng tên dài tiếng Việt, kiểm focus và thử với cả hai theme.
 
 ## Quyền riêng tư và phục hồi (#610)
@@ -36,7 +36,7 @@ chiều cao, nội dung cuộn cùng trang. ID tiêu đề dùng chung cho focus
 | Tạm thời không tải được | **Thử lại** giữ route và cursor. Trước hydrate hoặc khi tắt JS, form GET gửi cùng cursor. |
 | Đang tải | Dùng `PendingRead` với nhãn tải. |
 
-`nguoi-theo-doi` là Người theo dõi. `dang-theo-doi` là Đang theo dõi. Nguồn quyền, alias,
+`/followers` là Người theo dõi. `/following` là Đang theo dõi. Nguồn quyền, alias,
 trạng thái HTTP, robots và cache thuộc route và App. Back ở trang có kết quả dùng variant
 responsive R5.
 

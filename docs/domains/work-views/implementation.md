@@ -15,8 +15,8 @@ Nguồn: [Epic #323](https://github.com/loveoverflowcom/vink/issues/323),
 | --- | --- |
 | Quyết định sản phẩm | [README miền](README.md#quyết-định-theo-revision) sở hữu bảng current/head, r6 có hiệu lực từ 18/12/2026. Các mốc r1 active bên dưới là lịch sử tại từng lần kiểm. |
 | Quyết định kiến trúc | CHOICE-02 A, CHOICE-03 và CHOICE-06 A `DESIGN_PROPOSED` bởi #341 (§7.1); CHOICE-05 A `DESIGN_PROPOSED` bởi #342 (§9.1); CHOICE-01, CHOICE-04 và CHOICE-POLICY `DESIGN_PROPOSED` bởi #343 (§10). Thiết kế r3 Bàn viết ([LayoutSpec](design.md)) giữ `DESIGN_PROPOSED`; `DQ-05` và `DQ-10` giữ `OPEN`. Chưa lựa chọn kiến trúc nào `Accepted`. |
-| Mức triển khai | [Bảng theo VIEW-ID](README.md#trien-khai) sở hữu trạng thái. Dòng số liệu trên thẻ Khám phá và hồ sơ theo VIEW-07 là `NOT_IMPLEMENTED`. #341–343 có đường ghi/đọc và tracker; #514/#706/#810/#894 có UI và cách hiển thị; #550 và #691 dùng writer retirement xóa số liệu theo tác giả/tác phẩm. [Publication #691](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691) sở hữu route xóa và giới hạn. Admin không xóa tác phẩm theo [Author Authority](../publication/author-authority.md). |
-| Bằng chứng | #340 r1: kiểm tài liệu (§6); #341: unit + PostgreSQL (§7.6); #342: unit/contract + PostgreSQL qua HTTP (§9.5); #519 tại §12, vòng đời xóa tài khoản tại §13 và nghiệm thu Web của #323 tại §14. |
+| Mức triển khai | [Bảng theo VIEW-ID](README.md#trien-khai) sở hữu trạng thái. Thẻ Khám phá, Đang theo dõi và hồ sơ hiện số qua trường `stats` (VIEW-07, #1191). #341–343 có đường ghi/đọc và tracker; #514/#706/#810/#894 có UI và cách hiển thị; #550 và #691 dùng writer retirement xóa số liệu theo tác giả/tác phẩm. [Publication #691](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691) sở hữu route xóa và giới hạn. Admin không xóa tác phẩm theo [Author Authority](../publication/author-authority.md). |
+| Bằng chứng | [§14](#14-bằng-chứng). |
 
 ## 2. Snapshot quyết định
 
@@ -64,18 +64,6 @@ Tổng là số tác giả đọc được qua `GET /api/v1/author/works` (`view
 | 16 | Tác phẩm khác V công khai trước mốc bật | Số kèm `counted_since` (“Tính từ dd/mm/yyyy”) | L-12 | #342, #514 |
 | 17 | Override `WorkViewDurationPolicy` sang giá trị khác mặc định (ví dụ `1.200 ms`) | Ngưỡng đếm và chuỗi giải thích `UX-07` đổi đồng bộ | E-43 | #343, #514 unit |
 
-## 6. Bằng chứng của PR tài liệu #340
-
-**Lịch sử kiểm tài liệu #340; không chạy runtime.** [Danh sách phép kiểm và phạm vi gốc](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L83-L95).
-
-### Đối chiếu 11 câu của #323
-
-Tra [README miền](README.md) theo VIEW-ID. [Bảng ánh xạ P-01..11 tới ví dụ gốc](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L96-L111).
-
-### AC của #340
-
-[Kết quả acceptance và lời duyệt r1 tại #340](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L112-L121). [Signoff r1](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r1.toml) là nguồn ký, không đổi.
-
 ## 7. Đường ghi (#341)
 
 Nguồn: [#341](https://github.com/loveoverflowcom/vink/issues/341), base
@@ -87,7 +75,7 @@ Nguồn: [#341](https://github.com/loveoverflowcom/vink/issues/341), base
 dọn hạn, xóa theo `WorkId`),
 [migration](../../../services/vink-app/migrations/20261130000000_work_views.sql),
 [backout](../../../services/vink-app/migrations-rollback/20261130000000_work_views.down.sql) và vòng
-dọn hạn của `vink-worker`. Chưa có route HTTP: chưa có lượt nào được đếm trong runtime.
+dọn hạn của `vink-worker`. Route HTTP ở [§10](#10-thu-nhận-http-và-tín-hiệu-reader-343--pr1).
 
 ### 7.1 Lựa chọn kỹ thuật (`DESIGN_PROPOSED`)
 
@@ -191,8 +179,6 @@ trạng thái cuối của `scenario.json` làm oracle đọc.
 
 ### 7.5 Ranh giới chưa kiểm và phần còn mở
 
-- HTTP thu nhận, cookie khách, bộ giới hạn tần suất, cấu hình khóa và tín hiệu Web: #343.
-- API đọc, “0”/“—”/“Tính từ”: #342 (§9). Chưa có số liệu nào được hiển thị trên giao diện.
 - [Account Deletion #297](../accounts/account-deletion.md) gọi `erase_work` trong giao dịch
   rút bài. Account giữ WorkId làm tombstone, nên các FK cascade sẽ không chạy. VIEW-11 ở luồng
   xóa tác phẩm riêng vẫn theo owner Publication.
@@ -201,30 +187,6 @@ trạng thái cuối của `scenario.json` làm oracle đọc.
 - Không có quy trình đổi khóa hai khóa song song.
 - Không có mô hình Quint: luật nhỏ, đã có vector và oracle dòng thời gian chạy trên cả model trong
   bộ nhớ lẫn PostgreSQL; lane `verify discussion` không đổi.
-
-### 7.6 Bằng chứng và nghiệm thu
-
-Chạy trên nhánh `feat/341-ghi-luot-xem` (base `develop@d478a06`), Linux, PostgreSQL 17.11 trong
-container tạm.
-
-| Phép kiểm | Ranh giới | Kết quả |
-| --- | --- | --- |
-| `cargo test -p vink-app --lib work_view` | unit | PASS, 19 test |
-| `cargo test -p vink-app --test postgres work_view` | postgres | PASS, 15 test |
-| `cargo xtask verify unit app` | unit/contract | PASS, 410 test (406 + 4) |
-| `cargo xtask verify quick` | fmt, clippy server và wasm, doctest, Reader SSR boundary, unit, repository checks (decisions, links, boundaries) | PASS |
-| `cargo xtask verify postgres` | postgres: store 6; App 278 PASS, 7 ignored; Identity 55; Notifications 23; binary thật, backup/restore | PASS |
-
-| AC | Phép kiểm | Kết quả, gap |
-| --- | --- | --- |
-| AC-01 | 28 vector của E-xx (`shared_decision_vectors`); kiểm tại commit: rút trước → `not_public`, sự kiện giữ khóa pointer trước → `counted` rồi rút (`a_withdrawal_committed_before_the_decision_skips_the_view`, `a_view_decided_before_the_withdrawal_commits_counts`); r2 thay r1 qua evaluator thật giữa cửa sổ (bước 10–11 của `scenario.json`) | PASS unit + postgres |
-| AC-02 | Cùng sự kiện ×8 đồng thời → 1; hai tab ×8 → 1; 32 người đọc → 32 và tổng ngày khớp; mất phản hồi + pool mới (khởi động lại) + mã khách mới → gửi lại; lỗi chèn trước commit → không còn dấu vết, gửi lại +1 đúng một lần; oracle dòng thời gian so trên hàng đã commit | PASS postgres |
-| AC-03 | Mốc bắt đầu ghi ở sự kiện đầu; bài có sẵn đếm từ sự kiện đầu; Thấm không sinh lượt (`nothing_is_inferred_from_earlier_activity`); dọn hạn (bước 23: 5 cửa sổ, 13 receipt; `retention_skips_a_window_a_decision_holds`); gửi lại sau hết hạn bị bỏ qua (bước 24, 26); xóa theo `WorkId` (`erasing_a_work_removes_only_its_view_rows`); xử lý đồng bộ nên không cần tiêu chí hội tụ trễ | PASS; route xóa còn chờ OQ-2 |
-| AC-04 | Hợp đồng §7.4, fixture, giới hạn §7.1 và §7.5 | Tài liệu; HTTP chưa kiểm |
-
-## 8. Điều kiện để bắt đầu việc tiếp theo
-
-**Bàn giao lịch sử #341–343, không phải backlog hiện hành.** Đường ghi §7, đường đọc §9, tracker §10. [Checklist bàn giao ban đầu](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L268-L275).
 
 ## 9. Đọc theo quyền (#342)
 
@@ -310,27 +272,6 @@ giá trị) của phản hồi HTTP sinh từ dữ liệu đường ghi thật v
   Reader, danh sách công khai và `/publication` không phụ thuộc số (§9.5).
 - Consumer Web (`apps/vink-web/src/contract/author_works.rs`, `ui::adapters::author_work_summary`, `AuthorWorkRow`, `DeskIndex`) đã nối `views` theo `#514` ([§11](#11-giao-diện-bàn-viết-design-r3-514) và [LayoutSpec Lượt xem r3](design.md)): `D-01` (**Thấm → Nhận xét → Lượt xem**), `D-02` (bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”), `UX-01..10` (icon `visibility-outline`, định dạng `1.234`, “—” kèm lý do cho `not_started`/`unavailable` và nhãn ẩn cho `never_public`, “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`, giải thích `#views-explainer` dùng ngưỡng `WorkViewDurationPolicy::DEFAULT`).
 
-### 9.5 Bằng chứng và nghiệm thu
-
-Chạy trên nhánh `feat/342-work-view-reads` (base `develop@002cc12`), Linux, PostgreSQL 17.11
-trong container tạm.
-
-| Phép kiểm | Ranh giới | Kết quả |
-| --- | --- | --- |
-| `cargo test -p vink-app --lib -- author_work work_view::count` | unit/contract | PASS, 4 test |
-| `cargo test -p vink-app --test postgres -- work_view author_work --test-threads=4` | postgres + router HTTP | PASS, 24 test, 1 measurement cũ ignored |
-| `cargo xtask verify unit app` | unit/contract | PASS, 413 test (409 + 4) |
-| `cargo xtask verify postgres` (`RUST_TEST_THREADS=4`) | postgres: store 6; App 283 PASS, 7 ignored; Identity 55; Notifications 23; binary thật, backup/restore | PASS |
-| `cargo xtask verify quick` | fmt, clippy server và wasm, doctest, Reader SSR boundary, unit, repository checks (decisions, links, boundaries) | PASS |
-| `cargo xtask decision query VDR-WORK-VIEWS` | registry | `current`, r1, `PRODUCT_CONFIRMED`, SHA-256 `cfb789cc…`, snapshot `8a322aed…` không đổi |
-
-| AC | Phép kiểm | Kết quả, gap |
-| --- | --- | --- |
-| AC-01 | `only_the_owner_reads_views_and_no_public_surface_depends_on_them`: chủ đọc được (kể cả khi gửi `If-None-Match`); thành viên khác không thấy W; khách `401`; Identity lỗi `503`; tất cả `no-store`, không `ETag`. Trạng thái qua thay revision, riêng tư, công khai lại (`shared_timeline_oracle_on_postgres` đọc lại sau từng bước của `scenario.json`), rút sau duyệt qua route ca duyệt thật rồi công khai r2 (`views_survive_review_withdrawal_and_count_on_after_republication`) | PASS postgres. Xóa tác phẩm và admin gỡ cả bài: không có route (OQ-2, OQ-4). API công khai: không có theo VIEW-07 |
-| AC-02 | Luật thuần 15 ca (`read_rule_distinguishes_measured_zero_from_no_number`); trên PostgreSQL: `not_started`, `never_public`, “Tính từ”, 0 thật rồi 1 (`author_reads_the_states_the_write_path_produces`); lỗi bảng tổng → `unavailable` mà tên/trạng thái/Thấm còn, lỗi Thấm mà Lượt xem còn, một hàng không nhất quán chỉ mất số của nó (`a_views_failure_is_independent_of_the_rest_of_the_row`) | PASS unit + postgres. Trễ hội tụ: không áp dụng (ghi đồng bộ) |
-| AC-03 | Câu lệnh đếm từ sự kiện sqlx: trang 1/24/100 đều 7, mỗi loại SELECT đúng 1 (`views_read_is_one_batch_statement_for_any_page_size`); sau một lượt mới, Reader và danh sách công khai trả `304` với validator cũ, byte Reader không đổi, không JSON/HTML công khai nào có `views`/`counted_since`/“Lượt xem”; chuyển riêng tư thì validator cũ nhận trang ẩn `200` `no-store` | PASS postgres |
-| AC-04 | §9.2–§9.4, hợp đồng HTTP, hai fixture; unit so serializer với fixture; PostgreSQL so hình dạng phản hồi thật với ví dụ cùng trạng thái | PASS unit + postgres. Chưa có browser vì không đổi Web |
-
 ## 10. Thu nhận HTTP và tín hiệu Reader (#343 · PR1)
 
 Nguồn: [#343](https://github.com/loveoverflowcom/vink/issues/343) và delta `#340` ngày 25/11/2026.
@@ -365,58 +306,6 @@ Theo chỉ dẫn trực tiếp của chủ sản phẩm ngày 25/11/2026, phần
 - **Icon & token:** bổ sung `visibility-outline` từ `google/material-design-icons@10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7` vào [`icons.json`](../../../packages/ui-system/shared/icons.json) (đối chiếu SHA-256) và tái sinh `icons.rs`/`VinkIcons.kt` bằng `cargo xtask ui-tokens`; bổ sung helper `work_view_date_hcm` (`Asia/Ho_Chi_Minh`) (hiện ở [Web Work Views](../../../apps/vink-web/src/work_view.rs)) và `format_vi_count` (hiện ở [intl](../../../packages/vink-intl/src/lib.rs)).
 - **Hàng tác phẩm `AuthorWorkRow` (`D-01`/`D-02`):** giữ thứ tự cố định **Thấm → Nhận xét → Lượt xem** (`pen-flight` 22px, `chat-bubble-outline` 20px, `visibility-outline` 20px), bỏ hoàn toàn nút/link “Đọc” / “Đọc bản công khai”, vùng giữ chỗ và tab stop cũ (`.vk-author-work__reader`); nối API thật cho 4 trạng thái `counted` (gồm `0` và `Tính từ dd/mm/yyyy`), `not_started` (`— Chưa bắt đầu thống kê`), `never_public` (ẩn khỏi dòng số liệu, giữ nhãn ẩn screen reader) và `unavailable` (`— Chưa tải được`); giữ số lịch sử (`OQ-1 = A`) ở bài riêng tư/đã ẩn sau kiểm duyệt; dùng tonal chọn lọc cho nhãn trạng thái và nâng cấp nút `Xem kiểm duyệt` sang `ButtonVariant::Tonal` + icon `verified-user`.
 - **Giải thích độ phủ (`UX-07`):** thêm nút `#views-explainer-trigger` (chỉ hiện khi danh sách có tác phẩm không ở `never_public`) và sheet `#views-explainer` (`DialogKind::Sheet`, trả focus về trigger khi đóng/Escape/Back), đọc ngưỡng (`WorkViewDurationPolicy::DEFAULT`) và cửa sổ (`VIEW_WINDOW_HOURS`) từ `vink-work-view-policy` để giữ một nguồn cấu hình duy nhất; câu chữ nằm ở `apps/vink-web/src/work_view.rs`.
-
-### 11.2 Bằng chứng đơn vị, E2E và tự kiểm UI năm chiều
-
-Đây là bằng chứng của lần bàn giao trước review độc lập. Xem §12 để biết kết quả ở revision tích hợp.
-
-| Phép kiểm | Ranh giới | Kết quả thực tế |
-| --- | --- | --- |
-| `cargo test --locked -p vink-patterns --lib` | unit/SSR (`vink-patterns`) | PASS, 22/22 test (`format_vi_count`, `work_view_date_hcm`, `AuthorWorkRow` với thứ tự D-01, bỏ Đọc D-02, 4 trạng thái views, lịch sử `OQ-1=A`) |
-| `cargo xtask verify unit web --filter author_work` | unit/contract (`vink-web` SSR) | PASS, 3/3 test (fixtures `author.works.views*.json`, enum lạ, count âm, `views = None`) |
-| `cargo xtask verify unit ui` | unit (`vink-ui`) | PASS, 70/70 test |
-| `cargo xtask verify web --scenario desk --capture full` | Chrome + App + PG + Tailwind | PASS toàn bộ scenario `desk` tại run `1795597787117725000-33327`. Sau sửa 1 dòng CSS ở `#views-explainer-trigger` (`margin-inline-start`), pha `authorWorks` PASS (gồm assertion 1 dòng 44–48px tại 1440px, 24 ma trận `320/390/834/1440 × light/dark × 100/150/200%`, mở/đóng sheet `#views-explainer`) tại run `1795599062264813000-43827`; `draftDashboard` cùng run gặp timeout hydration dưới tải swap. |
-| `cargo xtask verify web --scenario desk --scenario reader --scenario standalone --capture checks` | Chrome đầy đủ | **NOT_RUN** (đã dừng tác vụ nền để bàn giao theo yêu cầu người dùng). |
-
-| Chiều UX | Kết quả / giới hạn |
-| --- | --- |
-| Functional | **PASS** unit/SSR/contract (`vink-patterns` 22/22, `author_work` 3/3) và Chrome `authorWorks` trước/sau sửa trigger; ca tích hợp end-to-end trong `work-views-smoke.mjs` (`reader` + `standalone`) cần chạy lại ở phiên review. |
-| Geometry | **PASS** 24 cấu hình trong `authorWorks` (`320/390/834/1440 × light/dark × text100/150/200%`): không tràn ngang, card bo 20px khe 8px, icon 22/20/20px, trigger `#views-explainer-trigger` 44–48px một dòng ở 1440px và nút `Xem kiểm duyệt` nằm trên bottom bar tại 390/text200%. |
-| Visual | **SCREENSHOT_INSPECTED** (mở trực tiếp PNG từ run `1795599062264813000-43827` đối chiếu bộ r3 `DESIGN_SPEC` / `LAYOUT_SPEC`): `1440` sáng/tối, `390` sáng, `320/150%` sáng, `320/200%` tối, `no-draft 390/200%` tối; kết hợp kiểm sheet `#views-explainer` `1440` sáng và `390` tối ở run `1795597787117725000-33327`. Giữ `DESIGN_PROPOSED`; giữ `DQ-05` (`<Timestamp>` đầy đủ) và `DQ-10` (secondary-container, không dùng tertiary) đang `OPEN`. |
-| Accessibility/Responsive | **PASS** tương phản CSS token từ runner `desk` (tối thiểu ≥ 4,5), focus title trên sheet `#views-explainer`, Escape/Close trả focus về `#views-explainer-trigger`, văn bản ẩn screen reader cho `never_public` và nhãn trạng thái. Screen reader có tên, OS touch/mobile thật, zoom trình duyệt thật: **NOT_RUN**. |
-| Interaction | **PASS** mở/đóng sheet `#views-explainer` bằng phím Enter/Escape và click, refresh thay đồng bộ `publication` + `views` không cướp focus khỏi `#draft-search`, 503 giữ snapshot stale, 403 xóa dữ kiện riêng. OS IME thật: **NOT_RUN**. |
-
-## 12. Đối soát độc lập PR #519
-
-Rebase `07a3aa8d` lên `origin/develop@4af0733f`. Xung đột ở bản đồ tính năng được giải bằng
-cách giữ các mục Tài khoản #523/#524 và mục Bàn viết r3. Các bản vá review hủy lượt ngay khi
-nhận tín hiệu đổi phiên, giữ nhãn và số liệu trong hàng ở 320 px/chữ 200%, tìm đúng tác phẩm
-mẫu khi Desk đã tạo 250 bản thảo và bỏ kết quả hồ sơ khi vùng Tài khoản bị hủy. Phép thử
-standalone dùng lối Bàn viết trên điều hướng chính của phiên bản tích hợp.
-
-| Phép kiểm | Revision và kết quả |
-| --- | --- |
-| `python3 ./tools/local-budget run -- cargo xtask verify postgres app --filter work_view` | **PASS 22/22** trên `0eed558c9692726efd2abdb68c1296d95ed0d374`, macOS arm64, PostgreSQL 17.11 tạm trên loopback. Bao gồm phiên đình chỉ, chống trùng, quyền tác giả, rollback, phiên bản công khai và ETag. DB, HTTP intake và fixture PostgreSQL giữ nguyên qua các bản vá Web. |
-| `cargo fmt --all -- --check`, `cargo xtask verify static tokens`, `cargo xtask verify static repo` | **PASS** tại `96fbf0fb`, 16 file sinh khớp. Marker r1 active và signoff r1 giữ nguyên. |
-| `cargo xtask verify web --scenario desk --scenario reader --scenario standalone --capture checks` | Run `1795603257900796000-47616` tại `6057b8f1`: **PASS** `desk`, `desk-guest`, `reader`, `reader-views` và ca 10 đọc lại 3 lượt từ PostgreSQL trên Bàn viết sau kịch bản 250 nháp. `standalone` **FAIL** khi fixture còn trỏ vào nút Bàn viết cũ. |
-| `cargo xtask verify web --scenario reader --capture checks` | Run `1795604497850188000-51942` tại `96fbf0fbc7ce08dce4160495bbd1150eb98aeec9`, Chrome 158.0.8127.89 và PostgreSQL tạm. **PASS** `reader` và pha `reader-views`, gồm ca 10 đọc 3 lượt thật lên Bàn viết. |
-| `cargo xtask verify web --scenario standalone --capture checks` | Run `1795604387699622000-51303` trên cùng `96fbf0fb`. **PASS** CSR với App/Identity thật, E-41 và kiểm tra console sạch. |
-| PNG Bàn viết, `--capture full` | Run `1795602810495643000-45926` tại `1c0dd1cd`. Đã mở ảnh Bàn viết 1440 sáng/100%, 390 tối/100%, 320 và 390 tối/200%, sheet 1440 sáng và 390 tối. Các thay đổi sau run nằm ở fixture E2E và callback Hồ sơ Tài khoản. |
-
-Lượt gộp `reader` và `standalone` đầu tiên trên `96fbf0fb` mất phản hồi DevTools trong 30 giây tại `reader-views`. Hai lượt chạy riêng ở trên hoàn tất trên cùng SHA.
-
-| Chiều UX | Kết quả và giới hạn |
-| --- | --- |
-| Functional | **PASS** trên Bàn viết SSR/hydration. Ca 10 đọc số thật sau Reader. 4 trạng thái và số lịch sử được kiểm qua các phản hồi mẫu trên bề mặt Bàn viết thật. |
-| Geometry | **PASS 30/30** ở 320/390/834/1024/1440 px × sáng/tối × cỡ chữ 100/150/200%. Phép đo kiểm tràn của trang và từng thẻ, trạng thái và hàng số liệu. |
-| Visual | **PASS** đối chiếu [bộ ảnh r3](https://drive.google.com/drive/folders/1QtovsyJfBO-98GJXGb_2ysR4Wa6trd_3). Bố cục hàng, thứ tự số liệu, nhãn chờ duyệt secondary và nút tonal khớp LayoutSpec. Mốc tham chiếu `fidelity: NO_APPROVED_REFERENCE`. |
-| Accessibility/Responsive | **PASS** reflow chữ lớn, cây DOM có nhãn ẩn cho `never_public`, focus hiện và tương phản Desk qua runner. Trình đọc màn hình, chạm trên thiết bị thật và zoom hệ điều hành **NOT_RUN**. |
-| Interaction | **PASS** Enter mở sheet, Escape/Đóng/Back trả focus, xác nhận cả sau khung hình Back. E-41 dùng phiên thật bị thu hồi và giữ phản hồi đọc lại để kiểm tra hủy lượt trước khi phiên xác nhận lại. |
-
-`VDR-WORK-VIEWS@r1` vẫn active và `PRODUCT_CONFIRMED`. `VDR-WORK-VIEWS@r2`
-`PENDING`, CHOICE và LayoutSpec r3 `DESIGN_PROPOSED`, `DQ-05` và `DQ-10` `OPEN`.
-Phạm vi triển khai còn lại lúc đó gồm các route xóa của OQ-2 và gỡ cả bài của OQ-4. §13 ghi
-hiện trạng sau #550.
 
 ## 13. Vòng đời và xóa tài khoản (OQ-1/OQ-2/OQ-4)
 
@@ -488,81 +377,17 @@ không thấy tác phẩm. Ghi một lượt không đổi byte hay `ETag` của
 `/publication` (`only_the_owner_reads_views_and_no_public_surface_depends_on_them`). Lượt này không
 đổi đường đọc.
 
-### 13.4 Bằng chứng
+## 14. Bằng chứng
 
-Chạy trên nhánh `fix/work-views-lifecycle` (base `develop@91191186`), Linux x86_64 (không phải
-Mac mini như prompt ghi), PostgreSQL `17.11-alpine` tạm trên loopback, build trong scope giới hạn
-RAM 12 GB. Regression cuối chạy trên commit `e9b4bbfc`; commit sau chỉ thêm dòng kết quả này.
+Mỗi dòng là kết quả tại SHA ghi kèm, không phải trạng thái của HEAD.
 
-| Lệnh | Ranh giới | Kết quả |
+| Phạm vi | Lệnh | Kết quả |
 | --- | --- | --- |
-| `cargo test -p vink-app --test postgres -- work_view account_deletion --test-threads=4` | postgres + router Axum | **PASS 29/29** (5 test mới, 24 cũ của `#341`–`#343` và `#550`) |
-| Đối chứng âm 1: tạm bỏ nhánh `account_deletions` trong `record_view` | postgres | **FAIL đúng** 4 test: 3 test mới và test của `#550` |
-| Đối chứng âm 2: tạm bỏ `FOR KEY SHARE OF p` | postgres | **FAIL đúng** `a_private_view_decided_first_leaves_no_receipt_after_the_author_deletion` (xóa không còn chờ lượt) |
-| `cargo fmt --all -- --check`, `cargo clippy -p vink-app --test postgres -- -D warnings` | format, lint | PASS |
-| `cargo xtask decision validate` | registry | PASS, 156 revision, snapshot `eb01b0eb95e1d0247f37215b62f7273388ffbfd063977d675bd540e1b858e541` |
-| `cargo xtask decision query VDR-WORK-VIEWS --history` | registry | `r1` `PRODUCT_CONFIRMED` `cfb789cc…`; `r2` `PENDING` `f6a3bcb7b8d27b188d18878e68efa1c04bb776ccaf0a06c3f27c57aded904a60` |
-| `cargo xtask verify changed --base 91191186 --head e9b4bbfc --expect 7675449f62ed26eb` (`RUST_TEST_THREADS=4`) | static docs, check app ×3, unit app (446) + `document_budget` + `ssr_boundary`, unit notifications, unit web, postgres app (319 PASS, 7 ignored) | **PASS** 10/10 check đã chọn; không phải PASS toàn lane hay merge gate |
+| Đường ghi (#341) | `cargo xtask verify postgres app --filter work_view` | 22/22 PASS tại `0eed558c9692726efd2abdb68c1296d95ed0d374` |
+| Đọc theo quyền (#342) | `cargo test -p vink-app --test postgres -- work_view author_work` | 24 PASS, base `002cc12` |
+| Reader và Bàn viết (#519) | `cargo xtask verify web --scenario reader --capture checks` | PASS tại `96fbf0fbc7ce08dce4160495bbd1150eb98aeec9` |
+| Vòng đời, xóa tài khoản (#611) | `cargo test -p vink-app --test postgres -- work_view account_deletion` | 29/29 PASS tại `e9b4bbfc`; hai đối chứng âm FAIL đúng chỗ |
+| Nghiệm thu Epic #323 | `cargo xtask verify web --scenario reader --scenario standalone --scenario desk --capture checks` | PASS 5 pha tại `e07f5cdd` |
 
-Không chạy Kani/Quint: không đổi luật thuần `decide_view`/`read_view_count` hay mô hình nào.
-Không chạy browser: không đổi Web.
-
-### 13.5 Bản đồ AC-07/AC-08 của #323
-
-| AC | Đã có | Còn thiếu |
-| --- | --- | --- |
-| AC-07 | Luật và delta ở PRD §17, đặc tả §4/§7, `VDR-WORK-VIEWS@r2` (`PENDING`, `f6a3bcb7…`); `r1` và signoff giữ nguyên; ngưỡng một owner (`vink-work-view-policy`, §10); fixture và hợp đồng (§9.3, §10.2); lượt này đồng bộ L-10/L-11/L-14, §5, §9, §11 và hợp đồng intake với #550 | **Signoff `r2`** đúng revision/SHA-256 theo `VDR-DECISION-SIGNOFF@r1` (§13.6) |
-| AC-08 | Chrome + PostgreSQL thật ở PR #519 (§12): dưới ngưỡng, đúng ngưỡng, ẩn/tạm dừng, hủy điều hướng, prefetch/SSR/hydration, khách/thành viên/tự xem, 24 giờ, quyền, `503` retry cùng `event_id`, CSR standalone E-41. Mất phản hồi sau commit ở server: `lost_answer_and_restart_replay_without_effect` và replay HTTP | **Mất phản hồi sau commit ở ranh giới trình duyệt** (`NOT_RUN`: smoke chỉ có `503` trước commit). Cần một pha `work-views-smoke.mjs` chặn phản hồi `204` sau khi server đã ghi |
-
-### 13.6 Chuẩn bị signoff `VDR-WORK-VIEWS@r2`
-
-Lượt này không sửa payload `r2` nên hash giữ nguyên. Các câu chốt 25/11 trên #323/#340 là lời
-chốt sản phẩm, chưa phải signoff payload. Câu hỏi cần gửi chủ sản phẩm, nguyên văn:
-
-> Bạn duyệt `VDR-WORK-VIEWS@r2` (SHA-256 `f6a3bcb7b8d27b188d18878e68efa1c04bb776ccaf0a06c3f27c57aded904a60`,
-> `docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml`) để tôi ghi signoff không?
-
-Chỉ khi có câu trả lời của chính chủ sản phẩm cho đúng câu này mới chạy
-`cargo xtask decision signoff VDR-WORK-VIEWS@r2 f6a3bcb7… <INPUT>` và trích nguyên văn câu đó.
-Tới lúc đó `r2` giữ `PENDING`, marker `active VDR-WORK-VIEWS@r1` giữ nguyên.
-
-### 13.7 Phần còn mở tại PR #611
-
-**Snapshot lịch sử, không phải backlog HEAD.** #691 đã có route xóa tác phẩm và writer gọi `erase_work` ([owner Publication](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691)). Admin không có quyền xóa tác phẩm; thu hồi công khai là nghiệp vụ khác. §14 có bằng chứng mất ACK sau commit ở lượt sau #611. Tra current/head ở README miền.
-
-| Mục | Trạng thái | Owner |
-| --- | --- | --- |
-| Route tác giả xóa tác phẩm (L-10, `PUB-04`) | `CONDITIONAL_DEFERRED`: PR đầu tiên đưa route vào phải gọi `erase_work` (hoặc xóa `works`) trong giao dịch và có test như §13.2 | Publication |
-| Admin gỡ cả bài (L-14, `PUB-05 C`, `OQ-4`) | `CONDITIONAL_DEFERRED`: route phải giữ hàng Lượt xem, +0, và có test đọc lại | Publication / Moderation |
-| Signoff `r2` | `PENDING` | Chủ sản phẩm |
-| Mất phản hồi sau commit ở trình duyệt (AC-08) | `NOT_RUN` | Web (`#343` owner) |
-| `O-08` purge vật lý | `OPEN`, tách khỏi OQ-2 | Publication |
-
-## 14. Nghiệm thu Web của Epic #323 trên Mac mini
-
-**Bằng chứng lịch sử, không tái sử dụng như PASS hiện tại.** Đối chứng `95dcca81`, bản sửa `e07f5cdd`, probe `acfead02`. Hai lỗi đã quan sát: timer CSR trước khi thân bài vào DOM và danh sách cũ còn hiện lúc đổi phiên. [Biên bản đầy đủ](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L586-L673).
-
-### Kịch bản và kết quả
-
-Ca điều hướng/visibility/revision và ngưỡng 4.999/5.000 ms; mất ACK sau commit và retry cùng UUID; quyền đọc và fence đổi phiên. Phép thử sheet giải thích và layout Desk thuộc UI cũ, không còn là mục tiêu hiện tại sau #706/#894. [Ma trận hiện hành](README.md#trien-khai), [Mô tả từng ca chạy lịch sử](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L595-L618).
-
-### Kiểm chứng cục bộ
-
-Mac mini arm64, Chrome 158.0.8127.89, PostgreSQL 17.11 loopback. Run đối chứng `1795784525688374000-28014`; run tích hợp `1795785124568746000-31560` ở `e07f5cdd` / `acfead02`.
-
-| Lệnh lịch sử | Kết quả trong phạm vi lần chạy |
-| --- | --- |
-| `cargo xtask verify web --scenario reader --scenario standalone --scenario desk --capture checks` | PASS 5 pha (SSR, CSR, App/Identity/PG scratch) |
-| `cargo xtask verify unit web --filter work_view` | 8/8 |
-| `cargo test --locked -p vink-work-view-policy` | 3/3 |
-| `cargo xtask verify postgres app --filter work_view` | 27/27 |
-
-Không kiểm touch vật lý hoặc screen reader vật lý. [Kết quả chi tiết, phạm vi UX và bảng lệnh](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L619-L638). Không chạy lại trong lượt dọn tài liệu.
-
-### Độ trễ và tài nguyên
-
-**Số đo lab lịch sử**, 72 mẫu dev trên cùng host, ba mẫu mỗi ô; không so trực tiếp với release/production hoặc bundle hiện tại. [Bảng trung vị, waterfall, timer/listener và giới hạn phép đo](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L639-L653). Benchmark hiện hành theo [Web Performance](../../engineering/web-performance-baseline.md).
-
-### Đối chiếu acceptance
-
-**Acceptance tại mốc Epic #323**, không đánh dấu đạt ở HEAD. [Ma trận AC-01..10 và giới hạn gốc](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L654-L673). Tra [README miền](README.md) cho requirement/implementation/evidence; [Publication #691](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691) cho xóa tác phẩm. Không tự chốt các proposal đang PENDING.
+`NOT_RUN`: trình đọc màn hình, chạm trên thiết bị thật, IME hệ điều hành. `O-08` (purge vật lý)
+còn `OPEN`. Bảng AC, đối chứng âm, số đo và lượt chạy: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/work-views/implementation.md).

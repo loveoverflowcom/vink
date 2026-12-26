@@ -20,7 +20,7 @@ Screen #desk — tìm lại và viết tiếp
 
 Delta #213 ngày 15/11/2026 thay phần resume của R6: bỏ toàn bộ card và disclosure,
 không dựng hàng resume thay thế; controls nằm ngay sau header. Không tải manuscript để làm card.
-Tìm vẫn gập dấu/case/NFC–NFD/Đ/whitespace, giữ dấu câu và “Chưa đặt tên”; nhãn phạm vi mới
+Tìm vẫn gập dấu/case/NFC–NFD/Đ/whitespace, giữ dấu câu và “Bản nháp mới”; nhãn phạm vi mới
 chỉ được bật khi consumer dùng API server. Input đang gõ khác query đã áp dụng: Enter hoặc
 submit commit cùng intent, composition không commit. Clear xóa và áp query rỗng khi không
 composing. Sort áp ngay với query đã commit; không nuốt chữ đang nhập.
@@ -47,7 +47,7 @@ terminal chỉ khi server không còn cursor, không khi lỗi hoặc đạt gi�
 | State | Hiển thị và phục hồi |
 | --- | --- |
 | First loading | Khung Bàn viết, trạng thái “Đang mở Bàn viết…”; chưa claim rỗng |
-| First-use empty | Head không lọc đã tải thành công và rỗng: một CTA tạo bản thảo đầu tiên; search vẫn có mặt |
+| First-use empty | Head không lọc đã tải thành công và rỗng: một CTA tạo bản thảo đầu tiên; hàng công cụ ẩn, trừ khi đang gõ |
 | Search pending | Controls/input giữ node; vùng kết quả báo đang tìm đúng query đã commit |
 | No results | Giữ Tạo bản thảo/controls; không có kết quả cho query, không đổi thành first-use |
 | Refresh | Giữ dữ liệu/focus khi chờ; thành công thay toàn chain, thông báo tải lại từ đầu |

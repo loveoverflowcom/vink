@@ -12,7 +12,7 @@ lựa chọn API ở [taxonomy-api](taxonomy-api.md). Luồng và bằng chứng
 
 ## Brief
 
-- **Người dùng / tác vụ:** tác giả đang ở Bàn viết `/ban-viet/{id}` muốn gắn một dạng bài (tối đa 1) và
+- **Người dùng / tác vụ:** tác giả đang ở Bàn viết `/desk/{id}` muốn gắn một dạng bài (tối đa 1) và
   tối đa 3 chủ đề từ danh mục curated cho **bản nháp** của mình, rồi lưu, mà không mất chữ và không hiểu
   “đã lưu thẻ” thành “đã công khai”.
 - **Nội dung / hành động chính:** bản thảo vẫn là chính; thẻ là thông tin phụ. Hành động chính vẫn là
@@ -49,7 +49,7 @@ ngừng dùng/lỗi có chữ + icon, không chỉ màu.
 
 ```text
 LayoutSpec: A inline Thông tin tác phẩm, rev 1; selected bởi agent thực hiện #99
-Context: tác giả, Bàn viết /ban-viet/{id}, bản nháp riêng; dữ liệu thật qua API, mẫu chỉ trong gallery
+Context: tác giả, Bàn viết /desk/{id}, bản nháp riêng; dữ liệu thật qua API, mẫu chỉ trong gallery
 Sources: develop@f23df33; apps/vink-web/src/pages/desk.rs, desk_state.rs; vink-patterns; vink-ui field/action;
          tokens.json 0.5.x; HTTP v1 Work tags. Gap: VinkDesign NOT_INSPECTED
 

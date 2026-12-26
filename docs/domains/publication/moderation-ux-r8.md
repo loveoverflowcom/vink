@@ -36,11 +36,11 @@ artboard trước khi ghi kết quả.
 | --- | --- | --- |
 | QĐ-01 | Hướng A: kết quả kiểm duyệt đứng đầu (24/600, icon màu, không ô nền) → một thẻ tác phẩm + trạng thái công khai → lời nhắn (nhãn hiện “Lời nhắn kiểm duyệt”) → hàng mở rộng Lịch sử. Tiêu đề dialog “Kiểm duyệt” hạ về 14/600 màu phụ. Thay R7 CHOICE-02. | 4 |
 | QĐ-02 | Không hiện RevisionId thô, không đánh “Bản N” phía client. Bỏ nhãn “Thời điểm chụp bản / quyết định”; dùng “Quyết định lúc …” dưới kết quả và “Tạo lúc …” cạnh link bản. | 3, 4 |
-| QĐ-03 | “Xem bản đã gửi” luôn neo WorkId + RevisionId và có cho mọi bản đã gửi duyệt. “Xem trang công khai” (Reader `/tac-pham/{id}`) là link phụ, chỉ khi có pointer, đặt trên dòng trạng thái công khai. Hai link không thay thế nhau. “Đang công khai bản này” chỉ khi pointer.revision_id = revision đang xem. | 3, 4 |
+| QĐ-03 | “Xem bản đã gửi” luôn neo WorkId + RevisionId và có cho mọi bản đã gửi duyệt. “Xem trang công khai” (Reader `/w/{id}`) là link phụ, chỉ khi có pointer, đặt trên dòng trạng thái công khai. Hai link không thay thế nhau. “Đang công khai bản này” chỉ khi pointer.revision_id = revision đang xem. | 3, 4 |
 | QĐ-04 | Màn “Bản đã gửi” chỉ cho chủ tác phẩm, lifecycle Active, tài khoản chưa xóa, bản đã gửi duyệt. Còn lại → 404, đúng ranh giới của `/publication/review`. | 2, 3 |
 | QĐ-05 | Nội dung đi qua cùng projection với `/publication` và renderer chỉ đọc của Reader; không kéo Thấm, Nhận xét, lượt xem hay logic pointer. | 2, 3 |
 | QĐ-06 | API chỉ trả `work_id, revision_id, title, document, tags, created_at`; kết quả trên banner lấy từ `/publication/review` tải song song. | 2, 3 |
-| QĐ-07 | “Sửa bài” có trong dialog theo đúng luật của trang exact: quyết định hiện hành, server báo `action_required`, chưa có hồ sơ xem xét lại. Link thật tới `/ban-viet/{id}`, đi qua leave guard. | 4 |
+| QĐ-07 | “Sửa bài” có trong dialog theo đúng luật của trang exact: quyết định hiện hành, server báo `action_required`, chưa có hồ sơ xem xét lại. Link thật tới `/desk/{id}`, đi qua leave guard. | 4 |
 | QĐ-08 | Xem xét lại là một bước thay nội dung dialog: focus vào ô lý do; ←, Hủy hoặc Esc về kết quả, giữ chữ, focus nút Xem xét lại; Esc lần nữa mới đóng. CTA “Gửi yêu cầu”, Hủy dạng text. | 4 |
 | QĐ-09 | Quyết định cũ (WorkId + RevisionId + DecisionVersion): chip “Quyết định trước đây” cạnh kết quả, một dòng nói trạng thái hiện tại của chính bản đó, không nút hành động. | 4 |
 | QĐ-10 | Bốn PR tuần tự: SSOT + sửa viền focus → API đọc bản → màn Bản đã gửi → UX R8. Không migration. Regression Web đầy đủ sau PR cuối. | 1–4 |

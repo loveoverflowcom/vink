@@ -40,7 +40,7 @@ Product dùng logo, font và màu Vink. Trang `/me` giữ rail/thanh dưới. Th
                              Mã 6 chữ số (OtpField) → Xác minh (Filled, không icon) → Dùng cách khác (Text)
     #pen-name-form           chỉ khi máy chủ yêu cầu (`needs_principal`), KHÔNG hiện vạch tiến độ:
                              Họ tên hoặc bút danh + trợ giúp → Tiếp tục (Filled, không icon)
-  Đã hoạt động               Quyền riêng tư → Email chỉ đọc → Giao diện → Đăng xuất → Xóa tài khoản
+  Đã hoạt động               Quyền riêng tư → Quản lý tài khoản → Giao diện → Thông báo → Đăng xuất
 ```
 
 **Responsive.** Trên màn rộng (≥ 760px), `#auth-card` rộng 440px, đệm 32px, bo 28px, neo gần mép trên
@@ -136,7 +136,7 @@ Mức tối thiểu 15 ký tự dưới đây thuộc đề xuất
 và một input thật (`autocomplete="one-time-code"`) cho bàn phím, tự điền, chọn chữ và dán cả mã. Bỏ khoảng trắng khi
 dán, giữ số 0 đầu. Không áp dụng thay đổi này cho khôi phục mật khẩu hoặc xóa tài khoản.
 
-**Interaction và accessibility.** `GuestAuth` dùng chung cho `/toi` và Reader. Nút Text và
+**Interaction và accessibility.** `GuestAuth` dùng chung cho `/me` và Reader. Nút Text và
 Tonal đổi mode tới đích xác định, đưa focus tới ô đầu. Các mode cùng một URL.
 Refresh nền giữ focus và chữ khi phiên không đổi. Nhãn HTML và mô tả nối với trường; nút hiện/ẩn có tên
 và trạng thái nhấn, không submit; click khi đang nhập giữ focus/selection, bàn phím giữ focus ở

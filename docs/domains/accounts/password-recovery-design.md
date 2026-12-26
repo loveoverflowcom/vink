@@ -5,7 +5,7 @@ Nguồn: [đặc tả recovery](password-recovery.md),
 [Auth Password Web](password-authentication-design.md), `/toi` và component hiện có tại `4c78601`.
 Không có mốc thị giác recovery đã duyệt: `NO_APPROVED_REFERENCE`.
 
-Hai hướng cùng ca khó “gửi lại mã nhưng thư cũ tới muộn”: A, một luồng inline trong `/toi`,
+Hai hướng cùng ca khó “gửi lại mã nhưng thư cũ tới muộn”: A, một luồng inline trong `/me`,
 nhãn “Dùng mã cho yêu cầu đang mở trên trình duyệt này”, đường xin lại và quay về login; B, route recovery riêng
 với cùng step/error, dễ deep-link nhưng thêm routing/history trong khi không dùng link token.
 Đề xuất A vì không cần route/token URL mới, tái dùng form owner/AuthGate; không là signoff.

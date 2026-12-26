@@ -175,9 +175,9 @@ lần đọc. Item dùng cùng projection với WorkCard của Khám phá, gồm
 | `excerpt` | Tùy chọn, trích từ revision đang công khai, không bao giờ từ bản nháp. Giữ xuống dòng của thơ. Bỏ field khi revision không có chữ sau nhan đề. |
 | `first_published_at` | Tùy chọn, RFC 3339. Chỉ có khi lịch sử Publication ghi mốc `exact`. Bỏ field với bài legacy hoặc chưa rõ lịch sử, không thay bằng `published_at` của pointer. |
 | `tags` | Luôn có. Thẻ đang hoạt động của metadata snapshot gắn với publication, dạng trước rồi chủ đề, như `WorkCard.tags`. `[]` khi publication không có snapshot. |
+| `stats` | Tùy chọn. Tổng Thấm, Nhận xét và Lượt xem công khai như `WorkCard.stats` (#1191). |
 
-Item không mang byline (trang đã nêu tác giả), `published_at` của pointer, số Thấm/nhận xét
-hay lượt xem riêng. Client trước #587 bỏ qua field mới; client mới đọc item chỉ có nhan đề
+Item không mang byline (trang đã nêu tác giả) hay `published_at` của pointer. Client trước #587 bỏ qua field mới; client mới đọc item chỉ có nhan đề
 như mọi field tùy chọn đều vắng.
 
 Lấy Handle, lifecycle, Bio đã lọc và bài đang public cùng một snapshot PostgreSQL. Trang

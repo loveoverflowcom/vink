@@ -218,8 +218,8 @@ Trạng thái sau §11 (10/11/2026): **đã xử lý trong code** = có implemen
 
 1. **Đã trả lời 10/11/2026:** chủ sản phẩm **không** chọn UX chỉ-mã-email; yêu cầu username + mật
    khẩu làm phương thức chính (§12). Web/App/Identity đã có luồng mật khẩu. Xem [mốc mở production](authentication-operations.md#31-production-username-mật-khẩu-và-mã-email).
-2. **Một phần:** mail transport dùng Resend HTTPS API + outbox bền; **còn mở:** kiểm egress, giao thư thật
-   qua API từ domain Vink, SPF/DKIM/DMARC, bounce/complaint và chi phí thật.
+2. **Một phần:** mail transport dùng Resend HTTPS API + outbox bền; **còn mở:** SPF/DKIM/DMARC,
+   bounce/complaint và chi phí thật.
 3. **Một phần:** rate limit theo mạng nguồn (trusted proxy) + trần Identity, log giám sát; **còn
    mở:** biên/WAF chống flood thể tích, quy trình phục hồi tài khoản, thông báo về địa chỉ cũ khi đổi
    email.
@@ -238,7 +238,7 @@ Trạng thái sau §11 (10/11/2026): **đã xử lý trong code** = có implemen
    limit biên, retention, thông báo đổi email, fence đình chỉ tại commit; giữ contract v1.
 2. **Phiên + API được bảo vệ:** UI đăng nhập/đăng xuất Leptos, `GET /auth/session` trong shell, thử
    trình duyệt (cookie, reload, hai tab) — **đã có cho Web trong môi trường thử**
-   ([Auth Web](web-authentication.md)). Còn: đổi bút danh, HTTPS/domain thật, trình duyệt khác.
+   ([Auth Web](web-authentication.md)). Còn: trình duyệt khác.
 3. **Native/CMP:** carrier Bearer cho app, lưu trữ an toàn, qualification Android/iOS.
 
 ## 11. Đường production (10/11/2026)
@@ -355,7 +355,7 @@ cùng tài khoản** (Argon2id, chuỗi PHC, rehash khi tham số đổi): đó 
 3. Khôi phục tài khoản (O-11): ngày 13/11/2026 chủ sản phẩm xác nhận email và luồng riêng
    ([#181](https://github.com/loveoverflowcom/vink/issues/181)). [Đặc tả recovery](password-recovery.md)
    giữ proof reset riêng. Phần email tùy chọn trong O-11@r2 đã được #607 thay thế. Chính sách thu hồi phiên khi reset vẫn chờ signoff.
-4. Tài khoản mã email hiện có có thể thêm username và mật khẩu qua luồng triển khai bên dưới.
+4. Tài khoản mã email không thêm được mật khẩu sau đăng nhập (#703).
 5. Danh sách blocker §9 đổi trọng tâm: deliverability không còn chặn đăng nhập; thêm review lưu trữ
    mật khẩu, chống credential stuffing, và (sau) kiểm mật khẩu đã lộ.
 6. Số phận code mã email (giữ làm phụ/khôi phục hay gỡ bằng migration có chủ đích) do PR auth quyết
@@ -367,11 +367,11 @@ khai trên Identity (`vink-identity`) và App (`vink-app`):
 - Bảng `account_passwords` (FK `accounts`, username UNIQUE, password_hash, version) và `password_login_attempts` (throttling 10 lần sai / 15 phút).
 - Đăng nhập kiểm Argon2id với hash giả khi username không tồn tại. Với cùng đầu vào, cả hai nhánh
   thử cùng các dạng mật khẩu. Nhánh tương thích 10–128 byte cho phép dùng chính mật khẩu của hash
-  cũ trước NFKC. Đăng ký luôn áp dụng `O-12@r2`.
+  cũ trước NFKC. Đăng ký áp mức 15–128 ký tự theo `O-12@r3` (`PENDING`).
 - Identity contract v1: `POST /identity/v1/password/register` và `POST /identity/v1/password/sign-in`.
-- App HTTP v1 edge: `POST /api/v1/auth/register` và `POST /api/v1/auth/login`, rate limit theo mạng nguồn (`PASSWORD_REGISTER` 5/giờ, `PASSWORD_LOGIN` 15/15 phút) trong PostgreSQL, phát cookie `__Host-vink_session`, thu hồi phiên cũ.
+- App HTTP v1 edge: `POST /api/v1/auth/password/register` và `POST /api/v1/auth/login`, rate limit theo mạng nguồn (`PASSWORD_REGISTER` 5/giờ, `PASSWORD_LOGIN` 15/15 phút) trong PostgreSQL, phát cookie `__Host-vink_session`, thu hồi phiên cũ.
 - `VINK_AUTH_SIGN_IN` vẫn mặc định `disabled` trong production. [Auth Web](web-authentication.md)
-  đã có form mật khẩu. CMP và khôi phục mật khẩu (`O-11`, `OPEN`) còn thiếu.
+  đã có form mật khẩu. Khôi phục mật khẩu có code, đóng ngoài fixture (`O-11` `OPEN`). CMP chưa có auth.
 
 ### Xác minh email khi tạo tài khoản (#607)
 

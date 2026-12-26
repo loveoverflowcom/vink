@@ -7,8 +7,7 @@ Baseline ban đầu `develop@be2b69e490d7637f6021c4b97062ed3859e09189`; lần me
 [epic #73](https://github.com/loveoverflowcom/vink/issues/73).
 Owner: `vink-app::domain::endorsement`; PR2/PR3 phải dùng cùng seam, không viết lại luật trong
 handler/SQL. Consumer transaction/HTTP có từ #81 ([runtime](implementation.md)); UI
-consumer đầu tiên là reader Web ([adapter](implementation.md#web-adapter-wp-04)); chưa có
-auth thật: epic AC-03 **PARTIAL**.
+consumer đầu tiên là reader Web ([adapter](implementation.md#web-adapter-wp-04)).
 
 ## Registry traceability duy nhất cho LVE
 

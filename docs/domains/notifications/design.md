@@ -71,12 +71,12 @@ Hierarchy: bốn ô bằng nhau cho phiên có notification_scope; ba ô công k
   Badge số trên mobile giới hạn chữ ở 16 CSS px để 99+ chừa tâm glyph ở 320 px, chữ 200%.
 Sizing: vùng chạm ≥ 44 × 44 CSS px; thanh dưới chừa safe area, chiều cao đo theo nội dung.
 Responsive: 760–1099 rail 96 nhãn dưới icon và badge ở góc icon; ≥ 1100 theo preference, rail 220
-  đặt badge cuối hàng. Chữ ≥ 150% trên rail dùng link /thong-bao.
-Themes: nền rail = bg-page; rail ở popover mở hoặc /thong-bao dùng primary-container.
+  đặt badge cuối hàng. Chữ ≥ 150% trên rail dùng link /notifications.
+Themes: nền rail = bg-page; rail ở popover mở hoặc /notifications dùng primary-container.
 States: fresh/stale dương hiện cùng kiểu số (tối đa 99+); fresh/stale bằng 0 hoặc unavailable ẩn badge.
 Interaction: mobile dùng link native (tap, click hoặc Enter); rail giữ Enter/Space cho popover và
   fallback link. Khi resize popover xuống mobile, đóng dialog và focus #noi-dung.
-Accessibility: tên theo §9; aria-current=page ở /thong-bao. Chỉ nút rail mở dialog có
+Accessibility: tên theo §9; aria-current=page ở /notifications. Chỉ nút rail mở dialog có
   aria-haspopup=dialog, aria-expanded và aria-controls.
 Invariants: không đưa dữ liệu của phiên cũ sang phiên mới. Dùng cùng tập đích ở mọi nơi thanh dưới
   hiện, kể cả Reader. Editor tiếp tục ẩn thanh này. Tên, glyph và vùng focus không đổi vì badge.
@@ -124,7 +124,7 @@ Invariants: một modal tại một lúc; popover không nằm trong cây AX khi
 Compare: d-x-light/dark, d-c-light, d-c-dark(stale), comp-states-*, comp-inter, cmp-pop
 ```
 
-## 4. Trang `/thong-bao`
+## 4. Trang `/notifications`
 
 ```text
 Screen #thong-bao — mặc định < 760 và deep link; desktop dùng cùng nội dung trong #noi-dung
@@ -179,7 +179,7 @@ Compare: comp-row, comp-lead, comp-anatomy
 ```text
 Screen #decision-work — vùng Kết quả kiểm duyệt của Bàn viết (#477)
   Column (≤ 768; panel bg-content bo 20, không card lồng)
-  Link #back "← Bàn viết" (nhãn nói đích `/ban-viet`, #975 XB-05)
+  Link #back "← Bàn viết" (nhãn nói đích `/desk`, #975 XB-05)
   Panel #panel
     Heading h1 nhan đề · Text #sub "Bản N · giờ quyết định" (+ "Quyết định cũ")
     Region #verdict "Kết quả kiểm duyệt" — icon + nhãn ngắn (Từ chối | Đã duyệt | Chờ duyệt | Giữ nguyên),

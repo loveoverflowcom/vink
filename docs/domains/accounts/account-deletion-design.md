@@ -5,11 +5,11 @@ Nguồn nghiệp vụ [#297 · DEL-01–08](https://github.com/loveoverflowcom/v
 [#605](https://github.com/loveoverflowcom/vink/issues/605) thay vị trí điểm vào của r1;
 [#718](https://github.com/loveoverflowcom/vink/issues/718) chuyển điểm vào của thành viên.
 Thành viên Active chọn **Xóa tài khoản** trong [Quản lý tài khoản](account-profile-design.md#layoutspec),
-không còn hàng xóa cạnh Đăng xuất. Người đã đăng xuất mở trực tiếp `/toi?quan-ly=xoa` hoặc
+không còn hàng xóa cạnh Đăng xuất. Người đã đăng xuất mở trực tiếp `/settings/account/delete` hoặc
 chọn **Hỗ trợ quản lý tài khoản** trong Quản lý tài khoản. Auth khách không có hàng hỗ trợ này
 ([#848](https://github.com/loveoverflowcom/vink/issues/848)). Khi bị đình chỉ, liên kết hỗ trợ
 vẫn có trong trang Tài khoản. Các lối vào dẫn tới nút mở xác nhận riêng. Back
-về Quản lý tài khoản khi phiên Active, về `/toi` trong các trường hợp khác. Trang Login, Register,
+về Quản lý tài khoản khi phiên Active, về `/me` trong các trường hợp khác. Trang Login, Register,
 OTP, Chọn bút danh và Auth trong Reader không dựng biểu mẫu xóa. Đường dẫn trực tiếp không cấp phiên.
 Vùng xác nhận dùng TextField và Button chung, một cột với nút xuống hàng khi hẹp hoặc phóng chữ.
 

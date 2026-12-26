@@ -162,7 +162,7 @@ Với mọi tác giả, thu hồi r1 không phụ thuộc vào việc r2 đang c
 | Bị thu hồi xuất bản | Tác giả | Phản đối | Quyết định bất lợi của AI hoặc moderator, đúng phiên bản (MOD-10) | Hồ sơ mở; admin kết luận; đảo chỉ công khai lại khi ý định hiện hành trỏ đúng bản |
 | Bị thu hồi xuất bản | Tác giả | Chỉ mình tôi | Generation | Đóng trang và rút tên tác giả (`O-17@r2` mục 5) |
 | Đang hoạt động | Tác giả | Xóa | Phiên hợp lệ, chủ sở hữu, standing, receipt, generation | Provenance và URL theo bảng dưới. Đóng job, ca và phản đối; kết quả muộn `target_gone` |
-| Đang hoạt động | Chủ tài khoản qua DEL | Retire từng tác phẩm | Biên nhận DEL | Như tác giả xóa ở từng trạng thái. Hiện code ghi `removed` cho bài bị thu hồi xuất bản (§7) |
+| Đang hoạt động | Chủ tài khoản qua DEL | Retire từng tác phẩm | Biên nhận DEL | Như tác giả xóa ở từng trạng thái; bài bị thu hồi xuất bản ghi tác giả xóa, không trang thay thế |
 | `AuthorDeleted`, `Removed` | Bất kỳ | Mọi lệnh | — | Từ chối, không hồi sinh |
 | Đang hoạt động | Moderator, admin | Xóa tác phẩm | — | **Không có lệnh** |
 | Bất kỳ | Admin | Mở hoặc đọc hồ sơ điều tra | — | **Không có lệnh** |
@@ -197,7 +197,7 @@ Trang ẩn và trang thu hồi đảo được (công khai lại hoặc bản m�
 | Thông báo ([kiến trúc](../notifications/architecture.md)) | Gateway thu hồi đường đọc; không tiêu đề/thân; không Thấm mới | Như trang ẩn; tác giả nhận `work.moderation.decided` | Bỏ tiêu đề/thân/tác giả khỏi hydration | URL và thread không tìm thấy | Đóng inbox, bỏ định danh |
 | Điểm Vink — Impact (Thấm trên tác phẩm) | “Rút về”: trừ khỏi I hiện hành, park, không ghi âm tăng trưởng; công khai lại cộng lại | Như trang ẩn; khi có bản công khai mới chỉ entitlement còn anchor hợp lệ được cộng lại | Retire terminal, không −1 | Chủ đã retire nên bị loại khỏi output | DEL-05 |
 | Điểm Vink — Contribution (Ưng trên nhận xét) | Theo quyền đọc và eligibility riêng của nhận xét | Như trang ẩn | Trang thay thế: như trang ẩn. `404`: nhận xét mất quyền đọc, retire, không −1 | Như `404` | DEL-05 |
-| Xóa tài khoản (DEL-04/08) | Trang thay thế | `404`, ghi tác giả xóa không trang (PR2 sửa `admin_remove`) | Theo lệnh xóa | Giữ nguyên | Dọn dữ liệu chính ≤ 30 ngày |
+| Xóa tài khoản (DEL-04/08) | Trang thay thế | `404`, ghi tác giả xóa không trang | Theo lệnh xóa | Giữ nguyên | Dọn dữ liệu chính ≤ 30 ngày |
 | Cache, READ-01 | Kiểm quyền trước ETag; validator cũ nhận `404`; `no-store` | Như trang ẩn | Như trang ẩn | `404` | Như tác phẩm |
 | Sao lưu và khôi phục | Giữ theo chu kỳ hạ tầng | Như trang ẩn | Khôi phục phải áp lại hàng rào xóa trước khi mở traffic; không hồi sinh | Như tác giả xóa | Áp lại biên nhận DEL |
 
@@ -284,38 +284,7 @@ URL cũ trả không tìm thấy. Component và token do PR3 chọn. Không thù
 Không có nút xóa tác phẩm, “Gỡ cả bài” hay “Điều tra” ở bất kỳ màn kiểm duyệt nào. Copy cho tác giả
 không gọi thu hồi xuất bản là “xóa” hay “gỡ”. Nhãn `Đã gỡ` của lifecycle `removed` chỉ còn cho dữ liệu cũ.
 
-## 10. Model và kiểm thử cho PR2
-
-Bỏ chức năng không được làm giảm độ bao phủ. Mỗi quyền bị bỏ cần negative control chứng minh không
-còn đường nào thực hiện được.
-
-- **Model:** bỏ `adminRemove` khỏi `publication.qnt`. Trong `tombstone.qnt`, giữ scenario đọc dữ liệu
-  `removed` có sẵn (`Unavailable`) nhưng bỏ bước tạo `removed`. Thêm bước xóa từ trạng thái bị thu hồi
-  xuất bản ra `Unavailable`. Trong `governance.qnt`, bỏ hành động mở và đọc hồ sơ điều tra nhưng
-  **giữ** invariant `readsAreAuthorized` với nghĩa MOD-15 mới: mọi lần đọc thân bài của kiểm duyệt phải
-  là bản đang công khai, snapshot của ca mở trong phạm vi, hoặc snapshot đang bị phản đối với admin
-  khi hồ sơ mở. Thay counterexample `governance-wrong-read` bằng negative control đọc bản nháp, bản
-  riêng tư, bản qua ca đã đóng, bản đã xóa và revision khác khi phản đối. Cập nhật replay và số bước ở
-  [behavior/publication](../../../services/vink-app/behavior/publication/README.md).
-- **Pure/application:** không lệnh nào tạo `Lifecycle::Removed`. `Delete` từ mỗi trạng thái cho
-  đúng provenance theo §5. Kết quả muộn sau xóa là `target_gone`.
-- **PostgreSQL:**
-  - Xóa tài khoản với bài bị thu hồi xuất bản ghi tác giả xóa, reader `404`.
-  - Chi tiết ca đã kết luận hoặc đã đóng không trả thân bài của bản không còn công khai.
-  - Ca can thiệp trên bản không phải con trỏ hiện hành bị từ chối.
-  - Chuyển riêng tư làm moderator mất quyền đọc snapshot ngay.
-  - Hồ sơ phản đối mở cho admin đọc đúng bản bị phản đối; moderator, hồ sơ đóng hay revision khác bị từ chối.
-  - Mọi endpoint và lệnh CLI đọc của kiểm duyệt có negative control cho bản nháp, bản riêng tư và bản đã xóa.
-  - Không ghi âm tăng trưởng Điểm Vink.
-  - Sau khi dọn, lời nhắn, payload job và log không còn bản sao nội dung.
-- **Web/E2E (PR3):** moderator không thấy hành động xóa tác phẩm hay điều tra. Tác giả thấy copy thu
-  hồi khác copy xóa. Hộp thoại xóa không có hoàn tác. URL cũ đúng với từng hàng của §4 và §5.
-
-## 11. Thứ tự và bàn giao
-
-PR2 bắt đầu sau khi PR này vào `develop`: bỏ đường ghi gỡ cả bài và điều tra, siết đọc của kiểm
-duyệt, sửa luồng xóa tài khoản, thêm route xóa cho trạng thái đã chốt. PR3 làm Web, thông điệp và E2E
-theo contract của PR2. Các phần phụ thuộc đề xuất ở §8 chỉ triển khai sau signoff đúng revision.
+## 10. Nhãn cũ `removed`
 
 **Tham chiếu còn dùng nhãn cũ.** Các đoạn sau mô tả trạng thái `removed` như một ca có thật. Chúng
 vẫn đúng với dữ liệu cũ, và owner triển khai cập nhật khi PR2/PR3 chạm tới:

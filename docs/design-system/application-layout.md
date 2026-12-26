@@ -39,7 +39,7 @@ preference (mở rộng 220 px, thu gọn 96 px). Điều hướng không đổi
 DQ-11 giữ hai lựa chọn: bác thẻ tài khoản ở chân rail và dùng nền trang cho mục Tài khoản khi mục này có chữ.
 [#413](https://github.com/loveoverflowcom/vink/issues/413) gỡ nút Giao diện khỏi rail mở rộng,
 thu gọn và hộp thoại. Theo [#576](https://github.com/loveoverflowcom/vink/issues/576), chỉ thành viên
-Active đã xác nhận mới chỉnh Giao diện tại Tài khoản (`/toi`). Mặc định 100%, Lớn 150%. Trước khi
+Active đã xác nhận mới chỉnh Giao diện tại Cài đặt (`/settings`). Mặc định 100%, Lớn 125%. Trước khi
 phiên được xác nhận, màu theo hệ thống, chữ 100% và rail theo ngữ cảnh. Stress 200% có phương pháp
 và metadata riêng.
 
@@ -58,7 +58,7 @@ chỉ hiện avatar, giữ tên truy cập “Tài khoản”, trạng thái ch�
 ### Tài khoản · #521
 
 [#521](https://github.com/loveoverflowcom/vink/issues/521) ghi hướng bố cục chủ sản phẩm đã chọn.
-Trên `/toi` khi phiên hoạt động, avatar chữ 64 px và bút danh làm H1 trong khối đầu. Chuông mobile
+Trên `/me` khi phiên hoạt động, avatar chữ 64 px và bút danh làm H1 trong khối đầu. Chuông mobile
 nằm ở mép phải theo quyền phiên. Bên dưới là “Xem hồ sơ” và “Chỉnh hồ sơ”, hai link có icon và
 xuống dòng khi thiếu chỗ. Khách giữ tiêu đề form hiện có và H1 trong cây trợ năng.
 
@@ -118,9 +118,9 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
   sheet. Chip × nằm ở hàng thẻ đang áp dụng. Trước hydration, details chứa cùng các đích GET.
   URL nhiều thẻ cũ hiện đủ nhãn và điều kiện AND cho đến khi người đọc thay hoặc gỡ thẻ.
 - **R4-INV-06.** Ở chế độ Tất cả, SSR `/?q=…` mở dock và hiện q. Đóng bằng nút hoặc Esc bỏ q
-  và cursor, giữ bộ lọc thẻ đã áp dụng và trả focus theo ngữ cảnh. Trang chi tiết `/the/:slug`
+  và cursor, giữ bộ lọc thẻ đã áp dụng và trả focus theo ngữ cảnh. Trang chi tiết `/tags/:tagId/:slug`
   dùng trường “Tìm trong thẻ” riêng, ngoài hợp đồng mở/đóng dock này.
-- **#427 AC-01/02, theo delta DQ-03.** Ở 320/390 px, Mặc định 100% và Lớn 150%, thanh tab giữ
+- **#427 AC-01/02, theo delta DQ-03.** Ở 320/390 px, Mặc định 100% và Lớn 125%, thanh tab giữ
   đủ nhãn. Khi dock đóng ở Tất cả, logo và nút Tìm cùng một hàng, nút Lọc thẻ theo hàng tab và trang không
   cuộn ngang. Chrome Tab lần lượt qua mỗi link một lần. Cây trợ năng có một vùng
   “Chế độ Khám phá” với đúng các link theo thứ tự. Kiểm stress 200% riêng.

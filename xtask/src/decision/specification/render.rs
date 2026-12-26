@@ -1,23 +1,93 @@
 use super::{
     Document, GENERATED, describe,
-    record::{Kind, Registry},
+    record::{Entry, Key, Kind, Registry},
 };
 use std::{fmt::Write, fs, path::Path};
 
 fn cell(s: &str) -> String {
     s.replace('|', "\\|").replace('\n', " ")
 }
+fn in_docs(path: &str) -> Result<&str, String> {
+    path.strip_prefix("docs/")
+        .ok_or_else(|| format!("{path}: decision file outside docs/"))
+}
+
+/// `[r2](proposal) STATUS`, with the status linked to its signoff when there is one.
+fn revision(registry: &Registry, key: &Key, entry: &Entry, prefix: &str) -> Result<String, String> {
+    let value = describe(registry, key, entry);
+    let src = &value["source"];
+    let path = src["path"].as_str().ok_or("missing decision source")?;
+    let link = match src["commit"].as_str() {
+        Some(commit) => format!(
+            "https://github.com/loveoverflowcom/vink/blob/{commit}/{path}#L{}",
+            src["line"]
+        ),
+        None => format!("{prefix}{}", in_docs(path)?),
+    };
+    let status = value["status"].as_str().ok_or("missing decision status")?;
+    let status = match src["signoff_path"].as_str() {
+        Some(path) => format!("[{status}]({prefix}{})", in_docs(path)?),
+        None => status.to_string(),
+    };
+    Ok(format!("[r{}]({link}) {status}", key.revision))
+}
+
+/// One row per ID, so a reader compares the effective and the latest revision side by side.
+fn decision_row(
+    out: &mut String,
+    registry: &Registry,
+    id: &str,
+    prefix: &str,
+) -> Result<(), String> {
+    let history: Vec<_> = registry.history(id).collect();
+    let (head_key, head) = *history.last().ok_or("decision without a revision")?;
+    let current = registry.current(id);
+    let (_, shown) = current.unwrap_or((head_key, head));
+    let current_cell = match current {
+        Some((key, entry)) => revision(registry, key, entry, prefix)?,
+        None => "∅".to_string(),
+    };
+    let head_cell = if current.is_some_and(|(key, _)| key == head_key) {
+        "≡".to_string()
+    } else {
+        let mut cell_text = revision(registry, head_key, head, prefix)?;
+        if head.content.title != shown.content.title {
+            write!(cell_text, " · {}", cell(&head.content.title)).unwrap();
+        }
+        cell_text
+    };
+    let mut earlier = Vec::new();
+    for (key, entry) in &history {
+        if *key != head_key && current.is_none_or(|(k, _)| k != *key) {
+            earlier.push(revision(registry, key, entry, prefix)?);
+        }
+    }
+    let kind = match shown.content.kind {
+        Kind::Product => "Sản phẩm",
+        Kind::Architecture => "Kiến trúc",
+    };
+    writeln!(
+        out,
+        "| `{id}` | {} | {kind} | {current_cell} | {head_cell} | {} |",
+        cell(&shown.content.title),
+        earlier.join(" · ")
+    )
+    .unwrap();
+    Ok(())
+}
+
 pub(super) fn markdown(root: &Path, registry: &Registry, doc: &Document) -> Result<String, String> {
     let s = &doc.data;
     let folder = doc.source.parent().ok_or("missing document folder")?;
-    let prefix = "../".repeat(folder.components().count());
+    // Pages and decision files both live under docs/, so links stop there.
+    let prefix = "../".repeat(folder.components().count() - 1);
     let source = doc
         .source
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or("invalid specification path")?;
     let mut out = format!(
-        "{GENERATED}; edit {source} and the decision registry. -->\n# {}\n\n{}\n\n[Dữ liệu có cấu trúc]({source}) · [Bản đồ tài liệu]({prefix}docs/README.md)\n",
+        "{GENERATED}; edit {source} and the decision registry. -->\n# {}\n\n{}\n\n[Dữ liệu có cấu trúc]({source}) · [Bản đồ tài liệu]({prefix}README.md)\n",
         s.title, s.scope
     );
     let mut guides = Vec::new();
@@ -46,49 +116,19 @@ pub(super) fn markdown(root: &Path, registry: &Registry, doc: &Document) -> Resu
         }
     }
     if !s.decision_domains.is_empty() {
-        out.push_str("\n## Quyết định theo revision\n\n“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.\n\n| Quyết định và nguồn | Loại | Trạng thái | Vị trí |\n| --- | --- | --- | --- |\n");
+        writeln!(
+            out,
+            "\n## Quyết định theo revision\n\nMỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu]({prefix}README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.\n\n| ID | Quyết định | Loại | cur | head | Trước đó |\n| --- | --- | --- | --- | --- | --- |"
+        )
+        .unwrap();
+        let mut ids: Vec<&str> = Vec::new();
         for (key, entry) in &registry.entries {
-            if !s.decision_domains.contains(&entry.content.domain) {
-                continue;
+            if s.decision_domains.contains(&entry.content.domain) && ids.last() != Some(&&*key.id) {
+                ids.push(&key.id);
             }
-            let value = describe(registry, key, entry);
-            let src = &value["source"];
-            let link = if let Some(commit) = src["commit"].as_str() {
-                format!(
-                    "https://github.com/loveoverflowcom/vink/blob/{commit}/{}#L{}",
-                    src["path"].as_str().unwrap(),
-                    src["line"]
-                )
-            } else {
-                format!("{prefix}{}", src["path"].as_str().unwrap())
-            };
-            let kind = match entry.content.kind {
-                Kind::Product => "Sản phẩm",
-                Kind::Architecture => "Kiến trúc",
-            };
-            let status = value["status"].as_str().ok_or("missing decision status")?;
-            let status = match src["signoff_path"].as_str() {
-                Some(path) => format!("[{status}]({prefix}{path})"),
-                None => status.to_string(),
-            };
-            let role = match (
-                registry.current(&key.id).is_some_and(|(k, _)| k == key),
-                registry
-                    .history(&key.id)
-                    .next_back()
-                    .is_some_and(|(k, _)| k == key),
-            ) {
-                (true, true) => "Hiệu lực · mới nhất",
-                (true, false) => "Hiệu lực",
-                (false, true) => "Mới nhất · ngoài hiệu lực",
-                (false, false) => "Lịch sử",
-            };
-            writeln!(
-                out,
-                "| [{}]({link}) · `{key}` | {kind} | {status} | {role} |",
-                cell(&entry.content.title)
-            )
-            .unwrap();
+        }
+        for id in ids {
+            decision_row(&mut out, registry, id, &prefix)?;
         }
     }
     for section in &s.section {
@@ -127,7 +167,7 @@ pub(super) fn markdown(root: &Path, registry: &Registry, doc: &Document) -> Resu
                 .iter()
                 .filter(|x| x.requirement_id == r.id)
             {
-                let k = super::record::Key::parse(&reading.revision)?;
+                let k = Key::parse(&reading.revision)?;
                 let entry = &registry.entries[&k];
                 let d = describe(registry, &k, entry);
                 writeln!(
