@@ -638,7 +638,7 @@ pub struct CaseSummary {
     pub author_name: String,
     pub avatar: Option<AvatarRef>,
     pub excerpt: Option<String>,
-    /// The level this case needs (MOD-17): the larger of the work's and the revision's level.
+    /// The level this case shows its reader ([`case_level`]).
     pub review_level: ReviewLevel,
     pub author_kind: PrincipalKind,
 }
@@ -690,6 +690,7 @@ pub async fn list_open_work_cases(
         author_name: String,
         author_kind: String,
         avatar_id: Option<String>,
+        readable: bool,
         min_review_level: String,
         review_level: String,
     }
@@ -715,7 +716,12 @@ pub async fn list_open_work_cases(
                     r.document,
                     r.title.as_deref().unwrap_or_default(),
                 ),
-                review_level: case_level(&r.min_review_level, &r.review_level)?,
+                review_level: case_level(
+                    reviewer,
+                    r.readable,
+                    &r.min_review_level,
+                    &r.review_level,
+                )?,
                 author_kind: PrincipalKind::parse(&r.author_kind)
                     .ok_or_else(|| integrity("author kind invalid", &r.author_kind))?,
                 author_name: r.author_name,
@@ -740,23 +746,36 @@ pub async fn list_open_work_cases(
         .map_err(Into::into)
 }
 
-fn case_level(work: &str, revision: &str) -> Result<ReviewLevel, StoreError> {
+/// The level of a case (MOD-17): the larger of the work's and the revision's level. Product
+/// sees the public revision at its own level: the work's level may have been raised by a later
+/// submission that Product must not learn about (#1283 AC-06).
+fn case_level(
+    reviewer: ReviewActor,
+    readable: bool,
+    work: &str,
+    revision: &str,
+) -> Result<ReviewLevel, StoreError> {
     let parse = |raw: &str| {
         ReviewLevel::parse(raw).ok_or_else(|| integrity("case review level invalid", raw))
     };
-    Ok(parse(work)?.max(parse(revision)?))
+    let (work, revision) = (parse(work)?, parse(revision)?);
+    Ok(match reviewer {
+        ReviewActor::Moderator(_) if readable => revision,
+        _ => work.max(revision),
+    })
 }
 
-// Mirror ReviewActor::can_access_work_case before LIMIT, including the Q5 exception only
-// for an open intervention bound to the exact readable decision. $7 is Staff admission.
+// Mirror case_level and ReviewActor::can_access_work_case before LIMIT, including the Q5
+// exception only for an open intervention bound to the exact readable decision. $7 is Staff
+// admission.
 pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.decision_version, c.origin, c.version, c.state,
                 c.claimed_by, c.target_content_owner, c.target_work_owner, c.created_at, r.title, r.document,
-                p.display_name AS author_name, p.kind AS author_kind, a.avatar_id, r.min_review_level, r.review_level
+                p.display_name AS author_name, p.kind AS author_kind, a.avatar_id, r.readable, r.min_review_level, r.review_level
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
            LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
            JOIN LATERAL (
-               SELECT snapshot.title, snapshot.document, wp.min_review_level, m.review_level
+               SELECT snapshot.title, snapshot.document, t.readable, wp.min_review_level, m.review_level
                FROM work_review_targets t
                JOIN revisions snapshot ON snapshot.work_id = t.work_id AND snapshot.id = t.revision_id
                JOIN work_publications wp ON wp.work_id = t.work_id
@@ -765,7 +784,7 @@ pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revi
                  AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
                  AND t.decision_version = c.decision_version AND t.content_hash = c.content_digest
                  AND (t.readable OR t.submitted)
-                 AND ($7::boolean OR (wp.min_review_level <> 'admin' AND m.review_level <> 'admin')
+                 AND ($7::boolean OR (m.review_level <> 'admin' AND (t.readable OR wp.min_review_level <> 'admin'))
                       OR (c.origin = 'reviewer_intervention' AND t.readable))
                LIMIT 1
            ) r ON true
@@ -782,8 +801,11 @@ async fn visible_case(
     reviewer: ReviewActor,
     case_id: CaseId,
 ) -> Result<(WorkId, ReviewLevel), ModerationActionError> {
-    let (work, minimum, revision, public_intervention): (Uuid, String, String, bool) = query_as(
+    type Facts = (Uuid, String, String, bool, bool);
+    let (work, minimum, revision, readable, public_intervention): Facts = query_as(
         "SELECT c.work_id, wp.min_review_level, m.review_level,
+                EXISTS (SELECT FROM work_review_targets t
+                         WHERE t.work_id=c.work_id AND t.revision_id=c.revision_id AND t.readable),
                 c.origin = 'reviewer_intervention' AND c.state IN ('queued','claimed','escalated')
                 AND EXISTS (SELECT FROM work_review_targets t
                              WHERE t.work_id=c.work_id AND t.revision_id=c.revision_id
@@ -800,7 +822,7 @@ async fn visible_case(
     .await
     .map_err(classify)?
     .ok_or(ModerationActionError::NotFound)?;
-    let level = case_level(&minimum, &revision)?;
+    let level = case_level(reviewer, readable, &minimum, &revision)?;
     if !reviewer.can_access_work_case(level, public_intervention) {
         return Err(ModerationActionError::NotFound);
     }
@@ -1381,7 +1403,8 @@ async fn intervention_target(
     .await
     .map_err(classify)?
     .ok_or(ModerationActionError::NotFound)?;
-    if !reviewer.can_access_work_case(case_level(&minimum, &level)?, readable) {
+    let level = case_level(reviewer, readable, &minimum, &level)?;
+    if !reviewer.can_access_work_case(level, readable) {
         return Err(ModerationActionError::NotFound);
     }
     Ok((digest, version))

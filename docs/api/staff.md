@@ -302,7 +302,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `POST /api/v1/staff/moderation/grants`
 
-Staff Admin, xác thực lại trong 5 phút. Yêu cầu cấp Works/Comments riêng trả 422; #796 sở hữu API bổ nhiệm..
+Staff Admin, xác thực lại trong 5 phút. Yêu cầu cấp Works/Comments riêng trả 422; #796 sở hữu API bổ nhiệm.
 
 - `staff.moderation.create_grant` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
@@ -379,7 +379,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 ## `GET /api/v1/staff/moderation/history/comments/{comment_id}`
 
-Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. Che lý do tự do khi tác giả gỡ nhận xét hoặc tác phẩm riêng tư, đã xóa..
+Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. Che lý do tự do khi tác giả gỡ nhận xét hoặc tác phẩm riêng tư, đã xóa.
 
 - `staff.moderation.comment_history` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation_history.rs)
 - Bộ lọc test: `post_moderation_history_keeps_the_actor_after_handle_change_and_grant_revocation`
@@ -390,7 +390,7 @@ Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. 
 
 ## `GET /api/v1/staff/moderation/history/works/{work_id}`
 
-Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên bản quyết định. Che lời nhắn và lý do tự do khi tác phẩm riêng tư hoặc đã xóa..
+Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên bản quyết định. Che lời nhắn và lý do tự do khi tác phẩm riêng tư hoặc đã xóa.
 
 - `staff.moderation.work_history` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation_history.rs)
 - Bộ lọc test: `work_moderation_history_and_proactive_correction_preserve_newer_pointer`
@@ -401,7 +401,7 @@ Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên 
 
 ## `GET /api/v1/staff/moderation/works/cases/{case_id}`
 
-Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind..
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind.
 
 - `staff.moderation.work_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -488,7 +488,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 ## `GET /api/v1/staff/moderation/works/queue`
 
-Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind..
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind.
 
 - `staff.moderation.work_queue` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -499,7 +499,7 @@ Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review
 
 ## `GET /api/v1/staff/moderation/works/queue/page`
 
-Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind..
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind.
 
 - `staff.moderation.work_page` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -532,7 +532,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `POST /api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/corrections`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự né, lý do bắt buộc và CAS phiên bản quyết định. Hồ sơ phản đối đang mở đi qua luồng kết luận phản đối..
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự né, lý do bắt buộc và CAS phiên bản quyết định. Hồ sơ phản đối đang mở đi qua luồng kết luận phản đối.
 
 - `staff.moderation.correct_work` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation_history.rs)
 - Bộ lọc test: `work_moderation_history_and_proactive_correction_preserve_newer_pointer`

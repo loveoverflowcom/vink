@@ -272,8 +272,9 @@ impl Desk {
         match after {
             Ok(after) => {
                 let unchanged = after.version == before.version && after.state == before.state;
+                let notice = explain(command, error, &after, unchanged);
                 self.show(after);
-                self.notice.set(Some(explain(command, error, unchanged)));
+                self.notice.set(Some(notice));
                 focus_recovery(PANEL);
             }
             Err(ApiError::NotFound) => self.left(),

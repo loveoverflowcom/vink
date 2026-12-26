@@ -58,7 +58,7 @@ Nếu HTML sau này phụ thuộc ngôn ngữ theo yêu cầu, cần `Vary` tư�
 
 ## Khóa câu chữ cần duyệt
 
-Tên khóa là hợp đồng đối chiếu cho hai nền tảng. Dòng Cài đặt nằm trong phần tài khoản
+Tên khóa là hợp đồng đối chiếu cho hai nền tảng, trừ các câu riêng của CMP ghi ở cuối bảng. Dòng Cài đặt nằm trong phần tài khoản
 tiếng Việt. Chỉ giá trị và bộ chọn theo tiếng đã chọn. Tên riêng của hai ngôn ngữ giữ nguyên.
 Phần trong ngoặc nhọn là dữ liệu chèn dưới dạng văn bản.
 
@@ -110,6 +110,16 @@ Phần trong ngoặc nhọn là dữ liệu chèn dưới dạng văn bản.
 | reader.withdrawn.badge | Gỡ sau kiểm duyệt | Removed after review |
 | reader.withdrawn.title | Bản này đã bị gỡ sau khi kiểm duyệt. | This version was removed after review. |
 | reader.withdrawn.detail | Bản công khai của tác phẩm đã được rút sau khi kiểm duyệt. | The public version was withdrawn after review. |
+
+CMP dùng câu riêng, ngắn hơn, cho các khóa sau ([ReadingLanguageCopy](../../../apps/vink-mobile/shared/src/commonMain/kotlin/vink/mobile/shared/ui/reader/ReadingLanguageCopy.kt)). CMP không hiện `reader.updateHint`
+và các dòng `badge`, `detail` của trang thay thế.
+
+| Khóa | Tiếng Việt trên CMP | English trên CMP |
+| --- | --- | --- |
+| reader.refreshError | Chưa làm mới được | Couldn’t refresh |
+| reader.updated | Có bản mới | Update available |
+| reader.showUpdate (ẩn) | Xem bản mới của tác phẩm | View the new version of this work |
+| reader.withdrawn.title | Bản này đã bị gỡ sau kiểm duyệt | This version was removed after review |
 
 Không suy ra thêm quyền xem từ một nhãn. Giữ riêng trang thay thế, không tìm thấy và lỗi tải.
 Các màn xác thực, tài khoản, Bàn viết, tìm kiếm, quản trị, thảo luận, kiểm duyệt và thông báo

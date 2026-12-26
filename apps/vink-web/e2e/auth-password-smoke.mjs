@@ -2226,7 +2226,10 @@ export async function standalone(page, {args, check, openPage}) {
   await page.key('ArrowUp');
   await page.waitFor(q('#profile-bio-policy-dialog[open]'), 'CSR confirms only the public direction');
   await page.click('#profile-bio-policy-confirm');
-  await page.waitFor(q('#profile-bio-policy-everyone:checked:enabled'), 'CSR publishes the bio after confirmation');
+  // The radio is already checked behind the dialog. Focus returns to the row one frame after the
+  // confirmation, and would take the next key from a field filled before that.
+  await page.waitFor(`document.activeElement?.id === 'profile-bio-policy-row' && ${q('#profile-bio-policy-everyone:checked:enabled')}`,
+    'CSR publishes the bio after confirmation and returns focus to the row');
   await fill(page,'#profile-pen-name',author.data.pen_name);
   await page.key('Enter');
   await page.waitFor(`${q('#profile-pen-name-feedback')}?.textContent.includes('Đã lưu')`,

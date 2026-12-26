@@ -585,7 +585,7 @@ Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. 
 
 ## `GET /api/v1/moderation/works/cases/{case_id}`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.get_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
@@ -593,28 +593,28 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/claim`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.claim_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/conclude`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.conclude_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/escalate`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.escalate_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/moderation/works/cases/{case_id}/images/{asset_id}/content`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.case_image` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -623,28 +623,28 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/note`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.add_work_moderation_case_note` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/release`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.release_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/moderation/works/queue`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Lọc ca theo mức trước khi phân trang. Trả review_level và author_kind..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Lọc ca theo mức trước khi phân trang. Trả review_level và author_kind.
 
 - `product.moderation.list_work_moderation_queue` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/moderation/works/queue/page`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Lọc ca theo mức trước khi phân trang. Trả review_level và author_kind..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Lọc ca theo mức trước khi phân trang. Trả review_level và author_kind.
 
 - `product.moderation.list_work_moderation_page` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
@@ -660,7 +660,7 @@ Phiên Product có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên 
 
 ## `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
 
 - `product.moderation.open_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
@@ -839,7 +839,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 - `product.publication.request_public` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `contract::tests::author_publication::command_messages_match_fixtures`
-- Fixture: [publication.request_public.request.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.request.json), [publication.request_public.response.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.json), [publication.request_public.response.replayed.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.replayed.json), [error.publication_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.publication_key_reused.json), [error.revision_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.revision_rejected.json), [error.generation_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.generation_conflict.json), [error.unknown_revision.json](../../services/vink-app/contracts/http/v1/fixtures/error.unknown_revision.json), [error.work_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.work_unavailable.json), [error.submission_validation_failed.json](../../services/vink-app/contracts/http/v1/fixtures/error.submission_validation_failed.json), [error.images_not_reviewable.json](../../services/vink-app/contracts/http/v1/fixtures/error.images_not_reviewable.json)
+- Fixture: [publication.request_public.request.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.request.json), [publication.request_public.response.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.json), [publication.request_public.response.replayed.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.replayed.json), [error.publication_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.publication_key_reused.json), [error.revision_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.revision_rejected.json), [error.review_level_requires_new_revision.json](../../services/vink-app/contracts/http/v1/fixtures/error.review_level_requires_new_revision.json), [error.generation_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.generation_conflict.json), [error.unknown_revision.json](../../services/vink-app/contracts/http/v1/fixtures/error.unknown_revision.json), [error.work_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.work_unavailable.json), [error.submission_validation_failed.json](../../services/vink-app/contracts/http/v1/fixtures/error.submission_validation_failed.json), [error.images_not_reviewable.json](../../services/vink-app/contracts/http/v1/fixtures/error.images_not_reviewable.json)
 
 ## `GET /api/v1/works/{work_id}/publication/review`
 

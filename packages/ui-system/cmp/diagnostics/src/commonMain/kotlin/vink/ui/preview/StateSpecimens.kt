@@ -218,7 +218,7 @@ private fun StateError(scenario: String) {
     }
     when (scenario) {
         "auth-required" -> Hint("Chưa có đăng nhập trong Vink (auth chưa cấu hình): không có nút đăng nhập giả. Nội dung công khai không cần đăng nhập.")
-        "rate-limited" -> Hint("Chỉ là fixture: API hiện không trả 429.")
+        "rate-limited" -> Hint("Dữ liệu mẫu: API trả 429 khi vượt giới hạn.")
         "unknown" -> Hint("Chưa rõ nguyên nhân: copy không khẳng định thao tác đã thất bại chắc chắn.")
         else -> {}
     }

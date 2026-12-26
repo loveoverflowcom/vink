@@ -675,7 +675,8 @@ async function workDecisionAppealRecovery(page, check, {held, calls}) {
     const step = document.querySelector('#review-appeal'), send = document.querySelector('${send}'), back = document.querySelector('#appeal-back');
     return Boolean(step) && step.querySelector('#review-appeal-title')?.tagName === 'H2' && send.textContent.trim() === 'Gửi yêu cầu'
       && document.querySelector('${cancel}').classList.contains('vk-ui-button--text') && back?.getAttribute('aria-label') === 'Quay lại kết quả kiểm duyệt'
-      && !document.querySelector('main .vk-review__body').checkVisibility() && document.querySelector('main h1')?.checkVisibility();
+      && !document.querySelector('main .vk-review__body').checkVisibility() && !document.querySelector('main #review-work').checkVisibility()
+      && document.querySelector('main h1')?.checkVisibility();
   })()`), '#1003 QĐ-08 the reason step replaces the result below the page heading, with Gửi yêu cầu and a text Hủy');
   await page.key('Escape');
   await page.waitFor(`document.querySelector('${start}') === document.activeElement && !document.querySelector('#review-appeal')`, '#1003 QĐ-08 Escape returns to the result and focuses Xem xét lại');
@@ -915,6 +916,10 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(calls.filter(request => request.path === markAll).length === previousMarks + 2
     && latest(markAll).body.up_to_snapshot === 's1.45.A', '#602 retry sends the same snapshot exactly once');
 
+  // Two day groups in the first page, so the popover renders the day labels the matrix measures.
+  const { rows } = controlled;
+  const recent = rows[2].updated_at;
+  rows[2].updated_at = rows[3].updated_at;
   await page.goto(`${args.base}/`);
   await page.waitFor(`${mounted} && ${visible(mobile)}`, 'mobile home');
   state.marked = false;
@@ -960,14 +965,14 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
         if (width < 760) await checkBottomNavigation(page, '/notifications', name);
         await screenshot(name, width, scale, theme);
         if (modal) {
-          // Day labels show only when the rows span more than one group.
           const starts = await page.eval(`['.vk-notif-title', '.vk-notif-day h3', '.vk-notif-row__leading']
-            .map(selector => document.querySelector('${popup} ' + selector)).filter(Boolean).map(node => {
+            .map(selector => document.querySelector('${popup} ' + selector)).map(node => {
+              if (!node) return null;
               const range = document.createRange();
               range.selectNodeContents(node);
               return range.getBoundingClientRect().left;
             })`);
-          check(starts.length >= 2 && Math.max(...starts) - Math.min(...starts) <= 1, `#1154 ${name}: title, day label and row marks share one edge ${JSON.stringify(starts)}`);
+          check(starts.every(Number.isFinite) && Math.max(...starts) - Math.min(...starts) <= 1, `#1154 ${name}: title, day label and row marks share one edge ${JSON.stringify(starts)}`);
           check(await page.eval(`getComputedStyle(document.querySelector('${popup}')).animationName === 'none'`),
             'AC-05 reduced motion opens without animation');
           await page.key('Escape');
@@ -978,6 +983,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
       }
     }
   }
+  rows[2].updated_at = recent;
   mkdirSync(dirname(args.state), { recursive: true });
   writeFileSync(join(dirname(args.state), 'notifications-geometry.json'), JSON.stringify(report, null, 2));
 

@@ -52,6 +52,7 @@ import vink.mobile.core.reader.ReadFailure
 import vink.mobile.core.reader.ReaderIntent
 import vink.mobile.core.reader.ReaderOutcome
 import vink.mobile.core.reader.ReaderState
+import vink.mobile.core.reader.VinkLinks
 import vink.ui.ActionState
 import vink.ui.AvatarSize
 import vink.ui.ButtonVariant
@@ -423,7 +424,7 @@ private fun ReaderBodyViewport(
             VinkContainer(measure = Measure.Reading) {
                 ReplacementView(
                     outcome = content,
-                    onExplore = onOpenHref?.let { open -> { open("/") } },
+                    onExplore = onOpenHref?.let { open -> { open("https://${VinkLinks.CANONICAL_HOST}/") } },
                     copy = copy,
                     articleFocus = articleFocus,
                 )

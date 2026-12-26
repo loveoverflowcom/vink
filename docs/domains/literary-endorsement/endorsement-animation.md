@@ -17,7 +17,7 @@ Icon, phase, count/order/session và “Hữu ích” giữ nguyên. Bằng ch�
 không tự trở thành bằng chứng cho delta mới.
 
 Delta 20/11/2026 ([#359](https://github.com/loveoverflowcom/vink/issues/359)): bình luận dùng “Ưng”
-với `heart-outline`/`heart` theo giá trị đã xác nhận; Pen Flight chỉ còn ở “Thấm”. Cây dưới đây giữ
+với trái tim nét viền ở mọi giá trị, dấu ✓ khi đã xác nhận; Pen Flight chỉ còn ở “Thấm”. Cây dưới đây giữ
 dạng R2 làm lịch sử ([delta thuật ngữ](architecture.md#delta-thuật-ngữ-20112026--359)).
 
 ```text

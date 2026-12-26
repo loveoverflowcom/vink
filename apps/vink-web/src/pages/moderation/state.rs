@@ -175,17 +175,34 @@ pub(super) const APPEALED: Notice = Notice {
     title: "Chỉ Admin kết luận được bài này",
     text: "Tác giả đang có phản đối chờ xem xét.",
 };
+/// MOD-17: only an Admin approves this level, and a Moderator may still withdraw the public text.
+pub(super) const ADMIN_LEVEL: Notice = Notice {
+    tone: Tone::Warning,
+    title: "Chỉ Admin duyệt được bài này",
+    text: "Nếu bài vi phạm, bạn vẫn có thể từ chối.",
+};
 pub(super) const INVALID: Notice = Notice {
     tone: Tone::Error,
     title: "Chữ này chưa gửi được",
     text: "Hãy bỏ ký tự đặc biệt rồi thử lại.",
 };
 
-/// A definite refusal, explained from the state read right after it.
-pub(super) fn explain(command: &Command, error: &ApiError, unchanged: bool) -> Notice {
+/// A definite refusal, explained from the case read right after it.
+pub(super) fn explain(
+    command: &Command,
+    error: &ApiError,
+    now: &WorkCaseDetail,
+    unchanged: bool,
+) -> Notice {
     match error {
         ApiError::Invalid { .. } => INVALID,
         _ if !unchanged => CHANGED,
+        ApiError::Forbidden
+            if matches!(command, Command::Approve(_))
+                && now.review_level.as_deref() == Some("admin") =>
+        {
+            ADMIN_LEVEL
+        }
         // Still held at the same version, so the refusal is about the work, not the holder.
         ApiError::Forbidden if matches!(command, Command::Approve(_) | Command::Reject(_)) => {
             APPEALED
@@ -375,18 +392,36 @@ mod tests {
     #[test]
     fn a_refusal_is_explained_from_the_state_read_after_it() {
         let reject = Command::Reject("Ghi rõ nguồn".into());
-        assert_eq!(explain(&reject, &ApiError::Forbidden, true), APPEALED);
-        assert_eq!(explain(&reject, &ApiError::Forbidden, false), CHANGED);
+        let approve = Command::Approve(None);
+        let now = detail(2, "claimed", true);
+        assert_eq!(explain(&reject, &ApiError::Forbidden, &now, true), APPEALED);
+        assert_eq!(explain(&reject, &ApiError::Forbidden, &now, false), CHANGED);
         assert_eq!(
-            explain(&Command::Claim, &ApiError::Forbidden, true),
+            explain(&Command::Claim, &ApiError::Forbidden, &now, true),
             REFUSED,
             "only a decision is held back by an appeal"
         );
         let conflict = ApiError::Unexpected { status: 409 };
-        assert_eq!(explain(&reject, &conflict, false), CHANGED);
-        assert_eq!(explain(&reject, &conflict, true), REFUSED);
+        assert_eq!(explain(&reject, &conflict, &now, false), CHANGED);
+        assert_eq!(explain(&reject, &conflict, &now, true), REFUSED);
         let invalid = ApiError::Invalid { field: None };
-        assert_eq!(explain(&reject, &invalid, true), INVALID);
+        assert_eq!(explain(&reject, &invalid, &now, true), INVALID);
+
+        assert_eq!(
+            explain(&approve, &ApiError::Forbidden, &now, true),
+            APPEALED
+        );
+        let admin_level = WorkCaseDetail {
+            review_level: Some("admin".into()),
+            ..now
+        };
+        for (command, notice) in [(&approve, ADMIN_LEVEL), (&reject, APPEALED)] {
+            assert_eq!(
+                explain(command, &ApiError::Forbidden, &admin_level, true),
+                notice,
+                "MOD-17 holds back the approval alone"
+            );
+        }
     }
 
     #[test]

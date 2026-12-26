@@ -102,7 +102,8 @@ function writeGate(page, args) {
   };
 }
 
-// Runs in Chrome. Composite the digits over the first opaque surface behind the control.
+// Runs in Chrome. Composite the digits over the opaque surface behind the resting control. A
+// translucent state layer leaves `contrast` null and is named by `surface`.
 function measureCounts(controls) {
   const rgb = color => color.match(/[\d.]+/g).map(Number);
   const luminance = channels => channels.reduce((sum, value, i) => {
@@ -128,6 +129,7 @@ function measureCounts(controls) {
     const gap = region === 'work' ? 10 : 8;
     return {
       region, digits: digit.textContent, contrast: (high + 0.05) / (low + 0.05),
+      surface: getComputedStyle(surface).backgroundColor,
       ordered: Math.abs(label.left - glyph.right - (gap - 2)) < 0.5 &&
         (region === 'work' ? count.closest('.vk-reader-count').getBoundingClientRect().left >= label.right &&
           box.left >= button.getBoundingClientRect().right : Math.abs(box.left - label.right - gap) < 0.5 &&

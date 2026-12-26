@@ -528,8 +528,9 @@ và [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.to
 ### Phân quyền ca theo mức duyệt (#1283)
 
 App kiểm quyền trên cả hai cửa theo [MOD-17](community-moderation-v1.md#mức-duyệt-của-bài-bot).
-`ReviewActor::can_access_work_case` xét mức cao hơn giữa tác phẩm và bản nộp. Hàng chờ
-lọc cùng điều kiện trước `LIMIT`. [Hợp đồng phân trang](../../../services/vink-app/contracts/http/v1/README.md#workappeal-queue-continuation-205)
+`ReviewActor::can_access_work_case` xét mức cao hơn giữa tác phẩm và bản nộp. Riêng Product xét bản
+đang công khai theo mức của chính nó, nên bản nộp sau nâng mức tác phẩm không làm đổi hàng chờ, ca đã kết
+luận hay `review_level` mà Moderator đang thấy. Hàng chờ lọc cùng điều kiện trước `LIMIT`. [Hợp đồng phân trang](../../../services/vink-app/contracts/http/v1/README.md#workappeal-queue-continuation-205)
 tách cursor Staff và Product kể cả khi cùng một người dùng hai phiên.
 
 - Khi mở lại ca trên bản đang chờ ở mức Admin, `open_work_case` trả ca do Moderator giữ về
@@ -538,6 +539,9 @@ tách cursor Staff và Product kể cả khi cùng một người dùng hai phi�
 - Product nhận `404` cho ca chờ Admin, kể cả khi mở can thiệp hoặc đọc ảnh. Ngoại lệ Q5 chỉ
   áp dụng cho ca can thiệp đang mở trên đúng bản công khai. Moderator được từ chối có lý do,
   không được duyệt lại bản đó. Lịch sử ca Admin đã kết luận vẫn ẩn khi tác phẩm công khai.
+- Sau khi mức tác phẩm lên `admin`, Moderator duyệt lại bản công khai vốn ở mức `moderator` cũng nhận
+  `403 insufficient_review_level`. Lời từ chối này vẫn cho biết mức đã tăng. Bỏ dấu vết đó cần chủ sản phẩm
+  chốt quy tắc duyệt lại bản đang công khai.
 - [Kiểm thử hai cửa](../../../services/vink-app/tests/postgres/work_moderation/admin_cases.rs)
   đối chiếu phản hồi, trạng thái bền vững và mất ghế. [Kiểm thử cạnh tranh](../../../services/vink-app/tests/postgres/work_moderation/review_level.rs)
   giữ khóa tác phẩm để kiểm cả hai thứ tự giữa nâng mức và Duyệt.
