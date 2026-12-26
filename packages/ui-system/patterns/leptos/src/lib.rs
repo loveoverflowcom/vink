@@ -1,5 +1,17 @@
 //! Vink compositions: no fetch, route lookup, account resolution or write authority.
 #![recursion_limit = "256"]
+// A panic in the browser build stops the whole page, so library code has no way to raise one.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::unreachable,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
 
 use leptos::prelude::*;
 use vink_intl::{format_vi_compact, format_vi_count};

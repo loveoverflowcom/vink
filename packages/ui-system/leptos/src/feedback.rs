@@ -1133,31 +1133,14 @@ pub fn ContentRegion(
             .filter(|p| p.kind == kind)
             .unwrap_or_else(|| Problem::fallback(kind))
     };
-    let panel = move || -> Option<PanelContent> {
-        match body.get() {
-            Ok(Body::Panel(PanelKind::Error(kind))) => {
-                Some(PanelContent::from_problem(&problem_for(kind)))
-            }
-            Ok(Body::Panel(PanelKind::Empty(kind))) => Some(empty.get().unwrap_or_else(|| {
-                let (title, message) = match kind {
-                    crate::state::EmptyKind::FirstUse => {
-                        ("Chưa có gì ở đây", "Nội dung sẽ xuất hiện khi có.")
-                    }
-                    crate::state::EmptyKind::NoResults => {
-                        ("Không có kết quả phù hợp", "Thử từ khóa hoặc bộ lọc khác.")
-                    }
-                };
-                PanelContent::empty(kind, title, message, Vec::new()).expect("no actions")
-            })),
-            Ok(Body::Panel(PanelKind::Cancelled)) => {
-                let c = copy.get_value();
-                Some(PanelContent::cancelled(
-                    c.cancelled_title,
-                    c.cancelled_message,
-                    Some(c.reload),
-                ))
-            }
-            _ => None,
+    let panel_for = move |kind| match kind {
+        PanelKind::Error(kind) => PanelContent::from_problem(&problem_for(kind)),
+        PanelKind::Empty(kind) => empty
+            .get()
+            .unwrap_or_else(|| PanelContent::empty_fallback(kind)),
+        PanelKind::Cancelled => {
+            let c = copy.get_value();
+            PanelContent::cancelled(c.cancelled_title, c.cancelled_message, Some(c.reload))
         }
     };
     let notice = move || {
@@ -1192,8 +1175,8 @@ pub fn ContentRegion(
         Ok(l) => {
             if let Some((_, title, message, _)) = notice() {
                 title.unwrap_or(message)
-            } else if let Some(p) = panel() {
-                p.title
+            } else if let Body::Panel(kind) = l.body {
+                panel_for(kind).title
             } else if l.body == Body::Skeleton && shown.get() || l.progress {
                 copy.get_value().loading
             } else {
@@ -1248,8 +1231,8 @@ pub fn ContentRegion(
                     </div>
                 }
                 .into_any(),
-                Ok(Body::Panel(_)) => view! {
-                    <StatePanel content=Signal::derive(move || panel().expect("panel body")) heading=heading.unwrap_or(HeadingLevel::H3) on_recover=on_recover />
+                Ok(Body::Panel(kind)) => view! {
+                    <StatePanel content=Signal::derive(move || panel_for(kind)) heading=heading.unwrap_or(HeadingLevel::H3) on_recover=on_recover />
                 }
                 .into_any(),
                 Ok(Body::Content) => ().into_any(),

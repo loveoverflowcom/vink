@@ -810,32 +810,31 @@ pub fn SearchField(
     #[prop(optional)]
     submit_at_end: bool,
 ) -> impl IntoView {
-    if variant == SearchVariant::Bar {
-        return search_bar(
-            id,
-            label,
-            value,
-            on_input,
-            on_submit,
-            help,
-            mode,
-            placeholder,
-            name,
-            clear_href,
-            clear_available,
-            clear_id,
-            on_clear,
-            input_ref,
-            compact_placeholder,
-            leading,
-            submit_at_end,
-        )
-        .into_any();
-    }
     let field_variant = match variant {
         SearchVariant::Field => FieldVariant::ExternalLabel,
         SearchVariant::Underline => FieldVariant::Underline,
-        SearchVariant::Bar => unreachable!("handled above"),
+        SearchVariant::Bar => {
+            return search_bar(
+                id,
+                label,
+                value,
+                on_input,
+                on_submit,
+                help,
+                mode,
+                placeholder,
+                name,
+                clear_href,
+                clear_available,
+                clear_id,
+                on_clear,
+                input_ref,
+                compact_placeholder,
+                leading,
+                submit_at_end,
+            )
+            .into_any();
+        }
     };
     text_field(
         TextControl::Search,

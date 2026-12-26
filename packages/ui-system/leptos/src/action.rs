@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use leptos::tachys::html::attribute::custom::custom_attribute;
 
 use crate::feedback::LoadingView;
+use crate::href::{internal_path, safe_href};
 use crate::icons::IconName;
 use crate::media::{Icon, IconSize};
 
@@ -389,26 +390,6 @@ pub enum LinkVariant {
     Standalone,
 }
 
-/// `href` when it is a relative URL or http(s)/mailto; anything else (`javascript:`, `data:`,
-/// protocol-relative `//host`, embedded whitespace or control characters) is refused.
-pub fn safe_href(href: &str) -> Option<&str> {
-    let href = href.trim();
-    if href.is_empty() || href.starts_with("//") || href.chars().any(char::is_whitespace) {
-        return None;
-    }
-    if href.chars().any(char::is_control) {
-        return None;
-    }
-    let end = href.find(['/', '?', '#']).unwrap_or(href.len());
-    match href[..end].split_once(':') {
-        None => Some(href),
-        Some((scheme, _)) => ["http", "https", "mailto"]
-            .iter()
-            .any(|s| s.eq_ignore_ascii_case(scheme))
-            .then_some(href),
-    }
-}
-
 /// A real `<a href>`: the browser keeps middle/modifier clicks, context menus and history. A
 /// refused `href` renders an anchor without href (`data-invalid-href`), so it cannot navigate.
 #[component]
@@ -461,12 +442,7 @@ pub fn BackLink(
     show_destination: bool,
 ) -> impl IntoView {
     let href = Signal::derive(move || {
-        href.with(|value| {
-            safe_href(value)
-                .filter(|value| value.starts_with('/') && !value.contains('\\'))
-                .unwrap_or_default()
-                .to_owned()
-        })
+        href.with(|value| internal_path(value.trim()).unwrap_or_default().to_owned())
     });
     let name = format!("Về {label}");
     let text = if show_destination {
@@ -529,28 +505,21 @@ mod tests {
     use crate::tests::render;
 
     #[test]
-    fn links_keep_safe_targets_and_refuse_script_urls() {
-        for ok in [
-            "/tac-pham/1",
-            "tac-pham/1",
-            "#mo-dau",
-            "?q=thu",
-            "https://vink.vn/a",
-            "HTTP://x.y",
-            "mailto:a@b.vn",
-        ] {
-            assert_eq!(safe_href(ok), Some(ok), "{ok}");
+    fn links_render_refused_addresses_without_a_target() {
+        for bad in include!("../../shared/fixtures/refused-addresses.rs") {
+            for html in [
+                render(move || view! { <Link href=bad>"x"</Link> }.into_any()),
+                render(move || view! { <BackLink href=bad label="Hồ sơ" /> }.into_any()),
+            ] {
+                assert!(
+                    !html.contains(" href=") && html.contains("data-invalid-href"),
+                    "{bad:?}: {html}"
+                );
+            }
         }
-        for bad in [
-            "javascript:alert(1)",
-            "JaVaScRiPt:alert(1)",
-            "java\tscript:alert(1)",
-            "data:text/html,x",
-            "//evil.example",
-            "vbscript:x",
-            "",
-        ] {
-            assert_eq!(safe_href(bad), None, "{bad:?}");
+        for outside in ["https://vink.vn/a", "#muc-1", "?tag=tho", "tac-pham/1"] {
+            let html = render(move || view! { <BackLink href=outside label="Hồ sơ" /> }.into_any());
+            assert!(!html.contains(" href="), "{outside}: {html}");
         }
         let html = render(|| view! { <Link href="javascript:alert(1)">"x"</Link> }.into_any());
         assert!(

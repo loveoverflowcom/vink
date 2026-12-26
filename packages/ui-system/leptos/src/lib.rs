@@ -8,11 +8,25 @@
 //! Styling goes through the `--vk-*` custom properties in `style/tokens.css`, so a scope's theme,
 //! density, motion and typed role overrides reach every descendant.
 
+// A panic in the browser build stops the whole page, so library code has no way to raise one.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::unreachable,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 pub mod action;
 #[rustfmt::skip]
 pub mod catalog;
 pub mod feedback;
 pub mod field;
+mod href;
 #[rustfmt::skip]
 pub mod icons;
 pub mod identity;
@@ -56,6 +70,7 @@ pub use field::{
     RadioGroup, RadioOption, RadioTile, RadioVariant, SearchField, SearchVariant, Select,
     SelectVariant, Switch, TextArea, TextField, TextFieldProps, TextInput, TextKind,
 };
+pub use href::{internal_path, safe_href};
 pub use icons::IconName;
 pub use layout::{
     Align, Container, Direction, Divider, Grid, GridMin, Measure, Radius, Space, Stack, Surface,

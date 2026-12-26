@@ -7,8 +7,8 @@
 use percent_encoding::percent_decode_str;
 use vink_public_url::parse_valid_desk_query;
 pub use vink_public_url::{
-    MAX_SLUG_BYTES, Page, ascii_slug, canonical_uuid, desk_return_href, encode_segment,
-    profile_return_next_href, safe_internal_next, submitted_return_href,
+    MAX_SLUG_BYTES, Page, ascii_slug, canonical_uuid, encode_segment, safe_internal_next,
+    submitted_return_href,
 };
 
 pub(crate) const WORK_PREFIX: &str = "/w/";

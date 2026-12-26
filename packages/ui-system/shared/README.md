@@ -12,6 +12,7 @@ bằng `cargo xtask ui-tokens`.
 | [compatibility.md](compatibility.md) | Alias, owner/removal condition và change notes; cách mở rộng ở [EXTENDING](../EXTENDING.md) |
 | [fixtures/foundation.json](fixtures/foundation.json) | Đồng hồ cố định, seed, chữ mẫu tiếng Việt `[Mẫu]` (có chuỗi NFD lưu bằng escape) |
 | [fixtures/identity.json](fixtures/identity.json) | `avatar-identity-v1`: golden vectors initials/tone (NFC/NFD, Đ/đ, Ỗ/Ữ, emoji, một từ, blank), người `[Mẫu]`, WebP lossy hợp lệ và bản cắt ngắn để kiểm fallback |
+| [fixtures/refused-addresses.rs](fixtures/refused-addresses.rs) | Bảng địa chỉ mọi bộ lọc liên kết và ảnh phải từ chối; test của `vink-ui` và `vink-patterns` cùng `include!` file này |
 | [assets.md](assets.md) | Chọn định dạng, truy nguồn, xác định nơi sử dụng và kiểm tra asset |
 | [content-images.md](content-images.md) | Quy ước Web/CMP cho raster nội dung tĩnh, nguồn và phép kiểm fixture |
 | [icons.json](icons.json) | Icon Material, glyph Vink và mask Web. Bộ sinh kiểm SHA-256 của SVG nguồn. [license](icons/LICENSE-material-design-icons.txt) |

@@ -448,8 +448,7 @@
 /* #976: avatar column | content column once the thread has room (#615 used 1024px). The rail
    passes through the root avatar's centre. Narrower threads keep #616's edge layout. */
 @container vk-discussion-thread (min-width: 20rem) {
-  .vk-discussion-thread > .vk-discussion-comment > :not(.vk-discussion-byline),
-  .vk-discussion-thread > .vk-discussion-shared-reason {
+  .vk-discussion-thread > .vk-discussion-comment > :not(.vk-discussion-byline) {
     margin-inline-start: var(--vk-discussion-root-author-inset);
   }
   .vk-discussion-replies .vk-discussion-comment > :not(.vk-discussion-byline) {

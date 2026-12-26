@@ -423,6 +423,21 @@ impl PanelContent {
         })
     }
 
+    /// Neutral copy without actions, for a region whose caller supplied none.
+    pub(crate) fn empty_fallback(kind: EmptyKind) -> Self {
+        let (title, message) = match kind {
+            EmptyKind::FirstUse => ("Chưa có gì ở đây", "Nội dung sẽ xuất hiện khi có."),
+            EmptyKind::NoResults => ("Không có kết quả phù hợp", "Thử từ khóa hoặc bộ lọc khác."),
+        };
+        Self {
+            kind: PanelKind::Empty(kind),
+            title: title.into(),
+            message: message.into(),
+            actions: Vec::new(),
+            code: None,
+        }
+    }
+
     /// A stopped load is neutral, never red; reloading is the caller's `Retry`.
     pub fn cancelled(
         title: impl Into<String>,

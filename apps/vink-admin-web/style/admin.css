@@ -404,14 +404,6 @@ body {
   gap: var(--vk-space-2);
 }
 
-.vk-admin-status {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--vk-space-1);
-  align-items: baseline;
-}
-
 .vk-admin-facts {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);

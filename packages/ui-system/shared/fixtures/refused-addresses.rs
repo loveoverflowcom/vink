@@ -1,0 +1,22 @@
+// Addresses no Vink filter may let through. One table for `vink_ui::internal_path`, `safe_href`,
+// `safe_image_src`, `BackLink` and the Markdown link filter; each crate `include!`s this file.
+[
+    "",
+    "//evil.example/x",
+    "/\\evil.example/x",
+    "\\\\evil.example/x",
+    "\\/evil.example/x",
+    "/tac-pham\\..\\x",
+    "/tac pham",
+    "/tac\tpham",
+    "/tac\npham",
+    "/\u{0}x",
+    "/x\u{7f}y",
+    "/\t/evil.example",
+    "/tac\u{a0}pham",
+    "java\tscript:alert(1)",
+    "javascript:alert(1)",
+    "JaVaScRiPt:alert(1)",
+    "vbscript:x",
+    "data:text/html,x",
+]
