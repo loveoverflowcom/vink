@@ -106,12 +106,17 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
   Giữ mặt nền ô nhập và các trạng thái hover, pressed, focus-visible,
   forced-colors và reduced motion. [Search R5 #621](../domains/discovery/search-design.md#delta-khám-phá-621)
   quy định search pill và trạng thái không tìm thấy tác phẩm.
-- Một hàng/thẻ dùng thể loại và ngày công khai đầu (ngày lịch thiết bị khi xác định được mốc đầu công khai), nhan đề,
-  trích đoạn và tên tác giả. Bút danh dùng chữ sans nhỏ hơn nhan đề, màu chữ trên nền
-  (`on-surface`) và avatar tròn 1,75 rem.
-  Khi phần nội dung thẻ rộng từ 32 rem, đặt thể loại và ngày ở trái, tác giả ở phải
-  trong một hàng dưới trích đoạn. Thẻ hẹp đưa thể loại và ngày lên trước nhan đề.
-  Giữ thứ tự Tab từ nhan đề đến liên kết tác giả. Ngày dùng màu chữ phụ, thể loại dùng màu tertiary.
+- **Hàng bài phẳng ([`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml), [#1346](https://github.com/loveoverflowcom/vink/issues/1346)):**
+  danh sách bài ở Khám phá (Tất cả, Đang theo dõi, trang thẻ, kết quả tìm) đặt chữ thẳng trên `bg-page`,
+  không nền thẻ, không bo góc, cách nhau bằng một nét 1 px `outline-variant` (hàng đầu không có nét).
+  Thứ tự DOM giữ nhan đề trước để đọc tiêu đề và giữ thứ tự Tab từ tác phẩm tới tác giả; dòng dạng bài
+  (`tertiary` 500, không nền viên) · ngày công khai đầu (`on-surface-variant`, ngày lịch thiết bị) vẽ
+  lên trên nhan đề Literata 21/600; trích đoạn giữ xuống dòng của thơ, tối đa 4 dòng (15/1,55 hẹp;
+  17/1,6 khi hàng rộng từ 32 rem, dài nhất `measure` 42 rem); hàng cuối tự xuống dòng với tác giả bên
+  trái (avatar tròn 1,75 rem, bút danh sans 14/500 màu `on-surface`, không rút gọn tên dài) và số liệu
+  màu phụ (`PublicWorkStats` biến thể `Quiet`: icon 20 px, số 14/400, khe 5 và 14 px, `on-surface-variant`,
+  quy tắc `VDR-WORK-VIEWS@r6`) ở mép phải (căn trái khi hàng hẹp hơn 20 rem). Khung chờ dùng hàng phẳng
+  `SkeletonShape::WorkRow`. Chi tiết số đo và trạng thái tại [LayoutSpec hàng bài](../domains/discovery/work-list-design.md).
 - [#603](https://github.com/loveoverflowcom/vink/issues/603) thay phần lọc Web của DQ-07/10.
   Cuối hàng tab Tất cả có một IconButton Standard dùng FilterList. Khi thiếu chỗ, nút xuống hàng
   sau nhóm tab. Mỗi link trong hai nhóm catalog chọn đúng một thẻ, giữ q, bỏ cursor và đóng
@@ -263,6 +268,9 @@ Region #drafts — Tác phẩm của bạn
 
 ### 5.5. Hai tab và thẻ tác phẩm v3 ([`VDR-DESK-TABS@r1`](../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml))
 
+**Đích mới cho Bàn viết (26/12/2026):** thẻ v3 và hàng công cụ dưới đây chuyển sang [hàng phẳng của Bàn viết](../domains/discovery/work-list-design.md#bàn-viết)
+theo [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) đã duyệt (theo dõi ở [#1371](https://github.com/loveoverflowcom/vink/issues/1371)). Chia tab, lọc, tìm và quyền giữ nguyên.
+
 Quyết định sản phẩm `PRODUCT_CONFIRMED` ngày 18/12/2026, nguồn thiết kế là canvas “Bàn viết và Thông báo —
 phương án sửa” (artboard D1, thẻ v3 PA2, thẻ dùng chung). Phần này thay §5.3 và delta R8 ở §5.4 về
 hình thức thẻ, thay vị trí của `#draft-status` và `#draft-search`; giữ thanh gợi mở, phân trang,
@@ -332,11 +340,12 @@ Card .vk-author-work[data-tab]
 - Kiểm ở 320/390/834/1440 px, Light/Dark, chữ 100/150/200%: không tràn ngang, khiên và Sửa ≥48 px,
   thứ tự Tab: liên kết chính → Sửa → khiên → liên kết trong dải ghi chú.
 
-Phần dùng chung `WorkTitle`, `WorkExcerpt`, `WorkStats` cũng áp cho thẻ Khám phá và hồ sơ ở §4, số theo
-`VDR-WORK-VIEWS@r6`. Hiện trạng (#810, 20/12/2026): thẻ Khám phá và Đang theo dõi dùng tiêu đề 21/600, trích
-đoạn 15 tối đa 2 dòng, dòng chủ đề · ngày ở trên tiêu đề ở mọi bề rộng, rồi `.vk-work-stats` (bên trái hàng
-tác giả khi thẻ rộng từ 32 rem, ở trên hàng tác giả khi hẹp). Hồ sơ thêm dòng số dưới trích đoạn. Danh sách
-phẳng có byline và avatar 40 px ở đầu của artboard WorkShared chưa làm.
+Phần dùng chung `WorkTitle`, `WorkExcerpt`, `WorkStats` cũng áp cho Khám phá và hồ sơ ở §4, số theo
+`VDR-WORK-VIEWS@r6`. Hiện trạng (#1346, 26/12/2026, [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml)):
+Khám phá và Đang theo dõi đã chuyển sang [hàng phẳng](../domains/discovery/work-list-design.md) với nhan đề 21/600,
+dòng dạng bài · ngày không nền viên ở trên nhan đề, trích đoạn tối đa 4 dòng (15 hẹp / 17 rộng từ 32 rem), hàng cuối
+đặt tác giả bên trái và `PublicWorkStats` biến thể `Quiet` (icon 20 px, số 14/400, màu phụ) ở mép phải. Hồ sơ giữ
+danh sách phẳng và dùng cùng `PublicWorkStats` biến thể `Quiet` căn mép phải. Bàn viết giữ thẻ v3 cho đến #1371.
 
 ## 6. Interaction và kiểm lại theo owner
 
