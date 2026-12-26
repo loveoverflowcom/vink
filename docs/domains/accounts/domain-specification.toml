@@ -28,12 +28,13 @@ context = "../../product/requirements.md#146-tài-khoản-acc-03"
 
 [[section.requirement]]
 id = "ACC-03"
-title = "Đăng nhập chính bằng username + mật khẩu"
-priority = "Must — Pilot (10/11/2026)"
+title = "Đăng nhập chính bằng email + mật khẩu"
+priority = "Must — Pilot (10/11/2026, đổi hướng 26/12/2026)"
 priority_context = "Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14"
-statement = "**Username + mật khẩu** là đăng nhập chính. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt username hay mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r1`, mặc định tắt). Tài khoản đang hoạt động giữ các phương thức đã có. Username đăng nhập **khác** bút danh công khai; không yêu cầu trùng nhau. Đổi hướng không được bỏ session/rate-limit/security guard hiện có"
-acceptance = "Đăng nhập bằng username + mật khẩu tạo cùng loại phiên như hiện nay; bút danh đổi không đổi username; lỗi đăng nhập không tiết lộ username có tồn tại"
-design_proposal = "Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự. Code áp mức 15–128 của `O-12@r3` (`PENDING`) cho mật khẩu mới. Đăng nhập vẫn nhận mật khẩu cũ từ 10 ký tự. Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`"
+statement = "**Email đã xác minh + mật khẩu** là đăng nhập chính của Vink Web và Vink Admin ([USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml)). Vink không còn tên đăng nhập: mỗi người có một `@handle` và một bút danh, và không dùng `@handle` để đăng nhập. **Thời gian chuyển:** tài khoản tạo trước quyết định ngày 26/12/2026 vẫn đăng nhập được bằng tên cũ trong 30 ngày, tính từ ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận và xóa tên cũ. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r2`, mặc định tắt). Tài khoản đang hoạt động giữ mật khẩu, mã email và Google đã có. Người đang có phiên không phải nhập lại email khi xóa tài khoản hoặc xác thực lại trong Vink Admin. Đổi hướng không được bỏ session/rate-limit/security guard hiện có"
+acceptance = "Đăng nhập bằng email + mật khẩu tạo cùng loại phiên như hiện nay; đăng ký bằng email chỉ đặt mật khẩu; trong thời gian chuyển, tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản; đổi bút danh hoặc `@handle` không đổi cách đăng nhập; lỗi đăng nhập không cho biết email có tài khoản hay không; `@handle` không đăng nhập được và không làm lộ email"
+design_proposal = "Mật khẩu theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`, 26/12/2026): chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; không luật ký tự bắt buộc; từ chối mật khẩu phổ biến, gồm cả loại dài 10–14 ký tự; Argon2id. Không còn luật đặt tên đăng nhập; tên cũ được nhận trong thời gian chuyển theo đúng luật lúc nó được tạo. Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`"
+implementation_scope = "Code hiện vẫn đăng nhập, đăng ký và xóa tài khoản bằng username, và đòi mật khẩu mới từ 15 ký tự. Bỏ tên đăng nhập theo EPIC [#1355](https://github.com/loveoverflowcom/vink/issues/1355): [#1357](https://github.com/loveoverflowcom/vink/issues/1357), [#1358](https://github.com/loveoverflowcom/vink/issues/1358), [#1359](https://github.com/loveoverflowcom/vink/issues/1359), [#1360](https://github.com/loveoverflowcom/vink/issues/1360)"
 
 [[section]]
 kind = "requirement"
@@ -90,8 +91,8 @@ statement = "Xác minh lại với mật khẩu hiện tại hoặc mã từ ema
 
 [[section.requirement]]
 id = "DEL-03"
-title = "Dùng lại tên đăng nhập và email"
-statement = "Username và email có thể được dùng cho đăng ký mới, với account/subject/PrincipalId mới. Handle và alias đã dùng giữ tombstone vĩnh viễn."
+title = "Dùng lại email"
+statement = "Email có thể được dùng cho đăng ký mới, với account/subject/PrincipalId mới. Handle và alias đã dùng giữ tombstone vĩnh viễn."
 
 [[section.requirement]]
 id = "DEL-04"

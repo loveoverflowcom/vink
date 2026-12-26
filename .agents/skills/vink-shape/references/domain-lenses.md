@@ -43,7 +43,7 @@ tiền tố `PRODUCT-DECISIONS-20261110-`. [Cách đọc registry](../../../../d
 ## Tài khoản và xác thực
 
 - Người dùng đang đăng ký mới, đăng nhập hay khôi
-  phục tài khoản? `ACC-03` phân biệt username đăng nhập với bút danh công khai. Tra `O-12`
+  phục tài khoản? `ACC-03` phân biệt email đăng nhập với bút danh và `@handle` công khai. Tra `O-12`
   cho cách đếm ký tự mật khẩu và `O-11` cho luật khôi phục. [PRD §14.6](../../../../docs/product/requirements.md#146-tài-khoản-acc-03) · [Khôi phục mật khẩu](../../../../docs/domains/accounts/password-recovery.md)
 - Tách URL Staff khỏi Product theo [bảng chuẩn](../../../../docs/architecture/canonical-urls.md). Đổi đường dẫn không cấp quyền hay mở host.
 - Trên Web, `/me` (đích chính tắc; `/toi` chuyển hướng 301) có đăng ký, đăng nhập bằng mật khẩu và mã email.

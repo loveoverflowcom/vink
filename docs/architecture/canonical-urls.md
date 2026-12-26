@@ -44,7 +44,7 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
   [`VDR-RESERVED-HANDLE-MODERATION@r1`](../decisions/proposals/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml)
   thêm `moderation`, chỉ khi trùng cả tên.
 - Handle đã cấp trước đó vẫn đọc bình thường; giữ nguyên alias, tombstone và hạn mức đổi. Không
-  dùng username đăng nhập hay bút danh thay cho handle.
+  dùng email, tên đăng nhập cũ hay bút danh thay cho handle.
 
 ## C · Nội dung công khai, slug mô tả và SEO
 

@@ -91,6 +91,19 @@ cấu hình VPS, khôi phục khóa từ Google Secret Manager và giữ overlay
 Để dừng cấp phiên mới, đặt `VINK_PROD_AUTH_SIGN_IN=disabled` rồi recreate riêng App bằng
 cùng tập manifest và release env. Giữ Identity để phiên hiện hữu xác minh và đăng xuất.
 
+#### Chuyển từ tên đăng nhập sang email ([#1355](https://github.com/loveoverflowcom/vink/issues/1355))
+
+Quy tắc tại [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml). Chưa có code và chưa chạy bước nào.
+
+- **Ngày bắt đầu:** ngày Vink Web và Vink Admin bản đăng nhập bằng email **cùng** chạy trên production. Ghi ngày này
+  trong [#1358](https://github.com/loveoverflowcom/vink/issues/1358) và [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Vink Admin [chưa kích hoạt trên production](../../../infra/production/admin-edge.md),
+  nên thời gian chuyển chưa thể bắt đầu.
+- **Thời hạn:** 30 ngày. Đổi thời hạn cần revision quyết định mới.
+- **Bỏ thời gian chờ:** chỉ khi tới ngày bắt đầu chưa có người dùng thật nào đăng nhập được trên production. Production
+  đã mở đăng nhập từ 22/11/2026 theo mốc ở trên, nên người vận hành phải xác nhận số liệu trước khi dùng ngoại lệ này.
+- **Điều kiện bắt đầu [#1360](https://github.com/loveoverflowcom/vink/issues/1360):** hết thời gian chuyển, không còn phục vụ Web hoặc Admin bản cũ. Sau đó mới ngừng nhận và
+  xóa tên đăng nhập đã lưu.
+
 ### 3.2 Google cho Product Web
 
 **Mặc định tắt.** Xem [overlay, tệp secret và hai proxy](../../../infra/auth-mail/README.md#google-cho-product-web)

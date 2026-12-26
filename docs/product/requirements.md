@@ -180,9 +180,9 @@ revision có signoff về sau, tra tại [kho TOML](../decisions/README.md).
 [DecisionDelta](product-decision-history.md) lưu snapshot của lượt 10/11 và 11/11.
 
 <!-- vdr: active USER-02@r1 -->
-<!-- vdr: active USER-08@r2 -->
+<!-- vdr: active USER-08@r3 -->
 <!-- vdr: active O-05@r2 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-12@r5 -->
 
 Cột “Trạng thái” dùng nhãn của tài liệu đó: phần **luật** là `PRODUCT_CONFIRMED` trừ khi ghi khác;
 cột “Đề xuất UX/dữ liệu” luôn là `DESIGN_PROPOSED`. **Hiện trạng triển khai từng phần:** `#150`, `#151`, `#157` có lõi thuần + application planning cho publication, moderation evaluator/admin và tombstone lifecycle; `#158` có PostgreSQL + HTTP API v1 cho snapshot, `request-public`, `set-private` và đọc trạng thái của tác giả ([runtime](../domains/publication/implementation.md)); `#152` có backend native username/mật khẩu trong Identity + App ([ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)). [Auth Web](../domains/accounts/web-authentication.md) có đăng ký và đăng nhập. Các phần còn lại (sửa bình luận, xếp hạng) chưa có runtime; hashtag được thay ngày 01/12/2026 bằng [phân loại V2](../domains/discovery/taxonomy-v2.md), nền deterministic đã tích hợp qua #735–#740 (`REAL_AI=NOT_RUN`, `PUBLIC_AI_PROJECTION=OFF`). **11/11/2026** (`ADMIN-MODERATION-20261111`,
@@ -238,7 +238,9 @@ Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (HTG-01�
 
 Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)](../domains/accounts/README.md#acc-03).
 
-**Loại tài khoản (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)).** Đích sản phẩm có hai loại tài khoản: thành viên và bot. Đã có loại tài khoản, token và 12 thao tác App, mặc định tắt. Bot dành cho chương trình bên ngoài, có nhãn, dùng token có hạn thay cho đăng nhập và chỉ nộp bài để người duyệt. Các điều trong mục này về username, mật khẩu, email và khôi phục chỉ áp cho thành viên. Yêu cầu: [ACC-06](../domains/accounts/README.md#acc-06), mức duyệt ở [MOD-17](../domains/moderation/README.md#mod-17). [Đặc tả tài khoản bot](../domains/accounts/bot-accounts.md) tách điểm đã chốt với điểm đề xuất. Ba proposal còn `PENDING`; mức duyệt, nhãn và bộ lọc số liệu chưa có.
+**Loại tài khoản (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)).** Đích sản phẩm có hai loại tài khoản: thành viên và bot. Đã có loại tài khoản, token và 12 thao tác App, mặc định tắt. Bot dành cho chương trình bên ngoài, có nhãn, dùng token có hạn thay cho đăng nhập và chỉ nộp bài để người duyệt. Các điều trong mục này về đăng nhập, mật khẩu, email và khôi phục chỉ áp cho thành viên. Yêu cầu: [ACC-06](../domains/accounts/README.md#acc-06), mức duyệt ở [MOD-17](../domains/moderation/README.md#mod-17). [Đặc tả tài khoản bot](../domains/accounts/bot-accounts.md) tách điểm đã chốt với điểm đề xuất. Ba proposal còn `PENDING`; mức duyệt, nhãn và bộ lọc số liệu chưa có.
+
+**Đổi hướng đăng nhập (26/12/2026, [#1355](https://github.com/loveoverflowcom/vink/issues/1355)).** Đăng nhập chính là email đã xác minh và mật khẩu; bỏ tên đăng nhập ([USER-08@r3](../decisions/proposals/account/USER-08.r3.toml)). Mật khẩu mới dài 10–128 ký tự ([O-12@r5](../decisions/proposals/account/O-12.r5.toml)). Đăng ký bằng email chỉ đặt mật khẩu ([VDR-AUTH-REGISTRATION-FLOW@r3](../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)). Thời gian chuyển cho tên cũ ở [ACC-03](../domains/accounts/README.md#acc-03). Code chưa đổi; đoạn dưới mô tả bản đang có.
 
 **Hiện trạng `persistence-api`.** Backend native có đăng ký và đăng nhập bằng username/mật khẩu
 (#152). Tài khoản có hai phương thức đăng nhập giữ cùng principal, bút danh và quyền với nội dung. Đăng ký mới yêu cầu phiên khách và đúng một địa chỉ email chuẩn hóa đã được xác minh trước khi tạo tài khoản. Mã chờ xác minh chưa cấp subject, principal hoặc phiên. Tài khoản chỉ dùng mã email vẫn hợp lệ.

@@ -1,0 +1,13 @@
+version = 1
+id = "VDR-AUTH-REGISTRATION-FLOW"
+revision = 3
+sha256 = "16cd29fef7e84ff4c0f140eb8e6e098bb4ab151e245c6c4570cef1d0e277bc68"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-26"
+source = """
+Chủ sản phẩm trả lời “3. Duyệt” trong phiên làm việc ngày 26/12/2026, mục 3 là VDR-AUTH-REGISTRATION-FLOW@r3 trong câu
+hỏi ký bốn quyết định. Bản này ghim O-12@r4; chủ sản phẩm không chọn O-12@r4 mà duyệt O-12@r5 trong cùng phiên.
+Câu hỏi ký ghi đúng revision và SHA-256 của từng bản, link ghim tại https://github.com/loveoverflowcom/vink/pull/1370
+(b7c7ff50), và nêu ngoài phạm vi: bật đăng nhập trên production, bộ ảnh thiết kế, VDR-AUTH-VERIFIED-EMAIL@r1 và
+VDR-STAFF-SECURITY@r1.
+"""

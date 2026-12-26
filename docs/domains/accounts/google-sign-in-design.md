@@ -4,7 +4,8 @@
 
 **References.**
 - Chủ sản phẩm duyệt R3.3 ngày 22/12/2026: [đặc tả đầy đủ phần A và D–H](https://github.com/loveoverflowcom/vink/issues/1240#issuecomment-7949313193), [thư mục thiết kế](https://drive.google.com/drive/folders/1VzYzQQ16R02lt-J5jbqsGm-I6A8fchhh).
-- Quyết định sản phẩm đã ký: [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) (`PRODUCT_CONFIRMED`).
+- Quyết định sản phẩm đã ký: [VDR-AUTH-GOOGLE-SIGN-IN@r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) (`PRODUCT_CONFIRMED`).
+- **Còn chờ code:** bản vẽ R3.3 dưới đây còn ô Tên đăng nhập và màn “Thiết lập tài khoản”, đúng với code hiện tại. Theo quyết định trên, ô đầu thành Email và bước 3 thành “Tạo mật khẩu” chỉ có mật khẩu; [#1358](https://github.com/loveoverflowcom/vink/issues/1358) đổi bản vẽ cùng code.
 - Đặc tả luồng và hợp đồng: [google-sign-in.md](google-sign-in.md) (mục 2, 6, 7), [password-authentication-design.md](password-authentication-design.md).
 - Trang `/privacy`, `/terms` và khối Về Vink: [legal-pages-design.md](legal-pages-design.md) (#1238, đã có sau `VINK_LEGAL_DRAFT`).
 
@@ -98,7 +99,7 @@ Dùng cùng thẻ, kích thước, màu và bốn tầng ở phần D. Mép trê
 - **Nút Đổi và Gửi lại:** nền nhạt (`surface-container-high`), cao tối thiểu 44px vùng bấm (bề mặt 28px mở rộng hit area bằng `::before` 44px, hoặc cao trực tiếp 44px), chữ 14/600, có icon. Thiếu chỗ thì xuống dòng.
 - **Ô mã (`OtpField`):** sáu vị trí gạch chân cao 56px, chữ 26/600, một `<input autocomplete="one-time-code" inputmode="numeric">` thật bên dưới.
 - Người vào bằng Google bỏ qua bước 2 và 3 rồi tới màn bút danh, **không điền sẵn tên** từ Google.
-- Mức tối thiểu 15 ký tự đi theo giao diện hiện hành (`O-12@r3` vẫn `PENDING`).
+- Mức tối thiểu 15 ký tự đi theo code hiện tại. [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`) chốt mức 10–128.
 
 ---
 

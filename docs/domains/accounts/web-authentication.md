@@ -10,13 +10,16 @@ tài khoản hoặc dùng mã email. Cả hai đi qua bút danh nếu máy chủ
 Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp. Dùng [API Auth đã có](../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05).
 [Bố cục và tương tác](password-authentication-design.md) kế thừa trang Tôi.
 
-Từ 22/12/2026, [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
-đã `PRODUCT_CONFIRMED`, giữ luồng email và thêm [ngoại lệ Google](google-sign-in.md), đã có code và mặc định tắt. Bảng dưới giữ trạng thái lịch sử.
+Từ 26/12/2026, [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), [O-12@r5](../../decisions/proposals/account/O-12.r5.toml)
+và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
+đã `PRODUCT_CONFIRMED`: đăng nhập bằng email + mật khẩu, bước 3 chỉ đặt mật khẩu 10–128 ký tự. [Ngoại lệ Google](google-sign-in.md)
+giữ nguyên, đã có code và mặc định tắt. **Trang này mô tả code hiện tại**, còn dùng `username` và đòi mật khẩu mới từ 15 ký tự, cho tới
+[#1357](https://github.com/loveoverflowcom/vink/issues/1357) và [#1358](https://github.com/loveoverflowcom/vink/issues/1358). Bảng dưới giữ trạng thái lịch sử.
 
 Đối soát tại base `7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`; snapshot registry SHA-256
 `70a6a63ebbf19622599853050ca0910a3dbd99fdca9b4ceab4f87bfede908107`:
 
-| Yêu cầu/quyết định hiện hành | Trạng thái và nguồn |
+| Yêu cầu/quyết định tại base trên | Trạng thái và nguồn |
 | --- | --- |
 | ACC-03 / USER-08@r2 | Must — Pilot / `PRODUCT_CONFIRMED`: [PRD §14.6](../../product/requirements.md#146-tài-khoản-acc-03), [DecisionDelta](../../product/product-decision-history.md) tại `af3c34b` dòng 41 |
 | O-12@r2 / O-12@r3 | `O-12@r2` đang hiệu lực (`PRODUCT_CONFIRMED`: [proposal](../../decisions/proposals/account/O-12.r2.toml), [signoff](../../decisions/signoffs/account/O-12.r2.toml), 10–128 code point). Đề xuất [O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, chưa có signoff) nâng mức tối thiểu mật khẩu mới lên 15–128 code point sau NFKC và từ chối mật khẩu phổ biến/rò rỉ theo NIST SP 800-63B-4; login giữ đường tương thích cho tài khoản 10–128 ký tự và hash cũ |
@@ -113,7 +116,7 @@ trong overlay đọc lại phần riêng và quyền, không tự làm rơi tran
      chủ hộp thư đã chứng minh quyền truy cập để dẫn sang *Đăng nhập* / *Dùng mã email*. Nếu email chưa có tài khoản,
      máy chủ cấp phiên đăng ký cố định 30 phút qua cookie `__Host-vink_reg_session` (`Secure; HttpOnly; SameSite=Strict`).
    - *Bước 3/3 (Thiết lập tài khoản):* `POST /api/v1/auth/password/register` nhận `email`, `username` và `password` (15–128 ký tự
-     sau NFKC theo đề xuất `O-12@r3`) cùng cookie `__Host-vink_reg_session`, tạo tài khoản, lưu credential, tiêu thụ
+     sau NFKC; `O-12@r5` chốt 10–128) cùng cookie `__Host-vink_reg_session`, tạo tài khoản, lưu credential, tiêu thụ
      phiên đăng ký và cấp phiên đăng nhập trong cùng giao dịch PostgreSQL. Nếu phiên hết hạn hoặc cookie thuộc email khác do đổi tab (`409
      registration_session_expired`), form giữ tên đăng nhập và mật khẩu trong bộ nhớ DOM và cho xác minh lại email
      ngay tại chỗ rồi đưa focus về nút *Tạo tài khoản* (không tự gửi). Đổi email gọi

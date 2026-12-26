@@ -9,13 +9,13 @@ ghi các issue tiêu thụ r1 và phép kiểm còn phải chạy.
 | Chiều | Trạng thái tại r1 |
 | --- | --- |
 | Sản phẩm | R1–R9 `PRODUCT_CONFIRMED` theo [R10 §2](https://github.com/loveoverflowcom/vink/issues/284). SHA-256 body gốc 17/11 theo #288 là `3b076a69470a3e0d8c0b386eefd4831bccb37ad3665e17a68c9724c0cbc02973`. Cập nhật đúng phạm vi issue con ngày 18/11 ở hai bảng dưới. |
-| Kiến trúc | `DESIGN_PROPOSED`. D-05@r1 `PROVISIONAL`, O-12@r2 `PRODUCT_CONFIRMED`. Các proposal Social và USER-01@r2 chờ signoff đúng revision/hash theo VDR-DECISION-SIGNOFF@r1. [Kho TOML](README.md#quyết-định-theo-revision) |
+| Kiến trúc | `DESIGN_PROPOSED`. D-05@r1 `PROVISIONAL`, O-12@r5 `PRODUCT_CONFIRMED`. Các proposal Social và USER-01@r2 chờ signoff đúng revision/hash theo VDR-DECISION-SIGNOFF@r1. [Kho TOML](README.md#quyết-định-theo-revision) |
 | Triển khai | Xem [registry Social](implementation.md) cho mức triển khai và bằng chứng từng lát. |
 | Bằng chứng | Đối chiếu source tại develop `e0551edf08d4d44903f35717acffa6da70ce4bf3`. Kiểm tài liệu/registry theo SHA ở PR #288. Các phép kiểm Social model/PG/HTTP/Web là mục tiêu cho child. |
 
 <!-- vdr: active USER-01@r1 -->
 <!-- vdr: active D-05@r1 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-12@r5 -->
 <!-- vdr: active VDR-DECISION-SIGNOFF@r1 -->
 
 ## Ranh giới sở hữu
