@@ -57,6 +57,7 @@ async fn replay_witnessed_starts(
         JOIN reputation_principal_facts f ON f.principal_id=ev.actor_id AND f.matured_at<=ev.accepted_at
         WHERE ev.activation_epoch=$1 AND ev.selected AND ev.version=2 AND ev.work_public
           AND NOT EXISTS (SELECT FROM account_deletions d WHERE d.principal_id IN (ev.actor_id,ev.recipient_id))
+          AND EXISTS (SELECT FROM reputation_eligible_recipients r WHERE r.principal_id=ev.recipient_id)
           AND NOT EXISTS (SELECT FROM reputation_entitlements e WHERE e.actor_id=ev.actor_id AND
               ((ev.kind='tham' AND e.component='impact' AND e.target_id=ev.work_id) OR
                (ev.kind='ung' AND e.component='contribution' AND e.target_id=ev.comment_id)))
@@ -178,8 +179,10 @@ pub async fn recover(pool: &PgPool, apply: bool) -> Result<Recovery, StoreError>
     for statement in [
         "DELETE FROM reputation_anchors a WHERE NOT EXISTS (SELECT FROM work_endorsements s
             WHERE (s.actor_id,s.work_id,s.revision_id)=(a.actor_id,a.work_id,a.revision_id))",
-        "INSERT INTO reputation_anchors AS a SELECT actor_id,work_id,revision_id,selected,accepted_order
-           FROM work_endorsements ON CONFLICT(actor_id,work_id,revision_id) DO UPDATE
+        "INSERT INTO reputation_anchors AS a SELECT s.actor_id,s.work_id,s.revision_id,s.selected,s.accepted_order
+           FROM work_endorsements s JOIN works w ON w.id=s.work_id
+           JOIN reputation_eligible_recipients r ON r.principal_id=w.owner_id
+           ON CONFLICT(actor_id,work_id,revision_id) DO UPDATE
            SET selected=excluded.selected,accepted_order=excluded.accepted_order WHERE (a.selected,a.accepted_order) IS DISTINCT FROM (excluded.selected,excluded.accepted_order)",
         "INSERT INTO reputation_work_facts AS f
              (work_id, work_public, hidden_revision_id, work_retired, work_thread_readable)

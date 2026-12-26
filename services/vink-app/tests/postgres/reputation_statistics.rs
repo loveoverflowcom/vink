@@ -456,6 +456,7 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
             WORK_IMAGE_RECLAIM_MIGRATION,
             REVISION_IMAGES_MIGRATION,
             PRINCIPAL_KIND_MIGRATION,
+            REPUTATION_MEMBER_RECIPIENTS_MIGRATION,
         ]
     );
     let from: OffsetDateTime =
@@ -496,6 +497,12 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         .await
         .unwrap();
     sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20270111000000_reputation_member_recipients.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261213000000_reputation_growth_score.down.sql"
     ))
     .execute(&pool)
@@ -528,6 +535,7 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
             REPUTATION_RECOVERY_MIGRATION,
             REPUTATION_READ_MIGRATION,
             REPUTATION_GROWTH_SCORE_MIGRATION,
+            REPUTATION_MEMBER_RECIPIENTS_MIGRATION,
         ]
     );
 }
