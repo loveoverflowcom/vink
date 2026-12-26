@@ -87,43 +87,56 @@ QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như
 **Trạng thái.** Đích thiết kế theo yêu cầu của chủ sản phẩm trong chat, chưa phải signoff digest và chưa có mã.
 Bản vẽ: [Hộp thoại Kiểm duyệt · bản gọn](https://claude.ai/artifact/VRpD7eg9ZmMQEVEyfY4Aeb) (Claude Design,
 riêng tư; sáng/tối, trang từ Thông báo, 390 px). Khi triển khai, phần này thay phần trình bày của #1154 và
-nhãn giờ của QĐ-02 trên hai màn này. API, quyền, link theo WorkId + RevisionId và bước Xem xét lại giữ nguyên.
+nhãn giờ của QĐ-02 trên hai màn này. Quyền, link theo WorkId + RevisionId và bước Xem xét lại giữ nguyên. API cần
+thêm một trường, xem “Cần có trước khi triển khai”.
 
-**Ưu tiên đọc:** kết quả → tên tác phẩm → lời nhắn cần xử lý → việc làm tiếp. Dữ kiện khác nằm trong “Chi tiết”.
+**Ưu tiên đọc:** kết quả → tên tác phẩm → ai phản hồi và lý do → việc làm tiếp. Dữ kiện khác nằm trong “Chi tiết”.
 
 ```text
 Cây chung (#desk-review, #exact-review)
-  Row — kết quả (icon + chữ màu theo tone, 14/600) · trạng thái công khai (14/400, on-surface-variant) · Đóng
+  Row — Chip kết quả (icon + chữ 15/600, cao 34, radius.full) · trạng thái công khai (14/400, on-surface-variant) · Đóng
     Quyết định cũ: “Quyết định trước đây” thay chỗ trạng thái công khai
   Heading — tên tác phẩm, Literata 26/600, chữ lớn duy nhất
     Text — quyết định cũ: trạng thái hiện tại của chính bản đó, ví dụ “Bản này hiện đã được duyệt.”
-  Region — lời nhắn khi bị từ chối, nền surface-container; nhãn chỉ dành cho trình đọc màn hình
+  Region — phản hồi, nền surface-container, bo 20; có mặt ở mọi bản đã có quyết định
+    Row — avatar tròn 44 · tên nguồn 16/600 · “Phản hồi lúc HH:MM · DD/MM/YYYY” 13/400
+    Text — lý do hoặc lời nhắn 18/500, on-surface
   Disclosure “Chi tiết” — khung viền outline rộng hết hàng, đóng mặc định
     Button — “Chi tiết” 15/600 on-surface + mũi tên ở cuối hàng, cả hàng bấm được
     Panel — mở ngay trong cùng khung
-      Text — lời nhắn khi đã duyệt
-      Row — “Phản hồi lúc” + HH:MM · DD/MM/YYYY
-      Button Tonal + icon, rộng hết khung — Xem bản đã gửi · Xem bản khác đang công khai
+      Button Tonal + icon, radius.full, rộng hết khung — Xem bản đã gửi · Xem bản khác đang công khai
       List — “Các lần trước”: kết quả + giờ, cả hàng mở đúng bản
-  Row — hành động: một nút Filled; “Xem xét lại” dạng Tonal khi server cho phép
+  Row — hành động, radius.full: một nút Filled; một nút Tonal là “Xem xét lại” khi server cho phép,
+    hoặc “Xem bản đã gửi” khi bản này đang công khai
 ```
 
 | Điểm | Quy tắc |
 | --- | --- |
 | Tiêu đề | Không hiện chữ “Kiểm duyệt”. Hộp thoại và h1 của trang exact vẫn mang tên đó cho trình đọc màn hình. |
+| Chip kết quả | “Đã duyệt” dùng `success-container`, “Từ chối” dùng `error-container`, “Chờ duyệt” dùng `warning-container`, chữ và icon theo màu `on-*` tương ứng. Chip không bấm được, không viền. Luôn có chữ, không chỉ dựa vào màu. Trạng thái công khai đứng cạnh chip bằng chữ thường. |
+| Nguồn phản hồi | Theo nguồn quyết định: “Vink Bot” (ảnh robot), “Moderator” (khiên-dấu-tích trên nền tím nhạt), “Admin” (khiên-sao trên nền `primary`). Không hiện tên, @handle, ảnh hay ID của người duyệt, theo [MOD-04](../moderation/README.md#mod-04). Avatar là trang trí, tên nguồn là chữ thật. |
+| Lý do | Chữ lớn nhất sau tên tác phẩm, luôn hiện, không nằm trong Chi tiết. Giữ xuống dòng của người viết. |
+| Hình dạng nút | Mọi nút hành động, kể cả nút trong Chi tiết, bo `radius.full` và cao 48 px. |
 | Chi tiết | Không đứng chung hàng với nút hành động. Nút và danh sách thuộc cùng một khung. Khung nằm trên hàng hành động, nên nút chính luôn ở cuối. Ẩn cả khung khi không có gì để mở. |
-| Giờ | Chỉ một mốc `decided_at`, nhãn “Phản hồi lúc”. Không hiện “Tạo lúc”. Chưa có quyết định thì không hiện giờ. Màn Bản đã gửi giữ “Tạo lúc …”. |
+| Giờ | Chỉ một mốc `decided_at`, nhãn “Phản hồi lúc”, đứng dưới tên nguồn. Không hiện “Tạo lúc”. Chưa có quyết định thì không hiện giờ. Màn Bản đã gửi giữ “Tạo lúc …”. |
 | Nút Filled | Đúng một nút: “Sửa bài”, rồi “Xem xét lại”, rồi “Xem trang công khai” khi bản đang xem là bản công khai, còn lại là “Xem bản đã gửi”. Áp dụng cả khi chờ duyệt và xem quyết định cũ. Nút đã đứng ở đây không lặp lại trong Chi tiết. |
-| Nút trong Chi tiết | Có nền Tonal và icon, cao 48 px, xếp dọc. Không dùng chữ trơn kèm mũi tên cho hai link này. |
+| Nút trong Chi tiết | Có nền Tonal và icon, xếp dọc. Không dùng chữ trơn kèm mũi tên cho hai link này. |
 | Quyết định cũ | Theo QĐ-09: không “Sửa bài”, không “Xem xét lại”. |
-| Từ chối thiếu lời nhắn | Vẫn hiện “Không có lời nhắn.” ở vùng lời nhắn. |
-| Kết luận xem xét lại | Lý do kết luận thay lời nhắn gốc và luôn hiện ngoài Chi tiết. Hồ sơ đang mở hiện trạng thái dưới lời nhắn. |
+| Từ chối thiếu lời nhắn | Vẫn hiện nguồn phản hồi và “Không có lời nhắn.”. |
+| Kết luận xem xét lại | Lý do kết luận thay lời nhắn gốc, nguồn là “Admin” theo MOD-10. Hồ sơ đang mở hiện trạng thái dưới lời nhắn. |
 | Desktop | Hộp thoại rộng 480 px, hành động căn phải, nút chính ngoài cùng bên phải. Trang exact căn trái, nút chính trước. |
 | Dưới 760 px | Sheet neo đáy, nút rộng hết hàng, nút chính trên, nút phụ dưới. |
 | Tương phản | Chữ ≥ 4,5:1. Viền khung Chi tiết dùng `outline`, ≥ 3:1 với nền ở cả hai theme. |
 | Bàn phím | Nút Chi tiết báo `aria-expanded`. Escape đóng hộp thoại, không dừng ở Chi tiết. |
 
-**Còn mở.** Lời nhắn của bài đã duyệt đang đặt trong Chi tiết. Chủ sản phẩm chưa xác nhận giữ ở đó hay hiện sẵn.
+**Cần có trước khi triển khai.** `AuthorWorkDecision` chưa trả nguồn quyết định. API phía tác giả cần thêm trường này
+với ba giá trị bot, moderator, admin, không kèm ID hay tên người duyệt. Khi trường vắng hoặc không nhận ra, bỏ avatar
+và tên nguồn, chỉ giữ giờ và lý do; không đoán là bot.
+
+**Còn mở.** Chủ sản phẩm yêu cầu có tên và avatar của người phản hồi. Bản này hiểu là tên và hình theo vai trò. Hiện
+bút danh và ảnh thật của Moderator/Admin sẽ trái MOD-04 và bất biến ở
+[thông báo](../notifications/design.md), nên cần chủ sản phẩm đổi quy tắc trước. Bản vẽ có một khung so sánh.
+Tên “Vink Bot” và ảnh robot là đề xuất, chưa chốt.
 
 ## Cây vùng
 
