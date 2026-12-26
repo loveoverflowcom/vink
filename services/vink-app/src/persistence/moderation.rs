@@ -1610,9 +1610,10 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
         let (target, version) = match requested {
             PostReviewTarget::Work(work) => {
                 let (owner, revision, version): (Uuid, Uuid, i64) = query_as(
-                    "SELECT t.owner_id,t.revision_id,t.decision_version FROM work_review_targets t
-                     JOIN work_publications wp USING (work_id)
-                     WHERE t.work_id=$1 AND t.readable AND t.revision_id=wp.intent_revision_id",
+                    // The public pointer names the target; a newer submitted revision may be
+                    // waiting beside it (PUB-02). At most one revision of a work is `readable`.
+                    "SELECT owner_id,revision_id,decision_version FROM work_review_targets
+                     WHERE work_id=$1 AND readable",
                 )
                 .bind(work.as_uuid())
                 .fetch_optional(&mut *tx)
@@ -1671,15 +1672,17 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
             .resolve(actor, &target, now)
             .map_err(post_review_denied)?;
         let case_id = CaseId::from_uuid(Uuid::now_v7());
+        // `lock_work` holds the pointer, so the revision, decision version and `readable` seen
+        // here are the ones this commit withdraws. The author's intent is not part of the pin:
+        // a newer revision keeps its own case, intent and job (PUB-02, MOD-13).
         let opened: Option<Uuid> = query_scalar(
             "INSERT INTO moderation_cases
              (id, subject_kind, work_id, revision_id, content_digest, decision_version,
               target_content_owner, target_work_owner, origin, version, state, created_at, updated_at)
              SELECT $1, 'work_revision', t.work_id, t.revision_id, t.content_hash, t.decision_version,
                     t.owner_id, t.owner_id, 'reviewer_intervention', 1, 'queued', now(), now()
-             FROM work_review_targets t JOIN work_publications wp USING (work_id)
+             FROM work_review_targets t
              WHERE t.work_id=$2 AND t.revision_id=$3 AND t.decision_version=$4 AND t.readable
-               AND wp.intent_revision_id=t.revision_id
              ON CONFLICT DO NOTHING RETURNING id",
         )
         .bind(case_id.as_uuid()).bind(command.work.as_uuid()).bind(command.revision.as_uuid())

@@ -147,8 +147,8 @@ Các đề xuất [N5, N7, N8 và N13](../accounts/bot-accounts.md#1-điểm-đ�
 | Bot bị đình chỉ | Từ chối ngay yêu cầu tiếp theo. Mở lại không tự đăng | Không | Chỉ thấy ca mức `moderator`, không được duyệt đăng. Vẫn được thu hồi đúng bản công khai, kể cả bản do Admin duyệt | Giữ ca ở cả hai mức, tạm dừng đăng. Vẫn được thu hồi đúng bản công khai |
 
 Với mọi tác giả, thu hồi r1 không phụ thuộc vào việc r2 đang chờ: r2 giữ nguyên ca và ý định đăng (PUB-02, MOD-13).
-Tại `cd810c77`, `post_review_version` và `unpublish_work` còn đòi bản đang công khai trùng bản tác giả nộp gần nhất,
-nên chưa thu hồi được r1 trong trường hợp này. [#1281](https://github.com/loveoverflowcom/vink/issues/1281) sửa độ lệch đó.
+`post_review_version` và `unpublish_work` lấy đích theo con trỏ công khai, không theo bản tác giả nộp gần nhất
+([#1281](https://github.com/loveoverflowcom/vink/issues/1281)).
 
 ## 5. Chuyển trạng thái
 
