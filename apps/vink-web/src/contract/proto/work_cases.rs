@@ -4,7 +4,7 @@ use crate::api::wire::{WireDecode, WireEncode};
 use crate::contract::DraftImage;
 use crate::contract::work_cases::{
     AddWorkCaseNote, ConcludeWorkCase, WorkCase, WorkCaseDetail, WorkCaseNote, WorkCaseOutcome,
-    WorkCasePage, WorkCaseStatus, WorkCaseVersion,
+    WorkCasePage, WorkCaseStatus, WorkCaseVerdict, WorkCaseVersion,
 };
 
 type Refusal = &'static str;
@@ -91,12 +91,12 @@ impl WireDecode for WorkCaseStatus {
 impl TryFrom<moderation_pb::ConcludeCaseOutcome> for WorkCaseOutcome {
     type Error = Refusal;
     fn try_from(pb: moderation_pb::ConcludeCaseOutcome) -> Result<Self, Refusal> {
-        if !matches!(pb.verdict.as_str(), "approved" | "rejected") {
-            return Err("unknown case verdict");
-        }
-        Ok(Self {
-            verdict: pb.verdict,
-        })
+        let verdict = match pb.verdict.as_str() {
+            "approved" => WorkCaseVerdict::Approved,
+            "rejected" => WorkCaseVerdict::Rejected,
+            _ => return Err("unknown case verdict"),
+        };
+        Ok(Self { verdict })
     }
 }
 
@@ -128,7 +128,7 @@ impl WireEncode for ConcludeWorkCase {
     fn to_proto(&self) -> Self::Proto {
         moderation_pb::ConcludeCaseRequest {
             expected_version: Some(self.expected_version),
-            verdict: Some(self.verdict.to_owned()),
+            verdict: Some(self.verdict.as_str().to_owned()),
             reason: self.reason.clone(),
         }
     }

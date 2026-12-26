@@ -1,13 +1,15 @@
 //! One submitted work: read it, then decide. Every command carries the version it was read at;
 //! a lost answer is settled by reading again, never by sending again.
-use super::outcome::{Finished, hand_over};
 use super::pictures::{Missing, PictureViewer, Pictures, picture_id};
 use super::state::{
-    Command, MESSAGE_LIMIT, NOTE_LIMIT, Settled, Stage, message, settle, stage, uncertain,
+    CHANGED, Command, Finished, MESSAGE_LIMIT, NOT_SENT, NOTE_LIMIT, Notice, Settled, Stage,
+    explain, hand_over, message, settle, settled_as, stage, uncertain,
 };
 use super::{Refused, Viewer, author, keep_fresh, title_or_untitled};
 use crate::api::work_cases as api;
-use crate::contract::work_cases::{AddWorkCaseNote, ConcludeWorkCase, WorkCaseDetail};
+use crate::contract::work_cases::{
+    AddWorkCaseNote, ConcludeWorkCase, WorkCaseDetail, WorkCaseVerdict,
+};
 use crate::contract::{ApiError, DocumentDto, DraftImage};
 use crate::document::ReadingDocument;
 use crate::pages::focus_recovery;
@@ -55,52 +57,6 @@ enum Ask {
     Escalate,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Notice {
-    tone: Tone,
-    title: &'static str,
-    text: &'static str,
-}
-
-const NOT_SENT: Notice = Notice {
-    tone: Tone::Warning,
-    title: "Chưa gửi được",
-    text: "Chữ bạn viết vẫn còn. Hãy gửi lại.",
-};
-const CHANGED: Notice = Notice {
-    tone: Tone::Warning,
-    title: "Bài đã thay đổi",
-    text: "Đây là trạng thái mới nhất.",
-};
-const REFUSED: Notice = Notice {
-    tone: Tone::Error,
-    title: "Chưa ghi được",
-    text: "Hãy thử lại, hoặc chuyển bài lên Admin.",
-};
-const APPEALED: Notice = Notice {
-    tone: Tone::Warning,
-    title: "Chỉ Admin kết luận được bài này",
-    text: "Tác giả đang có phản đối chờ xem xét.",
-};
-const INVALID: Notice = Notice {
-    tone: Tone::Error,
-    title: "Chữ này chưa gửi được",
-    text: "Hãy bỏ ký tự đặc biệt rồi thử lại.",
-};
-
-/// A definite refusal, explained from the state read right after it.
-fn explain(command: &Command, error: &ApiError, unchanged: bool) -> Notice {
-    match error {
-        ApiError::Invalid { .. } => INVALID,
-        _ if !unchanged => CHANGED,
-        // Still held at the same version, so the refusal is about the work, not the holder.
-        ApiError::Forbidden if matches!(command, Command::Approve(_) | Command::Reject(_)) => {
-            APPEALED
-        }
-        _ => REFUSED,
-    }
-}
-
 async fn send(id: &str, version: i64, command: &Command) -> Result<(), ApiError> {
     let conclude = |verdict, reason| ConcludeWorkCase {
         expected_version: version,
@@ -121,22 +77,13 @@ async fn send(id: &str, version: i64, command: &Command) -> Result<(), ApiError>
         .await
         .map(drop),
         Command::Approve(reason) => {
-            let body = conclude("approved", reason.clone());
-            settled_as(api::conclude(id, &body).await?.verdict, "approved")
+            let body = conclude(WorkCaseVerdict::Approved, reason.clone());
+            settled_as(api::conclude(id, &body).await?.verdict, body.verdict)
         }
         Command::Reject(reason) => {
-            let body = conclude("rejected", Some(reason.clone()));
-            settled_as(api::conclude(id, &body).await?.verdict, "rejected")
+            let body = conclude(WorkCaseVerdict::Rejected, Some(reason.clone()));
+            settled_as(api::conclude(id, &body).await?.verdict, body.verdict)
         }
-    }
-}
-
-/// An answer about another verdict proves nothing about this one.
-fn settled_as(verdict: String, sent: &str) -> Result<(), ApiError> {
-    if verdict == sent {
-        Ok(())
-    } else {
-        Err(ApiError::Network)
     }
 }
 
@@ -735,7 +682,10 @@ fn Notes(desk: Desk, writable: Signal<bool>) -> impl IntoView {
         if text.is_empty() {
             problem.set(Some("Hãy viết ghi chú.".into()));
         } else if text.chars().count() > NOTE_LIMIT {
-            problem.set(Some("Rút còn tối đa 2.000 ký tự.".into()));
+            problem.set(Some(format!(
+                "Rút còn tối đa {} ký tự.",
+                vink_intl::format_vi_count(NOTE_LIMIT as i64)
+            )));
         } else {
             return desk.run(Busy::Note, Command::Note(text));
         }
@@ -809,35 +759,5 @@ fn Confirm(desk: Desk) -> impl IntoView {
                         Ask::Escalate => desk.run(Busy::Escalate, Command::Escalate),
                     }>{move || words().2}</Button>
             } />
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_is_explained_from_the_state_read_after_it() {
-        let reject = Command::Reject("Ghi rõ nguồn".into());
-        assert_eq!(explain(&reject, &ApiError::Forbidden, true), APPEALED);
-        assert_eq!(explain(&reject, &ApiError::Forbidden, false), CHANGED);
-        assert_eq!(
-            explain(&Command::Claim, &ApiError::Forbidden, true),
-            REFUSED,
-            "only a decision is held back by an appeal"
-        );
-        let conflict = ApiError::Unexpected { status: 409 };
-        assert_eq!(explain(&reject, &conflict, false), CHANGED);
-        assert_eq!(explain(&reject, &conflict, true), REFUSED);
-        let invalid = ApiError::Invalid { field: None };
-        assert_eq!(explain(&reject, &invalid, true), INVALID);
-    }
-
-    #[test]
-    fn an_answer_about_another_verdict_is_not_a_success() {
-        assert_eq!(settled_as("approved".into(), "approved"), Ok(()));
-        assert!(uncertain(
-            &settled_as("rejected".into(), "approved").unwrap_err()
-        ));
     }
 }

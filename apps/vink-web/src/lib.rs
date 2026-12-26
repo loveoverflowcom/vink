@@ -384,3 +384,60 @@ mod asset_url_tests {
         );
     }
 }
+
+/// Unit tests build with `ssr` only (`cargo xtask verify unit web`). A test in a module that exists
+/// only in the browser compiles nowhere, and the lane still passes.
+#[cfg(test)]
+mod browser_only_modules {
+    use std::path::{Path, PathBuf};
+
+    fn sources(path: &Path, found: &mut Vec<PathBuf>) {
+        if path.is_dir() {
+            for entry in std::fs::read_dir(path).unwrap() {
+                sources(&entry.unwrap().path(), found);
+            }
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path.to_owned());
+        }
+    }
+
+    /// The names declared right under a `cfg` for one of the browser features.
+    fn declared(source: &str) -> impl Iterator<Item = &str> {
+        const ONLY: [&str; 3] = ["browser", "csr", "hydrate"];
+        let lines = || source.lines().map(str::trim);
+        lines().zip(lines().skip(1)).filter_map(|(cfg, item)| {
+            let feature = cfg
+                .strip_prefix("#[cfg(feature = \"")?
+                .strip_suffix("\")]")?;
+            let (_, name) = item.strip_suffix(';')?.rsplit_once("mod ")?;
+            ONLY.contains(&feature).then_some(name)
+        })
+    }
+
+    #[test]
+    fn hold_no_unit_test() {
+        let mut all = Vec::new();
+        sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+        let (mut modules, mut unseen) = (0, Vec::new());
+        for file in &all {
+            let children = match file.file_name().unwrap().to_str().unwrap() {
+                "lib.rs" | "mod.rs" => file.parent().unwrap().to_owned(),
+                _ => file.with_extension(""),
+            };
+            for name in declared(&std::fs::read_to_string(file).unwrap()) {
+                modules += 1;
+                let mut owned = Vec::new();
+                for path in [children.join(name), children.join(format!("{name}.rs"))] {
+                    if path.exists() {
+                        sources(&path, &mut owned);
+                    }
+                }
+                assert!(!owned.is_empty(), "{name} declared in {}", file.display());
+                owned.retain(|path| std::fs::read_to_string(path).unwrap().contains("#[test]"));
+                unseen.extend(owned);
+            }
+        }
+        assert!(modules > 0, "the scan finds the browser-only modules");
+        assert!(unseen.is_empty(), "these tests never run: {unseen:#?}");
+    }
+}

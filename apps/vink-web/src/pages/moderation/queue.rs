@@ -1,5 +1,5 @@
 //! The queue: oldest first, more pages as the reader nears the end, refreshed on return.
-use super::state::{Joined, Queue as Loaded, Stage, stage};
+use super::state::{Joined, Queue as Loaded, Stage, stage, take};
 use super::{Refused, Viewer, author, keep_fresh, title_or_untitled};
 use crate::contract::ApiError;
 use crate::contract::work_cases::WorkCase;
@@ -57,7 +57,7 @@ pub(super) fn Queue(viewer: Viewer, refused: Refused) -> impl IntoView {
         .with_borrow_mut(Option::take)
         .filter(|left| viewer.with_value(|viewer| viewer.scope == left.scope));
 
-    let outcome = viewer.with_value(|viewer| super::outcome::take(&viewer.scope));
+    let outcome = viewer.with_value(|viewer| take(&viewer.scope));
     let finished = outcome.is_some();
 
     let read = move |pages: usize, focus: Option<String>| {

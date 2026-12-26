@@ -16,7 +16,7 @@ use crate::contract::reports::{
     ReportQueue, ReportReceipt, ReportResolution, ReportSummary, ResolveReport, SubmitReport,
 };
 use crate::contract::reputation::{Fault, Page as ReputationPage, Score as ReputationScore};
-use crate::contract::work_cases::{WorkCaseDetail, WorkCasePage};
+use crate::contract::work_cases::{WorkCaseDetail, WorkCaseOutcome, WorkCasePage, WorkCaseVerdict};
 use crate::contract::{
     ApiError, CommentEndorsementRequest, CommentPostReview, CommentsSettings,
     CommentsSettingsRequest, DiscussionCapability, DiscussionPage, EndorsementSummaries,
@@ -254,7 +254,15 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
         fixture_bytes("moderation.work_case.conclude.response.pb").as_slice(),
     )
     .unwrap();
-    assert_eq!(concluded.verdict, "rejected");
+    let concluded = WorkCaseOutcome::try_from(concluded).unwrap();
+    assert_eq!(concluded.verdict, WorkCaseVerdict::Rejected);
+    // Neither codec lets an unknown verdict through.
+    let unknown = moderation_pb::ConcludeCaseOutcome {
+        status: "ok".into(),
+        verdict: "escalated".into(),
+    };
+    assert!(WorkCaseOutcome::try_from(unknown).is_err());
+    assert!(serde_json::from_str::<WorkCaseOutcome>(r#"{"verdict":"escalated"}"#).is_err());
 
     // Reports dual-side fixtures.
     for kind in ["work", "comment", "feedback"] {
