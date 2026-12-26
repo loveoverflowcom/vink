@@ -60,7 +60,9 @@ impl Destination {
             | ["tac-pham", _]
             | ["bo-suu-tap", _]
             | ["the", _] => Some(Self::Explore),
-            ["desk"] | ["desk", _] | ["desk", _, "revisions", _] => Some(Self::Desk),
+            ["desk"] | ["desk", _] | ["desk", _, "read"] | ["desk", _, "revisions", _] => {
+                Some(Self::Desk)
+            }
             ["moderation"] | ["moderation", "cases", _] => Some(Self::Moderation),
             ["notifications"]
             | ["notifications", "comments", _, _]
@@ -810,6 +812,26 @@ mod tests {
             };
             assert_eq!(editor_context(&case.path), expected_ctx, "{}", case.path);
         }
+    }
+
+    /// `for_path` repeats the router's list. A route missing here leaves its page with no current
+    /// tab; only these pages belong to no tab.
+    #[test]
+    fn every_route_marks_its_destination() {
+        const NO_TAB: [&str; 3] = ["/privacy", "/terms", "/:author/da-luu"];
+        let mut without = Vec::new();
+        for tag in include_str!("lib.rs").split("<Route path=path!(\"").skip(1) {
+            let (pattern, _) = tag.split_once("\") view=").unwrap();
+            let path = pattern
+                .split('/')
+                .map(|part| if part.starts_with(':') { "@x" } else { part })
+                .collect::<Vec<_>>()
+                .join("/");
+            if Destination::for_path(&path).is_none() {
+                without.push(pattern);
+            }
+        }
+        assert_eq!(without, NO_TAB);
     }
 
     #[test]
