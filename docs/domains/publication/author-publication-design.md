@@ -20,6 +20,7 @@ chưa đọc lại được kết quả); (3) hợp đồng focus khi control v�
 **r3 (25/11/2026, `refactor/ban-viet-cong-khai-ui`)** tinh giản trình bày tại chỗ trong Tùy chọn bài
 viết mà không đổi domain, API, state machine hay quy tắc kiểm duyệt:
 - Giữ công tắc **Công khai** (`#audience-public`) và bỏ nhãn trạng thái Bật/Tắt (`show_state=false`).
+  Mobile CMP không có công tắc này ([màn mobile](../../design-system/mobile-screens.md#khác-web-hiện-hành), 26/12/2026).
 - Bỏ nút tải lại (`#publication-refresh`) cùng tooltip; đồng bộ tự động khi mở, đổi phiên, quay lại
   tab/cửa sổ (`focus`/`visibilitychange`), có mạng trở lại (`online`) và sau mỗi lệnh.
 - Bỏ dòng “Máy chủ đang áp dụng…” (`#audience-applied`) và các dòng giải thích dư thừa.

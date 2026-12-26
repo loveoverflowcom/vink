@@ -1,6 +1,7 @@
 # Giao diện R1 — trang Tôi (#209, cập nhật bởi #413)
 
 > [Đích Web #1117](../domains/accounts/personal-library.md) chuyển nhóm Giao diện vào Tài khoản → Cài đặt. Giữ cách áp dụng, phạm vi lưu trên thiết bị và điều kiện phiên của R1 bên dưới.
+> Mobile CMP theo cỡ chữ hệ thống và không có mục Cỡ chữ ([màn mobile](mobile-screens.md#cỡ-chữ), 26/12/2026).
 
 Phạm vi UX-01 và thao tác đổi giao diện (WR-01/WR-02).
 [#209](https://github.com/loveoverflowcom/vink/issues/209) tiếp nối
