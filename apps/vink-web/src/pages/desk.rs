@@ -253,9 +253,15 @@ fn DeskAccess(
 }
 
 /// Bàn viết while its own code loads: the title and the waiting rows stand where [`DeskIndex`]
-/// puts them, so its session check and first read continue the same wait.
+/// puts them, so its session check and first read continue the same wait. A link to one decision
+/// opens a page of its own there, without either.
 #[cfg(all(feature = "wasm-split", target_family = "wasm"))]
 pub(crate) fn desk_opening() -> AnyView {
+    if desk_review::use_review_target()
+        .with_untracked(|target| desk_review::exact_target(target).is_some())
+    {
+        return crate::split_routes::opening_page();
+    }
     view! {
         <section class="vk-desk vk-desk--index" aria-labelledby="desk-title">
             <DeskHeading />

@@ -37,6 +37,11 @@ impl ReviewTarget {
         }
     }
 
+    /// One decision's own page, not the desk dialog.
+    pub(crate) fn is_exact(&self) -> bool {
+        self.decision.is_some()
+    }
+
     pub(super) fn href(&self) -> String {
         match &self.decision {
             Some((revision, version)) => decision_review_href(&self.work_id, revision, *version),
@@ -176,7 +181,7 @@ pub(super) fn exact_target(target: &Option<Result<ReviewTarget, ()>>) -> Option<
         .as_ref()?
         .as_ref()
         .ok()
-        .filter(|target| target.decision.is_some())
+        .filter(|target| target.is_exact())
         .cloned()
 }
 
@@ -1966,9 +1971,13 @@ mod tests {
             text.contains("Hủy") && html.contains("Giữ lại chữ"),
             "{html}"
         );
-        // The exact page keeps its h1 above the step; the step is an h2 there.
+        // The exact page keeps its h1 above the step, without the work; the step is an h2 there.
         assert!(
-            !opening_tag(&html, "id=\"review-verdict\"").contains(" hidden"),
+            !opening_tag(&html, "class=\"vk-review-head\"").contains(" hidden"),
+            "{html}"
+        );
+        assert!(
+            opening_tag(&html, "id=\"review-work\"").contains(" hidden"),
             "{html}"
         );
         assert!(
