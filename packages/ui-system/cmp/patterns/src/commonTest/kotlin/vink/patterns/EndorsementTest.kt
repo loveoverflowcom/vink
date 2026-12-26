@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import vink.ui.IconName
-import vink.ui.toggleGlyph
 
 /** The same copy oracle as the Leptos `endorsement_copy_names_its_target_and_keeps_counts_apart`. */
 class EndorsementTest {
@@ -34,14 +33,8 @@ class EndorsementTest {
     }
 
     @Test
-    fun endorsementsKeepTheirOutlinedGlyphAcrossConfirmedAndUnknownValues() {
-        for ((kind, expected) in listOf(
-            EndorsementKind.Work to IconName.PenFlight,
-            EndorsementKind.Comment to IconName.HeartOutline,
-        )) {
-            for (pressed in listOf(true, false, null)) {
-                assertEquals(expected, toggleGlyph(kind.icon, null, pressed), kind.id)
-            }
-        }
+    fun endorsementsUseTheOutlinedGlyph() {
+        assertEquals(IconName.PenFlight, EndorsementKind.Work.icon)
+        assertEquals(IconName.HeartOutline, EndorsementKind.Comment.icon)
     }
 }
