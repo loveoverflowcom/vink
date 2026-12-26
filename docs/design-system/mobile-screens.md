@@ -7,7 +7,7 @@ LayoutSpec r3, 26/12/2026 · liên quan [#1104](https://github.com/loveoverflowc
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | Ngày 26/12/2026 chủ sản phẩm chọn hướng A cho Khám phá, chữ đặt thẳng trên nền trang, và yêu cầu bỏ hoặc rút chữ thừa, chuyển phần chỉ trình đọc màn hình cần sang cây ngữ nghĩa. Cùng ngày chốt thêm: nút lệnh có icon đứng trước nhãn; một mặt viết không có ô tiêu đề riêng, theo Web; cỡ chữ theo hệ thống; ô tìm bỏ viền; không có công tắc Công khai khi gửi duyệt; nút nổi “Viết” thay câu gợi mở; lọc thẻ nằm trong màn Tìm. Phần còn lại là `DESIGN_PROPOSED`. |
+| Sản phẩm | Ngày 26/12/2026 chủ sản phẩm chọn hướng A cho Khám phá, chữ đặt thẳng trên nền trang, và yêu cầu bỏ hoặc rút chữ thừa, chuyển phần chỉ trình đọc màn hình cần sang cây ngữ nghĩa. Cùng ngày chốt thêm: nút lệnh có icon đứng trước nhãn; một mặt viết không có ô tiêu đề riêng, theo Web; cỡ chữ theo hệ thống; ô tìm bỏ viền; không có công tắc Công khai khi gửi duyệt; nút nổi “Viết” thay câu gợi mở; lọc thẻ nằm trong màn Tìm. Hàng phẳng của Khám phá và Bàn viết đã được duyệt theo `VDR-DESK-TABS@r2`. Phần còn lại là `DESIGN_PROPOSED`. |
 | Mốc thị giác | `NO_APPROVED_REFERENCE`. Chọn hướng chưa phải duyệt ảnh chuẩn. |
 | Triển khai | Chưa có mã cho đặc tả này: [#1347](https://github.com/loveoverflowcom/vink/issues/1347) cho Khám phá và Tìm, [#1348](https://github.com/loveoverflowcom/vink/issues/1348) cho bốn màn còn lại. App mobile hiện chưa có đăng nhập, Bàn viết và gửi nhận xét, nên bốn màn sau mô tả giao diện đích. |
 | Kiểm chứng | Bản bấm thử HTML chạy qua trong Chromium ở 390 px. CMP, máy thật, TalkBack và VoiceOver là **NOT_RUN**. |
@@ -126,7 +126,7 @@ Screen #desk
 ```
 
 Hai tab, lọc và tìm theo [VDR-DESK-TABS@r1](../decisions/proposals/writing/VDR-DESK-TABS.r1.toml). Hàng tác phẩm theo
-[LayoutSpec hàng bài](../domains/discovery/work-list-design.md#bàn-viết), chờ duyệt cùng `VDR-DESK-TABS@r2`.
+[LayoutSpec hàng bài](../domains/discovery/work-list-design.md#bàn-viết), đã duyệt trong [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml).
 
 | Trạng thái | Trên màn | Ngữ nghĩa |
 | --- | --- | --- |

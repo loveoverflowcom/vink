@@ -266,7 +266,7 @@ Region #drafts — Tác phẩm của bạn
 ### 5.5. Hai tab và thẻ tác phẩm v3 ([`VDR-DESK-TABS@r1`](../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml))
 
 **Đích mới, chưa triển khai (26/12/2026):** thẻ v3 và hàng công cụ dưới đây chuyển sang [hàng phẳng của Bàn viết](../domains/discovery/work-list-design.md#bàn-viết)
-khi `VDR-DESK-TABS@r2` được duyệt. Chia tab, lọc, tìm và quyền giữ nguyên.
+theo [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) đã duyệt. Chia tab, lọc, tìm và quyền giữ nguyên.
 
 Quyết định sản phẩm `PRODUCT_CONFIRMED` ngày 18/12/2026, nguồn thiết kế là canvas “Bàn viết và Thông báo —
 phương án sửa” (artboard D1, thẻ v3 PA2, thẻ dùng chung). Phần này thay §5.3 và delta R8 ở §5.4 về
