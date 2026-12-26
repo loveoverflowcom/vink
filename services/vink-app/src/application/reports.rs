@@ -1,7 +1,10 @@
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{Vink, moderation::ModerationActionError};
+use super::{
+    Vink,
+    moderation::{ModerationActionError, StaffPerson},
+};
 use crate::domain::{
     abuse::Network,
     ids::PrincipalId,
@@ -28,6 +31,7 @@ pub struct ReportDetail {
 
 pub struct StaffReportDetail {
     pub reporter_id: Uuid,
+    pub reporter: Option<StaffPerson>,
     pub details: Option<String>,
     pub history: Vec<ReportEvent>,
 }
@@ -36,6 +40,7 @@ pub struct ReportEvent {
     pub version: i64,
     pub disposition: String,
     pub actor_id: Uuid,
+    pub actor: Option<StaffPerson>,
     pub moderator_grant_id: Option<Uuid>,
     pub reason: String,
     pub related_decision_version: Option<i64>,

@@ -74,6 +74,8 @@ message CommentQueueEntry {
   string created_at_rfc3339 = 9;
   int64 version = 10;
   bool can_decide = 11;
+  // Public avatar of the comment writer.
+  optional vink.product.common.v1.AvatarRef avatar = 12;
 }
 
 // Answer of `GET /api/v1/moderation/comments`.

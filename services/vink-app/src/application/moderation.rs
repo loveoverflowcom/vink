@@ -7,6 +7,7 @@
 //! Note: [`crate::persistence::outbox::OutboxEvent`] currently carries only `comment_id`.
 
 use super::ports::{BoundPrincipal, StoreError};
+use super::profile::{AvatarRef, DELETED_AUTHOR_LABEL};
 use crate::domain::ids::{EvaluationId, RevisionId, WorkId};
 use crate::domain::moderation::case::CaseRefusal;
 use crate::domain::moderation::{
@@ -20,6 +21,59 @@ pub use crate::domain::moderation::{
 };
 use crate::domain::principal::{PrincipalKind, Standing};
 use crate::domain::publication::{AuthorCommand, Publication};
+
+/// Someone Vink Admin may name: a reviewer, appellant, reporter or audit subject. Staff reads only;
+/// MOD-04 keeps the reviewer of a case unnamed on Product. History keeps the principal ID and
+/// always shows the identity that principal has now.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct StaffPerson {
+    pub principal_id: uuid::Uuid,
+    pub display_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<AvatarRef>,
+    pub standing: String,
+}
+
+impl StaffPerson {
+    /// A deleted account keeps only its ID and the shared label, whatever its rows still hold.
+    pub fn new(
+        principal_id: uuid::Uuid,
+        display_name: String,
+        handle: Option<String>,
+        avatar: Option<AvatarRef>,
+        standing: String,
+    ) -> Self {
+        if standing == "deleted" {
+            return Self {
+                principal_id,
+                display_name: DELETED_AUTHOR_LABEL.into(),
+                handle: None,
+                avatar: None,
+                standing,
+            };
+        }
+        Self {
+            principal_id,
+            display_name,
+            handle,
+            avatar,
+            standing,
+        }
+    }
+}
+
+/// Role recorded with a decision: the `provenance_kind` of a work or the `authority_kind` of a
+/// comment. `None` for system and AI provenance; never derived from the current role.
+pub fn recorded_role(provenance: Option<&str>) -> Option<&'static str> {
+    match provenance? {
+        "admin" => Some("admin"),
+        "moderator" | "governance_grant" | "legacy_grant" => Some("moderator"),
+        "author" => Some("author"),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ModerationPlanError {

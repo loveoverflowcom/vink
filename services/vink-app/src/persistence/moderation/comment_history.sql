@@ -36,6 +36,6 @@ WITH target AS (
 SELECT e.*, NULL::uuid AS revision_id, NULL::bigint AS decision_version, NULL::uuid AS case_id,
        NULL::bigint AS case_version, NULL::uuid AS evaluation_id, NULL::text AS evaluator_model,
        NULL::uuid AS appeal_id, CASE WHEN e.action IN ('reject', 'hide', 'remove') THEN e.reason END AS author_message,
-       false AS publicly_withdrawn
-FROM events e
+       false AS publicly_withdrawn, COALESCE(t.disclose_text, false) AS disclose_text
+FROM events e CROSS JOIN target t
 ORDER BY e.moderation_version, e.occurred_at, e.action

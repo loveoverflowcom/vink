@@ -123,6 +123,7 @@ pub struct QueueItem {
     pub work_title: Option<String>,
     pub is_root: bool,
     pub writer: AuthorName,
+    pub avatar: Option<super::profile::AvatarRef>,
     pub body_format: CommentFormat,
     pub body: String,
     pub created_at: OffsetDateTime,

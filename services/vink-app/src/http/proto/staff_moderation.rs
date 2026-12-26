@@ -2,6 +2,7 @@
 
 use super::rfc3339;
 use super::vink::staff::moderation::v1 as pb;
+use crate::application::moderation::StaffPerson;
 use crate::http::ApiError;
 use crate::http::contract::{
     AutomationStateDto, SetAutomationModeReq, StaffAuditPageDto, StaffSystemStatusDto,
@@ -59,6 +60,18 @@ impl ToProto for AutomationStateDto {
     }
 }
 
+impl From<&StaffPerson> for pb::StaffPersonRef {
+    fn from(person: &StaffPerson) -> Self {
+        Self {
+            principal_id: person.principal_id.to_string(),
+            display_name: person.display_name.clone(),
+            handle: person.handle.clone(),
+            avatar: person.avatar.as_ref().map(Into::into),
+            standing: person.standing.clone(),
+        }
+    }
+}
+
 impl ToProto for StaffAuditPageDto {
     type Proto = pb::AuditPage;
 
@@ -75,6 +88,9 @@ impl ToProto for StaffAuditPageDto {
                     target_id: item.target_id.clone(),
                     related_id: item.related_id.clone(),
                     result: item.result.clone(),
+                    actor: item.actor.as_ref().map(Into::into),
+                    actor_role: item.actor_role.clone(),
+                    target_person: item.target_person.as_ref().map(Into::into),
                 })
                 .collect(),
             next_cursor: self.next_cursor.clone(),

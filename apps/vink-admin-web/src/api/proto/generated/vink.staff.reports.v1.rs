@@ -48,6 +48,8 @@ pub struct ReportEvent {
     /// RFC 3339 UTC.
     #[prost(string, tag = "7")]
     pub created_at: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "8")]
+    pub actor: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct StaffReportData {
@@ -57,6 +59,8 @@ pub struct StaffReportData {
     pub details: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, repeated, tag = "3")]
     pub history: ::prost::alloc::vec::Vec<ReportEvent>,
+    #[prost(message, optional, tag = "4")]
+    pub reporter: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ReportDetail {

@@ -365,8 +365,8 @@ người thực hiện, đối tượng, mã liên quan, kết quả) thay cho t
 không có mã sự kiện hay đường đọc một sự kiện. Đối tượng phản đối và nhận xét liên kết sang màn
 Kiểm duyệt & AI. Bản ghi cũ thiếu người thực hiện hoặc kết quả hiện “Không ghi nhận (bản ghi cũ)”.
 Bộ lọc ngày nhập `YYYY-MM-DD` theo UTC: `from` là đầu ngày bắt đầu, `until` là đầu ngày kế tiếp
-ngày kết thúc (App loại trừ `until`). Người thực hiện lọc theo mã UUID vì App chưa trả tên hiển thị
-(A-18). Đổi bộ lọc bỏ cursor cũ; danh sách và bộ lọc giữ trong shell khi rời Nhật ký rồi quay lại.
+ngày kết thúc (App loại trừ `until`). Người thực hiện lọc theo mã UUID; App đã trả tên hiển thị
+(A-18), màn hình dùng tên ở lát sau. Đổi bộ lọc bỏ cursor cũ; danh sách và bộ lọc giữ trong shell khi rời Nhật ký rồi quay lại.
 
 ## LayoutSpec · Hệ thống → Thống kê (#1030)
 
@@ -648,7 +648,7 @@ hiện là mẫu riêng của Admin.
 
 | ID | Nội dung | Trạng thái |
 | --- | --- | --- |
-| A-03 | API chưa có chi tiết một thành viên; bản ghép #879 dùng `find_member_by_id` (CHOICE-01: hint query tối đa 10×100 rồi quét theo UUID tối đa 20×100 có cắt sớm) | Đã xử lý phía client (#879); mở nếu danh bạ > 2.000 người |
+| A-03 | API đọc một thành viên theo ID: `GET /staff/members/{principal_id}` | Đã đóng (#1349); `find_member_by_id` gọi một lần |
 | A-04 | Lựa chọn hạn 30 ngày/90 ngày/1 năm là gợi ý UX; API nhận `expires_at` RFC 3339 hoặc `null`. Hạn mặc định và tối đa còn `O-18` OPEN | Chờ chủ sản phẩm |
 | A-05 | Sau `204` của thu hồi ghế, UI đọc lại `GET /admin-seats` để nêu số ghế còn lại | Đề xuất UI |
 | A-06 | Trước bước gửi cuối của ghế cuối, UI đọc lại ghế để phát hiện dữ liệu vừa đổi; API không có phiên bản kỳ vọng | Đề xuất UI, cần rà khi ghép |
@@ -660,7 +660,7 @@ hiện là mẫu riêng của Admin.
 | A-15 | Bộ đếm/lỗi lý do dùng đúng ngưỡng 1–240 ký tự một dòng cho các lệnh Staff Works/Automation/Appeal/Correction (`DecisionReason`) và 1–500 ký tự (cho phép xuống dòng) cho quyết định/ẩn/khôi phục nhận xét (`ModerationReason`) của App | Theo `services/vink-app` |
 | A-16 | Bản nháp r1 gộp hai luồng `GET /staff/feedback` và `GET /staff/moderation/reports` thành một danh sách và lọc loại/trạng thái trên client. Máy chủ chỉ nhận `cursor`/`limit` (1–50, mặc định 20), trả mọi trạng thái theo `report_id` giảm dần và không có tham số loại hay trạng thái | #881 chọn CHOICE-01 hai tab theo luồng, mỗi tab một cursor; lọc trạng thái chỉ trên trang đã tải. Hộp gộp cần hợp đồng lọc/thứ tự từ #800 |
 | A-17 | `reason` trong một mục `staff.history[]` được coi là có thể vắng (mục cũ); UI hiện “người thực hiện không ghi lý do” thay vì lỗi. Fixture hợp đồng luôn có `reason` | #881 giữ cách hiện này; nhãn loại, lý do, trạng thái hoặc kết luận chưa biết hiện giá trị thô |
-| A-18 | Hợp đồng chỉ trả `actor_id` và `reporter_id`; tên “Moderator mẫu”, “Admin khác (mẫu)” trong lịch sử là nhãn của fixture | #881 hiện mã đầy đủ (`actor=`, `grant=`) cho tới khi có nguồn tên hiển thị Staff |
+| A-18 | Staff API trả tên, địa chỉ và ảnh của người xử lý, người phản đối và người báo cáo ([hợp đồng](admin-staff-contract.md#danh-tính-người-xử-lý-1349)) | Đã đóng ở API (#1349); màn hình còn hiện mã cho tới lát 3–5 của Admin R3 (#1351–#1353) |
 | A-19 | Chi tiết không trả các phiên bản quyết định đã ghi trên đối tượng | #881 đọc lịch sử Works/nhận xét của đối tượng để gợi ý quyết định (vẫn cho nhập tay), liên kết sang `/moderation/works/:work_id` hoặc `/moderation/comments/:comment_id`; App kiểm lại ở commit (`report_decision_mismatch`). Luồng chuyển lên đã lọc tự né ở máy chủ; luồng phản hồi khóa kết luận khi người gửi là chính Admin |
 
 > **Các giả định fixture Preview đã gỡ ở `#882`:** `A-01` (5 mục/trang fixture; API thật dùng 30–50/tối đa 100), `A-02` (tìm `@` ở client Preview), `A-08` (mật khẩu/mã email giả `042 917`), `A-14` (nút mô phỏng AI trong `#mod-automation`), `A-20` (nút giả lập 409 và kịch bản `feedback-*` của Preview). Giữ mã tham chiếu tại [snapshot lịch sử](https://github.com/loveoverflowcom/vink/blob/f03e7916759eae53b48c949ad5916e3586a64f15/docs/domains/moderation/admin-layout-spec.md#L503-L521).

@@ -2,6 +2,21 @@ syntax = "proto3";
 
 package vink.staff.moderation.v1;
 
+import "vink/product/common/v1/common.proto";
+
+// One person whose identity Vink Admin may show. Staff API only: never send it on Product,
+// where the reviewer of a case stays unnamed (MOD-04).
+message StaffPersonRef {
+  string principal_id = 1;
+  // Current pen name. "Tài khoản đã xóa" when standing is "deleted".
+  string display_name = 2;
+  // Absent for a deleted account or one without an address. Never carries the @ sign.
+  optional string handle = 3;
+  optional vink.product.common.v1.AvatarRef avatar = 4;
+  // "active", "suspended" or "deleted", the same meaning as Member.standing.
+  string standing = 5;
+}
+
 enum AutomationMode {
   AUTOMATION_MODE_UNSPECIFIED = 0;
   AUTOMATION_MODE_ENABLED = 1;
@@ -41,6 +56,12 @@ message AuditEvent {
   optional string target_id = 5;
   optional string related_id = 6;
   optional string result = 7;
+  optional StaffPersonRef actor = 8;
+  // Role recorded by the source row: "admin", "moderator" or "author". Absent when the source
+  // does not record it; never inferred from the current role.
+  optional string actor_role = 9;
+  // The person acted on: seat holder, appointee or group member.
+  optional StaffPersonRef target_person = 10;
 }
 
 message AuditPage {
@@ -71,6 +92,7 @@ message Member {
   optional string appointment_expires_at = 8;
   repeated string grant_ids = 9;
   repeated string group_ids = 10;
+  optional vink.product.common.v1.AvatarRef avatar = 11;
 }
 
 message MemberPage {
@@ -119,6 +141,8 @@ message Seat {
   string display_name = 2;
   // RFC 3339 UTC.
   string created_at = 3;
+  optional string handle = 4;
+  optional vink.product.common.v1.AvatarRef avatar = 5;
 }
 
 message Seats {
@@ -186,6 +210,9 @@ message Appeal {
   optional int64 resulting_decision_version = 9;
   // RFC 3339 UTC.
   string created_at = 10;
+  optional StaffPersonRef appellant = 11;
+  // Title of the exact revision under appeal, not of a later one.
+  optional string title = 12;
 }
 
 message Appeals {
@@ -247,12 +274,19 @@ message HistoryEvent {
   bool missing_legacy_evidence = 20;
   // RFC 3339 UTC.
   string occurred_at = 21;
+  // Absent for a system or AI event and for a legacy record without an actor.
+  optional StaffPersonRef actor = 22;
+  // Role at the time of the action: "admin", "moderator" or "author".
+  optional string actor_role = 23;
 }
 
 message History {
   string work_id = 1;
   optional string comment_id = 2;
   repeated HistoryEvent events = 3;
+  // Both absent once the text of the work or comment may no longer be disclosed.
+  optional string work_title = 4;
+  optional StaffPersonRef work_author = 5;
 }
 
 enum CorrectionVerdict {

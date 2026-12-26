@@ -89,6 +89,9 @@ pub struct CommentQueueEntry {
     pub version: i64,
     #[prost(bool, tag = "11")]
     pub can_decide: bool,
+    /// Public avatar of the comment writer.
+    #[prost(message, optional, tag = "12")]
+    pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
 }
 /// Answer of `GET /api/v1/moderation/comments`.
 #[derive(Clone, PartialEq, ::prost::Message)]

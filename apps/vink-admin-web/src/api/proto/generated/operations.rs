@@ -422,6 +422,20 @@ pub const STAFF_MODERATION_HIDE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const STAFF_MODERATION_MEMBER: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.member",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/members/{principal_id}",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.Member",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const STAFF_MODERATION_MEMBERS: OperationMeta = OperationMeta {
     operation_id: "staff.moderation.members",
     domain: "moderation",

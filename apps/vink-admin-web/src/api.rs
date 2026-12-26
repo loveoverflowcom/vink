@@ -239,13 +239,6 @@ pub struct LastSeatReauthRequest<'a> {
     pub password: &'a str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MemberLookup {
-    Found(Member),
-    NotFound,
-    ScanLimitReached,
-}
-
 pub const AUTOMATION_MODE: &str = "/api/v1/staff/moderation/automation/mode";
 
 /// Why a Staff request did not succeed, as the person needs to tell the cases apart.
@@ -639,6 +632,14 @@ impl From<proto::moderation::Member> for Member {
     }
 }
 
+impl proto::Decode for Member {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        proto::moderation::Member::decode(bytes)
+            .ok()
+            .map(Self::from)
+    }
+}
+
 impl proto::Decode for MemberPage {
     fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
         let value = proto::moderation::MemberPage::decode(bytes).ok()?;
@@ -795,57 +796,18 @@ pub async fn list_members(
     request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_MEMBERS, &path, None).await
 }
 
-/// CHOICE-01 (A-03): resolves an exact `principal_id` using `GET /api/v1/staff/members` without a
-/// separate detail endpoint. Uses an optional query hint first (up to 10 pages), then scans the
-/// UUID-ordered directory (up to 20 pages / 2,000 members, stopping early once past `principal_id`).
-pub async fn find_member_by_id(
-    principal_id: &str,
-    hint_q: Option<&str>,
-) -> Result<MemberLookup, Failure> {
-    const MAX_HINT_PAGES: usize = 10;
-    const MAX_SCAN_PAGES: usize = 20;
+pub fn member_path(principal_id: &str) -> String {
+    format!("{MEMBERS}/{}", encode_query_component(principal_id))
+}
 
-    if let Some(hint) = hint_q.map(str::trim).filter(|h| !h.is_empty()) {
-        let mut cursor: Option<String> = None;
-        for _ in 0..MAX_HINT_PAGES {
-            let page = list_members(hint, cursor.as_deref(), Some(100)).await?;
-            if let Some(member) = page
-                .items
-                .into_iter()
-                .find(|m| m.principal_id == principal_id)
-            {
-                return Ok(MemberLookup::Found(member));
-            }
-            match page.next_cursor {
-                Some(next) => cursor = Some(next),
-                None => break,
-            }
-        }
+/// One member by exact `principal_id`, deleted accounts included; `None` when nobody has that ID.
+pub async fn find_member_by_id(principal_id: &str) -> Result<Option<Member>, Failure> {
+    let operation = &proto::operations::STAFF_MODERATION_MEMBER;
+    match request_typed_path::<(), _>(operation, &member_path(principal_id), None).await {
+        Ok(member) => Ok(Some(member)),
+        Err(Failure::NotFound) => Ok(None),
+        Err(failure) => Err(failure),
     }
-
-    let mut cursor: Option<String> = None;
-    for _ in 0..MAX_SCAN_PAGES {
-        let page = list_members("", cursor.as_deref(), Some(100)).await?;
-        let past_target = page.items.last().is_some_and(|last| {
-            last.principal_id.len() == principal_id.len()
-                && last.principal_id.as_str() > principal_id
-        });
-        if let Some(member) = page
-            .items
-            .into_iter()
-            .find(|m| m.principal_id == principal_id)
-        {
-            return Ok(MemberLookup::Found(member));
-        }
-        if past_target {
-            return Ok(MemberLookup::NotFound);
-        }
-        match page.next_cursor {
-            Some(next) => cursor = Some(next),
-            None => return Ok(MemberLookup::NotFound),
-        }
-    }
-    Ok(MemberLookup::ScanLimitReached)
 }
 
 pub async fn appoint_moderator(
@@ -2679,6 +2641,27 @@ mod tests {
             members_query_path("@anh-thu+2", None, Some(100)),
             "/api/v1/staff/members?q=%40anh-thu%2B2&limit=100"
         );
+    }
+
+    #[test]
+    fn one_member_reads_by_id_in_both_codecs_and_keeps_a_deleted_account_unnamed() {
+        use proto::Decode;
+        assert_eq!(
+            member_path("11111111-1111-4111-8111-111111111111"),
+            "/api/v1/staff/members/11111111-1111-4111-8111-111111111111"
+        );
+        assert_eq!(
+            member_path("../admin-seats"),
+            "/api/v1/staff/members/..%2Fadmin-seats"
+        );
+        for name in ["staff.member", "staff.member.deleted"] {
+            let json: Member = decode(&format!("{name}.json"));
+            let bytes = std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+            assert_eq!(<Member as Decode>::decode(200, &bytes).unwrap(), json);
+        }
+        let deleted: Member = decode("staff.member.deleted.json");
+        assert_eq!(deleted.standing, "deleted");
+        assert_eq!(deleted.handle, None);
     }
 
     #[test]

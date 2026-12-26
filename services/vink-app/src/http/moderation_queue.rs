@@ -155,9 +155,12 @@ mod tests {
         let appeals = QueueQuery::parse(actor, QueueKind::Appeals, None, None).unwrap();
         let page = QueuePage {
             authority_key: appeals.authority_key(true, &[]),
-            items: vec![golden(include_str!(
-                "../../contracts/http/v1/fixtures/appeal.open.json"
-            ))],
+            items: golden(include_str!(
+                "../../contracts/http/v1/fixtures/moderation.appeals.queue.json"
+            ))
+            .as_array()
+            .unwrap()
+            .clone(),
             next_cursor: None,
         };
         assert_eq!(

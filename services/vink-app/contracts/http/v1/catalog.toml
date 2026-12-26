@@ -4797,6 +4797,28 @@ cacheable = false
 proto_fixtures = ["staff.members.page.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
+operation_id = "staff.moderation.member"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/members/{principal_id}"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.member.json", "staff.member.deleted.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+provider = "vink-app"
+callers = ["vink-admin-web"]
+migration_pr = "PR-06"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.Member"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.member.pb", "staff.member.deleted.pb", "staff.error.not_found.pb", "staff.error.staff_ineligible.pb"]
+
+[[operation]]
 operation_id = "staff.moderation.groups"
 domain = "moderation"
 owner = "services/vink-app/src/http/staff_members.rs"
