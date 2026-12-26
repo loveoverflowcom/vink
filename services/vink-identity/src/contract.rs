@@ -22,7 +22,7 @@ pub const CONTRACT: &str = "vink.identity.v1";
 pub const MAX_BODY_BYTES: usize = 8 * 1024;
 /// Longest credential accepted, in bytes.
 pub const MAX_CREDENTIAL_BYTES: usize = 4096;
-/// Longest raw password field accepted, in bytes: the O-12@r2 input bound
+/// Longest raw password field accepted, in bytes: the O-12@r5 input bound
 /// ([`crate::password::MAX_PASSWORD_INPUT_BYTES`]). New password policy is decided
 /// by `Password::parse`, never by this transport bound.
 pub const MAX_PASSWORD_FIELD_BYTES: usize = crate::password::MAX_PASSWORD_INPUT_BYTES;

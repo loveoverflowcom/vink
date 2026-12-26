@@ -35,7 +35,9 @@ const REGISTER = '#password-register';
 const sessionCookie = '__Host-vink_session';
 const regSessionCookie = '__Host-vink_reg_session';
 const SECRET_A = '  Mùa hạ bên hiên 𐐷  ';
-const SECRET_B = 'Những con đường qua phố 𐐷';
+// Nine code points after NFKC despite combining marks. The astral letter adds exactly one.
+const SHORT_PASSWORD = 'Hạ ven hồ'.normalize('NFD');
+const SECRET_B = SHORT_PASSWORD + '𐐷';
 const DRAFT_TEXT = 'Dòng đầu có dấu: ỹ ỷ ữ ợ Đ đ.\n\nDòng sau để đọc lại.';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const contains = (text) => `${q(PANEL)}?.innerText.includes(${JSON.stringify(text)})`;
@@ -1188,12 +1190,16 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   } finally {
     await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = ''`);
   }
+  check(await page.eval(contains('Dùng từ 10 đến 128 ký tự')), 'registration shows the new password range');
   const localPosts = captureRequest(page, 'POST', API + '/register');
   await credentials(page, REGISTER, userA, SECRET_A);
-  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', 'chin-kytu', SECRET_A]]) {
+  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', SHORT_PASSWORD, SECRET_A]]) {
     await fill(page, REGISTER + suffix, bad);
     await page.click(REGISTER + '-submit');
     await page.waitFor(`document.activeElement === ${q(REGISTER + suffix)} && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'local ' + suffix);
+    if (suffix === '-password') {
+      check(await page.eval(contains('Hãy nhập mật khẩu từ 10 đến 128 ký tự.')), 'nine normalized characters show the length error');
+    }
     await fill(page, REGISTER + suffix, good);
   }
   check(localPosts.count() === 0, 'no registration POST for local credential errors');
@@ -1829,7 +1835,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
   check(await page.eval(`${q('#registration-from-sign-in')}?.innerText.includes('chưa có tài khoản') &&
     ${q(REGISTER + ' strong')}.textContent === ${JSON.stringify(email)}`),
     'setup explains the new mailbox and retains its address for re-verification');
-  await credentials(page, REGISTER, 'tacgia.email.xoa', 'passwordpassword');
+  await credentials(page, REGISTER, 'tacgia.email.xoa', 'password123');
   await page.click(REGISTER + '-submit');
   await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true' &&
     ${contains('quá phổ biến hoặc dễ đoán')}`, 'blocked password has specific guidance after length validation');

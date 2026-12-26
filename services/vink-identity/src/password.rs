@@ -1,6 +1,6 @@
 //! Username and password policy and Argon2id hashing (ACC-03, O-12).
 //!
-//! # Policy O-12@r2
+//! # New passwords under O-12@r5 and existing username credentials
 //! - **Username:** 3–30 characters, ASCII alphanumeric (`a–z`, `0–9`), underscore (`_`), dot (`.`).
 //!   Case-insensitive (stored canonical lowercase). Never exposed publicly.
 //! - **Password (new credentials):** normalized to Unicode NFKC, then 10–128 characters where
@@ -27,7 +27,7 @@ use unicode_normalization::UnicodeNormalization;
 
 pub(crate) const MIN_USERNAME_LEN: usize = 3;
 pub(crate) const MAX_USERNAME_LEN: usize = 30;
-/// Minimum length for newly created/reset passwords (O-12@r2).
+/// Minimum length for newly created/reset passwords (O-12@r5).
 pub(crate) const MIN_PASSWORD_LEN: usize = 10;
 /// Shortest stored credential sign-in still verifies. Kept apart from [`MIN_PASSWORD_LEN`] so a
 /// later change to the rule for new passwords cannot lock out existing accounts.
@@ -434,7 +434,7 @@ fn verify_raw(stored_hash: &str, password: &str) -> bool {
 const DUMMY_HASH: &str =
     "$argon2id$v=19$m=19456,t=2,p=1$eW91cmR1bW15c2FsdA$7B9Wf2ZcT28eQx2W+Xm7O3n0gQx9G5Y2vX7Z1p4B0k0";
 
-/// Check O-12@r2 credentials (10–128 NFKC chars) and the raw 10–128 byte hashes written before
+/// Check normalized credentials (10–128 NFKC chars) and the raw 10–128 byte hashes written before
 /// NFKC normalization. Legacy inputs can only match an existing hash; new credentials always go
 /// through [`Password::parse`] (10–128 NFKC chars, non-common).
 /// For a given input, run the same candidate checks against a missing username's dummy hash.
@@ -541,6 +541,7 @@ mod tests {
             "mậtkhẩu123",
             "1q2w3e4r5t",
             "vietnam123456",
+            "vietnam1234567",
             " matkhau123 ",
             // Structural checks at the new minimum.
             "1234567890",
@@ -552,6 +553,7 @@ mod tests {
             "          ",
             // Nine digits padded to ten characters are still a run.
             "123456789 ",
+            " 987654321",
         ] {
             assert_eq!(
                 Password::parse(raw),
