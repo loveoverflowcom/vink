@@ -57,8 +57,9 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
     val searchFocus = remember { FocusRequester() }
     val toolsFocus = remember { FocusRequester() }
     val log = LocalPreviewLog.current
+    val activeTerm = if (searching) term else ""
     val works = if (draft) drafts else published.filter {
-        (filter == Status.All || it.status == filter) && fold(it.title).contains(fold(term))
+        (filter == Status.All || it.status == filter) && fold(it.title).contains(fold(activeTerm))
     }
     val items = if (alphabetical) works.sortedBy { fold(it.title) } else works
     val write = { navigate("#screen.editor/default") }
@@ -71,7 +72,7 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
     }
     if (searching) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VinkIconButton(IconName.ArrowBack, "Về Bàn viết", { searching = false; term = "" })
+            VinkIconButton(IconName.ArrowBack, "Về Bàn viết", { searching = false })
             UnderlineField("Tìm theo tên", query, {
                 query = it
                 if (it.text.isEmpty()) term = ""
@@ -129,12 +130,12 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
     } else {
         BoxWithConstraints(Modifier.fillMaxWidth().semantics { stateDescription = "Chỉ bạn thấy danh sách này." }) {
             val viewport = minOf(maxHeight, 680.dp)
-            key(draft, term, filter, alphabetical) {
+            key(draft, activeTerm, filter, alphabetical) {
                 Column(Modifier.heightIn(max = viewport).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
                     for ((index, item) in items.withIndex()) {
                         if (index > 0) VinkDivider(decorative = true)
                         val row = if (scenario == "long" && index == 0) item.copy(title = VinkFixture.LONG_TITLE) else item
-                        DeskRow(row, draft, index == 0, term, navigate)
+                        DeskRow(row, draft, index == 0, activeTerm, navigate)
                     }
                 }
             }
@@ -210,7 +211,6 @@ private fun ReviewStrip(work: DeskWork, draft: Boolean, navigate: (String) -> Un
         Status.Waiting -> if (draft) null else "Người đọc vẫn thấy bản đang đăng."
         Status.Rejected -> "Sửa rồi gửi lại được."
         Status.Hidden -> "Chỉ bạn thấy."
-        else -> null
     }
     val theme = LocalVink.current
     val ink = theme.colors[when (fill) {

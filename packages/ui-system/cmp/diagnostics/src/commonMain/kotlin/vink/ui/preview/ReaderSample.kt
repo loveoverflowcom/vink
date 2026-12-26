@@ -112,11 +112,19 @@ internal fun ThreadSample(scenario: String, member: Boolean, signIn: () -> Unit,
     }
     val root = DiscussionComment("root", Author("Lê Mai", "mai", "2026-12-23"), "Câu “Con mèo ngủ quên trên bậc cửa” làm mình nhớ nhà ngoại quá.", canReply = true)
     val author = Author("Nguyễn Hoài Thương", "thuong", "2026-12-24")
-    val replies = listOf(
-        DiscussionComment("reply", author, "Cảm ơn bạn. Con mèo có thật, tên là Mướp.", context = DiscussionContext.Root, canReply = true),
-        DiscussionComment("context", root.author, "Vậy mai mình viết cho Mướp một bài.", context = DiscussionContext.Reply(author.name, "#comment-reply"), canReply = true),
-        DiscussionComment("waiting", Author("Ánh Tuyết", "tuyet", "2026-12-24"), "Mình cũng nhớ tiếng mưa trên mái bếp.", status = "Chờ duyệt"),
-    ) + if (scenario.startsWith("discussion-")) listOf(DiscussionComment("gone", author, VinkFixture.BODY, context = DiscussionContext.Unavailable)) else emptyList()
+    val replies = buildList {
+        add(DiscussionComment("reply", author, "Cảm ơn bạn. Con mèo có thật, tên là Mướp.",
+            context = DiscussionContext.Root, canReply = true))
+        add(DiscussionComment("context", root.author, "Vậy mai mình viết cho Mướp một bài.",
+            context = DiscussionContext.Reply(author.name, "#comment-reply"), canReply = true))
+        if (member && scenario == "feedback") {
+            add(DiscussionComment("waiting", Author("Ánh Tuyết", "anhtuyet", "2026-12-24"),
+                "Mình cũng nhớ tiếng mưa trên mái bếp.", status = "Chờ duyệt"))
+        }
+        if (scenario.startsWith("discussion-")) {
+            add(DiscussionComment("gone", author, VinkFixture.BODY, context = DiscussionContext.Unavailable))
+        }
+    }
     var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     val intent = when {

@@ -43,6 +43,9 @@ final class DiagnosticTests: XCTestCase {
             capture.lifetime = .keepAlways
             add(capture)
         }
+        let settings = app.buttons["Cài đặt"]
+        waitForStationary(settings)
+        settings.tap()
         let dark = app.buttons["Tối"]
         XCTAssertTrue(dark.waitForExistence(timeout: 5))
         dark.tap()
@@ -54,6 +57,9 @@ final class DiagnosticTests: XCTestCase {
         add(capture)
         app.buttons["Bàn viết"].tap()
         app.buttons["Tài khoản"].tap()
+        waitForStationary(settings)
+        settings.tap()
+        XCTAssertTrue(app.buttons["Hệ thống"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Hệ thống"].isSelected)
     }
 
@@ -83,7 +89,7 @@ final class DiagnosticTests: XCTestCase {
         XCTAssertTrue(submit.isHittable)
         waitForStationary(submit)
         submit.tap()
-        assertResult("Mẫu · Intent gửi nhận xét, chưa gửi hoặc lưu.", in: app)
+        assertResult("Mẫu · Chưa gửi nhận xét.", in: app)
     }
 
     func testDisabledButtonHasNoDispatch() {

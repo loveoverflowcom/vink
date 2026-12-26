@@ -34,6 +34,8 @@ class MobileScreenTest {
 
     @Test fun guestReturnsWithoutReplayingTheOriginalAction() = runComposeUiTest {
         mount("reader")
+        onNodeWithText("Chờ duyệt").assertDoesNotExist()
+        onNodeWithText("Mình cũng nhớ tiếng mưa trên mái bếp.").assertDoesNotExist()
         onNodeWithContentDescription("Lưu").performScrollTo().performClick()
         onNodeWithText("Đăng nhập để lưu bài").assertExists()
         onNodeWithText("Dùng mật khẩu").performClick()
@@ -86,6 +88,22 @@ class MobileScreenTest {
         assertTrue(events.last().contains("#review/letter"))
         onNodeWithText("Viết").performClick()
         assertTrue(events.last().contains("#screen.editor/default"))
+    }
+
+    @Test fun publishedSearchRestoresTheSubmittedQueryOnlyInsideSearch() = runComposeUiTest {
+        mount("desk")
+        onNodeWithContentDescription("Tìm").performClick()
+        onNode(hasSetTextAction()).performTextInput("Ngõ")
+        onNode(hasSetTextAction()).performImeAction()
+        onNodeWithText("Ngõ chiều mưa").assertExists()
+        onNodeWithText("Cái ấm sứt vòi").assertDoesNotExist()
+        onNodeWithContentDescription("Về Bàn viết").performClick()
+        onNodeWithText("Cái ấm sứt vòi").assertExists()
+        onNodeWithContentDescription("Tìm").performClick()
+        onNode(hasSetTextAction()).assertTextContains("Ngõ")
+        onNodeWithText("Cái ấm sứt vòi").assertDoesNotExist()
+        onNodeWithContentDescription("Xóa chữ").performClick()
+        onNodeWithText("Cái ấm sứt vòi").assertExists()
     }
 
     @Test fun missingTitleOffersAnInsertionWithoutTouchingTheBody() = runComposeUiTest {
