@@ -1,7 +1,7 @@
 schema_version = 1
 title = "Bàn viết và trình soạn thảo"
 scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Bàn viết và trình soạn thảo."
-decision_domains = ["content", "editor"]
+decision_domains = ["content", "editor", "writing"]
 
 [[section]]
 kind = "requirement"

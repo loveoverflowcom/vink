@@ -3,7 +3,7 @@
 
 Các yêu cầu vận hành mô tả khả năng phục hồi, sao lưu và quan sát cần được nghiệm thu.
 
-[Dữ liệu có cấu trúc](operational-requirements.toml) · [Bản đồ tài liệu](../../docs/README.md)
+[Dữ liệu có cấu trúc](operational-requirements.toml) · [Bản đồ tài liệu](../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 

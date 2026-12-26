@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Bàn viết và trình soạn thảo.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -11,7 +11,6 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [Bàn viết — read-model tác giả và Thấm/Nhận xét (#214)](author-feedback-implementation.md)
 - [RFC #231 · Độ hạt lưu văn bản](content-storage-proposal.md)
 - [Bàn viết — empty artwork R1, #259](desk-empty-state.md)
-- [Bàn viết gọn và Thấm — #213](desk-endorsement-count.md)
 - [Bàn viết — phân trang server (#201), LayoutSpec r1](desk-pagination-design.md)
 - [Bàn viết: tìm toàn bộ nháp và phân trang (#201)](desk-pagination-implementation.md)
 - [Nguồn tác phẩm · #1141](document-format-implementation.md)
@@ -20,7 +19,6 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [LayoutSpec R2 · Ảnh giữa các đoạn văn](editor-images-layout.md)
 - [Ảnh trong tác phẩm · WR-08](editor-images.md)
 - [Editor R4 · delta triển khai Web ngày 24/11/2026](editor-layout.md)
-- [Mặt viết mobile và tiêu đề dài — #193](editor-reflow.md)
 - [Viết bài trực tiếp · #1141](format-picker-design.md)
 - [Ranh giới nội dung văn học và lưu nháp — RUST-CORE-01](literary-domain-core.md)
 - [Markdown Live Preview và mục lục](live-preview-design.md)
@@ -32,24 +30,18 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Giữ JSONB nguyên khối cho document v1 sau thử nghiệm #231](../../../docs/decisions/proposals/content/VDR-CONTENT-STORAGE.r1.toml) · `VDR-CONTENT-STORAGE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Hợp đồng nguồn văn bản v2 theo định dạng và tương thích ngược v1](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r1.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Một document canonical không version, title theo định dạng](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | Hiệu lực |
-| [Một document canonical không version, tên Markdown là H1 mở đầu và nhãn tự suy](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r3` | Kiến trúc | PENDING | Lịch sử |
-| [Một nguồn Markdown UTF-8 cho tác phẩm, đọc tương thích lịch sử](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r4` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Ảnh minh họa xen giữa các đoạn trong Bàn viết, Web trước CMP Mobile](../../../docs/decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) · `VDR-EDITOR-IMAGES@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Editor R4: bỏ hộp thoại xem trước bản nháp](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) · `VDR-EDITOR-R4@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Editor R4: mặt viết liền mạch và xem trước trong Markdown](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) · `VDR-EDITOR-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Projection lưu thống nhất chữ và thẻ, thành công yên lặng](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) · `VDR-EDITOR-SAVE-PROJECTION@r2` | Kiến trúc | PENDING | Lịch sử |
-| [Projection lưu thống nhất chữ và thẻ, thành công yên lặng, lỗi nêu rõ loại sự cố](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml) · `VDR-EDITOR-SAVE-PROJECTION@r3` | Kiến trúc | PENDING | Lịch sử |
-| [Projection lưu thống nhất chữ và thẻ, nút Lưu luôn có mặt, lỗi nêu rõ loại sự cố](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r4.toml) · `VDR-EDITOR-SAVE-PROJECTION@r4` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Thư viện nội bộ vink-media, kho tệp cục bộ và liên kết ảnh bất biến](../../../docs/decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) · `VDR-MEDIA-STORAGE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [R9 · Lịch sử sáng tác riêng của từng tác phẩm](../../../docs/decisions/proposals/editor/VDR-WRITING-HISTORY.r1.toml) · `VDR-WRITING-HISTORY@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/editor/VDR-WRITING-HISTORY.r1.toml) | Hiệu lực · mới nhất |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-CONTENT-STORAGE` | Giữ JSONB nguyên khối cho document v1 sau thử nghiệm #231 | Kiến trúc | ∅ | [r1](../../decisions/proposals/content/VDR-CONTENT-STORAGE.r1.toml) PENDING |  |
+| `VDR-DESK-TABS` | Bàn viết chia hai tab Đã đăng / Bản nháp và thẻ tác phẩm v3 dùng chung với Khám phá | Sản phẩm | [r1](../../decisions/proposals/writing/VDR-DESK-TABS.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) | ≡ |  |
+| `VDR-DOCUMENT-SOURCE-FORMAT` | Một document canonical không version, title theo định dạng | Kiến trúc | [r2](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) PENDING · Một nguồn Markdown UTF-8 cho tác phẩm, đọc tương thích lịch sử | [r1](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r1.toml) PENDING · [r3](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) PENDING |
+| `VDR-EDITOR-IMAGES` | Ảnh minh họa xen giữa các đoạn trong Bàn viết, Web trước CMP Mobile | Sản phẩm | ∅ | [r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) PENDING |  |
+| `VDR-EDITOR-R4` | Editor R4: mặt viết liền mạch và xem trước trong Markdown | Sản phẩm | ∅ | [r2](../../decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) PENDING | [r1](../../decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) PENDING |
+| `VDR-EDITOR-SAVE-PROJECTION` | Projection lưu thống nhất chữ và thẻ, nút Lưu luôn có mặt, lỗi nêu rõ loại sự cố | Kiến trúc | ∅ | [r4](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r4.toml) PENDING | [r1](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) PENDING · [r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) PENDING · [r3](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml) PENDING |
+| `VDR-MEDIA-STORAGE` | Thư viện nội bộ vink-media, kho tệp cục bộ và liên kết ảnh bất biến | Kiến trúc | ∅ | [r1](../../decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) PENDING |  |
+| `VDR-WRITING-HISTORY` | R9 · Lịch sử sáng tác riêng của từng tác phẩm | Sản phẩm | [r1](../../decisions/proposals/editor/VDR-WRITING-HISTORY.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/editor/VDR-WRITING-HISTORY.r1.toml) | ≡ |  |
 
 ## 3. Viết và bản thảo
 

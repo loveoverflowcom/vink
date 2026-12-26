@@ -3,7 +3,7 @@
 
 Các bất biến đặt ra điều phải đúng và lớp bằng chứng cần có. Kiểm đồ thị phụ thuộc giữa các dịch vụ thuộc bảng riêng của lệnh kiểm repository.
 
-[Dữ liệu có cấu trúc](system-invariants.toml) · [Bản đồ tài liệu](../../docs/README.md)
+[Dữ liệu có cấu trúc](system-invariants.toml) · [Bản đồ tài liệu](../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -16,37 +16,34 @@ Các bất biến đặt ra điều phải đúng và lớp bằng chứng cần
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Vink sở hữu content](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L44) · `D-02-CONTENT@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Một Rust app + worker, chia module trước](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L45) · `D-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Leptos SSR + JavaScript editor](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L46) · `D-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-01 CHOICE-01 nguồn định danh và độ mạnh ETag cho đọc công khai](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L33) · `READ-01-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-01 CHOICE-02 chính sách Cache-Control cho đọc công khai](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L38) · `READ-01-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-01 CHOICE-03 đường dẫn 304 ở tầng lưu trữ từ một snapshot DB](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L42) · `READ-01-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-01 CHOICE-04 hợp đồng bộ nhớ đệm HTTP ở adapter Web](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L25) · `READ-01-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-02 CHOICE-01 phạm vi lưu trữ trong tab và cửa sổ tươi phía client](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L49) · `READ-02-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-02 CHOICE-02 điều phối làm mới theo vòng đời trang và single-flight](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L64) · `READ-02-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-02 CHOICE-03 xử lý ngoại tuyến/lỗi tạm thời và xóa ngay khi 404](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L68) · `READ-02-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [READ-02 CHOICE-04 cập nhật bài viết khi đang đọc dở (trình đọc bình tĩnh)](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L70) · `READ-02-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [ActionSurface opt-in độc lập với trạng thái selected](../../docs/decisions/proposals/ui-system/VDR-ACTION-SURFACES.r1.toml) · `VDR-ACTION-SURFACES@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Kiến trúc URL lai chuẩn hóa cho Product Web, Vink Admin và Mobile](../../docs/decisions/proposals/platform/VDR-CANONICAL-URLS.r1.toml) · `VDR-CANONICAL-URLS@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/platform/VDR-CANONICAL-URLS.r1.toml) | Hiệu lực |
-| [Kiến trúc URL lai chuẩn hóa cho Product Web, Vink Admin và Mobile](../../docs/decisions/proposals/platform/VDR-CANONICAL-URLS.r2.toml) · `VDR-CANONICAL-URLS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Nguồn xác nhận và mức cưỡng chế cho revision quyết định mới](../../docs/decisions/proposals/decision-registry/VDR-DECISION-SIGNOFF.r1.toml) · `VDR-DECISION-SIGNOFF@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml) | Hiệu lực · mới nhất |
-| [Ưu tiên phát hành sớm và bảo vệ dữ liệu production](../../docs/decisions/proposals/platform/VDR-EARLY-PRODUCTION-RELEASE.r1.toml) · `VDR-EARLY-PRODUCTION-RELEASE@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/platform/VDR-EARLY-PRODUCTION-RELEASE.r1.toml) | Hiệu lực · mới nhất |
-| [Asset tĩnh theo nội dung và tiền nén Brotli q11 cho Web trên Cloudflare Pages](../../docs/decisions/proposals/platform/VDR-EDGE-ASSET-CACHE.r1.toml) · `VDR-EDGE-ASSET-CACHE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Nén asset phiên bản của Web production qua zone Cloudflare](../../docs/decisions/proposals/platform/VDR-EDGE-ASSET-COMPRESSION.r1.toml) · `VDR-EDGE-ASSET-COMPRESSION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Toàn bộ frontend Web chạy trên Cloudflare, VPS chỉ chạy backend/API](../../docs/decisions/proposals/platform/VDR-EDGE-FRONTEND.r1.toml) · `VDR-EDGE-FRONTEND@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Frontend Leptos CSR độc lập trên Cloudflare Pages, API v1 trên VPS](../../docs/decisions/proposals/platform/VDR-EDGE-FRONTEND.r2.toml) · `VDR-EDGE-FRONTEND@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Adapter IndexedDB công khai dưới gate tắt](../../docs/decisions/proposals/platform/VDR-PUBLIC-SNAPSHOT-STORAGE.r1.toml) · `VDR-PUBLIC-SNAPSHOT-STORAGE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Giữ chỗ handle moderation](../../docs/decisions/proposals/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml) · `VDR-RESERVED-HANDLE-MODERATION@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml) | Hiệu lực · mới nhất |
-| [Web Giao diện: bỏ nút Giao diện ở nav rail; cỡ chữ Mặc định 100% và Lớn 150%](../../docs/decisions/proposals/ui-system/VDR-WEB-APPEARANCE.r1.toml) · `VDR-WEB-APPEARANCE@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Web Giao diện chỉ dành cho thành viên](../../docs/decisions/proposals/ui-system/VDR-WEB-APPEARANCE.r2.toml) · `VDR-WEB-APPEARANCE@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Ranh giới Web production, Preview và Test](../../docs/decisions/proposals/ui-system/VDR-WEB-PREVIEW-BOUNDARY.r1.toml) · `VDR-WEB-PREVIEW-BOUNDARY@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Vòng đời đọc Web và chuỗi trang có ticket](../../docs/decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml) · `VDR-WEB-READ-LIFECYCLE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Nền tảng Tailwind CSS v4 cho Web và Leptos preview](../../docs/decisions/proposals/ui-system/VDR-WEB-TAILWIND-FOUNDATION.r1.toml) · `VDR-WEB-TAILWIND-FOUNDATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `D-02-CONTENT` | Vink sở hữu content | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L44) DESIGN_PROPOSED | ≡ |  |
+| `D-03` | Một Rust app + worker, chia module trước | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L45) DESIGN_PROPOSED | ≡ |  |
+| `D-04` | Leptos SSR + JavaScript editor | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L46) DESIGN_PROPOSED | ≡ |  |
+| `READ-01-CHOICE-01` | READ-01 CHOICE-01 nguồn định danh và độ mạnh ETag cho đọc công khai | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L33) DESIGN_PROPOSED | ≡ |  |
+| `READ-01-CHOICE-02` | READ-01 CHOICE-02 chính sách Cache-Control cho đọc công khai | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L38) DESIGN_PROPOSED | ≡ |  |
+| `READ-01-CHOICE-03` | READ-01 CHOICE-03 đường dẫn 304 ở tầng lưu trữ từ một snapshot DB | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L42) DESIGN_PROPOSED | ≡ |  |
+| `READ-01-CHOICE-04` | READ-01 CHOICE-04 hợp đồng bộ nhớ đệm HTTP ở adapter Web | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-conditional-reads.md#L25) DESIGN_PROPOSED | ≡ |  |
+| `READ-02-CHOICE-01` | READ-02 CHOICE-01 phạm vi lưu trữ trong tab và cửa sổ tươi phía client | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L49) DESIGN_PROPOSED | ≡ |  |
+| `READ-02-CHOICE-02` | READ-02 CHOICE-02 điều phối làm mới theo vòng đời trang và single-flight | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L64) DESIGN_PROPOSED | ≡ |  |
+| `READ-02-CHOICE-03` | READ-02 CHOICE-03 xử lý ngoại tuyến/lỗi tạm thời và xóa ngay khi 404 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L68) DESIGN_PROPOSED | ≡ |  |
+| `READ-02-CHOICE-04` | READ-02 CHOICE-04 cập nhật bài viết khi đang đọc dở (trình đọc bình tĩnh) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L70) DESIGN_PROPOSED | ≡ |  |
+| `VDR-ACTION-SURFACES` | ActionSurface opt-in độc lập với trạng thái selected | Kiến trúc | ∅ | [r1](../decisions/proposals/ui-system/VDR-ACTION-SURFACES.r1.toml) PENDING |  |
+| `VDR-CANONICAL-URLS` | Kiến trúc URL lai chuẩn hóa cho Product Web, Vink Admin và Mobile | Sản phẩm | [r1](../decisions/proposals/platform/VDR-CANONICAL-URLS.r1.toml) [PRODUCT_CONFIRMED](../decisions/signoffs/platform/VDR-CANONICAL-URLS.r1.toml) | [r2](../decisions/proposals/platform/VDR-CANONICAL-URLS.r2.toml) PENDING |  |
+| `VDR-DECISION-SIGNOFF` | Nguồn xác nhận và mức cưỡng chế cho revision quyết định mới | Sản phẩm | [r1](../decisions/proposals/decision-registry/VDR-DECISION-SIGNOFF.r1.toml) [PRODUCT_CONFIRMED](../decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml) | ≡ |  |
+| `VDR-EARLY-PRODUCTION-RELEASE` | Ưu tiên phát hành sớm và bảo vệ dữ liệu production | Sản phẩm | [r1](../decisions/proposals/platform/VDR-EARLY-PRODUCTION-RELEASE.r1.toml) [PRODUCT_CONFIRMED](../decisions/signoffs/platform/VDR-EARLY-PRODUCTION-RELEASE.r1.toml) | ≡ |  |
+| `VDR-EDGE-ASSET-CACHE` | Asset tĩnh theo nội dung và tiền nén Brotli q11 cho Web trên Cloudflare Pages | Kiến trúc | ∅ | [r1](../decisions/proposals/platform/VDR-EDGE-ASSET-CACHE.r1.toml) PENDING |  |
+| `VDR-EDGE-ASSET-COMPRESSION` | Nén asset phiên bản của Web production qua zone Cloudflare | Kiến trúc | ∅ | [r1](../decisions/proposals/platform/VDR-EDGE-ASSET-COMPRESSION.r1.toml) PENDING |  |
+| `VDR-EDGE-FRONTEND` | Frontend Leptos CSR độc lập trên Cloudflare Pages, API v1 trên VPS | Kiến trúc | ∅ | [r2](../decisions/proposals/platform/VDR-EDGE-FRONTEND.r2.toml) PENDING | [r1](../decisions/proposals/platform/VDR-EDGE-FRONTEND.r1.toml) PENDING |
+| `VDR-PUBLIC-SNAPSHOT-STORAGE` | Adapter IndexedDB công khai dưới gate tắt | Kiến trúc | ∅ | [r1](../decisions/proposals/platform/VDR-PUBLIC-SNAPSHOT-STORAGE.r1.toml) PENDING |  |
+| `VDR-RESERVED-HANDLE-MODERATION` | Giữ chỗ handle moderation | Sản phẩm | [r1](../decisions/proposals/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml) [PRODUCT_CONFIRMED](../decisions/signoffs/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml) | ≡ |  |
+| `VDR-WEB-APPEARANCE` | Web Giao diện chỉ dành cho thành viên | Sản phẩm | ∅ | [r2](../decisions/proposals/ui-system/VDR-WEB-APPEARANCE.r2.toml) PENDING | [r1](../decisions/proposals/ui-system/VDR-WEB-APPEARANCE.r1.toml) PENDING |
+| `VDR-WEB-PREVIEW-BOUNDARY` | Ranh giới Web production, Preview và Test | Kiến trúc | ∅ | [r1](../decisions/proposals/ui-system/VDR-WEB-PREVIEW-BOUNDARY.r1.toml) PENDING |  |
+| `VDR-WEB-READ-LIFECYCLE` | Vòng đời đọc Web và chuỗi trang có ticket | Kiến trúc | ∅ | [r1](../decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml) PENDING |  |
+| `VDR-WEB-TAILWIND-FOUNDATION` | Nền tảng Tailwind CSS v4 cho Web và Leptos preview | Kiến trúc | ∅ | [r1](../decisions/proposals/ui-system/VDR-WEB-TAILWIND-FOUNDATION.r1.toml) PENDING |  |
 
 ## 4. Các bất biến và giới hạn kiểm chứng
 

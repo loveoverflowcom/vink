@@ -579,7 +579,7 @@ fn protobuf_inventory_page(catalog: &Catalog, allowlist: &BaselineAllowlist) -> 
     }
 
     out.push_str("\n## Ngoại biên ngoài phạm vi API nghiệp vụ\n\n");
-    out.push_str("- **HTML SSR:** các trang Leptos SSR (`GET /`, `/@handle`, `/tac-pham/:id`, …) thuộc bề mặt trình duyệt HTML, không nằm trong hợp đồng Protobuf.\n");
+    out.push_str("- **HTML SSR:** các trang Leptos SSR (`GET /`, `/@handle`, `/w/:id/:slug`, …) thuộc bề mặt trình duyệt HTML, không nằm trong hợp đồng Protobuf.\n");
     out.push_str("- **Tài nguyên tĩnh:** `/pkg/*`, `/assets/*`, font WOFF2, WebP avatar, biểu tượng thương hiệu giữ nguyên HTTP tĩnh bất biến.\n");
     out.push_str("- **Giao thức bên ngoài:** TLS/HTTP edge (Cloudflare), PostgreSQL wire protocol, và email outbox giữ nguyên theo chủ sở hữu tương ứng.\n\n");
 

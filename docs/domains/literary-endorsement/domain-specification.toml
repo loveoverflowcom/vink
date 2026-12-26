@@ -12,20 +12,20 @@ context = "../../product/requirements.md#12-literary-endorsement-lve"
 id = "LVE-FR-01"
 title = "Quyền ghi nhận đúng đối tượng"
 statement = "Actor có capability thật chọn/bỏ một tín hiệu tích cực cho work theo revision, root hoặc flat reply; chặn self endorsement"
-implementation_scope = "Pure decision; authority thật chưa có"
+implementation_scope = "Core, API, PostgreSQL và Web; kiểm phiên và đình chỉ khi ghi"
 
 [[section.requirement]]
 id = "LVE-FR-02"
 title = "Phân biệt số thật và dữ liệu chưa có"
 statement = "Aggregate có nguồn tách own state; unavailable khác 0"
-implementation_scope = "Checked count + visibility seam; query/read adapter để sau"
+implementation_scope = "Đếm khi đọc, API công khai và Web"
 acceptance = "Thẻ Khám phá và hồ sơ công khai ([VIEW-07](../work-views/README.md#view-07), VDR-WORK-VIEWS@r6) chỉ hiện tổng Thấm còn hiệu lực của đúng `WorkId` và `RevisionId` đang công khai. Bỏ Thấm hoặc thay bản công khai thì tính theo tập còn hiệu lực của bản đang hiển thị. Không kèm trạng thái chọn riêng của người đọc. Chỉ dùng cách hiện số 0 khi đã xác nhận tổng bằng 0."
 
 [[section.requirement]]
 id = "LVE-FR-03"
 title = "Gửi lại ý định chọn hoặc bỏ"
 statement = "Desired state, không toggle; retry/duplicate/lệnh đến muộn không nhân hiệu ứng hoặc hồi sinh intent cũ"
-implementation_scope = "Every accepted intent tăng order, receipt exact payload; UI/session/ACK để sau"
+implementation_scope = "Order, receipt và đối soát ACK trên Web"
 
 [[section.requirement]]
 id = "LVE-FR-04"
@@ -37,7 +37,7 @@ implementation_scope = "Work neo immutable RevisionId; comment original identity
 id = "LVE-FR-05"
 title = "Kiểm quyền ở mọi đường đọc và ghi"
 statement = "Read/write/summary/cursor giữ visibility; không leak draft/pending/withdrawn"
-implementation_scope = "Guard/count projection + private own-removal; I/O để sau"
+implementation_scope = "Guard ở core, SQL và HTTP"
 
 [[section.requirement]]
 id = "LVE-FR-06"
@@ -55,7 +55,7 @@ implementation_scope = "Module riêng; close text không chặn endorsement"
 id = "LVE-FR-08"
 title = "Phản hồi trạng thái và trợ năng"
 statement = "UI có default/selected/pending/uncertain/rejected/unavailable/disabled-reason, keyboard/focus/text200%/reduced motion"
-implementation_scope = "Ngoài PR1, giữ yêu cầu epic"
+implementation_scope = "Reader Web; native chưa có"
 
 [[section.requirement]]
 id = "LVE-FR-09"
@@ -67,7 +67,7 @@ implementation_scope = "Delta/checks + transaction contract; retention/account l
 id = "LVE-FR-10"
 title = "Điều kiện dùng trong sản phẩm"
 statement = "Fixture/skeleton không giả success; production cần auth/authority/persistence thật"
-implementation_scope = "Không route/store giả; epic AC-03 chỉ PARTIAL"
+implementation_scope = "Không route/store giả"
 
 [[section]]
 kind = "use_case"

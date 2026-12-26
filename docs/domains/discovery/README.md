@@ -3,14 +3,13 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Khám phá và phân loại.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
 - [Khám phá công khai — tìm toàn thư viện theo chữ và thẻ (TAG-PR-04)](discovery-api.md)
 - [HOW · Khám phá tìm, lọc và quay lại kết quả](discovery-design.md)
 - [Discovery theo chữ và thẻ — TAG-PR-06 (#100)](discovery-interface.md)
-- [Checkbox-chip Bộ lọc thẻ — LayoutSpec #260 R1](filter-chip-design.md)
 - [Hashtag — đặc tả D-17 (lịch sử)](hashtags.md)
 - [Đề xuất và Top 100 — đặc tả đích](ranking.md)
 - [LayoutSpec #236 — quay lại vị trí trong Khám phá](return-position-design.md)
@@ -30,40 +29,36 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Phân loại tác phẩm (TAG, #94/#95): catalog, thẻ nháp, metadata công khai](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L57) · `D-15@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
-| [Phân loại tác phẩm V2: cây chủ đề hai cấp và nguồn AI/Admin theo đúng revision](../../../docs/decisions/proposals/taxonomy/D-15.r2.toml) · `D-15@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [“Đánh giá cao” khi bài đăng revision mới ảnh hưởng xếp hạng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L83) · `O-07@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Giới hạn hashtag mỗi bài](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L89) · `O-13@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Giới hạn hashtag mỗi bài](../../../docs/decisions/proposals/hashtags/O-13.r2.toml) · `O-13@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Tham số `H`, cửa sổ, timestamp độ mới](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L90) · `O-14@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Điểm đề xuất](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L63) · `PRODUCT-DECISIONS-20261110-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Phân trang Top 100](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L64) · `PRODUCT-DECISIONS-20261110-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Nhận diện hashtag](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L65) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
-| [Nhận diện hashtag](../../../docs/decisions/proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [#95 CHOICE-01 taxonomy pilot, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L54) · `TAG-PR-01-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#95 CHOICE-02 gắn metadata công khai, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L72) · `TAG-PR-01-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#95 CHOICE-03 quản trị catalog, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L91) · `TAG-PR-01-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#96 CHOICE-01 biểu diễn vật lý: A, catalog và assignment chuẩn hóa, lát TAG-PR-02](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-postgres.md#L25) · `TAG-PR-02-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#96 CHOICE-02 version của metadata nháp: B, version riêng + chụp cặp tường minh, lát TAG-PR-02](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-postgres.md#L43) · `TAG-PR-02-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#97 CHOICE-01 transport metadata tác giả: B, resource riêng có version riêng, lát TAG-PR-03](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-api.md#L43) · `TAG-PR-03-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#97 CHOICE-02 entrypoint quản trị catalog: A, lệnh operator, lát TAG-PR-03](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-api.md#L57) · `TAG-PR-03-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#97 CHOICE-03 đối soát khi không biết lệnh đã lưu chưa: A, desired state có version + đọc lại, lát TAG-PR-03](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-api.md#L71) · `TAG-PR-03-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#98 CHOICE-01 hình dạng API: A, mở rộng GET /api/v1/works, lát TAG-PR-04](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discovery-api.md#L41) · `TAG-PR-04-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#98 CHOICE-02 chiến lược PostgreSQL: join trực tiếp có index + khóa gập dấu lưu sẵn do PostgreSQL duy trì, lát TAG-PR-04](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discovery-api.md#L51) · `TAG-PR-04-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#98 CHOICE-03 nhiều thẻ: A, phải có đủ mọi thẻ đã chọn (AND), lát TAG-PR-04](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discovery-api.md#L75) · `TAG-PR-04-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#99 CHOICE-01 bố cục: A, mục “Thông tin tác phẩm” inline sau trang viết, không lớp phủ, lát TAG-PR-05](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L31) · `TAG-PR-05-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#99 CHOICE-02 ranh giới: A, composition TagSelector/TagChip trong vink-patterns, lát TAG-PR-05](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L32) · `TAG-PR-05-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Chưa có Tạp Chí](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L43) · `USER-10@r1` | Sản phẩm | DEFERRED | Hiệu lực · mới nhất |
-| [Hashtag để lọc](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L44) · `USER-11@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Catalog chung thay hashtag tự do; chủ đề gốc/con và nguồn AI/Admin theo revision](../../../docs/decisions/proposals/hashtags/USER-11.r2.toml) · `USER-11@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Đề xuất = đánh giá cao + gần đây](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L45) · `USER-12@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Top 100 theo đánh giá cao](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L46) · `USER-13@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Phân trang và tìm toàn corpus tác phẩm của tác giả](../../../docs/decisions/proposals/discovery/VDR-DESK-PAGINATION.r1.toml) · `VDR-DESK-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Phạm vi Search, bảng tác giả và lỗi Điểm Vink trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r1.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `D-15` | Phân loại tác phẩm (TAG, #94/#95): catalog, thẻ nháp, metadata công khai | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L57) DESIGN_PROPOSED | [r2](../../decisions/proposals/taxonomy/D-15.r2.toml) PENDING · Phân loại tác phẩm V2: cây chủ đề hai cấp và nguồn AI/Admin theo đúng revision |  |
+| `O-07` | “Đánh giá cao” khi bài đăng revision mới ảnh hưởng xếp hạng | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L83) OPEN | ≡ |  |
+| `O-13` | Giới hạn hashtag mỗi bài | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L89) OPEN | [r2](../../decisions/proposals/hashtags/O-13.r2.toml) PENDING |  |
+| `O-14` | Tham số `H`, cửa sổ, timestamp độ mới | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L90) OPEN | ≡ |  |
+| `PRODUCT-DECISIONS-20261110-CHOICE-02` | Điểm đề xuất | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L63) DESIGN_PROPOSED | ≡ |  |
+| `PRODUCT-DECISIONS-20261110-CHOICE-03` | Phân trang Top 100 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L64) DESIGN_PROPOSED | ≡ |  |
+| `PRODUCT-DECISIONS-20261110-CHOICE-04` | Nhận diện hashtag | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L65) DESIGN_PROPOSED | [r2](../../decisions/proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) PENDING |  |
+| `TAG-PR-01-CHOICE-01` | #95 CHOICE-01 taxonomy pilot, lát TAG-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L54) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-01-CHOICE-02` | #95 CHOICE-02 gắn metadata công khai, lát TAG-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L72) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-01-CHOICE-03` | #95 CHOICE-03 quản trị catalog, lát TAG-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L91) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-02-CHOICE-01` | #96 CHOICE-01 biểu diễn vật lý: A, catalog và assignment chuẩn hóa, lát TAG-PR-02 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-postgres.md#L25) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-02-CHOICE-02` | #96 CHOICE-02 version của metadata nháp: B, version riêng + chụp cặp tường minh, lát TAG-PR-02 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-postgres.md#L43) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-03-CHOICE-01` | #97 CHOICE-01 transport metadata tác giả: B, resource riêng có version riêng, lát TAG-PR-03 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-api.md#L43) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-03-CHOICE-02` | #97 CHOICE-02 entrypoint quản trị catalog: A, lệnh operator, lát TAG-PR-03 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-api.md#L57) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-03-CHOICE-03` | #97 CHOICE-03 đối soát khi không biết lệnh đã lưu chưa: A, desired state có version + đọc lại, lát TAG-PR-03 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-api.md#L71) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-04-CHOICE-01` | #98 CHOICE-01 hình dạng API: A, mở rộng GET /api/v1/works, lát TAG-PR-04 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discovery-api.md#L41) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-04-CHOICE-02` | #98 CHOICE-02 chiến lược PostgreSQL: join trực tiếp có index + khóa gập dấu lưu sẵn do PostgreSQL duy trì, lát TAG-PR-04 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discovery-api.md#L51) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-04-CHOICE-03` | #98 CHOICE-03 nhiều thẻ: A, phải có đủ mọi thẻ đã chọn (AND), lát TAG-PR-04 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discovery-api.md#L75) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-05-CHOICE-01` | #99 CHOICE-01 bố cục: A, mục “Thông tin tác phẩm” inline sau trang viết, không lớp phủ, lát TAG-PR-05 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L31) DESIGN_PROPOSED | ≡ |  |
+| `TAG-PR-05-CHOICE-02` | #99 CHOICE-02 ranh giới: A, composition TagSelector/TagChip trong vink-patterns, lát TAG-PR-05 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L32) DESIGN_PROPOSED | ≡ |  |
+| `USER-10` | Chưa có Tạp Chí | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L43) DEFERRED | ≡ |  |
+| `USER-11` | Hashtag để lọc | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L44) PRODUCT_CONFIRMED | [r2](../../decisions/proposals/hashtags/USER-11.r2.toml) PENDING · Catalog chung thay hashtag tự do; chủ đề gốc/con và nguồn AI/Admin theo revision |  |
+| `USER-12` | Đề xuất = đánh giá cao + gần đây | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L45) PRODUCT_CONFIRMED | ≡ |  |
+| `USER-13` | Top 100 theo đánh giá cao | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L46) PRODUCT_CONFIRMED | ≡ |  |
+| `VDR-DESK-PAGINATION` | Phân trang và tìm toàn corpus tác phẩm của tác giả | Kiến trúc | ∅ | [r1](../../decisions/proposals/discovery/VDR-DESK-PAGINATION.r1.toml) PENDING |  |
+| `VDR-DISCOVERY-REPUTATION-WEB` | Phạm vi Search, bảng tác giả và lỗi Điểm Vink trên Web | Sản phẩm | ∅ | [r1](../../decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r1.toml) PENDING |  |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
