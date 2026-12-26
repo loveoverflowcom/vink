@@ -1,0 +1,12 @@
+version = 1
+id = "VDR-MODERATION-HIDDEN-COMMENT-READ"
+revision = 1
+sha256 = "99f666451f00d4b076d2d1dd0d6ad837464e40cf7b42f334c90102938276b1aa"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-26"
+source = """
+Trong phiên Codex ngày 26/12/2026, chủ sản phẩm viết “Ký các quyết định này, cập nhật github issues:”
+kèm bảng dẫn tới VDR-MODERATION-HIDDEN-COMMENT-READ@r1 tại commit 994563ab6b9ac710b1a422a368064c724d1ff8d9
+(SHA-256 99f666451f00d4b076d2d1dd0d6ad837464e40cf7b42f334c90102938276b1aa).
+Chữ ký này chỉ áp dụng cho phạm vi đọc từng nhận xét của Admin trong revision trên (#1350).
+"""
