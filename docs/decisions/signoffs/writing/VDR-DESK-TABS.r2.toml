@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-DESK-TABS"
+revision = 2
+sha256 = "ed5c2a0b0356a7ce72209197a063670716290a2f4477614469586111ec38ac0d"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-26"
+source = """
+Trong phiên Codex ngày 26/12/2026, chủ sản phẩm trả lời “Duyệt, cập nhật design vào google drive + github issues cho tôi:” kèm câu hỏi “Bạn có duyệt `VDR-DESK-TABS@r2` (SHA-256 `ed5c2a0b0356a7ce72209197a063670716290a2f4477614469586111ec38ac0d`) để tôi ghi vào repo không?”. Phạm vi là đúng đề xuất r2 về hàng phẳng ở Khám phá, hồ sơ và Bàn viết, vị trí thao tác và số liệu, kích thước icon, ô tìm và hai nút lọc, sắp xếp.
+"""
