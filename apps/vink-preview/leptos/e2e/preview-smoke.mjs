@@ -176,6 +176,7 @@ class Page {
       ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
       ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
       ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
+      ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
       Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
       Home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
       End: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
@@ -1248,9 +1249,10 @@ async function sharedChoices(page) {
   check((await active()) === 'confirm-open' && (await page.log()).includes('state.confirm-dialog → hủy'), 'ConfirmDialog: Escape cancels and returns focus');
   await page.open('state.confirm-dialog', 'pending');
   await page.click('#confirm-open');
+  const before = await page.log();
   await page.click('#confirm-sample-confirm');
   await page.key('Escape');
-  check(await page.eval(`document.getElementById('confirm-sample').open`) && !(await page.log()).includes('state.confirm-dialog → '), 'ConfirmDialog: nothing answers or closes it while sending');
+  check(await page.eval(`document.getElementById('confirm-sample').open`) && (await page.log()) === before, 'ConfirmDialog: nothing answers or closes it while sending');
 }
 
 async function mediaHydration(page) {
