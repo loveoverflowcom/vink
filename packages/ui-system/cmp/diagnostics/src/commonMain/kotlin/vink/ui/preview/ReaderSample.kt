@@ -92,7 +92,7 @@ internal fun ReaderSample(scenario: String, navigate: (String) -> Unit, submit: 
             { if (member) endorsed = it else login = "Thấm" }, {}, surface = ActionSurface.Tonal)
         VinkToggleAction(ToggleCopy("Lưu", "Bỏ lưu"), if (saved) ToggleValue.On else ToggleValue.Off,
             { if (member) saved = it else login = "lưu bài" }, {}, icon = IconName.BookmarkBorder,
-            selectedIcon = IconName.Bookmark, surface = ActionSurface.Tonal)
+            surface = ActionSurface.Tonal)
     }
     VinkHeading("Nhận xét", HeadingLevel.H2, role = TypeRole.Title)
     ThreadSample(scenario, member, { login = "nhận xét" }, navigate, submit)
