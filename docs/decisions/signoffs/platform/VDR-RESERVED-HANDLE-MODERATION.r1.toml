@@ -1,0 +1,10 @@
+version = 1
+id = "VDR-RESERVED-HANDLE-MODERATION"
+revision = 1
+sha256 = "c51482c16dc86879c01a1b3185db21dbb799d0c83010c0ee9a87643a39ba94ae"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-26"
+source = """
+Chủ sản phẩm trả lời trực tiếp trong phiên làm việc ngày 26/12/2026, sau khi đọc nội dung VDR-RESERVED-HANDLE-MODERATION@r1 cùng digest c51482c16dc86879c01a1b3185db21dbb799d0c83010c0ee9a87643a39ba94ae. Câu hỏi: "Bạn quyết thế nào với VDR-RESERVED-HANDLE-MODERATION@r1?". Trả lời nguyên văn: "Duyệt và làm luôn. Ký r1 (digest c51482c1), sửa code và tài liệu, rồi mở PR".
+Phạm vi: toàn bộ bốn điểm của r1. Không gồm VDR-CANONICAL-URLS@r2.
+"""

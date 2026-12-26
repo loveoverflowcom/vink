@@ -1,6 +1,7 @@
 # Đặc tả kiến trúc URL lai của Vink
 
 <!-- vdr: active VDR-CANONICAL-URLS@r1 -->
+<!-- vdr: active VDR-RESERVED-HANDLE-MODERATION@r1 -->
 
 Tài liệu này là nguồn đặc tả dùng chung cho cấu trúc URL, quyền riêng tư tài liệu, quy tắc chuyển
 hướng 301, danh sách tên dành riêng và bộ fixture đối chiếu của Product Web, Cloudflare Edge,
@@ -40,6 +41,8 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
   [#1124](https://github.com/loveoverflowcom/vink/issues/1124) sau kiểm kê xung đột): `me`,
   `settings`, `login`, `desk`, `notifications`, `w`, `collections`, `tags`, `explore`.
   Hai trang công khai của [#1238](https://github.com/loveoverflowcom/vink/issues/1238) thêm `privacy` và `terms`.
+  [`VDR-RESERVED-HANDLE-MODERATION@r1`](../decisions/proposals/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml)
+  thêm `moderation`, chỉ khi trùng cả tên.
 - Handle đã cấp trước đó vẫn đọc bình thường; giữ nguyên alias, tombstone và hạn mức đổi. Không
   dùng username đăng nhập hay bút danh thay cho handle.
 

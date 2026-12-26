@@ -569,7 +569,7 @@
   ],
   "reserved_handles": {
     "existing": ["admin", "api", "vink", "support", "moderator", "toi", "ban-viet", "kiem-duyet"],
-    "approved_additions": ["me", "settings", "login", "desk", "notifications", "w", "collections", "tags", "explore", "privacy", "terms"]
+    "approved_additions": ["me", "settings", "login", "desk", "notifications", "w", "collections", "tags", "explore", "privacy", "terms", "moderation"]
   },
   "staff_redirects": [
     {

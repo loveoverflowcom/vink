@@ -41,6 +41,7 @@ Các bất biến đặt ra điều phải đúng và lớp bằng chứng cần
 | [Toàn bộ frontend Web chạy trên Cloudflare, VPS chỉ chạy backend/API](../../docs/decisions/proposals/platform/VDR-EDGE-FRONTEND.r1.toml) · `VDR-EDGE-FRONTEND@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Frontend Leptos CSR độc lập trên Cloudflare Pages, API v1 trên VPS](../../docs/decisions/proposals/platform/VDR-EDGE-FRONTEND.r2.toml) · `VDR-EDGE-FRONTEND@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Adapter IndexedDB công khai dưới gate tắt](../../docs/decisions/proposals/platform/VDR-PUBLIC-SNAPSHOT-STORAGE.r1.toml) · `VDR-PUBLIC-SNAPSHOT-STORAGE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Giữ chỗ handle moderation](../../docs/decisions/proposals/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml) · `VDR-RESERVED-HANDLE-MODERATION@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml) | Hiệu lực · mới nhất |
 | [Web Giao diện: bỏ nút Giao diện ở nav rail; cỡ chữ Mặc định 100% và Lớn 150%](../../docs/decisions/proposals/ui-system/VDR-WEB-APPEARANCE.r1.toml) · `VDR-WEB-APPEARANCE@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Web Giao diện chỉ dành cho thành viên](../../docs/decisions/proposals/ui-system/VDR-WEB-APPEARANCE.r2.toml) · `VDR-WEB-APPEARANCE@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Ranh giới Web production, Preview và Test](../../docs/decisions/proposals/ui-system/VDR-WEB-PREVIEW-BOUNDARY.r1.toml) · `VDR-WEB-PREVIEW-BOUNDARY@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |

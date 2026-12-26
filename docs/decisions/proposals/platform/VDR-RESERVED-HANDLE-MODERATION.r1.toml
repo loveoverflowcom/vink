@@ -1,0 +1,30 @@
+version = 1
+id = "VDR-RESERVED-HANDLE-MODERATION"
+revision = 1
+
+[content]
+kind = "product"
+domain = "platform"
+title = "Giữ chỗ handle moderation"
+resolution = """
+Thêm `moderation` vào danh sách tên dành riêng ở mục B của VDR-CANONICAL-URLS@r1, áp dụng như các gốc hệ thống đã duyệt ở đó.
+
+1. Cấp mới: từ chối `moderation` khi tác giả chốt handle lần đầu hoặc đổi handle. Chỉ chặn khi trùng cả tên; tên chỉ chứa từ này, như `moderation-team`, theo luật chung.
+2. Đã cấp: nếu đã có tác giả giữ `moderation`, hồ sơ vẫn đọc bình thường, giữ alias, tombstone và hạn mức đổi. Không thu hồi và không tự đổi tên.
+3. Thông báo: dùng lỗi hiện có cho tên không hợp lệ hoặc được dành riêng, không thêm câu mới.
+4. Giữ nguyên: các tên dành riêng khác, route `/moderation` và `/moderation/cases/:id`, quyền của Moderator. Quyết định này không duyệt VDR-CANONICAL-URLS@r2.
+"""
+rationale = """
+Mục B được ký ngày 15/12/2026. Màn duyệt bài (#1319, merge ngày 25/12/2026) sau đó đưa `/moderation` thành đường gốc của Product Web. Đây là đường gốc tiếng Anh duy nhất của Product chưa được giữ chỗ.
+
+Địa chỉ tác giả có `@`, nên `/@moderation` không đụng route `/moderation`. Lý do giữ chỗ là tránh để một tài khoản thường trông như kênh chính thức của Vink, cùng nhóm với `moderator` và `kiem-duyet` đã dành riêng. Tên gợi ý luôn có phần đuôi ngẫu nhiên, nên chỉ người tự nhập mới lấy được tên này.
+
+Đánh đổi: tác giả mất một tên có thể chọn. Chưa kiểm trên production đã có ai giữ tên này hay chưa; điểm 2 áp dụng cho cả hai trường hợp.
+
+Phương án không chọn:
+- Không giữ chỗ: không phải sửa gì, nhưng ai nhập trước thì được tên.
+- Viết VDR-CANONICAL-URLS@r3: phải nối tiếp r2 đang chờ duyệt cho ngoại lệ ngôn ngữ (#1160), nên một lần ký sẽ gộp hai việc không liên quan.
+- Tự động giữ mọi đường gốc của Product: kéo thêm `the`, `tac-pham` và `bo-suu-tap`, rộng hơn nhu cầu hiện tại.
+"""
+requires = ["VDR-CANONICAL-URLS@r1"]
+related_ids = ["SOC-HDL-01"]
