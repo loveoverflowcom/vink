@@ -15,6 +15,11 @@ cả nơi đóng gói lẫn nơi gọi, kể cả URL công khai và công cụ 
 | Biểu cảm | [Noto](../../expressions/README.md), SVG tĩnh Apache-2.0 và Lottie JSON CC BY 4.0 | Catalogue biểu cảm, giữ ghi công |
 | Phông chữ | [Hồ sơ font](../../../apps/vink-web/assets/fonts/provenance.json), WOFF2 và TTF dẫn xuất, SIL OFL | Web và Preview Desktop. Khi thêm kiểu chữ, ghi giấy phép, dung lượng và độ phủ tiếng Việt |
 
+Với hai biến thể của cùng một biểu tượng, mục tô đặc có trường `outlined` trỏ tới ID nét viền.
+Mỗi ID chỉ nằm trong một cặp. Leptos và CMP nhận cùng bảng từ `cargo xtask ui-tokens`.
+Chỉ mục điều hướng đang chọn mới hiện bản tô đặc. Các biểu tượng chỉ có một hình giữ
+nguyên khi chuyển mục, ví dụ Đăng nhập và Thiết bị.
+
 ## Đọc hồ sơ nguồn
 
 Mỗi nhóm giữ manifest riêng. Dùng cùng ý nghĩa cho các trường dưới đây, không đổi tên

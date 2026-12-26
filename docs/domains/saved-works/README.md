@@ -16,7 +16,7 @@ Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision m
 
 | ID | Quyết định | Loại | cur | head | Trước đó |
 | --- | --- | --- | --- | --- | --- |
-| `VDR-SAVED-WORKS` | Bài ẩn và bài đã xóa trong Đã lưu có tác giả và ngày đăng | Sản phẩm | ∅ | [r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) PENDING | [r1](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) PENDING · [r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) PENDING |
+| `VDR-SAVED-WORKS` | Dùng dấu trang nét viền cho Lưu và Bỏ lưu | Sản phẩm | ∅ | [r4](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r4.toml) PENDING | [r1](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) PENDING · [r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) PENDING · [r3](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r3.toml) PENDING |
 
 ## 18. Lưu bài để đọc lại (Saved Works)
 
@@ -59,7 +59,9 @@ Chỉ chủ đọc và sửa danh sách riêng từ mục Đã lưu trong Tài k
 
 ### SAV-04 · Trạng thái nút Lưu ở Reader
 
-“Icon hiện sẵn”: duy nhất một cặp Thấm · Lưu ở cuối Reader, cùng kích thước, số Thấm cạnh chữ một dòng (D1/D5). Dùng token R4/Tailwind theo phạm vi nhóm (D4). Giữ nhãn Lưu, khi đã lưu có bookmark đặc, nền tonal, đổi hình, ✓ và trạng thái truy cập (D3). Chờ ACK tại nút, lỗi/mất ACK giữ giá trị đã biết, đọc lại (D11).
+**VDR-SAVED-WORKS@r4 · PENDING** — Dấu trang giữ nét viền cả khi đã lưu và trên nút Bỏ lưu. Dấu ✓ trên nút Lưu cho biết máy chủ đã xác nhận.
+
+“Icon hiện sẵn”: duy nhất một cặp Thấm · Lưu ở cuối Reader, cùng kích thước, số Thấm cạnh chữ một dòng (D1/D5). Dùng token R4/Tailwind theo phạm vi nhóm (D4). Giữ nhãn Lưu và dấu trang nét viền ở cả hai trạng thái. Khi đã lưu, nút có nền tonal, đổi hình và hiện ✓. Trạng thái truy cập phản ánh giá trị đã xác nhận (D3). Chờ ACK tại nút, lỗi/mất ACK giữ giá trị đã biết, đọc lại (D11).
 
 - **Nghiệm thu** — Khách mở sheet đăng nhập, quay lại đúng bài và focus nút, chỉ lần bấm tiếp mới gửi lệnh (D2). Hai tab gửi ý định trái nhau không thể dùng ACK trễ để đảo trạng thái hiện tại.
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

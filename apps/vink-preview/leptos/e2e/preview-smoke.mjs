@@ -546,12 +546,12 @@ async function selectChevron(page) {
   await page.eval(`${audience}.scrollIntoView({block:"center"}); ${audience}.focus()`);
   await page.key('Space');
   await page.waitFor(`${audience}.matches(":open")`, 'shared Preview icon picker opens with Space');
-  check(await page.eval(`${audience}.querySelector("option:checked [data-icon=public]") !== null &&
-    ${audience}.querySelector("option[value=self] [data-icon=lock]") !== null`), 'Preview icon options use catalog glyphs');
+  check(await page.eval(`${audience}.querySelector("option:checked [data-icon=public-outline]") !== null &&
+    ${audience}.querySelector("option[value=self] [data-icon=lock-outline]") !== null`), 'Preview icon options use catalog glyphs');
   await page.key('ArrowDown');
   await page.key('Enter');
   await page.waitFor(`${audience}.value === "self" &&
-    ${audience}.parentElement.querySelector(".vk-ui-select__value-icon [data-icon=lock]")`,
+    ${audience}.parentElement.querySelector(".vk-ui-select__value-icon [data-icon=lock-outline]")`,
     'Preview value icon follows the native keyboard choice');
   await page.viewport(390);
   check(await page.eval(`(() => {
@@ -1469,8 +1469,8 @@ async function toggles(page) {
         const glyph = b.querySelector('.vk-ui-toggle__glyph svg');
         const kind = b.closest('.vk-endorsement')?.dataset.kind;
         const on = b.dataset.pressed === 'true';
-        const expectedGlyph = kind === 'work' ? (on ? 'pen-flight-filled' : 'pen-flight') : on ? 'heart' : 'heart-outline';
-        if (kind === 'work' && b.querySelector('[data-icon=check]')) return false;
+        const expectedGlyph = kind === 'work' ? 'pen-flight' : 'heart-outline';
+        if (Boolean(b.querySelector('[data-icon=check]')) !== (on && b.getAttribute('aria-busy') !== 'true')) return false;
         const label = kind === 'work' ? 'Thấm' : 'Ưng';
         return (kind === 'work' || kind === 'comment') && glyph?.dataset.icon === expectedGlyph
           && glyph.getAttribute('aria-hidden') === 'true' && b.getAttribute('aria-label') === label
@@ -1797,7 +1797,9 @@ async function navigation(page) {
   const current = (scope) => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' [aria-current=page]')})].map((a) => a.dataset.destination)`);
   const labels = (scope) => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' .vk-ui-nav-item__label')})].map((s) => s.textContent).join('|')`);
 
+  const glyphs = scope => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' [data-destination] svg[data-icon]')})].map(svg => svg.dataset.icon).join('|')`);
   await page.open('navigation.rail');
+  check(await glyphs('#nav-rail-primary') === 'explore|edit-outline', 'rail initially fills Explore alone');
   check(await page.eval(`document.querySelector('#nav-rail').firstElementChild.id === 'nav-rail-toggle' && !document.querySelector('#nav-rail .vk-ui-rail__brand')`), 'brandless rail begins directly with the toggle');
   check((await labels('#nav-rail-primary')) === 'Khám phá|Bàn viết' && (await labels('#nav-rail-account')) === 'Tôi', 'rail: Khám phá → Bàn viết, Tôi at the foot');
   check((await width('#nav-rail')) === 220 && JSON.stringify(await current('#nav-rail')) === '["explore"]', 'expanded rail is 220px with Khám phá current');
@@ -1805,12 +1807,14 @@ async function navigation(page) {
   await page.click('#nav-rail-primary a[data-destination=desk]');
   await page.settle();
   check((await route()).includes('desk') && JSON.stringify(await current('#nav-rail')) === '["desk"]' && (await page.log()).includes('điều hướng → desk'), 'a plain click dispatches the destination key once; the host moves aria-current');
+  check(await glyphs('#nav-rail-primary') === 'explore-outline|edit', 'rail moves the filled glyph to Desk');
   await page.open('navigation.rail', 'reader');
   check(JSON.stringify(await current('#nav-rail')) === '["explore"]', 'a reader page belongs to Khám phá');
   await page.open('navigation.rail', 'guest');
   check((await labels('#nav-rail-primary')) === 'Khám phá', 'the rail renders only the destinations the host grants');
   await page.open('navigation.bottom-bar');
   check((await labels('#nav-bottom')) === 'Khám phá|Bàn viết|Tôi', 'bottom bar: Khám phá → Bàn viết → Tôi');
+  check(await glyphs('#nav-bottom') === 'explore|edit-outline|person-outline', 'bottom bar initially fills Explore alone');
   const deskLink = '#nav-bottom a[data-destination=desk]';
   // The sticky bar can move as scrolling settles. Check its hit target before clicking.
   await page.eval(`document.querySelector('${deskLink}').scrollIntoView({block:'center', behavior:'instant'})`);
@@ -1821,6 +1825,7 @@ async function navigation(page) {
   })()`, 'gallery bar desk link receives the pointer');
   await page.click(deskLink);
   await page.waitFor(`document.querySelector('${deskLink}[aria-current=page]')`, 'gallery bar selects Bàn viết');
+  check(await glyphs('#nav-bottom') === 'explore-outline|edit|person-outline', 'bottom bar moves the filled glyph to Desk');
   const indicatorSelector = `${deskLink} .vk-ui-nav-item__indicator`;
   await page.waitFor(`(() => {
     const indicator = document.querySelector('${indicatorSelector}');

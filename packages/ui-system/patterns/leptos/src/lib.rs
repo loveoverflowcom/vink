@@ -1321,14 +1321,11 @@ impl EndorsementKind {
         }
     }
 
-    /// Decorative leading glyph for a confirmed selection; the label carries the meaning and
-    /// the outline/filled pair keeps “Ưng” readable without colour.
-    pub const fn icon(self, selected: bool) -> IconName {
-        match (self, selected) {
-            (Self::Work, false) => IconName::PenFlight,
-            (Self::Work, true) => IconName::PenFlightFilled,
-            (Self::Comment, false) => IconName::HeartOutline,
-            (Self::Comment, true) => IconName::Heart,
+    /// Decorative glyph. The trailing check marks a confirmed selection.
+    pub const fn icon(self) -> IconName {
+        match self {
+            Self::Work => IconName::PenFlight,
+            Self::Comment => IconName::HeartOutline,
         }
     }
 
@@ -1363,8 +1360,8 @@ pub struct EndorsementFacts {
 }
 
 /// The endorsement control for one target. A press emits the desired selection; the adapter
-/// owns `command_key`, `expected_order`, session fencing and late answers. “Thấm” and “Ưng” fill
-/// their leading glyph only after confirmation. Only “Ưng” also shows a trailing check.
+/// owns `command_key`, `expected_order`, session fencing and late answers. “Thấm” and “Ưng” keep
+/// their outlined glyph and show a trailing check only after confirmation.
 #[component]
 pub fn EndorsementAction(
     /// Presentation only; confirmed facts and authority remain with the adapter.
@@ -1429,9 +1426,7 @@ pub fn EndorsementAction(
                 id
                 copy=kind.copy()
                 pressed_semantics=true
-                icon=kind.icon(false)
-                selected_icon=kind.icon(true)
-                hide_check=matches!(kind, EndorsementKind::Work)
+                icon=kind.icon()
                 value=Signal::derive(move || facts.get().value)
                 phase=Signal::derive(move || facts.get().phase)
                 count=Signal::derive(move || facts.get().count)
@@ -1500,7 +1495,7 @@ pub struct SaveFacts {
 }
 
 /// SAV-04 copy: the visible label stays “Lưu” in every state (D3); the confirmed state is
-/// `aria-pressed`, the filled bookmark, the tonal pill and the check mark.
+/// `aria-pressed`, the outlined bookmark, the tonal pill and the check mark.
 /// The accessible name is also always “Lưu” (owner decision 26/11/2026, PR #546): with
 /// `aria-pressed`, a name switching to `selected_name` (“Bỏ lưu”) would read “Bỏ lưu, đã nhấn”.
 /// `selected_name` is therefore never rendered here; keep it only for the shared copy shape.
@@ -1562,7 +1557,6 @@ pub fn SaveAction(
                 id
                 copy=save_copy()
                 icon=IconName::BookmarkBorder
-                selected_icon=IconName::Bookmark
                 // Stable name “Lưu” + `aria-pressed` (26/11/2026); Thấm stays action-named.
                 pressed_semantics=true
                 note_icons=true
@@ -1701,8 +1695,8 @@ mod tests {
             "D3 label stays: {b}"
         );
         assert!(
-            on.contains("data-icon=\"bookmark\"") && on.contains("data-icon=\"check\""),
-            "filled + check: {on}"
+            on.contains("data-icon=\"bookmark-border\"") && on.contains("data-icon=\"check\""),
+            "outline + check: {on}"
         );
         assert!(
             on.contains("Đã lưu vào Tài khoản.")
@@ -1757,7 +1751,8 @@ mod tests {
             ..SaveFacts::default()
         });
         assert!(
-            pending_off.contains("Đang bỏ lưu…") && pending_off.contains("data-icon=\"bookmark\""),
+            pending_off.contains("Đang bỏ lưu…")
+                && pending_off.contains("data-icon=\"bookmark-border\""),
             "{pending_off}"
         );
 
@@ -1819,7 +1814,7 @@ mod tests {
         });
         assert!(
             guest_hint.contains("Bạn đã đăng nhập. Bấm Lưu để lưu bài này.")
-                && guest_hint.contains("data-icon=\"info\""),
+                && guest_hint.contains("data-icon=\"info-outline\""),
             "{guest_hint}"
         );
         let blocked = save_html(SaveFacts {
@@ -2075,8 +2070,8 @@ mod tests {
             work.contains("aria-label=\"Thấm\"")
                 && work.contains("aria-pressed=\"true\"")
                 && work.contains(">Thấm<")
-                && work.contains("data-icon=\"pen-flight-filled\"")
-                && !work.contains("data-icon=\"check\""),
+                && work.contains("data-icon=\"pen-flight\"")
+                && work.contains("data-icon=\"check\""),
             "{work}"
         );
         assert!(
@@ -2114,8 +2109,8 @@ mod tests {
             liked.contains("aria-label=\"Ưng\"")
                 && liked.contains("aria-pressed=\"true\"")
                 && liked.contains("lượt Ưng")
-                && liked.contains("data-icon=\"heart\""),
-            "filled heart once confirmed: {liked}"
+                && liked.contains("data-icon=\"heart-outline\""),
+            "outlined heart once confirmed: {liked}"
         );
         let pressing = render(
             EndorsementKind::Comment,

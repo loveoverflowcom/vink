@@ -258,10 +258,10 @@ optimistic. “Thấm” cấp tác phẩm không đổi.”
 | Mục | Hiện hành | Không đổi |
 | --- | --- | --- |
 | Nhãn / tên truy cập | “Ưng” / “Bỏ Ưng”; count-unit “lượt Ưng”; ghi chú “Đang gửi Ưng…”, “Chưa rõ bạn đã Ưng chưa.”; lý do “Cần đăng nhập để Ưng.”, “Bạn không thể tự Ưng nhận xét của mình.” | API (`/endorsement/me`, `endorsed`), enum `EndorsementKind::Comment`, bảng `comment_endorsements`, order/receipt, count Known/Unavailable/Hidden |
-| Glyph | `heart-outline` khi giá trị đã xác nhận là tắt hoặc chưa rõ, `heart` khi đã xác nhận bật (Material `favorite_border`/`favorite` tại commit đã ghim trong `icons.json`); pending/uncertain giữ glyph đã xác nhận | “Thấm” giữ Pen Flight R2 (CHOICE-07 A) |
+| Glyph | `heart-outline` ở mọi trạng thái theo [quy ước biểu tượng](../../../packages/ui-system/shared/components.md). Ô cuối hiện ✓ khi đã xác nhận bật và báo tiến trình khi đang gửi | “Thấm” giữ Pen Flight R2 (CHOICE-07 A) |
 
 Delta này thay nhãn “Hữu ích” của bình luận trong AC-04 #128 và trong tài liệu hiện hành.
 `LVE-PR-01-CHOICE-01@r1`, O-03, O-06, RANK-02 và P-08b nhắc “Hữu ích” là cùng một tín hiệu; record
 nhập và trích dẫn lịch sử giữ nguyên chữ gốc, như với “Đánh giá cao” sau #213. Đây là delta copy và
-glyph ở `vink-ui` `ToggleAction` (`selected_icon`) cùng patterns Web/CMP; không signoff một revision
+glyph ở `vink-ui` `ToggleAction` cùng patterns Web/CMP; không signoff một revision
 kiến trúc mới.

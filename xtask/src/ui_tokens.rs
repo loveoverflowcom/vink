@@ -2367,6 +2367,7 @@ struct Icons {
     commit: String,
     license: String,
     icons: Vec<Icon>,
+    outlines: BTreeMap<String, String>,
     masks_css: String,
 }
 
@@ -2374,9 +2375,10 @@ struct Icons {
 const DEFAULT_FRAME: &str = "M0 0h24v24H0z";
 /// Other transparent frames spelled differently in pinned upstream Material Icons SVGs
 /// (e.g. `menu_open`, `schedule` outlined, `visibility_off`).
-const FRAMES: [&str; 4] = [
+const FRAMES: [&str; 5] = [
     DEFAULT_FRAME,
-    "", // The filled notifications icon has no transparent frame.
+    "", // Some upstream icons have no transparent frame.
+    "M0 0h24v24H0V0zm0 0h24v24H0V0zm0 0h24v24H0V0zm0 0h24v24H0V0z",
     "M0 0h24v24H0V0z",
     "M0 0h24v24H0zm0 0h24v24H0zm0 0h24v24H0zm0 0h24v24H0z",
 ];
@@ -2470,6 +2472,8 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
         ));
     }
     let mut icons = Vec::new();
+    let mut outlines = BTreeMap::new();
+    let mut paired = BTreeSet::new();
     for (id, item) in doc
         .get("icons")
         .and_then(Value::as_object)
@@ -2480,7 +2484,19 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
             problems.push(format!("{at}: ids are kebab-case"));
         }
-        let path = field(item, "path");
+        if item.get("outlined").is_some() {
+            let outline = field(item, "outlined");
+            if !paired.insert(id.clone())
+                || !paired.insert(outline.clone())
+                || !doc["icons"][&outline].is_object()
+            {
+                problems.push(format!(
+                    "{at}: `outlined` must pair two distinct registry icons exactly once"
+                ));
+            }
+            outlines.insert(id.clone(), outline);
+        }
+        let mut path = field(item, "path");
         if !valid_icon_path(&path) {
             problems.push(format!("{at}: `path` is SVG path data"));
         }
@@ -2510,6 +2526,25 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
                 None => upstream_svg(frame, &path),
                 Some("grouped") if item.get("frame").is_none() => format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24" viewBox="0 0 24 24" width="24"><g><rect fill="none" height="24" width="24"/></g><g><path d="{path}"/></g></svg>"#
+                ),
+                Some("nested-group") if item.get("frame").is_none() => format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24" viewBox="0 0 24 24" width="24"><g><rect fill="none" height="24" width="24"/></g><g><g><path d="{path}"/></g></g></svg>"#
+                ),
+                Some("person-remove") if item.get("frame").is_none() => {
+                    let body = field(item, "bodyPath");
+                    if !valid_icon_path(&body) {
+                        problems.push(format!("{at}: invalid person body path"));
+                    }
+                    // Hash the two original paths and minus rectangle, then render one vector.
+                    let svg = format!(
+                        r#"<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24" viewBox="0 0 24 24" width="24"><g><rect fill="none" height="24" width="24"/></g><g><g><path d="{path}"/><path d="{body}"/><rect height="2" width="6" x="17" y="10"/></g></g></svg>"#
+                    );
+                    path.push_str(&body);
+                    path.push_str("M17 10h6v2h-6z");
+                    svg
+                }
+                Some("faint-frame") if item.get("frame").is_none() => format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0V0z" fill="none" opacity=".87"/><path d="{path}"/></svg>"#
                 ),
                 Some("two-transparent-paths") if item.get("frame").is_none() => format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><g fill="none"><path d="M0 0h24v24H0V0z"/><path d="M0 0h24v24H0V0z" opacity=".87"/></g><path d="{path}"/></svg>"#
@@ -2547,6 +2582,7 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
     if problems.is_empty() {
         Ok(Icons {
             masks_css,
+            outlines,
             repository,
             commit,
             license,
@@ -2711,7 +2747,7 @@ fn rust_icons(version: &str, icons: &Icons) -> String {
     let mut out = header("//!", version);
     let _ = writeln!(
         out,
-        "//!\n//! Icon registry shared with CMP: {}@{} (Material Icons filled, 24px), {}.\n//! Vink-owned glyphs have separate provenance in packages/ui-system/shared/icons.json; SHA-256 covers each original SVG.\n",
+        "//!\n//! Icon registry shared with CMP: {}@{} (Material Icons outlined and filled, 24px), {}.\n//! Vink-owned glyphs have separate provenance in packages/ui-system/shared/icons.json; SHA-256 covers each original SVG.\n",
         icons.repository, icons.commit, icons.license
     );
     out.push_str("/// The viewBox every registry path is drawn in.\npub const VIEW_BOX: &str = \"0 0 24 24\";\n");
@@ -2761,6 +2797,15 @@ fn rust_icons(version: &str, icons: &Icons) -> String {
             out.push('\n');
         }
     }
+    out.push_str("\n    pub(crate) const fn glyph(self, selected_navigation: bool) -> Self {\n        match self {\n");
+    for (filled, outline) in &icons.outlines {
+        let (filled, outline) = (pascal(filled), pascal(outline));
+        let _ = writeln!(
+            out,
+            "            Self::{filled} | Self::{outline} => if selected_navigation {{ Self::{filled} }} else {{ Self::{outline} }},"
+        );
+    }
+    out.push_str("            other => other,\n        }\n    }\n");
     out.push_str("}\n");
     out
 }
@@ -2769,7 +2814,7 @@ fn kotlin_icons(version: &str, icons: &Icons) -> String {
     let mut out = header("//", version);
     let _ = writeln!(
         out,
-        "//\n// Icon registry shared with Leptos: {}@{} (Material Icons filled, 24px), {}.\n// Vink-owned glyphs have separate provenance in packages/ui-system/shared/icons.json; SHA-256 covers each original SVG.\n\npackage vink.ui\n",
+        "//\n// Icon registry shared with Leptos: {}@{} (Material Icons outlined and filled, 24px), {}.\n// Vink-owned glyphs have separate provenance in packages/ui-system/shared/icons.json; SHA-256 covers each original SVG.\n\npackage vink.ui\n",
         icons.repository, icons.commit, icons.license
     );
     let _ = writeln!(
@@ -2793,6 +2838,17 @@ fn kotlin_icons(version: &str, icons: &Icons) -> String {
             if i == last { ";" } else { "," }
         );
     }
+    out.push_str(
+        "\n    internal fun glyph(selectedNavigation: Boolean = false): IconName = when (this) {\n",
+    );
+    for (filled, outline) in &icons.outlines {
+        let (filled, outline) = (pascal(filled), pascal(outline));
+        let _ = writeln!(
+            out,
+            "        {filled}, {outline} -> if (selectedNavigation) {filled} else {outline}"
+        );
+    }
+    out.push_str("        else -> this\n    }\n");
     out.push_str("}\n");
     out
 }
@@ -2962,6 +3018,17 @@ mod tests {
         assert!(mentions(&problems, "upstream sha256"), "{problems:?}");
         let problems = generate_assets("0", &icons, &identity, |_| false).unwrap_err();
         assert!(mentions(&problems, "licenseFile"), "{problems:?}");
+    }
+
+    #[test]
+    fn icon_pairs_cannot_alias_missing_or_already_paired_glyphs() {
+        let (icons, identity) = asset_sources();
+        for name in ["absent", "edit", "person-outline", "person"] {
+            let mut doc: Value = serde_json::from_str(&icons).unwrap();
+            doc["icons"]["edit"]["outlined"] = Value::from(name);
+            let errors = generate_assets("0", &doc.to_string(), &identity, |_| true).unwrap_err();
+            assert!(mentions(&errors, "`outlined`"), "{name}: {errors:?}");
+        }
     }
 
     #[test]

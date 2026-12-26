@@ -165,7 +165,7 @@ export async function firstDraftFormat(page, { args, check }) {
       '#842 the Vietnamese visibility status reaches the Editor link accessible name ' + stage);
     check(await page.eval(`(() => {
       const card = document.querySelector('${row}'), pen = document.querySelector('${link}');
-      return card.querySelector('[title="Bản nháp"]') && !card.querySelector('[data-icon=lock], .vk-author-work__metrics') &&
+      return card.querySelector('[title="Bản nháp"]') && !card.querySelector('[data-icon=lock-outline], .vk-author-work__metrics') &&
         pen.getAttribute('href') === '/desk/${id}' && !pen.innerText.trim() &&
         pen.title === 'Sửa ' + ${JSON.stringify(label)} && pen.title === pen.ariaLabel;
     })()`), '#1189 the draft has an accessible pen and no lock or metrics ' + stage);

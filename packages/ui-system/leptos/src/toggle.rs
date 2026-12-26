@@ -314,11 +314,10 @@ pub fn ToggleAction(
     /// Leading glyph from the registry (kept in every state); the check mark is separate.
     #[prop(optional)]
     icon: Option<IconName>,
-    /// Glyph shown instead of `icon` only while the confirmed value is on (an outline/filled
-    /// pair). Pending, uncertain and unknown keep the confirmed glyph: nothing optimistic.
+    /// Alternative action when confirmed on. Both glyphs use the outlined variant.
     #[prop(optional)]
     selected_icon: Option<IconName>,
-    /// A filled leading glyph signals selection on its own. Keep the busy slot stable.
+    /// Hide the mark when another non-colour cue signals selection. Keep the busy slot stable.
     #[prop(optional)]
     hide_check: bool,
     #[prop(into)] on_set: Callback<bool>,
@@ -875,7 +874,7 @@ mod tests {
             unknown.contains("Chưa rõ trạng thái.") && unknown.contains("Kiểm tra lại"),
             "{unknown}"
         );
-        assert!(unknown.contains("data-icon=\"info\""), "{unknown}");
+        assert!(unknown.contains("data-icon=\"info-outline\""), "{unknown}");
 
         let failed = opted_in(
             ToggleValue::Off,
@@ -979,7 +978,10 @@ mod tests {
             })
         };
         let on = render_glyph(ToggleValue::On, TogglePhase::Idle);
-        assert!(on.contains("data-icon=\"heart\""), "{on}");
+        assert!(
+            on.contains("data-icon=\"heart-outline\"") && on.contains("data-icon=\"check\""),
+            "{on}"
+        );
         // A press toward on is not confirmed yet: the outline stays.
         let pending = render_glyph(ToggleValue::Off, TogglePhase::Pending { desired: true });
         assert!(pending.contains("data-icon=\"heart-outline\""), "{pending}");

@@ -303,14 +303,9 @@ fn plain_click(event: &leptos::ev::MouseEvent) -> bool {
         && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key())
 }
 
-fn navigation_icon(icon: IconName) -> IconName {
-    match icon {
-        IconName::Explore => IconName::ExploreOutline,
-        IconName::Edit => IconName::EditOutline,
-        IconName::Person => IconName::PersonOutline,
-        IconName::Notifications => IconName::NotificationsNone,
-        other => other,
-    }
+fn navigation_icon(icon: IconName, active_icon: Option<IconName>, selected: bool) -> impl IntoView {
+    let name = active_icon.filter(|_| selected).unwrap_or(icon);
+    crate::media::render_icon(name.glyph(selected), None, IconSize::Medium)
 }
 
 /// A route destination: a real link, `aria-current="page"` when active. With `on_navigate` (hosts
@@ -362,8 +357,7 @@ pub fn NavItem(
         >
             <span class="vk-ui-nav-item__indicator">
                 {leading.map_or_else(|| (move || {
-                    let name = navigation_icon(if active.get() { active_icon.unwrap_or(icon) } else { icon });
-                    view! { <Icon name=name /> }
+                    navigation_icon(icon, active_icon, active.get())
                 }).into_any(), |leading| leading.run())}
             </span>
             <span class="vk-ui-nav-item__label">{move || visible_label.get()}</span>
@@ -401,8 +395,7 @@ pub fn NavUtility(
             {match leading {
                 Some(leading) => leading.run(),
                 None => (move || {
-                    let name = navigation_icon(active_icon.filter(|_| selected()).unwrap_or(icon));
-                    view! { <Icon name=name /> }
+                    navigation_icon(icon, active_icon, selected())
                 }).into_any(),
             }}
         </span>
@@ -907,7 +900,7 @@ mod tests {
     }
 
     #[test]
-    fn nav_item_keeps_outlined_glyph_and_marks_only_the_current_destination() {
+    fn nav_item_fills_only_the_current_destination() {
         for (key, label, icon, outlined, href) in [
             (
                 "explore",
@@ -930,9 +923,23 @@ mod tests {
                 IconName::PersonOutline,
                 "/toi",
             ),
+            (
+                "moderation",
+                "Kiểm duyệt",
+                IconName::VerifiedUser,
+                IconName::VerifiedUserOutline,
+                "/moderation",
+            ),
+            (
+                "notifications",
+                "Thông báo",
+                IconName::Notifications,
+                IconName::NotificationsNone,
+                "/notifications",
+            ),
         ] {
             let active_html = render(move || {
-                view! { <NavItem destination=NavDestination::new(key, label, icon, href) active=Signal::stored(true) /> }
+                view! { <NavItem destination=NavDestination::new(key, label, outlined, href) active=Signal::stored(true) /> }
                     .into_any()
             });
             let inactive_html = render(move || {
@@ -948,11 +955,11 @@ mod tests {
                 "{inactive_html}"
             );
             assert!(
-                active_html.contains(&format!("data-icon=\"{}\"", outlined.id())),
+                active_html.contains(&format!("data-icon=\"{}\"", icon.id())),
                 "active {key}: {active_html}"
             );
             assert!(
-                active_html.contains(&format!("d=\"{}\"", outlined.path())),
+                active_html.contains(&format!("d=\"{}\"", icon.path())),
                 "active path {key}: {active_html}"
             );
             assert!(
@@ -1021,6 +1028,26 @@ mod tests {
         });
         assert!(fixed.contains("data-layout=\"bar\""), "{fixed}");
         assert!(!fixed.contains("data-hide-bar"), "{fixed}");
+    }
+
+    #[test]
+    fn bell_follows_the_current_page_or_open_popover() {
+        for (current, expanded, expected) in [
+            (false, false, IconName::NotificationsNone),
+            (true, false, IconName::Notifications),
+            (false, true, IconName::Notifications),
+        ] {
+            let html = render(move || {
+                view! {
+                    <NavUtility id="bell" label="Thông báo" controls="inbox"
+                        icon=IconName::NotificationsNone active_icon=IconName::Notifications
+                        current expanded on_open=Callback::new(|_| ()) />
+                }
+                .into_any()
+            });
+            assert!(html.contains(expected.path()), "{html}");
+            assert_eq!(html.contains("aria-current=\"page\""), current, "{html}");
+        }
     }
 
     #[test]

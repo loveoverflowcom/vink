@@ -158,7 +158,7 @@ pub fn ShapeMark(
                 <path d=shape.path() fill="currentColor" vector-effect="non-scaling-stroke"></path>
             </svg>
             <svg class="vk-ui-shape-mark__icon" viewBox=VIEW_BOX focusable="false">
-                <path d=icon.path() fill="currentColor"></path>
+                <path d=icon.outlined().path() fill="currentColor"></path>
             </svg>
         </span>
     }

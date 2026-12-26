@@ -328,13 +328,12 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
       })()`);
       const context = `${region} ${phase}`;
       check(measured.count === 1 && measured.nativeButton, `${context}: exactly one native control (found ${measured.count})`);
-      const selected = measured.pressed === 'true';
       check(['true', 'false'].includes(measured.pressed) && measured.ariaPressed === measured.pressed &&
         await matchesAXButton(page, '#' + id, { name: action }), `${context}: AX button “${action}” exposes the confirmed pressed state`);
 
       // The Reader Thấm · Lưu pair (#388) uses 24px at the wide measure and
       // 20px when compact. Comment hearts (#359) use 20px in both compositions.
-      const icon = region === 'work' ? (selected ? 'pen-flight-filled' : 'pen-flight') : selected ? 'heart' : 'heart-outline';
+      const icon = region === 'work' ? 'pen-flight' : 'heart-outline';
       const size = region === 'work' && !compact ? 24 : 20;
       const [glyphWidth, glyphHeight] = measured.glyphSize;
       check(measured.icon === icon && measured.decorative && glyphWidth === size && glyphHeight === size,
@@ -491,7 +490,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(await page.eval(`${button('endorse-work')}.getAttribute('aria-label')==='Thấm' && ${button('endorse-work')}.getAttribute('aria-pressed')==='true'`), 'after the ACK: the “Thấm” toggle is pressed');
 
     await checkControls('confirmed');
-    check(await page.eval(`!document.querySelector('#endorse-work [data-icon=check]')`), 'the filled nib alone signals confirmed Thấm');
+    check(await page.eval(`!!document.querySelector('#endorse-work [data-icon=check]')`), 'confirmed Thấm shows the check beside the outlined nib');
     console.log('  lost ACK after the commit, exact keyed replay:');
     await observeLayoutShifts(page);
     const beforeLostWork = await measureLayout(page, workAnchors);
@@ -573,7 +572,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.waitFor(`${button(`endorse-comment-${reply}`)}.dataset.pressed==='true' && ${count(`endorse-comment-${reply}`)}.startsWith('1')`, 'reply endorsement confirmed');
     await countMatrix(true);
     await sameTarget(`endorse-comment-${reply}`, 'confirmed Ưng');
-    check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart' && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-pressed')==='true'`), '#359 confirmed Ưng shows the filled heart and announces the pressed state');
+    check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart-outline' && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-pressed')==='true'`), '#359 confirmed Ưng keeps the outlined heart and announces the pressed state');
     check(await page.eval(`document.activeElement?.id===${JSON.stringify(`endorse-comment-${reply}`)}`), 'focus stays on the same action after confirmation');
     check(await page.eval(`${count(`endorse-comment-${root}`)}.startsWith('0') && ${count('endorse-work')}.startsWith('1')`), 'the root and the work keep their own counts (no cascade)');
     await page.key('Space');
@@ -583,7 +582,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.waitFor(`${button(`endorse-comment-${reply}`)}.dataset.pressed==='false'`, 'reply endorsement removed');
     await sameTarget(`endorse-comment-${reply}`, 'removed Ưng');
     check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart-outline'
-      && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-pressed')==='false'`), '#359 removed Ưng returns to the outline heart and unpressed state');
+      && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-pressed')==='false'`), '#359 removed Ưng retains the outlined heart and unpressed state');
     check((await page.eval(order)) === before, 'endorsements never reorder roots or replies');
   } finally {
     await gate.disable();
@@ -626,7 +625,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
         && ${JSON.stringify(selectedComments)}.every(id => {
           const control = document.getElementById(id);
           return getComputedStyle(control).color === expected
-            && control.querySelector('[data-icon]')?.dataset.icon === 'heart';
+            && control.querySelector('[data-icon]')?.dataset.icon === 'heart-outline';
         });
     })()`), `#807 confirmed Thấm, root Ưng and reply Ưng use primary in ${theme}`);
   }
