@@ -235,6 +235,8 @@ mod tests {
 
     fn detail(version: i64, state: &str, mine: bool) -> WorkCaseDetail {
         WorkCaseDetail {
+            review_level: None,
+            author_kind: None,
             images: vec![],
             id: "c1".into(),
             revision_id: Some("r1".into()),

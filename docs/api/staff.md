@@ -390,12 +390,12 @@ Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên 
 
 ## `GET /api/v1/staff/moderation/works/cases/{case_id}`
 
-Phiên Staff và ghế Admin hiện hành.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind..
 
 - `staff.moderation.work_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
-- Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- Fixture: [moderation.work_case.detail.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.detail.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.CaseDetail` · Refusal `vink.staff.common.v1.ErrorEnvelope`
 - Fixture Protobuf · [moderation.work_case.detail.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.detail.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb), [staff.error.moderator_recused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderator_recused.pb)
 
@@ -477,7 +477,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 ## `GET /api/v1/staff/moderation/works/queue`
 
-Phiên Staff và ghế Admin hiện hành.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind..
 
 - `staff.moderation.work_queue` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -488,7 +488,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `GET /api/v1/staff/moderation/works/queue/page`
 
-Phiên Staff và ghế Admin hiện hành.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind..
 
 - `staff.moderation.work_page` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`

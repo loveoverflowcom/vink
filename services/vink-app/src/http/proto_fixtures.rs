@@ -2281,9 +2281,12 @@ mod community {
                 version: 1,
             },
         );
-        assert_pb(
+        assert_pair(
+            "moderation.work_case.detail.json",
             "moderation.work_case.detail.pb",
             &CaseDetailDto {
+                review_level: "moderator",
+                author_kind: "bot",
                 images: vec![],
                 viewer_is_admin: false,
                 id: "00000000-0000-4000-8000-000000000001".into(),

@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WorkCase {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_kind: Option<String>,
     pub id: String,
     pub title: Option<String>,
     pub state: String,
@@ -35,6 +39,10 @@ pub struct WorkCaseNote {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WorkCaseDetail {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_kind: Option<String>,
     #[serde(default)]
     pub images: Vec<DraftImage>,
     pub id: String,

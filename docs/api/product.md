@@ -585,35 +585,36 @@ Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. 
 
 ## `GET /api/v1/moderation/works/cases/{case_id}`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.get_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
+- Fixture: [moderation.work_case.detail.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.detail.json)
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/claim`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.claim_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/conclude`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.conclude_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/escalate`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.escalate_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/moderation/works/cases/{case_id}/images/{asset_id}/content`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Chỉ ảnh gắn đúng bản gửi còn quyền đọc. Kiểm lại sau khi đọc tệp, no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.case_image` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -622,31 +623,32 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/note`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.add_work_moderation_case_note` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/release`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.release_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/moderation/works/queue`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Lọc ca theo mức trước khi phân trang. Trả review_level và author_kind..
 
 - `product.moderation.list_work_moderation_queue` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/moderation/works/queue/page`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Lọc ca theo mức trước khi phân trang. Trả review_level và author_kind..
 
 - `product.moderation.list_work_moderation_page` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
+- Fixture: [moderation.works.page.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.page.json), [moderation.works.end.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.end.json)
 
 ## `GET /api/v1/moderation/works/{work_id}/post-review`
 
@@ -658,7 +660,7 @@ Phiên Product có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên 
 
 ## `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai..
 
 - `product.moderation.open_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`

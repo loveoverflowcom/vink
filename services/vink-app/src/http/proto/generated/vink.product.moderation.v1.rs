@@ -133,6 +133,13 @@ pub struct CaseSummary {
     /// Opening text of the exact submitted revision; absent when it has none to show.
     #[prost(string, optional, tag = "14")]
     pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
+    /// Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17). Product may
+    /// only intervene on the current public revision of an `admin` work to withdraw it.
+    #[prost(string, optional, tag = "15")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
+    /// Kind of the author account of the submitted revision: `member` or `bot`.
+    #[prost(string, optional, tag = "16")]
+    pub author_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -212,6 +219,12 @@ pub struct CaseDetail {
     pub images: ::prost::alloc::vec::Vec<super::super::writing::v1::DraftImage>,
     #[prost(message, optional, tag = "19")]
     pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
+    /// Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+    #[prost(string, optional, tag = "20")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
+    /// Kind of the author account of the submitted revision: `member` or `bot`.
+    #[prost(string, optional, tag = "21")]
+    pub author_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of `POST …/cases/{case_id}/{claim,release,escalate}`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]

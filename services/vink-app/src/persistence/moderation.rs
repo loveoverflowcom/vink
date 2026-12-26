@@ -689,6 +689,7 @@ pub async fn list_open_work_cases(
         author_name: String,
         author_kind: String,
         avatar_id: Option<String>,
+        min_review_level: String,
         review_level: String,
     }
 
@@ -713,8 +714,7 @@ pub async fn list_open_work_cases(
                     r.document,
                     r.title.as_deref().unwrap_or_default(),
                 ),
-                review_level: ReviewLevel::parse(&r.review_level)
-                    .ok_or_else(|| integrity("case review level invalid", &r.review_level))?,
+                review_level: case_level(&r.min_review_level, &r.review_level)?,
                 author_kind: PrincipalKind::parse(&r.author_kind)
                     .ok_or_else(|| integrity("author kind invalid", &r.author_kind))?,
                 author_name: r.author_name,
@@ -739,114 +739,91 @@ pub async fn list_open_work_cases(
         .map_err(Into::into)
 }
 
-/// The level a case needs: the larger of the work's monotonic level and the revision's own
-/// (Q6). Written once so the queue, the detail read and the command guard cannot drift.
-macro_rules! case_level_sql {
-    () => {
-        "CASE GREATEST(review_level_rank(COALESCE(wp.min_review_level, 'automatic')),
-                       review_level_rank(COALESCE(m.review_level, 'automatic')))
-              WHEN 2 THEN 'admin' WHEN 1 THEN 'moderator' ELSE 'automatic' END"
+fn case_level(work: &str, revision: &str) -> Result<ReviewLevel, StoreError> {
+    let parse = |raw: &str| {
+        ReviewLevel::parse(raw).ok_or_else(|| integrity("case review level invalid", raw))
     };
+    Ok(parse(work)?.max(parse(revision)?))
 }
 
-/// Cases of an `admin`-level work are invisible to a Moderator, except an intervention case on
-/// the revision the work shows publicly (Q5: a Moderator may withdraw it). `$7` is true for the
-/// Staff Admin actor, who sees both levels.
-pub const WORK_QUEUE_SQL: &str = concat!(
-    "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.decision_version, c.origin, c.version, c.state,
+// Mirror ReviewActor::can_access_work_case before LIMIT, including the Q5 exception only
+// for an open intervention bound to the exact readable decision. $7 is Staff admission.
+pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.decision_version, c.origin, c.version, c.state,
                 c.claimed_by, c.target_content_owner, c.target_work_owner, c.created_at, r.title, r.document,
-                p.display_name AS author_name, p.kind AS author_kind, a.avatar_id, r.review_level
+                p.display_name AS author_name, p.kind AS author_kind, a.avatar_id, r.min_review_level, r.review_level
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
            LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
            JOIN LATERAL (
-                SELECT snapshot.title, snapshot.document, t.readable, ",
-    case_level_sql!(),
-    " AS review_level
-                FROM work_review_targets t
-                JOIN revisions snapshot ON snapshot.work_id = t.work_id AND snapshot.id = t.revision_id
-                LEFT JOIN work_publications wp ON wp.work_id = t.work_id
-                LEFT JOIN work_revision_moderation m ON m.work_id = t.work_id AND m.revision_id = t.revision_id
-                WHERE t.work_id = c.work_id AND t.revision_id = c.revision_id
-                  AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
-                  AND t.decision_version = c.decision_version AND t.content_hash = c.content_digest
-                  AND (t.readable OR t.submitted)
-                LIMIT 1
-            ) r ON true
+               SELECT snapshot.title, snapshot.document, wp.min_review_level, m.review_level
+               FROM work_review_targets t
+               JOIN revisions snapshot ON snapshot.work_id = t.work_id AND snapshot.id = t.revision_id
+               JOIN work_publications wp ON wp.work_id = t.work_id
+               JOIN work_revision_moderation m ON m.work_id = t.work_id AND m.revision_id = t.revision_id
+               WHERE t.work_id = c.work_id AND t.revision_id = c.revision_id
+                 AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
+                 AND t.decision_version = c.decision_version AND t.content_hash = c.content_digest
+                 AND (t.readable OR t.submitted)
+                 AND ($7::boolean OR (wp.min_review_level <> 'admin' AND m.review_level <> 'admin')
+                      OR (c.origin = 'reviewer_intervention' AND t.readable))
+               LIMIT 1
+           ) r ON true
           WHERE c.state IN ('queued', 'claimed', 'escalated') AND c.subject_kind = 'work_revision'
             AND c.target_content_owner <> $1 AND c.target_work_owner <> $1
             AND ($2::boolean OR c.work_id = ANY($3::uuid[]))
-            AND ($7::boolean OR r.review_level <> 'admin'
-                 OR (c.origin = 'reviewer_intervention' AND r.readable))
             AND ($4::timestamptz IS NULL OR (c.created_at,c.id) > ($4,$5))
-          ORDER BY c.created_at ASC, c.id ASC LIMIT $6"
-);
+          ORDER BY c.created_at ASC, c.id ASC LIMIT $6";
 
-/// Whether `reviewer` may know that this work case exists (AC-01). Everything a Moderator may
-/// not see answers exactly like an unknown id, so the caller maps `false` to `NotFound` before
-/// any authority check, lock wait or other observable work. A case that is not a work case
-/// is outside this rule.
-async fn work_case_visible(
+/// Resolve only admission facts, before loading private text, images or notes. Never
+/// expose a concluded Admin case just because the revision is now public.
+async fn visible_case(
     conn: &mut PgConnection,
     reviewer: ReviewActor,
     case_id: CaseId,
-) -> Result<bool, StoreError> {
-    if matches!(reviewer, ReviewActor::Admin(_)) {
-        return Ok(true);
-    }
-    let visible: Option<bool> = query_scalar(concat!(
-        "SELECT c.subject_kind <> 'work_revision' OR ",
-        case_level_sql!(),
-        " <> 'admin'
-                OR (c.origin = 'reviewer_intervention' AND EXISTS (
-                        SELECT 1 FROM work_review_targets t
-                         WHERE t.work_id = c.work_id AND t.revision_id = c.revision_id
-                           AND t.readable))
+) -> Result<(WorkId, ReviewLevel), ModerationActionError> {
+    let (work, minimum, revision, public_intervention): (Uuid, String, String, bool) = query_as(
+        "SELECT c.work_id, wp.min_review_level, m.review_level,
+                c.origin = 'reviewer_intervention' AND c.state IN ('queued','claimed','escalated')
+                AND EXISTS (SELECT FROM work_review_targets t
+                             WHERE t.work_id=c.work_id AND t.revision_id=c.revision_id
+                               AND t.owner_id=c.target_work_owner AND t.owner_id=c.target_content_owner
+                               AND t.decision_version=c.decision_version AND t.content_hash=c.content_digest
+                               AND t.readable)
            FROM moderation_cases c
-           LEFT JOIN work_publications wp ON wp.work_id = c.work_id
-           LEFT JOIN work_revision_moderation m
-             ON m.work_id = c.work_id AND m.revision_id = c.revision_id
-          WHERE c.id = $1"
-    ))
+           JOIN work_publications wp ON wp.work_id = c.work_id
+           JOIN work_revision_moderation m ON m.work_id = c.work_id AND m.revision_id = c.revision_id
+          WHERE c.id = $1 AND c.subject_kind = 'work_revision'",
+    )
     .bind(case_id.as_uuid())
-    .fetch_optional(&mut *conn)
+    .fetch_optional(conn)
     .await
-    .map_err(classify)?;
-    Ok(visible.unwrap_or(false))
+    .map_err(classify)?
+    .ok_or(ModerationActionError::NotFound)?;
+    let level = case_level(&minimum, &revision)?;
+    if !reviewer.can_access_work_case(level, public_intervention) {
+        return Err(ModerationActionError::NotFound);
+    }
+    Ok((WorkId::from_uuid(work), level))
 }
 
-/// Return claimed cases to the queue when a work or revision has just reached `admin` level
-/// (AC-04). Runs in the commit that raised the level, under the work lock that every raising
-/// path already holds, so a Moderator's older command meets the new version and a hidden case.
-/// An intervention case stays with its Moderator (Q5), and an Admin's own claim is not a
-/// Moderator's. Idempotent: it matches nothing once no Moderator holds an `admin`-level case.
-pub(crate) async fn requeue_moderator_claims_at_admin_level(
+/// Hidden and unknown IDs both stop before waiting for a writer. A previously visible
+/// case may have changed level or lost its public pointer while we waited for the lock.
+async fn lock_visible_case_work(
     conn: &mut PgConnection,
-    work: WorkId,
-) -> Result<u64, StoreError> {
-    let done = query(concat!(
-        "UPDATE moderation_cases
-            SET state = 'queued', version = version + 1, claimed_by = NULL,
-                claimed_basis_kind = NULL, claimed_basis_grant_id = NULL, updated_at = now()
-          WHERE id IN (
-                SELECT c.id
-                  FROM moderation_cases c
-                  LEFT JOIN work_publications wp ON wp.work_id = c.work_id
-                  LEFT JOIN work_revision_moderation m
-                    ON m.work_id = c.work_id AND m.revision_id = c.revision_id
-                 WHERE c.work_id = $1 AND c.subject_kind = 'work_revision' AND c.state = 'claimed'
-                   AND c.claimed_basis_kind = 'grant' AND c.origin <> 'reviewer_intervention'
-                   AND ",
-        case_level_sql!(),
-        " = 'admin')"
-    ))
-    .bind(work.as_uuid())
-    .execute(&mut *conn)
-    .await
-    .map_err(classify)?;
-    Ok(done.rows_affected())
+    reviewer: ReviewActor,
+    case_id: CaseId,
+) -> Result<(WorkId, PrincipalId), ModerationActionError> {
+    let (work, _) = visible_case(conn, reviewer, case_id).await?;
+    let owner = lock_work(conn, work)
+        .await?
+        .ok_or(ModerationActionError::NotFound)?;
+    if matches!(reviewer, ReviewActor::Moderator(_))
+        && visible_case(conn, reviewer, case_id).await?.0 != work
+    {
+        return Err(ModerationActionError::NotFound);
+    }
+    Ok((work, owner))
 }
-
 
 #[derive(Debug, Clone)]
 pub struct NoteRecord {
@@ -897,10 +874,7 @@ pub async fn get_case_detail(
     if !directory.has_any_capability(actor, ReviewCapability::Works, now) {
         return Err(ModerationActionError::Forbidden("not_authorized"));
     }
-    // A case the actor may not know answers like an unknown id, from the same snapshot.
-    if !work_case_visible(&mut tx, reviewer, case_id).await? {
-        return Err(ModerationActionError::NotFound);
-    }
+    let (_, review_level) = visible_case(&mut tx, reviewer, case_id).await?;
     #[derive(sqlx::FromRow)]
     struct Row {
         id: Uuid,
@@ -908,7 +882,6 @@ pub async fn get_case_detail(
         work_id: Uuid,
         revision_id: Option<Uuid>,
         content_digest: Option<String>,
-        review_level: String,
         author_kind: String,
         decision_version: i64,
         origin: String,
@@ -925,19 +898,13 @@ pub async fn get_case_detail(
         revision_hash: Option<String>,
     }
 
-    let row: Option<Row> = query_as(concat!(
+    let row: Option<Row> = query_as(
         "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.content_digest,
                 c.decision_version, c.origin, c.version, c.state, c.claimed_by, c.created_at,
                 c.target_content_owner, c.target_work_owner, p.display_name AS author_name,
-                p.kind AS author_kind, ",
-        case_level_sql!(),
-        " AS review_level,
-                a.avatar_id, r.title, r.document, r.content_hash AS revision_hash
+                p.kind AS author_kind, a.avatar_id, r.title, r.document, r.content_hash AS revision_hash
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
-           LEFT JOIN work_publications wp ON wp.work_id = c.work_id
-           LEFT JOIN work_revision_moderation m
-             ON m.work_id = c.work_id AND m.revision_id = c.revision_id
            LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
            JOIN work_review_targets t ON t.work_id = c.work_id AND t.revision_id = c.revision_id
                 AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
@@ -946,7 +913,7 @@ pub async fn get_case_detail(
                      AND c.state IN ('queued', 'claimed', 'escalated')))
            JOIN revisions r ON r.work_id = t.work_id AND r.id = t.revision_id
           WHERE c.id = $1 AND c.subject_kind = 'work_revision'",
-    ))
+    )
     .bind(case_id.as_uuid())
     .fetch_optional(&mut *tx)
     .await
@@ -1027,8 +994,7 @@ pub async fn get_case_detail(
             claimed_by: r.claimed_by.map(PrincipalId::from_uuid),
             notes,
             created_at: r.created_at,
-            review_level: ReviewLevel::parse(&r.review_level)
-                .ok_or_else(|| integrity("case review level invalid", &r.review_level))?,
+            review_level,
             author_kind: PrincipalKind::parse(&r.author_kind)
                 .ok_or_else(|| integrity("author kind invalid", &r.author_kind))?,
         },
@@ -1273,21 +1239,7 @@ pub async fn case_command(
 ) -> Result<ReviewCase, ModerationActionError> {
     let actor = reviewer.principal();
     let mut tx = pool.begin().await.map_err(classify)?;
-    let work: Uuid = query_scalar(
-        "SELECT work_id FROM moderation_cases WHERE id = $1 AND subject_kind = 'work_revision'",
-    )
-    .bind(case_id.as_uuid())
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(classify)?
-    .ok_or(ModerationActionError::NotFound)?;
-    lock_work(&mut tx, WorkId::from_uuid(work))
-        .await?
-        .ok_or(ModerationActionError::NotFound)?;
-    // Under the work lock the level cannot move, and a hidden case answers like an unknown id.
-    if !work_case_visible(&mut tx, reviewer, case_id).await? {
-        return Err(ModerationActionError::NotFound);
-    }
+    lock_visible_case_work(&mut tx, reviewer, case_id).await?;
     let directory = lock_actor_authority(&mut tx, reviewer).await?;
     require_active(&mut tx, actor).await?;
     if matches!(reviewer, ReviewActor::Admin(_)) && directory.facts().admins.is_empty() {
@@ -1409,6 +1361,31 @@ async fn requeue_if_authority_lost(
     Ok(())
 }
 
+async fn intervention_target(
+    conn: &mut PgConnection,
+    reviewer: ReviewActor,
+    work: WorkId,
+    revision: RevisionId,
+) -> Result<(String, i64), ModerationActionError> {
+    let (digest, version, readable, minimum, level): (String, i64, bool, String, String) = query_as(
+        "SELECT t.content_hash, t.decision_version, t.readable, wp.min_review_level, m.review_level
+           FROM work_review_targets t
+           JOIN work_publications wp ON wp.work_id = t.work_id
+           JOIN work_revision_moderation m ON m.work_id = t.work_id AND m.revision_id = t.revision_id
+          WHERE t.work_id = $1 AND t.revision_id = $2 AND (t.readable OR t.submitted)",
+    )
+    .bind(work.as_uuid())
+    .bind(revision.as_uuid())
+    .fetch_optional(conn)
+    .await
+    .map_err(classify)?
+    .ok_or(ModerationActionError::NotFound)?;
+    if !reviewer.can_access_work_case(case_level(&minimum, &level)?, readable) {
+        return Err(ModerationActionError::NotFound);
+    }
+    Ok((digest, version))
+}
+
 /// MOD-13: a reviewer with authority on the work opens a case on one submitted revision (for
 /// example the currently public one) at its current decision version. One open case per
 /// revision; recusal and standing are checked in this commit.
@@ -1421,6 +1398,17 @@ pub async fn open_intervention_case(
 ) -> Result<CaseId, ModerationActionError> {
     let actor = reviewer.principal();
     let mut tx = pool.begin().await.map_err(classify)?;
+    if matches!(reviewer, ReviewActor::Moderator(_)) {
+        // Preserve the same refusal for callers without an appointment, even if
+        // they guess a real submitted revision. Authority is locked again below.
+        if !review_directory(&mut tx, reviewer)
+            .await?
+            .has_any_capability(actor, ReviewCapability::Works, now)
+        {
+            return Err(ModerationActionError::Forbidden("not_authorized"));
+        }
+        intervention_target(&mut tx, reviewer, work, revision).await?;
+    }
     let owner = lock_work(&mut tx, work)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
@@ -1430,28 +1418,7 @@ pub async fn open_intervention_case(
     directory
         .resolve(actor, &ReviewTarget::work(work, owner), now)
         .map_err(|refusal| ModerationActionError::Forbidden(refusal.as_str()))?;
-    // A Moderator reaches an `admin`-level work only through the revision it shows publicly
-    // (Q5). Any other revision, such as a newer one waiting for the Admin, answers like an
-    // unknown id and is never named.
-    let moderator_only = matches!(reviewer, ReviewActor::Moderator(_));
-    let (digest, decision_version): (String, i64) = query_as(
-        "SELECT t.content_hash, t.decision_version
-           FROM work_review_targets t
-           LEFT JOIN work_publications wp ON wp.work_id = t.work_id
-           LEFT JOIN work_revision_moderation m
-             ON m.work_id = t.work_id AND m.revision_id = t.revision_id
-          WHERE t.work_id = $1 AND t.revision_id = $2 AND (t.readable OR t.submitted)
-            AND ($3::boolean = false OR t.readable
-                 OR (COALESCE(wp.min_review_level, 'automatic') <> 'admin'
-                     AND COALESCE(m.review_level, 'automatic') <> 'admin'))",
-    )
-    .bind(work.as_uuid())
-    .bind(revision.as_uuid())
-    .bind(moderator_only)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(classify)?
-    .ok_or(ModerationActionError::NotFound)?;
+    let (digest, decision_version) = intervention_target(&mut tx, reviewer, work, revision).await?;
     let id = CaseId::from_uuid(Uuid::now_v7());
     let opened: Option<Uuid> = query_scalar(
         "INSERT INTO moderation_cases (
@@ -1540,19 +1507,7 @@ async fn conclude_in(
 ) -> Result<AdminTransition, ModerationActionError> {
     let actor = reviewer.principal();
 
-    // The case's work, read unlocked only to know which work prefix to lock first.
-    let work: Option<Uuid> = query_scalar("SELECT work_id FROM moderation_cases WHERE id = $1")
-        .bind(case_id.as_uuid())
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(classify)?;
-    let work_id = WorkId::from_uuid(work.ok_or(ModerationActionError::NotFound)?);
-    let owner = lock_work(&mut tx, work_id)
-        .await?
-        .ok_or(ModerationActionError::NotFound)?;
-    if !work_case_visible(&mut tx, reviewer, case_id).await? {
-        return Err(ModerationActionError::NotFound);
-    }
+    let (work_id, owner) = lock_visible_case_work(&mut tx, reviewer, case_id).await?;
     let directory = lock_actor_authority(&mut tx, reviewer).await?;
     require_active(&mut tx, actor).await?;
     if matches!(reviewer, ReviewActor::Admin(_)) && directory.facts().admins.is_empty() {

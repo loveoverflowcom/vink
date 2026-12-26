@@ -222,6 +222,11 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
     assert!(works_page.next_cursor.is_some());
     assert_eq!(works_page.items[0].author_name, "Nhật Ánh");
     assert_eq!(
+        works_page.items[0].review_level.as_deref(),
+        Some("moderator")
+    );
+    assert_eq!(works_page.items[0].author_kind.as_deref(), Some("bot"));
+    assert_eq!(
         works_page.items[0].excerpt.as_deref(),
         Some("Phố cũ mưa giăng sợi mỏng.")
     );
@@ -242,7 +247,9 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
     )
     .unwrap();
     assert!(!detail.viewer_is_admin);
-    let detail = WorkCaseDetail::try_from(detail).unwrap();
+    let detail: WorkCaseDetail = assert_pair("moderation.work_case.detail");
+    assert_eq!(detail.review_level.as_deref(), Some("moderator"));
+    assert_eq!(detail.author_kind.as_deref(), Some("bot"));
     assert!(detail.document.is_some());
     assert_eq!(detail.avatar.unwrap().id, "mau");
     let status = moderation_pb::CaseStatus::decode(

@@ -524,3 +524,20 @@ và [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.to
   với binary cũ). Giữ `VINK_AUTOMATION` tắt tới khi xong lát 06C–06E và 07. Script rollback
   `20270112000000_work_review_level.down.sql` khóa `ACCESS EXCLUSIVE` và từ chối chạy ngay khi đã tồn tại
   bất kỳ dòng nào có mức duyệt khác `automatic`.
+
+### Phân quyền ca theo mức duyệt (#1283)
+
+App kiểm quyền trên cả hai cửa theo [MOD-17](community-moderation-v1.md#mức-duyệt-của-bài-bot).
+`ReviewActor::can_access_work_case` xét mức cao hơn giữa tác phẩm và bản nộp. Hàng chờ
+lọc cùng điều kiện trước `LIMIT`. [Hợp đồng phân trang](../../../services/vink-app/contracts/http/v1/README.md#workappeal-queue-continuation-205)
+tách cursor Staff và Product kể cả khi cùng một người dùng hai phiên.
+
+- Khi mở lại ca trên bản đang chờ ở mức Admin, `open_work_case` trả ca do Moderator giữ về
+  hàng chờ, xóa thông tin nhận và tăng phiên bản ngay trong giao dịch nộp bài. Trả ca và
+  chuyển cấp giữ nguyên mức theo mặc định N12. Lệnh cũ kiểm lại sau khi lấy khóa tác phẩm.
+- Product nhận `404` cho ca chờ Admin, kể cả khi mở can thiệp hoặc đọc ảnh. Ngoại lệ Q5 chỉ
+  áp dụng cho ca can thiệp đang mở trên đúng bản công khai. Moderator được từ chối có lý do,
+  không được duyệt lại bản đó. Lịch sử ca Admin đã kết luận vẫn ẩn khi tác phẩm công khai.
+- [Kiểm thử hai cửa](../../../services/vink-app/tests/postgres/work_moderation/admin_cases.rs)
+  đối chiếu phản hồi, trạng thái bền vững và mất ghế. [Kiểm thử cạnh tranh](../../../services/vink-app/tests/postgres/work_moderation/review_level.rs)
+  giữ khóa tác phẩm để kiểm cả hai thứ tự giữa nâng mức và Duyệt.
