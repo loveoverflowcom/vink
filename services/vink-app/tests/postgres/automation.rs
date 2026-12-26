@@ -214,6 +214,96 @@ async fn a_bot_writes_its_own_drafts_and_tags_and_sees_nobody_elses(pool: PgPool
     assert_eq!(owner, dev_seed::SAMPLE_AUTHOR);
 }
 
+/// AC-02, AC-05, AC-08: the three publication commands and the two publication reads act as the
+/// bot on its own work, replay across its tokens, answer 404 elsewhere and stop once suspended.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_bot_requests_and_withdraws_publication_of_its_own_work_only(pool: PgPool) {
+    let edge = edge(&pool).await;
+    let (first, second) = ("vink_a1_first", "vink_a1_second");
+    let work = Uuid::now_v7();
+    let (status, _) = edge.create(first, work, "# Nắng\n\nMột dòng").await;
+    assert_eq!(status, StatusCode::CREATED);
+    let at = |work: Uuid, action: &str| format!("/api/v1/works/{work}/{action}");
+    let generation = async || {
+        let (status, state) = edge
+            .call(first, "GET", &at(work, "publication/state"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{state}");
+        state["generation"].as_i64().unwrap()
+    };
+
+    let (status, tags) = edge
+        .call(first, "GET", &format!("/api/v1/drafts/{work}/tags"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tags}");
+    let capture = json!({
+        "command_key": "bot-1280-chup",
+        "expected_draft_version": 1,
+        "expected_metadata_version": tags["version"],
+    });
+    let path = at(work, "snapshots");
+    let (status, captured) = edge.call(first, "POST", &path, Some(capture.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{captured}");
+    let (status, again) = edge.call(second, "POST", &path, Some(capture)).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["revision_id"], captured["revision_id"]);
+
+    let request = json!({
+        "command_key": "bot-1280-xin",
+        "revision_id": captured["revision_id"],
+        "expected_generation": generation().await,
+    });
+    let path = at(work, "publication/request-public");
+    let (status, asked) = edge.call(first, "POST", &path, Some(request.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{asked}");
+    let (status, again) = edge.call(second, "POST", &path, Some(request)).await;
+    assert_eq!((status, &again["replayed"]), (StatusCode::OK, &json!(true)));
+    let (status, review) = edge
+        .call(first, "GET", &at(work, "publication/review"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+
+    // Somebody else's work, with a well-formed command: the 404 a member gets.
+    let sample = dev_seed::SAMPLE_WORK;
+    for (action, body) in [
+        (
+            "snapshots",
+            json!({"command_key": "bot-1280-la-1", "expected_draft_version": 1, "expected_metadata_version": 1}),
+        ),
+        (
+            "publication/request-public",
+            json!({"command_key": "bot-1280-la-2", "revision_id": captured["revision_id"], "expected_generation": 1}),
+        ),
+        (
+            "publication/set-private",
+            json!({"command_key": "bot-1280-la-3", "expected_generation": 1}),
+        ),
+    ] {
+        let (status, body) = edge
+            .call(first, "POST", &at(sample, action), Some(body))
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{action} {body}");
+    }
+
+    let withdraw = json!({
+        "command_key": "bot-1280-rieng",
+        "expected_generation": generation().await,
+    });
+    let path = at(work, "publication/set-private");
+    let reason = SuspensionReason::parse("Tạm khóa trong bộ test bot").unwrap();
+    suspend_principal(&pool, edge.bot, &reason).await.unwrap();
+    let (status, body) = edge
+        .call(first, "POST", &path, Some(withdraw.clone()))
+        .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::FORBIDDEN, "principal_suspended")
+    );
+    reinstate_principal(&pool, edge.bot).await.unwrap();
+    let (status, body) = edge.call(second, "POST", &path, Some(withdraw)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 /// AC-05, AC-06, AC-08: revocation and suspension from the next request, no provisioning.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn revocation_and_suspension_hold_from_the_next_request(pool: PgPool) {
