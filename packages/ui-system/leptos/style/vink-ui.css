@@ -1822,6 +1822,22 @@ a.vk-ui-byline__identity:focus-visible {
 }
 
 .vk-ui-skeleton--text { background-color: transparent; }
+.vk-ui-skeleton-list:has(> .vk-ui-skeleton--work-row) {
+  container: work-rows / inline-size;
+}
+.vk-ui-skeleton--work-row {
+  border-radius: 0;
+  background-color: transparent;
+  padding-block: 1.25rem;
+  padding-inline: 0;
+}
+@container work-rows (width >= 32rem) {
+  .vk-ui-skeleton--work-row { padding-block: var(--vk-space-6); }
+}
+.vk-ui-skeleton--work-row:first-child { padding-block-start: var(--vk-space-2); }
+.vk-ui-skeleton--work-row + .vk-ui-skeleton--work-row {
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
 .vk-ui-skeleton--block { display: block; block-size: 1em; }
 .vk-ui-skeleton[data-shape="circle"] {
   inline-size: var(--vk-placeholder-size);

@@ -512,6 +512,17 @@ fn PublicWorkStat(
     }
 }
 
+/// Presentation density and ink for [`PublicWorkStats`] (CHOICE-01 A, #1346).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WorkStatsVariant {
+    /// Card default (VDR-DESK-TABS@r1): `on-surface`, 22/20/20 icons, 8/24 px gaps.
+    #[default]
+    Default,
+    /// Flat work-row foot (VDR-DESK-TABS@r2): `on-surface-variant`, 20 px icons, 14/400 numbers,
+    /// 5 px icon-to-number and 14 px between metrics. Shared by Khám phá, hồ sơ and Bàn viết.
+    Quiet,
+}
+
 /// Thấm → Nhận xét → Lượt xem on a public card (DISC-CARD-01): Khám phá, Đang theo dõi and the
 /// profile list. `views` is `None` before counting started, so no “0” stands for a missing
 /// number; `since` is the display day (dd/mm/yyyy) of the counting start, when it applies.
@@ -520,9 +531,16 @@ pub fn PublicWorkStats(
     tham: i64,
     comments: i64,
     #[prop(optional)] views: Option<(i64, Option<String>)>,
+    #[prop(optional)] variant: WorkStatsVariant,
 ) -> impl IntoView {
+    let quiet = variant == WorkStatsVariant::Quiet;
     view! {
-        <p class="vk-work-stats flex flex-wrap items-center" data-testid="public-work-stats">
+        <p
+            class="vk-work-stats flex flex-wrap items-center"
+            class:vk-work-stats--quiet=quiet
+            data-variant=quiet.then_some("quiet")
+            data-testid="public-work-stats"
+        >
             <PublicWorkStat name="Thấm" zero="Chưa có Thấm" icon=IconName::PenFlight count=tham />
             <PublicWorkStat name="nhận xét" zero="Chưa có nhận xét" icon=IconName::ChatBubbleOutline count=comments />
             {views.map(|(count, since)| match since {
@@ -2608,6 +2626,43 @@ mod tests {
             !never_public.contains("data-testid=\"author-work-metrics\"")
                 && never_public.contains("data-testid=\"author-work-views-never-public\""),
             "{never_public}"
+        );
+    }
+
+    #[test]
+    fn public_work_stats_quiet_variant_preserves_zero_and_compact_semantics() {
+        let default_html = Owner::new().with(|| {
+            view! { <PublicWorkStats tham=0 comments=1528 views=(96, Some("01/12/2026".into())) /> }
+                .to_html()
+        });
+        assert!(
+            default_html.contains("vk-work-stats")
+                && !default_html.contains("vk-work-stats--quiet")
+                && !default_html.contains("data-variant=\"quiet\""),
+            "{default_html}"
+        );
+        assert!(
+            default_html.contains("title=\"Chưa có Thấm\"")
+                && default_html.contains("data-zero=\"true\"")
+                && default_html.contains("title=\"1.528 nhận xét\"")
+                && default_html.contains("aria-hidden=\"true\">1,5 N</span>")
+                && default_html.contains("title=\"96 lượt xem, tính từ 01/12/2026\""),
+            "{default_html}"
+        );
+
+        let quiet_html = Owner::new().with(|| {
+            view! {
+                <PublicWorkStats tham=24 comments=0 variant=WorkStatsVariant::Quiet />
+            }
+            .to_html()
+        });
+        assert!(
+            quiet_html.contains("vk-work-stats--quiet")
+                && quiet_html.contains("data-variant=\"quiet\"")
+                && quiet_html.contains("title=\"24 Thấm\"")
+                && quiet_html.contains("title=\"Chưa có nhận xét\"")
+                && !quiet_html.contains("lượt xem"),
+            "{quiet_html}"
         );
     }
 }

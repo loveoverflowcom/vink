@@ -453,10 +453,14 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
     let stats =
         crate::ui::adapters::card_stats(stats.as_ref(), false).map(|(tham, comments, views)| {
             match views {
-                Some(views) => {
-                    view! { <vink_patterns::PublicWorkStats tham comments views /> }.into_any()
+                Some(views) => view! {
+                    <vink_patterns::PublicWorkStats tham comments views variant=vink_patterns::WorkStatsVariant::Quiet />
                 }
-                None => view! { <vink_patterns::PublicWorkStats tham comments /> }.into_any(),
+                .into_any(),
+                None => view! {
+                    <vink_patterns::PublicWorkStats tham comments variant=vink_patterns::WorkStatsVariant::Quiet />
+                }
+                .into_any(),
             }
         });
     let primary_tag = tags.into_iter().next().map(|tag| tag.label);
@@ -920,6 +924,25 @@ mod tests {
             !broken.contains("vk-profile-work__meta")
                 && !broken.contains("vk-profile-work__excerpt"),
             "{broken}"
+        );
+
+        let mut counted = work("w-7", "Có số liệu");
+        counted.stats = Some(crate::contract::PublicWorkStatsDto {
+            tham: 0,
+            comments: 1200,
+            views: Some(crate::contract::PublicWorkViewsDto {
+                count: 45,
+                counted_since: None,
+            }),
+        });
+        let counted_out = region(page(vec![counted], None), true, false);
+        assert!(
+            counted_out.contains("vk-work-stats--quiet")
+                && counted_out.contains("data-variant=\"quiet\"")
+                && counted_out.contains("title=\"Chưa có Thấm\"")
+                && counted_out.contains("title=\"1.200 nhận xét\"")
+                && counted_out.contains("title=\"45 lượt xem\""),
+            "{counted_out}"
         );
     }
 }

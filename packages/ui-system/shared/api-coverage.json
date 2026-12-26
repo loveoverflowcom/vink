@@ -1046,7 +1046,7 @@
       {
         "owner": "apps/vink-web/src/pages/discovery.rs",
         "reason": "Lưới kết quả và trạng thái tìm kiếm theo breakpoint.",
-        "families": "#community-stream #discovery-search-dock #open-public-search #public-collection #public-results #ranking-growth-help-dialog #tag-picker .vk-applied-filter .vk-applied-filters__clear .vk-applied-tag .vk-applied-tag__context .vk-applied-tag__label .vk-applied-tag__note .vk-applied-tag__placeholder .vk-discovery .vk-discovery--following .vk-discovery--tag .vk-discovery-branch .vk-discovery-branch__clear .vk-discovery-branch__head .vk-discovery-branch__label .vk-discovery-catalog-error .vk-discovery-clear .vk-discovery-filter-form .vk-discovery-legacy .vk-discovery-limit .vk-discovery-mode-row .vk-discovery-option .vk-discovery-query-miss .vk-discovery-search-navigation .vk-discovery-sheet-footer .vk-discovery-toolbar .vk-discovery-tools .vk-explore .vk-explore-modes .vk-explore__heading .vk-explore__top .vk-public-list .vk-public-pagination .vk-public-row__byline .vk-public-row__card .vk-public-row__link .vk-public-row__main .vk-public-scope .vk-public-search .vk-ranking-context .vk-ranking-context__all .vk-ranking-context__summary .vk-ranking-controls .vk-reader-tag .vk-search-group-heading .vk-search-more .vk-search-scopes .vk-tag-dock .vk-tag-launcher .vk-tag-loading-card .vk-tag-recovery"
+        "families": "#community-stream #discovery-search-dock #open-public-search #public-collection #public-results #ranking-growth-help-dialog #tag-picker .vk-applied-filter .vk-applied-filters__clear .vk-applied-tag .vk-applied-tag__context .vk-applied-tag__label .vk-applied-tag__note .vk-applied-tag__placeholder .vk-discovery .vk-discovery--following .vk-discovery--tag .vk-discovery-branch .vk-discovery-branch__clear .vk-discovery-branch__head .vk-discovery-branch__label .vk-discovery-catalog-error .vk-discovery-clear .vk-discovery-filter-form .vk-discovery-legacy .vk-discovery-limit .vk-discovery-mode-row .vk-discovery-option .vk-discovery-query-miss .vk-discovery-search-navigation .vk-discovery-sheet-footer .vk-discovery-toolbar .vk-discovery-tools .vk-explore .vk-explore-modes .vk-explore__heading .vk-explore__top .vk-public-list .vk-public-pagination .vk-public-row__byline .vk-public-row__card .vk-public-row__foot .vk-public-row__link .vk-public-row__main .vk-public-scope .vk-public-search .vk-ranking-context .vk-ranking-context__all .vk-ranking-context__summary .vk-ranking-controls .vk-reader-tag .vk-search-group-heading .vk-search-more .vk-search-scopes .vk-tag-dock .vk-tag-launcher .vk-tag-loading-card .vk-tag-recovery"
       },
       {
         "owner": "apps/vink-web/src/pages/discovery/feed.rs",
@@ -1226,7 +1226,7 @@
       {
         "owner": "packages/ui-system/leptos/src/media.rs",
         "reason": "Tỉ lệ khung, kích thước và fallback ảnh theo vai trò.",
-        "families": ".vk-ui-avatar .vk-ui-byline .vk-ui-byline__identity .vk-ui-byline__name .vk-ui-icon .vk-ui-identity-handle .vk-ui-identity-name .vk-ui-moderator-badge"
+        "families": ".vk-ui-avatar .vk-ui-byline .vk-ui-byline__identity .vk-ui-byline__name .vk-ui-byline__person .vk-ui-icon .vk-ui-identity-handle .vk-ui-identity-name .vk-ui-moderator-badge"
       },
       {
         "owner": "packages/ui-system/leptos/src/menu.rs",
@@ -1313,7 +1313,7 @@
       {
         "owner": "packages/ui-system/leptos/src/feedback.rs",
         "reason": "Dialog, lớp phủ, trạng thái và chuyển động phản hồi.",
-        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-arc__track .vk-ui-dialog .vk-ui-dialog--large .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__header-action .vk-ui-dialog__icon .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__label .vk-ui-edge__track .vk-ui-notice .vk-ui-panel .vk-ui-panel__actions .vk-ui-panel__code .vk-ui-panel__message .vk-ui-panel__symbol .vk-ui-region .vk-ui-region__progress .vk-ui-region__skeleton .vk-ui-region__unlawful .vk-ui-skeleton .vk-ui-skeleton--block .vk-ui-skeleton--text .vk-ui-skeleton__avatar .vk-ui-skeleton__line .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__action .vk-ui-snackbar__close .vk-ui-snackbar__text"
+        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-arc__track .vk-ui-dialog .vk-ui-dialog--large .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__header-action .vk-ui-dialog__icon .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__label .vk-ui-edge__track .vk-ui-notice .vk-ui-panel .vk-ui-panel__actions .vk-ui-panel__code .vk-ui-panel__message .vk-ui-panel__symbol .vk-ui-region .vk-ui-region__progress .vk-ui-region__skeleton .vk-ui-region__unlawful .vk-ui-skeleton .vk-ui-skeleton--block .vk-ui-skeleton--text .vk-ui-skeleton--work-row .vk-ui-skeleton-list .vk-ui-skeleton__avatar .vk-ui-skeleton__line .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__action .vk-ui-snackbar__close .vk-ui-snackbar__text"
       },
       {
         "owner": "packages/ui-system/leptos/src/field.rs",

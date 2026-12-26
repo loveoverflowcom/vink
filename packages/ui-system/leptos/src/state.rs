@@ -529,6 +529,9 @@ pub enum SkeletonShape {
     },
     /// A work card: meta, title, two lines of excerpt, then facts and author.
     Card,
+    /// A flat work row (VDR-DESK-TABS@r2): no card surface, 1px hairline between rows,
+    /// meta, title, excerpt lines, then author on the left and quiet stats on the right.
+    WorkRow,
     /// A list row: avatar or mark and two short lines.
     Byline,
     /// A [`Self::Byline`] row between its position and its value.
@@ -543,6 +546,7 @@ impl SkeletonShape {
         match self {
             Self::Text { .. } => "text",
             Self::Card => "card",
+            Self::WorkRow => "work-row",
             Self::Byline => "byline",
             Self::Ranked => "ranked",
             Self::Rectangle => "rectangle",
@@ -555,7 +559,7 @@ impl SkeletonShape {
     /// fading out, so it does not promise how many items will come.
     pub const fn list_rows(self) -> u8 {
         match self {
-            Self::Card => 3,
+            Self::Card | Self::WorkRow => 3,
             _ => 6,
         }
     }

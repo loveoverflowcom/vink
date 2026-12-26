@@ -21,11 +21,21 @@ async function publicLoading(page, args, check) {
   const held = await holdAnswer(page, 'GET', '/api/v1/works');
   await page.click('#close-public-search');
   check(await held.held() === 200, 'All results waits on the public list provider');
-  const shimmer = "document.querySelector('[data-testid=discovery-loading] [data-shown=true] .vk-ui-skeleton--card')";
+  const shimmer = "document.querySelector('[data-testid=discovery-loading] [data-shown=true] .vk-ui-skeleton--work-row')";
   await page.waitFor(shimmer, 'public loading gate elapsed');
   const box = selector => page.eval(`(() => { const {x, y, width} = document.querySelector('${selector}').getBoundingClientRect(); return [x, y, width]; })()`);
-  const waiting = await box('[data-testid=discovery-loading] .vk-ui-skeleton--card');
-  check(await page.eval("document.querySelectorAll('[data-testid=discovery-loading] .vk-ui-skeleton--card').length") === 3, 'a waiting work list shows three cards');
+  const waiting = await box('[data-testid=discovery-loading] .vk-ui-skeleton--work-row');
+  check(await page.eval(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid=discovery-loading] .vk-ui-skeleton--work-row')];
+    if (rows.length !== 3) return false;
+    const first = getComputedStyle(rows[0]), second = getComputedStyle(rows[1]);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const pad = rows[0].clientWidth >= 32 * rem ? 1.5 * rem : 1.25 * rem;
+    return first.backgroundColor === 'rgba(0, 0, 0, 0)' && first.borderTopLeftRadius === '0px'
+      && first.borderTopWidth === '0px' && second.borderTopWidth === '1px'
+      && parseFloat(first.paddingTop) === rem / 2 && parseFloat(first.paddingBottom) === pad
+      && parseFloat(second.paddingTop) === pad && parseFloat(second.paddingBottom) === pad;
+  })()`), 'a waiting work list shows three flat work-row skeletons');
   const shell = () => page.eval("JSON.stringify([...document.querySelectorAll('.vk-explore__top, .vk-explore-modes, #bottom-navigation')].map(el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}))");
   const before = await shell();
   const focus = await page.eval('document.activeElement.id');
@@ -464,79 +474,118 @@ export async function discoveryReading(page, { args, check, textContrast }) {
 
     const cardLayout = await page.eval(`(() => {
       const list = document.querySelector('.vk-discovery .vk-public-list');
-      const row = document.querySelector('.vk-public-row');
+      const rows = [...document.querySelectorAll('.vk-discovery .vk-public-row')];
+      const row = rows[0], second = rows[1] ?? null;
       const rowStyle = getComputedStyle(row);
       const probe = document.createElement('span');
-      probe.style.background = 'var(--vk-bg-content)';
+      probe.style.borderTop = '1px solid var(--vk-outline-variant)';
       probe.style.color = 'var(--vk-tertiary)';
       document.body.append(probe);
-      const expectedBg = getComputedStyle(probe).backgroundColor;
+      const expectedOutline = getComputedStyle(probe).borderTopColor;
       const expectedTertiary = getComputedStyle(probe).color;
       probe.remove();
       const title = row.querySelector('h2.vk-public-row__title');
       const eyebrow = row.querySelector('.vk-public-row__eyebrow');
+      const tag = row.querySelector('.vk-public-row__tag');
       const time = row.querySelector('.vk-public-row__eyebrow time.vk-feed-date');
-      // #352/#405 (DQ-09): circular AuthorByline cluster; separate bg-content card bo 20, gap 8.
+      // VDR-DESK-TABS@r2 (#1346): flat rows directly on bg-page with 1px hairlines, plain
+      // form · date eyebrow, up to 4-line excerpt, author left (unclamped) and quiet stats right.
       const avatar = row.querySelector('.vk-public-row__byline .vk-ui-avatar');
       const circle = avatar.getBoundingClientRect();
       const initials = document.createRange();
       initials.selectNodeContents(avatar.querySelector('.vk-ui-avatar__initials'));
       const ink = initials.getBoundingClientRect();
-      const excerpt = row.querySelector('.vk-public-row__excerpt').getBoundingClientRect();
-      const byline = row.querySelector('.vk-public-row__byline').getBoundingClientRect();
+      const excerptEl = row.querySelector('.vk-public-row__excerpt');
+      const excerpt = excerptEl.getBoundingClientRect();
+      const bylineEl = row.querySelector('.vk-public-row__byline');
+      const byline = bylineEl.getBoundingClientRect();
       const name = row.querySelector('.vk-ui-byline__name');
       const meta = eyebrow.getBoundingClientRect();
       const main = row.querySelector('.vk-public-row__main').getBoundingClientRect();
       const stats = row.querySelector('[data-testid=public-work-stats]');
       const statsBox = stats?.getBoundingClientRect();
-      const wide = main.width >= 32 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const wide = main.width >= 32 * rem;
+      const narrowFoot = main.width < 20 * rem;
       const expectedDate = time ? new Intl.DateTimeFormat('vi-VN', {}).format(new Date(time.dateTime)) : null;
+      const statsOrdered = !stats || (
+        Boolean(bylineEl.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING)
+        && statsBox.top >= excerpt.bottom + 5
+        && (
+          (byline.right <= statsBox.left + 1
+            && Math.abs((statsBox.top + statsBox.bottom) - (byline.top + byline.bottom)) <= 12
+            && Math.abs(statsBox.right - main.right) <= 2)
+          || (statsBox.top >= byline.bottom - 1
+            && (narrowFoot
+              ? Math.abs(statsBox.left - main.left) <= 2
+              : Math.abs(statsBox.right - main.right) <= 2))
+        )
+      );
       return {
         named: document.getElementById(row.querySelector('a').getAttribute('aria-labelledby')) === title,
-        card: rowStyle.borderTopLeftRadius === '20px' && rowStyle.borderBottomRightRadius === '20px'
-          && rowStyle.backgroundColor === expectedBg && rowStyle.borderBottomWidth === '0px'
-          && getComputedStyle(list).rowGap === '8px' && row.querySelectorAll('a a').length === 0,
+        flat: rowStyle.borderTopLeftRadius === '0px' && rowStyle.borderBottomRightRadius === '0px'
+          && rowStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && rowStyle.borderBottomWidth === '0px'
+          && rowStyle.borderTopWidth === '0px'
+          && (!second || (getComputedStyle(second).borderTopWidth === '1px'
+            && getComputedStyle(second).borderTopColor === expectedOutline))
+          && getComputedStyle(list).rowGap === '0px' && row.querySelectorAll('a a').length === 0,
         date: !!time && !time.closest('a') && time.textContent === expectedDate
-          && getComputedStyle(eyebrow).color === expectedTertiary,
-        // WorkShared (VDR-DESK-TABS@r1): tag · date above the title at every width, a two-line
-        // excerpt, then Thấm → Nhận xét → Lượt xem beside (wide) or above (narrow) the author.
-        ordered: meta.bottom + 7 <= title.getBoundingClientRect().top
+          && getComputedStyle(eyebrow).color === expectedTertiary
+          && (!tag || getComputedStyle(tag).backgroundColor === 'rgba(0, 0, 0, 0)'),
+        ordered: meta.bottom + 5 <= title.getBoundingClientRect().top
           && title.getBoundingClientRect().bottom <= excerpt.top + 1 && excerpt.height > 0
-          && excerpt.height <= 2 * parseFloat(getComputedStyle(row.querySelector('.vk-public-row__excerpt')).lineHeight) + 1
-          && (!stats || (statsBox.top >= excerpt.bottom + 11 && (wide
-            ? statsBox.right <= byline.left && Math.abs((statsBox.top + statsBox.bottom) - (byline.top + byline.bottom)) <= 8
-            : statsBox.bottom <= byline.top + 1)))
-          && excerpt.bottom + 11 <= byline.top
+          && excerpt.height <= 4 * parseFloat(getComputedStyle(excerptEl).lineHeight) + 2
+          && Math.abs(parseFloat(getComputedStyle(excerptEl).fontSize) - (wide ? 17 : 15) * ${scale} / 100) <= 0.6
+          && byline.top >= excerpt.bottom + 5 && byline.left <= main.left + 1
+          && statsOrdered
           && parseFloat(getComputedStyle(name).fontSize) < parseFloat(getComputedStyle(title).fontSize)
           && getComputedStyle(name).fontFamily !== getComputedStyle(title).fontFamily
           && getComputedStyle(name).color === getComputedStyle(title).color
+          && getComputedStyle(name).overflow === 'visible'
           && !row.querySelector('.vk-public-row__chevron'),
         diameter: circle.width, square: circle.width === circle.height,
         fits: initials.getClientRects().length === 1 && ink.left >= circle.left - 1 && ink.right <= circle.right + 1
           && ink.top >= circle.top - 1 && ink.bottom <= circle.bottom + 1,
       };
     })()`);
-    check(cardLayout.named && cardLayout.card && cardLayout.date && cardLayout.ordered && cardLayout.square && cardLayout.fits && Math.abs(cardLayout.diameter - 28 * scale / 100) < 1,
-      '#308/#336/#405 separate bg-content card bo 20 gap 8, tertiary eyebrow with viewer-local first-public date, title and initials fit ' + [theme,width,scale,JSON.stringify(cardLayout)].join('/'));
-    if (width === 390 && scale === 100) {
-      // DISC-CARD-01 / VDR-WORK-VIEWS@r6: icons 22/20/20 in D-01 order; a zero is the icon alone
-      // and its full name lives in the tooltip and the accessible text.
+    check(cardLayout.named && cardLayout.flat && cardLayout.date && cardLayout.ordered && cardLayout.square && cardLayout.fits && Math.abs(cardLayout.diameter - 28 * scale / 100) < 1,
+      '#1346 VDR-DESK-TABS@r2 flat row on bg-page with 1px hairline, plain tertiary eyebrow, 4-line excerpt, author left and quiet stats right ' + [theme,width,scale,JSON.stringify(cardLayout)].join('/'));
+    if (width === 390 && [100, 200].includes(scale)) {
+      // VDR-DESK-TABS@r2 / VDR-WORK-VIEWS@r6 (#1346): quiet stats with 20px icons, 14/400 numbers,
+      // 5px/14px gaps, secondary ink; a zero is the icon alone and its full name lives in tooltip and AX.
       const stats = await page.eval(`(() => {
         const row = document.querySelector('.vk-public-row [data-testid=public-work-stats]');
         if (!row) return null;
-        return [...row.querySelectorAll('.vk-work-stat')].map(stat => {
-          const icon = stat.querySelector('[data-icon]');
-          const shown = [...stat.querySelectorAll('[aria-hidden=true]')].map(n => n.textContent).join('');
-          return { icon: icon.dataset.icon, width: icon.getBoundingClientRect().width, title: stat.title,
-            said: stat.querySelector('.vk-ui-visually-hidden').textContent, shown, zero: stat.dataset.zero === 'true' };
-        });
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--vk-on-surface-variant)';
+        document.body.append(probe);
+        const expectedColor = getComputedStyle(probe).color;
+        probe.remove();
+        const rowStyle = getComputedStyle(row);
+        return {
+          variant: row.dataset.variant,
+          color: rowStyle.color,
+          expectedColor,
+          fontSize: rowStyle.fontSize,
+          fontWeight: rowStyle.fontWeight,
+          columnGap: rowStyle.columnGap,
+          items: [...row.querySelectorAll('.vk-work-stat')].map(stat => {
+            const icon = stat.querySelector('[data-icon]');
+            const shown = [...stat.querySelectorAll('[aria-hidden=true]')].map(n => n.textContent).join('');
+            return { icon: icon.dataset.icon, width: icon.getBoundingClientRect().width,
+              gap: getComputedStyle(stat).columnGap, title: stat.title,
+              said: stat.querySelector('.vk-ui-visually-hidden').textContent, shown, zero: stat.dataset.zero === 'true' };
+          }),
+        };
       })()`);
       check(
-        Array.isArray(stats) && stats.length >= 2
-          && stats.map(s => s.icon).join(',').startsWith('pen-flight,chat-bubble-outline')
-          && stats.every(s => s.width === (s.icon === 'pen-flight' ? 22 : 20) && s.title === s.said
+        stats && stats.variant === 'quiet' && stats.color === stats.expectedColor
+          && parseFloat(stats.fontSize) === 14 * scale / 100 && stats.fontWeight === '400' && stats.columnGap === '14px'
+          && Array.isArray(stats.items) && stats.items.length >= 2
+          && stats.items.map(s => s.icon).join(',').startsWith('pen-flight,chat-bubble-outline')
+          && stats.items.every(s => s.width === 20 && s.gap === '5px' && s.title === s.said
             && (s.zero ? s.shown === '' && s.title.startsWith('Chưa có') : s.shown !== '')),
-        `${theme}: public card numbers in D-01 order, icon-only zeros named in full (${JSON.stringify(stats)})`,
+        `${theme}: public row quiet stats in D-01 order (20px icons, 14/400, 5/14px gaps, secondary ink) (${JSON.stringify(stats)})`,
       );
     }
     if (width === 320 && scale === 200) {
@@ -553,6 +602,22 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         card.ordered && card.overflow <= 1,
         `320px / 200% ${theme}: enlarged card stacks without overflow (${JSON.stringify(card)})`,
       );
+    }
+    if ([320,390,834,1440].includes(width) && [100,200].includes(scale)) {
+      await page.eval("document.querySelector('#community-stream').focus({preventScroll:true})");
+      await page.key('Tab');
+      const ring = await page.eval(`(() => {
+        const row = document.querySelector('.vk-public-row');
+        const link = row.querySelector('.vk-public-row__link');
+        const box = row.getBoundingClientRect(), style = getComputedStyle(link, '::after');
+        const offset = parseFloat(style.outlineOffset), ink = offset + parseFloat(style.outlineWidth);
+        return link.matches(':focus-visible') && style.outlineStyle === 'solid'
+          && box.left >= ink && box.right + ink <= innerWidth + 1
+          && box.top + parseFloat(style.top) - offset < row.querySelector('.vk-public-row__eyebrow').getBoundingClientRect().top
+          && parseFloat(style.bottom) >= ink && row.scrollWidth <= row.clientWidth + 1;
+      })()`);
+      check(ring, '#1346 keyboard ring clears the eyebrow, viewport and divider ' + [theme,width,scale].join('/'));
+      await page.eval('document.activeElement.blur(); scrollTo(0, 0)');
     }
     if ([320,390,834,1440].includes(width)) await page.capture('discovery-' + [theme,width,scale].join('-'), {
       boundary: 'real-public-api',
@@ -1617,7 +1682,10 @@ async function taxonomyBranches(page, { args, check }) {
 export async function discoveryCorpus(page, { args, check, textContrast }) {
   await unifiedSearch(page, { args, check, textContrast });
   await typedSearch(page, { args, check });
-  await publicLoading(page, args, check);
+  for (const width of [390, 1440]) {
+    await page.viewport(width, 900);
+    await publicLoading(page, args, check);
+  }
   await invalidCursorRecovery(page, args, check);
   await discoveryChipGeometry(page, { args, check });
   const load = async path => (await fetch(args.base+path)).json();

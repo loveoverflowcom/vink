@@ -1424,7 +1424,7 @@ fn WorkResults(
                 {loading_tags.then(|| view! {
                     <div data-nosnippet="" class="vk-tag-loading-card" aria-hidden="true"><vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Text { lines: 2 }) /></div>
                 })}
-                <crate::ui::PendingList label="Đang tải kết quả…" shape=vink_ui::SkeletonShape::Card
+                <crate::ui::PendingList label="Đang tải kết quả…" shape=vink_ui::SkeletonShape::WorkRow
                     attr:aria-busy="true" attr:data-testid="discovery-loading" />
             }>
                 {move || {
@@ -2757,12 +2757,21 @@ fn WorkCardRow(
                 let navigate = navigate.clone();
                 let query = context.query.q.clone();
                 let author = adapters::card_author(&work, cached_unverified.get());
-                let primary_tag = work.tags.first().map(|tag| tag.label.clone());
-                let excerpt = work.excerpt.clone();
+                let form = work.tags.iter()
+                    .find(|tag| tag.facet == "form" && !tag.label.trim().is_empty())
+                    .map(|tag| tag.label.clone());
+                let excerpt = work
+                    .excerpt
+                    .clone()
+                    .filter(|text| !text.trim().is_empty());
                 let stats = adapters::card_stats(work.stats.as_ref(), cached_unverified.get())
                     .map(|(tham, comments, views)| match views {
-                        Some(views) => view! { <vink_patterns::PublicWorkStats tham comments views /> }.into_any(),
-                        None => view! { <vink_patterns::PublicWorkStats tham comments /> }.into_any(),
+                        Some(views) => view! {
+                            <vink_patterns::PublicWorkStats tham comments views variant=vink_patterns::WorkStatsVariant::Quiet />
+                        }.into_any(),
+                        None => view! {
+                            <vink_patterns::PublicWorkStats tham comments variant=vink_patterns::WorkStatsVariant::Quiet />
+                        }.into_any(),
                     });
                 #[cfg(feature = "browser")]
                 let following = context.mode == ExploreMode::Following;
@@ -2803,15 +2812,17 @@ fn WorkCardRow(
                                     }
                                 }>{highlighted_text(&work.title, &query)}</a>
                             </h2>
-                            {(primary_tag.is_some() || date.is_some()).then(|| view! {
+                            {(form.is_some() || date.is_some()).then(|| view! {
                                 <div data-nosnippet="" class="vk-public-row__eyebrow wrap-anywhere">
-                                    {primary_tag.map(|tag| view! { <span class="vk-public-row__tag">{tag}</span> })}
+                                    {form.map(|tag| view! { <span class="vk-public-row__tag">{tag}</span> })}
                                     {date}
                                 </div>
                             })}
-                            {excerpt.map(|text| view! { <p class="[max-inline-size:58ch] wrap-anywhere whitespace-pre-wrap vk-public-row__excerpt">{text}</p> })}
-                            {stats}
-                            {byline}
+                            {excerpt.map(|text| view! { <p class="wrap-anywhere whitespace-pre-wrap vk-public-row__excerpt">{text}</p> })}
+                            <div class="vk-public-row__foot">
+                                {byline}
+                                {stats}
+                            </div>
                         </div>
                     </div>
                 }
@@ -3664,6 +3675,134 @@ mod tests {
         assert!(
             html.contains(r#"href="/tags/a/a""#) && !html.contains(r#"href="/tags/d/d""#),
             "{html}"
+        );
+    }
+
+    #[test]
+    fn flat_work_row_orders_author_before_quiet_stats_and_omits_absent_or_unverified_parts() {
+        use crate::contract::{AuthorProjection, PublicWorkStatsDto, PublicWorkViewsDto};
+
+        let full = crate::contract::WorkCard {
+            work_id: "44444444-4444-4444-8444-444444444444".into(),
+            title: "Ngõ chiều mưa".into(),
+            excerpt: Some(
+                "Mưa khẽ chạm vào ô cửa nhỏ\nGió về\n\nMột dòng còn đợi nét mực khô".into(),
+            ),
+            author_display_name: "Công Tằng Tôn Nữ Hoàng Thị Phương Khanh".into(),
+            author: None,
+            published_at: "2026-12-22T08:00:00Z".into(),
+            first_published_at: Some("2026-12-22T08:00:00Z".into()),
+            child_tags: vec![],
+            tags: vec![PublicTagDto {
+                tag_id: "11111111-1111-4111-8111-111111111111".into(),
+                facet: "form".into(),
+                label: "Thơ".into(),
+                slug: "tho".into(),
+            }],
+            stats: Some(PublicWorkStatsDto {
+                tham: 0,
+                comments: 1528,
+                views: Some(PublicWorkViewsDto {
+                    count: 310,
+                    counted_since: None,
+                }),
+            }),
+        };
+        let list = WorkList {
+            works: vec![full.clone()],
+            filters: WorkFilters {
+                q: None,
+                tags: vec![],
+            },
+            next_cursor: None,
+        };
+        let html = render(context("", None), list.clone(), false, false);
+        let title_pos = html.find("vk-public-row__title").unwrap();
+        let eyebrow_pos = html.find("vk-public-row__eyebrow").unwrap();
+        let excerpt_pos = html.find("vk-public-row__excerpt").unwrap();
+        let foot_pos = html.find("vk-public-row__foot").unwrap();
+        let byline_pos = html.find("vk-public-row__byline").unwrap();
+        let stats_pos = html.find("data-testid=\"public-work-stats\"").unwrap();
+        assert!(
+            title_pos < eyebrow_pos
+                && eyebrow_pos < excerpt_pos
+                && excerpt_pos < foot_pos
+                && foot_pos < byline_pos
+                && byline_pos < stats_pos,
+            "DOM order must stay title → eyebrow → excerpt → foot(byline → stats): {html}"
+        );
+        assert!(
+            !html.contains("[max-inline-size:58ch]"),
+            "excerpt measure comes from --vk-measure, not 58ch: {html}"
+        );
+        assert!(
+            html.contains("vk-work-stats--quiet")
+                && html.contains("data-variant=\"quiet\"")
+                && html.contains("title=\"Chưa có Thấm\"")
+                && html.contains("title=\"1.528 nhận xét\"")
+                && html.contains(">1,5 N</span>")
+                && html
+                    .contains("Mưa khẽ chạm vào ô cửa nhỏ\nGió về\n\nMột dòng còn đợi nét mực khô"),
+            "{html}"
+        );
+
+        // Cached unverified row must withhold stats (VIEW-07 / AC-03).
+        let unverified = Owner::new().with(|| {
+            let mut live = public_reads::follow_works(context("", None).query, list);
+            live.cached_unverified = Signal::stored(true);
+            provide_context(leptos_router::location::RequestUrl::new("/"));
+            view! {
+                <leptos_router::components::Router>
+                    <PublicResults context=context("", None) live />
+                </leptos_router::components::Router>
+            }
+            .to_html()
+        });
+        assert!(
+            !unverified.contains("data-testid=\"public-work-stats\""),
+            "cached unverified work must never show stale counts: {unverified}"
+        );
+
+        // A theme without a form must not fill the missing form slot.
+        let sparse = crate::contract::WorkCard {
+            work_id: "55555555-5555-4555-8555-555555555555".into(),
+            title: "Bài không trích đoạn".into(),
+            excerpt: Some("   \n ".into()),
+            author_display_name: String::new(),
+            author: Some(AuthorProjection::Deleted {
+                label: "Tài khoản đã xóa".into(),
+            }),
+            published_at: "2026-12-22T08:00:00Z".into(),
+            first_published_at: None,
+            child_tags: vec![],
+            tags: vec![PublicTagDto {
+                tag_id: "22222222-2222-4222-8222-222222222222".into(),
+                facet: "theme".into(),
+                label: "Tuổi thơ".into(),
+                slug: "tuoi-tho".into(),
+            }],
+            stats: None,
+        };
+        let sparse_html = render(
+            context("", None),
+            WorkList {
+                works: vec![sparse],
+                filters: WorkFilters {
+                    q: None,
+                    tags: vec![],
+                },
+                next_cursor: None,
+            },
+            false,
+            false,
+        );
+        assert!(
+            !sparse_html.contains("vk-public-row__eyebrow")
+                && !sparse_html.contains("vk-public-row__excerpt")
+                && !sparse_html.contains("data-testid=\"public-work-stats\"")
+                && sparse_html.contains("Tài khoản đã xóa")
+                && sparse_html.contains("vk-public-row__foot"),
+            "{sparse_html}"
         );
     }
 }

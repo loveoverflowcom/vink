@@ -201,7 +201,7 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 | `ContentRegion` | `state: RegionState`, `label` (vd. "Danh sách tác phẩm"), `panel: PanelContent?`, `notices: RegionNotices` (copy), `skeleton: SkeletonShape`, `content` slot; Web: `rows?` khi vùng là danh sách; CMP: `pending: PendingRecovery?`, `resultFocus: FocusRequester?` | `on_recover(intent)` | Fetch, cache, scroll restore khi đổi route. Web chưa có `pending`: trang giữ thẻ lỗi/nút thử lại (#860) |
 | `StatePanel` | `content: PanelContent` (`from_problem`, `empty`, `cancelled`), `heading: HeadingLevel`; optional caller action slot (`children` Web / `actions` CMP); CMP `pending: PendingRecovery?` | `on_recover(intent)` ×1; slot giữ callback/link của caller | Phân loại lỗi |
 | `InlineNotice` / `Banner` | `tone: Tone`, `title?`, `message`, `action: RecoveryAction?`, `announce: Announce`; dismiss tùy chọn | `on_recover`, `on_dismiss` | Tự ẩn |
-| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`; Web thêm `Ranked` và `LoadingView.rows`) | — | Nhãn (ở `ContentRegion`) |
+| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`; Web thêm `WorkRow`, `Ranked` và `LoadingView.rows`) | — | Nhãn (ở `ContentRegion`) |
 | `LoadingIndicator` | `label?` (rỗng = trang trí), `size: IndicatorSize` | — | Tiến độ giả |
 | `EdgeProgress` | `progress: Progress` (`Indeterminate` / `Determinate(0..=1)`), `label` | — | Ước lượng phần trăm |
 | `StatusBadge` | `phase: ActionPhase`, `label` | — | Tự đổi phase |
