@@ -1,13 +1,13 @@
 # Hàng bài ở Khám phá · Web và CMP
 
-LayoutSpec r1, 26/12/2026 · bộ thiết kế trên Drive: [vink-work-list-r1](https://drive.google.com/drive/folders/1K-osdVpl73mSiMsACK-a_mzajbqW9J0u) ·
+LayoutSpec r1, 26/12/2026 · bộ thiết kế trên Drive: [vink-1346-work-list-r1](https://drive.google.com/drive/folders/1K-osdVpl73mSiMsACK-a_mzajbqW9J0u) ·
 [canvas Vink Mobile, trang Web](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws)
 
 | Chiều | Trạng thái |
 | --- | --- |
 | Sản phẩm | [`VDR-DESK-TABS@r1`](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) đã chọn danh sách phẳng cho Khám phá và hồ sơ. Ngày 26/12/2026 chủ sản phẩm muốn dùng khung tablet của CMP cho cả Web. Khung này để tác giả và số liệu ở cuối hàng, khác r1, nên ghi thành [`VDR-DESK-TABS@r2`](../../decisions/proposals/writing/VDR-DESK-TABS.r2.toml), đang `PENDING`. |
 | Mốc thị giác | `NO_APPROVED_REFERENCE` |
-| Triển khai | Chưa có mã. Web đang dùng thẻ rời theo [R4.3 §4](../../design-system/application-layout.md#4-khám-phá); `WorkCard` của CMP đang là mặt nền bo góc. |
+| Triển khai | Chưa có mã: [#1346](https://github.com/loveoverflowcom/vink/issues/1346) cho Web, [#1347](https://github.com/loveoverflowcom/vink/issues/1347) cho CMP. Web đang dùng thẻ rời theo [R4.3 §4](../../design-system/application-layout.md#4-khám-phá); `WorkCard` của CMP đang là mặt nền bo góc. |
 | Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. |
 
 Áp dụng cho Tất cả, Đang theo dõi, kết quả tìm tác phẩm, trang thẻ và danh sách tác phẩm của hồ sơ. Hồ sơ trên Web đã phẳng sẵn:
