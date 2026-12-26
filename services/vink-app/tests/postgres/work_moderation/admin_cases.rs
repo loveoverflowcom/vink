@@ -430,3 +430,84 @@ async fn moderator_can_only_withdraw_the_exact_admin_approved_pointer(pool: PgPo
             .unwrap();
     assert_eq!(intent, r2.as_uuid());
 }
+
+/// AC-06: a later Admin-level submission raises the work's level, and a Moderator reads the same
+/// queue, concluded case and open intervention on the public revision as before it.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_later_admin_submission_leaves_no_trace_on_the_public_revision(pool: PgPool) {
+    let app = app_router(&pool);
+    let (admin, moderator) = setup_admin_and_moderator(&pool).await;
+    let bot = create_bot(&pool, "Bot nâng mức").await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let (work, r1, first) = submit(&vink, bot, ReviewLevel::Moderator).await;
+    let concluded = format!("{PRODUCT}/cases/{first}");
+    for (action, payload) in [
+        ("claim", json!({"expected_version":1})),
+        (
+            "conclude",
+            json!({"expected_version":2,"verdict":"approved","reason":"Đã đọc"}),
+        ),
+    ] {
+        post(
+            &app,
+            moderator,
+            &format!("{concluded}/{action}"),
+            payload,
+            StatusCode::OK,
+        )
+        .await;
+    }
+    let opened = post(
+        &app,
+        moderator,
+        &format!("{PRODUCT}/{work}/revisions/{r1}/cases"),
+        json!({}),
+        StatusCode::CREATED,
+    )
+    .await;
+    let intervention = format!("cases/{}", opened["case_id"].as_str().unwrap());
+    let paths = [
+        format!("{PRODUCT}/queue"),
+        concluded,
+        format!("{PRODUCT}/{intervention}"),
+    ];
+    let mut before = Vec::new();
+    for path in &paths {
+        before.push(read(&app, moderator, path).await);
+    }
+    assert_eq!(before[0].as_array().unwrap().len(), 1);
+    assert_eq!(before[2]["review_level"], "moderator");
+
+    let (_, r2) = draft_and_snapshot(
+        &vink,
+        bot,
+        Some(work),
+        1,
+        "Bản hai",
+        "Chờ Admin.",
+        "case-raise-snapshot",
+    )
+    .await;
+    vink.request_public_with_level(
+        Some(bot),
+        work,
+        "case-raise-submit",
+        r2,
+        2,
+        ReviewLevel::Admin,
+    )
+    .await
+    .unwrap();
+    assert_eq!(work_min_level(&pool, work).await, "admin");
+    let second = open_case_id(&pool, work, r2).await;
+    assert_hidden(&app, moderator, work, r2, second).await;
+
+    for (path, before) in paths.iter().zip(&before) {
+        assert_eq!(read(&app, moderator, path).await, *before, "{path}");
+    }
+    // Staff still sees the level a decision on this work now needs.
+    assert_eq!(
+        read(&app, admin, &format!("{STAFF}/{intervention}")).await["review_level"],
+        "admin"
+    );
+}
