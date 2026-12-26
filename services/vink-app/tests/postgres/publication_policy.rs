@@ -635,3 +635,122 @@ async fn direct_sql_rejects_impossible_pending_rows_and_predecessors(pool: PgPoo
         Some(transition)
     );
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn review_level_reopens_under_level_approval_on_resubmission(pool: PgPool) {
+    use vink_app::domain::moderation::ReviewLevel;
+    use vink_app::domain::principal::PenName;
+    use vink_app::persistence::bot;
+
+    let vink = seeded(&pool).await;
+    let bot_id = bot::create(
+        &PgStore::new(pool.clone()),
+        Uuid::now_v7(),
+        &PenName::parse("Bot AC-04").unwrap(),
+    )
+    .await
+    .unwrap()
+    .bound
+    .principal;
+
+    let work = crate::create_test_draft(&vink, Some(bot_id))
+        .await
+        .unwrap()
+        .work_id;
+    vink.save_draft(
+        Some(bot_id),
+        save(work, 1, "Bài bot AC-04", doc(&[&["Nội dung kiểm lại"]])),
+    )
+    .await
+    .unwrap();
+    let revision = vink
+        .capture_snapshot(Some(bot_id), work, "bot-ac04-snap", 2, 1)
+        .await
+        .unwrap()
+        .revision_id;
+    let submitted = vink
+        .request_public_with_level(
+            Some(bot_id),
+            work,
+            "bot-ac04-sub",
+            revision,
+            1,
+            ReviewLevel::Moderator,
+        )
+        .await
+        .unwrap();
+    assert!(submitted.ticket.is_none());
+
+    // Simulate a moderator approval under policy v1, then withdraw privately.
+    let grant_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO moderation_grants (id, grantee_kind, grantee_id, appointment_principal_id, capability, scope_kind, origin)
+         VALUES ($1, 'principal', $2, $2, 'moderator', 'global', 'admin')",
+    )
+    .bind(grant_id)
+    .bind(dev_seed::OTHER_PRINCIPAL)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE work_revision_moderation
+            SET decision_version = 2, moderation = 'approved', provenance_kind = 'moderator',
+                admin_actor = $2, admin_verdict = 'approve', admin_reason = 'Đủ mức moderator',
+                moderator_grant_id = $3
+          WHERE work_id = $1 AND revision_id = $4",
+    )
+    .bind(work.as_uuid())
+    .bind(dev_seed::OTHER_PRINCIPAL)
+    .bind(grant_id)
+    .bind(revision.as_uuid())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO work_revision_decision_history
+            (id, work_id, revision_id, decision_version, moderation, policy_version, review_level,
+             provenance_kind, actor_id, moderator_grant_id, reason)
+         VALUES ($1, $2, $3, 2, 'approved', 1, 'moderator', 'moderator', $4, $5, 'Đủ mức moderator')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(work.as_uuid())
+    .bind(revision.as_uuid())
+    .bind(dev_seed::OTHER_PRINCIPAL)
+    .bind(grant_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // Resubmitting at Admin reopens the moderator approval for human review instead of publishing.
+    let resub = vink
+        .request_public_with_level(
+            Some(bot_id),
+            work,
+            "bot-ac04-admin",
+            revision,
+            submitted.generation.get(),
+            ReviewLevel::Admin,
+        )
+        .await
+        .unwrap();
+    assert!(resub.ticket.is_none());
+    let state: (String, String) = sqlx::query_as(
+        "SELECT moderation, review_level FROM work_revision_moderation
+          WHERE work_id = $1 AND revision_id = $2",
+    )
+    .bind(work.as_uuid())
+    .bind(revision.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(state, ("needs_admin".into(), "admin".into()));
+    let pub_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM publications WHERE work_id = $1")
+            .bind(work.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(pub_count, 0);
+}

@@ -603,6 +603,8 @@ pub async fn change_automation(
 
     if let Some(origin) = next.human_queue_origin(evaluator) {
         reroute_open_jobs(&mut tx, origin).await?;
+    } else {
+        super::moderation_write::reroute_non_automatic_jobs(&mut tx).await?;
     }
     if let Some(until) = recent_until {
         staff::commit_recent(tx, until).await?;
@@ -1527,6 +1529,9 @@ async fn conclude_in(
             ModerationError::StaleDecision => ModerationActionError::Conflict("stale_decision"),
             ModerationError::WrongAuthority => ModerationActionError::Forbidden("wrong_authority"),
             ModerationError::NotAdmin => ModerationActionError::Forbidden("not_admin"),
+            ModerationError::InsufficientReviewLevel => {
+                ModerationActionError::Forbidden("insufficient_review_level")
+            }
             ModerationError::Publication(
                 crate::domain::publication::PublicationError::ImagesNotReviewable,
             ) => ModerationActionError::Conflict("images_not_reviewable"),

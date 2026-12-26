@@ -153,6 +153,9 @@ pub async fn correct_work(
             ModerationError::StaleDecision => Error::Conflict("stale_decision"),
             ModerationError::CaseClosed | ModerationError::TargetGone => Error::NotFound,
             ModerationError::NotAdmin => Error::Forbidden("moderator_recused"),
+            ModerationError::InsufficientReviewLevel => {
+                Error::Forbidden("insufficient_review_level")
+            }
             ModerationError::Publication(
                 crate::domain::publication::PublicationError::ImagesNotReviewable,
             ) => Error::Conflict("images_not_reviewable"),

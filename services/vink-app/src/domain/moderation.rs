@@ -34,11 +34,106 @@ use self::automation::AutomationMode;
 use self::case::{CaseConclusion, CaseVerdict, ReviewSubject};
 use super::discussion::submission::PayloadDigest;
 use super::ids::{CommentId, EvaluationId, GrantId, PrincipalId, RevisionId, WorkId};
+use super::principal::PrincipalKind;
 use super::publication::{
     Audience, AuthorCommand, AuthorOutcome, Effects, EvaluationRequest, Moderation, PointerEffect,
     Publication, PublicationError, ReviewOutcome, ReviewedRevision,
 };
 use super::revision::ContentHash;
+
+/// Minimum human review level required to publish a work or revision (MOD-17, Q6).
+/// Ordered monotonically: `Automatic < Moderator < Admin`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ReviewLevel {
+    Automatic,
+    Moderator,
+    Admin,
+}
+
+impl ReviewLevel {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Automatic => "automatic",
+            Self::Moderator => "moderator",
+            Self::Admin => "admin",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "automatic" => Some(Self::Automatic),
+            "moderator" => Some(Self::Moderator),
+            "admin" => Some(Self::Admin),
+            _ => None,
+        }
+    }
+
+    /// Effective level: never below the stored level, requested level, or owner floor
+    /// (`Moderator` for bots, `Automatic` for members).
+    pub fn effective(self, requested: Self, owner_kind: PrincipalKind) -> Self {
+        let floor = match owner_kind {
+            PrincipalKind::Member => Self::Automatic,
+            PrincipalKind::Bot => Self::Moderator,
+        };
+        self.max(requested).max(floor)
+    }
+
+    pub const fn requires_human(self) -> bool {
+        !matches!(self, Self::Automatic)
+    }
+
+    /// Whether an existing approval provenance satisfies this review level.
+    pub const fn satisfied_by(self, provenance: Option<&DecisionProvenance>) -> bool {
+        match (self, provenance) {
+            (
+                Self::Automatic,
+                Some(
+                    DecisionProvenance::AiApproved
+                    | DecisionProvenance::LegacyBootstrap
+                    | DecisionProvenance::Moderator {
+                        verdict: AdminVerdict::Approve,
+                        ..
+                    }
+                    | DecisionProvenance::Admin {
+                        verdict: AdminVerdict::Approve,
+                        ..
+                    },
+                ),
+            )
+            | (
+                Self::Moderator,
+                Some(
+                    DecisionProvenance::Moderator {
+                        verdict: AdminVerdict::Approve,
+                        ..
+                    }
+                    | DecisionProvenance::Admin {
+                        verdict: AdminVerdict::Approve,
+                        ..
+                    },
+                ),
+            )
+            | (
+                Self::Admin,
+                Some(DecisionProvenance::Admin {
+                    verdict: AdminVerdict::Approve,
+                    ..
+                }),
+            ) => true,
+            _ => false,
+        }
+    }
+
+    /// Whether an acting reviewer meets this review level.
+    pub const fn satisfied_by_actor(self, actor: DecisionBy) -> bool {
+        match self {
+            Self::Automatic | Self::Moderator => {
+                matches!(actor, DecisionBy::Moderator | DecisionBy::Admin)
+            }
+            Self::Admin => matches!(actor, DecisionBy::Admin),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PolicyVersion(i64);
@@ -440,6 +535,8 @@ pub enum EvaluationRefusal {
     StalePolicy,
     #[error("revision was superseded and is no longer pending")]
     Superseded,
+    #[error("work or revision requires human review")]
+    HumanReviewRequired,
 }
 
 impl EvaluationRefusal {
@@ -456,6 +553,7 @@ impl EvaluationRefusal {
             Self::Overridden => "overridden",
             Self::StalePolicy => "stale_policy",
             Self::Superseded => "superseded",
+            Self::HumanReviewRequired => "human_review_required",
         }
     }
 }
@@ -671,6 +769,8 @@ pub struct RevisionDecisionFacts {
     pub version: DecisionVersion,
     /// Policy in force when the current decision (or submission, while pending) was made.
     pub policy: PolicyVersion,
+    /// Minimum review level recorded for this revision (MOD-17).
+    pub review_level: ReviewLevel,
     pub provenance: Option<DecisionProvenance>,
 }
 
@@ -688,6 +788,8 @@ impl RevisionDecisionFacts {
 pub struct WorkModerationFacts {
     pub work: WorkId,
     pub policy: PolicyVersion,
+    /// Monotonic minimum review level for this work across all revisions (MOD-17, Q6).
+    pub min_review_level: ReviewLevel,
     pub revisions: Vec<RevisionDecisionFacts>,
     pub jobs: Vec<EvaluationJobFacts>,
 }
@@ -730,6 +832,8 @@ pub enum ReviewRequest {
     Resubmitted,
     /// An approval of an older policy is reviewed again for the exact snapshot.
     PolicyRereview,
+    /// An approval below the effective review level is reviewed again for the exact snapshot.
+    LevelRereview,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -816,6 +920,8 @@ pub enum ReevaluateRefusal {
     NotPending,
     #[error("an open evaluation job already exists for this revision and policy")]
     JobAlreadyOpen,
+    #[error("work or revision requires human review")]
+    HumanReviewRequired,
 }
 
 impl ReevaluateRefusal {
@@ -854,6 +960,14 @@ pub enum ModerationError {
     CaseClosed,
     #[error("authority does not cover work review of this work")]
     WrongAuthority,
+    #[error("a bot account must submit with a human review level")]
+    ReviewLevelRequired,
+    #[error("a member account cannot specify a bot review level")]
+    ReviewLevelForbidden,
+    #[error("resubmitting an under-level readable revision requires a new revision")]
+    ReviewLevelRequiresNewRevision,
+    #[error("caller does not satisfy the required review level")]
+    InsufficientReviewLevel,
     #[error(transparent)]
     Refused(#[from] EvaluationRefusal),
     #[error(transparent)]
@@ -905,6 +1019,9 @@ fn validate_moderation_facts(
             return Err(ModerationError::InvalidFacts);
         }
         if rev.policy > facts.policy {
+            return Err(ModerationError::InvalidFacts);
+        }
+        if rev.review_level > facts.min_review_level {
             return Err(ModerationError::InvalidFacts);
         }
         let human = rev
@@ -994,6 +1111,7 @@ impl WorkModeration {
         Self(WorkModerationFacts {
             work,
             policy: PolicyVersion::FIRST,
+            min_review_level: ReviewLevel::Automatic,
             revisions: vec![],
             jobs: vec![],
         })
@@ -1070,6 +1188,29 @@ impl WorkModeration {
         new_evaluation_id: Option<EvaluationId>,
         route_to_humans: bool,
     ) -> Result<AuthorModerationTransition, ModerationError> {
+        self.decide_author_with_level(
+            publication,
+            actor,
+            command,
+            new_evaluation_id,
+            route_to_humans,
+            PrincipalKind::Member,
+            None,
+        )
+    }
+
+    /// [`Self::decide_author_with`] enforcing monotonic work/revision review levels (MOD-17, Q6).
+    #[allow(clippy::too_many_arguments)]
+    pub fn decide_author_with_level(
+        &self,
+        publication: &Publication,
+        actor: PrincipalId,
+        command: AuthorCommand,
+        new_evaluation_id: Option<EvaluationId>,
+        route_to_humans: bool,
+        owner_kind: PrincipalKind,
+        requested_level: Option<ReviewLevel>,
+    ) -> Result<AuthorModerationTransition, ModerationError> {
         if self.0.work != publication.facts().work {
             return Err(ModerationError::InvalidFacts);
         }
@@ -1077,44 +1218,77 @@ impl WorkModeration {
         let mut source = publication.clone();
         let mut review = ReviewRequest::None;
         let mut human_review = None;
+        let mut effective_level = self.0.min_review_level;
 
-        // PUB-06: an approval of an older policy is not reused for a new public intent.
         if let AuthorCommand::RequestPublic { revision, expected } = &command
             && actor == publication.facts().owner
             && publication.facts().lifecycle.is_active()
-            && *expected == publication.facts().generation
-            && publication
-                .facts()
-                .revisions
-                .iter()
-                .any(|r| r.snapshot.revision == *revision && r.moderation == Moderation::Approved)
-            && publication.readable_revision().map(|s| s.revision) != Some(*revision)
-            && let Some(decision) = self.revision_decision(*revision)
-            && decision.policy < self.0.policy
         {
-            let human = decision
-                .provenance
-                .as_ref()
-                .is_some_and(|p| p.decision_by().is_human());
-            let to = if human {
-                Moderation::NeedsAdmin
-            } else {
-                Moderation::Pending
+            match (owner_kind, requested_level) {
+                (PrincipalKind::Member, Some(ReviewLevel::Moderator | ReviewLevel::Admin)) => {
+                    return Err(ModerationError::ReviewLevelForbidden);
+                }
+                (PrincipalKind::Bot, Some(ReviewLevel::Automatic)) => {
+                    return Err(ModerationError::ReviewLevelRequired);
+                }
+                _ => {}
+            }
+            let req_level = match (owner_kind, requested_level) {
+                (PrincipalKind::Member, _) => ReviewLevel::Automatic,
+                (PrincipalKind::Bot, Some(level)) => level,
+                (PrincipalKind::Bot, None) => ReviewLevel::Moderator,
             };
-            source = publication.reopen_review(*revision, to)?;
-            let slot = next
-                .0
-                .revisions
-                .iter_mut()
-                .find(|r| r.revision == *revision)
-                .ok_or(ModerationError::InvalidFacts)?;
-            slot.version = slot.version.next()?;
-            slot.policy = self.0.policy;
-            slot.provenance = human.then_some(DecisionProvenance::PolicyRereview);
-            review = ReviewRequest::PolicyRereview;
+            effective_level = self.0.min_review_level.effective(req_level, owner_kind);
+
+            // PUB-06 & MOD-17: an approval of an older policy or below the effective review level
+            // is not reused for a new public intent.
+            if *expected == publication.facts().generation
+                && publication.facts().revisions.iter().any(|r| {
+                    r.snapshot.revision == *revision && r.moderation == Moderation::Approved
+                })
+                && let Some(decision) = self.revision_decision(*revision)
+            {
+                let policy_stale = decision.policy < self.0.policy;
+                let level_insufficient =
+                    !effective_level.satisfied_by(decision.provenance.as_ref());
+                let is_readable =
+                    publication.readable_revision().map(|s| s.revision) == Some(*revision);
+                if level_insufficient && is_readable {
+                    // CHOICE-04 A: keep the readable revision untouched; require a new revision.
+                    return Err(ModerationError::ReviewLevelRequiresNewRevision);
+                }
+                if (policy_stale || level_insufficient) && !is_readable {
+                    let human = decision
+                        .provenance
+                        .as_ref()
+                        .is_some_and(|p| p.decision_by().is_human());
+                    let to = if human {
+                        Moderation::NeedsAdmin
+                    } else {
+                        Moderation::Pending
+                    };
+                    source = publication.reopen_review(*revision, to)?;
+                    let slot = next
+                        .0
+                        .revisions
+                        .iter_mut()
+                        .find(|r| r.revision == *revision)
+                        .ok_or(ModerationError::InvalidFacts)?;
+                    slot.version = slot.version.next()?;
+                    slot.policy = self.0.policy;
+                    slot.review_level = slot.review_level.max(effective_level);
+                    slot.provenance = human.then_some(DecisionProvenance::PolicyRereview);
+                    review = if policy_stale {
+                        ReviewRequest::PolicyRereview
+                    } else {
+                        ReviewRequest::LevelRereview
+                    };
+                }
+            }
         }
 
         let transition = source.decide_author(actor, command.clone())?;
+        let route_to_humans = route_to_humans || effective_level.requires_human();
 
         match (&command, transition.outcome) {
             (AuthorCommand::SetPrivate { .. } | AuthorCommand::Delete { .. }, _) => {
@@ -1125,11 +1299,17 @@ impl WorkModeration {
                 }
             }
             (AuthorCommand::RequestPublic { revision, .. }, outcome) => {
+                next.0.min_review_level = next.0.min_review_level.max(effective_level);
                 for job in &mut next.0.jobs {
                     if job.target.revision() != *revision
                         && matches!(job.state, JobState::Open | JobState::Rerouted)
                     {
                         job.state = JobState::Withdrawn;
+                    } else if effective_level.requires_human()
+                        && job.target.revision() == *revision
+                        && job.state == JobState::Open
+                    {
+                        job.state = JobState::Rerouted;
                     }
                 }
                 let moderation = transition
@@ -1150,14 +1330,26 @@ impl WorkModeration {
                             .ok_or(ModerationError::InvalidFacts)?,
                         version: DecisionVersion::FIRST,
                         policy: self.0.policy,
+                        review_level: effective_level,
                         provenance: None,
                     });
                     review = ReviewRequest::Fresh;
-                } else if review == ReviewRequest::None
-                    && moderation == Some(Moderation::Pending)
-                    && !next.has_open_job(*revision)
-                {
-                    review = ReviewRequest::Resubmitted;
+                } else {
+                    if moderation != Some(Moderation::Approved)
+                        && let Some(slot) = next
+                            .0
+                            .revisions
+                            .iter_mut()
+                            .find(|r| r.revision == *revision)
+                    {
+                        slot.review_level = slot.review_level.max(effective_level);
+                    }
+                    if review == ReviewRequest::None
+                        && moderation == Some(Moderation::Pending)
+                        && !next.has_open_job(*revision)
+                    {
+                        review = ReviewRequest::Resubmitted;
+                    }
                 }
                 if moderation == Some(Moderation::NeedsAdmin) {
                     human_review = Some(*revision);
@@ -1168,7 +1360,10 @@ impl WorkModeration {
 
         let ticket = if matches!(
             review,
-            ReviewRequest::Fresh | ReviewRequest::Resubmitted | ReviewRequest::PolicyRereview
+            ReviewRequest::Fresh
+                | ReviewRequest::Resubmitted
+                | ReviewRequest::PolicyRereview
+                | ReviewRequest::LevelRereview
         ) && human_review.is_none()
         {
             let AuthorCommand::RequestPublic { revision, .. } = &command else {
@@ -1244,6 +1439,13 @@ impl WorkModeration {
         }
         if !publication.facts().has_public_intent(revision) {
             return Err(ReevaluateRefusal::Withdrawn.into());
+        }
+        if self.0.min_review_level.requires_human()
+            || self
+                .revision_decision(revision)
+                .is_some_and(|d| d.review_level.requires_human())
+        {
+            return Err(ReevaluateRefusal::HumanReviewRequired.into());
         }
         if self.has_open_job(revision) {
             return Err(ReevaluateRefusal::JobAlreadyOpen.into());
@@ -1339,6 +1541,13 @@ impl WorkModeration {
         let job_policy = job.policy;
 
         let revision = result.target.revision();
+        if self.0.min_review_level.requires_human()
+            || self
+                .revision_decision(revision)
+                .is_some_and(|d| d.review_level.requires_human())
+        {
+            return Err(EvaluationRefusal::HumanReviewRequired.into());
+        }
         if !pub_facts.has_public_intent(revision) {
             return Err(EvaluationRefusal::Withdrawn.into());
         }
@@ -1472,6 +1681,14 @@ impl WorkModeration {
         if decision.expected != current_decision.version {
             return Err(ModerationError::StaleDecision);
         }
+        let required_level = self.0.min_review_level.max(current_decision.review_level);
+        let is_readable_unpublish = decision.verdict == AdminVerdict::Reject
+            && publication
+                .readable_revision()
+                .is_some_and(|s| s.revision == decision.revision);
+        if !required_level.satisfied_by_actor(provenance.decision_by()) && !is_readable_unpublish {
+            return Err(ModerationError::InsufficientReviewLevel);
+        }
 
         let mut next = self.clone();
         let rev_slot = next
@@ -1482,6 +1699,9 @@ impl WorkModeration {
             .ok_or(ModerationError::InvalidFacts)?;
         rev_slot.version = rev_slot.version.next()?;
         rev_slot.policy = self.0.policy;
+        if decision.verdict == AdminVerdict::Approve {
+            rev_slot.review_level = rev_slot.review_level.max(self.0.min_review_level);
+        }
         rev_slot.provenance = Some(provenance);
 
         let review_outcome = match decision.verdict {

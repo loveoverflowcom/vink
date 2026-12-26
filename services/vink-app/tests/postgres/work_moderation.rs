@@ -23,6 +23,9 @@ use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::*;
 
+#[path = "work_moderation/review_level.rs"]
+mod review_level;
+
 fn snapshots_path(work: Uuid) -> String {
     format!("/api/v1/works/{work}/snapshots")
 }

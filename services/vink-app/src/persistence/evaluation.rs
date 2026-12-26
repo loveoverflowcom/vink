@@ -84,7 +84,13 @@ pub async fn submitted_text(
             AND j.scenario = $4 AND j.claim_generation = 1 AND j.attempts <= j.max_attempts
             AND EXISTS (SELECT FROM work_revision_moderation m
                          WHERE m.work_id = j.work_id AND m.revision_id = j.revision_id
-                           AND m.moderation = 'pending')
+                           AND m.moderation = 'pending'
+                           AND m.review_level = 'automatic')
+            AND EXISTS (SELECT FROM works w
+                          JOIN principals pr ON pr.id = w.owner_id
+                          LEFT JOIN work_publications wp ON wp.work_id = w.id
+                         WHERE w.id = j.work_id AND pr.kind = 'member'
+                           AND COALESCE(wp.min_review_level, 'automatic') = 'automatic')
             AND EXISTS (SELECT 1 FROM moderation_automation_state a
                          WHERE a.id = 1 AND a.mode = 'enabled' AND a.work_review_policy <> 'human')",
     )
@@ -139,6 +145,111 @@ pub const MOCK_SCENARIOS: [&str; 6] = [
 /// (#536) approves valid submissions. Any other verdict bound to a job goes to people.
 pub const PRODUCTION_MOCK_SCENARIOS: [&str; 1] = ["approve"];
 
+/// Close any stale/legacy open or expired-lease job belonging to a bot or non-automatic review
+/// level before claiming work (AC-02), taking the canonical work lock per work.
+async fn drain_non_automatic_jobs(pool: &PgPool) -> Result<(), StoreError> {
+    let works: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT j.work_id
+           FROM work_evaluation_jobs j
+           JOIN works w ON w.id = j.work_id
+           JOIN principals pr ON pr.id = w.owner_id
+           LEFT JOIN work_publications wp ON wp.work_id = j.work_id
+           LEFT JOIN work_revision_moderation m
+             ON m.work_id = j.work_id AND m.revision_id = j.revision_id
+          WHERE (j.state = 'open' OR (j.state = 'leased' AND j.lease_expires_at <= now()))
+            AND (pr.kind = 'bot'
+                 OR COALESCE(wp.min_review_level, 'automatic') <> 'automatic'
+                 OR COALESCE(m.review_level, 'automatic') <> 'automatic')",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(classify)?;
+    for work_id in works {
+        let mut tx = pool.begin().await.map_err(classify)?;
+        let Some(owner) = lock_work(&mut tx, WorkId::from_uuid(work_id)).await? else {
+            tx.rollback().await.map_err(classify)?;
+            continue;
+        };
+        #[derive(sqlx::FromRow)]
+        struct Candidate {
+            id: Uuid,
+            revision_id: Uuid,
+            content_digest: String,
+            is_submitted: bool,
+            undecided: bool,
+            decision_version: Option<i64>,
+        }
+        let rows: Vec<Candidate> = query_as(
+            "SELECT j.id, j.revision_id, j.content_digest,
+                    EXISTS (
+                        SELECT 1 FROM work_review_targets t
+                         WHERE t.work_id = j.work_id AND t.revision_id = j.revision_id
+                           AND t.content_hash = j.content_digest AND t.submitted
+                    ) AS is_submitted,
+                    COALESCE(m.moderation = 'pending' AND m.provenance_kind IS NULL, false) AS undecided,
+                    m.decision_version
+               FROM work_evaluation_jobs j
+               JOIN works w ON w.id = j.work_id
+               JOIN principals pr ON pr.id = w.owner_id
+               LEFT JOIN work_publications wp ON wp.work_id = j.work_id
+               LEFT JOIN work_revision_moderation m
+                 ON m.work_id = j.work_id AND m.revision_id = j.revision_id
+              WHERE j.work_id = $1
+                AND (j.state = 'open' OR (j.state = 'leased' AND j.lease_expires_at <= now()))
+                AND (pr.kind = 'bot'
+                     OR COALESCE(wp.min_review_level, 'automatic') <> 'automatic'
+                     OR COALESCE(m.review_level, 'automatic') <> 'automatic')
+              FOR UPDATE OF j",
+        )
+        .bind(work_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(classify)?;
+        for row in rows {
+            query(
+                "UPDATE work_evaluation_jobs
+                    SET state = $1, lease_expires_at = NULL, updated_at = now()
+                  WHERE id = $2",
+            )
+            .bind(if row.is_submitted {
+                "rerouted"
+            } else {
+                "withdrawn"
+            })
+            .bind(row.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(classify)?;
+            if row.is_submitted
+                && row.undecided
+                && let Some(decision_version) = row.decision_version
+            {
+                query(
+                    "INSERT INTO moderation_cases (
+                         id, subject_kind, work_id, revision_id, content_digest, decision_version,
+                         target_content_owner, target_work_owner, origin, version, state,
+                         created_at, updated_at
+                     )
+                     VALUES ($1, 'work_revision', $2, $3, $4, $5, $6, $6, 'human_policy', 1, 'queued', now(), now())
+                     ON CONFLICT (work_id, revision_id) WHERE (state IN ('queued', 'claimed', 'escalated') AND subject_kind = 'work_revision')
+                     DO NOTHING",
+                )
+                .bind(Uuid::now_v7())
+                .bind(work_id)
+                .bind(row.revision_id)
+                .bind(&row.content_digest)
+                .bind(decision_version)
+                .bind(owner.as_uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(classify)?;
+            }
+        }
+        tx.commit().await.map_err(classify)?;
+    }
+    Ok(())
+}
+
 /// Claim the oldest eligible job while automation is enabled. A job whose lease expired is
 /// reclaimed with the same evaluation id and the next `claim_generation`; every claim counts as
 /// one attempt. `default_scenario` binds a mock verdict to the job durably on its first claim.
@@ -148,6 +259,7 @@ pub async fn claim_job(
     lease_seconds: i64,
     default_scenario: Option<&str>,
 ) -> Result<Option<ClaimedJob>, StoreError> {
+    drain_non_automatic_jobs(pool).await?;
     let mut tx = pool.begin().await.map_err(classify)?;
     let job: Option<ClaimedJob> = query_as(
         "WITH next AS (
@@ -160,6 +272,14 @@ pub async fn claim_job(
                 AND EXISTS (SELECT 1 FROM work_review_targets t
                              WHERE t.work_id = j.work_id AND t.revision_id = j.revision_id
                                AND t.content_hash = j.content_digest AND t.policy_version = j.policy_version AND t.submitted)
+                AND EXISTS (SELECT 1 FROM works w
+                              JOIN principals pr ON pr.id = w.owner_id
+                              LEFT JOIN work_publications wp ON wp.work_id = w.id
+                              LEFT JOIN work_revision_moderation m
+                                ON m.work_id = j.work_id AND m.revision_id = j.revision_id
+                             WHERE w.id = j.work_id AND pr.kind = 'member'
+                               AND COALESCE(wp.min_review_level, 'automatic') = 'automatic'
+                               AND COALESCE(m.review_level, 'automatic') = 'automatic')
               ORDER BY j.available_at, j.id
               LIMIT 1
               FOR UPDATE SKIP LOCKED
@@ -284,19 +404,35 @@ pub async fn finish_answered_job(
     let (publication, moderation, _) =
         super::publication::load_paired_state(&mut tx, owner, work).await?;
 
-    let human_origin = human_origin.or_else(|| {
-        publication
-            .facts()
-            .revisions
-            .iter()
-            .find(|r| r.snapshot.revision == revision)
-            .filter(|r| {
-                let content = r.snapshot.content.content();
-                crate::domain::work_image::ImageReferences::of(content.document())
-                    .needs_human(content.title().as_str(), content.document().source())
-            })
-            .map(|_| CaseOrigin::HumanPolicy)
-    });
+    let raw_owner_kind: String =
+        sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1")
+            .bind(owner.as_uuid())
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+    let owner_kind = crate::domain::principal::PrincipalKind::parse(&raw_owner_kind)
+        .ok_or_else(|| integrity("stored principal kind", raw_owner_kind))?;
+    let requires_human_level = owner_kind == crate::domain::principal::PrincipalKind::Bot
+        || moderation.facts().min_review_level.requires_human()
+        || moderation
+            .revision_decision(revision)
+            .is_some_and(|d| d.review_level.requires_human());
+
+    let human_origin = human_origin
+        .or_else(|| requires_human_level.then_some(CaseOrigin::HumanPolicy))
+        .or_else(|| {
+            publication
+                .facts()
+                .revisions
+                .iter()
+                .find(|r| r.snapshot.revision == revision)
+                .filter(|r| {
+                    let content = r.snapshot.content.content();
+                    crate::domain::work_image::ImageReferences::of(content.document())
+                        .needs_human(content.title().as_str(), content.document().source())
+                })
+                .map(|_| CaseOrigin::HumanPolicy)
+        });
 
     // Human routing or no verdict leaves the revision pending for a human decision.
     let outcome = if human_origin.is_some() {
@@ -356,7 +492,9 @@ pub async fn finish_answered_job(
             // The result has no effect on decisions or pointers; the job closes with the reason.
             let state = match refusal {
                 EvaluationRefusal::Withdrawn => "withdrawn",
-                EvaluationRefusal::AutomationPaused => "rerouted",
+                EvaluationRefusal::AutomationPaused | EvaluationRefusal::HumanReviewRequired => {
+                    "rerouted"
+                }
                 EvaluationRefusal::TargetGone
                 | EvaluationRefusal::Overridden
                 | EvaluationRefusal::StalePolicy

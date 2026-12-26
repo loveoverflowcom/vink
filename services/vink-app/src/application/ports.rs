@@ -276,6 +276,12 @@ pub enum RequestPublicOutcome {
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
     /// As in [`CaptureSnapshotOutcome::ImagesNotReviewable`], for a revision captured earlier.
     ImagesNotReviewable,
+    /// A bot attempted to submit at `automatic` review level (MOD-17).
+    ReviewLevelRequired,
+    /// A member attempted to specify a bot review level (Q2, MOD-17).
+    ReviewLevelForbidden,
+    /// The currently readable revision does not satisfy the effective review level (CHOICE-04 A).
+    ReviewLevelRequiresNewRevision,
     Stale {
         current_generation: IntentGeneration,
     },
@@ -343,6 +349,16 @@ pub trait AuthorPublicationStore: Send + Sync {
         command_key: &str,
         revision_id: RevisionId,
         expected_generation: IntentGeneration,
+    ) -> impl Future<Output = Result<RequestPublicOutcome, StoreError>> + Send;
+
+    fn request_public_with_level(
+        &self,
+        actor: PrincipalId,
+        work_id: WorkId,
+        command_key: &str,
+        revision_id: RevisionId,
+        expected_generation: IntentGeneration,
+        requested_level: Option<crate::domain::moderation::ReviewLevel>,
     ) -> impl Future<Output = Result<RequestPublicOutcome, StoreError>> + Send;
 
     fn withdraw_author_publication(
