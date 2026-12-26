@@ -258,7 +258,7 @@ fn error(scenario: &str) -> AnyView {
         "rate-limited" => (
             RegionState::new(Content::Absent, Phase::Failed(K::RateLimited)),
             problem(K::RateLimited, &[(I::Retry, "Thử lại")]),
-            Some("Chỉ fixture: API hiện chưa trả 429; thời điểm thử lại do caller quyết."),
+            Some("Dữ liệu mẫu: API trả 429 khi vượt giới hạn; thời điểm thử lại do caller quyết."),
         ),
         "unknown" => (
             RegionState::new(Content::Absent, Phase::Failed(K::Unknown)),

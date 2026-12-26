@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "review_level_requires_new_revision",
+    "message": "the readable revision does not satisfy the required review level; submit a new revision",
+    "field": "revision_id"
+  }
+}

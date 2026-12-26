@@ -89,7 +89,7 @@ pub use theme::{
 };
 pub use toggle::{
     CountFact, ToggleAction, ToggleCopy, ToggleLink, ToggleNote, ToggleOutcome, TogglePhase,
-    ToggleValue, ToggleView, toggle_glyph,
+    ToggleValue, ToggleView,
 };
 pub use tokens::ColorRole;
 

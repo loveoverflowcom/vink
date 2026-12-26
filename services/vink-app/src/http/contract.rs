@@ -4026,6 +4026,11 @@ mod tests {
                     409,
                 ),
                 (
+                    "error.review_level_requires_new_revision.json",
+                    ApiError::ReviewLevelRequiresNewRevision,
+                    409,
+                ),
+                (
                     "error.unknown_revision.json",
                     ApiError::UnknownRevision,
                     404,

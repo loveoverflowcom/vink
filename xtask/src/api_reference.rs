@@ -482,7 +482,7 @@ fn surface_page(catalog: &Catalog, surface: &str, label: &str) -> String {
         } else {
             writeln!(out, "## `{} {}`\n", op.method, op.path).unwrap();
         }
-        writeln!(out, "{}.\n", op.admission).unwrap();
+        writeln!(out, "{}.\n", op.admission.trim_end_matches('.')).unwrap();
         writeln!(
             out,
             "- `{}` · {} · {} · [mã nguồn](../../{})",

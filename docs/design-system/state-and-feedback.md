@@ -93,7 +93,8 @@ PendingList — role=status, một nhãn ẩn, thay chỗ danh sách
 
 | Hình (`SkeletonShape`) | Dùng cho | Số hàng mặc định |
 | --- | --- | --- |
-| `Card` | Tác phẩm: Khám phá, thẻ, Đang theo dõi, Bàn viết, Đã lưu | 3 |
+| `WorkRow` | Tác phẩm ở hàng phẳng: Khám phá, thẻ, Đang theo dõi | 3 |
+| `Card` | Tác phẩm dạng thẻ: Bàn viết, Đã lưu, hàng chờ duyệt | 3 |
 | `Byline` | Hàng người hoặc mục ngắn: tìm tác giả, quan hệ, tuyển tập, thông báo, danh sách Admin | 6 |
 | `Ranked` | Bảng xếp hạng: thứ hạng, tác giả, giá trị | 6 |
 

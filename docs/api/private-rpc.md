@@ -220,7 +220,7 @@ Unix socket; UID caller được cấu hình; no-store.
 
 ## Identity · `POST /identity/v1/staff/members/by-email`
 
-Unix peer UID của App và credential Staff hiện hành. Tra đúng email đã xác minh, trả subject hoặc null..
+Unix peer UID của App và credential Staff hiện hành. Tra đúng email đã xác minh, trả subject hoặc null.
 
 - `identity-rpc.identity.staff_member_by_email` · identity · NEW · [mã nguồn](../../services/vink-identity/src/http.rs)
 - Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`

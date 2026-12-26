@@ -51,14 +51,19 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
     val log = LocalPreviewLog.current
     val dirty = paper.text != checkpoint
     val composing = paper.composition != null
-    val blocked = composing || scenario == "pending" || scenario == "uncertain"
+    val blocked = scenario == "pending" || scenario == "uncertain"
     val named = !openingTitle(paper.text)?.name.isNullOrBlank()
     fun leave() = navigate("#screen.desk/default")
     fun back() {
         if (dirty || composing) prompt = Prompt.Leave else leave()
     }
+    // A touch keyboard composes the last word until a space: an action ends it and keeps the text.
+    fun settle() {
+        if (composing) paper = paper.copy(composition = null)
+    }
     fun save(exit: Boolean = false, overwrite: Boolean = false) {
         if (blocked) return
+        settle()
         if (conflict && !overwrite) {
             prompt = Prompt.Conflict
             return
@@ -93,7 +98,7 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
     }) {
         EditorActions(
             paper.text.isNotBlank(), dirty, blocked, ::back,
-            { if (!named) missing = true else if (conflict) prompt = Prompt.Conflict else prompt = Prompt.Submit },
+            { settle(); if (!named) missing = true else if (conflict) prompt = Prompt.Conflict else prompt = Prompt.Submit },
             { save() }, { prompt = Prompt.Options },
         )
         when {

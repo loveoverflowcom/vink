@@ -3,7 +3,7 @@
 `https://vink.forum` dùng Web SSR + API Vink, Worker và Identity qua Unix socket riêng. Caddy
 của Cantos giữ cổng HTTPS công khai. App, Worker và Identity dùng PostgreSQL 17 riêng, với ba
 owner database (App, Identity, Notifications), mỗi owner có role runtime và migrator riêng. Không publish port backend, Identity hay
-PostgreSQL. Sign-in và mail Resend giữ tắt theo [Auth operations](../../docs/domains/accounts/authentication-operations.md).
+PostgreSQL. Đăng nhập và mail Resend đã mở từ 22/11/2026, cách dừng ở [Auth operations](../../docs/domains/accounts/authentication-operations.md).
 Từ #536, worker mặc định chạy mock duyệt kịch bản `approve` cho tác phẩm (không phải AI). Opt-out
 và kiểm backlog trước deploy theo [vận hành mock](../../docs/domains/moderation/implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536).
 Giữ Vink test và Cantos trên mạng và dữ liệu hiện tại.

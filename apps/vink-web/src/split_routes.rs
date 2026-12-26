@@ -158,7 +158,13 @@ pub(crate) fn review(
     session: crate::account::Session,
     scope: String,
 ) -> impl IntoView {
-    deferred(&REVIEW, load_review, opening_page, move |render| {
+    // The desk dialog holds only this view: a page-high wait would open tall, then shrink.
+    let waiting: fn() -> AnyView = if target.is_exact() {
+        opening_page
+    } else {
+        || view! { <crate::ui::PendingRead label=OPENING /> }.into_any()
+    };
+    deferred(&REVIEW, load_review, waiting, move |render| {
         render(target.clone(), session, scope.clone())
     })
 }
@@ -173,7 +179,7 @@ async fn fetch<R: Copy + 'static>(
 }
 
 /// A page whose code is still on its way waits in the middle of the window (`.vk-opening-page`).
-fn opening_page() -> AnyView {
+pub(crate) fn opening_page() -> AnyView {
     view! {
         <div class="vk-opening-page">
             <crate::ui::PendingRead label=OPENING size=vink_ui::LoadingSize::Xxl />

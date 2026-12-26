@@ -179,13 +179,17 @@ fun FeedbackComposer(
             state is ActionState.Pending -> state
             commentsClosed -> ActionState.Disabled("Tác giả đã tắt bình luận.")
             state != ActionState.Enabled -> state
-            value.composition != null || value.text.isBlank() -> ActionState.Disabled(null)
+            value.text.isBlank() -> ActionState.Disabled(null)
             else -> state
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (onCancel != null) VinkButton("Hủy", onCancel, variant = ButtonVariant.Text,
-                state = if (state is ActionState.Pending || value.composition != null) ActionState.Disabled(null) else ActionState.Enabled)
-            VinkButton("Gửi", onSubmit, state = submitState, leading = IconName.Send)
+                state = if (state is ActionState.Pending) ActionState.Disabled(null) else ActionState.Enabled)
+            // A touch keyboard composes the last word until a space: a press ends it and sends once.
+            VinkButton("Gửi", {
+                if (value.composition != null) onInput(value.copy(composition = null))
+                onSubmit()
+            }, state = submitState, leading = IconName.Send)
         }
     }
 }

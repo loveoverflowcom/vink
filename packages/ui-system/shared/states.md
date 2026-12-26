@@ -100,7 +100,7 @@ token, phản hồi thô của backend không có chỗ để đi vào. Chữ re
 | --- | --- | --- | --- |
 | `Validation` | 422 `Invalid { field }` | — (sửa field) | Nói field nào, giữ chữ |
 | `Conflict` | 409 `version_conflict` | `Reconcile`, `Export`, `Return` | Không tự ghi đè |
-| `RateLimited` | 429 (**fixture-only**: API chưa trả 429) | `Retry`, `Return` | Retry do caller có chính sách |
+| `RateLimited` | 429, kèm `Retry-After` khi server biết lúc thử lại | `Retry`, `Return` | Retry do caller có chính sách |
 | `Timeout` | client hết thời gian | `Retry`, `Export`, `Return` | Với ghi: dùng `Uncertain` |
 | `Network` | `ApiError::Network` khi đọc | `Retry`, `Export`, `Return` | Không suy “offline” từ `navigator.onLine` |
 | `Unavailable` | 503, `LoadError::Unavailable` | `Retry`, `Export`, `Return` | |

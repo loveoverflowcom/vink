@@ -70,7 +70,7 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   HTML chạy được cả khi chỉ chọn riêng `vink-web`.
 - `verify postgres store|app|identity|notifications [--filter NAME]` chọn đúng
   `--test postgres`. App giữ feature SSR mặc định vì test target có các ca SSR. Identity thêm
-  `--features google-fixture` để test trỏ client OIDC vào issuer giả.
+  `--features google-fixture,recovery-fixture` để test trỏ client OIDC vào issuer giả và mở RPC đặt lại mật khẩu.
   Một số integration test còn yêu cầu Cargo build binary cùng package. Lượt `lifecycle`
   cần binary ba service hiện hữu để kiểm config, provision, migration/role và backup/recovery
   mà không chạy bốn test target. `verify postgres` không selector chạy cả bốn owner rồi lifecycle.
@@ -200,7 +200,8 @@ nhãn hoặc chuyển ready không hủy lượt đang chạy trên cùng commit
 PR hoặc khi push liên tiếp lên `develop`, và bỏ lịch chạy đêm cố định. `ci-gate` hiển thị
 kết quả từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. Lane được chọn
 luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không chứng minh
-phép kiểm đã chạy.
+phép kiểm đã chạy. Lane bị hủy của một push lên `develop` cũng không được chọn lại ở push sau,
+vì mỗi lượt chỉ so với `before` của nó. Cần bằng chứng cho đầu nhánh thì chạy `workflow_dispatch`.
 
 [Planner](../../xtask/src/changed/rules.rs) chọn `ui-preview cmp verify` (job `ui-cmp`)
 cho `apps/vink-mobile/**`, `packages/ui-system/cmp/**`, `apps/vink-preview/cmp/**` và

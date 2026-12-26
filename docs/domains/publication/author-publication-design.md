@@ -183,7 +183,7 @@ duyệt” hay “bị từ chối”. Giá trị lạ → `unreadable`, không 
 - **Rút bài:** không chờ editor, không lưu, không chụp; ngăn gửi tiếp của lần gửi đang chờ.
 - **Focus:** không tự chuyển focus khi làm mới. Khi control vừa bấm biến mất sau khi vùng dựng lại
   (“Đã hiểu”, “Kiểm tra lại”, “Gửi lại bản đã chụp”, hay hành động chính khi rút bài xong và không còn
-  gì để bấm) focus **không** rơi về `<body>`: về hành động chính nếu còn, nếu không về lựa chọn đang chọn,
+  gì để bấm) focus **không** rơi về `<body>`: về hành động chính nếu còn, nếu không về lựa chọn Công khai rồi Riêng tư,
   rồi vùng `#publication` (`tabindex=-1`, không cuộn). Focus đang ở nơi khác không bị lấy. Khi nút còn
   trong DOM (đổi nhãn/trạng thái) focus ở nguyên tại nút.
   Escape/Back thuộc editor/NavigationGuard; vùng này không có overlay.
