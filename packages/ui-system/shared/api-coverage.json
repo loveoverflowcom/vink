@@ -991,7 +991,7 @@
       {
         "owner": "apps/vink-web/src/notifications/inbox.rs",
         "reason": "Trạng thái đọc và bố cục mục thông báo.",
-        "families": "#notification-read-all #notification-read-all-note .vk-notif-body .vk-notif-header-row .vk-notif-more .vk-notif-page__head .vk-notif-popover__foot .vk-notif-popover__head .vk-notif-popover__scroll .vk-notif-title .vk-notif-unread"
+        "families": "#notification-read-all #notification-read-all-note .vk-notif-body .vk-notif-group__heading .vk-notif-header-row .vk-notif-more .vk-notif-page__head .vk-notif-popover__foot .vk-notif-popover__head .vk-notif-popover__scroll .vk-notif-title .vk-notif-unread"
       },
       {
         "owner": "apps/vink-web/src/pages/author_discovery.rs",
@@ -1041,7 +1041,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk_review.rs",
         "reason": "Bố cục biên nhận, lịch sử duyệt và hành động khi văn bản dài.",
-        "families": "#desk-review #desk-review-content #desk-review-feedback #desk-review-history-toggle #review-time-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review--overlay .vk-review-actions .vk-review-appeal .vk-review-badge .vk-review-badge--publication .vk-review-badges .vk-review-chip .vk-review-field .vk-review-field__count .vk-review-history .vk-review-history__appeal .vk-review-history__count .vk-review-history__entries .vk-review-history__entry .vk-review-history__icon .vk-review-history__link .vk-review-history__time .vk-review-history__top .vk-review-links .vk-review-message .vk-review-message__label .vk-review-message__text .vk-review-status .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-tag .vk-review-time .vk-review-time__details .vk-review-time__label .vk-review-time__row .vk-review-time__single .vk-review-work .vk-review-work__current .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__eyebrow .vk-review__heading"
+        "families": "#desk-review #desk-review-content #desk-review-feedback #desk-review-history-toggle #review-time-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review--overlay .vk-review-actions .vk-review-appeal .vk-review-badge .vk-review-chip .vk-review-field .vk-review-field__count .vk-review-head .vk-review-head__icon .vk-review-history .vk-review-history__appeal .vk-review-history__count .vk-review-history__entries .vk-review-history__entry .vk-review-history__icon .vk-review-history__link .vk-review-history__time .vk-review-history__top .vk-review-links .vk-review-message .vk-review-message__label .vk-review-message__text .vk-review-meta .vk-review-publication .vk-review-status .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-tag .vk-review-time .vk-review-time__details .vk-review-time__label .vk-review-time__row .vk-review-time__single .vk-review-verdict .vk-review-work .vk-review-work__current .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/discovery.rs",

@@ -5,8 +5,8 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, FieldVariant,
-    IconButton, IconName, IconSize, TextArea, TextInput,
+    ActionState, Button, ButtonVariant, Dialog, DialogKind, FieldVariant, IconButton, IconName,
+    IconSize, TextArea, TextInput,
 };
 
 use super::publication::decision_label;
@@ -282,7 +282,7 @@ pub(super) fn DeskReview(
             }
             header_action=move || view! {
                 <IconButton id="desk-review-close" label="Đóng kiểm duyệt" icon=IconName::Close
-                    surface=ActionSurface::Tonal on_press=move |_| close.run(()) />
+                    on_press=move |_| close.run(()) />
             }>
             <Show when=move || target.with(|target| matches!(target, Some(Err(()))))>
                 <p role="alert">"Đường dẫn kiểm duyệt chưa hợp lệ."</p>
@@ -1364,9 +1364,9 @@ fn section_heading(
     }
 }
 
-/// One layout for the Desk dialog and the exact page (#1154): result and public state as two
-/// badges, the work title as the main heading, one compact time, the message, actions, then a
-/// collapsed history. Xem xét lại replaces everything below the dialog title (or below the page
+/// One layout for the Desk dialog and the exact page (#1154): one header with the result, the work
+/// title as the main heading and a line for the public state and compact time, then the message,
+/// actions and a collapsed history. Xem xét lại replaces everything below the dialog title (or below the page
 /// heading) with its own step (QĐ-08).
 fn revision_review(
     data: &AuthorWorkReview,
@@ -1469,42 +1469,45 @@ fn revision_review(
         )
     });
 
-    let badge = view! { <VerdictBadge verdict /> };
+    let result = view! {
+        <span class="vk-review-status" data-tone=verdict.tone>
+            <span class="vk-review-status__label">{verdict.label}</span>
+        </span>
+    };
     // The exact page has no dialog title, so its h1 names Kiểm duyệt and the result.
     let result = if exact {
         view! {
-            <h1 class="vk-review__heading">
-                <span class="vk-review__eyebrow">"Kiểm duyệt"<span class="sr-only">": "</span></span>
-                {badge}
-            </h1>
+            <h1 class="vk-review__heading"><span class="sr-only">"Kiểm duyệt: "</span>{result}</h1>
         }
         .into_any()
     } else {
-        badge.into_any()
+        result.into_any()
     };
-    // The exact page's own section already names this region; the dialog names it here.
-    let badges = view! {
-        <section id="review-verdict" class="vk-review-badges" aria-label=(!exact).then_some("Kết quả kiểm duyệt")
-            hidden=move || !exact && step.with(Option::is_some)>
-            {result}
-            <span id="review-publication" class="vk-review-badge vk-review-badge--publication" data-publication=publication.id()>
-                <vink_ui::Icon name=public_icon size=IconSize::Small />
-                <span>{pub_label}</span>
-            </span>
-            {historical.then(|| view! {
-                <span id="review-superseded" class="vk-review-chip">"Quyết định trước đây"</span>
-            })}
-        </section>
-    };
-    let work = view! {
-        <section id="review-work" class="vk-review-work" aria-labelledby="review-work-title"
-            data-review-revision=revision.revision_id.clone()>
-            {section_heading(exact, "review-work-title", "vk-review-work__title", title)}
-            <ReviewTime created_at=revision.created_at.clone() decided_at=decision.map(|d| d.decided_at.clone()) />
-            {current_state.map(|current| view! {
-                <p id="review-current-state" class="vk-review-work__current">"Kết quả hiện tại của bản này: " {current}</p>
-            })}
-        </section>
+    // The exact page's own section already names the verdict region; the dialog names it here.
+    let head = view! {
+        <div class="vk-review-head" data-tone=verdict.tone hidden=move || !exact && step.with(Option::is_some)>
+            <span class="vk-review-head__icon" aria-hidden="true"><vink_ui::Icon name=verdict.icon /></span>
+            <section id="review-verdict" class="vk-review-verdict" aria-label=(!exact).then_some("Kết quả kiểm duyệt")>
+                {result}
+                {historical.then(|| view! {
+                    <span id="review-superseded" class="vk-review-chip">"Quyết định trước đây"</span>
+                })}
+            </section>
+            <section id="review-work" class="vk-review-work" aria-labelledby="review-work-title"
+                data-review-revision=revision.revision_id.clone() hidden=move || step.with(Option::is_some)>
+                {section_heading(exact, "review-work-title", "vk-review-work__title", title)}
+                <div class="vk-review-meta">
+                    <span id="review-publication" class="vk-review-publication" data-publication=publication.id()>
+                        <vink_ui::Icon name=public_icon size=IconSize::Small />
+                        <span>{pub_label}</span>
+                    </span>
+                    <ReviewTime created_at=revision.created_at.clone() decided_at=decision.map(|d| d.decided_at.clone()) />
+                </div>
+                {current_state.map(|current| view! {
+                    <p id="review-current-state" class="vk-review-work__current">"Kết quả hiện tại của bản này: " {current}</p>
+                })}
+            </section>
+        </div>
     };
     let message = message.map(|text| {
         view! {
@@ -1516,9 +1519,8 @@ fn revision_review(
     });
     view! {
         <article class="vk-review" class:vk-review--overlay=!exact>
-            {badges}
+            {head}
             <div class="vk-review__body" hidden=move || step.with(Option::is_some)>
-                {work}
                 {message}
                 {move || display_appeal.get().filter(|_| !resolution).map(|appeal| view! {
                     <div class="vk-review__appeal">{appeal_summary(appeal)}</div>
@@ -1793,7 +1795,7 @@ mod tests {
             text.contains("Quyết định lúc") && text.contains("Tạo lúc"),
             "{text}"
         );
-        // Same hierarchy as the dialog (#1154): badges, then the work title, one compact time.
+        // Same hierarchy as the dialog (#1154): the result, then the work title, one compact time.
         assert!(
             opening_tag(&html, "id=\"review-work-title\"").starts_with("<h2"),
             "{html}"
@@ -2323,7 +2325,7 @@ mod tests {
     }
 
     #[test]
-    fn desk_overlay_separates_badges_promotes_work_title_and_keeps_both_instants() {
+    fn desk_overlay_orders_result_title_and_public_state_and_keeps_both_instants() {
         let mut data = fixture();
         data.decisions[0].reason_message = None;
         data.decisions[0].reason_code = None;
@@ -2335,7 +2337,6 @@ mod tests {
         let html = render(data.clone(), ReviewTarget::work(work.clone()));
         let text = visible_text(&html);
         assert!(html.contains("vk-review--overlay"), "{html}");
-        assert!(html.contains("vk-review-badges"), "{html}");
         assert!(
             text.contains("Đã duyệt") && text.contains("Đang công khai"),
             "{text}"
@@ -2344,10 +2345,14 @@ mod tests {
             opening_tag(&html, "id=\"review-work-title\"").starts_with("<h3"),
             "{html}"
         );
-        assert!(
-            html.find("vk-review-badges").unwrap() < html.find("review-work-title").unwrap(),
-            "{html}"
-        );
+        let order = [
+            "id=\"review-verdict\"",
+            "id=\"review-work-title\"",
+            "id=\"review-publication\"",
+            "id=\"review-time-toggle\"",
+        ]
+        .map(|part| html.find(part).unwrap());
+        assert!(order.is_sorted(), "{order:?} {html}");
         assert!(html.contains("id=\"review-time-toggle\""), "{html}");
         assert!(html.contains("id=\"review-time-details\""), "{html}");
         assert!(html.contains("datetime=\"2026-11-24T10:15:00Z\""), "{html}");

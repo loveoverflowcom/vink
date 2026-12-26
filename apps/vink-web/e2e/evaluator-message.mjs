@@ -55,8 +55,8 @@ async function stop(child) {
 }
 
 async function reviewHeadings(page, exact) {
-  // The dialog and the exact page share #1154: two badges -> 24/600 work title -> optional message.
-  const order = ['#review-verdict', '#review-publication', '#review-work', '#review-work-title', '#review-time-toggle', '#review-message', '#review-actions'];
+  // The dialog and the exact page share #1154: result -> 24px work title -> public state and time -> optional message.
+  const order = ['#review-verdict', '#review-work', '#review-work-title', '#review-publication', '#review-time-toggle', '#review-message', '#review-actions'];
   const outline = await page.eval(`(() => ({title:document.querySelector('#desk-review-content #review-work-title')?.tagName,
     messageHeading:Boolean(document.querySelector('.vk-review-message .vk-ui-heading, .vk-review-message > h2, .vk-review-message > h4')),
     prefix:document.querySelector('.vk-review-message__label')?.textContent,
@@ -159,6 +159,8 @@ async function deskContrast(page, outcome) {
 }
 
 async function reflow(page, message, title, surface, outcome, textContrast) {
+  // The last press leaves the pointer over the time; its translucent hover is not the resting surface.
+  await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
   for (const theme of ['light','dark']) for (const width of [320,390,834,1024,1280,1440]) for (const scale of [100,150,200]) {
     await page.viewport(width, 900);
     await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:theme}]});
@@ -904,7 +906,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('uncertain'), 'no internal reason code shown');
     assert.ok(await page.eval(`
       document.querySelector('#review-verdict .vk-review-status__label')?.innerText === 'Đã chuyển cho người duyệt' &&
-      document.querySelector('#review-verdict #review-publication')?.innerText.trim() === 'Chưa có bản công khai' &&
+      document.querySelector('#review-work #review-publication')?.innerText.trim() === 'Chưa có bản công khai' &&
       document.querySelector('#review-revision time')?.checkVisibility() &&
       !document.querySelector('#review-decided-at, #review-time-toggle')
     `), '#1154 needs_admin shows the handoff and creation time without a decision or publication');

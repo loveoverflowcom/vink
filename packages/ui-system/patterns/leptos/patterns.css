@@ -811,8 +811,7 @@
 .vk-notif-group__heading {
   margin: 0 0 var(--vk-space-2);
   color: var(--vk-on-surface-variant);
-  font: inherit;
-  font-weight: var(--vk-type-label-weight);
+  font: var(--vk-type-section-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-font-ui);
 }
 
 .vk-notif-group__list {
@@ -904,13 +903,17 @@
 .vk-notif-row__text {
   grid-area: text;
   display: grid;
-  gap: var(--vk-space-1);
+  gap: 2px;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
 .vk-notif-row__sentence, .vk-notif-row__excerpt, .vk-notif-row__meta {
   color: var(--vk-notif-row-meta);
+}
+.vk-notif-row__sentence, .vk-notif-row__excerpt {
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
 }
 .vk-notif-row__sentence strong {
   color: var(--vk-notif-row-fg);
@@ -926,19 +929,20 @@
 .vk-notif-row__title {
   font-family: var(--vk-font-reading);
   font-weight: var(--vk-type-title-weight);
-  font-size: var(--vk-type-body-size);
+  font-size: var(--vk-type-section-size);
 }
 
 .vk-notif-row__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--vk-space-2);
+  gap: var(--vk-space-1);
   font-size: var(--vk-type-caption-size);
   line-height: var(--vk-type-caption-line-height);
 }
 
 .vk-notif-row__chip {
+  margin-inline-start: var(--vk-space-1);
   padding-inline: var(--vk-space-2);
   border-radius: var(--vk-radius-full);
   background: var(--vk-tertiary);
