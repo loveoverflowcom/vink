@@ -11203,6 +11203,90 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "StaffComment": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "work_author",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "author",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "body_format",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "body",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "StaffPersonRef": {
           "fields": {
             "1": {

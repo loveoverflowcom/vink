@@ -481,6 +481,40 @@ pub struct DecideCollectionMetadata {
     #[prost(enumeration = "MetadataVerdict", tag = "2")]
     pub verdict: i32,
 }
+/// Answer of `GET /api/v1/staff/moderation/comments/{comment_id}`: one comment that is public or
+/// hidden after publication. Staff API only: Product never returns the text of a hidden comment.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct StaffComment {
+    #[prost(string, tag = "1")]
+    pub comment_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub work_id: ::prost::alloc::string::String,
+    /// Title of the revision readers currently see.
+    #[prost(string, tag = "3")]
+    pub work_title: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "4")]
+    pub work_author: ::core::option::Option<StaffPersonRef>,
+    /// "root" or "reply", the same values as CommentQueueEntry.kind.
+    #[prost(string, tag = "5")]
+    pub kind: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "6")]
+    pub author: ::core::option::Option<StaffPersonRef>,
+    /// "plain" or "markdown".
+    #[prost(string, tag = "7")]
+    pub body_format: ::prost::alloc::string::String,
+    /// The stored text, character for character.
+    #[prost(string, tag = "8")]
+    pub body: ::prost::alloc::string::String,
+    /// "visible" or "hidden".
+    #[prost(string, tag = "9")]
+    pub state: ::prost::alloc::string::String,
+    /// Send back as `expected_version` of the next decision on this comment.
+    #[prost(int64, tag = "10")]
+    pub version: i64,
+    /// RFC 3339 UTC.
+    #[prost(string, tag = "11")]
+    pub created_at_rfc3339: ::prost::alloc::string::String,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
 pub enum AutomationMode {

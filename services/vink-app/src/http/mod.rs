@@ -33,6 +33,7 @@ mod sitemap;
 #[cfg(feature = "legacy-ssr")]
 mod ssr;
 mod staff_analytics;
+mod staff_comment;
 mod staff_members;
 mod staff_system;
 mod taxonomy_playground;
@@ -473,6 +474,7 @@ fn routes(state: &AppState) -> Router<AppState> {
             .merge(reports::staff_routes())
             .merge(appeals::staff_routes())
             .merge(moderation_history::staff_routes())
+            .merge(staff_comment::routes())
             .route_layer(
                 axum::middleware::from_extractor_with_state::<StaffAdmin, _>(state.clone()),
             );

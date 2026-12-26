@@ -245,6 +245,17 @@ Phiên Staff và ghế Admin hiện hành.
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.CommentModerationQueue` · Refusal `vink.staff.common.v1.ErrorEnvelope`
 - Fixture Protobuf · [moderation.queue.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
+## `GET /api/v1/staff/moderation/comments/{comment_id}`
+
+Phiên Staff và ghế Admin hiện hành, tự né, no-store. Trả nguyên văn một nhận xét đang hiển thị hoặc đang ẩn do hậu kiểm dưới tác phẩm còn đọc được. Mọi trường hợp khác là cùng một `404`.
+
+- `staff.moderation.comment` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_comment.rs)
+- Bộ lọc test: `staff_comment_read::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.moderation.comment.hidden.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.hidden.json), [staff.moderation.comment.visible.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.visible.json), [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.staff.moderation.v1.StaffComment` · Refusal `vink.staff.common.v1.ErrorEnvelope`
+- Fixture Protobuf · [staff.moderation.comment.hidden.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.hidden.pb), [staff.moderation.comment.visible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.visible.pb), [staff.error.not_found.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.not_found.pb), [staff.error.moderator_recused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderator_recused.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+
 ## `POST /api/v1/staff/moderation/comments/{comment_id}/decisions`
 
 Phiên Staff và ghế Admin hiện hành.

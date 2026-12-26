@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **241 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **242 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -13,19 +13,19 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Surface `identity-rpc` | 30 |
 | Surface `notifications-rpc` | 13 |
 | Surface `product` | 140 |
-| Surface `staff` | 58 |
+| Surface `staff` | 59 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 43 |
 | Nhóm `PR-03` | 47 |
 | Nhóm `PR-04` | 45 |
 | Nhóm `PR-05` | 46 |
-| Nhóm `PR-06` | 58 |
+| Nhóm `PR-06` | 59 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `http_redirect` | 1 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 217 |
+| Trạng thái `protobuf_dual` | 218 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -235,6 +235,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `staff.moderation.automation_mode` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.case_image` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `staff.moderation.claim_case` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.comment` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.comment_decision` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
 | `staff.moderation.comment_history` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
 | `staff.moderation.comment_post_review` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |

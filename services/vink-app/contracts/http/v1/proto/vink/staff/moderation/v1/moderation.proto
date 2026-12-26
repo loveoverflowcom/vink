@@ -343,3 +343,26 @@ message DecideCollectionMetadata {
   CollectionMetadataBinding binding = 1;
   MetadataVerdict verdict = 2;
 }
+
+// Answer of `GET /api/v1/staff/moderation/comments/{comment_id}`: one comment that is public or
+// hidden after publication. Staff API only: Product never returns the text of a hidden comment.
+message StaffComment {
+  string comment_id = 1;
+  string work_id = 2;
+  // Title of the revision readers currently see.
+  string work_title = 3;
+  StaffPersonRef work_author = 4;
+  // "root" or "reply", the same values as CommentQueueEntry.kind.
+  string kind = 5;
+  StaffPersonRef author = 6;
+  // "plain" or "markdown".
+  string body_format = 7;
+  // The stored text, character for character.
+  string body = 8;
+  // "visible" or "hidden".
+  string state = 9;
+  // Send back as `expected_version` of the next decision on this comment.
+  int64 version = 10;
+  // RFC 3339 UTC.
+  string created_at_rfc3339 = 11;
+}

@@ -190,6 +190,12 @@ mod tests {
             let history = fixture::<staff::History>(&format!("moderation.history.{subject}"));
             assert!(!history.events.is_empty());
         }
+        for state in ["hidden", "visible"] {
+            let comment =
+                fixture::<staff::StaffComment>(&format!("staff.moderation.comment.{state}"));
+            assert_eq!(comment.state, state);
+            assert!(comment.author.is_some() && comment.work_author.is_some());
+        }
         fixture::<staff::CorrectWork>("moderation.correction.request");
         fixture::<staff::WorkCorrection>("moderation.correction.response");
     }
