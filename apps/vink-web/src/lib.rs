@@ -146,7 +146,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {api::legal_pages_open().then(|| view! { <meta name="vink-legal-draft" content="enabled" /> })}
                 {api::work_images_enabled().then(|| view! { <meta name="vink-work-images" content="enabled" /> })}
                 <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/quote-badge-96.png" />
-                <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-favicon.svg") />
+                <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-mark-light.svg") />
                 <link rel="apple-touch-icon" sizes="180x180" href=asset_url("/pkg/brand/quote-tile-180.png") />
                 <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/quote-manifest-light.webmanifest") />
                 <script inner_html=appearance::BOOTSTRAP></script>
@@ -365,8 +365,8 @@ mod asset_url_tests {
             "/_h/cc/fonts/literata-variable.woff2"
         );
         assert_eq!(
-            content_url(prefix, digests, "/pkg/brand/quote-favicon.svg"),
-            "/_h/aa/brand/quote-favicon.svg"
+            content_url(prefix, digests, "/pkg/brand/quote-mark-light.svg"),
+            "/_h/aa/brand/quote-mark-light.svg"
         );
         // Release-bound outputs and unknown groups keep the release namespace.
         assert_eq!(

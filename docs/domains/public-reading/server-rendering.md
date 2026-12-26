@@ -45,7 +45,7 @@ trình bày theo lifecycle, không thay semantic của các model publication/re
 
 | Vùng | Owner hiện hành và boundary |
 | --- | --- |
-| Route /tac-pham/:id, shell/hydration | `apps/vink-web/src/lib.rs`: `SsrMode::Async`, hydration đầy đủ. |
+| Route `/w/:id/:slug`, shell/hydration | `apps/vink-web/src/lib.rs`: `SsrMode::Async`, hydration đầy đủ. |
 | Critical visibility/body/status/meta | `pages/mod.rs::ReaderScope/ReaderLoaded/PublicationContent/ReplacementView`; `api.rs::reader_resource` → SSR `SharedPublicReads::reader` hoặc browser `PublicKey::Reader`. Hidden/ReviewWithdrawn là control riêng, không publication snapshot. |
 | Public SSR adapter | `services/vink-app/src/http/ssr.rs::PublicReadsAdapter`: gọi App in-process, không HTTP roundtrip, không actor riêng trong public discussion/counts. |
 | Secondary public discussion | `pages/discussion.rs::Discussion` → `api.rs::discussion_resource`: public page rồi endorsement batch; failure giữ main article và báo chưa tải nhận xét. |

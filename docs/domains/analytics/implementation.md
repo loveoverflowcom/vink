@@ -14,8 +14,8 @@
 | --- | --- | --- | --- |
 | 1 · Từ điển, SSOT | [#1025](https://github.com/loveoverflowcom/vink/issues/1025) | `docs/domains/analytics` | Tài liệu, merge qua [#1037](https://github.com/loveoverflowcom/vink/pull/1037) |
 | 2 · Fixture, EXPLAIN, baseline, CHOICE-01 | [#1026](https://github.com/loveoverflowcom/vink/issues/1026) | Lane test PostgreSQL của App | `IMPLEMENTED` ở lane test: fixture ba cỡ, EXPLAIN, chi phí ghi, baseline Product, CHOICE-01 |
-| 3 · Luật thuần | [#1027](https://github.com/loveoverflowcom/vink/issues/1027) | `services/vink-app/src/domain/analytics` | `IMPLEMENTED`, chưa có caller: kỳ, trạng thái, so sánh, ẩn ô, Top-K |
-| 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `IMPLEMENTED`, chưa có người đọc: lượt xem toàn site theo ngày Việt Nam, giữ 90 ngày |
+| 3 · Luật thuần | [#1027](https://github.com/loveoverflowcom/vink/issues/1027) | `services/vink-app/src/domain/analytics` | `IMPLEMENTED`: kỳ, trạng thái, so sánh, ẩn ô, Top-K |
+| 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `IMPLEMENTED`: lượt xem toàn site theo ngày Việt Nam, giữ 90 ngày |
 | 5 · Staff API | [#1029](https://github.com/loveoverflowcom/vink/issues/1029) | `vink.staff.analytics.v1`, `http/staff_analytics` | `IMPLEMENTED`: overview Protobuf `no-store`, các khối có trạng thái nguồn riêng; caller là trang Admin của #1030 |
 | 6 · Trang Admin | [#1030](https://github.com/loveoverflowcom/vink/issues/1030) | `apps/vink-admin-web/src/system` | `IMPLEMENTED`: `/system/analytics`, lối vào từ Hệ thống; bố cục `DESIGN_PROPOSED` ([LayoutSpec](../moderation/admin-layout-spec.md#layoutspec--hệ-thống--thống-kê-1030)) |
 | 7 · Nhóm, xu hướng nội dung | [#1031](https://github.com/loveoverflowcom/vink/issues/1031) | `analytics_*` nhóm và cửa sổ, `http/staff_analytics` | `IMPLEMENTED`: lượt xem theo nhóm chính và chủ đề gốc, tác phẩm mới, tác giả có tác phẩm mới, tác phẩm cũ còn được đọc ([chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)) |

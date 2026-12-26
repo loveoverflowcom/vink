@@ -2,10 +2,10 @@
 
 **Lát:** PR2 + PR3 của [#73](https://github.com/loveoverflowcom/vink/issues/73) gộp một PR
 ([#81](https://github.com/loveoverflowcom/vink/pull/81)), đã port lên seam `decide_endorsement` của
-#80 (develop `40f8a30`). **Trạng thái:** hiện thực và kiểm cục bộ; production vẫn trả `401` cho ghi
-và trạng thái riêng vì chưa có auth authority (D-05). Consumer đầu tiên là reader Web
-([adapter WP-04](#web-adapter-wp-04)): `EndorsementAction` cho tác phẩm và từng bình luận, khách chỉ
-thấy tổng số + lý do bằng chữ; lệnh thật chỉ chạy với LocalFixture loopback. Glyph Pen Flight R2 A (CHOICE-07) đã được gắn qua
+#80 (develop `40f8a30`). **Trạng thái:** hiện thực và kiểm cục bộ; khách nhận `401`; thành viên đã đăng nhập ghi được trên
+production. Consumer đầu tiên là reader Web
+([adapter WP-04](#web-adapter-wp-04)): `EndorsementAction` cho tác phẩm và từng bình luận, khách
+thấy tổng số, bấm thì mở hộp đăng nhập. Glyph Pen Flight R2 A (CHOICE-07) đã được gắn qua
 registry/patterns ([spec](endorsement-animation.md)); chưa xếp hạng hay consumer native.
 
 Ý nghĩa và lựa chọn lõi: [decision record](architecture.md). Lõi, Quint,
@@ -65,7 +65,7 @@ pub async fn own_endorsements(&self, actor: Option<PrincipalId>, work_id: WorkId
    `endorsed` → Select/Remove, target `Comment { work: route, comment: route }`; gọi
    `EndorsementStore::set_endorsement` đúng một lần.
 3. `PgStore` trong **một** transaction (READ COMMITTED): principal tồn tại (capability hiện hành
-   = có hàng principal; chưa có cơ chế cấm/thu hồi) → `publications` của tác phẩm trên route `FOR
+   = có hàng và không bị đình chỉ, `require_active`) → `publications` của tác phẩm trên route `FOR
    SHARE` → `discussion_threads` `FOR SHARE` → bình luận **trong thread đó** `FOR SHARE OF c` →
    `pg_advisory_xact_lock(actor/key)` → receipt của (actor, key) → hàng `(comment, actor)` `FOR
    UPDATE` (chỉ khi bình luận thuộc tác phẩm) → `decide_endorsement` → chỉ khi `Accepted`:
@@ -251,40 +251,15 @@ Quyết định CHOICE-10 A và các lựa chọn của lát: [decision record](
 **SSR và hydration:** SSR luôn ẩn danh (như thảo luận): tổng số công khai của revision đang hiện và của
 bình luận công khai trên trang đầu được đọc in-process và serialize vào payload hydration, nên server
 và trình duyệt render cùng facts. Với marker LocalFixture, SSR hiện `Unknown` (chưa đọc own state) cho
-tới khi trình duyệt đọc `…/endorsements/me` sau hydration; khách thấy lý do “Cần đăng nhập để …”.
-Bình luận ẩn/đang chờ/bị từ chối và gốc ẩn (anchor) không có action.
+tới khi trình duyệt đọc `…/endorsements/me` sau hydration; khách bấm thì mở hộp đăng nhập.
 
-## Chưa có hoặc phụ thuộc lát khác
+## Chưa có
 
-Auth authority/session (D-05) và cơ chế thu hồi capability, lệnh publish/withdraw thật (bằng chứng
-dùng SQL lên con trỏ), cách ly/cấm/purge tài khoản, retention receipt, giới hạn tần suất (LVE-UC-15),
-ghi danh (CHOICE-12 B), xếp hạng (CHOICE-06), consumer native, UI gỡ hàng giữ lại
-trên đích ẩn (R7, chỉ API), tổng số cho danh sách nhiều tác phẩm, E2E production (cần auth thật).
+Retention receipt, giới hạn tần suất (LVE-UC-15), xếp hạng (CHOICE-06), consumer native, UI gỡ hàng
+giữ lại trên đích ẩn (R7, chỉ API).
 
-## Kiểm chứng (05/11/2026, macOS, PostgreSQL 17.11 scratch)
+## Bằng chứng
 
-| Lớp | Lệnh | Kết quả | Phạm vi |
-| --- | --- | --- | --- |
-| Use case với store ghi lại | `cargo test -p vink-app --lib endorsement_tests` | PASS 7 | Wiring, ánh xạ outcome của lõi thật; **không** phải bằng chứng SQL |
-| Contract | `cargo test -p vink-app --lib contract` | PASS (4 test LVE) | Provider serialize khớp fixture; request từ chối actor/count/role/work, thiếu revision |
-| Router | `cargo test -p vink-app --lib http::` | PASS | `401` khi không authority, `403` Origin, DB down → `503` không phải `0`, Identity giả |
-| PostgreSQL thật | `cargo xtask verify postgres` | PASS | 12 test LVE: SQL trực tiếp, order/receipt/ABA/mất ACK, 8 bản sao một lệnh, 8 lệnh đầu khác khóa, cùng khóa hai đích, hàng vắng + INSERT chờ theo hai thứ tự commit, chờ khóa hai chiều với kiểm duyệt và rút/tái bản, mỗi revision một đích, gỡ của chính mình khi đích ẩn, đóng bình luận độc lập, quyền riêng tư, đối soát, HTTP; role runtime và App + Identity thật |
-| Độ nhạy (tay) | Mutation trong adapter | Bỏ advisory lock theo khóa lệnh, bỏ đọc-lại sau INSERT thua: mỗi cái làm đúng test tương ứng FAIL | Không phải bước của runner |
-| Plan / hot-target | `psql -f queries.sql`, `pgbench` | [benchmark](../../../services/vink-app/bench/endorsement/README.md) | Dataset tổng hợp, một máy |
-
-Lõi, model và Kani của #80 không đổi; lane `discussion`/`kani` chạy lại sau merge để xác nhận.
-
-## Ánh xạ nghiệm thu
-
-| AC | Bằng chứng ở lát này | Còn thiếu |
-| --- | --- | --- |
-| P2-01…07 | Một hợp đồng `PUT` (key + expected order), hai batch read, port nguyên tử, accepted/replay/conflict tách, `no-store`, fixture | Auth thật (D-05) |
-| P3-01…08 | Như bảng kiểm chứng | Lệnh publish/withdraw thật; tài khoản; retention |
-| #73 AC-03 | Seam thuần có production caller (adapter + HTTP) | Chỉ chạy được với principal thật khi có D-05 |
-| #73 AC-07 | Migration/FK/unique/token/role/backout + SQL trực tiếp | — (backout là thủ tục ghi lại) |
-| #73 AC-08 | Trùng, chạm đúp, nhiều tab, ABA, mất ACK, đồng thời, rút/tái bản, kiểm duyệt | Thu hồi capability (chưa có cơ chế) |
-| #73 AC-09 | Inventory, batch không N+1, plan, hot-target, dataset/môi trường | Đo trên hạ tầng thật |
-| #73 AC-10 | Tổng số theo revision hiện hành; visibility hiện hành thắng receipt | Xếp hạng/cursor (CHOICE-06) |
-| #73 AC-13 | Tách cache, own state theo actor, guest `401`, lý do vô hiệu; session/generation fence phía client Web ([adapter](#web-adapter-wp-04)) | Abuse/retention theo tài khoản, consent ghi danh |
-| #73 AC-11/12 | Reader Web: SSR + hydration, bàn phím, 320/200%, sáng/tối | E2E production cần auth thật; native |
-| #73 AC-14 | Đối soát, backout, docs, feature map | Rollout thật; epic giữ mở |
+Contract, router, 12 test LVE trên PostgreSQL và số đo của #81: `cargo xtask verify postgres`,
+[benchmark](../../../services/vink-app/bench/endorsement/README.md),
+[bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/literary-endorsement/implementation.md#kiểm-chứng-05112026-macos-postgresql-1711-scratch).

@@ -3,7 +3,7 @@
 
 Điểm công khai tổng hợp Thấm nhận được trên tác phẩm và Ưng nhận được trên nhận xét. Phạm vi của Epic là backend. Kết quả đo cho từng lát và điều kiện mở đọc công khai nằm trong sổ triển khai.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -14,13 +14,13 @@
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Điểm Vink V1 — hai thành phần, uy tín hiện hành, tăng trưởng theo kỳ và thống kê công khai](../../../docs/decisions/proposals/reputation/VDR-REPUTATION.r1.toml) · `VDR-REPUTATION@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/reputation/VDR-REPUTATION.r1.toml) | Hiệu lực · mới nhất |
-| [Kiến trúc backend Reputation V1: nguồn sự kiện, ledger, projection, snapshot và độ chính xác](../../../docs/decisions/proposals/reputation/VDR-REPUTATION-CONTRACT.r1.toml) · `VDR-REPUTATION-CONTRACT@r1` | Kiến trúc | [PROVISIONAL](../../../docs/decisions/signoffs/reputation/VDR-REPUTATION-CONTRACT.r1.toml) | Hiệu lực · mới nhất |
-| [Tên Ấn cho chỉ số tác giả công khai](../../../docs/decisions/proposals/reputation/VDR-REPUTATION-NAMING.r1.toml) · `VDR-REPUTATION-NAMING@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-REPUTATION` | Điểm Vink V1 — hai thành phần, uy tín hiện hành, tăng trưởng theo kỳ và thống kê công khai | Sản phẩm | [r1](../../decisions/proposals/reputation/VDR-REPUTATION.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/reputation/VDR-REPUTATION.r1.toml) | ≡ |  |
+| `VDR-REPUTATION-CONTRACT` | Kiến trúc backend Reputation V1: nguồn sự kiện, ledger, projection, snapshot và độ chính xác | Kiến trúc | [r1](../../decisions/proposals/reputation/VDR-REPUTATION-CONTRACT.r1.toml) [PROVISIONAL](../../decisions/signoffs/reputation/VDR-REPUTATION-CONTRACT.r1.toml) | ≡ |  |
+| `VDR-REPUTATION-NAMING` | Tên Ấn cho chỉ số tác giả công khai | Sản phẩm | ∅ | [r1](../../decisions/proposals/reputation/VDR-REPUTATION-NAMING.r1.toml) PENDING |  |
 
 ## 19. Ấn (Reputation V1)
 

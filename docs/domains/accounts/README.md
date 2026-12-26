@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Tài khoản và xác thực.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -29,39 +29,29 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Auth authority](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L47) · `D-05@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
-| [D-05 §11 C1 gửi thư xác thực qua SMTP submission (lettre, rustls)](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L248) · `D-05-C1@r1` | Kiến trúc | PROVISIONAL | Lịch sử |
-| [D-05 §11 C1 gửi thư xác thực bằng Resend HTTPS API](../../../docs/decisions/proposals/account/D-05-C1.r2.toml) · `D-05-C1@r2` | Kiến trúc | [PROVISIONAL](../../../docs/decisions/signoffs/account/D-05-C1.r2.toml) | Hiệu lực · mới nhất |
-| [D-05 §11 C2 outbox thư trong PostgreSQL của Identity và worker trong serve](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L267) · `D-05-C2@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
-| [D-05 §11 C3 giới hạn lạm dụng lấy PostgreSQL làm authority, edge là phòng thủ thêm](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L277) · `D-05-C3@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
-| [D-05 §11 C4 fence đình chỉ principal dùng chung tại commit](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L288) · `D-05-C4@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
-| [D-05 §11 C5 retention, dọn dẹp định kỳ và phục hồi dữ liệu tạm auth](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L300) · `D-05-C5@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
-| [Khôi phục tài khoản khi dùng username + password](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L87) · `O-11@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Khôi phục mật khẩu bằng email trong luồng riêng](../../../docs/decisions/proposals/account/O-11.r2.toml) · `O-11@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Đặt lại mật khẩu của cùng tài khoản và xử lý phiên](../../../docs/decisions/proposals/account/O-11.r3.toml) · `O-11@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Quy tắc username và mật khẩu](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L88) · `O-12@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Quy tắc username và mật khẩu](../../../docs/decisions/proposals/account/O-12.r2.toml) · `O-12@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-12.r2.toml) | Hiệu lực |
-| [Nâng mật khẩu mới tối thiểu lên 15 ký tự theo NIST SP 800-63B-4](../../../docs/decisions/proposals/account/O-12.r3.toml) · `O-12@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Chưa xử lý nhóm tuổi](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L34) · `USER-01@r1` | Sản phẩm | DEFERRED | Hiệu lực |
-| [Chỉ mở ngày sinh tự nguyện trong hồ sơ tác giả](../../../docs/decisions/proposals/audience-age/USER-01.r2.toml) · `USER-01@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Phương thức đăng nhập được đề xuất trước 10/11/2026](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r1` | Kiến trúc | PROVISIONAL | Lịch sử |
-| [Username + mật khẩu là chính](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r2` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Xóa tài khoản vĩnh viễn sau xác minh](../../../docs/decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) · `VDR-ACCOUNT-DELETION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Đăng nhập Product bằng Google và quy tắc liên kết tài khoản](../../../docs/decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) · `VDR-AUTH-GOOGLE-SIGN-IN@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) | Hiệu lực · mới nhất |
-| [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) · `VDR-AUTH-REGISTRATION-FLOW@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Đăng ký 3 bước, phiên đăng ký 30 phút, luồng đăng nhập thống nhất và ngoại lệ cho Google](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) · `VDR-AUTH-REGISTRATION-FLOW@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) | Hiệu lực · mới nhất |
-| [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng](../../../docs/decisions/proposals/account/VDR-BOT-ACCOUNT.r1.toml) · `VDR-BOT-ACCOUNT@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng](../../../docs/decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) · `VDR-BOT-ACCOUNT@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot](../../../docs/decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) · `VDR-BOT-TOKEN@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) · `VDR-PERSONAL-LIBRARY@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) · `VDR-PERSONAL-LIBRARY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `D-05` | Auth authority | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L47) PROVISIONAL | ≡ |  |
+| `D-05-C1` | D-05 §11 C1 gửi thư xác thực bằng Resend HTTPS API | Kiến trúc | [r2](../../decisions/proposals/account/D-05-C1.r2.toml) [PROVISIONAL](../../decisions/signoffs/account/D-05-C1.r2.toml) | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L248) PROVISIONAL |
+| `D-05-C2` | D-05 §11 C2 outbox thư trong PostgreSQL của Identity và worker trong serve | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L267) PROVISIONAL | ≡ |  |
+| `D-05-C3` | D-05 §11 C3 giới hạn lạm dụng lấy PostgreSQL làm authority, edge là phòng thủ thêm | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L277) PROVISIONAL | ≡ |  |
+| `D-05-C4` | D-05 §11 C4 fence đình chỉ principal dùng chung tại commit | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L288) PROVISIONAL | ≡ |  |
+| `D-05-C5` | D-05 §11 C5 retention, dọn dẹp định kỳ và phục hồi dữ liệu tạm auth | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L300) PROVISIONAL | ≡ |  |
+| `O-11` | Khôi phục tài khoản khi dùng username + password | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L87) OPEN | [r3](../../decisions/proposals/account/O-11.r3.toml) PENDING · Đặt lại mật khẩu của cùng tài khoản và xử lý phiên | [r2](../../decisions/proposals/account/O-11.r2.toml) PENDING |
+| `O-12` | Quy tắc username và mật khẩu | Sản phẩm | [r2](../../decisions/proposals/account/O-12.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/O-12.r2.toml) | [r3](../../decisions/proposals/account/O-12.r3.toml) PENDING · Nâng mật khẩu mới tối thiểu lên 15 ký tự theo NIST SP 800-63B-4 | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L88) OPEN |
+| `USER-01` | Chưa xử lý nhóm tuổi | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L34) DEFERRED | [r2](../../decisions/proposals/audience-age/USER-01.r2.toml) PENDING · Chỉ mở ngày sinh tự nguyện trong hồ sơ tác giả |  |
+| `USER-08` | Username + mật khẩu là chính | Sản phẩm | [r2](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) PRODUCT_CONFIRMED | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) PROVISIONAL |
+| `VDR-ACCOUNT-DELETION` | Xóa tài khoản vĩnh viễn sau xác minh | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) PENDING |  |
+| `VDR-AUTH-GOOGLE-SIGN-IN` | Đăng nhập Product bằng Google và quy tắc liên kết tài khoản | Sản phẩm | [r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) | ≡ |  |
+| `VDR-AUTH-PASSWORD-ENROLLMENT` | Bỏ thêm mật khẩu sau đăng nhập | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) PENDING |  |
+| `VDR-AUTH-REGISTRATION-FLOW` | Đăng ký 3 bước, phiên đăng ký 30 phút, luồng đăng nhập thống nhất và ngoại lệ cho Google | Sản phẩm | [r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) | ≡ | [r1](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) PENDING |
+| `VDR-AUTH-VERIFIED-EMAIL` | Tạo tài khoản với đúng một email đã xác minh | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) PENDING |  |
+| `VDR-BOT-ACCOUNT` | Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r1.toml) PENDING |
+| `VDR-BOT-TOKEN` | Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot | Kiến trúc | ∅ | [r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) PENDING |  |
+| `VDR-PERSONAL-LIBRARY` | Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) PENDING |
+| `VDR-STAFF-SECURITY` | Tham số bảo mật của phiên Vink Admin (Staff) | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) PENDING |  |
 
 ## 8. Xác thực, dữ liệu và vận hành
 
@@ -96,7 +86,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 - **Ưu tiên** — Must — Pilot (10/11/2026)
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
 - **Nghiệm thu** — Đăng nhập bằng username + mật khẩu tạo cùng loại phiên như hiện nay; bút danh đổi không đổi username; lỗi đăng nhập không tiết lộ username có tồn tại
-- **Đề xuất UX và dữ liệu** — Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: ≥ 10 ký tự, không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`
+- **Đề xuất UX và dữ liệu** — Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự. Code áp mức 15–128 của `O-12@r3` (`PENDING`) cho mật khẩu mới. Đăng nhập vẫn nhận mật khẩu cũ từ 10 ký tự. Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`
 
 ## 14.6. Tìm lại bài trong Tài khoản
 
@@ -141,7 +131,7 @@ Bot là loại tài khoản riêng, có nhãn ở nơi hiện tên tác giả. K
 
 - **Nghiệm thu** — Cấp đồng thời không tạo được token thứ ba còn hiệu lực. Token hết hạn hoặc bị thu hồi bị từ chối từ request kế tiếp. Hai token cùng nộp hai tác phẩm mới trong một ngày: chỉ một lần thành công. Nộp lại A của hôm trước và nộp B lần đầu hôm nay: được, nếu còn chỗ chờ. Bản chờ thứ ba bị chặn và không trừ suất. Bot bị đình chỉ gửi yêu cầu bằng token còn hạn: bị từ chối. Mở lại bot không tự đăng bài. Khi tạo bot không chọn ảnh hoặc khi bỏ ảnh, `avatar_id` để trống, nhãn vẫn dựa trên loại tài khoản. Kiểm từng chỉ số, Ấn và nơi phân phối theo các dòng đã chốt trong [bảng quy tắc](bot-accounts.md#5-số-liệu-ấn-và-phân-phối)
 - **Đề xuất UX và dữ liệu** — Các đề xuất còn chờ gồm chữ “Bot” (Q1), cách đặt hồ sơ và chọn ảnh (N1, N2, trừ ảnh mặc định đã chốt), theo dõi (N3), bình luận (N4, N5), thông báo (N6), không xóa vĩnh viễn (N8) và sitemap (N16). Loại tài khoản cố định từ lúc tạo, bot không giữ vai trò kiểm duyệt, token chỉ mở 12 cặp phương thức và đường dẫn, cổng cấu hình mặc định tắt. [Phân loại từng điểm](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất)
-- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát #1278, #1279, #1280, #1286, #1287, #1288, #1294 và #1295
+- **Phạm vi lát triển khai gốc** — `persistence-api`: #1278, #1279, #1280, với `VINK_AUTOMATION` mặc định tắt. `NOT_IMPLEMENTED`: #1286, #1287, #1288, #1294, #1295
 - **Bằng chứng cần có** — PostgreSQL thật với hai giao dịch cạnh tranh cho trần token, suất ngày và đình chỉ. Ma trận mọi cặp phương thức và đường dẫn trong catalog với token bot
 - **Mốc truy vết trong nguồn** — H1–H4, Q3, Q4, Q7, §3 và N15 của [#1269](https://github.com/loveoverflowcom/vink/issues/1269), chốt ngày 24/12/2026. Chủ sản phẩm xác nhận riêng ảnh mặc định (N1) và cách áp dụng N15 cho ANL-M-06 khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. Cùng ngày, chủ sản phẩm xác nhận N9 và N11 khi rà [#1332](https://github.com/loveoverflowcom/vink/pull/1332). `VDR-BOT-ACCOUNT@r2` và `VDR-BOT-TOKEN@r1` `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

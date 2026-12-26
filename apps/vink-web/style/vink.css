@@ -3734,9 +3734,14 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 #me:has(.vk-account-hero), #page-account:has(.vk-account-hero) { max-inline-size: none; }
 .vk-account-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .vk-account-status { flex: 1 1 16rem; }
+/* The address stays close under the name; the 44 px target reaches past the line instead.
+ * Inline flow keeps the chevron right after the last word when a long address wraps. */
 .vk-account-handle.vk-ui-link {
-  display: inline-flex; align-items: center; max-inline-size: 100%;
-  color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); overflow-wrap: anywhere;
+  position: relative; display: inline-block; min-block-size: 0; max-inline-size: 100%;
+}
+.vk-account-handle::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block-start: 50%;
+  block-size: max(100%, var(--vk-size-hit-target)); transform: translateY(-50%);
 }
 #account-session[data-standing="active"] { justify-items: stretch; }
 /* White space alone separates the two sections: the gap between them stays well above the 12 px
@@ -3784,7 +3789,10 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 #saved-profile-link { display: inline-flex; align-items: center; gap: var(--vk-space-1); min-block-size: var(--vk-size-hit-target); }
 #recent-prev svg { transform: rotate(90deg); }
 #recent-next svg, #saved-profile-link svg, .vk-account-handle svg { transform: rotate(-90deg); }
-#saved-profile-link svg, .vk-account-handle svg { inline-size: 1.1em; flex: none; }
+#saved-profile-link svg { inline-size: 1.1em; flex: none; }
+.vk-account-handle.vk-ui-link .vk-ui-icon {
+  inline-size: 1.25em; block-size: 1.25em; margin-inline-start: 0.125em; vertical-align: -0.3em;
+}
 .vk-library-head > span:not([hidden]) { display: flex; gap: var(--vk-space-2); }
 .vk-library-head button {
   min-inline-size: var(--vk-size-hit-target); min-block-size: var(--vk-size-hit-target);
@@ -4354,6 +4362,9 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   justify-items: stretch;
   inline-size: 100%;
 }
+/* A page whose code is still loading has nothing to hold its place yet: wait in the middle of the
+ * window, clear of the navigation bar, instead of at its top edge. */
+.vk-opening-page { display: grid; place-content: center; min-block-size: min(70svh, 40rem); }
 .vk-discovery #community-stream > :is([data-testid="public-invalid"], [data-testid="public-not-found"], [data-testid="public-unavailable"]) { margin-block: auto; }
 .vk-feed-content, .vk-discovery #public-collection { position: relative; }
 .vk-refresh-progress { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; }
@@ -6174,17 +6185,30 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-profile-avatar-hero__entry:has(#avatar-entry) .vk-profile-avatar-hero__image { cursor: pointer; }
 .vk-profile-avatar-hero__entry > .vk-ui-action {
   position: absolute;
-  inset-inline-end: -4px;
-  inset-block-end: -4px;
+  inset-inline-end: -8px;
+  inset-block-end: -8px;
 }
+/* A 40px badge on the edge of the circle; the 48px target around it stays invisible. */
 #avatar-entry {
+  isolation: isolate;
   inline-size: 48px;
   block-size: 48px;
-  border-radius: var(--vk-radius-control-48);
-  background: var(--vk-primary);
+  background: none;
   color: var(--vk-on-primary);
-  border: 2px solid var(--vk-surface-container-low);
 }
+#avatar-entry .vk-ui-icon { inline-size: 22px; block-size: 22px; }
+#avatar-entry::before, #avatar-entry::after { inset: 3px; border-radius: var(--vk-radius-control-40); }
+#avatar-entry::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  box-sizing: border-box;
+  border: 2px solid var(--vk-surface-container-low);
+  background: var(--vk-primary);
+  background-clip: padding-box;
+}
+#avatar-entry:focus-visible { outline: none; }
+#avatar-entry:focus-visible::before { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
 .vk-profile-avatar-hero__meta { min-inline-size: 0; overflow-wrap: anywhere; }
 .vk-profile-avatar-hero__meta p { margin: 0; white-space: normal; }
 .vk-profile-avatar-hero__meta .vk-ui-identity-name {

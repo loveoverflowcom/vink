@@ -63,7 +63,7 @@ chính/phụ `--vk-space-4`, **không divider**):
   offline" từ trình duyệt. 401 đơn lẻ không thành "phiên đã hết hạn".
 - Mã chẩn đoán chỉ dạng ổn định (`works.list.network`), chữ nhỏ cuối panel; không stack trace,
   token, phản hồi thô.
-- Giới hạn tần suất (429) mới là fixture: API hiện chưa trả 429.
+- API trả 429 khi vượt giới hạn; giữ chữ và nêu lúc thử lại.
 
 ## Chuyển động
 

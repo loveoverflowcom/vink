@@ -97,7 +97,7 @@ Không đưa một số hiệu suất tùy ý thành lời hứa. Trước publi
 
 | Hạng mục | Đại lượng cần đo | Điều kiện quyết định |
 | --- | --- | --- |
-| Reader | Thời gian tới văn bản, tải lỗi, byte ban đầu và tương tác | Tiêu chí SSR đang phát hành: đọc được văn bản trước interactivity. Delta SPA #504 chờ signoff r2: văn bản xuất hiện sau khi trình duyệt khởi động và API xác nhận quyền, shell có trạng thái tải/lỗi và hướng dẫn bật JS. Document tĩnh trả 200 và preview chung trước JS. [ADR](../architecture/edge-frontend.md) |
+| Reader | Thời gian tới văn bản, tải lỗi, byte ban đầu và tương tác | Tiêu chí SSR đang phát hành: đọc được văn bản trước interactivity. Delta SPA #504 chờ signoff r2: văn bản xuất hiện sau khi trình duyệt khởi động và API xác nhận quyền, shell có trạng thái tải/lỗi và hướng dẫn bật JS. Trang công khai động trả đúng status và canonical từ Worker; trang tĩnh khác trả shell 200. [ADR](../architecture/edge-frontend.md) |
 | Editor | Độ trễ gõ/undo, autosave, tài liệu dài và memory | Không phá IME, selection, dấu hoặc trạng thái đã lưu |
 | Moderation | Thời gian machine queue, human queue, tỷ lệ lỗi và đảo quyết định | Không đồng nhất model latency với tổng thời gian được đăng |
 | Đồng bộ | Outbox age, webhook lag, topic duplicates, reconciliation lag | Có cách phát hiện và sửa trạng thái lệch |
@@ -188,8 +188,8 @@ Cột “Trạng thái” dùng nhãn của tài liệu đó: phần **luật** 
 cột “Đề xuất UX/dữ liệu” luôn là `DESIGN_PROPOSED`. **Hiện trạng triển khai từng phần:** `#150`, `#151`, `#157` có lõi thuần + application planning cho publication, moderation evaluator/admin và tombstone lifecycle; `#158` có PostgreSQL + HTTP API v1 cho snapshot, `request-public`, `set-private` và đọc trạng thái của tác giả ([runtime](../domains/publication/implementation.md)); `#152` có backend native username/mật khẩu trong Identity + App ([ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)). [Auth Web](../domains/accounts/web-authentication.md) có đăng ký và đăng nhập. Các phần còn lại (sửa bình luận, xếp hạng) chưa có runtime; hashtag được thay ngày 01/12/2026 bằng [phân loại V2](../domains/discovery/taxonomy-v2.md), nền deterministic đã tích hợp qua #735–#740 (`REAL_AI=NOT_RUN`, `PUBLIC_AI_PROJECTION=OFF`). **11/11/2026** (`ADMIN-MODERATION-20261111`,
 [DecisionDelta §7](product-decision-history.md#7-bổ-sung-11112026--quản-trị-kiểm-duyệt)):
 admin tổng, grant moderator, nhận ca, phản đối cả quyết định của moderator, dừng tự động, điều tra
-riêng và trang “Nội dung đã được ẩn” thay luật cũ của PUB-05 B, MOD-09 và MOD-10; có core thuần,
-model và replay (chưa migration/API/worker/UI). Model
+riêng và trang “Nội dung đã được ẩn” thay luật cũ của PUB-05 B, MOD-09 và MOD-10; hiện trạng
+ở [registry kiểm duyệt](../domains/moderation/implementation.md). Model
 và gap từng action ở [registry](../decisions/product-decision-coverage.md). Không dòng nào đổi nghĩa
 của COM-07/08, MOD-01/05, INV-01..08. **30/11/2026** ([§14.8](#148-quyền-tác-giả-và-giới-hạn-kiểm-duyệt)):
 bỏ gỡ cả bài của admin và điều tra riêng.
@@ -238,7 +238,7 @@ Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (HTG-01�
 
 Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)](../domains/accounts/README.md#acc-03).
 
-**Loại tài khoản (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)).** Đích sản phẩm có hai loại tài khoản: thành viên và bot. Hiện chỉ có thành viên. Bot dành cho chương trình bên ngoài, có nhãn, dùng token có hạn thay cho đăng nhập và chỉ nộp bài để người duyệt. Các điều trong mục này về username, mật khẩu, email và khôi phục chỉ áp cho thành viên. Yêu cầu: [ACC-06](../domains/accounts/README.md#acc-06), mức duyệt ở [MOD-17](../domains/moderation/README.md#mod-17). [Đặc tả tài khoản bot](../domains/accounts/bot-accounts.md) tách điểm đã chốt với điểm đề xuất. Ba proposal còn `PENDING`, chưa có implementation.
+**Loại tài khoản (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)).** Đích sản phẩm có hai loại tài khoản: thành viên và bot. Đã có loại tài khoản, token và 12 thao tác App, mặc định tắt. Bot dành cho chương trình bên ngoài, có nhãn, dùng token có hạn thay cho đăng nhập và chỉ nộp bài để người duyệt. Các điều trong mục này về username, mật khẩu, email và khôi phục chỉ áp cho thành viên. Yêu cầu: [ACC-06](../domains/accounts/README.md#acc-06), mức duyệt ở [MOD-17](../domains/moderation/README.md#mod-17). [Đặc tả tài khoản bot](../domains/accounts/bot-accounts.md) tách điểm đã chốt với điểm đề xuất. Ba proposal còn `PENDING`; mức duyệt, nhãn và bộ lọc số liệu chưa có.
 
 **Hiện trạng `persistence-api`.** Backend native có đăng ký và đăng nhập bằng username/mật khẩu
 (#152). Tài khoản có hai phương thức đăng nhập giữ cùng principal, bút danh và quyền với nội dung. Đăng ký mới yêu cầu phiên khách và đúng một địa chỉ email chuẩn hóa đã được xác minh trước khi tạo tài khoản. Mã chờ xác minh chưa cấp subject, principal hoặc phiên. Tài khoản chỉ dùng mã email vẫn hợp lệ.
@@ -282,7 +282,7 @@ sản phẩm. [Hợp đồng liên miền](../domains/social-graph/architecture.
 Yêu cầu và điều kiện liên quan: [Hồ sơ và Theo dõi (SOC-ID-01…SOC-LIFE-02)](../domains/social-graph/README.md#soc-id-01).
 
 Ngày 18/11/2026 chủ sản phẩm chốt mốc setup trong [#290 r2](https://github.com/loveoverflowcom/vink/issues/290).
-Phần ghi vào [registry](../decisions/README.md#social-graph) còn `PENDING`. Riêng SOC-PRIV-01,
+Phần ghi vào [registry](../domains/social-graph/README.md#quyết-định-theo-revision) còn `PENDING`. Riêng SOC-PRIV-01,
 `USER-01@r1 DEFERRED` đang hoãn cả ngày sinh. Chỉ mở thu thập ngày sinh khi revision ngoại lệ
 có hiệu lực. Age gate, nhóm tuổi và parental consent tiếp tục hoãn. Các phương án sản phẩm còn
 mở, phụ thuộc Account và phạm vi từng lát nằm trong [hợp đồng](../domains/social-graph/architecture.md).
@@ -303,7 +303,7 @@ mình mà không bị ngập hay rò rỉ dữ liệu đã mất quyền; ngư�
 [notifications.md](../domains/notifications/architecture.md), hợp đồng dữ liệu/sự kiện nằm ở
 [HTTP/internal contract v1](../../services/vink-app/contracts/http/v1/notifications.md), bảng truy vết
 và bàn giao nằm ở [registry phát triển](../domains/notifications/implementation.md), và các proposal TOML
-chờ signoff nằm ở [kho quyết định](../decisions/README.md#thông-báo-notifications-v1).
+chờ signoff nằm ở [kho quyết định](../domains/notifications/README.md#quyết-định-theo-revision).
 
 Yêu cầu và điều kiện liên quan: [Thông báo (NOTIF-01…NOTIF-10)](../domains/notifications/README.md#notif-01).
 
@@ -311,9 +311,9 @@ Yêu cầu và điều kiện liên quan: [Thông báo (NOTIF-01…NOTIF-10)](..
 - *Quyết định sản phẩm:* `N1–N8` và `P-01..P-14` (`NOTIF-01..10`) là `PRODUCT_CONFIRMED` trong brief Epic `#305` R1–R3 (18/11/2026); proposal [VDR-NOTIFICATIONS@r1](../decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) đang `PENDING` chờ signoff theo `VDR-DECISION-SIGNOFF@r1`.
 - *Delta ngày 20/11/2026:* Chủ sản phẩm chốt “Có, báo Ưng” và trích đoạn từ Gateway theo [#365](https://github.com/loveoverflowcom/vink/issues/365); [VDR-NOTIFICATIONS@r2](../decisions/proposals/notifications/VDR-NOTIFICATIONS.r2.toml) giữ `PENDING`.
 - *Quyết định kiến trúc:* hướng `K1–K6` (`ARCHITECTURE_DIRECTION_CONFIRMED` trong brief), delta Gateway `#348`/`#365` và mở rộng `P-08` cho Thấm nằm ở [VDR-NOTIFICATIONS-CONTRACT@r1](../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml), [VDR-NOTIFICATIONS-CONTRACT@r2](../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r2.toml) và [LVE-PR-02-03-CHOICE-12@r2](../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) (đều `PENDING`; `LVE-PR-02-03-CHOICE-12@r1` `DESIGN_PROPOSED` vẫn đang hiện hành).
-- *Mức triển khai* — App producer/relay (`#346`), Notification Service (`#347`), App Gateway inbox/quyết định riêng/Thấm công khai + trích đoạn nhận xét (`#348`/`#391`) ở mức `persistence-api`. Producer, rollup và DTO runtime cho **Ưng nhận xét** (`#365`) còn chờ; UI thuộc `#364`.
+- *Mức triển khai* — App producer/relay (`#346`), Notification Service (`#347`), App Gateway inbox/quyết định riêng/Thấm công khai + trích đoạn nhận xét (`#348`/`#391`) ở mức `persistence-api`. **Ưng nhận xét** (`#365`) có producer, rollup và DTO; UI ở [registry §11](../domains/notifications/implementation.md#11-web-r4-486).
 - *Bằng chứng* — [Registry Notifications](../domains/notifications/implementation.md) ghi đầy đủ bằng chứng PostgreSQL và HTTP theo từng ranh giới.
-- *Hoãn (`DEFERRED`):* Follow Notifications (`#284`), gửi/soạn/sửa/rút/ủy quyền/broadcast thông báo quản trị (`P-05`), push OS, email thông báo, WebSocket/SSE, preference UI nâng cao, và mọi UI native/CMP (`P-14A`) đều `DEFERRED`.
+- *Hoãn (`DEFERRED`):* Follow Notifications (`#284`), gửi/soạn/sửa/rút/ủy quyền/broadcast thông báo quản trị (`P-05`), email thông báo, WebSocket/SSE, preference UI nâng cao, và mọi UI native/CMP (`P-14A`) đều `DEFERRED`. Web Push có code, chưa bật production ([NOTIF-11](../domains/notifications/README.md#notif-11)).
 
 ## 17. Lượt xem tác phẩm (Work views)
 
@@ -365,7 +365,7 @@ Yêu cầu và điều kiện liên quan: [Lượt xem (VIEW-01…VIEW-13)](../d
   đường ghi `#341`, đọc tác giả `#342`, thu nhận HTTP + tracker Reader `#343` (PR1) và giao diện
   Bàn viết `#514` (PR2). Xóa tài khoản tác giả (#550) và [xóa tác phẩm](../domains/publication/implementation.md#tác-giả-xóa-tác-phẩm-691)
   (#691) cùng xóa số liệu theo `OQ-2`. Admin gỡ cả bài bị bỏ từ 30/11/2026 (§14.8).
-  Dòng số liệu trên thẻ công khai là `NOT_IMPLEMENTED`. Chưa chốt kiến trúc đọc số cho thẻ.
+  Thẻ Khám phá, Đang theo dõi và hồ sơ hiện Thấm, Nhận xét, Lượt xem theo r6 (#1191).
 - *Ngoài phạm vi §17:* số công khai ở Reader, danh sách người xem,
   dashboard/biểu đồ, xếp hạng, Notifications, CMP/native và admin gỡ cả bài.
 

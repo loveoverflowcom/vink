@@ -29,16 +29,9 @@ Các khẳng định ở §1 của epic được đọc lại trên source, khô
 | Preview reply đã batch | `unnest($1::uuid[]) … CROSS JOIN LATERAL … LIMIT $3` trong cùng file | Đúng; chưa có số đo (DISC-05) |
 | Paging ASC, mặc định 20/tối đa 50, preview 3 | `page.rs`: `DEFAULT_PAGE`, `MAX_PAGE`, `PREVIEW_REPLIES` | Đúng; keyset không là snapshot xuyên request |
 | Grant kiểm duyệt kiểm lại tại commit, tự né | `discussion_moderator_grants … FOR SHARE`; `policy::authorize_moderation` | Đúng |
-| Đình chỉ chặn người gửi | `http/mod.rs` `Actor`: principal bị đình chỉ thành `None` **khi resolve request**; transaction gửi không đọc lại | Chỉ là kiểm trước transaction. Fence tại commit vẫn là blocker D-05 |
+| Đình chỉ chặn người gửi | `http/mod.rs` `Actor`: principal bị đình chỉ thành `None` **khi resolve request**; transaction gửi không đọc lại | Lúc đó chỉ kiểm trước transaction; nay mọi lệnh ghi kiểm đình chỉ tại commit |
 
-**Audit hardcode `pending` (bàn giao AC-09 cho DISC-02/03).** Trạng thái đầu hiện được viết cứng ở:
-`PgStore::submit_comment` (`CommentState::SUBMITTED` khi INSERT), `Vink::submit_comment`
-(`SubmitOutcome::Created` → `OwnStatus::Pending`), doc của `SubmissionDecision::Insert`, fixture
-`discussion.comment.submit.response.json` (`"status": "pending"`), nhánh copy “Đang chờ duyệt” của
-`apps/vink-web/src/discussion_state.rs` và index hàng đợi `WHERE review = 'pending'`. Bảng
-`comments` chưa có cột provenance (policy, reason). Các chỗ này **vẫn đúng** vì `premoderation.v1`
-là policy hiệu lực duy nhất. Trước khi một policy khác được chọn được, DISC-02/03 phải đưa INSERT
-qua `Admission::initial_state`, lưu provenance và trả trạng thái thật ở replay/HTTP/consumer.
+Từ DISC-02/03, INSERT ghi `Admission::initial_state` cùng provenance ([§7](#7-lát-disc-0203--đường-gửi)).
 
 ## 2. Phản biện trước khi triển khai
 
@@ -139,8 +132,8 @@ read model public/private (CHOICE-02), số đo truy vấn và giới hạn curs
 
 **Đánh đổi đã chấp nhận:** các lệnh gửi của **cùng** một principal tuần tự hóa trên hàng
 principal, và chờ cả lần lưu thẻ nháp của người đó (và ngược lại); người khác không bị ảnh hưởng.
-Xem lại nếu đo thấy chờ đáng kể. Gỡ, bật/tắt và quyết định kiểm duyệt **chưa** có fence đình chỉ
-tại commit; Identity thu hồi phiên nhanh tới đâu vẫn là việc của D-05.
+Xem lại nếu đo thấy chờ đáng kể. Gửi, gỡ, bật/tắt và
+kiểm duyệt đều kiểm đình chỉ tại commit.
 
 **Migration — lock budget và backout:** `ADD COLUMN` có default hằng chỉ đổi catalog; CHECK và
 trigger giữ `ACCESS EXCLUSIVE` trên `comments` trong lúc kiểm hàng cũ, ngắn với cỡ dữ liệu pilot.

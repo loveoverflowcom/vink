@@ -19,8 +19,8 @@ Bốn chiều trạng thái:
 3. **Implementation level:** `persistence-api` + `worker-provider` (evaluator kịch bản; từ
    #536 chạy mặc định ở mọi profile, production chỉ có `approve`; OpenAI omni-moderation bật bằng
    cấu hình, [mục 3.2](#32-openai-omni-moderation)) + `web` + governance cho bình luận: reader thay thế, hàng ca tác phẩm, phản đối,
-   dừng/bật tự động và kiểm quyền tại commit. ADM-01@r3 dùng bổ nhiệm cho một principal trên cả Works và Comments. Chưa có ca bình
-   luận, UI kiểm duyệt bình luận hay UI quản lý grant/nhóm.
+   dừng/bật tự động và kiểm quyền tại commit. ADM-01@r3 dùng bổ nhiệm cho một principal trên cả Works và Comments. Vink Admin có
+   màn duyệt, ẩn, khôi phục nhận xét và màn bổ nhiệm Moderator. Bình luận chưa dùng `ReviewCase`.
 4. **Verification evidence:** xem mục 7.
 
 Lệnh nội bộ `vink-app moderator appoint|renew <principal> <RFC3339|never> <note>` và
@@ -39,7 +39,7 @@ Kiểm bằng `cargo xtask verify web --scenario moderator-review` và PG `moder
 
 ### User Report V1 (#800)
 
-Mức triển khai `persistence-api` của #800 áp dụng [OP-05 A](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin) theo lựa chọn
+Mức triển khai `persistence-api` của #800 áp dụng [OP-05 A](README.md#mod-16) theo lựa chọn
 của Mạnh ngày 04/12/2026. App yêu cầu phiên Product và standing Active theo [MOD-16](README.md#mod-16).
 App ghim phiên bản đích khi gửi. PostgreSQL nhận biên nhận theo người gửi và key, gom báo cáo nội dung
 chưa kết thúc theo phiên bản, và dùng bộ đếm hạn mức hiện có. Hàng chờ Product đòi một bổ nhiệm Moderator
@@ -280,7 +280,7 @@ hay phạm vi AI. [Đọc công khai](../writing/editor-images.md#đọc-ảnh-c
 | `GET` | `/api/v1/moderation/works/queue` | Product có bổ nhiệm còn hiệu lực; Staff có ghế Admin. Chỉ liệt kê ca mà người gọi có quyền và không phải tự né. |
 | `GET` | `/api/v1/moderation/comments` | Staff có ghế Admin. Product cần bổ nhiệm Moderator còn hiệu lực. Lọc sẵn phạm vi tác phẩm và tự né trước `pending_total` và phân trang (`can_decide` luôn `true` trên từng mục trả về). |
 | `POST` | `/api/v1/moderation/comments/{id}/decisions` | Kiểm lại standing, phạm vi, hạn và tự né (`403 moderator_recused`) sau khóa. Audit ghi provenance đã dùng. |
-| `GET` | `/api/v1/moderation/works/cases/{id}` | Như trên. Trả snapshot đã gửi (`document`, `content_digest`), lịch sử ghi chú. Ca trên tác phẩm của chính mình trả `403 recused`. Hiện vẫn trả snapshot cho ca đã kết luận hoặc đã đóng khi tác phẩm còn audience công khai; lệch MOD-15 từ 30/11/2026, PR2 của #690 sửa. |
+| `GET` | `/api/v1/moderation/works/cases/{id}` | Như trên. Trả snapshot đã gửi (`document`, `content_digest`), lịch sử ghi chú. Ca trên tác phẩm của chính mình trả `403 recused`. Ca đã kết luận hoặc đã đóng chỉ trả snapshot khi đúng bản đó đang công khai; còn lại `404` (MOD-15). |
 | `POST` | `.../cases/{id}/claim`, `release`, `note`, `escalate`, `takeover` | Theo core `ReviewCase`, fence `expected_version`. |
 | `POST` | `.../cases/{id}/conclude` | `approved`/`rejected` (bác cần lý do), fence ca + `DecisionVersion`. |
 | `GET`/`POST` | `/api/v1/staff/moderation/grants`, `POST .../grants/{id}/revoke` | Admin. |
@@ -296,7 +296,7 @@ Ghi chú và lịch sử quyết định đã duyệt vẫn giữ người thự
 
 Các thao tác dùng ghế Admin đi qua `/api/v1/staff`. Hai cửa Works/Comments dùng chung writer,
 với nguồn quyền của bề mặt tương ứng. Takeover, phản đối của nhân sự, grant, nhóm, automation
-và metadata tuyển tập chỉ ở Staff. Chi tiết method, cache, alias và caller nằm trong
+chỉ ở Staff. Chi tiết method, cache, alias và caller nằm trong
 [kiểm kê #745](staff-router.md). #747 Q02–Q05 chốt Product Session và preset cho lát Moderator V1.
 
 ## 5. Trang ở URL cũ (`O-17@r2`)
@@ -372,7 +372,7 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
   Khi còn con trỏ công khai trên revision khác, quyết định sửa sai chỉ cập nhật hồ sơ của bản đích
   và không phát thông báo. Dòng quyết định mới, con trỏ và thông báo nếu có cùng chốt trong PostgreSQL.
 - Decoder Vink Admin dùng fixtures App cho bốn route phản đối và các route lịch sử, sửa sai.
-  Chỗ sử dụng UI thuộc lát sau. Quyền phân loại phản đối của Product Moderator vẫn theo OP-02
+  Vink Admin gọi các route này ở trang tác phẩm, nhận xét và phản đối. Quyền phân loại phản đối của Product Moderator vẫn theo OP-02
   đang mở. Các proposal `ADM-04@r3` và `O-15@r3` vẫn ở `PENDING` trong registry.
 
 ## 7. Web kiểm duyệt
@@ -380,12 +380,14 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
 Từ [#555](https://github.com/loveoverflowcom/vink/issues/555), Product Web đã bỏ màn hình quản trị.
 Trang Tôi không thăm dò quyền hàng chờ. Ba URL cũ của nhân sự dẫn tới trang 404;
 `/:author` chỉ phân giải hồ sơ khi segment bắt đầu bằng `@`. [Đặc tả V1](community-moderation-v1.md)
-ghi trải nghiệm Moderator trên Product và lịch sử dành cho Vink Admin Staff còn cần triển khai.
+ghi trải nghiệm Moderator: Product Web có hàng chờ và màn duyệt tác phẩm tại `/moderation`; Vink
+Admin có lịch sử và sửa sai.
 
 | Đường dẫn | Người dùng và chức năng |
 | --- | --- |
-| `/ban-viet?review={id}` | Tác giả mở chi tiết trong Bàn viết để xem trạng thái, lý do, lịch sử quyết định và phản đối. |
-| `/ban-viet/{id}/kiem-duyet` | URL tương thích chuyển đến chi tiết trong Bàn viết. |
+| `/desk?review={id}` | Tác giả mở chi tiết trong Bàn viết để xem trạng thái, lý do, lịch sử quyết định và phản đối. |
+| `/ban-viet?review={id}`, `/ban-viet/{id}/kiem-duyet` | URL cũ, `301` tới `/desk?review={id}`. |
+| `/moderation`, `/moderation/cases/{id}` | Moderator mở hàng chờ và màn duyệt tác phẩm. |
 | `/api/v1/moderation/*`, `/api/v1/staff/moderation/*` | Sau #745, Product dùng grant theo target tại các route được mount; Admin dùng Staff. [Kiểm kê router](staff-router.md) ghi từng method, bề mặt và phép kiểm. |
 
 Khi mở lại chi tiết hoặc sau khi gửi phản đối, Bàn viết đọc snapshot mới. Nếu kết quả ghi
@@ -417,70 +419,17 @@ CLI `vink-app admin add|list|remove` nhả connection trước khi đóng pool; 
 
 ## 9. Bằng chứng và giới hạn
 
-- [Admin R2 #929](https://github.com/loveoverflowcom/vink/issues/929) ·
-  [Đối chiếu bốn nhóm Staff](https://github.com/loveoverflowcom/vink/pull/1113).
-  Tại `aaf5cc44a14263cb84cbe6cf5c40f26a5f023d2a`,
-  `cargo xtask verify web --scenario admin-system --capture full` đạt 263 kiểm tra
-  trên Chrome 159, App, Identity và PostgreSQL riêng. Phiên Staff thứ hai đối chiếu
-  bổ nhiệm, dừng khẩn và kết luận phản hồi. Nhật ký có 34 sự kiện trên hai trang.
-  Đã kiểm giờ xác thực lại và hết phiên, đổi bộ lọc, thử lại, focus, Back và mất ghế.
-  128 cặp ảnh với `76c38658378055c2e414ff7fe48b527de57f05ce` trước I4, khi I1–I3
-  đã có, gồm 8 vùng × 320/390/834/1440 px × sáng/tối × chữ gốc 100/200%, giảm chuyển động.
-  Ở 834 px và chữ 200%, tên quản trị viên đã xuống dưới nhãn. Tại 320 px, một số từ
-  trong thẻ vận hành còn ngắt dòng giữa từ. Đã rà mẫu 00–15 ngày 08/12 của
-  [#914](https://github.com/loveoverflowcom/vink/issues/914), tập trung 10, 11 và 14.
-  Gói riêng có mục lục và SHA-256, chờ đích Drive. Chưa đủ ảnh trạng thái 14,
-  thiết bị thật, chữ cấp hệ điều hành, VoiceOver, xác nhận từng màn còn lại và
-  nghiệm thu [#877](https://github.com/loveoverflowcom/vink/issues/877).
-  Ba host có entry JS/WASM riêng. Đồ thị phụ thuộc thường trên wasm32 không nối
-  chéo Product, Admin và Preview. 14 tệp Admin khớp manifest. Đã kiểm gói Preview
-  tại `18bdd051` (chỉ khác tài liệu) và [Chrome trên CI](https://github.com/loveoverflowcom/vink/actions/runs/49469438083/job/152286199635)
-  ở bản ghép `ab00febf`. Chưa có mốc HTTP cùng bộ dữ liệu của #801 để so hiệu năng.
+| Phạm vi | Lệnh hoặc suite | Kết quả ghi nhận |
+| --- | --- | --- |
+| Vink Admin, bốn nhóm Staff | `cargo xtask verify web --scenario admin-system --capture full` | 263 kiểm tra PASS tại `aaf5cc44a14263cb84cbe6cf5c40f26a5f023d2a` ([PR #1113](https://github.com/loveoverflowcom/vink/pull/1113)) |
+| Phản đối và thông báo (#732) | `cargo xtask verify postgres app --filter work_moderation` | 29 ca PASS ([PR #757](https://github.com/loveoverflowcom/vink/pull/757)) |
+| Evaluator → Thông báo → Bàn viết | `cargo xtask verify web --scenario evaluator-message --capture checks` | PASS tại `779f9dfd7ce0ef9f0d52664b66657cdbd9cd38b7` |
+| Cấu hình evaluator (#536) | `evaluation_worker::tests`, `tests/postgres/work_moderation.rs` | Theo SHA của từng PR |
+| Model và replay | `cargo xtask verify discussion` | Số bước ở [behavior/publication](../../../services/vink-app/behavior/publication/README.md); Apalache `NOT_RUN` |
 
-- #732: `cargo xtask verify postgres app --filter work_moderation` đạt 29 ca
-  với runtime đã báo ở [PR #757](https://github.com/loveoverflowcom/vink/pull/757).
-  Bao phủ quyền admin, payload đầu tiên, legacy bỏ trường, NULL, khoảng trắng và
-  rollback quyết định/outbox. Chrome `evaluator-message` ở
-  `81c3f22f8064902f80a87e535dc7da5b3221878c` dùng Identity, PostgreSQL, worker
-  với evaluator có kịch bản và relay thật. Cả giữ nguyên và đảo commit khi worker
-  và receiver dừng, rồi giao đúng sự kiện qua tiến trình mới. Kiểm phiên bản stale,
-  quyền non-owner, đóng hồ sơ khi riêng tư/xóa, và đảo R2 giữ ý định gửi R3 cùng
-  con trỏ Reader R1. Chrome cũng kiểm lỗi validation giữ lý do chưa gửi và đổi
-  phiên dọn dữ liệu riêng. Ma trận 320/390/834/1440 px × sáng/tối × chữ 100%/200%
-  chạy với giảm chuyển động. Cảm ứng và bộ gõ qua Chrome mô phỏng. Lượt tập trung
-  `cargo xtask verify web --scenario evaluator-message --capture checks` ở
-  `779f9dfd7ce0ef9f0d52664b66657cdbd9cd38b7` qua đủ bốn tổ hợp Bàn viết và
-  Thông báo, mỗi nơi gửi với lý do hoặc bỏ trống. So lý do trong biên nhận riêng,
-  xác nhận replay giữ payload đầu, và đếm outbox trước/sau lúc nộp.
-
-  IME hệ điều hành là NOT_RUN. Dùng bộ gõ tiếng Việt sẵn có trên thiết bị thử để
-  nhập “Đề nghị xem lại hồ sơ” trong form thật tại mỗi điểm vào. Trong lúc ghép dấu,
-  kiểm nút gửi đang khóa. Chốt composition, gửi một lần, rồi đọc lại chi tiết riêng
-  và đối chiếu nguyên văn lý do, một biên nhận và số sự kiện lúc nộp.
-- #536: `evaluation_worker::tests` phủ ma trận cấu hình (không biến/rỗng, `disabled`, `manual`,
-  kịch bản production/local, giá trị sai, `manual` + kịch bản). `tests/postgres/work_moderation.rs`
-  dùng đúng cài đặt production: request-public → mock → công khai đúng revision và đọc qua reader,
-  provenance theo job, admin dừng qua hai lần khởi động, `manual` không dùng lại kịch bản đã gắn,
-  kịch bản khác `approve` ở production chuyển người, rút riêng tư và quyết định người trước finish.
-  Kết quả chạy theo SHA ghi trong PR.
-- `cargo xtask verify postgres`: `tests/postgres/work_moderation.rs` phủ claim cũ/dừng giữa claim
-  và commit, gửi khi dừng, retry, ca/grant/nhóm/tự né; thêm CLI admin có timeout, reader hidden,
-  ghi bình luận bị chặn/tự gỡ/công khai lại, phản đối gửi đồng thời, admin final, kết luận đồng
-  thời, phiên bản cũ, riêng tư và ý định đã chuyển sang bản mới. Chuỗi upgrade/backout dùng
-  migration thật; không phải model evidence. `tests/postgres/comment_moderation_governance.rs` phủ
-  đường kiểm duyệt bình luận với admin/grant cá nhân/nhóm/kế thừa, tách `works`/`comments`, phạm
-  vi `WorkId`, tự né, fallback provenance, phân trang/cursor khi thu hẹp quyền, tác phẩm ẩn/rút
-  duyệt (`O-03@r2`), schema provenance/upgrade/backout và hậu kiểm. Các test dùng khóa và
-  `pg_blocking_pids` cho thu hồi grant, bỏ ghế, rời nhóm, quyền mới xuất hiện trong lúc chờ và
-  quan hệ khóa với FK của ca hoặc kết luận phản đối.
-- `cargo xtask verify discussion`: M3 có `ReviewWithdrawn`, 53/53 bước qua pure production và
-  counterexample `mutatedWithdrawnStep` (không được để lộ body). M1 64 và M4 105 giữ nguyên.
-  Simulation có biên; Apalache `NOT_RUN`. M3 không mô hình hóa HTML hay tên tác giả.
-- `cargo xtask verify web --scenario review`: ca duyệt, kết luận, đảo quyết định qua API;
-  SSR/hydration/cache trang bị gỡ, tác giả gửi phản đối trong Bàn viết, ẩn bài và công khai lại. Ảnh desktop/mobile ở output lane; snapshot riêng không nằm trong SSR.
-- Kết quả chạy, SHA và CI của phần hoàn thiện ở [PR #171](https://github.com/loveoverflowcom/vink/pull/171).
-  Danh sách trên là phạm vi suite; chỉ kết quả trên đúng SHA mới là bằng chứng PASS. CI merge #170
-  (`25dc464`) bị hủy ở Web sau CLI cấp ghế admin, không phải bằng chứng smoke reader đã qua.
+Chưa kiểm: IME hệ điều hành, VoiceOver, thiết bị thật và nghiệm thu
+[#877](https://github.com/loveoverflowcom/vink/issues/877). Chi tiết từng lượt chạy:
+[bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/moderation/implementation.md#9-bằng-chứng-và-giới-hạn).
 
 ## 10. Hai queue hữu hạn (#205)
 
@@ -491,7 +440,7 @@ Mức triển khai hiện tại `persistence-api`. Phần Web dưới đây ghi 
 `cef5662c19d3db1219bab14d197b5413f203aa816c99eaa11e8f2c31688091c2`.
 
 - Ca tác phẩm `/api/v1/moderation/works/queue/page` và admin open appeals
-  `/api/v1/moderation/appeals/page` trả `items`, `next_cursor`, `authority_key`.
+  `/api/v1/staff/moderation/appeals/page` trả `items`, `next_cursor`, `authority_key`.
   Mặc định 50, tối đa 100; oldest-first `(created_at,id)`; lookahead chỉ từ tập được phép.
 - CHOICE-01 A: envelope trên route `/page`; route cũ giữ array hữu hạn và `Link rel=next`.
   Chỉ tương thích dạng array với bundle cũ: bundle đó bỏ qua Link và chỉ thấy trang đầu. Rollout
@@ -522,8 +471,6 @@ history `/works/{work}/appeals`, revision/decision history và ghi chú chi ti�
 hiện có, chưa được phân trang trong #205. Không có private durable cache, SSR private payload,
 offline moderation, native consumer hay thay luật grant/expiry/recusal/admin.
 
-LayoutSpec. Bằng chứng final code và giới hạn được ghi
-
 ### Lời nhắn riêng tư của evaluator (#638)
 
 Worker phân loại output trước giao dịch. Duyệt và từ chối cần lời nhắn hợp lệ; từ chối còn cần mã chính sách đã biết. Giới hạn kỹ thuật 600 Unicode scalar sau trim, từ chối ký tự điều khiển, điều khiển hướng chữ và dấu markup góc. Output sai đi theo `invalid_output`. Cùng giao dịch quyết định, worker ghi `evaluator_message` ở hàng lịch sử gắn evaluation ID. State đọc qua đúng khóa work/revision/decision_version. Đổi provider hoặc khởi động lại worker không tạo thêm công việc cho các bài đã duyệt.
@@ -537,4 +484,5 @@ công khai vẫn đọc được theo con trỏ. Can thiệp chỉ mở trên b�
 gửi duyệt. Admin đọc phản đối đang mở trên đúng revision và decision version bị phản đối.
 Khi đổi intent, case cũ hết quyền và job cho revision cũ bị thu hồi trong transaction.
 Khi tác giả chuyển riêng tư hoặc xóa, quyền hết ngay ở snapshot đọc kế tiếp. Lệnh CLI admin remove
-chỉ quản lý ghế admin. Work evaluator hiện hành chạy kịch bản theo job và chỉ sử dụng binding.
+chỉ quản lý ghế admin. Evaluator mặc định là mock theo job; `openai-moderation` gửi tiêu đề và
+nội dung bản đã nộp ([mục 3.2](#32-openai-omni-moderation)).

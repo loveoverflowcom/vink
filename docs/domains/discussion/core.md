@@ -6,16 +6,16 @@ hệ thống. **Lát cắt 1** (#49, nền `develop@8045d45`) thêm core cấu t
 **Lát D2T-02a** (nền `develop@31a62b1`) thêm domain vòng đời, use case application, migration
 và adapter PostgreSQL. **D2T-02b** thêm HTTP API v1 + contract fixtures
 ([contract](../../../services/vink-app/contracts/http/v1/README.md#discussion-d2t-02b)): đọc, gửi, gỡ
-của chính mình, bật/tắt; không có route kiểm duyệt. Production chưa có auth authority nên lệnh
-ghi trả `401`. **D2T-02c** thêm authority kiểm duyệt: ban đầu dùng grant trong database do lệnh vận hành
+của chính mình, bật/tắt; không có route kiểm duyệt. Lệnh ghi cần phiên Identity; khách
+nhận `401`. **D2T-02c** thêm authority kiểm duyệt: ban đầu dùng grant trong database do lệnh vận hành
 `vink-app moderator` cấp/thu hồi, sau đó nối vào directory quản trị kiểm duyệt
 (`moderation_admin_seats`, grant cá nhân/nhóm `comments` phạm vi toàn Vink hoặc `WorkId`, cùng
 grant kế thừa `discussion_moderator_grants` qua migration `20261119000000`), kiểm lại standing,
 thành viên nhóm và hiệu lực quyền ở đọc hàng chờ và trong transaction của từng quyết định, tự né
 bình luận của mình và tác phẩm của mình, lọc phạm vi và tự né ngay trước `pending_total`/phân
 trang, lý do bắt buộc khi từ chối/gỡ (người viết thấy lý do từ chối), hàng đợi + route kiểm
-duyệt. D2T-03 bổ sung UI đọc/giao tiếp ghi tại Web reader; production auth và UI kiểm duyệt bình
-luận chưa có.
+duyệt. D2T-03 bổ sung UI đọc/giao tiếp ghi tại Web reader; màn
+kiểm duyệt nhận xét ở Vink Admin.
 **Lát hoàn thiện core #41** (nền `develop@33688b1`) thêm quyết định thuần cho reaction
 (D2T-INV-08), model Quint `reaction.qnt`, receipt/retry trong `lifecycle.qnt` (D2T-INV-06) và
 Kani cho cấu trúc, receipt, reaction, tally và cursor; không đổi SQL, migration, API hay UI.
@@ -38,7 +38,8 @@ test ghi đồng thời không deadlock. Quyết định, số đo và ma trận
 
 > **10/11/2026:** tài liệu này mô tả **code hiện có** (tiền kiểm bởi người có grant, không sửa bình
 > luận). Hướng đích do chủ sản phẩm chốt — trợ lý AI quyết định, sửa bình luận có dấu “Đã sửa”,
-> thảo luận còn đọc được trên trang thay thế khi tác giả xóa bài — chưa có code; xem
+> thảo luận còn đọc được trên trang thay thế khi tác giả xóa bài. Trang thay thế, rút bài, outbox và
+> thông báo đã có; còn thiếu sửa bình luận, evaluator AI cho bình luận, lưu bền reaction và sticker. Xem
 > [admission §8](admission.md#8-hướng-đích-sau-quyết-định-10112026),
 > [sửa bình luận](comment-editing.md) và [registry đích](../../decisions/product-decision-coverage.md).
 > Registry, fixture và replay ở đây không bị sửa để khớp hướng đích.
@@ -84,8 +85,8 @@ thuần (`domain/discussion/reaction.rs`), chưa có bảng, store, route, contr
 
 - **Tiền kiểm:** bình luận mới luôn `pending` (COM-02, D-08). Không có sửa bình luận (D-08 chặn sửa
   công khai cho tới khi có gate). Quyết định duyệt/từ chối/gỡ gắn `ModerationVersion`. Từ #120,
-  “luôn `pending`” là kết quả của `decide_initial_review(premoderation.v1)`; store/HTTP vẫn viết cứng
-  `pending` (audit ở [admission](admission.md#1-baseline-đối-chiếu-tại-head-thực-thi-ac-01)).
+  “luôn `pending`” là kết quả của `decide_initial_review(premoderation.v1)`; store ghi
+  `Admission::initial_state` cùng provenance ([admission §7](admission.md#7-lát-disc-0203--đường-gửi)).
 - **Hai trục:** `removal` (null/author/moderation) tách `review` (pending/approved/rejected). Chỉ
   present + approved là công khai; người viết thấy trạng thái bình luận của mình.
 - **Duyệt:** `ModerationDirectory` áp dụng ghế admin, grant `comments` cá nhân/nhóm và grant
@@ -148,7 +149,7 @@ fixture sinh từ model là oracle để replay input qua Rust, không là imple
 | D2T-INV-06 — COM-01/04 | `lifecycle.submitWith`, `idempotentSubmission`, `premoderatedSubmission` (receipt trước gate đóng); trace `submission_retry`; counterexample `receipt-retry` | `CommandKey`, `PayloadDigest`, `decide_submission` (receipt trước mọi gate); replay dùng digest thật của (work, target, body NFC/NFD) | `concurrent_retries_with_one_key_create_exactly_one_comment`, idempotency trong test pending | [`submission_receipts_take_precedence_and_inserts_pass_every_gate`](../../../services/vink-app/src/domain/discussion/proofs.rs): mọi digest 32 byte × receipt × công khai × mode × target | Retention receipt, endpoint trạng thái lệnh; receipt của reaction không cần (generation fence) |
 | D2T-INV-07 — MOD-02, INV-07, COM-08, ADM-01/03 | `lifecycle.moderate`, `writeAuthority`, `versionedLifecycle`; trace `moderation_authority`; counterexample `author-recusal` | `ModerationAction::apply`, `ModerationDirectory::{resolve, capability_scope}` (ghế admin, grant cá nhân/nhóm `comments` global/`WorkId`, grant kế thừa, tự né), `authorize_moderation` (domain + replay), `ModerationVersion`, provenance `legacy_grant`/`governance_grant`/`admin` | `moderation_is_version_bound_audited…`, `moderation_authority_is_a_revocable_grant_rechecked_at_commit`, `moderators_recuse_from_their_own_comments_and_their_own_works`, `the_http_moderation_api_keeps_every_outcome_distinct`, và [`tests/postgres/comment_moderation_governance.rs`](../../../services/vink-app/tests/postgres/comment_moderation_governance.rs) (admin/grant/nhóm/kế thừa, tách capability, phạm vi `WorkId`, tự né, fallback, phân trang/cursor, schema/upgrade/backout, barrier race không deadlock) | [`moderation_decisions_are_version_bound_and_removal_is_terminal`](../../../services/vink-app/src/domain/discussion/proofs.rs): mọi version `i64` × hành động | Worker/job fencing, comment cases/appeal/hide-restore, UI kiểm duyệt bình luận, cảnh báo backlog |
 | D2T-INV-08 — COM-06 | [`reaction.qnt`](../../../services/vink-app/behavior/discussion/reaction.qnt): `noBlindToggle`, `generationFence`, `confirmedIntentFence`, `interactionLimits`, `tallyMatchesReactions`, `noSelfReaction`, `hiddenCountsStayHidden`, `scopedWrites`; trace `desired_state`; counterexample `reaction-toggle`, `reaction-unfenced`, `reaction-noop-fence` | `reaction::{decide_reaction, ActorReaction::desire, ReactionTally::apply, public_tally}`; unit tests và `reaction_replay` (gồm replay counterexample bị production từ chối) | — (chưa có bảng; #43) | `reaction_changes_are_desired_state_and_generation_bound`, `a_confirmed_reaction_request_fences_every_earlier_request` (hai yêu cầu), `reaction_admission_enforces_the_interaction_limits`, `reaction_tallies_follow_deltas_without_underflow_or_wrapping` | Semantics là đề xuất; persistence/khóa/đồng thời, API/contract, UI, rate limit, catalog do sản phẩm chốt |
-| D2T-INV-09 — #41 | Chưa có | `PageCursor` (`at_micros` là seam chung của `decode`), `PageLimit`, `PREVIEW_REPLIES`; biên `time` ±9999 năm | `pages_follow_the_keyset_order_and_previews_continue_on_the_reply_page` (ties theo ID) | [`refined_scalars_accept_exactly_their_predicate`](../../../services/vink-app/src/domain/discussion/proofs.rs): `PageLimit` với mọi `Option<u32>`; [`page_cursors_round_trip_every_representable_position`](../../../services/vink-app/src/domain/discussion/proofs.rs): mọi `i64` micros × mọi UUID | Thứ tự keyset nằm ở SQL (`postgres`); parser chuỗi cursor chỉ có unit test; ranking “Nổi bật”, epoch/snapshot, benchmark |
+| D2T-INV-09 — #41 | Chưa có | `PageCursor` (`at_micros` là seam chung của `decode`), `PageLimit`, `PREVIEW_REPLIES`; biên `time` ±9999 năm | `pages_follow_the_keyset_order_and_previews_continue_on_the_reply_page` (ties theo ID) | [`refined_scalars_accept_exactly_their_predicate`](../../../services/vink-app/src/domain/discussion/proofs.rs): `PageLimit` với mọi `Option<u32>`; [`page_cursors_accept_exactly_the_representable_positions`](../../../services/vink-app/src/domain/discussion/proofs.rs): mọi `i64` micros × mọi UUID | Thứ tự keyset nằm ở SQL (`postgres`); parser chuỗi cursor chỉ có unit test; ranking “Nổi bật”, epoch/snapshot, benchmark |
 | D2T-INV-10 — #45 | Chưa có consumer model | `apps/vink-web/src/discussion_state.rs`: scope, edit generation, logical key và physical attempt; unit regressions | Không thêm test DB; receipt/idempotency theo INV-06 | Chưa có | Consumer browser evidence riêng; CMP projection mẫu, chưa native integration/Quint interleavings/production auth/OS IME |
 | D2T-INV-11 — #25 | [EMO lifecycle owner](../expressions/implementation.md#registry-emo--một-model-lifecycle), không model comment | `CommentBody` giữ Unicode; `vink-expressions` sở hữu manifest/policy riêng, fixture Leptos Preview gọi cùng policy | — | Owner-local EMO harnesses, xem evidence PR | Chưa typed sticker/reaction persistence và composer #43/#45; không nhận proof EMO là proof discussion |
 | D2T-INV-12 — COM-02, D-08, MOD-02/03/05, #120 | [`admission.qnt`](../../../services/vink-app/behavior/discussion/admission.qnt): `admissionRecordsProvenance`, `refusalWritesNothing`, `premoderationAdmitsPending`, `approvalNeedsEveryGuard`, `shadowOnlyMeasures`, `ticketsOnlyForPublishFirst`, `postReviewFenced`, `removalTerminal`, `scopedVersionedWrites`; trace `rollout`; counterexample `admission-shadow`, `admission-stale-trust`, `admission-unfenced` | `admission::{decide_initial_review, decide_admission, PolicySelection, Admission, decide_post_review}`, `CommentState::hold_for_review`; unit tests, vét cạn facts × policy, `admission_replay` (gồm ba counterexample bị production từ chối) | `admission_provenance_is_recorded_and_held_by_the_schema`, `a_suspended_writer_is_refused_at_commit_and_nothing_is_written`, `suspension_and_submission_serialize_on_the_principal` (hai thứ tự), `upgrade_records_premoderation_for_existing_comments` | [`admission_approves_only_when_every_guard_passes`](../../../services/vink-app/src/domain/discussion/proofs.rs), `shadow_selection_keeps_premoderation_effective`, `post_review_only_withdraws_the_observed_approval` | Ứng viên chỉ shadow (chưa có cả shadow trong deployment); chưa authority trust, rules engine, classifier, store quan sát shadow, outbox/worker hậu kiểm, rate limit; delta D-08 PROPOSED |
@@ -180,7 +181,7 @@ Lệnh được sở hữu tại [development guide](../../engineering/README.md
 5. **Kani (`kani`):** harness owner-local trên `src/domain` kiểm từng quyết định thuần với toàn
    miền input (version/generation/cursor `i64`, digest 32 byte, count `u32`, mọi trạng thái ×
    người xem × loại reaction; ID trong vài giá trị ký hiệu đủ để bằng/khác nhau), cột Kani ở
-   bảng trên; 19 harness thảo luận, gồm ba harness admission (#120) với mọi instant `i64` và oracle
+   bảng trên; gồm ba harness admission (#120) với mọi instant `i64` và oracle
    tuổi `i128`, và hai harness outbox DISC-04 (claim/fence/retry trên mọi trạng thái và instant). Không
    thay Quint cho chuỗi lệnh hay `postgres` cho khóa. **Apalache/model checking NOT_RUN.** D2T-03 có browser scenarios trong lane Web; trạng thái từng run ghi riêng, không suy PASS từ source.
 6. **HTTP (`quick` + `postgres`):** fixture tests hai phía (provider serialize so field-for-field,

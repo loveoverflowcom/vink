@@ -20,7 +20,7 @@ Theo QĐ-04, QĐ-05, QĐ-06 trong [VDR-AUTHOR-REVIEW-R8@r1](../../decisions/prop
 | Bản nháp | `drafts`, `GET /api/v1/drafts/{work_id}` | Sửa được, không phải bản đã gửi |
 | Bản chụp | dòng `revisions` | Bất biến từ lúc chụp (trigger `revisions_are_immutable`) |
 | Bản đã gửi duyệt | `revisions` có dòng `work_revision_moderation` cùng `(work_id, revision_id)` | Đối tượng của luật này |
-| Bản đang công khai | `publications` trỏ tới một revision | Đọc qua Reader `/tac-pham/{id}`; độc lập với luật này |
+| Bản đang công khai | `publications` trỏ tới một revision | Đọc qua Reader `/w/{id}`; độc lập với luật này |
 
 ## Ai đọc được
 

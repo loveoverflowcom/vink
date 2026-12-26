@@ -1174,6 +1174,11 @@
         "families": "#bottom-navigation #navigation #shell .vk-notif-popover .vk-notif-text-probe .vk-rail-modal"
       },
       {
+        "owner": "apps/vink-web/src/split_routes.rs",
+        "reason": "Vị trí chờ giữa màn hình khi mã của trang chưa tải xong.",
+        "families": ".vk-opening-page"
+      },
+      {
         "owner": "apps/vink-web/src/ui/empty_state.rs",
         "reason": "Minh họa và hành động của trạng thái trống ở vùng hẹp.",
         "families": ".vk-empty-state .vk-empty-state--compact .vk-empty-state--region .vk-empty-state__actions .vk-empty-state__icon .vk-empty-state__message .vk-empty-state__text .vk-empty-state__title .vk-read-failure .vk-read-failure-inline"

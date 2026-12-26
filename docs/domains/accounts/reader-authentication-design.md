@@ -33,6 +33,6 @@ phương thức. Khi đăng nhập từ composer, focus về đúng ô soạn. I
 
 **Evidence.** So sánh cùng cảnh Reader trước/sau ở desktop sáng và mobile tối. Smoke Auth
 kiểm computed style trong cả hai theme, dialog/sheet ở 320/390/834/1440 CSS px và cỡ chữ
-100/150/200%, forced colors, trap focus, Escape/Back và giữ nháp. Xem
+100/125/200%, forced colors, trap focus, Escape/Back và giữ nháp. Xem
 [cách chạy Auth Web](web-authentication.md#kiểm-chứng).
 

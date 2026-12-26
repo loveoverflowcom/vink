@@ -40,7 +40,7 @@ Host App với `legacy-ssr` và Worker dùng cùng quyết định trên metadat
 | `/@handle` | Dùng địa chỉ hiện hành, bỏ cursor khỏi canonical. Preview dùng bút danh và bio công khai. |
 | `/collections/:id/:slug` | Dùng ID và slug ASCII. Tên và mô tả lấy từ tuyển tập đang công khai. |
 
-Hai host công bố PNG 96 px tại `/pkg/brand/quote-badge-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Favicon SVG dùng chung cho cả hai giao diện. Ảnh chia sẻ vuông dùng biểu tượng Vink có nền 512 px. [Nguồn logo](../../apps/vink-web/assets/brand/README.md)
+Hai host công bố PNG 96 px tại `/pkg/brand/quote-badge-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Favicon SVG đổi theo chế độ sáng hoặc tối của trình duyệt. Ảnh chia sẻ vuông dùng biểu tượng Vink có nền 512 px. [Nguồn logo](../../apps/vink-web/assets/brand/README.md)
 
 ### Khám phá URL và quyền lập chỉ mục
 
@@ -50,7 +50,7 @@ Trên host công khai, Worker chuyển GET và HEAD của `/robots.txt`, `/sitem
 | --- | --- | --- |
 | Trang chủ, Reader Published, hồ sơ hiện hành, thẻ đang dùng, tuyển tập đang công khai | Có | SSR xuất metadata của projection. Standalone gắn URL đã xác minh cho trang động và lấy projection khi mount. |
 | Reader Hidden, ReviewWithdrawn, AuthorDeleted có trang thay thế | Loại | SSR 200, noindex, no-store. Reader giữ thông tin thay thế và nhận xét theo quyền hiện hành. |
-| Tác phẩm chưa từng công khai, đã xóa theo diện không còn trang hoặc không tồn tại | Loại | SSR và API Reader trả 404. Hồ sơ Gone có contract 410 riêng. Lỗi đọc tạm thời trả 5xx. Standalone phân giải trạng thái sau khi tải shell. |
+| Tác phẩm chưa từng công khai, đã xóa theo diện không còn trang hoặc không tồn tại | Loại | SSR và API Reader trả 404. Hồ sơ Gone có contract 410 riêng. Lỗi đọc tạm thời trả 5xx. Worker hỏi App bằng HEAD và trả đúng status này. |
 | Bàn viết, tài khoản, thông báo, danh sách đã lưu, người Thấm và feed đang theo dõi | Loại | Worker gắn `X-Robots-Tag: noindex` trên document. Đăng nhập Vink Web mở trong giao diện, API kiểm tra phiên tại từng thao tác. |
 | API, asset và biến thể query | Loại | API Reader có hợp đồng conditional read riêng. Robots cho phép tải asset để render. |
 | Host Admin, preview và test | Loại | Host Admin có meta tĩnh và header riêng. Preview của Worker từ chối document, host test đã ngừng phục vụ. |

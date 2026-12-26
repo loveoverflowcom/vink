@@ -4,9 +4,7 @@
 phần của epic [#94](https://github.com/loveoverflowcom/vink/issues/94)), baseline `develop@f23df33` (sau
 #95–#97). **Trạng thái:** use case, adapter PostgreSQL, migration, hợp đồng HTTP v1 và consumer DTO của
 web đã có; kiểm bằng unit, store giả, PostgreSQL thật qua router production và một phép đo 20 000 tác
-phẩm. UI tìm/lọc/phân trang đã có trong [TAG-PR-06](discovery-interface.md); chưa có workflow publish (PUB-01..03) hay authority production
-(D-05): mọi publication trong test là fixture SQL có nhãn, nên epic #94 chưa có lát nào chạy end-to-end cho
-người dùng thật.
+phẩm. UI tìm/lọc/phân trang đã có trong [TAG-PR-06](discovery-interface.md). Công khai và đăng nhập production đã chạy.
 
 Hợp đồng (route, tham số, field, lỗi, cache) là của
 [HTTP v1 › Public discovery](../../../services/vink-app/contracts/http/v1/README.md#public-discovery-tag-pr-04);
@@ -28,7 +26,7 @@ lát #98 và giữ nguyên làm lịch sử.
 | SQL một snapshot, keyset, semi-join thẻ | [`persistence/discovery.rs`](../../../services/vink-app/src/persistence/discovery.rs) |
 | Hàm gập dấu, khóa lưu sẵn, index | [`migrations/20261110000000_public_discovery.sql`](../../../services/vink-app/migrations/20261110000000_public_discovery.sql) |
 | Route, đọc query thô, DTO, lỗi; SSR trang chủ | [`http/api.rs`](../../../services/vink-app/src/http/api.rs), [`http/contract.rs`](../../../services/vink-app/src/http/contract.rs), [`http/error.rs`](../../../services/vink-app/src/http/error.rs), [`http/ssr.rs`](../../../services/vink-app/src/http/ssr.rs) |
-| Consumer DTO (chưa render thẻ/bộ lọc) | [`apps/vink-web/src/contract.rs`](../../../apps/vink-web/src/contract.rs) |
+| Consumer DTO | [`apps/vink-web/src/contract.rs`](../../../apps/vink-web/src/contract.rs) |
 | Test | `domain::discovery::tests`, [`discovery_tests.rs`](../../../services/vink-app/src/application/discovery_tests.rs), `http::tests::work_search_validates_before_reading_and_reports_outages`, `http::contract::tests::taxonomy::discovery_reads_match_fixtures`, `decodes_public_fixtures` (web), [`tests/postgres/discovery.rs`](../../../services/vink-app/tests/postgres/discovery.rs) |
 
 ## 1. Bề mặt đã có
@@ -36,7 +34,7 @@ lát #98 và giữ nguyên làm lịch sử.
 `GET /api/v1/works?q=&tag=&tag=&limit=&cursor=`: một trang của thư viện công khai, mới nhất trước. Không
 tham số = trang chủ (12 bài đầu, ED-01 hữu hạn) và là đúng request SSR `/` gọi trong tiến trình. Mỗi thẻ
 trên card và trên `GET /api/v1/works/{id}/publication` là thẻ **đang hoạt động** của snapshot metadata đang
-bind, theo thứ tự snapshot, với nhãn hiện hành. `HOME_LIMIT` và `list_publications` không còn: trang chủ
+bind, theo thứ tự snapshot, với nhãn hiện hành. Trang chủ
 là trang đầu của tìm kiếm không lọc.
 
 ## 2. Lựa chọn của #98
@@ -262,32 +260,6 @@ PostgreSQL thật qua router production. Kết quả chạy ở mục 10.
   `PublicKey::Works(ExploreQuery)` / `freshness.rs`.
 - **Native/CMP:** không consumer (`NOT_IMPLEMENTED`).
 
-## 10. Bằng chứng phiên
+## 10. Bằng chứng
 
-Chạy trên `develop@f23df33` cộng diff của lát này, Linux x86_64, Rust 1.99.1, PostgreSQL
-`postgres:17.11-alpine` trong container tạm riêng của phiên (`-c max_connections=300`, không chạm database
-dev), ngày 08/11/2026. Đây là kết quả của lần chạy đó, không phải trạng thái xanh vĩnh viễn.
-
-| Lệnh / ranh giới | Kết quả |
-| --- | --- |
-| `cargo test -p vink-app --lib` | PASS — 214 test (mới: `domain::discovery` 8, `discovery_tests` 6, fixture discovery 1, HTTP 1). Một lần chạy có `http::identity_tests::sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself` FAIL rồi PASS khi chạy lại (2/2) và khi chạy riêng; test dùng một static `REVOKED` chung, không đụng tới code của lát này |
-| `cargo test -p vink-web --lib --features ssr` | PASS — 87 test (gồm decode ba fixture works) |
-| `cargo test -p vink-app --test postgres discovery` | PASS — 6 test (+1 đo `#[ignore]`) |
-| `cargo xtask verify quick` | PASS — 9 bước (fmt, ba clippy, doctest, unit/contract, repository checks) |
-| `cargo xtask verify postgres` | PASS — 28 bước (App 82 test + 1 đo `#[ignore]`; store dùng chung 6; Identity 13; provisioning/migrate bằng role tách — migration có cột generated và hàm ICU chạy được bằng role migrator; backup/restore `pg_dump` khớp). Lần chạy đầu FAIL 5 test cũ khẳng định hình dạng cũ (`{"works": []}`, publication không có `tags`, danh sách migration sau #97, đọc publication bằng code mới trên schema cũ); đã sửa test cho hợp đồng cộng thêm, không đổi hành vi |
-| `cargo xtask verify web` | PASS — 8 bước (SSR/hydration/editor/reader/endorsement, restart). Lần đầu FAIL môi trường: Chrome không mở DevTools trong sandbox của công cụ chạy lệnh; chạy với `VINK_CHROME` là wrapper thêm `--no-sandbox` (chỉ duyệt localhost của lane). Lần hai FAIL thật: fixture HTTP của `browser-smoke.mjs` vẫn là `{works:[…]}` kiểu cũ nên consumer không decode được; fixture đã cập nhật theo hợp đồng (`filters`, `next_cursor`, `tags`). UI không đổi nên đây chỉ là hồi quy |
-
-**Negative control** (script ngoài repo đột biến production, chạy test mục tiêu, khôi phục và đối chiếu
-SHA-256): mọi đột biến đều làm test mục tiêu FAIL.
-
-| Đột biến | Test mục tiêu | Kết quả |
-| --- | --- | --- |
-| M1 AND → bất kỳ thẻ nào (`HAVING count(*) >= 1`) | truth table | FAIL |
-| M2 lọc theo `work_draft_tags` thay vì snapshot công khai | privacy | FAIL |
-| M3 bỏ kiểm phạm vi cursor | cursor | FAIL |
-| M4 chuỗi con thay vì tiền tố từ | truth table | FAIL |
-| M5 thẻ ngừng dùng là facet | truth table | FAIL |
-| M7 cursor lặp lại dòng cuối (`>=`) | phân trang ngoài 12 đầu | FAIL |
-
-Kani, Quint: NOT_RUN — lát này không đổi model, không thêm harness (cursor/Unicode thuộc unit test như
-các lát trước). GitHub Actions không được đọc hay chờ.
+Lượt chạy của #98: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/discovery/discovery-api.md#10-bằng-chứng-phiên).

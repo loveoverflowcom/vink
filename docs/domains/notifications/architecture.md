@@ -8,14 +8,7 @@ sở hữu yêu cầu sản phẩm `NOTIF-01..10`. Tài liệu này sở hữu r
 inbox, chi tiết quyết định và danh sách người **Thấm** công khai.
 [Hợp đồng sự kiện & Gateway v1](../../../services/vink-app/contracts/http/v1/notifications.md) sở hữu
 ngữ nghĩa envelope, receipt/ACK, snapshot/version, cursor, lỗi và ví dụ JSON độc lập Web.
-[Bảng truy vết & bàn giao](implementation.md) ghi ánh xạ và các lát triển khai. Bảng dưới là snapshot lịch sử, không phải hiện trạng HEAD. Tra [README miền](README.md) cho current/head và [registry](implementation.md) §6–12 cho App, service Notifications, Gateway, Ưng và Web.
-
-| Chiều trạng thái | Ghi nhận tại mốc đặc tả #345–#346 (lịch sử) |
-| --- | --- |
-| Quyết định sản phẩm | `PRODUCT_CONFIRMED` trong brief `#305` R1–R3 (`N1–N8`, `P-01..P-14` / `NOTIF-01..10`). Proposal [VDR-NOTIFICATIONS@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) đang `PENDING` chờ signoff theo `VDR-DECISION-SIGNOFF@r1`. |
-| Quyết định kiến trúc | `DESIGN_PROPOSED` (`ARCHITECTURE_DIRECTION_CONFIRMED` cho `K1–K6` từ lời chủ sản phẩm, chưa phải ADR/TOML `ACCEPTED`). Proposal [VDR-NOTIFICATIONS-CONTRACT@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml) và [LVE-PR-02-03-CHOICE-12@r2](../../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) đang `PENDING`; `LVE-PR-02-03-CHOICE-12@r1` (`DESIGN_PROPOSED`) vẫn là revision hiện hành. `T-01..T-08` là `TECHNICAL_OPEN` giao `#346`–`#348`. |
-| Mức triển khai | `#346`: producer phía App (năm nhóm v1 + invalidation), outbox thông báo có kích hoạt và relay ACK có fence ở mức `persistence-api` ([registry §6](implementation.md#6-hiện-trạng-346-producer-outbox-và-relay-phía-app)); relay chưa chạy trong `vink-worker` vì chưa có transport `T-07` (#347). `NOT_IMPLEMENTED` cho Notification DB/service, Gateway inbox/`Seen`/`Read`/chi tiết quyết định, danh sách người Thấm công khai, LayoutSpec và UI Web ở mốc #346. Xem [LayoutSpec R4](design.md) và registry cho hiện trạng sau mốc này. |
-| Bằng chứng | Đối chiếu source trên `develop@1a0c4e31`, kiểm định kho TOML, link và ranh giới tài liệu qua `verify quick`. Kiểm thử runtime/unit/PostgreSQL/HTTP/browser/CMP cho Notifications: `NOT_RUN`. |
+[Bảng truy vết & bàn giao](implementation.md) ghi ánh xạ và các lát triển khai. Tra [README miền](README.md) cho current/head và [registry](implementation.md) §6–12 cho App, service Notifications, Gateway, Ưng và Web.
 
 <!-- vdr: active D-05@r1 -->
 <!-- vdr: active D-14@r1 -->

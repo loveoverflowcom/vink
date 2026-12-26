@@ -26,7 +26,7 @@ hash, migration). Title authority thuộc [#263](title-authority.md). Base thay 
 | --- | --- | --- |
 | Quyết định sản phẩm | `PRODUCT_CONFIRMED` (17/11/2026: thay hoàn toàn, một document; 16/11/2026: Mặc định có tên riêng, Markdown lấy H1 đầu tiên) · `DEFERRED` (AsciiDoc) | Lời chốt trích ở đầu tài liệu và ở [#263](title-authority.md). |
 | Quyết định kiến trúc | `ACCEPTED` | `VDR-DOCUMENT-SOURCE-FORMAT@r2` thay r1; `VDR-CONTENT-STORAGE@r1` (JSONB nguyên khối) giữ `PENDING`, không đổi. |
-| Mức triển khai | `persistence-api` + `web` (Mặc định và Markdown) | Một shape đi qua Bàn viết, snapshot kiểm duyệt và Reader. Markdown được gửi duyệt qua cùng lệnh xuất bản sau #264. |
+| Mức triển khai | `persistence-api` + `web` | Ghi mới chỉ nhận Markdown; Mặc định chỉ còn đường đọc dữ liệu cũ (#1141). Một shape đi qua Bàn viết, snapshot kiểm duyệt và Reader. Markdown được gửi duyệt qua cùng lệnh xuất bản sau #264. |
 | Kiểm chứng | Xem [registry](document-format-implementation.md) | `unit`, `postgres` (scratch), `web`; mục `NOT_RUN` ghi riêng. |
 
 ## 2. Hợp đồng canonical

@@ -5,8 +5,8 @@
 **18/11/2026 · [#289](https://github.com/loveoverflowcom/vink/issues/289) · `DESIGN_PROPOSED`.**
 Người đọc tìm đúng tác giả từ bút danh hoặc Khám phá, mở hồ sơ, Theo dõi, đọc bài và trở
 lại đúng kết quả. Chính chủ vào Tôi để sửa và biết ai thấy từng giá trị. Phạm vi là Web
-SSR/hydration và responsive. Hồ sơ, Handle, Follow và Following Feed ở mức
-`NOT_IMPLEMENTED` tại base được đối chiếu.
+SSR/hydration và responsive. Hồ sơ, địa chỉ, Theo dõi và Đang theo dõi
+đã có trên Web, xem [sổ triển khai](implementation.md).
 
 ## Nguồn và phạm vi đã chọn
 
@@ -14,7 +14,7 @@ SSR/hydration và responsive. Hồ sơ, Handle, Follow và Following Feed ở m�
 | --- | --- |
 | [#289](https://github.com/loveoverflowcom/vink/issues/289), [LayoutSpec r2 trên Drive](https://drive.google.com/file/d/19jEf8nDu-VkGEwH9VTHoI2kuU7nomqlF/view?usp=drivesdk), [HTML v4](https://drive.google.com/file/d/11WUsdM1rMNJH_lKs8WnX3z2TEGHHgl_d/view), [ảnh mobile](https://drive.google.com/file/d/1etxRmNl5MNuKDanjegyheLgpfF4G1Raa/view), [ảnh rail](https://drive.google.com/file/d/1Kx-g703s9u1ERxljL6DAtH0RckrfEDDV/view) | Chủ sản phẩm chọn hướng v4 cho điều hướng, Giao diện và logo ngày 18/11. Chín luồng Social kế thừa concept bản 1 trong issue. SHA-256 HTML do bản Drive ghi là `3405d782790f234f0c5dcb5712c42591295441aeb415db608f8e6a8cc8046b01`. Preview dùng phiên và dữ liệu mô phỏng. Fidelity Web Social là `NO_APPROVED_REFERENCE`. |
 | [PRD §15](../../product/requirements.md#15-hồ-sơ-tác-giả-và-theo-dõi-social-graph), [Epic #284 · R10](https://github.com/loveoverflowcom/vink/issues/284), [hợp đồng liên miền r1](architecture.md), [HTTP Social r1](../../../services/vink-app/contracts/http/v1/social-graph.md) | `R1–R9` đã xác nhận ở phạm vi PRD. Contract #288 được tích hợp qua [PR #303](https://github.com/loveoverflowcom/vink/pull/303) tại `12790d821d565260903727284233b3282943a259`. Bảng quyền, lỗi và biểu diễn r1 là đầu vào thiết kế. Route API, wire name và fixture chạy thật do provider công bố. |
-| [Bàn giao #288](implementation.md), [registry Social](../../decisions/README.md#social-graph), [thảo luận public/own](../../decisions/decision-dev-20261112.toml), [vòng đời đọc Web](../../decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml) | Đối chiếu tại `develop@8c7afc946ae2b8769209808425237ed9996356d7`. `VDR-SOCIAL-GRAPH@r1`, `VDR-SOCIAL-CONTRACT@r1` và `VDR-WEB-READ-LIFECYCLE@r1` là `PENDING`. `DISC-WEB-CHOICE-01@r1` là tham chiếu `DESIGN_PROPOSED` cho tách dữ liệu public/own. |
+| [Bàn giao #288](implementation.md), [registry Social](README.md#quyết-định-theo-revision), [thảo luận public/own](../../decisions/decision-dev-20261112.toml), [vòng đời đọc Web](../../decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml) | Đối chiếu tại `develop@8c7afc946ae2b8769209808425237ed9996356d7`. `VDR-SOCIAL-GRAPH@r1`, `VDR-SOCIAL-CONTRACT@r1` và `VDR-WEB-READ-LIFECYCLE@r1` là `PENDING`. `DISC-WEB-CHOICE-01@r1` là tham chiếu `DESIGN_PROPOSED` cho tách dữ liệu public/own. |
 | [Lavender và typography](../../design-system/README.md), [token](../../../packages/ui-system/shared/tokens.json), [shell UIS-04](../../../packages/ui-system/shared/navigation.md), [trạng thái UIS-03](../../design-system/state-and-feedback.md), [Quay lại Khám phá #236](../discovery/return-position-design.md) | Dùng nền thiết kế và chỗ phục hồi focus/anchor hiện có. [Shell Web](../../../apps/vink-web/src/shell.rs) đang mở panel Giao diện từ chân rail. [Tôi](../../../apps/vink-web/src/pages/me.rs) đã có AccountPanel và Giao diện. [Khám phá](../../../apps/vink-web/src/pages/discovery.rs) đang dùng logo dạng link. Bảng dưới ghi đích thiết kế cho các vùng này. |
 
 Delta avatar ngày 02/12/2026 thuộc [#748](https://github.com/loveoverflowcom/vink/issues/748).
@@ -76,7 +76,7 @@ Mỗi trạng thái chỉ nhấn một hành động chính.
 | Từ 1100 px · 1440 | Mặc định rail 220 px. Icon cạnh nhãn. Toggle **Thu gọn thanh điều hướng** cùng vị trí, Tôi ở chân. |
 | Cả hai trạng thái rail | Toggle là nút có tên, tooltip, `aria-expanded` và `aria-controls`. Preference rail của thiết bị thắng mặc định và có lại hiệu lực khi từ mobile trở lên. Giữ quy ước riêng của Bàn viết editor trong UIS-04. Logo Vink nằm trong phần đầu Khám phá ở cả hai trạng thái; rail bắt đầu bằng toggle. Dùng [asset theo theme](../../../apps/vink-web/assets/brand/README.md) và tên tiếp cận “Vink”. |
 
-**Tôi và Giao diện.** Link Tôi từ cả hai khung mở `/toi`. Khách có “Đăng nhập” và
+**Tôi và Giao diện.** Link Tôi từ cả hai khung mở `/me`. Khách có “Đăng nhập” và
 có thể đổi giao diện. Chủ có “Chỉnh hồ sơ”, lối xem hồ sơ công khai và hành động
 “Đăng xuất”. Trong vùng Giao diện, nhóm lựa chọn có nhãn **Theo hệ thống → Sáng → Tối**,
 có ngữ nghĩa chọn và áp dụng tại chỗ. [Owner Appearance](../../../apps/vink-web/src/appearance.rs)
@@ -119,9 +119,8 @@ reduced motion, phản hồi và chuyển khung áp dụng tức thời, phục 
 | Phiên hoặc quyền thay đổi | Hết phiên, full suspension hoặc Identity disable đóng own/viewer/Feed và write/replay; quyền public đánh giá độc lập. | Bỏ dữ liệu vừa mất quyền và phản hồi muộn; đưa tới đăng nhập, trạng thái hạn chế hoặc lỗi authority tương ứng. Hạn chế chỉ đăng/bình luận giữ capability Social khi `SOC-DEP-02` có nguồn. Profile đang xóa/đã xóa áp fence cho mọi scope. |
 
 Theo [HTTP r1](../../../services/vink-app/contracts/http/v1/social-graph.md), quyền và lifecycle
-được kiểm trước ETag/304. Hai cách tích hợp của `CHOICE-05` còn mở: SSR public rồi
-tải overlay/Feed riêng sau xác thực, hoặc SSR cá nhân cô lập theo request với
-`private, no-store`. Own/viewer/Feed và lỗi dùng `no-store`. Web giữ nháp/pending
+được kiểm trước ETag/304. `CHOICE-05`: SSR chỉ dựng phần công khai, overlay và Feed riêng
+tải sau hydrate. Own/viewer/Feed và lỗi dùng `no-store`. Web giữ nháp/pending
 theo generation của phiên; A→B→A vẫn là generation mới. Khi đổi phiên bỏ request,
 page chain, receipt UI, nháp và dữ liệu Back của phiên cũ. Khi biết quyền vừa bị thu hồi,
 các tab bỏ dữ liệu liên quan và phản hồi cũ đang bay. Mỗi lượt đọc mới, kể cả focus/Back,
@@ -202,7 +201,7 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 
 ### 2. Sửa hồ sơ trong Tôi · `#edit-profile`
 
-- **Entry và Back.** Từ `/toi` hoặc CTA chính chủ trên hồ sơ. Chủ thấy form có
+- **Entry và Back.** Từ `/me` hoặc CTA chính chủ trên hồ sơ. Chủ thấy form có
   version; khách và người khác chỉ có lối được cấp ở bảng quyền. Focus H1 khi mở.
   Back về trigger Chỉnh hồ sơ của màn nguồn hoặc H1 Tôi khi vào trực tiếp. Giữ Tôi
   active và nháp trong cùng phiên.
@@ -322,9 +321,7 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   tác giả nào.” và lối tìm tác giả khi khả dụng. Đã theo dõi nhưng danh sách tác phẩm rỗng
   hiện “Chưa có tác phẩm từ các tác giả bạn theo dõi.” Append lỗi giữ dòng hợp lệ.
   Khi biết vừa Unfollow hoặc bài rút, bỏ item không còn quyền và kết quả cũ đang bay.
-  `CHOICE-06` còn mở giữa live
-  membership mỗi trang với restart sau mutation, và cursor gắn graph revision với
-  reject/restart khi graph đổi. Cả hai đọc lại quyền theo lần đọc hiện tại.
+  `CHOICE-06`: đọc membership hiện hành ở từng trang và kiểm lại quyền ở mỗi lần đọc.
 - **Interaction và owner UI.** WorkCard mở Reader. Back dùng mode, scope phiên và
   anchor còn hợp lệ, khôi phục cuộn/focus sau revalidate. Mất anchor focus heading
   kết quả. Dùng WorkCard, StatePanel và quy ước ExploreContext/PageChain; cần mode,
@@ -343,7 +340,7 @@ Chỉ hiện khi lượt đọc theo phiên trả về trạng thái sẵn sàng
 Khối căn giữa trực tiếp trên nền trang. Tiêu đề của vùng chỉ dùng để đặt tên cho
 `community-stream` trong trạng thái này. CTA không gạch chân, cao tối thiểu 48 CSS px,
 bo góc `radius.control-48` và xuống dòng khi cần. Kiểm sáng/tối ở 320/390/834 CSS px
-ở cỡ mặc định 100%, cỡ Lớn 150% của ứng dụng và stress riêng với font gốc 200%.
+ở cỡ mặc định 100%, cỡ Lớn 125% của ứng dụng và stress riêng với font gốc 200%.
 Thanh tab cố định tuân theo LayoutSpec #530. Enter mở mode Tác giả với Search Dock
 đóng. Khi Back từ Reader
 và lượt đọc lại xác nhận đã mất anchor vì không còn theo dõi ai, focus về H2 của
@@ -382,7 +379,7 @@ Các khung R1 là concept `DESIGN_PROPOSED / NO_APPROVED_REFERENCE`.
 - **Xác nhận bỏ theo dõi.** Tác giả đề xuất và hai thẻ Tất cả, Tác giả dùng chung “+ Theo dõi” và “✓ Đang theo dõi”. Chọn nút thứ hai mở “Bỏ theo dõi {bút danh}?” với tiêu điểm ở “Hủy”. Đóng hoặc hủy giữ quan hệ. Chỉ khi xác nhận mới gửi yêu cầu bỏ theo dõi cho đúng tài khoản trong phiên hiện tại. Nếu quan hệ mất hiệu lực, đóng xác nhận. Giữ nhãn “Bạn” cho bản thân và “Đối chiếu” cho thao tác chưa rõ kết quả.
 - **Tương tác trên hàng R5.** Link hồ sơ và Theo dõi đứng riêng, diện tích chạm
   tối thiểu 44px. Link có lớp màu nhẹ khi hover/nhấn và focus ring. CTA có thể
-  xuống hàng khi chữ lớn hoặc khung hẹp. Kiểm Light/Dark, text 100/150% và stress
+  xuống hàng khi chữ lớn hoặc khung hẹp. Kiểm Light/Dark, text 100/125% và stress
   200% tại 320/390px. Các mode Khám phá do #621 sở hữu. Preview của #622 là
   đề xuất thiết kế. Ảnh c013/c014/c015 thuộc cùng đợt capture 91191186.
 - **Interaction.** Gõ IME chưa commit giữ query đang sửa. Commit query mới thay

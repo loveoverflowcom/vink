@@ -14,7 +14,7 @@ phải tuning production. Đặc tả thực thi:
 
 `GET /api/v1/works` sắp theo `published_at DESC, work_id` với keyset trên một index, lọc theo chữ
 và thẻ catalog ([discovery](discovery-api.md)). Không có ranking, đề xuất hay top-N;
-`WorkCard` không mang số vote; tổng “Đánh giá cao” được đếm khi đọc, chỉ cho revision đang công
+`WorkCard` mang tổng Thấm trong `stats` (#1191) nhưng không dùng để sắp xếp; tổng được đếm khi đọc, chỉ cho revision đang công
 khai (`persistence/endorsement.rs`).
 
 ## 2. Luật đã chốt

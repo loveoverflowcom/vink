@@ -178,13 +178,13 @@ chữ ký, lock order và bằng chứng: [runtime](implementation.md).
 | CHOICE-03 (HTTP) | `PUT …/endorsement/me` mang trạng thái mong muốn, `command_key` (UUID của actor, trên mọi đích) và `expected_order`; `200 accepted` / `200 replayed` (lịch sử `committed` tách trạng thái hiện tại), `409` conflict, `422` key reuse | POST lệnh cũng mang cùng key/order nên không bớt gì; không expose hai API song song |
 | CHOICE-04 | A — `work_endorsements` (PK work, revision, actor; FK revision cùng tác phẩm), `comment_endorsements`, `endorsement_receipts` (đích typed nullable + CHECK đúng một đích); token `1 ≤ version ≤ order`, `order ≥ 2`; trigger cấm đổi danh tính, order không tăng, version giảm, DELETE/TRUNCATE; receipt append-only | Một bảng state chung thêm NULL/CHECK mà không bớt truy vấn; `(target_type, target_id)` không FK bị loại |
 | CHOICE-05 | A — đếm hàng `selected` khi đọc, partial index | Counter giao dịch tuần tự hóa người ghi trên đích nóng; outbox chưa có nhu cầu. Số đo: [benchmark](../../../services/vink-app/bench/endorsement/README.md) |
-| CHOICE-12 | A — chỉ tổng số + trạng thái riêng; không endpoint/truy vấn nào trả danh sách người ghi nhận | B cần owner consent/retention/withdrawal, chưa có |
+| CHOICE-12 | A — chỉ tổng số + trạng thái riêng; không endpoint/truy vấn nào trả danh sách người ghi nhận | Từ #345, tác phẩm có danh sách người Thấm công khai (`…/endorsers`); Ưng chỉ có tổng số |
 | CHOICE-13 | A — `GET …/endorsements` (công khai, không resolve actor) tách `GET …/endorsements/me` (`401` cho khách), batch ≤ 100 bình luận của một tác phẩm, đều `no-store`; READ-01/02 không đổi | Gộp làm lỗi Identity che tổng số và buộc thêm trạng thái người xem vào biểu diễn công khai |
 
-Precondition ở mục trên được hiện thực như sau: capability hiện hành = principal có hàng (chưa có cơ
-chế cấm/thu hồi); khóa publication → thread → bình luận → advisory lock (actor, key) → hàng của actor;
+Precondition ở mục trên được hiện thực như sau: capability hiện hành = principal có hàng và
+không bị đình chỉ (`require_active`); khóa publication → thread → bình luận → advisory lock (actor, key) → hàng của actor;
 receipt đọc trong cùng transaction; state + receipt ghi nguyên tử; hàng bình luận chỉ được đọc khi
-bình luận thuộc tác phẩm trên route. Retention receipt, purge tài khoản và thu hồi capability vẫn OPEN.
+bình luận thuộc tác phẩm trên route. Retention receipt vẫn OPEN.
 
 **Rà soát domain ↔ API ↔ DB sau #81/#83:** không đổi semantics hay hợp đồng HTTP. Trạng thái lưu
 phải là trạng thái lõi đạt được (`selected ⇔ version chẵn`): `EndorsementState::restore` và CHECK
@@ -222,11 +222,10 @@ hồi phẳng. Owner, luồng và bảng ánh xạ: [runtime](implementation.md#
 | Đối soát Uncertain | Replay cùng key thay vì chỉ đọc own state | Replay trả `replayed` khi lệnh cũ đã commit, nên biết chắc; đọc own state không phân biệt được lệnh của mình với lệnh khác và để lệnh cũ có thể commit sau khi màn đã hiện. Own-state read dùng cho trạng thái `Unknown`, không cho lệnh mất phản hồi |
 | `409 version_conflict` | Hiện `endorsement` quan sát được nếu order không cũ hơn; trùng ý định → `Idle`, khác → `Failed` (bấm lại là ý định mới tại order mới) | Không tự gửi lại ý định cũ với order mới (hợp đồng API) |
 | R7 (gỡ riêng tư trên đích ẩn/revision cũ) | Không có UI: đích ẩn không được render, action của revision cũ bị chặn `Unavailable`; gỡ hàng giữ lại chỉ qua API | Hiện đích đã ẩn để gỡ sẽ làm lộ đích; cần thiết kế riêng nếu sản phẩm muốn danh sách “ghi nhận của tôi” |
-| Khách | Tổng số công khai + lý do bằng chữ “Cần đăng nhập để…” trên từng action; không gửi own read hay lệnh; không nút đăng nhập | D-05 chưa có auth authority; LVE-UC-01 |
+| Khách | Tổng số công khai; bấm action mở hộp đăng nhập; không gửi own read hay lệnh | LVE-UC-01 |
 
 **Giữ OPEN:** CHOICE-06 ranking (không sắp xếp theo ghi nhận; replies
-giữ thứ tự provider), CHOICE-12 B ghi danh, OPEN-R4. Production vẫn `401` cho ghi (D-05); lệnh thật
-chỉ chạy với LocalFixture loopback, có nhãn trên trang.
+giữ thứ tự provider), OPEN-R4.
 
 ## Reader Web — #807
 

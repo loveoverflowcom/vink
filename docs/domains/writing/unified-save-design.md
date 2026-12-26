@@ -11,14 +11,14 @@ Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/
 
 ## Trạng thái trên bốn trục độc lập
 
-- **Phạm vi sản phẩm:** [issue #217](https://github.com/loveoverflowcom/vink/issues/217) yêu cầu hợp nhất trạng thái và thao tác lưu thủ công. Đối chiếu `WR-01`, `WR-02`, `WR-05`, `UX-01` ([PRD](../../product/requirements.md)) và [`INV-08`](../../architecture/decision-log.md). Autosave trong `WR-01` và khôi phục cục bộ vẫn chưa triển khai; thay đổi UI không tạo quyết định `PRODUCT_CONFIRMED` mới.
+- **Phạm vi sản phẩm:** [issue #217](https://github.com/loveoverflowcom/vink/issues/217) yêu cầu hợp nhất trạng thái và thao tác lưu thủ công. Đối chiếu `WR-01`, `WR-02`, `WR-05`, `UX-01` ([PRD](../../product/requirements.md)) và [`INV-08`](../../architecture/decision-log.md). Autosave chữ đã chạy; khôi phục chữ chưa gửi trên máy chưa có; thay đổi UI không tạo quyết định `PRODUCT_CONFIRMED` mới.
 - **Quyết định kiến trúc:** `D-04@r1` giữ `DESIGN_PROPOSED`; đây là thiết kế UI và projection ở client thuộc phạm vi PR 1/2.
 - **Mức triển khai:** `web` (`apps/vink-web`, `packages/ui-system/patterns/leptos`, `packages/ui-system/leptos/preview`, `apps/vink-web/editor`). `cmp` chỉ giữ chrome mẫu tương thích tại `Patterns.kt`, chưa có editor thật hay native save runtime.
 - **Bằng chứng kiểm chứng:** Chrome headless CDP (`ui-preview leptos verify`, `verify web` đầy đủ) + PostgreSQL scratch thực + Cargo unit/clippy/UI token checks (`verify quick`); chưa kiểm thiết bị mobile thật, Safari/Firefox, OS IME hay screen reader thật. Không coi preview mẫu là bằng chứng lưu/xác thực.
 
 ## Phạm vi, owner và base
 
-- Issue [#217](https://github.com/loveoverflowcom/vink/issues/217), kế thừa UI R5 (#101), R1.4 và [Reflow (#193)](editor-reflow.md); base triển khai `6de515d`; review tích hợp trên `origin/develop@a3e6536`.
+- Issue [#217](https://github.com/loveoverflowcom/vink/issues/217), kế thừa UI R5 (#101), R1.4 và Reflow (#193); base triển khai `6de515d`; review tích hợp trên `origin/develop@a3e6536`.
 - Fidelity tham chiếu: `NO_APPROVED_REFERENCE` (kế thừa R5 Lavender tokens, tự kiểm theo rubric 5 chiều của `ux-quality`).
 - Owners:
   - State & guards: [`DraftSession` / `EditorSession`](../../../apps/vink-web/src/desk_state.rs), [`TagSession`](../../../apps/vink-web/src/tag_state.rs), [`TagLoad`](../../../apps/vink-web/src/pages/work_info.rs)
@@ -75,22 +75,6 @@ bất kỳ disclosure đóng nào. Chi tiết máy chủ và export thường n�
 Không tự mở tools khi ACK, không cướp focus đang gõ. Default pattern giữ anatomy cũ.
 Nội dung và kết quả #217 bên dưới là lịch sử của PR1, không evidence cho delta #218.
 
-## Kiểm chứng ban đầu tại `18885ee` (độ tương phản, đơn vị, preview và trình duyệt)
+## Bằng chứng
 
-- **`cargo xtask verify quick`:** `ui tokens` (15 files khớp), `expressions` (3/3), `fmt`, `clippy` (SSR/hydrate WASM/preview CSR WASM), 22 + 31 doctests, `unit + contract tests` (`desk_state::tests::manual_save_skips_clean_pending_conflict_and_unchanged_refusal` và `editor_presentation_tests` trong `desk.rs` mở rộng), `repository checks` (xóa style exception `0.9375rem`).
-- **`cargo xtask ui-preview leptos verify`:** build + media hydration + **838 captures** qua Chrome CDP (`screen.editor` cập nhật cho `default`/`dirty`/`pending`/`error`/`uncertain`/`conflict`, 0 errors). *(Đã thêm `stream.set_nonblocking(false)` tại `xtask/src/ui_preview.rs` vì `accept()` trên macOS/BSD kế thừa `O_NONBLOCK` từ listener khiến file `.wasm` bị ngắt giữa chừng).*
-- **`cargo xtask verify web` (toàn bộ 9 scenarios trên PostgreSQL scratch + Identity thật + Chrome CDP):** PASS 100% (`main`, `storage`, `discovery`, `restart`, `endorsement`, `review`, `auth`, `password`, `publication`).
-- **Độ tương phản chữ thực đo bởi Chrome (`textContrast`, `1440px`, 100%):**
-  - Clean (`[data-testid=save-status]` `"Đã lưu"` trên `surface-container-high`): Light **5.40:1**, Dark **7.68:1** (cả hai ≥ 4.5:1; `#editor-save-details > summary` 12.69:1 / 10.72:1).
-  - Dirty/Saving (`#save`): Light **6.98:1**, Dark **8.16:1** (`status` 5.40:1 / 7.68:1).
-  - Uncertain/Conflict (`[data-testid=save-status]` trên `warning-container`): Light **8.37:1**, Dark **7.84:1**; `#save` (Tonal fail): **11.14:1** / **7.87:1**; `#save-recovery-jump`: **7.87:1** / **7.87:1**.
-
-### Đánh giá UX 5 chiều
-
-| Chiều đánh giá | Kết quả | Bằng chứng / Ghi chú |
-| --- | --- | --- |
-| Phân cấp & Nhịp | Đạt | Clean chỉ còn `✓ Đã lưu` tĩnh nhẹ (không còn nút `Lưu` nổi bật vô nghĩa); dirty mới dựng CTA chính `Lưu`; conflict/uncertain nổi bằng container vàng và ôm gọn nội dung (`flex: 0 1 auto`) |
-| Bố cục & Hồi đáp hình học | Đạt | 1440 / 1024 / 834 / 390 / 320px × Sáng / Tối × 100% / 200%, 0 overflow, hit target ≥ 48px, mở ảnh PNG xác nhận 320/390/1440 và short viewport |
-| Chủ đề & Tương phản | Đạt | Light & Dark đo thật trên Chrome: clean status 5.40:1 / 7.68:1, conflict/uncertain 8.37:1 / 7.84:1, buttons ≥ 6.98:1 |
-| Tương tác bàn phím & IME | Đạt | Tab order nhất quán, focus không rơi về `<body>` qua `dirty → pending → saved / failed / conflict`, `Ctrl/Cmd+S` trong CodeMirror giữ con trỏ/EditorView, composition vẫn chặn lưu sớm |
-| Trung thực trạng thái & Dữ liệu | Đạt | Tách clean / partial text+tags / newer edits while pending / unconfirmed / rejected / refused / conflict; clean toolbar/shortcut không phát `PUT` thừa; không hứa autosave hay lưu trên máy |
+Lượt kiểm của #217: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/writing/unified-save-design.md#kiểm-chứng-ban-đầu-tại-18885ee-độ-tương-phản-đơn-vị-preview-và-trình-duyệt).

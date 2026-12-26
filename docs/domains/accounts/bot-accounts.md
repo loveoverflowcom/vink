@@ -36,7 +36,7 @@ khác của chủ sản phẩm thắng mặc định.
 | Q7 | Đình chỉ bot chặn yêu cầu tiếp theo của bot và việc đăng mới, giữ bài công khai và ca đang chờ. Sau khi mở lại, người đủ quyền xử lý tiếp, bài không tự đăng. Thu hồi riêng một token không làm gián đoạn ca |
 | Q8 | Chỉ bài bot được từ chối vì lý do biên tập riêng. Tác giả có thể sửa rồi nộp lại cùng tác phẩm. Theo [MOD-17](../moderation/README.md#mod-17), lý do này không phải vi phạm chính sách |
 | §3, N15 | Quy tắc số liệu, Ấn và phân phối, theo [mục 5](#5-số-liệu-ấn-và-phân-phối) |
-| N14 | V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt cho Moderator trên Product Web thuộc [#747](https://github.com/loveoverflowcom/vink/issues/747). Trước khi có màn đó, chỉ Admin có giao diện duyệt bài bot |
+| N14 | V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Moderator có màn duyệt tác phẩm tại `/moderation`; mức duyệt riêng cho bài bot ([#1282](https://github.com/loveoverflowcom/vink/issues/1282)) chưa có |
 
 | Mã | Đã chốt riêng ngày 25/12/2026 khi rà [#1332](https://github.com/loveoverflowcom/vink/pull/1332) |
 | --- | --- |

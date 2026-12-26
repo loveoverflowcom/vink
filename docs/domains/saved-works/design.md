@@ -13,7 +13,7 @@ Người đọc lưu một bài ở cuối Reader, tìm lại trên hồ sơ c�
 ## Cây vùng và thứ tự focus
 
 ```text
-Reader /tac-pham/{work_id}
+Reader /w/{work_id}/{slug}
   article#reader-body → byline → thân bài → thẻ
     #work-endorsement
       #sv-pair (group “Thấm và lưu tác phẩm”) → [Thấm + số] [Lưu]
@@ -25,9 +25,8 @@ Hồ sơ /@handle
   định danh → bio → quan hệ → hành động
   #profile-view-slot
     khách/người khác → Tác phẩm công khai
-    đúng chủ → nav “Hồ sơ của tôi” → Tác phẩm | Đã lưu (link, aria-current=page)
-  /@handle/da-luu (đúng chủ)
-    Đã lưu có icon khóa và mô tả riêng tư trong cây trợ năng (cả menu gọn).
+
+Tài khoản /me → xem trước Đã lưu → /me/saved
     #saved-list (ul) → li → liên kết bài nếu đọc được → nút Bỏ lưu độc lập
     #saved-tail → Xem thêm | tiến trình | lỗi và Thử lại; giữ đích focus sau trang cuối
 ```
@@ -38,18 +37,18 @@ Hồ sơ /@handle
 
 - **D1, D3, D5.** Một nhóm ngay sau thân bài và trước nhận xét. Hai nửa rộng bằng nhau, cao 48 px ở 100%, cách nhau 12 px khi nằm ngang và 8 px khi xếp dọc, nhóm tối đa `max(336px, 21rem)`. Hai đầu bo 28 px. [Thanh thao tác Reader](../../design-system/reader-and-discussion-actions.md) đặt Pen Flight, chữ “Thấm”, dấu xác nhận khi đã Thấm, vạch mảnh rồi số công khai. Hiện số 0 khi đã xác nhận tổng bằng 0. Khi số có dấu phân nhóm nghìn, cặp nút xếp dọc để giữ đủ chỗ cho số. Hai thao tác có quyền, số liệu và trạng thái chờ độc lập. Bài không đọc được không có nút Lưu.
 - **D4.** Dùng token R4 qua Tailwind v4, scope chữ `on-surface` trong nhóm. Pen Flight và bookmark cỡ 24 px (20 px ở vùng hẹp theo DESIGN_SPEC). Bookmark viền khi tắt, đặc + nền tonal + viên thuốc + ✓ khi bật. Giữ chữ nhìn thấy “Lưu”. Tên truy cập luôn là “Lưu”; trạng thái đọc bằng `aria-pressed` theo dữ liệu đã xác nhận (chốt 26/11/2026, xem ghi chú #388 bên dưới). Dùng cả hình và ký hiệu để phân biệt trên nền sáng/tối và forced colors. Đích tương phản chữ ≥ 4,5:1; icon và focus ≥ 3:1. Hai icon `bookmark` và `bookmark-border` trong catalog và provenance ở DESIGN_SPEC §3 giao lát Reader #388.
-- **D2.** Khách bấm Lưu mở sheet “Đăng nhập để lưu bài”, lead “Bài sẽ nằm trong danh sách Đã lưu riêng trên hồ sơ của bạn.” Nút Filled “Đăng nhập”, nút Tonal “Dùng mã email” và hàng “Chưa có tài khoản? Tạo tài khoản” theo [Auth R3.1 #559](../accounts/reader-authentication-design.md). #388 từng dùng viền 2 px cho hai nút phụ trước R3. Focus vào Đóng, giữ Tab trong dialog, nền inert; Escape/Đóng trả focus. Đăng nhập xong quay đúng bài và focus Lưu, đọc lại trạng thái của phiên mới. Nếu chưa lưu: “Bạn đã đăng nhập. Bấm Lưu để lưu bài này.” Không phát lệnh lưu khi quay về.
-- **D11.** Bấm/chạm/Enter/Space gửi desired state từ trạng thái đã biết. Khi đang đọc overlay lần đầu, chưa được coi bài là chưa lưu. Pending giữ focus, icon và pressed cũ, khóa bấm lặp, spinner tại nút kèm “Đang lưu…”/“Đang bỏ lưu…”. Chỉ ACK hợp lệ mới đổi hình (`duration.medium`, 320 ms); reduced motion đổi ngay, tiến trình tĩnh có chữ. Sau lưu, Reader thể hiện kết quả bằng hình và trạng thái của nút Lưu. Vùng thông báo trợ năng vẫn đọc “Đã lưu vào hồ sơ của bạn.”; liên kết “Mở Đã lưu” dùng vùng phản hồi của Lưu. Sau bỏ lưu, hiện “Đã bỏ lưu.”
+- **D2.** Khách bấm Lưu mở sheet “Đăng nhập để lưu bài”, lead “Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.” Nút Filled “Đăng nhập”, nút Tonal “Dùng mã email” và hàng “Chưa có tài khoản? Tạo tài khoản” theo [Auth R3.1 #559](../accounts/reader-authentication-design.md). #388 từng dùng viền 2 px cho hai nút phụ trước R3. Focus vào Đóng, giữ Tab trong dialog, nền inert; Escape/Đóng trả focus. Đăng nhập xong quay đúng bài và focus Lưu, đọc lại trạng thái của phiên mới. Nếu chưa lưu: “Bạn đã đăng nhập. Bấm Lưu để lưu bài này.” Không phát lệnh lưu khi quay về.
+- **D11.** Bấm/chạm/Enter/Space gửi desired state từ trạng thái đã biết. Khi đang đọc overlay lần đầu, chưa được coi bài là chưa lưu. Pending giữ focus, icon và pressed cũ, khóa bấm lặp, spinner tại nút kèm “Đang lưu…”/“Đang bỏ lưu…”. Chỉ ACK hợp lệ mới đổi hình (`duration.medium`, 320 ms); reduced motion đổi ngay, tiến trình tĩnh có chữ. Sau lưu, Reader thể hiện kết quả bằng hình và trạng thái của nút Lưu. Vùng thông báo trợ năng vẫn đọc “Đã lưu vào Tài khoản.”; liên kết “Mở Đã lưu” dùng vùng phản hồi của Lưu. Sau bỏ lưu, hiện “Đã bỏ lưu.”
 - Lỗi cạnh nút: “Chưa lưu được. Bạn có thể thử lại.” hoặc “Chưa bỏ lưu được. Bạn có thể thử lại.” Đủ hạn mức D6: “Danh sách Đã lưu đã đầy. Bỏ lưu một bài để lưu thêm.” Mất ACK: “Chưa xác nhận được lượt lưu.” + “Kiểm tra lại”. Đọc lại trạng thái trước thao tác mới; không phát lại tự động. Khi nghỉ, Nhận xét cách nhóm 24 px nếu không có tuyển tập xen giữa. Từ 40rem, một thông báo ngắn dùng cột bên cạnh để giữ nguyên vị trí Nhận xét. Khi hẹp, có nhiều thông báo hoặc cần đối soát, phản hồi mở dưới nhóm và giữ nguyên vị trí hai nút.
 - **Ổn định khi tải.** SSR có số Thấm trước HTML. Khi trình duyệt tự đọc số lượt, chân bài giữ `ActionPairPlaceholder` cùng hình học rồi thay bằng cặp thật tại chỗ. Liên kết 48 px giữ nguyên focus và vị trí khi số đổi 0 ↔ 1. Bấm hoặc nhấn Enter trên số 0 mở danh sách trống trong hộp thoại trên desktop hoặc ở trang riêng trên màn nhỏ. Tiêu chí đo ở [UIS-03](../../../packages/ui-system/shared/states.md#hình-học-ổn-định-khi-tải-làm-mới-và-ghi).
 - **Triển khai #388 · chủ sản phẩm chốt ngày 26/11/2026** (trả lời trên [PR #546](https://github.com/loveoverflowcom/vink/pull/546): “Tên truy cập của nút Lưu => Như bạn đề xuất”, hai điểm còn lại “OK”). Đây là quyết định thiết kế trong chat, chưa phải signoff TOML theo `VDR-DECISION-SIGNOFF@r1`.
   - *Tên truy cập:* nút Lưu giữ tên “Lưu” ở mọi trạng thái và báo trạng thái bằng `aria-pressed`; không đổi thành “Bỏ lưu” để tránh cách đọc “Bỏ lưu, đã nhấn” mà [hợp đồng ToggleAction](../../../packages/ui-system/shared/components.md) đã loại. Thấm giữ tên theo hành động (“Thấm”/“Bỏ Thấm”), không có `aria-pressed`.
-  - *“Mở Đã lưu”:* trỏ tới `/@handle/da-luu` theo handle hiện hành của principal, kể cả khi địa chỉ chưa hoàn tất thiết lập. Trang này thuộc #389; trước khi #389 merge, địa chỉ trả NotFound như mọi URL chưa có.
+  - *“Mở Đã lưu”:* trỏ tới `/me/saved`.
   - *Thấm của khách:* quyết định #722 ngày 30/11 thay quy ước guest của #388: khi đăng nhập mở, bấm Thấm mở host Reader, giữ count công khai và không giả trạng thái riêng. Sau đăng nhập chờ phiên được xác nhận rồi người đọc tự bấm lại; không tự phát lệnh. Lý do quyền thực vẫn hiện, không mở host khi đăng nhập đóng.
   - Nhóm có id `#sv-pair`; mỗi nút có vùng phản hồi riêng (`save-work-note` cho Lưu) thay cho một `#sv-note` chung.
   - [#860](https://github.com/loveoverflowcom/vink/issues/860), 05/12/2026. Chân Reader giữ
-    `#work-endorsement` khi chuyển từ placeholder sang cặp thật. Liên kết icon hiện khi
-    tổng công khai đã xác nhận lớn hơn 0. Cùng một đích danh sách được dùng khi mở dialog,
+    `#work-endorsement` khi chuyển từ placeholder sang cặp thật. Liên kết hiện khi
+    đã biết tổng công khai, kể cả 0. Cùng một đích danh sách được dùng khi mở dialog,
     khi điều hướng ở màn nhỏ và khi mở liên kết trong tab mới.
 
 ## Danh sách và quay lại bài

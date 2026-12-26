@@ -28,11 +28,25 @@ CREATE OR REPLACE VIEW reputation_visible_handles AS
                        WHERE s.principal_id = a.principal_id AND s.lifted_at IS NULL)
       AND NOT EXISTS (SELECT FROM account_deletions d WHERE d.principal_id = a.principal_id);
 
--- Bots exist since 20270110000000. Remove what an earlier binary projected for one. Queued events
--- need no change: the consumer drops them. The new visibility makes the worker rebuild every
--- retained board, so a removed row leaves no gap in the ranks. Without a bot nothing changes and
--- the current boards stay readable.
-DO $$
+-- Changing a bot's profile or standing cannot change membership of any board.
+-- Corrections affect history independently and have no principal_id field.
+CREATE OR REPLACE FUNCTION invalidate_reputation_boards() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_TABLE_NAME <> 'reputation_corrections' THEN
+        IF NOT EXISTS (SELECT FROM reputation_eligible_recipients WHERE principal_id = NEW.principal_id) THEN
+            RETURN NULL;
+        END IF;
+    END IF;
+    IF EXISTS (SELECT FROM reputation_readiness WHERE ready_at IS NOT NULL) THEN
+        UPDATE reputation_statistics_state SET visibility = visibility + 1;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+-- Also used under the projection lock at recovery, before matching old entitlements.
+-- Keep source endorsements and work facts. Invalidate snapshots only if ranks could have gaps.
+CREATE FUNCTION purge_bot_reputation() RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     IF NOT EXISTS (SELECT FROM principals WHERE kind <> 'member') THEN
         RETURN;
@@ -49,6 +63,10 @@ BEGIN
      WHERE p.id = r.principal_id AND p.kind <> 'member';
     DELETE FROM reputation_board_entries e USING principals p
      WHERE p.id = e.principal_id AND p.kind <> 'member';
-    UPDATE reputation_statistics_state SET visibility = visibility + 1;
-END
+    IF FOUND THEN
+        UPDATE reputation_statistics_state SET visibility = visibility + 1;
+    END IF;
+END;
 $$;
+
+SELECT purge_bot_reputation();

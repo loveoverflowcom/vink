@@ -29,7 +29,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
-- **HTML SSR:** các trang Leptos SSR (`GET /`, `/@handle`, `/tac-pham/:id`, …) thuộc bề mặt trình duyệt HTML, không nằm trong hợp đồng Protobuf.
+- **HTML SSR:** các trang Leptos SSR (`GET /`, `/@handle`, `/w/:id/:slug`, …) thuộc bề mặt trình duyệt HTML, không nằm trong hợp đồng Protobuf.
 - **Tài nguyên tĩnh:** `/pkg/*`, `/assets/*`, font WOFF2, WebP avatar, biểu tượng thương hiệu giữ nguyên HTTP tĩnh bất biến.
 - **Giao thức bên ngoài:** TLS/HTTP edge (Cloudflare), PostgreSQL wire protocol, và email outbox giữ nguyên theo chủ sở hữu tương ứng.
 

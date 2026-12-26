@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Hồ sơ và Theo dõi.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -16,18 +16,13 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Ranh giới đọc, ghi và bàn giao Social Graph](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) · `VDR-SOCIAL-CONTRACT@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) · `VDR-SOCIAL-GRAPH@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) · `VDR-SOCIAL-GRAPH@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) · `VDR-SOCIAL-GRAPH@r3` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) · `VDR-SOCIAL-GRAPH@r4` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) · `VDR-SOCIAL-GRAPH@r5` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-DISCOVERY-FOLLOWING-VISIBILITY` | Hiển thị chế độ Đang theo dõi trong Khám phá Web | Sản phẩm | ∅ | [r2](../../decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) PENDING | [r1](../../decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml) PENDING |
+| `VDR-SOCIAL-CONTRACT` | Ranh giới đọc, ghi và bàn giao Social Graph | Kiến trúc | ∅ | [r1](../../decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) PENDING |  |
+| `VDR-SOCIAL-GRAPH` | Danh tính tác giả, quyền từng trường và quan hệ Theo dõi | Sản phẩm | ∅ | [r5](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) PENDING | [r1](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) PENDING · [r2](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) PENDING · [r3](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) PENDING · [r4](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) PENDING |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 

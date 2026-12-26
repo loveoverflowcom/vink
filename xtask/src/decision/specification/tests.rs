@@ -196,6 +196,68 @@ fn requirement_query_returns_each_revision_linked_to_that_requirement() {
 }
 
 #[test]
+fn a_decision_domain_without_an_owner_is_rejected() {
+    let (root, registry) = setup();
+    let mut docs = load(&root, &registry).unwrap();
+    docs.get_mut("writing")
+        .unwrap()
+        .data
+        .decision_domains
+        .retain(|domain| domain != "writing");
+    let problem = check_decision_owners(&registry, &docs).unwrap_err();
+    assert!(problem.contains("decision domain writing"), "{problem}");
+}
+
+#[test]
+fn a_decision_row_keeps_effective_latest_and_earlier_revisions_apart() {
+    let (root, registry) = setup();
+    let docs = load(&root, &registry).unwrap();
+    let mut shapes = [false; 3];
+    for doc in docs.values() {
+        let page = render::markdown(&root, &registry, doc).unwrap();
+        for (key, entry) in &registry.entries {
+            if !doc.data.decision_domains.contains(&entry.content.domain) {
+                continue;
+            }
+            let row: Vec<_> = page
+                .lines()
+                .filter(|line| line.starts_with(&format!("| `{}` |", key.id)))
+                .collect();
+            assert_eq!(row.len(), 1, "{key}");
+            let cells: Vec<_> = row[0].split(" | ").collect();
+            let link = format!("[r{}](", key.revision);
+            let head = registry.history(&key.id).next_back().unwrap().0 == key;
+            let current = registry.current(&key.id).map(|(k, _)| k);
+            // Columns: ID, title, kind, cur, head, earlier.
+            let column = if current == Some(key) {
+                3
+            } else if head {
+                4
+            } else {
+                5
+            };
+            assert!(cells[column].contains(&link), "{key}: {}", row[0]);
+            match current {
+                None => {
+                    assert_eq!(cells[3], "∅", "{key}");
+                    shapes[0] = true;
+                }
+                Some(k) if k == key && head => {
+                    assert_eq!(cells[4], "≡", "{key}");
+                    shapes[1] = true;
+                }
+                Some(_) if head => {
+                    assert_ne!(cells[4], "≡", "{key}");
+                    shapes[2] = true;
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    assert_eq!(shapes, [true; 3], "every table shape needs a real record");
+}
+
+#[test]
 fn stale_projection_and_invalid_package_are_rejected() {
     let (root, registry) = setup();
     let mut docs = load(&root, &registry).unwrap();

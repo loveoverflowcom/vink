@@ -11,7 +11,8 @@ Bản nghiên cứu bootstrap 30/10–23/11/2026 (các phương án Discourse, P
 | Web sản phẩm | Leptos, SSR/hydrate legacy và CSR standalone | [ranh giới Web](../engineering/web-preview-boundary.md) |
 | Vink Admin | CSR, app riêng và phiên Staff riêng | [ranh giới Web](../engineering/web-preview-boundary.md) |
 | Editor | CodeMirror 6; bridge JS có phạm vi | [Writing](../domains/writing/README.md) · [document canonical](../domains/writing/document-source-format.md) |
-| App | Rust/Axum, worker cùng package | [manifest](../../services/vink-app/Cargo.toml) |
+| App | Rust/Axum; worker là package riêng `services/vink-worker` | [manifest](../../services/vink-app/Cargo.toml) |
+| Mobile | Kotlin/Compose Multiplatform | [apps/vink-mobile](../../apps/vink-mobile/AGENTS.md) |
 | Identity | Service riêng, chủ credential/session | [Auth](../domains/accounts/authentication-authority.md) |
 | Notifications | Service riêng, owner inbox/rollup; App kiểm quyền đọc | [Notifications](../domains/notifications/README.md) |
 | Database | PostgreSQL/SQLx, ba DB owner | [provisioning](../../services/postgres/provision.sh) |
@@ -114,39 +115,3 @@ Job claim/lease, retry, outbox/inbox và provider gates thuộc owner tương �
 ## Nguồn tham chiếu
 
 Danh mục đầy đủ và giới hạn bằng chứng: [sources.md](../references/sources.md).
-
-[C1]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/docs/decisions/0046-service-owned-contracts.md
-[C2]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/apps/cantos-theatre/web/Cargo.toml
-[C2S]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/apps/cantos-studio/web/Cargo.toml
-[C3]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/AGENTS.md
-[C4]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/docs/architecture/overview.md
-[C5]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/packages/store-turso/Cargo.toml
-[C6]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/services/cantos-server/contracts/auth/identity-auth/v1/README.md
-[C7]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/docs/decisions/0054-publication-generation-and-access.md
-[C8]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/docs/decisions/0027-quint-executable-behavior.md
-[C9]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/.github/workflows/repository-checks.yml
-[D1]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/README.md
-[D2]: https://meta.discourse.org/t/introducing-horizon-our-newest-theme/369608
-[D3]: https://meta.discourse.org/t/how-to-integrate-a-third-party-moderation-service-with-discourse/415566/2
-[D4]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/app/controllers/posts_controller.rb
-[D5]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/lib/post_revisor.rb
-[D6]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/lib/new_post_manager.rb
-[D7]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/app/models/reviewable_queued_post.rb
-[D8]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/app/controllers/reviewables_controller.rb
-[D9]: https://meta.discourse.org/t/setup-discourseconnect-official-single-sign-on-for-discourse-sso/13045
-[D10]: https://meta.discourse.org/t/create-and-configure-an-api-key/230124
-[D11]: https://meta.discourse.org/t/configure-webhooks-that-trigger-on-discourse-events-to-integrate-with-external-services/49045
-[D12]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/script/import_scripts/base.rb
-[D13]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/lib/email/receiver.rb
-[D14]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/docs/INSTALL.md
-[D16]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/app/models/post_revision.rb
-[D17]: https://github.com/discourse/discourse/blob/fda60103f6db3ab23431062a930735eff857152d/app/models/reviewable_post.rb
-[T1]: https://book.leptos.dev/ssr/index.html
-[T2]: https://book.leptos.dev/ssr/22_life_cycle.html
-[T3]: https://book.leptos.dev/islands.html
-[T4]: https://prosemirror.net/docs/guide/
-[T5]: https://docs.rs/sqlx/latest/sqlx/
-[T6]: https://www.postgresql.org/docs/current/sql-select.html
-[T7]: https://www.postgresql.org/docs/current/unaccent.html
-[T8]: https://quint.sh/docs/checking-properties
-[T10]: https://book.leptos.dev/web_sys.html

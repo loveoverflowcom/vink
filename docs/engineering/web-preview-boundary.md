@@ -19,7 +19,7 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 | PRODUCT | `/desk/:id/revisions/:revision` | Bản đã gửi chỉ đọc của tác giả ([PUB-SUBMITTED-READ-01](../domains/publication/submitted-revision.md), #1002; `/ban-viet/:id/ban/:revision` → 301). Đọc trong trình duyệt, không SSR nội dung, `noindex, nofollow`, không lưu storage. Nằm trong nhóm tách `desk` của bản CSR. |
 | PRODUCT | `/notifications`, `/notifications/comments/:id/:version`, `/notifications/works/:id/endorsers/:revision` | Hộp thư thông báo, quyết định nhận xét riêng và danh sách người đã Thấm (`/thong-bao*`, `/tac-pham/:id/tham/:revision` → 301). |
 | PRODUCT | `/moderation`, `/moderation/cases/:id` | Hàng chờ và màn duyệt tác phẩm cho Moderator còn bổ nhiệm ([LayoutSpec](../domains/moderation/product-moderation-layout.md), #1298). Trang vỏ riêng tư, đọc trong trình duyệt, không SSR nội dung, `noindex, nofollow`, không lưu storage. Người không có quyền thấy trang không tìm thấy và không gửi yêu cầu kiểm duyệt. Nằm trong nhóm tách `moderator_review` của bản CSR. |
-| RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tài khoản và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Vink Admin đích dùng bề mặt Staff riêng. |
+| RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tài khoản và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Vink Admin dùng bề mặt Staff riêng. |
 | PRODUCT | `/me`, `/me/saved`, `/me/edit`, `/settings`, `/settings/account`, `/settings/account/delete`, `/settings/privacy` | Account/Profile sở hữu Tài khoản, Đã lưu, hồ sơ, Cài đặt, Quản lý/Xóa tài khoản và Quyền riêng tư (`/toi*` → 301 một bước, gồm `/toi/dia-chi` → `/me/edit#dia-chi-tac-gia`). |
 | PRODUCT | `/privacy`, `/terms` | [Chính sách và điều khoản](../domains/accounts/legal-pages-design.md), dẫn từ Khám phá, Cài đặt và `/me`. SSR, không đọc phiên. Bản nháp nằm sau `VINK_LEGAL_DRAFT`, mặc định tắt. |
 | PRODUCT | `/:author` và hai danh sách `followers`, `following` (đọc cả `nguoi-theo-doi`, `dang-theo-doi`) | Public author/follow resolver kiểm tên, quyền danh sách, alias và tombstone. |
@@ -82,10 +82,7 @@ Ngoại lệ FFI do owner cho phép tại #903 chỉ áp dụng cho điểm tác
 
 ## App Preview vật lý (#552)
 
-Trước PR này host Leptos nằm lồng trong thư mục thư viện `packages/ui-system/leptos/preview` và
-host CMP Desktop trong `packages/ui-system/cmp/preview`. Guard đã cô lập chúng khỏi normal graph
-và package Web; vấn đề là owner và vị trí, chưa có số đo cho thấy rò rỉ. Inventory tại
-`develop@261ce09` và sau di chuyển:
+Host Preview nằm ở `apps/vink-preview`, tách khỏi normal graph và package Web:
 
 | Hạng mục | Vị trí, caller | Phân loại và cô lập |
 | --- | --- | --- |
@@ -116,12 +113,3 @@ và package Web; vấn đề là owner và vị trí, chưa có số đo cho th�
   [manifest Pages](../../infra/cloudflare/production/artifacts.py). Duyệt route literal cùng
   inventory, đọc normal graph cho SSR, hydrate và App, dọn cây snippet/pilot cũ rồi kiểm output.
   Pages chặn asset Preview trong package mới và đối chiếu archive đã lưu khi rollback.
-
-## Bàn giao kiểm chứng
-
-Build Web release, Preview, Chrome SSR/hydrate, Quint/Kani, Docker OCI và byte raw/gzip/brotli
-trước–sau `NOT_RUN` trong lượt draft. Cần Rust/Cargo với target wasm và wasm-bindgen đúng bản repo,
-Node/npm pin, Chrome, PostgreSQL scratch cho Web và Docker cho OCI.
-Dùng `cargo xtask build web --release`, `cargo xtask build preview`, `cargo xtask verify preview`,
-`cargo xtask verify quick`, `cargo xtask verify expressions`, `cargo xtask verify web --scenario main`.
-Ảnh và số đo #57 giữ ở mốc lịch sử.

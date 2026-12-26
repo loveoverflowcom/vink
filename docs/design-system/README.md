@@ -33,7 +33,7 @@ từng LayoutSpec không trở thành phê duyệt chỉ vì code đã merge.
 - **Logo:** [Dấu trích dẫn tím và hồng](../../apps/vink-web/assets/brand/README.md). Web và CMP dùng cùng bản trong suốt theo giao diện sáng hoặc tối. Web dùng bản mono trong chế độ tương phản cao.
 - **Theme:** Light mặc định; Dark theo `prefers-color-scheme` khi `<html>` không có `data-theme`;
   `data-theme` ghi đè hệ thống ở cả hai chiều. Thành viên đã xác nhận chỉnh màu, chữ Mặc định 100%
-  / Lớn 150% và rail tại `/toi` ([Giao diện R1](appearance-preferences.md)); khách theo hệ thống.
+  / Lớn 125% và rail tại `/settings` ([Giao diện R1](appearance-preferences.md)); khách theo hệ thống.
   Bootstrap trước CSS đồng bộ manifest.
 - **Bề mặt:** nhóm nội dung bằng fill và khoảng cách; viền chỉ cho input, focus và đường phân
   cách. Nền trang, rail và thanh dưới dùng chung `bg-page`; thẻ rời `bg-content`, bo 20, cách 8
@@ -54,12 +54,12 @@ từng LayoutSpec không trở thành phê duyệt chỉ vì code đã merge.
 | Bàn viết, Khám phá, rail (đầu mối) | [LayoutSpec R4.3](application-layout.md) · [HOW Bàn viết](../domains/writing/writing-desk-design.md) · [HOW Khám phá](../domains/discovery/discovery-design.md) · [WHY R4.3](application-layout-rationale.md) |
 | Bàn viết: danh sách và số liệu | [phân trang server](../domains/writing/desk-pagination-design.md) · [trạng thái và số liệu bản công khai](../domains/writing/author-feedback-design.md) · [Lượt xem r3](../domains/work-views/design.md) · [action surfaces #225](desk-and-discovery-actions.md) · [empty artwork #259](../domains/writing/desk-empty-state.md) · [Select R1.5](select-control.md) |
 | Bàn viết: kiểm duyệt | [LayoutSpec R4.4](../domains/moderation/desk-moderation-design.md) |
-| Vink Admin (bản nháp Preview) | [LayoutSpec bốn nhóm quản trị](../domains/moderation/admin-layout-spec.md) |
+| Vink Admin | [LayoutSpec bốn nhóm quản trị](../domains/moderation/admin-layout-spec.md) |
 | Product Web: kiểm duyệt tác phẩm (Moderator) | [LayoutSpec R2 · Kiểm duyệt tác phẩm](../domains/moderation/product-moderation-layout.md) · đã duyệt 25/12/2026 |
 | Nhãn Bot trên Product Web và CMP Reader | [LayoutSpec r1 · Nhãn Bot](../domains/accounts/bot-label-design.md) · D1 hình thức đã chốt, còn lại `DESIGN_PROPOSED` |
 | Ảnh trong Editor, Reader và màn duyệt | [LayoutSpec ảnh R2](../domains/writing/editor-images-layout.md) · [Quyền và vòng đời WR-08](../domains/writing/editor-images.md) · `DESIGN_PROPOSED` |
-| Editor | [Editor R4](../domains/writing/editor-layout.md) (bố cục hiện hành) · [lưu hợp nhất #217](../domains/writing/unified-save-design.md) · [Markdown Live Preview, Mục lục, đổi định dạng](../domains/writing/live-preview-design.md) · [selector định dạng #262](../domains/writing/format-picker-design.md) · [mặt viết mobile và tiêu đề dài #193](../domains/writing/editor-reflow.md) · [bộ chọn thẻ](../domains/discovery/tag-selection-design.md) · [vùng Công khai](../domains/publication/author-publication-design.md) |
-| Khám phá và Reader | [đọc công khai](../domains/public-reading/design.md) · [trang thẻ](../domains/discovery/tag-discovery-design.md) · [chip lọc thẻ #260](../domains/discovery/filter-chip-design.md) · [quay lại vị trí #236](../domains/discovery/return-position-design.md) · [Search R5.1](../domains/discovery/search-design.md) · [empty artwork #258](empty-state-artwork.md) |
+| Editor | [Editor R4](../domains/writing/editor-layout.md) (bố cục hiện hành) · [lưu hợp nhất #217](../domains/writing/unified-save-design.md) · [Markdown Live Preview, Mục lục, đổi định dạng](../domains/writing/live-preview-design.md) · [selector định dạng #262](../domains/writing/format-picker-design.md) · [bộ chọn thẻ](../domains/discovery/tag-selection-design.md) · [vùng Công khai](../domains/publication/author-publication-design.md) |
+| Khám phá và Reader | [đọc công khai](../domains/public-reading/design.md) · [trang thẻ](../domains/discovery/tag-discovery-design.md) · [quay lại vị trí #236](../domains/discovery/return-position-design.md) · [Search R5.1](../domains/discovery/search-design.md) · [empty artwork #258](empty-state-artwork.md) |
 | Nhận xét | [Thảo luận hai tầng D2T-03](../domains/discussion/discussion-design.md) · [brief gửi bình luận](../domains/discussion/submission-design.md) · [action surfaces #226](reader-and-discussion-actions.md) |
 | Thấm và Lưu | [Pen Flight R2](../domains/literary-endorsement/endorsement-animation.md) · [Lưu bài và tab Đã lưu](../domains/saved-works/design.md) |
 | Hồ sơ tác giả và Theo dõi | [Social r2](../domains/social-graph/social-profile-design.md) · [Người theo dõi R5](../domains/social-graph/relationship-list-design.md) · [Địa chỉ tác giả #480](../domains/social-graph/author-address-design.md) |

@@ -137,8 +137,7 @@ có tag mới thì mọi request là `200` thường, không cần đổi client
 
 ## Chưa làm / rủi ro còn lại
 
-- Không có lệnh publish/withdraw sản phẩm; mọi thay đổi publication/byline trong test là SQL
-  fixture có nhãn. Không tuyên bố PUB-03 hay thu hồi toàn hệ thống đã xong.
+- Test đổi publication/byline bằng SQL fixture có nhãn. Không tuyên bố PUB-03 hay thu hồi toàn hệ thống đã xong.
 - `304` vẫn chạy đủ SQL + serialize + hash; chỉ giảm byte truyền. Phương án B chỉ nên mở khi có số
   đo cho thấy SQL/serialize là nút thắt và chứng minh được đủ phụ thuộc.
 - Chưa có số đo production, mạng thật, CDN hay nhiều trình duyệt (chỉ Chrome headless).

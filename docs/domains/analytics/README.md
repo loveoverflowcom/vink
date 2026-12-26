@@ -3,7 +3,7 @@
 
 Yêu cầu, từ điển metric, bất biến và phạm vi áp dụng của trang Thống kê trong Vink Admin (Analytics R1).
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -12,12 +12,11 @@ Yêu cầu, từ điển metric, bất biến và phạm vi áp dụng của tra
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Thống kê quản trị R1: số liệu tổng hợp cho Staff, không thêm chi phí cho Product](../../../docs/decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `VDR-ADMIN-ANALYTICS@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Thống kê quản trị R1 · phân biệt số trên thẻ công khai với quyền của Staff](../../../docs/decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) · `VDR-ADMIN-ANALYTICS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-ADMIN-ANALYTICS` | Thống kê quản trị R1 · phân biệt số trên thẻ công khai với quyền của Staff | Sản phẩm | ∅ | [r2](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) PENDING | [r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) PENDING |
 
 ## 20. Thống kê quản trị (Analytics R1)
 

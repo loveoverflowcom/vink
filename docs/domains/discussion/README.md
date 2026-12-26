@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Thảo luận.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -20,31 +20,29 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Th
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [thảo luận do Vink sở hữu (Rust core + PostgreSQL App)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L44) · `D-02-DISCUSSION@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Bình luận mới tiền kiểm; sửa công khai theo gate đã chứng minh](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L50) · `D-08@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Tác giả bật/tắt bình luận theo tác phẩm; không sửa/xóa bình luận người khác](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L55) · `D-13@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [#120 CHOICE-01 risk-policy rollout, lát DISC-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-admission.md#L50) · `DISC-01-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#120 CHOICE-06 trình bày gửi/thử lại, lát DISC-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-admission.md#L51) · `DISC-01-CHOICE-06@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#120 CHOICE-02 hợp đồng đọc công khai/riêng tư, lát DISC-02/03 phần 2](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-reads.md#L31) · `DISC-02-03-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Prompt DISC-04 CHOICE-01 event và delivery (#120)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L53) · `DISC-04-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Prompt DISC-04 CHOICE-02 đánh thức worker (#120, cho CHOICE-05 của epic)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L54) · `DISC-04-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Prompt DISC-04 CHOICE-03 consumer đầu tiên (#120)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L55) · `DISC-04-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Prompt DISC-04 CHOICE-04 mức tái sử dụng (#120)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L56) · `DISC-04-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [DISC-WEB CHOICE-01 vùng riêng gọn cho nhận xét của bạn](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discussion-web-reads.md#L9) · `DISC-WEB-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [DISC-WEB CHOICE-02 composed capability seam có giới hạn](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discussion-web-reads.md#L13) · `DISC-WEB-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [DISC-WEB CHOICE-03 generation ở owner hiện có và đối soát lô](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discussion-web-reads.md#L18) · `DISC-WEB-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [“Hữu ích” khi bình luận được sửa](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L82) · `O-06@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Người viết rút bản sửa đang chờ](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L92) · `O-16@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Bản sửa bình luận đang chờ duyệt](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L62) · `PRODUCT-DECISIONS-20261110-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Bình luận cũng do AI kiểm duyệt](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L37) · `USER-04@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Sửa bình luận công khai, có dấu đã sửa](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L48) · `USER-15@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Nhận xét R4: vùng Bạn đã gửi, xác nhận gỡ, nơi hiện phản hồi chờ duyệt và câu tắt bình luận của tác giả](../../../docs/decisions/proposals/discussion/VDR-DISCUSSION-R4.r1.toml) · `VDR-DISCUSSION-R4@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/discussion/VDR-DISCUSSION-R4.r1.toml) | Hiệu lực |
-| [Nhận xét R4: vùng Nhận xét của bạn chỉ giữ bài chờ duyệt và bị từ chối, xác nhận gỡ, nơi hiện phản hồi chờ duyệt và câu tắt bình luận của tác giả](../../../docs/decisions/proposals/discussion/VDR-DISCUSSION-R4.r2.toml) · `VDR-DISCUSSION-R4@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Nhận xét R4: vùng Nhận xét của bạn chỉ giữ bài chờ duyệt và bị từ chối, tiêu đề là số đếm, xác nhận gỡ, nơi hiện phản hồi chờ duyệt và câu tắt bình luận của tác giả](../../../docs/decisions/proposals/discussion/VDR-DISCUSSION-R4.r3.toml) · `VDR-DISCUSSION-R4@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `D-02-DISCUSSION` | thảo luận do Vink sở hữu (Rust core + PostgreSQL App) | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L44) PRODUCT_CONFIRMED | ≡ |  |
+| `D-08` | Bình luận mới tiền kiểm; sửa công khai theo gate đã chứng minh | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L50) DESIGN_PROPOSED | ≡ |  |
+| `D-13` | Tác giả bật/tắt bình luận theo tác phẩm; không sửa/xóa bình luận người khác | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L55) PRODUCT_CONFIRMED | ≡ |  |
+| `DISC-01-CHOICE-01` | #120 CHOICE-01 risk-policy rollout, lát DISC-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-admission.md#L50) DESIGN_PROPOSED | ≡ |  |
+| `DISC-01-CHOICE-06` | #120 CHOICE-06 trình bày gửi/thử lại, lát DISC-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-admission.md#L51) DESIGN_PROPOSED | ≡ |  |
+| `DISC-02-03-CHOICE-02` | #120 CHOICE-02 hợp đồng đọc công khai/riêng tư, lát DISC-02/03 phần 2 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-reads.md#L31) DESIGN_PROPOSED | ≡ |  |
+| `DISC-04-CHOICE-01` | Prompt DISC-04 CHOICE-01 event và delivery (#120) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L53) DESIGN_PROPOSED | ≡ |  |
+| `DISC-04-CHOICE-02` | Prompt DISC-04 CHOICE-02 đánh thức worker (#120, cho CHOICE-05 của epic) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L54) DESIGN_PROPOSED | ≡ |  |
+| `DISC-04-CHOICE-03` | Prompt DISC-04 CHOICE-03 consumer đầu tiên (#120) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L55) DESIGN_PROPOSED | ≡ |  |
+| `DISC-04-CHOICE-04` | Prompt DISC-04 CHOICE-04 mức tái sử dụng (#120) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/discussion-outbox.md#L56) DESIGN_PROPOSED | ≡ |  |
+| `DISC-WEB-CHOICE-01` | DISC-WEB CHOICE-01 vùng riêng gọn cho nhận xét của bạn | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discussion-web-reads.md#L9) DESIGN_PROPOSED | ≡ |  |
+| `DISC-WEB-CHOICE-02` | DISC-WEB CHOICE-02 composed capability seam có giới hạn | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discussion-web-reads.md#L13) DESIGN_PROPOSED | ≡ |  |
+| `DISC-WEB-CHOICE-03` | DISC-WEB CHOICE-03 generation ở owner hiện có và đối soát lô | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/discussion-web-reads.md#L18) DESIGN_PROPOSED | ≡ |  |
+| `O-06` | “Hữu ích” khi bình luận được sửa | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L82) OPEN | ≡ |  |
+| `O-16` | Người viết rút bản sửa đang chờ | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L92) OPEN | ≡ |  |
+| `PRODUCT-DECISIONS-20261110-CHOICE-01` | Bản sửa bình luận đang chờ duyệt | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L62) DESIGN_PROPOSED | ≡ |  |
+| `USER-04` | Bình luận cũng do AI kiểm duyệt | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L37) PRODUCT_CONFIRMED | ≡ |  |
+| `USER-15` | Sửa bình luận công khai, có dấu đã sửa | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L48) PRODUCT_CONFIRMED | ≡ |  |
+| `VDR-DISCUSSION-R4` | Nhận xét R4: vùng Bạn đã gửi, xác nhận gỡ, nơi hiện phản hồi chờ duyệt và câu tắt bình luận của tác giả | Sản phẩm | [r1](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/discussion/VDR-DISCUSSION-R4.r1.toml) | [r3](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r3.toml) PENDING · Nhận xét R4: vùng Nhận xét của bạn chỉ giữ bài chờ duyệt và bị từ chối, tiêu đề là số đếm, xác nhận gỡ, nơi hiện phản hồi chờ duyệt và câu tắt bình luận của tác giả | [r2](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r2.toml) PENDING |
 
 ## 6. Cộng đồng và thảo luận
 

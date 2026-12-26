@@ -3,30 +3,25 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Tuyển tập.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
 - [Tuyển tập cá nhân](specification.md)
-- [LayoutSpec R1 · Bộ sưu tập trên Web](web-layout-r1.md)
 - [Tuyển tập · LayoutSpec R3.2](web-layout-r3.md)
 - [Tuyển tập · LayoutSpec R4](web-layout-r4.md)
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Một bài thuộc một hay nhiều bộ sưu tập?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L77) · `O-01@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Một tác phẩm có thể thuộc nhiều bộ sưu tập](../../../docs/decisions/proposals/collections/O-01.r2.toml) · `O-01@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Thứ tự bài trong bộ sưu tập](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L78) · `O-02@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Thứ tự tác giả đặt theo từng bộ sưu tập](../../../docs/decisions/proposals/collections/O-02.r2.toml) · `O-02@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Bài ngắn và bộ sưu tập cá nhân](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L42) · `USER-09@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Bộ sưu tập R4: nút tạo tonal, avatar bộ, Menu neo, Dialog xóa và Dialog thêm tác phẩm](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml) · `VDR-COLLECTIONS-R4@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Bộ sưu tập R4: giữ CHOICE-A..E, đổi menu và dòng phụ sang đổi quyền trực tiếp](../../../docs/decisions/proposals/collections/VDR-COLLECTIONS-R4.r2.toml) · `VDR-COLLECTIONS-R4@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/collections/VDR-COLLECTIONS-R4.r2.toml) | Hiệu lực · mới nhất |
-| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) · `VDR-PERSONAL-COLLECTIONS@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1 (bỏ duyệt tên/mô tả)](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) · `VDR-PERSONAL-COLLECTIONS@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) | Hiệu lực · mới nhất |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `O-01` | Một bài thuộc một hay nhiều bộ sưu tập? | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L77) OPEN | [r2](../../decisions/proposals/collections/O-01.r2.toml) PENDING · Một tác phẩm có thể thuộc nhiều bộ sưu tập |  |
+| `O-02` | Thứ tự bài trong bộ sưu tập | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L78) OPEN | [r2](../../decisions/proposals/collections/O-02.r2.toml) PENDING · Thứ tự tác giả đặt theo từng bộ sưu tập |  |
+| `USER-09` | Bài ngắn và bộ sưu tập cá nhân | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L42) PRODUCT_CONFIRMED | ≡ |  |
+| `VDR-COLLECTIONS-R4` | Bộ sưu tập R4: giữ CHOICE-A..E, đổi menu và dòng phụ sang đổi quyền trực tiếp | Sản phẩm | [r2](../../decisions/proposals/collections/VDR-COLLECTIONS-R4.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/collections/VDR-COLLECTIONS-R4.r2.toml) | ≡ | [r1](../../decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml) PENDING |
+| `VDR-PERSONAL-COLLECTIONS` | Quyền đọc, metadata và bề mặt Bộ sưu tập V1 (bỏ duyệt tên/mô tả) | Sản phẩm | [r2](../../decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/collections/VDR-PERSONAL-COLLECTIONS.r2.toml) | ≡ | [r1](../../decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) PENDING |
 
 ## 14.4. Tuyển tập cá nhân (COL)
 
