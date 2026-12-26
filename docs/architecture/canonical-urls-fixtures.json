@@ -527,6 +527,7 @@
     { "path": "/desk/collections", "destination": "desk", "inbox_page": false, "editor_context": false },
     { "path": "/desk/new", "destination": "desk", "inbox_page": false, "editor_context": true },
     { "path": "/desk/33333333-3333-4333-8333-333333333333", "destination": "desk", "inbox_page": false, "editor_context": true },
+    { "path": "/desk/33333333-3333-4333-8333-333333333333/read", "destination": "desk", "inbox_page": false, "editor_context": false },
     { "path": "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444", "destination": "desk", "inbox_page": false, "editor_context": false },
     { "path": "/moderation", "destination": "moderation", "inbox_page": false, "editor_context": false },
     { "path": "/moderation/cases/33333333-3333-4333-8333-333333333333", "destination": "moderation", "inbox_page": false, "editor_context": false },

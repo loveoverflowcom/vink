@@ -454,6 +454,9 @@ pub(crate) fn split_group(path: &str) -> Option<SplitGroup> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use serde::Deserialize;
+
     /// The router, the split declarations and the loader's path table are three lists. A route
     /// missing from the last one would hydrate without its code.
     #[test]
@@ -478,18 +481,15 @@ mod tests {
                 .split('/')
                 .map(|part| if part.starts_with(':') { "@x" } else { part })
                 .collect();
-            let actual = super::split_group(&path.join("/"))
-                .map(|group| format!("{group:?}").to_lowercase());
+            let actual =
+                split_group(&path.join("/")).map(|group| format!("{group:?}").to_lowercase());
             let expected_name = expected.map(|group| group.replace('_', ""));
             assert_eq!(actual, expected_name, "{pattern} renders {view}");
             seen.extend(expected);
         }
         assert_eq!(seen, owners.into_values().collect());
-        assert_eq!(super::split_group("/a/b/c"), None);
+        assert_eq!(split_group("/a/b/c"), None);
     }
-
-    use super::*;
-    use serde::Deserialize;
 
     #[derive(Deserialize)]
     struct Fixture {
