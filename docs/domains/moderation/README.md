@@ -77,7 +77,7 @@ Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision m
 ### MOD-04 · Giải thích và khiếu nại
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Tác giả xem lý do, lời nhắn và nguồn quyết định; duy nhất Admin có quyền tra danh tính người duyệt theo ca. Một hồ sơ phản đối cho mỗi phiên bản quyết định đủ điều kiện; chỉ Admin kết luận và ghi lịch sử mới theo MOD-10
+- **Nghiệm thu** — Tác giả xem lý do, lời nhắn và nguồn quyết định; duy nhất Admin có quyền tra danh tính người duyệt theo ca. **26/12/2026:** với quyết định tác phẩm do Moderator ra, tác giả của tác phẩm đó thấy thêm bút danh và ảnh đại diện công khai của Moderator; quyết định của Admin và quyết định nhận xét chỉ hiện nguồn. Một hồ sơ phản đối cho mỗi phiên bản quyết định đủ điều kiện; chỉ Admin kết luận và ghi lịch sử mới theo MOD-10
 
 <a name="mod-05"></a>
 

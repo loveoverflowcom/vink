@@ -193,7 +193,7 @@ Overlay/Screen #tham-list — số lượt ở chân bài mở Dialog 480 (deskt
     Mỗi hàng có avatar, bút danh, handle nhỏ hơn. Chỉ liên kết khi có hồ sơ.
   Trang: tiêu đề “Người đã Thấm” → tổng → danh sách → Xem thêm
 Screen #gone — StatePanel: icon shape + h1 "Nội dung này không còn khả dụng." + CTA Về Khám phá
-Invariants: không tên/ID người duyệt; không chữ nhận xét đã gỡ; "Đã được duyệt" ≠ "Đang công khai";
+Invariants: không tên/ID người duyệt, trừ bút danh Moderator ở quyết định tác phẩm (MOD-04); không chữ nhận xét đã gỡ; "Đã được duyệt" ≠ "Đang công khai";
   trạng thái lỗi danh sách Thấm không bao giờ giống trống
 Compare: r-dw-light/mob/var, r-dc-desk/mob, r-tham-d/states/mob, r-gone-d/m
 ```

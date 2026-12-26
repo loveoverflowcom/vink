@@ -31,7 +31,7 @@ acceptance = "Worker chết, hết retry hoặc quá deadline tạo/đánh dấu
 id = "MOD-04"
 title = "Giải thích và khiếu nại"
 priority = "Must — Pilot"
-acceptance = "Tác giả xem lý do, lời nhắn và nguồn quyết định; duy nhất Admin có quyền tra danh tính người duyệt theo ca. Một hồ sơ phản đối cho mỗi phiên bản quyết định đủ điều kiện; chỉ Admin kết luận và ghi lịch sử mới theo MOD-10"
+acceptance = "Tác giả xem lý do, lời nhắn và nguồn quyết định; duy nhất Admin có quyền tra danh tính người duyệt theo ca. **26/12/2026:** với quyết định tác phẩm do Moderator ra, tác giả của tác phẩm đó thấy thêm bút danh và ảnh đại diện công khai của Moderator; quyết định của Admin và quyết định nhận xét chỉ hiện nguồn. Một hồ sơ phản đối cho mỗi phiên bản quyết định đủ điều kiện; chỉ Admin kết luận và ghi lịch sử mới theo MOD-10"
 
 [[section.requirement]]
 id = "MOD-05"
