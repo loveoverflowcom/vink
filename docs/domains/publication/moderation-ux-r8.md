@@ -86,7 +86,8 @@ QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như
 
 **Trạng thái.** Đích thiết kế theo yêu cầu của chủ sản phẩm trong chat, chưa phải signoff digest và chưa có mã.
 Bản vẽ: [Hộp thoại Kiểm duyệt · bản gọn](https://claude.ai/artifact/VRpD7eg9ZmMQEVEyfY4Aeb) (Claude Design,
-riêng tư; sáng/tối, trang từ Thông báo, 390 px). Khi triển khai, phần này thay phần trình bày của #1154 và
+riêng tư) và [ảnh cùng tệp nguồn trên Drive](https://drive.google.com/drive/folders/1WyUVCVMXBqdQ477dtqM-7mdZwnVqMFOd),
+gồm sáng/tối, trang từ Thông báo và 390 px. Khi triển khai, phần này thay phần trình bày của #1154 và
 nhãn giờ của QĐ-02 trên hai màn này. Quyền, link theo WorkId + RevisionId và bước Xem xét lại giữ nguyên. API cần
 thêm một trường, xem “Cần có trước khi triển khai”.
 
@@ -100,10 +101,10 @@ Cây chung (#desk-review, #exact-review)
     Text — quyết định cũ: trạng thái hiện tại của chính bản đó, ví dụ “Bản này hiện đã được duyệt.”
   Region — phản hồi, nền surface-container, bo 20; có mặt ở mọi bản đã có quyết định
     Row — avatar tròn 44 · tên 16/600 (Moderator kèm nhãn vai trò) · “Phản hồi lúc HH:MM · DD/MM/YYYY” 13/400
-      IconButton “Xem thêm về phản hồi” — tròn 44, nền surface, viền outline, mũi tên xuống/lên, cuối hàng; đóng mặc định
     Text — lý do hoặc lời nhắn 18/500, on-surface
-    Panel — mở dưới lý do, trong cùng khung, sau một đường kẻ mảnh
-      Button Outlined + icon, nền surface, radius.full, rộng hết khung — Xem bản đã gửi · Xem bản khác đang công khai
+    TextButton “Xem thêm” / “Thu gọn” + mũi tên — 15/600 màu primary, không nền, không viền; đóng mặc định
+    Panel — mở ngay dưới nút, trong cùng khung, không đường kẻ
+      Button + icon, không viền, radius.full, rộng hết khung — Xem bản đã gửi · Xem bản khác đang công khai
       List — “Các lần trước”: kết quả + giờ, cả hàng mở đúng bản
   Row — hành động, radius.full: một nút Filled; một nút Tonal là “Xem xét lại” khi server cho phép,
     hoặc “Xem bản đã gửi” khi bản này đang công khai
@@ -117,16 +118,16 @@ Cây chung (#desk-review, #exact-review)
 | Moderator không còn hồ sơ công khai | Hiện “Moderator” với khiên-dấu-tích, không để trống và không dùng tên cũ. |
 | Lý do | Chữ lớn nhất sau tên tác phẩm, luôn hiện, không phải mở thêm. Giữ xuống dòng của người viết. |
 | Hình dạng nút | Mọi nút hành động, kể cả nút trong phần mở thêm, bo `radius.full` và cao 48 px. |
-| Xem thêm | Nút mũi tên nằm ngay trong khung phản hồi, không có khung hay hàng “Chi tiết” riêng. Ẩn nút khi không có gì để mở. Mở ra thì lý do giữ nguyên vị trí. |
+| Xem thêm | Nút chữ nằm dưới lý do, trong khung phản hồi, vùng bấm cao 44 px. Không có khung, vòng tròn hay hàng “Chi tiết” riêng. Ẩn nút khi không có gì để mở. Mở ra thì lý do giữ nguyên vị trí. |
 | Giờ | Chỉ một mốc `decided_at`, nhãn “Phản hồi lúc”, đứng dưới tên. Không hiện “Tạo lúc”. Chưa có quyết định thì không hiện giờ. Màn Bản đã gửi giữ “Tạo lúc …”. |
 | Nút Filled | Đúng một nút: “Sửa bài”, rồi “Xem xét lại”, rồi “Xem trang công khai” khi bản đang xem là bản công khai, còn lại là “Xem bản đã gửi”. Áp dụng cả khi chờ duyệt và xem quyết định cũ. Nút đã đứng ở đây không lặp lại trong phần mở thêm. |
-| Nút trong phần mở thêm | Nền `surface`, viền `outline`, có icon, xếp dọc. Không dùng nền Tonal vì chìm vào khung, không dùng chữ trơn kèm mũi tên. |
+| Nút trong phần mở thêm | Chữ và icon màu `primary`, không viền, xếp dọc. Nền `surface` ở theme sáng, `secondary-container` ở theme tối để nổi trên khung. |
 | Quyết định cũ | Theo QĐ-09: không “Sửa bài”, không “Xem xét lại”. |
 | Từ chối thiếu lời nhắn | Vẫn hiện người phản hồi và “Không có lời nhắn.”. |
 | Kết luận xem xét lại | Lý do kết luận thay lời nhắn gốc, người phản hồi là “Admin” theo MOD-10. Hồ sơ đang mở hiện trạng thái dưới lời nhắn. |
 | Desktop | Hộp thoại rộng 480 px, hành động căn phải, nút chính ngoài cùng bên phải. Trang exact căn trái, nút chính trước. |
 | Dưới 760 px | Sheet neo đáy, nút rộng hết hàng, nút chính trên, nút phụ dưới. |
-| Tương phản | Chữ ≥ 4,5:1. Viền nút Xem thêm và nút trong phần mở thêm dùng `outline`, ≥ 3:1 với khung ở cả hai theme. |
+| Tương phản | Chữ ≥ 4,5:1 ở cả hai theme. “Xem thêm” và nhãn nút trong phần mở thêm đo được từ 5,8:1 trở lên. |
 | Bàn phím | Nút Xem thêm báo `aria-expanded`, giữ focus khi mở và đóng. Escape đóng hộp thoại, không dừng ở phần mở thêm. |
 
 **Cần có trước khi triển khai.** `AuthorWorkDecision` chưa trả nguồn quyết định. API phía tác giả cần thêm trường này
