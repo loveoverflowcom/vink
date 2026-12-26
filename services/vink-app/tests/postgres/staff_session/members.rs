@@ -102,6 +102,8 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
         sqlx::query("INSERT INTO moderation_grants(id,grantee_kind,grantee_id,capability,scope_kind,origin) VALUES($1,$2,$3,$4,'global',$5)")
             .bind(id).bind(kind).bind(grantee).bind(cap).bind(origin).execute(&pool).await.unwrap();
     }
+    sqlx::query("INSERT INTO moderation_directory_audit(id,admin_id,change,grant_id,created_at) SELECT gen_random_uuid(),$1,'granted',g,now() FROM unnest($2::uuid[]) g")
+        .bind(admin).bind([legacy[0], legacy[2]]).execute(&pool).await.unwrap();
     let role = |subject| format!("/members/{subject}/moderator");
     let expiry = (time::OffsetDateTime::now_utc() + time::Duration::days(1))
         .format(&time::format_description::well_known::Rfc3339)
@@ -199,13 +201,24 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
         .bind(Uuid::parse_str(appointment["grant_id"].as_str().unwrap()).unwrap()).bind(admin).fetch_all(&pool).await.unwrap();
     assert_eq!(events, ["appointed", "renewed", "revoked"]);
 
-    // Seats, appointments and group membership name the person acted on; a group has none.
+    // Seats, grants, appointments and group membership name the person acted on; a group has none.
     let audit = staff_resource(&app, "GET", "/system/audit", admin, None, StatusCode::OK).await;
-    let person = |action: &str| {
-        let items = audit["items"].as_array().unwrap();
-        let event = items.iter().find(|e| e["action_kind"] == action).unwrap();
-        event["target_person"]["principal_id"].clone()
+    let items = audit["items"].as_array().unwrap();
+    let event = |action: &str| items.iter().find(|e| e["action_kind"] == action).unwrap();
+    let person = |action: &str| event(action)["target_person"]["principal_id"].clone();
+    let grantee = |grant: Uuid| {
+        let created = items
+            .iter()
+            .find(|e| e["action_kind"] == "grant_created" && e["target_id"] == grant.to_string());
+        created.unwrap()["target_person"]["principal_id"].clone()
     };
+    assert_eq!(grantee(legacy[0]), first.to_string());
+    assert_eq!(grantee(legacy[2]), Value::Null);
+    // The operator seated this Admin: the source names no actor, so no role is claimed.
+    let seated = event("seat_added");
+    assert!(seated["actor_id"].is_null() && seated.get("actor").is_none());
+    assert!(seated.get("actor_role").is_none());
+    assert_eq!(event("moderator_renewed")["actor_role"], "admin");
     assert_eq!(person("seat_added"), admin.to_string());
     assert_eq!(person("moderator_renewed"), first.to_string());
     assert_eq!(person("group_member_added"), first.to_string());

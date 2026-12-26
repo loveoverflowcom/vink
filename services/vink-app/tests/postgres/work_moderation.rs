@@ -1778,7 +1778,8 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(json(&body)["document"].is_object());
+    let detail = json(&body);
+    assert!(detail["document"].is_object());
     let (status, _, body) = call(
         &app,
         "POST",
@@ -1789,7 +1790,10 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(json(&body)["state"], "reversed");
+    let concluded = json(&body);
+    assert_eq!(concluded["state"], "reversed");
+    assert_eq!(concluded["title"], detail["title"]);
+    assert_eq!(concluded["appellant"], detail["appeal"]["appellant"]);
     assert_eq!(
         first_publication::exact_time(&pool, dev_seed::SAMPLE_WORK).await,
         first
@@ -3351,6 +3355,10 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
         detail["appeal"]["appellant"]["principal_id"],
         author.to_string()
     );
+    let queue = "/api/v1/staff/moderation/appeals/page";
+    let (status, _, queue) = call(&app, "GET", queue, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    assert_eq!(json(&queue)["items"], json!([detail["appeal"]]));
     // MOD-04: the author's own read of the same appeal names nobody.
     let own = format!("/api/v1/works/{work}/appeals");
     let (status, _, own) = call(&app, "GET", &own, Some(author), None, None).await;
@@ -3367,6 +3375,22 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
     assert!(
         !body.contains(&private) && !body.contains("Nháp riêng") && !body.contains("Thân bài ba")
     );
+
+    // "Only me" hides the title and the author from history before any deletion does.
+    let (status, body) = post(
+        &app,
+        &set_private_path(work),
+        author,
+        json!({"command_key":"private-after-history","expected_generation":generation}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let generation = json(&body)["generation"].as_i64().unwrap();
+    let (status, _, body) = call(&app, "GET", &history_path, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let wire = json(&body);
+    assert!(wire.get("work_title").is_none() && wire.get("work_author").is_none());
+    assert!(!body.contains("Bản công khai ba"));
 
     let (status, body) = post(
         &app,

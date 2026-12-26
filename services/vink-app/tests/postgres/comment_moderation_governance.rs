@@ -2418,16 +2418,26 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(json(&body)["handle"], handle);
     }
+    for sql in [
+        "UPDATE principals SET display_name = 'Bút danh mới' WHERE id = $1",
+        "UPDATE author_profiles SET avatar_id = 'literary-fountain-nib' WHERE principal_id = $1",
+    ] {
+        let changed = sqlx::query(sql).bind(reviewer).execute(&pool).await;
+        assert_eq!(changed.unwrap().rows_affected(), 1);
+    }
     revoke_grant_http(&app, admin, grant).await;
     let (status, cache, body) = call(&app, "GET", &history, Some(admin), None, None).await;
     assert_eq!(
         (status, cache.as_deref()),
         (StatusCode::OK, Some("no-store"))
     );
-    // The recorded role outlives the revoked grant; only the current address changed.
+    // The recorded role outlives the revoked grant; only the current identity changed.
+    let avatar = json(&body)["events"][1]["actor"]["avatar"].clone();
+    assert_eq!(avatar["id"], "literary-fountain-nib");
     let mut renamed = before.clone();
     for event in [1, 2] {
-        renamed["events"][event]["actor"]["handle"] = json!("reviewer-moi");
+        renamed["events"][event]["actor"] = json!({"principal_id":reviewer,"display_name":"Bút danh mới",
+            "handle":"reviewer-moi","avatar":avatar,"standing":"active"});
     }
     assert_eq!(json(&body), renamed);
     let (status, _, audit) = call(
