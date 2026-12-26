@@ -21,7 +21,7 @@ const DESKTOP_FONTS_DIR: &str = "apps/vink-preview/cmp/fonts";
 pub const BRAND_DIR: &str = "apps/vink-web/assets/brand";
 /// Pins the approved artwork: a rehashed `provenance.json` cannot bless replacement files.
 const BRAND_PROVENANCE_SHA256: &str =
-    "7c1e71c59b685a6d8ca96a38662f667ffc0aed0cf8e028f05bb3c00f0957843d";
+    "f7f5e3e63334d40fba554b1b5c31b285573e0c3a455adde66ffc07b9161fed65";
 
 pub fn run(root: &Path) -> Result<(), String> {
     let mut problems = Vec::new();

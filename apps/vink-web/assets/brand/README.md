@@ -1,8 +1,8 @@
 # Logo Vink · Dấu trích dẫn tím và hồng
 
 Dấu mở ngoặc kép là lời đầu của một câu chuyện. Hai nửa là người viết và người đọc.
-Dùng biểu tượng trong suốt trên bề mặt ứng dụng. Biểu tượng đứng riêng trên tab trình
-duyệt, màn hình chính và ảnh chia sẻ có nền bo tròn. Không thêm hiệu ứng hoặc đổi màu
+Dùng biểu tượng trong suốt trên bề mặt ứng dụng và tab trình duyệt. Biểu tượng đứng riêng
+trên màn hình chính và ảnh chia sẻ có nền bo tròn. Không thêm hiệu ứng hoặc đổi màu
 theo màu nhấn của giao diện. Các màu dưới đây chỉ thuộc về logo, không phải token.
 
 ## Nguồn
@@ -13,12 +13,11 @@ Logo vẽ mới cho Vink. Chủ sản phẩm chọn hình và màu ngày 17/12/2
 
 | Nơi dùng | Tệp | Màu |
 | --- | --- | --- |
-| Khám phá, xác thực, Admin, điều hướng CMP | `quote-mark-{light,dark}.svg` | Nền sáng `#4F2C93` và `#C4166A`. Nền tối `#E3D2FF` và `#FF6FAE` |
+| Khám phá, xác thực, Admin, điều hướng CMP, tab trình duyệt | `quote-mark-{light,dark}.svg` | Nền sáng `#4F2C93` và `#C4166A`. Nền tối `#E3D2FF` và `#FF6FAE` |
 | Web tương phản cao | `quote-mark-mono.svg` | Mặt nạ dùng màu hệ thống |
 | Biểu tượng cài đặt, chia sẻ | `quote-badge.svg`, `quote-badge-{96,192,512}.png` | Nền `#2B1050`, hai nửa `#F0E3FF` và `#FF6FAE` trên cả hai giao diện |
 | Icon và màn khởi động Android, iOS | [`packages/ui-system/cmp/launch`](../../../../packages/ui-system/cmp/launch/README.md) | Vẽ lại từ `quote-badge.svg` và `quote-mark-{light,dark}.svg`, được đối chiếu tự động |
 | Thêm Vink vào màn hình chính từ trình duyệt | `quote-tile.svg`, `quote-tile-{180,192,512}.png` | Như biểu tượng cài đặt. Nền vuông phủ kín để hệ điều hành tự cắt góc |
-| Tab trình duyệt | `quote-favicon.svg` | Như biểu tượng cài đặt. Đuôi dày hơn và khe giữa rộng hơn cho cỡ 16–24 px |
 
 Trên `bg-page`, hai nửa đạt tương phản 8,3:1 và 4,8:1 ở giao diện sáng, 13,1:1 và 7,1:1
 ở giao diện tối.
@@ -39,6 +38,10 @@ Trên `bg-page`, hai nửa đạt tương phản 8,3:1 và 4,8:1 ở giao diện
   `purpose: maskable`. Build chỉ phục vụ SVG, PNG và webmanifest.
 - `quote-tile` giữ tỷ lệ của `quote-badge`. Điểm xa nhất của dấu cách tâm 39% cạnh, trong vùng
   an toàn 40% của icon maskable. Trang khai báo bản 180 px bằng `apple-touch-icon`.
+- Favicon theo chế độ sáng hoặc tối của trình duyệt, không theo giao diện chọn trong Vink, vì
+  thanh tab thuộc về trình duyệt. [appearance.js](../../appearance.js) đổi `quote-mark-light` và
+  `quote-mark-dark`. Khi chưa chạy JavaScript, tab dùng bản sáng. Không thay bằng hai thẻ
+  `<link media>`: Firefox bỏ qua `media` của favicon và chọn sai bản.
 - `theme-color` của trang, `theme_color` và `background_color` của manifest cùng dùng token
   `color.bg-page`: `#efe8f6` khi sáng, `#17121d` khi tối. Đây là nền trang
   Khám phá, trang mở đầu của Web. App Android, iOS dùng `color.surface` theo màn đầu tiên của app.
