@@ -11,7 +11,9 @@ use std::{cell::Cell, thread::LocalKey};
 type Ready<R> = LocalKey<Cell<Option<R>>>;
 
 macro_rules! route_group {
-    ($group:ident, $load:ident, $ready:ident, $page:ident { $($entry:ident: $variant:ident => $view:path),+ }) => {
+    (@waiting) => { opening_page };
+    (@waiting $waiting:path) => { $waiting };
+    ($group:ident, $load:ident, $ready:ident, $page:ident { $($entry:ident: $variant:ident => $view:path $(where waiting = $waiting:path)?),+ }) => {
         #[derive(Clone, Copy)]
         enum $page { $($variant),+ }
 
@@ -22,13 +24,13 @@ macro_rules! route_group {
             Ok(|page| match page { $($page::$variant => $view().into_any()),+ })
         }
         $(pub(super) fn $entry() -> impl IntoView {
-            deferred(&$ready, $load, |render| render($page::$variant))
+            deferred(&$ready, $load, route_group!(@waiting $($waiting)?), |render| render($page::$variant))
         })+
     }
 }
 
 route_group!(desk, load_desk, DESK, DeskPage {
-    desk: Desk => crate::pages::DeskIndex,
+    desk: Desk => crate::pages::DeskIndex where waiting = crate::pages::desk_opening,
     submitted: Submitted => crate::pages::submitted_revision::SubmittedRevisionPage,
     draft_read: DraftRead => crate::pages::draft_read::DraftReadPage
 });
@@ -87,7 +89,9 @@ fn load_editor() -> Result<EditorRenderer, SplitLoaderError> {
     Ok(|draft| draft_editor_content(draft).into_any())
 }
 pub(crate) fn editor(draft: DraftResource) -> impl IntoView {
-    deferred(&EDITOR, load_editor, move |render| render(draft))
+    deferred(&EDITOR, load_editor, opening_page, move |render| {
+        render(draft)
+    })
 }
 
 // `/` and `/tags/…` can render these inside the server's document, so the hydrated app keeps them
@@ -104,7 +108,12 @@ fn load_ranking() -> Result<RankingRenderer, SplitLoaderError> {
 }
 #[cfg(feature = "csr")]
 pub(crate) fn ranking(stuck: RwSignal<bool>) -> impl IntoView {
-    deferred(&RANKING, load_ranking, move |render| render(stuck))
+    deferred(
+        &RANKING,
+        load_ranking,
+        || opening_list(vink_ui::SkeletonShape::Ranked),
+        move |render| render(stuck),
+    )
 }
 
 #[cfg(feature = "csr")]
@@ -126,9 +135,12 @@ pub(crate) fn author_search(
     read: crate::pages::AuthorSearchRead,
     refresh: RwSignal<u64>,
 ) -> impl IntoView {
-    deferred(&SEARCH, load_search, move |render| {
-        render(context.clone(), read, refresh)
-    })
+    deferred(
+        &SEARCH,
+        load_search,
+        || opening_list(vink_ui::SkeletonShape::Byline),
+        move |render| render(context.clone(), read, refresh),
+    )
 }
 
 type ReviewRenderer =
@@ -146,7 +158,7 @@ pub(crate) fn review(
     session: crate::account::Session,
     scope: String,
 ) -> impl IntoView {
-    deferred(&REVIEW, load_review, move |render| {
+    deferred(&REVIEW, load_review, opening_page, move |render| {
         render(target.clone(), session, scope.clone())
     })
 }
@@ -160,9 +172,28 @@ async fn fetch<R: Copy + 'static>(
     Some(render)
 }
 
+/// A page whose code is still on its way waits in the middle of the window (`.vk-opening-page`).
+fn opening_page() -> AnyView {
+    view! {
+        <div class="vk-opening-page">
+            <crate::ui::PendingRead label=OPENING size=vink_ui::LoadingSize::Xxl />
+        </div>
+    }
+    .into_any()
+}
+
+/// A list inside a page that is already on screen keeps the place of its first rows (LIST-WAIT).
+#[cfg(feature = "csr")]
+fn opening_list(shape: vink_ui::SkeletonShape) -> AnyView {
+    view! { <crate::ui::PendingList label=OPENING shape /> }.into_any()
+}
+
+const OPENING: &str = "Đang mở trang…";
+
 fn deferred<R, F>(
     ready: &'static Ready<R>,
     load: impl Fn() -> F + 'static,
+    waiting: impl Fn() -> AnyView + Send + Sync + 'static,
     mount: impl Fn(R) -> AnyView + Send + Sync + 'static,
 ) -> AnyView
 where
@@ -174,7 +205,7 @@ where
     }
     let page = LocalResource::new(move || fetch(ready, load()));
     (move || match page.get() {
-        None => view! { <crate::ui::PendingRead label="Đang mở trang…" /> }.into_any(),
+        None => waiting(),
         Some(Some(render)) => untrack(|| mount(render)),
         Some(None) => view! {
             <crate::ui::empty_state::ReadFailure
