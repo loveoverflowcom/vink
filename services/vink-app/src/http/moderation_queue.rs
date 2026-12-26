@@ -110,6 +110,8 @@ mod tests {
                 author_name: "Nhật Ánh".into(),
                 avatar: None,
                 excerpt: Some("Phố cũ mưa giăng sợi mỏng.".into()),
+                review_level: "moderator",
+                author_kind: "bot",
             }],
             next_cursor: Some(cursor.clone()),
         };

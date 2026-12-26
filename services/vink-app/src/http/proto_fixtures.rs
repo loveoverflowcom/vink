@@ -2238,6 +2238,8 @@ mod community {
             author_name: "Nhật Ánh".into(),
             avatar: None,
             excerpt: Some("Phố cũ mưa giăng sợi mỏng.".into()),
+            review_level: "moderator",
+            author_kind: "bot",
         };
         assert_pb(
             "moderation.works.queue.pb",

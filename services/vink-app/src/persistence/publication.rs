@@ -1321,6 +1321,9 @@ impl AuthorPublicationStore for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
+            // AC-04: a Moderator's claim on a work that just reached admin level returns to the queue
+            // in this commit, under the work lock taken above.
+            super::moderation::requeue_moderator_claims_at_admin_level(&mut tx, work_id).await?;
 
             // Cancel superseded bindings in the same commit as the new intent. Keep an
             // intervention on the old pointer while that snapshot is still readable (PUB-02).

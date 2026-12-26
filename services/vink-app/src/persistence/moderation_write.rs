@@ -406,6 +406,8 @@ pub(crate) async fn write_decision(
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
+    // AC-04: a revision that just reached admin level takes its work's Moderator claims back.
+    super::moderation::requeue_moderator_claims_at_admin_level(conn, publication.work).await?;
 
     // A resubmission keeps the version of a still-pending revision: the history already holds it.
     let inserted = query(

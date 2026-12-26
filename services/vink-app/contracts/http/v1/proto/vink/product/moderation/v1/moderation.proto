@@ -101,6 +101,11 @@ message CaseSummary {
   optional vink.product.common.v1.AvatarRef avatar = 13;
   // Opening text of the exact submitted revision; absent when it has none to show.
   optional string excerpt = 14;
+  // Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17). A Moderator
+  // never receives a case that needs `admin`.
+  string review_level = 15;
+  // Kind of the author account of the submitted revision: `member` or `bot`.
+  string author_kind = 16;
 }
 
 // Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
@@ -151,6 +156,10 @@ message CaseDetail {
   // Ready images bound to this exact revision. Never use the current draft.
   repeated vink.product.writing.v1.DraftImage images = 18;
   optional vink.product.common.v1.AvatarRef avatar = 19;
+  // Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+  string review_level = 20;
+  // Kind of the author account of the submitted revision: `member` or `bot`.
+  string author_kind = 21;
 }
 
 // Request of `POST …/cases/{case_id}/{claim,release,escalate}`.

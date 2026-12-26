@@ -754,6 +754,8 @@ impl From<&CaseSummaryDto> for moderation_pb::CaseSummary {
             author_name: summary.author_name.clone(),
             avatar: summary.avatar.as_ref().map(Into::into),
             excerpt: summary.excerpt.clone(),
+            review_level: summary.review_level.to_owned(),
+            author_kind: summary.author_kind.to_owned(),
         }
     }
 }
@@ -827,6 +829,8 @@ impl ToProto for CaseDetailDto {
             claimed_by: self.claimed_by.clone(),
             notes: self.notes.iter().map(Into::into).collect(),
             created_at_rfc3339: rfc3339(self.created_at),
+            review_level: self.review_level.to_owned(),
+            author_kind: self.author_kind.to_owned(),
         }
     }
 }
