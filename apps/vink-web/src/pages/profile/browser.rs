@@ -191,11 +191,7 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
                 .chain(Policy::ALL.map(Field::Policy))
                 .filter_map(|field| {
                     let msg = feedback(e.status(field), field);
-                    let label = match field {
-                        Field::Policy(Policy::Bio) => "Quyền xem Giới thiệu",
-                        _ => field.label(),
-                    };
-                    (!msg.is_empty()).then(|| format!("{label}. {msg}"))
+                    (!msg.is_empty()).then(|| format!("{}. {msg}", field.label()))
                 })
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -586,7 +582,7 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     view! {
         <div class="vk-profile-setting-row focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
             id=format!("{}-row",field.id()) tabindex="-1"
-            role="group" aria-label=format!("Quyền riêng tư: {}",field.label())>
+            role="group" aria-label=format!("Quyền riêng tư: {}",policy.subject())>
             <PrivacySelect id=field.id() label help value=committed disabled=outstanding
                 on_change=move |visibility|{
                     if visibility != committed.get_untracked() && proposed.get_untracked().is_none() {

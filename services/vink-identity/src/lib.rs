@@ -13,7 +13,7 @@
 //! # Levels
 //!
 //! The table gives the intended source dependency direction. The `levels` tests check explicit
-//! `crate::module` references in the listed library sources. Review other path forms and new modules
+//! `crate::module` references in every library source except generated code. Review other path forms
 //! when changing the module graph.
 //!
 //! | Level | Modules | Role |
@@ -110,33 +110,33 @@ mod levels {
         ("runtime", &["config"]),
     ];
 
-    const SOURCES: &[(&str, &str)] = &[
-        ("accounts", include_str!("accounts.rs")),
-        ("accounts", include_str!("accounts/automation.rs")),
-        ("accounts", include_str!("accounts/deletion.rs")),
-        ("accounts", include_str!("accounts/external.rs")),
-        ("authority", include_str!("authority.rs")),
-        ("automation", include_str!("automation.rs")),
-        ("config", include_str!("config.rs")),
-        ("contract", include_str!("contract.rs")),
-        ("delivery", include_str!("delivery.rs")),
-        ("email_code", include_str!("email_code.rs")),
-        ("external", include_str!("external.rs")),
-        ("google", include_str!("google.rs")),
-        ("http", include_str!("http.rs")),
-        ("http", include_str!("http/deletion.rs")),
-        ("http", include_str!("http/google.rs")),
-        ("http", include_str!("http/recovery.rs")),
-        ("http", include_str!("http/wire.rs")),
-        ("mail", include_str!("mail.rs")),
-        ("mail", include_str!("mail/resend.rs")),
-        ("outcome", include_str!("outcome.rs")),
-        ("password", include_str!("password.rs")),
-        ("persistence", include_str!("persistence.rs")),
-        ("proto", include_str!("proto/mod.rs")),
-        ("runtime", include_str!("runtime.rs")),
-        ("server", include_str!("server.rs")),
-    ];
+    /// Every handwritten module file as `(top-level module, source)`, read from the tree so that a
+    /// new file cannot stay unchecked. The composition roots and generated code have no level.
+    fn sources() -> Vec<(String, String)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut pending = vec![root.clone()];
+        let mut sources = Vec::new();
+        while let Some(directory) = pending.pop() {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                let relative = path.strip_prefix(&root).unwrap();
+                if path.is_dir() {
+                    if relative != std::path::Path::new("proto/generated") {
+                        pending.push(path);
+                    }
+                } else if path.extension().is_some_and(|extension| extension == "rs")
+                    && !["lib.rs", "main.rs"]
+                        .map(std::path::Path::new)
+                        .contains(&relative)
+                {
+                    let module = relative.iter().next().unwrap().to_str().unwrap();
+                    let module = module.trim_end_matches(".rs").to_owned();
+                    sources.push((module, std::fs::read_to_string(&path).unwrap()));
+                }
+            }
+        }
+        sources
+    }
 
     /// Source lines before the unit-test module, without comment lines.
     fn production_code(source: &str) -> impl Iterator<Item = &str> {
@@ -171,7 +171,7 @@ mod levels {
     #[test]
     fn every_module_depends_only_on_its_allowed_lower_levels() {
         let mut violations = Vec::new();
-        for (module, source) in SOURCES {
+        for (module, source) in &sources() {
             let allowed = ALLOWED
                 .iter()
                 .find(|(name, _)| name == module)
@@ -179,7 +179,7 @@ mod levels {
                 .unwrap_or_else(|| panic!("module `{module}` has no row in ALLOWED"));
             for line in production_code(source) {
                 for target in crate_references(line) {
-                    if target != *module && !allowed.contains(&target) {
+                    if target != module && !allowed.contains(&target) {
                         violations.push(format!("{module} -> {target}: {}", line.trim()));
                     }
                 }
@@ -190,14 +190,24 @@ mod levels {
 
     #[test]
     fn the_wire_contract_and_use_case_outcomes_do_not_know_sql() {
-        for (module, source) in SOURCES {
-            if ["contract", "outcome", "authority"].contains(module) {
+        for (module, source) in &sources() {
+            if ["contract", "outcome", "authority"].contains(&module.as_str()) {
                 assert!(
                     !production_code(source).any(|line| line.contains("sqlx")),
                     "{module} names sqlx"
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_check_reads_every_module() {
+        let sources = sources();
+        let read: std::collections::BTreeSet<_> =
+            sources.iter().map(|(module, _)| module.as_str()).collect();
+        assert_eq!(read, ALLOWED.iter().map(|(module, _)| *module).collect());
+        let submodule = include_str!("accounts/recovery.rs");
+        assert!(sources.iter().any(|(_, source)| source == submodule));
     }
 
     #[test]

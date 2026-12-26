@@ -63,10 +63,26 @@ pub struct AddWorkCaseNote {
     pub note: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkCaseVerdict {
+    Approved,
+    Rejected,
+}
+
+impl WorkCaseVerdict {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ConcludeWorkCase {
     pub expected_version: i64,
-    pub verdict: &'static str,
+    pub verdict: WorkCaseVerdict,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -78,5 +94,5 @@ pub struct WorkCaseStatus {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct WorkCaseOutcome {
-    pub verdict: String,
+    pub verdict: WorkCaseVerdict,
 }

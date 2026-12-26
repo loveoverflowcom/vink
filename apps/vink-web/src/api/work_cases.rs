@@ -41,43 +41,32 @@ pub(crate) async fn detail(id: &str) -> Result<WorkCaseDetail, ApiError> {
     .await
 }
 
-pub(crate) async fn claim(id: &str, version: i64) -> Result<WorkCaseStatus, ApiError> {
+/// Claim, release and escalate carry only the version the case was read at.
+async fn send_version(
+    meta: &'static op::OperationMeta,
+    action: &str,
+    id: &str,
+    version: i64,
+) -> Result<WorkCaseStatus, ApiError> {
     let body = WorkCaseVersion {
         expected_version: version,
     };
-    let path = format!("{}/claim", case_path(id));
-    product_send(
-        &op::PRODUCT_MODERATION_CLAIM_WORK_MODERATION_CASE,
-        &path,
-        &body,
-    )
-    .await
+    product_send(meta, &format!("{}/{action}", case_path(id)), &body).await
+}
+
+pub(crate) async fn claim(id: &str, version: i64) -> Result<WorkCaseStatus, ApiError> {
+    let meta = &op::PRODUCT_MODERATION_CLAIM_WORK_MODERATION_CASE;
+    send_version(meta, "claim", id, version).await
 }
 
 pub(crate) async fn release(id: &str, version: i64) -> Result<WorkCaseStatus, ApiError> {
-    let body = WorkCaseVersion {
-        expected_version: version,
-    };
-    let path = format!("{}/release", case_path(id));
-    product_send(
-        &op::PRODUCT_MODERATION_RELEASE_WORK_MODERATION_CASE,
-        &path,
-        &body,
-    )
-    .await
+    let meta = &op::PRODUCT_MODERATION_RELEASE_WORK_MODERATION_CASE;
+    send_version(meta, "release", id, version).await
 }
 
 pub(crate) async fn escalate(id: &str, version: i64) -> Result<WorkCaseStatus, ApiError> {
-    let body = WorkCaseVersion {
-        expected_version: version,
-    };
-    let path = format!("{}/escalate", case_path(id));
-    product_send(
-        &op::PRODUCT_MODERATION_ESCALATE_WORK_MODERATION_CASE,
-        &path,
-        &body,
-    )
-    .await
+    let meta = &op::PRODUCT_MODERATION_ESCALATE_WORK_MODERATION_CASE;
+    send_version(meta, "escalate", id, version).await
 }
 
 pub(crate) async fn note(id: &str, body: &AddWorkCaseNote) -> Result<WorkCaseStatus, ApiError> {

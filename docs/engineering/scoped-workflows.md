@@ -365,7 +365,7 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 | `collections` | App publication scratch, Identity/local outbox, ghế admin thật và proxy CSR | CRUD, thứ tự, đổi quyền trực tiếp và lọc quyền đọc từng tác phẩm qua Product Web SSR/hydration/CSR. Kiểm duyệt thật chỉ áp cho tác phẩm trong fixture. **Opt-in** |
 | `moderator-review` | Như `collections`, evaluator tạm dừng, hai Moderator do lệnh vận hành bổ nhiệm | Hàng chờ và màn duyệt tại `/moderation` qua SSR/hydration và CSR tách nhóm: quyền, phân trang, nhận, thôi duyệt, duyệt, từ chối, chuyển Admin, ghi chú, ảnh lỗi, mất câu trả lời, rút bài và thu hồi quyền giữa chừng. **Opt-in** |
 | `notifications` | Sample App scratch với loopback author; CDP mô phỏng Auth và các API Thông báo | `notifications` (tab đủ quyền, badge, popover, hộp thư, quyết định, reflow và fence ở client) |
-| `perf-baseline` | App scratch + catalog + 200 public works/1.000 comments tổng hợp, phiên khách | 10 cold SSR/hydration + 10 warm Reader/Back, ledger CDP, history và secondary; **opt-in** |
+| `perf-baseline` | App scratch + catalog + 200 public works/1.000 comments tổng hợp, phiên khách | 10 cold SSR/hydration + 10 warm Reader/Back, ledger CDP, history và secondary. Khi gói hydrate tách theo route (#1330), mở thẳng từng nhóm, đối chiếu mã tải với `vink-split.json`, rồi thử điều hướng và thiếu mã; **opt-in** |
 | `return-position` | Cùng fixture công khai của `perf-baseline` | Back/Forward, liên kết quay về, scope/filter/cursor, 50 vòng và các ca focus; **opt-in** |
 
 `verify web … --release` build/chạy binary release và bundle `wasm-release` trên cùng setup
@@ -380,9 +380,9 @@ trong nhóm `account-deletion`, `admin-analytics`, `collections`, `evaluator-mes
 chuẩn bị artifact một lần, giữ khóa tới cuối và tạo lại DB, role, tiến trình,
 state và thư mục bằng chứng cho từng ca. Lỗi chạy hoặc dọn dẹp chặn các ca sau.
 Lane mặc định có `storage` dùng perf-probe, `standalone` dùng App API và hai
-phép đo release vẫn chạy riêng theo phạm vi đã chọn. Diff CSS chạy đủ 25
-scenario qua ba lệnh Web. Đọc [phân tích chi phí](web-ci-audit.md) để xem
-cách đối chiếu với phiên bản trước.
+phép đo release vẫn chạy riêng theo phạm vi đã chọn. Diff CSS chạy lane mặc
+định, nhóm opt-in nói trên và `standalone` qua ba lệnh Web. Đọc
+[phân tích chi phí](web-ci-audit.md) để xem cách đối chiếu với phiên bản trước.
 
 Lặp `--scenario` để ghép suite. Thứ tự canonical giữ sample Reader trước corpus discovery và
 mỗi scenario chạy được từ scratch mới. Chọn `restart` chỉ chạy setup browser được ghi trong
