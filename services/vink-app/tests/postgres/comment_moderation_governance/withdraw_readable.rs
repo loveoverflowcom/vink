@@ -2,7 +2,9 @@
 //! follows the public pointer, never the author's latest intent, on both surfaces.
 
 use super::*;
+use vink_app::application::publication::AuthorPublicationError;
 use vink_app::domain::ids::RevisionId;
+use vink_app::persistence::evaluation::{JobOutcome, claim_job, finish_job};
 
 const REASON: &str = "Vi phạm chính sách cộng đồng";
 const READABLE_TITLE: &str = "Bản một đang công khai";
@@ -322,8 +324,9 @@ async fn withdrawal_races_the_approval_of_the_waiting_revision(pool: PgPool) {
     }
 }
 
-/// AC-04, AC-06 (#1281): recusal and an open intervention case still refuse, two reviewers
-/// withdraw once, and nothing is written after the author made the work private or deleted it.
+/// AC-04, AC-06 (#1281): recusal, a spent budget and an open intervention case still refuse, two
+/// reviewers withdraw once, and nothing is written after the author made the work private or
+/// deleted it.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn withdrawal_beside_a_waiting_revision_keeps_every_refusal(pool: PgPool) {
     let fx = fixture(&pool).await;
@@ -358,7 +361,29 @@ async fn withdrawal_beside_a_waiting_revision_keeps_every_refusal(pool: PgPool) 
         StatusCode::CONFLICT,
         "a waiting revision is not a withdrawal target"
     );
+    // Pin both adjacent windows so the assertion is stable at a minute boundary.
+    sqlx::query(
+        "INSERT INTO auth_rate_limits (bucket, network_key, window_start, window_seconds, hits)
+         SELECT 'moderation.post_review', sha256(uuid_send($1)),
+                to_timestamp(floor(extract(epoch FROM now()) / 60) * 60) + n * interval '1 minute',
+                60, 30
+           FROM generate_series(0, 1) n",
+    )
+    .bind(fx.moderator)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        withdraw(&fx.app, community(fx.moderator), work, command.clone())
+            .await
+            .0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
     assert_eq!(review_facts(&pool, work).await, before);
+    sqlx::query("DELETE FROM auth_rate_limits WHERE bucket = 'moderation.post_review'")
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let (first, second) = tokio::join!(
         withdraw(&fx.app, community(fx.moderator), work, command.clone()),
@@ -428,7 +453,7 @@ async fn withdrawal_reaches_the_readable_revision_after_the_newer_one_is_rejecte
         json(&reader(&fx.app, work).await)["status"],
         "review_withdrawn"
     );
-    let target = fx
+    let resubmitted = fx
         .vink
         .request_public(
             Some(PrincipalId::from_uuid(fx.owner)),
@@ -438,5 +463,137 @@ async fn withdrawal_reaches_the_readable_revision_after_the_newer_one_is_rejecte
             3,
         )
         .await;
-    assert!(target.is_err(), "a withdrawn revision is not resubmitted");
+    assert!(
+        matches!(resubmitted, Err(AuthorPublicationError::RevisionRejected)),
+        "a withdrawn revision is not resubmitted: {resubmitted:?}"
+    );
+}
+
+/// AC-02 (#1281): a review already under way on r2 is not disturbed. The evaluator keeps its lease
+/// after a retry, a reviewer keeps the claim, and both conclude with what they held before.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn withdrawal_leaves_a_review_under_way_on_the_waiting_revision(pool: PgPool) {
+    let fx = fixture(&pool).await;
+
+    let (work, r1) = publish_work(&pool, &fx.vink, fx.owner, READABLE_TITLE).await;
+    let r2 = submit_second(&fx.vink, fx.owner, work).await;
+    bind_scenario(&pool, r2, "timeout").await;
+    assert!(EvaluationWorker::run_once(&pool, "w").await.unwrap());
+    sqlx::query("UPDATE work_evaluation_jobs SET available_at = now() WHERE state = 'open'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let job = claim_job(&pool, "slow", 60, None).await.unwrap().unwrap();
+    assert_eq!(job.revision_id, r2);
+    let before = waiting_facts(&pool, work, r2).await;
+    let states: Vec<_> = before["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|job| job["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["failed", "leased"]);
+    let command = pinned(&fx.app, community(fx.moderator), work, r1).await;
+    let (status, body) = withdraw(&fx.app, community(fx.moderator), work, command).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(waiting_facts(&pool, work, r2).await, before);
+    let outcome = finish_job(&pool, "slow", &job, Some(evaluator_approval()), 0)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, JobOutcome::Applied(_)), "{outcome:?}");
+    let page = json(&reader(&fx.app, work).await);
+    assert_eq!(page["revision_id"], r2.to_string());
+
+    // The Moderator holds the case of r2 while the Admin withdraws r1.
+    let (work, r1) = publish_work(&pool, &fx.vink, fx.owner, READABLE_TITLE).await;
+    let (status, _, body) = call(
+        &fx.app,
+        "POST",
+        "/api/v1/staff/moderation/automation/mode",
+        Some(fx.admin),
+        Some(ORIGIN),
+        Some(json!({"expected_version": 1, "mode": "paused", "reason": "Bảo trì"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let r2 = submit_second(&fx.vink, fx.owner, work).await;
+    let queued = waiting_facts(&pool, work, r2).await;
+    let case = queued["cases"][0]["id"].as_str().unwrap();
+    let on_case = async |step: &str, payload: Value| {
+        let path = format!("works/cases/{case}/{step}");
+        post_moderation(&fx.app, community(fx.moderator), &path, payload).await
+    };
+    let (status, body) = on_case("claim", json!({"expected_version": 1})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let before = waiting_facts(&pool, work, r2).await;
+    assert_eq!(before["cases"][0]["claimed_by"], fx.moderator.to_string());
+    let command = pinned(&fx.app, staff(fx.admin), work, r1).await;
+    let (status, body) = withdraw(&fx.app, staff(fx.admin), work, command).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(waiting_facts(&pool, work, r2).await, before);
+    let verdict = json!({"expected_version": 2, "verdict": "approved"});
+    let (status, body) = on_case("conclude", verdict).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let page = json(&reader(&fx.app, work).await);
+    assert_eq!(page["revision_id"], r2.to_string());
+}
+
+/// MOD-10 beside #1281: the author is told about r1 only, and an appeal against its withdrawal
+/// concludes either way without touching the review of r2 or publishing it.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn an_appeal_against_the_withdrawal_leaves_the_waiting_revision_alone(pool: PgPool) {
+    let fx = fixture(&pool).await;
+    vink_app::persistence::notification::set_activation(&pool, true, "#1281")
+        .await
+        .unwrap();
+    for verdict in ["uphold", "reverse"] {
+        let (work, r1) = publish_work(&pool, &fx.vink, fx.owner, READABLE_TITLE).await;
+        let r2 = submit_second(&fx.vink, fx.owner, work).await;
+        let command = pinned(&fx.app, community(fx.moderator), work, r1).await;
+        let (status, body) = withdraw(&fx.app, community(fx.moderator), work, command).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let told: Vec<(String, String)> = sqlx::query_as(
+            "SELECT envelope::jsonb->'target'->>'revision_id', envelope::jsonb->>'semantic_kind'
+               FROM notification_events
+              WHERE event_type = 'work.moderation.decided'
+                AND envelope::jsonb->'target'->>'work_id' = $1
+              ORDER BY (envelope::jsonb->>'source_order')::bigint",
+        )
+        .bind(work.to_string())
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let r1_told = |kind: &str| (r1.to_string(), kind.to_owned());
+        assert_eq!(told, [r1_told("approved"), r1_told("rejected")]);
+
+        let before = waiting_facts(&pool, work, r2).await;
+        let (status, _, body) = call(
+            &fx.app,
+            "POST",
+            &format!("/api/v1/works/{work}/revisions/{r1}/appeals"),
+            Some(fx.owner),
+            Some(ORIGIN),
+            Some(json!({"expected_decision_version": 3})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let appeal = json(&body)["appeal"]["id"].as_str().unwrap().to_owned();
+        let (status, body) = post_moderation(
+            &fx.app,
+            staff(fx.admin),
+            &format!("appeals/{appeal}/conclude"),
+            json!({"expected_decision_version": 3, "verdict": verdict, "reason": "Đã đối chiếu"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{verdict}: {body}");
+        assert_eq!(waiting_facts(&pool, work, r2).await, before, "{verdict}");
+        let page = reader(&fx.app, work).await;
+        assert_ne!(json(&page)["status"], "published", "{verdict}: {page}");
+        assert!(!page.contains(WAITING_TITLE), "{verdict}: {page}");
+
+        bind_scenario(&pool, r2, "approve").await;
+        assert!(EvaluationWorker::run_once(&pool, "w").await.unwrap());
+        let page = json(&reader(&fx.app, work).await);
+        assert_eq!(page["revision_id"], r2.to_string(), "{verdict}");
+    }
 }

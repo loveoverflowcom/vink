@@ -104,8 +104,18 @@ async fn deny(app: &Router, path: &str, etag: &str) {
 }
 
 async fn submit(host: &Host, pool: &PgPool, draft: i64, generation: i64) -> Illustrated {
-    let app = &host.app;
     let asset = ready(host, OWNER, WORK, &format!("gui-anh-1222-{draft}")).await;
+    submit_showing(host, pool, draft, generation, asset).await
+}
+
+async fn submit_showing(
+    host: &Host,
+    pool: &PgPool,
+    draft: i64,
+    generation: i64,
+    asset: String,
+) -> Illustrated {
+    let app = &host.app;
     let source = format!(
         "# Mưa {draft}\n\n{}\n\nSau vườn\n\n{}",
         image("Bờ tre", &asset),
@@ -245,4 +255,52 @@ async fn reader_images_deleted_and_upload_switch(pool: PgPool) {
     .await;
     assert_eq!(s, 200, "{b}");
     deny(&readonly, &a.url(), &tag).await;
+}
+
+/// #1281: r1 is public, r2 waits and shows the same image. Withdrawing r1 closes the public bytes;
+/// the reviewer of r2 still reads them and no reclaim pass may remove them.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn withdrawing_beside_a_waiting_revision_keeps_the_shared_image(pool: PgPool) {
+    use vink_app::domain::image_reclaim::{Kept, Verdict, decide};
+    let (host, a) = published(&pool).await;
+    let app = &host.app;
+    let tag = a.current(app).await;
+    let b = submit_showing(&host, &pool, 2, a.generation, a.asset.clone()).await;
+    // The draft moves on, so only the two revisions still hold the image.
+    assert_eq!(save_text(app, 3, "# Không còn ảnh").await.0, 200);
+    let (status, _, body) = call(
+        app,
+        "POST",
+        &format!("/api/v1/moderation/works/{WORK}/unpublish"),
+        OTHER,
+        Some(ORIGIN),
+        Some(json!({"expected_revision_id":a.revision,"expected_decision_version":2,"reason":"Rút bản đăng"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    deny(app, &a.url(), &tag).await;
+    deny(app, &b.url(), &tag).await;
+    let (status, _, bytes) = send_raw_request(
+        app,
+        "GET",
+        &format!("{}/images/{}/content", b.case, b.asset),
+        OTHER,
+        &[("accept", "image/webp")],
+        vec![],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(&bytes[8..12], b"WEBP");
+    let held = vink_app::persistence::image_reclaim::page(&pool, None, 10)
+        .await
+        .unwrap();
+    let later = time::OffsetDateTime::now_utc() + time::Duration::days(365);
+    let verdicts: Vec<_> = held
+        .iter()
+        .map(|row| decide(row, later, Some(time::Duration::hours(24))))
+        .collect();
+    assert_eq!(verdicts, [Verdict::Keep(Kept::Linked)]);
+    assert_eq!(b.verdict(app, "approved").await, 200);
+    b.current(app).await;
+    deny(app, &a.url(), &tag).await;
 }
