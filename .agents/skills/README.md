@@ -28,6 +28,7 @@ with no shaping, specification or architecture step.
 | Fix a located defect in layout, copy, focus, input or displayed state | [vink-ui-fix](vink-ui-fix/SKILL.md) |
 | **Review and hand off** | |
 | Review a diff, PR, commit range or working tree | [vink-code-review](vink-code-review/SKILL.md) |
+| Draft, log or amend a GitHub issue, check acceptance or update progress | [vink-github-issue](vink-github-issue/SKILL.md) |
 | Only name a branch, commit, push or open/update a PR | [vink-git-workflow](vink-git-workflow/SKILL.md) |
 | Write a prompt for another agent or chat | [vink-prompt](vink-prompt/SKILL.md) |
 | Refresh the feature map or verification workflow | [vink-maintain-verification](vink-maintain-verification/SKILL.md) |
@@ -49,7 +50,8 @@ with no shaping, specification or architecture step.
 - **how / why / recall:** the answer is in current code / in a decision, commit or PR / in an
   earlier conversation.
 - **shape / specify:** has the product owner answered? No, shape. Yes, specify.
-- **prompt / work-item:** the deliverable is text for another agent / a change in this checkout.
+- **prompt / github-issue / work-item:** the deliverable is a standalone prompt / an issue or its
+  progress report / a change in this checkout.
 - **code-review / debug / fix:** judge a diff / explain a symptom / repair a known owner with a
   failing case. Authorized fixes to review findings stay in the review.
 - **git-workflow / work-item:** work-item owns the change and opens git-workflow when a branch,
