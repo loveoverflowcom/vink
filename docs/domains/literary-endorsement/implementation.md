@@ -252,6 +252,9 @@ Quyết định CHOICE-10 A và các lựa chọn của lát: [decision record](
 bình luận công khai trên trang đầu được đọc in-process và serialize vào payload hydration, nên server
 và trình duyệt render cùng facts. Với marker LocalFixture, SSR hiện `Unknown` (chưa đọc own state) cho
 tới khi trình duyệt đọc `…/endorsements/me` sau hydration; khách bấm thì mở hộp đăng nhập.
+Leptos có thể dựng nút Thấm của tác phẩm và phần nhận xét trên hai luồng của server. Trên server, mỗi
+phần giữ trạng thái riêng với số đếm từ lượt đọc của chính phần đó và không ghi vào trạng thái chung của
+trang. Trong trình duyệt, cả hai phần dùng một trạng thái chung.
 
 ## Chưa có
 
