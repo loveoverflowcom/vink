@@ -8,6 +8,7 @@ const bootstrap = readFileSync(new URL('../appearance.js', import.meta.url), 'ut
 test('appearance bootstrap follows the OS without touching storage', () => {
   const root = {dataset: {}};
   const links = new Map([
+    ['vink-favicon', '/pkg/brand/quote-mark-light.svg'],
     ['vink-manifest', '/pkg/brand/quote-manifest-light.webmanifest'],
     ['vink-bar-light', '#efe8f6'],
     ['vink-bar-dark', '#17121d'],
@@ -35,7 +36,8 @@ test('appearance bootstrap follows the OS without touching storage', () => {
     },
   };
   runInNewContext(bootstrap, sandbox);
-  const expectLinks = theme => {
+  const expectLinks = (theme, browser = theme) => {
+    assert.equal(links.get('vink-favicon'), `/pkg/brand/quote-mark-${browser}.svg`);
     assert.equal(links.get('vink-manifest'), `/pkg/brand/quote-manifest-${theme}.webmanifest`);
     // Both tags carry the shown theme, so the one matching the OS never keeps the other colour.
     for (const bar of ['light', 'dark']) {
@@ -48,9 +50,10 @@ test('appearance bootstrap follows the OS without touching storage', () => {
   expectLinks('dark');
   assert.deepEqual(root.dataset, {});
 
+  // The tab strip belongs to the browser: the in-app theme leaves the favicon alone.
   root.dataset.theme = 'light';
   themeChanged();
-  expectLinks('light');
+  expectLinks('light', 'dark');
   delete root.dataset.theme;
   themeChanged();
   expectLinks('dark');
@@ -59,6 +62,7 @@ test('appearance bootstrap follows the OS without touching storage', () => {
 function createBootstrapSandbox(extra = {}) {
   const root = {dataset: {}};
   const links = new Map([
+    ['vink-favicon', '/pkg/brand/quote-mark-light.svg'],
     ['vink-manifest', '/pkg/brand/quote-manifest-light.webmanifest'],
     ['vink-bar-light', '#efe8f6'],
     ['vink-bar-dark', '#17121d'],

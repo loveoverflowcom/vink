@@ -2112,7 +2112,8 @@ async function assertBrand(page, preference) {
   const theme = preference === 'system'
     ? await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`)
     : preference;
-  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/quote-favicon.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/quote-manifest-${theme}.webmanifest'`, `${theme} head icons`);
+  // The favicon sits on the browser's own tab strip, so an in-app theme never changes it.
+  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/quote-mark-' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') + '.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/quote-manifest-${theme}.webmanifest'`, `${theme} head icons`);
   await page.waitFor(BROWSER_BAR, `${theme} browser bar matches the page background`);
   await assertBrandPlacement(page);
   if (await page.eval(`location.pathname === '/'`)) {
@@ -2159,9 +2160,6 @@ async function brandAssets(page) {
   const cssResponse = await fetch(`${args.base}${stylesheet}`);
   const css = await cssResponse.text();
   check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/quote-mark-light.svg') && !css.includes('brand/vpen-r1-') && !css.includes('brand/style6-'), 'versioned CSS resolves the quote artwork without historical asset URLs');
-  const fallbackResponse = await fetch(`${args.base}/pkg/brand/quote-favicon.svg`);
-  check(fallbackResponse.ok && fallbackResponse.headers.get('content-type')?.startsWith('image/svg+xml'), 'favicon is served as SVG');
-  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/quote-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'favicon decodes');
   for (const theme of ['light', 'dark']) {
     const svg = `/pkg/brand/quote-mark-${theme}.svg`;
     const mark = await fetch(`${args.base}${svg}`);
@@ -2216,7 +2214,7 @@ async function brandAssets(page) {
       return marked > 0;
     })()`), `${size}px install tile is opaque to its corners and keeps the mark inside the maskable safe zone`);
   }
-  for (const legacy of ['style6-favicon.svg', 'style6-mark-light.svg', 'style6-mark-light-96.png', 'vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
+  for (const legacy of ['quote-favicon.svg', 'style6-favicon.svg', 'style6-mark-light.svg', 'style6-mark-light-96.png', 'vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
     check((await fetch(`${args.base}/pkg/brand/${legacy}`)).status === 404, `historical ${legacy} is not served`);
   }
   check(await page.eval(`(async () => {
@@ -2230,7 +2228,7 @@ async function brandAssets(page) {
       const mark = await svg('quote-mark-' + theme + '.svg');
       if (!same(paths(mark, 'fill'), fills) || !same(paths(mark, 'd'), paths(mono, 'd'))) return false;
     }
-    for (const name of ['quote-badge.svg', 'quote-tile.svg', 'quote-favicon.svg']) {
+    for (const name of ['quote-badge.svg', 'quote-tile.svg']) {
       const badge = await svg(name);
       if (badge.querySelector('rect')?.getAttribute('fill') !== '#2B1050' || !same(paths(badge, 'fill'), ['#F0E3FF', '#FF6FAE'])) return false;
     }
