@@ -1063,8 +1063,13 @@ mod tests {
     fn private_list_uses_one_safe_return_with_the_destination_icon() {
         for (handle, href, icon, label) in [
             ("ben-song", "/@ben-song", "arrow-back", "Về hồ sơ"),
-            ("ben-song/../", "/", "explore", "Về Khám phá"),
-            ("ben-song/dang-theo-doi", "/", "explore", "Về Khám phá"),
+            ("ben-song/../", "/", "explore-outline", "Về Khám phá"),
+            (
+                "ben-song/dang-theo-doi",
+                "/",
+                "explore-outline",
+                "Về Khám phá",
+            ),
         ] {
             let html = Owner::new().with(|| {
                 leptos_meta::provide_meta_context();
