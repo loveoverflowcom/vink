@@ -14,6 +14,10 @@
 //! are active: writes facts, anchors, entitlements and profiles, deletes the events that snapshot
 //! already reflects and sets readiness with each calendar's first full period (Q33).
 //!
+//! **Recipients.** Consumer, backfill, recovery and reconcile take recipients only from
+//! `reputation_eligible_recipients` (#1295), so a bot never gains an anchor, an entitlement or a
+//! profile. Facts of a bot's work are kept for the Ưng of members who comment under it.
+//!
 //! **Operator ([`reconcile`], [`correct`]).** Reconcile recounts profiles from entitlements.
 //! Correction (Q38) retires entitlements in a scope fixed at apply time and restates their ledger
 //! history; source counts never change.
@@ -762,10 +766,12 @@ async fn apply_event(
         "tham" | "ung" => {
             let actor = required(event.actor_id, "event actor", id)?;
             let recipient = required(event.recipient_id, "event recipient", id)?;
-            // A late source payload cannot recreate a key for an already retired actor or recipient.
+            // A late source payload cannot recreate a key for an already retired actor or
+            // recipient. An event queued by an earlier binary can still name a bot.
             if sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS(SELECT FROM reputation_principal_facts
-                    WHERE principal_id IN ($1,$2) AND deleted)",
+                    WHERE principal_id IN ($1,$2) AND deleted)
+                 OR NOT EXISTS(SELECT FROM reputation_eligible_recipients WHERE principal_id = $2)",
             )
             .bind(actor)
             .bind(recipient)
@@ -930,9 +936,10 @@ async fn apply_event(
             let principal = required(event.principal_id, "marker principal", id)?;
             let suspended = required(event.principal_suspended, "marker standing", id)?;
             let deleted = required(event.principal_deleted, "marker deletion", id)?;
-            let was_deleted: bool = sqlx::query_scalar(
+            let (was_deleted, eligible): (bool, bool) = sqlx::query_as(
                 "SELECT coalesce((SELECT deleted FROM reputation_principal_facts
-                                   WHERE principal_id = $1), false)",
+                                   WHERE principal_id = $1), false),
+                        EXISTS(SELECT FROM reputation_eligible_recipients WHERE principal_id = $1)",
             )
             .bind(principal)
             .fetch_one(&mut **tx)
@@ -954,7 +961,7 @@ async fn apply_event(
                 retire_deleted(tx, principal, at, batch).await?;
             }
             // Includes reinstatement of a recipient outside the former reserve.
-            batch.invalidate_all_closed = true;
+            batch.invalidate_all_closed |= eligible;
             Ok(())
         }
         other => Err(integrity("unknown reputation event kind", other)),
@@ -1183,7 +1190,9 @@ pub async fn backfill(
            FROM comments c JOIN discussion_threads t ON t.id = c.thread_id
           WHERE EXISTS (SELECT 1 FROM comment_endorsements e WHERE e.comment_id = c.id)",
         "INSERT INTO reputation_anchors (actor_id, work_id, revision_id, selected, accepted_order)
-         SELECT actor_id, work_id, revision_id, selected, accepted_order FROM work_endorsements",
+         SELECT e.actor_id, e.work_id, e.revision_id, e.selected, e.accepted_order
+           FROM work_endorsements e JOIN works w ON w.id = e.work_id
+           JOIN reputation_eligible_recipients r ON r.principal_id = w.owner_id",
     ] {
         sqlx::query(statement)
             .execute(&mut *tx)
@@ -1218,6 +1227,7 @@ pub async fn backfill(
                 bool_or(f.work_retired) AS work_terminal
            FROM work_endorsements e
            JOIN works w ON w.id = e.work_id
+           JOIN reputation_eligible_recipients r ON r.principal_id = w.owner_id
            JOIN reputation_work_facts f ON f.work_id = e.work_id
            JOIN reputation_principal_facts pa ON pa.principal_id = e.actor_id
            JOIN reputation_principal_facts pr ON pr.principal_id = w.owner_id
@@ -1232,6 +1242,7 @@ pub async fn backfill(
                 coalesce(f.work_retired AND NOT f.work_thread_readable, false)
            FROM comment_endorsements e
            JOIN comments c ON c.id = e.comment_id
+           JOIN reputation_eligible_recipients r ON r.principal_id = c.author_id
            JOIN discussion_threads t ON t.id = c.thread_id
            JOIN reputation_comment_facts cf ON cf.comment_id = e.comment_id
            LEFT JOIN reputation_work_facts f ON f.work_id = t.work_id
@@ -1334,7 +1345,8 @@ pub struct Drift {
 /// Expected (impact, contribution) and the stored (impact, contribution, score) of a recipient.
 type RecountRow = (Uuid, i64, i64, Option<i64>, Option<i64>, Option<i64>);
 
-/// Recounts every profile from the effective entitlements; `fix` rewrites the drifted rows.
+/// Recounts the profile of every eligible recipient from the effective entitlements; `fix`
+/// rewrites the drifted rows.
 pub async fn reconcile(pool: &PgPool, fix: bool) -> Result<Vec<Drift>, StoreError> {
     let mut tx = pool.begin().await.map_err(classify)?;
     lock(&mut tx).await?;
@@ -1364,7 +1376,9 @@ async fn recount(
          )
          SELECT coalesce(x.principal_id, p.principal_id), coalesce(x.impact, 0),
                 coalesce(x.contribution, 0), p.impact, p.contribution, p.score_micros
-           FROM expected x FULL JOIN reputation_profiles p ON p.principal_id = x.principal_id",
+           FROM expected x FULL JOIN reputation_profiles p ON p.principal_id = x.principal_id
+           JOIN reputation_eligible_recipients r
+             ON r.principal_id = coalesce(x.principal_id, p.principal_id)",
     )
     .execute(&mut **tx)
     .await

@@ -756,6 +756,9 @@ mod recovery;
 #[path = "reputation_batch.rs"]
 mod batch;
 
+#[path = "reputation_bot.rs"]
+mod bot_recipients;
+
 #[sqlx::test(migrations = "./migrations")]
 async fn author_delete_retires_reputation_and_a_replayed_public_marker_cannot_revive_it(
     pool: PgPool,

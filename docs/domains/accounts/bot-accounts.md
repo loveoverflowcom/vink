@@ -9,7 +9,7 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App nhận token bot ở đúng 12 thao tác khi `VINK_AUTOMATION=enabled`, mặc định tắt ([#1280](https://github.com/loveoverflowcom/vink/issues/1280), [mục 3](#app-xử-lý-token-bot)). Mức duyệt, nhãn và bộ lọc số liệu vẫn `NOT_IMPLEMENTED` |
+| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App nhận token bot ở đúng 12 thao tác khi `VINK_AUTOMATION=enabled`, mặc định tắt ([#1280](https://github.com/loveoverflowcom/vink/issues/1280), [mục 3](#app-xử-lý-token-bot)). Ấn loại bot khỏi người nhận ở mọi đường dựng điểm và đường đọc ([#1295](https://github.com/loveoverflowcom/vink/issues/1295), [mục 5](#ấn)). Mức duyệt, nhãn và bộ lọc Thống kê vẫn `NOT_IMPLEMENTED` |
 | Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API. [PR #1332](https://github.com/loveoverflowcom/vink/pull/1332) và [#1279](https://github.com/loveoverflowcom/vink/issues/1279) ghi kết quả kiểm token ở Identity và client App |
 
 **Ngoài phạm vi V1:** chương trình soạn bài, token cho thành viên, refresh token, trang quản lý bot trong Vink Admin,
@@ -138,7 +138,8 @@ Theo Q4, mỗi bot có một suất mỗi ngày theo `Asia/Ho_Chi_Minh` và tố
 
 Bảng này là đầu vào của lát 11A ([#1294](https://github.com/loveoverflowcom/vink/issues/1294)) và 11B
 ([#1295](https://github.com/loveoverflowcom/vink/issues/1295)). [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml)
-ghim các bảng và ngưỡng dưới đây. Các dòng đề xuất vẫn chờ quyết định. Truy vấn hiện tại chưa phân biệt bot với thành viên.
+ghim các bảng và ngưỡng dưới đây. Các dòng đề xuất vẫn chờ quyết định. Bảng Ấn đã có trong
+mã App ([đặc tả Ấn, mục 4](../reputation/specification.md#4-eligibility-trưởng-thành-và-backfill)). Truy vấn Thống kê chưa phân biệt bot với thành viên.
 
 Áp dụng các điều kiện công khai, thời gian và chống trùng của [từ điển chỉ số](../analytics/metric-dictionary.md).
 Lọc theo chủ bài ở M-01 đến M-08. Ở M-09, M-11 và M-12, xét người viết nhận xét hoặc phản hồi độc lập với chủ bài.

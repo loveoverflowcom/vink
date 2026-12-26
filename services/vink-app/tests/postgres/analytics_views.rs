@@ -10,7 +10,9 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 use vink_app::domain::analytics::period::{self, RETAINED_DAYS};
 use vink_app::domain::ids::WorkId;
-use vink_app::persistence::analytics::{self, Bounds, Clock, Failure, Pass, PassReport};
+use vink_app::persistence::analytics::{
+    self, Bounds, Clock, Failure, Pass, PassReport, contributors, responses,
+};
 use vink_app::persistence::work_view;
 use vink_worker::analytics_worker::{AnalyticsSettings, AnalyticsWorker};
 
@@ -356,6 +358,32 @@ async fn overlapping_failed_and_restarted_passes_converge(pool: PgPool) {
     .unwrap();
     pass_at(&pool, later).await;
     assert_eq!(rollup(&pool).await.last().unwrap().1, 999);
+}
+
+/// AC-02: the lease holder locks its source row for a whole chunk, which may outlast
+/// `lock_timeout`. A second worker claiming then skips; it does not report a failure.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_worker_claiming_during_a_chunk_is_busy(pool: PgPool) {
+    load(&pool, SMALL).await;
+    let mut chunk = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM analytics_source_state FOR UPDATE")
+        .execute(&mut *chunk)
+        .await
+        .unwrap();
+    let (bounds, clock) = (Bounds::default(), Clock::At(NOW));
+    assert_eq!(
+        analytics::pass(&pool, bounds, clock).await,
+        Ok(Pass::Busy),
+        "views"
+    );
+    let second = responses::pass(&pool, bounds, clock).await;
+    assert!(matches!(second, Ok(Pass::Busy)), "responses: {second:?}");
+    let second = contributors::pass(&pool, bounds, clock).await;
+    assert!(matches!(second, Ok(Pass::Busy)), "contributors: {second:?}");
+    chunk.rollback().await.unwrap();
+
+    pass_at(&pool, NOW).await;
+    assert_converged(&pool, NOW).await;
 }
 
 /// AC-03: hidden, withdrawn or deleted, a work's views leave every retained day, and running

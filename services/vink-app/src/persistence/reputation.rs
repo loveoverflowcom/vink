@@ -8,6 +8,10 @@
 //! `now()` — the same instant as the endorsement row and its receipt. Markers for work, comment
 //! and principal facts are written by triggers in the same transactions as those changes.
 //!
+//! **Recipients.** `reputation_eligible_recipients` names the principals that may receive Ấn
+//! (#1295). A Thấm on a bot's work owes no event. Markers of that work are still written, because
+//! an Ưng on a member's comment under it credits the member.
+//!
 //! **Lock order.** Producers: their own path's locks, then `notification_activation` (when the
 //! path emits a notice), then `reputation_activation` (KEY SHARE); event rows are new. Operator
 //! commands take the activation row alone. No path takes them in reverse.
@@ -29,7 +33,7 @@ fn activation_of(active: bool, epoch: i64) -> Result<Activation, StoreError> {
 }
 
 /// Writes the community event an accepted endorsement owes, if the feature is active in this
-/// transaction. Returns whether a row was written.
+/// transaction and the recipient may receive Ấn. Returns whether a row was written.
 pub(crate) async fn emit_community(
     conn: &mut PgConnection,
     event: Option<CommunityEvent>,
@@ -62,7 +66,9 @@ pub(crate) async fn emit_community(
                      revision_id, selected, version, accepted_order, work_public,
                      hidden_revision_id)
              SELECT 'tham', epoch, now(), $1, $2, $3, $4, $5, $6, $7, $8, $9
-               FROM reputation_producing_epoch() AS epoch WHERE epoch IS NOT NULL",
+               FROM reputation_producing_epoch() AS epoch WHERE epoch IS NOT NULL
+                AND EXISTS (SELECT FROM reputation_eligible_recipients r
+                             WHERE r.principal_id = $2)",
         )
         .bind(actor.as_uuid())
         .bind(recipient.as_uuid())
@@ -86,7 +92,9 @@ pub(crate) async fn emit_community(
                     (kind, activation_epoch, accepted_at, actor_id, recipient_id, work_id,
                      comment_id, selected, version, accepted_order, work_public, comment_public)
              SELECT 'ung', epoch, now(), $1, $2, $3, $4, $5, $6, $7, $8, $9
-               FROM reputation_producing_epoch() AS epoch WHERE epoch IS NOT NULL",
+               FROM reputation_producing_epoch() AS epoch WHERE epoch IS NOT NULL
+                AND EXISTS (SELECT FROM reputation_eligible_recipients r
+                             WHERE r.principal_id = $2)",
         )
         .bind(actor.as_uuid())
         .bind(recipient.as_uuid())

@@ -7,6 +7,8 @@
 //!
 //! 1. It claims the source's lease, so a second worker skips instead of running alongside, and
 //!    reads the database clock (the pass's watermark) and the counting start (`coverage_from`).
+//!    The holder locks the source row for a whole chunk, so the claim skips a locked row
+//!    (`SKIP LOCKED`): waiting would turn a slow chunk into the second worker's [`Failure::Lock`].
 //! 2. Days are recomputed newest first, at most [`CHUNK_DAYS`] per short transaction bounded by
 //!    `statement_timeout` and `lock_timeout`. Each chunk replaces its days with absolute values
 //!    read at one snapshot through the owner's `readable_work_publications` and the public
@@ -161,7 +163,9 @@ async fn run(pool: &PgPool, bounds: Bounds, clock: Clock, holder: Uuid) -> Resul
     let claimed: Option<(OffsetDateTime, Option<OffsetDateTime>)> = sqlx::query_as(
         "UPDATE analytics_source_state
             SET lease_holder = $1, lease_until = now() + $2, attempted_at = now(), disabled_at = NULL
-          WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+          WHERE source = (SELECT source FROM analytics_source_state
+                           WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+                             FOR UPDATE SKIP LOCKED)
          RETURNING coalesce($4, now()), (SELECT started_at FROM work_view_counting)",
     )
     .bind(holder)

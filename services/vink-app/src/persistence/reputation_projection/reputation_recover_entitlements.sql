@@ -6,6 +6,7 @@ WITH source AS MATERIALIZED (
            NOT s.deleted AND s.valid AND s.maturity <= $1
              AND (CASE WHEN s.component = 'impact' THEN w.work_public ELSE w.work_thread_readable END) AS effective
       FROM reputation_recovery_source s
+      JOIN reputation_eligible_recipients r ON r.principal_id = s.recipient_id
       JOIN reputation_live_work_facts w USING (work_id)
 ), plan AS MATERIALIZED (
     SELECT coalesce(s.component,e.component) AS component, coalesce(s.actor_id,e.actor_id) AS actor_id,
