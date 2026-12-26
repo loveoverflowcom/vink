@@ -27,6 +27,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 - [Phân loại V2 — lọc khám phá cha–con và chip con theo revision (#737)](taxonomy-v2-discovery.md)
 - [Phân loại V2 — cây chủ đề và nguồn AI/Admin theo revision](taxonomy-v2.md)
 - [Phân loại tác phẩm — quyết định của lát TAG-PR-01](taxonomy.md)
+- [Hàng bài ở Khám phá · Web và CMP](work-list-design.md)
 
 ## Quyết định theo revision
 

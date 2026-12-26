@@ -106,6 +106,8 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
   Giữ mặt nền ô nhập và các trạng thái hover, pressed, focus-visible,
   forced-colors và reduced motion. [Search R5 #621](../domains/discovery/search-design.md#delta-khám-phá-621)
   quy định search pill và trạng thái không tìm thấy tác phẩm.
+- **Đích mới, chưa triển khai (26/12/2026):** danh sách bài chuyển từ thẻ rời sang [hàng phẳng dùng chung Web và CMP](../domains/discovery/work-list-design.md).
+  Khi triển khai, đặc tả đó thay các gạch đầu dòng về thẻ dưới đây và đoạn “Phần dùng chung” ở §5.5.
 - Một hàng/thẻ dùng thể loại và ngày công khai đầu (ngày lịch thiết bị khi xác định được mốc đầu công khai), nhan đề,
   trích đoạn và tên tác giả. Bút danh dùng chữ sans nhỏ hơn nhan đề, màu chữ trên nền
   (`on-surface`) và avatar tròn 1,75 rem.

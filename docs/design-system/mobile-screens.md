@@ -2,7 +2,8 @@
 
 LayoutSpec r2, 26/12/2026 · liên quan [#1104](https://github.com/loveoverflowcom/vink/issues/1104),
 [#1117](https://github.com/loveoverflowcom/vink/issues/1117) ·
-[canvas Vink Mobile](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws) (riêng tư, chủ sản phẩm mở được)
+[canvas Vink Mobile](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws) (riêng tư, chủ sản phẩm mở được) ·
+[ảnh và bản bấm thử trên Drive](https://drive.google.com/drive/folders/1K-osdVpl73mSiMsACK-a_mzajbqW9J0u)
 
 | Chiều | Trạng thái |
 | --- | --- |
@@ -67,14 +68,16 @@ từng thiết bị Web nên không có giá trị nào cần đồng bộ. Phô
 Screen #discover
   Row #top — logo, Khám phá (H1), Tìm kiếm
   Row #active-tag — thẻ đang lọc, bấm để bỏ; vắng khi không lọc
-  List #works — chữ thẳng trên nền, cách nhau bằng một nét mảnh
-    Item — dạng bài · ngày / nhan đề / trích đoạn, giữ dòng thơ / tác giả, Thấm, nhận xét, lượt xem
+  List #works — hàng bài dùng chung với Web
 Screen #search
   Form #query — Quay lại, ô tìm gạch chân, Xóa chữ khi có chữ; gửi bằng phím Tìm của bàn phím
   Region #browse — khi ô trống: Dạng bài, Chủ đề
   Row #scope — khi có từ khóa: Tất cả, Tác phẩm, Tác giả
   List #results — H2 theo nhóm, đánh dấu chữ khớp
 ```
+
+Hàng bài, số đo và trạng thái của hàng theo [LayoutSpec hàng bài](../domains/discovery/work-list-design.md), chung cho Web và CMP. Tablet
+có rail 96 và một cột chữ rộng tối đa 672.
 
 Mở màn Tìm thì con trỏ vào ô và bàn phím hiện ngay. Kính lúp không lặp lại trong ô. Thẻ lọc nằm trong màn này, không
 có hộp bộ lọc riêng. Ít bài thì chỉ hiện các bài đang có. Hết danh
