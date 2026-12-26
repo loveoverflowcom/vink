@@ -81,7 +81,7 @@ internal fun AccountSample(scenario: String, hostChoice: MutableState<ThemePrefe
                 AccountPage.Home -> {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AccountAction("Hồ sơ", IconName.PersonOutline) { page = AccountPage.Profile }
-                        AccountAction("Chỉnh sửa", IconName.Edit) { navigate("#edit-profile") }
+                        AccountAction("Chỉnh sửa", IconName.EditOutline) { navigate("#edit-profile") }
                         AccountAction("Cài đặt", IconName.Settings) { page = AccountPage.Settings }
                     }
                     VinkHeading("Đọc gần đây", HeadingLevel.H2, role = TypeRole.Title)
@@ -113,7 +113,7 @@ internal fun AccountSample(scenario: String, hostChoice: MutableState<ThemePrefe
                             VinkText(book.excerpt, role = TypeRole.Excerpt, tone = TextTone.Muted)
                             VinkText("${book.author} · ${book.date}", role = TypeRole.Caption, tone = TextTone.Muted)
                         }
-                        VinkIconButton(IconName.Bookmark, "Bỏ lưu ${book.title}", { saved = saved - index })
+                        VinkIconButton(IconName.BookmarkBorder, "Bỏ lưu ${book.title}", { saved = saved - index })
                     }
                     VinkDivider(decorative = true)
                 }

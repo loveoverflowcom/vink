@@ -616,7 +616,7 @@ private fun ReplacementView(
             role = TypeRole.Title,
         )
         if (onExplore != null) {
-            VinkButton(copy.explore, onExplore, variant = ButtonVariant.Tonal, leading = IconName.Explore)
+            VinkButton(copy.explore, onExplore, variant = ButtonVariant.Tonal, leading = IconName.ExploreOutline)
         }
     }
 }

@@ -176,7 +176,7 @@ private fun ExploreSample(scenario: String, navigate: (String) -> Unit, report: 
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
             VinkText("Một nơi bạn nhớ", Modifier.align(Alignment.CenterVertically), TypeRole.Section)
-            VinkButton("Bắt đầu viết", { navigate("#screen.editor/dirty") }, leading = IconName.Edit)
+            VinkButton("Bắt đầu viết", { navigate("#screen.editor/dirty") }, leading = IconName.EditOutline)
         }
     }
     if (scenario == "error") VinkButton("Thử lại", {

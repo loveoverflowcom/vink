@@ -64,7 +64,7 @@ internal fun ArtworkEmptyState(artwork: EmptyArtwork, text: String, actionLabel:
         if (active && image == null) image = decodeEmptyArtwork(artwork, viewport)
     }
     EmptyArtworkPanel(image, text, actionLabel, onAction, Modifier.onSizeChanged { viewport = it },
-        leading = if (artwork == EmptyArtwork.NoResults) IconName.Close else IconName.Edit)
+        leading = if (artwork == EmptyArtwork.NoResults) IconName.Close else IconName.EditOutline)
 }
 
 /**

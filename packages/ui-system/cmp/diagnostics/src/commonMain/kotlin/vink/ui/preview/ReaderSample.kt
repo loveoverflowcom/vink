@@ -61,7 +61,7 @@ internal fun ReaderSample(scenario: String, navigate: (String) -> Unit, submit: 
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             VinkIcon(if (refresh == RefreshSample.Hidden) IconName.VisibilityOff else IconName.Search)
             VinkHeading(if (refresh == RefreshSample.Hidden) "Nội dung đã được ẩn" else "Không tìm thấy tác phẩm", HeadingLevel.H1, role = TypeRole.Title)
-            VinkButton("Khám phá", { navigate("#screen.explore/default") }, variant = ButtonVariant.Tonal, leading = IconName.Explore)
+            VinkButton("Khám phá", { navigate("#screen.explore/default") }, variant = ButtonVariant.Tonal, leading = IconName.ExploreOutline)
         }
         return
     }
@@ -148,7 +148,7 @@ internal fun ThreadSample(scenario: String, member: Boolean, signIn: () -> Unit,
         }
         FeedbackComposer(intent, body, { body = it }, state, submit, commentsClosed = scenario == "sharing-closed",
             onCancel = { replyTo = null; body = TextFieldValue() }, inputModifier = Modifier.focusRequester(focus))
-    } else VinkButton("Viết nhận xét", signIn, variant = ButtonVariant.Tonal, leading = IconName.Edit)
+    } else VinkButton("Viết nhận xét", signIn, variant = ButtonVariant.Tonal, leading = IconName.EditOutline)
     DiscussionThread(
         DiscussionThreadFacts(root.id, if (scenario == "discussion-anchor") null else root, replies),
         onReply = { id ->
