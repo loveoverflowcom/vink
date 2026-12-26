@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "components": [
     {
       "renderer": "leptos",
@@ -938,6 +938,27 @@
       "symbol": "SaveSlot",
       "entry": "screen.editor",
       "consumer": "apps/vink-web/src/pages/desk.rs"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/action.rs",
+      "symbol": "LinkButton",
+      "entry": "action.link-button",
+      "consumer": "apps/vink-web/src/pages/legal.rs"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/tabs.rs",
+      "symbol": "Tabs",
+      "entry": "action.tabs",
+      "consumer": "apps/vink-admin-web/src/moderation/hub_page.rs"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/confirm.rs",
+      "symbol": "ConfirmDialog",
+      "entry": "state.confirm-dialog",
+      "consumer": "apps/vink-web/src/pages/follow/browser.rs"
     }
   ],
   "exports": [
@@ -1179,7 +1200,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk/works.rs",
         "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
-        "families": "#draft-results #draft-scope #draft-search-help .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-panel .vk-desk-tabs .vk-desk-tabs__count .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-tools .vk-drafts-region"
+        "families": "#draft-results #draft-scope #draft-search-help .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-panel .vk-desk-tabs .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-tools .vk-drafts-region"
       },
       {
         "owner": "apps/vink-web/src/pages/desk_review.rs",
@@ -1470,6 +1491,11 @@
         "owner": "packages/ui-system/patterns/leptos/src/work_card.rs",
         "reason": "Thẻ và số liệu công khai của tác phẩm.",
         "families": ".vk-work-stats"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/tabs.rs",
+        "reason": "Số đếm trong tab của Bàn viết.",
+        "families": ".vk-ui-tab__count"
       }
     ],
     "packages/ui-system/leptos/style/vink-ui.css": [
@@ -1567,13 +1593,18 @@
         "owner": "packages/ui-system/leptos/src/loading.rs",
         "reason": "Vòng quay, thanh tiến trình và khung chờ.",
         "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-arc__track .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__label .vk-ui-edge__track .vk-ui-skeleton .vk-ui-skeleton--block .vk-ui-skeleton--text .vk-ui-skeleton--work-row .vk-ui-skeleton-list .vk-ui-skeleton__avatar .vk-ui-skeleton__line"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/tabs.rs",
+        "reason": "Hàng tab dùng chung.",
+        "families": ".vk-ui-tabs"
       }
     ],
     "apps/vink-preview/leptos/style/preview.css": [
       {
         "owner": "apps/vink-preview/leptos/src/components.rs",
         "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
-        "families": ".vkp-figure .vkp-form .vkp-form-probe .vkp-icon-cell .vkp-narrow .vkp-nested-scroll .vkp-nested-scroll__body .vkp-outline .vkp-row"
+        "families": ".vkp-figure .vkp-form .vkp-form-probe .vkp-icon-cell .vkp-narrow .vkp-nested-scroll .vkp-nested-scroll__body .vkp-outline .vkp-row .vkp-tabs"
       },
       {
         "owner": "apps/vink-preview/leptos/src/discovery_reputation.rs",

@@ -192,7 +192,7 @@ export async function firstDraftFormat(page, { args, check }) {
   check(await page.eval(`document.querySelector('[data-testid=desk-tab-empty] .vk-empty-state__text').childElementCount === 1 &&
     document.querySelector('#desk-tab-elsewhere').textContent.includes('1 bản nháp')`), 'single sentence and a link to existing drafts');
   check(await page.eval(`(() => {
-    const totals = [...document.querySelectorAll('.vk-desk-tabs__count')];
+    const totals = [...document.querySelectorAll('.vk-desk-tabs .vk-ui-tab__count')];
     return totals.length === 2 && totals.every(el => {
       const label = document.createRange();
       label.selectNodeContents(el.parentNode);

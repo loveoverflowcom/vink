@@ -209,6 +209,13 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 | `Snackbar` | `message: Option<SnackbarMessage { text, action? }>` (controlled) | `on_action`, `on_dismiss` | Hẹn giờ: adapter `use_snackbar_timeout` / `rememberSnackbarTimeout` |
 | `Dialog` | `open`, `title`, `context?` (Web nhận `Signal<String>`), `role: DialogRole` (Dialog/AlertDialog), `kind: DialogKind` (Dialog/Sheet), `dismiss: DismissPolicy` (Explicit/EscapeOnly/EscapeAndOutside), content + `actions` + optional `secondary_actions` slot; Web `id`, `header_action?`, `icon?` + `icon_tone` (`DialogIconTone` Neutral/Danger: ô icon trang trí `aria-hidden` trên tiêu đề, chưa có ở CMP) | `on_dismiss(DismissReason)` | Mở/đóng (controlled), coordinator (UIS-04). Web: `<dialog>` + `showModal()` (inert ngoài, Escape → `cancel`), tự cuộn với `scroll-padding-block`, lưu/trả focus; `@container vk-overlay (max-width: 24rem)` xếp action 100%; CMP: `Dialog` window + `DialogProperties`, `FocusRequester`, `secondaryActions?` |
 
+Web `ConfirmDialog { id, open, title, consequence?, confirm_label, cancel_label, tone, icon?, state, dismiss,
+cancel_id?, confirm_id?, on_confirm, on_cancel, children? }` (#1369) là `Dialog` với một câu hỏi và hai nút.
+Vai trò luôn là `AlertDialog`; nút hủy là Text, đứng trước và nhận focus; `ConfirmTone::Danger` đổi nút xác
+nhận sang Danger. Khi `state` pending, hai nút khóa và Escape hay bấm ngoài không đóng; `Disabled` chỉ khóa
+nút xác nhận. Nơi gọi đóng hộp hoặc chuyển sang pending trong `on_confirm`. Luồng nhiều bước (xóa bài, rời
+trang khi còn chữ) giữ `Dialog` riêng. CMP ghép `VinkDialog` với hai nút.
+
 Nút phá hủy trong `AlertDialog`: focus ban đầu vào lựa chọn an toàn (`initial_focus` = an toàn, mặc
 định phần tử đầu của actions). Trên Web, khi nội dung dài hơn scrollport, mặc định focus tiêu đề
 (`tabindex=-1`) và mở ở đầu nội dung để câu hỏi không bị cuộn khỏi vùng nhìn; Tab vẫn tới hành động

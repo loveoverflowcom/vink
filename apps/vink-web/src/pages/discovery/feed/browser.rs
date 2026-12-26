@@ -2,8 +2,7 @@ use std::collections::HashMap;
 
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
-    Link as UiLink,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, Link as UiLink, LinkButton,
 };
 
 use crate::{
@@ -590,10 +589,9 @@ fn NoFollows() -> impl IntoView {
                 "Bạn chưa theo dõi tác giả nào."
             </Heading>
             <p class="vk-empty-state__message" role="status">"Khám phá những cây bút bạn yêu thích."</p>
-            <a class=ButtonVariant::Tonal.classes() href=author_search_href("", None)>
-                <Icon name=IconName::Search size=IconSize::Small />
-                <span class="vk-ui-button__label">"Khám phá tác giả"</span>
-            </a>
+            <LinkButton variant=ButtonVariant::Tonal leading=IconName::Search href=author_search_href("", None)>
+                "Khám phá tác giả"
+            </LinkButton>
         </div>
     }
 }

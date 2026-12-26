@@ -21,7 +21,7 @@ ghi component và file nguồn. Không có ảnh chuẩn hồi quy đã duyệt 
 | [Nhập và phản hồi](state-and-feedback.md) | `action.*`, `field.*`, `state.*`, `composition.nested`, `composition.interaction` | Trạng thái có chữ, focus nhìn được, nhãn không phụ thuộc placeholder. Giữ mô hình trạng thái, vùng chạm và giảm chuyển động của Compose. |
 | [Thấm](reader-and-discussion-actions.md), [chọn thẻ](../domains/discovery/tag-selection-design.md) | `composition.endorsement`, `composition.tag-selector` | Giữ icon và trạng thái xác nhận từ owner. Không thay đổi quyền ghi hay tự chọn khi đang gõ dấu. |
 
-Menu, mã xác minh, cặp Lưu và Thấm, thông báo và mẫu khám phá theo uy tín
+Menu, hàng tab, link dáng nút, hộp xác nhận, mã xác minh, cặp Lưu và Thấm, thông báo và mẫu khám phá theo uy tín
 chỉ có phía Leptos trong catalog. Các route khác ở [router](../../apps/vink-web/src/lib.rs)
 không có màn tương ứng trong CMP. Không ghép các mẫu thành router sản phẩm.
 

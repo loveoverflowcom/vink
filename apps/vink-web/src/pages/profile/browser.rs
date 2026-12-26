@@ -19,7 +19,7 @@ pub(super) use read::OwnProfileLink;
 use read::RetryProfileRead;
 pub(crate) use read::provide_profile;
 use vink_ui::{
-    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant,
+    ActionState, ActionSurface, Button, ButtonVariant, ConfirmDialog, DismissPolicy, FieldVariant,
     Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, TextArea, TextField, TextInput,
     TypeRole,
 };
@@ -216,15 +216,12 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
             <ProfilePrivacyFields form editing />
             <p id="profile-message" role="status" aria-atomic="true" class="sr-only">{announcement}</p>
         </div>
-        <Dialog id="profile-leave" open=Signal::derive(move ||destination.with(Option::is_some))
-            title=String::from(leave_title) dismiss=DismissPolicy::EscapeOnly
-            on_dismiss=move |_|destination.set(None)
-            actions=move ||view!{
-                <Button id="profile-stay" variant=ButtonVariant::Text on_press=move |_|destination.set(None)>"Ở lại"</Button>
-                <Button id="profile-leave-keep" on_press=leave>"Giữ bản nháp và rời trang"</Button>
-            }>
-            <p>"Bạn có thay đổi chưa được xác nhận. Bản nháp được giữ trong phiên này."</p>
-        </Dialog>
+        <ConfirmDialog id="profile-leave" open=Signal::derive(move || destination.with(Option::is_some))
+            title=leave_title
+            consequence="Bạn có thay đổi chưa được xác nhận. Bản nháp được giữ trong phiên này."
+            confirm_label="Giữ bản nháp và rời trang" cancel_label="Ở lại" dismiss=DismissPolicy::EscapeOnly
+            cancel_id="profile-stay" confirm_id="profile-leave-keep"
+            on_cancel=move |()| destination.set(None) on_confirm=leave />
     }
 }
 
@@ -593,18 +590,16 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
                         }
                     }
                 } />
-            <Dialog id=format!("{}-dialog",field.id()) open=Signal::derive(move || proposed.get().is_some())
-                title context dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| cancel()
-                actions=move || view! {
-                    <Button id=format!("{}-cancel",field.id()) variant=ButtonVariant::Tonal
-                        on_press=move |_| cancel()>"Hủy"</Button>
-                    <Button id=format!("{}-confirm",field.id()) variant=ButtonVariant::Filled
-                        on_press=move |_| {
-                            if let Some(version) = proposed.get_untracked() {
-                                proposed.set(None);
-                                submit(Visibility::Everyone, version);
-                            }
-                        }>"Công khai"</Button>
+            <ConfirmDialog id=format!("{}-dialog", field.id())
+                open=Signal::derive(move || proposed.get().is_some())
+                title consequence=context confirm_label="Công khai" cancel_label="Hủy"
+                dismiss=DismissPolicy::EscapeAndOutside
+                on_cancel=move |()| cancel()
+                on_confirm=move |()| {
+                    if let Some(version) = proposed.get_untracked() {
+                        proposed.set(None);
+                        submit(Visibility::Everyone, version);
+                    }
                 } />
             <Feedback form field />
         </div>

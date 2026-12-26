@@ -6,7 +6,7 @@
 package vink.ui
 
 object VinkCatalog {
-    const val VERSION: String = "0.13.0"
+    const val VERSION: String = "0.14.0"
     val statuses: List<String> = listOf("implemented-unverified", "unsupported", "verified")
     val families: List<Pair<String, String>> = listOf("foundation" to "Nền tảng", "text" to "Chữ", "layout" to "Bố cục", "action" to "Hành động", "field" to "Nhập và chọn", "identity" to "Danh tính và hình ảnh", "state" to "Trạng thái và phản hồi", "navigation" to "Điều hướng và khung", "composition" to "Kết hợp", "screen" to "Màn Vink — Mẫu")
 
@@ -138,11 +138,29 @@ object VinkCatalog {
             cmp = "implemented-unverified",
         ),
         CatalogEntry(
+            id = "action.link-button",
+            family = "action",
+            label = "LinkButton",
+            summary = "Link điều hướng thật mang dáng nút: mở tab mới, sao chép địa chỉ và quy tắc địa chỉ như Link.",
+            scenarios = listOf(Scenario("default", "Các biến thể"), Scenario("icons", "Icon trước, icon sau, mở tab mới"), Scenario("long-label", "Nhãn dài xuống dòng")),
+            leptos = "implemented-unverified",
+            cmp = "unsupported",
+        ),
+        CatalogEntry(
             id = "action.menu",
             family = "action",
             label = "Menu thao tác",
             summary = "Nút ⋮ mở danh sách thao tác neo theo nút, có mục nguy hiểm và mục chưa dùng được; tự lật lên khi thiếu chỗ phía dưới.",
             scenarios = listOf(Scenario("default", "Menu từng bài"), Scenario("options", "Tùy chọn tuyển tập")),
+            leptos = "implemented-unverified",
+            cmp = "unsupported",
+        ),
+        CatalogEntry(
+            id = "action.tabs",
+            family = "action",
+            label = "Tabs",
+            summary = "Hàng tab cho panel trong một trang: một điểm Tab, mũi tên, Home và End vừa chuyển vừa chọn.",
+            scenarios = listOf(Scenario("default", "Ba tab, mỗi tab một panel"), Scenario("counts", "Có số đếm, chung một panel")),
             leptos = "implemented-unverified",
             cmp = "unsupported",
         ),
@@ -352,6 +370,15 @@ object VinkCatalog {
             scenarios = listOf(Scenario("default", "Xác nhận phá hủy"), Scenario("session-expired", "Hết phiên khi đang viết"), Scenario("sheet", "Sheet")),
             leptos = "implemented-unverified",
             cmp = "implemented-unverified",
+        ),
+        CatalogEntry(
+            id = "state.confirm-dialog",
+            family = "state",
+            label = "Hộp xác nhận",
+            summary = "Một câu hỏi trước một hành động: lựa chọn an toàn đứng trước và nhận focus, đang gửi thì khóa cả hai nút.",
+            scenarios = listOf(Scenario("default", "Hành động thường"), Scenario("danger", "Hành động phá hủy"), Scenario("pending", "Đang gửi, khóa cả hai nút")),
+            leptos = "implemented-unverified",
+            cmp = "unsupported",
         ),
         CatalogEntry(
             id = "state.playground",

@@ -6290,7 +6290,7 @@ function chipLabels(page) {
 
 const TOPIC_PICKER_OPEN = "document.querySelector('#work-tags-picker')?.matches(':popover-open')";
 const TOPIC_QUERY_FOCUSED = "document.activeElement?.id === 'work-tags-query'";
-const TOPIC_ROWS = '#work-tags-options button:not(:disabled)';
+const TOPIC_ROWS = '#work-tags-options button:not([aria-disabled])';
 
 async function openTopicPicker(page) {
   await page.click('#work-tags-query-toggle');
@@ -6502,7 +6502,7 @@ async function draftTags(page, workId) {
   await checkTopicPickerLayout(page);
   await openTopicPicker(page);
   await page.key('ArrowDown');
-  check(await page.eval(`document.activeElement.matches('#work-tags-options button:not(:disabled)')`), 'ArrowDown reaches a catalog topic');
+  check(await page.eval(`document.activeElement.matches('#work-tags-options button:not([aria-disabled])')`), 'ArrowDown reaches a catalog topic');
   await page.key('ArrowUp');
   check(await page.eval(TOPIC_QUERY_FOCUSED), 'ArrowUp returns to search');
   await page.key('Escape');

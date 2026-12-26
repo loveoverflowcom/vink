@@ -422,28 +422,31 @@ pub fn TagSelector(
     let option_view = move |button: String, option: TagOption| {
         let tag = option.tag;
         let chosen = selected(&tag.id);
-        if compact {
-            return view! {
-                <li class="vk-tag-picker__item">
-                    <button type="button" id=button class=ButtonVariant::Text.classes()
-                        disabled=chosen || full() data-selected=chosen.then_some("true")
-                        on:click=move |_| add(tag.id.clone())>
-                        <Icon name=if chosen { IconName::Check } else { IconName::Add } size=IconSize::Small />
-                        <span class="vk-tag-picker__label">
-                            {tag.label}
-                            {option.via_alias.map(|alias| view! { <small>{format!("qua tên “{alias}”")}</small> })}
-                            {chosen.then(|| view! { <span class="vk-ui-visually-hidden">" · Đã chọn"</span> })}
-                        </span>
-                    </button>
-                </li>
-            }
-            .into_any();
-        }
         let state = if chosen || full() {
             ActionState::Disabled { reason: None }
         } else {
             ActionState::Enabled
         };
+        if compact {
+            let icon = if chosen {
+                IconName::Check
+            } else {
+                IconName::Add
+            };
+            return view! {
+                <li class="vk-tag-picker__item" data-selected=chosen.then_some("true")>
+                    <Button id=button variant=ButtonVariant::Text leading=icon state
+                        on_press=move |_| add(tag.id.clone())>
+                        <span class="vk-tag-picker__label">
+                            {tag.label}
+                            {option.via_alias.map(|alias| view! { <small>{format!("qua tên “{alias}”")}</small> })}
+                            {chosen.then(|| view! { <span class="vk-ui-visually-hidden">" · Đã chọn"</span> })}
+                        </span>
+                    </Button>
+                </li>
+            }
+            .into_any();
+        }
         let description_id = format!("{button}-description");
         let target = tag.id.clone();
         let label = view! {

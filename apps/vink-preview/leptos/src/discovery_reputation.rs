@@ -55,9 +55,8 @@ fn SearchFixture() -> impl IntoView {
         </div>
         <div class="vk-rep-preview__choices" role="group" aria-label="Phạm vi tìm kiếm">
             { [("all", "Tất cả"), ("works", "Tác phẩm"), ("authors", "Tác giả")].into_iter().map(|(id, label)| view! {
-                <button type="button" class=ButtonVariant::Tonal.classes()
-                    aria-pressed=move || (scope.get() == id).to_string()
-                    on:click=move |_| scope.set(id)>{label}</button>
+                <Button variant=ButtonVariant::Tonal pressed=Signal::derive(move || scope.get() == id)
+                    on_press=move |_| scope.set(id)>{label}</Button>
             }).collect_view() }
         </div>
         <Show when=move || scope.get() != "authors" && !q.with(|q| q.trim().is_empty())>

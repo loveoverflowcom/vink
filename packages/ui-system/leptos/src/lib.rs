@@ -24,6 +24,7 @@
 mod action;
 #[rustfmt::skip]
 pub mod catalog;
+mod confirm;
 mod feedback;
 mod field;
 mod href;
@@ -43,12 +44,14 @@ mod navigation_vectors;
 mod notification;
 mod overlay;
 mod root;
+mod roving;
 mod state;
 mod stepper;
 mod support;
 #[cfg(test)]
 #[rustfmt::skip]
 mod state_vectors;
+mod tabs;
 mod text;
 pub mod theme;
 mod toggle;
@@ -61,8 +64,9 @@ pub mod values;
 
 pub use action::{
     ActionState, ActionSurface, BackLink, Button, ButtonKind, ButtonVariant, FilterChip,
-    IconButton, Link, LinkTarget, LinkVariant,
+    IconButton, Link, LinkButton, LinkTarget, LinkVariant,
 };
+pub use confirm::{ConfirmDialog, ConfirmTone};
 pub use feedback::{
     Banner, Clock, ContentRegion, Dialog, DialogIconTone, GateView, InlineNotice, ListEnd,
     Snackbar, StatePanel, StatusBadge, use_loading_gate, use_snackbar_timeout,
@@ -102,6 +106,7 @@ pub use state::{
 };
 pub use stepper::CompactStepper;
 pub use support::{PlainTooltip, SupportingDetails, TooltipIconButton, TooltipTextButton};
+pub use tabs::{TabItem, Tabs};
 pub use text::{Heading, HeadingLevel, Text, TextTag, TextTone, TypeRole};
 pub use theme::{
     Density, MotionPreference, OverrideError, Preferences, ResolvedTheme, RoleOverride,
@@ -137,6 +142,7 @@ mod levels {
         ("layout", &[]),
         ("navigation_vectors", &[]),
         ("overlay", &[]),
+        ("roving", &[]),
         ("state_vectors", &[]),
         ("toggle_vectors", &[]),
         ("values", &[]),
@@ -160,7 +166,9 @@ mod levels {
             ],
         ),
         ("field", &["action", "icons", "media"]),
-        ("menu", &["action", "icons", "media", "overlay"]),
+        ("menu", &["action", "icons", "media", "overlay", "roving"]),
+        ("tabs", &["action", "roving"]),
+        ("confirm", &["action", "feedback", "icons", "state"]),
         (
             "support",
             &["action", "feedback", "icons", "media", "overlay", "state"],

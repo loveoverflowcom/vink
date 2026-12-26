@@ -6,7 +6,7 @@
 
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
-use vink_ui::{Icon, IconName, IconSize, Link, LinkVariant};
+use vink_ui::{ButtonVariant, Icon, IconName, IconSize, Link, LinkButton, LinkVariant};
 
 use crate::api::legal_pages_open;
 use crate::routes::{HOME_PATH, PRIVACY_PATH, TERMS_PATH};
@@ -404,13 +404,12 @@ fn document_view(document: &'static Document) -> AnyView {
                 </section>
             }).collect_view()}
             <nav class="vk-legal__next" aria-label="Đi tiếp">
-                <a class=vink_ui::ButtonVariant::Tonal.classes() href=next_href>
-                    <Icon name=next_icon size=IconSize::Small /><span>{next_label}</span>
-                    <Icon name=IconName::ArrowForward size=IconSize::Small />
-                </a>
-                <a class=vink_ui::ButtonVariant::Tonal.classes() href=HOME_PATH>
-                    <Icon name=IconName::ExploreOutline size=IconSize::Small /><span>"Khám phá"</span>
-                </a>
+                <LinkButton variant=ButtonVariant::Tonal leading=next_icon trailing=IconName::ArrowForward href=next_href>
+                    {next_label}
+                </LinkButton>
+                <LinkButton variant=ButtonVariant::Tonal leading=IconName::ExploreOutline href=HOME_PATH>
+                    "Khám phá"
+                </LinkButton>
             </nav>
         </article>
     }

@@ -9,8 +9,8 @@ use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind,
     FieldVariant, Heading, HeadingLevel, Icon, IconName, InlineNotice, ListEnd, PanelContent,
     Problem, ProblemKind, Radius, RecoveryAction, RecoveryIntent, SearchBar, Select, SelectVariant,
-    SkeletonShape, Space, Stack, Surface, SurfaceTone, Text, TextField, TextInput, TextTone, Tone,
-    TypeRole,
+    SkeletonShape, Space, Stack, Surface, SurfaceTone, TabItem, Tabs, Text, TextField, TextInput,
+    TextTone, Tone, TypeRole,
 };
 
 use super::ModerationStore;
@@ -31,6 +31,10 @@ fn lookup_options() -> Vec<ChoiceOption> {
 
 fn short_id(raw: &str) -> String {
     raw.chars().take(8).collect()
+}
+
+fn tab_id(tab: QueueTab) -> String {
+    format!("mod-tab-{}", tab.key())
 }
 
 #[component]
@@ -243,6 +247,21 @@ pub fn ModerationHubPage() -> impl IntoView {
         navigate.with_value(|nav| nav(&target, Default::default()));
     };
 
+    let tabs = QueueTab::ALL
+        .map(|tab| {
+            let label = Signal::derive(move || {
+                let pending = (tab == QueueTab::Comments)
+                    .then(|| store.comments.with(|q| q.pending_total))
+                    .flatten();
+                match pending {
+                    Some(total) => format!("{} ({total})", tab.label()),
+                    None => tab.label().to_owned(),
+                }
+            });
+            TabItem::new(tab, tab_id(tab), "mod-panel", label)
+        })
+        .to_vec();
+
     view! {
            <section id="moderation-page" class="vk-admin-page" aria-labelledby="mod-heading">
                <header class="vk-admin-page__header">
@@ -256,34 +275,14 @@ pub fn ModerationHubPage() -> impl IntoView {
                <section id="mod-queue-section" class="vk-admin-page" aria-labelledby="mod-queue-title">
                    <h2 id="mod-queue-title" class="vk-admin-sr-only">"Hàng chờ xử lý theo nguồn"</h2>
                    <div class="vk-admin-queue-head">
-                       <div id="mod-tabs" class="vk-admin-tabs" role="tablist" aria-label="Nguồn hàng chờ kiểm duyệt">
-                           {QueueTab::ALL
-                               .into_iter()
-                               .map(|tab| {
-                                   let is_selected = Signal::derive(move || active_tab.get() == tab);
-                                   let label = move || match tab {
-                                       QueueTab::Comments => match store.comments.with(|q| q.pending_total) {
-                                           Some(total) => format!("{} ({total})", tab.label()),
-                                           None => tab.label().to_string(),
-                                       },
-                                       _ => tab.label().to_string(),
-                                   };
-                                   view! {
-                                       <button
-                                           type="button"
-                                           role="tab"
-                                           id=format!("mod-tab-{}", tab.key())
-                                           class="vk-admin-tab"
-                                           aria-selected=move || if is_selected.get() { "true" } else { "false" }
-                                           data-selected=move || if is_selected.get() { "true" } else { "false" }
-                                           on:click=move |_| store.select_tab(tab)
-                                       >
-                                           {label}
-                                       </button>
-                                   }
-                               })
-                               .collect_view()}
-                       </div>
+                       <Tabs
+                           id="mod-tabs"
+                           class="vk-admin-tabs"
+                           label="Nguồn hàng chờ kiểm duyệt"
+                           items=tabs
+                           selected=active_tab
+                           on_select=move |tab| store.select_tab(tab)
+                       />
                        <Button
                            id="mod-reload-tab"
                            variant=ButtonVariant::Tonal
@@ -293,6 +292,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                        >"Đọc lại tab"</Button>
                    </div>
 
+                   <div id="mod-panel" role="tabpanel" aria-labelledby=move || tab_id(active_tab.get())>
                    {move || authority_changed.get().then(|| view! {
                        <InlineNotice
                            tone=Tone::Info
@@ -514,6 +514,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                                </Show>
                            </div>
                        </ContentRegion>
+                   </div>
                    </div>
                </section>
 

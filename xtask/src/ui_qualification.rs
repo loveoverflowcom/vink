@@ -189,18 +189,10 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
                     i + 1
                 ));
             }
-            if ["<button", "<input", "<select", "<textarea"]
-                .iter()
-                .any(|tag| line.contains(tag))
-            {
-                problems.push(format!(
-                    "{}:{}: migrated app must use shared controls",
-                    file.display(),
-                    i + 1
-                ));
-            }
         }
     }
+    check_shared_controls(root, problems);
+    check_admin_literals(&read(ADMIN_CSS), problems);
     check_retained_css(root, &coverage, problems);
     let exceptions: Vec<(&str, &str)> = coverage["style_exceptions"]
         .as_array()
@@ -314,6 +306,78 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
 }
 
 const PRODUCT_SOURCES: [&str; 2] = ["apps/vink-web/src", "apps/vink-admin-web/src"];
+
+/// Buttons, fields and links that look like buttons come from vink-ui. A native control, or the
+/// button's class on any other element, would keep its own copy of states, address rule and look.
+fn check_shared_controls(root: &Path, problems: &mut Vec<String>) {
+    let mut report = |file: &Path, line: usize, advice: &str| {
+        let path = file.strip_prefix(root).unwrap_or(file).display();
+        problems.push(format!("{path}:{line}: {advice}"));
+    };
+    for dir in PRODUCT_SOURCES {
+        for file in files(&root.join(dir), "rs") {
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            for (i, line) in text.lines().enumerate() {
+                if ["<button", "<input", "<select", "<textarea"]
+                    .iter()
+                    .any(|tag| line.contains(tag))
+                {
+                    report(&file, i + 1, "migrated app must use shared controls");
+                }
+            }
+        }
+    }
+    for dir in PRODUCT_SOURCES
+        .into_iter()
+        .chain(["packages/ui-system/patterns/leptos/src"])
+    {
+        for file in files(&root.join(dir), "rs") {
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            for (i, line) in production_code(&text).lines().enumerate() {
+                if borrows_button_class(line) {
+                    report(&file, i + 1, "use `Button` or `LinkButton`, not its class");
+                }
+            }
+        }
+    }
+}
+
+/// A class attribute that takes the button recipe itself; `vk-ui-button__label` is only text.
+fn borrows_button_class(line: &str) -> bool {
+    line.split_once("class").is_some_and(|(_, value)| {
+        value
+            .match_indices("vk-ui-button")
+            .any(|(at, hook)| !value[at + hook.len()..].starts_with("__"))
+    })
+}
+
+const ADMIN_CSS: &str = "apps/vink-admin-web/style/admin.css";
+/// Hand-written type sizes, weights and radii still in the Admin stylesheet (#1369). Lower this
+/// number with every value that moves to a `--vk-*` token; it never goes up.
+const ADMIN_LITERALS: usize = 24;
+
+fn check_admin_literals(css: &str, problems: &mut Vec<String>) {
+    let found = admin_literals(css);
+    if found != ADMIN_LITERALS {
+        problems.push(format!(
+            "{ADMIN_CSS}: {found} type or radius literals, expected {ADMIN_LITERALS}; use a \
+             `--vk-*` token, or lower ADMIN_LITERALS when some were removed"
+        ));
+    }
+}
+
+fn admin_literals(css: &str) -> usize {
+    css.split([';', '{', '}'])
+        .filter_map(|declaration| declaration.split_once(':'))
+        .filter(|(property, value)| {
+            // A comment may sit between the previous declaration and this one.
+            let property = property.rsplit("*/").next().unwrap_or_default().trim();
+            matches!(property, "font-size" | "font-weight" | "border-radius")
+                && value.trim().starts_with(|c: char| c.is_ascii_digit())
+                && value.trim() != "0"
+        })
+        .count()
+}
 
 /// Rust source as the compiler ships it: no line comments, no unit-test module.
 fn production_code(source: &str) -> String {
@@ -1289,6 +1353,50 @@ mod tests {
         ] {
             assert!(!style_literal(s), "{s}");
         }
+    }
+
+    #[test]
+    fn products_cannot_write_their_own_buttons() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |path: &str, text: &str| {
+            let file = dir.path().join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        };
+        write(
+            "apps/vink-admin-web/src/a.rs",
+            "// <a class=\"vk-ui-button\">\nview! { <button type=\"button\">\"Nguồn\"</button> }\n",
+        );
+        write(
+            "apps/vink-web/src/b.rs",
+            "view! {\n<a href=x class=\"vk-ui-button vk-ui-button--tonal\">\"Mở\"</a>\n<span class=\"vk-ui-button__label\">\"Mở\"</span> }\n",
+        );
+        write(
+            "packages/ui-system/patterns/leptos/src/c.rs",
+            "view! { <LinkButton href=x>\"Sửa\"</LinkButton> }\n#[cfg(test)]\nmod tests { const X: &str = \"class=vk-ui-button\"; }\n",
+        );
+        let mut problems = vec![];
+        check_shared_controls(dir.path(), &mut problems);
+        assert_eq!(
+            problems,
+            [
+                "apps/vink-admin-web/src/a.rs:2: migrated app must use shared controls",
+                "apps/vink-web/src/b.rs:2: use `Button` or `LinkButton`, not its class",
+            ]
+        );
+    }
+
+    #[test]
+    fn admin_type_and_radius_literals_are_counted_apart_from_tokens() {
+        let css = ".a { font-weight: 600; /* why */ font-size: 0.75rem; border-radius: 16px }
+            .b { font-weight: var(--vk-type-label-weight); font-size: inherit; border-radius: 0; }";
+        assert_eq!(admin_literals(css), 3);
+        let mut problems = vec![];
+        check_admin_literals(css, &mut problems);
+        assert!(
+            problems[0].contains("3 type or radius literals"),
+            "{problems:?}"
+        );
     }
 
     #[test]

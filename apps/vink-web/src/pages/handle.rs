@@ -2,7 +2,7 @@ use crate::contract::{AuthorResolution, ProfileWork, ProfileWorks};
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
-use vink_ui::{Button, ButtonVariant, HiddenField, Link as UiLink};
+use vink_ui::{HiddenField, Link as UiLink, TabItem, Tabs};
 
 use crate::ui::empty_state::{EmptyArtwork, EmptyState, NotFoundContent};
 
@@ -328,38 +328,27 @@ fn ProfileTabs(
             .or_else(|| q.get(super::collections::CURSOR))
             .is_some()
     }));
-    let navigate = move |event: leptos::ev::KeyboardEvent| {
-        let next = match event.key().as_str() {
-            "ArrowLeft" | "ArrowRight" => !collections.get_untracked(),
-            "Home" => false,
-            "End" => true,
-            _ => return,
-        };
-        event.prevent_default();
-        collections.set(next);
-        #[cfg(feature = "browser")]
-        crate::shell::focus_without_scroll(document().get_element_by_id(if next {
-            "author-collections-tab"
-        } else {
-            "author-works-tab"
-        }));
-    };
+    // The key says whether the collections panel shows.
+    let items = vec![
+        TabItem::new(
+            false,
+            "author-works-tab",
+            "author-works-panel",
+            format!("Tác phẩm{works_count}"),
+        ),
+        TabItem::new(
+            true,
+            "author-collections-tab",
+            "author-collections-panel",
+            Signal::derive(move || format!("Tuyển tập{}", collections_count.get())),
+        ),
+    ];
     // Keep the concrete tab controls out of the parent SSR future. In debug
     // builds the nested async view otherwise exceeds the default thread stack.
     let tabs = view! {
-        <div data-nosnippet="" class="vk-profile-tabs" role="tablist" aria-label="Nội dung công khai" on:keydown=navigate>
-            <Button id="author-works-tab" variant=ButtonVariant::Text role="tab"
-                selected=Signal::derive(move || !collections.get()) controls="author-works-panel".to_owned()
-                tab_index=Signal::derive(move || if collections.get() { -1 } else { 0 })
-                on_press=Callback::new(move |()| collections.set(false))>
-                "Tác phẩm"{works_count}
-            </Button>
-            <Button id="author-collections-tab" variant=ButtonVariant::Text role="tab"
-                selected=Signal::derive(move || collections.get()) controls="author-collections-panel".to_owned()
-                tab_index=Signal::derive(move || if collections.get() { 0 } else { -1 })
-                on_press=Callback::new(move |()| collections.set(true))>
-                "Tuyển tập"{collections_count}
-            </Button>
+        <div data-nosnippet="">
+            <Tabs class="vk-profile-tabs" label="Nội dung công khai" items=items selected=collections
+                on_select=move |next| collections.set(next) />
         </div>
     }.into_any();
     view! {

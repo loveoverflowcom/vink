@@ -11,7 +11,9 @@ Leptos **0.8** (workspace pin, không hạ về 0.7 của Cantos). Crate không 
 | `src/icons.rs`, `src/identity_vectors.rs` | **Sinh ra.** `IconName` (path, upstream), golden vectors + người/ảnh `[Mẫu]` |
 | `src/text.rs`, `src/layout.rs` | `Text`, `Heading`, `Surface`, `Container`, `Stack`, `Grid`, `Divider` |
 | `src/href.rs` | Một quy tắc địa chỉ, thuần: `internal_path`, `safe_href`, `safe_image_src` |
-| `src/action.rs` | `Button`, `IconButton`, `Link`, `BackLink`, `FilterChip`, `ActionState` |
+| `src/action.rs` | `Button`, `IconButton`, `Link`, `LinkButton`, `BackLink`, `FilterChip`, `ActionState` |
+| `src/tabs.rs`, `src/roving.rs` | `Tabs`, `TabItem`; bước di chuyển một điểm Tab dùng chung với `Menu`, thuần |
+| `src/confirm.rs` | `ConfirmDialog`, `ConfirmTone` |
 | `src/field.rs` | `TextField`, `TextArea`, `SearchField`, `SearchBar`, `Checkbox`, `Switch`, `RadioGroup`, `Select`, `FormSummary` |
 | `src/media.rs`, `src/identity.rs` | `Icon`, `Avatar`, `AvatarGroup`, `AuthorByline`, `ImageFrame`; `initials`, `tone` thuần |
 | `src/state.rs`, `src/state_vectors.rs` | Contract thuần UIS-03 (`RegionState::layout`, `Problem`, `placement_for`, `NoticeSpec`, `LoadingGate`…); vectors **sinh ra** |

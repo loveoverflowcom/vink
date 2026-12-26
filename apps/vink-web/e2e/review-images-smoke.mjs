@@ -103,9 +103,9 @@ export async function reviewImages(author, base, check, staff, browser) {
     await staff.waitFor("document.querySelector('#image-readiness')?.textContent.includes('2/2')", 'Staff retries exactly the failed image');
     check(await staff.eval(`document.querySelector('#work-snapshot-body').innerText.includes('Mô tả: Bờ tre') &&
       document.querySelector('#work-snapshot-body').innerText.includes('Tác giả chưa viết mô tả')`), 'Staff can inspect both descriptions');
-    await staff.click('.vk-review-switch button:last-child');
+    await staff.click('#review-as-source');
     check(await staff.eval(`document.querySelector('#work-snapshot-body').innerText.includes('vink-media:${assets[0]}')`), 'source retained');
-    await staff.click('.vk-review-switch button:first-child');
+    await staff.click('#review-as-reader');
     await staff.click('[aria-label="Xem lớn ảnh 1"]');
     await staff.waitFor("document.querySelector('#review-viewer[open] img')?.naturalWidth", 'viewer opens');
     await staff.key('ArrowRight');

@@ -1,6 +1,7 @@
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, Icon, IconName, IconSize,
+    ActionState, Button, ButtonVariant, ConfirmDialog, DismissPolicy, Icon, IconName, IconSize,
+    LinkButton,
 };
 use wasm_bindgen::JsValue;
 
@@ -338,13 +339,13 @@ pub(super) fn AuthorFollow(
         <Show when=guest_action>
             <div data-nosnippet="" class="vk-author-search__follow">
                 <FollowSizer />
-                <a id=target.with_value(|handle| format!("search-follow-{handle}"))
-                    class=ButtonVariant::Tonal.classes()
-                    aria-describedby=target.with_value(|handle| format!("search-author-{handle}"))
-                    data-profile-return="true"
+                <LinkButton attr:id=target.with_value(|handle| format!("search-follow-{handle}"))
+                    attr:aria-describedby=target.with_value(|handle| format!("search-author-{handle}"))
+                    attr:data-profile-return="true"
+                    variant=ButtonVariant::Tonal
                     href=target.with_value(|handle| super::super::follow::encode_next_target(handle))>
-                    <span class="vk-ui-button__label"><Icon name=IconName::Add size=IconSize::Small />"Theo dõi"</span>
-                </a>
+                    <Icon name=IconName::Add size=IconSize::Small />"Theo dõi"
+                </LinkButton>
             </div>
         </Show>
         <Show when=is_self>
@@ -551,19 +552,13 @@ fn ActiveAuthorFollow(
                     _ => view! { <Icon name=IconName::Add size=IconSize::Small />"Theo dõi" }.into_any(),
                 })}
             </Button>
-            <Dialog id=format!("search-unfollow-{}", target.get_value()) open=confirm
+            <ConfirmDialog id=format!("search-unfollow-{}", target.get_value()) open=confirm
                 title=format!("Bỏ theo dõi {}?", pen_name.get_value())
-                role=DialogRole::AlertDialog dismiss=DismissPolicy::EscapeAndOutside
-                on_dismiss=move |_| confirm.set(false)
-                actions=move || view! {
-                    <Button variant=ButtonVariant::Text autofocus=true
-                        on_press=move |()| confirm.set(false)>"Hủy"</Button>
-                    <Button variant=ButtonVariant::Filled on_press=move |()| {
-                        if confirm.get_untracked() {
-                            confirm.set(false);
-                            press(true);
-                        }
-                    }>"Bỏ theo dõi"</Button>
+                confirm_label="Bỏ theo dõi" cancel_label="Hủy" dismiss=DismissPolicy::EscapeAndOutside
+                on_cancel=move |()| confirm.set(false)
+                on_confirm=move |()| {
+                    confirm.set(false);
+                    press(true);
                 } />
             // One persistent live region per row: the button label already shows a confirmed
             // state, so a success ACK is announced only; errors stay visible beside the action.
@@ -581,8 +576,7 @@ fn ActiveAuthorFollow(
 #[component]
 fn FollowSizer() -> impl IntoView {
     view! {
-        <span data-nosnippet="" class=format!("vk-author-search__follow-sizer {}", ButtonVariant::Outlined.classes())
-            aria-hidden="true">
+        <span data-nosnippet="" class="vk-author-search__follow-sizer" aria-hidden="true">
             <span class="vk-ui-button__label"><Icon name=IconName::Check size=IconSize::Small />"Đang theo dõi"</span>
         </span>
     }

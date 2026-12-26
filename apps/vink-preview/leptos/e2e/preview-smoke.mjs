@@ -1210,6 +1210,49 @@ async function menus(page) {
   await page.viewport(saved.width, saved.height);
 }
 
+// #1369: Tabs, LinkButton and ConfirmDialog.
+async function sharedChoices(page) {
+  const active = () => page.eval('document.activeElement.id');
+  await page.open('action.tabs');
+  await page.eval(`document.getElementById('sample-tab-works').focus()`);
+  for (const [key, id] of [['ArrowRight', 'comments'], ['ArrowRight', 'appeals'], ['ArrowRight', 'works'],
+    ['ArrowLeft', 'appeals'], ['Home', 'works'], ['End', 'appeals']]) {
+    await page.key(key);
+    check((await active()) === `sample-tab-${id}` && await page.eval(`(() => {
+      const tab = document.activeElement;
+      const open = [...document.querySelectorAll('[role=tabpanel]')].filter((panel) => !panel.hidden);
+      return tab.getAttribute('aria-selected') === 'true' && open.length === 1
+        && open[0].id === tab.getAttribute('aria-controls') && open[0].getAttribute('aria-labelledby') === tab.id
+        && document.querySelectorAll('#sample-tabs [tabindex="0"]').length === 1;
+    })()`), `Tabs: ${key} selects ${id} and shows its panel`);
+  }
+  await page.open('action.tabs', 'counts');
+  await page.eval(`window.tabBefore = document.getElementById('sample-tab-comments')`);
+  await page.click('#sample-count');
+  check(await page.eval(`document.getElementById('sample-tab-comments') === window.tabBefore
+    && window.tabBefore.querySelector('.vk-ui-tab__count').textContent === '13'
+    && !document.querySelector('#sample-tab-appeals .vk-ui-tab__count')`), 'Tabs: a count changes in place and an unknown count is not drawn');
+
+  await page.open('action.link-button');
+  check(await page.eval(`(() => {
+    const refused = document.querySelector('[data-testid=refused-link-button] a');
+    return !refused.hasAttribute('href') && refused.dataset.invalidHref === 'true'
+      && document.querySelector('a.vk-ui-button--tonal').getAttribute('href') === '/ban-viet';
+  })()`), 'LinkButton: a real address, or none when it is refused');
+
+  await page.open('state.confirm-dialog', 'danger');
+  await page.eval(`document.getElementById('confirm-open').focus()`);
+  await page.key('Enter');
+  check((await active()) === 'confirm-sample-cancel', 'ConfirmDialog: the safe choice takes focus');
+  await page.key('Escape');
+  check((await active()) === 'confirm-open' && (await page.log()).includes('state.confirm-dialog → hủy'), 'ConfirmDialog: Escape cancels and returns focus');
+  await page.open('state.confirm-dialog', 'pending');
+  await page.click('#confirm-open');
+  await page.click('#confirm-sample-confirm');
+  await page.key('Escape');
+  check(await page.eval(`document.getElementById('confirm-sample').open`) && !(await page.log()).includes('state.confirm-dialog → '), 'ConfirmDialog: nothing answers or closes it while sending');
+}
+
 async function mediaHydration(page) {
   await page.send('Page.navigate', { url: new URL('media-hydration.html', args.base).href });
   await page.waitFor(`(() => {
@@ -1765,6 +1808,7 @@ async function states(page, cdp) {
   await page.click('[data-testid=removed-dialog-remove] button');
   await page.settle();
   check(await page.eval(`!document.getElementById('removed-dialog') && document.activeElement.textContent === 'Mở rồi gỡ hộp thoại'`), 'removing an open dialog returns focus to the control that opened it');
+  await sharedChoices(page);
   await page.open('state.dialog', 'sheet');
   await page.click('[data-testid=dialog-open] button');
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 4, y: 4, button: 'left', clickCount: 1 });

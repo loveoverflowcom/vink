@@ -4,8 +4,8 @@ use vink_patterns::{
     NotificationGroup, NotificationLeading, NotificationRow, NotificationRowFacts,
 };
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ExpressiveShape, IconButton, IconName, Person, ShapeTone,
-    TooltipIconButton,
+    ActionState, Button, ButtonVariant, ExpressiveShape, IconButton, IconName, LinkButton, Person,
+    ShapeTone, TooltipIconButton,
 };
 
 use super::contract::{Item, Target, segment};
@@ -80,7 +80,7 @@ pub(crate) fn InboxPopover(open: Signal<bool>, on_close: Callback<()>) -> impl I
         </Show>
         <Show when=move || open.get() && owner.available() && owner.inbox.with(|inbox| inbox.next.is_some())>
             <footer class="vk-notif-popover__foot">
-                <a class=ButtonVariant::Text.classes() href=INBOX_PATH>"Mở trang Thông báo →"</a>
+                <LinkButton variant=ButtonVariant::Text href=INBOX_PATH>"Mở trang Thông báo →"</LinkButton>
             </footer>
         </Show>
     }
@@ -186,7 +186,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                     PageAccess::Anonymous => return ().into_any(),
                     PageAccess::UnavailableToAccount => return view! {
                         <EmptyState compact hook="vk-notif-empty" icon=IconName::Lock message="Đăng nhập để xem thông báo của bạn.">
-                            <a href=crate::routes::ME_PATH class=ButtonVariant::Tonal.classes()>"Mở Tài khoản"</a>
+                            <LinkButton variant=ButtonVariant::Tonal href=crate::routes::ME_PATH>"Mở Tài khoản"</LinkButton>
                         </EmptyState>
                     }.into_any(),
                     PageAccess::Available => {}

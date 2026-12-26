@@ -1771,7 +1771,7 @@ a {
 }
 .vk-desk-tabs [aria-selected="true"] { color: var(--vk-on-surface); }
 .vk-desk-tabs [aria-selected="true"]::before { transform: scaleX(1); }
-.vk-desk-tabs__count {
+.vk-desk-tabs .vk-ui-tab__count {
   margin-inline-start: var(--vk-space-1);
   min-inline-size: 1.5rem;
   padding: 0 var(--vk-space-2);
@@ -1781,7 +1781,7 @@ a {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.vk-desk-tabs [aria-selected="true"] .vk-desk-tabs__count {
+.vk-desk-tabs [aria-selected="true"] .vk-ui-tab__count {
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
@@ -2692,6 +2692,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 .vk-editor-tabs {
   min-inline-size: 0;
   display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
   padding: 3px;
   border-radius: var(--vk-radius-full);
@@ -5142,8 +5143,17 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   align-items: center;
   gap: var(--vk-space-1);
 }
+/* Takes the room of the longest label with the Button's type, border and the padding above. */
 .vk-author-search__follow-sizer {
   visibility: hidden;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: 4px var(--vk-space-3);
+  border: 1px solid transparent;
+  font: var(--vk-type-label-weight) var(--vk-type-label-size) / var(--vk-type-label-line-height) var(--vk-type-label-font);
   pointer-events: none;
 }
 .vk-author-search__follow > .vk-ui-action { align-items: stretch; }

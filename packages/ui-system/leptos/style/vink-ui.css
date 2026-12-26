@@ -230,7 +230,7 @@
   font-weight: var(--vk-type-label-weight);
   line-height: var(--vk-type-label-line-height);
   text-align: center;
-  /* A native link styled as a button (`ButtonVariant::classes`) keeps the button's look. */
+  /* LinkButton keeps the button's look. */
   text-decoration: none;
   cursor: pointer;
   transition:
@@ -283,6 +283,11 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+/* An icon-only link button names itself with aria-label and leaves no gap. */
+.vk-ui-button__label:empty { display: none; }
+
+/* Tabs: the row wraps before it overflows; the host's class draws underline, pill or segments. */
+.vk-ui-tabs { display: flex; flex-wrap: wrap; min-inline-size: 0; }
 
 /* A button without a leading glyph shows progress after its label. While pending, two equal
  * spacers hold the label where it was; the arc sits in the trailing one. Only when the button has

@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use vink_intl::format_vi_count;
-use vink_ui::{ButtonVariant, Icon, IconName, IconSize, Link, LinkVariant};
+use vink_ui::{ButtonVariant, Icon, IconName, IconSize, Link, LinkButton, LinkVariant};
 
 use crate::timestamp::Timestamp;
 
@@ -379,11 +379,10 @@ pub fn AuthorWorkRow(
                 {move || work.get().editor_href.map(|href| {
                     let label = format!("Sửa {}", work.with(|w| w.title.clone()));
                     view! {
-                        <a class=format!("{} vk-author-work__edit", ButtonVariant::Text.classes()) href=href
-                            title=label.clone() aria-label=label data-testid="author-work-edit">
-                            <Icon name=IconName::Edit size=IconSize::Small />
-                            {(!draft.get()).then(|| view! { <span class="vk-ui-button__label">"Sửa"</span> })}
-                        </a>
+                        <LinkButton class:vk-author-work__edit=true attr:title=label.clone() attr:aria-label=label
+                            attr:data-testid="author-work-edit" variant=ButtonVariant::Text leading=IconName::Edit href>
+                            {(!draft.get()).then_some("Sửa")}
+                        </LinkButton>
                     }
                 })}
                 {review_action.map(|action| action())}

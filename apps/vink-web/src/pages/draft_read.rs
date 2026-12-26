@@ -9,7 +9,7 @@ use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize, Menu,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, LinkButton, Menu,
     MenuItem, PanelContent, PanelKind, ProblemKind, StatePanel, TypeRole,
 };
 
@@ -63,10 +63,9 @@ fn SignInInvite(work: String) -> impl IntoView {
                 code: None,
             }>
                 {open.then(|| view! {
-                    <a id="draft-read-sign-in-link" class=ButtonVariant::Filled.classes() href=href.clone()>
-                        <Icon name=IconName::Login size=IconSize::Small />
-                        <span class="vk-ui-button__label">"Đăng nhập"</span>
-                    </a>
+                    <LinkButton attr:id="draft-read-sign-in-link" leading=IconName::Login href=href.clone()>
+                        "Đăng nhập"
+                    </LinkButton>
                 })}
             </StatePanel>
         </div>

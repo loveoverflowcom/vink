@@ -1064,31 +1064,25 @@ body {
   gap: var(--vk-space-1);
 }
 
-.vk-admin-tab {
+.vk-admin-tabs .vk-ui-tab {
   min-block-size: 48px;
   padding: 0 var(--vk-space-4);
-  border-radius: var(--vk-radius-full);
   border: 0;
-  background: transparent;
   color: var(--vk-on-surface-variant);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
 }
 
-.vk-admin-tab:hover {
+.vk-admin-tabs .vk-ui-tab:hover {
   background: var(--vk-surface-container-low);
 }
 
-.vk-admin-tab[data-selected="true"] {
+.vk-admin-tabs .vk-ui-tab[aria-selected="true"] {
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
-  font-weight: 600;
 }
 
-.vk-admin-tab:focus-visible {
-  outline: 2px solid var(--vk-primary);
-  outline-offset: 2px;
+/* The pill's own fill is the state layer. */
+.vk-admin-tabs .vk-ui-tab::after {
+  content: none;
 }
 
 .vk-admin-sr-only {
@@ -1494,14 +1488,8 @@ body {
 .vk-review-reading { max-inline-size: 672px; min-inline-size: 0; }
 .vk-review-reading pre { white-space: pre-wrap; }
 .vk-review-switch { display: flex; gap: var(--vk-space-2); flex-wrap: wrap; }
-.vk-review-switch button, #review-viewer button {
-  min-block-size: 44px;
-  padding-inline: var(--vk-space-3);
-  border-radius: var(--vk-radius-full);
-  color: var(--vk-on-surface);
-  font: inherit;
-}
-.vk-review-switch [aria-pressed="true"] {
+.vk-review-switch .vk-ui-button { padding-inline: var(--vk-space-3); color: var(--vk-on-surface); }
+.vk-review-switch .vk-ui-button[aria-pressed="true"] {
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
 }
@@ -1839,16 +1827,12 @@ body {
 }
 
 /* The tabpanel keeps its filter and rows together during tab changes. */
-#fb-panel {
+#fb-panel,
+#mod-panel {
   display: flex;
   flex-direction: column;
   gap: var(--vk-space-3);
   min-inline-size: 0;
-}
-
-#fb-tabs .vk-admin-tab {
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
 }
 
 #fb-stale-reload,

@@ -8,11 +8,11 @@ use vink_ui::{
     ActionState, ActionSurface, Align, AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind,
     AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, CompactStepper,
     Container, Direction, Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin,
-    Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
-    LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField, Person, RadioGroup, RadioVariant,
-    Radius, SearchBar, SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface,
-    SurfaceTone, Switch, Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone,
-    ThemePreference, ThemeScope, TypeRole,
+    Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, IconSize, ImageFrame,
+    ImageState, Link, LinkButton, LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField,
+    Person, RadioGroup, RadioVariant, Radius, SearchBar, SearchField, SearchVariant, Select,
+    SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, TabItem, Tabs, Text, TextArea,
+    TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope, TypeRole,
 };
 
 /// The preview's event log; absent when a specimen is rendered in a unit test.
@@ -54,7 +54,9 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "action.button" => action_button(scenario),
         "action.icon-button" => action_icon_button(scenario),
         "action.link" => action_link(scenario == "long-label"),
+        "action.link-button" => action_link_button(scenario),
         "action.menu" => action_menu(scenario == "options"),
+        "action.tabs" => action_tabs(scenario == "counts"),
         "action.filter-chip" => action_filter_chip(scenario),
         "field.text-field" => field_text(scenario),
         "field.verification-code" => verification_code(scenario),
@@ -453,6 +455,115 @@ fn action_link(long: bool) -> AnyView {
             <span data-testid="refused-link">
                 <Link href="javascript:alert(1)">"URL bị từ chối hiển thị như chữ"</Link>
             </span>
+        </Stack>
+    }
+    .into_any()
+}
+
+fn action_link_button(scenario: &str) -> AnyView {
+    match scenario {
+        "icons" => view! {
+            <Stack direction=Direction::Row gap=Space::S3 wrap=true>
+                <LinkButton href="/tac-gia" variant=ButtonVariant::Tonal leading=IconName::Search>"Tìm tác giả"</LinkButton>
+                <LinkButton href="/" variant=ButtonVariant::Tonal leading=IconName::Explore leading_size=IconSize::Medium>"Về Khám phá"</LinkButton>
+                <LinkButton href="/privacy" variant=ButtonVariant::Text trailing=IconName::ArrowForward>"Quyền riêng tư"</LinkButton>
+                <LinkButton href="https://github.com/google/material-design-icons" target=LinkTarget::NewTab
+                    variant=ButtonVariant::Outlined>"Nguồn icon"</LinkButton>
+            </Stack>
+        }
+        .into_any(),
+        "long-label" => view! {
+            <Container measure=Measure::Reading>
+                <LinkButton href="/tac-pham/mau-1" variant=ButtonVariant::Tonal leading=IconName::LibraryBooks>
+                    "Một nhãn rất dài để kiểm tra việc xuống dòng của link dáng nút tiếng Việt có dấu ở màn hình hẹp và chữ lớn"
+                </LinkButton>
+            </Container>
+        }
+        .into_any(),
+        _ => view! {
+            <Stack direction=Direction::Row gap=Space::S3 wrap=true>
+                {ButtonVariant::ALL
+                    .into_iter()
+                    .map(|variant| view! { <LinkButton href="/ban-viet" variant>{variant.id()}</LinkButton> })
+                    .collect_view()}
+                <span data-testid="refused-link-button">
+                    <LinkButton href="javascript:alert(1)">"URL bị từ chối"</LinkButton>
+                </span>
+            </Stack>
+        }
+        .into_any(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SampleTab {
+    Works,
+    Comments,
+    Appeals,
+}
+
+impl SampleTab {
+    const ALL: [Self; 3] = [Self::Works, Self::Comments, Self::Appeals];
+
+    const fn parts(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Works => ("works", "Tác phẩm"),
+            Self::Comments => ("comments", "Nhận xét"),
+            Self::Appeals => ("appeals", "Phản đối"),
+        }
+    }
+}
+
+fn action_tabs(counts: bool) -> AnyView {
+    let selected = RwSignal::new(SampleTab::Works);
+    let comments = RwSignal::new(12_u32);
+    let choose = move |tab: SampleTab| {
+        selected.set(tab);
+        log(format!("action.tabs → {}", tab.parts().1));
+    };
+    let tab_id = |tab: SampleTab| format!("sample-tab-{}", tab.parts().0);
+    let items = SampleTab::ALL
+        .map(|tab| {
+            let (key, label) = tab.parts();
+            if !counts {
+                return TabItem::new(tab, tab_id(tab), format!("sample-panel-{key}"), label);
+            }
+            let count = Signal::derive(move || match tab {
+                SampleTab::Works => Some("4".to_owned()),
+                SampleTab::Comments => Some(comments.get().to_string()),
+                // Unknown is not zero: the tab shows no number.
+                SampleTab::Appeals => None,
+            });
+            TabItem::new(tab, tab_id(tab), "sample-panel", label).count(count)
+        })
+        .to_vec();
+    let tabs = view! { <Tabs id="sample-tabs" class="vkp-tabs" label="Nguồn [Mẫu]" items selected on_select=choose /> };
+    if counts {
+        return view! {
+            <Stack gap=Space::S3>
+                {tabs}
+                <div id="sample-panel" role="tabpanel" aria-labelledby=move || tab_id(selected.get())>
+                    <Text>{move || format!("Đang xem {}", selected.get().parts().1)}</Text>
+                </div>
+                <Button id="sample-count" variant=ButtonVariant::Outlined on_press=move |()| comments.update(|n| *n += 1)>
+                    "Thêm một nhận xét"
+                </Button>
+            </Stack>
+        }
+        .into_any();
+    }
+    view! {
+        <Stack gap=Space::S3>
+            {tabs}
+            {SampleTab::ALL.map(|tab| {
+                let (key, label) = tab.parts();
+                view! {
+                    <div id=format!("sample-panel-{key}") role="tabpanel" aria-labelledby=tab_id(tab)
+                        hidden=move || selected.get() != tab>
+                        <Text>{format!("Panel {label}")}</Text>
+                    </div>
+                }
+            }).into_iter().collect_view()}
         </Stack>
     }
     .into_any()

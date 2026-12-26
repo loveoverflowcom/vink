@@ -6,11 +6,11 @@
 use leptos::prelude::*;
 use vink_ui::catalog::fixture;
 use vink_ui::{
-    ActionPhase, ActionState, Align, Announce, Banner, Button, ButtonVariant, Clock, Content,
-    ContentRegion, Dialog, DialogIconTone, DialogKind, DialogRole, Direction, DismissPolicy,
-    DismissReason, EdgeProgress, EmptyKind, FormSummary, IconName, InlineNotice, ListEnd,
-    LoadingSize, LoadingView, MotionActivityScope, PanelContent, Phase, Problem, ProblemKind,
-    Progress, RecoveryAction, RecoveryIntent, RegionState, SkeletonShape, Snackbar,
+    ActionPhase, ActionState, Align, Announce, Banner, Button, ButtonVariant, Clock, ConfirmDialog,
+    ConfirmTone, Content, ContentRegion, Dialog, DialogIconTone, DialogKind, DialogRole, Direction,
+    DismissPolicy, DismissReason, EdgeProgress, EmptyKind, FormSummary, IconName, InlineNotice,
+    ListEnd, LoadingSize, LoadingView, MotionActivityScope, PanelContent, Phase, Problem,
+    ProblemKind, Progress, RecoveryAction, RecoveryIntent, RegionState, SkeletonShape, Snackbar,
     SnackbarMessage, Space, Stack, StatePanel, StatusBadge, Text, TextArea, TextField, TextInput,
     TextTone, Tone, TypeRole, use_loading_gate, use_snackbar_timeout,
 };
@@ -69,6 +69,7 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "state.notice" => notice(scenario),
         "state.status" => status(scenario == "long-label"),
         "state.dialog" => dialog(scenario),
+        "state.confirm-dialog" => confirm_dialog(scenario),
         "state.playground" => view! { <Playground recipe=scenario.to_string() /> }.into_any(),
         _ => return None,
     })
@@ -520,6 +521,47 @@ fn dialog(scenario: &str) -> AnyView {
         }
         .into_any(),
     }
+}
+
+fn confirm_dialog(scenario: &str) -> AnyView {
+    let open = RwSignal::new(false);
+    let sending = scenario == "pending";
+    let state = if sending {
+        ActionState::pending("Đang gửi…")
+    } else {
+        ActionState::Enabled
+    };
+    let (trigger, title, consequence, confirm, tone) = if scenario == "danger" {
+        (
+            "Xóa tuyển tập…",
+            "Xóa tuyển tập “Những ngã rẽ có mưa [Mẫu]”?",
+            "Tuyển tập mất hẳn. Tác phẩm bên trong vẫn còn.",
+            "Xóa tuyển tập",
+            ConfirmTone::Danger,
+        )
+    } else {
+        (
+            "Thôi duyệt…",
+            "Thôi duyệt bài này?",
+            "Bài trở lại hàng chờ để người khác duyệt.",
+            "Thôi duyệt",
+            ConfirmTone::Standard,
+        )
+    };
+    let answer = move |choice: &'static str| {
+        open.set(false);
+        log(format!("state.confirm-dialog → {choice}"));
+    };
+    view! {
+        <Stack gap=Space::S4>
+            {sending.then(|| note("Đang gửi: cả hai nút khóa, Escape không đóng. Tải lại trang mẫu để thoát."))}
+            <Button id="confirm-open" variant=ButtonVariant::Tonal on_press=move |()| open.set(true)>{trigger}</Button>
+            <ConfirmDialog id="confirm-sample" open title consequence confirm_label=confirm cancel_label="Hủy"
+                tone state=Signal::stored(state)
+                on_cancel=move |()| answer("hủy") on_confirm=move |()| answer("xác nhận") />
+        </Stack>
+    }
+    .into_any()
 }
 
 /// The owner of a dialog can leave the page while the dialog is open (a route change, a row that

@@ -571,8 +571,9 @@
 .vk-tag-picker > :not(.vk-tag-picker__scroll) { flex: none; }
 .vk-tag-picker__scroll { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 2px; }
 .vk-tag-picker__scroll:has(.vk-tag-options) { min-block-size: min(3rem, 35dvh); }
-.vk-tag-picker__item > button { inline-size: 100%; justify-content: flex-start; text-align: start; }
-.vk-tag-picker__item > button[data-selected] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+.vk-tag-picker__item > .vk-ui-action { inline-size: 100%; }
+.vk-tag-picker__item .vk-ui-button { inline-size: 100%; justify-content: flex-start; text-align: start; }
+.vk-tag-picker__item[data-selected] .vk-ui-button { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
 .vk-tag-picker__label { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
 .vk-tag-picker__label > small { color: var(--vk-on-surface-variant); }
 

@@ -84,9 +84,9 @@ impl ButtonVariant {
         Self::DangerText,
     ];
 
-    /// Shared geometry and variant hook for a Button or a native link styled as one.
-    /// The element still owns its behavior and accessible name.
-    pub const fn classes(self) -> &'static str {
+    /// Shared geometry and variant hook of [`Button`], [`LinkButton`] and tabs. The element still
+    /// owns its behavior and accessible name.
+    pub(crate) const fn classes(self) -> &'static str {
         match self {
             Self::Filled => {
                 "vk-ui-button vk-ui-button--filled relative box-border inline-flex items-center gap-vk-2"
@@ -218,10 +218,7 @@ pub fn Button(
     #[prop(optional, into)]
     dialog_popup: Option<Signal<bool>>,
     #[prop(optional)] button_ref: NodeRef<leptos::html::Button>,
-    #[prop(optional)] role: Option<&'static str>,
-    #[prop(optional, into)] selected: Option<Signal<bool>>,
     #[prop(optional, into)] controls: Option<String>,
-    #[prop(optional, into)] tab_index: Option<Signal<i32>>,
     children: Children,
 ) -> impl IntoView {
     let note_id = id.as_ref().map(|id| format!("{id}-note"));
@@ -251,17 +248,14 @@ pub fn Button(
                     ButtonKind::Submit => "submit",
                 }
                 id=id
-                role=role
                 class=move || variant.get().classes()
                 data-state=move || state.with(ActionState::id)
                 aria-disabled=move || (!state.with(ActionState::is_enabled)).then_some("true")
                 aria-busy=move || state.with(ActionState::is_pending).then_some("true")
                 aria-expanded=move || expanded.and_then(|value| value.try_get()).map(|value| value.to_string())
-                aria-selected=move || selected.and_then(|value| value.try_get()).map(|value| value.to_string())
                 {..custom_attribute("popovertarget", popover_target.clone())}
                 aria-controls=controls.or(popover_target)
                 aria-pressed=move || pressed.and_then(|value| value.try_get()).map(|value| value.to_string())
-                tabindex=move || tab_index.and_then(|value| value.try_get())
                 autofocus=autofocus
                 aria-haspopup=move || has_popup.or_else(|| dialog_popup.filter(|show| show.get()).map(|_| "dialog"))
                 aria-label=move || accessible_label.and_then(|label| label.try_get())
@@ -390,6 +384,19 @@ pub enum LinkVariant {
     Standalone,
 }
 
+/// `href` when the shared rule accepts it. A refused address leaves the anchor without a target.
+fn accepted(href: Signal<String>) -> Signal<Option<String>> {
+    Signal::derive(move || href.with(|href| safe_href(href).map(str::to_string)))
+}
+
+/// Says in text and icon that a link leaves for a new tab.
+fn new_tab_mark() -> impl IntoView {
+    view! {
+        <Icon name=IconName::OpenInNew size=IconSize::Small />
+        <span class="vk-ui-visually-hidden">" (mở tab mới)"</span>
+    }
+}
+
 /// A real `<a href>`: the browser keeps middle/modifier clicks, context menus and history. A
 /// refused `href` renders an anchor without href (`data-invalid-href`), so it cannot navigate.
 #[component]
@@ -406,7 +413,7 @@ pub fn Link(
         LinkVariant::Inline => "vk-ui-link",
         LinkVariant::Standalone => "vk-ui-link vk-ui-link--standalone",
     };
-    let target_href = Signal::derive(move || href.with(|h| safe_href(h).map(str::to_string)));
+    let target_href = accepted(href);
     let new_tab = target == LinkTarget::NewTab;
     let leading = (variant == LinkVariant::Standalone)
         .then_some(leading)
@@ -423,10 +430,41 @@ pub fn Link(
                 <span class="vk-ui-action__leading" data-slot="leading"><Icon name size=IconSize::Small /></span>
             })}
             {children()}
-            {new_tab.then(|| view! {
-                <Icon name=IconName::OpenInNew size=IconSize::Small />
-                <span class="vk-ui-visually-hidden">" (mở tab mới)"</span>
-            })}
+            {new_tab.then(new_tab_mark)}
+        </a>
+    }
+    .into_any()
+}
+
+/// A real link that looks like a [`Button`], for an action that is a navigation. Opening it in a
+/// new tab, copying its address and the address rule work as on [`Link`]. It has no disabled or
+/// pending state: an address that cannot be followed is not offered.
+#[component]
+pub fn LinkButton(
+    #[prop(into)] href: Signal<String>,
+    #[prop(optional, into)] variant: Signal<ButtonVariant>,
+    #[prop(optional)] target: LinkTarget,
+    #[prop(optional)] leading: Option<IconName>,
+    /// The 24px glyph is for a mark that stands for the destination, such as Khám phá.
+    #[prop(default = IconSize::Small)]
+    leading_size: IconSize,
+    #[prop(optional)] trailing: Option<IconName>,
+    children: Children,
+) -> impl IntoView {
+    let href = accepted(href);
+    let new_tab = target == LinkTarget::NewTab;
+    view! {
+        <a
+            class=move || variant.get().classes()
+            href=move || href.get()
+            data-invalid-href=move || href.with(Option::is_none).then_some("true")
+            target=new_tab.then_some("_blank")
+            rel=new_tab.then_some("noopener noreferrer")
+        >
+            {leading.map(|name| view! { <Icon name size=leading_size /> })}
+            <span class="vk-ui-button__label">{children()}</span>
+            {trailing.map(|name| view! { <Icon name size=IconSize::Small /> })}
+            {new_tab.then(new_tab_mark)}
         </a>
     }
     .into_any()
@@ -509,6 +547,7 @@ mod tests {
         for bad in include!("../../shared/fixtures/refused-addresses.rs") {
             for html in [
                 render(move || view! { <Link href=bad>"x"</Link> }.into_any()),
+                render(move || view! { <LinkButton href=bad>"x"</LinkButton> }.into_any()),
                 render(move || view! { <BackLink href=bad label="Hồ sơ" /> }.into_any()),
             ] {
                 assert!(
@@ -529,12 +568,17 @@ mod tests {
         let html = render(|| {
             view! { <Link href="https://a.vn" target=LinkTarget::NewTab>"Nguồn"</Link> }.into_any()
         });
+        let button = render(|| {
+            view! { <LinkButton href="https://a.vn" target=LinkTarget::NewTab>"Nguồn"</LinkButton> }
+                .into_any()
+        });
         for needle in [
             "target=\"_blank\"",
             "rel=\"noopener noreferrer\"",
             "(mở tab mới)",
         ] {
             assert!(html.contains(needle), "{needle} in {html}");
+            assert!(button.contains(needle), "{needle} in {button}");
         }
     }
 
@@ -543,7 +587,7 @@ mod tests {
         for variant in ButtonVariant::ALL {
             let button = render(move || view! { <Button variant>"Mở"</Button> }.into_any());
             let anchor = render(move || {
-                view! { <Link href="/toi" attr:class=variant.classes()>"Mở"</Link> }.into_any()
+                view! { <LinkButton href="/toi" variant>"Mở"</LinkButton> }.into_any()
             });
             let hook = format!("vk-ui-button--{}", variant.id());
             assert!(

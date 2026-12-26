@@ -6,7 +6,7 @@ use leptos_router::hooks::use_location;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, Dialog, DialogKind, FieldVariant, IconButton, IconName,
-    IconSize, TextArea, TextInput,
+    IconSize, LinkButton, TextArea, TextInput,
 };
 
 use super::publication::decision_label;
@@ -1348,10 +1348,7 @@ fn action_plan(
 
 fn action_link(link: ActionLink, variant: ButtonVariant) -> impl IntoView {
     view! {
-        <a id=link.id href=link.href class=variant.classes()>
-            <vink_ui::Icon name=link.icon size=IconSize::Small />
-            <span class="vk-ui-button__label">{link.label}</span>
-        </a>
+        <LinkButton attr:id=link.id variant leading=link.icon href=link.href>{link.label}</LinkButton>
     }
 }
 

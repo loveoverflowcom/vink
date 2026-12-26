@@ -699,6 +699,11 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
   color: var(--vk-on-surface-variant);
 }
 .vk-rep-preview__search .vk-ui-search__shell > button[type="submit"] { display: none; }
+.vkp-tabs { gap: var(--vk-space-1); }
+.vkp-tabs [aria-selected="true"] {
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
 .vk-rep-preview__choices {
   display: flex;
   flex-wrap: wrap;

@@ -12,6 +12,7 @@ use crate::icons::IconName;
 use crate::media::{Icon, IconSize};
 #[cfg(target_arch = "wasm32")]
 use crate::overlay::{self, Listener, Rule, hits, holds};
+use crate::roving::Step;
 
 /// Visual tone of one menu item. Danger marks a destructive or irreversible intent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -114,43 +115,6 @@ impl RowLook {
     }
 }
 
-/// Roving-focus movement inside an open menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuMove {
-    Next,
-    Previous,
-    First,
-    Last,
-}
-
-impl MenuMove {
-    /// The movement a key requests inside the open list, if any.
-    pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "ArrowDown" => Some(Self::Next),
-            "ArrowUp" => Some(Self::Previous),
-            "Home" | "PageUp" => Some(Self::First),
-            "End" | "PageDown" => Some(Self::Last),
-            _ => None,
-        }
-    }
-
-    /// The index to focus among `len` items, from the focused index (none when focus is
-    /// elsewhere). Next/Previous wrap around.
-    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
-    pub fn target(self, len: usize, current: Option<usize>) -> Option<usize> {
-        let last = len.checked_sub(1)?;
-        Some(match (self, current) {
-            (Self::First, _) | (Self::Next, None) => 0,
-            (Self::Last, _) | (Self::Previous, None) => last,
-            (Self::Next, Some(at)) if at >= last => 0,
-            (Self::Next, Some(at)) => at + 1,
-            (Self::Previous, Some(0)) => last,
-            (Self::Previous, Some(at)) => (at - 1).min(last),
-        })
-    }
-}
-
 /// An icon-button trigger with an anchored action menu. `label` names the trigger and the list
 /// (for example “Thao tác · Tháng Chạp”). Enter, Space, click and ArrowDown open it on the first
 /// item; ArrowUp opens it on the last. Arrows, Home and End move; Escape closes and returns focus
@@ -210,13 +174,13 @@ where
         #[cfg(not(target_arch = "wasm32"))]
         let _ = restore;
     };
-    let show = move |start: MenuMove| {
+    let show = move |start: Step| {
         open.set(true);
         #[cfg(target_arch = "wasm32")]
         request_animation_frame(move || {
             if open.try_get_untracked().unwrap_or(false) {
                 place(trigger, list);
-                if !(choice && start == MenuMove::First && focus_checked(list)) {
+                if !(choice && start == Step::First && focus_checked(list)) {
                     move_focus(list, start);
                 }
             }
@@ -251,8 +215,8 @@ where
 
     let on_trigger_key = move |event: leptos::ev::KeyboardEvent| {
         let start = match event.key().as_str() {
-            "ArrowDown" => MenuMove::First,
-            "ArrowUp" => MenuMove::Last,
+            "ArrowDown" => Step::First,
+            "ArrowUp" => Step::Last,
             "Escape" if open.get_untracked() => {
                 event.prevent_default();
                 event.stop_propagation();
@@ -273,7 +237,7 @@ where
             close(true);
         } else if key == "Tab" {
             close(false);
-        } else if let Some(step) = MenuMove::from_key(&key) {
+        } else if let Some(step) = Step::vertical(&key) {
             event.prevent_default();
             #[cfg(target_arch = "wasm32")]
             move_focus(list, step);
@@ -387,7 +351,7 @@ where
                     if open.get_untracked() {
                         close(true);
                     } else {
-                        show(MenuMove::First);
+                        show(Step::First);
                     }
                 }
                 on:keydown=on_trigger_key
@@ -424,7 +388,7 @@ fn focus_quietly(element: &web_sys::HtmlElement) {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn move_focus(list: NodeRef<leptos::html::Div>, step: MenuMove) {
+fn move_focus(list: NodeRef<leptos::html::Div>, step: Step) {
     use leptos::wasm_bindgen::JsCast;
     let Some(list) = list.try_get_untracked().flatten() else {
         return;
@@ -521,20 +485,6 @@ mod tests {
             adapter.contains("\"--vk-ui-menu-room\"") && !adapter.contains("rem,"),
             "the adapter writes the room, not the bounds"
         );
-    }
-
-    #[test]
-    fn movement_wraps_and_starts_from_the_requested_edge() {
-        assert_eq!(MenuMove::Next.target(3, None), Some(0));
-        assert_eq!(MenuMove::Previous.target(3, None), Some(2));
-        assert_eq!(MenuMove::Next.target(3, Some(2)), Some(0));
-        assert_eq!(MenuMove::Previous.target(3, Some(0)), Some(2));
-        assert_eq!(MenuMove::Next.target(3, Some(0)), Some(1));
-        assert_eq!(MenuMove::First.target(3, Some(1)), Some(0));
-        assert_eq!(MenuMove::Last.target(3, Some(1)), Some(2));
-        assert_eq!(MenuMove::Next.target(0, None), None);
-        assert_eq!(MenuMove::from_key("ArrowDown"), Some(MenuMove::Next));
-        assert_eq!(MenuMove::from_key("Enter"), None);
     }
 
     #[test]

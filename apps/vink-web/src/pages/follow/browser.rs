@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use leptos::{prelude::*, task::spawn_local};
 use send_wrapper::SendWrapper;
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, Icon, IconName,
-    IconSize, Link, LinkVariant,
+    ActionState, Button, ButtonVariant, ConfirmDialog, DismissPolicy, Icon, IconName, IconSize,
+    Link, LinkVariant,
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
@@ -552,19 +552,14 @@ pub(super) fn ActiveFollowRegion(
                 </Button>
             </Show>
           </div>
-          <Dialog id="follow-confirm" open=Signal::derive(move || confirm_open.get() && show_action.get())
-              role=DialogRole::AlertDialog dismiss=DismissPolicy::EscapeAndOutside
+          <ConfirmDialog id="follow-confirm" open=Signal::derive(move || confirm_open.get() && show_action.get())
               title=format!("Bỏ theo dõi {pen_name}?")
-              on_dismiss=move |_| confirm_open.set(false)
-              actions=move || view! {
-                  <Button id="follow-cancel" variant=ButtonVariant::Text autofocus=true
-                      on_press=move |()| confirm_open.set(false)>"Hủy"</Button>
-                  <Button id="follow-confirm-unfollow" variant=ButtonVariant::Filled on_press=move |()| {
-                      if confirm_open.get_untracked() {
-                          confirm_open.set(false);
-                          submit_follow(false);
-                      }
-                  }>"Bỏ theo dõi"</Button>
+              confirm_label="Bỏ theo dõi" cancel_label="Hủy" dismiss=DismissPolicy::EscapeAndOutside
+              cancel_id="follow-cancel" confirm_id="follow-confirm-unfollow"
+              on_cancel=move |()| confirm_open.set(false)
+              on_confirm=move |()| {
+                  confirm_open.set(false);
+                  submit_follow(false);
               }
           />
           <Show when=move || !is_owner.get() && controller.with(|c| matches!(c.phase(), FollowPhase::Loading))>

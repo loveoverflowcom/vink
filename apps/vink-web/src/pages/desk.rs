@@ -10,7 +10,8 @@ use leptos_router::hooks::use_params_map;
 use vink_ui::{
     ActionState, ActionSurface, Announce, Button, ButtonKind, ButtonVariant, Dialog, DialogKind,
     DismissPolicy, Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice,
-    PanelContent, PanelKind, PlainTooltip, ProblemKind, StatePanel, Tone, TypeRole,
+    LinkButton, PanelContent, PanelKind, PlainTooltip, ProblemKind, StatePanel, TabItem, Tabs,
+    Tone, TypeRole,
 };
 
 use crate::contract::{ApiError, Draft};
@@ -206,10 +207,9 @@ pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
             view! {
                 <DeskAccess guest=true title message>
                     {sign_in_open.then(|| view! {
-                        <a id="desk-sign-in" class=ButtonVariant::Filled.classes() href=sign_in>
-                            <Icon name=IconName::Login size=IconSize::Small />
-                            <span class="vk-ui-button__label">"Đăng nhập"</span>
-                        </a>
+                        <LinkButton attr:id="desk-sign-in" leading=IconName::Login href=sign_in>
+                            "Đăng nhập"
+                        </LinkButton>
                     })}
                     <ExploreRecovery label="Khám phá tác phẩm" />
                 </DeskAccess>
@@ -217,12 +217,12 @@ pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
         },
         Standing::NeedsPrincipal => view! {
             <DeskAccess title="Đặt bút danh để bắt đầu" message="Hoàn tất bút danh trong Tài khoản để viết và mở bản thảo của bạn.">
-                <a id="desk-pen-name" class=ButtonVariant::Filled.classes() href=sign_in>"Đặt bút danh"</a>
+                <LinkButton attr:id="desk-pen-name" href=sign_in>"Đặt bút danh"</LinkButton>
             </DeskAccess>
         }.into_any(),
         Standing::Suspended => view! {
             <DeskAccess title="Tài khoản đang bị tạm khóa" message="Hãy mở Tài khoản để xem thông tin về phiên của bạn.">
-                <a class=ButtonVariant::Filled.classes() href=crate::routes::ME_PATH>"Mở Tài khoản"</a>
+                <LinkButton href=crate::routes::ME_PATH>"Mở Tài khoản"</LinkButton>
             </DeskAccess>
         }.into_any(),
         Standing::Unavailable | Standing::Active(_) => view! {
@@ -2765,54 +2765,16 @@ fn Editor(draft: Draft) -> impl IntoView {
                         }
                     >
                         <div class="vk-editor-panel__header">
-                            <div
+                            <Tabs
                                 class="vk-editor-tabs"
-                                role="tablist"
-                                aria-label="Mục bảng bài viết"
-                                on:keydown=move |ev: leptos::ev::KeyboardEvent| {
-                                    let next = match ev.key().as_str() {
-                                        "ArrowLeft" | "ArrowRight" => Some(match panel_tab.get_untracked() {
-                                            EditorPanelTab::Options => EditorPanelTab::Outline,
-                                            EditorPanelTab::Outline => EditorPanelTab::Options,
-                                        }),
-                                        "Home" => Some(EditorPanelTab::Options),
-                                        "End" => Some(EditorPanelTab::Outline),
-                                        _ => None,
-                                    };
-                                    if let Some(next) = next {
-                                        ev.prevent_default();
-                                        select_panel_tab(next, false);
-                                        let id = match next {
-                                            EditorPanelTab::Options => "editor-tab-options",
-                                            EditorPanelTab::Outline => "editor-tab-outline",
-                                        };
-                                        focus_element_by_id(id);
-                                    }
-                                }
-                            >
-                                <Button
-                                    id="editor-tab-options"
-                                    variant=ButtonVariant::Text
-                                    role="tab"
-                                    selected=Signal::derive(move || panel_tab.get() == EditorPanelTab::Options)
-                                    controls="editor-panel-options".to_owned()
-                                    tab_index=Signal::derive(move || if panel_tab.get() == EditorPanelTab::Options { 0 } else { -1 })
-                                    on_press=move |_| select_panel_tab(EditorPanelTab::Options, false)
-                                >
-                                    "Tùy chọn"
-                                </Button>
-                                <Button
-                                    id="editor-tab-outline"
-                                    variant=ButtonVariant::Text
-                                    role="tab"
-                                    selected=Signal::derive(move || panel_tab.get() == EditorPanelTab::Outline)
-                                    controls="editor-panel-outline".to_owned()
-                                    tab_index=Signal::derive(move || if panel_tab.get() == EditorPanelTab::Outline { 0 } else { -1 })
-                                    on_press=move |_| select_panel_tab(EditorPanelTab::Outline, false)
-                                >
-                                    "Mục lục"
-                                </Button>
-                            </div>
+                                label="Mục bảng bài viết"
+                                items=vec![
+                                    TabItem::new(EditorPanelTab::Options, "editor-tab-options", "editor-panel-options", "Tùy chọn"),
+                                    TabItem::new(EditorPanelTab::Outline, "editor-tab-outline", "editor-panel-outline", "Mục lục"),
+                                ]
+                                selected=panel_tab
+                                on_select=move |tab| select_panel_tab(tab, false)
+                            />
                             <PlainTooltip id="panel-collapse-tooltip" text=Signal::derive(move || format!("Ẩn bảng bên ({}+\\)", if is_mac.get() { "⌘" } else { "Ctrl" }))>
                                 <Button
                                     id="work-options-toggle"
