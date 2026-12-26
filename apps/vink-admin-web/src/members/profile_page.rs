@@ -7,8 +7,8 @@ use vink_patterns::viewer_calendar_day;
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, Dialog, DialogRole,
     DismissPolicy, DismissReason, Heading, HeadingLevel, Icon, IconName, IconSize, InlineNotice,
-    LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Space, Stack, Surface, SurfaceTone,
-    Text, Tone, TypeRole,
+    LoadingView, Radius, RecoveryAction, RecoveryIntent, Space, Stack, Surface, SurfaceTone, Text,
+    Tone, TypeRole,
 };
 
 use super::state::{
@@ -551,7 +551,7 @@ pub fn ProfilePage() -> impl IntoView {
                     </div>
                     {desk.loading.get().then(|| view! {
                         <div class="vk-admin-loading" role="status">
-                            <LoadingIndicator />
+                            <LoadingView />
                             <span class="vk-ui-visually-hidden">"Đang đọc hồ sơ thành viên…"</span>
                         </div>
                     })}

@@ -5,7 +5,7 @@
 
 use leptos::prelude::*;
 
-use crate::action::IconButton;
+use crate::action::{IconButton, Link, LinkVariant};
 use crate::icons::IconName;
 use crate::media::{Icon, IconSize};
 
@@ -31,14 +31,12 @@ pub enum FieldVariant {
     Underline,
 }
 
-/// `Bar` composes a native form submit and an optional clear target in one tonal surface.
 /// `Underline` renders an inline search input with a transparent background and bottom indicator.
-/// Both are Web presentations; the host still owns its form, query and navigation.
+/// A search that carries its own submit in one tonal surface is [`SearchBar`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SearchVariant {
     #[default]
     Field,
-    Bar,
     Underline,
 }
 
@@ -115,11 +113,34 @@ fn described_by(id: &str, help: bool, error: bool) -> Option<String> {
     (!ids.is_empty()).then(|| ids.join(" "))
 }
 
-fn text_required_mark(required: bool, symbol: bool) -> impl IntoView {
-    if required && symbol {
-        view! { <span class="vk-ui-field__required" aria-hidden="true">" *"</span> }.into_any()
-    } else {
-        required_mark(required).into_any()
+/// How a required field says so beside its label; `aria-required` follows from it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Required {
+    #[default]
+    No,
+    /// “(bắt buộc)” in words.
+    Words,
+    /// A decorative asterisk; assistive technology reads `aria-required`.
+    Symbol,
+}
+
+impl Required {
+    const fn new(required: bool, symbol: bool) -> Self {
+        match (required, symbol) {
+            (false, _) => Self::No,
+            (true, false) => Self::Words,
+            (true, true) => Self::Symbol,
+        }
+    }
+
+    fn mark(self) -> AnyView {
+        match self {
+            Self::Symbol => {
+                view! { <span class="vk-ui-field__required" aria-hidden="true">" *"</span> }
+                    .into_any()
+            }
+            _ => required_mark(self == Self::Words).into_any(),
+        }
     }
 }
 
@@ -173,7 +194,6 @@ struct TextProps {
     autocomplete: Option<String>,
     name: Option<String>,
     max_length: Option<u32>,
-    on_focus: Option<Callback<()>>,
     revealed: Signal<bool>,
     area_ref: Option<NodeRef<leptos::html::Textarea>>,
     composing: StoredValue<bool>,
@@ -303,7 +323,6 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                 autocomplete=p.autocomplete
                 name=p.name
                 maxlength=p.max_length
-                on:focus=move |_| { if let Some(focus) = p.on_focus { focus.run(()); } }
                 on:compositionstart=move |ev| { composing.set_value(true); emit(&ev, true); }
                 on:compositionend=move |ev| {
                     composing.set_value(false);
@@ -341,7 +360,6 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                     enterkeyhint=(control == TextControl::Search).then_some("search")
                     spellcheck=(control == TextControl::Search).then_some("false")
                     maxlength=p.max_length
-                    on:focus=move |_| { if let Some(focus) = p.on_focus { focus.run(()); } }
                     value=initial
                     prop:value=move || value.get()
                     readonly=readonly
@@ -397,8 +415,9 @@ struct SearchClear {
     on_clear: Option<Callback<()>>,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn text_field(
+/// One text control and everything around it, by name. [`TextParts::new`] takes what every field
+/// needs; a component then names only the parts it offers.
+struct TextParts {
     control: TextControl,
     id: String,
     label: String,
@@ -407,23 +426,83 @@ fn text_field(
     on_submit: Option<Callback<String>>,
     help: Option<String>,
     error: Signal<Option<String>>,
-    required: bool,
-    required_symbol: bool,
+    required: Required,
     mode: Signal<FieldMode>,
     placeholder: Option<String>,
     autocomplete: Option<String>,
     name: Option<String>,
     max_length: Option<u32>,
     input_ref: Option<NodeRef<leptos::html::Input>>,
-    on_focus: Option<Callback<()>>,
+    area_ref: Option<NodeRef<leptos::html::Textarea>>,
     variant: FieldVariant,
     reveal_password: bool,
     leading: Option<IconName>,
+    /// An existing element read before inline help and errors.
     description_id: Option<String>,
-    area_ref: Option<NodeRef<leptos::html::Textarea>>,
     actions: Option<ViewFn>,
     search_clear: SearchClear,
-) -> impl IntoView {
+}
+
+impl TextParts {
+    fn new(
+        control: TextControl,
+        id: String,
+        label: String,
+        value: Signal<String>,
+        on_input: Callback<TextInput>,
+    ) -> Self {
+        Self {
+            control,
+            id,
+            label,
+            value,
+            on_input,
+            on_submit: None,
+            help: None,
+            error: Signal::default(),
+            required: Required::No,
+            mode: Signal::default(),
+            placeholder: None,
+            autocomplete: None,
+            name: None,
+            max_length: None,
+            input_ref: None,
+            area_ref: None,
+            variant: FieldVariant::default(),
+            reveal_password: false,
+            leading: None,
+            description_id: None,
+            actions: None,
+            search_clear: SearchClear::default(),
+        }
+    }
+}
+
+fn text_field(parts: TextParts) -> impl IntoView {
+    let TextParts {
+        control,
+        id,
+        label,
+        value,
+        on_input,
+        on_submit,
+        help,
+        error,
+        required,
+        mode,
+        placeholder,
+        autocomplete,
+        name,
+        max_length,
+        input_ref,
+        area_ref,
+        variant,
+        reveal_password,
+        leading,
+        description_id,
+        actions,
+        search_clear,
+    } = parts;
     let invalid = Signal::derive(move || present(error.get()).is_some());
     let help = Signal::derive(move || {
         present(help.clone()).or_else(|| {
@@ -472,7 +551,7 @@ fn text_field(
         on_submit,
         mode,
         invalid,
-        required,
+        required: required != Required::No,
         described,
         placeholder: if floating {
             Some(placeholder.unwrap_or_else(|| " ".into()))
@@ -482,7 +561,6 @@ fn text_field(
         autocomplete,
         name,
         max_length,
-        on_focus,
         revealed: Signal::derive(move || reveal() && revealed.get()),
         area_ref,
         composing,
@@ -536,7 +614,7 @@ fn text_field(
             {(!floating).then(|| view! {
                 <label class="vk-ui-field__label" for=id.clone() id=format!("{id}-label")>
                     {label.clone()}
-                    {text_required_mark(required, required_symbol)}
+                    {required.mark()}
                 </label>
             })}
             <div class="vk-ui-field__control" data-search=search.then_some("true")
@@ -552,7 +630,7 @@ fn text_field(
                 {floating.then(|| view! {
                     <label class="vk-ui-field__label" for=id.clone() id=format!("{id}-label")>
                         {label}
-                        {text_required_mark(required, required_symbol)}
+                        {required.mark()}
                     </label>
                 })}
                 {clear}
@@ -625,7 +703,6 @@ pub fn TextField(
     #[prop(optional, into)] name: Option<String>,
     #[prop(optional)] max_length: Option<u32>,
     #[prop(optional)] input_ref: Option<NodeRef<leptos::html::Input>>,
-    #[prop(optional, into)] on_focus: Option<Callback<()>>,
     /// Web password field only. Each mounted field starts hidden.
     #[prop(optional)]
     reveal_password: bool,
@@ -640,35 +717,27 @@ pub fn TextField(
     #[prop(optional, into)]
     actions: Option<ViewFn>,
 ) -> impl IntoView {
-    text_field(
-        TextControl::Field {
-            kind,
-            native_required,
-        },
-        id,
-        label,
-        value,
-        on_input,
-        None,
+    let control = TextControl::Field {
+        kind,
+        native_required,
+    };
+    text_field(TextParts {
         help,
         error,
-        required,
-        required_symbol,
+        required: Required::new(required, required_symbol),
         mode,
         placeholder,
         autocomplete,
         name,
         max_length,
         input_ref,
-        on_focus,
         variant,
         reveal_password,
         leading,
-        described_by,
-        None,
+        description_id: described_by,
         actions,
-        SearchClear::default(),
-    )
+        ..TextParts::new(control, id, label, value, on_input)
+    })
 }
 
 /// A six-position code with one native selection, keyboard target and autofill value.
@@ -683,32 +752,19 @@ pub fn OtpField(
     #[prop(optional, into)] mode: Signal<FieldMode>,
     #[prop(optional_no_strip)] described_by: Option<String>,
 ) -> impl IntoView {
-    text_field(
-        TextControl::Otp,
-        id,
-        label,
-        Signal::stored(String::new()),
-        on_input,
-        None,
-        None,
+    let value = Signal::stored(String::new());
+    text_field(TextParts {
         error,
-        true,
-        false,
+        required: Required::Words,
         mode,
-        None,
-        Some("one-time-code".into()),
-        Some("code".into()),
-        Some(12),
-        Some(input_ref),
-        None,
-        FieldVariant::Underline,
-        false,
-        None,
-        described_by,
-        None,
-        None,
-        SearchClear::default(),
-    )
+        autocomplete: Some("one-time-code".into()),
+        name: Some("code".into()),
+        max_length: Some(12),
+        input_ref: Some(input_ref),
+        variant: FieldVariant::Underline,
+        description_id: described_by,
+        ..TextParts::new(TextControl::Otp, id, label, value, on_input)
+    })
 }
 
 /// Multi-line text. Newlines, blank lines (stanza gaps) and leading spaces are kept verbatim.
@@ -737,45 +793,28 @@ pub fn TextArea(
     /// Optional native-node reference for owners that restore focus or selection.
     #[prop(optional)]
     textarea_ref: Option<NodeRef<leptos::html::Textarea>>,
-    #[prop(optional, into)] name: Option<String>,
-    #[prop(optional)] max_length: Option<u32>,
-    #[prop(optional, into)] autocomplete: Option<String>,
-    #[prop(optional, into)] on_focus: Option<Callback<()>>,
     /// Up to two icon actions inside an `Underline` control, after the input in tab order. Their
     /// space stays reserved while the slot renders nothing.
     #[prop(optional, into)]
     actions: Option<ViewFn>,
 ) -> impl IntoView {
-    text_field(
-        TextControl::Area {
-            rows,
-            grow,
-            unbounded: grow_unbounded,
-        },
-        id,
-        label,
-        value,
-        on_input,
-        None,
+    let control = TextControl::Area {
+        rows,
+        grow,
+        unbounded: grow_unbounded,
+    };
+    text_field(TextParts {
         help,
         error,
-        required,
-        false,
+        required: Required::new(required, false),
         mode,
         placeholder,
-        autocomplete,
-        name,
-        max_length,
-        None,
-        on_focus,
+        area_ref: textarea_ref,
         variant,
-        false,
-        None,
-        described_by,
-        textarea_ref,
+        description_id: described_by,
         actions,
-        SearchClear::default(),
-    )
+        ..TextParts::new(control, id, label, value, on_input)
+    })
 }
 
 /// A search input with a clear button while it has text. Enter calls `on_submit` unless an IME
@@ -790,83 +829,33 @@ pub fn SearchField(
     #[prop(optional, into)] help: Option<String>,
     #[prop(optional)] mode: FieldMode,
     #[prop(optional, into)] placeholder: Option<String>,
-    /// Short visible placeholder for a narrow Bar. The label remains the accessible name.
-    #[prop(optional, into)]
-    compact_placeholder: Option<String>,
     #[prop(optional)] variant: SearchVariant,
     #[prop(optional, into)] name: Option<String>,
-    /// Bar-only native fallback. The host callback handles unmodified hydrated activation.
-    #[prop(optional, into)]
-    clear_href: Option<Signal<String>>,
     /// Keep clear available while a host query is still applied, even if the local buffer is blank.
     #[prop(optional, into)]
     clear_available: Signal<bool>,
     #[prop(optional, into)] clear_id: Option<String>,
     #[prop(optional, into)] on_clear: Option<Callback<()>>,
     #[prop(optional)] input_ref: Option<NodeRef<leptos::html::Input>>,
-    #[prop(optional, into)] leading: Option<ViewFn>,
-    /// Bar only: put the submit button after clear, at the end of the bar. While the field is
-    /// blank it keeps its place, and pressing it only returns focus to the field.
-    #[prop(optional)]
-    submit_at_end: bool,
 ) -> impl IntoView {
-    let field_variant = match variant {
-        SearchVariant::Field => FieldVariant::ExternalLabel,
-        SearchVariant::Underline => FieldVariant::Underline,
-        SearchVariant::Bar => {
-            return search_bar(
-                id,
-                label,
-                value,
-                on_input,
-                on_submit,
-                help,
-                mode,
-                placeholder,
-                name,
-                clear_href,
-                clear_available,
-                clear_id,
-                on_clear,
-                input_ref,
-                compact_placeholder,
-                leading,
-                submit_at_end,
-            )
-            .into_any();
-        }
-    };
-    text_field(
-        TextControl::Search,
-        id,
-        label,
-        value,
-        on_input,
+    text_field(TextParts {
         on_submit,
         help,
-        Signal::default(),
-        false,
-        false,
-        mode.into(),
+        mode: mode.into(),
         placeholder,
-        None,
         name,
-        None,
         input_ref,
-        None,
-        field_variant,
-        false,
-        None,
-        None,
-        None,
-        None,
-        SearchClear {
+        variant: match variant {
+            SearchVariant::Field => FieldVariant::ExternalLabel,
+            SearchVariant::Underline => FieldVariant::Underline,
+        },
+        search_clear: SearchClear {
             available: clear_available,
             id: clear_id,
             on_clear,
         },
-    )
-    .into_any()
+        ..TextParts::new(TextControl::Search, id, label, value, on_input)
+    })
 }
 
 /// Enter in the field also clicks the form's submit button: that click has no pointer behind it
@@ -878,27 +867,40 @@ fn submitted_by_enter(event: &leptos::ev::MouseEvent, field: NodeRef<leptos::htm
             .is_some_and(|input| input.matches(":focus").unwrap_or(false))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn search_bar(
-    id: String,
-    label: String,
-    value: Signal<String>,
-    on_input: Callback<TextInput>,
-    on_submit: Option<Callback<String>>,
-    help: Option<String>,
-    mode: FieldMode,
-    placeholder: Option<String>,
-    name: Option<String>,
-    clear_href: Option<Signal<String>>,
-    clear_available: Signal<bool>,
-    clear_id: Option<String>,
-    on_clear: Option<Callback<()>>,
-    input_ref: Option<NodeRef<leptos::html::Input>>,
+/// A search with its own native submit and clear in one tonal surface. The label stays the
+/// accessible name and is the placeholder unless the caller gives a shorter one. The host owns its
+/// form, query and navigation.
+#[component]
+pub fn SearchBar(
+    #[prop(into)] id: String,
+    #[prop(into)] label: String,
+    #[prop(into)] value: Signal<String>,
+    #[prop(into)] on_input: Callback<TextInput>,
+    #[prop(optional, into)] on_submit: Option<Callback<String>>,
+    #[prop(optional, into)] help: Option<String>,
+    #[prop(optional)] mode: FieldMode,
+    #[prop(optional, into)] placeholder: Option<String>,
+    /// Short visible placeholder for a narrow bar.
+    #[prop(optional, into)]
     compact_placeholder: Option<String>,
+    #[prop(optional, into)] name: Option<String>,
+    /// Native fallback of clear. The host callback handles unmodified hydrated activation.
+    #[prop(optional, into)]
+    clear_href: Option<Signal<String>>,
+    /// Keep clear available while a host query is still applied, even if the local buffer is blank.
+    #[prop(optional, into)]
+    clear_available: Signal<bool>,
+    #[prop(optional, into)] clear_id: Option<String>,
+    #[prop(optional, into)] on_clear: Option<Callback<()>>,
+    /// Slot before the submit button or the query, e.g. a way back out of a search dock.
+    #[prop(optional, into)]
     leading: Option<ViewFn>,
+    /// Put the submit button after clear, at the end of the bar. While the field is blank it
+    /// keeps its place, and pressing it only returns focus to the field.
+    #[prop(optional)]
     submit_at_end: bool,
 ) -> impl IntoView {
-    let node = input_ref.unwrap_or_default();
+    let node = NodeRef::<leptos::html::Input>::new();
     let clear_id = clear_id.unwrap_or_else(|| format!("{id}-clear"));
     let help =
         help.or_else(|| (mode == FieldMode::Disabled).then(|| "Tính năng chưa khả dụng.".into()));
@@ -917,7 +919,6 @@ fn search_bar(
         autocomplete: None,
         name,
         max_length: None,
-        on_focus: None,
         revealed: Signal::default(),
         area_ref: None,
         composing,
@@ -981,14 +982,14 @@ fn search_bar(
                 {move || (mode == FieldMode::Editable && (clear_available.get() || !value.get().is_empty())).then(|| {
                     if let Some(href) = clear_href {
                         view! {
-                            <crate::action::Link href=href variant=crate::action::LinkVariant::Standalone
+                            <Link href=href variant=LinkVariant::Standalone
                                 attr:class="vk-ui-search__clear" attr:id=clear_id.clone() attr:aria-label="Xóa tìm kiếm"
                                 on:click=move |event: leptos::ev::MouseEvent| {
                                     if on_clear.is_some() && event.button() == 0 && !event.meta_key() && !event.ctrl_key() && !event.shift_key() && !event.alt_key() {
                                         event.prevent_default();
                                         clear.run(());
                                     }
-                                }><Icon name=IconName::Close /></crate::action::Link>
+                                }><Icon name=IconName::Close /></Link>
                         }.into_any()
                     } else {
                         view! { <IconButton icon=IconName::Close label="Xóa chữ tìm" id=clear_id.clone() on_press=clear /> }.into_any()
@@ -1038,9 +1039,7 @@ enum Toggle {
     Switch { show_state: bool },
 }
 
-#[allow(clippy::too_many_arguments)]
-fn toggle(
-    kind: Toggle,
+struct ToggleParts {
     id: String,
     label: String,
     checked: Signal<bool>,
@@ -1050,7 +1049,20 @@ fn toggle(
     disabled: Signal<bool>,
     name: Option<String>,
     value: Option<String>,
-) -> impl IntoView {
+}
+
+fn toggle(kind: Toggle, parts: ToggleParts) -> impl IntoView {
+    let ToggleParts {
+        id,
+        label,
+        checked,
+        on_change,
+        help,
+        error,
+        disabled,
+        name,
+        value,
+    } = parts;
     let invalid = Signal::derive(move || present(error.get()).is_some());
     let has_help = help.is_some();
     let described = {
@@ -1114,15 +1126,17 @@ pub fn Checkbox(
 ) -> impl IntoView {
     toggle(
         Toggle::Checkbox,
-        id,
-        label,
-        checked,
-        on_change,
-        help,
-        error,
-        disabled,
-        name,
-        value,
+        ToggleParts {
+            id,
+            label,
+            checked,
+            on_change,
+            help,
+            error,
+            disabled,
+            name,
+            value,
+        },
     )
 }
 
@@ -1139,15 +1153,17 @@ pub fn Switch(
 ) -> impl IntoView {
     toggle(
         Toggle::Switch { show_state },
-        id,
-        label,
-        checked,
-        on_change,
-        help,
-        Signal::default(),
-        disabled,
-        None,
-        None,
+        ToggleParts {
+            id,
+            label,
+            checked,
+            on_change,
+            help,
+            error: Signal::default(),
+            disabled,
+            name: None,
+            value: None,
+        },
     )
 }
 
@@ -1529,7 +1545,7 @@ mod tests {
         let html = render(|| {
             view! {
             <form method="get" action="/">
-                <SearchField id="q" name="q" label="Tìm kiếm" variant=SearchVariant::Bar
+                <SearchBar id="q" name="q" label="Tìm kiếm"
                     value=Signal::stored("  Đường & 0  ".to_string()) on_input=|_| {}
                     help="Tiêu đề, tác giả · tối đa 12 tác phẩm đã tải" clear_href=Signal::stored("/".to_owned()) clear_id="clear-q" />
             </form>
@@ -1552,7 +1568,7 @@ mod tests {
         assert!(!html.contains("<input type=\"hidden\""), "{html}");
         let private = render(|| {
             view! {
-                <SearchField id="drafts" label="Tìm bản thảo" variant=SearchVariant::Bar
+                <SearchBar id="drafts" label="Tìm bản thảo"
                     value=Signal::stored("nháp".to_string()) on_input=|_| {} />
             }
             .into_any()
@@ -1571,12 +1587,11 @@ mod tests {
     fn search_bar_supports_custom_placeholder_and_leading_slot() {
         let html = render(|| {
             view! {
-                <SearchField
+                <SearchBar
                     id="q"
                     name="q"
                     label="Tìm theo tên hoặc tác giả"
                     placeholder="Tìm tác phẩm hoặc tác giả"
-                    variant=SearchVariant::Bar
                     value=Signal::stored(String::new())
                     on_input=|_| {}
                     leading=move || view! { <span id="back-slot">"Quay lại"</span> }
@@ -1602,10 +1617,9 @@ mod tests {
 
         let fallback = render(|| {
             view! {
-                <SearchField
+                <SearchBar
                     id="q-default"
                     label="Tìm kiếm"
-                    variant=SearchVariant::Bar
                     value=Signal::stored(String::new())
                     on_input=|_| {}
                 />
@@ -1620,10 +1634,9 @@ mod tests {
         for text in ["", "mưa"] {
             let html = render(move || {
                 view! {
-                    <SearchField
+                    <SearchBar
                         id="q"
                         label="Tìm kiếm"
-                        variant=SearchVariant::Bar
                         value=Signal::stored(text.to_owned())
                         on_input=|_| {}
                         submit_at_end=true
@@ -1643,18 +1656,20 @@ mod tests {
 
     #[test]
     fn every_search_field_asks_for_a_search_key_and_no_spelling_marks() {
-        for variant in [
-            SearchVariant::Field,
-            SearchVariant::Bar,
-            SearchVariant::Underline,
+        let empty = || Signal::stored(String::new());
+        let field = |variant| {
+            render(move || {
+                view! { <SearchField id="q" label="Tìm" variant value=empty() on_input=|_| {} /> }
+                    .into_any()
+            })
+        };
+        for html in [
+            field(SearchVariant::Field),
+            field(SearchVariant::Underline),
+            render(move || {
+                view! { <SearchBar id="q" label="Tìm" value=empty() on_input=|_| {} /> }.into_any()
+            }),
         ] {
-            let html = render(move || {
-                view! {
-                    <SearchField id="q" label="Tìm" variant
-                        value=Signal::stored(String::new()) on_input=|_| {} />
-                }
-                .into_any()
-            });
             for needle in ["enterkeyhint=\"search\"", "spellcheck=\"false\""] {
                 assert_eq!(html.matches(needle).count(), 1, "{needle} in {html}");
             }
@@ -1822,22 +1837,16 @@ mod tests {
     }
 
     #[test]
-    fn growing_area_preserves_form_identity_and_other_areas_keep_their_cap() {
+    fn a_growing_area_can_drop_the_cap_other_areas_keep() {
         let html = render(|| {
             view! {
-            <TextArea id="title" label="Tiêu đề" name="title" max_length=200 autocomplete="off"
+            <TextArea id="title" label="Tiêu đề"
                 rows=1 grow=true grow_unbounded=true value=Signal::stored("Mưa".to_owned()) on_input=|_| {} />
             <TextArea id="comment" label="Nhận xét" rows=1 grow=true
                 value=Signal::stored(String::new()) on_input=|_| {} />
         }.into_any()
         });
         assert_eq!(html.matches("<textarea").count(), 2, "{html}");
-        assert!(
-            html.contains("name=\"title\"")
-                && html.contains("maxlength=\"200\"")
-                && html.contains("autocomplete=\"off\""),
-            "{html}"
-        );
         assert_eq!(html.matches("max-h-[8lh]").count(), 1, "{html}");
     }
 

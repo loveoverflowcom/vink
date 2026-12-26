@@ -136,4 +136,7 @@ Tinh gọn UI System (#1364, 27/12/2026), Leptos: hai crate chỉ còn đường
 nội bộ thành riêng tư, trừ bảy module nêu ở [README Leptos](../leptos/README.md). Bỏ `DraftResume`,
 `DraftRow`, `DraftMetadata`, `FeedbackThread`, `FeedbackItem`, `ParticipantSummary`, `RecentFeedback` và
 `EditorToolbar` của `vink-patterns` vì không màn nào vẽ; trạng thái lưu của trang soạn thảo thành
-`SaveSlot`. Component Kotlin không đổi.
+`SaveSlot`. Component Kotlin không đổi. API ô nhập (#1367): `SearchVariant::Bar` thành component `SearchBar`;
+`LoadingIndicator`/`IndicatorSize` thành `LoadingView`/`LoadingSize` (`Small` là `Md`, `Medium` là `Lg`);
+bỏ `TextField.on_focus` và `name`, `max_length`, `autocomplete`, `on_focus` của `TextArea` vì không
+nơi nào dùng. DOM giữ nguyên.

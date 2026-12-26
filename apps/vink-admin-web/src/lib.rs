@@ -14,7 +14,7 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::hooks::use_location;
 use leptos_router::path;
 use vink_ui::{
-    AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, IconName, LoadingIndicator,
+    AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, IconName, LoadingView,
     NavDestination, NavigationRail, Stack, Text, TopBar, TypeRole, UiRoot,
 };
 
@@ -314,7 +314,7 @@ fn Checking() -> impl IntoView {
     view! {
         <Centered>
             <div class="vk-admin-checking" role="status">
-                <LoadingIndicator />
+                <LoadingView />
                 <Text role=TypeRole::Body>"Đang kiểm tra phiên quản trị…"</Text>
             </div>
         </Centered>

@@ -227,6 +227,8 @@ mod tests {
         ] {
             let status = author_work_summary(work).status[0];
             assert_eq!((status.short, status.icon), (label, icon));
+            let private = status.kind == vink_patterns::AuthorWorkLabelKind::Private;
+            assert_eq!(private, label == "Chỉ mình tôi");
         }
 
         for (lifecycle, label, icon) in [

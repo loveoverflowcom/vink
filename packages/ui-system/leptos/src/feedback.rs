@@ -917,7 +917,7 @@ pub fn ContentRegion(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::loading::{EdgeProgress, LoadingIndicator};
+    use crate::loading::EdgeProgress;
     use crate::state::{Content, EmptyKind, Phase, ProblemKind, Progress};
     use crate::tests::render;
 
@@ -1109,7 +1109,7 @@ mod tests {
                 .into_any()
         });
         assert!(html.contains("aria-valuenow=\"42\""), "{html}");
-        let html = render(|| view! { <LoadingIndicator /> }.into_any());
+        let html = render(|| view! { <LoadingView /> }.into_any());
         assert!(
             html.contains("aria-hidden=\"true\"") && !html.contains("progressbar"),
             "{html}"

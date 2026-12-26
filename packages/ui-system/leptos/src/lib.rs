@@ -68,8 +68,8 @@ pub use feedback::{
 };
 pub use field::{
     Checkbox, ChoiceOption, FieldMode, FieldVariant, FormSummary, HiddenField, OtpField,
-    RadioGroup, RadioOption, RadioTile, RadioVariant, SearchField, SearchVariant, Select,
-    SelectVariant, Switch, TextArea, TextField, TextFieldProps, TextInput, TextKind,
+    RadioGroup, RadioOption, RadioTile, RadioVariant, SearchBar, SearchField, SearchVariant,
+    Select, SelectVariant, Switch, TextArea, TextField, TextFieldProps, TextInput, TextKind,
 };
 pub use href::{internal_path, safe_href};
 pub use icons::IconName;
@@ -78,8 +78,8 @@ pub use layout::{
     SurfaceTag, SurfaceTone,
 };
 pub use loading::{
-    EdgeProgress, LoadingIndicator, LoadingSize, LoadingTone, LoadingVariant, LoadingView,
-    MotionActivityScope, Skeleton, document_visibility, provide_motion_activity,
+    EdgeProgress, LoadingSize, LoadingTone, LoadingVariant, LoadingView, MotionActivityScope,
+    Skeleton, document_visibility, provide_motion_activity,
 };
 pub use media::{
     AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind, AvatarSize, Icon, IconSize,
@@ -95,9 +95,9 @@ pub use notification::{BadgeState, ExpressiveShape, NotificationBadge, ShapeMark
 pub use root::{ThemeScope, UiRoot};
 pub use state::{
     ActionPhase, Announce, Body, Content, DiagnosticCode, DialogKind, DialogRole, Dismiss,
-    DismissPolicy, DismissReason, EmptyKind, IndicatorSize, NoticeSpec, PanelContent, PanelKind,
-    Phase, Placement, Problem, ProblemKind, Progress, RecoveryAction, RecoveryIntent, RegionCopy,
-    RegionLayout, RegionNotice, RegionState, SkeletonShape, SnackbarMessage, Tone, placement_for,
+    DismissPolicy, DismissReason, EmptyKind, NoticeSpec, PanelContent, PanelKind, Phase, Placement,
+    Problem, ProblemKind, Progress, RecoveryAction, RecoveryIntent, RegionCopy, RegionLayout,
+    RegionNotice, RegionState, SkeletonShape, SnackbarMessage, Tone, placement_for,
 };
 pub use stepper::CompactStepper;
 pub use support::{PlainTooltip, SupportingDetails, TooltipIconButton, TooltipTextButton};

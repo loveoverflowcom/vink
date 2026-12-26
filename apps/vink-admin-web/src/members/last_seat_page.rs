@@ -7,8 +7,8 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionPhase, ActionState, Button, ButtonKind, ButtonVariant, Checkbox, FieldVariant, Heading,
-    HeadingLevel, IconName, InlineNotice, LoadingIndicator, Radius, Space, Stack, StatusBadge,
-    Surface, SurfaceTone, Text, TextArea, TextField, TextInput, TextKind, TextTone, Tone, TypeRole,
+    HeadingLevel, IconName, InlineNotice, LoadingView, Radius, Space, Stack, StatusBadge, Surface,
+    SurfaceTone, Text, TextArea, TextField, TextInput, TextKind, TextTone, Tone, TypeRole,
 };
 
 use super::MembersStore;
@@ -667,7 +667,7 @@ pub fn LastSeatPage() -> impl IntoView {
                 fallback=move || view! {
                     <Show when=move || loading.get()>
                         <div class="vk-admin-loading" role="status">
-                            <LoadingIndicator />
+                            <LoadingView />
                             <Text role=TypeRole::Body>"Đang xác minh danh sách ghế Admin hiện hành…"</Text>
                         </div>
                     </Show>

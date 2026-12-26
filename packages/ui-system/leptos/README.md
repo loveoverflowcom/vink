@@ -12,7 +12,7 @@ Leptos **0.8** (workspace pin, không hạ về 0.7 của Cantos). Crate không 
 | `src/text.rs`, `src/layout.rs` | `Text`, `Heading`, `Surface`, `Container`, `Stack`, `Grid`, `Divider` |
 | `src/href.rs` | Một quy tắc địa chỉ, thuần: `internal_path`, `safe_href`, `safe_image_src` |
 | `src/action.rs` | `Button`, `IconButton`, `Link`, `BackLink`, `FilterChip`, `ActionState` |
-| `src/field.rs` | `TextField`, `TextArea`, `SearchField`, `Checkbox`, `Switch`, `RadioGroup`, `Select`, `FormSummary` |
+| `src/field.rs` | `TextField`, `TextArea`, `SearchField`, `SearchBar`, `Checkbox`, `Switch`, `RadioGroup`, `Select`, `FormSummary` |
 | `src/media.rs`, `src/identity.rs` | `Icon`, `Avatar`, `AvatarGroup`, `AuthorByline`, `ImageFrame`; `initials`, `tone` thuần |
 | `src/state.rs`, `src/state_vectors.rs` | Contract thuần UIS-03 (`RegionState::layout`, `Problem`, `placement_for`, `NoticeSpec`, `LoadingGate`…); vectors **sinh ra** |
 | `src/loading.rs` | `LoadingView`, `EdgeProgress`, `Skeleton`; `provide_motion_activity`, `MotionActivityScope`, `document_visibility()` |

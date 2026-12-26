@@ -5,7 +5,7 @@ use leptos::prelude::*;
 
 use vink_ui::{
     ActionState, Button, ButtonVariant, IconName, Menu, MenuItem, PanelContent, PanelKind,
-    ProblemKind, SearchField, SearchVariant, StatePanel,
+    ProblemKind, SearchBar, StatePanel,
 };
 
 use super::{CreateDraftControls, DeskAccess, DeskHeading, DeskLoading, blocked};
@@ -344,8 +344,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     event.prevent_default();
                     submit.run(());
                 }>
-                <SearchField id="draft-search" label="Tìm tác phẩm" placeholder="Tìm kiếm"
-                    value=query variant=SearchVariant::Bar
+                <SearchBar id="draft-search" label="Tìm tác phẩm" placeholder="Tìm kiếm"
+                    value=query
                     help="Theo tên bản thảo; gồm cả tác phẩm đã đăng" on_clear=clear
                     on_input=move |input: vink_ui::TextInput| {
                         // Deleting the last character or cancelling composition can hide

@@ -22,10 +22,10 @@ use crate::ui::{
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
-use vink_ui::{ActionSurface, Button, ButtonVariant, HiddenField};
+use vink_ui::{ActionSurface, Button, ButtonVariant, HiddenField, SearchBar};
 use vink_ui::{
     Dialog, DialogKind, DismissPolicy, Heading, HeadingLevel, Icon, IconButton, IconName,
-    InlineNotice, RecoveryAction, RecoveryIntent, SearchField, SearchVariant, Tone, TypeRole,
+    InlineNotice, RecoveryAction, RecoveryIntent, Tone, TypeRole,
 };
 
 mod feed;
@@ -1038,12 +1038,11 @@ fn DiscoverySearch(
             {move || hidden_tags.get().into_iter().map(|tag| view! {
                 <HiddenField name="tag" value=Signal::stored(tag) />
             }).collect_view()}
-            <SearchField id="public-query"
+            <SearchBar id="public-query"
                 label=if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
                 placeholder=if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
                 compact_placeholder=if is_tag { "Tìm trong thẻ" } else { "Tìm kiếm" }
                 name="q"
-                variant=SearchVariant::Bar
                 value=buffer
                 on_input=move |input: vink_ui::TextInput| {
                     // The field also ends a composition whose end event was lost.

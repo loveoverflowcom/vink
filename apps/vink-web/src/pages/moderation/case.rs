@@ -18,7 +18,7 @@ use leptos::prelude::*;
 use vink_patterns::{AuthorIdentity, TimeMode, Timestamp};
 use vink_ui::{
     ActionState, BackLink, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissReason,
-    FieldMode, Heading, HeadingLevel, Icon, IconName, InlineNotice, LoadingIndicator, RadioGroup,
+    FieldMode, Heading, HeadingLevel, Icon, IconName, InlineNotice, LoadingView, RadioGroup,
     RadioVariant, Surface, SurfaceTag, SurfaceTone, TextArea, TextInput, Tone, TypeRole,
 };
 
@@ -648,7 +648,7 @@ fn Decision(desk: Desk) -> impl IntoView {
             }
         })}
         <Show when=move || desk.busy.get() == Some(Busy::Check)>
-            <LoadingIndicator label="Đang kiểm tra đã gửi được chưa" />
+            <LoadingView label="Đang kiểm tra đã gửi được chưa" />
         </Show>
     }
 }
@@ -657,7 +657,7 @@ fn Decision(desk: Desk) -> impl IntoView {
 fn missing_view(missing: Missing) -> AnyView {
     match missing {
         Missing::Waiting => {
-            view! { <LoadingIndicator label="Đang tải ảnh trong bài" /> }.into_any()
+            view! { <LoadingView label="Đang tải ảnh trong bài" /> }.into_any()
         }
         Missing::Unplaced => view! {
             <InlineNotice tone=Tone::Warning title="Không hiển thị được đủ bài"

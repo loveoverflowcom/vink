@@ -5,7 +5,7 @@
 use leptos::prelude::*;
 
 use crate::layout::Radius;
-use crate::state::{IndicatorSize, Progress, SkeletonShape};
+use crate::state::{Progress, SkeletonShape};
 
 // Activity --------------------------------------------------------------------------------------
 
@@ -159,22 +159,6 @@ pub fn LoadingView(
             }
         }
     }
-}
-
-/// Compatibility for the original 20/24 px API.
-#[component]
-pub fn LoadingIndicator(
-    #[prop(optional, into)] label: Option<String>,
-    #[prop(optional)] size: IndicatorSize,
-) -> impl IntoView {
-    arc(
-        match size {
-            IndicatorSize::Small => LoadingSize::Md,
-            IndicatorSize::Medium => LoadingSize::Lg,
-        },
-        LoadingTone::Lavender,
-        label,
-    )
 }
 
 fn arc(size: LoadingSize, tone: LoadingTone, label: Option<String>) -> impl IntoView {

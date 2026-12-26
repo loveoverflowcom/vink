@@ -98,13 +98,6 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/loading.rs",
-      "symbol": "LoadingIndicator",
-      "entry": "state.loading",
-      "consumer": "apps/vink-web/src/pages/moderation/case.rs"
-    },
-    {
-      "renderer": "leptos",
-      "source": "packages/ui-system/leptos/src/loading.rs",
       "symbol": "EdgeProgress",
       "entry": "state.progress",
       "consumer": "library",
@@ -207,7 +200,14 @@
       "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "SearchField",
       "entry": "field.search-field",
-      "consumer": "apps/vink-web/src/pages/collections/owner/browser/members.rs"
+      "consumer": ""
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/field.rs",
+      "symbol": "SearchBar",
+      "entry": "field.search-field",
+      "consumer": "apps/vink-web/src/pages/discovery.rs"
     },
     {
       "renderer": "leptos",
@@ -949,6 +949,10 @@
       "reason": "Prop của ImageFrame."
     },
     {
+      "symbol": "AuthorWorkLabelKind",
+      "reason": "Trường của AuthorWorkLabel; nơi gọi đặt qua AuthorWorkLabel::private."
+    },
+    {
       "symbol": "Density",
       "reason": "Trường của Preferences và prop của ThemeScope."
     },
@@ -967,10 +971,6 @@
     {
       "symbol": "GridMin",
       "reason": "Prop của Grid."
-    },
-    {
-      "symbol": "IndicatorSize",
-      "reason": "Prop của LoadingIndicator."
     },
     {
       "symbol": "Measure",

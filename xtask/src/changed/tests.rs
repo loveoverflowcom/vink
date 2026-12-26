@@ -548,7 +548,7 @@ fn matrix() -> Vec<Case> {
                 "verify unit web",
                 "verify unit preview",
                 "verify preview",
-                "verify unit patterns --test editor_tools",
+                "verify unit patterns --test reader_actions",
                 FULL_WEB[0],
             ],
             &["verify quick"],
@@ -773,9 +773,9 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
-            &["packages/ui-system/patterns/leptos/tests/editor_tools.rs"],
+            &["packages/ui-system/patterns/leptos/tests/reader_actions.rs"],
             &[
-                "verify unit patterns --test editor_tools",
+                "verify unit patterns --test reader_actions",
                 "verify check patterns --target all-targets",
             ],
             &["verify unit patterns", "verify web"],

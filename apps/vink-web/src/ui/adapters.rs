@@ -567,7 +567,8 @@ pub fn author_work_summary(
                 "Chỉ mình tôi",
                 IconName::Lock,
                 AuthorWorkLabelTone::Quiet,
-            ),
+            )
+            .private(),
             Lifecycle::Active => label(
                 "Chưa có bản công khai",
                 "Chưa có bản công khai",

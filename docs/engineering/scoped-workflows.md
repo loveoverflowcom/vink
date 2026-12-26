@@ -233,7 +233,7 @@ hoặc `--only` sai. Exit 3 dành cho `PARTIAL` (`--only`, `UNSUPPORTED`) và `N
 selector đã nằm trong lane rộng hơn đều bị từ chối. Nghĩa vụ thủ công luôn `NOT_RUN` trong summary.
 
 `verify unit OWNER --test TARGET` chạy một integration target ngoài `postgres`, ví dụ
-`ssr_boundary`, `document_budget` của App, `scoped_cli` của xtask hay `editor_tools` của
+`ssr_boundary`, `document_budget` của App, `scoped_cli` của xtask hay `reader_actions` của
 patterns. Owner `intl` chạy parser/formatter Rust thuần. Owner `work-views` là `vink-work-view-policy`; owner `read-lifecycle` là `vink-read-lifecycle` và kéo thêm `verify discussion` cho replay. Hậu tố cũ
 `--from-diff BASE_SHA HEAD_SHA committed|worktree` vẫn kiểm một selector với diff hiện tại.
 

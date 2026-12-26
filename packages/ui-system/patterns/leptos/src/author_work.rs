@@ -122,8 +122,18 @@ impl AuthorWorkLabelTone {
     }
 }
 
+/// What a label says, where the row decides by meaning. The icon is only how it looks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AuthorWorkLabelKind {
+    #[default]
+    Status,
+    /// Only the author can read the work. The draft list already says so and leaves it out.
+    Private,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuthorWorkLabel {
+    pub kind: AuthorWorkLabelKind,
     pub short: &'static str,
     pub detail: &'static str,
     pub icon: IconName,
@@ -138,10 +148,18 @@ impl AuthorWorkLabel {
         tone: AuthorWorkLabelTone,
     ) -> Self {
         Self {
+            kind: AuthorWorkLabelKind::Status,
             short,
             detail,
             icon,
             tone,
+        }
+    }
+
+    pub const fn private(self) -> Self {
+        Self {
+            kind: AuthorWorkLabelKind::Private,
+            ..self
         }
     }
 }
@@ -280,7 +298,7 @@ pub fn AuthorWorkRow(
                             <span class="vk-ui-visually-hidden">"Bản nháp"</span>
                         </span>
                     </Show>
-                    {move || work.get().status.into_iter().filter(|label| !draft.get() || label.icon != IconName::Lock).map(|label| {
+                    {move || work.get().status.into_iter().filter(|label| !draft.get() || label.kind != AuthorWorkLabelKind::Private).map(|label| {
                         // The “Đã đăng” tab already says it: a live public work shows no chip and
                         // keeps the words for assistive technology only.
                         if label.tone == AuthorWorkLabelTone::Ok {
@@ -428,6 +446,38 @@ mod tests {
             1,
             "only Sửa is a link: {static_card}"
         );
+    }
+
+    #[test]
+    fn the_draft_list_drops_the_private_label_by_meaning_not_by_icon() {
+        let render = |draft: bool, label: AuthorWorkLabel| {
+            let work = AuthorWorkSummary {
+                title: "Mưa".into(),
+                untitled: false,
+                updated_at: "2026-12-17T10:00:00Z".into(),
+                view_href: Some("/w/w1".into()),
+                editor_href: None,
+                status: vec![label],
+                public: None,
+                views: AuthorWorkViews::NeverPublic,
+                excerpt: None,
+                note: None,
+                review: AuthorWorkReview::Quiet,
+            };
+            Owner::new()
+                .with(|| view! { <AuthorWorkRow work=Signal::stored(work) draft /> }.to_html())
+        };
+        for icon in [IconName::Lock, IconName::VisibilityOff] {
+            let label = AuthorWorkLabel::new(
+                "Chỉ mình tôi",
+                "Chỉ mình tôi",
+                icon,
+                AuthorWorkLabelTone::Quiet,
+            );
+            assert!(render(false, label.private()).contains("Chỉ mình tôi"));
+            assert!(!render(true, label.private()).contains("Chỉ mình tôi"));
+            assert!(render(true, label).contains("Chỉ mình tôi"), "{icon:?}");
+        }
     }
 
     #[test]

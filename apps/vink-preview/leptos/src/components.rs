@@ -10,9 +10,9 @@ use vink_ui::{
     Container, Direction, Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin,
     Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
     LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField, Person, RadioGroup, RadioVariant,
-    Radius, SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone,
-    Switch, Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference,
-    ThemeScope, TypeRole,
+    Radius, SearchBar, SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface,
+    SurfaceTone, Switch, Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone,
+    ThemePreference, ThemeScope, TypeRole,
 };
 
 /// The preview's event log; absent when a specimen is rendered in a unit test.
@@ -795,10 +795,9 @@ fn field_search(scenario: &str) -> AnyView {
                     placeholder="Tên hiển thị, @handle hoặc email…"
                     help="Inline search dạng underline; Enter để tìm."
                 />
-                <SearchField
+                <SearchBar
                     id="search-bar-keep"
-                    label="Tìm toàn trang (SearchVariant::Bar giữ nguyên)"
-                    variant=SearchVariant::Bar
+                    label="Tìm toàn trang (SearchBar)"
                     value=bar_q
                     on_input=text_logger("search-bar-keep", bar_q)
                     on_submit=move |q: String| log(format!("search-bar-keep → gửi {q:?}"))

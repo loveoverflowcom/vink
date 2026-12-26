@@ -13,8 +13,8 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, ChoiceOption, FieldMode, FieldVariant, Heading,
-    HeadingLevel, IconName, InlineNotice, LoadingIndicator, Radius, Select, SelectVariant, Space,
-    Stack, Surface, SurfaceTone, Text, TextArea, TextField, TextInput, TextTone, Tone, TypeRole,
+    HeadingLevel, IconName, InlineNotice, LoadingView, Radius, Select, SelectVariant, Space, Stack,
+    Surface, SurfaceTone, Text, TextArea, TextField, TextInput, TextTone, Tone, TypeRole,
 };
 
 use super::FeedbackStore;
@@ -561,7 +561,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
 
             {move || (loading.get() && detail.with(Option::is_none) && load_error.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải hồ sơ…"</span>
                 </div>
             })}

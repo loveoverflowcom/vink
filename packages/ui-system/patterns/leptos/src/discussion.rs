@@ -265,7 +265,7 @@ pub fn DiscussionThread(
     #[prop(optional)]
     removal: Option<RemoveConfirmation>,
 ) -> impl IntoView {
-    let root = Memo::new(move |_| facts.get().root);
+    let root = Memo::new(move |_| facts.with(|facts| facts.root.clone()));
     let ctx = ThreadCommentCtx {
         markdown_body,
         on_reply,
@@ -281,11 +281,11 @@ pub fn DiscussionThread(
             {move || root.get().map(|comment| discussion_comment(comment, true, reply_expanded, ctx))
                 .unwrap_or_else(|| view! { <p class="vk-muted">"Bình luận gốc không còn hiển thị."</p> }.into_any())}
             <div class="vk-discussion-reply-lane">
-                <div class="vk-discussion-reply-group min-w-0" hidden=move || facts.get().replies.is_empty() && !has_more_replies.get()>
+                <div class="vk-discussion-reply-group min-w-0" hidden=move || facts.with(|facts| facts.replies.is_empty()) && !has_more_replies.get()>
                     <ul class="vk-discussion-replies grid gap-[calc(var(--vk-space-4)+var(--vk-space-1))] [list-style:none] p-0 m-0 [border:0]" aria-label="Phản hồi theo thứ tự cũ đến mới">
-                        <For each=move || { facts.get().replies.into_iter().map(|comment| comment.id).collect::<Vec<_>>() } key=|id| id.clone()
+                        <For each=move || facts.with(|facts| facts.replies.iter().map(|comment| comment.id.clone()).collect::<Vec<_>>()) key=|id| id.clone()
                             children=move |id| {
-                                let comment = Memo::new(move |_| facts.get().replies.into_iter().find(|comment| comment.id == id));
+                                let comment = Memo::new(move |_| facts.with(|facts| facts.replies.iter().find(|comment| comment.id == id).cloned()));
                                 view! { <li class="min-w-0">{move || comment.get().map(|comment| discussion_comment(comment, false, Signal::stored(false), ctx))}</li> }
                             } />
                     </ul>

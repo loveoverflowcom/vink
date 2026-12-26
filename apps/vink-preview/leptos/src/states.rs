@@ -8,8 +8,8 @@ use vink_ui::catalog::fixture;
 use vink_ui::{
     ActionPhase, ActionState, Align, Announce, Banner, Button, ButtonVariant, Clock, Content,
     ContentRegion, Dialog, DialogIconTone, DialogKind, DialogRole, Direction, DismissPolicy,
-    DismissReason, EdgeProgress, EmptyKind, FormSummary, IconName, IndicatorSize, InlineNotice,
-    ListEnd, LoadingIndicator, MotionActivityScope, PanelContent, Phase, Problem, ProblemKind,
+    DismissReason, EdgeProgress, EmptyKind, FormSummary, IconName, InlineNotice, ListEnd,
+    LoadingSize, LoadingView, MotionActivityScope, PanelContent, Phase, Problem, ProblemKind,
     Progress, RecoveryAction, RecoveryIntent, RegionState, SkeletonShape, Snackbar,
     SnackbarMessage, Space, Stack, StatePanel, StatusBadge, Text, TextArea, TextField, TextInput,
     TextTone, Tone, TypeRole, use_loading_gate, use_snackbar_timeout,
@@ -130,7 +130,7 @@ fn indicators() -> impl IntoView {
         <Stack gap=Space::S6 align=Align::Start>
             <span data-testid="arc-labelled">
                 <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
-                    <LoadingIndicator label="Đang tải nhận xét" size=IndicatorSize::Medium />
+                    <LoadingView label="Đang tải nhận xét" size=LoadingSize::Lg />
                     <Text>"Đang tải nhận xét…"</Text>
                 </Stack>
             </span>

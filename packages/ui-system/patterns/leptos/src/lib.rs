@@ -29,8 +29,8 @@ pub mod writing_history;
 
 pub use author::{Author, AuthorIdentity, ProfileLink};
 pub use author_work::{
-    AuthorWorkLabel, AuthorWorkLabelTone, AuthorWorkNote, AuthorWorkNoteTone, AuthorWorkPublic,
-    AuthorWorkReview, AuthorWorkRow, AuthorWorkSummary, AuthorWorkViews,
+    AuthorWorkLabel, AuthorWorkLabelKind, AuthorWorkLabelTone, AuthorWorkNote, AuthorWorkNoteTone,
+    AuthorWorkPublic, AuthorWorkReview, AuthorWorkRow, AuthorWorkSummary, AuthorWorkViews,
 };
 pub use discussion::{
     CommentEndorsements, DiscussionComment, DiscussionContext, DiscussionThread,

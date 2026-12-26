@@ -582,15 +582,6 @@ impl SkeletonShape {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum IndicatorSize {
-    /// 20px, inside a button's status slot.
-    #[default]
-    Small,
-    /// 24px, beside a status label.
-    Medium,
-}
-
 /// One short message that needs no decision, with at most one action.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SnackbarMessage {

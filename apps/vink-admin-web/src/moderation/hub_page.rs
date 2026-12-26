@@ -8,9 +8,9 @@ use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind,
     FieldVariant, Heading, HeadingLevel, Icon, IconName, InlineNotice, ListEnd, PanelContent,
-    Problem, ProblemKind, Radius, RecoveryAction, RecoveryIntent, SearchField, SearchVariant,
-    Select, SelectVariant, SkeletonShape, Space, Stack, Surface, SurfaceTone, Text, TextField,
-    TextInput, TextTone, Tone, TypeRole,
+    Problem, ProblemKind, Radius, RecoveryAction, RecoveryIntent, SearchBar, Select, SelectVariant,
+    SkeletonShape, Space, Stack, Surface, SurfaceTone, Text, TextField, TextInput, TextTone, Tone,
+    TypeRole,
 };
 
 use super::ModerationStore;
@@ -302,10 +302,9 @@ pub fn ModerationHubPage() -> impl IntoView {
 
                    <div class="vk-admin-search">
                        <div class="vk-admin-search__field">
-                           <SearchField
+                           <SearchBar
                                id="mod-q"
                                label="Lọc nhanh trong các mục đã tải"
-                               variant=SearchVariant::Bar
                                value=filter
                                on_input=Callback::new(move |input: TextInput| filter.set(input.value))
                                on_submit=Callback::new(move |val: String| filter.set(val))
