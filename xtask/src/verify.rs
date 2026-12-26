@@ -306,8 +306,14 @@ pub fn unit_args<'a>(
 
 pub(crate) fn postgres_args(owner: UnitOwner, filter: Option<&str>) -> Vec<&str> {
     let targets: &[&str] = match owner {
-        // Default builds cannot point the Google adapter at a fixture issuer.
-        UnitOwner::Identity => &["--test", "postgres", "--features", "google-fixture"],
+        // Default builds cannot point the Google adapter at a fixture issuer or open the
+        // password reset RPC; tests behind either feature are otherwise compiled out.
+        UnitOwner::Identity => &[
+            "--test",
+            "postgres",
+            "--features",
+            "google-fixture,recovery-fixture",
+        ],
         _ => &["--test", "postgres"],
     };
     test_args(owner, targets, filter)
@@ -632,4 +638,62 @@ fn postgres_run(
     report.step("invalid configuration exits 2", || {
         lifecycle::config_rejection(&root)
     }) && provision::verify(report, &root, url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rust_sources(dir: &std::path::Path, sources: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                rust_sources(&path, sources);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                sources.push(path);
+            }
+        }
+    }
+
+    /// Cargo reports nothing for a test compiled out by a feature the lane leaves off (#1374).
+    #[test]
+    fn postgres_lanes_enable_every_feature_their_tests_are_gated_on() {
+        let mut gated = 0;
+        for owner in [
+            UnitOwner::App,
+            UnitOwner::Identity,
+            UnitOwner::Notifications,
+        ] {
+            let args = postgres_args(owner, None);
+            let enabled: Vec<&str> = args
+                .windows(2)
+                .filter(|pair| pair[0] == "--features")
+                .flat_map(|pair| pair[1].split(','))
+                .collect();
+            let mut sources = Vec::new();
+            rust_sources(
+                &crate::root()
+                    .join("services")
+                    .join(owner.package())
+                    .join("tests"),
+                &mut sources,
+            );
+            assert!(!sources.is_empty(), "{} has tests", owner.package());
+            for path in sources {
+                let source = std::fs::read_to_string(&path).unwrap();
+                for line in source.lines().filter(|line| line.contains("cfg(")) {
+                    for gate in line.split("feature = \"").skip(1) {
+                        let feature = gate.split('"').next().unwrap();
+                        gated += 1;
+                        assert!(
+                            enabled.contains(&feature),
+                            "{}: tests behind `{feature}` never run in `verify postgres`",
+                            path.display()
+                        );
+                    }
+                }
+            }
+        }
+        assert!(gated > 0, "the scan finds the gated tests");
+    }
 }

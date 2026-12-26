@@ -27,7 +27,7 @@ export VINK_STAFF_ORIGIN="${VINK_STAFF_ORIGIN:-http://localhost:3000}"
 export VINK_IDENTITY_SOCKET="${VINK_IDENTITY_SOCKET:-target/identity/identity.sock}"
 export VINK_IDENTITY_LOCAL_OUTBOX="${VINK_IDENTITY_LOCAL_OUTBOX:-target/identity/outbox}"
 
-# Mật khẩu chỉ dùng cho tài khoản scratch trong phiên hiện tại (code hiện đòi tối thiểu 15 ký tự; O-12@r5 chốt 10).
+# Mật khẩu chỉ dùng cho tài khoản scratch trong phiên hiện tại (10–128 ký tự, không thuộc danh sách phổ biến; O-12@r5).
 read -r -s -p "VINK_TEST_PASSWORD (scratch only): " VINK_TEST_PASSWORD; echo
 
 TMP_DIR="$(mktemp -d)"

@@ -91,22 +91,56 @@ pub enum PasswordError {
     TooCommon,
 }
 
-/// Curated baseline denylist of widely breached or trivially weak passwords (≥ 10 chars),
-/// complemented by structural checks for single-character repetitions and simple keyboard/digit
-/// runs. Checked after NFKC + lowercase folding; never blocks sign-in for existing hashes.
+/// Curated baseline denylist of widely breached or trivially weak passwords, complemented by
+/// structural checks for single-character repetitions and simple keyboard/digit runs. Checked
+/// after NFKC, trimming and lowercase folding; never blocks sign-in for existing hashes.
 const COMMON_PASSWORDS: &[&str] = &[
+    // Shorter than the minimum: reachable once spaces pad them to ten characters.
+    "password",
+    "password1",
+    "passw0rd",
+    "p@ssw0rd",
+    "p@ssword",
+    "qwerty",
+    "qwerty123",
+    "iloveyou",
+    "admin",
+    "admin123",
+    "welcome",
+    "letmein",
+    "abc123",
+    "abcd1234",
+    "abcd@1234",
+    "1q2w3e4r",
+    "1qaz2wsx",
+    "matkhau",
+    "matkhau1",
+    "matkhau@1",
+    "mậtkhẩu",
+    "mật khẩu",
+    "vietnam",
+    "anhyeuem",
+    "emyeuanh",
+    "xinchao",
+    // Ten characters and longer.
     "password12",
     "password123",
     "password1234",
     "password12345",
     "password123456",
     "password123!",
+    "password1!",
+    "password@1",
+    "password@123",
     "password2024",
     "password2025",
     "password2026",
     "passw0rd123",
     "p@ssw0rd123",
     "p@ssword123",
+    "p@ssw0rd1!",
+    "p@ssw0rd123!",
+    "p@ssw0rd@123",
     "mypassword",
     "mypassword1",
     "mypassword123",
@@ -118,6 +152,7 @@ const COMMON_PASSWORDS: &[&str] = &[
     "qwertyuiop1234",
     "qwertyuiop[]",
     "qwerty1234",
+    "qwerty@123",
     "qwerty12345",
     "qwerty123456",
     "qwerty1234567",
@@ -177,6 +212,7 @@ const COMMON_PASSWORDS: &[&str] = &[
     "abc12345678",
     "abc123456789",
     "abc1234567890",
+    "abc@123456",
     "abcd123456",
     "abcd1234567",
     "abcd12345678",
@@ -192,6 +228,8 @@ const COMMON_PASSWORDS: &[&str] = &[
     "iloveyou520",
     "administrator",
     "admin12345",
+    "admin@1234",
+    "admin@123456",
     "admin123456",
     "admin1234567",
     "admin12345678",
@@ -199,6 +237,7 @@ const COMMON_PASSWORDS: &[&str] = &[
     "adminadmin",
     "adminadmin123",
     "welcome123",
+    "welcome@123",
     "welcome1234",
     "welcome12345",
     "welcome123456",
@@ -551,9 +590,18 @@ mod tests {
             "jihgfedcba",
             "aaaaaaaaaa",
             "          ",
-            // Nine digits padded to ten characters are still a run.
+            // Nine digits padded to ten characters are still a run, and a padded word a word.
             "123456789 ",
             " 987654321",
+            "password  ",
+            "  iloveyou",
+            "Mật khẩu  ",
+            // The symbol-and-digit forms of listed words.
+            "Password1!",
+            "Password@123",
+            "P@ssw0rd1!",
+            "Abc@123456",
+            "Qwerty@123",
         ] {
             assert_eq!(
                 Password::parse(raw),
@@ -563,16 +611,20 @@ mod tests {
         }
         // A run inside a longer phrase is not a pure run.
         assert!(Password::parse("sen-123456").is_ok());
+        // Spaces count as characters (O-12@r5): padding alone does not refuse a password.
+        assert!(Password::parse("sen-hồng  ").is_ok());
     }
 
     #[test]
     fn common_password_entries_are_reachable() {
         for (index, entry) in COMMON_PASSWORDS.iter().enumerate() {
             let folded: String = entry.nfkc().collect::<String>().to_lowercase();
-            assert_eq!(*entry, folded, "entries are compared after folding");
-            assert!(
-                (MIN_PASSWORD_LEN..=MAX_PASSWORD_LEN).contains(&entry.chars().count()),
-                "{entry} is already refused by its length"
+            assert_eq!(*entry, folded.trim(), "entries are compared after folding");
+            let padded = format!("{entry:<MIN_PASSWORD_LEN$}");
+            assert_eq!(
+                Password::parse(&padded),
+                Err(PasswordError::TooCommon),
+                "{padded:?}"
             );
             assert!(!COMMON_PASSWORDS[..index].contains(entry), "{entry} twice");
         }
