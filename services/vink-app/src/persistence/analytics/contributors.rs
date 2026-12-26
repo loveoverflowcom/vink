@@ -71,7 +71,9 @@ async fn run(
     let claimed: Option<OffsetDateTime> = sqlx::query_scalar(
         "UPDATE analytics_source_state
             SET lease_holder = $1, lease_until = now() + $2, attempted_at = now(), disabled_at = NULL
-          WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+          WHERE source = (SELECT source FROM analytics_source_state
+                           WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+                             FOR UPDATE SKIP LOCKED)
          RETURNING coalesce($4, now())",
     )
     .bind(holder)
