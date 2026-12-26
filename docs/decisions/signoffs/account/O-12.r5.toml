@@ -1,0 +1,12 @@
+version = 1
+id = "O-12"
+revision = 5
+sha256 = "e303c5e8d673572240880d0455e95fefd59157f604c7c0749df5918808be3126"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-26"
+source = """
+Chủ sản phẩm trả lời “2. Cho 10 cũng được cho tiện, chốt 10 ký tự” khi được hỏi ký O-12@r4 (mức 15), rồi trả lời
+“Duyệt O-12@r5” sau khi được trình revision này kèm SHA-256
+e303c5e8d673572240880d0455e95fefd59157f604c7c0749df5918808be3126, trong phiên làm việc ngày 26/12/2026. Phạm vi: đúng nội
+dung revision này; không gồm việc bật đăng nhập trên production.
+"""

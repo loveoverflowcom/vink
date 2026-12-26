@@ -1,7 +1,12 @@
 # Tôi · Đăng nhập và đăng ký (AUTH-PASSWORD-WEB-01)
 
-**Intent.** Tạo tài khoản mới để viết, trở lại đúng Bàn viết, hoặc đăng nhập bằng mã email. Tên đăng nhập chỉ dùng để xác thực; bút danh vẫn là tên công khai.
+**Intent.** Tạo tài khoản mới để viết, trở lại đúng Bàn viết, hoặc đăng nhập bằng mã email. Email dùng để đăng nhập; bút danh và `@handle` là tên công khai.
 Mỗi bước cho thấy một việc chính có thể làm ngay.
+
+**Còn chờ code.** [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
+(`PRODUCT_CONFIRMED`, 26/12/2026) bỏ tên đăng nhập: màn đăng nhập là Email và Mật khẩu, bước 3 là “Tạo mật khẩu” chỉ có
+mật khẩu. Cây vùng và các đoạn dưới còn ghi Tên đăng nhập và mức 15 ký tự vì mô tả code hiện tại; [#1358](https://github.com/loveoverflowcom/vink/issues/1358)
+đổi chúng cùng code.
 
 **References.** [Auth Web R2](https://drive.google.com/drive/folders/1FqKCK6Z3Znej_RYehYFE66v5qd5OQjL9) là mốc Web **đã duyệt** ngày 19/11/2026 cho khách và bút danh ([#327](https://github.com/loveoverflowcom/vink/issues/327)). Ba ảnh: đăng nhập mobile tối, bút danh mobile sáng, đăng nhập desktop sáng. Đây là thiết kế, không phải ảnh trình duyệt hay bằng chứng phiên. Phần tài khoản đang hoạt động và Giao diện kế thừa Tôi R5; dùng [FloatingTonal](../../../packages/ui-system/shared/components.md) và [quy tắc phản hồi](../../design-system/state-and-feedback.md).
 
@@ -95,11 +100,10 @@ Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi 
 hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
 
-**Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
-(`PRODUCT_CONFIRMED`) giữ luồng email của r1. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) áp dụng tại `/me` từ #1244.
-Mức tối thiểu 15 ký tự dưới đây thuộc đề xuất
-[O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
-`PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):
+**Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
+(`PRODUCT_CONFIRMED`) giữ các bước và thời hạn của r2, bỏ tên đăng nhập. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) áp dụng tại `/me` từ #1244.
+Mật khẩu mới dài 10–128 ký tự theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml)
+(`PRODUCT_CONFIRMED`); code hiện còn đòi 15:
 
 - Ba bước đăng ký dùng chung URL `/me` với **ba vạch tiến độ 40 × 6px** (tên đọc `"Bước 1 trên 3"`,
   `"Bước 2 trên 3"`, `"Bước 3 trên 3"`) đặt phía trên hàng logo và tiêu đề, thay dòng chữ `Bước 1/3`.
@@ -125,7 +129,8 @@ Mức tối thiểu 15 ký tự dưới đây thuộc đề xuất
   Chỉ xóa dữ liệu tạm và mở lại Bước 1 khi thu hồi thành công. Nếu mất phản hồi,
   giữ nguyên form và cho thử lại. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nút *Gửi lại
   mã* hiển thị số giây. Mã sai còn lượt cho sửa ngay; mã đã đóng khóa ô mã và chuyển focus tới *Lấy mã mới*.
-- **Tách tên đăng nhập và `@handle`:** Tên đăng nhập (`ACC-03`, `USER-08@r2`) là riêng tư, không tạo URL công khai;
+- **Tách email đăng nhập và `@handle`:** Email (`ACC-03`, `USER-08@r3`) là riêng tư, không tạo URL công khai. Tên đăng
+  nhập cũ cũng không công khai trong thời gian chuyển. Không đăng nhập bằng `@handle`;
   bút danh và `@handle` (`SOC-HDL-01`) thuộc hồ sơ công khai.
 - **Đăng nhập bằng mã email:** Giữ 2 bước (*Email* → *OTP*), không cho nhập `@handle` để suy ra email đã che. Trên
   deployment bật mật khẩu (`native`), email chưa có tài khoản sau khi xác minh OTP sẽ được chuyển thẳng sang Bước 3

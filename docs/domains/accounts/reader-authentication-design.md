@@ -2,6 +2,7 @@
 
 **Intent.** Người đọc đang viết nhận xét gốc hoặc phản hồi và muốn đăng nhập ngay tại bài.
 Quay lại đúng ô soạn sau khi phiên đã được đối soát, không mất chữ hoặc bị gửi thay.
+Bảng dưới ghi ô Tên đăng nhập theo code hiện tại. [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) đổi ô này thành Email; [#1358](https://github.com/loveoverflowcom/vink/issues/1358) sửa bảng cùng code.
 
 **Reference.** [Auth R3.1](https://github.com/loveoverflowcom/vink/issues/559) và
 [HTML preview đã duyệt](https://drive.google.com/file/d/1PC5meJCs_J_5ig3jwaZT-OEP6RzSAUY3/view)

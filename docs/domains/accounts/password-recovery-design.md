@@ -36,7 +36,7 @@ trường cuối hoặc dòng hướng dẫn bên dưới trường `space-6` (2
 Trường `Underline` giữ nhãn độc lập với placeholder và nút hiện mật khẩu. Lỗi định dạng hoặc
 mã bị từ chối hiện một lần tại trường, liên kết qua `aria-describedby` và có thông báo live riêng.
 Lỗi ở cấp form vẫn hiển thị cạnh các thao tác. Recovery dùng lại Button và text action hiện có.
-Không hỏi username hoặc bút danh trong reset. Không hiện “không tìm thấy tài khoản”.
+Không hỏi tên đăng nhập cũ, `@handle` hoặc bút danh trong reset. Không hiện “không tìm thấy tài khoản”.
 
 **Responsive/theme/scroll.** 320/390/834/1440 CSS px × sáng/tối × chữ100/200; một cột co theo vùng
 chứa, nút xuống hàng, không thu font. Cuộn trang chính, không cuộn lồng hoặc sticky CTA;

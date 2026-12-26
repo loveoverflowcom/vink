@@ -50,11 +50,11 @@ Mỗi tài khoản có một PrincipalId ổn định. Ownership và cạnh Theo
 
 <a name="soc-id-02"></a>
 
-### SOC-ID-02 · Phân biệt tên đăng nhập và tên công khai
+### SOC-ID-02 · Phân biệt cách đăng nhập và tên công khai
 
-Giữ Identity hiện hành. Username đăng nhập, bút danh và Handle độc lập với nhau.
+Giữ Identity hiện hành. Mỗi người có hai tên công khai là bút danh và Handle, độc lập với nhau và với email đăng nhập. Không dùng Handle để đăng nhập.
 
-- **Mốc truy vết trong nguồn** — §2.1, R9, ACC-03
+- **Mốc truy vết trong nguồn** — §2.1, R9, ACC-03. Bỏ tên đăng nhập theo [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), 26/12/2026
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="soc-id-03"></a>
@@ -97,7 +97,7 @@ Hoàn tất provisioning với binding và bút danh hợp lệ thì có đúng 
 
 ### SOC-HDL-01 · Định dạng địa chỉ tác giả
 
-Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh chuyển ASCII, từ ngẫu nhiên chọn lọc và hậu tố ngẫu nhiên. Nguồn sinh loại trừ email, hash email và username. Setup một lần miễn lượt, sau đó tối đa hai lần đổi suốt đời. Retry, no-op, collision và lỗi không mất thêm lượt. Mọi tên từng dùng chỉ thuộc người ấy. Alias trả 301 thẳng đến tên hiện tại. Sau khi xóa tài khoản, tên thành tombstone. **24/11/2026 (#480):** trên Web, chính chủ thiết lập và đổi tại Tôi → Chỉnh hồ sơ, xác nhận tại hàng Địa chỉ tác giả. URL riêng cũ chuyển hướng về hàng này.
+Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh chuyển ASCII, từ ngẫu nhiên chọn lọc và hậu tố ngẫu nhiên. Nguồn sinh loại trừ email, hash email và tên đăng nhập cũ. Setup một lần miễn lượt, sau đó tối đa hai lần đổi suốt đời. Retry, no-op, collision và lỗi không mất thêm lượt. Mọi tên từng dùng chỉ thuộc người ấy. Alias trả 301 thẳng đến tên hiện tại. Sau khi xóa tài khoản, tên thành tombstone. **24/11/2026 (#480):** trên Web, chính chủ thiết lập và đổi tại Tôi → Chỉnh hồ sơ, xác nhận tại hàng Địa chỉ tác giả. URL riêng cũ chuyển hướng về hàng này.
 
 - **Mốc truy vết trong nguồn** — §2.2, R9
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

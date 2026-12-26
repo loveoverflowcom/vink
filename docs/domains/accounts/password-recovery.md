@@ -4,7 +4,7 @@
 
 ## 1. Phạm vi, trạng thái và nguồn
 
-**Hiện trạng #329 và #703.** Tài khoản chỉ dùng mã email tiếp tục dùng mã. Reset không cấp mật khẩu đầu tiên.  Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Fixture PostgreSQL đã kiểm thay hash, tăng version, thu hồi mọi phiên và đọc receipt theo operation. Fixture App API có ba thao tác cấp mã, xác nhận và đọc receipt tại `/api/v1/auth/password/reset/{challenges,complete,status}`. Web dùng cùng form Auth R5 tại `/toi` và Reader. App và Identity mặc định đóng các thao tác này. [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) đề xuất chính sách phiên này và đang chờ duyệt.
+**Hiện trạng #329 và #703.** Tài khoản chỉ dùng mã email tiếp tục dùng mã. Reset không cấp mật khẩu đầu tiên.  Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Fixture PostgreSQL đã kiểm thay hash, tăng version, thu hồi mọi phiên và đọc receipt theo operation. Fixture App API có ba thao tác cấp mã, xác nhận và đọc receipt tại `/api/v1/auth/password/reset/{challenges,complete,status}`. Web dùng cùng form Auth R5 tại `/toi` và Reader. App và Identity mặc định đóng các thao tác này. [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) đề xuất chính sách phiên này và đang chờ duyệt. Mật khẩu đặt lại theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml): 10–128 ký tự; code hiện còn đòi 15.
 
 Phần dưới ghi lại snapshot đặc tả #181. Lát `AUTH-RECOVERY-SPEC-01` chỉ đặc tả Web → App → Identity. Không thêm route, schema, UI hay
 quyền khôi phục trong runtime; không mở production. Chủ sản phẩm xác nhận ngày 13/11/2026:
@@ -18,7 +18,7 @@ quyền khôi phục trong runtime; không mở production. Chủ sản phẩm x
 | Bằng chứng | Trace source tại `4c78601b9f4d1361d9faf9dc0d2be290978e54d4`; kiểm tài liệu/registry, không tuyên bố runtime PASS |
 
 <!-- vdr: active O-11@r1 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active O-12@r5 -->
 <!-- vdr: active D-05@r1 -->
 
 Registry trước thay đổi: snapshot SHA-256

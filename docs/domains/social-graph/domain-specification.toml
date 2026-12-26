@@ -29,9 +29,9 @@ statement = "Mỗi tài khoản có một PrincipalId ổn định. Ownership v�
 [[section.requirement]]
 id = "SOC-ID-02"
 brief_status = "product_confirmed"
-title = "Phân biệt tên đăng nhập và tên công khai"
-source_note = "§2.1, R9, ACC-03"
-statement = "Giữ Identity hiện hành. Username đăng nhập, bút danh và Handle độc lập với nhau."
+title = "Phân biệt cách đăng nhập và tên công khai"
+source_note = "§2.1, R9, ACC-03. Bỏ tên đăng nhập theo [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), 26/12/2026"
+statement = "Giữ Identity hiện hành. Mỗi người có hai tên công khai là bút danh và Handle, độc lập với nhau và với email đăng nhập. Không dùng Handle để đăng nhập."
 
 [[section.requirement]]
 id = "SOC-ID-03"
@@ -66,7 +66,7 @@ id = "SOC-HDL-01"
 brief_status = "product_confirmed"
 title = "Định dạng địa chỉ tác giả"
 source_note = "§2.2, R9"
-statement = "Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh chuyển ASCII, từ ngẫu nhiên chọn lọc và hậu tố ngẫu nhiên. Nguồn sinh loại trừ email, hash email và username. Setup một lần miễn lượt, sau đó tối đa hai lần đổi suốt đời. Retry, no-op, collision và lỗi không mất thêm lượt. Mọi tên từng dùng chỉ thuộc người ấy. Alias trả 301 thẳng đến tên hiện tại. Sau khi xóa tài khoản, tên thành tombstone. **24/11/2026 (#480):** trên Web, chính chủ thiết lập và đổi tại Tôi → Chỉnh hồ sơ, xác nhận tại hàng Địa chỉ tác giả. URL riêng cũ chuyển hướng về hàng này."
+statement = "Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh chuyển ASCII, từ ngẫu nhiên chọn lọc và hậu tố ngẫu nhiên. Nguồn sinh loại trừ email, hash email và tên đăng nhập cũ. Setup một lần miễn lượt, sau đó tối đa hai lần đổi suốt đời. Retry, no-op, collision và lỗi không mất thêm lượt. Mọi tên từng dùng chỉ thuộc người ấy. Alias trả 301 thẳng đến tên hiện tại. Sau khi xóa tài khoản, tên thành tombstone. **24/11/2026 (#480):** trên Web, chính chủ thiết lập và đổi tại Tôi → Chỉnh hồ sơ, xác nhận tại hàng Địa chỉ tác giả. URL riêng cũ chuyển hướng về hàng này."
 
 [[section.requirement]]
 id = "SOC-PRIV-01"
