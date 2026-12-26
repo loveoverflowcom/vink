@@ -84,44 +84,41 @@ impl ReviewLevel {
 
     /// Whether an existing approval provenance satisfies this review level.
     pub const fn satisfied_by(self, provenance: Option<&DecisionProvenance>) -> bool {
-        match (self, provenance) {
+        matches!(
+            (self, provenance),
             (
                 Self::Automatic,
                 Some(
                     DecisionProvenance::AiApproved
-                    | DecisionProvenance::LegacyBootstrap
-                    | DecisionProvenance::Moderator {
-                        verdict: AdminVerdict::Approve,
-                        ..
-                    }
-                    | DecisionProvenance::Admin {
-                        verdict: AdminVerdict::Approve,
-                        ..
-                    },
+                        | DecisionProvenance::LegacyBootstrap
+                        | DecisionProvenance::Moderator {
+                            verdict: AdminVerdict::Approve,
+                            ..
+                        }
+                        | DecisionProvenance::Admin {
+                            verdict: AdminVerdict::Approve,
+                            ..
+                        },
                 ),
-            )
-            | (
+            ) | (
                 Self::Moderator,
                 Some(
                     DecisionProvenance::Moderator {
                         verdict: AdminVerdict::Approve,
                         ..
-                    }
-                    | DecisionProvenance::Admin {
+                    } | DecisionProvenance::Admin {
                         verdict: AdminVerdict::Approve,
                         ..
                     },
                 ),
-            )
-            | (
+            ) | (
                 Self::Admin,
                 Some(DecisionProvenance::Admin {
                     verdict: AdminVerdict::Approve,
                     ..
                 }),
-            ) => true,
-            _ => false,
-        }
+            )
+        )
     }
 
     /// Whether an acting reviewer meets this review level.
