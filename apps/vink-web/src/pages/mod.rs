@@ -26,6 +26,8 @@ pub(crate) mod work_info;
 #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
 pub(crate) use author_discovery::{AuthorSearchRead, author_search_content};
 pub(crate) use desk::DeskReturn;
+#[cfg(all(feature = "wasm-split", target_family = "wasm"))]
+pub(crate) use desk::desk_opening;
 pub use desk::{DeskIndex, DraftEditor};
 #[cfg(all(feature = "wasm-split", target_family = "wasm"))]
 pub(crate) use desk::{DraftResource, draft_editor_content};
