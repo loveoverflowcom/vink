@@ -140,12 +140,12 @@ Body .vk-document
 
 Kế thừa [LayoutSpec R5](#layoutspec-r5--phân-tầng-tác-phẩm-thẻ-và-nhận-xét-711) và `UX-01` cho
 `ReaderScreen` trong `apps/vink-mobile/shared` (`vink.mobile.shared.ui.reader`). Nguyên tắc: đọc
-văn xuôi và thơ trên nền phẳng `ColorRole.Surface` không bọc khung quanh thân bài; giữ nguyên
+văn xuôi và thơ trên nền phẳng `ColorRole.BgPage` không bọc khung quanh thân bài; giữ nguyên
 dòng, thụt đầu dòng, khổ thơ và dạng Unicode gốc của nguồn; tách biệt tuyệt đối trạng thái thay
 thế và không giữ nội dung cũ khi quyền hiển thị bị rút.
 
 ```text
-Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measure (672.dp), lề ngang 16.dp (< 600.dp) / 24.dp (>= 600.dp)
+Screen #mobile-reader — canvas ColorRole.BgPage, max measure VinkDimens.Measure (672.dp), lề ngang 16.dp (< 600.dp) / 24.dp (>= 600.dp)
   TopBar (tối thiểu 56.dp) — Back tùy chọn ở đầu · Refresh (VinkIconButton 48.dp, Disabled và stateDescription khi inFlight != null) ở cuối khi đã có content
   VinkContentRegion — lớp EdgeProgress 4.dp phủ mép trên khi làm mới (0.dp xê dịch thân bài)
     [Initial Load: Absent + Loading]
@@ -153,17 +153,17 @@ Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measu
     [Initial / Revoked Failure: Absent + Failed | Cancelled]
       StatePanel #reader-failure — NotFound (404, không Retry) | Unavailable (503, có Retry; giữ panel + PendingRecovery khi thử lại, chuyển focus sang resultFocus nếu focus còn ở panel) | Unreadable (không Retry) | Cancelled (trung tính)
     [Replacement: Hidden | AuthorDeleted | ReviewWithdrawn]
-      ReplacementSurface — VinkSurface(SurfaceTone.Low, Radius.Xl, Space.S6), liveRegion = Polite; tháo hoàn toàn Article khỏi cây UI và semantics
-        Badge (VisibilityOff + nhãn trạng thái) → Tên tác giả (chỉ ReviewWithdrawn) → H1 (nhãn trạng thái) → Giải thích
+      ReplacementView — căn giữa trên nền trang, liveRegion = Polite; tháo hoàn toàn Article khỏi cây UI và semantics
+        Icon VisibilityOff → Tên tác giả (chỉ ReviewWithdrawn) → H1 (nhãn trạng thái) → "Khám phá" mở trang chủ Web (khi host cho mở liên kết)
     [Published: Present]
-      FreshnessSlot (ghim phía trên vùng cuộn để đọc được khi đang ở giữa bài)
-        UpdateNotice (state.update != null) — VinkInlineNotice(Info): "Tác phẩm vừa có bản cập nhật." + "Xem bản mới" (chuyển revision, cuộn về 0 và focus tiêu đề)
-        RefreshFailureNotice (Unavailable && update == null && inFlight == null) — VinkInlineNotice(Warning): "Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó." + "Thử lại"
       ScrollContainer (ScrollState trong RAM theo state.work và state.generation, giữ vị trí khi làm mới cùng bài)
         Article #reader-paper (SelectionContainer cho văn bản thân bài)
           Header #reader-header — H1 có điều kiện → VinkAuthorByline(Reader, narrow, ngày UTC, huy hiệu Điều phối viên nếu isModerator == true)
           Body — khối đọc Default (khổ/dòng/thụt lề) hoặc AST CommonMark lõi an toàn
           Footer #reader-footer (chỉ render khi có tags hoặc childTags) — VinkDivider + FlowRow pill BgContent / OnSurfaceVariant
+      FreshnessSlot (ghim phía dưới vùng cuộn để đọc được khi đang ở giữa bài)
+        Update (state.update != null) — nút "Có bản mới", tên "Xem bản mới của tác phẩm" (chuyển revision, cuộn về 0 và focus tiêu đề)
+        RefreshFailureNotice (người đọc vừa bấm Làm mới, Unavailable && inFlight == null) — VinkInlineNotice(Warning): "Chưa làm mới được" + "Thử lại"; hiện được cùng lúc với Update
 ```
 
 ### Ảnh giữa các đoạn (#1224)
@@ -203,14 +203,14 @@ Body
 - **Màn hẹp (`< 600.dp`) và màn rộng (`>= 600.dp`):** H1 dùng `TypeRole.Headline` trên màn hẹp và
   `TypeRole.Display` từ `600.dp` trở lên; tất cả nút hành động, notice và pill thẻ dùng `FlowRow`
   để xuống dòng tự nhiên; khối mã nguồn dùng `horizontalScroll` để không tràn ngang ở `360.dp`.
-- **Sáng/Tối & cỡ chữ 200%:** toàn bộ màu lấy từ `LocalVink.current.colors` (`Surface`,
+- **Sáng/Tối & cỡ chữ 200%:** toàn bộ màu lấy từ `LocalVink.current.colors` (`BgPage`,
   `OnSurface`, `OnSurfaceVariant`, `BgContent`, `OutlineVariant`, `SurfaceContainerLow`), kiểu
   chữ lấy từ `VinkTextRoles` (`sp` nhân một lần với `fontScale`), bảo đảm đủ chỗ cho dấu tiếng Việt
   ở `fontScale = 2.0`.
 - **Giảm chuyển động & focus:** khi `LocalVink.current.motion.loopsRun == false`, `VinkEdgeProgress`
   và `VinkSkeleton` dừng vòng lặp (`loopRunning == false`) nhưng vẫn giữ nguyên nhãn và trạng thái.
   Mở lần đầu giữ focus của host. Làm mới cùng bài giữ vị trí cuộn cả khi đang tải, gặp 503 hoặc
-  có bản chờ. Chọn “Xem bản mới”, đổi bài hoặc chuyển giữa bài và trang thay thế đưa vị trí cuộn
+  có bản chờ. Chọn “Có bản mới”, đổi bài hoặc chuyển giữa bài và trang thay thế đưa vị trí cuộn
   về `0` và focus vào tiêu đề mới. Mất nội dung do 404 cũng kết thúc vị trí đọc cũ, kể cả khi
   host mở lại cùng bản trước khung hình tiếp theo. Chỉ thanh trên có nút “Quay lại” khi host
   cung cấp `onBack`. Bảng lỗi cuộn riêng dưới thanh trên để đọc hết thông báo ở chữ 200%

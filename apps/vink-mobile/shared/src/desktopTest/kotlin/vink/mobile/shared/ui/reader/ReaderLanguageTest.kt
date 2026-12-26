@@ -120,7 +120,7 @@ class ReaderLanguageTest {
         onNodeWithText("This work is hidden").assertExists()
         onNodeWithText("Mưa trên phố cũ").assertDoesNotExist()
         onNodeWithText("Explore").performClick()
-        assertEquals(listOf("/"), opened)
+        assertEquals(listOf("https://vink.forum/"), opened)
     }
 
     @Test

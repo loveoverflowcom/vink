@@ -16,6 +16,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import java.io.File
 import java.text.Normalizer
 import kotlin.test.*
+import vink.patterns.FeedbackComposer
+import vink.patterns.FeedbackIntent
 import vink.ui.*
 
 /**
@@ -111,6 +113,45 @@ class VietnameseImeReplayTest {
         assertEquals(TextRange(2, 5), result.composition)
         record("editor-heading", "title composing", result)
         assertEquals(1, session.starts)
+    }
+
+    @Test fun savingEndsTheCompositionAndKeepsTheLastWord() = runComposeUiTest {
+        val session = Session()
+        setContent {
+            InterceptPlatformTextInput(session.interceptor) {
+                VinkTheme(VinkPreferences()) { ScreenRecipe("screen.editor", "default") }
+            }
+        }
+        onNode(hasSetTextAction()).performClick()
+        waitForIdle()
+        send(session, listOf(ImeOp.Commit("# Mùa ")))
+        send(session, listOf(ImeOp.Compose("mưa")))
+        assertEquals(TextRange(6, 9), checkNotNull(session.request).value().composition)
+        onNodeWithText("Lưu").assertIsEnabled().performClick()
+        onNodeWithText("Mẫu · Đã lưu").assertExists()
+        assertEquals(TextFieldValue("# Mùa mưa", TextRange(9)), checkNotNull(session.request).value())
+    }
+
+    @Test fun sendingDuringCompositionEndsItAndSubmitsTheWholeTextOnce() = runComposeUiTest {
+        val session = Session()
+        val value = mutableStateOf(TextFieldValue(""))
+        val sent = mutableListOf<TextFieldValue>()
+        setContent {
+            InterceptPlatformTextInput(session.interceptor) {
+                VinkTheme(VinkPreferences(), systemDark = false) {
+                    FeedbackComposer(FeedbackIntent.Unspecified, value.value, { value.value = it }, ActionState.Enabled,
+                        { sent += value.value }, inputModifier = Modifier.testTag("area"))
+                }
+            }
+        }
+        onNodeWithText("Gửi").assertIsNotEnabled()
+        onNodeWithTag("area").performClick()
+        waitForIdle()
+        send(session, listOf(ImeOp.Commit("Hay ")))
+        for (frame in listOf("q", "qu", "quá")) send(session, listOf(ImeOp.Compose(frame)))
+        assertEquals(TextRange(4, 7), value.value.composition)
+        onNodeWithText("Gửi").assertIsEnabled().performClick()
+        assertEquals(listOf(TextFieldValue("Hay quá", TextRange(7))), sent)
     }
 
     @Test fun everyCaseReachesItsHandWrittenResultThroughTheRealField() {
