@@ -1,6 +1,6 @@
 # LayoutSpec · Bộ chọn ảnh đại diện Compact
 
-Chính chủ đang ở Chỉnh hồ sơ (`/toi/chinh-ho-so`). Người dùng có thể xem trước, chọn, đổi hoặc bỏ
+Chính chủ đang ở Chỉnh hồ sơ (`/me/edit`). Người dùng có thể xem trước, chọn, đổi hoặc bỏ
 ảnh đại diện công khai. Bấm **Lưu** mới ghi dữ liệu. Bố cục Compact được duyệt ngày 02/12/2026
 trong phiên triển khai [PR #777](https://github.com/loveoverflowcom/vink/pull/777).
 Thiết kế picker r1 cung cấp đường dẫn, trạng thái tương tác và bộ ảnh Pilot B đã duyệt.

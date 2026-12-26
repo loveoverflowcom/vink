@@ -4,8 +4,7 @@
 phần của epic [#94](https://github.com/loveoverflowcom/vink/issues/94)), baseline
 `develop@6d5e224` (sau #95). **Trạng thái:** storage slice của App — migration, adapter, seam
 binding công khai và test PostgreSQL thật. HTTP và lệnh operator là của #97 ([API](taxonomy-api.md));
-không có UI, workflow publish/kiểm duyệt hay authority production; epic #94 chưa có lát nào chạy
-end-to-end cho người dùng.
+UI, công khai và kiểm duyệt đã dùng lớp này.
 
 Semantics thuộc [decision record #95](taxonomy.md) và
 [registry core](taxonomy-core.md); tài liệu này chỉ ghi cách lưu, khóa, kiểm và vận hành.
@@ -165,8 +164,8 @@ thật, “fixture” là thao tác publication bằng SQL có nhãn.
 | AC | Bất biến | Oracle | Loại | Gap |
 | --- | --- | --- | --- | --- |
 | AC-01 | Schema đúng #95; không suy thẻ; DB tự giữ luật cấu trúc | `catalog_rules_hold_in_sql_without_rust`, `assignment_and_snapshot_rules_hold_in_sql_without_rust`, `sql_digest_matches_rust_and_the_independent_vectors`, `upgrade_keeps_existing_untagged_works_readable_without_backfill` | PG (SQL trực tiếp) | Role runtime chỉ kiểm qua lane provisioning chung, không có test riêng cho bảng mới |
-| AC-02 | CAS, owner/standing tại commit, nguyên tử | `stale_tabs_…`, `concurrent_saves_…`, `draft_tags_round_trip_and_stay_private_…`, `catalog_refusals_and_suspension_write_nothing`, `suspension_and_tag_saves_…`, `a_failure_after_partial_work_rolls_the_whole_transaction_back`, `catalog_changes_keep_every_slug_with_its_tag` | PG | Không có authority production (D-05 Provisional); actor trong test là principal cố định |
-| AC-03 | Sửa nháp, thay publication, rút bài không lộ/lệch | `public_tags_follow_the_binding_…`, `capture_and_tag_saves_cannot_publish_a_mismatched_snapshot`; `public_tags_come_only_from_the_bound_snapshot_and_fail_closed` | PG + fixture; fake | Không có workflow publish/rút bài thật; capture chưa có caller production |
+| AC-02 | CAS, owner/standing tại commit, nguyên tử | `stale_tabs_…`, `concurrent_saves_…`, `draft_tags_round_trip_and_stay_private_…`, `catalog_refusals_and_suspension_write_nothing`, `suspension_and_tag_saves_…`, `a_failure_after_partial_work_rolls_the_whole_transaction_back`, `catalog_changes_keep_every_slug_with_its_tag` | PG | Actor trong test là principal cố định |
+| AC-03 | Sửa nháp, thay publication, rút bài không lộ/lệch | `public_tags_follow_the_binding_…`, `capture_and_tag_saves_cannot_publish_a_mismatched_snapshot`; `public_tags_come_only_from_the_bound_snapshot_and_fail_closed` | PG + fixture; fake | Caller production: `persistence/publication.rs` |
 | AC-04 | Race có đồng bộ, rollback, constraint | Chờ được **quan sát** qua `pg_blocking_pids` (`wait_blocked*`), hai thứ tự commit; barrier cho lệnh đồng thời; fault injection trigger cho rollback | PG | — |
 | AC-05 | HOW/WHY/TEACH, runbook, verification map | Tài liệu này, [registry](taxonomy-core.md), [feature map](../../engineering/feature-map.md), [development guide](../../engineering/README.md) | Tài liệu | — |
 
@@ -185,31 +184,7 @@ thật, “fixture” là thao tác publication bằng SQL có nhãn.
   xóa pointer (snapshot giữ làm lịch sử). Có duyệt lại snapshot metadata hay bắt buộc dạng bài khi gửi
   duyệt vẫn OPEN (#95).
 
-## 7. Bằng chứng phiên
+## 7. Bằng chứng
 
-Chạy trên `develop@eed4cde` cộng commit của lát này (rebase từ `6d5e224`; develop mới chỉ đổi UI/docs), Linux x86_64, Rust 1.99.1, PostgreSQL
-`postgres:17.11-alpine` trong container tạm riêng của phiên (không chạm database dev), ngày
-08/11/2026. Đây là kết quả của lần chạy đó, không phải trạng thái xanh vĩnh viễn; credential
-không được in.
-
-| Lệnh / ranh giới | Kết quả |
-| --- | --- |
-| `cargo test -p vink-app --lib taxonomy` | PASS — 37 test (30 domain, 7 application; thêm `public_tags_come_only_from_the_bound_snapshot_and_fail_closed`) |
-| `cargo test -p vink-app --test postgres taxonomy` (`DATABASE_URL` = superuser của container tạm) | PASS — 16 test |
-| `cargo xtask verify quick` | PASS — 9 bước: fmt, ba clippy, 41 doctest, 421 unit/contract, repository checks |
-| `cargo xtask verify postgres` | PASS — store dùng chung 6, App 68 (52 có sẵn + 16 taxonomy), Identity 13, provisioning/role/worker/Identity/S-03/backup-restore. Lần chạy đầu trên container `max_connections=100` FAIL 3 test có sẵn vì `PoolTimedOut` khi harness sqlx tạo database (máy 22 CPU chạy song song); ba test đó PASS khi chạy riêng, và cả lane PASS với `-c max_connections=300`. CI (runner nhỏ) không chạm giới hạn này |
-
-**Negative control** (đột biến `src/persistence/taxonomy.rs` bằng script ngoài repo, chạy test mục
-tiêu, khôi phục và đối chiếu SHA-256 `96809707…`): mọi đột biến đều làm test mục tiêu FAIL.
-
-| Đột biến | Test mục tiêu | Kết quả |
-| --- | --- | --- |
-| M1 version guard: facts lấy version = expected và bỏ `AND version = $2` | `stale_tabs_…` | FAIL — `Internal` thay vì `VersionConflict` (trigger “version must advance” chặn ghi lùi: lớp phòng thủ thứ ba) |
-| M2 access guard: bỏ so owner | `draft_tags_round_trip_and_stay_private_…` | FAIL — lệnh của chủ khác được chấp nhận |
-| M3 binding guard: đọc công khai từ `work_draft_tags` | `public_tags_follow_the_binding_…` | FAIL — thẻ nháp Thơ/Mùa lộ ra công khai |
-| M4 standing fence: principal `FOR KEY SHARE` | `suspension_and_tag_saves_…` | FAIL — save không chờ đình chỉ (`wait_blocked_by` hết hạn) |
-| M5 retire fence: bỏ `FOR SHARE` trên thẻ được chọn | `retirement_and_assignment_…` | FAIL — chỉ 1 backend bị chặn, save không chờ lệnh ngừng dùng |
-| M6 capture lock: bỏ `FOR SHARE` của seam chụp | `capture_and_tag_saves_…` | FAIL — save không chờ transaction publish |
-
-Kani, Quint và trình duyệt: NOT_RUN — lát này không đổi `src/domain`, model hay UI. GitHub Actions
-không được đọc hay chờ.
+Lane `verify quick`, `verify postgres` và negative control trên `eed4cde`, ngày 08/11/2026:
+[bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/discovery/taxonomy-storage.md#7-bằng-chứng-phiên).

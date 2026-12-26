@@ -1,6 +1,6 @@
 # Vùng công khai của Bàn viết — PUB-AUTHOR-WEB-01
 
-> [#475](../writing/editor-layout.md) dùng công tắc Công khai trong bảng tùy chọn, giữ controller hiện có. Công tắc biểu thị ý định, chỉ kích hoạt gửi duyệt/chuyển riêng tư qua nút xác nhận. Bằng chứng runtime R4 đang `NOT_RUN`.
+> [Editor R4](../writing/editor-layout.md) đặt RadioGroup `#audience-visibility` (“Chỉ mình tôi”/“Công khai”) trong bảng tùy chọn. Lựa chọn biểu thị ý định; chỉ nút xác nhận gửi duyệt hoặc chuyển riêng tư.
 
 **Phạm vi:** consumer Web của API publication tác giả ([publication-runtime](implementation.md),
 #158) và của chi tiết kiểm duyệt trong Bàn viết ([moderation-runtime](../moderation/implementation.md), #159/#170):
@@ -34,9 +34,9 @@ trên Desk lấy từ phép chiếu tác giả; số lần lưu nháp không xá
 ## Tác giả làm được gì (và chưa)
 
 Đăng nhập (mã email) → Bàn viết → viết, lưu, chọn thẻ → vùng “Công khai” trong Tùy chọn bài viết:
-bật công tắc **Công khai** → “Lưu và gửi duyệt” (hoặc “Gửi duyệt” khi đã lưu) → một dòng trạng thái
+chọn **Công khai** → “Lưu và gửi duyệt” (hoặc “Gửi duyệt” khi đã lưu) → một dòng trạng thái
 ngắn gọn phản ánh dữ kiện máy chủ → người duyệt có grant kết luận bằng trang hiện hữu → tác phẩm
-hiện ở Khám phá/reader đúng revision và thẻ → tác giả tắt **Công khai** → “Chuyển riêng tư” (không
+hiện ở Khám phá/reader đúng revision và thẻ → tác giả chọn **Chỉ mình tôi** → “Chuyển riêng tư” (không
 cần lưu, không mất chữ đang viết) → trang công khai ngừng phục vụ nội dung. Liên kết “Xem kết quả
 kiểm duyệt” chỉ hiện khi tác phẩm có ngữ cảnh kiểm duyệt.
 
@@ -123,10 +123,9 @@ trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
 
 ### Xóa tác phẩm (#692, #810)
 
-Từ Bàn viết, mở tác phẩm rồi chọn **Quản lý → Xóa tác phẩm** cạnh tiêu đề
-Editor. Vị trí này thay cho hành động từng nằm trong Tùy chọn bài viết (#869).
+Từ Bàn viết, mở bài rồi chọn nút ⋮ **Tùy chọn bài viết → Xóa bài viết**.
 Bàn viết giữ đường dẫn đến màn chi tiết theo #810. Hộp thoại xác nhận giữ chữ đang
-viết khi hủy và trả focus về Quản lý tác phẩm. Khi xác nhận xóa thành công, Editor
+viết khi hủy và trả focus về nút mở. Khi xác nhận xóa thành công, Editor
 quay về Bàn viết, tải lại danh sách và đưa focus về tiêu đề trang.
 
 Base `3538d9c1496192bb73c6191070da2baa908eef2d`. Chrome
@@ -193,7 +192,7 @@ làm việc ngay trước commit.
 | AC-05 hai tab | cùng phase: request chậm của tab A không thắng rút bài của tab B (409 generation, “Gửi lại bản đã chụp” là lựa chọn tường minh, không chụp mới); `409` nháp/thẻ ở bước chụp; reducer: fence epoch/attempt | PASS | Đọc lệch thứ tự được kiểm ở reducer (đọc đơn luồng), không ở trình duyệt |
 | AC-06 riêng tư | cùng phase: rút bài khi còn chữ chưa lưu (chữ và trạng thái `unsaved` giữ nguyên, server không có chữ đó), mất ACK rồi đối soát, public read `404`, `If-None-Match` cũ `404` không `304`, Khám phá bỏ thẻ, reader `hidden` chỉ `status`+`work_id`, SSR không tiêu đề/thân | PASS | Bình luận hợp lệ ở trang ẩn: bằng chứng ở phase `review-withdrawn` và PG `hidden_reader_retains_only_discussion_and_republication_restores_body`, không lặp ở đây |
 | AC-07 phiên/privacy | cùng phase: đăng xuất thật ở tab khác (`204`), câu trả lời muộn của phiên cũ bị bỏ, chữ chưa lưu ở lại, đổi sang tài khoản khác không còn dữ kiện/chữ của tác giả, `404` + `no-store` cho state của người khác, SSR editor không có state; `contract::tests`, `publication_state::tests` | PASS | `503` và `403` khi đọc state là câu trả lời **dựng có nhãn** (request không tới App); `401`/`404` thật |
-| AC-08 phản đối | cùng phase: lý do từ chối + liên kết “Xem lý do và gửi phản đối”, trang `/ban-viet/{id}/kiem-duyet` cùng lời gọi tên và nút phản đối theo `can_appeal` + `decision_version`, gửi hồ sơ qua luồng hiện hữu | PASS | Không có trạng thái “cần sửa”, SLA hay thông báo; `needs_admin` = “Đã chuyển cho người duyệt” |
+| AC-08 phản đối | cùng phase: lý do từ chối + liên kết “Xem lý do và gửi phản đối”, trang `/desk?review={id}` cùng lời gọi tên và nút phản đối theo `can_appeal` + `decision_version`, gửi hồ sơ qua luồng hiện hữu | PASS | Không có trạng thái “cần sửa”, SLA hay thông báo; `needs_admin` = “Đã chuyển cho người duyệt” |
 | AC-09 UX | `matrix`: 5 trạng thái (pending, public-r1+pending-r2, uncertain, conflict, private) × 320/390/1024 × sáng/tối × 100%/200% — không cuộn ngang, không nằm ngoài vùng, không cắt/ellipsis; `refreshInvariant`; focus trả về hành động sau “Đã hiểu” | PASS (phạm vi bên) | Xem bảng chiều và ảnh dưới đây |
 | AC-10 handoff | fixture hai phía, tài liệu này, [LayoutSpec](author-publication-design.md), feature-map | PASS | — |
 
@@ -236,66 +235,10 @@ database nhận `429`. Phase mới nay chạy trên database App riêng (`vink_v
 
 ## Rà soát client-state (13/11/2026)
 
-Lát `codex/client-state-interaction-alignment`, base `origin/develop@7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`
-(sau khi #176 đã merge; không có PR mở nào chạm cùng file; chưa có Auth Web Password UX trong cây). Đọc
-`account`, `session`, `desk`, `discussion`, `endorsement`, `tag`, `moderation`, `shell` và
-`SearchField`/`TextField` dùng chung theo các tiêu chí vòng đời, mutation và interaction. Chỉ sửa điều
-có bằng chứng; mỗi sửa có reproducer chạy trên code cũ trước.
-
-| # | Kịch bản → owner/lifetime | Kết luận | Xử lý |
-| --- | --- | --- | --- |
-| F-7 | Vùng công khai ở 320 px/200%: thẻ phục hồi lồng trong bề mặt của vùng; “Kiểm tra lại” và “Gửi bản mới” xuống từng từ một dòng | **Defect** (caller dùng đúng primitive, thiếu công thức container hẹp) | Container `vk-publication` ≤ 16rem: thẻ lồng còn `--vk-space-2`, hành động xếp dọc, nút theo công thức `vk-state-panel` đã có; nút phục hồi bỏ icon dẫn đầu; invariant “không từng-từ-một-dòng” ở 12 ô × 5 trạng thái |
-| N-1 | Rút bài xong: nút chính đang giữ focus biến mất (`Primary::Nothing`) → focus về `<body>` | **Defect** (adapter của vùng) | `restore_lost_focus`: về hành động chính nếu còn, nếu không về `#publication-title` (`tabindex=-1`, không cuộn); chỉ khi focus thực sự mất. Editor R4 bỏ heading này; từ #476 thứ tự là `#publication-primary` → `#audience-public` → `#publication-refresh` (công tắc bị khóa khi lệnh đang chạy) → `#work-options-toggle` chỉ khi bảng gập |
-| N-2 | “Đã hiểu”/“Kiểm tra lại”/“Gửi lại bản đã chụp” bị gỡ khỏi DOM → focus về `<body>` (nặng nhất khi server đang riêng tư nên không có nút chính) | **Defect** (cùng owner) | Cùng cơ chế; mọi nút hành động trong vùng đặt cờ `refocus` |
-| N-3 | Lệnh đã được ACK nhưng lần đọc xác nhận lỗi → pha vẫn là “Đang gửi…” mãi, như thể còn chờ | **Defect** (reducer) | Pha `Acknowledged(done)`: nói đúng điều đã xảy ra, `working()` = false, “Tải lại”, hành động chính khóa kèm lý do; đọc xong mới `Reconciled` |
-| N-4 | Ô tìm của Khám phá tự bắt composition trên `<form>` trong khi `SearchField` dùng chung đã giữ Enter lúc tổ hợp; kiểm tra cũ dùng `KeyboardEvent` tổng hợp nên **không bao giờ** có thể gửi form (vô hiệu) | **Trùng lặp + lỗ hổng bằng chứng**, hành vi giữ nguyên | Bỏ bản sao ở `DiscoveryChrome`; kiểm tra mới dùng phím tin cậy sau `Input.imeSetComposition`; đối chứng âm: tắt guard dùng chung → kiểm tra thất bại |
-| M-1 | Moderation `Actions`: một lần hoàn tất cũ có thể xóa `busy` của lần mới khi route A → B → A | **Không phải defect hiện hữu**: mỗi route mount `Actions` riêng nên hoàn tất cũ ghi vào signal đã hủy; `scope` là `principal/generation` nên A → B → A khác nhau; tham số cùng-instance không đi tới được bằng UI | Không đổi code; ghi để không báo lại |
-| — | Session (`SessionOwner`, ticket kiểm tra, generation), desk list/editor, discussion, endorsement, tags, shell overlay, `SearchField` clear/IME | Đã có ticket/epoch/fence và test; không tìm thấy defect | Không đổi |
-| — | `Effect` vô hiệu hóa cache khi con trỏ công khai đổi (`invalidate_publication`) | **Khoảng trống bằng chứng**: chưa có kịch bản trình duyệt | Ghi nhận, không sửa |
-
-Phân loại: F-7/N-1/N-2/N-3 là defect có reproducer; N-4 là refactor giữ hành vi kèm sửa bằng chứng;
-cột chữ hẹp ở chữ 200% là lựa chọn thiết kế (#174 F-02) nên không bị che bằng CSS cục bộ.
-
-**Reproducer trên code cũ** (phase `publication-author` với các kiểm tra mới, chạy ở chế độ “mềm” trên
-cây trước khi sửa, ghi nhận mọi `FAIL` thay vì dừng ở cái đầu): hình học F-7 (5 trạng thái: “Gửi bản
-mới” 3 dòng/3 từ, “Kiểm tra lại” 3/3, “Gửi lại bản đã chụp” 5/5), focus về `<body>` sau “Kiểm tra lại”,
-sau “Đã hiểu” khi riêng tư, sau “Gửi lại bản đã chụp” và sau khi rút bài xong, và N-3 (không bao giờ
-tới `acknowledged`). Sau khi sửa cùng các kiểm tra đó PASS.
-
-**Kết quả chạy** (cục bộ, macOS, PostgreSQL 17.11, Chrome headless; không dùng GitHub CI; SHA cuối ở mô
-tả PR):
-
-| Lệnh | Kết quả |
-| --- | --- |
-| `cargo xtask verify quick` | PASS (gồm `publication_state::tests` 37 test: thêm `an_acknowledged_command_whose_confirming_read_failed…`, và kiểm tra repo/liên kết) |
-| `cargo xtask verify web` | PASS — bảy phase; `main` có kiểm tra IME phím tin cậy mới; `publication-author` 86 kiểm tra, 72 ảnh trong `target/verify-web/screenshots` |
-| `verify postgres`, `discussion`, `kani` | **NOT_RUN** — không đổi backend/domain/persistence |
-| `ui-preview leptos verify`, `ui-preview cmp verify`, host Android/iOS | **NOT_RUN** — không đổi `packages/ui-system` hay `packages/ui-system/patterns` (CSS đổi nằm ở `apps/vink-web/style/vink.css`); native không thể suy từ Desktop/Web |
-
-**Đối chứng âm** (kiểm tra phải có sức mạnh): tắt guard Enter-lúc-tổ-hợp của `SearchField` →
-kiểm tra mới ở Khám phá thất bại (kiểm tra cũ dùng sự kiện tổng hợp sẽ vẫn qua); bỏ `is_composing`
-khỏi nút chính của vùng công khai → kiểm tra IME của phase thất bại.
-
-**Năm chiều (slice này, phase `publication-author`, 320/390/1024 × sáng/tối × 100%/200%, Chrome headless):**
-
-| Chiều | Scenario / target | Kết quả |
-| --- | --- | --- |
-| Functional | pha `acknowledged` (đọc xác nhận bị hủy thật), mất ACK, hai tab, rút bài | PASS |
-| Geometry | 5 trạng thái × 12 ô: không cuộn ngang, không nằm ngoài vùng, không cắt, nhãn không từng-từ-một-dòng | PASS (trước sửa: FAIL ở 320/200%) |
-| Visual | ảnh `publication-{uncertain,conflict}-320-{light,dark}-200` trước/sau đã mở | Xem bên dưới; `NO_APPROVED_REFERENCE` |
-| Accessibility/Responsive | focus không rơi về `<body>` sau lệnh; chữ 200% | Focus PASS; screen reader, bàn phím-only toàn luồng, reduced motion **NOT_RUN** |
-| Interaction | trả focus theo control biến mất; chống gửi trùng; IME phím tin cậy (CDP, không phải OS IME) | PASS |
-
-**Ảnh đã mở** (Chrome headless, viewport 320×4200 CSS px, root 32 px = chữ 200%, Be Vietnam Pro/Literata
-tự host, `document.fonts.ready` chờ trước khi chụp; ảnh “trước” là của lượt chạy cây trước sửa):
-`conflict-320-light-200` — nút “Gửi lại bản đã chụp” 5 dòng → 3 dòng, “Đã hiểu” 1 dòng, thẻ phục hồi hẹp
-hơn lề; `uncertain-320-dark-200` — “Kiểm tra lại” 3 → 2 dòng, “Gửi bản mới” 3 → 2 dòng.
-Vòng sửa: 1/2 đã dùng. **fixed:** nhãn hành động từng-từ-một-dòng; **still:** cột chữ ~160 CSS px ở 200%
-trên điện thoại (lựa chọn thiết kế chung, #174 F-02); **new/regressed:** không thấy.
-
-**Phụ thuộc và bàn giao:** không phụ thuộc backend; không đổi wire/API. Delta tài liệu chung cho owner
-feature-map: thêm assertion `publication-author` (acknowledged, focus sau lệnh, ma trận nhãn) và kiểm
-tra IME phím tin cậy ở Khám phá (`discoveryReading`); thay “composition Enter … (event tổng hợp)”.
+Lệnh đã ACK mà lần đọc xác nhận lỗi chuyển sang pha `Acknowledged(done)`: nói đúng điều đã xảy ra,
+`working()` = false, chỉ mở “Tải lại”. Nút biến mất sau thao tác thì focus về control còn lại trong
+vùng, không rơi về `<body>`. Bảng finding và lượt chạy:
+[bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/publication/author-web.md#rà-soát-client-state-13112026).
 
 ## Kiểm nội dung khi gửi duyệt (#533)
 

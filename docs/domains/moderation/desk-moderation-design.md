@@ -45,7 +45,7 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) sở hữu
 | Lựa chọn kỹ thuật | Dùng trong PR | Căn cứ |
 | --- | --- | --- |
 | CHOICE-01 | Hộp thoại/sheet thay vì mở rộng hàng | Primitive hiện có quản lý Escape, focus, nền inert và cuộn. Chi tiết dài dùng disclosure ngay trong overlay, không đẩy hàng khỏi vị trí. |
-| CHOICE-02 | URL chuẩn `/ban-viet?review={WorkId}`; đích quyết định thêm `revision={RevisionId}&decision={DecisionVersion}` | URL tra đích độc lập với danh sách đã tải. URL cũ chuyển đến URL chuẩn. Mở từ thẻ thêm một mục history, Đóng/Escape đi Back. Đóng liên kết trực tiếp thay URL bằng Bàn viết. |
+| CHOICE-02 | URL chuẩn `/desk?review={WorkId}`; đích quyết định thêm `revision={RevisionId}&decision={DecisionVersion}` | URL tra đích độc lập với danh sách đã tải. URL cũ chuyển đến URL chuẩn. Mở từ thẻ thêm một mục history, Đóng/Escape đi Back. Đóng liên kết trực tiếp thay URL bằng Bàn viết. |
 | Dữ liệu chi tiết | Đọc theo nhu cầu trong phạm vi tác giả | Một snapshot gồm trạng thái công khai, lịch sử quyết định duyệt/từ chối và hồ sơ phản đối. Lịch sử dùng cùng phép chiếu lý do dành cho tác giả của Gateway thông báo. |
 
 Focus ban đầu vào tiêu đề hộp thoại. Khi đóng, primitive trả focus về nút đã mở;

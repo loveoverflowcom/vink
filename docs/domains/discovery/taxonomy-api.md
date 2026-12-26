@@ -3,10 +3,8 @@
 **Ngày:** 08/11/2026. **Nguồn:** [#97](https://github.com/loveoverflowcom/vink/issues/97) (TAG-PR-03, một
 phần của epic [#94](https://github.com/loveoverflowcom/vink/issues/94)), baseline `develop@f5a266b` (sau
 #95 và #96). **Trạng thái:** use case, hợp đồng HTTP v1, lệnh operator và audit của App, kiểm bằng store
-giả và PostgreSQL thật. UI thẻ nháp có từ #99 ([editor](taxonomy-editor.md)); chưa có UI khám phá (#100),
-workflow publish hay authority
-production (D-05 Provisional): production vẫn trả `401` cho mọi route riêng tư, nên epic #94 chưa có lát
-nào chạy end-to-end cho người dùng thật.
+giả và PostgreSQL thật. UI thẻ nháp có từ #99 ([editor](taxonomy-editor.md)). UI khám phá, công khai
+và đăng nhập production đã chạy; D-05 vẫn `Provisional`.
 
 Semantics thuộc [decision record #95](taxonomy.md) và [registry core](taxonomy-core.md);
 cách lưu, khóa và migration của #96 thuộc [storage](taxonomy-storage.md). Tài liệu này ghi lựa chọn API,
@@ -228,42 +226,8 @@ PostgreSQL thật qua router production; “binary” là chạy `vink-app tag` 
 
 ## 8. Còn thiếu (activation gaps)
 
-- **Authority production** (D-05): mọi route riêng tư vẫn `401` ở production; route thẻ nháp chỉ chạy thật
-  với LocalFixture loopback hoặc resolver test.
-- **UI**: Bàn viết là consumer Web của thẻ nháp, catalog và gợi ý từ #99 ([editor](taxonomy-editor.md));
-  Explore/reader/trang thẻ (#100) chưa có. Consumer mới phải đọc [hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#work-tags-tag-pr-03),
-  không suy route hay quyền từ prototype.
-- **Discovery** (#98): đã có ([discovery](discovery-api.md)): tìm theo thẻ/chữ, ETag, thẻ công khai trên
-  card/publication; không đọc `work_draft_tags`; không có tổng số.
-- **Publication**: chưa có caller production của `capture_metadata_snapshot`; thẻ công khai chưa xuất hiện
-  trên route đọc công khai nào.
 - **Curator theo người**: audit quy về credential; grant taxonomy/HTTP admin là CHOICE-02 B khi có authority.
 
-## 9. Bằng chứng phiên
+## 9. Bằng chứng
 
-Chạy trên `develop@f5a266b` cộng diff của lát này, Linux x86_64, Rust 1.99.1, PostgreSQL
-`postgres:17.11-alpine` trong container tạm riêng của phiên (`-c max_connections=300`, không chạm database
-dev), ngày 08/11/2026. Đây là kết quả của lần chạy đó, không phải trạng thái xanh vĩnh viễn; credential không
-được in.
-
-| Lệnh / ranh giới | Kết quả |
-| --- | --- |
-| `cargo test -p vink-app --lib` | PASS — 198 test (gồm `catalog_tests` 8, fixture thẻ 4, `http::tests` thẻ 2, `taxonomy_tests` cập nhật) |
-| `cargo test -p vink-app --test postgres taxonomy` | PASS — 24 test (16 của #96, đã cập nhật chữ ký; 8 mới trong `taxonomy_api`, gồm chạy binary `vink-app tag` thật) |
-| `cargo xtask verify quick` | PASS — 9 bước: fmt, ba clippy, 41 doctest, 436 unit/contract, repository checks |
-| `cargo xtask verify postgres` | PASS — 28 bước: store dùng chung 6, App 76, Identity 13, provisioning/role/worker/Identity/S-03/backup-restore. Hai ghi chú môi trường: (1) chạy mặc định trên máy 22 CPU, vài test **có sẵn** FAIL ở harness sqlx (`failed to connect to setup test database: PoolTimedOut`, không phải assertion); chạy lại với `RUST_TEST_THREADS=8` thì App 76/76 PASS. (2) Từ đường dẫn worktree sâu, bước Identity `open-directory` vượt giới hạn 100 byte của đường dẫn Unix socket (`<repo>/target/verify-identity/open/identity.sock`); lane PASS đủ 28 bước khi xtask chạy qua một symlink ngắn tới cùng worktree (`cargo run --manifest-path <symlink>/Cargo.toml -p xtask -- verify postgres`). Code Identity không đổi trong lát này |
-
-**Negative control** (script ngoài repo đột biến production, chạy test mục tiêu, khôi phục và đối chiếu
-SHA-256): mọi đột biến đều làm test mục tiêu FAIL.
-
-| Đột biến | Test mục tiêu | Kết quả |
-| --- | --- | --- |
-| M1 presence: `form` thiếu thì mặc định `null` (bỏ field = xóa) | `tag_request_requires_every_field_and_refuses_authority_fields` | FAIL |
-| M2 slot của refusal luôn là chủ đề | `refusals_stay_distinct_and_write_nothing` | FAIL |
-| M3 bỏ hàng audit của thay đổi được chấp nhận | `catalog_governance_runs_through_the_use_case_and_audits_every_step` | FAIL (schema từ chối commit) |
-| M4 route danh sách catalog resolve actor | `catalog_reads_are_public_ranked_and_survive_an_identity_outage` | FAIL (`503` khi Identity sập) |
-| M5 `409` không mang thẻ đang lưu | `lost_acknowledgements_and_parallel_tabs_never_overwrite_a_newer_choice` | FAIL |
-| M6 resolve thẻ ngừng dùng không nạp hàng kế nhiệm | `catalog_reads_are_public_ranked_and_survive_an_identity_outage` | FAIL (`500`) |
-
-Kani, Quint và trình duyệt: NOT_RUN — lát này không đổi `src/domain`, model hay UI. GitHub Actions không được
-đọc hay chờ.
+Lane `cargo xtask verify quick` và `verify postgres` ngày 08/11/2026: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/discovery/taxonomy-api.md#9-bằng-chứng-phiên).

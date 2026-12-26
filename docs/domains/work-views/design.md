@@ -6,14 +6,14 @@ Tài liệu này kế thừa [LayoutSpec R4.3](../../design-system/application-l
 
 ## 1. Ý định và ranh giới
 
-- **Người dùng và tác vụ:** tác giả mở `/ban-viet` để tìm và mở bản thảo tiếp tục viết, đồng thời quét nhanh số **Lượt xem** riêng tư cạnh **Thấm** và **Nhận xét** mà không chuyển Bàn viết thành dashboard hay thêm biểu đồ.
+- **Người dùng và tác vụ:** tác giả mở `/desk` để tìm và mở bản thảo tiếp tục viết, đồng thời quét nhanh số **Lượt xem** riêng tư cạnh **Thấm** và **Nhận xét** mà không chuyển Bàn viết thành dashboard hay thêm biểu đồ.
 - **Điểm nhấn:** nhan đề tác phẩm (Literata 22/500) và thao tác mở bản thảo của hàng. Lượt xem là số liệu phụ đặt cuối cụm số liệu.
-- **Quyền riêng tư:** số liệu chỉ đọc từ `GET /api/v1/author/works` (`no-store`) sau khi phiên tác giả được xác nhận; không bao giờ xuất hiện trong HTML SSR, Reader công khai, Khám phá, hồ sơ hay cache công khai.
+- **Quyền riêng tư:** hàng Bàn viết chỉ đọc `GET /api/v1/author/works` (`no-store`) sau khi phiên tác giả được xác nhận. Thẻ công khai dùng `stats` theo VIEW-07; Reader không hiện lượt xem.
 
 ## 2. Cây vùng (phương án B — giải thích một lần)
 
 ```text
-Screen #desk — Bàn viết (/ban-viet, phiên tác giả đã xác nhận)
+Screen #desk — Bàn viết (/desk, phiên tác giả đã xác nhận)
   Column #page — trục 48rem (size.page-column), gutter 16px dưới 760px
     Region #heading — H1 “Bàn viết” · Tìm · Định dạng · Tạo bản thảo
     Row #status (.vk-draft-controls)
@@ -21,7 +21,7 @@ Screen #desk — Bàn viết (/ban-viet, phiên tác giả đã xác nhận)
       Region #draft-tools — Select Sắp xếp
     List #draft-results — gap 8px (space.card-gap), mỗi WorkId một Card #draft-row-{WorkId}
       Card (.vk-author-work, bg-content, radius.card 20px, hover tonal color-mix 7% primary trên bg-content)
-        Link #title (.vk-draft-row__link, padding 16px 20px, gap 8px) — mở /ban-viet/{WorkId} (khi không có draft: khối tĩnh, không tạo link giả)
+        Link #title (.vk-draft-row__link, padding 16px 20px, gap 8px) — mở /desk/{WorkId} (khi không có draft: khối tĩnh, không tạo link giả)
           Text #title — Literata 22/500, wrap-anywhere (untitled: italic on-surface-variant)
           Row #state (.vk-author-work__status, gap 8px 10px) — tối đa 3 nhãn trạng thái (tonal chọn lọc + icon 18px) · thời gian cập nhật
           Row #metrics (.vk-author-work__metrics, cách #state 12px, gap 4px 20px, borderless, non-interactive)

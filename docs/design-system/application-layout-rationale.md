@@ -45,6 +45,6 @@ và [PR #415](https://github.com/loveoverflowcom/vink/pull/415). Source được
   chính sách metric qua revision. Giữ chỉ số đang có theo bản công khai và không suy chốt chính
   sách dài hạn từ #429.
 - [VDR-WEB-TAILWIND-FOUNDATION@r1](../decisions/proposals/ui-system/VDR-WEB-TAILWIND-FOUNDATION.r1.toml)
-  là kiến trúc stylesheet và vẫn `PENDING`. [VDR-DISCUSSION-R4@r1](../decisions/README.md#nhận-xét-r4)
+  là kiến trúc stylesheet và vẫn `PENDING`. [VDR-DISCUSSION-R4@r1](../domains/discussion/README.md#quyết-định-theo-revision)
   thuộc Nhận xét, ngoài lát này. Giữ các revision liên quan. Không cần proposal TOML mới cho
   bản hòa giải bố cục này vì nó dẫn lại lựa chọn đã ghi và không thay policy/giá trị token.

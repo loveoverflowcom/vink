@@ -1,6 +1,6 @@
 # Vùng công khai của Bàn viết — LayoutSpec r3
 
-> [Editor R4](../writing/editor-layout.md) đặt vùng này trong Tùy chọn bài viết và dùng công tắc thay cho RadioGroup. Công tắc đổi ý định; nút xác nhận vẫn gửi lệnh riêng. Các trạng thái và quy tắc snapshot bên dưới tiếp tục áp dụng; nút Xem trước đã bỏ theo delta 24/11 (#475).
+> [Editor R4](../writing/editor-layout.md) đặt vùng này trong Tùy chọn bài viết. RadioGroup `#audience-visibility` có “Chỉ mình tôi” và “Công khai”; lựa chọn đổi ý định, nút xác nhận vẫn gửi lệnh riêng. Các trạng thái và quy tắc snapshot bên dưới tiếp tục áp dụng; nút Xem trước đã bỏ theo delta 24/11 (#475).
 
 [Publication UX R7](publication-ux-r7.md) ghi delta 07/12/2026 cho heading Editor, trạng thái công khai và liên kết mở chi tiết kiểm duyệt.
 
@@ -19,7 +19,6 @@ chưa đọc lại được kết quả); (3) hợp đồng focus khi control v�
 
 **r3 (25/11/2026, `refactor/ban-viet-cong-khai-ui`)** tinh giản trình bày tại chỗ trong Tùy chọn bài
 viết mà không đổi domain, API, state machine hay quy tắc kiểm duyệt:
-- Giữ công tắc **Công khai** (`#audience-public`) và bỏ nhãn trạng thái Bật/Tắt (`show_state=false`).
 - Bỏ nút tải lại (`#publication-refresh`) cùng tooltip; đồng bộ tự động khi mở, đổi phiên, quay lại
   tab/cửa sổ (`focus`/`visibilitychange`), có mạng trở lại (`online`) và sau mỗi lệnh.
 - Bỏ dòng “Máy chủ đang áp dụng…” (`#audience-applied`) và các dòng giải thích dư thừa.
@@ -29,39 +28,39 @@ viết mà không đổi domain, API, state machine hay quy tắc kiểm duyệt
   kiểm duyệt (đang công khai, đang gửi, có ticket mở, có bản đã từng gửi/từ chối/phản đối).
 - Vùng `#publication` dùng chung nền với Bàn viết (`bg-transparent` trên `bg-content`), không
   border, không container màu riêng; giữ `tabindex="-1"` làm đích trả focus trong vùng khi nút chính
-  và công tắc đang ẩn/khóa.
+  và lựa chọn đang ẩn/khóa.
 
-**Gửi bản rỗng (#533).** Nháp mới và công tắc chưa hiện lỗi. Khi bấm nút gửi, vùng
+**Gửi bản rỗng (#533).** Nháp mới và lựa chọn chưa hiện lỗi. Khi bấm nút gửi, vùng
 `#submission-summary` trong Tùy chọn nêu các trường cần bổ sung. Lỗi hiện sát ô Tiêu đề
 và Nội dung theo thứ tự đọc. Với Markdown, hướng dẫn H1 nằm ở Nội dung. Trường đầu tiên
 nhận focus; bảng mở trên màn hẹp, editor giữ nguyên chữ, undo và vùng chọn. Tác giả có thể
-sửa từng trường, lưu riêng hoặc tắt Công khai. Sau khi sửa đủ, cần bấm gửi lần nữa.
+sửa từng trường, lưu riêng hoặc chọn “Chỉ mình tôi”. Sau khi sửa đủ, cần bấm gửi lần nữa.
 
 ```text
 LayoutSpec: Vùng công khai tại chỗ, r3 — proposed
-Context: tác giả đã đăng nhập, mở /ban-viet/{id}. Nội dung thật của tác giả không đưa vào tài liệu;
+Context: tác giả đã đăng nhập, mở /desk/{id}. Nội dung thật của tác giả không đưa vào tài liệu;
   dữ liệu mẫu trong fixture/e2e mang nhãn [Mẫu].
 Intent: viết/duyệt trạng thái — vùng đọc trạng thái gọn kèm một hành động chính. Tác giả phải làm
-  được: (1) biết ngay trạng thái công khai/kiểm duyệt hiện tại; (2) bật “Công khai” và xác nhận gửi
-  đúng bản vừa lưu; (3) tắt “Công khai” → “Chuyển riêng tư” mà không phải lưu hay bỏ chữ đang viết;
+  được: (1) biết ngay trạng thái công khai/kiểm duyệt hiện tại; (2) chọn “Công khai” và xác nhận gửi
+  đúng bản vừa lưu; (3) chọn “Chỉ mình tôi” → “Chuyển riêng tư” mà không phải lưu hay bỏ chữ đang viết;
   (4) hiểu và xử lý mất phản hồi, xung đột, đổi phiên.
 
-Screen #draft-editor — /ban-viet/{id}
+Screen #draft-editor — /desk/{id}
   Region #work-options — Tùy chọn bài viết (bg-content, cùng mặt nền với Bàn viết)
     Region #publication — section (tabindex=-1, nền trong suốt, không border, không container riêng)
-      Region #audience-choice — Switch “Công khai” (#audience-public, không nhãn Bật/Tắt)
+      Region #audience-visibility — RadioGroup “Chỉ mình tôi” / “Công khai”
       Text #publication-status — một dòng trạng thái ngắn gọn từ dữ kiện máy chủ (label, on-surface; đứng trước)
       Region #publication-live — một dòng role=status cho tiến trình/xác nhận (caption, on-surface-variant; ẩn khi rỗng; #975 XB-09)
       Region #publication-recovery — thông báo mất phản hồi/xung đột/lỗi kèm hành động phục hồi (chỉ khi có sự cố)
       Region #publication-actions — đúng một hành động chính theo trạng thái (ẩn khi không có hành động)
-      Link #editor-review-status — “Xem kết quả kiểm duyệt” → /ban-viet?review={id} (chỉ hiện khi cần)
+      Link #editor-review-status — “Xem kết quả kiểm duyệt” → /desk?review={id} (chỉ hiện khi cần)
 ```
 
 ## Xóa tác phẩm trong Editor (#692, #810)
 
-Bàn viết → mở tác phẩm → **Tùy chọn bài viết** → **Xóa tác phẩm**, sau vùng Công khai.
+Bàn viết → mở bài viết → nút ⋮ **Tùy chọn bài viết** → **Xóa bài viết**.
 Editor mở `DialogKind::Sheet` với
-tiêu đề “Xóa tác phẩm?”, tên tác phẩm, phạm vi bản nháp/nội dung công khai và thông tin
+tiêu đề “Xóa bài viết?”, tên bài, phạm vi bản nháp/nội dung công khai và thông tin
 không thể hoàn tác. Nút “Hủy” đứng trước nút xác nhận destructive. Escape/Back trả
 focus về hành động mở hoặc Tùy chọn bài viết nếu nút đã ẩn, giữ chữ và không gửi lệnh xóa.
 
@@ -184,15 +183,15 @@ duyệt” hay “bị từ chối”. Giá trị lạ → `unreadable`, không 
 - **Rút bài:** không chờ editor, không lưu, không chụp; ngăn gửi tiếp của lần gửi đang chờ.
 - **Focus:** không tự chuyển focus khi làm mới. Khi control vừa bấm biến mất sau khi vùng dựng lại
   (“Đã hiểu”, “Kiểm tra lại”, “Gửi lại bản đã chụp”, hay hành động chính khi rút bài xong và không còn
-  gì để bấm) focus **không** rơi về `<body>`: về hành động chính nếu còn, nếu không về tiêu đề
-  `#publication-title` (`tabindex=-1`, không cuộn). Focus đang ở nơi khác không bị lấy. Khi nút còn
+  gì để bấm) focus **không** rơi về `<body>`: về hành động chính nếu còn, nếu không về lựa chọn đang chọn,
+  rồi vùng `#publication` (`tabindex=-1`, không cuộn). Focus đang ở nơi khác không bị lấy. Khi nút còn
   trong DOM (đổi nhãn/trạng thái) focus ở nguyên tại nút.
   Escape/Back thuộc editor/NavigationGuard; vùng này không có overlay.
 - **Reduced motion:** không có chuyển động mới; indicator pending của primitive dùng cơ chế sẵn có.
 
 ## Accessibility
 
-`<section aria-labelledby="publication-title">`, tiêu đề h2. Radio là `fieldset role=radiogroup` có
+`<section aria-label="Công khai">`. Radio là `fieldset role=radiogroup` có
 legend. Thay đổi trạng thái đã xác nhận qua vùng `role=status` (polite, atomic) — một vùng duy nhất;
 lỗi cần xử lý dùng `InlineNotice` với `announce` do primitive quyết định, không đọc lại hai lần.
 Nút pending có tên truy cập “Đang …”. Liên kết kết quả là link thật. Thứ tự focus = DOM. Chữ 200% và
@@ -231,7 +230,7 @@ Accessibility/Responsive, Interaction. Ảnh phải được mở và đọc; �
 | Vùng / điểm | Kết quả |
 | --- | --- |
 | `#publication`, thứ tự DOM, một cột ở mọi viewport | Khớp |
-| `#publication-summary` chỉ dữ kiện máy chủ; r1 công khai + r2 chờ nói r1 vẫn được đọc | Khớp |
+| `#publication-status` chỉ dữ kiện máy chủ; r1 công khai + r2 chờ nói r1 vẫn được đọc | Khớp |
 | `#audience-choice`: chọn không gửi request; dòng “Máy chủ đang áp dụng” tách khỏi lựa chọn | Khớp |
 | `#publication-actions`: một hành động chính theo bảng Hierarchy | Khớp |
 | `#publication-recovery`: nằm sau tóm tắt, trước lựa chọn | Khớp; nút phục hồi là dạng Text trong khung `.vk-editor-recovery` (đổi sau vòng 1: dạng Filled tràn 19 px ở 320 px/200%) |

@@ -11,8 +11,8 @@ quyết định áp lên `develop@31a62b1` (sau [#49](https://github.com/loveove
 > quyết định ([admission §8](admission.md#8-hướng-đích-sau-quyết-định-10112026)) và người
 > viết được sửa bình luận của mình ([đặc tả](comment-editing.md)). D-12 tách xóa bài khỏi chuyển
 > riêng tư: bài bị tác giả xóa để lại trang thay thế cùng bình luận hợp lệ
-> ([đặc tả](../moderation/publication-moderation.md#6-xóa-riêng-tư-gỡ-trang-ẩn-và-tombstone)). Tất cả là hành vi đích,
-> **chưa có code**; tài liệu này tiếp tục mô tả hiện trạng.
+> ([đặc tả](../moderation/publication-moderation.md#6-xóa-riêng-tư-gỡ-trang-ẩn-và-tombstone)). Trang thay
+> thế đã có; sửa bình luận và evaluator AI cho bình luận chưa có code.
 
 **Record (11/11/2026):** quyết định owner tra tại `D-02-DISCUSSION@r1`. Quyền bật/tắt của tác giả
 tra tại `D-13@r1`. Cả hai giữ trạng thái `PRODUCT_CONFIRMED` của nguồn. Tài liệu này giữ bố trí,
@@ -133,8 +133,8 @@ luận công khai cho pilot, không phải tính năng đang có:
 
 | Trách nhiệm | Vink phải cung cấp hoặc chốt phạm vi |
 | --- | --- |
-| Tiền kiểm và quyết định người duyệt | **Đã có (D2T-02c):** grant kiểm duyệt do operator cấp/thu hồi, kiểm lại trong transaction quyết định; tự né bình luận của mình/tác phẩm của mình; hàng đợi có version và `pending_total`; audit append-only gắn grant và lý do. **Còn thiếu:** màn vận hành (UI), cảnh báo tuổi case/backlog, người trực (MOD-03) |
-| Báo cáo, lý do, khiếu nại | **Đã có:** lý do bắt buộc khi từ chối/gỡ, người viết thấy lý do từ chối. **Còn thiếu:** report, appeal idempotent, mở lại bình luận đã gỡ, thông báo khi bị gỡ (MOD-04) |
+| Tiền kiểm và quyết định người duyệt | **Đã có (D2T-02c):** grant kiểm duyệt do operator cấp/thu hồi, kiểm lại trong transaction quyết định; tự né bình luận của mình/tác phẩm của mình; hàng đợi có version và `pending_total`; audit append-only gắn grant và lý do. **Còn thiếu:** cảnh báo tuổi case/backlog, người trực (MOD-03) |
+| Báo cáo, lý do, khiếu nại | **Đã có:** lý do bắt buộc khi từ chối/gỡ, người viết thấy lý do từ chối. **Còn thiếu:** form báo cáo trên Product Web và phản đối cho bình luận (MOD-04) |
 | Chống lạm dụng | Rate limit, chống spam, khóa/ban có authority và audit |
 | Thông báo reply/mention/kết quả duyệt | Outbox/inbox, dedupe, read state; pending/đã gỡ không lọt qua thông báo |
 | Xóa, thu hồi, riêng tư | Rút bài chặn đọc/ghi thảo luận ngay; retention/purge; quote/preview/cache theo PUB-03/D-12 |
@@ -144,8 +144,8 @@ luận công khai cho pilot, không phải tính năng đang có:
 
 1. **D2T-02a/b/c (PR hiện tại):** domain + application + migration/adapter PostgreSQL, HTTP API
    v1 + contract fixtures (đọc, gửi, gỡ của mình, bật/tắt), rồi authority + hàng đợi + route kiểm
-   duyệt. Ở production mọi lệnh ghi (kể cả kiểm duyệt) trả `401` vì chưa có auth authority; chưa
-   có UI.
+   duyệt. Lệnh ghi cần phiên Identity; khách nhận `401`. Màn kiểm
+   duyệt nhận xét ở Vink Admin.
 2. **Trước khi mở ghi production:** auth authority thật (D-05), màn duyệt và người trực
    (MOD-03), report/appeal (MOD-04), UI (#45), giới hạn tần suất. Thiếu auth là blocker, không thay bằng
    tài khoản fixture.

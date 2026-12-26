@@ -50,7 +50,7 @@ Trên host công khai, Worker chuyển GET và HEAD của `/robots.txt`, `/sitem
 | --- | --- | --- |
 | Trang chủ, Reader Published, hồ sơ hiện hành, thẻ đang dùng, tuyển tập đang công khai | Có | SSR xuất metadata của projection. Standalone gắn URL đã xác minh cho trang động và lấy projection khi mount. |
 | Reader Hidden, ReviewWithdrawn, AuthorDeleted có trang thay thế | Loại | SSR 200, noindex, no-store. Reader giữ thông tin thay thế và nhận xét theo quyền hiện hành. |
-| Tác phẩm chưa từng công khai, đã xóa theo diện không còn trang hoặc không tồn tại | Loại | SSR và API Reader trả 404. Hồ sơ Gone có contract 410 riêng. Lỗi đọc tạm thời trả 5xx. Standalone phân giải trạng thái sau khi tải shell. |
+| Tác phẩm chưa từng công khai, đã xóa theo diện không còn trang hoặc không tồn tại | Loại | SSR và API Reader trả 404. Hồ sơ Gone có contract 410 riêng. Lỗi đọc tạm thời trả 5xx. Worker hỏi App bằng HEAD và trả đúng status này. |
 | Bàn viết, tài khoản, thông báo, danh sách đã lưu, người Thấm và feed đang theo dõi | Loại | Worker gắn `X-Robots-Tag: noindex` trên document. Đăng nhập Vink Web mở trong giao diện, API kiểm tra phiên tại từng thao tác. |
 | API, asset và biến thể query | Loại | API Reader có hợp đồng conditional read riêng. Robots cho phép tải asset để render. |
 | Host Admin, preview và test | Loại | Host Admin có meta tĩnh và header riêng. Preview của Worker từ chối document, host test đã ngừng phục vụ. |

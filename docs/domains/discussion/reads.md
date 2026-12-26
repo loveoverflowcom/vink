@@ -5,7 +5,7 @@ tiếp nối PR #126 (admission có version) và #127 (đường gửi + fence �
 **Baseline thực thi:** `develop@8a58089` (sau PR #143: fence standing cho mọi lệnh ghi được bảo vệ).
 Phạm vi: phần **đọc** của DISC-02/03, giới hạn cursor/HTTP, bằng chứng fence còn thiếu và số đo
 PostgreSQL. Không bật `trusted-cohort.v1`, không đổi `premoderation.v1`, không làm outbox (DISC-04),
-cache/counter (DISC-05), reaction, ranking hay UI. Production auth vẫn chưa có (D-05 Provisional).
+cache/counter (DISC-05), reaction, ranking hay UI.
 
 **Record (11/11/2026):** CHOICE-02 của epic tra tại `DISC-02-03-CHOICE-02@r1` (`DESIGN_PROPOSED`).
 Các quyết định phụ ở §2, thiết kế và số đo vẫn thuộc tài liệu này.
@@ -45,8 +45,7 @@ Không có phần nào bị trùng lặp; không có phần nào bị chặn b�
 | Chi phí migration | Cao (Web, fixtures, endorsement batch) | Thấp: một index partial, fixtures mới | Thấp |
 
 Lý do: B+ tách dữ liệu công khai khỏi trạng thái người xem ở cả kiểu Rust lẫn wire mà không phá
-consumer hiện có. Composed v1 vẫn là đường Web dùng (hydration của người đã đăng nhập); việc Web
-chuyển sang `public + overlay` là quyết định UI thuộc #129, không làm trong PR backend này.
+consumer hiện có. Web đọc public projection và đọc phần của người xem sau hydration.
 
 ### Quyết định phụ
 
@@ -186,4 +185,4 @@ bỏ fence của gỡ own; ép `root_listed = true`; nới bộ lọc overlay nh
   ghi trong PR; CMP/native vẫn chưa có consumer.
 - Phiên Identity bị thu hồi: cửa sổ một request (§4); cần D-05/S-03 nếu muốn chặt hơn.
 - Số đo trên một máy dev, dữ liệu tổng hợp; không phải SLA production.
-- DISC-04 (outbox/worker) và DISC-05 (validator/cache/counter, preview root nóng) vẫn mở.
+- DISC-05 (validator/cache/counter, preview root nóng) vẫn mở.

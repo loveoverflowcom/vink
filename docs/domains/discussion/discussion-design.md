@@ -91,7 +91,7 @@ sở hữu các delta visual khác; #129 giữ input/clipboard/recovery chưa tr
 | --- | --- | --- |
 | D2T-03-public | SSR chỉ gọi anonymous read, roots + tối đa 3 preview từ provider | Không serialize own-pending hoặc identity; bài vẫn đọc được nếu discussion lỗi |
 | D2T-03-sharing-open / sharing-closed | Sharing chỉ là intent, comments mode là fact riêng | Giữ input ở cùng vị trí; Closed chặn gửi, không xóa chữ/thread |
-| D2T-03-no-authority | Production chưa có authority/session | Khách được soạn cục bộ và bấm Gửi để mở Auth kể cả khi nháp trống. Gate đóng được giải thích trong Auth. Chỉ gửi khi có quyền và nháp hợp lệ sau một lần bấm mới. |
+| D2T-03-no-authority | Khách, chưa có phiên | Khách được soạn cục bộ và bấm Gửi để mở Auth kể cả khi nháp trống. Gate đóng được giải thích trong Auth. Chỉ gửi khi có quyền và nháp hợp lệ sau một lần bấm mới. |
 | D2T-03-paging | Cursor opaque, roots/replies cũ → mới | Dedupe theo ID, không suy has-more từ count; lỗi tải thêm hiện cạnh nút (`#root-pagination` sau `#root-list`; lỗi replies trong `.vk-discussion-root`), giữ phần đã tải và bấm lại gọi đúng cursor cũ; `#comments-mode` giữ lỗi làm mới cả vùng. Lỗi đọc không mô tả kết quả ghi chưa rõ; lỗi phiên/quyền giữ lý do riêng |
 | D2T-03-load-retry | Đọc ban đầu lỗi: bài vẫn đọc được | “Thử lại” gọi lại resource nhận xét tại chỗ sau hydration |
 | D2T-03-context | Reply-to-reply vẫn thuộc root ban đầu | Chỉ đổi target, giữ text; context unavailable không tiết lộ tên/snippet cũ |
@@ -106,8 +106,7 @@ sở hữu các delta visual khác; #129 giữ input/clipboard/recovery chưa tr
 Input native/HTML giữ newline, Unicode, composition; Enter chỉ xuống dòng, không
 shortcut gửi. State đổi không remount textarea. Draft là bộ nhớ của route hiện tại,
 không phải đã lưu; rời trang có thể mất chữ. Không nhận localStorage/cookie hay URL
-để giả auth. Chưa có nguồn actor/session production: write adapter/controller có
-seam kiểm chứng riêng, không biến preview thành integration.
+để giả auth. Lệnh ghi dùng phiên Identity; khách nhận `401`.
 
 ## Đối chiếu và giới hạn bằng chứng
 
@@ -121,7 +120,7 @@ PR #56 đã merge tại `27927c4` để sửa editor selection/resize; base đã
 Trạng thái gửi/duyệt mở rộng cho thiết kế sau (Refused, Held, quy tắc thử lại, ma trận cho designer)
 nằm ở [brief #120](submission-design.md); brief không đổi phần đã triển khai ở đây.
 
-Discussion HTTP có deadline 30 giây cho mỗi transport attempt. Timeout/abort giữ outcome chưa rõ và snapshot/key; timer bị hủy cùng feature owner. Thu ô trả lời chỉ đổi trình bày, không hủy transport. Scope đã được kiểm ở controller; production chưa có luồng đổi account/session để nghiệm thu runtime.
+Discussion HTTP có deadline 30 giây cho mỗi transport attempt. Timeout/abort giữ outcome chưa rõ và snapshot/key; timer bị hủy cùng feature owner. Thu ô trả lời chỉ đổi trình bày, không hủy transport. Scope đã được kiểm ở controller.
 
 ## Trạng thái sau khi gửi trên Reader Web
 
@@ -149,7 +148,7 @@ lát: A ([#359](https://github.com/loveoverflowcom/vink/issues/359), Ưng + anat
 ([#360](https://github.com/loveoverflowcom/vink/issues/360), trạng thái). Lát này chỉ đưa **logic
 và facts** vào controller/patterns, nối tối thiểu vào Reader Web để hành vi quan sát được. Geometry
 R4 (nhóm nút liền góc trong 6px, nhóm Phản hồi tonal, desktop thụt theo cột tên, vùng tonal theo màu,
-skeleton 300 ms, vòng tiến trình thay icon) còn `NOT_IMPLEMENTED` và thuộc lát UI kế tiếp.
+skeleton 300 ms, vòng tiến trình thay icon) thuộc lát UI kế tiếp.
 Quyết định: [delta “Ưng”](../literary-endorsement/architecture.md#delta-thuật-ngữ-20112026--359)
 và `VDR-DISCUSSION-R4@r1` (`PRODUCT_CONFIRMED`, signoff 20/11/2026).
 
@@ -167,7 +166,7 @@ và `VDR-DISCUSSION-R4@r1` (`PRODUCT_CONFIRMED`, signoff 20/11/2026).
 | Đọc: rỗng khi có kết quả không lỗi. Phân trang theo cursor | `pages/discussion.rs` (`shows_empty`, `has_more_roots`) | “Chưa có nhận xét công khai” và `#root-list[data-has-more]` |
 | Bình luận đã tắt: “Bạn đã tắt…” chỉ khi API `viewer_is_work_author` | `closed_comments_message`, `DiscussionController.viewer_is_author` | Dòng trạng thái và lý do khóa ô soạn |
 
-Chưa làm trong lát này: “Sao chép nháp” (clipboard, cần browser thật), skeleton trễ 300 ms, góc
+Chưa làm trong lát này: góc
 tác giả đủ năm trạng thái ảnh 08 (đang đổi/xung đột/hệ thống khóa vẫn dùng `mutation_*` hiện có),
 trang ẩn ảnh 10 với nhãn Ưng dạng chữ, anatomy/geometry R4 của lát A và CMP product. Phản hồi chờ
 duyệt hiện cạnh ô soạn và trong “Bạn đã gửi”, không chèn hàng tạm vào nhánh.

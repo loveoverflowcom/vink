@@ -6,7 +6,7 @@ Thiết kế phát hành ở trạng thái `DESIGN_PROPOSED`. [VDR-EDGE-FRONTEND
 
 | Yêu cầu | Owner | Hành vi |
 | --- | --- | --- |
-| Document và deep link | Cloudflare Pages | GET/HEAD chấp nhận HTML nhận cùng index tĩnh, HTTP 200. WASM mount App/router ở URL hiện tại. Trang không tồn tại có thông báo từ router. |
+| Document và deep link | Cloudflare Pages | Trang công khai động: Worker hỏi App bằng HEAD, trả đúng 301/200/403/404/410 (lỗi origin 503) và gắn canonical, `og:url`. Trang tĩnh khác trả shell 200. WASM mount App/router ở URL hiện tại. Trang không tồn tại có thông báo từ router. |
 | Home, tìm kiếm, thẻ, tác giả, quan hệ và Reader | Router và resource của `vink-web` | Gọi HTTP API v1. UI cập nhật metadata, pending, trang thay thế, lỗi và điều hướng alias theo câu trả lời. Khi vào lại Reader, chỉ hiển thị thân bài sau khi xác minh lại với API. |
 | Tôi, Bàn viết, kiểm duyệt, tương tác theo phiên | API trên VPS và browser | Index chỉ mang cấu hình hiển thị công khai. Cookie host-only, Origin, kiểm tra phiên, quyền và version ở backend. Nội dung riêng chỉ đi vào trang sau khi được API cho phép. |
 | JS/WASM/CSS/font/hình/CodeMirror | Pages Static Assets qua inventory hiện hữu | URL tuyệt đối theo revision. Import editor theo URL của module để tab cũ tiếp tục tải đúng code. Đường dẫn asset thiếu trả lỗi. |
@@ -14,7 +14,7 @@ Thiết kế phát hành ở trạng thái `DESIGN_PROPOSED`. [VDR-EDGE-FRONTEND
 
 ## Đánh đổi của Reader
 
-Index tĩnh có tiêu đề chung và hướng dẫn bật JavaScript. Người đọc cần tải WASM và nhận câu trả lời của API trước khi thấy văn bản. Trình thu thập chỉ đọc HTML ban đầu sẽ thấy preview chung. HTTP status của document mô tả việc tải shell. API trả trạng thái của tác phẩm, kể cả khi quyền đọc thay đổi hoặc backend ngừng phục vụ. Mốc cần đo là **văn bản đầu tiên thật sự hiển thị** bên cạnh TTFB, FCP, LCP và thời điểm tương tác. [PRD §9](../product/requirements.md)
+Index tĩnh có tiêu đề chung và hướng dẫn bật JavaScript. Người đọc cần tải WASM và nhận câu trả lời của API trước khi thấy văn bản. Trình thu thập chỉ đọc HTML ban đầu sẽ thấy preview chung. API trả trạng thái của tác phẩm, kể cả khi quyền đọc thay đổi hoặc backend ngừng phục vụ. Mốc cần đo là **văn bản đầu tiên thật sự hiển thị** bên cạnh TTFB, FCP, LCP và thời điểm tương tác. [PRD §9](../product/requirements.md)
 
 ## Phân phối mã theo hành trình
 

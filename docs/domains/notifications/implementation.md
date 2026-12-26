@@ -8,100 +8,11 @@ v1 và hành vi người dùng cho chuông, inbox, quyết định riêng và da
 ngữ nghĩa envelope, receipt/ACK, snapshot/version, cursor, lỗi và bộ ví dụ JSON dùng được ngoài Web.
 Tài liệu này giữ ánh xạ và bằng chứng tối thiểu theo lát triển khai. Tra hiệu lực ở [README miền](README.md), hợp đồng ở owner nêu trên. Các kết quả theo PR phía dưới là lịch sử theo SHA, không phải chứng nhận toàn miền ở HEAD.
 
----
-
-## 1. Snapshot kho quyết định TOML dùng khi bàn giao
-
-**Lịch sử #345.** Snapshot, digest và trạng thái trước các delta #365/#732 ở [bảng gốc đã ghim](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L14-L31). Không dùng bảng snapshot để suy current/head. Tra [README miền](README.md) hoặc `cargo xtask decision query --domain notifications` trên checkout. Không thay proposal/signoff.
-
-## 2. Hiện trạng khả năng chạy thật trên `develop`
-
-Đọc theo owner: App producer/relay (§6), service Notifications và DB riêng (§7), Gateway (§8), Ưng nhận xét (§9), UI Web (§11–12). Source có các lát này; việc mở runtime, quyền production, delta mới và kết quả kiểm thuộc từng lát. [API/RPC inventory](../../api/protobuf-inventory.md) và [feature map](../../engineering/feature-map.md) dẫn tới contract/caller. Web Push có [hợp đồng #943](web-push.md), phần ghi và thu hồi nghĩa vụ #954, và [transport HTTPS #959](../../../services/vink-notifications/README.md#vận-hành-transport). Lát Web #940 thêm [công tắc theo thiết bị và Service Worker](web-push.md#lát-web-940). Danh sách tuyến browser/provider đủ điều kiện ở lát #959 còn rỗng. Thông báo Follow vẫn `DEFERRED`. [Baseline NOT_IMPLEMENTED trước #346–#348](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L32-L46) chỉ phục vụ truy vết.
-
-## 3. Bảng truy vết đầy đủ (`AC-01`)
-
-Bảng truy vết dưới đây ghi trạng thái tại mốc bàn giao #345. Tra §6–12 và [README miền](README.md) để đối chiếu mức triển khai và revision hiện hành.
-
-### 3.1. Truy vết `N1–N8` (Quyết định nghiệp vụ cốt lõi)
-
-| ID | Yêu cầu PRD | Owner | Trạng thái 4 chiều | Issue / Phần để sau |
-| --- | --- | --- | --- | --- |
-| `N1` | `NOTIF-01` | PRD §16, `notifications.md` §1 & §4.1 | `PRODUCT_CONFIRMED` (brief `#305` R3) · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | `#346` (5 nhóm phát v1), `#347` (type admin reserved `P-05`). Follow & gửi admin `DEFERRED`; Hữu ích `REMOVED_FROM_SCOPE`. |
-| `N2` | `NOTIF-02`, `NOTIF-03` | PRD §16, `notifications.md` §4.1 & §4.3 | `PRODUCT_CONFIRMED` · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | `#346` (tính recipient tại commit nguồn, loại self/dedup `PrincipalId`). |
-| `N3` | `NOTIF-02`, `NOTIF-03` | PRD §16, `notifications.md` §4.1 & §5.2 | `PRODUCT_CONFIRMED` · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | `#346` (eligibility tại commit, `COM-11`), `#348` (quyền riêng chi tiết quyết định `P-12A`). |
-| `N4` | `NOTIF-07` | PRD §16, `notifications.md` §2 & §3, `contracts/.../notifications.md` §2 | `PRODUCT_CONFIRMED` · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | `#346` (invalidation plumbing), `#348` (BFF kiểm quyền & hydrate theo lô, không rò nội dung/danh tính). |
-| `N5` | `NOTIF-04`, `NOTIF-05` | PRD §16, `notifications.md` §4.1 & §5.2, `contracts/.../notifications.md` §2.2 | `PRODUCT_CONFIRMED` · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | `#347` (Write-time Rollup, duy nhất 1 nhóm unread/`group_key`, `actors_preview <= 3`, `actor_count`), `#348` (tách khỏi full list Thấm `P-08`). |
-| `N6` | `NOTIF-06` | PRD §16, `notifications.md` §5.1, `contracts/.../notifications.md` §2.2–2.3 | `PRODUCT_CONFIRMED` · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | `#347` (Seen watermark vs Read item version), `#348` (API Gateway), Web/Design (`AC-17`). |
-| `N7` | `NOTIF-01` | PRD §16, `notifications.md` §1 | `PRODUCT_CONFIRMED` · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | Mặc định bật mọi loại đã triển khai (`#346`/`#347`); preference UI `DEFERRED`; không bật `admin.notice.reserved`. |
-| `N8` | `NOTIF-09` | PRD §16, `notifications.md` §5.2, `contracts/.../notifications.md` §1.2 | `PRODUCT_CONFIRMED` · `VDR-NOTIFICATIONS@r1 PENDING` · `NOT_IMPLEMENTED` · `NOT_RUN` | `#346` (activation epoch, không backfill), `#347` (purge ≤ 180 ngày từ lúc tạo nhóm, receipt horizon). |
-
-### 3.2. Truy vết `K1–K6` (Hướng kiến trúc)
-
-| ID | Owner sở hữu | Trạng thái 4 chiều | Lựa chọn kỹ thuật mở liên quan | Issue phụ trách |
-| --- | --- | --- | --- | --- |
-| `K1` | `notifications.md` §2, `VDR-NOTIFICATIONS-CONTRACT@r1` | Sản phẩm: N/A · Kiến trúc: `DESIGN_PROPOSED` (`ARCHITECTURE_DIRECTION_CONFIRMED` trong brief, `PENDING` ở TOML) · `NOT_IMPLEMENTED` · `NOT_RUN` | `T-08 / CHOICE-22` | `#347` (DB riêng trên cùng instance PG, role/migration/backup riêng). |
-| `K2` | `notifications.md` §2, `VDR-NOTIFICATIONS-CONTRACT@r1` | Như trên | `T-07 / CHOICE-21` | `#347` (process/binary Rust `vink-notifications` độc lập). |
-| `K3` | `notifications.md` §2 & §3, `contracts/.../notifications.md` §1 | Như trên | `T-01 / CHOICE-15`, `T-02 / CHOICE-16`, `T-03..05` | `#346` (App outbox/relay) + `#347` (atomic receipt + effect, fenced ACK). |
-| `K4` | `notifications.md` §2 & §4, `contracts/.../notifications.md` §1.1 & §2.4 | Như trên | `T-01`, `T-06 / CHOICE-20` | `#346` (minimal event + recipient), `#348` (BFF authz + batch hydration). |
-| `K5` | `notifications.md` §2 & §6, `contracts/.../notifications.md` §2.1 | Như trên | `T-06`, `T-07 / CHOICE-21` | `#348` (Gateway-only client, tách inbox có phiên vs public Thấm list Endorsement cho khách). |
-| `K6` | `notifications.md` §7, `contracts/.../notifications.md` §2.3 & §2.7 | Như trên | `T-06`, `T-08` | `#348` (count endpoint nhẹ), Design/Web (polling 30–60s khi mở/ẩn/offline). |
-
-### 3.3. Truy vết `P-01..P-14` (`CHOICE-01..14`, cập nhật R3)
-
-| ID / Choice | Kết quả R3 & Delta với `CHOICE-12` | Owner tài liệu | Issue / Phần để sau |
-| --- | --- | --- | --- |
-| `P-01 / CHOICE-01` | **B (`PRODUCT_CONFIRMED`):** Reply của A vào reply B dưới root C → gửi B+C, loại A, dedup Principal; cấu trúc vẫn 1 tầng phẳng. | PRD `NOTIF-02`, `notifications.md` §4.1 & §4.3 | `#346` |
-| `P-02 / CHOICE-02` | **B (`PRODUCT_CONFIRMED`):** Thấm chỉ báo 1 lần suốt vòng đời `(actor, loại, WorkId+RevisionId)`; relike đối soát âm thầm; Hữu ích ngoài scope. | PRD `NOTIF-05`, `notifications.md` §4.1, §4.3, §5.2 | `#346`, `#347` (`T-04`, `T-08`) |
-| `P-03 / CHOICE-03` | **A (`PRODUCT_CONFIRMED`):** Nhóm unread giảm count/bù preview, về 0 thì ẩn/hết hiệu lực (không giả `Read`); nhóm đã đọc giữ lịch sử hợp lệ trong retention. | PRD `NOTIF-05`, `notifications.md` §4.1 & §5.2 | `#347` (`T-04`) |
-| `P-04 / CHOICE-04` | **B (`PRODUCT_CONFIRMED`):** Cho trễ count để tiết kiệm tài nguyên theo hạn hữu hạn công bố; tách `stale`/`unavailable` với `0`; quyền nội dung vẫn kiểm hiện hành. | PRD `NOTIF-06`, `notifications.md` §5.1, `contracts/.../notifications.md` §2.3 | `#347` + `#348` (`T-06`, `T-08`) |
-| `P-05 / CHOICE-05` | **CUSTOM (`TYPE_ONLY_NOW`):** V1 dành trước type quản trị. Hướng về sau chỉ cho chính chủ sản phẩm có quyền admin gửi tới tập người nhận được chỉ định. Luồng gửi/soạn/sửa/rút/ủy quyền/broadcast vẫn `DEFERRED`. | PRD `NOTIF-01`, `notifications.md` §4.1 | `#345` (contract), `#347` (type enum); gửi thực tế `DEFERRED`. |
-| `P-06 / CHOICE-06` | **A (`PRODUCT_CONFIRMED`):** Tuổi nhóm tối đa 180 ngày từ tạo; không gia hạn; không hồi sinh nhóm hết hạn. | PRD `NOTIF-09`, `notifications.md` §5.2 | `#347` (`T-03`, `T-08`) |
-| `P-07 / CHOICE-07` | **A (`PRODUCT_CONFIRMED`):** Root theo bài, reply theo đích trực tiếp trong root, Thấm theo `WorkId+RevisionId`, quyết định gắn đúng revision/decision & nghĩa; đếm người khác nhau. Hữu ích ngoài scope R3. | PRD `NOTIF-04`, `notifications.md` §4.1 | `#346`, `#347` |
-| `P-08 / CHOICE-08` | **CUSTOM (`PUBLIC_PAGINATED_THAM_ONLY` — R3 delta):**<br>• **P-08a:** Danh sách đầy đủ người đang Thấm theo `WorkId+RevisionId` công khai có phân trang cho mọi người đủ quyền đọc (gồm guest); nguồn từ `work_endorsements`, vượt 3 preview inbox.<br>• **P-08b:** **Hữu ích `REMOVED_FROM_SCOPE`** (không triển khai trong Epic `#305`).<br>• **Delta với `LVE-PR-02-03-CHOICE-12`:** giữ nguyên bản ghi lịch sử `LVE-PR-02-03-CHOICE-12@r1` (`DESIGN_PROPOSED`, marker `active`); đề xuất mới `LVE-PR-02-03-CHOICE-12@r2` (`PENDING`) chỉ mở rộng cho Thấm tác phẩm. | PRD §12 & `NOTIF-08`, `literary-endorsement.md`, `notifications.md` §6, `contracts/.../notifications.md` §2.1 & §2.5, `LVE-PR-02-03-CHOICE-12.r2.toml` | `#348` (API phân trang Endorsement), Design/Web (UI danh sách Thấm). Chờ signoff `CHOICE-12@r2`. |
-| `P-09 / CHOICE-09` | **A (`PRODUCT_CONFIRMED`):** Badge đếm nhóm có tín hiệu chưa Seen; mở chuông chỉ ACK Seen tới snapshot. | PRD `NOTIF-06`, `notifications.md` §5.1, `contracts/.../notifications.md` §2.2 | `#347` (`T-05`), `#348`, Design/Web |
-| `P-10 / CHOICE-10` | **A (`PRODUCT_CONFIRMED`):** Bấm dòng ghi `Read` phiên bản đã thấy dù mở đích lỗi; “Đọc tất cả” chỉ tới snapshot đã xác nhận. | PRD `NOTIF-06`, `notifications.md` §5.1–5.2, `contracts/.../notifications.md` §2.2 | `#347` (`T-05`), `#348`, Design/Web |
-| `P-11 / CHOICE-11` | **CUSTOM (`TWO_AXES`):** P-11a chỉ “Cần xử lý” khi tác giả phải hành động (`NeedsAdmin`/hết retry không phải); P-11b `approved → rejected → approved` phát lượt duyệt mới (`approved → approved`/reaffirmation/no-op không phát). | PRD `NOTIF-03`, `notifications.md` §4.1 & §4.3 | `#346` (producer & eligibility) |
-| `P-12 / CHOICE-12` | **A (`PRODUCT_CONFIRMED`):** Màn chi tiết quyết định riêng của người viết theo đúng decision/revision hoặc comment/version; không phục hồi body đã gỡ, không lộ moderator/ghi chú nội bộ. | PRD `NOTIF-03`, `notifications.md` §5.2, `contracts/.../notifications.md` §2.4 | `#348` (endpoint riêng), Design/Web (UI màn chi tiết) |
-| `P-13 / CHOICE-13` | **B (`PRODUCT_CONFIRMED`):** Xóa inbox và danh sách người tương tác của Notifications sau tối đa 180 ngày; receipt/suppression kỹ thuật có hạn độc lập để bảo vệ `P-02B`/khôi phục nhưng không tái dựng inbox đã purge và không xóa lượt Thấm còn hiệu lực ở Endorsement. | PRD `NOTIF-09`, `notifications.md` §5.2, `contracts/.../notifications.md` §1.2–1.3 | `#346`, `#347` (`T-04`, `T-08`) |
-| `P-14 / CHOICE-14` | **A + API dùng lại (`PRODUCT_CONFIRMED`):** Web trước; API/model/đích nghiệp vụ dùng lại cho CMP/mobile; tách public Thấm list cho khách với inbox có phiên. | PRD `NOTIF-10`, `contracts/.../notifications.md` §2 & §3 | `#348` (API & fixture ngoài Web), Design/Web (Web UI); CMP/native UI `DEFERRED`. |
-
-### 3.4. Truy vết `Epic #305 AC-01..AC-19`
-
-| Epic AC | Nội dung tóm tắt | Issue phụ trách thực hiện & kiểm chứng | Boundary mục tiêu | Trạng thái tại `#345` |
-| --- | --- | --- | --- | --- |
-| `AC-01` | Root comment được duyệt → chỉ tác giả bài, loại self, không leak pending/rejected, giữ `COM-11`. | `#346` | Pure + PostgreSQL thật | `NOT_RUN` (chỉ có inventory & ví dụ ở `#345`) |
-| `AC-02` | Approved reply → `P-01B` (`B+C`, 1 tầng phẳng, loại self, dedup Principal). | `#346` | Pure + PostgreSQL thật | `NOT_RUN` (chỉ có ma trận 7 ca ở `#345`) |
-| `AC-03` | 1 nhóm unread/`group_key`; sau Read tạo nhóm mới; race Read/expire/write. | `#347` | PG thật (`vink_notifications`) + race test | `NOT_RUN` |
-| `AC-04` | Concurrent writes, retry, lost ACK, reorder, duplicate ID, payload mismatch. | `#346` + `#347` | Hai process + hai DB PG thật | `NOT_RUN` |
-| `AC-05` | `P-02B` suppression suốt đời & `P-03A` bỏ Thấm giảm/ẩn unread, relike im lặng. | `#346` + `#347` | Pure + hai DB PG thật + clock purge | `NOT_RUN` |
-| `AC-06` | `P-09A` badge/Seen, `P-10A` click Read dù lỗi đích, mark-all snapshot, 2 tab. | `#347` + `#348` (+ Web AC-17) | PG + HTTP Gateway + Web | `NOT_RUN` |
-| `AC-07` | Ẩn/gỡ/hold/mất quyền không rò rỉ; `P-04B` `stale`/`unavailable` ≠ `0`; `N3` quyết định riêng. | `#348` (+ `#346` invalidation) | HTTP Gateway + PG thật | `NOT_RUN` |
-| `AC-08` | Batch authz/hydration không N+1; pagination ổn định; continuation hữu hạn. | `#348` | Query count / EXPLAIN + HTTP/PG | `NOT_RUN` |
-| `AC-09` | Enqueue lỗi rollback tx App; sau commit, Notification/Relay chết không đảo nghiệp vụ. | `#346` + `#347` | Fault injection hai process + PG thật | `NOT_RUN` |
-| `AC-10` | DB/service/role tách biệt, negative cross-connect/DDL, service auth `T-07`, không PII trong log. | `#347` (+ `#346`, `#348`) | `provision.sh` + credential thật + log scan | `NOT_RUN` |
-| `AC-11` | Inventory đủ 5 nhóm runtime + invalidation + `P-05` reserved; chỉ Thấm, bỏ Hữu ích. | **`#345`** (tài liệu/contract) + `#346` (kiểm producer thật) | Tài liệu/contract (**PASS ở `#345`**) · Code (`#346`: `NOT_RUN`) | Phần tài liệu/hợp đồng xong ở `#345`; producer thật chờ `#346`. |
-| `AC-12` | `P-11a` “Cần xử lý”, `P-11b` re-approval, `P-12A` chi tiết quyết định riêng. | `#346` + `#348` (+ Web) | Pure + PG + HTTP Gateway | `NOT_RUN` |
-| `AC-13` | `P-06A` tuổi 180 ngày không gia hạn, `P-13B` purge & receipt horizon, không backfill. | `#346` + `#347` | Controlled clock + PG + restore test | `NOT_RUN` |
-| `AC-14` | `P-05` định nghĩa type quản trị dành trước (`TYPE_ONLY_NOW`); gửi thực tế `DEFERRED`. | **`#345`** (contract) + `#347` (type enum) | Contract (**PASS ở `#345`**) · Type enum (`#347`: `NOT_RUN`) | Phần hợp đồng xong ở `#345`; enum code chờ `#347`. |
-| `AC-15` | Diễn tập migration/backout, backup/restore lệch mốc App/Notification, query/storage budget. | `#347` (+ `#346` replay) | Bản sao DB thật + `pg_dump`/`pg_restore` + EXPLAIN | `NOT_RUN` |
-| `AC-16` | **SSOT/PRD/TOML/spec/inventory/registry trước code (`#345`);** LayoutSpec (`Design`). | **`#345`** (SSOT & UX bằng chữ) + Design sau | Repo checks + `decision validate` (**PASS phần SSOT ở `#345`**); specimen R4 `NOT_RUN` | [LayoutSpec R4](design.md) đã ghi, chờ signoff và bằng chứng ở §10. |
-| `AC-17` | Web qua Gateway, polling 30–60s, ẩn/offline, logout/đổi tài khoản, phím/chạm/focus/100–200%. | `#348` (tiền đề BE & handoff polling) + Design/Web | Chrome headless (`verify web`) | `NOT_RUN` (chờ Design/Web; đã mô tả yêu cầu ở `#345`). |
-| `AC-18` | `P-08` R3 danh sách người Thấm công khai phân trang cho khách/user/chủ bài, độc lập 180d inbox. | **`#345`** (spec/contract/TOML `PENDING`) + `#348` (API) + Design/Web | HTTP/PG (`#348`) + Browser (Design/Web) | Đặc tả & contract xong ở `#345`; API & UI `NOT_RUN`. |
-| `AC-19` | `P-14A` API/model/fixture dùng lại cho CMP/mobile ngoài Web; tách public vs phiên. | **`#345`** (ví dụ hợp đồng) + `#348` (fixture HTTP ngoài Web) | Non-Web HTTP client test (`#348`) | Hợp đồng & 5 bộ ví dụ JSON xong ở `#345`; fixture chạy thật chờ `#348`; CMP UI `DEFERRED`. |
-
----
-
-## 4. Điều kiện bắt đầu và bàn giao sang 3 issue Backend (`#346`, `#347`, `#348`)
-
-**Bàn giao đã qua.** [#346](https://github.com/loveoverflowcom/vink/issues/346) producer/relay, [#347](https://github.com/loveoverflowcom/vink/issues/347) ingestion/rollup, [#348](https://github.com/loveoverflowcom/vink/issues/348) Gateway; implementation và evidence tương ứng ở §6–8. [Kế hoạch phân nhánh và lane dự kiến](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L118-L129). Không tạo lại các nhánh lịch sử.
+Bảng truy vết và bàn giao #345 (§1–§5): [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/notifications/implementation.md#3-bảng-truy-vết-đầy-đủ-ac-01).
 
 ### Hợp đồng đích Web cho quyết định tác phẩm (#477)
 
 Hợp đồng đích phải giữ WorkId, RevisionId và decision version. Tra [Publication/Author Web](../publication/author-web.md) và [Gateway contract](../../../services/vink-app/contracts/http/v1/notifications.md) cho URL và quyền hiện hành. [URL và caller tại #477/#486](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L130-L138) là lịch sử, không sao chép làm route mới.
-
-## 5. Bàn giao riêng cho giai đoạn Design & Web (`Epic AC-16` & `AC-17`)
-
-**Kế hoạch lịch sử.** LayoutSpec hiện hành tại [design.md](design.md), integration Web tại §11–12; scope native, Follow và push tra README miền/current/head thay vì danh sách hoãn tại #345. [Checklist và phạm vi bàn giao #345](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L139-L164).
 
 ## 6. Hiện trạng `#346`: producer, outbox và relay phía App
 
@@ -175,7 +86,7 @@ từ chối khi còn delivery chưa xong.
 | --- | --- | --- |
 | AC-01 | PASS (unit + PG): root chỉ báo chủ bài, loại self; bảng 7 ca §4.3 B; pending/submitted không phát; duyệt lúc bài không đọc được không phát và tái công khai không bù. | Ca "ẩn" ở PG mô phỏng bằng xóa con trỏ trong SQL; `set_private` thật được dùng ở luồng quyết định tác phẩm nhưng chưa kết hợp với duyệt bình luận. |
 | AC-02 | PASS (unit + PG): adverse đúng người viết; P-11 qua evaluator thật + ca người duyệt (approved → rejected, `action_required`); Thấm add/remove/relike với `first_selection`; stale/không đổi không phát. | `Rejected → Approved` qua appeal chỉ có unit; đối soát âm thầm P-02B ở bên nhận (`#347`). |
-| AC-03 | PARTIAL: invalidation cho ẩn/rút/gỡ/hold/đình chỉ; envelope chỉ ID/version/mã (kiểm khóa và chuỗi cấm); cutover theo epoch; type quản trị không có producer. | Cutoff sự kiện trễ và horizon ở bên nhận (`#347`); `PUB-04/05` xóa bài chưa có runtime nên chưa có producer. |
+| AC-03 | PARTIAL: invalidation cho ẩn/rút/gỡ/hold/đình chỉ; envelope chỉ ID/version/mã (kiểm khóa và chuỗi cấm); cutover theo epoch; type quản trị không có producer. | Cutoff sự kiện trễ và horizon ở bên nhận (`#347`); Tác giả xóa bài (`PUB-04/05`) phát invalidation khi con trỏ công khai bị gỡ. |
 | AC-04 | PASS (PG): ép lỗi enqueue làm rollback quyết định; nghĩa vụ còn nguyên khi relay dừng và được giao sau restart. | Notification Service dừng thật (`#347`). |
 | AC-05 | PASS với receiver fixture: mất ACK, lease hết hạn + ACK trễ của worker cũ, retry/backoff/dead letter, requeue, payload mismatch, replay sau restore. | Hai process/hai DB, transport `T-07`, diễn tập restore lệch mốc với `#347`. |
 
@@ -195,7 +106,7 @@ diễn tập AC-06 và số đo ngân sách (§7.3, §7.7). Các mục ở §7.6
 | --- | --- |
 | Sản phẩm | `PRODUCT_CONFIRMED` trong brief `#305` R3; `VDR-NOTIFICATIONS@r1` vẫn `PENDING`. |
 | Kiến trúc | `T-07 = A`, `T-03 = B`, `T-04 = A`, `T-05 = A`, `T-08 = A` (§7.1) là lựa chọn kỹ thuật của `#347`, mức `DESIGN_PROPOSED`; không làm `VDR-NOTIFICATIONS-CONTRACT@r1` thành `ACCEPTED`. |
-| Triển khai | `persistence-api` + `worker-provider` cục bộ: crate/binary [`vink-notifications`](../../../services/vink-notifications/README.md), DB `vink_notifications` với role migrator/runtime trong [`provision.sh`](../../../services/postgres/provision.sh), dump thứ ba trong [`backup.sh`](../../../infra/production/backup.sh), [hợp đồng socket v1](../../../services/vink-notifications/contracts/rpc/v1/README.md), sink socket của relay ([`notification_transport.rs`](../../../services/vink-worker/src/notification_transport.rs)) mà `vink-worker` chạy khi có `VINK_NOTIFICATIONS_INGEST_SOCKET` + `VINK_NOTIFICATIONS_SERVER_UID` (log `notification_relay = "socket"`, không thì vẫn `"no_transport"`). Chưa có image/service trong compose production, chưa có client Gateway (`#348`). |
+| Triển khai | `persistence-api` + `worker-provider` cục bộ: crate/binary [`vink-notifications`](../../../services/vink-notifications/README.md), DB `vink_notifications` với role migrator/runtime trong [`provision.sh`](../../../services/postgres/provision.sh), dump thứ ba trong [`backup.sh`](../../../infra/production/backup.sh), [hợp đồng socket v1](../../../services/vink-notifications/contracts/rpc/v1/README.md), sink socket của relay ([`notification_transport.rs`](../../../services/vink-worker/src/notification_transport.rs)) mà `vink-worker` chạy khi có `VINK_NOTIFICATIONS_INGEST_SOCKET` + `VINK_NOTIFICATIONS_SERVER_UID` (log `notification_relay = "socket"`, không thì vẫn `"no_transport"`). Compose production có service `notifications` và bước migrate. Client Gateway ở [§8](#8-hiện-trạng-348-gateway-inbox-quyết-định-riêng-và-danh-sách-thấm). |
 | Bằng chứng | §7.5. |
 
 ### 7.1. Lựa chọn kỹ thuật
@@ -508,7 +419,7 @@ loại mới, migration `20261202000000` đã nới cả hai), `cargo test -p vi
 | --- | --- |
 | Sản phẩm | [VDR-NOTIFICATIONS-DESIGN@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS-DESIGN.r1.toml) `PENDING`. Badge đỏ và chuông dưới Bàn viết chờ signoff cho đúng revision. |
 | Thiết kế | [LayoutSpec R4](design.md) `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. Preview dùng hướng Final. |
-| Triển khai | `web` ở mức primitive và specimen. Badge, dấu và chuông trong `vink-ui`; nhóm/dòng trong `vink-patterns`. Dùng fixture Ví dụ 2–4 và mẫu Ưng. Tích hợp shell, route, popover và polling vẫn thuộc lát Web. |
+| Triển khai | `web` ở mức primitive và specimen. Badge, dấu và chuông trong `vink-ui`; nhóm/dòng trong `vink-patterns`. Dùng fixture Ví dụ 2–4 và mẫu Ưng. Tích hợp shell, route, popover và polling ở §11–12. |
 | Bằng chứng | Chạy generator `cargo xtask ui-tokens`. Build, test, ảnh và số đo ma trận specimen `NOT_RUN` theo yêu cầu của chủ sản phẩm cho lượt này. |
 
 ## 11. Web R4 (#486)
@@ -520,12 +431,12 @@ giữ `PENDING`. Mức triển khai của lát này là `web`. Mốc thị giác
 
 - **Shell → hộp thư.** `AdaptiveShell` dùng chung `OverlayLayer` và giữ nguyên main khi đổi
   kích thước. `Notifications` dùng scope credential từ `SessionOwner` và một owner danh sách
-  cho popover và `/thong-bao`. Scope đổi dọn dữ liệu và bỏ phản hồi đang bay. Khách/SSR nhận
+  cho popover và `/notifications`. Scope đổi dọn dữ liệu và bỏ phản hồi đang bay. Khách/SSR nhận
   shell và skeleton chung. Không lưu nội dung riêng vào Web Storage, IndexedDB hay HTTP cache.
 - **Hộp thư → Gateway.** Một timer đếm khi tab hiện và có mạng. Trang đầu gửi Seen tới snapshot
   đã nhận. Read sử dụng nhóm/phiên bản đã hiển thị và không đợi đích. Đọc tất cả giữ snapshot và
   khóa lệnh qua retry, sau ACK đọc lại các trang đã mở để cập nhật trạng thái do Gateway xác nhận.
-  Tín hiệu sau snapshot hiện nút cập nhật. Tải thêm dùng đúng cursor và giữ các trang trước khi lỗi.
+  Tín hiệu sau snapshot cập nhật badge; lần mở kế tiếp đọc đầu danh sách mới. Tải thêm dùng đúng cursor và giữ các trang trước khi lỗi.
 - **Đích.** Reader tìm nhận xét chính xác bằng projection hiện hành cùng owner Discussion
   (kể cả khi đích nằm ở trang sau). Thấm giữ đích revision, Reader báo khi revision công khai đã đổi.
   Trang quyết định tác phẩm dùng route và dữ liệu riêng của Bàn viết (#477), giữ thao tác phản đối
@@ -534,10 +445,10 @@ giữ `PENDING`. Mức triển khai của lát này là `web`. Mốc thị giác
 
 ## 12. Đích Thông báo trên mobile (#608)
 
-`AdaptiveShell` ánh xạ /thong-bao và chèn `NavItem` giữa Bàn viết và Tài khoản khi
+`AdaptiveShell` ánh xạ `/notifications` và chèn `NavItem` giữa Bàn viết và Tài khoản khi
 `SessionOwner` cấp `notification_scope`. Đích, badge và rail cùng đọc từ owner `Notifications`.
 `BottomNavigation` sở hữu các ô bằng nhau và chiều cao tính cả safe area. Header các trang
-dùng bố cục riêng của trang. Link native giữ lịch sử và chọn đúng đích ở /thong-bao.
+dùng bố cục riêng của trang. Link native giữ lịch sử và chọn đúng đích ở `/notifications`.
 Guest Inbox kế thừa shared NotFound và CTA la bàn Explore của #603.
 
 Thử `verify web --scenario notifications` cho shell, badge và fence trình duyệt bằng

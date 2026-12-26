@@ -7,8 +7,17 @@ Trang này là **nguồn duy nhất cho setup và lệnh tổng hợp**. Định
 trình người dùng tới source và test. Quyết định D-02–D-19 giữ trạng thái trong
 [decision log](../architecture/decision-log.md); một lựa chọn bootstrap ở đây không phải ADR Accepted.
 
-[Phân tích chi phí Web CI](web-ci-audit.md) đối chiếu các scenario với test tầng dưới,
-trình bày số đo local và đề xuất giảm số lượt build.
+| Chủ đề | Trang |
+| --- | --- |
+| Hành trình → route → owner → test | [feature-map](feature-map.md) |
+| Lệnh theo phạm vi, planner theo diff, guard của repo | [scoped-workflows](scoped-workflows.md) |
+| Chạy lệnh nặng trên máy chung | [local-resource-budget](local-resource-budget.md) |
+| Viết API và Protobuf | [api-engineering](api-engineering.md) · [protobuf-guide](protobuf-guide.md) |
+| Ranh giới Product Web, Preview, Test và script | [web-preview-boundary](web-preview-boundary.md) |
+| Semantics, làm mới, Tailwind của Web | [web-semantics](web-semantics.md) · [product-web-refresh](product-web-refresh.md) · [tailwind-web-foundation](tailwind-web-foundation.md) |
+| Phân phối tĩnh qua Cloudflare | [edge-frontend-implementation](edge-frontend-implementation.md) |
+| Số đo hiệu năng và chi phí CI, ghim theo SHA | [web-performance-baseline](web-performance-baseline.md) · [web-ci-audit](web-ci-audit.md) |
+| Yêu cầu vận hành OPS | [requirements-and-evidence](requirements-and-evidence.md) |
 
 ## Chuẩn bị môi trường
 
@@ -94,10 +103,11 @@ GitHub Actions artifact; cấu hình CI không tự là bằng chứng một run
   `vink-app` không tham số; hàng rào khôi phục ở [Publication](../domains/publication/implementation.md#hàng-rào-khôi-phục)). Mã thoát `0` thành công, `1` lỗi runtime, `2` cấu hình/cách gọi sai. Catalog thẻ chỉ đổi
   qua `vink-app tag …` ([runbook](../domains/discovery/taxonomy-api.md#6-runbook-vận-hành-catalog)); dead letter qua
   `vink-app outbox …` ([runbook](../domains/discussion/outbox.md#runbook)).
-- `vink-worker`: outbox thảo luận, đánh giá kiểm duyệt, relay thông báo, retention, rollup Analytics, đối soát ảnh; production từ
-  chối role đặc quyền. `vink-app serve` và worker không khởi động khi hàng rào khôi phục đóng
-  (DB local đã có dữ liệu trước migration hàng rào: `vink-app recovery open live <ghi chú>`);
-  worker đọc lại hàng rào mỗi 5 giây và dừng khi thấy đóng. `VINK_WORKER_OUTBOX=enabled|disabled`, `VINK_WORKER_OUTBOX_CONCURRENCY` (1..6). `vink-worker media-audit` so toàn bộ ảnh với kho, chỉ đọc, chạy được cả khi hàng rào đóng ([kho ảnh](../../services/vink-media/README.md#5-đối-soát-và-phục-hồi)). `VINK_WORKER_ANALYTICS=enabled|disabled` bật/tắt rollup lượt xem cho trang Thống kê ([registry](../domains/analytics/implementation.md#job-và-rollup-lượt-xem-1028)). Phía `vink-app serve`, `VINK_STAFF_ANALYTICS=enabled|disabled` (mặc định `enabled`) bật/tắt việc phục vụ số của `GET /api/v1/staff/analytics/overview`; `disabled` trả mọi số là `disabled` và không đọc DB. `VINK_STAFF_ANALYTICS_TRAFFIC_URL` là liên kết dashboard traffic tùy chọn (https, không userinfo, ≤ 512 byte; sai thì khởi động lỗi), server không gọi tới nó ([registry](../domains/analytics/implementation.md#staff-api-1029)). `VINK_ANALYTICS_SEARCH=enabled|disabled` (mặc định `enabled`) bật/tắt việc `vink-app serve` đếm mẫu tìm kiếm cho Thống kê: đếm trong bộ nhớ, không SQL trên đường tìm, flush mỗi phút ([registry](../domains/analytics/implementation.md#tìm-kiếm-không-có-kết-quả-1035)).
+- `vink-worker`: outbox thảo luận, đánh giá kiểm duyệt, relay thông báo, retention, rollup Analytics, đối soát ảnh.
+  Production từ chối role đặc quyền. `vink-worker media-audit` so toàn bộ ảnh với kho, chỉ đọc, chạy được cả
+  khi hàng rào đóng ([kho ảnh](../../services/vink-media/README.md#5-đối-soát-và-phục-hồi)).
+- Hàng rào khôi phục đóng ⇒ `vink-app serve` và worker không khởi động. Worker đọc lại hàng rào mỗi 5 giây và
+  dừng khi thấy đóng. DB local có dữ liệu trước migration hàng rào: chạy `vink-app recovery open live <ghi chú>`.
 - `vink-identity serve|migrate|account` ([README](../../services/vink-identity/README.md)),
   `vink-notifications serve|migrate|maintenance` ([README](../../services/vink-notifications/README.md)).
 
@@ -122,6 +132,11 @@ GitHub Actions artifact; cấu hình CI không tự là bằng chứng một run
 | `VINK_STAFF_SIGN_IN` | `enabled` ở local, `disabled` ở production | Cho phép tạo phiên Staff mới; đọc phiên và đăng xuất không phụ thuộc |
 | `VINK_MEDIA_UPLOADS` / `VINK_MEDIA_ROOT` | `disabled` / không có | `VINK_MEDIA_ROOT` mở đường đọc ảnh nháp của chính tác giả, `enabled` mở thêm việc nhận ảnh mới và hiện lối chèn ảnh trong Bàn viết. Thư mục phải tuyệt đối và nằm ngoài `VINK_SITE_ROOT`, sai thì App dừng khi khởi động ([WR-08](../domains/writing/editor-images.md#tiếp-nhận-tại-app-1215), [cấp volume](../../services/vink-media/README.md#hướng-dẫn-vận-hành-trên-vps-vink_media_root)) |
 | `VINK_WORKER_MEDIA` / `VINK_WORKER_MEDIA_TEMPORARY_HOURS` | `report` / không có | Worker đối soát ảnh với `VINK_MEDIA_ROOT`. `reclaim` mới được xóa, `disabled` tắt. Dữ liệu tạm chỉ bị xóa khi đã đặt số giờ chờ ([WR-08](../domains/writing/editor-images.md#đối-soát-và-dọn-tạm-1217)) |
+| `VINK_WORKER_OUTBOX` / `VINK_WORKER_OUTBOX_CONCURRENCY` | `enabled` / `4` | Bật consumer [outbox](../domains/discussion/outbox.md), số lượt song song `1..6` |
+| `VINK_WORKER_ANALYTICS` | `enabled` | Rollup lượt xem cho trang Thống kê ([sổ](../domains/analytics/implementation.md#job-và-rollup-lượt-xem-1028)) |
+| `VINK_STAFF_ANALYTICS` | `enabled` | `disabled` trả mọi số của `GET /api/v1/staff/analytics/overview` là `disabled`, không đọc DB ([sổ](../domains/analytics/implementation.md#staff-api-1029)) |
+| `VINK_STAFF_ANALYTICS_TRAFFIC_URL` | không có | Liên kết dashboard traffic: https, không userinfo, ≤ 512 byte. Sai thì lỗi khởi động. Server không gọi tới URL này |
+| `VINK_ANALYTICS_SEARCH` | `enabled` | Đếm mẫu tìm kiếm trong bộ nhớ, ghi mỗi phút, không SQL trên đường tìm ([sổ](../domains/analytics/implementation.md#tìm-kiếm-không-có-kết-quả-1035)) |
 | `VINK_EVALUATOR` | mock bootstrap | `manual` gửi mọi job cho người, `openai-moderation` gọi API thật ([moderation runtime](../domains/moderation/implementation.md)) |
 | `VINK_LOG_FORMAT` | `text` | `json` cho log có cấu trúc; `RUST_LOG` chỉnh filter |
 
@@ -268,28 +283,25 @@ biên dịch manifest này. Chạy một harness:
 
 ## Owner theo miền
 
-| Miền | Registry / runbook |
+Sổ triển khai của từng miền nằm ở [bản đồ miền](../domains/README.md#bản-đồ-miền). Owner ngoài miền:
+
+| Phần | Owner |
 | --- | --- |
-| Literary core, lưu nháp | [literary-domain-core](../domains/writing/literary-domain-core.md), [document format](../domains/writing/document-format-implementation.md), [draft HTTP budget](../domains/writing/draft-http-budget.md) |
-| Bàn viết | [pagination](../domains/writing/desk-pagination-implementation.md), [feedback read-model](../domains/writing/author-feedback-implementation.md), [compact + Thấm](../domains/writing/desk-endorsement-count.md) |
-| Đọc công khai | [READ-01](../domains/public-reading/conditional-reads.md), [READ-02](../domains/public-reading/read-freshness.md), [SSR Reader](../domains/public-reading/server-rendering.md), [perf baseline](web-performance-baseline.md) |
-| Thảo luận | [core](../domains/discussion/core.md), [Web reads](../domains/discussion/web-reads.md), [post-review](../domains/discussion/post-review.md) |
-| Ghi nhận văn học | [core](../domains/literary-endorsement/core.md), [runtime](../domains/literary-endorsement/implementation.md) |
-| Phân loại, khám phá | [core](../domains/discovery/taxonomy-core.md), [PostgreSQL](../domains/discovery/taxonomy-storage.md), [API](../domains/discovery/taxonomy-api.md), [editor](../domains/discovery/taxonomy-editor.md), [discovery API](../domains/discovery/discovery-api.md), [discovery UI](../domains/discovery/discovery-interface.md) |
-| Xuất bản, kiểm duyệt | [publication core](../domains/publication/core.md), [runtime](../domains/publication/implementation.md), [state read](../domains/publication/state-read.md), [author Web](../domains/publication/author-web.md), [moderation core](../domains/moderation/core.md), [moderation runtime](../domains/moderation/implementation.md) |
-| Quyết định sản phẩm 10/11 | [registry](../decisions/product-decision-coverage.md), [rollout kho quyết định](../decisions/registry-coverage.md) |
-| Auth | [Auth Web](../domains/accounts/web-authentication.md), [auth operations](../domains/accounts/authentication-operations.md), [action inventory](../domains/accounts/authentication-actions.md) |
-| Ấn | [registry](../domains/reputation/implementation.md), [SR-01](../domains/reputation/scoring-research.md) |
-| Social, lưu bài, lượt xem, thông báo | [social graph](../domains/social-graph/implementation.md), [saved works](../domains/saved-works/implementation.md), [work views](../domains/work-views/implementation.md), [notifications](../domains/notifications/implementation.md) |
-| Web và UI | [edge frontend](edge-frontend-implementation.md), [Web/Preview boundary](web-preview-boundary.md), [web semantics](web-semantics.md), [refresh](product-web-refresh.md), [Tailwind](tailwind-web-foundation.md), [expressions](../domains/expressions/implementation.md), [UI system](../../packages/ui-system/README.md) |
-| Triển khai | [production runbook](../../infra/production/README.md), [Cloudflare edge](../../infra/production/cloudflare-edge.md), [test host](../../infra/test/README.md) |
+| UI system, token, Preview | [packages/ui-system](../../packages/ui-system/README.md) |
+| Triển khai | [production runbook](../../infra/production/README.md) · [Cloudflare edge](../../infra/production/cloudflare-edge.md) · [test host](../../infra/test/README.md) |
+| Truy vết quyết định 10/11 → model | [product-decision-coverage](../decisions/product-decision-coverage.md) |
 
 ## Chưa triển khai hoặc chưa kiểm chứng
 
-- Production sign-in mặc định tắt; D-05 Provisional. Còn CMP auth, khôi phục tài khoản (O-11) và
-  qualification production.
-- AI provider thật, UI grant/nhóm kiểm duyệt, ca/UI kiểm duyệt bình luận, route
-  xóa/tombstone, tuyển tập, phân loại V2 ngoài core (thay hashtag), xếp hạng, sửa bình luận.
-- Autosave khi offline, bản khôi phục cục bộ, paste từ Word/Docs, IME thật trên thiết bị (WR-01/02,
-  S-01). Public IndexedDB nằm sau gate tắt.
-- Diễn tập vận hành dài hạn, restore production, hiệu năng trên thiết bị đích, screen reader.
+| Phần | Đã có | Còn thiếu |
+| --- | --- | --- |
+| Đăng nhập | Mật khẩu, mã email, Google, token bot trong code | Mặc định tắt ở production. D-05 `Provisional`. Auth trên CMP, khôi phục tài khoản (O-11) |
+| Evaluator tác phẩm | Mock bootstrap (mặc định), `manual`, `openai-moderation` | Bộ đánh giá tiếng Việt trước khi dùng AI thật (MOD-06) |
+| Kiểm duyệt | Vink Admin cho tác phẩm, nhận xét, phản đối, báo cáo. Product Web cho Moderator duyệt tác phẩm | Evaluator cho nhận xét. Màn duyệt nhận xét trên Product Web |
+| Xếp hạng (RANK, TOP), sửa nhận xét (COM-10) | Model Quint | Runtime và UI |
+| Mobile | Module `:core`, `:shared` | App host phát hành |
+| Soạn thảo (WR-01, WR-02, S-01) | Autosave khi có mạng | Autosave khi offline, paste từ Word/Docs, IME thật trên thiết bị |
+| Đọc công khai | Cache trong phiên | Public IndexedDB nằm sau gate tắt |
+| Vận hành | Backup/restore trong lane `postgres` | Diễn tập dài hạn, restore production, hiệu năng thiết bị đích, screen reader |
+
+Phạm vi từng phần nằm ở [sổ triển khai của miền](../domains/README.md#bản-đồ-miền).

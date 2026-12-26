@@ -37,7 +37,7 @@ phiên bản kỹ thuật như `v17`.
 ## Cây vùng
 
 ```text
-Screen #editor /ban-viet/{id} — bố cục thường hoặc Tập trung
+Screen #editor /desk/{id} — bố cục thường hoặc Tập trung
   Region #editor-toolbar — thanh lưu hiện có
     Region #save-slot — readout, ô hành động lưu
     Region #editor-save-details — disclosure “Chi tiết lưu”, icon thông tin (+ chấm khi thiếu mốc)

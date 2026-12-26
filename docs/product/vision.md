@@ -76,7 +76,7 @@ Trang chủ nên là một bố cục hữu hạn, đủ tốt ngay khi chỉ c�
 
 Biên tập viên có thể chọn một bài cũ để đọc lại với lời dẫn mới. Sức sống của cộng đồng đến từ việc có người thật đọc và trao đổi, không cần liên tục sản xuất bài mới. Không giả lượt đọc, tài khoản, bình luận hoặc đưa bài AI lên như tiếng nói của thành viên có thật.
 
-**Tài khoản tự động có nhãn (24/12/2026).** Hướng đã chọn cho phép một chương trình nộp bài qua [tài khoản bot](../domains/accounts/bot-accounts.md), với điều kiện người đọc nhận ra ngay đó là bot và có người duyệt từng bản. Phần này chưa có implementation. Đề xuất thí điểm là gợi chuyện, đề bài và điểm sách. Bot không giả tiếng nói thành viên và không dùng để lấp feed. Bot tin tức chưa được mở, và việc tin tức có hợp với định vị của Vink hay không vẫn là câu hỏi riêng.
+**Tài khoản tự động có nhãn (24/12/2026).** Hướng đã chọn cho phép một chương trình nộp bài qua [tài khoản bot](../domains/accounts/bot-accounts.md), với điều kiện người đọc nhận ra ngay đó là bot và có người duyệt từng bản. Đã có loại tài khoản, token và 12 thao tác App, mặc định tắt; mức duyệt, nhãn và bộ lọc số liệu chưa có. Đề xuất thí điểm là gợi chuyện, đề bài và điểm sách. Bot không giả tiếng nói thành viên và không dùng để lấp feed. Bot tin tức chưa được mở, và việc tin tức có hợp với định vị của Vink hay không vẫn là câu hỏi riêng.
 
 Nếu bài và bình luận đều chờ duyệt trong pilot, phải có người phụ trách cùng khung xử lý được thông báo cho thành viên. Đo thời gian chờ để biết quy trình có đang làm đứt vòng phản hồi; một hàng đợi kỹ thuật hoạt động chưa bảo đảm người viết nhận được phản hồi kịp lúc.
 
@@ -160,18 +160,18 @@ Các mặc định đề xuất và điều kiện đổi hướng nằm trong [
 Nguồn: `PRODUCT-DECISIONS-20261110`; ánh xạ đầy đủ ở
 [DecisionDelta](product-decision-history.md), yêu cầu có ID ở
 [requirements §14](requirements.md#14-quyết-định-sản-phẩm-10112026). Đây là hướng sản phẩm đã chọn,
-**chưa** phải tính năng đã có: phần lớn chưa có implementation.
+**chưa** phải tính năng đã có: hiện trạng ở [bảng tính năng](../engineering/feature-map.md).
 
 | Chủ đề | Đã chốt | Thay cho |
 | --- | --- | --- |
 | Định vị | Mạng xã hội bài viết ngắn/tản văn; tác giả tổ chức bài bằng **tuyển tập cá nhân** | Mục 2 “tiểu thuyết nhiều chương là hướng phát triển có chủ đích”; mục 10 “nhiều chương cơ bản” ở public beta: **hoãn**, không triển khai |
 | Riêng tư | Bài và tuyển tập có đúng hai mức: **Chỉ mình tôi** / **Công khai**. Công khai bài vẫn qua kiểm duyệt; tuyển tập đổi trực tiếp, không duyệt tên và mô tả ([#1201](https://github.com/loveoverflowcom/vink/issues/1201), 21/12/2026) | Mục 8 “nhóm góp ý kín, liên kết không niêm yết… thiết kế quyền riêng trước khi mở”: không mở |
-| Kiểm duyệt | **Trợ lý AI** là luồng duyệt mặc định cho bài và bình luận, có thể tự quyết định; **quản trị viên** (chủ sản phẩm) có quyền cao hơn và là nơi nhận phản đối. Hiện chỉ có đặc tả và mock; chưa có trợ lý thật, dashboard hay kênh gửi. Từ 25/11/2026 (#536), mock mặc định duyệt mọi bài gửi công khai hợp lệ, kể cả production, cho tới khi nối AI thật | Mục 7 “trong pilot, kết quả có thể chỉ là gợi ý cho người duyệt”; mục 5 “phải có người phụ trách cùng khung xử lý được thông báo”: không mặc định có người trực, không tự đặt thời hạn |
+| Kiểm duyệt | **Trợ lý AI** là luồng duyệt mặc định cho bài và bình luận, có thể tự quyết định; **quản trị viên** (chủ sản phẩm) có quyền cao hơn và là nơi nhận phản đối. Vink Admin và phản đối đã có. Production mặc định dùng mock; OpenAI moderation là tùy chọn, chưa qua MOD-06. Từ 25/11/2026 (#536), mock mặc định duyệt mọi bài gửi công khai hợp lệ, kể cả production, cho tới khi nối AI thật | Mục 7 “trong pilot, kết quả có thể chỉ là gợi ý cho người duyệt”; mục 5 “phải có người phụ trách cùng khung xử lý được thông báo”: không mặc định có người trực, không tự đặt thời hạn |
 | Xóa bài | Tác giả xóa bài đang công khai: nội dung biến mất khỏi mọi nơi phân phối; link cũ mở trang “Nội dung đã được tác giả xoá” và vẫn đọc được các bình luận hợp lệ | Mục 8 “rút bản xuất bản” chưa nói về bình luận |
 | Bình luận | Người viết được sửa bình luận của mình; bản sửa được kiểm duyệt và mang dấu “Đã sửa” | — |
 | Khám phá | **Chủ đề** từ một catalog chung: tác giả chọn chủ đề gốc, AI hoặc Admin gắn chủ đề con để người đọc lọc theo cha hay con (01/12/2026, thay hashtag do tác giả tự viết của 10/11); **Đề xuất** ưu tiên đánh giá cao và gần đây; **Top 100** theo đánh giá cao | Mục 5 trang chủ tuyển chọn; mục 6 “số lượt thích không chiếm vị trí chính”: vote nay là đầu vào xếp hạng, vẫn không là điểm nghệ thuật hay quyền đăng |
 | Đăng nhập | **Username + mật khẩu** là chính; mã email có thể bổ sung sau; username khác bút danh | Đề xuất mã email của D-05 |
-| Tài khoản bot | Bot là loại tài khoản riêng, có nhãn, dùng token có hạn. Mọi bản bot nộp cần Moderator hoặc Admin duyệt. Bot không vào số liệu cộng đồng, Ấn, Đề xuất và Top 100 (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)). Ba proposal còn `PENDING`, chưa có implementation ([đặc tả](../domains/accounts/bot-accounts.md)) | Bổ sung mục 5 và mục 7 |
+| Tài khoản bot | Bot là loại tài khoản riêng, có nhãn, dùng token có hạn. Mọi bản bot nộp cần Moderator hoặc Admin duyệt. Bot không vào số liệu cộng đồng, Ấn, Đề xuất và Top 100 (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)). Ba proposal còn `PENDING`; code hiện có mặc định tắt ([đặc tả](../domains/accounts/bot-accounts.md)) | Bổ sung mục 5 và mục 7 |
 | Tạp Chí | **Hoãn**: chưa có Tạp Chí, tuyển chọn, biên tập; không còn là điều kiện của bản đầu | Mục 3 “Tạp Chí”, mục 4 “tuyển tập nhỏ”, vai trò “hỗ trợ tuyển chọn” của AI ở mục 7 |
 | Nhóm tuổi | **Hoãn**: chưa quyết định phục vụ nhóm tuổi nào; chưa làm age gate hay thu thập ngày sinh. Hoãn không có nghĩa mở cho mọi độ tuổi | Mục 2 “nhóm beta đầu có thể là người trưởng thành được mời”; câu hỏi 1 ở mục 12 |
 

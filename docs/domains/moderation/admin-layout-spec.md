@@ -230,7 +230,7 @@ Hai luồng Staff khác nhau cùng đổ về một hộp: phản hồi tài kho
 (`GET /staff/moderation/reports`). Màn gửi báo cáo ở Product Web và hàng chờ Product Moderator thuộc phạm vi riêng.
 Bản nháp giữ phương án **B** (danh sách mở trang chi tiết riêng) như PR 1–2.
 
-Ghép thật ở #881 (`apps/vink-admin-web`, `/phan-hoi`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01, A-16). LayoutSpec vẫn ở `DESIGN_PROPOSED`, chưa có xác nhận của chủ sản phẩm cho màn này.
+Ghép thật ở #881 (`apps/vink-admin-web`, `/feedback`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01, A-16). LayoutSpec vẫn ở `DESIGN_PROPOSED`, chưa có xác nhận của chủ sản phẩm cho màn này.
 
 ```text
 LayoutSpec: Vink Admin · Phản hồi r1 — bộ lọc loại/trạng thái → hộp tiếp nhận → trang chi tiết riêng → xử lý (selected theo #832/#835; chủ sản phẩm chưa duyệt)
@@ -374,7 +374,7 @@ Phạm vi [#1030](https://github.com/loveoverflowcom/vink/issues/1030), lát 6/1
 [Epic #971](https://github.com/loveoverflowcom/vink/issues/971). Trạng thái **`DESIGN_PROPOSED`,
 `NO_APPROVED_REFERENCE`**: chủ sản phẩm chưa duyệt revision nào của màn này, và
 [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) vẫn `PENDING`.
-Phần đã chốt lấy từ LAYOUT_SPEC của #971: shell bốn nhóm Admin R2, route `/he-thong/thong-ke`, lối vào từ
+Phần đã chốt lấy từ LAYOUT_SPEC của #971: shell bốn nhóm Admin R2, route `/system/analytics`, lối vào từ
 trang Hệ thống, không thêm mục điều hướng cấp một, Q01, Q02 và Q09.
 
 Nguồn đối chiếu tại `develop@2c61260f`:
@@ -401,7 +401,7 @@ và chủ sản phẩm muốn nhìn nhiều khối cùng lúc.
 
 ```text
 LayoutSpec: Vink Admin · Hệ thống → Thống kê r1 — một cột khối (selected theo #1030; chủ sản phẩm chưa duyệt)
-Context: Staff có ghế Admin hiện hành (ADM-01@r3) trong shell bốn nhóm R2, route `/he-thong/thong-ke`.
+Context: Staff có ghế Admin hiện hành (ADM-01@r3) trong shell bốn nhóm R2, route `/system/analytics`.
   Trang đọc `GET /api/v1/staff/analytics/overview?period=7d|30d|today` (Protobuf, `no-store`), chỉ số thật
   của server, không có dữ liệu minh họa.
 Intent: trang đọc chỉ số, không có thao tác ghi. Người xem chọn kỳ rồi đọc từng khối: số, đơn vị, so sánh,
@@ -661,7 +661,7 @@ hiện là mẫu riêng của Admin.
 | A-16 | Bản nháp r1 gộp hai luồng `GET /staff/feedback` và `GET /staff/moderation/reports` thành một danh sách và lọc loại/trạng thái trên client. Máy chủ chỉ nhận `cursor`/`limit` (1–50, mặc định 20), trả mọi trạng thái theo `report_id` giảm dần và không có tham số loại hay trạng thái | #881 chọn CHOICE-01 hai tab theo luồng, mỗi tab một cursor; lọc trạng thái chỉ trên trang đã tải. Hộp gộp cần hợp đồng lọc/thứ tự từ #800 |
 | A-17 | `reason` trong một mục `staff.history[]` được coi là có thể vắng (mục cũ); UI hiện “người thực hiện không ghi lý do” thay vì lỗi. Fixture hợp đồng luôn có `reason` | #881 giữ cách hiện này; nhãn loại, lý do, trạng thái hoặc kết luận chưa biết hiện giá trị thô |
 | A-18 | Hợp đồng chỉ trả `actor_id` và `reporter_id`; tên “Moderator mẫu”, “Admin khác (mẫu)” trong lịch sử là nhãn của fixture | #881 hiện mã đầy đủ (`actor=`, `grant=`) cho tới khi có nguồn tên hiển thị Staff |
-| A-19 | Chi tiết không trả các phiên bản quyết định đã ghi trên đối tượng | #881 đọc lịch sử Works/nhận xét của đối tượng để gợi ý quyết định (vẫn cho nhập tay), liên kết sang `/kiem-duyet/tac-pham` hoặc `/kiem-duyet/nhan-xet`; App kiểm lại ở commit (`report_decision_mismatch`). Luồng chuyển lên đã lọc tự né ở máy chủ; luồng phản hồi khóa kết luận khi người gửi là chính Admin |
+| A-19 | Chi tiết không trả các phiên bản quyết định đã ghi trên đối tượng | #881 đọc lịch sử Works/nhận xét của đối tượng để gợi ý quyết định (vẫn cho nhập tay), liên kết sang `/moderation/works/:work_id` hoặc `/moderation/comments/:comment_id`; App kiểm lại ở commit (`report_decision_mismatch`). Luồng chuyển lên đã lọc tự né ở máy chủ; luồng phản hồi khóa kết luận khi người gửi là chính Admin |
 
 > **Các giả định fixture Preview đã gỡ ở `#882`:** `A-01` (5 mục/trang fixture; API thật dùng 30–50/tối đa 100), `A-02` (tìm `@` ở client Preview), `A-08` (mật khẩu/mã email giả `042 917`), `A-14` (nút mô phỏng AI trong `#mod-automation`), `A-20` (nút giả lập 409 và kịch bản `feedback-*` của Preview). Giữ mã tham chiếu tại [snapshot lịch sử](https://github.com/loveoverflowcom/vink/blob/f03e7916759eae53b48c949ad5916e3586a64f15/docs/domains/moderation/admin-layout-spec.md#L503-L521).
 
