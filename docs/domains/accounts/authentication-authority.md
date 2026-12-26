@@ -371,7 +371,8 @@ khai trên Identity (`vink-identity`) và App (`vink-app`):
 - Bảng `account_passwords` (FK `accounts`, username UNIQUE, password_hash, version) và `password_login_attempts` (throttling 10 lần sai / 15 phút).
 - Đăng nhập kiểm Argon2id với hash giả khi username không tồn tại. Với cùng đầu vào, cả hai nhánh
   thử cùng các dạng mật khẩu. Nhánh tương thích 10–128 byte cho phép dùng chính mật khẩu của hash
-  cũ trước NFKC. Đăng ký áp mức 15–128 ký tự, cao hơn mức 10–128 đã chốt ở `O-12@r5` (§13).
+  cũ trước NFKC. Đăng ký và đặt lại mật khẩu áp mức 10–128 ký tự sau NFKC và từ chối mật khẩu phổ biến
+  theo `O-12@r5` (§13).
 - Identity contract v1: `POST /identity/v1/password/register` và `POST /identity/v1/password/sign-in`.
 - App HTTP v1 edge: `POST /api/v1/auth/password/register` và `POST /api/v1/auth/login`, rate limit theo mạng nguồn (`PASSWORD_REGISTER` 5/giờ, `PASSWORD_LOGIN` 15/15 phút) trong PostgreSQL, phát cookie `__Host-vink_session`, thu hồi phiên cũ.
 - `VINK_AUTH_SIGN_IN` vẫn mặc định `disabled` trong production. [Auth Web](web-authentication.md)
@@ -428,7 +429,7 @@ production, rồi bị ngừng nhận và xóa. Điều kiện vận hành ở
 
 **Không đổi:** authority native, subject, binding, phiên opaque và trạng thái `PROVISIONAL` của D-05.
 
-**Chưa có code.** Hiện trạng ở §12 vẫn đúng: Identity tìm tài khoản và đếm lần sai theo username, và đòi mật khẩu mới từ 15 ký tự.
+**Hiện trạng.** Identity đã áp dụng độ dài mật khẩu mới ở §13 nhưng vẫn tìm tài khoản và đếm lần sai theo username.
 Các lát: [#1357](https://github.com/loveoverflowcom/vink/issues/1357) (Identity, App), [#1358](https://github.com/loveoverflowcom/vink/issues/1358) (Web), [#1359](https://github.com/loveoverflowcom/vink/issues/1359) (Admin), [#1360](https://github.com/loveoverflowcom/vink/issues/1360) (xóa tên cũ).
 
 ## Nguồn (truy cập 07/11/2026)

@@ -1190,7 +1190,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   }
   const localPosts = captureRequest(page, 'POST', API + '/register');
   await credentials(page, REGISTER, userA, SECRET_A);
-  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', 'muoi-bon-ky-tu', SECRET_A]]) {
+  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', 'chin-kytu', SECRET_A]]) {
     await fill(page, REGISTER + suffix, bad);
     await page.click(REGISTER + '-submit');
     await page.waitFor(`document.activeElement === ${q(REGISTER + suffix)} && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'local ' + suffix);

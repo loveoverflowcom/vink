@@ -5,7 +5,7 @@ Mỗi bước cho thấy một việc chính có thể làm ngay.
 
 **Còn chờ code.** [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
 (`PRODUCT_CONFIRMED`, 26/12/2026) bỏ tên đăng nhập: màn đăng nhập là Email và Mật khẩu, bước 3 là “Tạo mật khẩu” chỉ có
-mật khẩu. Cây vùng và các đoạn dưới còn ghi Tên đăng nhập và mức 15 ký tự vì mô tả code hiện tại; [#1358](https://github.com/loveoverflowcom/vink/issues/1358)
+mật khẩu. Cây vùng và các đoạn dưới còn ghi Tên đăng nhập vì mô tả code hiện tại; [#1358](https://github.com/loveoverflowcom/vink/issues/1358)
 đổi chúng cùng code.
 
 **References.** [Auth Web R2](https://drive.google.com/drive/folders/1FqKCK6Z3Znej_RYehYFE66v5qd5OQjL9) là mốc Web **đã duyệt** ngày 19/11/2026 cho khách và bút danh ([#327](https://github.com/loveoverflowcom/vink/issues/327)). Ba ảnh: đăng nhập mobile tối, bút danh mobile sáng, đăng nhập desktop sáng. Đây là thiết kế, không phải ảnh trình duyệt hay bằng chứng phiên. Phần tài khoản đang hoạt động và Giao diện kế thừa Tôi R5; dùng [FloatingTonal](../../../packages/ui-system/shared/components.md) và [quy tắc phản hồi](../../design-system/state-and-feedback.md).
@@ -33,7 +33,7 @@ Product dùng logo, font và màu Vink. Trang `/me` giữ rail/thanh dưới. Th
                              Hạn mã / Gửi lại (Tonal) → Xác minh (Filled, không icon)
                              (Nếu email đã có tài khoản sau khi chứng minh hộp thư: dẫn sang Đăng nhập / Dùng mã email)
                              Đã có tài khoản? Đăng nhập (Text, không icon)
-    #password-register       (Bước 3 trên 3) Email / Đổi email → Tên đăng nhập → Mật khẩu (15–128 ký tự) →
+    #password-register       (Bước 3 trên 3) Email / Đổi email → Tên đăng nhập → Mật khẩu (10–128 ký tự) →
                              [Khối #registration-reverify khi phiên đăng ký 30 phút hết hạn:
                               Xác minh lại email → email đã che → Gửi mã mới → OtpField → Xác minh] →
                              Tạo tài khoản (Filled, không icon)
@@ -103,7 +103,7 @@ kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có m�
 **Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
 (`PRODUCT_CONFIRMED`) giữ các bước và thời hạn của r2, bỏ tên đăng nhập. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) áp dụng tại `/me` từ #1244.
 Mật khẩu mới dài 10–128 ký tự theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml)
-(`PRODUCT_CONFIRMED`); code hiện còn đòi 15:
+(`PRODUCT_CONFIRMED`).
 
 - Ba bước đăng ký dùng chung URL `/me` với **ba vạch tiến độ 40 × 6px** (tên đọc `"Bước 1 trên 3"`,
   `"Bước 2 trên 3"`, `"Bước 3 trên 3"`) đặt phía trên hàng logo và tiêu đề, thay dòng chữ `Bước 1/3`.
