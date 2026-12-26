@@ -35,6 +35,22 @@ body {
 .taxonomy-playground input, .taxonomy-playground select { max-inline-size: 100%; }
 
 /* .vkp-page and .vkp-header layout migrated to Tailwind utilities in preview/src/lib.rs. */
+.vkp-nested-scroll {
+  max-block-size: 9rem;
+  overflow-y: auto;
+  transform: translateX(0);
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: var(--vk-radius-md);
+}
+
+.vkp-nested-scroll__body {
+  display: grid;
+  justify-items: start;
+  gap: var(--vk-space-2);
+  padding-block: 4rem 16rem;
+  padding-inline: var(--vk-space-3);
+}
+
 .vkp-header p {
   margin: 0;
   min-inline-size: 0;

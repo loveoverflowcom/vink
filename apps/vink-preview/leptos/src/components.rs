@@ -563,6 +563,15 @@ fn action_menu(options: bool) -> AnyView {
             {row("first", "Ngã tư Kim Mã lúc sáu giờ chiều", true)}
             {row("second", "Tháng Chạp", false)}
             <Button id="menu-after" variant=ButtonVariant::Text>"Sau menu"</Button>
+            // A transformed ancestor shifts fixed layers, and an inner scroller never reaches a
+            // bubbling window listener: both layers must stay on their control here (#1368).
+            <div id="nested-region" class="vkp-nested-scroll" tabindex="0" role="region" aria-label="Vùng cuộn lồng nhau [Mẫu]">
+                <div class="vkp-nested-scroll__body">
+                    {row("nested", "Trong vùng cuộn lồng nhau", false)}
+                    <vink_ui::TooltipIconButton id="nested-tip" icon=IconName::InfoOutline label="Thông tin"
+                        tooltip="Tooltip bám nút khi mở bằng bàn phím" />
+                </div>
+            </div>
         </Stack>
     }
     .into_any()

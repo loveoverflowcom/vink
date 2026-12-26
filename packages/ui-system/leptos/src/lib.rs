@@ -41,6 +41,7 @@ mod navigation;
 #[rustfmt::skip]
 mod navigation_vectors;
 mod notification;
+mod overlay;
 mod root;
 mod state;
 mod stepper;
@@ -85,7 +86,7 @@ pub use media::{
     AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind, AvatarSize, Icon, IconSize,
     ImageFrame, ImageState, ModeratorBadge, Person,
 };
-pub use menu::{Menu, MenuItem, MenuMove, MenuPlacement, MenuRect, MenuTone, place_menu};
+pub use menu::{Menu, MenuItem, MenuTone};
 pub use navigation::{
     AdaptiveScaffold, BottomNavigation, CloseReason, Closed, FocusReturn, NavContext,
     NavDestination, NavItem, NavLayout, NavUtility, NavigationRail, OverlayBusy, OverlayLayer,
@@ -135,6 +136,7 @@ mod levels {
         ("identity_vectors", &[]),
         ("layout", &[]),
         ("navigation_vectors", &[]),
+        ("overlay", &[]),
         ("state_vectors", &[]),
         ("toggle_vectors", &[]),
         ("values", &[]),
@@ -147,7 +149,7 @@ mod levels {
         ("text", &["tokens", "values"]),
         ("theme", &["tokens"]),
         ("loading", &["layout", "state"]),
-        ("navigation", &["icons", "media"]),
+        ("navigation", &["icons", "media", "overlay"]),
         ("root", &["theme"]),
         ("stepper", &["icons", "media"]),
         ("action", &["href", "icons", "loading", "media"]),
@@ -158,10 +160,10 @@ mod levels {
             ],
         ),
         ("field", &["action", "icons", "media"]),
-        ("menu", &["action", "icons", "media"]),
+        ("menu", &["action", "icons", "media", "overlay"]),
         (
             "support",
-            &["action", "feedback", "icons", "media", "state"],
+            &["action", "feedback", "icons", "media", "overlay", "state"],
         ),
         (
             "toggle",

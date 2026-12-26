@@ -515,9 +515,35 @@ fn dialog(scenario: &str) -> AnyView {
                         </span>
                     }
                 />
+                <RemovedDialog />
             </Stack>
         }
         .into_any(),
+    }
+}
+
+/// The owner of a dialog can leave the page while the dialog is open (a route change, a row that
+/// is gone). The dialog goes with it and focus returns to the control that opened it (#1368).
+#[component]
+fn RemovedDialog() -> impl IntoView {
+    let mounted = RwSignal::new(false);
+    view! {
+        <span data-testid="removed-dialog-open">
+            <Button variant=ButtonVariant::Outlined on_press=move |_| mounted.set(true)>"Mở rồi gỡ hộp thoại"</Button>
+        </span>
+        <Show when=move || mounted.get()>
+            <Dialog
+                id="removed-dialog"
+                open=true
+                title="Hộp thoại sẽ bị gỡ [Mẫu]"
+                on_dismiss=move |_: DismissReason| mounted.set(false)
+                actions=move || view! {
+                    <span data-testid="removed-dialog-remove">
+                        <Button on_press=move |_| mounted.set(false)>"Gỡ component"</Button>
+                    </span>
+                }
+            />
+        </Show>
     }
 }
 

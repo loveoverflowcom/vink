@@ -200,7 +200,8 @@
       "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "SearchField",
       "entry": "field.search-field",
-      "consumer": ""
+      "consumer": "library",
+      "reason": "TagSelector vẽ ô tìm chủ đề bằng component này; các màn khác dùng SearchBar."
     },
     {
       "renderer": "leptos",
@@ -977,18 +978,6 @@
       "reason": "Prop của Container."
     },
     {
-      "symbol": "MenuMove",
-      "reason": "Phép tính phím của Menu, có test riêng."
-    },
-    {
-      "symbol": "MenuPlacement",
-      "reason": "Kết quả của place_menu."
-    },
-    {
-      "symbol": "MenuRect",
-      "reason": "Đầu vào của place_menu."
-    },
-    {
       "symbol": "MenuTone",
       "reason": "Trường của MenuItem."
     },
@@ -1007,10 +996,6 @@
     {
       "symbol": "OverrideError",
       "reason": "Lỗi trả về của RoleOverride::validate."
-    },
-    {
-      "symbol": "place_menu",
-      "reason": "Phép tính chỗ đặt menu, có test riêng."
     },
     {
       "symbol": "Placement",
@@ -1588,7 +1573,7 @@
       {
         "owner": "apps/vink-preview/leptos/src/components.rs",
         "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
-        "families": ".vkp-figure .vkp-form .vkp-form-probe .vkp-icon-cell .vkp-narrow .vkp-outline .vkp-row"
+        "families": ".vkp-figure .vkp-form .vkp-form-probe .vkp-icon-cell .vkp-narrow .vkp-nested-scroll .vkp-nested-scroll__body .vkp-outline .vkp-row"
       },
       {
         "owner": "apps/vink-preview/leptos/src/discovery_reputation.rs",

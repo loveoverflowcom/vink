@@ -477,8 +477,8 @@ impl DialogIconTone {
 /// A controlled modal dialog on the native `<dialog>` with `showModal()`: the rest of the page is
 /// inert and focus stays inside. Opening focuses an `[autofocus]` element, the title when the
 /// content needs scrolling, or the first action (put the safe choice first for destructive
-/// confirmations). It starts at the top; closing returns focus to the
-/// element that had it. Escape and outside clicks report [`DismissReason`] only when the policy
+/// confirmations). It starts at the top; closing it, or removing its component while it is open,
+/// returns focus to the element that had it. Escape and outside clicks report [`DismissReason`] only when the policy
 /// allows them; the caller closes by setting `open` to false. One dialog at a time: the
 /// app-wide overlay coordinator is UIS-04.
 #[component]
@@ -519,7 +519,28 @@ pub fn Dialog(
     #[cfg(target_arch = "wasm32")]
     {
         use leptos::wasm_bindgen::JsCast;
-        let returned = StoredValue::new_local(None::<leptos::web_sys::HtmlElement>);
+        type Opened = (
+            leptos::web_sys::HtmlDialogElement,
+            Option<leptos::web_sys::HtmlElement>,
+        );
+        // The open element and where focus came from. Taking it is the one way out, whether the
+        // caller closes the dialog or its component leaves the page while it is open.
+        let opened = StoredValue::new_local(None::<Opened>);
+        let leave = move || {
+            let Some((el, target)) = opened.try_update_value(Option::take).flatten() else {
+                return;
+            };
+            // The rest of the page stays inert, and refuses focus, until the modal closes.
+            if el.open() {
+                el.close();
+            }
+            if let Some(target) = target.filter(|target| target.is_connected()) {
+                let options = leptos::web_sys::FocusOptions::new();
+                options.set_prevent_scroll(true);
+                let _ = target.focus_with_options(&options);
+            }
+        };
+        on_cleanup(leave);
         Effect::new(move |_| {
             let want = open.get();
             let Some(el) = node.get() else { return };
@@ -534,22 +555,14 @@ pub fn Dialog(
                     },
                 );
                 open_modality.set(Some(if keyboard { "keyboard" } else { "pointer" }));
-                returned.set_value(
-                    active.and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()),
-                );
+                let origin = active.and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok());
+                opened.set_value(Some((el.clone(), origin)));
                 if el.show_modal().is_ok() {
                     focus_initial(&el);
                 }
             } else if !want && el.open() {
                 open_modality.set(None);
-                el.close();
-                if let Some(target) = returned.try_update_value(Option::take).flatten()
-                    && target.is_connected()
-                {
-                    let options = leptos::web_sys::FocusOptions::new();
-                    options.set_prevent_scroll(true);
-                    let _ = target.focus_with_options(&options);
-                }
+                leave();
             }
         });
     }
@@ -575,18 +588,20 @@ pub fn Dialog(
     };
     let closed = move |_| {
         // `close` is queued. An earlier close can arrive after this dialog has reopened;
-        // only a dialog which is closed now may dismiss the caller's current intent.
-        if node.get_untracked().is_some_and(|el| el.open()) {
+        // only a dialog which is closed now may dismiss the caller's current intent. It can also
+        // arrive after the component has left the page and its signals are gone.
+        let el = node.try_get_untracked().flatten();
+        if el.as_ref().is_some_and(|el| el.open()) {
             return;
         }
         // Chrome may close a dialog after a repeated, un-activated Escape even though `cancel` was
         // prevented. Keep a required decision open; otherwise report it as an Escape.
-        if !open.get_untracked() {
+        if !open.try_get_untracked().unwrap_or(false) {
             return;
         }
         if !block_dismiss.get_untracked() && dismiss.allows(DismissReason::Escape) {
             on_dismiss.run(DismissReason::Escape);
-        } else if let Some(el) = node.get_untracked()
+        } else if let Some(el) = el
             && el.show_modal().is_ok()
         {
             #[cfg(target_arch = "wasm32")]
