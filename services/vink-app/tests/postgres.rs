@@ -109,6 +109,7 @@ const REVISION_IMAGES_MIGRATION: i64 = 20270109000000;
 const WORK_IMAGE_RECLAIM_MIGRATION: i64 = 20270108000000;
 const PRINCIPAL_KIND_MIGRATION: i64 = 20270110000000;
 const REPUTATION_MEMBER_RECIPIENTS_MIGRATION: i64 = 20270111000000;
+const WORK_REVIEW_LEVEL_MIGRATION: i64 = 20270112000000;
 const ANALYTICS_SEARCH_MIGRATION: i64 = 20270101000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
@@ -442,6 +443,18 @@ async fn legacy_standing_fixture(pool: &PgPool) {
     sqlx::query(
         "CREATE VIEW account_deletions AS
          SELECT NULL::uuid AS principal_id, NULL::uuid AS account_id WHERE false",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Only for current publication readers running against a pre-MOD-17 schema.
+/// Remove both columns before applying the real review-level migration.
+async fn legacy_review_level_fixture(pool: &PgPool) {
+    sqlx::raw_sql(
+        "ALTER TABLE work_publications ADD COLUMN min_review_level text NOT NULL DEFAULT 'automatic';
+         ALTER TABLE work_revision_moderation ADD COLUMN review_level text NOT NULL DEFAULT 'automatic';",
     )
     .execute(pool)
     .await

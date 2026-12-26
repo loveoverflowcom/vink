@@ -164,6 +164,8 @@ pub enum ApiError {
     },
     /// The submission names stored images, which nobody can review yet.
     ImagesNotReviewable,
+    /// Resubmitting an under-level readable revision requires a new revision (CHOICE-04 A).
+    ReviewLevelRequiresNewRevision,
 }
 
 impl From<crate::application::follow::FollowError> for ApiError {
@@ -227,6 +229,7 @@ impl ApiError {
             | Self::DiscussionConflict { .. }
             | Self::PublicationConflict { .. }
             | Self::RevisionRejected
+            | Self::ReviewLevelRequiresNewRevision
             | Self::WorkUnavailable
             | Self::SnapshotConflict { .. }
             | Self::HiddenReadOnly
@@ -533,6 +536,12 @@ impl ApiError {
             Self::RevisionRejected => (
                 "revision_rejected",
                 "the requested revision was rejected by moderation; nothing was written".to_string(),
+                None,
+                Some("revision_id"),
+            ),
+            Self::ReviewLevelRequiresNewRevision => (
+                "review_level_requires_new_revision",
+                "the readable revision does not satisfy the required review level; submit a new revision".to_string(),
                 None,
                 Some("revision_id"),
             ),
@@ -946,6 +955,14 @@ impl From<AuthorPublicationError> for ApiError {
             }
             AuthorPublicationError::InvalidSubmission(issues) => Self::InvalidSubmission(issues),
             AuthorPublicationError::ImagesNotReviewable => Self::ImagesNotReviewable,
+            AuthorPublicationError::ReviewLevelRequired => Self::Validation {
+                field: "review_level",
+                message: "a human review level is required for this account".into(),
+            },
+            AuthorPublicationError::ReviewLevelForbidden => Self::Forbidden,
+            AuthorPublicationError::ReviewLevelRequiresNewRevision => {
+                Self::ReviewLevelRequiresNewRevision
+            }
             AuthorPublicationError::RevisionRejected => Self::RevisionRejected,
             AuthorPublicationError::UnknownRevision => Self::UnknownRevision,
             AuthorPublicationError::WorkUnavailable => Self::WorkUnavailable,

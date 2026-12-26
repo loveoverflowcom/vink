@@ -58,6 +58,26 @@ async fn stage(pool: &PgPool) -> Stage {
         .execute(pool)
         .await
         .unwrap();
+    sqlx::query("UPDATE work_publications SET min_review_level = 'moderator' WHERE work_id = $1")
+        .bind(dev_seed::SAMPLE_WORK)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE work_revision_moderation
+            SET provenance_kind = 'admin',
+                admin_actor = $3,
+                admin_verdict = 'approve',
+                admin_reason = 'Duyệt mẫu cho kiểm thử bot',
+                review_level = 'moderator'
+          WHERE work_id = $1 AND revision_id = $2",
+    )
+    .bind(dev_seed::SAMPLE_WORK)
+    .bind(R1)
+    .bind(dev_seed::OTHER_PRINCIPAL)
+    .execute(pool)
+    .await
+    .unwrap();
     let comment = discussion::published(
         &discussion::discussion(pool).await,
         principal(reader_id(WRITER)),
@@ -447,7 +467,10 @@ async fn the_migration_removes_a_bot_from_open_boards_without_a_gap(pool: PgPool
     assert!(bot_rows(&pool, bot).await > 1, "projected by the old rule");
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [REPUTATION_MEMBER_RECIPIENTS_MIGRATION]
+        [
+            REPUTATION_MEMBER_RECIPIENTS_MIGRATION,
+            WORK_REVIEW_LEVEL_MIGRATION,
+        ]
     );
     assert_eq!(bot_rows(&pool, bot).await, 0);
     // The fixture gives members a score without its Thấm, so only they may drift.

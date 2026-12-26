@@ -11,13 +11,14 @@ use crate::domain::ids::{EvaluationId, RevisionId, WorkId};
 use crate::domain::moderation::case::CaseRefusal;
 use crate::domain::moderation::{
     AdminAuthority, AdminDecision, AdminTransition, AuthorModerationTransition, EvaluationTicket,
-    EvaluationTransition, EvaluatorCapability, EvaluatorResult, ModerationError, WorkModeration,
+    EvaluationTransition, EvaluatorCapability, EvaluatorResult, ModerationError, ReviewLevel,
+    WorkModeration,
 };
 pub use crate::domain::moderation::{
     CanonicalEvaluatorScript, CanonicalEvaluatorVectors, CanonicalScriptResult,
     CanonicalScriptStep, ModerationEvaluator, ScriptKind, ScriptedEvaluator, ScriptedStep,
 };
-use crate::domain::principal::Standing;
+use crate::domain::principal::{PrincipalKind, Standing};
 use crate::domain::publication::{AuthorCommand, Publication};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -63,6 +64,33 @@ pub fn plan_author_publication_under(
         command,
         new_evaluation_id,
         route_to_humans,
+    )?)
+}
+
+/// [`plan_author_publication_under`] carrying the author's account kind and requested review level.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_author_publication_with_level(
+    actor: Option<BoundPrincipal>,
+    publication: &Publication,
+    moderation: &WorkModeration,
+    command: AuthorCommand,
+    new_evaluation_id: Option<EvaluationId>,
+    route_to_humans: bool,
+    owner_kind: PrincipalKind,
+    requested_level: Option<ReviewLevel>,
+) -> Result<AuthorModerationTransition, ModerationPlanError> {
+    let actor = actor.ok_or(ModerationPlanError::Unauthenticated)?;
+    if actor.standing != Standing::Active {
+        return Err(ModerationPlanError::Suspended);
+    }
+    Ok(moderation.decide_author_with_level(
+        publication,
+        actor.principal,
+        command,
+        new_evaluation_id,
+        route_to_humans,
+        owner_kind,
+        requested_level,
     )?)
 }
 

@@ -486,3 +486,41 @@ Khi đổi intent, case cũ hết quyền và job cho revision cũ bị thu hồ
 Khi tác giả chuyển riêng tư hoặc xóa, quyền hết ngay ở snapshot đọc kế tiếp. Lệnh CLI admin remove
 chỉ quản lý ghế admin. Evaluator mặc định là mock theo job; `openai-moderation` gửi tiêu đề và
 nội dung bản đã nộp ([mục 3.2](#32-openai-omni-moderation)).
+
+### Mức duyệt tối thiểu theo tác phẩm và chặn đăng bài bot (#1282)
+
+Mức triển khai `persistence-api` + worker cho lát 06B của [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269)
+([MOD-17](README.md#mod-17)). Đề xuất [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml)
+và [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) vẫn `PENDING`, chưa có signoff.
+
+- **Lưu trữ (`20270112000000_work_review_level.sql`, CHOICE-01 A):** thêm `work_publications.min_review_level`
+  (đơn điệu `automatic < moderator < admin` qua trigger `work_publications_min_review_level_monotonic`),
+  `work_revision_moderation.review_level` (đơn điệu qua trigger `work_revision_moderation_review_level_monotonic`)
+  và `work_revision_decision_history.review_level`. Các tác phẩm cũ mặc định `automatic`.
+  Trigger `check_work_pending_transition()` và `check_work_rereview_evidence()` cho phép mở lại bản duyệt
+  dưới mức khi nâng mức mà không cần tăng `policy_version`, giữ kiểm chứng 8 cột lịch sử gốc và chặn người
+  không phải Admin duyệt lại ca `admin`.
+- **Hàng chờ người (CHOICE-02 A):** tái dùng `CaseOrigin::HumanPolicy` (`'human_policy'`) kết hợp với
+  `review_level`. Mọi lượt gửi của tài khoản `bot` hoặc tác phẩm/bản gửi ở mức khác `automatic` đi thẳng
+  vào hàng chờ người ở mọi chế độ (`mock`, `hybrid`, `manual`, `openai-moderation`).
+  Trước [#1286](https://github.com/loveoverflowcom/vink/issues/1286), lệnh cũ của bot thiếu mức
+  được xử lý ở mức tối thiểu Moderator và giữ mức Admin nếu đã có. Biên HTTP kiểm trường
+  `review_level` thuộc #1286. Lõi từ chối thành viên chỉ định bất kỳ mức nào (Q2).
+- **Chặn con trỏ công khai (CHOICE-03 A + B):** `apply_pointer_effect` gọi `verify_pointer_review_level`
+  trong Rust (kèm unit test tĩnh bảo đảm `persistence/moderation_write.rs` là nơi ghi runtime duy nhất vào
+  `publications`) và trigger `publications_review_level_check` chặn trực tiếp ở PostgreSQL khi con trỏ
+  thiếu quyết định duyệt tay đủ cấp.
+- **Bảo vệ bản đang đọc được (CHOICE-04 A):** nộp lại bản đang công khai khi mức hiệu lực vượt quá
+  quyết định duyệt trước đó trả `ReviewLevelRequiresNewRevision` (`409 review_level_requires_new_revision`),
+  giữ nguyên bản đang phục vụ ở Reader. Moderator vẫn thu hồi được bản đang đọc được của tác phẩm mức `admin` (Q5).
+  Khi Admin duyệt bản mới, `review_level` của bản mới lấy tối thiểu `min_review_level` hiện tại mà không tự nâng mức tác phẩm (N12).
+- **Cô lập worker:** `claim_job` gọi `drain_non_automatic_jobs` (theo khóa `lock_work`) để chuyển job mở
+  hoặc đang được giữ (kể cả khi lease còn hạn) của bot/mức khác `automatic` sang `rerouted`/`withdrawn`, đồng thời lọc SQL chỉ nhận `member`
+  và mức `automatic`; `submitted_text` từ chối đọc nội dung bài bot hoặc mức khác `automatic`;
+  `finish_answered_job` đóng job trước khi tải nội dung revision và chuyển bản còn chờ sang ca người.
+  Không áp kết quả muộn hoặc thử lại. `change_automation`
+  gọi `reroute_non_automatic_jobs` khi bật lại tự động.
+- **Triển khai và backout:** dừng binary App và worker cũ trước khi nâng schema (`schema_state` trả `Diverged`
+  với binary cũ). Giữ `VINK_AUTOMATION` tắt tới khi xong lát 06C–06E và 07. Script rollback
+  `20270112000000_work_review_level.down.sql` khóa `ACCESS EXCLUSIVE` và từ chối chạy ngay khi đã tồn tại
+  bất kỳ dòng nào có mức duyệt khác `automatic`.

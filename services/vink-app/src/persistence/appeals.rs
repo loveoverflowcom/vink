@@ -282,6 +282,9 @@ pub async fn conclude(
             crate::domain::moderation::ModerationError::Publication(
                 crate::domain::publication::PublicationError::ImagesNotReviewable,
             ) => Error::Conflict("images_not_reviewable"),
+            crate::domain::moderation::ModerationError::InsufficientReviewLevel => {
+                Error::Forbidden("insufficient_review_level")
+            }
             _ => Error::Conflict("stale_decision"),
         })?;
     let version = applied

@@ -70,6 +70,23 @@ pub(super) async fn locked_standing(
     })
 }
 
+/// Only submission needs the immutable account kind. Read it while the
+/// standing fence still holds the principal lock.
+pub(super) async fn locked_standing_and_kind(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: PrincipalId,
+) -> Result<(Standing, PrincipalKind), StoreError> {
+    let standing = locked_standing(tx, actor).await?;
+    let raw_kind: String = sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1")
+        .bind(actor.as_uuid())
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(classify)?;
+    let kind = PrincipalKind::parse(&raw_kind)
+        .ok_or_else(|| super::postgres::integrity("stored principal kind", raw_kind))?;
+    Ok((standing, kind))
+}
+
 /// The standing fence for writes whose decision does not model standing: a suspension committed
 /// before this point refuses the write with [`StoreError::PrincipalSuspended`]; one committed
 /// later waits for this transaction. Callers place it where their own lock order says (see each

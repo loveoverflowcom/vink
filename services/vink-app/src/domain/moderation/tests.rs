@@ -768,3 +768,412 @@ fn metadata_moderation_restore_matches_full_domain_for_jobs_policy_and_digest() 
         assert!(ModerationState::restore(&read, facts).is_err());
     }
 }
+
+#[test]
+fn review_level_effective_table_and_monotonicity() {
+    assert!(ReviewLevel::Automatic < ReviewLevel::Moderator);
+    assert!(ReviewLevel::Moderator < ReviewLevel::Admin);
+    for raw in ["automatic", "moderator", "admin"] {
+        assert_eq!(ReviewLevel::parse(raw).map(ReviewLevel::as_str), Some(raw));
+    }
+    assert_eq!(ReviewLevel::parse("unknown"), None);
+
+    assert_eq!(
+        ReviewLevel::Automatic.effective(ReviewLevel::Automatic, PrincipalKind::Member),
+        ReviewLevel::Automatic
+    );
+    assert_eq!(
+        ReviewLevel::Automatic.effective(ReviewLevel::Automatic, PrincipalKind::Bot),
+        ReviewLevel::Moderator
+    );
+    assert_eq!(
+        ReviewLevel::Admin.effective(ReviewLevel::Moderator, PrincipalKind::Bot),
+        ReviewLevel::Admin
+    );
+    assert_eq!(
+        ReviewLevel::Moderator.effective(ReviewLevel::Automatic, PrincipalKind::Member),
+        ReviewLevel::Moderator
+    );
+    assert_eq!(
+        ReviewLevel::Admin.effective(ReviewLevel::Automatic, PrincipalKind::Member),
+        ReviewLevel::Admin
+    );
+
+    let bot = owner();
+    let pub0 = Publication::new(work(1), bot);
+    let mod0 = WorkModeration::new(work(1));
+    let saved1 = mod0
+        .decide_author(&pub0, bot, AuthorCommand::SaveSnapshot(snapshot(1)), None)
+        .unwrap();
+    let sub1 = saved1
+        .moderation
+        .decide_author_with_level(
+            &saved1.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(1),
+                expected: saved1.publication.facts().generation,
+            },
+            Some(evaluation_id(1)),
+            false,
+            PrincipalKind::Bot,
+            Some(ReviewLevel::Admin),
+        )
+        .unwrap();
+    assert_eq!(sub1.ticket, None);
+    assert_eq!(sub1.human_review, Some(revision(1)));
+    assert_eq!(sub1.moderation.facts().min_review_level, ReviewLevel::Admin);
+    assert_eq!(
+        sub1.moderation
+            .revision_decision(revision(1))
+            .unwrap()
+            .review_level,
+        ReviewLevel::Admin
+    );
+
+    // Reject, set_private, new revision at Moderator -> min_review_level remains Admin.
+    let rejected = sub1
+        .moderation
+        .apply_admin_decision(
+            &sub1.publication,
+            Some(AdminAuthority::scoped(admin(), work(1))),
+            AdminDecision {
+                revision: revision(1),
+                digest: snapshot(1).content.hash().clone(),
+                expected: DecisionVersion::FIRST,
+                verdict: AdminVerdict::Reject,
+                reason: reason("Từ chối thử"),
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        rejected.moderation.facts().min_review_level,
+        ReviewLevel::Admin
+    );
+    let private = rejected
+        .moderation
+        .decide_author_with_level(
+            &rejected.publication,
+            bot,
+            AuthorCommand::SetPrivate {
+                expected: rejected.publication.facts().generation,
+            },
+            None,
+            false,
+            PrincipalKind::Bot,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        private.moderation.facts().min_review_level,
+        ReviewLevel::Admin
+    );
+    let saved2 = private
+        .moderation
+        .decide_author(
+            &private.publication,
+            bot,
+            AuthorCommand::SaveSnapshot(snapshot(2)),
+            None,
+        )
+        .unwrap();
+    let sub2 = saved2
+        .moderation
+        .decide_author_with_level(
+            &saved2.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(2),
+                expected: saved2.publication.facts().generation,
+            },
+            Some(evaluation_id(2)),
+            false,
+            PrincipalKind::Bot,
+            Some(ReviewLevel::Moderator),
+        )
+        .unwrap();
+    assert_eq!(sub2.ticket, None);
+    assert_eq!(sub2.moderation.facts().min_review_level, ReviewLevel::Admin);
+    assert_eq!(
+        sub2.moderation
+            .revision_decision(revision(2))
+            .unwrap()
+            .review_level,
+        ReviewLevel::Admin
+    );
+}
+
+#[test]
+fn review_level_resubmission_reopens_under_level_and_protects_readable_revision() {
+    use crate::domain::moderation::authority::{
+        DirectoryFacts, GrantFacts, GrantOrigin, GrantScope, Grantee, ModerationDirectory,
+        ReviewCapability, ReviewTarget,
+    };
+
+    let bot = owner();
+    let moderator = PrincipalId::from_uuid(uuid::Uuid::from_u128(4));
+    let grant = GrantId::from_uuid(uuid::Uuid::from_u128(40));
+    let dir = ModerationDirectory::restore(DirectoryFacts {
+        admins: vec![admin()],
+        suspended: vec![],
+        grants: vec![GrantFacts {
+            id: grant,
+            grantee: Grantee::Principal(moderator),
+            capability: ReviewCapability::Moderator,
+            scope: GrantScope::Global,
+            expires_at: None,
+            revoked: false,
+            origin: GrantOrigin::Admin,
+        }],
+        groups: vec![],
+    })
+    .unwrap();
+    let target = ReviewTarget::work(work(1), bot);
+    let now = time::OffsetDateTime::UNIX_EPOCH;
+    let mod_auth = dir.resolve(moderator, &target, now).unwrap();
+    let admin_auth = dir.resolve(admin(), &target, now).unwrap();
+
+    // Member vs bot request validation.
+    let pub0 = Publication::new(work(1), bot);
+    let mod0 = WorkModeration::new(work(1));
+    let saved1 = mod0
+        .decide_author(&pub0, bot, AuthorCommand::SaveSnapshot(snapshot(1)), None)
+        .unwrap();
+    assert_eq!(
+        saved1.moderation.decide_author_with_level(
+            &saved1.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(1),
+                expected: saved1.publication.facts().generation,
+            },
+            None,
+            false,
+            PrincipalKind::Member,
+            Some(ReviewLevel::Moderator),
+        ),
+        Err(ModerationError::ReviewLevelForbidden)
+    );
+    assert_eq!(
+        saved1.moderation.decide_author_with_level(
+            &saved1.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(1),
+                expected: saved1.publication.facts().generation,
+            },
+            None,
+            false,
+            PrincipalKind::Bot,
+            Some(ReviewLevel::Automatic),
+        ),
+        Err(ModerationError::ReviewLevelRequired)
+    );
+
+    // Moderator approves r1, making it readable.
+    let sub1 = saved1
+        .moderation
+        .decide_author_with_level(
+            &saved1.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(1),
+                expected: saved1.publication.facts().generation,
+            },
+            Some(evaluation_id(1)),
+            false,
+            PrincipalKind::Bot,
+            Some(ReviewLevel::Moderator),
+        )
+        .unwrap();
+    let approved1 = sub1
+        .moderation
+        .apply_human_decision(
+            &sub1.publication,
+            &mod_auth,
+            AdminDecision {
+                revision: revision(1),
+                digest: snapshot(1).content.hash().clone(),
+                expected: DecisionVersion::FIRST,
+                verdict: AdminVerdict::Approve,
+                reason: reason("Đủ mức moderator"),
+            },
+        )
+        .unwrap();
+    assert_eq!(approved1.outcome, AdminOutcome::Published);
+
+    // r2 submitted at Admin raises work to Admin; Moderator cannot approve r2.
+    let saved2 = approved1
+        .moderation
+        .decide_author(
+            &approved1.publication,
+            bot,
+            AuthorCommand::SaveSnapshot(snapshot(2)),
+            None,
+        )
+        .unwrap();
+    let sub2 = saved2
+        .moderation
+        .decide_author_with_level(
+            &saved2.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(2),
+                expected: saved2.publication.facts().generation,
+            },
+            None,
+            false,
+            PrincipalKind::Bot,
+            Some(ReviewLevel::Admin),
+        )
+        .unwrap();
+    assert_eq!(
+        sub2.moderation.apply_human_decision(
+            &sub2.publication,
+            &mod_auth,
+            AdminDecision {
+                revision: revision(2),
+                digest: snapshot(2).content.hash().clone(),
+                expected: DecisionVersion::FIRST,
+                verdict: AdminVerdict::Approve,
+                reason: reason("Không đủ cấp"),
+            },
+        ),
+        Err(ModerationError::InsufficientReviewLevel)
+    );
+
+    // CHOICE-04 A: resubmitting currently readable Moderator-approved r1 on Admin work fails cleanly.
+    assert_eq!(
+        sub2.moderation.decide_author_with_level(
+            &sub2.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(1),
+                expected: sub2.publication.facts().generation,
+            },
+            None,
+            false,
+            PrincipalKind::Bot,
+            Some(ReviewLevel::Moderator),
+        ),
+        Err(ModerationError::ReviewLevelRequiresNewRevision)
+    );
+    assert_eq!(
+        sub2.publication.readable_revision().map(|s| s.revision),
+        Some(revision(1))
+    );
+
+    // Q5: Moderator may still unpublish the readable r1 on an Admin work.
+    let withdrawn = sub2
+        .moderation
+        .apply_human_decision(
+            &sub2.publication,
+            &mod_auth,
+            AdminDecision {
+                revision: revision(1),
+                digest: snapshot(1).content.hash().clone(),
+                expected: DecisionVersion::new(2).unwrap(),
+                verdict: AdminVerdict::Reject,
+                reason: reason("Thu hồi bản công khai"),
+            },
+        )
+        .unwrap();
+    assert_eq!(withdrawn.outcome, AdminOutcome::Unpublished);
+
+    // Admin approves r2 -> does not downgrade level; re-submitting r2 reuses Admin approval.
+    let approved2 = withdrawn
+        .moderation
+        .apply_human_decision(
+            &withdrawn.publication,
+            &admin_auth,
+            AdminDecision {
+                revision: revision(2),
+                digest: snapshot(2).content.hash().clone(),
+                expected: DecisionVersion::FIRST,
+                verdict: AdminVerdict::Approve,
+                reason: reason("Admin duyệt"),
+            },
+        )
+        .unwrap();
+    assert_eq!(approved2.outcome, AdminOutcome::Published);
+    assert_eq!(
+        approved2
+            .publication
+            .readable_revision()
+            .map(|s| s.revision),
+        Some(revision(2))
+    );
+}
+
+#[test]
+fn evaluator_refuses_non_automatic_work_and_level_rereview_reopens_ai_approval() {
+    let bot = owner();
+    let pub0 = Publication::new(work(1), bot);
+    let mod0 = WorkModeration::new(work(1));
+    let (pub_sub, mod_sub, ticket) = save_and_submit(&pub0, &mod0, 1, 9);
+    // Elevate stored facts to Moderator while job is open -> evaluator & reevaluate refuse.
+    let mut facts = mod_sub.facts().clone();
+    facts.min_review_level = ReviewLevel::Moderator;
+    facts.revisions[0].review_level = ReviewLevel::Moderator;
+    let elevated = WorkModeration::restore(&pub_sub, facts).unwrap();
+    assert_eq!(
+        elevated.reevaluate(&pub_sub, revision(1), evaluation_id(10)),
+        Err(ReevaluateRefusal::HumanReviewRequired.into())
+    );
+    assert_eq!(
+        elevated.apply_evaluator_result(
+            &pub_sub,
+            Some(EvaluatorCapability::evaluator()),
+            &ScriptedStep::approve(&ticket).result,
+        ),
+        Err(EvaluationRefusal::HumanReviewRequired.into())
+    );
+
+    // AI approval withdrawn privately, then resubmitted as Bot -> LevelRereview routes to humans.
+    let ai_ok = mod_sub
+        .apply_evaluator_result(
+            &pub_sub,
+            Some(EvaluatorCapability::evaluator()),
+            &ScriptedStep::approve(&ticket).result,
+        )
+        .unwrap();
+    let priv_t = ai_ok
+        .moderation
+        .decide_author(
+            &ai_ok.publication,
+            bot,
+            AuthorCommand::SetPrivate {
+                expected: ai_ok.publication.facts().generation,
+            },
+            None,
+        )
+        .unwrap();
+    let resub = priv_t
+        .moderation
+        .decide_author_with_level(
+            &priv_t.publication,
+            bot,
+            AuthorCommand::RequestPublic {
+                revision: revision(1),
+                expected: priv_t.publication.facts().generation,
+            },
+            Some(evaluation_id(11)),
+            false,
+            PrincipalKind::Bot,
+            Some(ReviewLevel::Moderator),
+        )
+        .unwrap();
+    assert_eq!(resub.review, ReviewRequest::LevelRereview);
+    assert_eq!(resub.ticket, None);
+    assert_eq!(resub.human_review, Some(revision(1)));
+    assert!(resub.publication.readable_revision().is_none());
+
+    // Admin cannot be downgraded and restore rejects rev.review_level > min_review_level.
+    let mut bad_facts = resub.moderation.facts().clone();
+    bad_facts.min_review_level = ReviewLevel::Automatic;
+    bad_facts.revisions[0].review_level = ReviewLevel::Moderator;
+    assert_eq!(
+        WorkModeration::restore(&resub.publication, bad_facts),
+        Err(ModerationError::InvalidFacts)
+    );
+}

@@ -84,7 +84,13 @@ pub async fn submitted_text(
             AND j.scenario = $4 AND j.claim_generation = 1 AND j.attempts <= j.max_attempts
             AND EXISTS (SELECT FROM work_revision_moderation m
                          WHERE m.work_id = j.work_id AND m.revision_id = j.revision_id
-                           AND m.moderation = 'pending')
+                           AND m.moderation = 'pending'
+                           AND m.review_level = 'automatic')
+            AND EXISTS (SELECT FROM works w
+                          JOIN principals pr ON pr.id = w.owner_id
+                          LEFT JOIN work_publications wp ON wp.work_id = w.id
+                         WHERE w.id = j.work_id AND pr.kind = 'member'
+                           AND COALESCE(wp.min_review_level, 'automatic') = 'automatic')
             AND EXISTS (SELECT 1 FROM moderation_automation_state a
                          WHERE a.id = 1 AND a.mode = 'enabled' AND a.work_review_policy <> 'human')",
     )
@@ -139,6 +145,39 @@ pub const MOCK_SCENARIOS: [&str; 6] = [
 /// (#536) approves valid submissions. Any other verdict bound to a job goes to people.
 pub const PRODUCTION_MOCK_SCENARIOS: [&str; 1] = ["approve"];
 
+/// Fence all legacy human-only jobs, including leases held by a previous worker.
+/// Recheck eligibility under the work lock before moving the job to the human queue.
+async fn drain_non_automatic_jobs(pool: &PgPool) -> Result<(), StoreError> {
+    let works: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT j.work_id
+           FROM work_evaluation_jobs j
+           JOIN works w ON w.id = j.work_id
+           JOIN principals pr ON pr.id = w.owner_id
+           LEFT JOIN work_publications wp ON wp.work_id = j.work_id
+           LEFT JOIN work_revision_moderation m
+             ON m.work_id = j.work_id AND m.revision_id = j.revision_id
+          WHERE j.state IN ('open', 'leased')
+            AND (pr.kind = 'bot'
+                 OR COALESCE(wp.min_review_level, 'automatic') <> 'automatic'
+                 OR COALESCE(m.review_level, 'automatic') <> 'automatic')",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(classify)?;
+    for work_id in works {
+        let mut tx = pool.begin().await.map_err(classify)?;
+        if lock_work(&mut tx, WorkId::from_uuid(work_id))
+            .await?
+            .is_some()
+        {
+            super::moderation_write::reroute_non_automatic_jobs(&mut tx, Some(work_id), None)
+                .await?;
+        }
+        tx.commit().await.map_err(classify)?;
+    }
+    Ok(())
+}
+
 /// Claim the oldest eligible job while automation is enabled. A job whose lease expired is
 /// reclaimed with the same evaluation id and the next `claim_generation`; every claim counts as
 /// one attempt. `default_scenario` binds a mock verdict to the job durably on its first claim.
@@ -148,6 +187,7 @@ pub async fn claim_job(
     lease_seconds: i64,
     default_scenario: Option<&str>,
 ) -> Result<Option<ClaimedJob>, StoreError> {
+    drain_non_automatic_jobs(pool).await?;
     let mut tx = pool.begin().await.map_err(classify)?;
     let job: Option<ClaimedJob> = query_as(
         "WITH next AS (
@@ -160,6 +200,14 @@ pub async fn claim_job(
                 AND EXISTS (SELECT 1 FROM work_review_targets t
                              WHERE t.work_id = j.work_id AND t.revision_id = j.revision_id
                                AND t.content_hash = j.content_digest AND t.policy_version = j.policy_version AND t.submitted)
+                AND EXISTS (SELECT 1 FROM works w
+                              JOIN principals pr ON pr.id = w.owner_id
+                              LEFT JOIN work_publications wp ON wp.work_id = w.id
+                              LEFT JOIN work_revision_moderation m
+                                ON m.work_id = j.work_id AND m.revision_id = j.revision_id
+                             WHERE w.id = j.work_id AND pr.kind = 'member'
+                               AND COALESCE(wp.min_review_level, 'automatic') = 'automatic'
+                               AND COALESCE(m.review_level, 'automatic') = 'automatic')
               ORDER BY j.available_at, j.id
               LIMIT 1
               FOR UPDATE SKIP LOCKED
@@ -281,6 +329,20 @@ pub async fn finish_answered_job(
         return Ok(JobOutcome::Stale);
     }
 
+    // Do this before loading paired state: restoring the aggregate reads every
+    // revision's document, including the manuscript of a bot with an old lease.
+    if super::moderation_write::reroute_non_automatic_jobs(
+        &mut tx,
+        Some(claim.work_id),
+        Some(claim.id),
+    )
+    .await?
+        > 0
+    {
+        tx.commit().await.map_err(classify)?;
+        return Ok(JobOutcome::Rerouted);
+    }
+
     let (publication, moderation, _) =
         super::publication::load_paired_state(&mut tx, owner, work).await?;
 
@@ -356,7 +418,9 @@ pub async fn finish_answered_job(
             // The result has no effect on decisions or pointers; the job closes with the reason.
             let state = match refusal {
                 EvaluationRefusal::Withdrawn => "withdrawn",
-                EvaluationRefusal::AutomationPaused => "rerouted",
+                EvaluationRefusal::AutomationPaused | EvaluationRefusal::HumanReviewRequired => {
+                    "rerouted"
+                }
                 EvaluationRefusal::TargetGone
                 | EvaluationRefusal::Overridden
                 | EvaluationRefusal::StalePolicy

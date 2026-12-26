@@ -841,6 +841,7 @@ async fn upgrade_backfills_paired_state_for_old_pointers(pool: PgPool) {
     assert_eq!(private, ("private".into(), 1));
 
     legacy_standing_fixture(&pool).await;
+    legacy_review_level_fixture(&pool).await;
     sqlx::raw_sql(include_str!(
         "../../migrations/20261207000000_work_evaluator_message.sql"
     ))
