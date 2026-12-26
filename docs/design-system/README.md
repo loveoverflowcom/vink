@@ -67,4 +67,5 @@ từng LayoutSpec không trở thành phê duyệt chỉ vì code đã merge.
 | Thông báo | [Thông báo R4](../domains/notifications/design.md) |
 | Điều hướng mobile | [NavigationBar R1](mobile-navigation.md) |
 | Trạng thái, phản hồi, thời gian | [trạng thái và phản hồi (UIS-03)](state-and-feedback.md) · [ngày giờ](time-formatting.md) |
+| Màn mobile CMP | [Khám phá, Đọc, Bàn viết, Viết, Tài khoản r1](mobile-screens.md) · hướng A của Khám phá đã chọn 26/12/2026, còn lại `DESIGN_PROPOSED` |
 | CMP | [interaction foundation](interaction-foundation.md) · [bộ gõ tiếng Việt #1056](vietnamese-ime.md) · [empty artwork diagnostic #261](native-empty-state-artwork.md) |
