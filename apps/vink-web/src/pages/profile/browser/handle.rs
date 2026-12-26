@@ -1,7 +1,7 @@
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DismissPolicy, FieldMode, FieldVariant, IconButton,
-    IconName, Link, LinkTarget, TextField, TextInput,
+    ActionState, Button, ButtonVariant, CloseReason, Dialog, DismissPolicy, FieldMode,
+    FieldVariant, IconButton, IconName, Link, LinkTarget, SupportingDetails, TextField, TextInput,
 };
 
 use crate::{
@@ -9,8 +9,10 @@ use crate::{
     api,
     contract::{
         ApiError,
+        follow::valid_canonical_handle,
         profile::{HandleCommand, HandleIntent, HandleReceipt, HandleRefusal, OwnHandle},
     },
+    pages::focus_recovery,
 };
 
 const ROW: &str = "dia-chi-tac-gia";
@@ -108,7 +110,7 @@ impl Controller {
                 if self
                     .principal
                     .with_value(|expected| *expected == own.principal_id)
-                    && valid_handle(&own.handle)
+                    && valid_canonical_handle(&own.handle)
                     && own.version >= 0
                     && (0..=2).contains(&own.remaining_changes)
                     && self.confirmed.with_untracked(|last| {
@@ -249,7 +251,7 @@ impl Controller {
         } else {
             HandleIntent::Setup
         };
-        if !valid_handle(&handle) {
+        if !valid_canonical_handle(&handle) {
             self.field_error(RULE);
             return;
         }
@@ -272,7 +274,7 @@ impl Controller {
     fn field_error(self, message: &'static str) {
         self.error.set(Some(message.to_string()));
         if self.opened.get_untracked() {
-            super::super::super::focus_recovery(FIELD);
+            focus_recovery(FIELD);
         }
     }
 
@@ -374,7 +376,7 @@ impl Controller {
                     .active_element()
                     .is_none_or(|active| active.tag_name() == "BODY")
             {
-                super::super::super::focus_recovery("author-handle-receipt");
+                focus_recovery("author-handle-receipt");
             }
         });
     }
@@ -400,16 +402,6 @@ fn refusal_message(error: &ApiError) -> Option<&'static str> {
     })
 }
 
-fn valid_handle(text: &str) -> bool {
-    text.len() <= 40
-        && text.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
-        })
-}
-
 pub(super) fn command_id() -> Option<String> {
     let mut bytes = [0; 16];
     window()
@@ -430,7 +422,7 @@ fn pending_for(principal: &str) -> Option<HandleCommand> {
     let command: HandleCommand = serde_json::from_str(&raw).ok()?;
     (command.principal_id == principal
         && command.expected_version >= 0
-        && valid_handle(&command.handle)
+        && valid_canonical_handle(&command.handle)
         && command.command_id.len() == 36
         && command.command_id.bytes().enumerate().all(|(index, byte)| {
             if matches!(index, 8 | 13 | 18 | 23) {
@@ -458,7 +450,7 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
             && window()
                 .location()
                 .hash()
-                .is_ok_and(|hash| hash == "#dia-chi-tac-gia")
+                .is_ok_and(|hash| hash.strip_prefix('#') == Some(ROW))
             && document().active_element().is_none_or(|active| {
                 active.tag_name() == "BODY"
                     || matches!(active.id().as_str(), "noi-dung" | "edit-profile-heading")
@@ -501,11 +493,11 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                     <Show when=recovering fallback=move || view! {
                         <IconButton id=OPEN icon=IconName::Edit label="Đổi liên kết"
                             state=Signal::derive(move || button_state(controller.busy.get()))
-                            on_press=Callback::new(move |()| controller.open()) />
+                            on_press=move |_| controller.open() />
                     }>
                         <Button id=OPEN variant=ButtonVariant::Text
                             state=Signal::derive(move || button_state(controller.busy.get()))
-                            on_press=Callback::new(move |()| controller.open())>"Kiểm tra kết quả"</Button>
+                            on_press=move |_| controller.open()>"Kiểm tra kết quả"</Button>
                     </Show>
                 </Show>
             </div>
@@ -529,14 +521,14 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                 }
             }}</p>
             <Show when=move || controller.unavailable.get() && !controller.opened.get()>
-                <Button id="author-handle-refresh" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text
+                <Button id="author-handle-refresh" leading=IconName::Refresh variant=ButtonVariant::Text
                     state=Signal::derive(move || button_state(controller.busy.get()))
-                    on_press=Callback::new(move |()| controller.refresh())>"Thử lại"</Button>
+                    on_press=move |_| controller.refresh()>"Thử lại"</Button>
             </Show>
             {move || controller.confirmed.get().filter(|own| !own.aliases.is_empty()).map(|own| view! {
-                <vink_ui::SupportingDetails summary=format!("Liên kết cũ ({})", own.aliases.len()) id="author-handle-history">
+                <SupportingDetails summary=format!("Liên kết cũ ({})", own.aliases.len()) id="author-handle-history">
                     <ul class="m-0 list-none p-0">
-                        {own.aliases.into_iter().filter(|handle| valid_handle(handle)).map(|name| {
+                        {own.aliases.into_iter().filter(|handle| valid_canonical_handle(handle)).map(|name| {
                             let href = format!("/@{name}");
                             view! {
                                 <li><Link attr:id=format!("own-handle-alias-{name}")
@@ -544,7 +536,7 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                             }
                         }).collect_view()}
                     </ul>
-                </vink_ui::SupportingDetails>
+                </SupportingDetails>
             })}
         </section>
     }
@@ -562,9 +554,7 @@ fn button_state(disabled: bool) -> ActionState {
 pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
     let guard = expect_context::<crate::navigation::NavigationGuard>();
     let registration = guard.set_overlay(move |reason| {
-        if reason != vink_ui::CloseReason::Back
-            || controller.opened.try_get_untracked() != Some(true)
-        {
+        if reason != CloseReason::Back || controller.opened.try_get_untracked() != Some(true) {
             return false;
         }
         controller.close();
@@ -592,7 +582,7 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
             on_dismiss=move |_| controller.close()
             actions=move || view! {
                 <Button id="author-handle-cancel" variant=ButtonVariant::Text
-                    on_press=Callback::new(move |()| controller.close())>
+                    on_press=move |_| controller.close()>
                     {move || if pending() { "Đóng" } else { "Hủy" }}
                 </Button>
                 <Show when=pending fallback=move || view! {
@@ -600,17 +590,17 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
                         state=Signal::derive(move || button_state(
                             busy() || controller.unavailable.get() || controller.editing.with(|own|
                                 own.as_ref().is_none_or(|own| own.setup_complete && own.remaining_changes == 0))))
-                        on_press=Callback::new(move |()| controller.submit())>
+                        on_press=move |_| controller.submit()>
                         {move || if setup() { "Dùng tên này" } else { "Xác nhận đổi" }}
                     </Button>
                 }>
                     <Button id="author-handle-receipt"
                         state=Signal::derive(move || button_state(busy()))
-                        on_press=Callback::new(move |()| controller.dispatch(true))>"Kiểm tra kết quả"</Button>
+                        on_press=move |_| controller.dispatch(true)>"Kiểm tra kết quả"</Button>
                     <Show when=move || controller.retryable.get()>
                         <Button id="author-handle-resend" variant=ButtonVariant::Tonal
                             state=Signal::derive(move || button_state(busy()))
-                            on_press=Callback::new(move |()| controller.dispatch(false))>"Gửi lại yêu cầu"</Button>
+                            on_press=move |_| controller.dispatch(false)>"Gửi lại yêu cầu"</Button>
                     </Show>
                 </Show>
             }
@@ -648,7 +638,7 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
                 </p>
                 <Show when=move || controller.unavailable.get() && !pending()>
                     <Button variant=ButtonVariant::Text state=Signal::derive(move || button_state(busy()))
-                        on_press=Callback::new(move |()| controller.refresh())>"Tải lại liên kết"</Button>
+                        on_press=move |_| controller.refresh()>"Tải lại liên kết"</Button>
                 </Show>
             </form>
         </Dialog>
