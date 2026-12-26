@@ -2435,3 +2435,6 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
             .all(|e| e["reason"].is_null() && e["author_message"].is_null())
     );
 }
+
+#[path = "comment_moderation_governance/withdraw_readable.rs"]
+mod withdraw_readable;

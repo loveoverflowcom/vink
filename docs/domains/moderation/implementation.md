@@ -74,8 +74,10 @@ provenance chỉ con người tạo, trạng thái job mới hay trang bị gỡ
 
 GET `post-review` trên tác phẩm hoặc nhận xét trả CAS trong ngữ cảnh của reviewer.
 Product và Staff dùng cùng writer cho ba lệnh POST trong catalog. Thu hồi khóa
-con trỏ đang đọc được, revision và decision version. Ca đang mở hoặc ý định mới
-trả 409. Quyết định trên bản đã xuất bản đi qua owner của ca, lịch sử và outbox
+con trỏ đang đọc được, revision và decision version. Đích là bản đang công khai,
+kể cả khi tác giả đã nộp bản mới hơn: bản mới giữ nguyên ca, ý định đăng và job
+(#1281, PUB-02). Trả 409 khi bản đang công khai đã đổi hoặc đang có ca mở trên chính
+bản đó. Quyết định trên bản đã xuất bản đi qua owner của ca, lịch sử và outbox
 trong một giao dịch. URL Reader chuyển sang `review_withdrawn` theo O-17@r2.
 
 Ẩn chỉ nhận bình luận đang được công khai trên bài đang đọc được. Bản ghi ẩn
