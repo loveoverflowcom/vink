@@ -814,11 +814,11 @@ fn DiscussionLoaded(
         });
     }
     // LVE #73: counts of the server-rendered page before any comment action renders them.
-    let lve = Endorsements::current();
+    let lve = Endorsements::current()
+        .map(|lve| lve.seeded(page_targets(&page), endorsements.as_ref().ok()));
+    #[cfg(feature = "browser")]
     if let Some(lve) = lve {
-        lve.seed(page_targets(&page), endorsements.as_ref().ok());
         // A fixture session refreshes the page after hydration, which reads own states too.
-        #[cfg(feature = "browser")]
         if fixture.is_none() && endorsements.is_err() {
             let targets = page_targets(&page);
             spawn_transport(async move { lve.read(targets, true) });
