@@ -207,6 +207,7 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
         .unwrap();
     // The current store reads account deletions in its standing fence (#550).
     legacy_standing_fixture(&pool).await;
+    legacy_review_level_fixture(&pool).await;
     // The current writer saves a label and image links with the draft. Remove these fixtures
     // before exercising the real migration from the historical schema.
     sqlx::raw_sql(
@@ -258,7 +259,9 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
         .work_id;
     sqlx::raw_sql(
         "ALTER TABLE working_drafts DROP COLUMN label;
-         DROP TABLE working_draft_images;",
+         DROP TABLE working_draft_images;
+         ALTER TABLE work_publications DROP COLUMN min_review_level;
+         ALTER TABLE work_revision_moderation DROP COLUMN review_level;",
     )
     .execute(&pool)
     .await

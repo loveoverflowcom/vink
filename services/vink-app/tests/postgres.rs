@@ -449,6 +449,18 @@ async fn legacy_standing_fixture(pool: &PgPool) {
     .unwrap();
 }
 
+/// Only for current publication readers running against a pre-MOD-17 schema.
+/// Remove both columns before applying the real review-level migration.
+async fn legacy_review_level_fixture(pool: &PgPool) {
+    sqlx::raw_sql(
+        "ALTER TABLE work_publications ADD COLUMN min_review_level text NOT NULL DEFAULT 'automatic';
+         ALTER TABLE work_revision_moderation ADD COLUMN review_level text NOT NULL DEFAULT 'automatic';",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// Older migrations run with the projection available at their point in history. Cases
 /// using the current App on a staged schema create this fixture until the real view migrates.
 async fn legacy_publication_fixture(pool: &PgPool) {

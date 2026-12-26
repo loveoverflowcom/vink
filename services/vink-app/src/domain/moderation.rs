@@ -1225,7 +1225,7 @@ impl WorkModeration {
             && publication.facts().lifecycle.is_active()
         {
             match (owner_kind, requested_level) {
-                (PrincipalKind::Member, Some(ReviewLevel::Moderator | ReviewLevel::Admin)) => {
+                (PrincipalKind::Member, Some(_)) => {
                     return Err(ModerationError::ReviewLevelForbidden);
                 }
                 (PrincipalKind::Bot, Some(ReviewLevel::Automatic)) => {
@@ -1236,6 +1236,9 @@ impl WorkModeration {
             let req_level = match (owner_kind, requested_level) {
                 (PrincipalKind::Member, _) => ReviewLevel::Automatic,
                 (PrincipalKind::Bot, Some(level)) => level,
+                // The pre-#1286 endpoint carries no level. It can only request human
+                // review and never lowers the persisted floor. The new endpoint must
+                // validate the explicit choice before calling this compatibility path.
                 (PrincipalKind::Bot, None) => ReviewLevel::Moderator,
             };
             effective_level = self.0.min_review_level.effective(req_level, owner_kind);

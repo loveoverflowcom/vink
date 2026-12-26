@@ -112,8 +112,8 @@ async fn verify_pointer_review_level(
     let Some((raw_kind, raw_work_level)) = owner_row else {
         return Err(integrity("publication pointer for unknown work", work));
     };
-    let owner_kind =
-        PrincipalKind::parse(&raw_kind).ok_or_else(|| integrity("stored principal kind", raw_kind))?;
+    let owner_kind = PrincipalKind::parse(&raw_kind)
+        .ok_or_else(|| integrity("stored principal kind", raw_kind))?;
     let work_level = ReviewLevel::parse(&raw_work_level)
         .ok_or_else(|| integrity("stored work review level", raw_work_level))?;
 
@@ -128,23 +128,28 @@ async fn verify_pointer_review_level(
     .await
     .map_err(classify)?;
     let rev_level = match &rev_row {
-        Some((_, _, _, raw)) => ReviewLevel::parse(raw)
-            .ok_or_else(|| integrity("stored revision review level", raw))?,
+        Some((_, _, _, raw)) => {
+            ReviewLevel::parse(raw).ok_or_else(|| integrity("stored revision review level", raw))?
+        }
         None => ReviewLevel::Automatic,
     };
     let required = work_level.effective(rev_level, owner_kind);
     if !required.requires_human() {
         return Ok(());
     }
-    let satisfied = rev_row.as_ref().is_some_and(|(moderation, prov, verdict, _)| {
-        moderation == "approved"
-            && verdict.as_deref() == Some("approve")
-            && match required {
-                ReviewLevel::Automatic => true,
-                ReviewLevel::Moderator => matches!(prov.as_deref(), Some("moderator" | "admin")),
-                ReviewLevel::Admin => prov.as_deref() == Some("admin"),
-            }
-    });
+    let satisfied = rev_row
+        .as_ref()
+        .is_some_and(|(moderation, prov, verdict, _)| {
+            moderation == "approved"
+                && verdict.as_deref() == Some("approve")
+                && match required {
+                    ReviewLevel::Automatic => true,
+                    ReviewLevel::Moderator => {
+                        matches!(prov.as_deref(), Some("moderator" | "admin"))
+                    }
+                    ReviewLevel::Admin => prov.as_deref() == Some("admin"),
+                }
+        });
     if !satisfied {
         return Err(integrity(
             "publication pointer blocked by review level",
@@ -728,17 +733,12 @@ pub(crate) async fn reroute_open_jobs(
 /// is above `automatic` (AC-02). Still-submitted undecided revisions receive a `human_policy` case.
 pub(crate) async fn reroute_non_automatic_jobs(
     conn: &mut PgConnection,
-) -> Result<usize, StoreError> {
-    #[derive(sqlx::FromRow)]
-    struct TargetRow {
-        work_id: Uuid,
-        revision_id: Uuid,
-        content_digest: String,
-        decision_version: i64,
-        owner_id: Uuid,
-    }
-
-    let rows: Vec<TargetRow> = query_as(
+    work: Option<Uuid>,
+    job: Option<Uuid>,
+) -> Result<i64, StoreError> {
+    // Automation changes hold the global fence. Workers hold the work lock and
+    // pass a single work id. Count all closed jobs, even if no case is due.
+    let closed: i64 = query_scalar(
         "WITH target_jobs AS (
              SELECT j.id,
                     EXISTS (
@@ -752,7 +752,9 @@ pub(crate) async fn reroute_non_automatic_jobs(
                LEFT JOIN work_publications wp ON wp.work_id = j.work_id
                LEFT JOIN work_revision_moderation m
                  ON m.work_id = j.work_id AND m.revision_id = j.revision_id
-              WHERE j.state IN ('open', 'leased')
+              WHERE ($1::uuid IS NULL OR j.work_id = $1)
+                AND ($2::uuid IS NULL OR j.id = $2)
+                AND j.state IN ('open', 'leased')
                 AND (pr.kind = 'bot'
                      OR COALESCE(wp.min_review_level, 'automatic') <> 'automatic'
                      OR COALESCE(m.review_level, 'automatic') <> 'automatic')
@@ -763,44 +765,33 @@ pub(crate) async fn reroute_non_automatic_jobs(
                     lease_expires_at = NULL,
                     updated_at = now()
                FROM target_jobs tj
-              WHERE j.id = tj.id
+              WHERE j.id = tj.id AND j.state IN ('open', 'leased')
           RETURNING j.work_id, j.revision_id, j.content_digest, tj.is_submitted
-         )
-         SELECT DISTINCT c.work_id, c.revision_id, c.content_digest, m.decision_version, w.owner_id
-           FROM closed c
-           JOIN works w ON w.id = c.work_id
-           JOIN work_revision_moderation m
-             ON m.work_id = c.work_id AND m.revision_id = c.revision_id
-          WHERE c.is_submitted
-            AND m.moderation = 'pending' AND m.provenance_kind IS NULL",
-    )
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let count = rows.len();
-    for row in rows {
-        query(
-            "INSERT INTO moderation_cases (
+         ), queued AS (
+             INSERT INTO moderation_cases (
                  id, subject_kind, work_id, revision_id, content_digest, decision_version,
                  target_content_owner, target_work_owner, origin, version, state,
                  created_at, updated_at
              )
-             VALUES ($1, 'work_revision', $2, $3, $4, $5, $6, $6, $7, 1, 'queued', now(), now())
+             SELECT gen_random_uuid(), 'work_revision', c.work_id, c.revision_id,
+                    c.content_digest, m.decision_version, w.owner_id, w.owner_id,
+                    'human_policy', 1, 'queued', now(), now()
+               FROM closed c
+               JOIN works w ON w.id = c.work_id
+               JOIN work_revision_moderation m
+                 ON m.work_id = c.work_id AND m.revision_id = c.revision_id
+              WHERE c.is_submitted AND m.moderation = 'pending' AND m.provenance_kind IS NULL
              ON CONFLICT (work_id, revision_id) WHERE (state IN ('queued', 'claimed', 'escalated') AND subject_kind = 'work_revision')
-             DO NOTHING",
-        )
-        .bind(Uuid::now_v7())
-        .bind(row.work_id)
-        .bind(row.revision_id)
-        .bind(&row.content_digest)
-        .bind(row.decision_version)
-        .bind(row.owner_id)
-        .bind(origin_str(CaseOrigin::HumanPolicy))
-        .execute(&mut *conn)
-        .await
-        .map_err(classify)?;
-    }
-    Ok(count)
+             DO NOTHING
+         )
+         SELECT count(*) FROM closed",
+    )
+    .bind(work)
+    .bind(job)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(classify)?;
+    Ok(closed)
 }
 
 #[cfg(test)]

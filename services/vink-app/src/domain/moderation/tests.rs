@@ -1097,7 +1097,10 @@ fn review_level_resubmission_reopens_under_level_and_protects_readable_revision(
         .unwrap();
     assert_eq!(approved2.outcome, AdminOutcome::Published);
     assert_eq!(
-        approved2.publication.readable_revision().map(|s| s.revision),
+        approved2
+            .publication
+            .readable_revision()
+            .map(|s| s.revision),
         Some(revision(2))
     );
 }
@@ -1174,4 +1177,3 @@ fn evaluator_refuses_non_automatic_work_and_level_rereview_reopens_ai_approval()
         Err(ModerationError::InvalidFacts)
     );
 }
-

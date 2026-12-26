@@ -26,16 +26,22 @@ COMMENT ON COLUMN work_publications.min_review_level IS
 CREATE FUNCTION reject_work_review_level_downgrade() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF review_level_rank(NEW.min_review_level) < review_level_rank(OLD.min_review_level) THEN
+    -- The runtime role can also DELETE and INSERT. Do not let a replacement
+    -- row or a changed key reset the floor of an existing work.
+    IF OLD.min_review_level <> 'automatic' AND
+       ((TG_OP = 'DELETE' AND EXISTS (SELECT FROM works WHERE id = OLD.work_id))
+        OR (TG_OP = 'UPDATE' AND (NEW.work_id <> OLD.work_id OR
+            review_level_rank(NEW.min_review_level) < review_level_rank(OLD.min_review_level)))) THEN
         RAISE EXCEPTION 'work minimum review level cannot be lowered'
             USING ERRCODE = '23514', CONSTRAINT = 'work_publications_min_review_level_monotonic';
     END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
 END;
 $$;
 
 CREATE TRIGGER work_publications_min_review_level_monotonic
-    BEFORE UPDATE OF min_review_level ON work_publications
+    BEFORE DELETE OR UPDATE OF work_id, min_review_level ON work_publications
     FOR EACH ROW
     EXECUTE FUNCTION reject_work_review_level_downgrade();
 
@@ -107,7 +113,12 @@ BEGIN
            AND (NEW.policy_version > OLD.policy_version
                 OR (NEW.policy_version = OLD.policy_version
                     AND review_level_rank(NEW.review_level) > review_level_rank(OLD.review_level)
-                    AND NEW.review_level <> 'automatic'))
+                    AND NEW.review_level <> 'automatic'
+                    AND EXISTS (SELECT FROM work_publications wp
+                                JOIN works w ON w.id = wp.work_id
+                                JOIN principals pr ON pr.id = w.owner_id
+                               WHERE wp.work_id = NEW.work_id AND pr.kind = 'bot'
+                                 AND wp.min_review_level = NEW.review_level FOR SHARE OF wp)))
            AND EXISTS (SELECT FROM work_publications p WHERE p.work_id = NEW.work_id
                        AND p.policy_version = NEW.policy_version
                        AND p.intent_revision_id = NEW.revision_id
@@ -148,6 +159,11 @@ BEGIN
             AND (NEW.policy_version > OLD.policy_version
                  OR (NEW.policy_version = OLD.policy_version
                      AND OLD.provenance_kind = 'moderator'
+                     AND EXISTS (SELECT FROM work_publications wp
+                                 JOIN works w ON w.id = wp.work_id
+                                 JOIN principals pr ON pr.id = w.owner_id
+                                WHERE wp.work_id = NEW.work_id AND pr.kind = 'bot'
+                                  AND wp.min_review_level = 'admin' FOR SHARE OF wp)
                      AND NEW.review_level = 'admin'
                      AND review_level_rank(NEW.review_level) > review_level_rank(OLD.review_level)))
             AND EXISTS (SELECT FROM work_publications p WHERE p.work_id = NEW.work_id
@@ -221,14 +237,13 @@ DECLARE
     v_required smallint;
     v_granted smallint := 0;
 BEGIN
-    SELECT pr.kind, COALESCE(wp.min_review_level, 'automatic')
-      INTO v_owner_kind, v_work_level
-      FROM works w
-      JOIN principals pr ON pr.id = w.owner_id
-      LEFT JOIN work_publications wp ON wp.work_id = w.id
-     WHERE w.id = NEW.work_id;
+    -- Serialize direct pointer writes with concurrent upgrades and decisions.
+    SELECT min_review_level INTO v_work_level FROM work_publications
+     WHERE work_id = NEW.work_id FOR SHARE;
+    SELECT pr.kind INTO STRICT v_owner_kind FROM works w
+      JOIN principals pr ON pr.id = w.owner_id WHERE w.id = NEW.work_id;
 
-    v_required := review_level_rank(v_work_level);
+    v_required := review_level_rank(COALESCE(v_work_level, 'automatic'));
     IF v_owner_kind = 'bot' AND v_required < 1 THEN
         v_required := 1;
     END IF;
@@ -236,7 +251,7 @@ BEGIN
     SELECT m.moderation, m.provenance_kind, m.admin_verdict, m.review_level
       INTO v_rev_mod, v_rev_prov, v_rev_verdict, v_rev_level
       FROM work_revision_moderation m
-     WHERE m.work_id = NEW.work_id AND m.revision_id = NEW.revision_id;
+     WHERE m.work_id = NEW.work_id AND m.revision_id = NEW.revision_id FOR SHARE;
 
     IF FOUND AND review_level_rank(v_rev_level) > v_required THEN
         v_required := review_level_rank(v_rev_level);

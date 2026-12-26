@@ -681,47 +681,33 @@ async fn review_level_reopens_under_level_approval_on_resubmission(pool: PgPool)
         .unwrap();
     assert!(submitted.ticket.is_none());
 
-    // Simulate a moderator approval under policy v1, then withdraw privately.
-    let grant_id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO moderation_grants (id, grantee_kind, grantee_id, appointment_principal_id, capability, scope_kind, origin)
-         VALUES ($1, 'principal', $2, $2, 'moderator', 'global', 'admin')",
+    // Exercise the real case and append-only history under policy v1.
+    use super::work_moderation::review_level::{claim, open_case_id, setup_admin_and_moderator};
+    use vink_app::domain::moderation::{DecisionReason, authority::ReviewActor, case::CaseVerdict};
+    use vink_app::persistence::moderation::conclude_case;
+    let (admin, moderator) = setup_admin_and_moderator(&pool).await;
+    let actor = ReviewActor::Moderator(moderator);
+    let case = open_case_id(&pool, work, revision).await;
+    conclude_case(
+        &pool,
+        actor,
+        case,
+        claim(&pool, actor, case).await,
+        CaseVerdict::Approve,
+        Some(DecisionReason::parse("Đủ mức moderator").unwrap()),
+        time::OffsetDateTime::now_utc(),
     )
-    .bind(grant_id)
-    .bind(dev_seed::OTHER_PRINCIPAL)
-    .execute(&pool)
     .await
     .unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query(
-        "UPDATE work_revision_moderation
-            SET decision_version = 2, moderation = 'approved', provenance_kind = 'moderator',
-                admin_actor = $2, admin_verdict = 'approve', admin_reason = 'Đủ mức moderator',
-                moderator_grant_id = $3
-          WHERE work_id = $1 AND revision_id = $4",
-    )
-    .bind(work.as_uuid())
-    .bind(dev_seed::OTHER_PRINCIPAL)
-    .bind(grant_id)
-    .bind(revision.as_uuid())
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO work_revision_decision_history
-            (id, work_id, revision_id, decision_version, moderation, policy_version, review_level,
-             provenance_kind, actor_id, moderator_grant_id, reason)
-         VALUES ($1, $2, $3, 2, 'approved', 1, 'moderator', 'moderator', $4, $5, 'Đủ mức moderator')",
-    )
-    .bind(Uuid::now_v7())
-    .bind(work.as_uuid())
-    .bind(revision.as_uuid())
-    .bind(dev_seed::OTHER_PRINCIPAL)
-    .bind(grant_id)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
+    let private = vink
+        .set_private(
+            Some(bot_id),
+            work,
+            "bot-ac04-private",
+            submitted.generation.get(),
+        )
+        .await
+        .unwrap();
 
     // Resubmitting at Admin reopens the moderator approval for human review instead of publishing.
     let resub = vink
@@ -730,7 +716,7 @@ async fn review_level_reopens_under_level_approval_on_resubmission(pool: PgPool)
             work,
             "bot-ac04-admin",
             revision,
-            submitted.generation.get(),
+            private.generation.get(),
             ReviewLevel::Admin,
         )
         .await
@@ -746,11 +732,141 @@ async fn review_level_reopens_under_level_approval_on_resubmission(pool: PgPool)
     .await
     .unwrap();
     assert_eq!(state, ("needs_admin".into(), "admin".into()));
-    let pub_count: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM publications WHERE work_id = $1")
-            .bind(work.as_uuid())
-            .fetch_one(&pool)
+    let pub_count: i64 = sqlx::query_scalar("SELECT count(*) FROM publications WHERE work_id = $1")
+        .bind(work.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pub_count, 0);
+    let case = open_case_id(&pool, work, revision).await;
+    let actor = ReviewActor::Admin(admin);
+    conclude_case(
+        &pool,
+        actor,
+        case,
+        claim(&pool, actor, case).await,
+        CaseVerdict::Approve,
+        Some(DecisionReason::parse("Duyệt lại mức Admin").unwrap()),
+        time::OffsetDateTime::now_utc(),
+    )
+    .await
+    .unwrap();
+    let pointer: Uuid = sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id=$1")
+        .bind(work.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pointer, revision.as_uuid());
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn review_level_reopens_legacy_and_ai_only_for_bots_at_policy_one(pool: PgPool) {
+    use vink_app::domain::moderation::ReviewLevel;
+    use vink_app::domain::principal::PenName;
+    use vink_app::persistence::bot;
+    let vink = seeded(&pool).await;
+    let (work, rev) = submit(&vink).await;
+    let job = claim_job(&pool, "policy-one", 60, None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        finish_job(&pool, "policy-one", &job, Some(evaluator_approval()), 0)
+            .await
+            .unwrap(),
+        JobOutcome::Applied(_)
+    ));
+    vink.set_private(author(), work, "level-private", 2)
+        .await
+        .unwrap();
+
+    // Even complete evidence cannot manufacture a same-policy v3 for a member.
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE work_publications SET audience='public', intent_revision_id=$2,
+        intent_generation=generation, min_review_level='moderator' WHERE work_id=$1",
+    )
+    .bind(work.as_uuid())
+    .bind(rev.as_uuid())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO work_revision_decision_history
+        (id,work_id,revision_id,decision_version,moderation,policy_version,review_level)
+        VALUES (gen_random_uuid(),$1,$2,3,'pending',1,'moderator')",
+    )
+    .bind(work.as_uuid())
+    .bind(rev.as_uuid())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let invalid = sqlx::query(
+        "UPDATE work_revision_moderation SET moderation='pending',
+        provenance_kind=NULL,decision_version=3,review_level='moderator' WHERE revision_id=$1",
+    )
+    .bind(rev.as_uuid())
+    .execute(&mut *tx)
+    .await;
+    let err = match invalid {
+        Err(e) => {
+            tx.rollback().await.unwrap();
+            e
+        }
+        Ok(_) => tx.commit().await.unwrap_err(),
+    };
+    assert_eq!(
+        err.as_database_error().unwrap().constraint(),
+        Some("work_revision_moderation_pending_transition")
+    );
+
+    for level in [
+        ReviewLevel::Automatic,
+        ReviewLevel::Moderator,
+        ReviewLevel::Admin,
+    ] {
+        assert_eq!(
+            vink.request_public_with_level(author(), work, "member-cannot-choose", rev, 3, level)
+                .await
+                .unwrap_err(),
+            AuthorPublicationError::ReviewLevelForbidden
+        );
+    }
+    let bot = bot::create(
+        &PgStore::new(pool.clone()),
+        Uuid::now_v7(),
+        &PenName::parse("Bot chuyển đổi").unwrap(),
+    )
+    .await
+    .unwrap()
+    .bound
+    .principal;
+    let sample = sample_work();
+    vink.set_private(author(), sample, "legacy-private", 2)
+        .await
+        .unwrap();
+    for (w, r) in [
+        (work, rev),
+        (sample, RevisionId::from_uuid(dev_seed::SAMPLE_REVISION)),
+    ] {
+        sqlx::query("UPDATE works SET owner_id=$2 WHERE id=$1")
+            .bind(w.as_uuid())
+            .bind(bot.as_uuid())
+            .execute(&pool)
             .await
             .unwrap();
-    assert_eq!(pub_count, 0);
+        let new = vink
+            .request_public_with_level(Some(bot), w, "require-humans", r, 3, ReviewLevel::Moderator)
+            .await
+            .unwrap();
+        assert!(new.ticket.is_none());
+        assert_eq!(
+            history(&pool, r).await.last(),
+            Some(&(3, 1, "pending".into(), None))
+        );
+        let state:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM publications WHERE work_id=$1),
+            (SELECT count(*) FROM moderation_cases WHERE work_id=$1 AND revision_id=$2 AND state='queued' AND origin='human_policy')")
+            .bind(w.as_uuid()).bind(r.as_uuid()).fetch_one(&pool).await.unwrap();
+        assert_eq!(state, (0, 1));
+    }
 }

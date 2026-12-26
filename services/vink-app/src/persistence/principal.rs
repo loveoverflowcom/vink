@@ -44,28 +44,16 @@ pub(super) async fn locked_standing(
     tx: &mut Transaction<'_, Postgres>,
     actor: PrincipalId,
 ) -> Result<Standing, StoreError> {
-    locked_standing_and_kind(tx, actor)
-        .await
-        .map(|(standing, _)| standing)
-}
-
-/// Lock the actor row, parse its immutable `kind`, then read standing in a separate statement.
-pub(super) async fn locked_standing_and_kind(
-    tx: &mut Transaction<'_, Postgres>,
-    actor: PrincipalId,
-) -> Result<(Standing, PrincipalKind), StoreError> {
-    let raw_kind: Option<String> =
-        sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1 FOR UPDATE")
+    let known: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM principals WHERE id = $1 FOR UPDATE")
             .bind(actor.as_uuid())
             .fetch_optional(&mut **tx)
             .await
             .map_err(classify)?;
-    let Some(raw_kind) = raw_kind else {
+    if known.is_none() {
         tracing::info!("principal has no Vink record");
         return Err(StoreError::UnknownPrincipal);
-    };
-    let kind = PrincipalKind::parse(&raw_kind)
-        .ok_or_else(|| super::postgres::integrity("stored principal kind", raw_kind))?;
+    }
     let suspended: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM principal_suspensions
                          WHERE principal_id = $1 AND lifted_at IS NULL)
@@ -75,11 +63,27 @@ pub(super) async fn locked_standing_and_kind(
     .fetch_one(&mut **tx)
     .await
     .map_err(classify)?;
-    let standing = if suspended {
+    Ok(if suspended {
         Standing::Suspended
     } else {
         Standing::Active
-    };
+    })
+}
+
+/// Only submission needs the immutable account kind. Read it while the
+/// standing fence still holds the principal lock.
+pub(super) async fn locked_standing_and_kind(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: PrincipalId,
+) -> Result<(Standing, PrincipalKind), StoreError> {
+    let standing = locked_standing(tx, actor).await?;
+    let raw_kind: String = sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1")
+        .bind(actor.as_uuid())
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(classify)?;
+    let kind = PrincipalKind::parse(&raw_kind)
+        .ok_or_else(|| super::postgres::integrity("stored principal kind", raw_kind))?;
     Ok((standing, kind))
 }
 

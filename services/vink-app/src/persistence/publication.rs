@@ -530,9 +530,8 @@ async fn load_paired_facts<C>(
 
     let mod_policy = PolicyVersion::new(pub_row.policy_version)
         .ok_or_else(|| integrity("moderation policy version invalid", pub_row.policy_version))?;
-    let min_review_level = ReviewLevel::parse(&pub_row.min_review_level).ok_or_else(|| {
-        integrity("work min_review_level invalid", &pub_row.min_review_level)
-    })?;
+    let min_review_level = ReviewLevel::parse(&pub_row.min_review_level)
+        .ok_or_else(|| integrity("work min_review_level invalid", &pub_row.min_review_level))?;
 
     let mod_facts = WorkModerationFacts {
         work: work_id,
@@ -1398,9 +1397,7 @@ impl AuthorPublicationStore for PgStore {
             if let Some(human) = transition.human_review {
                 let origin = match transition.review {
                     ReviewRequest::PolicyRereview => CaseOrigin::PolicyRereview,
-                    ReviewRequest::LevelRereview => {
-                        human_origin.unwrap_or(CaseOrigin::HumanPolicy)
-                    }
+                    ReviewRequest::LevelRereview => human_origin.unwrap_or(CaseOrigin::HumanPolicy),
                     ReviewRequest::Fresh | ReviewRequest::Resubmitted => {
                         human_origin.unwrap_or(CaseOrigin::EvaluatorUncertain)
                     }

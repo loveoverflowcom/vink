@@ -604,7 +604,7 @@ pub async fn change_automation(
     if let Some(origin) = next.human_queue_origin(evaluator) {
         reroute_open_jobs(&mut tx, origin).await?;
     } else {
-        super::moderation_write::reroute_non_automatic_jobs(&mut tx).await?;
+        super::moderation_write::reroute_non_automatic_jobs(&mut tx, None, None).await?;
     }
     if let Some(until) = recent_until {
         staff::commit_recent(tx, until).await?;

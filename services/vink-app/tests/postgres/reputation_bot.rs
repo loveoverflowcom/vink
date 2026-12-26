@@ -58,13 +58,11 @@ async fn stage(pool: &PgPool) -> Stage {
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query(
-        "UPDATE work_publications SET min_review_level = 'moderator' WHERE work_id = $1",
-    )
-    .bind(dev_seed::SAMPLE_WORK)
-    .execute(pool)
-    .await
-    .unwrap();
+    sqlx::query("UPDATE work_publications SET min_review_level = 'moderator' WHERE work_id = $1")
+        .bind(dev_seed::SAMPLE_WORK)
+        .execute(pool)
+        .await
+        .unwrap();
     sqlx::query(
         "UPDATE work_revision_moderation
             SET provenance_kind = 'admin',
