@@ -86,6 +86,9 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         "#1279 automation tokens: operator CLI under the runtime role, purpose-bound verification, revoke and disable, no token in database or logs",
         || run.automation(),
     ) && report.step(
+        "#1280 bot tokens at the App edge, two real binaries: gate, twelve operations, Origin, cookies, revoke, suspension, Identity outage, no token in logs",
+        || run.automation_edge(),
+    ) && report.step(
         "ACC-03 Google sign-in: exact configuration, closed by default, proxied egress only, no replay, cancel",
         || run.google_sign_in(),
     ) && report.step(
@@ -135,6 +138,7 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
             run.contract()?;
             run.callers()?;
             run.automation()?;
+            run.automation_edge()?;
             run.google_sign_in()?;
         }
         "staff-session" => run.staff_session_end_to_end(true)?,

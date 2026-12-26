@@ -263,6 +263,13 @@ pub type AdmitFuture<'a> = Pin<Box<dyn Future<Output = Result<Admission, StoreEr
 /// by the App database ([`Vink`]); replaceable in tests.
 pub trait SignInLimiter: Send + Sync + 'static {
     fn admit<'a>(&'a self, limit: &'a RateLimit, network: Network) -> AdmitFuture<'a>;
+
+    /// Counts one request of a principal, whichever credential it used (#1280).
+    fn admit_principal<'a>(
+        &'a self,
+        limit: &'a RateLimit,
+        principal: PrincipalId,
+    ) -> AdmitFuture<'a>;
 }
 
 impl<S> SignInLimiter for Vink<S>
@@ -271,6 +278,14 @@ where
 {
     fn admit<'a>(&'a self, limit: &'a RateLimit, network: Network) -> AdmitFuture<'a> {
         Box::pin(async move { Vink::admit(self, limit, &network).await })
+    }
+
+    fn admit_principal<'a>(
+        &'a self,
+        limit: &'a RateLimit,
+        principal: PrincipalId,
+    ) -> AdmitFuture<'a> {
+        Box::pin(async move { Vink::admit_principal(self, limit, principal).await })
     }
 }
 
@@ -1070,18 +1085,22 @@ async fn account(
         .account_identity(principal)
         .await
         .map_err(|_| ApiError::DependencyUnavailable)?;
-    let notification_scope = presented_credential(parts).map(|credential| {
-        super::notifications::browser_scope(&super::PrivateSession::from_credential(
-            principal, credential,
-        ))
-    });
+    // A bot has no inbox and no browser: neither the scope nor Web Push applies to it.
+    let member = super::automation::actor(&parts.extensions).is_none();
+    let notification_scope = presented_credential(parts)
+        .filter(|_| member)
+        .map(|credential| {
+            super::notifications::browser_scope(&super::PrivateSession::from_credential(
+                principal, credential,
+            ))
+        });
     Ok(CurrentAccount {
         moderation: identity.moderation,
         principal_id: principal.to_string(),
         display_name: identity.display_name,
         avatar: identity.avatar,
         notification_scope,
-        web_push_available: state.push_socket.is_some() && state.push_admits(principal),
+        web_push_available: member && state.push_socket.is_some() && state.push_admits(principal),
     })
 }
 

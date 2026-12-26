@@ -1,0 +1,470 @@
+//! #1280 bot tokens on real PostgreSQL: the bot's own drafts and tags through the real binding,
+//! standing and counters. Identity is scripted; its real tokens are `verify api live
+//! --scenario identity-rpc`, and the closed operation list is `http::automation::tests`.
+
+use std::collections::HashSet;
+use std::sync::Mutex;
+
+use axum::extract::ConnectInfo;
+use vink_app::domain::abuse::AUTOMATION_WRITE;
+use vink_app::domain::principal::{PenName, SubjectKey, SuspensionReason};
+use vink_app::identity::{AutomationCredential, AutomationFuture};
+use vink_app::persistence::{bot, reinstate_principal, suspend_principal};
+
+use super::*;
+
+const SUBJECT: Uuid = Uuid::from_u128(0x018f3c2e_0000_7000_8000_00000000d001);
+const UNBOUND: Uuid = Uuid::from_u128(0x018f3c2e_0000_7000_8000_00000000d002);
+
+/// Two tokens of one bot, one of a subject without a bot; a revoked token is refused.
+#[derive(Default)]
+struct Tokens(Mutex<HashSet<String>>);
+
+impl IdentityResolver for Tokens {
+    fn resolve<'a>(&'a self, _: &'a Parts, _: Option<SocketAddr>) -> ResolveFuture<'a> {
+        panic!("a bot request never resolves a member credential")
+    }
+
+    fn verify_automation<'a>(&'a self, token: &'a str) -> AutomationFuture<'a> {
+        let subject = match token {
+            _ if self.0.lock().unwrap().contains(token) => None,
+            "vink_a1_first" | "vink_a1_second" => Some(SUBJECT),
+            "vink_a1_unbound" => Some(UNBOUND),
+            _ => None,
+        };
+        Box::pin(std::future::ready(
+            subject.map_or(AutomationCredential::Rejected, |id| {
+                AutomationCredential::Subject(SubjectKey::automation(id))
+            }),
+        ))
+    }
+}
+
+struct Edge {
+    app: Router,
+    tokens: Arc<Tokens>,
+    bot: PrincipalId,
+}
+
+async fn edge(pool: &PgPool) -> Edge {
+    seed(pool).await;
+    let store = PgStore::new(pool.clone());
+    let name = PenName::parse("Bot thử").unwrap();
+    let bot = bot::create(&store, SUBJECT, &name)
+        .await
+        .unwrap()
+        .bound
+        .principal;
+    let tokens = Arc::new(Tokens::default());
+    let app = router(
+        AppState::new(
+            Vink::new(store),
+            tokens.clone(),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_automation_enabled(true),
+    )
+    .layer(axum::Extension(ConnectInfo(SocketAddr::from((
+        [203, 0, 113, 9],
+        50_000,
+    )))));
+    Edge { app, tokens, bot }
+}
+
+impl Edge {
+    /// No `Origin` and no cookie, as a program sends it.
+    async fn call(
+        &self,
+        token: &str,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+            .unwrap();
+        let response = exchange(&self.app, request).await;
+        let status = response.status();
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "no-store",
+            "{method} {path}"
+        );
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    async fn create(&self, token: &str, work: Uuid, text: &str) -> (StatusCode, Value) {
+        let body = json!({"work_id": work, "document": {"format": "markdown", "source": text}});
+        self.call(token, "POST", "/api/v1/drafts", Some(body)).await
+    }
+
+    async fn save(&self, token: &str, work: Uuid, version: i64, text: &str) -> (StatusCode, Value) {
+        let body = json!({
+            "expected_version": version,
+            "document": {"format": "markdown", "source": text},
+        });
+        let path = format!("/api/v1/drafts/{work}");
+        self.call(token, "PUT", &path, Some(body)).await
+    }
+}
+
+fn code(body: &Value) -> &str {
+    body["error"]["code"].as_str().unwrap_or_default()
+}
+
+async fn hits(pool: &PgPool, bucket: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT coalesce(sum(hits), 0)::bigint FROM auth_rate_limits WHERE bucket = $1",
+    )
+    .bind(bucket)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// AC-05, AC-09: replay, stale versions and two tokens on one draft; other people's work is 404.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_bot_writes_its_own_drafts_and_tags_and_sees_nobody_elses(pool: PgPool) {
+    let edge = edge(&pool).await;
+    let (first, second) = ("vink_a1_first", "vink_a1_second");
+    let work = Uuid::now_v7();
+    let (status, draft) = edge.create(first, work, "# Mưa\n\nMột dòng").await;
+    assert_eq!(status, StatusCode::CREATED, "{draft}");
+    let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM works WHERE id = $1")
+        .bind(work)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(owner, edge.bot.as_uuid());
+
+    // Same content at version 1 replays, with either token; other content does not overwrite.
+    let (status, replay) = edge.create(second, work, "# Mưa\n\nMột dòng").await;
+    assert_eq!(
+        (status, &replay["version"]),
+        (StatusCode::CREATED, &json!(1))
+    );
+    let (status, other) = edge.create(first, work, "# Mưa\n\nKhác").await;
+    assert!(status.is_client_error(), "{status} {other}");
+
+    // Two tokens save version 1 at once: one wins, the other learns the current version.
+    let (a, b) = tokio::join!(
+        edge.save(first, work, 1, "# Mưa\n\nBản A"),
+        edge.save(second, work, 1, "# Mưa\n\nBản B")
+    );
+    let (won, lost) = if a.0 == StatusCode::OK {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    assert_eq!(won.0, StatusCode::OK, "{}", won.1);
+    assert_eq!(lost.0, StatusCode::CONFLICT, "{}", lost.1);
+    assert_eq!(lost.1["error"]["current_version"], 2);
+    let (status, _) = edge.create(first, work, "# Mưa\n\nMột dòng").await;
+    assert!(
+        status.is_client_error(),
+        "no replay past version 1: {status}"
+    );
+
+    let tags = format!("/api/v1/drafts/{work}/tags");
+    let (status, stored) = edge.call(first, "GET", &tags, None).await;
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    let version = stored["version"].as_i64().unwrap();
+    let change = |expected| Some(json!({"expected_version": expected, "form": null, "themes": []}));
+    let (status, stale) = edge.call(first, "PUT", &tags, change(version + 7)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    assert!(stale["error"]["tags"].is_object(), "{stale}");
+    let (status, saved) = edge.call(second, "PUT", &tags, change(version)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    let (status, works) = edge.call(first, "GET", "/api/v1/author/works", None).await;
+    assert_eq!(status, StatusCode::OK, "{works}");
+    let (status, account) = edge
+        .call(first, "GET", "/api/v1/auth/session/account", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{account}");
+    assert_eq!(account["principal_id"], edge.bot.to_string());
+    assert!(account.get("notification_scope").is_none(), "{account}");
+
+    // The sample author's work: the same 404 a member gets, for reads and writes.
+    let sample = dev_seed::SAMPLE_WORK;
+    for path in [
+        format!("/api/v1/drafts/{sample}"),
+        format!("/api/v1/drafts/{sample}/tags"),
+        format!("/api/v1/works/{sample}/publication/state"),
+        format!("/api/v1/works/{sample}/publication/review"),
+    ] {
+        let (status, body) = edge.call(first, "GET", &path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path} {body}");
+    }
+    let (status, body) = edge.save(first, sample, 1, "# Chiếm\n\nbài").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = edge.create(first, sample, "# Chiếm\n\nbài").await;
+    assert!(status.is_client_error(), "{status} {body}");
+    let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM works WHERE id = $1")
+        .bind(sample)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(owner, dev_seed::SAMPLE_AUTHOR);
+}
+
+/// AC-02, AC-05, AC-08: the three publication commands and the two publication reads act as the
+/// bot on its own work, replay across its tokens, answer 404 elsewhere and stop once suspended.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_bot_requests_and_withdraws_publication_of_its_own_work_only(pool: PgPool) {
+    let edge = edge(&pool).await;
+    let (first, second) = ("vink_a1_first", "vink_a1_second");
+    let work = Uuid::now_v7();
+    let (status, _) = edge.create(first, work, "# Nắng\n\nMột dòng").await;
+    assert_eq!(status, StatusCode::CREATED);
+    let at = |work: Uuid, action: &str| format!("/api/v1/works/{work}/{action}");
+    let generation = async || {
+        let (status, state) = edge
+            .call(first, "GET", &at(work, "publication/state"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{state}");
+        state["generation"].as_i64().unwrap()
+    };
+
+    let (status, tags) = edge
+        .call(first, "GET", &format!("/api/v1/drafts/{work}/tags"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tags}");
+    let capture = json!({
+        "command_key": "bot-1280-chup",
+        "expected_draft_version": 1,
+        "expected_metadata_version": tags["version"],
+    });
+    let path = at(work, "snapshots");
+    let (status, captured) = edge.call(first, "POST", &path, Some(capture.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{captured}");
+    let (status, again) = edge.call(second, "POST", &path, Some(capture)).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["revision_id"], captured["revision_id"]);
+
+    let request = json!({
+        "command_key": "bot-1280-xin",
+        "revision_id": captured["revision_id"],
+        "expected_generation": generation().await,
+    });
+    let path = at(work, "publication/request-public");
+    let (status, asked) = edge.call(first, "POST", &path, Some(request.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{asked}");
+    let (status, again) = edge.call(second, "POST", &path, Some(request)).await;
+    assert_eq!((status, &again["replayed"]), (StatusCode::OK, &json!(true)));
+    let (status, review) = edge
+        .call(first, "GET", &at(work, "publication/review"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+
+    // Somebody else's work, with a well-formed command: the 404 a member gets.
+    let sample = dev_seed::SAMPLE_WORK;
+    for (action, body) in [
+        (
+            "snapshots",
+            json!({"command_key": "bot-1280-la-1", "expected_draft_version": 1, "expected_metadata_version": 1}),
+        ),
+        (
+            "publication/request-public",
+            json!({"command_key": "bot-1280-la-2", "revision_id": captured["revision_id"], "expected_generation": 1}),
+        ),
+        (
+            "publication/set-private",
+            json!({"command_key": "bot-1280-la-3", "expected_generation": 1}),
+        ),
+    ] {
+        let (status, body) = edge
+            .call(first, "POST", &at(sample, action), Some(body))
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{action} {body}");
+    }
+
+    let withdraw = json!({
+        "command_key": "bot-1280-rieng",
+        "expected_generation": generation().await,
+    });
+    let path = at(work, "publication/set-private");
+    let reason = SuspensionReason::parse("Tạm khóa trong bộ test bot").unwrap();
+    suspend_principal(&pool, edge.bot, &reason).await.unwrap();
+    let (status, body) = edge
+        .call(first, "POST", &path, Some(withdraw.clone()))
+        .await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::FORBIDDEN, "principal_suspended")
+    );
+    reinstate_principal(&pool, edge.bot).await.unwrap();
+    let (status, body) = edge.call(second, "POST", &path, Some(withdraw)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// AC-05, AC-06, AC-08: revocation and suspension from the next request, no provisioning.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn revocation_and_suspension_hold_from_the_next_request(pool: PgPool) {
+    let edge = edge(&pool).await;
+    let work = Uuid::now_v7();
+    let (status, _) = edge.create("vink_a1_first", work, "# Gió\n\nDòng").await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    edge.tokens.0.lock().unwrap().insert("vink_a1_first".into());
+    let (status, body) = edge.save("vink_a1_first", work, 1, "# Gió\n\nSau").await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::UNAUTHORIZED, "unauthenticated")
+    );
+    let (_, wrong) = edge.save("vink_a1_unknown", work, 1, "# Gió\n\nSau").await;
+    assert_eq!(body, wrong, "a revoked and an unknown token read the same");
+    let (status, _) = edge.save("vink_a1_second", work, 1, "# Gió\n\nCòn").await;
+    assert_eq!(status, StatusCode::OK, "the other token keeps working");
+
+    let reason = SuspensionReason::parse("Tạm khóa trong bộ test bot").unwrap();
+    suspend_principal(&pool, edge.bot, &reason).await.unwrap();
+    for (method, path) in [
+        ("GET", "/api/v1/author/works".to_owned()),
+        ("PUT", format!("/api/v1/drafts/{work}")),
+    ] {
+        let (status, body) = edge.call("vink_a1_second", method, &path, None).await;
+        assert_eq!(
+            (status, code(&body)),
+            (StatusCode::FORBIDDEN, "principal_suspended")
+        );
+    }
+    reinstate_principal(&pool, edge.bot).await.unwrap();
+    let (status, _) = edge
+        .save("vink_a1_second", work, 2, "# Gió\n\nMở lại")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let principals = "SELECT count(*) FROM principals";
+    let before: i64 = sqlx::query_scalar(principals)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (status, _) = edge
+        .create("vink_a1_unbound", Uuid::now_v7(), "# A\n\nB")
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let provision = Some(json!({"pen_name": "Tự tạo"}));
+    let (status, _) = edge
+        .call(
+            "vink_a1_unbound",
+            "POST",
+            "/api/v1/auth/principal",
+            provision,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let after: i64 = sqlx::query_scalar(principals)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after, before, "a bare subject never gets a principal");
+}
+
+/// AC-08: a suspension that commits while an admitted write waits refuses that write.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_suspension_during_an_admitted_write_refuses_it_at_commit(pool: PgPool) {
+    let edge = Arc::new(edge(&pool).await);
+    let work = Uuid::now_v7();
+    let (status, _) = edge.create("vink_a1_first", work, "# Sương\n\nDòng").await;
+    assert_eq!(status, StatusCode::CREATED);
+    let mut suspending = pool.begin().await.unwrap();
+    let pid = backend_pid(&mut suspending).await;
+    sqlx::query(
+        "INSERT INTO principal_suspensions (id, principal_id, reason)
+         VALUES ($1, $2, 'Tạm khóa trong bộ test bot')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(edge.bot.as_uuid())
+    .execute(&mut *suspending)
+    .await
+    .unwrap();
+    let writing = {
+        let edge = edge.clone();
+        tokio::spawn(async move { edge.save("vink_a1_first", work, 1, "# Sương\n\nĐua").await })
+    };
+    wait_blocked_by(&pool, pid).await;
+    suspending.commit().await.unwrap();
+    let (status, body) = writing.await.unwrap();
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::FORBIDDEN, "principal_suspended")
+    );
+    let version: i64 = sqlx::query_scalar("SELECT version FROM working_drafts WHERE work_id = $1")
+        .bind(work)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(version, 1);
+}
+
+/// AC-07: both tokens of a bot share one write window; refused tokens count by network, apart
+/// from sign-in, and never hold a valid token back.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn writes_share_a_ceiling_per_bot_and_wrong_tokens_count_by_network(pool: PgPool) {
+    let edge = Arc::new(edge(&pool).await);
+    // The window is fixed to the minute; start early enough in one to stay inside it.
+    let left: f64 = sqlx::query_scalar(
+        "SELECT (60 - extract(epoch FROM clock_timestamp())::numeric % 60)::float8",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    if left < 20.0 {
+        tokio::time::sleep(Duration::from_secs_f64(left + 0.1)).await;
+    }
+    let mut writes = tokio::task::JoinSet::new();
+    let extra = 6;
+    for n in 0..AUTOMATION_WRITE.limit + extra {
+        let edge = edge.clone();
+        writes.spawn(async move {
+            let token = ["vink_a1_first", "vink_a1_second"][n as usize % 2];
+            edge.call(token, "POST", "/api/v1/drafts", Some(json!({})))
+                .await
+        });
+    }
+    let mut limited = 0;
+    while let Some(answer) = writes.join_next().await {
+        let (status, body) = answer.unwrap();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            assert_eq!(code(&body), "rate_limited");
+            limited += 1;
+        }
+    }
+    assert_eq!(limited, extra);
+    let (status, _) = edge
+        .call("vink_a1_first", "GET", "/api/v1/author/works", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "reads are not write requests");
+    assert_eq!(hits(&pool, "automation.rejected").await, 0);
+
+    let mut last = StatusCode::OK;
+    for _ in 0..=vink_app::domain::abuse::AUTOMATION_REJECTED.limit {
+        last = edge
+            .call("vink_a1_wrong", "GET", "/api/v1/author/works", None)
+            .await
+            .0;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    let (status, _) = edge
+        .call("vink_a1_second", "GET", "/api/v1/author/works", None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a valid token of that network still works"
+    );
+    let sign_in: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_rate_limits WHERE bucket NOT LIKE 'automation.%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sign_in, 0);
+}

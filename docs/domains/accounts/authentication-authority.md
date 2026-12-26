@@ -403,8 +403,8 @@ không có HTTP cấp token, refresh token hay token cho thành viên.
 - Chỉ `verify-credential` với `purpose: automation` nhận token; mục đích khác trả `wrong_purpose`.
   Hợp đồng ở [RPC Identity](../../../services/vink-identity/contracts/rpc/v1/README.md#automation-tokens-1279).
 - Identity chỉ khẳng định token còn hiệu lực. Token được làm gì, gắn với tài khoản bot nào và trạng
-  thái principal là quyết định của App (lát 05,
-  [#1280](https://github.com/loveoverflowcom/vink/issues/1280)); chưa có route App nào nhận token.
+  thái principal là quyết định của App ([#1280](https://github.com/loveoverflowcom/vink/issues/1280),
+  [cách App xử lý](bot-accounts.md#app-xử-lý-token-bot)). Cổng `VINK_AUTOMATION` mặc định tắt.
 
 Thiết kế theo [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml), đang
 `PENDING`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng

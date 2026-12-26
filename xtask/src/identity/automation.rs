@@ -28,7 +28,7 @@ impl Run<'_> {
         Ok((output.status.code(), stdout, stderr))
     }
 
-    fn automation_ok(&self, args: &[&str]) -> Result<String, String> {
+    pub(super) fn automation_ok(&self, args: &[&str]) -> Result<String, String> {
         match self.automation_cli(args)? {
             (Some(0), stdout, _) => Ok(stdout),
             // The arguments never hold a token; stdout of a failed command is not printed.
@@ -37,7 +37,11 @@ impl Run<'_> {
     }
 
     /// `(token id, token)` from the one output that carries it.
-    fn issue_token(&self, subject: &str, label: &str) -> Result<(String, String), String> {
+    pub(super) fn issue_token(
+        &self,
+        subject: &str,
+        label: &str,
+    ) -> Result<(String, String), String> {
         let stdout = self.automation_ok(&["token", "issue", subject, label])?;
         let id = stdout
             .lines()
@@ -140,6 +144,12 @@ impl Run<'_> {
         if !served.contains(&first_id) {
             return Err("the serve log does not name the verified token ID".into());
         }
+        self.no_token_in_logs()?;
+        println!("==> identity automation: issued once, purpose-bound, revocable, never logged");
+        Ok(())
+    }
+
+    pub(super) fn no_token_in_logs(&self) -> Result<(), String> {
         for entry in std::fs::read_dir(&self.dir).map_err(|e| e.to_string())? {
             let path = entry.map_err(|e| e.to_string())?.path();
             if path.extension().is_some_and(|ext| ext == "log")
@@ -150,7 +160,6 @@ impl Run<'_> {
                 return Err(format!("{} contains an automation token", path.display()));
             }
         }
-        println!("==> identity automation: issued once, purpose-bound, revocable, never logged");
         Ok(())
     }
 }
