@@ -107,12 +107,13 @@ Tính từ token, trên `bg-page`:
 
 Nét ngăn hàng chỉ đạt 1,31 (sáng) và 2,05 (tối). Nét là trang trí: khoảng cách và nhan đề mới là dấu hiệu tách bài.
 
-## Việc khi triển khai
+## Mã và kiểm thử
 
-- **Web:** `.vk-public-row` trong [vink.css](../../../apps/vink-web/style/vink.css), `WorkCardRow` trong [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs)
-  (đưa số liệu ra sau tác giả trong DOM), khung chờ `SkeletonShape::Card` cần một hình phẳng riêng vì hàng chờ duyệt vẫn dùng thẻ.
-  Bàn viết: `AuthorWorkRow` trong [lib.rs](../../../packages/ui-system/patterns/leptos/src/lib.rs) và luật `.vk-author-work`; đưa số liệu ra khỏi liên kết chính. Đã lưu dùng chung lớp `.vk-public-row`, nên giữ các luật mới trong `.vk-discovery`. Hồ sơ nằm ở
-  [handle.rs](../../../apps/vink-web/src/pages/handle.rs) với lớp `.vk-profile-work`.
-- **Phép kiểm đang khóa kiểu cũ:** [discovery-smoke.mjs](../../../apps/vink-web/e2e/discovery-smoke.mjs) đòi nền `bg-content`, bo 20, khe 8, trích đoạn tối đa 2 dòng, số liệu bên trái
-  tác giả, icon 22/20/20. Đổi các ý này theo bảng trên, giữ nguyên các phép kiểm tên đọc, số 0, tràn ngang và tiêu điểm.
-- **CMP:** `WorkCard` trong [Patterns.kt](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt) và mẫu `screen.explore`.
+- [WorkCardRow](../../../apps/vink-web/src/pages/discovery.rs) giữ nhan đề trước trong DOM và đặt tác giả trước số liệu.
+  [CSS Khám phá](../../../apps/vink-web/style/vink.css) giới hạn các luật hàng phẳng trong `.vk-discovery` vì Đã lưu cũng dùng `.vk-public-row`.
+  [Hồ sơ](../../../apps/vink-web/src/pages/handle.rs) dùng cùng biến thể `WorkStatsVariant::Quiet`.
+- [LoadingView](../../../packages/ui-system/leptos/src/feedback.rs) dùng `SkeletonShape::WorkRow` cho hai danh sách Khám phá.
+  [Kiểm thử Khám phá](../../../apps/vink-web/e2e/discovery-smoke.mjs) và [Đang theo dõi](../../../apps/vink-web/e2e/following-feed-smoke.mjs)
+  đối chiếu vị trí hàng đầu với khung chờ. [Kiểm thử hồ sơ](../../../apps/vink-web/e2e/author-profile-smoke.mjs) kiểm tra vị trí và cỡ số liệu.
+- Bàn viết do `AuthorWorkRow` trong [patterns Web](../../../packages/ui-system/patterns/leptos/src/lib.rs) và luật `.vk-author-work` phụ trách.
+  CMP dùng `WorkCard` trong [Patterns.kt](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt) và mẫu `screen.explore`.
