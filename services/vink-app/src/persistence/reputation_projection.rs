@@ -936,9 +936,10 @@ async fn apply_event(
             let principal = required(event.principal_id, "marker principal", id)?;
             let suspended = required(event.principal_suspended, "marker standing", id)?;
             let deleted = required(event.principal_deleted, "marker deletion", id)?;
-            let was_deleted: bool = sqlx::query_scalar(
+            let (was_deleted, eligible): (bool, bool) = sqlx::query_as(
                 "SELECT coalesce((SELECT deleted FROM reputation_principal_facts
-                                   WHERE principal_id = $1), false)",
+                                   WHERE principal_id = $1), false),
+                        EXISTS(SELECT FROM reputation_eligible_recipients WHERE principal_id = $1)",
             )
             .bind(principal)
             .fetch_one(&mut **tx)
@@ -960,7 +961,7 @@ async fn apply_event(
                 retire_deleted(tx, principal, at, batch).await?;
             }
             // Includes reinstatement of a recipient outside the former reserve.
-            batch.invalidate_all_closed = true;
+            batch.invalidate_all_closed |= eligible;
             Ok(())
         }
         other => Err(integrity("unknown reputation event kind", other)),

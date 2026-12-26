@@ -214,6 +214,26 @@ async fn backfill_and_recovery_never_add_the_bot(pool: PgPool) {
     reputation::set_activation(&pool, false, "kiểm thử #1295: gián đoạn")
         .await
         .unwrap();
+    // An old worker could have processed the queued Thấm after the migration.
+    // It must not survive the FULL JOIN as an unmatched debit at the checkpoint.
+    sqlx::query(
+        "INSERT INTO reputation_entitlements
+             (component,actor_id,target_id,work_id,recipient_id,effective,terminal,week_state,month_state)
+         VALUES ('impact',$1,$2,$2,$3,true,false,'unstarted','unstarted')",
+    )
+    .bind(reader_id(1))
+    .bind(dev_seed::SAMPLE_WORK)
+    .bind(stage.bot)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO reputation_anchors VALUES ($1,$2,$3,true,2)")
+        .bind(reader_id(1))
+        .bind(dev_seed::SAMPLE_WORK)
+        .bind(R1)
+        .execute(&pool)
+        .await
+        .unwrap();
     // One pair falls in the gap, the next one is a first ON the recovery can still witness.
     set(&stage.vink, reader_id(2), 1, true).await;
     stage.ung(2).await;
@@ -239,6 +259,42 @@ async fn backfill_and_recovery_never_add_the_bot(pool: PgPool) {
     assert_eq!(stage.tham_count().await, 3);
 }
 
+async fn withdraw(pool: &PgPool) {
+    sqlx::query("DELETE FROM publications WHERE work_id = $1")
+        .bind(dev_seed::SAMPLE_WORK)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn republish(pool: &PgPool) {
+    sqlx::query(
+        "INSERT INTO publications (work_id, revision_id, generation, published_at)
+         VALUES ($1, $2, 1, now())",
+    )
+    .bind(dev_seed::SAMPLE_WORK)
+    .bind(R1)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The first Ưng can arrive after a pointer change with no Thấm event to seed work facts.
+#[sqlx::test(migrations = "./migrations")]
+async fn first_ung_after_republication_needs_no_tham_event(pool: PgPool) {
+    let stage = stage(&pool).await;
+    ready(&pool).await;
+    withdraw(&pool).await;
+    drain(&pool).await;
+    republish(&pool).await;
+    set(&stage.vink, reader_id(1), 1, true).await;
+    stage.ung(1).await;
+    drain(&pool).await;
+    assert_eq!(stage.contribution(&pool).await, Some((0, 1)));
+    assert_eq!(bot_rows(&pool, stage.bot).await, 0);
+    assert_no_drift(&pool).await;
+}
+
 /// Withdrawal, a removed Thấm, republication and a suspension that is lifted again.
 #[sqlx::test(migrations = "./migrations")]
 async fn a_bots_work_and_standing_can_change_without_scoring_the_bot(pool: PgPool) {
@@ -251,11 +307,7 @@ async fn a_bots_work_and_standing_can_change_without_scoring_the_bot(pool: PgPoo
     drain(&pool).await;
     assert_eq!(stage.contribution(&pool).await, Some((0, 1)));
 
-    sqlx::query("DELETE FROM publications WHERE work_id = $1")
-        .bind(dev_seed::SAMPLE_WORK)
-        .execute(&pool)
-        .await
-        .unwrap();
+    withdraw(&pool).await;
     set(&stage.vink, reader_id(1), 2, false).await;
     drain(&pool).await;
     assert_eq!(
@@ -263,26 +315,19 @@ async fn a_bots_work_and_standing_can_change_without_scoring_the_bot(pool: PgPoo
         Some((0, 0)),
         "markers of a bot's work still reach the member's Ưng"
     );
-    sqlx::query(
-        "INSERT INTO publications (work_id, revision_id, generation, published_at)
-         VALUES ($1, $2, 1, now())",
-    )
-    .bind(dev_seed::SAMPLE_WORK)
-    .bind(R1)
-    .execute(&pool)
-    .await
-    .unwrap();
+    republish(&pool).await;
     set(&stage.vink, reader_id(1), 3, true).await;
     drain(&pool).await;
     assert_eq!(stage.contribution(&pool).await, Some((0, 1)));
 
+    refresh(&pool, true).await.unwrap().unwrap();
     let bot = PrincipalId::from_uuid(stage.bot);
     let reason = SuspensionReason::parse("Kiểm thử #1295").unwrap();
     suspend_principal(&pool, bot, &reason).await.unwrap();
     drain(&pool).await;
+    read(&app, RATING, None, StatusCode::OK).await;
     reinstate_principal(&pool, bot).await.unwrap();
     drain(&pool).await;
-    refresh(&pool, true).await.unwrap().unwrap();
     assert_eq!(bot_rows(&pool, stage.bot).await, 0);
     let score = format!(
         "/api/v1/reputation/authors/{}",
@@ -294,8 +339,53 @@ async fn a_bots_work_and_standing_can_change_without_scoring_the_bot(pool: PgPoo
     assert_no_drift(&pool).await;
 }
 
-/// Three members on open boards built before the migration, at the schema an earlier binary wrote.
-async fn earlier_boards(pool: &PgPool, with_bot: bool) -> Option<Uuid> {
+/// A change to a bot's profile or standing must not invalidate any member snapshot.
+#[sqlx::test(migrations = "./migrations")]
+async fn bot_lifecycle_preserves_open_and_closed_member_boards(pool: PgPool) {
+    authors(&pool, 3).await;
+    project(&pool, 3).await;
+    activate(&pool).await;
+    let (week, _) = historical(&pool).await;
+    refresh(&pool, true).await.unwrap().unwrap();
+    let app = public_router(&pool, true);
+    let closed = format!("{RATING}?period={}", week - 2);
+    let before = read(&app, &closed, None, StatusCode::OK).await;
+    let open = read(&app, RATING, None, StatusCode::OK).await;
+    let id = new_bot(&pool).await;
+    let old = handle(&pool, id).await;
+    sqlx::query("INSERT INTO author_handle_names(handle,principal_id) VALUES ('bot-renamed',$1)")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE author_profiles SET current_handle='bot-renamed' WHERE principal_id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for name in [old.as_str(), "bot-renamed"] {
+        read(
+            &app,
+            &format!("/api/v1/reputation/authors/{name}"),
+            None,
+            StatusCode::FORBIDDEN,
+        )
+        .await;
+    }
+    assert_eq!(read(&app, RATING, None, StatusCode::OK).await, open);
+    let bot = PrincipalId::from_uuid(id);
+    let reason = SuspensionReason::parse("Kiểm thử #1295").unwrap();
+    suspend_principal(&pool, bot, &reason).await.unwrap();
+    drain(&pool).await;
+    assert_eq!(read(&app, &closed, None, StatusCode::OK).await, before);
+    reinstate_principal(&pool, bot).await.unwrap();
+    drain(&pool).await;
+    assert_eq!(read(&app, &closed, None, StatusCode::OK).await, before);
+    assert_eq!(read(&app, RATING, None, StatusCode::OK).await, open);
+}
+
+/// Members on open and closed boards at the schema an earlier binary wrote.
+async fn earlier_boards(pool: &PgPool, with_bot: bool) -> (Option<Uuid>, i64) {
     let before = MIGRATOR
         .iter()
         .filter(|m| m.version < REPUTATION_MEMBER_RECIPIENTS_MIGRATION)
@@ -325,9 +415,16 @@ async fn earlier_boards(pool: &PgPool, with_bot: bool) -> Option<Uuid> {
     reputation::set_activation(pool, true, "kiểm thử #1295: trước migration")
         .await
         .unwrap();
-    historical(pool).await;
+    let (week, _) = historical(pool).await;
+    // More than the ten closed weeks rebuilt in one pass, even during the grace period.
+    sqlx::query("UPDATE reputation_readiness SET week_start=$1")
+        .bind(week - 13)
+        .execute(pool)
+        .await
+        .unwrap();
     refresh(pool, true).await.unwrap().unwrap();
-    bot
+    refresh(pool, false).await.unwrap().unwrap();
+    (bot, week)
 }
 
 async fn visibility(pool: &PgPool) -> i64 {
@@ -339,7 +436,14 @@ async fn visibility(pool: &PgPool) -> i64 {
 
 #[sqlx::test(migrations = false)]
 async fn the_migration_removes_a_bot_from_open_boards_without_a_gap(pool: PgPool) {
-    let bot = earlier_boards(&pool, true).await.unwrap();
+    let (bot, week) = earlier_boards(&pool, true).await;
+    let bot = bot.unwrap();
+    let closed = format!("{RATING}?period={}", week - 2);
+    let app = public_router(&pool, true);
+    assert_eq!(
+        handles(&read(&app, &closed, None, StatusCode::OK).await)[0],
+        handle(&pool, bot).await
+    );
     assert!(bot_rows(&pool, bot).await > 1, "projected by the old rule");
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
@@ -350,11 +454,14 @@ async fn the_migration_removes_a_bot_from_open_boards_without_a_gap(pool: PgPool
     let drift = projection::reconcile(&pool, false).await.unwrap();
     assert!(drift.iter().all(|row| row.recipient != bot), "{drift:?}");
     // The boards of the old rule are withheld until the worker's next pass rebuilds them.
-    let app = public_router(&pool, true);
     read(&app, RATING, None, StatusCode::CONFLICT).await;
     refresh(&pool, false).await.unwrap().unwrap();
     let page = read(&app, RATING, None, StatusCode::OK).await;
     let members: Vec<String> = (1..=3).map(fixture_handle).collect();
+    assert_eq!(handles(&page), members);
+    read(&app, &closed, None, StatusCode::CONFLICT).await;
+    refresh(&pool, false).await.unwrap().unwrap();
+    let page = read(&app, &closed, None, StatusCode::OK).await;
     assert_eq!(handles(&page), members);
 }
 

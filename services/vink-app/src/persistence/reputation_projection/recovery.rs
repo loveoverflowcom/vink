@@ -133,6 +133,12 @@ pub async fn recover(pool: &PgPool, apply: bool) -> Result<Recovery, StoreError>
     let (Some(gap), Some(stopped)) = (gap, stopped) else {
         return Ok(Recovery::NoGap);
     };
+    // An older worker may have run after migration. Clear its bot rows before checking
+    // maturity debt or pairing entitlements with the member-only recovery source.
+    sqlx::query("SELECT purge_bot_reputation()")
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
     let owed: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT FROM reputation_events WHERE activation_epoch<=$1)
         OR EXISTS (SELECT FROM reputation_entitlements e JOIN principals p ON p.id=e.actor_id

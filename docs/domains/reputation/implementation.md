@@ -359,8 +359,11 @@ principal có `kind = 'member'`. Loại tài khoản cố định từ lúc tạ
 | Đối soát | Chỉ so và sửa hồ sơ của người nhận trong view |
 | Bảng, hạng và điểm | `reputation_visible_handles` lấy người nhận từ view này. Handle bot trả `403 forbidden` khi cửa đọc đã sẵn sàng |
 
-Nếu lúc migrate đã có bot, migration xóa điểm, sổ cái, entitlement, anchor và dòng bảng của bot rồi tăng `visibility`.
-Bảng trả `409 incomplete` cho tới lượt chạy kế tiếp của worker. Khi chưa có bot, bảng hiện hành giữ nguyên.
+Dừng worker cũ trước khi migrate. Migration và phục hồi cùng dọn điểm, sổ cái, entitlement, anchor và dòng bảng
+của bot dưới khóa projection. Khi migration xóa dòng bảng, `visibility` tăng để tránh trả thứ hạng bị khuyết.
+Kỳ chưa dựng lại trả `409 incomplete`. Mỗi lượt worker dựng lại tối đa 10 kỳ đã đóng cho mỗi lịch, nên có thể
+cần nhiều lượt. Việc tạo, đổi handle, đình chỉ hay mở lại bot không làm mất hiệu lực bảng của thành viên.
+Khi còn marker chờ xử lý, cửa đọc vẫn áp dụng quy tắc `503 unavailable` chung.
 Lùi schema bằng `20270111000000_reputation_member_recipients.down.sql`, trước các migration Ấn cũ hơn và trước
 `20270110000000_principal_kind`. PostgreSQL từ chối lùi khi đã có bot.
 
