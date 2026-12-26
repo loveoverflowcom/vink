@@ -1,0 +1,52 @@
+version = 1
+id = "VDR-DESK-TABS"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "3956574d0525b48c8f1a35f03d7c66c74558e55052ff3899d44627ea37cac826"
+
+[content]
+kind = "product"
+domain = "writing"
+title = "Bàn viết chia hai tab; Bàn viết, Khám phá và hồ sơ dùng danh sách phẳng, số liệu ở cuối hàng bên phải"
+resolution = """
+Phạm vi: Bàn viết Web (/ban-viet), hàng tác phẩm của Bàn viết trên CMP, và hàng tác phẩm ở Khám phá, hồ sơ. Nguồn thiết kế: canvas “Bàn viết và Thông báo — phương án sửa” (artboard D1 · Hai tab, Thẻ tác phẩm v3 · ba phương án, Thẻ dùng chung · Khám phá và Bàn viết), chọn PA2 ở r1; r2 theo canvas “Vink Mobile”, trang Web và trang Bàn viết.
+
+1. Hai tab, “Đã đăng” đứng trước “Bản nháp”. Mỗi tab hiện tổng số tác phẩm của tab. Tab đang mở ghi vào URL (?tab=published|drafts). Mở /ban-viet không có tham số thì vào “Đã đăng” (Q4). Nút tạo bài mới dùng icon bút.
+2. Chia tab theo việc tác phẩm đã từng công khai hay chưa (lineage), không theo trạng thái hiện tại:
+   - “Đã đăng”: đang có bản công khai; hoặc đã từng công khai (lịch sử công khai đầu tiên exact/legacy, hoặc unknown do gỡ mà không rõ thời điểm); hoặc bị ẩn sau kiểm duyệt.
+   - “Bản nháp”: mọi tác phẩm còn hoạt động khác, gồm bài chưa từng công khai nhưng đã gửi duyệt, đang chờ hay bị từ chối (Q2).
+   - Q1: bài đã đăng có bản sửa đang chờ duyệt hoặc không được duyệt ở tab “Đã đăng”, thêm một dòng ghi chú kiểm duyệt ở đáy thẻ.
+   - Q3: bài bị ẩn ở tab “Đã đăng” với nhãn “Đã ẩn”; không có tab thứ ba.
+   - Bài từng công khai rồi tác giả chuyển về “Chỉ mình tôi” ở tab “Đã đăng”, nhãn “Chỉ mình tôi”, giữ số liệu lịch sử.
+3. Lọc trạng thái và ô tìm theo tên chỉ có ở tab “Đã đăng”. Tab “Bản nháp” không có lọc và không có tìm. Ô tìm giữ dạng ô luôn hiện trong hàng công cụ (#1173), lọc khi gửi, tôn trọng IME. Lựa chọn lọc trong “Đã đăng”: Mọi trạng thái, Chỉ mình tôi, Chờ duyệt, Không được duyệt, Đã ẩn. Chuyển tab không mang lọc hay từ khoá sang tab “Bản nháp”.
+4. Bấm thẻ ở “Đã đăng” mở trang đọc của tác phẩm, nơi có nút Sửa (#1153); bấm thẻ ở “Bản nháp” mở trang xem bản thảo như hiện tại (Q5).
+5. Hàng tác phẩm ở Bàn viết, trên Web và CMP, thay thẻ PA2 của r1. Danh sách phẳng: chữ đặt thẳng trên nền trang, không có thẻ, các hàng cách nhau bằng một nét mảnh.
+   - Thứ tự trong hàng: trạng thái · thể loại · ngày; tiêu đề; trích đoạn tối đa 2 dòng, giữ xuống dòng của thơ; dải báo kiểm duyệt khi có; hàng cuối có thao tác ở trái và số liệu Thấm → Nhận xét → Lượt xem (D-01) ở phải.
+   - Thao tác gồm “Sửa” và, trên Web, nút khiên chỉ icon “Xem kiểm duyệt” khi có ngữ cảnh. Hàng đã có dải báo dẫn tới kiểm duyệt thì bỏ khiên, vì cùng một đích. Dải báo không có liên kết thì khiên vẫn theo ngữ cảnh.
+   - Dải báo là một dải nền màu bo góc, một câu ngắn (“Bản sửa đang chờ duyệt”, “Không được duyệt”), cả dải mở chi tiết kiểm duyệt. Phần giải thích dài hơn dành cho trình đọc màn hình. Khi tên bản đang đăng khác tên nháp, dải vẫn nêu tên bản đang đăng.
+   - Số liệu chỉ dùng icon và số, chữ dành cho trình đọc màn hình và tooltip. Bàn viết giữ số đầy đủ và số 0 (VIEW-12).
+   - Không có menu ⋮ (#810). Tím chỉ dùng cho nút, liên kết và tín hiệu chờ; thể loại và ngày dùng màu trung tính.
+   - Hàng công cụ ở tab “Đã đăng” trên Web: ô tìm là một viên riêng nền chìm; trạng thái và sắp xếp là một cặp nút nối, chữ cùng màu và cùng độ đậm. Nút trạng thái đổi sang màu nhấn khi đang lọc. Hẹp thì cặp nút xuống dưới ô tìm.
+6. Hàng dùng chung, thay mục 6 của r1; mục 1–4 giữ nguyên. Tiêu đề (Literata 21/600, liên kết duy nhất mở bài, tô chữ khớp khi tìm), trích đoạn và dòng số liệu là cùng một phần ở Khám phá, hồ sơ và Bàn viết.
+   - Khám phá và hồ sơ, trên Web và trên CMP, dùng cùng danh sách phẳng như mục 5.
+   - Thứ tự trong hàng: dạng bài · ngày; tiêu đề; trích đoạn; hàng cuối có tác giả (avatar, tên) ở trái và số liệu ở phải, chữ nhỏ và màu phụ. Thiếu chỗ thì số liệu xuống dưới tác giả. Hồ sơ không lặp tên tác giả ở từng hàng, số liệu vẫn ở mép phải.
+   - Bỏ so với r1: byline ở đầu hàng và thẻ chủ đề ở cuối hàng.
+   - Trích đoạn ở hai nơi này hiện hết phần máy chủ trả, tối đa 4 dòng, giữ xuống dòng của thơ.
+   - Số ở Khám phá và hồ sơ theo luật VDR-WORK-VIEWS@r6.
+"""
+rationale = """
+Chủ sản phẩm thấy cùng một tác phẩm có bốn cách trình bày ở Bàn viết, Khám phá, Đọc gần đây và Đã lưu, và các PR #1046, #1166, #1167, #1173, #1179 chỉ sửa từng phần. Canvas đặt ba phương án thẻ; PA2 gần Bàn viết hiện tại nhất, hai mép cân và không lồng hộp. Chia theo lineage giữ bài cùng một chỗ khi bản sửa đổi trạng thái kiểm duyệt. Lọc và tìm chỉ cần ở tab “Đã đăng” vì bản nháp ít và tác giả quét được bằng mắt. Không đổi quyền, API công khai, kiểm duyệt, ý định xuất bản hay thuật toán lượt xem. Cần tham số tab và tổng số theo tab trên /api/v1/author/works, cùng trích đoạn riêng của tác giả trên thẻ Bàn viết.
+r2: ngày 26/12/2026 chủ sản phẩm xem khung tablet của canvas Vink Mobile và nói: “Phần tablet design, tôi thấy có thể áp dụng để dùng cho web luôn được đấy, nó tập trung vào chữ, gọn hơn và khiến cho mấy cái đánh giá, nhạn xét, lượt xem dẹp qua 1 bên. Và màu nền cũng dễ đọc hơn”. r1 đã chọn danh sách phẳng nhưng đặt byline ở đầu; khung được khen đặt tác giả và số liệu ở cuối hàng nên cần revision mới. Cùng ngày chủ sản phẩm yêu cầu Bàn viết theo cùng định hướng (“Bàn viết, các item cũng nên sửa lại, theo định hướng danh sách item ở trong tab khám phá mới”), chọn chỗ đặt thao tác (“Thao tác sửa / xem kiểm duyệt ở cuối hàng đẹp hơn”), muốn ô tìm và bộ lọc bớt nổi nhưng vẫn có phân cấp, icon số liệu to hơn một chút. Áp dụng cho Bàn viết CMP, bỏ khiên khi đã có dải báo và rút câu của dải là đề xuất đi kèm. Đánh đổi: mỗi màn thấy ít bài hơn, vì trích đoạn Khám phá dài hơn 2 dòng và hàng Bàn viết cao hơn thẻ cũ khoảng 10 px; ranh giới bài dựa vào nét mảnh và khoảng cách thay cho nền thẻ.
+"""
+requires = [
+    "VDR-DESK-PAGINATION@r1",
+    "VDR-WORK-VIEWS@r6",
+]
+related_ids = [
+    "D-01",
+    "D-02",
+    "DISC-CARD-01",
+    "WR-01",
+]

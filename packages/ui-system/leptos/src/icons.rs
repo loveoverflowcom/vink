@@ -130,12 +130,16 @@ pub enum IconName {
     Refresh,
     /// Trả lời nhận xét
     Reply,
+    /// Lưu bản nháp
+    Save,
     /// Chờ duyệt
     Schedule,
     /// Ô tìm kiếm
     Search,
     /// Gửi nhận xét
     Send,
+    /// Cài đặt
+    Settings,
     /// Mục tóm tắt
     ShortText,
     /// Bảng Đang lên và điểm tăng trưởng
@@ -155,7 +159,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 71] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::ShortText, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 73] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -219,9 +223,11 @@ impl IconName {
             Self::PublicOutline => "public-outline",
             Self::Refresh => "refresh",
             Self::Reply => "reply",
+            Self::Save => "save",
             Self::Schedule => "schedule",
             Self::Search => "search",
             Self::Send => "send",
+            Self::Settings => "settings",
             Self::ShortText => "short-text",
             Self::TrendingUp => "trending-up",
             Self::VerifiedUser => "verified-user",
@@ -295,9 +301,11 @@ impl IconName {
             Self::PublicOutline => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-.61.08-1.21.21-1.78L8.99 15v1c0 1.1.9 2 2 2v1.93C7.06 19.43 4 16.07 4 12zm13.89 5.4c-.26-.81-1-1.4-1.9-1.4h-1v-3c0-.55-.45-1-1-1h-6v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41C17.92 5.77 20 8.65 20 12c0 2.08-.81 3.98-2.11 5.4z",
             Self::Refresh => "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
             Self::Reply => "M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z",
+            Self::Save => "M5 2h10.2a3 3 0 0 1 2.12.88l3.8 3.8A3 3 0 0 1 22 8.8V19a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3ZM5 4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h1v-6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6h1a1 1 0 0 0 1-1V8.8a1 1 0 0 0-.29-.71l-3.8-3.8A1 1 0 0 0 15.2 4H8v3h7a1 1 0 0 1 0 2H8a2 2 0 0 1-2-2V4ZM8 14v6h8v-6Z",
             Self::Schedule => "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z",
             Self::Search => "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
             Self::Send => "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z",
+            Self::Settings => "M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.09-.16-.26-.25-.44-.25-.06 0-.12.01-.17.03l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.06-.02-.12-.03-.18-.03-.17 0-.34.09-.43.25l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98 0 .33.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.09.16.26.25.44.25.06 0 .12-.01.17-.03l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.06.02.12.03.18.03.17 0 .34-.09.43-.25l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zm-1.98-1.71c.04.31.05.52.05.73 0 .21-.02.43-.05.73l-.14 1.13.89.7 1.08.84-.7 1.21-1.27-.51-1.04-.42-.9.68c-.43.32-.84.56-1.25.73l-1.06.43-.16 1.13-.2 1.35h-1.4l-.19-1.35-.16-1.13-1.06-.43c-.43-.18-.83-.41-1.23-.71l-.91-.7-1.06.43-1.27.51-.7-1.21 1.08-.84.89-.7-.14-1.13c-.03-.31-.05-.54-.05-.74s.02-.43.05-.73l.14-1.13-.89-.7-1.08-.84.7-1.21 1.27.51 1.04.42.9-.68c.43-.32.84-.56 1.25-.73l1.06-.43.16-1.13.2-1.35h1.39l.19 1.35.16 1.13 1.06.43c.43.18.83.41 1.23.71l.91.7 1.06-.43 1.27-.51.7 1.21-1.07.85-.89.7.14 1.13zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z",
             Self::ShortText => "M4 9h16v2H4V9zm0 4h10v2H4v-2z",
             Self::TrendingUp => "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z",
             Self::VerifiedUser => "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z",
@@ -371,9 +379,11 @@ impl IconName {
             Self::PublicOutline => "src/social/public/materialiconsoutlined/24px.svg",
             Self::Refresh => "src/navigation/refresh/materialicons/24px.svg",
             Self::Reply => "src/content/reply/materialicons/24px.svg",
+            Self::Save => "https://drive.google.com/file/d/17dQJEpS9MJVbIjSOP7x9YHXbBlzS3Wcx/view",
             Self::Schedule => "src/action/schedule/materialiconsoutlined/24px.svg",
             Self::Search => "src/action/search/materialicons/24px.svg",
             Self::Send => "src/content/send/materialicons/24px.svg",
+            Self::Settings => "src/action/settings/materialiconsoutlined/24px.svg",
             Self::ShortText => "src/editor/short_text/materialiconsoutlined/24px.svg",
             Self::TrendingUp => "src/action/trending_up/materialicons/24px.svg",
             Self::VerifiedUser => "src/action/verified_user/materialicons/24px.svg",

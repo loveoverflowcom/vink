@@ -214,48 +214,24 @@ impl ProblemKind {
     /// for `Unknown`/`Uncertain`.
     pub const fn fallback_copy(self) -> (&'static str, &'static str) {
         match self {
-            Self::Validation => (
-                "Cần sửa vài chỗ",
-                "Kiểm tra các ô được đánh dấu; chữ bạn đã nhập vẫn còn.",
-            ),
+            Self::Validation => ("Cần sửa vài chỗ", "Kiểm tra các ô được đánh dấu."),
             Self::Conflict => (
                 "Bản trên máy chủ đã thay đổi",
-                "Chữ của bạn vẫn còn ở đây. Đối chiếu trước khi lưu để không ghi đè.",
+                "Đối chiếu trước khi lưu để tránh ghi đè.",
             ),
-            Self::RateLimited => ("Thao tác quá nhanh", "Vui lòng đợi một chút rồi thử lại."),
-            Self::Timeout => (
-                "Máy chủ chưa trả lời kịp",
-                "Có thể thử lại; nội dung đang có không bị xóa.",
-            ),
-            Self::Network => (
-                "Chưa kết nối được",
-                "Không gửi hoặc nhận được dữ liệu. Kiểm tra kết nối rồi thử lại.",
-            ),
-            Self::Unavailable => (
-                "Dịch vụ tạm thời không sẵn sàng",
-                "Có thể thử lại sau ít phút.",
-            ),
+            Self::RateLimited => ("Thao tác quá nhanh", ""),
+            Self::Timeout => ("Máy chủ chưa trả lời kịp", ""),
+            Self::Network => ("Chưa kết nối được", ""),
+            Self::Unavailable => ("Dịch vụ tạm thời không sẵn sàng", ""),
             Self::Uncertain => (
                 "Chưa rõ thao tác đã hoàn tất hay chưa",
-                "Kiểm tra lại trước khi gửi lần nữa để không tạo bản trùng.",
+                "Kiểm tra trước khi gửi lại để tránh tạo bản trùng.",
             ),
-            Self::Unknown => ("Chưa tải được", "Chưa rõ nguyên nhân. Có thể thử lại."),
-            Self::AuthRequired => (
-                "Cần đăng nhập để xem phần này",
-                "Nội dung công khai vẫn đọc được mà không cần đăng nhập.",
-            ),
-            Self::SessionExpired => (
-                "Phiên đăng nhập đã hết hạn",
-                "Chữ bạn đang viết vẫn còn trên trang này.",
-            ),
-            Self::Forbidden => (
-                "Không có quyền xem nội dung này",
-                "Nội dung này không dành cho tài khoản hiện tại.",
-            ),
-            Self::NotFound => (
-                "Không tìm thấy nội dung",
-                "Có thể nội dung đã được gỡ hoặc đường dẫn không đúng.",
-            ),
+            Self::Unknown => ("Chưa tải được", ""),
+            Self::AuthRequired => ("Cần đăng nhập để xem phần này", ""),
+            Self::SessionExpired => ("Phiên đăng nhập đã hết hạn", ""),
+            Self::Forbidden => ("Không có quyền xem nội dung này", ""),
+            Self::NotFound => ("Không tìm thấy nội dung", ""),
         }
     }
 }
@@ -534,7 +510,7 @@ impl Default for RegionCopy {
     fn default() -> Self {
         Self {
             loading: "Đang tải…".into(),
-            slow: "Vẫn đang tải, lâu hơn thường lệ. Nội dung sẽ hiện khi xong.".into(),
+            slow: "Vẫn đang tải…".into(),
             partial: "Một phần chưa tải được; phần còn lại vẫn dùng được.".into(),
             low_content: "Chưa có nhiều nội dung ở đây.".into(),
             cancelled_title: "Đã dừng tải".into(),

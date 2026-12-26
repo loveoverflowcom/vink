@@ -13,6 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -159,17 +163,29 @@ fun FeedbackThread(items: List<Feedback>, onNavigate: (String) -> Unit) {
 
 /** Controlled TextFieldValue retains selection/composition through host updates and errors. */
 @Composable
-fun FeedbackComposer(intent: FeedbackIntent, value: TextFieldValue, onInput: (TextFieldValue) -> Unit, state: ActionState, onSubmit: () -> Unit, commentsClosed: Boolean = false) {
-    Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
+fun FeedbackComposer(
+    intent: FeedbackIntent, value: TextFieldValue, onInput: (TextFieldValue) -> Unit,
+    state: ActionState, onSubmit: () -> Unit, commentsClosed: Boolean = false,
+    onCancel: (() -> Unit)? = null, inputModifier: Modifier = Modifier,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {
         intent.label?.let { VinkText(it, role = TypeRole.Label) }
-        VinkTextArea(if (intent == FeedbackIntent.Technique) "Góp ý kỹ thuật có ngữ cảnh" else "Nhận xét của bạn", value, onInput)
-        Box(Modifier.align(Alignment.End)) {
-            val submitState = when {
-                state is ActionState.Pending -> state
-                commentsClosed -> ActionState.Disabled("Tác giả đã tắt bình luận. Bản đang soạn được giữ lại.")
-                else -> state
-            }
-            VinkButton("Gửi nhận xét", onSubmit, state = submitState, leading = IconName.Send)
+        VinkTextArea(
+            if (intent == FeedbackIntent.Technique) "Góp ý kỹ thuật có ngữ cảnh" else "Nhận xét của bạn",
+            value, onInput, rows = 2, placeholder = "Chia sẻ cảm nhận của bạn…",
+            inputModifier = inputModifier.semantics { stateDescription = "Nhận xét hiện công khai sau khi được duyệt." },
+        )
+        val submitState = when {
+            state is ActionState.Pending -> state
+            commentsClosed -> ActionState.Disabled("Tác giả đã tắt bình luận.")
+            state != ActionState.Enabled -> state
+            value.composition != null || value.text.isBlank() -> ActionState.Disabled(null)
+            else -> state
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (onCancel != null) VinkButton("Hủy", onCancel, variant = ButtonVariant.Text,
+                state = if (state is ActionState.Pending || value.composition != null) ActionState.Disabled(null) else ActionState.Enabled)
+            VinkButton("Gửi", onSubmit, state = submitState, leading = IconName.Send)
         }
     }
 }
@@ -199,19 +215,29 @@ fun DiscussionThread(facts: DiscussionThreadFacts, onReply: (String) -> Unit, on
 @OptIn(ExperimentalLayoutApi::class)
 private fun DiscussionCommentContent(comment: DiscussionComment, onReply: (String) -> Unit, onRemove: (String) -> Unit, onNavigate: (String) -> Unit, state: ActionState) {
     Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {
-        WorkByline(comment.author, narrow = true, size = AvatarSize.Medium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            WorkByline(comment.author, narrow = true, size = AvatarSize.Medium)
+            comment.status?.let { VinkText(it, role = TypeRole.Label) }
+        }
         when (val context = comment.context) {
-            DiscussionContext.Root -> VinkText("Trả lời bình luận gốc", role = TypeRole.Caption)
+            DiscussionContext.Root -> Unit
             DiscussionContext.Unavailable -> VinkText("Bình luận được trả lời không còn hiển thị", role = TypeRole.Caption)
-            is DiscussionContext.Reply -> if (context.href != null) VinkLink("Đang trả lời @${context.name}", context.href, onNavigate)
-                else VinkText("Đang trả lời @${context.name} · Ngoài trang đã tải; chưa có đường mở ngữ cảnh này.", role = TypeRole.Caption)
+            is DiscussionContext.Reply -> {
+                val target = context.href?.let(::safeHref)
+                val link = if (target == null) Modifier else Modifier.heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { onNavigate(target) }
+                Row(link.semantics(mergeDescendants = true) { contentDescription = "Đang trả lời ${context.name}" },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    VinkIcon(IconName.Reply, size = IconSize.Small)
+                    VinkText(context.name, role = TypeRole.Caption, tone = TextTone.Muted)
+                }
+            }
             null -> Unit
         }
-        comment.status?.let { VinkText(it, role = TypeRole.Label) }
-        VinkText(comment.body)
+        VinkText(comment.body, role = TypeRole.Excerpt)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {
-            if (comment.canReply) VinkButton("Trả lời", { onReply(comment.id) }, variant = ButtonVariant.Text)
-            if (comment.canRemove) VinkButton("Gỡ nhận xét của tôi", { onRemove(comment.id) }, variant = ButtonVariant.Text, state = state)
+            if (comment.canReply) VinkButton("Trả lời", { onReply(comment.id) }, variant = ButtonVariant.Text, leading = IconName.Reply)
+            if (comment.canRemove) VinkButton("Gỡ nhận xét của tôi", { onRemove(comment.id) }, variant = ButtonVariant.Text, state = state, leading = IconName.DeleteOutline)
         }
         VinkDivider()
     }

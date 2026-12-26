@@ -84,6 +84,35 @@ class VietnameseImeReplayTest {
         return value
     }
 
+    @Test fun movingAcrossTheOpeningHeadingKeepsTheSameEditorSession() = runComposeUiTest {
+        val session = Session()
+        setContent {
+            InterceptPlatformTextInput(session.interceptor) {
+                VinkTheme(VinkPreferences()) { ScreenRecipe("screen.editor", "default") }
+            }
+        }
+        onNode(hasSetTextAction()).performClick()
+        waitForIdle()
+        val title = "# Mùa"
+        val prefix = "$title\n\n"
+        val word = "tie\u0302\u0301ng"
+        send(session, listOf(ImeOp.Commit(title)))
+        onNode(hasSetTextAction()).assertTextContains(title)
+        send(session, listOf(ImeOp.Commit("\n\n"), ImeOp.Compose(word)))
+        val composing = TextFieldValue(prefix + word, TextRange(prefix.length + word.length), TextRange(prefix.length, prefix.length + word.length))
+        assertEquals(composing, checkNotNull(session.request).value())
+        record("editor-heading", "body composing", composing)
+        onNodeWithContentDescription("Đậm").assertIsNotEnabled()
+        send(session, listOf(ImeOp.Finish, ImeOp.Select(2, 2)))
+        onNode(hasSetTextAction()).assertTextContains(prefix + word)
+        send(session, listOf(ImeOp.Region(2, title.length), ImeOp.Compose("Mưa")))
+        val result = checkNotNull(session.request).value()
+        assertEquals("# Mưa\n\n$word", result.text)
+        assertEquals(TextRange(2, 5), result.composition)
+        record("editor-heading", "title composing", result)
+        assertEquals(1, session.starts)
+    }
+
     @Test fun everyCaseReachesItsHandWrittenResultThroughTheRealField() {
         for (case in VietnameseImeCases) runComposeUiTest {
             val session = Session()

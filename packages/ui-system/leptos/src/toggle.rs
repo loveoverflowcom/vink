@@ -220,7 +220,7 @@ impl ToggleCopy {
             pending_on: "Đang gửi…".into(),
             pending_off: "Đang gửi…".into(),
             uncertain: "Chưa xác nhận được.".into(),
-            failed: "Chưa thực hiện được. Bạn có thể thử lại.".into(),
+            failed: "Chưa thực hiện được".into(),
             unknown: "Chưa rõ trạng thái.".into(),
             reconcile: "Kiểm tra lại".into(),
         }

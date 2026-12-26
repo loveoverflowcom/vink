@@ -62,11 +62,11 @@ import vink.ui.VinkTheme
 class ReaderLanguageTest {
     private val workA = WorkId("33333333-3333-4333-8333-333333333333")
 
-    private fun publication(): Publication {
+    private fun publication(revision: String = "rev-1"): Publication {
         val longPoem = (1..30).joinToString("\n\n") { "Khổ thơ thứ $it vẫn giữ nguyên tiếng Việt." }
         return Publication(
             workId = workA,
-            revisionId = RevisionId("rev-1"),
+            revisionId = RevisionId(revision),
             title = "Mưa trên phố cũ",
             authorDisplayName = "Nhật Ánh",
             author = AuthorProjection.Linked(
@@ -83,6 +83,44 @@ class ReaderLanguageTest {
             tags = emptyList(),
             childTags = emptyList(),
         )
+    }
+
+    @Test
+    fun englishRefreshIsQuietInBackgroundAndRemovesStaleContentWhenHidden() = runComposeUiTest {
+        val initial = ReaderState.mount(workA)
+        val article = initial.state.complete(initial.load!!, ReaderOutcome.Published(publication()))
+        var refresh = article.accept(ReaderIntent.Refresh)
+        var state by mutableStateOf(refresh.state.complete(refresh.load!!, ReadFailure.Unavailable))
+        val language = ReadingLanguageState.load(ReadingLanguageReadResult.Ok(null), listOf("en-US"))
+        val opened = mutableListOf<String>()
+        setContent {
+            VinkTheme(VinkPreferences()) {
+                ReaderScreen(state = state, onIntent = { refresh = state.accept(it); state = refresh.state },
+                    onOpenHref = { opened.add(it) }, language = ReaderLanguageUi(language, {}, {}))
+            }
+        }
+        onNodeWithText("Couldn’t refresh").assertDoesNotExist()
+        onNodeWithContentDescription("Refresh").performClick()
+        state = state.complete(refresh.load!!, ReadFailure.Unavailable)
+        onNodeWithText("Couldn’t refresh").assertExists()
+        onNodeWithText("Retry").performClick()
+        val newer = publication("rev-2")
+        state = state.complete(refresh.load!!, ReaderOutcome.Published(newer))
+        onNodeWithText("Update available").assertExists()
+        onNodeWithContentDescription("Refresh").performClick()
+        state = state.complete(refresh.load!!, ReadFailure.Unavailable)
+        onNodeWithText("Couldn’t refresh").assertIsDisplayed()
+        onNodeWithText("Update available").assertIsDisplayed()
+        onNodeWithText("Retry").performClick()
+        state = state.complete(refresh.load!!, ReaderOutcome.Published(newer))
+        onNodeWithText("Couldn’t refresh").assertDoesNotExist()
+        onNodeWithContentDescription("View the new version of this work").performClick()
+        onNodeWithContentDescription("Refresh").performClick()
+        state = state.complete(refresh.load!!, ReaderOutcome.Hidden(workA))
+        onNodeWithText("This work is hidden").assertExists()
+        onNodeWithText("Mưa trên phố cũ").assertDoesNotExist()
+        onNodeWithText("Explore").performClick()
+        assertEquals(listOf("/"), opened)
     }
 
     @Test
@@ -276,8 +314,8 @@ class ReaderLanguageTest {
 
         readerState = opening.state.complete(opening.load!!, ReaderOutcome.ReviewWithdrawn(workA, "Nhật Ánh"))
         waitForIdle()
-        onNodeWithText("Removed after review").assertExists()
-        onNodeWithText("This version was removed after review.").assertExists()
+        onNodeWithText("Removed after review").assertDoesNotExist()
+        onNodeWithText("This version was removed after review").assertExists()
         onNodeWithText("Nhật Ánh").assertExists()
         onNode(hasText("Retry") and hasClickAction()).assertDoesNotExist()
 

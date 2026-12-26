@@ -536,7 +536,9 @@ pub fn StatePanel(
                     <Icon name=icon />
                 </span>
                 <Heading level=heading>{c.title}</Heading>
-                <p class="vk-ui-panel__message m-0 wrap-break-word">{c.message}</p>
+                {(!c.message.is_empty()).then(|| view! {
+                    <p class="vk-ui-panel__message m-0 wrap-break-word">{c.message}</p>
+                })}
                 {has_actions.then(|| view! { <div class="vk-ui-panel__actions flex flex-wrap items-center gap-y-vk-2 gap-x-vk-3">{actions}{custom_actions}</div> })}
                 {c.code.map(|code| view! {
                     <p class="vk-ui-panel__code m-0">"Mã: "<code>{code.to_string()}</code></p>
@@ -1163,7 +1165,11 @@ pub fn ContentRegion(
             RegionNotice::Refresh(kind) => {
                 let p = problem_for(kind);
                 let action = retry(&p);
-                (kind.tone(), Some(p.title), p.message, action)
+                if p.message.is_empty() {
+                    (kind.tone(), None, p.title, action)
+                } else {
+                    (kind.tone(), Some(p.title), p.message, action)
+                }
             }
         })
     };

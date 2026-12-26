@@ -60,7 +60,7 @@ class ReaderAppSmokeContractTest {
                 ),
                 beforeHide = { runtime, probed ->
                     // Deliver a newer revision via real Refresh button so a live pending update
-                    // ("Xem bản mới") is visible on screen right before the author hides the work.
+                    // ("Có bản mới") is visible on screen right before the author hides the work.
                     server.publishSecondRevisionForPendingUpdate()
                     onNodeWithContentDescription("Làm mới").assertIsEnabled().performClick()
                     awaitCondition(
@@ -71,7 +71,7 @@ class ReaderAppSmokeContractTest {
                             runtime.state.value.update == ReaderAppSmokeHarness.PENDING_UPDATE_REVISION_ID
                     }
                     onNodeWithTag("reader-update").assertIsDisplayed()
-                    onNode(hasText("Xem bản mới") and hasClickAction()).assertIsDisplayed()
+                    onNode(hasText("Có bản mới") and hasClickAction()).assertIsDisplayed()
                     // Old revision remains shown while update is pending.
                     assertEquals(
                         probed.revisionId,
@@ -154,7 +154,7 @@ class ReaderAppSmokeContractTest {
             "Expected old title leak failure, got: ${titleLeak.message}",
         )
 
-        leakedText = "Xem bản mới"
+        leakedText = "Có bản mới"
         waitForIdle()
 
         val updateLeak = assertFailsWith<AssertionError> {

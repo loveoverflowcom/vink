@@ -22,10 +22,8 @@ internal data class ReaderAuthorUi(
 )
 
 internal data class ReplacementCopy(
-    val badge: String,
     val authorName: String?,
     val heading: String,
-    val detail: String,
     val tag: String,
 )
 
@@ -76,24 +74,18 @@ internal fun resolveAuthorUi(publication: Publication, copy: ReaderCopy = Reader
 
 internal fun replacementCopy(outcome: ReaderOutcome.Replacement, copy: ReaderCopy = ReaderCopy.Vi): ReplacementCopy = when (outcome) {
     is ReaderOutcome.Hidden -> ReplacementCopy(
-        badge = copy.hiddenBadge,
         authorName = null,
         heading = copy.hiddenTitle,
-        detail = copy.hiddenDetail,
         tag = "reader-hidden",
     )
     is ReaderOutcome.AuthorDeleted -> ReplacementCopy(
-        badge = copy.deletedBadge,
         authorName = null,
         heading = copy.deletedTitle,
-        detail = copy.deletedDetail,
         tag = "reader-author-deleted",
     )
     is ReaderOutcome.ReviewWithdrawn -> ReplacementCopy(
-        badge = copy.withdrawnBadge,
         authorName = outcome.authorName.takeIf { it.isNotBlank() },
         heading = copy.withdrawnTitle,
-        detail = copy.withdrawnDetail,
         tag = "reader-review-withdrawn",
     )
 }

@@ -101,10 +101,10 @@ fn note_text(tag: &TagFacts) -> Option<String> {
     match (&tag.problem, tag.retired, &tag.successor) {
         (Some(problem), _, _) => Some(problem.clone()),
         (None, true, Some(successor)) => Some(format!(
-            "Thẻ này đã ngừng dùng; vẫn được giữ trên bản nháp. Ban biên tập gợi ý “{}”.",
+            "Thẻ này đã ngừng dùng. Ban biên tập gợi ý “{}”.",
             successor.label
         )),
-        (None, true, None) => Some("Thẻ này đã ngừng dùng; vẫn được giữ trên bản nháp.".into()),
+        (None, true, None) => Some("Thẻ này đã ngừng dùng.".into()),
         (None, false, _) => None,
     }
 }
