@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -53,24 +54,22 @@ import vink.mobile.core.reader.ReaderOutcome
 import vink.mobile.core.reader.ReaderState
 import vink.ui.ActionState
 import vink.ui.AvatarSize
+import vink.ui.ButtonVariant
 import vink.ui.ColorRole
 import vink.ui.HeadingLevel
 import vink.ui.IconName
-import vink.ui.IconSize
 import vink.ui.LoadingPolicy
 import vink.ui.LocalVink
 import vink.ui.Measure
-import vink.ui.Radius
 import vink.ui.RecoveryAction
 import vink.ui.RecoveryIntent
 import vink.ui.RegionCopy
 import vink.ui.SkeletonShape
-import vink.ui.Space
-import vink.ui.SurfaceTone
 import vink.ui.TextTone
 import vink.ui.Tone
 import vink.ui.TypeRole
 import vink.ui.VinkAuthorByline
+import vink.ui.VinkButton
 import vink.ui.VinkContainer
 import vink.ui.VinkContentRegion
 import vink.ui.VinkDimens
@@ -79,7 +78,6 @@ import vink.ui.VinkHeading
 import vink.ui.VinkIcon
 import vink.ui.VinkIconButton
 import vink.ui.VinkInlineNotice
-import vink.ui.VinkSurface
 import vink.ui.VinkText
 import vink.ui.VinkTextRoles
 import vink.ui.rememberLoadingGate
@@ -121,6 +119,11 @@ fun ReaderScreen(
         if (!showLanguage) languageSheetOpen = false
     }
     val scopeKey = state.work to state.generation
+    // An image revalidation or warm link can refresh the same work silently.
+    var manualRefresh by remember(scopeKey) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state.inFlight == null && state.failure == null) manualRefresh = false
+    }
     val activeScroll = scrollState ?: remember(scopeKey) { ScrollState(0) }
 
     // The owner generation survives coalesced navigation and removal/republication.
@@ -144,7 +147,7 @@ fun ReaderScreen(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(vink.colors[ColorRole.Surface]),
+            .background(vink.colors[ColorRole.BgPage]),
     ) {
         val narrow = maxWidth < 600.dp
         val horizontalPadding = if (narrow) VinkDimens.Space4 else VinkDimens.Space6
@@ -168,7 +171,10 @@ fun ReaderScreen(
                     languageTriggerFocus = languageTriggerFocus,
                     onBack = onBack,
                     onOpenLanguage = { languageSheetOpen = true },
-                    onRefresh = { onIntent(ReaderIntent.Refresh) },
+                    onRefresh = {
+                        manualRefresh = true
+                        onIntent(ReaderIntent.Refresh)
+                    },
                     horizontalPadding = horizontalPadding,
                 )
             }
@@ -227,6 +233,7 @@ fun ReaderScreen(
                         onOpenTag = onOpenTag,
                         loadImage = loadImage,
                         screenHeight = screenHeight,
+                        manualRefresh = manualRefresh,
                     )
                 }
             }
@@ -344,6 +351,7 @@ private fun ReaderBodyViewport(
     onOpenTag: ((PublicTag) -> Unit)?,
     loadImage: ReaderImageLoad?,
     screenHeight: Dp,
+    manualRefresh: Boolean,
 ) {
     val content = state.content ?: return
     val pendingUpdate = state.update
@@ -354,38 +362,6 @@ private fun ReaderBodyViewport(
     HoldReadingPosition(state, pictureViewport, scrollState)
     when (content) {
         is ReaderOutcome.Published -> Column(Modifier.fillMaxSize()) {
-            if (pendingUpdate != null || (state.failure == ReadFailure.Unavailable && state.inFlight == null)) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = horizontalPadding,
-                            end = horizontalPadding,
-                            top = VinkDimens.Space2,
-                            bottom = VinkDimens.Space1,
-                        ),
-                ) {
-                    VinkContainer(measure = Measure.Reading) {
-                        if (pendingUpdate != null) {
-                            VinkInlineNotice(
-                                tone = Tone.Info,
-                                message = copy.updateAvailable,
-                                action = RecoveryAction(RecoveryIntent.Reconcile, copy.showUpdate),
-                                onRecover = { onIntent(ReaderIntent.ShowUpdate(pendingUpdate)) },
-                                modifier = Modifier.testTag("reader-update"),
-                            )
-                        } else {
-                            VinkInlineNotice(
-                                tone = Tone.Warning,
-                                message = copy.refreshFailed,
-                                action = RecoveryAction(RecoveryIntent.Retry, copy.retry),
-                                onRecover = { onIntent(ReaderIntent.Retry) },
-                                modifier = Modifier.testTag("reader-refresh-failed"),
-                            )
-                        }
-                    }
-                }
-            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -410,6 +386,31 @@ private fun ReaderBodyViewport(
                 }
                 Spacer(Modifier.height(VinkDimens.Space12))
             }
+            if (pendingUpdate != null) {
+                Box(Modifier.align(Alignment.CenterHorizontally)) {
+                    VinkButton(
+                        copy.updateAvailable,
+                        { onIntent(ReaderIntent.ShowUpdate(pendingUpdate)) },
+                        Modifier.padding(vertical = VinkDimens.Space2).testTag("reader-update").semantics {
+                            contentDescription = copy.showUpdate
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                        leading = IconName.Refresh,
+                    )
+                }
+            } else if (manualRefresh && state.failure == ReadFailure.Unavailable && state.inFlight == null) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(horizontalPadding)) {
+                    VinkContainer(measure = Measure.Reading) {
+                        VinkInlineNotice(
+                            tone = Tone.Warning,
+                            message = copy.refreshFailed,
+                            action = RecoveryAction(RecoveryIntent.Retry, copy.retry),
+                            onRecover = { onIntent(ReaderIntent.Retry) },
+                            modifier = Modifier.testTag("reader-refresh-failed"),
+                        )
+                    }
+                }
+            }
         }
         is ReaderOutcome.Replacement -> Column(
             modifier = Modifier
@@ -420,6 +421,7 @@ private fun ReaderBodyViewport(
             VinkContainer(measure = Measure.Reading) {
                 ReplacementView(
                     outcome = content,
+                    onExplore = onOpenHref?.let { open -> { open("/") } },
                     copy = copy,
                     articleFocus = articleFocus,
                 )
@@ -593,53 +595,26 @@ private fun ReaderTagPill(
 @Composable
 private fun ReplacementView(
     outcome: ReaderOutcome.Replacement,
+    onExplore: (() -> Unit)?,
     copy: ReaderCopy,
     articleFocus: FocusRequester,
 ) {
-    val vink = LocalVink.current
     val viewCopy = remember(outcome, copy) { replacementCopy(outcome, copy) }
-    VinkSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag(viewCopy.tag),
-        tone = SurfaceTone.Low,
-        radius = Radius.Xl,
-        padding = Space.S6,
+    Column(
+        Modifier.fillMaxWidth().testTag(viewCopy.tag).semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(VinkDimens.Space4),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(VinkDimens.RadiusFull))
-                    .background(vink.colors[ColorRole.SurfaceContainerHigh])
-                    .padding(horizontal = VinkDimens.Space3, vertical = VinkDimens.Space1),
-                horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                VinkIcon(
-                    name = IconName.VisibilityOff,
-                    size = IconSize.Small,
-                    tint = vink.colors[ColorRole.OnSurfaceVariant],
-                )
-                Text(
-                    text = viewCopy.badge,
-                    style = vink.text(VinkTextRoles.Caption),
-                    color = vink.colors[ColorRole.OnSurfaceVariant],
-                )
-            }
-            viewCopy.authorName?.let { name ->
-                VinkText(name, role = TypeRole.Caption, tone = TextTone.Muted)
-            }
-            VinkHeading(
-                text = viewCopy.heading,
-                level = HeadingLevel.H1,
-                modifier = Modifier.focusRequester(articleFocus).focusable().testTag("reader-replacement-title"),
-                role = TypeRole.Title,
-            )
-            VinkText(viewCopy.detail, tone = TextTone.Muted)
+        VinkIcon(IconName.VisibilityOff, tint = LocalVink.current.colors[ColorRole.OnSurfaceVariant])
+        viewCopy.authorName?.let { VinkText(it, role = TypeRole.Caption, tone = TextTone.Muted) }
+        VinkHeading(
+            text = viewCopy.heading,
+            level = HeadingLevel.H1,
+            modifier = Modifier.focusRequester(articleFocus).focusable().testTag("reader-replacement-title"),
+            role = TypeRole.Title,
+        )
+        if (onExplore != null) {
+            VinkButton(copy.explore, onExplore, variant = ButtonVariant.Tonal, leading = IconName.Explore)
         }
     }
 }

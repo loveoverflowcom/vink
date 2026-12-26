@@ -319,9 +319,9 @@ internal fun ComposeUiTest.assertHiddenOnlyInUiAndAccessibilityTree(
 ) {
     onNodeWithTag("reader-hidden").assertIsDisplayed()
     onNodeWithTag("reader-replacement-title").assertIsDisplayed()
-    onNodeWithText("Không hiển thị").assertIsDisplayed()
+    onNodeWithText("Không hiển thị").assertDoesNotExist()
     onNodeWithText("Nội dung đã được ẩn").assertIsDisplayed()
-    onNodeWithText("Tác phẩm này không còn hiển thị với người đọc.").assertIsDisplayed()
+    onNodeWithText("Tác phẩm này không còn hiển thị với người đọc.").assertDoesNotExist()
 
     onNodeWithTag("reader-paper").assertDoesNotExist()
     onNodeWithTag("reader-header").assertDoesNotExist()
@@ -343,8 +343,8 @@ internal fun ComposeUiTest.assertNoOldContentInSemanticsTree(
         add(probed.authorDisplayName)
         addAll(probed.visibleLines)
         add(probed.forbiddenDraftLine)
-        add("Xem bản mới")
-        add("Tác phẩm vừa có bản cập nhật.")
+        add("Có bản mới")
+        add("Xem bản mới của tác phẩm")
         addAll(extraForbidden)
     }.distinct()
 

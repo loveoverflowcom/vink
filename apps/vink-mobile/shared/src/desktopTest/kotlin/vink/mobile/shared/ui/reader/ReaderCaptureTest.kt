@@ -150,7 +150,7 @@ class ReaderCaptureTest {
         val refreshFailed = publishedPoem.accept(ReaderIntent.Refresh).let {
             it.state.complete(it.load!!, ReadFailure.Unavailable)
         }
-        capture("reader-refresh-failed--light--narrow", refreshFailed, ThemePreference.Light, fonts = fonts)
+        capture("reader-background-refresh-failed--light--narrow", refreshFailed, ThemePreference.Light, fonts = fonts)
 
         val m3 = ReaderState.mount(workId)
         val withdrawn = m3.state.complete(m3.load!!, ReaderOutcome.ReviewWithdrawn(workId, "Nhật Ánh"))
