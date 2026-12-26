@@ -16,6 +16,9 @@ sửa viền focus của dialog. Lát 3 (#1002) triển khai `#submitted-revisio
 không cần hook mới trong primitive `Dialog`: bước tự tiêu thụ phím Escape, còn `on_dismiss` của Bàn
 viết hỏi bước đang mở trước khi đóng.
 
+Ngày 26/12/2026 chủ sản phẩm yêu cầu bố cục gọn hơn cho `#desk-review` và `#exact-review`. Đích thiết kế nằm ở
+[Bản gọn](#bản-gọn-26122026), chưa triển khai. Các phần còn lại của trang mô tả giao diện đang chạy.
+
 **Bằng chứng #1003.** Unit Web `desk_review::tests` (thứ tự R8, không RevisionId trên màn, link bản,
 Sửa bài theo luật exact, quyết định cũ, bước thay nội dung) và các bước Web trong scenario `review`,
 `notifications`, `publication`, `evaluator-message` đã cập nhật theo cây vùng này. `review` và
@@ -78,6 +81,49 @@ QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như
   phụ trái – chính phải, mobile đặt chính trên – phụ dưới toàn chiều ngang.
 - **Riêng trang `#exact-review`:** h1 gồm nhãn nhỏ “Kiểm duyệt” và nhãn kết quả; tên tác phẩm là h2.
   Không có Đóng; các nút rộng theo chữ, cùng hàng từ trái, nút chính trước, xếp dọc khi hẹp.
+
+## Bản gọn (26/12/2026)
+
+**Trạng thái.** Đích thiết kế theo yêu cầu của chủ sản phẩm trong chat, chưa phải signoff digest và chưa có mã.
+Bản vẽ: [Hộp thoại Kiểm duyệt · bản gọn](https://claude.ai/artifact/VRpD7eg9ZmMQEVEyfY4Aeb) (Claude Design,
+riêng tư; sáng/tối, trang từ Thông báo, 390 px). Khi triển khai, phần này thay phần trình bày của #1154 và
+nhãn giờ của QĐ-02 trên hai màn này. API, quyền, link theo WorkId + RevisionId và bước Xem xét lại giữ nguyên.
+
+**Ưu tiên đọc:** kết quả → tên tác phẩm → lời nhắn cần xử lý → việc làm tiếp. Dữ kiện khác nằm trong “Chi tiết”.
+
+```text
+Cây chung (#desk-review, #exact-review)
+  Row — kết quả (icon + chữ màu theo tone, 14/600) · trạng thái công khai (14/400, on-surface-variant) · Đóng
+    Quyết định cũ: “Quyết định trước đây” thay chỗ trạng thái công khai
+  Heading — tên tác phẩm, Literata 26/600, chữ lớn duy nhất
+    Text — quyết định cũ: trạng thái hiện tại của chính bản đó, ví dụ “Bản này hiện đã được duyệt.”
+  Region — lời nhắn khi bị từ chối, nền surface-container; nhãn chỉ dành cho trình đọc màn hình
+  Disclosure “Chi tiết” — khung viền outline rộng hết hàng, đóng mặc định
+    Button — “Chi tiết” 15/600 on-surface + mũi tên ở cuối hàng, cả hàng bấm được
+    Panel — mở ngay trong cùng khung
+      Text — lời nhắn khi đã duyệt
+      Row — “Phản hồi lúc” + HH:MM · DD/MM/YYYY
+      Button Tonal + icon, rộng hết khung — Xem bản đã gửi · Xem bản khác đang công khai
+      List — “Các lần trước”: kết quả + giờ, cả hàng mở đúng bản
+  Row — hành động: một nút Filled; “Xem xét lại” dạng Tonal khi server cho phép
+```
+
+| Điểm | Quy tắc |
+| --- | --- |
+| Tiêu đề | Không hiện chữ “Kiểm duyệt”. Hộp thoại và h1 của trang exact vẫn mang tên đó cho trình đọc màn hình. |
+| Chi tiết | Không đứng chung hàng với nút hành động. Nút và danh sách thuộc cùng một khung. Khung nằm trên hàng hành động, nên nút chính luôn ở cuối. Ẩn cả khung khi không có gì để mở. |
+| Giờ | Chỉ một mốc `decided_at`, nhãn “Phản hồi lúc”. Không hiện “Tạo lúc”. Chưa có quyết định thì không hiện giờ. Màn Bản đã gửi giữ “Tạo lúc …”. |
+| Nút Filled | Đúng một nút: “Sửa bài”, rồi “Xem xét lại”, rồi “Xem trang công khai” khi bản đang xem là bản công khai, còn lại là “Xem bản đã gửi”. Áp dụng cả khi chờ duyệt và xem quyết định cũ. Nút đã đứng ở đây không lặp lại trong Chi tiết. |
+| Nút trong Chi tiết | Có nền Tonal và icon, cao 48 px, xếp dọc. Không dùng chữ trơn kèm mũi tên cho hai link này. |
+| Quyết định cũ | Theo QĐ-09: không “Sửa bài”, không “Xem xét lại”. |
+| Từ chối thiếu lời nhắn | Vẫn hiện “Không có lời nhắn.” ở vùng lời nhắn. |
+| Kết luận xem xét lại | Lý do kết luận thay lời nhắn gốc và luôn hiện ngoài Chi tiết. Hồ sơ đang mở hiện trạng thái dưới lời nhắn. |
+| Desktop | Hộp thoại rộng 480 px, hành động căn phải, nút chính ngoài cùng bên phải. Trang exact căn trái, nút chính trước. |
+| Dưới 760 px | Sheet neo đáy, nút rộng hết hàng, nút chính trên, nút phụ dưới. |
+| Tương phản | Chữ ≥ 4,5:1. Viền khung Chi tiết dùng `outline`, ≥ 3:1 với nền ở cả hai theme. |
+| Bàn phím | Nút Chi tiết báo `aria-expanded`. Escape đóng hộp thoại, không dừng ở Chi tiết. |
+
+**Còn mở.** Lời nhắn của bài đã duyệt đang đặt trong Chi tiết. Chủ sản phẩm chưa xác nhận giữ ở đó hay hiện sẵn.
 
 ## Cây vùng
 
