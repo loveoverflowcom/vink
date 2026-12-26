@@ -160,7 +160,7 @@ impl AuthCopy for AuthError {
         match self {
             Self::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu chưa đúng.".into(),
             Self::InvalidUsername => "Tên đăng nhập cần 3–30 ký tự: chữ cái không dấu, số, dấu _ hoặc dấu chấm.".into(),
-            Self::InvalidPasswordLength => "Hãy nhập mật khẩu từ 15 đến 128 ký tự.".into(),
+            Self::InvalidPasswordLength => "Hãy nhập mật khẩu từ 10 đến 128 ký tự.".into(),
             Self::InvalidPassword => "Mật khẩu này quá phổ biến hoặc dễ đoán. Hãy chọn một cụm từ khác.".into(),
             Self::UsernameTaken => "Tên đăng nhập này đã được dùng. Hãy chọn tên khác.".into(),
             Self::AlreadySignedIn => "Bạn đang có một phiên đăng nhập. Hãy kiểm tra tài khoản hiện tại.".into(),

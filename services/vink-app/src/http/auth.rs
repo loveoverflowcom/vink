@@ -786,7 +786,7 @@ async fn register(
         Err(PasswordRegisterError::InvalidPassword) => {
             return Err(ApiError::Validation {
                 field: "password",
-                message: "password must be 15-128 characters and not a common password".into(),
+                message: "password must be 10-128 characters and not a common password".into(),
             });
         }
         Err(PasswordRegisterError::RateLimited) => {

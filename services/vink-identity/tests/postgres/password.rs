@@ -222,7 +222,7 @@ async fn old_raw_hashes_can_still_sign_in_to_the_same_account(pool: PgPool) {
     }
     assert!(
         Password::parse("ệệệệ").is_err(),
-        "new credentials use O-12@r2"
+        "new credentials use O-12@r5"
     );
 }
 

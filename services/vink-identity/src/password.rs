@@ -1,17 +1,17 @@
 //! Username and password policy and Argon2id hashing (ACC-03, O-12).
 //!
-//! # Policy O-12 (@r2 confirmed; @r3 proposed PENDING)
+//! # New passwords under O-12@r5 and existing username credentials
 //! - **Username:** 3–30 characters, ASCII alphanumeric (`a–z`, `0–9`), underscore (`_`), dot (`.`).
 //!   Case-insensitive (stored canonical lowercase). Never exposed publicly.
-//! - **Password (new credentials, O-12@r3 proposed per NIST SP 800-63B-4):** normalized to
-//!   Unicode NFKC, then 15–128 characters where each Unicode code point counts as one character.
+//! - **Password (new credentials):** normalized to Unicode NFKC, then 10–128 characters where
+//!   each Unicode code point counts as one character.
 //!   A Vietnamese letter typed precomposed or with combining marks therefore counts once and
 //!   hashes identically. No mandatory character class rules (length over arbitrary complexity).
 //!   Common/trivially weak passwords are rejected. Raw input above [`MAX_PASSWORD_INPUT_BYTES`] is
 //!   rejected before normalization.
-//! - **Legacy sign-in compatibility:** [`verify_sign_in`] still verifies existing O-12@r2
-//!   (10–128 NFKC code points) and pre-O-12@r2 (10–128 raw UTF-8 bytes) credentials so existing
-//!   accounts are not locked out.
+//! - **Sign-in compatibility:** [`verify_sign_in`] skips the common-password check and still
+//!   verifies pre-O-12@r2 (10–128 raw UTF-8 bytes) credentials, so existing accounts are not
+//!   locked out.
 //! - **Hashing:** Argon2id with random salt and PHC-formatted output.
 //!   Dummy verification on missing usernames to mitigate timing side-channels.
 //!
@@ -27,9 +27,10 @@ use unicode_normalization::UnicodeNormalization;
 
 pub(crate) const MIN_USERNAME_LEN: usize = 3;
 pub(crate) const MAX_USERNAME_LEN: usize = 30;
-/// Minimum length for newly created/reset passwords (NIST SP 800-63B-4; O-12@r3 PENDING).
-pub(crate) const MIN_PASSWORD_LEN: usize = 15;
-/// Historical O-12@r2 minimum retained only for verifying existing credentials at sign-in.
+/// Minimum length for newly created/reset passwords (O-12@r5).
+pub(crate) const MIN_PASSWORD_LEN: usize = 10;
+/// Shortest stored credential sign-in still verifies. Kept apart from [`MIN_PASSWORD_LEN`] so a
+/// later change to the rule for new passwords cannot lock out existing accounts.
 pub(crate) const LEGACY_MIN_PASSWORD_LEN: usize = 10;
 pub(crate) const MAX_PASSWORD_LEN: usize = 128;
 /// Upper bound on the raw request field before normalization. It leaves room for decomposed
@@ -90,10 +91,188 @@ pub enum PasswordError {
     TooCommon,
 }
 
-/// Curated baseline denylist of widely breached or trivially weak passwords (≥ 15 chars),
+/// Curated baseline denylist of widely breached or trivially weak passwords (≥ 10 chars),
 /// complemented by structural checks for single-character repetitions and simple keyboard/digit
 /// runs. Checked after NFKC + lowercase folding; never blocks sign-in for existing hashes.
 const COMMON_PASSWORDS: &[&str] = &[
+    "password12",
+    "password123",
+    "password1234",
+    "password12345",
+    "password123456",
+    "password123!",
+    "password2024",
+    "password2025",
+    "password2026",
+    "passw0rd123",
+    "p@ssw0rd123",
+    "p@ssword123",
+    "mypassword",
+    "mypassword1",
+    "mypassword123",
+    "changeme123",
+    "qwertyuiop",
+    "qwertyuiop1",
+    "qwertyuiop12",
+    "qwertyuiop123",
+    "qwertyuiop1234",
+    "qwertyuiop[]",
+    "qwerty1234",
+    "qwerty12345",
+    "qwerty123456",
+    "qwerty1234567",
+    "qwerty12345678",
+    "qwertyqwerty",
+    "asdfghjkl;",
+    "asdfghjkl1",
+    "asdfghjkl123",
+    "asdfasdfasdf",
+    "zxcvbnm123",
+    "1q2w3e4r5t",
+    "1q2w3e4r5t6y",
+    "1q2w3e4r5t6y7u",
+    "q1w2e3r4t5",
+    "q1w2e3r4t5y6",
+    "1qaz2wsx3edc",
+    "1qazxsw23edc",
+    "qazwsxedc1",
+    "qazwsxedc123",
+    "qazwsxedcrfv",
+    "zaq12wsxcde3",
+    "1111122222",
+    "1111100000",
+    "1122334455",
+    "112233445566",
+    "1212121212",
+    "121212121212",
+    "1231231231",
+    "123123123123",
+    "123123123a",
+    "1234512345",
+    "123456123456",
+    "1234554321",
+    "123454321a",
+    "12345678910",
+    "1234567891011",
+    "123456789a",
+    "1234567890a",
+    "123456789abc",
+    "123456789q",
+    "1234567890q",
+    "123456789qwe",
+    "12345qwert",
+    "123456qwerty",
+    "147258369a",
+    "1472583690",
+    "147258369147",
+    "7894561230",
+    "789456123a",
+    "9876543210a",
+    "987654321a",
+    "0123456789a",
+    "a123456789",
+    "a1234567890",
+    "aa123456789",
+    "abc1234567",
+    "abc12345678",
+    "abc123456789",
+    "abc1234567890",
+    "abcd123456",
+    "abcd1234567",
+    "abcd12345678",
+    "abcd123456789",
+    "abcde12345",
+    "abcdef1234",
+    "abcdef123456",
+    "abcabcabc123",
+    "iloveyou12",
+    "iloveyou123",
+    "iloveyou1234",
+    "iloveyou123456",
+    "iloveyou520",
+    "administrator",
+    "admin12345",
+    "admin123456",
+    "admin1234567",
+    "admin12345678",
+    "admin123456789",
+    "adminadmin",
+    "adminadmin123",
+    "welcome123",
+    "welcome1234",
+    "welcome12345",
+    "welcome123456",
+    "letmein123",
+    "letmein1234",
+    "letmein12345",
+    "letmein123456",
+    "football123",
+    "baseball123",
+    "basketball",
+    "superman123",
+    "princess123",
+    "sunshine123",
+    "dragon12345",
+    "monkey12345",
+    "michael123",
+    "facebook123",
+    "google12345",
+    "matkhau123",
+    "matkhau1234",
+    "matkhau12345",
+    "matkhau123456",
+    "matkhau1234567",
+    "matkhau123!",
+    "matkhau@123",
+    "matkhau2025",
+    "matkhau2026",
+    "matkhaumoi",
+    "matkhaumoi1",
+    "matkhaumoi123",
+    "matkhaucuatoi",
+    "matkhaumatkhau",
+    "mậtkhẩu123",
+    "mậtkhẩu1234",
+    "mậtkhẩu12345",
+    "mậtkhẩu123456",
+    "mật khẩu 123",
+    "mật khẩu của tôi",
+    "khongcomatkhau",
+    "khongbiet123",
+    "khongbiet1",
+    "vietnam123",
+    "vietnam1234",
+    "vietnam12345",
+    "vietnam123456",
+    "vietnam1234567",
+    "vietnam@123",
+    "vietnamvodich",
+    "vietnamvietnam",
+    "anhyeuem123",
+    "anhyeuem1234",
+    "anhyeuem12345",
+    "anhyeuem123456",
+    "emyeuanh123",
+    "emyeuanh123456",
+    "yeuemnhieu",
+    "yeuanhnhieu",
+    "anhyeuemnhieu",
+    "anhnhoem123",
+    "toiyeuvietnam",
+    "toiyeuem123",
+    "hanoi12345",
+    "hanoi123456",
+    "saigon12345",
+    "saigon123456",
+    "nguyen12345",
+    "nguyen123456",
+    "xinchao123",
+    "xinchao1234",
+    "xinchao12345",
+    "vinkvink123",
+    "vinkvinkvink",
+    "vink123456",
+    "vink12345678",
     "passwordpassword",
     "password1234567",
     "password12345678",
@@ -143,9 +322,11 @@ fn is_common_or_trivial(normalized: &str) -> bool {
     if chars.all(|c| c == first) {
         return true;
     }
-    // Reject pure ascending or descending monotonic ASCII sequences (e.g. "012345678901234" or "fedcba...").
+    // Reject pure ascending or descending monotonic ASCII sequences (e.g. "1234567890" or
+    // "fedcba..."). The caller has already checked the length, and trimming may have shortened
+    // `folded`, so "123456789 " is still a run.
     let bytes = folded.as_bytes();
-    if bytes.is_ascii() && bytes.len() >= MIN_PASSWORD_LEN {
+    if bytes.is_ascii() {
         let asc = bytes
             .windows(2)
             .all(|w| w[1] == w[0].wrapping_add(1) || (w[0] == b'9' && w[1] == b'0'));
@@ -169,8 +350,8 @@ impl Password {
         Ok(Self(normalized))
     }
 
-    /// Parses a password for sign-in verification only: accepts historical O-12@r2 10–128
-    /// character passwords without rejecting common passwords so existing accounts keep access.
+    /// Parses a password for sign-in verification only: accepts 10–128 characters without
+    /// rejecting common passwords so existing accounts keep access.
     pub(crate) fn parse_for_sign_in(raw: &str) -> Result<Self, PasswordError> {
         let normalized = Self::normalize_with_min(raw, LEGACY_MIN_PASSWORD_LEN)?;
         Ok(Self(normalized))
@@ -253,9 +434,9 @@ fn verify_raw(stored_hash: &str, password: &str) -> bool {
 const DUMMY_HASH: &str =
     "$argon2id$v=19$m=19456,t=2,p=1$eW91cmR1bW15c2FsdA$7B9Wf2ZcT28eQx2W+Xm7O3n0gQx9G5Y2vX7Z1p4B0k0";
 
-/// Check O-12@r3 / O-12@r2 credentials (10–128 NFKC chars) and the raw 10–128 byte hashes
-/// written before NFKC normalization. Legacy inputs can only match an existing hash; new
-/// credentials always go through [`Password::parse`] (15–128 NFKC chars, non-common).
+/// Check normalized credentials (10–128 NFKC chars) and the raw 10–128 byte hashes written before
+/// NFKC normalization. Legacy inputs can only match an existing hash; new credentials always go
+/// through [`Password::parse`] (10–128 NFKC chars, non-common).
 /// For a given input, run the same candidate checks against a missing username's dummy hash.
 pub(crate) async fn verify_sign_in(hash: Option<String>, raw: &str) -> Result<bool, HashError> {
     let raw = if raw.len() <= MAX_PASSWORD_INPUT_BYTES {
@@ -322,11 +503,10 @@ mod tests {
     fn password_policy_validation() {
         assert!(Password::parse("mùa-hạ-bên-hiên").is_ok());
         assert!(Password::parse("a-very-strong-passphrase").is_ok());
-        assert_eq!(
-            Password::parse("12345678901234"),
-            Err(PasswordError::TooShort)
-        );
-        assert_eq!(Password::parse("short-pass"), Err(PasswordError::TooShort));
+        assert_eq!(Password::parse("nine-char"), Err(PasswordError::TooShort));
+        assert!(Password::parse("ten-chars!").is_ok());
+        // Length is checked first: a common password below the minimum is reported as short.
+        assert_eq!(Password::parse("123456789"), Err(PasswordError::TooShort));
         assert_eq!(
             Password::parse("123456789012345"),
             Err(PasswordError::TooCommon)
@@ -351,18 +531,67 @@ mod tests {
     }
 
     #[test]
+    fn common_passwords_of_ten_to_fourteen_characters_are_rejected() {
+        for raw in [
+            "password123",
+            "Password123",
+            "ｐａｓｓｗｏｒｄ１２３",
+            "qwertyuiop",
+            "matkhau123",
+            "mậtkhẩu123",
+            "1q2w3e4r5t",
+            "vietnam123456",
+            "vietnam1234567",
+            " matkhau123 ",
+            // Structural checks at the new minimum.
+            "1234567890",
+            "0987654321",
+            "9876543210",
+            "abcdefghij",
+            "jihgfedcba",
+            "aaaaaaaaaa",
+            "          ",
+            // Nine digits padded to ten characters are still a run.
+            "123456789 ",
+            " 987654321",
+        ] {
+            assert_eq!(
+                Password::parse(raw),
+                Err(PasswordError::TooCommon),
+                "{raw:?}"
+            );
+        }
+        // A run inside a longer phrase is not a pure run.
+        assert!(Password::parse("sen-123456").is_ok());
+    }
+
+    #[test]
+    fn common_password_entries_are_reachable() {
+        for (index, entry) in COMMON_PASSWORDS.iter().enumerate() {
+            let folded: String = entry.nfkc().collect::<String>().to_lowercase();
+            assert_eq!(*entry, folded, "entries are compared after folding");
+            assert!(
+                (MIN_PASSWORD_LEN..=MAX_PASSWORD_LEN).contains(&entry.chars().count()),
+                "{entry} is already refused by its length"
+            );
+            assert!(!COMMON_PASSWORDS[..index].contains(entry), "{entry} twice");
+        }
+    }
+
+    #[test]
     fn password_length_counts_characters_after_nfkc() {
-        // Fourteen Vietnamese letters: 14 characters (> 28 bytes precomposed), so still too short.
-        let precomposed = "mậtkhẩubìnhyên";
-        assert_eq!(precomposed.chars().count(), 14);
-        assert!(precomposed.len() >= 15);
-        assert_eq!(Password::parse(precomposed), Err(PasswordError::TooShort));
-        // Fifteen letters typed with combining marks count as fifteen and match the precomposed form.
-        let fifteen = "mậtkhẩubìnhyên9";
-        let decomposed: String = fifteen.nfd().collect();
-        assert!(decomposed.chars().count() > 15);
+        // Nine Vietnamese letters: more than ten bytes, but still too short.
+        let nine = "hiênnhàmẹ";
+        assert_eq!(nine.chars().count(), 9);
+        assert!(nine.len() >= 10);
+        assert_eq!(Password::parse(nine), Err(PasswordError::TooShort));
+        // Ten letters typed with combining marks count as ten and match the precomposed form.
+        let ten = "hiênnhàmẹ9";
+        assert_eq!(ten.chars().count(), 10);
+        let decomposed: String = ten.nfd().collect();
+        assert!(decomposed.chars().count() > 10);
         let from_nfd = Password::parse(&decomposed).unwrap();
-        let from_nfc = Password::parse(fifteen).unwrap();
+        let from_nfc = Password::parse(ten).unwrap();
         assert_eq!(from_nfd.expose(), from_nfc.expose());
         let hash = hash_password(&from_nfc).unwrap();
         assert!(verify_password(&hash, &from_nfd));
@@ -384,6 +613,15 @@ mod tests {
             Password::parse(&"a".repeat(MAX_PASSWORD_INPUT_BYTES + 1)),
             Err(PasswordError::TooLong)
         );
+    }
+
+    #[tokio::test]
+    async fn stored_passwords_now_refused_for_new_accounts_still_sign_in() {
+        // Stored before the entry joined the denylist.
+        assert_eq!(Password::parse("matkhau123"), Err(PasswordError::TooCommon));
+        let stored = Password::parse_for_sign_in("matkhau123").unwrap();
+        let hash = hash_password(&stored).unwrap();
+        assert!(verify_sign_in(Some(hash), "matkhau123").await.unwrap());
     }
 
     #[tokio::test]

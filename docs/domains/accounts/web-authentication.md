@@ -13,7 +13,7 @@ Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp.
 Từ 26/12/2026, [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), [O-12@r5](../../decisions/proposals/account/O-12.r5.toml)
 và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
 đã `PRODUCT_CONFIRMED`: đăng nhập bằng email + mật khẩu, bước 3 chỉ đặt mật khẩu 10–128 ký tự. [Ngoại lệ Google](google-sign-in.md)
-giữ nguyên, đã có code và mặc định tắt. **Trang này mô tả code hiện tại**, còn dùng `username` và đòi mật khẩu mới từ 15 ký tự, cho tới
+giữ nguyên, đã có code và mặc định tắt. **Trang này mô tả code hiện tại**, còn dùng `username` cho tới
 [#1357](https://github.com/loveoverflowcom/vink/issues/1357) và [#1358](https://github.com/loveoverflowcom/vink/issues/1358). Bảng dưới giữ trạng thái lịch sử.
 
 Đối soát tại base `7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`; snapshot registry SHA-256
@@ -115,8 +115,8 @@ trong overlay đọc lại phần riêng và quyền, không tự làm rơi tran
      (hạn 10 phút, tối đa 5 lần thử). Nếu email đã có tài khoản, máy chủ trả `409 email_already_registered` sau khi
      chủ hộp thư đã chứng minh quyền truy cập để dẫn sang *Đăng nhập* / *Dùng mã email*. Nếu email chưa có tài khoản,
      máy chủ cấp phiên đăng ký cố định 30 phút qua cookie `__Host-vink_reg_session` (`Secure; HttpOnly; SameSite=Strict`).
-   - *Bước 3/3 (Thiết lập tài khoản):* `POST /api/v1/auth/password/register` nhận `email`, `username` và `password` (15–128 ký tự
-     sau NFKC; `O-12@r5` chốt 10–128) cùng cookie `__Host-vink_reg_session`, tạo tài khoản, lưu credential, tiêu thụ
+   - *Bước 3/3 (Thiết lập tài khoản):* `POST /api/v1/auth/password/register` nhận `email`, `username` và `password` (10–128 ký tự
+     sau NFKC theo `O-12@r5`) cùng cookie `__Host-vink_reg_session`, tạo tài khoản, lưu credential, tiêu thụ
      phiên đăng ký và cấp phiên đăng nhập trong cùng giao dịch PostgreSQL. Nếu phiên hết hạn hoặc cookie thuộc email khác do đổi tab (`409
      registration_session_expired`), form giữ tên đăng nhập và mật khẩu trong bộ nhớ DOM và cho xác minh lại email
      ngay tại chỗ rồi đưa focus về nút *Tạo tài khoản* (không tự gửi). Đổi email gọi
@@ -231,7 +231,7 @@ và kiểm proof tại giao dịch. Việc đọc lại phiên dưới đây là
 | Mailbox đã thuộc tài khoản (phát hiện ở Bước 2 sau khi xác minh OTP) | Chỉ OTP hợp lệ mới đến bước kiểm email. Identity giữ chủ cũ, tiêu thụ OTP và trả `email_already_registered` → App trả `409 email_already_registered` → `EmailAlreadyRegistered` | Hiện thông báo rõ email đã có tài khoản kèm lựa chọn *Đăng nhập* hoặc *Dùng mã email*. Không cấp phiên hoặc nối lại tài khoản. |
 | Phiên đăng ký 30 phút hết hạn trước khi gửi Bước 3 | Cookie `__Host-vink_reg_session` thiếu hoặc hết hạn/đã dùng ở Identity → App trả `409 registration_session_expired` → `RegistrationSessionExpired` | Giữ nguyên tên đăng nhập và mật khẩu trong bộ nhớ form (không lưu storage), mở khối *Xác minh lại email* ngay tại Bước 3; xác minh lại xong đưa focus về *Tạo tài khoản* và không tự gửi. |
 | Tên đăng nhập trùng với email mới | `username_taken` từ Identity, giao dịch rollback (phiên đăng ký không bị tiêu thụ) → `409 username_taken` → `UsernameTaken` | Lỗi ở ô tên, giữ mật khẩu và phiên đăng ký còn hạn để sửa riêng tên. |
-| Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` (15–128 ký tự sau NFKC, từ chối mật khẩu phổ biến) → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Web kiểm tra độ dài trước khi gửi và hướng dẫn chọn cụm từ khác nếu máy chủ từ chối mật khẩu đủ dài. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
+| Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` (10–128 ký tự sau NFKC, từ chối mật khẩu phổ biến) → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Web kiểm tra độ dài trước khi gửi và hướng dẫn chọn cụm từ khác nếu máy chủ từ chối mật khẩu đủ dài. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
 | Đăng nhập mật khẩu sai hoặc tên không tồn tại | Cùng refusal từ Identity → `401 invalid_credentials` → `InvalidCredentials` | Một lỗi chung ở form; người dùng sửa và tự gửi lại. |
 | Mã đăng nhập sai, proof đóng, hoặc email mới cần đặt mật khẩu | `invalid_code` / `challenge_closed` → `422 code_rejected` / `409 challenge_closed`; email mới trên deployment bật mật khẩu → `200 {state: "anonymous", registration_required}` + `__Host-vink_reg_session` | Báo ở ô mã khi còn lượt. Proof đóng quay lại bước xin mã. Tài khoản cũ đăng nhập bình thường; email mới chuyển thẳng sang Bước 3 (*Thiết lập tài khoản*). |
 | Đã có phiên hợp lệ, hoặc phiên cần xác minh lại | App trả `409 already_signed_in` ở đăng ký, hoặc `401 unauthenticated` khi thao tác cần phiên → `AlreadySignedIn` / `Unauthenticated` | Kiểm tra cookie thật. Khách có cookie cũ vẫn được xác minh lại theo guard hiện hành. |
@@ -293,4 +293,4 @@ Khi mở cài đặt, Web đọc `GET /api/v1/auth/email` theo principal và epo
 
 ## Đặt lại mật khẩu (#181, phần còn lại của #329)
 
-[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md) sở hữu luồng riêng. Source đã có fixture và ba thao tác reset `/api/v1/auth/password/reset/{challenges,complete,status}`; Web dùng form Auth R6. App/Identity mặc định đóng các thao tác, không suy production mở hay có quyền deploy. Tài khoản chỉ dùng mã email không nhận mật khẩu đầu tiên qua reset (#703). O-11@r1 OPEN; [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) PENDING cho chính sách phiên sau reset. O-12@r2 PRODUCT_CONFIRMED, D-05 PROVISIONAL. Tra [Accounts](README.md) cho current/head. [Đặc tả trước khi có runtime reset](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/accounts/web-authentication.md#L264-L269).
+[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md) sở hữu luồng riêng. Source đã có fixture và ba thao tác reset `/api/v1/auth/password/reset/{challenges,complete,status}`; Web dùng form Auth R6. App/Identity mặc định đóng các thao tác, không suy production mở hay có quyền deploy. Tài khoản chỉ dùng mã email không nhận mật khẩu đầu tiên qua reset (#703). O-11@r1 OPEN; [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) PENDING cho chính sách phiên sau reset. O-12@r5 PRODUCT_CONFIRMED, D-05 PROVISIONAL. Tra [Accounts](README.md) cho current/head. [Đặc tả trước khi có runtime reset](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/accounts/web-authentication.md#L264-L269).

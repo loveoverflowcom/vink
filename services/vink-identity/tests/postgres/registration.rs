@@ -1408,3 +1408,79 @@ async fn competing_registration_sessions_commit_only_one_account(pool: PgPool) {
     .unwrap();
     assert_eq!(counts, (1, 1, 1));
 }
+
+#[cfg(feature = "recovery-fixture")]
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn registration_and_reset_accept_ten_characters_and_refuse_shorter_or_common(pool: PgPool) {
+    const REFUSED: [&str; 3] = ["hiênnhàmẹ", "password123", "matkhau123"];
+    let mut rig = Rig::new(&pool);
+    let authority = Authority::new_native(
+        rig.store.clone(),
+        MethodCapabilities {
+            email_code: true,
+            password: true,
+        },
+    );
+    rig.http = router(
+        IdentityState::new(pool.clone(), authority, Some(CALLER)).for_password_recovery_fixture(),
+    )
+    .layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })));
+
+    let (_, pending) = rig
+        .rpc(&format!("{PREFIX}/challenges"), json!({"email": EMAIL}))
+        .await;
+    let handle = ChallengeHandle::parse(pending["challenge"].as_str().unwrap()).unwrap();
+    let code = rig.code(&handle, "register_password").await;
+    let register = |password: &str| {
+        json!({
+            "email":EMAIL, "challenge":handle.encode(), "code":code.expose(),
+            "username":"muoi_ky_tu", "password":password
+        })
+    };
+    for password in REFUSED {
+        let (status, reply) = rig.rpc(PREFIX, register(password)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{password}");
+        assert_eq!(reply["error"]["code"], "invalid_password", "{password}");
+    }
+    // A refused password leaves the mailbox proof usable.
+    let (status, reply) = rig.rpc(PREFIX, register("hiênnhàmẹ1")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reply["outcome"], "authenticated");
+
+    let reset = "/identity/v1/password/reset";
+    let (_, pending) = rig
+        .rpc(&format!("{reset}/challenges"), json!({"email": EMAIL}))
+        .await;
+    let handle = ChallengeHandle::parse(pending["challenge"].as_str().unwrap()).unwrap();
+    let code = rig.code(&handle, "reset_password").await;
+    let operation = Uuid::now_v7();
+    let complete = |password: &str| {
+        json!({
+            "challenge":handle.encode(), "code":code.expose(),
+            "operation_id":operation, "password":password
+        })
+    };
+    for password in REFUSED {
+        let (status, reply) = rig
+            .rpc(&format!("{reset}/complete"), complete(password))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{password}");
+        assert_eq!(reply["error"]["code"], "invalid_password", "{password}");
+    }
+    assert_eq!(
+        rig.rpc(&format!("{reset}/complete"), complete("hiênnhàmẹ2"))
+            .await,
+        (StatusCode::NO_CONTENT, Value::Null)
+    );
+    for (password, outcome) in [("hiênnhàmẹ1", "rejected"), ("hiênnhàmẹ2", "authenticated")]
+    {
+        let (status, reply) = rig
+            .rpc(
+                "/identity/v1/password/sign-in",
+                json!({"username":"muoi_ky_tu", "password":password}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(reply["outcome"], outcome);
+    }
+}

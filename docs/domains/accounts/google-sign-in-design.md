@@ -91,7 +91,7 @@ Dùng cùng thẻ, kích thước, màu và bốn tầng ở phần D. Mép trê
 | --- | --- | --- |
 | 1/3 Tạo tài khoản | Email · Nút chính · ("hoặc" + Tiếp tục với Google khi `/me` và `google_available=true`) · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Gửi mã xác minh |
 | 2/3 Xác minh email | Email kèm nút Đổi (`aria-label="Đổi email"`, icon bút) · Mã 6 chữ số (`OtpField`) · Giờ hết hạn kèm Gửi lại (…s) · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Xác minh |
-| 3/3 Thiết lập tài khoản | Email kèm nút Đổi email · Tên đăng nhập · Mật khẩu (trợ giúp 15–128 ký tự) · [khối `#registration-reverify` khi phiên 30 phút hết hạn] · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Tạo tài khoản |
+| 3/3 Thiết lập tài khoản | Email kèm nút Đổi email · Tên đăng nhập · Mật khẩu (trợ giúp 10–128 ký tự) · [khối `#registration-reverify` khi phiên 30 phút hết hạn] · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Tạo tài khoản |
 | Bút danh (`needs_principal`) | Họ tên hoặc bút danh (`autocomplete="nickname"`) + trợ giúp · Nút chính · Không có vạch tiến độ | Tiếp tục |
 
 - **Tiến độ:** ba vạch 40 × 6px dưới tiêu đề, cách nhau 6px (`outline-variant` cho bước chưa tới, `primary` cho bước hiện tại và đã qua), thay dòng chữ `Bước 1/3`. Tên đọc cho trình đọc màn hình là `"Bước 1 trên 3"`, `"Bước 2 trên 3"`, `"Bước 3 trên 3"`. Màn bút danh và `#google-confirm` không có vạch tiến độ.
@@ -99,7 +99,7 @@ Dùng cùng thẻ, kích thước, màu và bốn tầng ở phần D. Mép trê
 - **Nút Đổi và Gửi lại:** nền nhạt (`surface-container-high`), cao tối thiểu 44px vùng bấm (bề mặt 28px mở rộng hit area bằng `::before` 44px, hoặc cao trực tiếp 44px), chữ 14/600, có icon. Thiếu chỗ thì xuống dòng.
 - **Ô mã (`OtpField`):** sáu vị trí gạch chân cao 56px, chữ 26/600, một `<input autocomplete="one-time-code" inputmode="numeric">` thật bên dưới.
 - Người vào bằng Google bỏ qua bước 2 và 3 rồi tới màn bút danh, **không điền sẵn tên** từ Google.
-- Mức tối thiểu 15 ký tự đi theo code hiện tại. [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`) chốt mức 10–128.
+- Mật khẩu mới dài 10–128 ký tự sau NFKC theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`).
 
 ---
 
