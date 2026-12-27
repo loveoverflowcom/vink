@@ -369,8 +369,8 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const historyToggle = '#review-more-toggle';
   const historyOpen = `Boolean(document.querySelector('${historySelector}')?.checkVisibility())`;
   check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'), t=document.querySelector('${historyToggle}'); return d && !d.checkVisibility() && t.checkVisibility() && t.innerText.trim() === 'Xem thêm'
-      && d.getAttribute('aria-labelledby') === 'desk-review-history-title' && document.querySelector('#desk-review-history-title').textContent === 'Các lần trước' && d.querySelectorAll('.vk-review-history__entry').length === 1; })()`),
-    '#706 newer decision is in a collapsed history for the old exact target');
+      && d.getAttribute('aria-labelledby') === 'desk-review-history-title' && document.querySelector('#desk-review-history-title').textContent === 'Các lần trước' && d.querySelectorAll('.vk-review-history__entry').length === 2; })()`),
+    '#706 the first approval and the newer decision wait under Xem thêm for the old exact target');
   const historyPresentation = await page.eval(`(() => { const t=document.querySelector('${historyToggle}'), c=t.querySelector('.vk-review__chevron'); return {chevron:!!c.querySelector('[data-icon="expand-more"]'), height:t.getBoundingClientRect().height, rotation:new DOMMatrixReadOnly(getComputedStyle(c).transform).m11}; })()`);
   check(historyPresentation.chevron && historyPresentation.height >= 44 && historyPresentation.rotation > 0.99,
     `#477 exact history toggle is a full-size action with a collapsed chevron ${JSON.stringify(historyPresentation)}`);
