@@ -331,6 +331,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.goto(author + '/desk');
     const reviewTrigger = `#desk-review-note-${work}`;
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
+    check(await page.eval(`!document.querySelector('#desk-review-trigger-${work}')`), 'AC-03 no duplicate shield for pending r2');
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một bản khác đang công khai')`, '#706 r2 pending preserves r1 public pointer');
     const r8 = await page.eval(`(() => {
@@ -436,6 +437,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.goto(author + '/desk');
     const approvedTrigger = `#desk-review-trigger-${work}`;
     await page.waitFor(`document.querySelector('${approvedTrigger}')`, '#706 Desk row with the long real decision message');
+    check(await page.eval(`!document.querySelector('${reviewTrigger}')`), 'AC-03 approved r2 no longer offers a pending review link');
     await page.click(approvedTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message__text')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 Desk long decision message');
     await reviewMessageMatrix(page, check, longReason, 'desk');

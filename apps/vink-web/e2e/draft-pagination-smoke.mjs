@@ -3,8 +3,8 @@ import { wakeDesk } from './desk-lifecycle.mjs';
 // #201. Draft pagination uses real HTTP/PostgreSQL. DraftGate supplies published-tab
 // summaries and delayed/error responses. No private text is persisted by the UI.
 // for explicit delayed/error transport cases. No private text is persisted by the UI.
-// VDR-DESK-TABS@r1: the never-public corpus pages under “Bản nháp”, newest first.
-// Search, sort and the status filter belong to “Đã đăng”: their browser query
+// VDR-DESK-TABS@r2: the never-public corpus pages under “Bản nháp”, newest first by default.
+// Search and the status filter belong to “Đã đăng”: their browser query
 // scopes run there on a transport fixture of the same summaries.
 export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   console.log('private draft pagination: real corpus, bounded pages, search and delayed intents:');
@@ -115,6 +115,19 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await settled();
     const landed = await page.eval(`(() => { const {x, y, width} = document.querySelector('[data-testid=draft-row]').getBoundingClientRect(); return [x, y, width]; })()`);
     check(waiting.box.every((value, i) => Math.abs(value - landed[i]) <= 1), 'the first work lands on its placeholder ' + JSON.stringify({ waiting: waiting.box, landed }));
+    // Use the real provider to distinguish changing the selection from sorting the actual list.
+    const byTitle = await (await fetch(args.base + '/api/v1/author/works?tab=drafts&sort=title&limit=24')).json();
+    const recent = await rows();
+    for (const [key, ids] of [['title', byTitle.works.map(work => work.work_id)], ['recent', recent]]) {
+      await page.click('#draft-sort-trigger');
+      await page.waitFor(`document.querySelector('#draft-sort [data-key="${key}"]')?.checkVisibility()`, 'draft sort menu opens');
+      await page.click(`#draft-sort [data-key="${key}"]`);
+      await settled();
+      const params = new URL(gate.requests.at(-1)).searchParams;
+      check(params.get('tab') === 'drafts' && params.get('sort') === key && !params.get('q') &&
+        !params.has('status') && JSON.stringify(await rows()) === JSON.stringify(ids),
+        'AC-05 draft order matches the provider without published filters: ' + key);
+    }
     gate.list = fixture;
     await page.click('#desk-tab-published'); await settled();
     await page.waitFor(`location.search === '' && document.querySelectorAll('[data-testid=draft-row]').length === 24 &&

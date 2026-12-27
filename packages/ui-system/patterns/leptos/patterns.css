@@ -80,11 +80,6 @@
   .vk-work-card .vk-work-byline { grid-template-columns: minmax(0, max-content) auto; align-items: center; column-gap: var(--vk-space-3); }
   .vk-work-card .vk-work-byline__date { padding-inline-start: 0; }
 }
-.vk-draft-row__link { container: vk-draft-row / inline-size; grid-template-columns: minmax(0, 1fr) auto; border-radius: var(--vk-radius-md); background: transparent; color: var(--vk-on-surface); text-align: start; text-decoration: none; }
-.vk-draft-row__link:hover .vk-draft-row__title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-@container vk-draft-row (max-width: 16rem) {
-  .vk-draft-row__text { grid-column: 1 / -1; }
-}
 .vk-feedback-composer { gap: var(--vk-space-3); }
 /* Keep the default in legacy so the narrow scaffold can reserve its bottom bar. */
 .vk-discussion-comment { padding: 0; border: 0; scroll-margin-block: var(--vk-space-6); }
@@ -519,10 +514,6 @@
 .vk-save-slot__action { display: inline-flex; }
 .vk-save-slot__action:not(:has(*)) { display: none; }
 .vk-save-slot__action > :is(.vk-ui-action, .vk-ui-plain-tooltip) { flex: 0 1 auto; min-width: 0; }
-.vk-draft-row__title { font-family: var(--vk-type-title-font); font-size: var(--vk-type-title-size); font-weight: var(--vk-type-title-weight); line-height: var(--vk-type-title-line-height); }
-
-.vk-draft-row__link:hover { text-decoration: none; background: var(--vk-surface-container); }
-
 /* TagSelector / TagChip (TAG-PR-05): two groups in flow, wrapping chips, candidates as a list.
    Keep chip paint and height here so applied filters can override them within the legacy layer. */
 .vk-tag-group__legend { color: var(--vk-on-surface); font-family: var(--vk-type-label-font); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-label-line-height); }
@@ -642,15 +633,8 @@
   .vk-discussion-remove-confirm { outline: 2px solid Highlight; }
 }
 
-/* #213: compact rows retain the full Unicode title and expand for deliberate inspection.
-   The link remains the sole target; touch follows it to the complete title in the editor. */
-.vk-draft-row__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.vk-draft-row__link:is(:focus, :hover) .vk-draft-row__title { display: block; -webkit-line-clamp: unset; overflow: visible; }
-
-/* VDR-DESK-TABS@r2 (#1371): flat rows directly on bg-page, separated by 1px outline-variant
-   hairlines (no divider before the first row), no card surface or corners. Title-only main link
-   covers the row via `::after`; eyebrow draws above it; note strip, actions and metrics sit
-   above the overlay (`z-index: 1`). */
+/* VDR-DESK-TABS@r2 (#1371): the native link wraps the title and excerpt. Stretch its
+   hit area behind the text so selection and the independent controls keep their targets. */
 .vk-author-work {
   container: vk-author-work / inline-size;
   position: relative;
@@ -677,10 +661,6 @@
   gap: 0.375rem;
   min-inline-size: 0;
 }
-.vk-author-work__eyebrow {
-  order: -1;
-  margin: 0;
-}
 .vk-author-work__time {
   font-variant-numeric: tabular-nums;
   display: inline-flex;
@@ -691,9 +671,6 @@
 .vk-author-work .vk-draft-row__title {
   margin: 0;
   overflow-anchor: none;
-  display: block;
-  overflow: visible;
-  -webkit-line-clamp: unset;
   font-family: var(--vk-type-card-title-font);
   font-size: var(--vk-type-card-title-size);
   font-weight: var(--vk-type-card-title-weight);
@@ -702,7 +679,12 @@
   text-wrap: pretty;
 }
 .vk-author-work .vk-draft-row__link {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
   color: inherit;
+  -webkit-user-select: text;
+  user-select: text;
   text-decoration: none;
   scroll-margin-block-start: 5.5rem;
 }
@@ -710,10 +692,13 @@
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--vk-radius-md);
 }
-.vk-author-work .vk-draft-row__link:hover {
-  background: transparent;
+.vk-author-work .vk-draft-row__link > .vk-draft-row__title,
+.vk-author-work .vk-draft-row__link > .vk-author-work__excerpt {
+  position: relative;
+  z-index: 1;
+}
+.vk-author-work .vk-draft-row__link:hover .vk-draft-row__title {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.16em;
@@ -896,8 +881,7 @@
   }
 }
 
-/* DISC-CARD-01 (VDR-WORK-VIEWS@r6): Thấm → Nhận xét → Lượt xem on public cards, the same
-   proportions as the Bàn viết row — 20px icons (Thấm 22px), 14px tabular numbers, 8px between
+/* DISC-CARD-01 (VDR-WORK-VIEWS@r6): Thấm → Nhận xét → Lượt xem on public cards — 20px icons (Thấm 22px), 14px tabular numbers, 8px between
    an icon and its number, 24px between metrics. Each metric sits above a card's title overlay
    so its tooltip (the full number) shows on hover. */
 .vk-work-stats {

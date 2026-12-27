@@ -8,7 +8,7 @@ LayoutSpec r2, 26/12/2026 · bộ thiết kế trên Drive: [vink-1346-work-list
 | Sản phẩm | [`VDR-DESK-TABS@r1`](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) đã chọn danh sách phẳng cho Khám phá và hồ sơ. Ngày 26/12/2026 chủ sản phẩm muốn dùng khung tablet của CMP cho cả Web. Khung này để tác giả và số liệu ở cuối hàng, khác r1. Cùng ngày chủ sản phẩm muốn Bàn viết theo cùng khung, thao tác ở cuối hàng, icon số liệu to hơn. Tất cả ghi trong [`VDR-DESK-TABS@r2`](../../decisions/proposals/writing/VDR-DESK-TABS.r2.toml), [đã được chủ sản phẩm duyệt ngày 26/12/2026](../../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) (`PRODUCT_CONFIRMED`). |
 | Mốc thị giác | `NO_APPROVED_REFERENCE` |
 | Triển khai | Khám phá Web (Tất cả, Đang theo dõi, lọc thẻ, kết quả tìm), khung chờ `SkeletonShape::WorkRow`, số liệu `WorkStatsVariant::Quiet` ở hồ sơ ([#1346](https://github.com/loveoverflowcom/vink/issues/1346)) và Bàn viết Web ([#1371](https://github.com/loveoverflowcom/vink/issues/1371): hàng phẳng `AuthorWorkRow`, dải báo liên kết bỏ khiên trùng, cặp nút nối Trạng thái/Sắp xếp, Sắp xếp ở Bản nháp) đã có mã. Chưa có mã: [#1347](https://github.com/loveoverflowcom/vink/issues/1347) và [#1348](https://github.com/loveoverflowcom/vink/issues/1348) cho CMP (`WorkCard` của CMP đang là mặt nền bo góc). |
-| Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. Lượt thử dùng cỡ số liệu r2. Bàn viết mới chạy qua trong preview HTML ở 320, 390 và 768 px, chữ 100%, 150%, 200%, sáng và tối; chưa thử trên trang thật. |
+| Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. Lượt thử dùng cỡ số liệu r2. Bản dựng HTML của Bàn viết đã được xem ở 320, 390 và 768 px, chữ 100%, 150%, 200%, sáng và tối. Xem kết quả trên Bàn viết Web theo từng commit ở [PR #1393](https://github.com/loveoverflowcom/vink/pull/1393). |
 
 Áp dụng cho Tất cả, Đang theo dõi, kết quả tìm tác phẩm, trang thẻ và danh sách tác phẩm của hồ sơ. Hồ sơ trên Web đã phẳng sẵn:
 chỉ đưa số liệu về cỡ, màu và mép phải như bảng dưới, không thêm tên tác giả. Bàn viết dùng cùng khung với các khác biệt ở [mục riêng](#bàn-viết). Không áp dụng cho Đã lưu,
@@ -55,17 +55,18 @@ Giá trị thuộc [tokens.json](../../../packages/ui-system/shared/tokens.json)
 ## Bàn viết
 
 ```text
-Row #draft-tools — chỉ ở Đã đăng; Bản nháp chỉ có Sắp xếp
+Row #draft-tools — Đã đăng có đủ ba công cụ, Bản nháp chỉ có Sắp xếp
   Search #draft-search — viên riêng, chiếm phần còn lại
   Group — cặp nút nối: Trạng thái · Sắp xếp
 List #draft-results — chữ thẳng trên bg-page
   Item
-    Row meta — [Chỉ mình tôi | Đã ẩn | …] · thể loại (khi có) · Cập nhật + ngày; Bản nháp chỉ hiện ngày
-    H3 title — liên kết chính
-    Text excerpt — tối đa 2 dòng
-    Link review-note — khi bản gửi đang chờ hoặc bị từ chối, bài bị ẩn; cả dải mở kiểm duyệt
+    Row meta — [Chỉ mình tôi | Đã ẩn | …] · thể loại (khi có) · Cập nhật + ngày; nháp riêng thông thường chỉ hiện ngày
+    Link — khi có đích đọc, tên truy cập lấy từ nhan đề
+      H3 title
+      Text excerpt — tối đa 2 dòng, cho phép bôi đen
+    Link hoặc Text review-note — cả dải mở kiểm duyệt khi có đích, dải chỉ báo khác tên giữ dạng chữ
     Row foot
-      Group actions — Sửa, khiên (Web, khi có ngữ cảnh và chưa có dải báo)
+      Group actions — Sửa (khi có nháp), khiên (Web, khi có ngữ cảnh và chưa có dải báo liên kết)
       Group stats — khi bài từng công khai; mép phải
 ```
 

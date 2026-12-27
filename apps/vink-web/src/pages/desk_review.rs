@@ -134,10 +134,8 @@ pub(super) fn ReviewTrigger(
     review: Signal<crate::ui::patterns::AuthorWorkReview>,
     open: Callback<ReviewTarget>,
     review_pointer: RwSignal<Option<bool>>,
-    review_invoker: RwSignal<Option<String>>,
 ) -> impl IntoView {
     let target = StoredValue::new(ReviewTarget::work(work_id.clone()));
-    let invoker_id = StoredValue::new(trigger_id(&work_id));
     let button = NodeRef::<leptos::html::Button>::new();
     view! {
         <div class="vk-desk-review-action" on:click:capture=move |event: leptos::ev::MouseEvent| {
@@ -151,11 +149,10 @@ pub(super) fn ReviewTrigger(
                 {
                     // Keyboard and DOM activation click with zero detail, even after a cancelled pointer gesture.
                     review_pointer.set(Some(event.detail() > 0));
-                    review_invoker.set(Some(invoker_id.get_value()));
                 }
             }
             #[cfg(not(feature = "browser"))]
-            let _ = (event, review_pointer, review_invoker, invoker_id);
+            let _ = (event, review_pointer);
         }>
             <vink_ui::PlainTooltip id=format!("{}-tooltip", trigger_id(&work_id))
                 text=Signal::derive(move || review.get().label().to_owned())>
@@ -225,7 +222,6 @@ pub(super) fn ExactDeskDecision(session: Session) -> impl IntoView {
 pub(super) fn DeskReview(
     session: Session,
     review_pointer: RwSignal<Option<bool>>,
-    review_invoker: RwSignal<Option<String>>,
 ) -> impl IntoView {
     let target = use_review_target();
     let open = Signal::derive(move || target.with(Option::is_some));
@@ -267,28 +263,21 @@ pub(super) fn DeskReview(
     });
 
     #[cfg(feature = "browser")]
-    Effect::new(
-        move |previous: Option<(bool, Option<(String, Option<String>)>)>| {
-            let current = target.get();
-            closing.set_value(false);
-            if current.is_none()
-                && let Some((true, origin)) = previous
-            {
-                review_pointer.set(None);
-                review_invoker.set(None);
-                recover_desk_focus(origin, target);
-            }
-            let origin = match &current {
-                Some(Ok(target)) if row_history_entry() => {
-                    Some((target.work_id.clone(), review_invoker.get_untracked()))
-                }
-                _ => None,
-            };
-            (current.is_some(), origin)
-        },
-    );
-    #[cfg(not(feature = "browser"))]
-    let _ = review_invoker;
+    Effect::new(move |previous: Option<(bool, Option<String>)>| {
+        let current = target.get();
+        closing.set_value(false);
+        if current.is_none()
+            && let Some((true, origin)) = previous
+        {
+            review_pointer.set(None);
+            recover_desk_focus(origin, target);
+        }
+        let origin = match &current {
+            Some(Ok(target)) if row_history_entry() => Some(target.work_id.clone()),
+            _ => None,
+        };
+        (current.is_some(), origin)
+    });
 
     view! {
         <Dialog id="desk-review" open title="Kiểm duyệt" kind=DialogKind::Sheet focus_title=true
@@ -340,7 +329,7 @@ fn row_history_entry() -> bool {
 
 #[cfg(feature = "browser")]
 pub(super) fn recover_desk_focus(
-    origin: Option<(String, Option<String>)>,
+    origin: Option<String>,
     target: Memo<Option<Result<ReviewTarget, ()>>>,
 ) {
     use wasm_bindgen::JsCast;
@@ -356,17 +345,18 @@ pub(super) fn recover_desk_focus(
         }) {
             return;
         }
+        // A row offers only one review entry at a time. Resolve it at close, since a
+        // background refresh can replace the strip with a shield or the other way round.
         let control = origin
-            .as_ref()
-            .and_then(|(work_id, invoker)| {
-                invoker
-                    .as_deref()
-                    .and_then(|id| document.get_element_by_id(id))
-                    .or_else(|| document.get_element_by_id(&note_trigger_id(work_id)))
+            .as_deref()
+            .and_then(|work_id| {
+                document
+                    .get_element_by_id(&note_trigger_id(work_id))
                     .or_else(|| document.get_element_by_id(&trigger_id(work_id)))
                     .or_else(|| {
                         document
-                            .query_selector(&format!("#draft-row-{work_id} .vk-draft-row__link"))
+                            .get_element_by_id(&format!("draft-row-{work_id}"))?
+                            .query_selector(".vk-draft-row__link")
                             .ok()
                             .flatten()
                     })

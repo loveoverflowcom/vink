@@ -27,7 +27,6 @@ use crate::ui::{
 pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
     let open_review = desk_review::use_open_review();
     let review_pointer = RwSignal::new(None::<bool>);
-    let review_invoker = RwSignal::new(None::<String>);
     // Reading or editing a work leaves this page; coming back finds the same list (#1153 AC-06).
     let desk_return = super::DeskReturn::current();
     let place = desk_return.take_place(&scope);
@@ -441,10 +440,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                             }
                         })
                         can_create create prompt=prompt.get_value() session
-                        clear=clear_all more refresh refresh_disabled open_review review_pointer review_invoker search=search.clone() name_filter=name_filter.clone() />
+                        clear=clear_all more refresh refresh_disabled open_review review_pointer search=search.clone() name_filter=name_filter.clone() />
                 </div>
             </section>
-            <DeskReview session review_pointer review_invoker />
+            <DeskReview session review_pointer />
         </Show>
     }.into_any()
 }
@@ -631,7 +630,6 @@ fn AuthorWorkListView(
     refresh_disabled: Signal<bool>,
     open_review: Callback<ReviewTarget>,
     review_pointer: RwSignal<Option<bool>>,
-    review_invoker: RwSignal<Option<String>>,
     search: ViewFn,
     name_filter: ViewFn,
 ) -> AnyView {
@@ -833,12 +831,11 @@ fn AuthorWorkListView(
                                 {
                                     event.prevent_default();
                                     review_pointer.set(Some(event.detail() > 0));
-                                    review_invoker.set(Some(desk_review::note_trigger_id(&note_work_id)));
                                     open_review.run(ReviewTarget::work(note_work_id.clone()));
                                 }
                             }
                             #[cfg(not(feature = "browser"))]
-                            let _ = (event, &note_work_id, review_pointer, review_invoker, open_review);
+                            let _ = (event, &note_work_id, review_pointer, open_review);
                         });
                         view! {
                             <li id=format!("draft-row-{}", work.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row">
@@ -851,7 +848,7 @@ fn AuthorWorkListView(
                                             <ReviewTrigger work_id=review_work_id.clone()
                                                 title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))
                                                 review=Signal::derive(move || row.with(|(w, _)| w.review))
-                                                open=open_review review_pointer review_invoker />
+                                                open=open_review review_pointer />
                                         </Show>
                                     }.into_any())
                                 />

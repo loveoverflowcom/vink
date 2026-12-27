@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use vink_intl::format_vi_count;
-use vink_ui::{ButtonVariant, Icon, IconName, IconSize, Link, LinkButton, LinkVariant};
+use vink_ui::{ButtonVariant, Icon, IconName, IconSize, Link, LinkButton};
 
 use crate::timestamp::Timestamp;
 
@@ -14,17 +14,16 @@ pub struct AuthorWorkSummary {
     pub title: String,
     pub untitled: bool,
     pub updated_at: String,
-    /// The card's main link (#1153): where the author reads the work first. `None` leaves the
-    /// card without a link; editing is never the main link.
+    /// Main link (#1153) to read the work. Editing is always a separate action.
     pub view_href: Option<String>,
     /// The separate “Sửa” action, only for a draft the author can edit.
     pub editor_href: Option<String>,
     pub status: Vec<AuthorWorkLabel>,
     pub public: Option<AuthorWorkPublic>,
     pub views: AuthorWorkViews,
-    /// The author's own excerpt (VDR-DESK-TABS@r1), at most two lines on the card.
+    /// The author's own excerpt (VDR-DESK-TABS@r1), at most two lines on the row.
     pub excerpt: Option<String>,
-    /// The flush moderation strip below the excerpt (pending or rejected edit, hidden work,
+    /// The moderation strip below the excerpt (pending or rejected edit, hidden work,
     /// public title that differs from the draft).
     pub note: Option<AuthorWorkNote>,
     /// Tone of the host's review action (the shield), carried on the row as `data-review`.
@@ -310,29 +309,22 @@ pub fn AuthorWorkRow(
     #[prop(optional)] review_action: Option<Children>,
     #[prop(optional)] on_review_note: Option<Callback<leptos::ev::MouseEvent>>,
 ) -> impl IntoView {
-    // Flat row (VDR-DESK-TABS@r2, CHOICE-01 A): title-only main link stays first in DOM and
-    // stretches over the row via `::after`; eyebrow draws above it via CSS order. Note strip,
-    // actions and metrics sit above the overlay in Tab order: title → note → Sửa → shield.
-    let has_review_action = review_action.is_some();
-    let review_slot = review_action.map(|action| action());
+    // CHOICE-01 B: keep selectable text inside the native read link. The explicit name
+    // excludes the excerpt, and the same content stays visible when there is no read target.
+    let content = move || {
+        view! {
+            <h3 class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>
+                {move || work.get().title}
+            </h3>
+            {move || work.get().excerpt.map(|text| view! {
+                <p class="vk-author-work__excerpt m-0 wrap-anywhere" data-testid="author-work-excerpt">{text}</p>
+            })}
+        }
+    };
     view! {
         <div class="vk-author-work [min-inline-size:0]"
             data-review=move || work.with(|w| w.review.id())>
             <div class="vk-author-work__main">
-                <h3 class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>
-                    <Show
-                        when=move || work.with(|w| w.view_href.is_some())
-                        fallback=move || view! { {move || work.get().title} }
-                    >
-                        <Link
-                            href=Signal::derive(move || work.get().view_href.unwrap_or_default())
-                            attr:class=AUTHOR_WORK_LINK_CLASS
-                            variant=LinkVariant::Standalone
-                        >
-                            {move || work.get().title}
-                        </Link>
-                    </Show>
-                </h3>
                 <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
                     <Show when=move || draft.get()>
                         <span class="vk-ui-visually-hidden">"Bản nháp "</span>
@@ -363,9 +355,16 @@ pub fn AuthorWorkRow(
                         {move || view! { <Timestamp instant=work.get().updated_at /> }}
                     </span>
                 </div>
-                {move || work.get().excerpt.map(|text| view! {
-                    <p class="vk-author-work__excerpt m-0 wrap-anywhere" data-testid="author-work-excerpt">{text}</p>
-                })}
+                <Show when=move || work.with(|w| w.view_href.is_some()) fallback=content>
+                    <Link
+                        href=Signal::derive(move || work.get().view_href.unwrap_or_default())
+                        attr:class=AUTHOR_WORK_LINK_CLASS
+                        attr:aria-label=move || work.get().title
+                        attr:draggable="false"
+                    >
+                        {content()}
+                    </Link>
+                </Show>
                 <Show when=move || work.with(|w| w.editor_href.is_none())>
                     <p class=AUTHOR_WORK_CONTEXT_CLASS>"Không có bản nháp để sửa"</p>
                 </Show>
@@ -396,6 +395,7 @@ pub fn AuthorWorkRow(
                             data-tone=tone
                             data-testid="author-work-note"
                             href=href
+                            aria-haspopup=on_review_note.is_some().then_some("dialog")
                             on:click=move |ev| {
                                 if let Some(cb) = on_review_note {
                                     cb.run(ev);
@@ -434,7 +434,7 @@ pub fn AuthorWorkRow(
                             </LinkButton>
                         }
                     })}
-                    {has_review_action.then_some(review_slot)}
+                    {review_action.map(|action| action())}
                 </div>
                 {move || {
                     let current = work.get();
@@ -549,8 +549,8 @@ mod tests {
     }
 
     #[test]
-    fn author_work_row_v3_has_excerpt_review_tone_and_a_sibling_note_link() {
-        // VDR-DESK-TABS@r2, CHOICE-01 A: title link first in DOM; linked review strip sits
+    fn author_work_row_has_selectable_excerpt_and_a_sibling_note_link() {
+        // VDR-DESK-TABS@r2: the read link is the first Tab stop. The linked review strip sits
         // between main content and foot actions/metrics and carries an arrow; unsafe href falls
         // back to a static note without an arrow.
         let summary = AuthorWorkSummary {
@@ -604,13 +604,14 @@ mod tests {
                 && !html.contains("rounded-vk-card"),
             "{html}"
         );
-        // Main link encloses only the title (metrics and status stay outside).
+        // The title names the link. Its excerpt stays selectable, outside the overlay.
         let main_end = html[main..].find("</a>").unwrap() + main;
         let main_slice = &html[main..main_end];
         assert!(
-            main_slice.contains("Chiều ga cũ")
+            main_slice.contains("aria-label=\"Chiều ga cũ\"")
+                && main_slice.contains("draggable=\"false\"")
                 && !main_slice.contains("author-work-metrics")
-                && !main_slice.contains("author-work-excerpt"),
+                && main_slice.contains("author-work-excerpt"),
             "{main_slice}"
         );
 

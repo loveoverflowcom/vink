@@ -85,7 +85,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
   const privatePub={...state,audience:'private',current_public:null,intent_revision_id:null,intent_moderation:null,latest_revision_id:null,latest_moderation:null,has_review_context:false,generation:1};
   const withdrawnPub={...state,audience:'public',current_public:null,review_withdrawn:true,intent_revision_id:null,intent_moderation:null,latest_moderation:'rejected'};
   const works=[
-    card(0,state,countedViews(1234,'2026-12-01T01:00:00Z')),
+    {...card(0),excerpt:'Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…'},
     card(1,privatePub,{state:'never_public',count:null,counted_since:null}),
     card(2,{...state,current_public:{revision_id:'r1',title:'[214] Tác phẩm 2',tham:12,comments:3},intent_moderation:'rejected',latest_moderation:'rejected'},countedViews(0,null)),
     card(3,{...state,audience:'future',current_public:null,has_review_context:undefined},{state:'not_started',count:null,counted_since:null}),
@@ -162,6 +162,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       if (workId === '${works[1].work_id}') return buttons.length === 0 && !noteLink;
       if (noteLink) {
         return buttons.length === 0 && noteLink.id === 'desk-review-note-' + workId &&
+          noteLink.getAttribute('aria-haspopup') === 'dialog' &&
           noteLink.getAttribute('href') === '/desk?review=' + workId &&
           Boolean(noteLink.querySelector('svg[data-icon=arrow-forward][aria-hidden=true]'));
       }
@@ -224,9 +225,10 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const row=document.querySelector('#draft-row-${works[0].work_id}');
       const title=row.querySelector('.vk-draft-row__title'), metadata=row.querySelector('.vk-author-work__status');
       const main=row.querySelector('.vk-draft-row__link'), metrics=row.querySelector('[data-testid=author-work-metrics]');
-      return title.contains(main) && !main.contains(metadata) && !main.contains(metrics) &&
+      return main.contains(title) && main.contains(row.querySelector('[data-testid=author-work-excerpt]')) &&
+        !main.contains(metadata) && !main.contains(metrics) &&
         !row.querySelector('.vk-author-work__reader') && main.getAttribute('href')==='/w/${works[0].work_id}';
-    })()`), 'AC-07 main link encloses only the title; status and metrics stay outside');
+    })()`), 'AC-07 read link wraps title and excerpt; status and metrics stay outside');
     // Compare the resting row independently of the prior pointer position.
     await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
     await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
@@ -266,6 +268,41 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         first.querySelector('.vk-author-work__eyebrow > .vk-ui-visually-hidden[data-tone=ok]')?.textContent==='Đã đăng';
     })()`), 'AC-01/AC-02/AC-06: flat rows, 0px radius, 1px hairline between rows, 0px gap, left Sửa / right 20px-icon 14/400 tabular metrics, Vietnamese grouping, no visible “Đã đăng” chip');
 
+    // Text selection must start on the excerpt, not on a stretched link's transparent box.
+    const line = await page.eval(`(() => {
+      const excerpt = document.querySelector('[data-testid=author-work-excerpt]');
+      excerpt.scrollIntoView({block:'center',behavior:'instant'});
+      const range = document.createRange();
+      range.selectNodeContents(excerpt);
+      const {left,top,width,height} = range.getClientRects()[0];
+      const hit = document.elementFromPoint(left + 2, top + height / 2);
+      const link = excerpt.closest('.vk-author-work').querySelector('.vk-draft-row__link');
+      const style = getComputedStyle(link.querySelector('.vk-draft-row__title'));
+      return {left, width, y:top+height/2, selectable:excerpt.contains(hit), linked:link.contains(hit),
+        font:style.fontFamily, size:style.fontSize, weight:style.fontWeight};
+    })()`);
+    for (const [type, fraction] of [['mousePressed',0],['mouseMoved',0.25],['mouseMoved',0.9],['mouseReleased',0.9]]) {
+      await page.send('Input.dispatchMouseEvent', {type, x:line.left+2+fraction*line.width, y:line.y,
+        button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1});
+    }
+    const selected = await page.eval('getSelection().toString()');
+    check(line.font.includes('Literata') && line.size === '21px' && line.weight === '600',
+      'AC-01 title uses Literata 21/600 ' + JSON.stringify(line));
+    check(line.selectable && line.linked && selected.includes('ga cũ') && await page.eval("location.pathname==='/desk'"),
+      'AC-07 dragging across the linked excerpt selects its text without opening the work');
+    await page.eval('getSelection().removeAllRanges()');
+    check(await page.eval(`(() => {
+      const row = document.querySelector('.vk-author-work');
+      const hit = el => {
+        const r = el.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      };
+      return row.querySelector('.vk-draft-row__link').contains(hit(row.querySelector('.vk-author-work__status'))) &&
+        ['.vk-author-work__note', '.vk-author-work__edit', '.vk-author-work__metrics'].every(selector => {
+          const el = row.querySelector(selector);
+          return el.contains(hit(el));
+        });
+    })()`), 'AC-07 metadata opens the work but the strip, edit and metrics keep their hit areas');
     // AC-05: joined Status + Sort toolbar on Đã đăng; Sort icon; active primary-container state.
     check(await page.eval(`(() => {
       const search = document.querySelector('#draft-search').closest('.vk-ui-search__shell');
@@ -353,18 +390,26 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         const wide = [...document.querySelectorAll('.vk-author-work, .vk-author-work__main, .vk-author-work__foot, .vk-author-work__note, .vk-author-work__status, .vk-author-work__metrics, .vk-draft-tools')]
           .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
           .map(e => ({ block: e.classList[0], scroll: e.scrollWidth, width: e.clientWidth }));
+        for (const edit of document.querySelectorAll('[data-testid=author-work-edit]')) {
+          const label = edit.querySelector('.vk-ui-button__label');
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const box = edit.getBoundingClientRect(), text = range.getBoundingClientRect();
+          if (range.getClientRects().length !== 1 || box.height < 48 || text.left < box.left - 1 ||
+              text.right > box.right + 1 || box.left < 0 || box.right > innerWidth) {
+            wide.push({ block: 'Sửa', id: edit.closest('li').id, lines: range.getClientRects().length });
+          }
+        }
         if (document.documentElement.scrollWidth > innerWidth) wide.push({ block: 'document' });
         return wide;
       })()`);
       check(overflow.length === 0, `author rows reflow ${width}/${theme}/text${scale} ${JSON.stringify(overflow)}`);
-      if (width <= 390 && scale === 100) {
+      if (width <= 390) {
         check(await page.eval(`(() => {
           const s = document.querySelector('#draft-search').closest('.vk-draft-search').getBoundingClientRect();
           const g = document.querySelector('.vk-draft-tools__group').getBoundingClientRect();
           return g.top >= s.bottom - 1;
-        })()`), `AC-09 below 480px search and joined buttons sit on two rows (${width}/${theme})`);
-      }
-      if (width <= 390) {
+        })()`), `AC-09 below 480px search and joined buttons sit on two rows (${width}/${theme}/text${scale})`);
         check(await page.eval(`(() => {
           const title=document.querySelector('#draft-row-${works[0].work_id} .vk-draft-row__title');
           const style=getComputedStyle(title);
@@ -379,6 +424,22 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     await page.capture('author-works-metrics-390-dark-200',{boundary:'fabricated-author-summary-real-hydration',scenario:'#514-readable-public-metrics'});
     await page.eval(`[...document.querySelectorAll('#draft-results .vk-desk-review-action button')].at(-1).focus();[...document.querySelectorAll('#draft-results .vk-desk-review-action button')].at(-1).scrollIntoView({block:'center'})`);
     check(await page.eval(`(()=>{const r=document.activeElement.getBoundingClientRect(),bar=document.querySelector('.vk-ui-bottom-nav');return r.height>=44&&r.top>=0&&r.bottom<=(bar?.getClientRects().length?bar.getBoundingClientRect().top:innerHeight)&&r.right<=innerWidth;})()`),'last row review target is reachable above bottom navigation at 390/text200');
+    // Keep the dialog open across a lifecycle refresh. The two entries are mutually exclusive.
+    const note = '#desk-review-note-' + works[0].work_id;
+    const shield = '#desk-review-trigger-' + works[0].work_id;
+    const approved = {...state, intent_moderation:'approved', latest_moderation:'approved',
+      current_public:{...state.current_public, revision_id:'r2', title:works[0].title}, has_draft_changes:false};
+    for (const [from,to,publication] of [[note,shield,approved],[shield,note,state]]) {
+      await page.click(from);
+      await page.waitFor("document.querySelector('#desk-review')?.open", 'AC-03 the current row entry opens the dialog');
+      gate.list = {raw:true, body:{works:[{...works[0],publication}], next_cursor:null}};
+      await wakeDesk(page);
+      await page.waitFor(`document.querySelector('#desk-review')?.open && document.querySelector('${to}') &&
+        !document.querySelector('${from}')`, 'AC-03 refresh swaps the entry underneath the dialog');
+      await page.key('Escape');
+      await page.waitFor(`!location.search && !document.querySelector('#desk-review')?.open &&
+        document.activeElement?.matches('${to}')`, 'AC-03 closing returns focus to ' + to);
+    }
     await page.viewport(390);await page.eval(`document.documentElement.style.fontSize='100%';document.querySelector('#draft-search').focus();document.querySelector('#draft-search').setSelectionRange(0,0);window.__authorInput=document.querySelector('#draft-search');window.__authorEditor=document.querySelector('.vk-draft-row__link')`);
     gate.list={raw:true,body:{works:[{...works[0],publication:{...state,current_public:{revision_id:'r2',title:'Bản mới công khai',tham:8,comments:2},has_draft_changes:false,intent_revision_id:'r2',intent_moderation:'approved'},views:countedViews(1235,'2026-12-01T01:00:00Z')}],next_cursor:null}};
     await wakeDesk(page);await settled();
