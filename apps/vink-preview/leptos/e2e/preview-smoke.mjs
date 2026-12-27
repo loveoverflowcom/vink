@@ -1810,6 +1810,12 @@ async function states(page, cdp) {
   await page.click('[data-testid=removed-dialog-remove] button');
   await page.settle();
   check(await page.eval(`!document.getElementById('removed-dialog') && document.activeElement.textContent === 'Mở rồi gỡ hộp thoại'`), 'removing an open dialog returns focus to the control that opened it');
+  // The browser closed the dialog itself and the person moved on: unmounting must not take focus back.
+  await page.eval(`document.querySelector('[data-testid=removed-dialog-open] button').click()`);
+  await page.waitFor(`document.getElementById('removed-dialog')?.open`, 'the removable dialog opens again');
+  await page.eval(`(() => { document.getElementById('removed-dialog').close(); document.querySelector('[data-testid=dialog-open] button').focus(); })()`);
+  await page.waitFor(`!document.getElementById('removed-dialog')`, 'a dialog the browser closed is dismissed and unmounted');
+  check(await page.eval(`document.activeElement === document.querySelector('[data-testid=dialog-open] button')`), 'unmounting a dialog the browser already closed leaves focus where the person put it');
   await sharedChoices(page);
   await page.open('state.dialog', 'sheet');
   await page.click('[data-testid=dialog-open] button');

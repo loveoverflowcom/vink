@@ -530,10 +530,13 @@ pub fn Dialog(
             let Some((el, target)) = opened.try_update_value(Option::take).flatten() else {
                 return;
             };
-            // The rest of the page stays inert, and refuses focus, until the modal closes.
-            if el.open() {
-                el.close();
+            // The browser can close a dialog by itself (a repeated Escape) and has returned focus
+            // then; the person may be elsewhere by the time the component leaves the page.
+            if !el.open() {
+                return;
             }
+            // The rest of the page stays inert, and refuses focus, until the modal closes.
+            el.close();
             if let Some(target) = target.filter(|target| target.is_connected()) {
                 let options = leptos::web_sys::FocusOptions::new();
                 options.set_prevent_scroll(true);
