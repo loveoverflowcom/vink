@@ -13,7 +13,7 @@ use super::PgStore;
 use super::discussion::read_snapshot;
 use super::postgres::classify;
 use crate::application::ports::StoreError;
-use crate::application::profile::AuthorAttribution;
+use crate::application::profile::{AuthorAttribution, AvatarRef};
 use crate::domain::ids::{CommentId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::appeal::AppealVerdict;
 use crate::domain::notification_inbox::{CommentFacts, ReadFacts, Readable, WorkFacts};
@@ -54,10 +54,29 @@ pub struct WorkDecisionDetail {
     pub decided_at: OffsetDateTime,
 }
 
+/// Who made a work decision, as its author may know them (MOD-04). Only a Moderator is named, by
+/// their current public profile; a bot or an Admin is a source without an identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkDecisionSource {
+    Bot,
+    /// `None` once the Moderator has no public profile left.
+    Moderator(Option<WorkDecisionReviewer>),
+    Admin,
+}
+
+/// The public face of the deciding Moderator: no principal ID, handle or profile link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkDecisionReviewer {
+    pub pen_name: String,
+    pub avatar: Option<AvatarRef>,
+}
+
 /// The revision/version identity of one item in the author's decision history.
 pub struct VersionedWorkDecision {
     pub revision_id: Uuid,
     pub decision_version: i64,
+    /// `None` when the stored provenance names no known source (`legacy_bootstrap`).
+    pub source: Option<WorkDecisionSource>,
     pub detail: WorkDecisionDetail,
 }
 
@@ -70,6 +89,7 @@ fn work_decision_query(
     sqlx::query(
             "SELECT h.revision_id, h.decision_version, h.moderation, h.provenance_kind, h.policy_reason_code, h.evaluator_message, h.reason, h.created_at,
                     r.title, a.id AS resolved_appeal, a.decision_version AS original_decision_version,
+                    reviewer.display_name, reviewer.handle, reviewer.retired, reviewer.avatar_id,
                     (m.decision_version = h.decision_version) AS is_current,
                     (m.decision_version = h.decision_version AND m.moderation = 'rejected'
                      AND m.provenance_kind IN ('ai_rejected', 'moderator')
@@ -86,6 +106,8 @@ fn work_decision_query(
              LEFT JOIN work_publications wp ON wp.work_id = h.work_id
              LEFT JOIN work_appeals a ON a.id = h.appeal_id AND a.work_id = h.work_id
                AND a.revision_id = h.revision_id AND a.resulting_decision_version = h.decision_version
+             LEFT JOIN public_author_attribution reviewer
+               ON h.provenance_kind = 'moderator' AND reviewer.id = h.actor_id
              WHERE h.work_id = $1 AND ($2::uuid IS NULL OR h.revision_id = $2)
                AND ($3::bigint IS NULL OR h.decision_version = $3)
                AND wp.lifecycle = 'active'
@@ -132,7 +154,30 @@ fn work_decision_from_row(row: &sqlx::postgres::PgRow) -> Result<WorkDecisionDet
     })
 }
 
-/// The same author-visible projection as the notification detail, using the caller's snapshot.
+/// The decision's source from its stored provenance. The reviewer comes from the current public
+/// attribution, so a renamed Moderator shows the new name and a deleted one shows none.
+fn work_decision_source(
+    row: &sqlx::postgres::PgRow,
+) -> Result<Option<WorkDecisionSource>, StoreError> {
+    let provenance: String = row.try_get("provenance_kind").map_err(classify)?;
+    Ok(match provenance.as_str() {
+        "ai_approved" | "ai_rejected" => Some(WorkDecisionSource::Bot),
+        "admin" => Some(WorkDecisionSource::Admin),
+        "moderator" => Some(WorkDecisionSource::Moderator(
+            match attribution(row).map_err(classify)? {
+                AuthorAttribution::Linked(author) => Some(WorkDecisionReviewer {
+                    pen_name: author.pen_name,
+                    avatar: author.avatar.map(|avatar| *avatar),
+                }),
+                AuthorAttribution::Deleted | AuthorAttribution::Unavailable { .. } => None,
+            },
+        )),
+        _ => None,
+    })
+}
+
+/// The same author-visible projection as the notification detail, using the caller's snapshot,
+/// plus who decided. The notification detail never carries that source.
 pub(super) async fn author_work_decisions(
     conn: &mut PgConnection,
     viewer: PrincipalId,
@@ -147,6 +192,7 @@ pub(super) async fn author_work_decisions(
             Ok(VersionedWorkDecision {
                 revision_id: row.try_get("revision_id").map_err(classify)?,
                 decision_version: row.try_get("decision_version").map_err(classify)?,
+                source: work_decision_source(row)?,
                 detail: work_decision_from_row(row)?,
             })
         })

@@ -542,6 +542,13 @@ impl From<&AuthorWorkDecisionView> for publication_pb::AuthorWorkDecision {
             reason_message: decision.reason_message.clone(),
             reason_code: decision.reason_code.clone(),
             decided_at_rfc3339: rfc3339(decision.decided_at),
+            decided_by: decision.decided_by.map(str::to_owned),
+            reviewer: decision.reviewer.as_ref().map(|reviewer| {
+                publication_pb::WorkDecisionReviewer {
+                    pen_name: reviewer.pen_name.clone(),
+                    avatar: reviewer.avatar.as_ref().map(Into::into),
+                }
+            }),
         }
     }
 }

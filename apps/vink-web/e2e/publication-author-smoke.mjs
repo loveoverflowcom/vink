@@ -1223,10 +1223,10 @@ async function rest(env) {
   await author.click('#editor-review-status');
   await author.waitFor(`location.pathname + location.search === '${deskReview}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal-"]') && !document.querySelector('[id^="appeal-reason-"]')`, 'the Desk dialog offers the appeal without an open reason field');
   const reviewText = await author.eval(`document.querySelector('#desk-review-content').innerText`);
-  check(reviewText.includes('Một bản khác đang công khai') && reviewText.includes('Từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
-  check(await author.eval("document.querySelector('#desk-review-history')?.hidden === true"), 'history starts collapsed');
-  await author.click('#desk-review-history-toggle');
-  check(await author.eval(`document.querySelector('#desk-review-history-toggle').getAttribute('aria-expanded') === 'true' && !document.querySelector('#desk-review-history').hidden && document.querySelector('#desk-review-history').innerText.includes('Công khai')`), 'history identifies the public revision');
+  check(reviewText.includes('Bản khác đang công khai') && reviewText.includes('Từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
+  check(await author.eval("document.querySelector('#desk-review-history')?.checkVisibility() === false"), 'history starts collapsed');
+  await author.click('#review-more-toggle');
+  check(await author.eval(`document.querySelector('#review-more-toggle').getAttribute('aria-expanded') === 'true' && document.querySelector('#desk-review-history').checkVisibility() && document.querySelector('#desk-review-history a[href$="/revisions/${r1}"]')?.innerText.includes('Đã duyệt') && document.querySelector('#review-more #review-public-page')?.getAttribute('href') === '/w/${work}'`), 'Xem thêm links the approved r1 and its public page');
   check(await author.eval("!document.querySelector('#desk-review-retry,#desk-review-reload')"), 'healthy review has no permanent reload');
   await author.capture('desk-review-eligible');
   await author.viewport(390, 844);
@@ -1239,7 +1239,7 @@ async function rest(env) {
     appealWire.drop = { method: 'POST', suffix: '/appeals' };
     appealWire.failBefore = { method: 'GET', suffix: '/publication/review' };
     await author.click('[id^="start-appeal-"]');
-    await author.waitFor(`document.querySelector('#review-appeal [id^="appeal-reason-"]') && !document.querySelector('#desk-review-history').checkVisibility() && !document.querySelector('#desk-review-history-toggle').checkVisibility()`, 'Xem xét lại replaces the result and its history with the reason step');
+    await author.waitFor(`document.querySelector('#review-appeal [id^="appeal-reason-"]') && !document.querySelector('#desk-review-history').checkVisibility() && !document.querySelector('#review-more-toggle').checkVisibility()`, 'Xem xét lại replaces the result and its history with the reason step');
     await author.click('[id^="file-appeal-"]');
     await author.waitFor("document.querySelector('#desk-review-retry')", 'a failed read offers contextual retry');
     await author.capture('desk-review-read-error');

@@ -210,6 +210,15 @@ pub struct AuthorPublicationState {
     #[prost(message, optional, tag = "8")]
     pub open_ticket: ::core::option::Option<OpenTicket>,
 }
+/// The Moderator who made a work decision, as the author of that work may see them: the current
+/// public pen name and avatar only. Never an account ID, a handle or a profile link.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WorkDecisionReviewer {
+    #[prost(string, tag = "1")]
+    pub pen_name: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "2")]
+    pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
+}
 /// One concluded decision as its author may see it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuthorWorkDecision {
@@ -233,6 +242,13 @@ pub struct AuthorWorkDecision {
     pub reason_code: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, tag = "10")]
     pub decided_at_rfc3339: ::prost::alloc::string::String,
+    /// "bot", "moderator" or "admin". Absent when the source is not recorded (legacy bootstrap):
+    /// never read an absent source as a bot.
+    #[prost(string, optional, tag = "11")]
+    pub decided_by: ::core::option::Option<::prost::alloc::string::String>,
+    /// Only with `decided_by = "moderator"`, and only while their public profile exists.
+    #[prost(message, optional, tag = "12")]
+    pub reviewer: ::core::option::Option<WorkDecisionReviewer>,
 }
 /// One appeal of the author.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

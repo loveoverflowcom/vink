@@ -276,6 +276,17 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   check((await call(author, `/api/v1/works/${sent.approve.work}/publication`)).status === 200, 'the approved work is public');
   const told = await authorSees(sent.approve.work);
   check(told.includes('Cảm ơn bạn đã gửi bài.') && !told.includes('Đã xem nguồn ảnh'), 'the author reads the message and never the internal note');
+  // #1372 AC-01/02: the author sees the Moderator's public name and picture, and nothing that identifies the account.
+  const answered = (await call(author, `/api/v1/works/${sent.approve.work}/publication/review`)).body.decisions.find((item) => item.is_current);
+  check(answered.decided_by === 'moderator' && answered.reviewer?.pen_name === 'Minh An' && Object.keys(answered.reviewer).every((key) => ['pen_name', 'avatar'].includes(key)),
+    `#1372 the author's review names the Moderator by pen name and picture only ${JSON.stringify(answered.reviewer)}`);
+  const signature = await author.eval(`(() => {
+    const box = document.querySelector('#desk-review-content .vk-review-responder');
+    return { source: box?.dataset.source, text: box?.querySelector('#review-responder')?.innerText.replace(/\\s+/g, ' ').trim(), links: box?.querySelectorAll('a, button').length,
+      id: document.documentElement.innerHTML.includes('${principalM}') };
+  })()`);
+  check(signature.source === 'moderator' && signature.text === 'Minh An Moderator' && signature.links === 0 && !signature.id,
+    `#1372 Bàn viết shows Minh An, the role and no link or account ID ${JSON.stringify(signature)}`);
 
   // ---- pictures gate approval; rejecting shows the result in a dialog ----------------------------
   await wire.close();

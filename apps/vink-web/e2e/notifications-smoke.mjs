@@ -120,6 +120,8 @@ async function fixture(page) {
       Object.assign(fixture.decisions[0], { outcome: 'rejected', action_required: true, can_appeal: true, reason_message: 'Lý do riêng của tác phẩm', reason: 'Lý do riêng của tác phẩm' });
       const oldReason = 'Lời nhắn của quyết định trước ghi rõ nội dung cần sửa và đề nghị tác giả đọc lại bản đã gửi. '.repeat(5).trim();
       Object.assign(fixture.decisions[1], {reason_message:oldReason, reason:oldReason});
+      // Both rejections come from the same Moderator, whose public name and picture the API sends.
+      Object.assign(fixture.decisions[0], {decided_by:'moderator', reviewer:fixture.decisions[1].reviewer});
       response = scope === 'A' ? [200, fixture] : [404, denied];
     } else if (path === `${inbox}/count`) {
       const [fresh, stale] = examples.counts;
@@ -558,7 +560,7 @@ async function notificationTime(page, {args,check}, controlled) {
 }
 
 async function workDecisionGeometry(page, check, editHref) {
-  const history = '#desk-review-history-toggle';
+  const history = '#review-more-toggle';
   const start = 'main [id^="start-appeal-"]';
   const cancel = 'main [id^="cancel-appeal-"]';
   const measure = () => page.eval(`(() => {
@@ -587,8 +589,10 @@ async function workDecisionGeometry(page, check, editHref) {
       row: box(document.querySelector('main #review-actions')),
       toggle: height(shown(document.querySelector('${history}'))),
       field: height(shown(document.querySelector('main textarea[id^="appeal-reason-"]'))),
-      history: height(shown(document.querySelector('#desk-review-history:not([hidden])'))),
-      overflow: document.documentElement.scrollWidth - innerWidth,
+      history: height(shown(document.querySelector('#desk-review-history'))),
+      // #1372: the name, the role and the time stay inside the response too.
+      overflow: Math.max(document.documentElement.scrollWidth - innerWidth,
+        ...[...document.querySelectorAll('main #review-message')].map(el => el.scrollWidth - el.clientWidth)),
     };
   })()`);
   for (const [width, height, theme, scale] of [
@@ -608,7 +612,7 @@ async function workDecisionGeometry(page, check, editHref) {
     })()`);
     const closed = await measure();
     await page.click(history);
-    await page.waitFor("document.querySelector('#desk-review-history:not([hidden])')",
+    await page.waitFor("document.querySelector('#desk-review-history')?.checkVisibility()",
       'exact-decision history opens');
     const expanded = await measure();
     if (width === 1440) {
@@ -1196,61 +1200,70 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     '#1003 AC-05 the exact h1 names Kiểm duyệt and the result; the decision keeps its revision and eligible actions');
   check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main #review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
     '#477 R1 exact decision keeps Sửa bài before Xem xét lại');
+  const reviewer = review.decisions[1].reviewer;
   check(await page.eval(`(() => {
-      const order = ['#review-verdict', '#review-work', '#review-work-title', '#review-publication', '#review-time-toggle',
-        '#review-message', '#review-actions', '#review-submitted', '.vk-review-history'].map(s => document.querySelector('main ' + s));
-      const status = getComputedStyle(document.querySelector('main .vk-review-status')), icon = document.querySelector('main .vk-review-head__icon > svg');
+      const order = ['#review-verdict', '#review-publication', '#review-work', '#review-work-title', '#review-message', '#review-responder', '#review-decided-at',
+        '.vk-review-message__text', '#review-more-toggle', '#review-submitted', '.vk-review-history', '#review-actions'].map(s => document.querySelector('main ' + s));
+      const font = selector => { const s = getComputedStyle(document.querySelector('main ' + selector)); return parseFloat(s.fontSize) + '/' + s.fontWeight; };
+      const fill = selector => getComputedStyle(document.querySelector('main ' + selector)).backgroundColor;
       return order.every((node, i) => node && (i === 0 || order[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
-        && Boolean(icon)
-        && getComputedStyle(document.querySelector('main .vk-review')).backgroundColor !== getComputedStyle(document.querySelector('#review-message')).backgroundColor
-        && document.querySelector('#review-message-label')?.textContent === 'Lời nhắn kiểm duyệt'
-        && parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize) === 24
-        && getComputedStyle(document.querySelector('#review-work-title')).fontWeight === '500'
-        && parseFloat(status.fontSize) < 24 && status.fontWeight === '600'
+        && Boolean(document.querySelector('main .vk-review-status > svg[data-icon]')) && fill('.vk-review') !== fill('#review-message')
+        && document.querySelector('#review-message').getAttribute('aria-label') === 'Phản hồi kiểm duyệt'
+        && font('#review-work-title') === '26/600' && font('.vk-review-status') === '15/600' && font('.vk-review-message__text') === '18/500'
+        && font('#review-responder') === '16/600' && font('#review-decided-at') === '13/400'
         && document.querySelectorAll('main .vk-review .vk-ui-button--filled').length === 1
         && document.querySelector('#review-edit').classList.contains('vk-ui-button--filled');
-    })()`), '#1154 the exact page shares the dialog hierarchy: result, 24/500 work title, public state, a message area that stands out from the card, actions and history');
-  check(await page.eval(`(() => { const edit=document.querySelector('main a[href="/desk/${work}"]');
-      const back=document.querySelector('#desk-decision-back'), time=document.querySelector('#review-time-toggle');
-      return getComputedStyle(edit).textDecorationLine === 'none' && Boolean(edit.querySelector('svg[data-icon]'))
-        && (!back || (back.textContent.trim() === 'Bàn viết' && back.getAttribute('aria-label') === 'Về Bàn viết'))
-        && time.getBoundingClientRect().height >= 44 && document.querySelector('#review-time-details').hidden
-        && time.querySelector('time').textContent === '02:15 · 24/11/2026'
-        && time.querySelector('time').dateTime === ${JSON.stringify(review.decisions[0].decided_at)}
-        && Math.abs(time.querySelector('time').getBoundingClientRect().height - parseFloat(getComputedStyle(time).lineHeight)) <= 2; })()`),
-    '#975 XB-04/05/06 Sửa bài has no underline and an icon, the back link names Bàn viết, one compact time keeps one line and a full target');
-  const workTimes = await page.eval(`(() => {
-    const row = el => ({ instant: el?.querySelector('time')?.dateTime, label: el?.textContent.trim(), interactive: Boolean(el?.querySelector('button')) });
-    const text = document.querySelector('main').innerText;
+    })()`), '#1372 AC-05 the exact page reads: chip and public state, 26/600 work title, who answered and when, the 18/500 reason, Xem thêm, then the actions');
+  const answer = await page.eval(`(() => {
+    const box = document.querySelector('main .vk-review-responder'), picture = box.querySelector('img');
+    return { source: box.dataset.source, name: box.querySelector('#review-responder > span:first-child').textContent.trim(),
+      role: box.querySelector('.vk-ui-moderator-badge')?.textContent.trim(),
+      size: box.firstElementChild.getBoundingClientRect().width, alt: picture?.getAttribute('alt') ?? null, controls: box.querySelectorAll('a, button').length };
+  })()`);
+  check(answer.source === 'moderator' && answer.name === reviewer.pen_name && answer.role === 'Moderator' && answer.size === 44
+    && !answer.alt && answer.controls === 0,
+    `#1372 AC-02/05 the Moderator's current pen name, 44px decorative picture and role, with no link ${JSON.stringify(answer)}`);
+  const actions = await page.eval(`(() => {
+    const back = document.querySelector('#desk-decision-back'), time = document.querySelector('#review-decided-at time');
     return {
-      revision: document.querySelector('#review-work')?.dataset.reviewRevision,
-      submitted: document.querySelector('#review-submitted')?.getAttribute('href'),
-      capture: row(document.querySelector('#review-revision[data-review-time=capture]')),
-      decision: row(document.querySelector('#review-decided-at')),
-      leaked: text.includes(${JSON.stringify(selectedWork.revision_id)}),
-      publicLink: Boolean(document.querySelector('#review-public-page')),
-      oldLabels: /Thời điểm (chụp bản|quyết định)|Mã bản/.test(text),
+      pills: [...document.querySelectorAll('main #review-actions :is(a, button)')].map(el => { const s = getComputedStyle(el), height = el.getBoundingClientRect().height;
+        return s.textDecorationLine === 'none' && height >= 48 && parseFloat(s.borderTopLeftRadius) >= height / 2; }),
+      back: !back || (back.textContent.trim() === 'Bàn viết' && back.getAttribute('aria-label') === 'Về Bàn viết'),
+      time: time.textContent, lines: time.getClientRects().length,
     };
   })()`);
-  const submittedSnapshot = review.state.revisions.find(row => row.revision_id === selectedWork.revision_id);
+  check(JSON.stringify(actions) === JSON.stringify({ pills: [true, true], back: true, time: '02:15 · 24/11/2026', lines: 1 }),
+    `#1372 AC-05/07 two pill actions at least 48px high, the back link names Bàn viết, one compact local time on one line ${JSON.stringify(actions)}`);
+  const workTimes = await page.eval(`(() => {
+    const text = document.querySelector('main').innerText, all = [...document.querySelectorAll('main .vk-review time')].filter(el => el.checkVisibility());
+    return {
+      revision: document.querySelector('#review-work')?.dataset.reviewRevision,
+      submitted: document.querySelector('#review-more #review-submitted')?.getAttribute('href'),
+      repeated: document.querySelectorAll('main #review-submitted').length,
+      shown: all.map(el => el.dateTime), label: document.querySelector('#review-decided-at').textContent.trim(),
+      leaked: text.includes(${JSON.stringify(selectedWork.revision_id)}),
+      publicLink: Boolean(document.querySelector('#review-public-page')),
+      oldLabels: /Thời điểm|Mã bản|Tạo lúc|Quyết định lúc/.test(text),
+    };
+  })()`);
   check(workTimes.revision === selectedWork.revision_id && !workTimes.leaked && !workTimes.oldLabels && !workTimes.publicLink
-    && workTimes.submitted === `/desk/${selectedWork.work_id}/revisions/${selectedWork.revision_id}`
-    && submittedSnapshot.created_at !== review.decisions[0].decided_at
-    && workTimes.capture.instant === submittedSnapshot.created_at && workTimes.capture.label.startsWith('Tạo lúc') && !workTimes.capture.interactive
-    && workTimes.decision.instant === review.decisions[0].decided_at && workTimes.decision.label.startsWith('Quyết định lúc')
-    && workTimes.decision.label.includes('02:15, 24/11/2026') && !workTimes.decision.interactive,
-    `#1003 AC-01/02 the compact time opens Quyết định lúc and Tạo lúc, no raw RevisionId ${JSON.stringify(workTimes)}`);
-  const timeToggle = '#review-time-toggle';
-  await checkHover(page, check, [timeToggle]);
-  await page.eval(`document.querySelector('${timeToggle}').focus()`);
+    && workTimes.submitted === `/desk/${selectedWork.work_id}/revisions/${selectedWork.revision_id}` && workTimes.repeated === 1
+    && JSON.stringify(workTimes.shown) === JSON.stringify([review.decisions[0].decided_at]) && workTimes.label.startsWith('Phản hồi lúc'),
+    `#1372 AC-05/07 the only time is Phản hồi lúc, Xem thêm links this submitted revision, no raw RevisionId ${JSON.stringify(workTimes)}`);
+  const moreToggle = '#review-more-toggle';
+  const moreState = () => page.eval(`(() => {
+    const button = document.querySelector('${moreToggle}');
+    return [button.innerText.trim(), button.getAttribute('aria-expanded'), document.querySelector('#review-more').checkVisibility(), document.activeElement === button];
+  })()`);
+  await page.eval(`document.querySelector('${moreToggle}').focus()`);
+  const beforeMore = await moreState();
   await page.key('Enter');
-  await page.waitFor(`document.querySelector('${timeToggle}').getAttribute('aria-expanded') === 'true'
-    && document.querySelector('#review-decided-at').checkVisibility()
-    && document.querySelector('#review-revision').checkVisibility()`, 'keyboard opens both labelled instants');
-  await page.key('Escape');
-  await page.waitFor(`document.activeElement === document.querySelector('${timeToggle}')
-    && document.activeElement.getAttribute('aria-expanded') === 'false'
-    && document.querySelector('#review-time-details').hidden`, 'Escape closes the instants and retains focus');
+  const openedMore = await moreState();
+  await page.key('Space');
+  const closedMore = await moreState();
+  check(JSON.stringify([beforeMore, openedMore, closedMore]) === JSON.stringify([
+    ['Xem thêm', 'false', false, true], ['Thu gọn', 'true', true, true], ['Xem thêm', 'false', false, true]]),
+    `#1372 AC-06 the keyboard opens and closes Xem thêm, with aria-expanded and focus kept ${JSON.stringify([beforeMore, openedMore, closedMore])}`);
   await screenshot('notifications-work-decision', 1440, 100, 'light');
   await workDecisionGeometry(page, check, `/desk/${work}`);
   await workDecisionAppealRecovery(page, check, controlled);
@@ -1260,10 +1273,11 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.waitFor("document.querySelector('main #review-superseded')?.textContent === 'Quyết định trước đây'",
     'historical exact decision opens its own revision and decision');
   check(await page.eval(`!document.querySelector('main :is(#review-edit, [id^="start-appeal-"])')
-      && document.querySelectorAll('main :is(#review-actions, .vk-review-links) :is(a,button)').length === 1
+      && document.querySelectorAll('main #review-actions :is(a,button)').length === 1
       && document.querySelector('main #review-actions a#review-submitted.vk-ui-button--filled')?.getAttribute('href') === '/desk/${selectedWork.work_id}/revisions/${selectedWork.revision_id}'
       && document.querySelector('main #review-verdict').textContent.includes('Quyết định trước đây')
-      && document.querySelector('#review-current-state')?.textContent === 'Kết quả hiện tại của bản này: Từ chối'`),
+      && document.querySelector('#review-current-state')?.textContent === 'Bản này hiện bị từ chối.'
+      && document.querySelector('#review-responder')?.textContent.includes(${JSON.stringify(reviewer.pen_name)})`),
     '#1003 AC-04 the old decision carries its chip and the revision\'s current state, with no edit or appeal action');
   await screenshot('815-work-decision-historical', 1440, 100, 'light');
 

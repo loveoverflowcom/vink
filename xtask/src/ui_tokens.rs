@@ -2543,6 +2543,9 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
                 Some("nested-group") if item.get("frame").is_none() => format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24" viewBox="0 0 24 24" width="24"><g><rect fill="none" height="24" width="24"/></g><g><g><path d="{path}"/></g></g></svg>"#
                 ),
+                Some("rect-frame") if item.get("frame").is_none() => format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24" viewBox="0 0 24 24" width="24"><rect fill="none" height="24" width="24"/><path d="{path}"/></svg>"#
+                ),
                 Some("person-remove") if item.get("frame").is_none() => {
                     let body = field(item, "bodyPath");
                     if !valid_icon_path(&body) {

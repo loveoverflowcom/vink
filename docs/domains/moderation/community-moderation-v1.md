@@ -17,7 +17,7 @@ Chủ sản phẩm chốt Q01–Q14 và các mục I–XII ngày 02/12/2026 tron
 | Q09 B | MOD-10, ADM-04, O-15. Admin kết luận cuối. Moderator chỉ phân loại nếu policy cho phép. | 01, 03 / 05 |
 | Q10 A | MOD-13/15, ADM-03, PUB-08. Thu hồi bản công khai hoặc ẩn/khôi phục nhận xét đúng target/version và quyền tác giả. | 02, 03 / 07 |
 | Q11 B | MOD-11/13 và mục Báo cáo nội dung. PR V1 riêng sau lõi Moderator. | 03 / 05, 12 |
-| Q12 | MOD-04/10/15 và mục Lịch sử. Tác giả biết nguồn, lý do và lời nhắn. Admin tra danh tính nội bộ theo ca. | 04 / 10, 11 |
+| Q12 | MOD-04/10/15 và mục Lịch sử. Tác giả biết nguồn, lý do và lời nhắn; từ 26/12/2026 thấy thêm bút danh Moderator ở quyết định tác phẩm. Admin tra danh tính nội bộ theo ca. | 04 / 10, 11 |
 | Q13 B | [Staff Session](../accounts/staff-session.md). Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống (gồm Nhật ký). | 05 / 06 |
 | Q14 A | [Staff Session](../accounts/staff-session.md#7-gate-trước-production-q14). Cloudflare Access, phiên Staff ngắn hơn, MFA, xác thực lại thao tác nhạy cảm. | 05 / 06, 13 |
 | III–IV, XI | MOD-11/13/15, quyền tác giả và các mục Quyền, Giao diện. Huy hiệu theo vai trò hiện hành. Tự né, xác nhận, lý do, chống lạm dụng và audit. | 02, 04 / 02, 04, 07, 10 |

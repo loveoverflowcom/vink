@@ -663,6 +663,8 @@ fn publication_commands_state_and_review_match_the_provider() {
                 &b.decided_at
             )
         );
+        assert_eq!((a.decided_by, &a.reviewer), (b.decided_by, &b.reviewer));
+        assert!(a.decided_by.is_some());
     }
 
     encodes(

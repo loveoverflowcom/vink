@@ -17,7 +17,7 @@ use crate::contract::collections::{
     PublicCollection, ReadingContext, Receipt, Summary,
 };
 use crate::contract::moderation::{
-    Appeal, AuthorWorkDecision, AuthorWorkReview, FileAppealRequest, Filed,
+    Appeal, AuthorWorkDecision, AuthorWorkReview, DecisionReviewer, FileAppealRequest, Filed,
 };
 use crate::contract::publication::{
     AuthorPublicationState, AuthorRevision, CaptureSnapshotRequest, CapturedSnapshot, OpenTicket,
@@ -634,6 +634,11 @@ impl TryFrom<publication_pb::AuthorWorkReview> for AuthorWorkReview {
                         reason_message: decision.reason_message,
                         reason_code: decision.reason_code,
                         decided_at: decision.decided_at_rfc3339,
+                        decided_by: decision.decided_by.map(token).transpose()?,
+                        reviewer: decision.reviewer.map(|reviewer| DecisionReviewer {
+                            pen_name: reviewer.pen_name,
+                            avatar: reviewer.avatar.map(Into::into),
+                        }),
                     })
                 })
                 .collect::<Result<_, Refusal>>()?,
