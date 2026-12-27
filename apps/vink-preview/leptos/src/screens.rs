@@ -177,8 +177,8 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
             }.into_any(),
             "screen.desk" => view! {
                 <Heading level=HeadingLevel::H1>"Bàn viết"</Heading>
-                <SearchField id="sample-draft-search" label="Tìm bản thảo — mẫu" value=search on_input=move |e: TextInput| search.set(e.value) />
-                <Text role=TypeRole::Caption>"Mẫu hàng tác phẩm · Không nối tìm kiếm/phân trang. Bàn viết Web tìm toàn bộ nháp, 24 mục/trang và tối đa 240 mục/phần."</Text>
+                <SearchField id="sample-draft-search" label="Tìm tác phẩm — mẫu" value=search on_input=move |e: TextInput| search.set(e.value) />
+                <Text role=TypeRole::Caption>"Mẫu hàng tác phẩm · Không nối tìm kiếm/phân trang. Trên Web, chỉ tab Đã đăng có ô tìm theo tên."</Text>
                 <ul class="vk-author-work-list grid gap-0 p-0 m-0 [list-style:none]">
                     <li class="vk-draft-row [min-inline-size:0]">
                         <AuthorWorkRow work=AuthorWorkSummary {
