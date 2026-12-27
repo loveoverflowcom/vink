@@ -455,6 +455,7 @@ async fn work_queue_page(
                 excerpt: c.excerpt,
                 review_level: c.review_level.as_str(),
                 author_kind: c.author_kind.as_str(),
+                author_standing: c.author_standing.map(|standing| standing.as_str()),
             })
             .collect(),
     })
@@ -514,6 +515,7 @@ async fn get_work_moderation_case<const STAFF: bool>(
         created_at: detail.created_at,
         review_level: detail.review_level.as_str(),
         author_kind: detail.author_kind.as_str(),
+        author_standing: detail.author_standing.map(|standing| standing.as_str()),
     }))
 }
 

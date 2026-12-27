@@ -738,6 +738,7 @@ mod tests {
         api::CaseSummary {
             review_level: None,
             author_kind: None,
+            author_standing: None,
             title: Some(format!("Tác phẩm {id}")),
             id: id.into(),
             subject_kind: "work_revision".into(),

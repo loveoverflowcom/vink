@@ -143,6 +143,10 @@ pub struct CaseSummary {
     /// Kind of the author account of the submitted revision: `member` or `bot`.
     #[prost(string, optional, tag = "16")]
     pub author_kind: ::core::option::Option<::prost::alloc::string::String>,
+    /// Staff API only: `active` or `suspended`. While a `bot` author is suspended its works cannot be
+    /// approved (MOD-17). Product omits it, and no surface carries the reason of the suspension.
+    #[prost(string, optional, tag = "17")]
+    pub author_standing: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -228,6 +232,9 @@ pub struct CaseDetail {
     /// Kind of the author account of the submitted revision: `member` or `bot`.
     #[prost(string, optional, tag = "21")]
     pub author_kind: ::core::option::Option<::prost::alloc::string::String>,
+    /// Staff API only, as in `CaseSummary`. Product omits it.
+    #[prost(string, optional, tag = "22")]
+    pub author_standing: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of `POST …/cases/{case_id}/{claim,release,escalate}`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]

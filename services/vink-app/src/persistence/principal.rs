@@ -1,7 +1,7 @@
 //! Subject → principal bindings and principal suspensions (D-05/S-03 spike).
 
 use sqlx::postgres::PgPool;
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{PgConnection, Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -9,6 +9,7 @@ use super::PgStore;
 use super::postgres::classify;
 use crate::application::ports::{BoundPrincipal, PrincipalStore, Provisioned, StoreError};
 use crate::domain::ids::PrincipalId;
+use crate::domain::moderation::ApprovalHold;
 use crate::domain::notification::principal_standing_changed;
 use crate::domain::principal::{PenName, PrincipalKind, Standing, SubjectKey, SuspensionReason};
 
@@ -41,13 +42,13 @@ fn bound(row: &sqlx::postgres::PgRow) -> Result<BoundPrincipal, sqlx::Error> {
 /// by every protected write, and directly by draft tag saves and discussion submissions (whose
 /// pure decisions take the standing as a fact).
 pub(super) async fn locked_standing(
-    tx: &mut Transaction<'_, Postgres>,
+    conn: &mut PgConnection,
     actor: PrincipalId,
 ) -> Result<Standing, StoreError> {
     let known: Option<i32> =
         sqlx::query_scalar("SELECT 1 FROM principals WHERE id = $1 FOR UPDATE")
             .bind(actor.as_uuid())
-            .fetch_optional(&mut **tx)
+            .fetch_optional(&mut *conn)
             .await
             .map_err(classify)?;
     if known.is_none() {
@@ -60,7 +61,7 @@ pub(super) async fn locked_standing(
              OR EXISTS (SELECT 1 FROM account_deletions WHERE principal_id = $1)",
     )
     .bind(actor.as_uuid())
-    .fetch_one(&mut **tx)
+    .fetch_one(&mut *conn)
     .await
     .map_err(classify)?;
     Ok(if suspended {
@@ -77,14 +78,21 @@ pub(super) async fn locked_standing_and_kind(
     actor: PrincipalId,
 ) -> Result<(Standing, PrincipalKind), StoreError> {
     let standing = locked_standing(tx, actor).await?;
-    let raw_kind: String = sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1")
-        .bind(actor.as_uuid())
-        .fetch_one(&mut **tx)
+    Ok((standing, stored_kind(tx, actor).await?))
+}
+
+/// The kind never changes, so it needs no lock.
+async fn stored_kind(
+    conn: &mut PgConnection,
+    principal: PrincipalId,
+) -> Result<PrincipalKind, StoreError> {
+    let raw: String = sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1")
+        .bind(principal.as_uuid())
+        .fetch_one(conn)
         .await
         .map_err(classify)?;
-    let kind = PrincipalKind::parse(&raw_kind)
-        .ok_or_else(|| super::postgres::integrity("stored principal kind", raw_kind))?;
-    Ok((standing, kind))
+    PrincipalKind::parse(&raw)
+        .ok_or_else(|| super::postgres::integrity("stored principal kind", raw))
 }
 
 /// The standing fence for writes whose decision does not model standing: a suspension committed
@@ -92,16 +100,53 @@ pub(super) async fn locked_standing_and_kind(
 /// later waits for this transaction. Callers place it where their own lock order says (see each
 /// adapter's module comment), always before a statement that references the actor by foreign key.
 pub(super) async fn require_active(
-    tx: &mut Transaction<'_, Postgres>,
+    conn: &mut PgConnection,
     actor: PrincipalId,
 ) -> Result<(), StoreError> {
-    match locked_standing(tx, actor).await? {
+    match locked_standing(conn, actor).await? {
         Standing::Active => Ok(()),
         Standing::Suspended => {
             tracing::info!("write refused at commit: principal suspended");
             Err(StoreError::PrincipalSuspended)
         }
     }
+}
+
+/// [`require_active`] for a person deciding on `author`'s work, plus the author's own standing when
+/// the author is a bot (Q7, MOD-17). Call it right after the work lock and the reviewer's grant or
+/// seat, before any statement that references the author through a foreign key.
+///
+/// The bot's row is locked FOR UPDATE like the actor's: a suspension commits wholly before the
+/// standing is read here, or waits until this decision ends. Both rows are taken in ascending ID
+/// order, the order of `set_follow`, so a reviewer who follows this bot or decides on another of
+/// its works at the same time cannot wait in a circle. A member author is never locked: two
+/// reviewers deciding on each other's works would otherwise block one another.
+pub(super) async fn require_active_reviewer(
+    conn: &mut PgConnection,
+    reviewer: PrincipalId,
+    author: Option<PrincipalId>,
+) -> Result<ApprovalHold, StoreError> {
+    let bot = match author {
+        Some(author)
+            if author != reviewer
+                && stored_kind(&mut *conn, author).await? == PrincipalKind::Bot =>
+        {
+            author
+        }
+        _ => {
+            require_active(conn, reviewer).await?;
+            return Ok(ApprovalHold::Open);
+        }
+    };
+    let standing = if bot < reviewer {
+        let standing = locked_standing(&mut *conn, bot).await?;
+        require_active(conn, reviewer).await?;
+        standing
+    } else {
+        require_active(&mut *conn, reviewer).await?;
+        locked_standing(conn, bot).await?
+    };
+    Ok(ApprovalHold::of(PrincipalKind::Bot, standing))
 }
 
 /// Inserts the principal, its binding, handle and profile. `false`: another transaction bound

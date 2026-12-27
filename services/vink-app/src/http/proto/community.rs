@@ -757,6 +757,7 @@ impl From<&CaseSummaryDto> for moderation_pb::CaseSummary {
             excerpt: summary.excerpt.clone(),
             review_level: Some(summary.review_level.to_owned()),
             author_kind: Some(summary.author_kind.to_owned()),
+            author_standing: summary.author_standing.map(str::to_owned),
         }
     }
 }
@@ -832,6 +833,7 @@ impl ToProto for CaseDetailDto {
             created_at_rfc3339: rfc3339(self.created_at),
             review_level: Some(self.review_level.to_owned()),
             author_kind: Some(self.author_kind.to_owned()),
+            author_standing: self.author_standing.map(str::to_owned),
         }
     }
 }

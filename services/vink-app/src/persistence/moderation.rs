@@ -2,7 +2,9 @@
 //!
 //! Every command runs in one transaction that takes the shared lock order of
 //! [`super::moderation_write`], places the standing fence (`principal::require_active`) on the
-//! acting principal before it reads the directory, and writes its audit in the same commit.
+//! acting principal before it reads the directory, and writes its audit in the same commit. A
+//! command that decides on or opens a case for a bot's work fences the bot too
+//! (`principal::require_active_reviewer`).
 
 pub mod appointments;
 pub mod comment;
@@ -22,7 +24,7 @@ use super::moderation_write::{
     sync_job_states, write_case, write_decision, write_publication_pointers,
 };
 use super::postgres::{classify, integrity};
-use super::principal::require_active;
+use super::principal::{require_active, require_active_reviewer};
 use crate::application::moderation::{ModerationActionError, case_refusal_to_action_error};
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
@@ -44,7 +46,7 @@ use crate::domain::moderation::case::{
 use crate::domain::moderation::{
     AdminTransition, DecisionReason, DecisionVersion, ModerationError, ReviewLevel,
 };
-use crate::domain::principal::PrincipalKind;
+use crate::domain::principal::{PrincipalKind, Standing};
 
 // ---------------------------------------------------------------------------
 // 1. Directory and admin seats
@@ -642,6 +644,8 @@ pub struct CaseSummary {
     /// The level this case shows its reader ([`case_level`]).
     pub review_level: ReviewLevel,
     pub author_kind: PrincipalKind,
+    /// Staff only: `None` for a Product reviewer, who is not told about the author's standing.
+    pub author_standing: Option<Standing>,
 }
 
 impl CaseSummary {
@@ -690,6 +694,7 @@ pub async fn list_open_work_cases(
         document: sqlx::types::Json<DocumentData>,
         author_name: String,
         author_kind: String,
+        author_suspended: Option<bool>,
         avatar_id: Option<String>,
         readable: bool,
         min_review_level: String,
@@ -725,6 +730,7 @@ pub async fn list_open_work_cases(
                 )?,
                 author_kind: PrincipalKind::parse(&r.author_kind)
                     .ok_or_else(|| integrity("author kind invalid", &r.author_kind))?,
+                author_standing: r.author_suspended.map(standing),
                 author_name: r.author_name,
                 avatar: AvatarRef::resolve(r.avatar_id.as_deref()),
                 title: r.title,
@@ -766,12 +772,22 @@ fn case_level(
     })
 }
 
+const fn standing(suspended: bool) -> Standing {
+    if suspended {
+        Standing::Suspended
+    } else {
+        Standing::Active
+    }
+}
+
 // Mirror case_level and ReviewActor::can_access_work_case before LIMIT, including the Q5
 // exception only for an open intervention bound to the exact readable decision. $7 is Staff
-// admission.
+// admission; only Staff learns the author's standing, and never its reason.
 pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.decision_version, c.origin, c.version, c.state,
                 c.claimed_by, c.target_content_owner, c.target_work_owner, c.created_at, r.title, r.document,
-                p.display_name AS author_name, p.kind AS author_kind, a.avatar_id, r.readable, r.min_review_level, r.review_level
+                p.display_name AS author_name, p.kind AS author_kind, a.avatar_id, r.readable, r.min_review_level, r.review_level,
+                CASE WHEN $7::boolean THEN EXISTS (SELECT FROM principal_suspensions s
+                      WHERE s.principal_id = p.id AND s.lifted_at IS NULL) END AS author_suspended
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
            LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
@@ -881,6 +897,8 @@ pub struct CaseDetail {
     pub created_at: OffsetDateTime,
     pub review_level: ReviewLevel,
     pub author_kind: PrincipalKind,
+    /// Staff only, as in [`CaseSummary::author_standing`].
+    pub author_standing: Option<Standing>,
 }
 
 pub async fn get_case_detail(
@@ -907,6 +925,7 @@ pub async fn get_case_detail(
         revision_id: Option<Uuid>,
         content_digest: Option<String>,
         author_kind: String,
+        author_suspended: Option<bool>,
         decision_version: i64,
         origin: String,
         version: i64,
@@ -926,7 +945,9 @@ pub async fn get_case_detail(
         "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.content_digest,
                 c.decision_version, c.origin, c.version, c.state, c.claimed_by, c.created_at,
                 c.target_content_owner, c.target_work_owner, p.display_name AS author_name,
-                p.kind AS author_kind, a.avatar_id, r.title, r.document, r.content_hash AS revision_hash
+                p.kind AS author_kind, a.avatar_id, r.title, r.document, r.content_hash AS revision_hash,
+                CASE WHEN $2::boolean THEN EXISTS (SELECT FROM principal_suspensions s
+                      WHERE s.principal_id = p.id AND s.lifted_at IS NULL) END AS author_suspended
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
            LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
@@ -939,6 +960,7 @@ pub async fn get_case_detail(
           WHERE c.id = $1 AND c.subject_kind = 'work_revision'",
     )
     .bind(case_id.as_uuid())
+    .bind(matches!(reviewer, ReviewActor::Admin(_)))
     .fetch_optional(&mut *tx)
     .await
     .map_err(classify)?;
@@ -1021,6 +1043,7 @@ pub async fn get_case_detail(
             review_level,
             author_kind: PrincipalKind::parse(&r.author_kind)
                 .ok_or_else(|| integrity("author kind invalid", &r.author_kind))?,
+            author_standing: r.author_suspended.map(standing),
         },
         viewer_is_admin,
     ))
@@ -1438,7 +1461,7 @@ pub async fn open_intervention_case(
         .await?
         .ok_or(ModerationActionError::NotFound)?;
     let directory = lock_actor_authority(&mut tx, reviewer).await?;
-    require_active(&mut tx, actor).await?;
+    require_active_reviewer(&mut tx, actor, Some(owner)).await?;
     let now = now.max(OffsetDateTime::now_utc());
     directory
         .resolve(actor, &ReviewTarget::work(work, owner), now)
@@ -1534,7 +1557,7 @@ async fn conclude_in(
 
     let (work_id, owner) = lock_visible_case_work(&mut tx, reviewer, case_id).await?;
     let directory = lock_actor_authority(&mut tx, reviewer).await?;
-    require_active(&mut tx, actor).await?;
+    let hold = require_active_reviewer(&mut tx, actor, Some(owner)).await?;
     if matches!(reviewer, ReviewActor::Admin(_)) && directory.facts().admins.is_empty() {
         return Err(ModerationActionError::Forbidden("not_admin"));
     }
@@ -1643,7 +1666,9 @@ async fn conclude_in(
     }
     let admin_trans = mod_state
         .apply_case_conclusion(&pub_state, &conclusion)
+        .and_then(|next| hold.admit(next))
         .map_err(|e| match e {
+            ModerationError::AuthorSuspended => ModerationActionError::Conflict("author_suspended"),
             ModerationError::StaleDecision => ModerationActionError::Conflict("stale_decision"),
             ModerationError::WrongAuthority => ModerationActionError::Forbidden("wrong_authority"),
             ModerationError::NotAdmin => ModerationActionError::Forbidden("not_admin"),
@@ -1784,7 +1809,8 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
         let mut tx = self.pool().begin().await.map_err(classify)?;
         let owner = lock_work(&mut tx, command.work).await?;
         let directory = lock_actor_authority(&mut tx, reviewer).await?;
-        require_active(&mut tx, actor).await?;
+        // A withdrawal publishes nothing, so a suspended author does not hold it back.
+        require_active_reviewer(&mut tx, actor, owner).await?;
         let now = OffsetDateTime::now_utc();
         if !directory.holds_live_capability(actor, ReviewCapability::Works, now) {
             return Err(ModerationActionError::Forbidden("not_authorized"));

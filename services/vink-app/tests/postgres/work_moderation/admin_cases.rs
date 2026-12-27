@@ -4,10 +4,10 @@ use prost::Message;
 use vink_app::http::proto::moderation_pb;
 use vink_app::persistence::moderation::remove_admin_seat;
 
-const PRODUCT: &str = "/api/v1/moderation/works";
-const STAFF: &str = "/api/v1/staff/moderation/works";
+pub(super) const PRODUCT: &str = "/api/v1/moderation/works";
+pub(super) const STAFF: &str = "/api/v1/staff/moderation/works";
 
-async fn submit(
+pub(super) async fn submit(
     vink: &Vink<PgStore>,
     bot: PrincipalId,
     level: ReviewLevel,
@@ -32,14 +32,14 @@ async fn submit(
     )
 }
 
-async fn read(app: &Router, actor: PrincipalId, path: &str) -> Value {
+pub(super) async fn read(app: &Router, actor: PrincipalId, path: &str) -> Value {
     let (status, cache, body) = call(app, "GET", path, Some(actor.as_uuid()), None, None).await;
     assert_eq!(status, StatusCode::OK, "{path}: {body}");
     assert_eq!(cache.as_deref(), Some("no-store"));
     json(&body)
 }
 
-async fn post(
+pub(super) async fn post(
     app: &Router,
     actor: PrincipalId,
     path: &str,

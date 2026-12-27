@@ -4,6 +4,7 @@ use super::people::{self, standing_sql};
 use super::*;
 use crate::application::moderation::StaffPerson;
 use crate::domain::discussion::moderation::GrantNote;
+use crate::domain::moderation::ApprovalHold;
 use serde::Serialize;
 
 pub(super) async fn lock_seats(conn: &mut PgConnection) -> Result<(), StoreError> {
@@ -18,10 +19,19 @@ pub(super) async fn locked_admin(
     tx: &mut Transaction<'_, Postgres>,
     actor: PrincipalId,
 ) -> Result<(), ModerationActionError> {
+    locked_admin_over(tx, actor, None).await.map(|_| ())
+}
+
+/// [`locked_admin`] for a decision on `author`'s work: a bot author is fenced in the same order.
+pub(super) async fn locked_admin_over(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: PrincipalId,
+    author: Option<PrincipalId>,
+) -> Result<ApprovalHold, ModerationActionError> {
     if !lock_admin_seat(tx, actor).await? {
         return Err(ModerationActionError::Forbidden("staff_ineligible"));
     }
-    require_active(tx, actor)
+    let hold = require_active_reviewer(tx, actor, author)
         .await
         .map_err(|error| match error {
             StoreError::UnknownPrincipal | StoreError::PrincipalSuspended => {
@@ -32,7 +42,7 @@ pub(super) async fn locked_admin(
     admin_seat_now(tx, actor, OffsetDateTime::now_utc())
         .await?
         .map_err(|_| ModerationActionError::Forbidden("staff_ineligible"))?;
-    Ok(())
+    Ok(hold)
 }
 
 pub(super) async fn commit_recent(

@@ -123,6 +123,15 @@ pub enum Standing {
     Suspended,
 }
 
+impl Standing {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Suspended => "suspended",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

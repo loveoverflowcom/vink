@@ -141,7 +141,7 @@ pub async fn correct_work(
 ) -> Result<(DecisionVersion, AdminOutcome), Error> {
     let mut tx = pool.begin().await.map_err(classify)?;
     let owner = lock_work(&mut tx, correction.work).await?;
-    staff::locked_admin(&mut tx, actor).await?;
+    let hold = staff::locked_admin_over(&mut tx, actor, owner).await?;
     let owner = owner.ok_or(Error::NotFound)?;
     if owner == actor {
         return Err(Error::Forbidden("moderator_recused"));
@@ -197,7 +197,9 @@ pub async fn correct_work(
                 reason: correction.reason,
             },
         )
+        .and_then(|next| hold.admit(next))
         .map_err(|error| match error {
+            ModerationError::AuthorSuspended => Error::Conflict("author_suspended"),
             ModerationError::StaleDecision => Error::Conflict("stale_decision"),
             ModerationError::CaseClosed | ModerationError::TargetGone => Error::NotFound,
             ModerationError::NotAdmin => Error::Forbidden("moderator_recused"),

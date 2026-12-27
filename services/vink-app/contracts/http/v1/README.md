@@ -476,6 +476,13 @@ Tóm tắt và [chi tiết ca](fixtures/moderation.work_case.detail.json) ở c�
 Máy khách cũ bỏ qua hai trường này. Máy khách mới coi trường thiếu là chưa biết và luôn
 để máy chủ kiểm quyền.
 
+Riêng Staff có thêm `author_standing` (`active`, `suspended`) trong
+[tóm tắt](fixtures/staff.moderation.works.page.json) và
+[chi tiết ca](fixtures/staff.moderation.work_case.detail.json). Product không có trường này, và không cửa nào
+trả lý do đình chỉ. Khi tác giả là bot đang bị đình chỉ, `verdict: approved` nhận
+[`409 author_suspended`](fixtures/error.author_suspended.json) ở cả hai cửa và không ghi gì. Sửa quyết định sang
+Duyệt và kết luận phản đối theo hướng công khai cũng vậy. Từ chối và thu hồi vẫn chạy.
+
 | Method and path | Who | Success | Errors |
 | --- | --- | --- | --- |
 | `GET /api/v1/moderation/works/queue` | Product Moderator or Staff admin | `200` open cases the caller may review | `401`, `403` |

@@ -1248,6 +1248,8 @@ pub struct WorkCorrection {
 pub struct CaseSummary {
     pub review_level: Option<String>,
     pub author_kind: Option<String>,
+    /// `active` or `suspended`; absent from an App that does not send it yet.
+    pub author_standing: Option<String>,
     pub title: Option<String>,
     pub id: String,
     pub subject_kind: String,
@@ -1280,6 +1282,8 @@ pub struct NoteRecord {
 pub struct CaseDetail {
     pub review_level: Option<String>,
     pub author_kind: Option<String>,
+    /// `active` or `suspended`; absent from an App that does not send it yet.
+    pub author_standing: Option<String>,
     #[serde(default)]
     pub images: Vec<ReviewImage>,
     pub viewer_is_admin: bool,
@@ -1418,6 +1422,7 @@ impl From<proto::shared::moderation::v1::CaseSummary> for CaseSummary {
             id: value.id,
             review_level: value.review_level,
             author_kind: value.author_kind,
+            author_standing: value.author_standing,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -1464,6 +1469,7 @@ impl proto::Decode for CaseDetail {
             id: value.id,
             review_level: value.review_level,
             author_kind: value.author_kind,
+            author_standing: value.author_standing,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -2855,6 +2861,20 @@ mod tests {
         );
         assert_eq!(detail.review_level.as_deref(), Some("moderator"));
         assert_eq!(detail.author_kind.as_deref(), Some("bot"));
+        assert_eq!(detail.author_standing, None, "an earlier App omits it");
+        let staff = CaseDetail::decode(200, &pb("staff.moderation.work_case.detail")).unwrap();
+        assert_eq!(
+            staff,
+            decode::<CaseDetail>("staff.moderation.work_case.detail.json")
+        );
+        let page = WorkModerationPage::decode(200, &pb("staff.moderation.works.page")).unwrap();
+        assert_eq!(
+            page,
+            decode::<WorkModerationPage>("staff.moderation.works.page.json")
+        );
+        for standing in [&staff.author_standing, &page.items[0].author_standing] {
+            assert_eq!(standing.as_deref(), Some("suspended"));
+        }
         assert!(CaseOpened::decode(201, &pb("moderation.work_case.opened")).is_some());
         assert!(CaseStatus::decode(200, &pb("moderation.work_case.status")).is_some());
         assert!(

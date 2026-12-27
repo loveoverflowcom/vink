@@ -33,6 +33,8 @@ use vink_app::persistence::moderation::{CaseCommand, case_command, open_interven
 
 #[path = "admin_cases.rs"]
 mod admin_cases;
+#[path = "suspended_bot.rs"]
+mod suspended_bot;
 
 const DOWN: &str =
     include_str!("../../../migrations-rollback/20270112000000_work_review_level.down.sql");

@@ -3,7 +3,8 @@
 //!
 //! Lock order (same as the author commands in `publication.rs`, discussion and endorsement):
 //! `publications` FOR UPDATE -> `work_publications` FOR UPDATE -> `works` FOR SHARE ->
-//! `principals` FOR UPDATE (standing fence) -> `moderation_automation_state` FOR SHARE ->
+//! `principals` FOR UPDATE (standing fence of the actor, and of a bot author a person decides on,
+//! in ascending ID order) -> `moderation_automation_state` FOR SHARE ->
 //! `work_evaluation_jobs` FOR UPDATE -> `moderation_cases` FOR UPDATE. Every path that touches
 //! a work's moderation takes the prefix it needs in this order, so no two paths wait on each
 //! other in opposite directions. `work_publications` always has a row once a revision was
@@ -15,6 +16,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::postgres::{classify, integrity};
+use super::principal::locked_standing;
 use crate::application::ports::StoreError;
 use crate::domain::ids::{AppealId, CaseId, EvaluationId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{AuthorityBasis, ModerationDirectory};
@@ -24,7 +26,7 @@ use crate::domain::moderation::{
     RevisionDecisionFacts, WorkModerationFacts,
 };
 use crate::domain::notification::{Conclusion, WorkDecisionFacts, work_decided};
-use crate::domain::principal::PrincipalKind;
+use crate::domain::principal::{PrincipalKind, Standing};
 use crate::domain::publication::{Moderation, PointerEffect, PublicationFacts};
 
 /// Take the work prefix of the lock order. Returns the owner, or `None` for an unknown work.
@@ -93,13 +95,15 @@ pub(crate) async fn write_publication_pointers(
 
 /// Verify in Rust (CHOICE-03 A, paired with the `publications_review_level_check` trigger) that a
 /// bot work or non-automatic review-level target is only published with a qualifying human approval.
+/// A suspended bot publishes nothing (Q7). Every command refuses earlier with its own answer and
+/// already holds this row; the check here stops a later path that forgets to ask.
 async fn verify_pointer_review_level(
     conn: &mut PgConnection,
     work: WorkId,
     revision: RevisionId,
 ) -> Result<(), StoreError> {
-    let owner_row: Option<(String, String)> = query_as(
-        "SELECT pr.kind, COALESCE(wp.min_review_level, 'automatic')
+    let owner_row: Option<(Uuid, String, String)> = query_as(
+        "SELECT w.owner_id, pr.kind, COALESCE(wp.min_review_level, 'automatic')
            FROM works w
            JOIN principals pr ON pr.id = w.owner_id
            LEFT JOIN work_publications wp ON wp.work_id = w.id
@@ -109,13 +113,18 @@ async fn verify_pointer_review_level(
     .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
-    let Some((raw_kind, raw_work_level)) = owner_row else {
+    let Some((owner, raw_kind, raw_work_level)) = owner_row else {
         return Err(integrity("publication pointer for unknown work", work));
     };
     let owner_kind = PrincipalKind::parse(&raw_kind)
         .ok_or_else(|| integrity("stored principal kind", raw_kind))?;
     let work_level = ReviewLevel::parse(&raw_work_level)
         .ok_or_else(|| integrity("stored work review level", raw_work_level))?;
+    if owner_kind == PrincipalKind::Bot
+        && locked_standing(&mut *conn, PrincipalId::from_uuid(owner)).await? != Standing::Active
+    {
+        return Err(integrity("publication pointer of a suspended bot", work));
+    }
 
     let rev_row: Option<(String, Option<String>, Option<String>, String)> = query_as(
         "SELECT moderation, provenance_kind, admin_verdict, review_level
