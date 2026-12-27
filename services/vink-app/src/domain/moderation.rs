@@ -250,8 +250,7 @@ impl WorkRejectionKind {
     /// Check the actual revision under the case fence, including an intervention on a public one.
     pub fn permits(self, author: PrincipalKind, current: Moderation, verdict: CaseVerdict) -> bool {
         verdict == CaseVerdict::Reject
-            && (self == Self::Policy
-                || (author == PrincipalKind::Bot && current == Moderation::Pending))
+            && (self == Self::Policy || (author == PrincipalKind::Bot && current.awaits_review()))
     }
 }
 
@@ -1743,7 +1742,7 @@ impl WorkModeration {
             && (!matches!(kind, HumanReview::CheckedCase)
                 || decision.verdict != AdminVerdict::Reject
                 || (reason_kind == WorkRejectionKind::Editorial
-                    && pub_rev.moderation != Moderation::Pending))
+                    && !pub_rev.moderation.awaits_review()))
         {
             return Err(ModerationError::InvalidFacts);
         }

@@ -40,7 +40,8 @@ fn editorial_is_only_for_rejecting_pending_bot_submissions() {
             assert!(Policy.permits(author, state, CaseVerdict::Reject));
             assert_eq!(
                 Editorial.permits(author, state, CaseVerdict::Reject),
-                (author, state) == (PrincipalKind::Bot, Moderation::Pending)
+                author == PrincipalKind::Bot
+                    && matches!(state, Moderation::Pending | Moderation::NeedsAdmin)
             );
         }
     }

@@ -389,6 +389,78 @@ async fn bot_withdrawal_refuses_editorial_on_both_surfaces_and_accepts_policy(po
     assert!(result["decisions"][1].get("reason_kind").is_none());
 }
 
+// A private, formerly approved revision may return to the human queue at a higher
+// level. This is a pending submission, not withdrawal of a readable pointer.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn editorial_rejection_of_a_bot_revision_awaiting_admin_rereview(pool: PgPool) {
+    let app = app_router(&pool);
+    let (admin, moderator) = setup_admin_and_moderator(&pool).await;
+    let bot = create_bot(&pool, "Bot chờ duyệt lại").await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let (work, rev, first) = submit(&vink, bot, ReviewLevel::Moderator).await;
+    let actor = ReviewActor::Moderator(moderator);
+    conclude_case(
+        &pool,
+        actor,
+        first,
+        claim(&pool, actor, first).await,
+        CaseVerdict::Approve,
+        Some(DecisionReason::parse("Đã đọc").unwrap()),
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        public_pointer(&pool, work.as_uuid()).await,
+        Some(rev.as_uuid())
+    );
+    vink.set_private(Some(bot), work, "editorial-hide", 2)
+        .await
+        .unwrap();
+    vink.request_public_with_level(
+        Some(bot),
+        work,
+        "editorial-resubmit",
+        rev,
+        3,
+        ReviewLevel::Admin,
+    )
+    .await
+    .unwrap();
+    assert_eq!(public_pointer(&pool, work.as_uuid()).await, None);
+    let case = open_case_id(&pool, work, rev).await;
+    let state: String = sqlx::query_scalar(
+        "SELECT moderation FROM work_revision_moderation WHERE work_id=$1 AND revision_id=$2",
+    )
+    .bind(work.as_uuid())
+    .bind(rev.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(state, "needs_admin");
+    claim(&pool, ReviewActor::Admin(admin), case).await;
+    post(
+        &app,
+        admin,
+        &format!("{STAFF}/cases/{case}/conclude"),
+        json!({"expected_version":2,"verdict":"rejected","reason_kind":"editorial","reason":"Lạc đề"}),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(public_pointer(&pool, work.as_uuid()).await, None);
+    let result = read(
+        &app,
+        bot,
+        &format!("/api/v1/works/{work}/publication/review"),
+    )
+    .await;
+    let latest = &result["decisions"][0];
+    assert_eq!(latest["reason_kind"], "editorial");
+    assert_eq!(latest["reason_message"], "Lạc đề");
+    assert!(latest["reason_code"].is_null());
+    assert_eq!(latest["can_appeal"], false);
+}
+
 #[sqlx::test(migrations = false)]
 async fn upgrade_leaves_old_decisions_untyped_and_checks_new_kinds(pool: PgPool) {
     let prior = sqlx::migrate::Migrator::with_migrations(
