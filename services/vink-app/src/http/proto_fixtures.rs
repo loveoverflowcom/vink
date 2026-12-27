@@ -2289,16 +2289,21 @@ mod community {
                 next_cursor: None,
             },
         );
-        // Only the Staff entrance carries the author's standing.
+        // Only the Staff entrance carries the author's standing, including the array route.
+        let staff_summary = CaseSummaryDto {
+            author_standing: Some("suspended"),
+            ..case_summary
+        };
+        assert_pb(
+            "staff.moderation.works.queue.pb",
+            &WorkModerationQueue(vec![staff_summary.clone()]),
+        );
         assert_pair(
             "staff.moderation.works.page.json",
             "staff.moderation.works.page.pb",
             &QueuePage {
                 authority_key: authority_key.clone(),
-                items: vec![CaseSummaryDto {
-                    author_standing: Some("suspended"),
-                    ..case_summary
-                }],
+                items: vec![staff_summary],
                 next_cursor: None,
             },
         );

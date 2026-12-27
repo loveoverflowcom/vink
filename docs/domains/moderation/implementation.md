@@ -581,3 +581,5 @@ nào của bot lên công khai. Ca đang chờ và bài đang công khai giữ n
 
 [Kiểm thử](../../../services/vink-app/tests/postgres/work_moderation/suspended_bot.rs) đi qua từng đường, giữ rào
 PostgreSQL ở cả hai thứ tự và chạy lặp năm lệnh chéo nhau trên cùng một bot.
+[Kịch bản App và Identity](../../../xtask/src/identity/email_code/automation_edge.rs) đối chiếu ca, mức duyệt,
+ý định đăng và con trỏ trước và sau khi thu hồi rồi thay token.

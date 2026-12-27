@@ -5,6 +5,9 @@
 use std::ffi::OsStr;
 use std::time::Duration;
 
+use serde_json::json;
+use sqlx::{Connection, PgConnection, types::Uuid};
+
 use super::super::Run;
 use super::{Reply, exchange, operator};
 
@@ -66,7 +69,12 @@ impl Run<'_> {
 
             let create =
                 |headers: &[(&str, &str)]| bot(port, &first, "POST", DRAFTS, headers, Some(DRAFT));
-            create(&[])?.expect("a write without Origin", 201, "work_id")?;
+            let created = create(&[])?;
+            created.expect("a write without Origin", 201, "work_id")?;
+            let work = created.json()["work_id"]
+                .as_str()
+                .and_then(|id| Uuid::parse_str(id).ok())
+                .ok_or("missing bot work ID")?;
             create(&[("Origin", "https://evil.example")])?.expect(
                 "a foreign Origin",
                 403,
@@ -82,9 +90,22 @@ impl Run<'_> {
                 bot(port, &first, method, path, &[], None)?.expect(path, 403, "forbidden")?;
             }
 
+            // #1284 AC-05: the credential changes, the bot's pending publication does not.
+            submit_for_review(port, &first, work)?;
+            let snapshot = || pending_publication(&s.app_runtime, work);
+            let before = snapshot()?;
             self.automation_ok(&["token", "revoke", &first_id])?;
             account(&first)?.expect("revoked token", 401, "unauthenticated")?;
             account(&second)?.expect("the other token", 200, &principal)?;
+            if snapshot()? != before {
+                return Err("revoking one token changed the bot's publication".into());
+            }
+            let (_, replacement) = self.issue_token(&subject, "máy A mới")?;
+            account(&replacement)?.expect("replacement token", 200, &principal)?;
+            account(&first)?.expect("old token stays revoked", 401, "unauthenticated")?;
+            if snapshot()? != before {
+                return Err("rotating a token changed the bot's publication".into());
+            }
             operator(
                 self,
                 "vink-app",
@@ -113,10 +134,75 @@ impl Run<'_> {
         checked?;
         self.no_token_in_logs()?;
         println!(
-            "==> App automation edge: gate, own account and draft, Origin, cookies, closed list, revoke, suspension, outage"
+            "==> App automation edge: gate, own account and draft, Origin, cookies, closed list, revoke and rotate without changing the pending case, suspension, outage"
         );
         Ok(())
     }
+}
+
+fn submit_for_review(port: u16, token: &str, work: Uuid) -> Result<(), String> {
+    let tags = bot(
+        port,
+        token,
+        "GET",
+        &format!("{DRAFTS}/{work}/tags"),
+        &[],
+        None,
+    )?;
+    tags.expect("bot draft tags", 200, "version")?;
+    let post = |path: &str, body: serde_json::Value| {
+        bot(
+            port,
+            token,
+            "POST",
+            &format!("{WORKS}/{work}/{path}"),
+            &[],
+            Some(&body.to_string()),
+        )
+    };
+    let revision = post(
+        "snapshots",
+        json!({
+            "command_key": "bot-snapshot-1284",
+            "expected_draft_version": 1,
+            "expected_metadata_version": tags.json()["version"],
+        }),
+    )?;
+    revision.expect("bot snapshot", 201, "revision_id")?;
+    post(
+        "publication/request-public",
+        json!({
+            "command_key": "bot-submit-1284",
+            "expected_generation": 1,
+            "revision_id": revision.json()["revision_id"],
+        }),
+    )?
+    .expect("bot submission", 200, "revision_id")
+}
+
+/// Require a real open case on the intended revision and compare all four rows, including
+/// both review levels, the intent generation and the (currently absent) public pointer.
+fn pending_publication(database: &str, work: Uuid) -> Result<String, String> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?
+        .block_on(async {
+            let mut conn = PgConnection::connect(database).await?;
+            sqlx::query_scalar(
+                "SELECT jsonb_build_array(c, m, w, p)::text
+                   FROM work_publications w
+                   JOIN moderation_cases c ON c.work_id = w.work_id AND c.revision_id = w.intent_revision_id
+                   JOIN work_revision_moderation m ON m.work_id = w.work_id AND m.revision_id = c.revision_id
+                   LEFT JOIN publications p ON p.work_id = w.work_id
+                  WHERE w.work_id = $1 AND c.state = 'queued' AND w.pointer_revision_id IS NULL
+                    AND p.work_id IS NULL",
+            )
+            .bind(work)
+            .fetch_one(&mut conn)
+            .await
+        })
+        .map_err(|e| format!("pending bot publication: {e}"))
 }
 
 fn bot(

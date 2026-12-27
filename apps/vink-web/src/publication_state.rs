@@ -1201,6 +1201,7 @@ fn classify(error: &ApiError) -> Answer {
         ApiError::VersionConflict { .. }
         | ApiError::CommentsClosed
         | ApiError::TargetUnavailable
+        | ApiError::AuthorSuspended
         | ApiError::CommentRemoved
         | ApiError::SelfEndorsement
         | ApiError::EndorsementNotPermitted

@@ -295,6 +295,7 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
             409,
             ApiError::VersionConflict { current_version: 2 },
         ),
+        ("error.author_suspended.pb", 409, ApiError::AuthorSuspended),
         ("error.comment_removed.pb", 409, ApiError::CommentRemoved),
         (
             "error.reports_rate_limited.pb",

@@ -329,6 +329,8 @@ pub enum Failure {
     NotLastSeat,
     /// `409 comment_removed`: comment was removed by its author (OP-03 A blocks restore).
     CommentRemoved,
+    /// `409 author_suspended`: the approval is on hold, the case has not moved.
+    AuthorSuspended,
     /// `409 case_closed`: the moderation case was already concluded or closed.
     CaseClosed,
     /// `409 already_claimed`: another reviewer claimed the case first.
@@ -384,6 +386,7 @@ impl Failure {
             (409, Some("already_seated")) => Self::AlreadySeated,
             (409, Some("not_last_seat")) => Self::NotLastSeat,
             (409, Some("comment_removed")) => Self::CommentRemoved,
+            (409, Some("author_suspended")) => Self::AuthorSuspended,
             (409, Some("case_closed")) => Self::CaseClosed,
             (409, Some("already_claimed")) => Self::AlreadyClaimed,
             (409, Some("appeal_closed")) => Self::AppealClosed,
@@ -500,6 +503,9 @@ impl Failure {
             Self::CommentRemoved => {
                 "Nhận xét này đã bị tác giả tự gỡ. Theo OP-03 A, Admin không khôi phục nhận xét do tác giả tự gỡ."
                     .into()
+            }
+            Self::AuthorSuspended => {
+                "Tài khoản bot đang bị đình chỉ. Bạn có thể duyệt lại khi tài khoản được mở.".into()
             }
             Self::CaseClosed => {
                 "Ca kiểm duyệt này đã được kết luận hoặc đóng trước đó. Hãy đọc lại dữ liệu mới nhất."
@@ -2605,6 +2611,7 @@ mod tests {
     fn app_owned_error_envelopes_map_to_distinct_failures() {
         for (status, name, expected) in [
             (403, "error.staff_ineligible.json", Failure::Ineligible),
+            (409, "error.author_suspended.json", Failure::AuthorSuspended),
             (
                 409,
                 "error.last_seat_confirmation_required.json",
@@ -3012,6 +3019,11 @@ mod tests {
             Failure::from_response(409, Some("comment_removed"), None),
             Failure::CommentRemoved
         );
+        let held = Failure::AuthorSuspended;
+        assert!(!held.is_state_conflict());
+        assert!(!held.is_stale_lock());
+        assert!(!held.write_outcome_uncertain());
+        assert!(held.message().contains("đình chỉ"));
         assert_eq!(
             Failure::from_response(409, Some("case_closed"), None),
             Failure::CaseClosed

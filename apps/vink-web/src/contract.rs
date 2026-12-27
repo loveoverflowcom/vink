@@ -1102,6 +1102,8 @@ pub enum ApiError {
         title_missing: bool,
         body_missing: bool,
     },
+    /// MOD-17: the bot author cannot have a work approved while suspended.
+    AuthorSuspended,
     /// A moderation decision on a removed comment.
     CommentRemoved,
     /// `403 self_endorsement`: the work's author or the comment's writer.
@@ -1307,6 +1309,7 @@ impl ApiError {
             (409, Some("collection_limit_reached")) => Self::CollectionLimit,
             (409, Some("comments_closed")) => Self::CommentsClosed,
             (409, Some("target_unavailable")) => Self::TargetUnavailable,
+            (409, Some("author_suspended")) => Self::AuthorSuspended,
             (409, Some("comment_removed")) => Self::CommentRemoved,
             (410, Some("profile_gone")) => Self::ProfileGone,
             (422, Some("idempotency_key_reused")) => Self::KeyReused,
@@ -2010,6 +2013,11 @@ mod tests {
             ("error.not_comment_writer.json", 403, ApiError::Forbidden),
             ("error.not_moderator.json", 403, ApiError::Forbidden),
             ("error.moderator_recused.json", 403, ApiError::Forbidden),
+            (
+                "error.author_suspended.json",
+                409,
+                ApiError::AuthorSuspended,
+            ),
             ("error.comment_removed.json", 409, ApiError::CommentRemoved),
             (
                 "error.moderation_conflict.json",

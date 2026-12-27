@@ -506,7 +506,7 @@ Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review
 - Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.WorkModerationQueue` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [moderation.works.queue.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.queue.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+- Fixture Protobuf · [staff.moderation.works.queue.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.queue.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
 ## `GET /api/v1/staff/moderation/works/queue/page`
 
@@ -515,9 +515,9 @@ Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review
 - `staff.moderation.work_page` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
-- Fixture: [staff.moderation.works.page.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.page.json), [moderation.works.end.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.end.json)
+- Fixture: [staff.moderation.works.page.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.page.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.WorkModerationPage` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [staff.moderation.works.page.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.page.pb), [moderation.works.end.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.end.pb), [moderation.queue.empty.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.empty.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+- Fixture Protobuf · [staff.moderation.works.page.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.page.pb), [moderation.queue.empty.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.empty.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
 ## `GET /api/v1/staff/moderation/works/{work_id}/post-review`
 

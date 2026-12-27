@@ -170,6 +170,11 @@ pub(super) const REFUSED: Notice = Notice {
     title: "Chưa ghi được",
     text: "Hãy thử lại, hoặc chuyển bài lên Admin.",
 };
+pub(super) const AUTHOR_SUSPENDED: Notice = Notice {
+    tone: Tone::Warning,
+    title: "Tạm dừng duyệt bài",
+    text: "Tài khoản bot đang bị đình chỉ. Bạn có thể duyệt lại khi tài khoản được mở.",
+};
 pub(super) const APPEALED: Notice = Notice {
     tone: Tone::Warning,
     title: "Chỉ Admin kết luận được bài này",
@@ -197,6 +202,7 @@ pub(super) fn explain(
     match error {
         ApiError::Invalid { .. } => INVALID,
         _ if !unchanged => CHANGED,
+        ApiError::AuthorSuspended if matches!(command, Command::Approve(_)) => AUTHOR_SUSPENDED,
         ApiError::Forbidden
             if matches!(command, Command::Approve(_))
                 && now.review_level.as_deref() == Some("admin") =>
@@ -401,6 +407,11 @@ mod tests {
             REFUSED,
             "only a decision is held back by an appeal"
         );
+        let held = ApiError::AuthorSuspended;
+        assert!(!uncertain(&held));
+        assert_eq!(explain(&approve, &held, &now, true), AUTHOR_SUSPENDED);
+        assert_eq!(explain(&approve, &held, &now, false), CHANGED);
+        assert_eq!(explain(&reject, &held, &now, true), REFUSED);
         let conflict = ApiError::Unexpected { status: 409 };
         assert_eq!(explain(&reject, &conflict, &now, false), CHANGED);
         assert_eq!(explain(&reject, &conflict, &now, true), REFUSED);

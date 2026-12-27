@@ -30,6 +30,7 @@ async fn durable(pool: &PgPool) -> Vec<Value> {
          UNION ALL SELECT to_jsonb(w) FROM work_publications w
          UNION ALL SELECT to_jsonb(p) FROM publications p
          UNION ALL SELECT to_jsonb(a) FROM work_appeals a
+         UNION ALL SELECT to_jsonb(l) FROM auth_rate_limits l WHERE bucket = 'moderation.post_review'
          ORDER BY 1",
     )
     .fetch_all(pool)
@@ -139,6 +140,31 @@ async fn suspension_refuses_every_publishing_path_and_changes_nothing(pool: PgPo
             Err(HELD)
         );
     }
+    // A suspension must not turn a hidden case or missing authority into a revealing 409.
+    assert_eq!(
+        decide(&pool, product, high, high_version, CaseVerdict::Approve).await,
+        Err(ModerationActionError::NotFound),
+    );
+    assert!(matches!(
+        decide(
+            &pool,
+            ReviewActor::Admin(moderator),
+            high,
+            high_version,
+            CaseVerdict::Approve
+        )
+        .await,
+        Err(ModerationActionError::Forbidden(_))
+    ));
+    let refused = post(
+        &app_router(&pool),
+        admin,
+        &format!("{STAFF}/cases/{high}/conclude"),
+        json!({"expected_version":high_version.get(),"verdict":"approved","reason":"Đã xem"}),
+        StatusCode::CONFLICT,
+    )
+    .await;
+    assert_eq!(refused["error"]["code"], "author_suspended");
     assert_eq!(reverse().await.err(), Some(HELD));
     assert_eq!(correct().await.unwrap_err(), HELD);
     assert_eq!(durable(&pool).await, before);
@@ -363,6 +389,42 @@ async fn rotating_a_bot_token_preserves_publication_and_pending_review(pool: PgP
         .unwrap();
 }
 
+/// AC-03: an open intervention is settled through its case, not direct unpublish.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn suspended_bot_public_intervention_allows_only_withdrawal(pool: PgPool) {
+    let (_, moderator) = setup_admin_and_moderator(&pool).await;
+    let bot = create_bot(&pool, "Bot có bài công khai").await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let product = ReviewActor::Moderator(moderator);
+    let (work, r1, case) = submit(&vink, bot, ReviewLevel::Moderator).await;
+    let version = claim(&pool, product, case).await;
+    decide(&pool, product, case, version, CaseVerdict::Approve)
+        .await
+        .unwrap();
+    suspend(&pool, bot).await;
+
+    // Confirming an existing public revision still records an approval. The hold applies to
+    // that decision too, without taking the public text away or spending a withdrawal.
+    let check = open_intervention_case(&pool, product, work, r1, OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let version = claim(&pool, product, check).await;
+    let before = durable(&pool).await;
+    assert_eq!(
+        decide(&pool, product, check, version, CaseVerdict::Approve).await,
+        Err(HELD)
+    );
+    assert_eq!(durable(&pool).await, before);
+    assert_eq!(
+        public_pointer(&pool, work.as_uuid()).await,
+        Some(r1.as_uuid())
+    );
+    decide(&pool, product, check, version, CaseVerdict::Reject)
+        .await
+        .unwrap();
+    assert_eq!(public_pointer(&pool, work.as_uuid()).await, None);
+}
+
 /// AC-07: a suspended member's waiting work is still reviewed and published as before.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn a_suspended_member_author_keeps_the_earlier_rule(pool: PgPool) {
@@ -507,6 +569,33 @@ async fn crossed_commands_on_one_bot_never_deadlock(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
+        // Take the same first row as set_follow. Once approval is waiting on it, the
+        // second row must still be free. NOWAIT catches either inversion deterministically
+        // without waiting for PostgreSQL to pick a deadlock victim.
+        let (_, _, case) = submit(&vink, bot, ReviewLevel::Moderator).await;
+        let version = claim(&pool, actor, case).await;
+        let mut follow = pool.begin().await.unwrap();
+        let pid = backend_pid(&mut follow).await;
+        sqlx::query("SELECT id FROM principals WHERE id = $1 FOR UPDATE")
+            .bind(bot.min(reviewer).as_uuid())
+            .fetch_one(&mut *follow)
+            .await
+            .unwrap();
+        let approving = {
+            let pool = pool.clone();
+            tokio::spawn(
+                async move { decide(&pool, actor, case, version, CaseVerdict::Approve).await },
+            )
+        };
+        wait_blocked_by(&pool, pid).await;
+        sqlx::query("SELECT id FROM principals WHERE id = $1 FOR UPDATE NOWAIT")
+            .bind(bot.max(reviewer).as_uuid())
+            .fetch_one(&mut *follow)
+            .await
+            .expect("approval must wait for the lower ID before locking the higher one");
+        follow.rollback().await.unwrap();
+        approving.await.unwrap().unwrap();
+
         let mut order = 0;
         for round in 0..8 {
             let (public, public_rev, case) = submit(&vink, bot, ReviewLevel::Moderator).await;
