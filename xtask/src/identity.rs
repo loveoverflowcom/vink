@@ -149,6 +149,61 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
     run.no_secrets_in_logs()
 }
 
+/// An automation credential scoped to this scratch drill. Never use the local
+/// inbox cookie for writes or present it alongside the bearer.
+pub(crate) struct GatewayBot<'a> {
+    pub subject: &'a str,
+    pub port: u16,
+    pub authorization: &'a str,
+}
+
+pub(crate) fn with_gateway_bot(
+    scratch: &Scratch<'_>,
+    check: impl FnOnce(GatewayBot<'_>) -> Result<(), String>,
+) -> Result<(), String> {
+    let sockets = lifecycle::SocketDir::new()?;
+    let run = Run {
+        scratch,
+        dir: lifecycle::run_directory(scratch.root, "verify-gateway-bot")?,
+        socket: sockets.0.join("identity.sock"),
+        serve_api: true,
+        identity: "vink-identity",
+    };
+    run.prepare()?;
+    let uid = run.uid()?;
+    let identity = run.start_with(
+        "gateway-identity",
+        &scratch.identity_runtime,
+        Some(uid),
+        &[("VINK_IDENTITY_AUTHORITY", std::ffi::OsStr::new("password"))],
+    )?;
+    let (mut app, port) = run.start_app_with(
+        "gateway-automation",
+        &scratch.app_runtime,
+        uid,
+        &[("VINK_AUTOMATION", "enabled")],
+    )?;
+    let subject = run.automation_ok(&["subject", "create", "gateway"])?;
+    let (subject, _) = subject.split_once(':').ok_or("missing gateway subject")?;
+    let (id, token, _) = run.issue_token(subject, "gateway")?;
+    let checked = check(GatewayBot {
+        subject,
+        port,
+        authorization: &format!("Bearer {token}"),
+    });
+    let revoked = run.automation_ok(&["token", "revoke", &id]);
+    let stopped = app.terminate(Duration::from_secs(15));
+    run.stop(identity)?;
+    run.no_token_in_logs()?;
+    run.no_secrets_in_logs()?;
+    checked?;
+    revoked?;
+    if !stopped?.success() {
+        return Err("gateway automation App did not stop cleanly".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn verify_live_push(
     identity: &Scratch<'_>,
     notifications: &crate::notifications::Scratch<'_>,

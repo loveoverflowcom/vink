@@ -2489,7 +2489,8 @@ async function accountAppearance(page) {
     const body = await response.json();
     return response.status === 200 && response.headers.get('cache-control') === 'no-store' &&
       body.display_name === document.querySelector('#me-title').textContent &&
-      Object.keys(body).sort().join(',') === 'display_name,principal_id';
+      body.account_kind === 'member' &&
+      Object.keys(body).sort().join(',') === 'account_kind,display_name,principal_id';
   })`), 'current account is read from the private session endpoint');
   await waitForPageAccount(page);
   check(await page.eval(`!document.querySelector('#profile-trigger, #navigation-expanded-appearance, #profile-menu, .vk-ui-nav-utility') &&

@@ -45,7 +45,11 @@ pub struct Scratch<'a> {
     pub secrets: Vec<String>,
 }
 
-pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
+pub fn verify(
+    report: &mut Report,
+    scratch: &Scratch<'_>,
+    identity: &crate::identity::Scratch<'_>,
+) -> bool {
     let dir = match lifecycle::run_directory(scratch.root, "verify-notifications") {
         Ok(dir) => dir,
         Err(error) => {
@@ -95,15 +99,18 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         || run.backout_on_copy(),
     ) && report.step(
         "App Gateway ↔ Notification Service, real processes: business commits → relay → badge/list/Seen/Read/MarkAllRead; Ưng to the writer; removed comments and private or deleted works filtered; recovering → 503/stale",
-        || run.gateway_end_to_end(),
+        || run.gateway_end_to_end(identity),
     ) && report.step("notifications: logs contain no credential", || {
         run.no_secrets_in_logs()
     })
 }
 
 /// Runs the API-only live Notifications Gateway + Unix-socket harness (`vink-app serve-api`,
-/// `vink-worker`, `vink-notifications`) with no WASM/browser dependencies.
-pub(crate) fn verify_live_gateway(scratch: &Scratch<'_>) -> Result<(), String> {
+/// `vink-worker`, `vink-identity`, `vink-notifications`) with no WASM/browser dependencies.
+pub(crate) fn verify_live_gateway(
+    scratch: &Scratch<'_>,
+    identity: &crate::identity::Scratch<'_>,
+) -> Result<(), String> {
     let dir = lifecycle::run_directory(scratch.root, "verify-api-notifications-gateway")?;
     let sockets = lifecycle::SocketDir::new()?;
     let run = Run {
@@ -113,7 +120,7 @@ pub(crate) fn verify_live_gateway(scratch: &Scratch<'_>) -> Result<(), String> {
         dir,
     };
     run.sockets()?;
-    run.gateway_end_to_end()?;
+    run.gateway_end_to_end(identity)?;
     run.no_secrets_in_logs()
 }
 

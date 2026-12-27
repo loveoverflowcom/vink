@@ -5,10 +5,10 @@
 //! set private); the recovery gate of #347 must surface as `503`/`stale`, never `0` or an empty
 //! list.
 //!
-//! Each principal is its own `vink-app serve-api` process in the `local` profile with
+//! Each inbox reader is its own `vink-app serve-api` process in the `local` profile with
 //! `VINK_DEV_PRINCIPAL` (loopback identity fixture, not authentication); a presented session
-//! cookie is still required by the Gateway, which binds its tokens to it. Authentication through
-//! Identity is covered by the identity checks of this lane.
+//! cookie is still required by the Gateway, which binds its tokens to it. Bot writes use a
+//! separate App and the scratch Identity service, with an automation token and no cookies.
 
 use std::cell::Cell;
 use std::io::{Read, Write};
@@ -282,6 +282,7 @@ fn of_type<'a>(page: &'a [Value], kind: &str) -> Vec<&'a Value> {
 
 struct Drill<'r, 'a> {
     run: &'r Run<'a>,
+    identity: &'r crate::identity::Scratch<'r>,
     uid: u32,
     keys: Cell<u64>,
 }
@@ -428,9 +429,13 @@ impl Drill<'_, '_> {
 }
 
 impl Run<'_> {
-    pub(super) fn gateway_end_to_end(&self) -> Result<(), String> {
+    pub(super) fn gateway_end_to_end(
+        &self,
+        identity: &crate::identity::Scratch<'_>,
+    ) -> Result<(), String> {
         let drill = Drill {
             run: self,
+            identity,
             uid: self.uid()?,
             keys: Cell::new(0),
         };
@@ -829,7 +834,9 @@ impl Run<'_> {
         drill.settle(author, 0, "the deleted work leaves the fresh badge")?;
 
         // Check the bot before suspending a reader. Its account exists only on this scratch DB.
-        self.bot_recipients(drill, reader_a, reader_b, moderator)?;
+        crate::identity::with_gateway_bot(drill.identity, |author| {
+            self.bot_recipients(drill, reader_a, reader_b, moderator, author)
+        })?;
 
         // AC-01: a suspended principal's commands are fenced before reaching the service.
         drill.app_cli(&["principal", "suspend", READER_B, "Kiểm thử đình chỉ #348"])?;
@@ -865,18 +872,27 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// MOD-17 / N6: exercise the producer and actual inbox together. The same local identity
-    /// fixture as the other readers lets the drill inspect the inbox directly. No automation
-    /// credential or new operation on that surface is needed.
+    /// MOD-17 / N6: exercise the producer and actual inbox together. Only the local
+    /// reader fixture may inspect the inbox. Automation has no such operation.
     fn bot_recipients(
         &self,
         drill: &Drill<'_, '_>,
         reader: &App,
         peer: &App,
         moderator: &App,
+        author: crate::identity::GatewayBot<'_>,
     ) -> Result<(), String> {
-        let subject = drill.key();
-        drill.app_cli(&["bot", "create", &subject, "Bot thử thông báo"])?;
+        let subject = author.subject;
+        let post = |path: &str, body: &Value| {
+            exchange(
+                author.port,
+                "POST",
+                path,
+                &[("Authorization", author.authorization)],
+                Some(&body.to_string()),
+            )
+        };
+        drill.app_cli(&["bot", "create", subject, "Bot thử thông báo"])?;
         let db = &self.scratch.admin_app;
         let owner = query_text(
             db,
@@ -889,8 +905,7 @@ impl Run<'_> {
         let base = format!("/api/v1/works/{work}");
         expect(
             "bot draft",
-            bot.send(
-                "POST",
+            post(
                 "/api/v1/drafts",
                 &json!({
                     "work_id": work,
@@ -901,8 +916,7 @@ impl Run<'_> {
         )?;
         let snapshot = expect(
             "bot snapshot",
-            bot.send(
-                "POST",
+            post(
                 &format!("{base}/snapshots"),
                 &json!({
                     "command_key": drill.key(), "expected_draft_version": 1, "expected_metadata_version": 1
@@ -910,17 +924,24 @@ impl Run<'_> {
             )?,
             201,
         )?;
-        let submitted = expect(
-            "bot submission",
-            bot.send(
-                "POST",
-                &format!("{base}/publication/request-public"),
-                &json!({
-                    "command_key": drill.key(), "revision_id": snapshot["revision_id"], "expected_generation": 1
-                }),
-            )?,
-            200,
+        let path = format!("{base}/publication/request-public");
+        let mut command = json!({
+            "command_key": drill.key(), "revision_id": snapshot["revision_id"], "expected_generation": 1
+        });
+        let missing = expect("missing bot review level", post(&path, &command)?, 422)?;
+        if error_code(&missing) != "review_level_required" {
+            return Err(format!("unexpected refusal for missing level: {missing}"));
+        }
+        command["review_level"] = json!("moderator");
+        expect(
+            "inbox cookie cannot request a level",
+            bot.send("POST", &path, &command)?,
+            403,
         )?;
+        let submitted = expect("bot submission", post(&path, &command)?, 200)?;
+        if submitted["review_level"] != "moderator" || submitted["replayed"] != false {
+            return Err(format!("unexpected bot submission receipt: {submitted}"));
+        }
         let case = query_text(
             db,
             &format!(
@@ -993,8 +1014,7 @@ impl Run<'_> {
         }
         expect(
             "hide bot work",
-            bot.send(
-                "POST",
+            post(
                 &format!("{base}/publication/set-private"),
                 &json!({
                     "command_key":drill.key(),"expected_generation":submitted["generation"]
