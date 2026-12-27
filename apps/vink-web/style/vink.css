@@ -1744,6 +1744,7 @@ a {
 /* VDR-DESK-TABS@r1: Đã đăng / Bản nháp. Underline indicator as on the profile, left-aligned. */
 .vk-desk-tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: var(--vk-space-6);
   margin-block: var(--vk-space-4) 0;
   box-shadow: inset 0 -1px var(--vk-outline-variant);
@@ -4735,6 +4736,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-profile-tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: var(--vk-space-8);
   margin-block: var(--vk-space-6) 1.25rem;
   box-shadow: inset 0 -1px var(--vk-outline-variant);
