@@ -30,7 +30,7 @@ pub(crate) struct ReviewTarget {
 }
 
 impl ReviewTarget {
-    fn work(work_id: String) -> Self {
+    pub(super) fn work(work_id: String) -> Self {
         Self {
             work_id,
             decision: None,

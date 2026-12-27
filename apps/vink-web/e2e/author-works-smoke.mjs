@@ -258,6 +258,10 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         tham.querySelector('[data-icon=pen-flight]').getBoundingClientRect().width===20 &&
         comments.querySelector('[data-icon=chat-bubble-outline]').getBoundingClientRect().width===20 &&
         views.querySelector('[data-icon=visibility-outline]').getBoundingClientRect().width===20 &&
+        cards.every(c => {
+          const edit = c.querySelector('[data-testid=author-work-edit]');
+          return !edit || edit.getBoundingClientRect().height <= 49;
+        }) &&
         labels.length===1 && labels[0].dataset.tone==='quiet' &&
         first.querySelector('.vk-author-work__eyebrow > .vk-ui-visually-hidden[data-tone=ok]')?.textContent==='Đã đăng';
     })()`), 'AC-01/AC-02/AC-06: flat rows, 0px radius, 1px hairline between rows, 0px gap, left Sửa / right 20px-icon 14/400 tabular metrics, Vietnamese grouping, no visible “Đã đăng” chip');

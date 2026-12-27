@@ -434,12 +434,13 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       && changed.data.document.source === changedSource && changed.data.tags[0].tag_id === nextTag.tag_id,
     'a new public pointer changes JSON and keeps the stable URL');
     await page.goto(author + '/desk');
-    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row with the long real decision message');
-    await page.click(reviewTrigger);
+    const approvedTrigger = `#desk-review-trigger-${work}`;
+    await page.waitFor(`document.querySelector('${approvedTrigger}')`, '#706 Desk row with the long real decision message');
+    await page.click(approvedTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message__text')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 Desk long decision message');
     await reviewMessageMatrix(page, check, longReason, 'desk');
     await page.key('Escape');
-    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 long Desk message returns focus');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${approvedTrigger}')`, '#706 long Desk message returns focus');
     const thirdSave = await put(draftApi, {expected_version:edited.data.version, document:{format:'markdown', source:'# [Mẫu] Bản thứ ba\n\nMột bản mới chờ xét.'}});
     check(thirdSave.status === 200, '#706 saves a distinct third revision draft');
     const r3 = await capture(thirdSave.data.version, changedTags.data.version, 'markdown-reader-r3');

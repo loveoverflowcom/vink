@@ -830,11 +830,17 @@
   --vk-ui-control-radius: var(--vk-radius-full);
 }
 .vk-author-work__actions:empty { display: none; }
+.vk-author-work__actions:has(.vk-author-work__edit) { margin-inline-start: -12px; }
 .vk-author-work__actions .vk-author-work__edit {
+  flex: 0 0 auto;
   min-block-size: 48px;
   padding-inline: 12px;
-  margin-inline-start: -12px;
+  white-space: nowrap;
   color: var(--vk-primary);
+}
+.vk-author-work__actions .vk-author-work__edit .vk-ui-button__label {
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 .vk-author-work__actions .vk-author-work__edit > .vk-ui-icon {
   inline-size: 20px;
