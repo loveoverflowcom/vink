@@ -771,6 +771,7 @@ mod tests {
     fn sample_member(id: &str) -> api::Member {
         api::Member {
             principal_id: id.into(),
+            account_kind: Some(api::AccountKind::Member),
             display_name: format!("Thành viên {id}"),
             handle: Some(format!("user-{id}")),
             avatar: None,

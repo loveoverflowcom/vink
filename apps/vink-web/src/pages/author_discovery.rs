@@ -567,6 +567,7 @@ mod tests {
                 search_author_identity(
                     PublicAuthorRef {
                         is_moderator: None,
+                        account_kind: None,
                         avatar: None,
                         pen_name: "Đỗ Ánh".into(),
                         handle: "do-anh".into(),
@@ -611,6 +612,7 @@ mod tests {
                         page=PublicAuthorPage {
                             authors: vec![PublicAuthorRef {
                                 is_moderator: None,
+                                account_kind: None,
                                 avatar: None,
                                 pen_name: "Đỗ Ánh".into(),
                                 handle: "do-anh".into(),

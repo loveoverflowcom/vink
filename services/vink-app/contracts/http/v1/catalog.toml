@@ -4826,7 +4826,7 @@ surface = "staff"
 method = "GET"
 path = "/api/v1/staff/members/{principal_id}"
 admission = "Phiên Staff và ghế Admin hiện hành"
-fixtures = ["staff.member.json", "staff.member.deleted.json"]
+fixtures = ["staff.member.json", "staff.member.deleted.json", "staff.member.bot.json"]
 test_selector = "staff_session::"
 disposition = "NEW"
 mount = "staff_origin"
@@ -4838,7 +4838,7 @@ proto_schema = "vink/staff/moderation/v1/moderation.proto"
 proto_response = "vink.staff.moderation.v1.Member"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["staff.member.pb", "staff.member.deleted.pb", "staff.error.not_found.pb", "staff.error.staff_ineligible.pb"]
+proto_fixtures = ["staff.member.pb", "staff.member.deleted.pb", "staff.member.bot.pb", "staff.error.not_found.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.groups"

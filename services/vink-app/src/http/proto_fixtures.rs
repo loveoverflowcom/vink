@@ -950,6 +950,7 @@ mod desk {
             author_display_name: "Nhật Ánh".into(),
             author: AuthorProjection::Unavailable {
                 label: "Nhật Ánh".into(),
+                account_kind: None,
             },
             published_at: datetime!(2026-10-30 08:00 UTC),
             document: DocumentData {
@@ -1014,6 +1015,7 @@ mod desk {
             &ReaderResponse::ReviewWithdrawn {
                 work_id: WORK.into(),
                 author_name: "Nhật Ánh".into(),
+                account_kind: None,
             },
         );
         assert_pb(
@@ -1274,6 +1276,7 @@ mod community {
     fn unavailable(label: &str) -> AuthorProjection {
         AuthorProjection::Unavailable {
             label: label.into(),
+            account_kind: None,
         }
     }
 

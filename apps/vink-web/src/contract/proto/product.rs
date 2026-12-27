@@ -13,7 +13,7 @@ use crate::contract::profile::{
     AvatarChoice, AvatarPicker, OwnProfile, Policies, SaveProfile, Visibility,
 };
 use crate::contract::{
-    AuthorProjection, AuthorResolution, ProfileWork, ProfileWorks, PublicTagDto,
+    AccountKind, AuthorProjection, AuthorResolution, ProfileWork, ProfileWorks, PublicTagDto,
 };
 
 type Refusal = &'static str;
@@ -64,7 +64,10 @@ impl From<common_pb::AuthorProjection> for AuthorProjection {
         match pb.kind {
             Some(Kind::Linked(author)) => Self::Linked(Box::new(author.into())),
             Some(Kind::Deleted(label)) => Self::Deleted { label: label.label },
-            Some(Kind::Unavailable(label)) => Self::Unavailable { label: label.label },
+            Some(Kind::Unavailable(label)) => Self::Unavailable {
+                label: label.label,
+                account_kind: AccountKind::from_wire(label.account_kind.as_deref()),
+            },
             None => Self::Unsupported,
         }
     }

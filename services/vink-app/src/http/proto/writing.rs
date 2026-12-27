@@ -354,9 +354,11 @@ impl ToProto for ReaderResponse {
             ReaderResponse::ReviewWithdrawn {
                 work_id,
                 author_name,
+                account_kind,
             } => Status::ReviewWithdrawn(publication_pb::ReaderReviewWithdrawn {
                 work_id: work_id.clone(),
                 author_name: author_name.clone(),
+                account_kind: account_kind.map(|kind| kind.as_str().to_owned()),
             }),
         };
         publication_pb::ReaderResponse {

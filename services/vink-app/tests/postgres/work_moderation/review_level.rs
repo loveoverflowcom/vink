@@ -780,7 +780,10 @@ async fn migration_defaults_existing_works_flags_old_binary_and_refuses_unsafe_b
 
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [WORK_REVIEW_LEVEL_MIGRATION]
+        [
+            WORK_REVIEW_LEVEL_MIGRATION,
+            PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION,
+        ]
     );
     assert_eq!(
         work_min_level(&pool, WorkId::from_uuid(dev_seed::SAMPLE_WORK)).await,

@@ -110,6 +110,7 @@ const WORK_IMAGE_RECLAIM_MIGRATION: i64 = 20270108000000;
 const PRINCIPAL_KIND_MIGRATION: i64 = 20270110000000;
 const REPUTATION_MEMBER_RECIPIENTS_MIGRATION: i64 = 20270111000000;
 const WORK_REVIEW_LEVEL_MIGRATION: i64 = 20270112000000;
+const PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION: i64 = 20270113000000;
 const ANALYTICS_SEARCH_MIGRATION: i64 = 20270101000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
@@ -135,6 +136,8 @@ mod analytics_responses;
 mod analytics_search;
 #[path = "postgres/analytics_views.rs"]
 mod analytics_views;
+#[path = "postgres/author_account_kind.rs"]
+mod author_account_kind;
 #[path = "postgres/author_delete.rs"]
 mod author_delete;
 #[path = "postgres/author_discovery.rs"]

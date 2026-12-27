@@ -272,6 +272,7 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
     assert_eq!(
         fields,
         [
+            "account_kind",
             "admin_seat",
             "appointment_expires_at",
             "appointment_id",

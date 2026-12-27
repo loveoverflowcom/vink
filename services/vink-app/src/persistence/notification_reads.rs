@@ -180,7 +180,10 @@ fn attribution(row: &sqlx::postgres::PgRow) -> Result<AuthorAttribution, sqlx::E
             avatar_id.as_deref(),
         ),
         // No public profile row at all: a neutral label, never an identifier.
-        None => AuthorAttribution::Unavailable(UNAVAILABLE_LABEL.into()),
+        None => AuthorAttribution::Unavailable {
+            label: UNAVAILABLE_LABEL.into(),
+            account_kind: None,
+        },
     })
 }
 

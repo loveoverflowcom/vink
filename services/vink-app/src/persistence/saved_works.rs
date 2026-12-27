@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{
     PgStore,
     discussion::read_snapshot,
-    postgres::{classify, decorative_excerpt},
+    postgres::{classify, decorative_excerpt, parse_account_kind},
     principal::require_active,
 };
 use crate::application::{
@@ -144,6 +144,7 @@ struct PageRow {
     display_name: Option<String>,
     handle: Option<String>,
     avatar_id: Option<String>,
+    account_kind: Option<String>,
     author_retired: bool,
     first_published_at: Option<OffsetDateTime>,
 }
@@ -186,24 +187,27 @@ impl PageRow {
                     title,
                     form: self.form,
                     published_at: self.published_at.ok_or_else(invalid_row)?,
-                    author: AuthorAttribution::project_with_avatar(
+                    author: AuthorAttribution::project_with_avatar_and_kind(
                         self.display_name.ok_or_else(invalid_row)?,
                         self.handle,
                         false,
                         self.avatar_id.as_deref(),
+                        parse_account_kind(self.account_kind)?,
                     ),
                 }
             }
             SavedRow::Hidden { work, generation }
             | SavedRow::AuthorDeleted { work, generation } => {
+                let account_kind = parse_account_kind(self.account_kind)?;
                 let item = UnreadableWork {
                     work_id: work.as_uuid(),
                     generation: generation.get(),
-                    author: AuthorAttribution::project_with_avatar(
+                    author: AuthorAttribution::project_with_avatar_and_kind(
                         self.display_name.ok_or_else(invalid_row)?,
                         self.handle,
                         self.author_retired,
                         self.avatar_id.as_deref(),
+                        account_kind,
                     ),
                     first_published_at: self.first_published_at,
                 };

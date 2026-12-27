@@ -1,6 +1,6 @@
 //! The account owner and the public resolver expose disjoint facts.
 use super::{ports::StoreError, profile::AvatarRef};
-use crate::domain::handle::Intent;
+use crate::domain::{handle::Intent, principal::PrincipalKind};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -45,6 +45,10 @@ pub struct AuthorRef {
     /// Current public fact on a work byline. Unset on other author references.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_moderator: Option<bool>,
+    /// Public account kind (`principals.kind`). Emitted only for bots so member bytes and ETags
+    /// remain unchanged; absent means undeclared, never a confirmed member.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_kind: Option<PrincipalKind>,
 }
 
 impl AuthorRef {
@@ -55,11 +59,17 @@ impl AuthorRef {
             handle,
             avatar: None,
             is_moderator: None,
+            account_kind: None,
         }
     }
 
     pub(crate) fn with_avatar(mut self, id: Option<&str>) -> Self {
         self.avatar = AvatarRef::resolve(id).map(Box::new);
+        self
+    }
+
+    pub(crate) fn with_account_kind(mut self, kind: Option<PrincipalKind>) -> Self {
+        self.account_kind = kind.filter(|kind| *kind == PrincipalKind::Bot);
         self
     }
 

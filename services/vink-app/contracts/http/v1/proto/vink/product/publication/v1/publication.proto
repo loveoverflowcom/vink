@@ -34,6 +34,8 @@ message ReaderWork {
 message ReaderReviewWithdrawn {
   string work_id = 1;
   string author_name = 2;
+  // "bot" only for a non-retired bot author; absent for members and retired accounts.
+  optional string account_kind = 3;
 }
 
 // Answer of `GET /api/v1/works/{work_id}/reader` (`status` in JSON).
