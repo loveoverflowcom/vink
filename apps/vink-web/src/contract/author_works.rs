@@ -160,6 +160,96 @@ mod tests {
     }
 
     #[test]
+    fn the_strip_replaces_the_shield_only_where_it_opens_the_review() {
+        use crate::ui::{adapters::author_work_summary, patterns::AuthorWorkNoteTone as Tone};
+
+        let page: AuthorWorkList = serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/author.works.page.json"
+        ))
+        .unwrap();
+        let pending = page.works[0].clone();
+        let with = |change: &dyn Fn(&mut PublicationSummary)| {
+            let mut work = pending.clone();
+            change(work.publication.as_mut().unwrap());
+            work
+        };
+        let decided = |p: &mut PublicationSummary, decision| {
+            p.intent_moderation = Some(decision);
+            p.latest_moderation = Some(decision);
+        };
+        let hidden = |p: &mut PublicationSummary| {
+            p.current_public = None;
+            p.review_withdrawn = true;
+            decided(p, Decision::Rejected);
+        };
+        let name = " · đang đăng “Tên bản đang công khai”";
+        for (case, work, tone, text, detail, label) in [
+            (
+                "rejected edit of a published work",
+                with(&|p| decided(p, Decision::Rejected)),
+                Tone::Rejected,
+                format!("Không được duyệt{name}"),
+                "Người đọc vẫn thấy bản đang đăng",
+                "Xem lý do",
+            ),
+            (
+                "rejected and never public",
+                with(&|p| {
+                    p.current_public = None;
+                    decided(p, Decision::Rejected);
+                }),
+                Tone::Rejected,
+                "Không được duyệt".to_owned(),
+                "Sửa rồi gửi lại được",
+                "Xem lý do",
+            ),
+            (
+                "hidden after review",
+                with(&hidden),
+                Tone::Hidden,
+                "Đang ẩn khỏi Khám phá và hồ sơ".to_owned(),
+                "Chỉ bạn thấy",
+                "Xem kiểm duyệt",
+            ),
+        ] {
+            let summary = author_work_summary(&work);
+            assert!(summary.note_opens_review(), "{case}");
+            let note = summary.note.unwrap();
+            assert_eq!(
+                (note.tone, note.text, note.detail),
+                (tone, text, Some(detail)),
+                "{case}"
+            );
+            let link = note.link.unwrap();
+            assert_eq!(link.label, label, "{case}");
+            assert_eq!(
+                link.id,
+                format!("desk-review-note-{}", work.work_id),
+                "{case}"
+            );
+        }
+
+        // An older provider omits the fact: the strip stays the one way in, never neither.
+        let older = with(&|p| p.has_review_context = None);
+        assert!(older.shows_review_action() && author_work_summary(&older).note_opens_review());
+        // Confirmed absence: the sentence stays, with no way in from the strip or the shield.
+        let absent = with(&|p| p.has_review_context = Some(false));
+        let summary = author_work_summary(&absent);
+        assert!(!absent.shows_review_action() && !summary.note_opens_review());
+        assert!(summary.note.is_some());
+        // Only the public name differs: the strip leads nowhere, so the shield stays.
+        let renamed = with(&|p| decided(p, Decision::Approved));
+        let summary = author_work_summary(&renamed);
+        assert!(renamed.shows_review_action() && !summary.note_opens_review());
+        assert_eq!(summary.note.unwrap().tone, Tone::Quiet);
+        // A first submission still waiting has a badge and the shield, no strip.
+        let first = with(&|p| p.current_public = None);
+        let summary = author_work_summary(&first);
+        assert!(first.shows_review_action() && summary.note.is_none());
+        assert!(labels(&summary).contains(&"Bản mới chờ duyệt"));
+    }
+
+    #[test]
     fn author_work_fixture_and_unknowns_never_invent_private_published_or_zero() {
         let raw = include_str!(
             "../../../../services/vink-app/contracts/http/v1/fixtures/author.works.page.json"
@@ -177,30 +267,18 @@ mod tests {
             Some(0)
         );
         let facts = crate::ui::adapters::author_work_summary(&page.works[0]);
-        // VDR-DESK-TABS@r1 Q1: the pending edit of a published work reads in the foot strip
-        // (and on the shield), not as a third badge; the strip names the readers' version.
+        // VDR-DESK-TABS@r2: the pending edit of a published work reads in the strip, not as a
+        // third badge; the strip names the readers' version.
         assert_eq!(labels(&facts), ["Đã đăng", "Có bản sửa"]);
         assert_eq!(facts.review, crate::ui::patterns::AuthorWorkReview::Waiting);
         let note = facts.note.clone().expect("pending edit strip");
         assert_eq!(note.tone, crate::ui::patterns::AuthorWorkNoteTone::Waiting);
         assert_eq!(
             note.text,
-            "Bản sửa đang chờ duyệt · Đang đăng: “Tên bản đang công khai”"
+            "Bản sửa đang chờ duyệt · đang đăng “Tên bản đang công khai”"
         );
-        assert_eq!(
-            note.detail.as_deref(),
-            Some("Người đọc vẫn thấy bản đang đăng.")
-        );
-        let wid = &page.works[0].work_id;
-        assert_eq!(
-            note.id.as_deref(),
-            Some(crate::pages::desk_review::note_trigger_id(wid).as_str())
-        );
-        assert_eq!(
-            note.href.as_deref(),
-            Some(crate::routes::desk_review_href(wid).as_str())
-        );
-        assert!(facts.has_review_link());
+        assert_eq!(note.detail, Some("Người đọc vẫn thấy bản đang đăng"));
+        assert_eq!(note.link.unwrap().label, "Xem kiểm duyệt");
         let public = facts.public.unwrap();
         assert_eq!((public.tham, public.comments), (Some(0), Some(12)));
         assert_eq!(public.title.as_deref(), Some("Tên bản đang công khai"));
@@ -211,96 +289,6 @@ mod tests {
         let facts = crate::ui::adapters::author_work_summary(&page.works[0]);
         assert_eq!(labels(&facts), ["Chưa rõ"]);
         assert!(facts.public.is_none());
-    }
-
-    #[test]
-    fn author_work_review_strip_covers_all_tones_and_respects_review_context() {
-        use crate::ui::adapters::author_work_summary;
-        use crate::ui::patterns::AuthorWorkNoteTone;
-
-        let page: AuthorWorkList = serde_json::from_str(include_str!(
-            "../../../../services/vink-app/contracts/http/v1/fixtures/author.works.page.json"
-        ))
-        .unwrap();
-
-        // 1. Published + waiting edit (different public title) -> linked Waiting strip.
-        let waiting = author_work_summary(&page.works[0]);
-        let note = waiting.note.as_ref().unwrap();
-        assert_eq!(note.tone, AuthorWorkNoteTone::Waiting);
-        assert!(waiting.has_review_link());
-
-        // 2. Published + rejected edit (different public title) -> linked Rejected strip.
-        let mut rejected_edit = page.works[0].clone();
-        let p = rejected_edit.publication.as_mut().unwrap();
-        p.intent_moderation = Some(Decision::Rejected);
-        p.latest_moderation = Some(Decision::Rejected);
-        let rej = author_work_summary(&rejected_edit);
-        let note = rej.note.as_ref().unwrap();
-        assert_eq!(note.tone, AuthorWorkNoteTone::Rejected);
-        assert_eq!(
-            note.text,
-            "Không được duyệt · Đang đăng: “Tên bản đang công khai”"
-        );
-        assert_eq!(
-            note.detail.as_deref(),
-            Some("Bản sửa không được duyệt. Người đọc vẫn thấy bản đang đăng.")
-        );
-        assert!(rej.has_review_link());
-
-        // 3. Published + different title only (no pending/rejected edit) -> Quiet non-linked strip.
-        let mut quiet_title = page.works[0].clone();
-        let p = quiet_title.publication.as_mut().unwrap();
-        p.intent_revision_id = None;
-        p.intent_moderation = None;
-        p.latest_moderation = Some(Decision::Approved);
-        let quiet = author_work_summary(&quiet_title);
-        let note = quiet.note.as_ref().unwrap();
-        assert_eq!(note.tone, AuthorWorkNoteTone::Quiet);
-        assert_eq!(note.text, "Người đọc đang thấy “Tên bản đang công khai”.");
-        assert_eq!(note.detail, None);
-        assert_eq!(note.href, None);
-        assert_eq!(note.id, None);
-        assert!(!quiet.has_review_link());
-
-        // 4. Withdrawn (review_withdrawn) -> Hidden linked strip when review context exists.
-        let mut hidden = page.works[0].clone();
-        let p = hidden.publication.as_mut().unwrap();
-        p.current_public = None;
-        p.audience = Audience::Private;
-        p.review_withdrawn = true;
-        let hid = author_work_summary(&hidden);
-        let note = hid.note.as_ref().unwrap();
-        assert_eq!(note.tone, AuthorWorkNoteTone::Hidden);
-        assert_eq!(note.text, "Đang ẩn khỏi Khám phá và hồ sơ");
-        assert_eq!(note.detail.as_deref(), Some("Chỉ bạn thấy tác phẩm này."));
-        assert!(hid.has_review_link());
-
-        // 5. Unpublished + rejected -> Rejected linked strip.
-        let mut rejected_new = page.works[0].clone();
-        let p = rejected_new.publication.as_mut().unwrap();
-        p.current_public = None;
-        p.audience = Audience::Private;
-        p.review_withdrawn = false;
-        p.intent_moderation = Some(Decision::Rejected);
-        p.latest_moderation = Some(Decision::Rejected);
-        let rnew = author_work_summary(&rejected_new);
-        let note = rnew.note.as_ref().unwrap();
-        assert_eq!(note.tone, AuthorWorkNoteTone::Rejected);
-        assert_eq!(note.text, "Không được duyệt");
-        assert_eq!(
-            note.detail.as_deref(),
-            Some("Bản gửi không được duyệt. Sửa rồi gửi lại được.")
-        );
-        assert!(rnew.has_review_link());
-
-        // Without review context, the strip keeps its text/detail without id or href.
-        let mut no_ctx = page.works[0].clone();
-        no_ctx.publication.as_mut().unwrap().has_review_context = Some(false);
-        let unlinked = author_work_summary(&no_ctx);
-        let note = unlinked.note.as_ref().unwrap();
-        assert_eq!(note.href, None);
-        assert_eq!(note.id, None);
-        assert!(!unlinked.has_review_link());
     }
     #[test]
     fn author_work_status_icons_follow_the_server_audience_and_lifecycle() {

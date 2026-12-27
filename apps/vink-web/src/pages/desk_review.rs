@@ -30,7 +30,7 @@ pub(crate) struct ReviewTarget {
 }
 
 impl ReviewTarget {
-    pub(super) fn work(work_id: String) -> Self {
+    fn work(work_id: String) -> Self {
         Self {
             work_id,
             decision: None,
@@ -117,12 +117,54 @@ pub(super) fn use_open_review() -> Callback<ReviewTarget> {
     })
 }
 
+const SHIELD_PREFIX: &str = "desk-review-trigger-";
+const NOTE_PREFIX: &str = "desk-review-note-";
+
 fn trigger_id(work_id: &str) -> String {
-    format!("desk-review-trigger-{work_id}")
+    format!("{SHIELD_PREFIX}{work_id}")
 }
 
 pub(crate) fn note_trigger_id(work_id: &str) -> String {
-    format!("desk-review-note-{work_id}")
+    format!("{NOTE_PREFIX}{work_id}")
+}
+
+#[cfg(feature = "browser")]
+pub(super) fn alternate_trigger_id(id: &str) -> Option<String> {
+    id.strip_prefix(SHIELD_PREFIX)
+        .map(note_trigger_id)
+        .or_else(|| id.strip_prefix(NOTE_PREFIX).map(trigger_id))
+}
+
+/// The linked moderation strip opens the dialog like the shield does: same history entry, so
+/// closing steps back and focus returns to it. A modified click stays an ordinary link.
+#[cfg(feature = "browser")]
+pub(super) fn open_from_note(
+    event: &leptos::ev::MouseEvent,
+    work_id: &str,
+    open: Callback<ReviewTarget>,
+    review_pointer: RwSignal<Option<bool>>,
+) {
+    use wasm_bindgen::JsCast;
+
+    if event.default_prevented()
+        || event.button() != 0
+        || event.ctrl_key()
+        || event.meta_key()
+        || event.shift_key()
+        || event.alt_key()
+    {
+        return;
+    }
+    let on_note = event
+        .target()
+        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        .and_then(|element| element.closest("a.vk-author-work__note").ok().flatten())
+        .is_some();
+    if on_note {
+        event.prevent_default();
+        review_pointer.set(Some(event.detail() > 0));
+        open.run(ReviewTarget::work(work_id.to_owned()));
+    }
 }
 
 #[component]
@@ -267,16 +309,16 @@ pub(super) fn DeskReview(
         let current = target.get();
         closing.set_value(false);
         if current.is_none()
-            && let Some((true, origin)) = previous
+            && let Some((true, work_id)) = previous
         {
             review_pointer.set(None);
-            recover_desk_focus(origin, target);
+            recover_desk_focus(work_id, target);
         }
-        let origin = match &current {
+        let work_id = match &current {
             Some(Ok(target)) if row_history_entry() => Some(target.work_id.clone()),
             _ => None,
         };
-        (current.is_some(), origin)
+        (current.is_some(), work_id)
     });
 
     view! {
@@ -329,7 +371,7 @@ fn row_history_entry() -> bool {
 
 #[cfg(feature = "browser")]
 pub(super) fn recover_desk_focus(
-    origin: Option<String>,
+    work_id: Option<String>,
     target: Memo<Option<Result<ReviewTarget, ()>>>,
 ) {
     use wasm_bindgen::JsCast;
@@ -340,34 +382,21 @@ pub(super) fn recover_desk_focus(
             return;
         }
         let document = document();
-        // When the invoker was removed, Chrome can still report the closed sheet's
-        // title as active until the next layout. Only respect focus outside that sheet.
+        // A row control that left while the dialog was open cannot take focus back, and until the
+        // next paint the closed dialog's own title still counts as focused.
         if document.active_element().is_some_and(|element| {
             !matches!(element.tag_name().as_str(), "BODY" | "HTML")
                 && element.id() != "noi-dung"
-                && element
-                    .closest("#desk-review:not([open])")
-                    .ok()
-                    .flatten()
-                    .is_none()
+                && !matches!(element.closest("#desk-review:not([open])"), Ok(Some(_)))
         }) {
             return;
         }
-        // A row offers only one review entry at a time. Resolve it at close, since a
-        // background refresh can replace the strip with a shield or the other way round.
-        let control = origin
+        let control = work_id
             .as_deref()
-            .and_then(|work_id| {
+            .and_then(|id| {
                 document
-                    .get_element_by_id(&note_trigger_id(work_id))
-                    .or_else(|| document.get_element_by_id(&trigger_id(work_id)))
-                    .or_else(|| {
-                        document
-                            .get_element_by_id(&format!("draft-row-{work_id}"))?
-                            .query_selector(".vk-draft-row__link")
-                            .ok()
-                            .flatten()
-                    })
+                    .get_element_by_id(&note_trigger_id(id))
+                    .or_else(|| document.get_element_by_id(&trigger_id(id)))
             })
             .or_else(|| document.get_element_by_id("desk-title"));
         if let Some(control) = control.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {

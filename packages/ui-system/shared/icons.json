@@ -349,6 +349,14 @@
       "use": "Ô tìm kiếm",
       "path": "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
     },
+    "sort": {
+      "variant": "single",
+      "upstream": "src/content/sort/materialicons/24px.svg",
+      "frame": "M0 0h24v24H0z",
+      "sha256": "49248279546bdd6489569e5bb749256d007ff1fcf90010ca5238337abaffaa95",
+      "use": "Sắp xếp danh sách",
+      "path": "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"
+    },
     "visibility": {
       "variant": "filled",
       "upstream": "src/action/visibility/materialicons/24px.svg",
@@ -605,13 +613,6 @@
       "use": "Phản hồi đang chọn",
       "path": "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
       "outlined": "chat-bubble-outline"
-    },
-    "sort": {
-      "variant": "single",
-      "upstream": "src/content/sort/materialicons/24px.svg",
-      "sha256": "49248279546bdd6489569e5bb749256d007ff1fcf90010ca5238337abaffaa95",
-      "use": "Sắp xếp danh sách",
-      "path": "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"
     }
   }
 }

@@ -137,7 +137,11 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         return;
                     }
                     if intent == Intent::Refresh && answer.is_ok() {
-                        crate::pages::list_position::preserve(".vk-draft-row", "draft-list-title");
+                        crate::pages::list_position::preserve_with_replacement(
+                            ".vk-draft-row",
+                            "draft-list-title",
+                            desk_review::alternate_trigger_id,
+                        );
                     }
                     // Read focus before the commit, which can hide the tools or the list.
                     let active = document().active_element();
@@ -230,7 +234,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             let requested = if current.filters() {
                 (applied.get(), sort.get(), status.get(), current)
             } else {
-                // “Bản nháp” keeps only sorting; search and status stay on “Đã đăng”.
+                // Only the sort order applies on the drafts tab.
                 (String::new(), sort.get(), StatusFilter::ALL, current)
             };
             desk_return.keep_place(super::DeskPlace {
@@ -550,7 +554,7 @@ fn recover_desk_search_focus(show_tools: Signal<bool>) {
         } else {
             "desk-title"
         };
-        // “Bản nháp” has no tools: focus falls back to the desk title.
+        // On “Bản nháp”, prefer the sort control when the search field is absent.
         if let Some(control) = doc
             .get_element_by_id(id)
             .filter(available)
@@ -727,7 +731,7 @@ fn AuthorWorkListView(
                     <Show when=move || tab.get().filters()>
                         {search.run()}
                     </Show>
-                    <div class="vk-draft-tools__group" data-joined=move || if tab.get().filters() { "true" } else { "false" }>
+                    <div class="vk-draft-tools__pair" data-joined=move || if tab.get().filters() { "true" } else { "false" }>
                         <Show when=move || tab.get().filters()>
                             <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
                                 text=Signal::derive(move || status.get().label.to_string())
@@ -837,40 +841,24 @@ fn AuthorWorkListView(
                             .unwrap_or_else(|| fallback.clone())));
                         let summary = Signal::derive(move || row.with(|(summary, _)| summary.clone()));
                         let review_work_id = work.work_id.clone();
+                        #[cfg(feature = "browser")]
                         let note_work_id = work.work_id.clone();
-                        let on_review_note = Callback::new(move |event: leptos::ev::MouseEvent| {
-                            #[cfg(feature = "browser")]
-                            {
-                                if !event.default_prevented()
-                                    && event.button() == 0
-                                    && !event.ctrl_key()
-                                    && !event.meta_key()
-                                    && !event.shift_key()
-                                    && !event.alt_key()
-                                {
-                                    event.prevent_default();
-                                    review_pointer.set(Some(event.detail() > 0));
-                                    open_review.run(ReviewTarget::work(note_work_id.clone()));
-                                }
-                            }
-                            #[cfg(not(feature = "browser"))]
-                            let _ = (event, &note_work_id, review_pointer, open_review);
-                        });
                         view! {
-                            <li id=format!("draft-row-{}", work.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row">
-                                <AuthorWorkRow
-                                    work=summary
-                                    draft=Signal::derive(move || tab.get() == DeskTab::Drafts)
-                                    on_review_note=on_review_note
-                                    review_action=Box::new(move || view! {
-                                        <Show when=move || row.with(|(summary, show_review)| *show_review && !summary.has_review_link())>
-                                            <ReviewTrigger work_id=review_work_id.clone()
-                                                title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))
-                                                review=Signal::derive(move || row.with(|(w, _)| w.review))
-                                                open=open_review review_pointer />
-                                        </Show>
-                                    }.into_any())
-                                />
+                            <li id=format!("draft-row-{}", work.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row"
+                                on:click:capture=move |event: leptos::ev::MouseEvent| {
+                                    #[cfg(feature = "browser")]
+                                    crate::pages::desk_review::open_from_note(&event, &note_work_id, open_review, review_pointer);
+                                    #[cfg(not(feature = "browser"))]
+                                    let _ = event;
+                                }>
+                                <AuthorWorkRow work=summary draft=Signal::derive(move || tab.get() == DeskTab::Drafts) review_action=Box::new(move || view! {
+                                    <Show when=move || row.with(|(summary, show_review)| *show_review && !summary.note_opens_review())>
+                                        <ReviewTrigger work_id=review_work_id.clone()
+                                            title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))
+                                            review=Signal::derive(move || row.with(|(w, _)| w.review))
+                                            open=open_review review_pointer />
+                                    </Show>
+                                }.into_any()) />
                             </li>
                         }
                     } />

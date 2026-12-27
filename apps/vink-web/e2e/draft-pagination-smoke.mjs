@@ -2,7 +2,6 @@ import { pagedWake } from './paged-wake.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 // #201. Draft pagination uses real HTTP/PostgreSQL. DraftGate supplies published-tab
 // summaries and delayed/error responses. No private text is persisted by the UI.
-// for explicit delayed/error transport cases. No private text is persisted by the UI.
 // VDR-DESK-TABS@r2: the never-public corpus pages under “Bản nháp”, newest first by default.
 // Search and the status filter belong to “Đã đăng”: their browser query
 // scopes run there on a transport fixture of the same summaries.

@@ -319,20 +319,21 @@ List #draft-results — chữ thẳng trên bg-page, không thẻ, không khe gi
   khi sáng / `surface-container-low` khi tối). Cặp nút nối `#draft-status` (góc 24/8/8/24) và `#draft-sort`
   (góc 8/24/24/8, cách nhau 2 px, icon `sort`) dùng nền `surface-container-highest` khi sáng / `surface-container-high` khi tối,
   chữ 13/400 `on-surface`, icon 18 px `on-surface-variant`. Khi lọc trạng thái, `#draft-status` chuyển sang
-  `primary-container` / `on-primary-container`. Tab “Bản nháp” chỉ hiện `#draft-sort` bo 24 px. Dưới 480 px của
-  vùng danh sách, ô tìm chiếm hàng trên và cặp nút chia đều hàng dưới.
+  `primary-container` / `on-primary-container`. Tab “Bản nháp” chỉ hiện `#draft-sort` bo 24 px. Khi vùng danh sách
+  rộng tối đa 480 px, ô tìm chiếm hàng trên và cặp nút chia đều hàng dưới. Từ 300 px trở xuống, ẩn icon đầu nút.
 - **Dòng đầu:** giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip (“Đã đăng” chỉ cho
   trình đọc màn hình). Ở “Bản nháp”, nháp riêng thông thường chỉ hiện ngày. “Bản nháp” và “Cập nhật” dành cho trình đọc màn hình.
   Các trạng thái cần chú ý như chờ duyệt vẫn hiện.
 - **Số liệu:** đặt ngoài liên kết chính ở mép phải hàng cuối. Cả ba icon (`pen-flight`, `chat-bubble-outline`,
   `visibility-outline`) 20 px, số 14/400 chữ số đều cột, `on-surface-variant`, icon cách số 5 px, các số cách nhau
-  14 px; thiếu chỗ thì xuống dưới (dưới 20 rem căn trái). Bàn viết giữ số đầy đủ và “0” (VIEW-12).
+  14 px. Thiếu chỗ thì xuống dưới và vẫn căn phải. Bàn viết giữ số đầy đủ và “0” (VIEW-12).
 - **Dải báo và khiên kiểm duyệt:** dải hiện một câu ngắn — “Bản sửa đang chờ duyệt”, “Không được duyệt” (thêm
-  ` · Đang đăng: “…”` khi tên công khai khác tên nháp) hoặc “Đang ẩn khỏi Khám phá và hồ sơ”; phần giải thích
+  ` · đang đăng “…”` khi tên công khai khác tên nháp) hoặc “Đang ẩn khỏi Khám phá và hồ sơ”; phần giải thích
   (ví dụ “Người đọc vẫn thấy bản đang đăng.”) giữ cho trình đọc màn hình. Khi có ngữ cảnh kiểm duyệt và dải dẫn
   tới `/desk?review=…`, cả dải là liên kết có mũi tên cuối và **bỏ khiên**. Khi có ngữ cảnh nhưng không có dải
   liên kết, giữ khiên 48 × 48 (icon 20 px `primary`, chấm báo viền `bg-page`). Đóng hộp kiểm duyệt trả tiêu điểm
-  về đúng nút/dải đã mở, hoặc dải → khiên → liên kết nhan đề → `#desk-title`.
+  về dải hoặc khiên còn lại của cùng bài. Nếu cả hai biến mất thì về `#desk-title`. Khi danh sách tự tải lại ngoài hộp,
+  tiêu điểm chuyển theo dải hoặc khiên thay thế, nếu mất cả hai thì về `#draft-list-title`.
 - **Hành động Sửa:** nút chữ màu `primary`, cao 48 px, icon 20 px, chữ “Sửa” hiện ở cả “Đã đăng” và “Bản nháp”,
   lùi trái 12 px để icon thẳng mép với nhan đề. Khi thiếu nháp, hàng ghi “Không có bản nháp để sửa” và bỏ nút.
 - **Khung chờ:** `DeskLoading` và `draft-scope-loading` dùng `SkeletonShape::WorkRow`.

@@ -203,10 +203,13 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                             excerpt: Some("[Dữ liệu mẫu] Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…".into()),
                             note: Some(AuthorWorkNote {
                                 tone: AuthorWorkNoteTone::Waiting,
-                                text: "Bản sửa đang chờ duyệt · Đang đăng: “[Dữ liệu mẫu] Bản đang công khai”".into(),
-                                detail: Some("Người đọc vẫn thấy bản đang đăng.".into()),
-                                id: Some("sample-review-note-1".into()),
-                                href: Some("#sample-review".into()),
+                                text: "Bản sửa đang chờ duyệt · đang đăng “[Dữ liệu mẫu] Bản đang công khai”".into(),
+                                detail: Some("Người đọc vẫn thấy bản đang đăng"),
+                                link: Some(AuthorWorkNoteLink {
+                                    id: "sample-review-note-1".into(),
+                                    href: "#sample-review".into(),
+                                    label: "Xem kiểm duyệt",
+                                }),
                             }),
                             review: AuthorWorkReview::Waiting,
                         } />

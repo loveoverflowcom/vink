@@ -79,10 +79,10 @@ List #draft-results — chữ thẳng trên bg-page
 | Dải báo | cao từ 48, bo 12, icon 20, chữ 14/500, mũi tên ở cuối; nền chờ `secondary-container`, từ chối `tertiary-container`, ẩn `surface-container-high`; dải không có đích thì không có mũi tên |
 | Ô tìm (Web) | cao 48, bo 24, icon 22, chữ 15; nền `surface-container-high` khi sáng, `surface-container-low` khi tối |
 | Nút trạng thái (Web) | cao 48, góc 24/8/8/24; nền `surface-container-highest` khi sáng, `surface-container-high` khi tối; đang lọc: `primary-container` |
-| Nút sắp xếp (Web) | cao 48, góc 8/24/24/8, cách nút trạng thái 2; nền như nút trạng thái lúc chưa lọc; icon `sort` trong [icons.json](../../../packages/ui-system/shared/icons.json) |
+| Nút sắp xếp (Web) | cao 48, góc 8/24/24/8, cách nút trạng thái 2, bo cả bốn góc 24 khi đứng riêng ở Bản nháp; nền như nút trạng thái lúc chưa lọc; icon `sort` trong [icons.json](../../../packages/ui-system/shared/icons.json) |
 | Chữ hai nút | `type.caption` 13/400, `on-surface`; icon 18 `on-surface-variant`; đang lọc: cả chữ và icon `on-primary-container` |
 
-Dưới 480 px của vùng danh sách, ô tìm chiếm một hàng, cặp nút chia đều hàng dưới. Chữ lớn thì cặp nút tự xuống dòng.
+Khi vùng danh sách rộng tối đa 480 px, ô tìm chiếm một hàng, cặp nút chia đều hàng dưới. Chữ lớn thì cặp nút tự xuống dòng.
 Thứ tự Tab: nhan đề, dải báo, Sửa, khiên. CMP giữ màn Tìm và bảng Lọc riêng theo [đặc tả mobile](https://github.com/loveoverflowcom/vink/blob/22c06ce1629b2e24e4c83688b6e80597b9825917/docs/design-system/mobile-screens.md#bàn-viết).
 
 ## Trạng thái

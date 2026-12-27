@@ -316,6 +316,10 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
     const initial = await gate.next('gets');
     await page.waitFor(`document.querySelector('[data-testid=draft-loading]')`, 'held initial read');
     await page.waitFor(`document.querySelector('[data-testid=draft-loading] [data-shown=true] .vk-ui-skeleton--work-row')`, '#411 a held read shows the UIS-03 skeleton');
+    check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-loading] .vk-ui-skeleton')].every((row, i) => {
+      const style = getComputedStyle(row);
+      return row.matches('.vk-ui-skeleton--work-row') && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopLeftRadius === '0px' && style.borderTopWidth === (i ? '1px' : '0px');
+    })`), '#1371 AC-08 the waiting Desk draws flat rows, not cards');
     await page.capture('desk-loading-held-390', {scenario:'#411-initial-load',target:'[data-testid=draft-loading]',boundary:'intercepted-private-summary-transport'});
     check(network.length === 0 && await page.eval(`!document.querySelector('[data-testid=draft-empty], [data-testid=draft-no-results], #create-draft')`), '#259 loading requests no artwork and claims no empty corpus');
     await watchNodes(page, 'searchRemoved', '#draft-search', 'removedNodes');
