@@ -18,7 +18,7 @@ class ReplacementShapeTest {
         val allowed = mapOf(
             ReaderOutcome.Hidden::class.java to setOf("workId"),
             ReaderOutcome.AuthorDeleted::class.java to setOf("workId"),
-            ReaderOutcome.ReviewWithdrawn::class.java to setOf("workId", "authorName"),
+            ReaderOutcome.ReviewWithdrawn::class.java to setOf("workId", "authorName", "accountKind"),
         )
         for ((type, names) in allowed) {
             assertEquals(names, fields(type), type.simpleName)

@@ -93,6 +93,8 @@ message Member {
   repeated string grant_ids = 9;
   repeated string group_ids = 10;
   optional vink.product.common.v1.AvatarRef avatar = 11;
+  // "member" or "bot" (principals.kind). Absent from older App responses.
+  optional string account_kind = 12;
 }
 
 message MemberPage {

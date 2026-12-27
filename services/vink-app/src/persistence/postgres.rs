@@ -12,7 +12,16 @@ use crate::domain::document::{
 use crate::domain::draft::{DraftChange, DraftVersion, WorkingDraft};
 use crate::domain::ids::{PrincipalId, WorkId};
 use crate::domain::moderation::automation::EvaluatorReadiness;
+use crate::domain::principal::PrincipalKind;
 use crate::domain::work_image::{ImageReferences, LinkedImage, link};
+
+pub(super) fn parse_account_kind(raw: Option<String>) -> Result<Option<PrincipalKind>, StoreError> {
+    raw.map(|value| {
+        PrincipalKind::parse(&value)
+            .ok_or_else(|| StoreError::Integrity(format!("invalid principal kind: {value}")))
+    })
+    .transpose()
+}
 
 #[derive(Debug, Clone)]
 pub struct PgStore {

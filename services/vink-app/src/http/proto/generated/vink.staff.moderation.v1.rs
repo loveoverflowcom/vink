@@ -129,6 +129,9 @@ pub struct Member {
     pub avatar: ::core::option::Option<
         super::super::super::product::common::v1::AvatarRef,
     >,
+    /// "member" or "bot" (principals.kind). Absent from older App responses.
+    #[prost(string, optional, tag = "12")]
+    pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct MemberPage {

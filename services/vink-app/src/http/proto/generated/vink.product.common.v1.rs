@@ -23,6 +23,10 @@ pub struct PublicAuthorRef {
     pub avatar: ::core::option::Option<AvatarRef>,
     #[prost(bool, optional, tag = "5")]
     pub is_moderator: ::core::option::Option<bool>,
+    /// "bot" when the author is a bot; omitted for members to keep existing bytes/ETags unchanged.
+    /// Kept as text so older clients preserve unknown future values without turning them into member.
+    #[prost(string, optional, tag = "6")]
+    pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Field-level submission issue returned on structured validation failures.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -142,6 +146,9 @@ pub struct PublicWorkViews {
 pub struct AuthorLabel {
     #[prost(string, tag = "1")]
     pub label: ::prost::alloc::string::String,
+    /// "bot" only for non-retired bot attributions; always absent for deleted accounts and members.
+    #[prost(string, optional, tag = "2")]
+    pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Additive author attribution (`kind` in JSON).
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

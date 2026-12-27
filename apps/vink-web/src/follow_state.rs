@@ -721,6 +721,7 @@ mod tests {
         use crate::contract::{PublicAuthorRef, follow::OwnRelationshipList};
         let author = PublicAuthorRef {
             is_moderator: None,
+            account_kind: None,
             avatar: None,
             pen_name: "Bút danh A".into(),
             handle: "an-may".into(),

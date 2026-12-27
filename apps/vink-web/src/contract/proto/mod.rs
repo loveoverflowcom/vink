@@ -6,7 +6,7 @@ use super::follow::{
     SetFollowRequest, SetFollowResponse,
 };
 use super::profile::AvatarRef;
-use super::{ErrorBody, ErrorEnvelope, PublicAuthorRef, SubmissionIssueDto};
+use super::{AccountKind, ErrorBody, ErrorEnvelope, PublicAuthorRef, SubmissionIssueDto};
 
 #[allow(clippy::all, dead_code)]
 pub mod vink {
@@ -150,6 +150,7 @@ impl From<common_pb::PublicAuthorRef> for PublicAuthorRef {
             href: pb.href,
             avatar: pb.avatar.map(Into::into),
             is_moderator: pb.is_moderator,
+            account_kind: AccountKind::from_wire(pb.account_kind.as_deref()),
         }
     }
 }

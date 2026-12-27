@@ -16,6 +16,9 @@ message PublicAuthorRef {
   string href = 3;
   optional AvatarRef avatar = 4;
   optional bool is_moderator = 5;
+  // "bot" when the author is a bot; omitted for members to keep existing bytes/ETags unchanged.
+  // Kept as text so older clients preserve unknown future values without turning them into member.
+  optional string account_kind = 6;
 }
 
 // Field-level submission issue returned on structured validation failures.
@@ -107,6 +110,8 @@ message PublicWorkViews {
 // Author attribution label of a deleted or unavailable account.
 message AuthorLabel {
   string label = 1;
+  // "bot" only for non-retired bot attributions; always absent for deleted accounts and members.
+  optional string account_kind = 2;
 }
 
 // Additive author attribution (`kind` in JSON).

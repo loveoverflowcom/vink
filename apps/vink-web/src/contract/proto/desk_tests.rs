@@ -500,6 +500,124 @@ fn publication_reads_match_the_provider() {
 }
 
 #[test]
+fn reader_account_kind_distinguishes_absence_and_unknown_values_in_both_codecs() {
+    use crate::contract::ReaderResponse;
+    // AC-03 / AC-05 / AC-06: absent stays None, "bot" decodes as Bot, unknown values never become Member.
+    assert!(matches!(
+        pb::<ReaderResponse>("reader.review_withdrawn.pb"),
+        ReaderResponse::ReviewWithdrawn {
+            account_kind: None,
+            ..
+        }
+    ));
+    for (raw, expected) in [
+        (None, None),
+        (Some("bot"), Some(crate::contract::AccountKind::Bot)),
+        (Some("member"), Some(crate::contract::AccountKind::Member)),
+        (
+            Some("future_agent"),
+            Some(crate::contract::AccountKind::Unknown),
+        ),
+        (Some(""), Some(crate::contract::AccountKind::Unknown)),
+    ] {
+        let mut json_author = serde_json::json!({
+            "pen_name": "Gợi Chuyện",
+            "handle": "goi-chuyen-bot1",
+            "href": "/@goi-chuyen-bot1",
+        });
+        if let Some(value) = raw {
+            json_author["account_kind"] = serde_json::Value::String(value.to_owned());
+        }
+        let decoded_ref: crate::contract::PublicAuthorRef =
+            serde_json::from_value(json_author.clone()).unwrap();
+        assert_eq!(decoded_ref.account_kind, expected, "json ref {raw:?}");
+
+        let pb_ref = common_pb::PublicAuthorRef {
+            pen_name: "Gợi Chuyện".into(),
+            handle: "goi-chuyen-bot1".into(),
+            href: "/@goi-chuyen-bot1".into(),
+            avatar: None,
+            is_moderator: None,
+            account_kind: raw.map(str::to_owned),
+        };
+        assert_eq!(
+            crate::contract::PublicAuthorRef::from(pb_ref).account_kind,
+            expected,
+            "pb ref {raw:?}"
+        );
+
+        let withdrawn_pb = publication_pb::ReaderResponse {
+            status: Some(publication_pb::reader_response::Status::ReviewWithdrawn(
+                publication_pb::ReaderReviewWithdrawn {
+                    work_id: "33333333-3333-4333-8333-333333333333".into(),
+                    author_name: "Gợi Chuyện".into(),
+                    account_kind: raw.map(str::to_owned),
+                },
+            )),
+        }
+        .encode_to_vec();
+        let ReaderResponse::ReviewWithdrawn { account_kind, .. } =
+            decode_response::<ReaderResponse, publication_pb::ReaderResponse>(
+                WireCodec::Protobuf,
+                200,
+                Some(MEDIA_TYPE_PROTOBUF),
+                &withdrawn_pb,
+            )
+            .unwrap()
+        else {
+            panic!("expected review_withdrawn");
+        };
+        assert_eq!(account_kind, expected, "pb withdrawn {raw:?}");
+        let mut withdrawn_json = serde_json::json!({
+            "status": "review_withdrawn",
+            "work_id": "33333333-3333-4333-8333-333333333333",
+            "author_name": "Gợi Chuyện",
+        });
+        if let Some(value) = raw {
+            withdrawn_json["account_kind"] = serde_json::Value::String(value.to_owned());
+        }
+        let ReaderResponse::ReviewWithdrawn { account_kind, .. } =
+            serde_json::from_value(withdrawn_json).unwrap()
+        else {
+            panic!("expected review_withdrawn");
+        };
+        assert_eq!(account_kind, expected, "json withdrawn {raw:?}");
+
+        let unavailable_pb = common_pb::AuthorProjection {
+            kind: Some(common_pb::author_projection::Kind::Unavailable(
+                common_pb::AuthorLabel {
+                    label: "Gợi Chuyện".into(),
+                    account_kind: raw.map(str::to_owned),
+                },
+            )),
+        };
+        let crate::contract::AuthorProjection::Unavailable { account_kind, .. } =
+            crate::contract::AuthorProjection::from(unavailable_pb)
+        else {
+            panic!("expected unavailable");
+        };
+        assert_eq!(account_kind, expected, "pb unavailable {raw:?}");
+    }
+    // Old-shape Web decoder (cached bundle without account_kind) reads new bot JSON cleanly.
+    #[derive(serde::Deserialize)]
+    struct OldPublicAuthorRef {
+        pen_name: String,
+        handle: String,
+    }
+    let old: OldPublicAuthorRef = serde_json::from_value(serde_json::json!({
+        "pen_name": "Gợi Chuyện",
+        "handle": "goi-chuyen-bot1",
+        "href": "/@goi-chuyen-bot1",
+        "account_kind": "bot",
+    }))
+    .unwrap();
+    assert_eq!(
+        (old.pen_name.as_str(), old.handle.as_str()),
+        ("Gợi Chuyện", "goi-chuyen-bot1")
+    );
+}
+
+#[test]
 fn publication_commands_state_and_review_match_the_provider() {
     use crate::contract::moderation::{AuthorWorkReview, FileAppealRequest, Filed};
     use crate::contract::publication::{

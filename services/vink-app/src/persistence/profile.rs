@@ -259,13 +259,14 @@ impl PgStore {
             policies: Json<ProfilePolicies>,
             has_public_works: bool,
             avatar_id: Option<String>,
+            account_kind: Option<String>,
         }
 
         // No private value or version is selected. The owner and all page rows share one snapshot.
         let row: Option<PublicRow> = sqlx::query_as(
             "SELECT public_moderator_badge(s.principal_id) AS is_moderator, s.principal_id, a.display_name AS pen_name, a.handle AS current_handle,
                     CASE WHEN s.policies->>'bio' = 'everyone' THEN s.bio END AS bio,
-                    s.policies, a.avatar_id,
+                    s.policies, a.avatar_id, a.account_kind,
                     EXISTS (SELECT FROM works w JOIN readable_work_publications pub ON pub.work_id = w.id
                              WHERE w.owner_id = s.principal_id) AS has_public_works
                FROM author_handle_names n
@@ -290,6 +291,7 @@ impl PgStore {
                 href: AuthorRef::href_for(&current),
             },
             Some(row) => {
+                let account_kind = super::postgres::parse_account_kind(row.account_kind)?;
                 let relationships = super::follow::public_relationships_summary(
                     &mut tx,
                     row.principal_id,
@@ -300,7 +302,8 @@ impl PgStore {
                 Resolution::Current {
                     is_moderator: row.is_moderator,
                     author: AuthorRef::new(row.pen_name, name.to_owned())
-                        .with_avatar(row.avatar_id.as_deref()),
+                        .with_avatar(row.avatar_id.as_deref())
+                        .with_account_kind(account_kind),
                     bio: row.bio,
                     has_public_works: row.has_public_works,
                     publications: public_works(&mut tx, row.principal_id, name, cursor).await?,
@@ -340,6 +343,7 @@ async fn avatar_receipt(
 /// Public only so that the PostgreSQL test can `EXPLAIN` exactly this statement.
 pub const PROFILE_WORKS_SQL: &str = "
     SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
+           a.account_kind,
            false AS is_moderator,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM works w

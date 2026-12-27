@@ -1,0 +1,13 @@
+{
+  "principal_id": "55555555-5555-4555-8555-555555555555",
+  "account_kind": "bot",
+  "display_name": "Gợi Chuyện",
+  "handle": "goi-chuyen-bot1",
+  "standing": "active",
+  "admin_seat": false,
+  "is_moderator": false,
+  "appointment_id": null,
+  "appointment_expires_at": null,
+  "grant_ids": [],
+  "group_ids": []
+}

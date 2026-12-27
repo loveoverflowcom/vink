@@ -299,12 +299,12 @@ pub async fn groups(
     Ok(rows)
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 pub struct Member {
     pub principal_id: Uuid,
+    pub account_kind: PrincipalKind,
     pub display_name: String,
     pub handle: Option<String>,
-    #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar: Option<AvatarRef>,
     pub standing: String,
@@ -319,34 +319,54 @@ pub struct Member {
 
 #[derive(sqlx::FromRow)]
 struct MemberRow {
-    #[sqlx(flatten)]
-    member: Member,
+    principal_id: Uuid,
+    account_kind: String,
+    display_name: String,
+    handle: Option<String>,
     avatar_id: Option<String>,
+    standing: String,
+    admin_seat: bool,
+    is_moderator: bool,
+    appointment_id: Option<Uuid>,
+    appointment_expires_at: Option<OffsetDateTime>,
+    grant_ids: Vec<Uuid>,
+    group_ids: Vec<Uuid>,
 }
 
-impl From<MemberRow> for Member {
-    fn from(MemberRow { member, avatar_id }: MemberRow) -> Self {
+impl TryFrom<MemberRow> for Member {
+    type Error = StoreError;
+
+    fn try_from(row: MemberRow) -> Result<Self, Self::Error> {
+        let account_kind = PrincipalKind::parse(&row.account_kind)
+            .ok_or_else(|| integrity("principal kind", row.account_kind))?;
         let person = StaffPerson::new(
-            member.principal_id,
-            member.display_name,
-            member.handle,
-            AvatarRef::resolve(avatar_id.as_deref()),
-            member.standing,
+            row.principal_id,
+            row.display_name,
+            row.handle,
+            AvatarRef::resolve(row.avatar_id.as_deref()),
+            row.standing,
         );
-        Self {
+        Ok(Self {
+            principal_id: person.principal_id,
+            account_kind,
             display_name: person.display_name,
             handle: person.handle,
             avatar: person.avatar,
             standing: person.standing,
-            ..member
-        }
+            admin_seat: row.admin_seat,
+            is_moderator: row.is_moderator,
+            appointment_id: row.appointment_id,
+            appointment_expires_at: row.appointment_expires_at,
+            grant_ids: row.grant_ids,
+            group_ids: row.group_ids,
+        })
     }
 }
 
 macro_rules! member_sql {
     ($rest:literal) => {
         concat!(
-            "SELECT p.id AS principal_id,p.display_name,h.current_handle AS handle,h.avatar_id,",
+            "SELECT p.id AS principal_id,p.kind AS account_kind,p.display_name,h.current_handle AS handle,h.avatar_id,",
             standing_sql!(),
             " AS standing,
         EXISTS(SELECT FROM moderation_admin_seats a WHERE a.principal_id=p.id) AS admin_seat,
@@ -376,7 +396,7 @@ pub async fn member(
         .await
         .map_err(classify)?;
     tx.commit().await.map_err(classify)?;
-    Ok(row.map(Into::into))
+    Ok(row.map(Member::try_from).transpose()?)
 }
 
 pub async fn members(
@@ -404,5 +424,8 @@ pub async fn members(
     .await
     .map_err(classify)?;
     tx.commit().await.map_err(classify)?;
-    Ok(rows.into_iter().map(Into::into).collect())
+    Ok(rows
+        .into_iter()
+        .map(Member::try_from)
+        .collect::<Result<Vec<_>, _>>()?)
 }

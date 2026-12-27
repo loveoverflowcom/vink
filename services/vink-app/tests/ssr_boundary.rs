@@ -243,6 +243,17 @@ async fn reader_control_and_errors_commit_safe_status_and_metadata() {
             Ok(ReaderResponse::ReviewWithdrawn {
                 work_id: WORK.into(),
                 author_name: "Tác giả mẫu".into(),
+                account_kind: None,
+            }),
+            StatusCode::OK,
+            "Bản này đã bị gỡ sau khi kiểm duyệt.",
+            true,
+        ),
+        (
+            Ok(ReaderResponse::ReviewWithdrawn {
+                work_id: WORK.into(),
+                author_name: "Tác giả tự động".into(),
+                account_kind: Some(vink_web::contract::AccountKind::Bot),
             }),
             StatusCode::OK,
             "Bản này đã bị gỡ sau khi kiểm duyệt.",
@@ -459,6 +470,7 @@ async fn reader_chunk_probe() {
         "withdrawn" => Ok(ReaderResponse::ReviewWithdrawn {
             work_id: WORK.into(),
             author_name: "Tác giả mẫu".into(),
+            account_kind: None,
         }),
         "missing" => Err(LoadError::NotFound),
         "error" => Err(LoadError::Unavailable),

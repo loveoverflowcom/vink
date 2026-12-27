@@ -38,6 +38,9 @@ pub struct ReaderReviewWithdrawn {
     pub work_id: ::prost::alloc::string::String,
     #[prost(string, tag = "2")]
     pub author_name: ::prost::alloc::string::String,
+    /// "bot" only for a non-retired bot author; absent for members and retired accounts.
+    #[prost(string, optional, tag = "3")]
+    pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/works/{work_id}/reader` (`status` in JSON).
 #[derive(Clone, PartialEq, ::prost::Message)]

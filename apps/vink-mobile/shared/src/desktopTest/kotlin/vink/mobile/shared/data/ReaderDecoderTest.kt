@@ -8,6 +8,7 @@ import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AccountKind
 import vink.mobile.core.reader.AssetId
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.AvatarRef
@@ -150,5 +151,44 @@ class ReaderDecoderTest {
             assertEquals(expected, linked.author.isModerator)
             assertEquals(AvatarRef("a", "128", "256"), linked.author.avatar)
         }
+    }
+
+    @Test
+    fun accountKindDistinguishesAbsentBotMemberAndUnknownValues() {
+        val cases = listOf(
+            null to null,
+            "bot" to AccountKind.Bot,
+            "member" to AccountKind.Member,
+            "future_agent" to AccountKind.Unknown,
+            "" to AccountKind.Unknown,
+        )
+        for ((raw, expected) in cases) {
+            val ref = WireRef("Gợi Chuyện", "goi-chuyen-bot1", "/@goi-chuyen-bot1", account_kind = raw)
+            val linked = assertIs<AuthorProjection.Linked>(publication(WireAuthor(linked = ref)).author)
+            assertEquals(expected, linked.author.accountKind, "linked $raw")
+
+            val label = AuthorLabel("Gợi Chuyện", account_kind = raw)
+            val unavailable = assertIs<AuthorProjection.Unavailable>(publication(WireAuthor(unavailable = label)).author)
+            assertEquals(expected, unavailable.accountKind, "unavailable $raw")
+
+            val withdrawn = ReaderResponse(
+                review_withdrawn = vink.product.publication.v1.ReaderReviewWithdrawn(
+                    work_id = work.value,
+                    author_name = "Gợi Chuyện",
+                    account_kind = raw,
+                ),
+            ).encode()
+            val decoded = assertIs<ReaderOutcome.ReviewWithdrawn>(decodeReader(work, withdrawn))
+            assertEquals(expected, decoded.accountKind, "review_withdrawn $raw")
+        }
+        // Existing member fixtures keep accountKind absent (null), never Member.
+        val existing = assertIs<AuthorProjection.Linked>(
+            assertIs<ReaderOutcome.Published>(decodeReader(work, fixture("published"))).publication.author,
+        )
+        assertEquals(null, existing.author.accountKind)
+        val existingWithdrawn = assertIs<ReaderOutcome.ReviewWithdrawn>(
+            decodeReader(work, fixture("review_withdrawn")),
+        )
+        assertEquals(null, existingWithdrawn.accountKind)
     }
 }

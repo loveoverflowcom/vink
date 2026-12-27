@@ -32,6 +32,7 @@ use crate::domain::document::DocumentData;
 use crate::domain::draft::{DraftSummary, WorkingDraft};
 use crate::domain::endorsement::{EndorsementState, EndorsementTarget};
 use crate::domain::ids::{CommentId, PrincipalId, WorkId};
+use crate::domain::principal::PrincipalKind;
 use crate::domain::taxonomy::{CatalogTag, MatchTier, TagFacet, WorkTags};
 
 /// Draft PUT only. Compact canonical JSON needs at most 4,199,232 bytes, including
@@ -77,8 +78,14 @@ pub use crate::application::catalog::PublicTag;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AuthorProjection {
     Linked(crate::application::handle::AuthorRef),
-    Deleted { label: &'static str },
-    Unavailable { label: String },
+    Deleted {
+        label: &'static str,
+    },
+    Unavailable {
+        label: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account_kind: Option<PrincipalKind>,
+    },
 }
 
 impl From<&AuthorAttribution> for AuthorProjection {
@@ -88,8 +95,12 @@ impl From<&AuthorAttribution> for AuthorProjection {
             AuthorAttribution::Deleted => Self::Deleted {
                 label: DELETED_AUTHOR_LABEL,
             },
-            AuthorAttribution::Unavailable(label) => Self::Unavailable {
+            AuthorAttribution::Unavailable {
+                label,
+                account_kind,
+            } => Self::Unavailable {
                 label: label.clone(),
+                account_kind: *account_kind,
             },
         }
     }
@@ -155,6 +166,8 @@ pub enum ReaderResponse {
     ReviewWithdrawn {
         work_id: String,
         author_name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account_kind: Option<PrincipalKind>,
     },
 }
 
@@ -1327,6 +1340,7 @@ impl From<crate::application::ReaderWork> for ReaderResponse {
                 Self::ReviewWithdrawn {
                     work_id: work_id.to_string(),
                     author_name: author.label().to_owned(),
+                    account_kind: author.account_kind(),
                 }
             }
         }
@@ -1349,6 +1363,7 @@ impl From<&crate::application::ReaderWork> for ReaderResponse {
                 Self::ReviewWithdrawn {
                     work_id: work_id.to_string(),
                     author_name: author.label().to_owned(),
+                    account_kind: author.account_kind(),
                 }
             }
         }

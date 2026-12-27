@@ -442,6 +442,7 @@ impl TryFrom<publication_pb::ReaderResponse> for ReaderResponse {
             Status::ReviewWithdrawn(work) => Self::ReviewWithdrawn {
                 work_id: work.work_id,
                 author_name: work.author_name,
+                account_kind: crate::contract::AccountKind::from_wire(work.account_kind.as_deref()),
             },
         })
     }

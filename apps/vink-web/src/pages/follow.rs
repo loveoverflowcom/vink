@@ -1024,6 +1024,7 @@ mod tests {
             href: format!("/@{handle}"),
             avatar: None,
             is_moderator: None,
+            account_kind: None,
         };
         AuthorRelationshipsLoad::Page {
             author: author("song"),

@@ -388,6 +388,7 @@ impl ToProto for store::Member {
             grant_ids: self.grant_ids.iter().map(ToString::to_string).collect(),
             group_ids: self.group_ids.iter().map(ToString::to_string).collect(),
             avatar: self.avatar.as_ref().map(Into::into),
+            account_kind: Some(self.account_kind.as_str().to_owned()),
         }
     }
 }
@@ -530,6 +531,7 @@ mod tests {
         use crate::http::proto_fixtures::{assert_pair, avatar};
         let member = || store::Member {
             principal_id,
+            account_kind: crate::domain::principal::PrincipalKind::Member,
             display_name: "Thành viên thử".into(),
             handle: Some("thanh-vien-thu".into()),
             avatar: Some(avatar()),
@@ -560,10 +562,29 @@ mod tests {
             "staff.member.deleted.pb",
             &store::Member {
                 principal_id: Uuid::parse_str("22222222-2222-4222-8222-222222222222").unwrap(),
+                account_kind: crate::domain::principal::PrincipalKind::Member,
                 display_name: crate::application::profile::DELETED_AUTHOR_LABEL.into(),
                 handle: None,
                 avatar: None,
                 standing: "deleted".into(),
+                admin_seat: false,
+                is_moderator: false,
+                appointment_id: None,
+                appointment_expires_at: None,
+                grant_ids: vec![],
+                group_ids: vec![],
+            },
+        );
+        assert_pair(
+            "staff.member.bot.json",
+            "staff.member.bot.pb",
+            &store::Member {
+                principal_id: Uuid::parse_str("55555555-5555-4555-8555-555555555555").unwrap(),
+                account_kind: crate::domain::principal::PrincipalKind::Bot,
+                display_name: "Gợi Chuyện".into(),
+                handle: Some("goi-chuyen-bot1".into()),
+                avatar: None,
+                standing: "active".into(),
                 admin_seat: false,
                 is_moderator: false,
                 appointment_id: None,

@@ -1,5 +1,5 @@
 SELECT s.work_id, s.generation, s.saved_at, s.cursor_key, target.kind,
-       target.revision_id, r.title, r.document, a.display_name, a.handle, a.avatar_id, t.label AS form,
+       target.revision_id, r.title, r.document, a.display_name, a.handle, a.avatar_id, a.account_kind, t.label AS form,
        pub.published_at,
        a.retired OR EXISTS (
            SELECT 1 FROM account_deletions d WHERE d.principal_id = target.owner_id) AS author_retired,

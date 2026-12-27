@@ -220,9 +220,32 @@ pub struct MemberPage {
     pub items: Vec<Member>,
     pub next_cursor: Option<String>,
 }
+/// Declared account kind (`principals.kind`). `None` means absent/undeclared (older App);
+/// unknown strings decode as [`Self::Unknown`], never as a confirmed member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountKind {
+    Member,
+    Bot,
+    #[serde(other)]
+    Unknown,
+}
+
+impl AccountKind {
+    pub fn from_wire(raw: Option<&str>) -> Option<Self> {
+        raw.map(|value| match value {
+            "member" => Self::Member,
+            "bot" => Self::Bot,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Member {
     pub principal_id: String,
+    #[serde(default)]
+    pub account_kind: Option<AccountKind>,
     pub display_name: String,
     pub handle: Option<String>,
     #[serde(default)]
@@ -698,6 +721,7 @@ impl From<proto::moderation::Member> for Member {
     fn from(value: proto::moderation::Member) -> Self {
         Self {
             principal_id: value.principal_id,
+            account_kind: AccountKind::from_wire(value.account_kind.as_deref()),
             display_name: value.display_name,
             handle: value.handle,
             avatar: value.avatar.map(AvatarRef::from),
@@ -2772,7 +2796,7 @@ mod tests {
             member_path("../admin-seats"),
             "/api/v1/staff/members/..%2Fadmin-seats"
         );
-        for name in ["staff.member", "staff.member.deleted"] {
+        for name in ["staff.member", "staff.member.deleted", "staff.member.bot"] {
             let json: Member = decode(&format!("{name}.json"));
             let bytes = std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
             assert_eq!(<Member as Decode>::decode(200, &bytes).unwrap(), json);
@@ -2780,6 +2804,46 @@ mod tests {
         let deleted: Member = decode("staff.member.deleted.json");
         assert_eq!(deleted.standing, "deleted");
         assert_eq!(deleted.handle, None);
+        assert_eq!(deleted.account_kind, Some(AccountKind::Member));
+
+        let bot: Member = decode("staff.member.bot.json");
+        assert_eq!(bot.account_kind, Some(AccountKind::Bot));
+
+        // Old Admin decoder shape without account_kind accepts the new bot payload.
+        #[derive(serde::Deserialize)]
+        struct OldMember {
+            principal_id: String,
+            standing: String,
+        }
+        let bot_bytes = std::fs::read(format!("{FIXTURES}/staff.member.bot.json")).unwrap();
+        let old: OldMember = serde_json::from_slice(&bot_bytes).unwrap();
+        assert_eq!(old.principal_id, bot.principal_id);
+        assert_eq!(old.standing, "active");
+    }
+
+    #[test]
+    fn member_account_kind_distinguishes_absence_and_unknown_values_in_both_codecs() {
+        let bytes = std::fs::read(format!("{FIXTURES}/staff.member.bot.pb")).unwrap();
+        let mut pb = proto::moderation::Member::decode(bytes.as_slice()).unwrap();
+        let mut json: serde_json::Value = decode("staff.member.bot.json");
+        for (raw, expected) in [
+            (None, None),
+            (Some("member"), Some(AccountKind::Member)),
+            (Some("bot"), Some(AccountKind::Bot)),
+            (Some("future_service"), Some(AccountKind::Unknown)),
+            (Some(""), Some(AccountKind::Unknown)),
+        ] {
+            if let Some(value) = raw {
+                json["account_kind"] = value.into();
+            } else {
+                json.as_object_mut().unwrap().remove("account_kind");
+            }
+            pb.account_kind = raw.map(str::to_owned);
+            let from_json: Member = serde_json::from_value(json.clone()).unwrap();
+            let from_pb = <Member as proto::Decode>::decode(200, &pb.encode_to_vec()).unwrap();
+            assert_eq!(from_json.account_kind, expected, "{raw:?}");
+            assert_eq!(from_json, from_pb, "{raw:?}");
+        }
     }
 
     #[test]

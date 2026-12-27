@@ -203,6 +203,8 @@ pub enum ReaderResponse {
     ReviewWithdrawn {
         work_id: String,
         author_name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_kind: Option<AccountKind>,
     },
 }
 
@@ -1400,6 +1402,27 @@ pub fn classify_public_read_bytes(status: u16, body: Option<&[u8]>) -> crate::fr
     classify_public_read_envelope(status, envelope.as_ref())
 }
 
+/// Declared account kind (`principals.kind`). `None` means absent/undeclared; unknown strings
+/// decode as [`Self::Unknown`] and are never treated as a confirmed member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountKind {
+    Member,
+    Bot,
+    #[serde(other)]
+    Unknown,
+}
+
+impl AccountKind {
+    pub fn from_wire(raw: Option<&str>) -> Option<Self> {
+        raw.map(|value| match value {
+            "member" => Self::Member,
+            "bot" => Self::Bot,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AuthorProjection {
@@ -1409,6 +1432,8 @@ pub enum AuthorProjection {
     },
     Unavailable {
         label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_kind: Option<AccountKind>,
     },
     #[serde(other)]
     Unsupported,
@@ -1451,6 +1476,8 @@ pub struct PublicAuthorRef {
     pub avatar: Option<profile::AvatarRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_moderator: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_kind: Option<AccountKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1663,6 +1690,7 @@ mod tests {
         assert!(cached.neutral, "a deleted label never rebuilds initials");
         let forged = AuthorProjection::Linked(Box::new(PublicAuthorRef {
             is_moderator: None,
+            account_kind: None,
             avatar: None,
             pen_name: name,
             handle: "ngay-nang".into(),

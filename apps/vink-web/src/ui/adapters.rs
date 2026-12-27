@@ -14,7 +14,7 @@ pub fn author_name(
             }),
         ),
         Some(AuthorProjection::Deleted { .. }) => ("Tài khoản đã xóa".into(), None),
-        Some(AuthorProjection::Unavailable { label }) => (label.clone(), None),
+        Some(AuthorProjection::Unavailable { label, .. }) => (label.clone(), None),
         Some(AuthorProjection::Unsupported) => ("Chưa xác nhận được tác giả".into(), None),
         None => (legacy_name.to_owned(), None),
     }
@@ -457,6 +457,7 @@ mod discussion_tests {
                 href: "/@lan-anh".into(),
                 avatar: None,
                 is_moderator: None,
+                account_kind: None,
             }));
         let mut linked: crate::contract::CommentDto =
             serde_json::from_value(serde_json::to_value(&linked).unwrap()).unwrap();

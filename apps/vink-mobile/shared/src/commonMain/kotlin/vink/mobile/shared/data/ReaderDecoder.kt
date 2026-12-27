@@ -4,6 +4,7 @@ import okio.IOException
 import vink.mobile.core.Document
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AccountKind
 import vink.mobile.core.reader.AssetId
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.AvatarRef
@@ -38,7 +39,11 @@ internal fun decodeReader(expected: WorkId, bytes: ByteArray): ReaderResult {
         reply.published != null -> reply.published.toReader(expected)
         reply.hidden != null -> ReaderOutcome.Hidden(expected)
         reply.author_deleted != null -> ReaderOutcome.AuthorDeleted(expected)
-        reply.review_withdrawn != null -> ReaderOutcome.ReviewWithdrawn(expected, reply.review_withdrawn.author_name)
+        reply.review_withdrawn != null -> ReaderOutcome.ReviewWithdrawn(
+            expected,
+            reply.review_withdrawn.author_name,
+            AccountKind.fromWire(reply.review_withdrawn.account_kind),
+        )
         else -> ReadFailure.Unreadable
     }
 }
@@ -84,9 +89,13 @@ private fun WireAuthor.toCore(): AuthorProjection = when {
             linked.pen_name, linked.handle, linked.href,
             linked.avatar?.let { AvatarRef(it.id, it.url_128, it.url_256) },
             linked.is_moderator,
+            AccountKind.fromWire(linked.account_kind),
         ),
     )
     deleted != null -> AuthorProjection.Deleted(deleted.label)
-    unavailable != null -> AuthorProjection.Unavailable(unavailable.label)
+    unavailable != null -> AuthorProjection.Unavailable(
+        unavailable.label,
+        AccountKind.fromWire(unavailable.account_kind),
+    )
     else -> AuthorProjection.Unsupported
 }

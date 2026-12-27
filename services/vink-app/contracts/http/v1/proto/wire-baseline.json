@@ -1148,6 +1148,13 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "2": {
+              "name": "account_kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -1430,6 +1437,13 @@
             "5": {
               "name": "is_moderator",
               "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "account_kind",
+              "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
@@ -7188,6 +7202,13 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "3": {
+              "name": "account_kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -11033,6 +11054,13 @@
             "11": {
               "name": "avatar",
               "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "12": {
+              "name": "account_kind",
+              "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null

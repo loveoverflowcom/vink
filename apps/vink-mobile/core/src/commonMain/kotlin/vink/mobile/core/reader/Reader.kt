@@ -33,7 +33,12 @@ sealed interface ReaderOutcome : ReaderResult {
     data class AuthorDeleted(override val workId: WorkId) : Replacement
 
     /** Moderation withdrew the public revision; the work still belongs to its author (O-17@r2). */
-    data class ReviewWithdrawn(override val workId: WorkId, val authorName: String) : Replacement
+    data class ReviewWithdrawn(
+        override val workId: WorkId,
+        val authorName: String,
+        /** `null` when absent/undeclared; distinct from [AccountKind.Member]. */
+        val accountKind: AccountKind? = null,
+    ) : Replacement
 }
 
 /**
@@ -104,10 +109,32 @@ sealed interface AuthorProjection {
     data class Deleted(val label: String) : AuthorProjection
 
     /** The account cannot be shown now; [label] is the attribution to show, without a link. */
-    data class Unavailable(val label: String) : AuthorProjection
+    data class Unavailable(
+        val label: String,
+        /** `null` when absent/undeclared; distinct from [AccountKind.Member]. */
+        val accountKind: AccountKind? = null,
+    ) : AuthorProjection
 
     /** A kind this build does not know: show neither a link nor a guessed label. */
     data object Unsupported : AuthorProjection
+}
+
+/** Account kind declared by the provider (`principals.kind`). `null` means absent/undeclared. */
+enum class AccountKind {
+    Member,
+    Bot,
+    /** A value this build does not know; never interpreted as [Member]. */
+    Unknown,
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): AccountKind? = when (raw) {
+            null -> null
+            "member" -> Member
+            "bot" -> Bot
+            else -> Unknown
+        }
+    }
 }
 
 /** Public author reference. Absent optional facts stay `null`, never a default. */
@@ -118,6 +145,8 @@ data class PublicAuthorRef(
     val avatar: AvatarRef?,
     /** `null` when the provider did not say; distinct from `false`. */
     val isModerator: Boolean?,
+    /** `null` when the provider did not say; distinct from [AccountKind.Member]. */
+    val accountKind: AccountKind? = null,
 )
 
 /** A preset avatar resolved by the provider. */

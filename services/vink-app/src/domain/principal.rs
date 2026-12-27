@@ -4,6 +4,7 @@
 //! principal. The App binds it to exactly one [`crate::domain::ids::PrincipalId`] and decides
 //! [`Standing`]. A [`PenName`] is display text: it changes freely and identifies nobody.
 
+use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
@@ -55,7 +56,8 @@ impl SubjectKey {
 
 /// What an account is (#1278). Fixed when the principal is created; PostgreSQL refuses a change, a
 /// binding of the other kind and any moderation role for a bot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PrincipalKind {
     Member,
     Bot,

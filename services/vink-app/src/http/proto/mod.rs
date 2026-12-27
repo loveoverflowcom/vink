@@ -176,6 +176,7 @@ impl From<&AuthorRef> for common_pb::PublicAuthorRef {
             href: author.href.clone(),
             avatar: author.avatar.as_deref().map(Into::into),
             is_moderator: author.is_moderator,
+            account_kind: author.account_kind.map(|kind| kind.as_str().to_owned()),
         }
     }
 }

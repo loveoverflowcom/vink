@@ -121,9 +121,9 @@ Phiên Staff và ghế Admin hiện hành.
 - `staff.moderation.member` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
 - Bộ lọc test: `staff_session::`
 - Điều kiện mount: `staff_origin`
-- Fixture: [staff.member.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.json), [staff.member.deleted.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.deleted.json)
+- Fixture: [staff.member.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.json), [staff.member.deleted.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.deleted.json), [staff.member.bot.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.bot.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.staff.moderation.v1.Member` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [staff.member.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.pb), [staff.member.deleted.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.deleted.pb), [staff.error.not_found.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.not_found.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+- Fixture Protobuf · [staff.member.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.pb), [staff.member.deleted.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.deleted.pb), [staff.member.bot.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.bot.pb), [staff.error.not_found.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.not_found.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
 ## `DELETE /api/v1/staff/members/{principal_id}/moderator`
 

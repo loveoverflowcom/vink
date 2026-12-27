@@ -202,6 +202,7 @@ fn ReaderLoaded(initial: crate::contract::ReaderResponse, return_href: String) -
             ReaderResponse::ReviewWithdrawn {
                 work_id,
                 author_name,
+                ..
             } => (2, Some((work_id, Some(author_name)))),
         }
     });

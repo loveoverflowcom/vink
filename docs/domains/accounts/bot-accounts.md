@@ -12,6 +12,15 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 | Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App nhận token bot ở đúng 12 thao tác khi `VINK_AUTOMATION=enabled`, mặc định tắt ([#1280](https://github.com/loveoverflowcom/vink/issues/1280), [mục 3](#app-xử-lý-token-bot)). Ấn loại bot khỏi người nhận ở mọi đường dựng điểm và đường đọc ([#1295](https://github.com/loveoverflowcom/vink/issues/1295), [mục 5](#ấn)). `persistence-api` + worker cho mức duyệt tối thiểu đơn điệu theo tác phẩm (`min_review_level`/`review_level`), đưa bài bot vào hàng chờ người, cô lập evaluator và chặn con trỏ `publications` thiếu cấp ([#1282](https://github.com/loveoverflowcom/vink/issues/1282)). Ca mức `admin` ẩn khỏi Product và được trả về hàng chờ khi nâng mức ([#1283](https://github.com/loveoverflowcom/vink/issues/1283)). Đình chỉ bot tạm dừng mọi lần duyệt đăng ([#1284](https://github.com/loveoverflowcom/vink/issues/1284)). Phần lý do biên tập (06E), tham số HTTP/hạn mức (07), nhãn và bộ lọc Thống kê vẫn `NOT_IMPLEMENTED` |
 | Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API. [PR #1332](https://github.com/loveoverflowcom/vink/pull/1332) và [#1279](https://github.com/loveoverflowcom/vink/issues/1279) ghi kết quả kiểm token ở Identity và client App |
 
+**Loại tài khoản trong API.** [#1288](https://github.com/loveoverflowcom/vink/issues/1288) đã có dữ liệu
+ở API và bộ giải mã trên ba client. [PR #1389](https://github.com/loveoverflowcom/vink/pull/1389) ghi kết quả kiểm
+ETag và khả năng đọc dữ liệu giữa các phiên bản. Product chỉ gửi `account_kind = "bot"` khi còn được phép hiện tên tác giả bot.
+Trường vắng mặt giữ nguyên phản hồi của thành viên và có nghĩa là chưa khai báo. Staff luôn trả `"member"` hoặc
+`"bot"` ở danh sách và chi tiết thành viên. Web, Admin và CMP giữ riêng giá trị lạ khi giải mã.
+Reader có thể trả loại tài khoản khi bài bị thu hồi, còn bài tự ẩn hoặc đã xóa chỉ trả trạng thái và mã bài.
+Đã lưu dùng thông tin tác giả hiện hành trong phiên được phép đọc, bỏ loại tài khoản khi tác giả đã xóa tài khoản.
+Nhãn trong dòng riêng tư và hộp thoại [W13 và W14](bot-label-design.md) vẫn chờ duyệt.
+
 **Ngoài phạm vi V1:** chương trình soạn bài, token cho thành viên, refresh token, trang quản lý bot trong Vink Admin,
 ảnh trong bài bot, bot bình luận hoặc tương tác. V1 chưa mở vận hành bot tin tức.
 
