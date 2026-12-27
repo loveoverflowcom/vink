@@ -1255,7 +1255,7 @@ async function rest(env) {
   await author.waitFor(`location.pathname === '/desk' && ['', '?tab=drafts'].includes(location.search) && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
   const wire = new Wire(author);
   try {
-    const trigger = `#desk-review-trigger-${work}`;
+    const trigger = `#desk-review-note-${work}`;
     await author.goto(`${base}/desk`);
     await author.waitFor(`document.querySelector('${trigger}')`, 'the work has its own review trigger');
     const countDetails = () => wire.count('GET', '/publication/review') +

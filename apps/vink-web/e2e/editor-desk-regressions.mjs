@@ -166,8 +166,8 @@ export async function firstDraftFormat(page, { args, check }) {
       '#842 the main link is named by its title and the row states “Bản nháp” ' + stage);
     check(await page.eval(`(() => {
       const card = document.querySelector('${row}'), pen = document.querySelector('${link}');
-      return card.querySelector('[title="Bản nháp"]') && !card.querySelector('[data-icon=lock-outline], .vk-author-work__metrics') &&
-        pen.getAttribute('href') === '/desk/${id}' && !pen.innerText.trim() &&
+      return !card.querySelector('[data-icon=insert-drive-file-outline], [data-icon=lock-outline], .vk-author-work__metrics') &&
+        pen.getAttribute('href') === '/desk/${id}' && pen.innerText.trim() === 'Sửa' &&
         pen.title === 'Sửa ' + ${JSON.stringify(label)} && pen.title === pen.ariaLabel;
     })()`), '#1189 the draft has an accessible pen and no lock or metrics ' + stage);
     const stamp = await page.eval(`(() => {

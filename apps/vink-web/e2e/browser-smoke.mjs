@@ -209,21 +209,30 @@ async function searchBarFocus(page) {
 async function draftSearchPill(page, theme) {
   const pill = await page.eval(`(() => {
     const input = document.querySelector('#draft-search');
-    const shell = input.closest('.vk-ui-search__shell'), status = document.querySelector('#draft-status-trigger');
-    const shellStyle = getComputedStyle(shell), statusStyle = getComputedStyle(status);
+    const shell = input.closest('.vk-ui-search__shell'), status = document.querySelector('#draft-status-trigger'), sort = document.querySelector('#draft-sort-trigger');
+    const shellStyle = getComputedStyle(shell), statusStyle = getComputedStyle(status), sortStyle = getComputedStyle(sort);
     const s = shell.getBoundingClientRect(), t = status.getBoundingClientRect();
+    const probe = document.body.appendChild(document.createElement('span'));
+    const surface = level => {
+      probe.style.backgroundColor = 'var(--vk-surface-container-' + level + ')';
+      return getComputedStyle(probe).backgroundColor;
+    };
+    const dark = ${JSON.stringify(theme)} === 'dark';
+    const toolFill = shellStyle.backgroundColor === surface(dark ? 'low' : 'high') &&
+      statusStyle.backgroundColor === surface(dark ? 'high' : 'highest') &&
+      statusStyle.backgroundColor === sortStyle.backgroundColor;
+    probe.remove();
     return {
       focused: document.activeElement === input,
-      // VDR-DESK-TABS@r2: the search is a sunken pill, apart from the connected filter pair.
-      ownFill: ![statusStyle.backgroundColor, 'rgba(0, 0, 0, 0)'].includes(shellStyle.backgroundColor),
+      toolFill,
       pill: parseFloat(shellStyle.borderTopLeftRadius) >= s.height / 2 && Math.abs(s.height - t.height) <= 1,
       perimeter: shellStyle.outlineStyle !== 'none' && parseFloat(shellStyle.outlineWidth) === 2,
       noUnderline: shellStyle.backgroundImage === 'none' &&
         getComputedStyle(input.closest('.vk-ui-search__query')).boxShadow === 'none',
     };
   })()`);
-  check(pill.focused && pill.ownFill && pill.pill && pill.perimeter && pill.noUnderline,
-    `${theme} Desk search: its own tonal pill, one 2px focus perimeter ${JSON.stringify(pill)}`);
+  check(pill.focused && pill.toolFill && pill.pill && pill.perimeter && pill.noUnderline,
+    `${theme} Desk search: tonal pill distinct from joined status/sort controls, one 2px focus perimeter ${JSON.stringify(pill)}`);
   await textContrast(page, theme, 'desk-search', ['#draft-search']);
 }
 
@@ -957,7 +966,7 @@ class Page {
             choices: bounds('#me .vk-appearance-region'),
             group: bounds('#page-theme') };
         })(),
-        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-menu:has(#draft-sort-trigger)') },
+        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools .vk-ui-menu:has(#draft-sort-trigger)') },
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
           toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
@@ -3765,7 +3774,7 @@ async function draftR6Hierarchy(page) {
       return !document.querySelector('#resume, #resume-title-toggle') && document.documentElement.scrollWidth<=innerWidth &&
         getComputedStyle(list).backgroundColor==='rgba(0, 0, 0, 0)' && rows.every((row,i)=>
           row.getAttribute('href')==='/desk/'+${JSON.stringify(cards)}[i].work_id+'/read' &&
-          row.closest('.vk-draft-row__title').textContent===${JSON.stringify(cards)}[i].title &&
+          row.querySelector('.vk-draft-row__title').textContent===${JSON.stringify(cards)}[i].title &&
           !row.textContent.includes('Phiên bản') && getComputedStyle(row).paddingLeft===getComputedStyle(row).paddingRight &&
           row.querySelectorAll('a,button,input').length===0);
     })()`), `#213 ${width}/${scale}/${theme}: no resume, full Unicode titles and exact IDs`);
@@ -3779,7 +3788,7 @@ async function draftR6Hierarchy(page) {
     await page.eval(`document.querySelector('.vk-draft-row__link').focus()`);
     await page.key('Tab'); await page.key('Tab', SHIFT);
     check(await page.eval(`(() => {
-      const row=document.querySelector('.vk-draft-row__link'), t=row.closest('.vk-draft-row__title');
+      const row=document.querySelector('.vk-draft-row__link'), t=row.querySelector('.vk-draft-row__title');
       return document.activeElement===row && row.matches(':focus-visible') && getComputedStyle(t).overflow==='visible' &&
         t.textContent===${JSON.stringify(title)} && parseFloat(getComputedStyle(row, '::after').outlineWidth)>=2;
     })()`), '#213 full NFD title expands on keyboard focus, including forced colors');
@@ -3959,7 +3968,7 @@ async function draftDashboard(page) {
     })()`), `Desk ${theme} ${width}/${scale}: prompt bar above one tool row that starts with search`);
     check(await page.eval(DIRECT_WRITE), `#1010 Desk ${theme} ${width}/${scale}: direct write action`);
     check(await page.eval(`(() => {
-      const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.closest('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
+      const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
       const t=title.getBoundingClientRect(), m=meta.getBoundingClientRect(), r=work.getBoundingClientRect(), h=document.querySelector('#heading').getBoundingClientRect();
       const style = getComputedStyle(title);
       // Literata can extend past the line box. Check the text against the card and metadata.
@@ -4012,7 +4021,7 @@ async function draftDashboard(page) {
       await page.eval(`document.querySelector('.vk-draft-row__link').focus()`); await page.key('Tab'); await page.key('Tab',SHIFT);
       const expanded = await page.eval(`(() => {
         const link = document.querySelector('.vk-draft-row__link'), active = document.activeElement;
-        const title = link.closest('.vk-draft-row__title'), style = getComputedStyle(title);
+        const title = link.querySelector('.vk-draft-row__title'), style = getComputedStyle(title);
         return { href: active.getAttribute('href'), focused: active === link && link.matches(':focus-visible'),
           overflow: style.overflow, clamp: style.webkitLineClamp };
       })()`);
@@ -4313,7 +4322,7 @@ async function draftDashboard(page) {
   await page.waitStatus('saved', 'Save submits the dirty editor and the server confirms it');
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('.vk-draft-row__link')`, 'return to dashboard');
-  check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}/read"]').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
+  check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}/read"] .vk-draft-row__title').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
   check((await (await fetch(args.base+'/api/v1/drafts/'+created[0])).json()).version===2, 'the real saved DTO version/CAS still advances without a visible version');
   // The same real row opens by keyboard and by a browser touch event, without a
   // second nested target or a tooltip/disclosure needed to read its full title.

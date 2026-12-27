@@ -328,8 +328,9 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const resubmitted = await submit(r2.data.revision_id, publicState.data.generation, 'markdown-reader-submit-r2');
     check(resubmitted.status === 200 && (await request(reviewer, readerAPI, { etag: live.etag })).status === 304, 'r1 remains current while r2 waits for a decision');
     await page.goto(author + '/desk');
-    const reviewTrigger = `#desk-review-trigger-${work}`;
+    const reviewTrigger = `#desk-review-note-${work}`;
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
+    check(await page.eval(`!document.querySelector('#desk-review-trigger-${work}')`), 'AC-03 no duplicate shield for pending r2');
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Bản khác đang công khai')`, '#706 r2 pending preserves r1 public pointer');
     const r8 = await page.eval(`(() => {
@@ -432,12 +433,14 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       && changed.data.document.source === changedSource && changed.data.tags[0].tag_id === nextTag.tag_id,
     'a new public pointer changes JSON and keeps the stable URL');
     await page.goto(author + '/desk');
-    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row with the long real decision message');
-    await page.click(reviewTrigger);
+    const approvedTrigger = `#desk-review-trigger-${work}`;
+    await page.waitFor(`document.querySelector('${approvedTrigger}')`, '#706 Desk row with the long real decision message');
+    check(await page.eval(`!document.querySelector('${reviewTrigger}')`), 'AC-03 approved r2 no longer offers a pending review link');
+    await page.click(approvedTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message__text')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 Desk long decision message');
     await reviewMessageMatrix(page, check, longReason, 'desk');
     await page.key('Escape');
-    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 long Desk message returns focus');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${approvedTrigger}')`, '#706 long Desk message returns focus');
     const thirdSave = await put(draftApi, {expected_version:edited.data.version, document:{format:'markdown', source:'# [Mẫu] Bản thứ ba\n\nMột bản mới chờ xét.'}});
     check(thirdSave.status === 200, '#706 saves a distinct third revision draft');
     const r3 = await capture(thirdSave.data.version, changedTags.data.version, 'markdown-reader-r3');

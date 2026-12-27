@@ -137,7 +137,11 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         return;
                     }
                     if intent == Intent::Refresh && answer.is_ok() {
-                        crate::pages::list_position::preserve(".vk-draft-row", "draft-list-title");
+                        crate::pages::list_position::preserve_with_replacement(
+                            ".vk-draft-row",
+                            "draft-list-title",
+                            desk_review::alternate_trigger_id,
+                        );
                     }
                     // Read focus before the commit, which can hide the tools or the list.
                     let active = document().active_element();
@@ -230,8 +234,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             let requested = if current.filters() {
                 (applied.get(), sort.get(), status.get(), current)
             } else {
-                // “Bản nháp” has no tools: the newest draft always comes first.
-                (String::new(), DraftSort::Recent, StatusFilter::ALL, current)
+                // Only the sort order applies on the drafts tab.
+                (String::new(), sort.get(), StatusFilter::ALL, current)
             };
             desk_return.keep_place(super::DeskPlace {
                 scope: scope.get_value(),
@@ -459,7 +463,13 @@ fn row_id(work_id: &str) -> String {
 fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
     use wasm_bindgen::JsCast;
 
-    if event.ctrl_key() || event.meta_key() || event.shift_key() {
+    if event.default_prevented()
+        || event.button() != 0
+        || event.ctrl_key()
+        || event.meta_key()
+        || event.shift_key()
+        || event.alt_key()
+    {
         return None;
     }
     let link = event
@@ -468,6 +478,19 @@ fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
         .ok()?
         .closest("a[href]")
         .ok()??;
+    // Chromium also sends a click after dragging to select link text. Keep that selection
+    // without navigating or recording a return position. Keyboard activations have detail 0.
+    if event.detail() > 0
+        && link.matches(".vk-draft-row__link").unwrap_or(false)
+        && let Some(selection) = window().get_selection().ok().flatten()
+        && !selection.is_collapsed()
+        && selection
+            .anchor_node()
+            .is_some_and(|node| link.contains(Some(&node)))
+    {
+        event.prevent_default();
+        return None;
+    }
     if link
         .dyn_ref::<web_sys::HtmlAnchorElement>()
         .is_none_or(|a| a.pathname() == crate::routes::DESK_PATH)
@@ -531,7 +554,7 @@ fn recover_desk_search_focus(show_tools: Signal<bool>) {
         } else {
             "desk-title"
         };
-        // “Bản nháp” has no tools: focus falls back to the desk title.
+        // On “Bản nháp”, prefer the sort control when the search field is absent.
         if let Some(control) = doc
             .get_element_by_id(id)
             .filter(available)
@@ -703,24 +726,25 @@ fn AuthorWorkListView(
             <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
                 aria-labelledby=move || tab_id(tab.get())>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
-                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get() || !tab.get().filters()>
-                    // Search, status filter and sort belong to “Đã đăng” only. “Bản nháp” holds a few
-                    // drafts and always lists the newest first.
+                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                    // “Đã đăng” keeps search, status and sort; “Bản nháp” keeps only sorting.
                     <Show when=move || tab.get().filters()>
                         {search.run()}
-                        <div class="vk-draft-tools__pair">
-                        <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
-                            text=Signal::derive(move || status.get().label.to_string())
-                            selected=Signal::derive(move || status.get().value.to_string())
-                            items=status_items.clone()
-                            on_select=on_status />
+                    </Show>
+                    <div class="vk-draft-tools__pair" data-joined=move || if tab.get().filters() { "true" } else { "false" }>
+                        <Show when=move || tab.get().filters()>
+                            <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
+                                text=Signal::derive(move || status.get().label.to_string())
+                                selected=Signal::derive(move || status.get().value.to_string())
+                                items=status_items.clone()
+                                on_select=on_status />
+                        </Show>
                         <Menu id="draft-sort" label="Sắp xếp" icon=IconName::Sort
                             text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
                             selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
                             items=sort_items.clone()
                             on_select=on_sort />
-                        </div>
-                    </Show>
+                    </div>
                 </div>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
                     <Show when=move || tab.get().filters()>{name_filter.run()}</Show>

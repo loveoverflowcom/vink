@@ -3,6 +3,16 @@
 use leptos::prelude::*;
 
 pub(super) fn preserve(rows: &str, fallback: &str) {
+    preserve_with_replacement(rows, fallback, |_| None);
+}
+
+/// When controls alternate after a refresh, the caller can name the equivalent control
+/// in the same row. A user who has already moved focus always keeps it.
+pub(super) fn preserve_with_replacement(
+    rows: &str,
+    fallback: &str,
+    replacement: fn(&str) -> Option<String>,
+) {
     use wasm_bindgen::JsCast;
     let Some(active) = document().active_element() else {
         return;
@@ -61,6 +71,7 @@ pub(super) fn preserve(rows: &str, fallback: &str) {
                 if !id.is_empty() {
                     return document()
                         .get_element_by_id(&id)
+                        .or_else(|| document().get_element_by_id(&replacement(&id)?))
                         .filter(|el| row.contains(Some(el)));
                 }
                 let links = row.query_selector_all("a").ok()?;

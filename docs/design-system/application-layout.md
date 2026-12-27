@@ -145,10 +145,10 @@ có tên.
 nút mở hay đóng ô tìm. `#draft-search` là công cụ đầu của `#draft-tools`, đứng trước
 [Trạng thái và Sắp xếp](../domains/writing/desk-pagination-design.md), dưới thanh gợi mở. Ô giãn chiếm phần còn lại
 của hàng (cơ sở 12rem, tối đa 216 px cho phần cơ sở). Ở 834 và 1440 px, ba công cụ mặc định cùng hàng.
-Ở 320 và 390 px, ô tìm chiếm trọn hàng đầu. Hai Select căn cuối ở hàng sau và có thể
-tách dòng khi phóng chữ để giữ nguyên nhãn.
+Ở 320 và 390 px, ô tìm chiếm trọn hàng đầu. Hai nút chia đều hàng sau và có thể
+tách dòng khi phóng chữ.
 Dưới hàng công cụ là dòng trạng thái: “Đang lọc theo …” kèm “Bỏ lọc tên”, rồi số kết quả.
-Ô dùng cùng pill tonal với hai Select: cao 48 px, bán kính `radius.full`, nền `surface-container-low`.
+Ô tìm cao 48 px, bo 24 px và dùng nền riêng theo §5.5.
 Focus vẽ viền 2 px quanh cả pill (shell dùng chung của SearchField), viền hệ thống khi forced colors.
 Áp dụng cho 320/390/834/1440 px, sáng/tối, cỡ chữ 100%/150% và stress 200%.
 
@@ -267,17 +267,13 @@ Region #drafts — Tác phẩm của bạn
 - **Thanh bộ lọc:** đặt dưới thanh gợi mở khoảng 16 px; bên trái là trạng thái/số kết quả, bên phải là hai bộ chọn `Trạng thái` và `Sắp xếp` với nền dịu (`surface-container-low` + `on-surface-variant`) để giữ thứ tự chú ý `lời mời viết → tác phẩm → công cụ lọc`. Khoảng cách từ bộ lọc đến `#draft-results` là 16–20 px.
 - **Trạng thái trống:** giữ artwork và câu giới thiệu hiện tại, đặt thanh gợi mở ngay dưới lời giới thiệu, ẩn bộ lọc, bảo đảm toàn màn hình chỉ có một hành động tạo bài. Kiểm chứng ở 320 px, 1440 px, Light/Dark và phóng chữ 200%.
 
-### 5.5. Hai tab và thẻ tác phẩm v3 ([`VDR-DESK-TABS@r1`](../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml))
+### 5.5. Hai tab và hàng phẳng Bàn viết
 
-**Hình của hàng và công cụ (r2):** [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) đã thay thẻ v3
-bằng [hàng phẳng của Bàn viết](../domains/discovery/work-list-design.md#bàn-viết) ([#1371](https://github.com/loveoverflowcom/vink/issues/1371)). Số đo, dải báo, khiên và thứ tự Tab
-đọc ở đó. Phần dưới giữ quy tắc chia tab, lọc, tìm và nội dung từng dòng.
-
-Quyết định sản phẩm `PRODUCT_CONFIRMED` ngày 18/12/2026, nguồn thiết kế là canvas “Bàn viết và Thông báo —
-phương án sửa” (artboard D1, thẻ v3 PA2, thẻ dùng chung). Phần này thay §5.3 và delta R8 ở §5.4 về
-hình thức thẻ, thay vị trí của `#draft-status` và `#draft-search`; giữ thanh gợi mở, phân trang,
-phục hồi và quyền của §5.1–§5.4. Khi phần dưới khác code đang chạy, coi đây là mục tiêu cho đến khi
-[sổ hiện trạng](../domains/writing/writing-desk-design.md#hai-tab-và-thẻ-v3) ghi đã triển khai.
+[`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) được duyệt ngày 26/12/2026.
+[#1371](https://github.com/loveoverflowcom/vink/issues/1371) giữ cách chia tab, tìm và lọc của
+[r1](../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml), thay thẻ và hàng công cụ ở §5.3–§5.4.
+Thanh gợi mở, phân trang, phục hồi và quyền vẫn theo §5.1–§5.4.
+Xem [hiện trạng triển khai](../domains/writing/writing-desk-design.md#hai-tab-và-hàng-phẳng-bàn-viết).
 
 ```text
 Region #drafts — Tác phẩm của bạn
@@ -290,7 +286,7 @@ Region #drafts — Tác phẩm của bạn
                        Bản nháp: chỉ #draft-sort
     Row trạng thái lọc — “Đang lọc theo …” · Bỏ lọc tên (chỉ Đã đăng) · số kết quả
     Region [data-testid=desk-tab-empty] — tab trống trong khi tab kia có bài: câu ngắn + “Xem N …”
-    List #draft-results — hàng phẳng
+    List #draft-results — các hàng tác phẩm phẳng
 ```
 
 **Chia tab theo lịch sử công khai.** “Đã đăng” gồm bài đang có bản công khai, bài đã từng công khai
@@ -303,32 +299,52 @@ hay bị từ chối không đưa bài đã đăng sang tab khác. Không có ta
 phiên. Tab dùng mẫu WAI tablist: mũi tên trái/phải đổi tab và chọn luôn, Home/End về đầu/cuối, mỗi
 tabpanel có `aria-labelledby`. Đổi tab không đổi focus khỏi tablist.
 
-- **Dòng đầu:** trạng thái giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip:
-  tab “Đã đăng” đã nói điều đó, chữ chỉ còn cho trình đọc màn hình (20/12/2026). Thể loại và thời gian dùng
-  `on-surface-variant`; tím chỉ cho nút, liên kết và tín hiệu chờ.
-- **Số liệu:** tên đầy đủ cho trình đọc màn hình và tooltip. Bàn viết giữ số đầy đủ và “0” (VIEW-12).
-  Lượt xem chưa có số giữ quy tắc R7.
-- **Khiên kiểm duyệt:** chỉ có khi bài có ngữ cảnh kiểm duyệt và chưa có dải báo dẫn tới đó. Chờ duyệt: nền
-  `primary-container` và chấm báo; không được duyệt: nền `tertiary-container` và chấm báo; còn lại nền trong
-  suốt. `aria-label` và tooltip: “Xem kiểm duyệt”, “Xem kiểm duyệt: có bản đang chờ”, “Xem kiểm duyệt: có
-  bản không được duyệt”. Mở cùng chi tiết như §5.3.
-- **Dải báo:** chữ nhìn thấy, rồi phần chỉ trình đọc màn hình đọc: “Bản sửa đang chờ duyệt” (Người đọc vẫn thấy
-  bản đang đăng. Xem kiểm duyệt) · “Không được duyệt” (bài đang đăng: Người đọc vẫn thấy bản đang đăng; bài chưa
-  đăng: Sửa rồi gửi lại được. Xem lý do) · “Đang ẩn khỏi Khám phá và hồ sơ” (Chỉ bạn thấy. Xem kiểm duyệt). Cả
-  dải mở chi tiết kiểm duyệt (`/desk?review=…`), chỉ khi có ngữ cảnh. Khi tên bản đang đăng khác tên nháp, câu
-  nối thêm “· đang đăng “…””; không có gì chờ thì dải chỉ ghi “Người đọc đang thấy “…”” và không có đích. Không ghi
-  ngày vì danh sách chưa có thời điểm gửi của revision. Bản sửa chờ hoặc bị từ chối của bài đang đăng không
-  thành nhãn thứ hai.
-- Không có menu ⋮ (#810), không có liên kết “Đọc” (D-02), không có “Bản công khai: …” riêng khi tên
-  trùng; khi khác tên, dải ghi chú nêu tên bản đang đăng.
-- Kiểm ở 320/390/834/1440 px, Light/Dark, chữ 100/150/200%: không tràn ngang, khiên và Sửa ≥48 px.
+**Hàng phẳng Bàn viết (`VDR-DESK-TABS@r2`, #1371).** Chữ thẳng trên nền `bg-page`, không thẻ, không bo góc,
+không bóng; các hàng cách nhau bằng nét 1 px `outline-variant` (hàng đầu không có nét). Số đo và số
+liệu đối chiếu ở [work-list-design.md](../domains/discovery/work-list-design.md#bàn-viết).
+
+```text
+Row #draft-tools — Đã đăng: viên tìm + cặp nút nối (Trạng thái · Sắp xếp); Bản nháp: chỉ Sắp xếp
+List #draft-results — chữ thẳng trên bg-page, không thẻ, không khe giữa các hàng
+  Item .vk-draft-row > .vk-author-work[data-review]
+    Row .vk-author-work__eyebrow — trạng thái và ngày
+    Link .vk-draft-row__link — khi có đích đọc, tên truy cập là nhan đề
+      H3 .vk-draft-row__title — Literata 21/600
+      P .vk-author-work__excerpt — Literata 15/1,55, tối đa 2 dòng, giữ xuống dòng của thơ (khi có chữ)
+    Link|P .vk-author-work__note — dải báo bo 12 px, cao từ 48 px; khi có đích kiểm duyệt thì cả dải là liên kết có mũi tên
+    Row .vk-author-work__foot — kéo lên 4 px; nhóm trái: Sửa (cả hai tab) + khiên (chỉ khi không có dải báo liên kết); nhóm phải: số liệu
+```
+
+- **Hàng công cụ (`#draft-tools`):** ô tìm `#draft-search` là viên riêng (cao 48 px, bo 24 px, nền `surface-container-high`
+  khi sáng / `surface-container-low` khi tối). Cặp nút nối `#draft-status` (góc 24/8/8/24) và `#draft-sort`
+  (góc 8/24/24/8, cách nhau 2 px, icon `sort`) dùng nền `surface-container-highest` khi sáng / `surface-container-high` khi tối,
+  chữ 13/400 `on-surface`, icon 18 px `on-surface-variant`. Khi lọc trạng thái, `#draft-status` chuyển sang
+  `primary-container` / `on-primary-container`. Tab “Bản nháp” chỉ hiện `#draft-sort` bo 24 px. Khi vùng danh sách
+  rộng tối đa 480 px, ô tìm chiếm hàng trên và cặp nút chia đều hàng dưới. Từ 300 px trở xuống, ẩn icon đầu nút.
+- **Dòng đầu:** giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip (“Đã đăng” chỉ cho
+  trình đọc màn hình). Ở “Bản nháp”, nháp riêng thông thường chỉ hiện ngày. “Bản nháp” và “Cập nhật” dành cho trình đọc màn hình.
+  Các trạng thái cần chú ý như chờ duyệt vẫn hiện.
+- **Số liệu:** đặt ngoài liên kết chính ở mép phải hàng cuối. Cả ba icon (`pen-flight`, `chat-bubble-outline`,
+  `visibility-outline`) 20 px, số 14/400 chữ số đều cột, `on-surface-variant`, icon cách số 5 px, các số cách nhau
+  14 px. Thiếu chỗ thì xuống dưới và vẫn căn phải. Bàn viết giữ số đầy đủ và “0” (VIEW-12).
+- **Dải báo và khiên kiểm duyệt:** dải hiện một câu ngắn — “Bản sửa đang chờ duyệt”, “Không được duyệt” (thêm
+  ` · đang đăng “…”` khi tên công khai khác tên nháp) hoặc “Đang ẩn khỏi Khám phá và hồ sơ”; phần giải thích
+  (ví dụ “Người đọc vẫn thấy bản đang đăng.”) giữ cho trình đọc màn hình. Khi có ngữ cảnh kiểm duyệt và dải dẫn
+  tới `/desk?review=…`, cả dải là liên kết có mũi tên cuối và **bỏ khiên**. Khi có ngữ cảnh nhưng không có dải
+  liên kết, giữ khiên 48 × 48 (icon 20 px `primary`, chấm báo viền `bg-page`). Đóng hộp kiểm duyệt trả tiêu điểm
+  về dải hoặc khiên còn lại của cùng bài. Nếu cả hai biến mất thì về `#desk-title`. Khi danh sách tự tải lại ngoài hộp,
+  tiêu điểm chuyển theo dải hoặc khiên thay thế, nếu mất cả hai thì về `#draft-list-title`.
+- **Hành động Sửa:** nút chữ màu `primary`, cao 48 px, icon 20 px, chữ “Sửa” hiện ở cả “Đã đăng” và “Bản nháp”,
+  lùi trái 12 px để icon thẳng mép với nhan đề. Khi thiếu nháp, hàng ghi “Không có bản nháp để sửa” và bỏ nút.
+- **Khung chờ:** `DeskLoading` và `draft-scope-loading` dùng `SkeletonShape::WorkRow`.
+- Thứ tự Tab: nhan đề → dải báo (nếu là liên kết) → Sửa → khiên (nếu còn). Kiểm ở 320/390/834/1440 px, Light/Dark,
+  chữ 100/200%: không tràn ngang.
 
 Phần dùng chung `WorkTitle`, `WorkExcerpt`, `WorkStats` cũng áp cho Khám phá và hồ sơ ở §4, số theo
-`VDR-WORK-VIEWS@r6`. Hiện trạng (#1346, 26/12/2026, [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml)):
-Khám phá và Đang theo dõi đã chuyển sang [hàng phẳng](../domains/discovery/work-list-design.md) với nhan đề 21/600,
-dòng dạng bài · ngày không nền viên ở trên nhan đề, trích đoạn tối đa 4 dòng (15 hẹp / 17 rộng từ 32 rem), hàng cuối
-đặt tác giả bên trái và `PublicWorkStats` biến thể `Quiet` (icon 20 px, số 14/400, màu phụ) ở mép phải. Hồ sơ giữ
-danh sách phẳng và dùng cùng `PublicWorkStats` biến thể `Quiet` căn mép phải. Bàn viết dùng cùng khung hàng (#1371).
+`VDR-WORK-VIEWS@r6`. Hiện trạng (#1346, #1371, 26/12/2026, [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml)):
+Khám phá, Đang theo dõi và Bàn viết Web đã chuyển sang [hàng phẳng](../domains/discovery/work-list-design.md).
+Khám phá đặt tác giả bên trái và `PublicWorkStats` biến thể `Quiet` ở mép phải; Bàn viết đặt Sửa/khiên bên trái
+và số liệu đầy đủ bên phải. Hồ sơ giữ danh sách phẳng và dùng cùng `PublicWorkStats` biến thể `Quiet` căn mép phải.
 
 ## 6. Interaction và kiểm lại theo owner
 

@@ -224,7 +224,7 @@ mod tests {
             assert_eq!(link.label, label, "{case}");
             assert_eq!(
                 link.id,
-                format!("desk-review-trigger-{}", work.work_id),
+                format!("desk-review-note-{}", work.work_id),
                 "{case}"
             );
         }

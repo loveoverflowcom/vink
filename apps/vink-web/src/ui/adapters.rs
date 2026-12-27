@@ -750,8 +750,7 @@ pub fn author_work_summary(
         public,
         views,
         excerpt,
-        // The strip opens the same review as the shield, only where it is offered. It takes the
-        // shield's id so closing the dialog returns focus to whichever of the two is there.
+        // A linked strip replaces the shield, keeping a distinct id for focus recovery.
         note: note.map(|(tone, text, detail, label)| AuthorWorkNote {
             tone,
             text,
@@ -759,7 +758,7 @@ pub fn author_work_summary(
             link: label
                 .filter(|_| work.shows_review_action())
                 .map(|label| AuthorWorkNoteLink {
-                    id: crate::pages::desk_review::trigger_id(&work.work_id),
+                    id: crate::pages::desk_review::note_trigger_id(&work.work_id),
                     href: crate::routes::desk_review_href(&work.work_id),
                     label,
                 }),

@@ -7,8 +7,8 @@ LayoutSpec r2, 26/12/2026 · bộ thiết kế trên Drive: [vink-1346-work-list
 | --- | --- |
 | Sản phẩm | [`VDR-DESK-TABS@r1`](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) đã chọn danh sách phẳng cho Khám phá và hồ sơ. Ngày 26/12/2026 chủ sản phẩm muốn dùng khung tablet của CMP cho cả Web. Khung này để tác giả và số liệu ở cuối hàng, khác r1. Cùng ngày chủ sản phẩm muốn Bàn viết theo cùng khung, thao tác ở cuối hàng, icon số liệu to hơn. Tất cả ghi trong [`VDR-DESK-TABS@r2`](../../decisions/proposals/writing/VDR-DESK-TABS.r2.toml), [đã được chủ sản phẩm duyệt ngày 26/12/2026](../../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) (`PRODUCT_CONFIRMED`). |
 | Mốc thị giác | `NO_APPROVED_REFERENCE` |
-| Triển khai | Khám phá Web (Tất cả, Đang theo dõi, lọc thẻ, kết quả tìm), khung chờ `SkeletonShape::WorkRow` và số liệu `WorkStatsVariant::Quiet` ở hồ sơ đã có mã ([#1346](https://github.com/loveoverflowcom/vink/issues/1346)). Bàn viết Web đã có mã ([#1371](https://github.com/loveoverflowcom/vink/issues/1371)). Chưa có mã: [#1347](https://github.com/loveoverflowcom/vink/issues/1347) và [#1348](https://github.com/loveoverflowcom/vink/issues/1348) cho CMP (`WorkCard` của CMP đang là mặt nền bo góc). |
-| Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. Lượt thử dùng cỡ số liệu r2. Bàn viết do lane `cargo xtask verify web --scenario desk` kiểm trên trang thật với PostgreSQL và Chromium: chữ dải báo, một đường mở kiểm duyệt, vùng bấm cả hàng, thứ tự Tab, tiêu điểm khi đóng hộp và bố cục từ 320 đến 1440 px. Safari, máy thật và trình đọc màn hình thật cũng **NOT_RUN** với Bàn viết. |
+| Triển khai | Web đã có hàng phẳng ở Khám phá, khung chờ `SkeletonShape::WorkRow` và số liệu `WorkStatsVariant::Quiet` ở hồ sơ ([#1346](https://github.com/loveoverflowcom/vink/issues/1346)). Bàn viết Web dùng `AuthorWorkRow`, bỏ khiên trùng đích với dải báo và gom hai nút lọc, sắp xếp ở tab Đã đăng ([#1371](https://github.com/loveoverflowcom/vink/issues/1371)). Trên CMP, [#1377](https://github.com/loveoverflowcom/vink/pull/1377) đã thêm mẫu Bàn viết có hàng phẳng cho [#1348](https://github.com/loveoverflowcom/vink/issues/1348). Khám phá CMP vẫn dùng thẻ bo góc, chờ [#1347](https://github.com/loveoverflowcom/vink/issues/1347). |
+| Kiểm chứng | CSS chênh lệch đã áp thử lên Khám phá thật (`develop@7296581`, dữ liệu mẫu, Chromium) ở 280, 390, 834 và 1440 px, chữ 100%, 150%, 200%, sáng và tối, kết quả tìm, lọc thẻ và tiêu điểm bàn phím: không tràn ngang, không chồng chữ. CMP, Safari, máy thật, trình đọc màn hình và các trang Đang theo dõi, hồ sơ là **NOT_RUN**. Lượt thử dùng cỡ số liệu r2. Bản dựng HTML của Bàn viết đã được xem ở 320, 390 và 768 px, chữ 100%, 150%, 200%, sáng và tối. Xem kết quả trên Bàn viết Web theo từng commit ở [PR #1393](https://github.com/loveoverflowcom/vink/pull/1393). |
 
 Áp dụng cho Tất cả, Đang theo dõi, kết quả tìm tác phẩm, trang thẻ và danh sách tác phẩm của hồ sơ. Hồ sơ trên Web đã phẳng sẵn:
 chỉ đưa số liệu về cỡ, màu và mép phải như bảng dưới, không thêm tên tác giả. Bàn viết dùng cùng khung với các khác biệt ở [mục riêng](#bàn-viết). Không áp dụng cho Đã lưu,
@@ -55,17 +55,18 @@ Giá trị thuộc [tokens.json](../../../packages/ui-system/shared/tokens.json)
 ## Bàn viết
 
 ```text
-Row #draft-tools — chỉ ở Đã đăng; Bản nháp chỉ có Sắp xếp
+Row #draft-tools — Đã đăng có đủ ba công cụ, Bản nháp chỉ có Sắp xếp
   Search #draft-search — viên riêng, chiếm phần còn lại
   Group — cặp nút nối: Trạng thái · Sắp xếp
 List #draft-results — chữ thẳng trên bg-page
   Item
-    Row meta — [Chỉ mình tôi | Đã ẩn | …] · thể loại (khi có) · Cập nhật + ngày; Bản nháp chỉ hiện ngày
-    H3 title — liên kết chính
-    Text excerpt — tối đa 2 dòng
-    Link review-note — khi bản gửi đang chờ hoặc bị từ chối, bài bị ẩn; cả dải mở kiểm duyệt
+    Row meta — [Chỉ mình tôi | Đã ẩn | …] · thể loại (khi có) · Cập nhật + ngày; nháp riêng thông thường chỉ hiện ngày
+    Link — khi có đích đọc, tên truy cập lấy từ nhan đề
+      H3 title
+      Text excerpt — tối đa 2 dòng, cho phép bôi đen
+    Link hoặc Text review-note — cả dải mở kiểm duyệt khi có đích, dải chỉ báo khác tên giữ dạng chữ
     Row foot
-      Group actions — Sửa, khiên (Web, khi có ngữ cảnh và chưa có dải báo)
+      Group actions — Sửa (khi có nháp), khiên (Web, khi có ngữ cảnh và chưa có dải báo liên kết)
       Group stats — khi bài từng công khai; mép phải
 ```
 
@@ -78,10 +79,10 @@ List #draft-results — chữ thẳng trên bg-page
 | Dải báo | cao từ 48, bo 12, icon 20, chữ 14/500, mũi tên ở cuối; nền chờ `secondary-container`, từ chối `tertiary-container`, ẩn `surface-container-high`; dải không có đích thì không có mũi tên |
 | Ô tìm (Web) | cao 48, bo 24, icon 22, chữ 15; nền `surface-container-high` khi sáng, `surface-container-low` khi tối |
 | Nút trạng thái (Web) | cao 48, góc 24/8/8/24; nền `surface-container-highest` khi sáng, `surface-container-high` khi tối; đang lọc: `primary-container` |
-| Nút sắp xếp (Web) | cao 48, góc 8/24/24/8, cách nút trạng thái 2; nền như nút trạng thái lúc chưa lọc; icon sắp xếp chưa có trong [icons.json](../../../packages/ui-system/shared/icons.json) |
+| Nút sắp xếp (Web) | cao 48, góc 8/24/24/8, cách nút trạng thái 2, bo cả bốn góc 24 khi đứng riêng ở Bản nháp; nền như nút trạng thái lúc chưa lọc; icon `sort` trong [icons.json](../../../packages/ui-system/shared/icons.json) |
 | Chữ hai nút | `type.caption` 13/400, `on-surface`; icon 18 `on-surface-variant`; đang lọc: cả chữ và icon `on-primary-container` |
 
-Dưới 480 px của vùng danh sách, ô tìm chiếm một hàng, cặp nút chia đều hàng dưới. Chữ lớn thì cặp nút tự xuống dòng.
+Khi vùng danh sách rộng tối đa 480 px, ô tìm chiếm một hàng, cặp nút chia đều hàng dưới. Chữ lớn thì cặp nút tự xuống dòng.
 Thứ tự Tab: nhan đề, dải báo, Sửa, khiên. CMP giữ màn Tìm và bảng Lọc riêng theo [đặc tả mobile](https://github.com/loveoverflowcom/vink/blob/22c06ce1629b2e24e4c83688b6e80597b9825917/docs/design-system/mobile-screens.md#bàn-viết).
 
 ## Trạng thái
@@ -116,4 +117,5 @@ Nét ngăn hàng chỉ đạt 1,31 (sáng) và 2,05 (tối). Nét là trang trí
   [Kiểm thử Khám phá](../../../apps/vink-web/e2e/discovery-smoke.mjs) và [Đang theo dõi](../../../apps/vink-web/e2e/following-feed-smoke.mjs)
   đối chiếu vị trí hàng đầu với khung chờ. [Kiểm thử hồ sơ](../../../apps/vink-web/e2e/author-profile-smoke.mjs) kiểm tra vị trí và cỡ số liệu.
 - Bàn viết do `AuthorWorkRow` trong [patterns Web](../../../packages/ui-system/patterns/leptos/src/author_work.rs) và luật `.vk-author-work` phụ trách.
-  CMP dùng `WorkCard` trong [Patterns.kt](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt) và mẫu `screen.explore`.
+- Mẫu Bàn viết CMP dùng `DeskRow` trong [DeskSample.kt](../../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview/DeskSample.kt).
+  Mẫu `screen.explore` dùng `WorkCard` trong [Patterns.kt](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt).

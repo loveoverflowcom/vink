@@ -307,12 +307,16 @@ pub fn AuthorWorkRow(
     #[prop(optional, into)] draft: Signal<bool>,
     #[prop(optional)] review_action: Option<Children>,
 ) -> impl IntoView {
-    // Flat row (VDR-DESK-TABS@r2): eyebrow (status · time) → title → excerpt → strip → foot.
-    // The title is the one main link and its overlay covers the row (#1153: the row reads
-    // first); strip, “Sửa” and shield sit above the overlay as siblings, never nested.
-    let title = move || {
+    // CHOICE-01 B: keep selectable text inside the native read link. The explicit name
+    // excludes the excerpt, and the same content stays visible when there is no read target.
+    let content = move || {
         view! {
-            {move || work.get().title}
+            <h3 class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>
+                {move || work.get().title}
+            </h3>
+            {move || work.get().excerpt.map(|text| view! {
+                <p class="vk-author-work__excerpt m-0 wrap-anywhere" data-testid="author-work-excerpt">{text}</p>
+            })}
         }
     };
     let note = Memo::new(move |_| work.with(|w| w.note.clone()));
@@ -320,10 +324,7 @@ pub fn AuthorWorkRow(
         <div class="vk-author-work" data-review=move || work.with(|w| w.review.id())>
             <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
                 <Show when=move || draft.get()>
-                    <span class="inline-flex" title="Bản nháp">
-                        <Icon name=IconName::InsertDriveFileOutline size=IconSize::Small />
-                        <span class="vk-ui-visually-hidden">"Bản nháp"</span>
-                    </span>
+                    <span class="vk-ui-visually-hidden">"Bản nháp"</span>
                 </Show>
                 {move || work.get().status.into_iter().filter(|label| !draft.get() || label.kind != AuthorWorkLabelKind::Private).map(|label| {
                     // The “Đã đăng” tab already says it: a live public work shows no chip and
@@ -345,24 +346,18 @@ pub fn AuthorWorkRow(
                         </span>
                     }.into_any()
                 }).collect_view()}
-                // In “Bản nháp” the folded-page icon already says what the time is; the word
-                // stays for assistive technology only.
+                // The draft tab shows just the date. Keep “Cập nhật” for assistive technology.
                 <span class="vk-author-work__time">
                     <span class:vk-ui-visually-hidden=move || draft.get()>"Cập nhật "</span>
                     {move || view! { <Timestamp instant=work.get().updated_at /> }}
                 </span>
             </div>
-            <h3 class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>
-                <Show when=move || work.with(|w| w.view_href.is_some()) fallback=title>
-                    // A plain anchor: the Standalone link would force label type on the title.
-                    <a class=AUTHOR_WORK_LINK_CLASS href=move || work.get().view_href.unwrap_or_default()>
-                        {title()}
-                    </a>
-                </Show>
-            </h3>
-            {move || work.get().excerpt.map(|text| view! {
-                <p class="vk-author-work__excerpt m-0 wrap-anywhere" data-testid="author-work-excerpt">{text}</p>
-            })}
+            <Show when=move || work.with(|w| w.view_href.is_some()) fallback=content>
+                <a class=AUTHOR_WORK_LINK_CLASS href=move || work.get().view_href.unwrap_or_default()
+                    aria-label=move || work.get().title draggable="false">
+                    {content()}
+                </a>
+            </Show>
             <Show when=move || work.with(|w| w.editor_href.is_none())>
                 <p class=AUTHOR_WORK_CONTEXT_CLASS>"Không có bản nháp để sửa"</p>
             </Show>
@@ -398,7 +393,7 @@ pub fn AuthorWorkRow(
                         view! {
                             <LinkButton class:vk-author-work__edit=true attr:title=label.clone() attr:aria-label=label
                                 attr:data-testid="author-work-edit" variant=ButtonVariant::Text leading=IconName::Edit href>
-                                {(!draft.get()).then_some("Sửa")}
+                                "Sửa"
                             </LinkButton>
                         }
                     })}
@@ -569,10 +564,12 @@ mod tests {
                 && html.contains("data-icon=\"arrow-forward\""),
             "{html}"
         );
-        // The main link holds the title alone (AC-07).
+        // The link contains the excerpt, but its accessible name is the title alone (AC-07).
         let link = &html[main..main + html[main..].find("</a>").unwrap()];
         assert!(
-            link.contains("Chiều ga cũ") && !link.contains("Sân ga") && !link.contains("<svg"),
+            link.contains("aria-label=\"Chiều ga cũ\"")
+                && link.contains("Sân ga")
+                && !link.contains("<svg"),
             "{link}"
         );
         // Without a way on the strip is plain text and shows no arrow.

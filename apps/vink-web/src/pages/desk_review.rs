@@ -121,8 +121,22 @@ pub(super) fn use_open_review() -> Callback<ReviewTarget> {
     })
 }
 
-pub(crate) fn trigger_id(work_id: &str) -> String {
-    format!("desk-review-trigger-{work_id}")
+const SHIELD_PREFIX: &str = "desk-review-trigger-";
+const NOTE_PREFIX: &str = "desk-review-note-";
+
+fn trigger_id(work_id: &str) -> String {
+    format!("{SHIELD_PREFIX}{work_id}")
+}
+
+pub(crate) fn note_trigger_id(work_id: &str) -> String {
+    format!("{NOTE_PREFIX}{work_id}")
+}
+
+#[cfg(feature = "browser")]
+pub(super) fn alternate_trigger_id(id: &str) -> Option<String> {
+    id.strip_prefix(SHIELD_PREFIX)
+        .map(note_trigger_id)
+        .or_else(|| id.strip_prefix(NOTE_PREFIX).map(trigger_id))
 }
 
 /// The linked moderation strip opens the dialog like the shield does: same history entry, so
@@ -299,16 +313,16 @@ pub(super) fn DeskReview(
         let current = target.get();
         closing.set_value(false);
         if current.is_none()
-            && let Some((true, trigger)) = previous
+            && let Some((true, work_id)) = previous
         {
             review_pointer.set(None);
-            recover_desk_focus(trigger, target);
+            recover_desk_focus(work_id, target);
         }
-        let trigger = match &current {
-            Some(Ok(target)) if row_history_entry() => Some(trigger_id(&target.work_id)),
+        let work_id = match &current {
+            Some(Ok(target)) if row_history_entry() => Some(target.work_id.clone()),
             _ => None,
         };
-        (current.is_some(), trigger)
+        (current.is_some(), work_id)
     });
 
     view! {
@@ -361,7 +375,7 @@ fn row_history_entry() -> bool {
 
 #[cfg(feature = "browser")]
 pub(super) fn recover_desk_focus(
-    trigger: Option<String>,
+    work_id: Option<String>,
     target: Memo<Option<Result<ReviewTarget, ()>>>,
 ) {
     use wasm_bindgen::JsCast;
@@ -377,13 +391,17 @@ pub(super) fn recover_desk_focus(
         if document.active_element().is_some_and(|element| {
             !matches!(element.tag_name().as_str(), "BODY" | "HTML")
                 && element.id() != "noi-dung"
-                && !matches!(element.closest("dialog:not([open])"), Ok(Some(_)))
+                && !matches!(element.closest("#desk-review:not([open])"), Ok(Some(_)))
         }) {
             return;
         }
-        let control = trigger
+        let control = work_id
             .as_deref()
-            .and_then(|id| document.get_element_by_id(id))
+            .and_then(|id| {
+                document
+                    .get_element_by_id(&note_trigger_id(id))
+                    .or_else(|| document.get_element_by_id(&trigger_id(id)))
+            })
             .or_else(|| document.get_element_by_id("desk-title"));
         if let Some(control) = control.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
             let options = web_sys::FocusOptions::new();

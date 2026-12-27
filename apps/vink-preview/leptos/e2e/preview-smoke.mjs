@@ -2395,9 +2395,18 @@ async function literarySpecimens(page) {
     await page.open('screen.desk', 'long');
     check(await page.eval(`(() => {
       const sample = document.getElementById('specimen-scope');
-      return sample.innerText.includes('Bản sửa đang chờ duyệt') &&
-        sample.innerText.includes('Không nối tìm kiếm/phân trang');
-    })()`), 'screen.desk/long shows sample rows and labels their boundary');
+      const rows = sample.querySelectorAll('.vk-author-work');
+      return rows.length === 4 && sample.innerText.includes('Không nối tìm kiếm/phân trang') &&
+        !rows[3].querySelector('[data-testid="author-work-metrics"]');
+    })()`), 'screen.desk/long labels sample rows and omits metrics on the never-public draft');
+    check(await page.eval(`(() => {
+      const [pending, published] = document.querySelectorAll('#specimen-scope .vk-author-work');
+      const note = pending.querySelector('a[data-testid="author-work-note"]');
+      const shield = 'button[aria-label="Xem kiểm duyệt"]';
+      return note?.getAttribute('href') === '#sample-review' && note.innerText.includes('Bản sửa đang chờ duyệt') &&
+        !pending.querySelector(shield) && published.querySelector(shield)?.checkVisibility() &&
+        !published.querySelector('[data-testid="author-work-note"]');
+    })()`), 'a pending edit has a linked strip and a published row without a strip keeps the shield');
     check(await page.eval(`(() => {
       const sample = document.querySelector('#specimen-scope');
       const value = state => sample.querySelector('[data-views-state=' + state + '] span[aria-hidden=true]')?.textContent;

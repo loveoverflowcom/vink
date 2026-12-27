@@ -85,7 +85,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
   const privatePub={...state,audience:'private',current_public:null,intent_revision_id:null,intent_moderation:null,latest_revision_id:null,latest_moderation:null,has_review_context:false,generation:1};
   const withdrawnPub={...state,audience:'public',current_public:null,review_withdrawn:true,intent_revision_id:null,intent_moderation:null,latest_moderation:'rejected'};
   const works=[
-    card(0,state,countedViews(1234,'2026-12-01T01:00:00Z')),
+    {...card(0),excerpt:'Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…'},
     card(1,privatePub,{state:'never_public',count:null,counted_since:null}),
     card(2,{...state,current_public:{revision_id:'r1',title:'[214] Tác phẩm 2',tham:12,comments:3},intent_moderation:'rejected',latest_moderation:'rejected'},countedViews(0,null)),
     card(3,{...state,audience:'future',current_public:null,has_review_context:undefined},{state:'not_started',count:null,counted_since:null}),
@@ -98,7 +98,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
   const settled=()=>page.waitFor(`document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`,'author summary settles');
   // #1371 AC-03: the strip opens the same dialog as the shield and focus always comes back to it.
   const reviewStrip = async () => {
-    const id = 'desk-review-trigger-' + works[0].work_id, strip = `#${id}`;
+    const id = 'desk-review-note-' + works[0].work_id, strip = `#${id}`;
+    const shield = '#desk-review-trigger-' + works[0].work_id;
     const closed = "!document.querySelector('#desk-review')?.open && !location.search";
     const opened = `document.querySelector('#desk-review')?.open && location.search === '?review=${works[0].work_id}'`;
     const back = label => page.waitFor(`${closed} && document.activeElement?.id === '${id}'`, `#1371 AC-03 ${label} returns focus to the way in`);
@@ -134,12 +135,16 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     await reload({...state, current_public:{...state.current_public, comments:7}});
     check(await page.eval(`document.querySelector('#draft-row-${works[0].work_id} [title="7 nhận xét"]') && document.activeElement === window.__strip && window.__strip.isConnected`), '#1371 new counts keep the focused strip in place');
     await reload(approved);
-    check(await page.eval(`document.activeElement?.id === '${id}' && document.activeElement.tagName === 'BUTTON'`), '#1371 a strip that gives way to the shield hands it the focus');
+    check(await page.eval(`document.activeElement?.matches('${shield}') && document.activeElement.tagName === 'BUTTON'`), '#1371 a strip that gives way to the shield hands it the focus');
+    await reload(state);
+    check(await page.eval(`document.activeElement?.matches('${strip}')`), '#1371 a shield that gives way to the strip hands it the focus');
+    await reload(approved);
     await reload({...approved, has_review_context:false});
     check(await page.eval(`document.activeElement?.id === 'draft-list-title'`), '#1371 when both ways in are gone, focus goes to the list heading, never to the body');
     await reload(state);
     await page.eval(`document.querySelector('${strip}').focus()`);
-    for (const [publication, target, label] of [[approved, `${strip}.vk-ui-button`, 'the shield that replaced the strip'], [{...approved, has_review_context:false}, '#desk-title', 'the page heading when both are gone']]) {
+    for (const [publication, target, label] of [[approved, shield, 'the shield that replaced the strip'],
+      [state, strip, 'the strip that replaced the shield'], [{...approved, has_review_context:false}, '#desk-title', 'the page heading when both are gone']]) {
       await page.key('Enter');
       await page.waitFor(opened, 'the review opens before the list changes');
       await reload(publication);
@@ -213,9 +218,9 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const flat = links.every(a => !a.querySelector('a, button')) && !row.querySelector('.vk-author-work__reader') && !links.some(a => a.textContent.trim() === 'Đọc');
       if (!viewOk || !editOk || !flat) return false;
       if (workId === '${works[1].work_id}') return buttons.length === 0 && !strip;
-      // VDR-DESK-TABS@r2: a strip that opens the review replaces the shield, and takes its id.
+      // VDR-DESK-TABS@r2: a strip that opens the review replaces the shield and has its own id.
       if (${JSON.stringify([0, 2, 4, 6].map(i => works[i].work_id))}.includes(workId)) return buttons.length === 0 &&
-        strip?.id === 'desk-review-trigger-' + workId && strip.getAttribute('href') === '/desk?review=' + workId;
+        strip?.id === 'desk-review-note-' + workId && strip.getAttribute('href') === '/desk?review=' + workId;
       return !strip && buttons.length === 1 && review.id === 'desk-review-trigger-' + workId &&
         review.classList.contains('vk-ui-button--text') &&
         Boolean(review.querySelector('svg[data-icon=verified-user-outline][aria-hidden=true]')) &&
@@ -249,8 +254,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       check(await page.eval(`document.activeElement?.matches('#draft-row-${works[index].work_id} ${control}')`), `#1371 AC-07 Tab row ${index}: ${label}`);
     }
     check(await page.eval(`[...document.querySelectorAll('#draft-results .vk-draft-row__link')].every(link =>
-      link.textContent === link.closest('.vk-draft-row__title').textContent && !link.querySelector('svg') &&
-      !link.closest('.vk-author-work__foot'))`), '#1371 AC-07 the main link holds the title alone');
+      link.getAttribute('aria-label') === link.querySelector('.vk-draft-row__title')?.textContent && !link.querySelector('svg') &&
+      !link.closest('.vk-author-work__foot'))`), '#1371 AC-07 the title alone names the main link');
     // The title link covers the row; strip, Sửa, shield and metrics stay on top of it.
     await page.eval('document.activeElement.blur()');
     for (const index of [0, 3]) {
@@ -266,6 +271,29 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       check(reach.covered.every(Boolean) && reach.above.length >= (index ? 2 : 5) && reach.above.every(Boolean),
         `#1371 row ${index}: the title link covers the row and leaves the strip, actions and metric tooltips reachable ${JSON.stringify(reach)}`);
     }
+    // Text selection must start on the excerpt, not on a stretched link's transparent box.
+    const line = await page.eval(`(() => {
+      const excerpt = document.querySelector('[data-testid=author-work-excerpt]');
+      excerpt.scrollIntoView({block:'center',behavior:'instant'});
+      const range = document.createRange();
+      range.selectNodeContents(excerpt);
+      const {left,top,width,height} = range.getClientRects()[0];
+      const hit = document.elementFromPoint(left + 2, top + height / 2);
+      const link = excerpt.closest('.vk-author-work').querySelector('.vk-draft-row__link');
+      const style = getComputedStyle(link.querySelector('.vk-draft-row__title'));
+      return {left, width, y:top+height/2, selectable:excerpt.contains(hit), linked:link.contains(hit),
+        font:style.fontFamily, size:style.fontSize, weight:style.fontWeight};
+    })()`);
+    for (const [type, fraction] of [['mousePressed',0],['mouseMoved',0.25],['mouseMoved',0.9],['mouseReleased',0.9]]) {
+      await page.send('Input.dispatchMouseEvent', {type, x:line.left+2+fraction*line.width, y:line.y,
+        button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1});
+    }
+    const selected = await page.eval('getSelection().toString()');
+    check(line.font.includes('Literata') && line.size === '21px' && line.weight === '600',
+      'AC-01 title uses Literata 21/600 ' + JSON.stringify(line));
+    check(line.selectable && line.linked && selected.includes('ga cũ') && await page.eval("location.pathname==='/desk'"),
+      'AC-07 dragging across the linked excerpt selects its text without opening the work');
+    await page.eval('getSelection().removeAllRanges()');
     await reviewStrip();
     // Compare the resting row independently of the prior pointer position.
     await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
@@ -371,6 +399,16 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         const wide = [...document.querySelectorAll('.vk-author-work, .vk-draft-row__title, .vk-author-work__note, .vk-author-work__foot, .vk-author-work__status, .vk-author-work__metrics, #draft-tools, .vk-draft-tools__pair, .vk-draft-tools__pair .vk-ui-menu__trigger')]
           .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
           .map(e => ({ block: e.classList[0], scroll: e.scrollWidth, width: e.clientWidth }));
+        for (const edit of document.querySelectorAll('[data-testid=author-work-edit]')) {
+          const label = edit.querySelector('.vk-ui-button__label');
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const box = edit.getBoundingClientRect(), text = range.getBoundingClientRect();
+          if (range.getClientRects().length !== 1 || box.height < 48 || text.left < box.left - 1 ||
+              text.right > box.right + 1 || box.left < 0 || box.right > innerWidth) {
+            wide.push({ block: 'Sửa', id: edit.closest('li').id, lines: range.getClientRects().length });
+          }
+        }
         if (document.documentElement.scrollWidth > innerWidth) wide.push({ block: 'document' });
         return wide;
       })()`);

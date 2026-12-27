@@ -177,42 +177,108 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
             }.into_any(),
             "screen.desk" => view! {
                 <Heading level=HeadingLevel::H1>"Bàn viết"</Heading>
-                <SearchField id="sample-draft-search" label="Tìm bản thảo — mẫu" value=search on_input=move |e: TextInput| search.set(e.value) />
-                <Text role=TypeRole::Caption>"Mẫu hàng tác phẩm · Không nối tìm kiếm/phân trang. Bàn viết Web tìm toàn bộ nháp, 24 mục/trang và tối đa 240 mục/phần."</Text>
-                <Surface tone=SurfaceTone::Low padding=Space::None>
-                    {[
-                        ("[Dữ liệu mẫu] Bản đã đăng có bản sửa", AuthorWorkViews::Counted {
-                            count: 1234,
-                            counted_since: Some("01/12/2026".into()),
-                        }),
-                        ("[Dữ liệu mẫu] Chưa bắt đầu thống kê", AuthorWorkViews::NotStarted),
-                        ("[Dữ liệu mẫu] Chưa đọc được lượt xem", AuthorWorkViews::Unavailable),
-                    ].into_iter().enumerate().map(|(index, (title, views))| view! { <AuthorWorkRow work=AuthorWorkSummary {
-                        title: title.into(),
-                        untitled: false,
-                        updated_at: "2026-11-15T12:00:00Z".into(),
-                        view_href: Some("#sample-reader".into()),
-                        editor_href: Some("#sample-editor".into()),
-                        status: vec![
-                            AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
-                            AuthorWorkLabel::new("Có bản sửa", "Đã đăng · Có bản sửa", IconName::Edit, AuthorWorkLabelTone::Quiet),
-                        ],
-                        public: Some(AuthorWorkPublic {
-                            title: Some("[Dữ liệu mẫu] Bản đang công khai".into()),
-                            tham: Some(0),
-                            comments: Some(12),
-                        }),
-                        views,
-                        excerpt: Some("[Dữ liệu mẫu] Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…".into()),
-                        note: Some(AuthorWorkNote {
-                            tone: AuthorWorkNoteTone::Waiting,
-                            text: "Bản sửa đang chờ duyệt".into(),
-                            detail: Some("Người đọc vẫn thấy bản đang đăng"),
-                            link: Some(AuthorWorkNoteLink { id: format!("sample-review-note-{index}"), href: "#sample-review".into(), label: "Xem kiểm duyệt" }),
-                        }),
-                        review: AuthorWorkReview::Waiting,
-                    } /> }).collect_view()}
-                </Surface>
+                <SearchField id="sample-draft-search" label="Tìm tác phẩm — mẫu" value=search on_input=move |e: TextInput| search.set(e.value) />
+                <Text role=TypeRole::Caption>"Mẫu hàng tác phẩm · Không nối tìm kiếm/phân trang. Trên Web, chỉ tab Đã đăng có ô tìm theo tên."</Text>
+                <ul class="vk-author-work-list grid gap-0 p-0 m-0 [list-style:none]">
+                    <li class="vk-draft-row [min-inline-size:0]">
+                        <AuthorWorkRow work=AuthorWorkSummary {
+                            title: "[Dữ liệu mẫu] Bản đã đăng có bản sửa".into(),
+                            untitled: false,
+                            updated_at: "2026-11-15T12:00:00Z".into(),
+                            view_href: Some("#sample-reader".into()),
+                            editor_href: Some("#sample-editor".into()),
+                            status: vec![
+                                AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
+                                AuthorWorkLabel::new("Có bản sửa", "Đã đăng · Có bản sửa", IconName::Edit, AuthorWorkLabelTone::Quiet),
+                            ],
+                            public: Some(AuthorWorkPublic {
+                                title: Some("[Dữ liệu mẫu] Bản đang công khai".into()),
+                                tham: Some(0),
+                                comments: Some(12),
+                            }),
+                            views: AuthorWorkViews::Counted {
+                                count: 1234,
+                                counted_since: Some("01/12/2026".into()),
+                            },
+                            excerpt: Some("[Dữ liệu mẫu] Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…".into()),
+                            note: Some(AuthorWorkNote {
+                                tone: AuthorWorkNoteTone::Waiting,
+                                text: "Bản sửa đang chờ duyệt · đang đăng “[Dữ liệu mẫu] Bản đang công khai”".into(),
+                                detail: Some("Người đọc vẫn thấy bản đang đăng"),
+                                link: Some(AuthorWorkNoteLink {
+                                    id: "sample-review-note-1".into(),
+                                    href: "#sample-review".into(),
+                                    label: "Xem kiểm duyệt",
+                                }),
+                            }),
+                            review: AuthorWorkReview::Waiting,
+                        } />
+                    </li>
+                    <li class="vk-draft-row [min-inline-size:0]">
+                        <AuthorWorkRow
+                            work=AuthorWorkSummary {
+                                title: "[Dữ liệu mẫu] Chưa bắt đầu thống kê".into(),
+                                untitled: false,
+                                updated_at: "2026-11-14T12:00:00Z".into(),
+                                view_href: Some("#sample-reader".into()),
+                                editor_href: Some("#sample-editor".into()),
+                                status: vec![
+                                    AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
+                                ],
+                                public: Some(AuthorWorkPublic {
+                                    title: None,
+                                    tham: Some(0),
+                                    comments: Some(0),
+                                }),
+                                views: AuthorWorkViews::NotStarted,
+                                excerpt: Some("[Dữ liệu mẫu] Hàng có khiên kiểm duyệt khi không có dải báo.".into()),
+                                note: None,
+                                review: AuthorWorkReview::Quiet,
+                            }
+                            review_action=Box::new(|| view! {
+                                <IconButton icon=IconName::VerifiedUserOutline label="Xem kiểm duyệt" on_press=move |_| {} />
+                            }.into_any())
+                        />
+                    </li>
+                    <li class="vk-draft-row [min-inline-size:0]">
+                        <AuthorWorkRow work=AuthorWorkSummary {
+                            title: "[Dữ liệu mẫu] Chưa đọc được lượt xem".into(),
+                            untitled: false,
+                            updated_at: "2026-11-13T18:00:00Z".into(),
+                            view_href: Some("#sample-reader".into()),
+                            editor_href: Some("#sample-editor".into()),
+                            status: vec![
+                                AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
+                            ],
+                            public: Some(AuthorWorkPublic {
+                                title: None,
+                                tham: Some(12),
+                                comments: Some(3),
+                            }),
+                            views: AuthorWorkViews::Unavailable,
+                            excerpt: Some("[Dữ liệu mẫu] Số lượt xem tạm không khả dụng.".into()),
+                            note: None,
+                            review: AuthorWorkReview::Quiet,
+                        } />
+                    </li>
+                    <li class="vk-draft-row [min-inline-size:0]">
+                        <AuthorWorkRow draft=true work=AuthorWorkSummary {
+                            title: "[Dữ liệu mẫu] Bản nháp đang viết".into(),
+                            untitled: false,
+                            updated_at: "2026-11-13T12:00:00Z".into(),
+                            view_href: Some("#sample-reader".into()),
+                            editor_href: Some("#sample-editor".into()),
+                            status: vec![
+                                AuthorWorkLabel::new("Chỉ mình tôi", "Chỉ mình tôi", IconName::Lock, AuthorWorkLabelTone::Quiet).private(),
+                            ],
+                            public: None,
+                            views: AuthorWorkViews::NeverPublic,
+                            excerpt: Some("[Dữ liệu mẫu] Bản nháp chỉ hiện ngày, giữ Sửa ở mép trái.".into()),
+                            note: None,
+                            review: AuthorWorkReview::Quiet,
+                        } />
+                    </li>
+                </ul>
             }.into_any(),
             "screen.editor" if scenario == "default" => view! { <super::writing_history::HistorySample /> }.into_any(),
             "screen.editor" => {
