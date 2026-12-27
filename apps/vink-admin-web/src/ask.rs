@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn the_fourteen_dialogs_carry_the_agreed_copy() {
         let khoa = || "Bùi Đăng Khoa".to_owned();
-        let table: [(Ask, &str, &str, Option<(&str, usize)>); 14] = [
+        let table: [_; 14] = [
             (
                 Ask::HideComment,
                 "Ẩn nhận xét này?",

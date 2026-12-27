@@ -380,11 +380,13 @@ async fn refused_commands_release_their_row_locks_before_answering(pool: PgPool)
             .await
             .unwrap()
     };
+    // Require the exact row to be visible to a second connection using the worker's SKIP LOCKED.
     let lock = async |sql: &'static str, id: Uuid| {
-        sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+        sqlx::query(sql).bind(id).fetch_one(&pool).await.unwrap();
     };
-    let comment = "SELECT FROM comments WHERE id = $1 FOR UPDATE NOWAIT";
-    let delivery = "SELECT FROM discussion_deliveries WHERE event_id = $1 FOR UPDATE NOWAIT";
+    let comment = "SELECT 1 FROM comments WHERE id = $1 FOR UPDATE SKIP LOCKED";
+    let delivery = "SELECT 1 FROM discussion_deliveries WHERE event_id = $1 AND consumer = 'operator_post_review.v1' FOR UPDATE SKIP LOCKED";
+    let review = "SELECT 1 FROM comment_post_reviews WHERE id = $1 FOR UPDATE SKIP LOCKED";
 
     assert_eq!(request_as_operator(9).await, ReviewWrite::Refused);
     lock(comment, id.as_uuid()).await;
@@ -392,18 +394,26 @@ async fn refused_commands_release_their_row_locks_before_answering(pool: PgPool)
     assert_eq!(request_as_operator(2).await, ReviewWrite::Conflict);
     lock(comment, id.as_uuid()).await;
 
-    vink.record_review_result(
-        ReviewAuthority::operator(),
-        &result(ticket, PostReviewFinding::Flagged),
-    )
-    .await
-    .unwrap();
+    assert_eq!(
+        vink.record_review_result(
+            ReviewAuthority::operator(),
+            &result(ticket, PostReviewFinding::Flagged),
+        )
+        .await
+        .unwrap(),
+        ReviewWrite::Accepted(ticket)
+    );
     assert_eq!(record_as_operator(ticket).await, ReviewWrite::Conflict);
+    lock(review, ticket).await;
     let policy = OutboxPolicy::DEFAULT;
     let claimed = claim(&pool, policy).await;
-    finish(&pool, &claimed, policy).await;
+    assert!(matches!(
+        finish(&pool, &claimed, policy).await,
+        Completion::Succeed { .. }
+    ));
     assert_eq!(record_as_operator(ticket).await, ReviewWrite::Refused);
     lock(delivery, ticket).await;
+    lock(review, ticket).await;
 
     gate.close();
     held.close().await;
