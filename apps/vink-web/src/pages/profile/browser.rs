@@ -594,6 +594,7 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
                 open=Signal::derive(move || proposed.get().is_some())
                 title consequence=context confirm_label="Công khai" cancel_label="Hủy"
                 dismiss=DismissPolicy::EscapeAndOutside
+                cancel_id=format!("{}-cancel", field.id()) confirm_id=format!("{}-confirm", field.id())
                 on_cancel=move |()| cancel()
                 on_confirm=move |()| {
                     if let Some(version) = proposed.get_untracked() {
