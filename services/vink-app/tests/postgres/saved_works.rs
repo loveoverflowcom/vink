@@ -812,6 +812,7 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             WORK_REVIEW_LEVEL_MIGRATION,
             PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION,
             WORK_REJECTION_KIND_MIGRATION,
+            BOT_SUBMISSION_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

@@ -194,7 +194,7 @@ async fn editorial_rejection_is_private_versioned_and_revisable(pool: PgPool) {
         RevisionId::from_uuid(serde_json::from_value(captured["revision_id"].clone()).unwrap());
     assert_ne!(rev, new_rev);
     let submit = json!({
-        "expected_generation": 2, "revision_id": new_rev.to_string(), "command_key": "second-submission"
+        "expected_generation": 2, "revision_id": new_rev.to_string(), "command_key": "second-submission", "review_level":"moderator"
     });
     let (status, response) = edge
         .call(
@@ -402,7 +402,7 @@ async fn upgrade_leaves_old_decisions_untyped_and_checks_new_kinds(pool: PgPool)
     seed(&pool).await;
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [WORK_REJECTION_KIND_MIGRATION]
+        [WORK_REJECTION_KIND_MIGRATION, BOT_SUBMISSION_MIGRATION]
     );
     let current: Option<String> =
         sqlx::query_scalar("SELECT reason_kind FROM work_revision_moderation WHERE revision_id=$1")

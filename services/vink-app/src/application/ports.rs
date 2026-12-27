@@ -250,6 +250,7 @@ pub struct AuthorSnapshotCapture {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureSnapshotOutcome {
+    BotImagesForbidden,
     Saved(AuthorSnapshotCapture),
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
     /// The draft names stored images, which nobody can review yet (WR-08).
@@ -264,6 +265,7 @@ pub enum CaptureSnapshotOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorPublicRequestOutcome {
+    pub review_level: Option<crate::domain::moderation::ReviewLevel>,
     pub outcome: AuthorOutcome,
     pub generation: IntentGeneration,
     pub ticket: Option<EvaluationTicket>,
@@ -272,11 +274,13 @@ pub struct AuthorPublicRequestOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestPublicOutcome {
+    BotImagesForbidden,
+    BotSubmissionLimited(crate::domain::publication::BotSubmissionLimit),
     Accepted(AuthorPublicRequestOutcome),
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
     /// As in [`CaptureSnapshotOutcome::ImagesNotReviewable`], for a revision captured earlier.
     ImagesNotReviewable,
-    /// A bot attempted to submit at `automatic` review level (MOD-17).
+    /// A bot attempted to submit without a human review level (MOD-17).
     ReviewLevelRequired,
     /// A member attempted to specify a bot review level (Q2, MOD-17).
     ReviewLevelForbidden,

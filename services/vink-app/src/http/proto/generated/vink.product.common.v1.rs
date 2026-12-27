@@ -90,6 +90,9 @@ pub struct ErrorBody {
     /// `image_reference_unusable` only: the refused images among those the request named.
     #[prost(string, repeated, tag = "12")]
     pub asset_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Only on bot submission limits. Pending slots also require a state change.
+    #[prost(string, optional, tag = "13")]
+    pub retry_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Tag identities stored on a draft, form then themes in the author's order.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

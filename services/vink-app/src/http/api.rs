@@ -541,12 +541,16 @@ async fn capture_snapshot(
 
 async fn request_public(
     State(state): State<AppState>,
+    automation: Option<axum::Extension<super::automation::AutomationActor>>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
     body: Result<WireBody<RequestPublicRequest>, WireBodyRejection>,
 ) -> Result<Wired<RequestPublicResponse>, ApiError> {
     let work = work_id(&raw)?;
     let request = wire_body(body)?;
+    if request.review_level.is_some() && automation.is_none() && actor.is_some() {
+        return Err(ApiError::Forbidden);
+    }
     request_public_for(&state, actor, work, request)
         .await
         .map(Wired)
@@ -560,6 +564,9 @@ async fn submit_legacy(
 ) -> Result<Json<RequestPublicResponse>, ApiError> {
     let work = work_id(&raw)?;
     let request = json_body(body)?;
+    if request.review_level.is_some() && actor.is_some() {
+        return Err(ApiError::Forbidden);
+    }
     request_public_for(&state, actor, work, request)
         .await
         .map(Json)
@@ -575,17 +582,36 @@ async fn request_public_for(
         field: "revision_id",
         message: "revision_id must be a valid UUID".into(),
     })?;
-    let outcome = state
-        .vink
-        .request_public(
-            actor,
-            work,
-            &request.command_key,
-            rev,
-            request.expected_generation,
-        )
-        .await?;
+    let level = request
+        .review_level
+        .as_deref()
+        .map(|raw| {
+            crate::domain::moderation::ReviewLevel::parse(raw)
+                .filter(|level| level.requires_human())
+                .ok_or(ApiError::Validation {
+                    field: "review_level",
+                    message: "review_level must be moderator or admin".into(),
+                })
+        })
+        .transpose()?;
+    let key = &request.command_key;
+    let generation = request.expected_generation;
+    let outcome = match level {
+        Some(level) => {
+            state
+                .vink
+                .request_public_with_level(actor, work, key, rev, generation, level)
+                .await?
+        }
+        None => {
+            state
+                .vink
+                .request_public(actor, work, key, rev, generation)
+                .await?
+        }
+    };
     Ok(RequestPublicResponse {
+        review_level: outcome.review_level.map(|level| level.as_str()),
         outcome: outcome.outcome.as_str(),
         revision_id: request.revision_id,
         generation: outcome.generation.get(),

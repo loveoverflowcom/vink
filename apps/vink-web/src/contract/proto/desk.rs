@@ -489,6 +489,7 @@ impl WireEncode for RequestPublicRequest {
     type Proto = publication_pb::RequestPublicRequest;
     fn to_proto(&self) -> Self::Proto {
         publication_pb::RequestPublicRequest {
+            review_level: None,
             command_key: Some(self.command_key.clone()),
             revision_id: Some(self.revision_id.clone()),
             expected_generation: Some(self.expected_generation),

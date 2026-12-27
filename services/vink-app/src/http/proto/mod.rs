@@ -294,6 +294,7 @@ impl From<&ErrorEnvelope> for common_pb::ErrorEnvelope {
         let b = &env.error;
         Self {
             error: Some(common_pb::ErrorBody {
+                retry_at_rfc3339: b.retry_at.clone(),
                 code: b.code.to_owned(),
                 message: b.message.clone(),
                 current_version: b.current_version,

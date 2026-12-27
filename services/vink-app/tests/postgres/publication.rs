@@ -263,6 +263,7 @@ async fn test_request_public_and_ticket_creation(pool: PgPool) {
             .header(header::CONTENT_TYPE, MEDIA_TYPE_PROTOBUF)
             .body(Body::from(
                 publication_pb::RequestPublicRequest {
+                    review_level: None,
                     command_key: Some("pub-0000000r2".into()),
                     revision_id: Some(r2_str.clone()),
                     expected_generation: Some(2),

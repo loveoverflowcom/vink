@@ -799,6 +799,7 @@ async fn review_withdrawn_exposes_bot_kind_while_hidden_deleted_and_retired_stay
 
     // A live bot and a separate work prevent retirement from masking a leak on Reader.
     // The private library retains the current byline until the account is retired (W13/W14).
+    advance_bot_day(&pool).await;
     let (other_work, other_rev) =
         publish_bot_work(&pool, admin_id, bot_id, "Bài tự ẩn", "Nội dung.").await;
     store

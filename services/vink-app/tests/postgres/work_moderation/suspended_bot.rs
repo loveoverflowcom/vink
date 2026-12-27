@@ -68,12 +68,9 @@ async fn suspension_refuses_every_publishing_path_and_changes_nothing(pool: PgPo
     let vink = Vink::new(PgStore::new(pool.clone()));
     let (product, staff) = (ReviewActor::Moderator(moderator), ReviewActor::Admin(admin));
 
-    let (waiting, _, low) = submit(&vink, bot, ReviewLevel::Moderator).await;
-    let low_version = claim(&pool, product, low).await;
-    let (high_work, high_rev, high) = submit(&vink, bot, ReviewLevel::Admin).await;
-    let high_version = claim(&pool, staff, high).await;
     let mut rejected = Vec::new();
     for _ in 0..2 {
+        advance_bot_day(&pool).await;
         let (work, rev, case) = submit(&vink, bot, ReviewLevel::Moderator).await;
         let version = claim(&pool, product, case).await;
         decide(&pool, product, case, version, CaseVerdict::Reject)
@@ -81,6 +78,12 @@ async fn suspension_refuses_every_publishing_path_and_changes_nothing(pool: PgPo
             .unwrap();
         rejected.push((work, rev));
     }
+    advance_bot_day(&pool).await;
+    let (waiting, _, low) = submit(&vink, bot, ReviewLevel::Moderator).await;
+    let low_version = claim(&pool, product, low).await;
+    advance_bot_day(&pool).await;
+    let (high_work, high_rev, high) = submit(&vink, bot, ReviewLevel::Admin).await;
+    let high_version = claim(&pool, staff, high).await;
     let expected = DecisionVersion::new(2).unwrap();
     let (appealed, appealed_rev) = rejected[0];
     let appeal = legacy_bot_appeal(&pool, appealed, appealed_rev).await;
@@ -373,6 +376,7 @@ async fn rotating_a_bot_token_preserves_publication_and_pending_review(pool: PgP
         public_pointer(&pool, work.as_uuid()).await,
         Some(rev.as_uuid())
     );
+    advance_bot_day(&pool).await;
     let (pending, _, high) = submit(&vink, edge.bot, ReviewLevel::Admin).await;
     let staff = ReviewActor::Admin(admin);
     let version = claim(&pool, staff, high).await;
@@ -594,11 +598,13 @@ async fn crossed_commands_on_one_bot_never_deadlock(pool: PgPool) {
 
         let mut order = 0;
         for round in 0..8 {
+            advance_bot_day(&pool).await;
             let (public, public_rev, case) = submit(&vink, bot, ReviewLevel::Moderator).await;
             let version = claim(&pool, actor, case).await;
             decide(&pool, actor, case, version, CaseVerdict::Approve)
                 .await
                 .unwrap();
+            advance_bot_day(&pool).await;
             let (work, _, case) = submit(&vink, bot, ReviewLevel::Moderator).await;
             let version = claim(&pool, actor, case).await;
             let (other, other_rev) = draft_and_snapshot(
@@ -611,6 +617,7 @@ async fn crossed_commands_on_one_bot_never_deadlock(pool: PgPool) {
                 "cross-snapshot",
             )
             .await;
+            advance_bot_day(&pool).await;
             let (approval, (), submission, intervention, follow) = tokio::join!(
                 decide(&pool, actor, case, version, CaseVerdict::Approve),
                 suspend(&pool, bot),
@@ -661,6 +668,17 @@ async fn crossed_commands_on_one_bot_never_deadlock(pool: PgPool) {
                 ),
             }
             reinstate_principal(&pool, bot).await.unwrap();
+            // Each round starts with both pending slots free, even when suspension won.
+            if pointer.is_none() {
+                vink.set_private(Some(bot), work, "cross-private", 2)
+                    .await
+                    .unwrap();
+            }
+            if submission.is_ok() {
+                vink.set_private(Some(bot), other, "cross-private", 2)
+                    .await
+                    .unwrap();
+            }
         }
     }
     assert_eq!(published + held, 16);

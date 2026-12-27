@@ -20,6 +20,10 @@
 //! facts cannot be restored to active through any command. Restoration checks consistency, not
 //! the authenticity of the storage adapter's evidence.
 
+mod bot_submission;
+pub use bot_submission::BotSubmissionLimit;
+pub(crate) use bot_submission::BotSubmissionQuota;
+
 use super::ids::{PrincipalId, RevisionId, WorkId};
 use super::revision::{ContentHash, RevisionContent};
 

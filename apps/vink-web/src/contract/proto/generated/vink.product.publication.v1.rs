@@ -100,6 +100,9 @@ pub struct RequestPublicRequest {
     pub revision_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(int64, optional, tag = "3")]
     pub expected_generation: ::core::option::Option<i64>,
+    /// Required for bots ("moderator" or "admin"), forbidden for members.
+    #[prost(string, optional, tag = "4")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `POST …/publication/request-public`. A replay carries no ticket.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -114,6 +117,9 @@ pub struct RequestPublicReceipt {
     pub ticket_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(bool, tag = "5")]
     pub replayed: bool,
+    /// Bot only. Effective level at acceptance, including on replay.
+    #[prost(string, optional, tag = "6")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of `POST …/publication/set-private` and `POST /api/v1/works/{work_id}/delete`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

@@ -880,17 +880,22 @@ mod desk {
                 expected_metadata_version: Some(json.expected_metadata_version),
             },
         );
-        let json: RequestPublicRequest =
-            serde_json::from_value(json_fixture("publication.request_public.request.json"))
-                .unwrap();
-        request_twin::<RequestPublicRequest>(
+        for name in [
             "publication.request_public.request.pb",
-            publication_pb::RequestPublicRequest {
-                command_key: Some(json.command_key.clone()),
-                revision_id: Some(json.revision_id.clone()),
-                expected_generation: Some(json.expected_generation),
-            },
-        );
+            "publication.request_public.bot.request.pb",
+        ] {
+            let json: RequestPublicRequest =
+                serde_json::from_value(json_fixture(&name.replace(".pb", ".json"))).unwrap();
+            request_twin::<RequestPublicRequest>(
+                name,
+                publication_pb::RequestPublicRequest {
+                    review_level: json.review_level.clone(),
+                    command_key: Some(json.command_key.clone()),
+                    revision_id: Some(json.revision_id.clone()),
+                    expected_generation: Some(json.expected_generation),
+                },
+            );
+        }
         for name in [
             "publication.set_private.request.pb",
             "publication.delete.request.pb",

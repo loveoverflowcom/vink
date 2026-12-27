@@ -38,9 +38,9 @@ use crate::domain::moderation::{
 use crate::domain::moderation::{ReviewRequest, WorkRejectionKind};
 use crate::domain::principal::{PrincipalKind, Standing};
 use crate::domain::publication::{
-    Audience, AuthorCommand, AuthorOutcome, DeletionProvenance, IntentGeneration, Lifecycle,
-    Moderation, PublicEpoch, PublicPointer, Publication, PublicationError, PublicationFacts,
-    PublishIntent, RevisionFacts, Snapshot,
+    Audience, AuthorCommand, AuthorOutcome, BotSubmissionQuota, DeletionProvenance,
+    IntentGeneration, Lifecycle, Moderation, PublicEpoch, PublicPointer, Publication,
+    PublicationError, PublicationFacts, PublishIntent, RevisionFacts, Snapshot,
 };
 use crate::domain::revision::{ContentHash, RevisionContent};
 use crate::domain::taxonomy::MetadataVersion;
@@ -757,6 +757,52 @@ impl PgStore {
     }
 }
 
+/// One PostgreSQL snapshot and clock for both the account view (no target)
+/// and submission. Writers hold the bot principal lock before this statement.
+/// Never lock another work here: another submitter may be waiting on that principal.
+pub(super) async fn bot_submission_quota(
+    conn: &mut PgConnection,
+    actor: PrincipalId,
+    target: Option<WorkId>,
+) -> Result<BotSubmissionQuota, StoreError> {
+    let (observed_at, resets_at, used_today, pending, previously_submitted, replacing_pending):
+        (OffsetDateTime, OffsetDateTime, bool, i64, bool, bool) = query_as(
+        "WITH clock AS MATERIALIZED (SELECT bot_submission_now() AS at_time),
+              local_day AS (
+                  SELECT at_time, (at_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today FROM clock
+              ),
+              owned AS (
+                  SELECT p.work_id, p.bot_first_submitted_at,
+                         p.lifecycle = 'active' AND p.audience = 'public'
+                         AND m.moderation IN ('pending', 'needs_admin') AS waiting
+                    FROM works w JOIN work_publications p ON p.work_id = w.id
+                    LEFT JOIN work_revision_moderation m
+                      ON m.work_id = w.id AND m.revision_id = p.intent_revision_id
+                   WHERE w.owner_id = $1
+              )
+         SELECT at_time, (today + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',
+                EXISTS (SELECT FROM owned WHERE
+                    (bot_first_submitted_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = today),
+                (SELECT count(*) FROM owned WHERE waiting),
+                EXISTS (SELECT FROM owned WHERE work_id = $2 AND bot_first_submitted_at IS NOT NULL),
+                EXISTS (SELECT FROM owned WHERE work_id = $2 AND waiting)
+         FROM local_day",
+    )
+    .bind(actor.as_uuid())
+    .bind(target.map(|w| w.as_uuid()))
+    .fetch_one(conn)
+    .await
+    .map_err(classify)?;
+    Ok(BotSubmissionQuota {
+        observed_at,
+        resets_at,
+        used_today,
+        pending,
+        previously_submitted,
+        replacing_pending,
+    })
+}
+
 impl AuthorPublicationStore for PgStore {
     async fn load_author_publication_state(
         &self,
@@ -820,7 +866,7 @@ impl AuthorPublicationStore for PgStore {
                 return Ok(CaptureSnapshotOutcome::NotFound);
             }
 
-            let standing = locked_standing(&mut tx, actor).await?;
+            let (standing, owner_kind) = locked_standing_and_kind(&mut tx, actor).await?;
             if standing != Standing::Active {
                 return Err(StoreError::PrincipalSuspended);
             }
@@ -908,6 +954,12 @@ impl AuthorPublicationStore for PgStore {
                 });
             }
 
+            let draft_content = super::postgres::editable_content(draft.document, &draft.title)?;
+            let named = ImageReferences::of(draft_content.document());
+            if owner_kind == PrincipalKind::Bot && !named.is_empty() {
+                return Ok(CaptureSnapshotOutcome::BotImagesForbidden);
+            }
+
             // 4. Capture metadata snapshot
             let metadata_capture =
                 capture_metadata_snapshot(&mut tx, work_id, expected_metadata_version).await?;
@@ -925,11 +977,8 @@ impl AuthorPublicationStore for PgStore {
 
             // 5. Create immutable revision
             let rev_id = Uuid::now_v7();
-            // The snapshot's title comes from the same saved version as its source.
-            let draft_content = super::postgres::editable_content(draft.document, &draft.title)?;
             // The draft and metadata are fenced. Lock only ready links of this owner,
             // in the same order as save, until both the revision and receipt commit.
-            let named = ImageReferences::of(draft_content.document());
             let images: Vec<Uuid> = if named.is_empty() || !self.image_review {
                 Vec::new()
             } else {
@@ -1125,10 +1174,11 @@ impl AuthorPublicationStore for PgStore {
                 payload_digest: Vec<u8>,
                 outcome: String,
                 generation: Option<i64>,
+                effective_review_level: Option<String>,
             }
 
             let stored: Option<ReceiptRow> = query_as(
-                "SELECT payload_digest, outcome, generation
+                "SELECT payload_digest, outcome, generation, effective_review_level
                    FROM work_publication_command_receipts
                   WHERE actor_id = $1 AND work_id = $2 AND operation = 'request_public' AND command_key = $3",
             )
@@ -1143,8 +1193,17 @@ impl AuthorPublicationStore for PgStore {
                 if receipt.payload_digest == digest.as_slice() {
                     let outcome = parse_outcome(&receipt.outcome)?;
                     let receipt_gen = receipt_generation(receipt.generation)?;
+                    let review_level = receipt
+                        .effective_review_level
+                        .as_deref()
+                        .map(|raw| {
+                            ReviewLevel::parse(raw)
+                                .ok_or_else(|| integrity("receipt review level", raw))
+                        })
+                        .transpose()?;
                     tx.commit().await.map_err(classify)?;
                     return Ok(RequestPublicOutcome::Accepted(AuthorPublicRequestOutcome {
+                        review_level,
                         outcome,
                         generation: receipt_gen,
                         ticket: None,
@@ -1156,6 +1215,10 @@ impl AuthorPublicationStore for PgStore {
                 }
             }
 
+            // Exact pre-Q2 retries may omit the level. No new bot command can.
+            if owner_kind == PrincipalKind::Bot && requested_level.is_none() {
+                return Ok(RequestPublicOutcome::ReviewLevelRequired);
+            }
             // 3. Load paired state
             let (pub_state, mod_state, _) = load_paired_state(&mut tx, actor, work_id).await?;
 
@@ -1177,6 +1240,9 @@ impl AuthorPublicationStore for PgStore {
             };
             let content = revision.snapshot.content.content();
             let named = ImageReferences::of(content.document());
+            if owner_kind == PrincipalKind::Bot && !named.is_empty() {
+                return Ok(RequestPublicOutcome::BotImagesForbidden);
+            }
             let manual = named.needs_human(content.title().as_str(), content.document().source());
             // Never infer permission from a literal reference in a legacy revision.
             if !named.is_empty() {
@@ -1288,6 +1354,16 @@ impl AuthorPublicationStore for PgStore {
             let ever_public_uuids: Vec<Uuid> =
                 next_pub.ever_public.iter().map(|r| r.as_uuid()).collect();
 
+            let (submitted_at, review_level) = if owner_kind == PrincipalKind::Bot {
+                let quota = bot_submission_quota(&mut tx, actor, Some(work_id)).await?;
+                if let Err(limit) = quota.admit(transition.human_review.is_some()) {
+                    return Ok(RequestPublicOutcome::BotSubmissionLimited(limit));
+                }
+                (Some(quota.observed_at), Some(next_mod.min_review_level))
+            } else {
+                (None, None)
+            };
+
             // 4. Update work_publications
             query(
                 "INSERT INTO work_publications (
@@ -1297,9 +1373,9 @@ impl AuthorPublicationStore for PgStore {
                      hidden_revision_id, hidden_intent_generation,
                      review_withdrawn_revision_id, review_withdrawn_intent_generation,
                      ever_public, public_epoch,
-                     policy_version, min_review_level, updated_at
+                     policy_version, min_review_level, bot_first_submitted_at, updated_at
                  )
-                 VALUES ($1, 'public', 'active', $2, $3, $2, $4, $5, $9, $10, $11, $12, $6, $7, $8, $13, now())
+                 VALUES ($1, 'public', 'active', $2, $3, $2, $4, $5, $9, $10, $11, $12, $6, $7, $8, $13, $14, now())
                  ON CONFLICT (work_id) DO UPDATE SET
                      audience = 'public',
                      generation = EXCLUDED.generation,
@@ -1313,6 +1389,7 @@ impl AuthorPublicationStore for PgStore {
                      review_withdrawn_intent_generation = EXCLUDED.review_withdrawn_intent_generation,
                      ever_public = EXCLUDED.ever_public,
                      public_epoch = EXCLUDED.public_epoch,
+                     bot_first_submitted_at = COALESCE(work_publications.bot_first_submitted_at, EXCLUDED.bot_first_submitted_at),
                      min_review_level = CASE
                          WHEN review_level_rank(work_publications.min_review_level) < review_level_rank(EXCLUDED.min_review_level)
                              THEN EXCLUDED.min_review_level
@@ -1335,6 +1412,7 @@ impl AuthorPublicationStore for PgStore {
             .bind(next_pub.review_withdrawn.map(|p| p.revision.as_uuid()))
             .bind(next_pub.review_withdrawn.map(|p| p.intent_generation.get()))
             .bind(next_mod.min_review_level.as_str())
+            .bind(submitted_at)
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
@@ -1432,8 +1510,8 @@ impl AuthorPublicationStore for PgStore {
 
             // 7. Write receipt
             query(
-                "INSERT INTO work_publication_command_receipts (actor_id, work_id, operation, command_key, payload_digest, outcome, revision_id, generation)
-                 VALUES ($1, $2, 'request_public', $3, $4, $5, $6, $7)",
+                "INSERT INTO work_publication_command_receipts (actor_id, work_id, operation, command_key, payload_digest, outcome, revision_id, generation, effective_review_level)
+                 VALUES ($1, $2, 'request_public', $3, $4, $5, $6, $7, $8)",
             )
             .bind(actor.as_uuid())
             .bind(work_id.as_uuid())
@@ -1442,6 +1520,7 @@ impl AuthorPublicationStore for PgStore {
             .bind(transition.outcome.as_str())
             .bind(revision_id.as_uuid())
             .bind(next_pub.generation.get())
+            .bind(review_level.map(ReviewLevel::as_str))
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
@@ -1449,6 +1528,7 @@ impl AuthorPublicationStore for PgStore {
             tx.commit().await.map_err(classify)?;
 
             Ok(RequestPublicOutcome::Accepted(AuthorPublicRequestOutcome {
+                review_level,
                 outcome: transition.outcome,
                 generation: next_pub.generation,
                 ticket: transition.ticket,
