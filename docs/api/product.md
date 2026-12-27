@@ -173,11 +173,11 @@ Khách hoặc phiên Product. Quyền Works/Comments trong account, cùng lượ
 
 ## `GET /api/v1/auth/session/account`
 
-Principal Product đang hoạt động. Quyền Works/Comments trong account, cùng lượt đọc, no-store.
+Phiên thành viên hoặc token bot còn hiệu lực. Bot chỉ nhận hạn token đang gọi và hạn mức chung của bot cùng thông tin hồ sơ. no-store.
 
 - `product.auth.account` · auth · EXTEND · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
-- Fixture: [auth.session.account.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.account.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+- Fixture: [auth.session.account.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.account.json), [auth.session.account.bot.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.account.bot.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.principal_suspended.json](../../services/vink-app/contracts/http/v1/fixtures/error.principal_suspended.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
 
 ## `POST /api/v1/auth/sign-in/challenges`
 
@@ -341,7 +341,7 @@ Phiên Product; ghi qua Origin Product; no-store.
 
 ## `GET /api/v1/author/works`
 
-Phiên tác giả; ghi qua Origin Product; no-store.
+Phiên tác giả hoặc token bot. Chỉ bot nhận publication.review_level hiệu lực của mỗi tác phẩm. no-store.
 
 - `product.drafts.list_author_works` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
@@ -860,7 +860,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 ## `GET /api/v1/works/{work_id}/publication/state`
 
-Chỉ tác giả của tác phẩm. Bot luôn nhận can_appeal=false. reason_kind có mặt khi đã phân loại lý do từ chối.
+Chỉ tác giả của tác phẩm. Bot nhận review_level hiệu lực của tác phẩm và can_appeal=false. reason_kind có mặt khi đã phân loại lý do từ chối.
 
 - `product.publication.state` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `author_state_messages_match_fixtures`

@@ -3120,6 +3120,7 @@ mod tests {
             display_name: "Lan".into(),
             notification_scope: None,
             web_push_available: false,
+            account_kind: None,
         });
         for enabled in [false, true] {
             for standing in [Standing::Unknown, Standing::Anonymous, member.clone()] {

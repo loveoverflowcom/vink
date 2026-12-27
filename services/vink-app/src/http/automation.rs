@@ -63,11 +63,14 @@ fn allowed(method: &Method, template: Option<&str>) -> bool {
 /// A bot whose token Identity confirmed for `automation` in this request, bound to an active
 /// principal, on an allowed operation. Only [`guard`] can make one.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct AutomationActor(PrincipalId);
+pub(super) struct AutomationActor {
+    principal: PrincipalId,
+    pub(super) expires_at: time::OffsetDateTime,
+}
 
 /// The bot acting in this request, if [`guard`] admitted one.
 pub(super) fn actor(extensions: &Extensions) -> Option<PrincipalId> {
-    extensions.get::<AutomationActor>().map(|bot| bot.0)
+    extensions.get::<AutomationActor>().map(|bot| bot.principal)
 }
 
 pub(super) async fn guard(
@@ -136,8 +139,11 @@ impl Entry {
         if !self.allowed {
             return Err(ApiError::Forbidden);
         }
-        let subject = match state.identity.verify_automation(token).await {
-            AutomationCredential::Subject(subject) => subject,
+        let (subject, expires_at) = match state.identity.verify_automation(token).await {
+            AutomationCredential::Subject {
+                subject,
+                expires_at,
+            } => (subject, expires_at),
             AutomationCredential::Rejected => return Err(self.rejected(state).await),
             AutomationCredential::Unavailable => return Err(ApiError::DependencyUnavailable),
         };
@@ -157,7 +163,10 @@ impl Entry {
         if self.writes {
             within(state.limiter.admit_principal(&AUTOMATION_WRITE, bot).await)?;
         }
-        Ok(AutomationActor(bot))
+        Ok(AutomationActor {
+            principal: bot,
+            expires_at,
+        })
     }
 
     /// Counts one refused token of this network. The same `401` whatever was wrong with it, until

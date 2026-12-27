@@ -78,6 +78,11 @@ impl ReviewLevel {
         self.max(requested).max(floor)
     }
 
+    /// The minimum a bot will face on its next submission, including on a fresh draft.
+    pub fn author_review_level(self, owner: PrincipalKind) -> Option<Self> {
+        (owner == PrincipalKind::Bot).then(|| self.effective(Self::Automatic, owner))
+    }
+
     pub const fn requires_human(self) -> bool {
         !matches!(self, Self::Automatic)
     }

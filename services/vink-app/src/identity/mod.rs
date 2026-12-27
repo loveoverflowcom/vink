@@ -151,7 +151,10 @@ pub fn presented_automation_credential(headers: &HeaderMap) -> AutomationPresent
 /// binding and standing on every request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutomationCredential {
-    Subject(SubjectKey),
+    Subject {
+        subject: SubjectKey,
+        expires_at: OffsetDateTime,
+    },
     /// Unknown, expired, revoked, of a disabled subject, or not an automation token.
     Rejected,
     /// Identity could not decide or did not confirm the automation purpose.
@@ -426,14 +429,21 @@ impl IdentityResolver for IdentityService {
                 .await
             {
                 Ok(Verification::Authenticated {
-                    authority, subject, ..
+                    authority,
+                    subject,
+                    expires_at: Some(expires_at),
+                    ..
                 }) => SubjectKey::new(&authority, &subject).map_or_else(
                     || {
                         tracing::warn!("identity answered a program outside the contract");
                         AutomationCredential::Unavailable
                     },
-                    AutomationCredential::Subject,
+                    |subject| AutomationCredential::Subject {
+                        subject,
+                        expires_at,
+                    },
                 ),
+                Ok(Verification::Authenticated { .. }) => AutomationCredential::Unavailable,
                 Ok(Verification::Rejected) => AutomationCredential::Rejected,
                 Err(CallError::NoAuthority) => {
                     tracing::warn!("identity has no authority to verify automation tokens");

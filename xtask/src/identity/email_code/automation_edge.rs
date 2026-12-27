@@ -34,8 +34,8 @@ impl Run<'_> {
             .next()
             .unwrap_or_default()
             .to_owned();
-        let (first_id, first) = self.issue_token(&subject, "máy A")?;
-        let (_, second) = self.issue_token(&subject, "máy B")?;
+        let (first_id, first, first_expiry) = self.issue_token(&subject, "máy A")?;
+        let (_, second, second_expiry) = self.issue_token(&subject, "máy B")?;
 
         let (mut closed, port) = self.start_app("automation-edge-closed", &s.app_runtime, uid)?;
         let refused = bot(port, &first, "GET", WORKS, &[], None);
@@ -69,6 +69,17 @@ impl Run<'_> {
                 serde_json::from_str(&own.body).map_err(|e| format!("account: {e}"))?;
             let principal = own["principal_id"].as_str().unwrap_or_default().to_owned();
 
+            if first_expiry == second_expiry {
+                return Err("test requires distinct token expiries".into());
+            }
+            let check_both = |remaining, pending| {
+                for (token, expiry) in [(&first, &first_expiry), (&second, &second_expiry)] {
+                    check_context(port, token, &principal, expiry, remaining, pending)?;
+                }
+                Ok::<_, String>(())
+            };
+            check_both(1, 0)?;
+
             let create =
                 |headers: &[(&str, &str)]| bot(port, &first, "POST", DRAFTS, headers, Some(DRAFT));
             let created = create(&[])?;
@@ -94,6 +105,7 @@ impl Run<'_> {
 
             // #1284 AC-05: the credential changes, the bot's pending publication does not.
             let work = race_submissions(port, &first, &second, work)?;
+            check_both(0, 1)?;
             let snapshot = || pending_publication(&s.app_runtime, work);
             let before = snapshot()?;
             self.automation_ok(&["token", "revoke", &first_id])?;
@@ -102,7 +114,7 @@ impl Run<'_> {
             if snapshot()? != before {
                 return Err("revoking one token changed the bot's publication".into());
             }
-            let (_, replacement) = self.issue_token(&subject, "máy A mới")?;
+            let (_, replacement, _) = self.issue_token(&subject, "máy A mới")?;
             account(&replacement)?.expect("replacement token", 200, &principal)?;
             account(&first)?.expect("old token stays revoked", 401, "unauthenticated")?;
             if snapshot()? != before {
@@ -136,10 +148,84 @@ impl Run<'_> {
         checked?;
         self.no_token_in_logs()?;
         println!(
-            "==> App automation edge: gate, own account and draft, Origin, cookies, closed list, two-token daily limit and protobuf replay, revoke and rotate without changing the pending case, suspension, outage"
+            "==> App automation edge: gate, per-token expiry and shared quota in both codecs, own draft, Origin, cookies, closed list, two-token daily limit and protobuf replay, revoke and rotate without changing the pending case, suspension, outage"
         );
         Ok(())
     }
+}
+
+// Compare the public projection with the expiry printed at issuance. Check explicit
+// presence of zero too: the generic varint helper treats missing fields as zero.
+#[derive(Clone, PartialEq, Message)]
+struct Counts {
+    #[prost(string, tag = "1")]
+    expiry: String,
+    #[prost(uint32, optional, tag = "2")]
+    remaining: Option<u32>,
+    #[prost(uint32, optional, tag = "3")]
+    pending: Option<u32>,
+    #[prost(uint32, optional, tag = "4")]
+    limit: Option<u32>,
+}
+
+fn check_context(
+    port: u16,
+    token: &str,
+    principal: &str,
+    expiry: &str,
+    remaining: u32,
+    pending: u32,
+) -> Result<(), String> {
+    let reply = bot(port, token, "GET", ACCOUNT, &[], None)?;
+    let body = reply.json();
+    if reply.status != 200
+        || !reply
+            .head
+            .to_ascii_lowercase()
+            .contains("cache-control: no-store")
+        || !reply.cookies.is_empty()
+        || body["account_kind"] != "bot"
+        || body["principal_id"] != principal
+        || ["moderation", "notification_scope", "web_push_available"]
+            .iter()
+            .any(|key| body.get(key).is_some())
+        || body["automation"]
+            != json!({
+                "token_expires_at": expiry, "new_works_remaining_today": remaining,
+                "pending_reviews": pending, "max_pending_reviews": 2
+            })
+    {
+        return Err("bot JSON account must match issuance and the shared quota".into());
+    }
+    let (status, headers, bytes) = exchange_bytes(
+        port,
+        "GET",
+        ACCOUNT,
+        &[
+            ("Authorization", &format!("Bearer {token}")),
+            ("Accept", "application/protobuf"),
+        ],
+        &[],
+    )?;
+    let expected = Counts {
+        expiry: expiry.into(),
+        remaining: Some(remaining),
+        pending: Some(pending),
+        limit: Some(2),
+    };
+    if status != 200
+        || !headers.contains("cache-control: no-store")
+        || headers.contains("set-cookie:")
+        || message(&bytes, 2)? != principal.as_bytes()
+        || message(&bytes, 7)? != b"bot"
+        || Counts::decode(message(&bytes, 8)?).map_err(|e| e.to_string())? != expected
+        || message(&bytes, 1).is_ok()
+        || message(&bytes, 5).is_ok()
+        || int(&bytes, 6)? != 0
+    {
+        return Err("bot Protobuf account must match issuance and the shared quota".into());
+    }
+    Ok(())
 }
 
 fn prepare_submission(port: u16, token: &str, work: Uuid) -> Result<serde_json::Value, String> {

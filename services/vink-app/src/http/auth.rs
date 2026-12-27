@@ -42,7 +42,7 @@ use crate::domain::abuse::{
     RateLimit, SIGN_IN_CHALLENGE, SIGN_IN_COMPLETE,
 };
 use crate::domain::ids::PrincipalId;
-use crate::domain::principal::{Standing, SubjectKey};
+use crate::domain::principal::{PrincipalKind, Standing, SubjectKey};
 use crate::identity::client::{
     CallError, ChallengeRefusal, IssuedSession, MAX_CREDENTIAL_BYTES, PasswordLoginError,
     PasswordLoginOutcome, PasswordRegisterError, PasswordRegisterOutcome, SignIn, StartError,
@@ -248,6 +248,18 @@ pub struct CurrentAccount {
     /// This member may register Web Push in this environment (canary admission included).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     web_push_available: bool,
+    account_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    automation: Option<AutomationContext>,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct AutomationContext {
+    #[serde(with = "time::serde::rfc3339")]
+    token_expires_at: OffsetDateTime,
+    new_works_remaining_today: u32,
+    pending_reviews: u32,
+    max_pending_reviews: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1086,7 +1098,24 @@ async fn account(
         .await
         .map_err(|_| ApiError::DependencyUnavailable)?;
     // A bot has no inbox and no browser: neither the scope nor Web Push applies to it.
-    let member = super::automation::actor(&parts.extensions).is_none();
+    let (kind, automation) = match (
+        parts.extensions.get::<super::automation::AutomationActor>(),
+        identity.bot_submissions,
+    ) {
+        (None, None) => (PrincipalKind::Member, None),
+        (Some(actor), Some(counts)) => (
+            PrincipalKind::Bot,
+            Some(AutomationContext {
+                token_expires_at: actor.expires_at,
+                new_works_remaining_today: counts.new_works_remaining_today,
+                pending_reviews: counts.pending_reviews,
+                max_pending_reviews: counts.max_pending_reviews,
+            }),
+        ),
+        // A token and its bound principal must agree. Never fall back to member data.
+        _ => return Err(ApiError::DependencyUnavailable),
+    };
+    let member = kind == PrincipalKind::Member;
     let notification_scope = presented_credential(parts)
         .filter(|_| member)
         .map(|credential| {
@@ -1095,7 +1124,9 @@ async fn account(
             ))
         });
     Ok(CurrentAccount {
-        moderation: identity.moderation,
+        moderation: identity.moderation.filter(|_| member),
+        account_kind: kind.as_str().into(),
+        automation,
         principal_id: principal.to_string(),
         display_name: identity.display_name,
         avatar: identity.avatar,
@@ -1332,6 +1363,16 @@ impl ToProto for CurrentAccount {
             avatar: self.avatar.as_ref().map(Into::into),
             notification_scope: self.notification_scope.clone(),
             web_push_available: self.web_push_available,
+            account_kind: self.account_kind.clone(),
+            automation: self
+                .automation
+                .as_ref()
+                .map(|context| auth_pb::AutomationContext {
+                    token_expires_at_rfc3339: rfc3339(context.token_expires_at),
+                    new_works_remaining_today: Some(context.new_works_remaining_today),
+                    pending_reviews: Some(context.pending_reviews),
+                    max_pending_reviews: Some(context.max_pending_reviews),
+                }),
         }
     }
 }
@@ -1441,6 +1482,8 @@ mod tests {
                         avatar: None,
                         notification_scope: None,
                         web_push_available: false,
+                        account_kind: "member".into(),
+                        automation: None,
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
                     }),
@@ -1463,6 +1506,8 @@ mod tests {
                         avatar: None,
                         notification_scope: Some("Sk0yXVvhXl4tW0kQ2c8n1g".into()),
                         web_push_available: false,
+                        account_kind: "member".into(),
+                        automation: None,
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
                     }),
@@ -1478,6 +1523,8 @@ mod tests {
                     avatar: None,
                     notification_scope: None,
                     web_push_available: false,
+                    account_kind: "member".into(),
+                    automation: None,
                     principal_id: "11111111-1111-4111-8111-111111111111".into(),
                     display_name: "An Nhiên".into(),
                 })
@@ -1617,6 +1664,88 @@ mod tests {
         assert_eq!(single_cookie(&headers, CHALLENGE_COOKIE), None);
     }
 
+    #[test]
+    fn old_account_readers_keep_the_six_fields_and_skip_bot_extensions() {
+        use crate::http::proto::common_pb;
+        use prost::Message;
+
+        #[derive(Deserialize)]
+        struct LegacyJson {
+            moderation: Option<ModeratorCapabilities>,
+            principal_id: String,
+            display_name: String,
+            avatar: Option<crate::application::profile::AvatarRef>,
+            notification_scope: Option<String>,
+            #[serde(default)]
+            web_push_available: bool,
+        }
+
+        // The pre-#1287 reader knows only tags 1–6, even when every member field is set.
+        #[derive(Clone, PartialEq, Message)]
+        struct LegacyAccount {
+            #[prost(message, optional, tag = "1")]
+            moderation: Option<auth_pb::ModeratorCapabilities>,
+            #[prost(string, tag = "2")]
+            principal_id: String,
+            #[prost(string, tag = "3")]
+            display_name: String,
+            #[prost(message, optional, tag = "4")]
+            avatar: Option<common_pb::AvatarRef>,
+            #[prost(string, optional, tag = "5")]
+            notification_scope: Option<String>,
+            #[prost(bool, tag = "6")]
+            web_push_available: bool,
+        }
+        let member = CurrentAccount {
+            moderation: Some(ModeratorCapabilities {
+                works: true,
+                comments: true,
+            }),
+            avatar: Some(crate::http::proto_fixtures::avatar()),
+            notification_scope: Some("session-fence".into()),
+            web_push_available: true,
+            ..serde_json::from_value(fixture("auth.session.account.json")).unwrap()
+        };
+        let bot: CurrentAccount =
+            serde_json::from_value(fixture("auth.session.account.bot.json")).unwrap();
+        for value in [member, bot] {
+            let json: LegacyJson =
+                serde_json::from_value(serde_json::to_value(&value).unwrap()).unwrap();
+            assert_eq!(json.moderation, value.moderation);
+            assert_eq!(json.principal_id, value.principal_id);
+            assert_eq!(json.display_name, value.display_name);
+            assert_eq!(json.avatar, value.avatar);
+            assert_eq!(json.notification_scope, value.notification_scope);
+            assert_eq!(json.web_push_available, value.web_push_available);
+            let bytes = value.to_proto().encode_to_vec();
+            let old = LegacyAccount::decode(bytes.as_slice()).unwrap();
+            assert_eq!(old.principal_id, value.principal_id);
+            assert_eq!(old.display_name, value.display_name);
+            assert_eq!(
+                old.moderation.map(|m| (m.works, m.comments)),
+                value.moderation.map(|m| (m.works, m.comments))
+            );
+            assert_eq!(old.avatar, value.avatar.as_ref().map(Into::into));
+            assert_eq!(old.notification_scope, value.notification_scope);
+            assert_eq!(old.web_push_available, value.web_push_available);
+            let round_trip =
+                auth_pb::CurrentAccount::decode(old.encode_to_vec().as_slice()).unwrap();
+            assert!(round_trip.account_kind.is_empty() && round_trip.automation.is_none());
+        }
+        let bytes = include_bytes!("../../contracts/http/v1/fixtures/auth.session.account.bot.pb");
+        let context = auth_pb::CurrentAccount::decode(bytes.as_slice())
+            .unwrap()
+            .automation
+            .unwrap();
+        assert_eq!(context.new_works_remaining_today, Some(0));
+        assert_eq!(
+            auth_pb::AutomationContext::decode(&[][..])
+                .unwrap()
+                .new_works_remaining_today,
+            None
+        );
+    }
+
     /// Epic #884 PR 03: both codecs of every auth success carry the same value, and the Protobuf
     /// requests decode into the inputs the JSON fixtures yield.
     #[test]
@@ -1632,6 +1761,8 @@ mod tests {
             avatar: None,
             notification_scope: scope.map(str::to_owned),
             web_push_available: false,
+            account_kind: "member".into(),
+            automation: None,
             principal_id: principal.into(),
             display_name: "An Nhiên".into(),
         };
@@ -1696,6 +1827,20 @@ mod tests {
             "auth.session.account.json",
             "auth.session.account.pb",
             &account(None, None),
+        );
+        assert_pair(
+            "auth.session.account.bot.json",
+            "auth.session.account.bot.pb",
+            &CurrentAccount {
+                account_kind: "bot".into(),
+                automation: Some(AutomationContext {
+                    token_expires_at: datetime!(2027-01-24 09:00 UTC),
+                    new_works_remaining_today: 0,
+                    pending_reviews: 1,
+                    max_pending_reviews: 2,
+                }),
+                ..account(None, None)
+            },
         );
         assert_pair(
             "auth.principal.response.json",

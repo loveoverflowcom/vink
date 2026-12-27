@@ -164,6 +164,7 @@ impl From<&PublicationSummary> for writing_pb::PublicationSummary {
             has_draft_changes: summary.has_draft_changes,
             current_public: summary.current_public.as_ref().map(Into::into),
             review_context_present: Some(summary.has_review_context),
+            review_level: summary.review_level.map(str::to_owned),
         }
     }
 }
@@ -483,6 +484,7 @@ impl From<&AuthorPublicationState> for publication_pb::AuthorPublicationState {
     fn from(state: &AuthorPublicationState) -> Self {
         Self {
             work_id: state.work_id.clone(),
+            review_level: state.review_level.map(str::to_owned),
             audience: state.audience.to_owned(),
             lifecycle: state.lifecycle.to_owned(),
             generation: state.generation,

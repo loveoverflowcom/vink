@@ -275,11 +275,13 @@ async fn vietnam_midnight_replacement_receipts_and_withdrawal(pool: PgPool) {
     let (b, rb) = draft(&edge).await;
     let (c, rc) = draft(&edge).await;
     assert_eq!(counts(&pool, edge.bot).await, (0, 0));
+    edge.check_quota(1, 0).await;
     let first = submit(ra, 1, "moderator");
     let accepted = post(&edge, a, first.clone(), 200).await;
     assert_eq!(accepted["review_level"], "moderator");
     let second = submit(rb, 1, "admin");
     let before = durable(&pool).await;
+    edge.check_quota(0, 1).await;
     let daily = post(&edge, b, second.clone(), 429).await;
     assert_eq!(daily["error"]["code"], "bot_daily_submission_limit");
     assert_eq!(daily["error"]["retry_at"], "2027-01-01T17:00:00Z");
@@ -289,6 +291,7 @@ async fn vietnam_midnight_replacement_receipts_and_withdrawal(pool: PgPool) {
     assert_eq!(pb["retry_at"], daily["error"]["retry_at"]);
     assert_eq!(before, durable(&pool).await);
     at_midnight(&pool, false).await;
+    edge.check_quota(1, 1).await;
     assert_eq!(
         proto(&edge.app, Some(SECOND), a, &first, 200).await["replayed"],
         true
@@ -300,6 +303,7 @@ async fn vietnam_midnight_replacement_receipts_and_withdrawal(pool: PgPool) {
         "admin"
     );
     let third = submit(rc, 1, "moderator");
+    edge.check_quota(0, 2).await;
     let pending = post(&edge, c, third.clone(), 409).await;
     assert_eq!(pending["error"]["code"], "bot_pending_submission_limit");
     assert_eq!(pending["error"]["retry_at"], "2027-01-01T17:01:00Z");
@@ -317,6 +321,7 @@ async fn vietnam_midnight_replacement_receipts_and_withdrawal(pool: PgPool) {
         proto(&edge.app, Some(SECOND), a, &replacement, 200).await["review_level"],
         "admin"
     );
+    author_works::check_level(&edge, a, "admin").await;
     let stored: (String, String) = sqlx::query_as(
         "SELECT p.min_review_level, m.review_level FROM work_publications p
         JOIN work_revision_moderation m ON m.work_id=p.work_id AND m.revision_id=p.intent_revision_id
@@ -336,6 +341,8 @@ async fn vietnam_midnight_replacement_receipts_and_withdrawal(pool: PgPool) {
     }
     assert_eq!(before, durable(&pool).await);
     private(&edge, b, 2).await;
+    edge.check_quota(0, 1).await;
+    author_works::check_level(&edge, b, "admin").await;
     assert_eq!(counts(&pool, edge.bot).await, (2, 1));
     post(&edge, c, third.clone(), 429).await;
     // Delete the work whose first submission spent today's slot.
@@ -345,6 +352,7 @@ async fn vietnam_midnight_replacement_receipts_and_withdrawal(pool: PgPool) {
         .unwrap();
     post(&edge, c, third.clone(), 429).await;
     advance_bot_day(&pool).await;
+    edge.check_quota(1, 1).await;
     post(&edge, c, third, 200).await;
     assert_eq!(counts(&pool, edge.bot).await, (3, 2));
     Vink::new(PgStore::new(pool.clone()))

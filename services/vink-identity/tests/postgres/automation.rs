@@ -313,6 +313,36 @@ async fn post(pool: &PgPool, path: &str, body: Value) -> (StatusCode, Value) {
 }
 
 #[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn a_token_with_seconds_left_keeps_its_exact_expiry(pool: PgPool) {
+    let owner = subject(&pool).await;
+    let token = AutomationToken::generate().unwrap();
+    let expiry: time::OffsetDateTime = sqlx::query_scalar(
+        "INSERT INTO automation_tokens (id, subject_id, label, token_hash, created_at, expires_at)
+         VALUES ($1, $2, 'short', $3, now() - interval '29 days', now() + interval '5 seconds')
+         RETURNING expires_at",
+    )
+    .bind(Uuid::now_v7())
+    .bind(owner)
+    .bind(token.hash().as_slice())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, body) = post(
+        &pool,
+        "/identity/v1/verify-credential",
+        json!({"credential": token.encode(), "purpose":"automation"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["session"]["expires_at"],
+        expiry
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
 async fn each_credential_verifies_only_for_its_own_purpose(pool: PgPool) {
     const VERIFY: &str = "/identity/v1/verify-credential";
     let rig = Rig::new(&pool);

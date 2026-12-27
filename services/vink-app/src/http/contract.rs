@@ -847,6 +847,8 @@ pub struct SetPrivateResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuthorPublicationState {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<&'static str>,
     pub work_id: String,
     pub audience: &'static str,
     pub lifecycle: &'static str,
@@ -3899,6 +3901,7 @@ mod tests {
                 "publication.review.json",
                 &AuthorWorkReviewView {
                     state: AuthorPublicationState {
+                        review_level: None,
                         work_id: WORK.into(),
                         audience: "public",
                         lifecycle: "active",
@@ -3954,6 +3957,7 @@ mod tests {
         #[test]
         fn author_state_messages_match_fixtures() {
             let public_r1_pending_r2 = AuthorPublicationState {
+                review_level: None,
                 work_id: WORK.into(),
                 audience: "public",
                 lifecycle: "active",
@@ -4011,6 +4015,7 @@ mod tests {
             assert_twin(
                 "publication.state.public_rejected.json",
                 &AuthorPublicationState {
+                    review_level: None,
                     work_id: WORK.into(),
                     audience: "public",
                     lifecycle: "active",
@@ -4024,18 +4029,22 @@ mod tests {
                     open_ticket: None,
                 },
             );
-            assert_twin(
-                "publication.state.private.json",
-                &AuthorPublicationState {
-                    work_id: WORK.into(),
-                    audience: "private",
-                    lifecycle: "active",
-                    generation: 1,
-                    intent: None,
-                    pointer: None,
-                    revisions: vec![],
-                    open_ticket: None,
-                },
+            let private = AuthorPublicationState {
+                review_level: None,
+                work_id: WORK.into(),
+                audience: "private",
+                lifecycle: "active",
+                generation: 1,
+                intent: None,
+                pointer: None,
+                revisions: vec![],
+                open_ticket: None,
+            };
+            assert_twin("publication.state.private.json", &private);
+            assert_eq!(
+                serde_json::to_string_pretty(&private).unwrap(),
+                include_str!("../../contracts/http/v1/fixtures/publication.state.private.json")
+                    .trim_end()
             );
         }
 

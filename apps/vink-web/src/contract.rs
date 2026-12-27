@@ -860,6 +860,9 @@ pub struct ModeratorCapabilities {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurrentAccount {
+    /// Older providers omit the kind. This projection never determines authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moderation: Option<ModeratorCapabilities>,
     pub principal_id: String,
@@ -1849,6 +1852,11 @@ mod tests {
     #[test]
     fn decodes_the_current_account_without_credentials() {
         let account: CurrentAccount = round_trip("auth.session.account.json");
+        assert_eq!(account.account_kind.as_deref(), Some("member"));
+        let mut legacy = fixture("auth.session.account.json");
+        legacy.as_object_mut().unwrap().remove("account_kind");
+        let legacy: CurrentAccount = serde_json::from_value(legacy).unwrap();
+        assert_eq!(legacy.account_kind, None);
         assert_eq!(account.display_name, "An Nhiên");
     }
 

@@ -23,8 +23,10 @@ pub(crate) struct BotSubmissionQuota {
 }
 
 impl BotSubmissionQuota {
+    pub(crate) const MAX_PENDING: u32 = 2;
+
     pub fn admit(self, needs_review: bool) -> Result<(), BotSubmissionLimit> {
-        if needs_review && !self.replacing_pending && self.pending >= 2 {
+        if needs_review && !self.replacing_pending && self.pending >= i64::from(Self::MAX_PENDING) {
             // A poll hint, not a promise. Only a decision or withdrawal frees a slot.
             return Err(BotSubmissionLimit::Pending {
                 retry_at: self.observed_at + Duration::minutes(1),

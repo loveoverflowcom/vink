@@ -221,6 +221,9 @@ pub struct AuthorPublicationState {
     pub revisions: ::prost::alloc::vec::Vec<AuthorRevision>,
     #[prost(message, optional, tag = "8")]
     pub open_ticket: ::core::option::Option<OpenTicket>,
+    /// Bot only: effective minimum for this work across revisions.
+    #[prost(string, optional, tag = "9")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// The Moderator who made a work decision, as the author of that work may see them: the current
 /// public pen name and avatar only. Never an account ID, a handle or a profile link.
