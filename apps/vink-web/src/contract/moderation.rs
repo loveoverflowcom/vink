@@ -1,4 +1,5 @@
 //! Browser-owned representations of the private moderation API.
+use super::profile::AvatarRef;
 use super::publication::{AuthorPublicationState, Decision};
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +33,26 @@ pub struct Filed {
     pub replayed: bool,
 }
 
+/// Who made a work decision, as its author may know them (MOD-04). A source this build does not
+/// recognise names no one; it is never read as a bot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecidedBy {
+    Bot,
+    Moderator,
+    Admin,
+    #[serde(other)]
+    Unknown,
+}
+
+/// The deciding Moderator's current public face. The API sends no account ID, handle or link.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct DecisionReviewer {
+    pub pen_name: String,
+    #[serde(default)]
+    pub avatar: Option<AvatarRef>,
+}
+
 /// The owner's outcome and permitted reason for one concluded decision.
 #[derive(Clone, Debug, Deserialize)]
 pub struct AuthorWorkDecision {
@@ -46,6 +67,12 @@ pub struct AuthorWorkDecision {
     pub reason_message: Option<String>,
     pub reason_code: Option<String>,
     pub decided_at: String,
+    /// Absent from an older server, and for a decision whose source was never recorded.
+    #[serde(default)]
+    pub decided_by: Option<DecidedBy>,
+    /// Only for a Moderator who still has a public profile.
+    #[serde(default)]
+    pub reviewer: Option<DecisionReviewer>,
 }
 
 /// The Desk detail reads these facts together from one snapshot.
@@ -91,4 +118,34 @@ fn decision_history_preserves_the_previous_outcome() {
         Some("Xin xem lại đoạn đã gửi.")
     );
     assert_eq!(review.appeals[0].state, "reversed");
+    assert_eq!(current.decided_by, Some(DecidedBy::Admin));
+    assert_eq!(current.reviewer, None);
+    assert_eq!(previous.decided_by, Some(DecidedBy::Moderator));
+    let reviewer = previous.reviewer.as_ref().unwrap();
+    assert_eq!(reviewer.pen_name, "An Nhiên");
+    assert_eq!(reviewer.avatar.as_ref().unwrap().id, "mau");
+}
+
+/// #1372 AC-08: an answer from a server without the source fields still reads, and a source from
+/// a newer server is unknown rather than one of the three.
+#[cfg(test)]
+#[test]
+fn a_decision_reads_without_its_source_and_never_guesses_one() {
+    let mut review: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../services/vink-app/contracts/http/v1/fixtures/publication.review.json"
+    ))
+    .unwrap();
+    let decisions = review["decisions"].as_array_mut().unwrap();
+    for key in ["decided_by", "reviewer"] {
+        decisions[1].as_object_mut().unwrap().remove(key);
+    }
+    decisions[0]["decided_by"] = "panel".into();
+    let review: AuthorWorkReview = serde_json::from_value(review).unwrap();
+    assert_eq!(review.decisions[0].decided_by, Some(DecidedBy::Unknown));
+    assert_eq!(review.decisions[1].decided_by, None);
+    assert_eq!(review.decisions[1].reviewer, None);
+    assert_eq!(
+        review.decisions[1].reason.as_deref(),
+        Some("Cần xem lại chính sách")
+    );
 }

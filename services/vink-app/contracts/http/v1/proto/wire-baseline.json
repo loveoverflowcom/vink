@@ -6824,6 +6824,20 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "11": {
+              "name": "decided_by",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "12": {
+              "name": "reviewer",
+              "wire_type": ".vink.product.publication.v1.WorkDecisionReviewer",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -7348,6 +7362,27 @@
               "wire_type": ".vink.product.writing.v1.DraftImage",
               "label": "repeated",
               "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkDecisionReviewer": {
+          "fields": {
+            "1": {
+              "name": "pen_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
               "oneof": null
             }
           },

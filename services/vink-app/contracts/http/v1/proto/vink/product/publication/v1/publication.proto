@@ -145,6 +145,13 @@ message AuthorPublicationState {
   optional OpenTicket open_ticket = 8;
 }
 
+// The Moderator who made a work decision, as the author of that work may see them: the current
+// public pen name and avatar only. Never an account ID, a handle or a profile link.
+message WorkDecisionReviewer {
+  string pen_name = 1;
+  optional vink.product.common.v1.AvatarRef avatar = 2;
+}
+
 // One concluded decision as its author may see it.
 message AuthorWorkDecision {
   string revision_id = 1;
@@ -157,6 +164,11 @@ message AuthorWorkDecision {
   optional string reason_message = 8;
   optional string reason_code = 9;
   string decided_at_rfc3339 = 10;
+  // "bot", "moderator" or "admin". Absent when the source is not recorded (legacy bootstrap):
+  // never read an absent source as a bot.
+  optional string decided_by = 11;
+  // Only with `decided_by = "moderator"`, and only while their public profile exists.
+  optional WorkDecisionReviewer reviewer = 12;
 }
 
 // One appeal of the author.

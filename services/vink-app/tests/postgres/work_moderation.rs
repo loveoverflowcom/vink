@@ -23,6 +23,8 @@ use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::*;
 
+#[path = "work_moderation/author_review_source.rs"]
+mod author_review_source;
 #[path = "work_moderation/review_level.rs"]
 pub(super) mod review_level;
 

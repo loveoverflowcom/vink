@@ -402,6 +402,9 @@ với vùng đó. Khi mở chi tiết, `GET …/publication/review` trả trạn
 và hồ sơ phản đối từ cùng một snapshot PostgreSQL. Lịch sử chỉ trả quyết định đã kết luận, theo đúng
 revision/version và phép chiếu lý do dành cho tác giả của P-12A. API dùng `no-store` và trả `404`
 ngoài phạm vi sở hữu.
+Mỗi quyết định kèm nguồn `decided_by` (MOD-04, [#1372](https://github.com/loveoverflowcom/vink/issues/1372)).
+Quyết định của Moderator kèm bút danh và ảnh đọc từ `public_author_attribution` ngay lúc đó, áp cho cả quyết định
+cũ; tài khoản đã xóa hoặc không còn hồ sơ công khai thì chỉ còn nguồn. Chi tiết quyết định trong Thông báo không có hai trường này.
 URL thông báo tác phẩm thêm `revision` và `decision` vào URL chi tiết. Xem
 [LayoutSpec R4.4](desk-moderation-design.md).
 

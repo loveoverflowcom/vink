@@ -38,7 +38,8 @@
       "reason_message": "Đã xem xét lại",
       "reason_code": null,
       "reason": "Đã xem xét lại",
-      "decided_at": "2026-11-24T10:15:00Z"
+      "decided_at": "2026-11-24T10:15:00Z",
+      "decided_by": "admin"
     },
     {
       "revision_id": "0192f3a1-0000-7000-8000-0000000000b1",
@@ -50,7 +51,16 @@
       "reason_message": "Cần xem lại chính sách",
       "reason_code": null,
       "reason": "Cần xem lại chính sách",
-      "decided_at": "2026-11-24T09:00:00Z"
+      "decided_at": "2026-11-24T09:00:00Z",
+      "decided_by": "moderator",
+      "reviewer": {
+        "pen_name": "An Nhiên",
+        "avatar": {
+          "id": "mau",
+          "url_128": "/_h/0123456789abcdef/avatars/mau-128.webp",
+          "url_256": "/_h/0123456789abcdef/avatars/mau-256.webp"
+        }
+      }
     }
   ],
   "appeals": [

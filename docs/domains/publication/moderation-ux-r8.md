@@ -16,6 +16,10 @@ sửa viền focus của dialog. Lát 3 (#1002) triển khai `#submitted-revisio
 không cần hook mới trong primitive `Dialog`: bước tự tiêu thụ phím Escape, còn `on_dismiss` của Bàn
 viết hỏi bước đang mở trước khi đóng.
 
+Ngày 26/12/2026 chủ sản phẩm yêu cầu bố cục gọn hơn cho `#desk-review` và `#exact-review`.
+[#1372](https://github.com/loveoverflowcom/vink/issues/1372) đã triển khai [Bản gọn](#bản-gọn-26122026), thay phần
+trình bày của #1154. Cây vùng và bảng trạng thái bên dưới mô tả giao diện đang chạy.
+
 **Bằng chứng #1003.** Unit Web `desk_review::tests` (thứ tự R8, không RevisionId trên màn, link bản,
 Sửa bài theo luật exact, quyết định cũ, bước thay nội dung) và các bước Web trong scenario `review`,
 `notifications`, `publication`, `evaluator-message` đã cập nhật theo cây vùng này. `review` và
@@ -56,33 +60,77 @@ artboard trước khi ghi kết quả.
 - Các dòng khác của R7 (Lượt xem, Editor, CHOICE-01, CHOICE-03, lỗi/thiếu quyền/lịch sử rỗng)
   giữ hiệu lực.
 
-### Thay đổi trình bày của kết quả kiểm duyệt (#1154)
+### Phần của #1154 còn hiệu lực
 
-Overlay `#desk-review` mở từ Bàn viết rút gọn trình bày theo
-[#1154](https://github.com/loveoverflowcom/vink/issues/1154). Ngày 25/12/2026 chủ sản phẩm yêu cầu
-trang `#exact-review` từ Thông báo dùng cùng bố cục đó. Ngày 26/12/2026 chủ sản phẩm chọn phần đầu
-mới dưới đây, thay hai pill và cho phép ô nền icon mà QĐ-01 bỏ. Hai nơi dựng từ một cây trong
-`revision_review`. Không đổi API, quyền hay nghĩa dữ liệu của QĐ-02/03; phần trình bày của QĐ-01,
-QĐ-02 và nhãn “Đang công khai bản này” ở QĐ-03 được thay như sau:
+[#1154](https://github.com/loveoverflowcom/vink/issues/1154) cho dialog và trang `#exact-review` dùng chung một cây trong
+`revision_review`, và tách kết quả kiểm duyệt khỏi trạng thái công khai. Bản gọn giữ hai điểm này:
 
-- **Một phần đầu:** ô biểu tượng theo kết quả, bên cạnh là kết quả kiểm duyệt (14/600, màu theo kết quả),
-  tên tác phẩm (Literata 24/500, tiêu đề chính) và một dòng phụ gồm trạng thái công khai cùng giờ. Hẹp
-  hoặc chữ rất lớn thì tên tác phẩm xuống dưới biểu tượng và rộng hết vùng.
-- **Hai trạng thái độc lập:** kết quả kiểm duyệt và trạng thái công khai luôn là hai chỗ riêng, mỗi chỗ có
-  icon + chữ (`#review-publication` chỉ rút thành “Đang công khai” khi `pointer.revision_id`
-  trùng bản đang xem; giữ nguyên “Một bản khác đang công khai”, “Chưa có bản công khai”,
-  “Chỉ mình tôi”, “Đã gỡ tác phẩm”, “Đã xóa tác phẩm”, “Chưa rõ trạng thái công khai”).
-- **Thời gian:** giờ rút thành một dòng gọn `HH:MM · DD/MM/YYYY` ưu tiên giờ quyết định (`Tạo · …`
-  khi chưa có quyết định), cho phép mở đủ hai mốc “Quyết định lúc” và “Tạo lúc” qua nút
-  `#review-time-toggle` bằng bàn phím hoặc cảm ứng.
-- **Nền:** hộp thoại dùng `surface` như hộp thoại Thông báo. Trang `#exact-review` đặt cây chung trong một
-  thẻ `bg-content`, để vùng lời nhắn (`surface-container`) tách khỏi nền.
-- **Lời nhắn và cụm nút:** chỉ hiện vùng `#review-message` trên nền nhẹ khi có nội dung;
-  bỏ dấu `·` nối giữa các liên kết; đổi “Xem bản đã gửi” và “Xem trang công khai” (hoặc
-  “Xem bản khác đang công khai”) thành nút hành động xếp theo ưu tiên, desktop (544 px) đặt
-  phụ trái – chính phải, mobile đặt chính trên – phụ dưới toàn chiều ngang.
-- **Riêng trang `#exact-review`:** h1 gồm “Kiểm duyệt” (chỉ cho trình đọc màn hình) và kết quả; tên tác phẩm là h2.
-  Không có Đóng; các nút rộng theo chữ, cùng hàng từ trái, nút chính trước, xếp dọc khi hẹp.
+- **Hai trạng thái độc lập:** `#review-publication` chỉ ghi “Đang công khai” khi `pointer.revision_id` trùng bản đang xem.
+  Các trường hợp khác ghi “Bản khác đang công khai”, “Chưa có bản công khai”, “Chỉ mình tôi”, “Đã gỡ tác phẩm”,
+  “Đã xóa tác phẩm” hoặc “Chưa rõ trạng thái công khai”.
+- **Nền:** hộp thoại dùng `surface`. Trang `#exact-review` đặt cây chung trong một thẻ `bg-content`, để vùng phản hồi
+  (`surface-container`) tách khỏi nền.
+- **Riêng trang `#exact-review`:** h1 gồm “Kiểm duyệt” (chỉ cho trình đọc màn hình) và kết quả; tên tác phẩm là h2. Không có Đóng.
+
+## Bản gọn (26/12/2026)
+
+**Trạng thái.** Theo yêu cầu của chủ sản phẩm trong chat, chưa phải signoff digest. Đã triển khai trong #1372 (`IMPLEMENTED`).
+Bản vẽ: [Hộp thoại Kiểm duyệt · bản gọn](https://claude.ai/artifact/VRpD7eg9ZmMQEVEyfY4Aeb) (Claude Design,
+riêng tư) và [ảnh cùng tệp nguồn trên Drive](https://drive.google.com/drive/folders/1WyUVCVMXBqdQ477dtqM-7mdZwnVqMFOd),
+gồm sáng/tối, trang từ Thông báo và 390 px. Phần này thay phần trình bày của #1154 và
+nhãn giờ của QĐ-02 trên hai màn này. Quyền, link theo WorkId + RevisionId và bước Xem xét lại giữ nguyên. API có
+thêm nguồn quyết định, xem “Nguồn quyết định”.
+
+**Ưu tiên đọc:** kết quả → tên tác phẩm → ai phản hồi và lý do → việc làm tiếp. Dữ kiện khác mở ngay trong khung phản hồi.
+
+```text
+Cây chung (#desk-review, #exact-review)
+  Row — Chip kết quả (icon + chữ 15/600, cao 34, radius.full) · trạng thái công khai (14/400, on-surface-variant) · Đóng
+    Quyết định cũ: “Quyết định trước đây” thay chỗ trạng thái công khai
+  Heading — tên tác phẩm, Literata 26/600, chữ lớn duy nhất
+    Text — quyết định cũ: trạng thái hiện tại của chính bản đó, ví dụ “Bản này hiện đã được duyệt.”
+  Region — phản hồi, nền surface-container, bo 20; có mặt ở mọi bản đã có quyết định. Bản chưa có quyết định
+    chỉ có khung này khi Xem thêm có nội dung để mở
+    Row — avatar tròn 44 · tên 16/600 (Moderator kèm nhãn vai trò) · “Phản hồi lúc HH:MM · DD/MM/YYYY” 13/400
+    Text — lý do hoặc lời nhắn 18/500, on-surface
+    TextButton “Xem thêm” / “Thu gọn” + mũi tên — 15/600 màu primary, không nền, không viền; đóng mặc định
+    Panel — mở ngay dưới nút, trong cùng khung, không đường kẻ
+      Button + icon, không viền, radius.full, rộng hết khung — Xem bản đã gửi · Xem bản khác đang công khai
+      List — “Các lần trước”: kết quả + giờ, cả hàng mở đúng bản
+  Row — hành động, radius.full: một nút Filled; một nút Tonal là “Xem xét lại” khi server cho phép,
+    hoặc “Xem bản đã gửi” khi bản này đang công khai
+```
+
+| Điểm | Quy tắc |
+| --- | --- |
+| Tiêu đề | Không hiện chữ “Kiểm duyệt”. Hộp thoại và h1 của trang exact vẫn mang tên đó cho trình đọc màn hình. |
+| Chip kết quả | “Đã duyệt” dùng `success-container`, “Từ chối” dùng `error-container`, “Chờ duyệt” dùng `warning-container`, chữ và icon theo màu `on-*` tương ứng. Chip không bấm được, không viền. Luôn có chữ, không chỉ dựa vào màu. Trạng thái công khai đứng cạnh chip bằng chữ thường. |
+| Người phản hồi | Bot: “Vink Bot” và ảnh robot. Moderator: bút danh và ảnh đại diện công khai hiện tại, kèm nhãn “Moderator”. Admin: chữ “Admin” và khiên-sao trên nền `primary`, không hiện tên. Quy tắc ở [MOD-04](../moderation/README.md#mod-04). Tên không phải liên kết; không hiện @handle hay ID. Avatar là trang trí, tên và vai trò là chữ thật. |
+| Moderator không còn hồ sơ công khai | Hiện “Moderator” với khiên-dấu-tích, không để trống và không dùng tên cũ. |
+| Lý do | Chữ lớn nhất sau tên tác phẩm, luôn hiện, không phải mở thêm. Giữ xuống dòng của người viết. |
+| Hình dạng nút | Mọi nút hành động, kể cả nút trong phần mở thêm, bo `radius.full` và cao 48 px. |
+| Xem thêm | Nút chữ nằm dưới lý do, trong khung phản hồi, vùng bấm cao 44 px. Không có khung, vòng tròn hay hàng “Chi tiết” riêng. Ẩn nút khi không có gì để mở. Mở ra thì lý do giữ nguyên vị trí. |
+| Giờ | Chỉ một mốc `decided_at`, nhãn “Phản hồi lúc”, đứng dưới tên. Không hiện “Tạo lúc”. Chưa có quyết định thì không hiện giờ. Màn Bản đã gửi giữ “Tạo lúc …”. |
+| Nút Filled | Đúng một nút: “Sửa bài”, rồi “Xem xét lại”, rồi “Xem trang công khai” khi bản đang xem là bản công khai, còn lại là “Xem bản đã gửi”. Áp dụng cả khi chờ duyệt và xem quyết định cũ. Nút đã đứng ở đây không lặp lại trong phần mở thêm. |
+| Nút trong phần mở thêm | Chữ và icon màu `primary`, không viền, xếp dọc. Nền `surface` ở theme sáng, `secondary-container` ở theme tối để nổi trên khung. |
+| Quyết định cũ | Theo QĐ-09: không “Sửa bài”, không “Xem xét lại”. |
+| Từ chối thiếu lời nhắn | Vẫn hiện người phản hồi và “Không có lời nhắn.”. |
+| Kết luận xem xét lại | Lý do kết luận thay lời nhắn gốc, người phản hồi là “Admin” theo MOD-10. Hồ sơ đang mở hiện trạng thái dưới lời nhắn. |
+| Desktop | Hộp thoại rộng 480 px, hành động căn phải, nút chính ngoài cùng bên phải. Trang exact căn trái, nút chính trước. |
+| Dưới 760 px | Sheet neo đáy, nút rộng hết hàng, nút chính trên, nút phụ dưới. |
+| Tương phản | Chữ ≥ 4,5:1 ở cả hai theme. “Xem thêm” và nhãn nút trong phần mở thêm đo được từ 5,8:1 trở lên. |
+| Bàn phím | Nút Xem thêm báo `aria-expanded`, giữ focus khi mở và đóng. Escape đóng hộp thoại, không dừng ở phần mở thêm. |
+
+**Nguồn quyết định.** `AuthorWorkDecision.decided_by` nhận `bot`, `moderator` hoặc `admin`. Riêng `moderator` kèm
+`reviewer` gồm bút danh và ảnh công khai khi còn hồ sơ. API không trả ID và không trả tên của Admin. Khi nguồn vắng hoặc
+không nhận ra, ví dụ quyết định `legacy_bootstrap`, Web bỏ avatar và tên, chỉ giữ giờ và lý do; không đoán là bot.
+Trường nằm ở [hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#nguồn-của-quyết-định-tác-phẩm).
+
+**Quyết định cũ của Moderator.** Hiện bút danh và ảnh công khai hiện tại cho mọi quyết định tác phẩm do Moderator ra,
+kể cả trước ngày bật tính năng. Chủ sản phẩm chốt trong chat ngày 27/12/2026.
+
+**Còn mở.** Tên “Vink Bot” và ảnh robot (preset “Robot Mắt Kính”) là đề xuất. Mã đang dùng cả hai; đổi ở `BOT_NAME` và
+`vink_bot_avatar`.
 
 ## Cây vùng
 
@@ -91,26 +139,31 @@ Theo [quy ước URL](../../architecture/canonical-urls.md), liên kết cũ
 
 ```text
 Overlay #desk-review (Sheet; giữa màn ≥ 760 px, neo đáy < 760 px)
-  Region #entry-heading — “Kiểm duyệt” 18/600 on-surface + Đóng (nền trong suốt)
-  Article — cây chung (#1154), tiêu đề tác phẩm h3
+  Heading #desk-review-title — “Kiểm duyệt”, chỉ cho trình đọc màn hình; nhận focus ban đầu
+  Button #desk-review-close — Đóng, cùng hàng với chip kết quả
+  Article — cây chung, tiêu đề tác phẩm h3
 
 Screen #exact-review (/desk?review=…&revision=…&decision=…)
   BackLink #desk-decision-back — Bàn viết
   Article — cây chung; #review-verdict có h1 “Kiểm duyệt” + kết quả, tiêu đề tác phẩm h2
 
-Cây chung (#1154)
-  Region #review-verdict — kết quả, cạnh ô biểu tượng
-    Chip #review-superseded — “Quyết định trước đây”, chỉ khi đích là quyết định cũ (QĐ-09)
-  Region #review-work — tên tác phẩm của đúng bản đang xem, Literata 24/500
-    Text #review-publication — trạng thái công khai, cùng dòng với giờ khi đủ chỗ
-    Button #review-time-toggle — giờ gọn, mở “Quyết định lúc” và “Tạo lúc”; khi chưa có quyết định
-      chỉ còn “Tạo · …”
+Cây chung (#1372)
+  Region #review-verdict — chip kết quả
+    Text #review-publication — trạng thái công khai; hoặc #review-superseded “Quyết định trước đây”,
+      chỉ khi đích là quyết định cũ (QĐ-09)
+  Region #review-work
+    Heading #review-work-title — tên tác phẩm của đúng bản đang xem, Literata 26/600
     Text #review-current-state — quyết định cũ: trạng thái hiện tại của chính bản đó (QĐ-09)
-  Region #review-message — nhãn hiện “Lời nhắn kiểm duyệt” + lời nhắn; lý do kết luận thay lời nhắn gốc
-  Row #review-actions — Sửa bài (QĐ-07) · Xem xét lại (khi server cho phép) · link bản đã gửi và
-    trang công khai; quyết định cũ chỉ còn link
-  Disclosure #desk-review-history — hàng mở rộng “Lịch sử”, đóng mặc định
-    Item — kết quả · giờ quyết định · “Xem bản này” (WorkId + RevisionId)
+  Region #review-message — phản hồi
+    Text #review-responder — Vink Bot · bút danh + nhãn Moderator · Moderator · Admin
+    Text #review-decided-at — “Phản hồi lúc …”
+    Text — lý do hoặc lời nhắn; lý do kết luận thay lời nhắn gốc
+    Button #review-more-toggle — Xem thêm / Thu gọn
+    Panel #review-more — đóng mặc định
+      Link #review-submitted, #review-public-page — chỉ link chưa có chỗ trong hàng hành động
+      List #desk-review-history — “Các lần trước”: kết quả + giờ, cả hàng mở đúng WorkId + RevisionId;
+        hàng của bản khác vẫn có “Xem xét lại” khi server cho phép
+  Row #review-actions — một nút Filled, tối đa một nút Tonal; quyết định cũ chỉ còn link
 
 Step #review-appeal (thay nội dung #desk-review-content, QĐ-08)
   Region #appeal-heading — nút ← quay lại + tên bước
@@ -132,15 +185,16 @@ Screen #submitted-revision (/desk/{WorkId}/revisions/{RevisionId}, V1/V2)
 
 | Vùng | Dữ liệu | Cách hiện |
 | --- | --- | --- |
-| Kết quả | Đã duyệt, chờ, chuyển người duyệt, từ chối, giữ nguyên, chưa nhận diện | Kết quả hiện hành ngay trên tên tác phẩm, icon theo tone. Trạng thái chưa nhận diện không suy ra duyệt. |
-| Kết quả | Quyết định cũ (DecisionVersion không còn hiện hành) | Chip “Quyết định trước đây” cạnh kết quả; một dòng trạng thái hiện tại của chính revision đó; không Sửa bài, không Xem xét lại. |
+| Kết quả | Đã duyệt, chờ, chuyển người duyệt, từ chối, giữ nguyên, chưa nhận diện | Chip ngay trên tên tác phẩm, chữ và icon theo tone. Trạng thái chưa nhận diện không suy ra duyệt. |
+| Kết quả | Quyết định cũ (DecisionVersion không còn hiện hành) | “Quyết định trước đây” cạnh chip, thay chỗ trạng thái công khai; một dòng trạng thái hiện tại của chính revision đó; không Sửa bài, không Xem xét lại. |
 | Công khai | Pointer trỏ bản này | “Đang công khai” + “Xem trang công khai”. |
 | Công khai | Pointer trỏ bản khác / không có pointer / chưa rõ | Nói đúng trạng thái công khai hiện tại; link trang công khai chỉ khi có pointer; không gắn “Đang công khai” cho bản đang xem. |
-| Link bản | Bản đã gửi duyệt (có dòng `work_revision_moderation`) | “Xem bản đã gửi” + “Tạo lúc …” từ `revision.created_at`. Bản chụp chưa gửi không có link. |
-| Lời nhắn | Có / thiếu / lý do kết luận | Nhãn “Lời nhắn kiểm duyệt”. Bản từ chối thiếu lời nhắn: “Không có lời nhắn.” Lý do kết luận thay lời nhắn gốc. |
+| Link bản | Bản đã gửi duyệt (có dòng `work_revision_moderation`) | “Xem bản đã gửi”. Bản chụp chưa gửi không có link. “Tạo lúc …” chỉ hiện trên màn Bản đã gửi. |
+| Người phản hồi | Bot / Moderator còn hoặc hết hồ sơ công khai / Admin / nguồn vắng | Theo bảng Bản gọn. Nguồn vắng hoặc chưa nhận diện chỉ còn giờ và lý do. |
+| Lời nhắn | Có / thiếu / lý do kết luận | Đứng dưới người phản hồi, không có nhãn riêng. Bản từ chối thiếu lời nhắn: “Không có lời nhắn.” Lý do kết luận thay lời nhắn gốc. |
 | Hành động | `action_required`, chưa có hồ sơ, quyết định hiện hành | “Sửa bài” và “Xem xét lại” theo server. Hồ sơ đã gửi: receipt hiện có, không hủy. |
 | Xem xét lại | Đang soạn, IME tổ hợp, đang gửi, lỗi phục hồi được, đã ghi nhận | Gửi khóa khi IME còn tổ hợp và khi đang gửi; giữ chữ khi lỗi và khi quay lại; “Đã ghi nhận · Đang xem xét” sau receipt. |
-| Lịch sử | Rỗng / có mục | Ẩn hàng Lịch sử khi rỗng. “Xem bản này” dẫn tới đúng bản đã gửi. Khi mở quyết định cũ, các mục của cùng bản chỉ cho đọc. Quyết định hiện hành của một bản khác vẫn có “Xem xét lại” khi server cho phép. Nút mở cùng bước `#review-appeal`. |
+| Các lần trước | Rỗng / có mục | Rỗng và không còn link nào thì ẩn “Xem thêm”. Cả hàng dẫn tới đúng bản đã gửi, chỉ hiện kết quả và giờ; lý do cũ đọc ở quyết định đó. Khi mở quyết định cũ, các mục của cùng bản chỉ cho đọc. Quyết định hiện hành của một bản khác vẫn có “Xem xét lại” khi server cho phép. Nút mở cùng bước `#review-appeal`. |
 | Dialog | Đang tải / lỗi tạm thời / thiếu quyền hoặc sai đích | Giữ hành vi hiện hành: đang đọc, “Thử lại” chỉ gửi GET, thông báo riêng cho đích không mở được. |
 | Bản đã gửi | Đang tải / 200 / 401 / 404 / 503 | Tải nhẹ; nội dung + banner; mời đăng nhập; “Không mở được bản này”; “Thử lại” chỉ gửi GET. |
 | Bản đã gửi | `/publication/review` lỗi | Vẫn hiện nội dung; banner không có chip kết quả, có “Thử lại”. |
@@ -148,13 +202,13 @@ Screen #submitted-revision (/desk/{WorkId}/revisions/{RevisionId}, V1/V2)
 
 ## Bố cục và tương tác
 
-- **Phân cấp.** Tên tác phẩm là chữ lớn duy nhất trong nội dung (Literata 24 px, 500). Kết quả đứng ngay
-  trên, trạng thái công khai và giờ ở dòng phụ ngay dưới (#1154). Tiêu đề dialog “Kiểm duyệt” dùng
-  section 18 px, 600. Không khối tonal bao kết quả.
+- **Phân cấp.** Tên tác phẩm là chữ lớn duy nhất trong nội dung (Literata 26 px, 600). Chip kết quả và trạng thái
+  công khai đứng ngay trên. Lý do (18 px, 500) là chữ lớn tiếp theo. Tiêu đề dialog “Kiểm duyệt” không hiện bằng chữ;
+  mở bằng bàn phím thì viền focus của nó bao hàng đầu.
 - **Link.** “Xem bản đã gửi” và “Xem trang công khai” là `<a href>` thật, không thay thế nhau.
   “Sửa bài” là link thật tới `/desk/{id}` để đi qua leave guard.
-  Chỉ một nút được nhấn mạnh, ưu tiên “Sửa bài”, rồi “Xem xét lại”, rồi liên kết đầu tiên.
-  “Xem trang công khai” chỉ đứng trước “Xem bản đã gửi” khi chính bản đang xem là bản công khai.
+  Chỉ một nút được nhấn mạnh, theo thứ tự ở bảng Bản gọn. Link không có chỗ trong hàng hành động nằm trong Xem thêm,
+  không lặp ở cả hai nơi.
 - **Dialog.** Giữ primitive `Dialog` kiểu Sheet: Escape/Back/Đóng, nền inert, focus ban đầu vào tiêu
   đề, focus trả về nút đã mở hoặc tiêu đề Bàn viết. Viền focus quanh tiêu đề theo modality mở:
   bấm chuột/chạm trên hàng không vẽ viền; Tab rồi Enter vẽ viền ≥ 3:1; mở khi modality không rõ
@@ -163,8 +217,8 @@ Screen #submitted-revision (/desk/{WorkId}/revisions/{RevisionId}, V1/V2)
 - **Xem xét lại (QĐ-08).** Nút “Xem xét lại” thay nội dung dialog bằng bước lý do và đưa focus vào ô
   lý do. ←, Hủy hoặc Escape quay về kết quả, giữ chữ, focus về nút “Xem xét lại”; Escape lần nữa mới
   đóng dialog. “Gửi yêu cầu” mới tạo POST; chống gửi trùng và giữ đúng target.
-- **Trang exact.** h1 gồm “Kiểm duyệt” và kết quả; phân cấp theo #1154 ở trên. Nút rộng theo chữ, cùng hàng, nút chính trước; chỉ
-  xuống hàng full width khi hẹp hoặc chữ 200%. Lịch sử là hàng mở rộng như trong dialog.
+- **Trang exact.** h1 gồm “Kiểm duyệt” và kết quả; phân cấp như dialog. Nút rộng theo chữ, cùng hàng, nút chính trước; chỉ
+  xuống hàng full width khi hẹp hoặc chữ 200%. Xem thêm hoạt động như trong dialog.
 - **Bản đã gửi.** Thân bài dùng renderer chỉ đọc của Reader (Literata, giữ đoạn và khổ thơ), không
   editor, không Thấm, Nhận xét hay lượt xem. Lối “Kiểm duyệt” mở lại dialog của đúng tác phẩm.
 - **Responsive và theme.** Ở 320/390/1024/1280/1440 CSS px, chữ 100/150/200%, sáng/tối: không cuộn
@@ -179,3 +233,4 @@ Screen #submitted-revision (/desk/{WorkId}/revisions/{RevisionId}, V1/V2)
 | #1001 | Contract JSON/Protobuf và test PostgreSQL theo [PUB-SUBMITTED-READ-01](submitted-revision.md). |
 | #1002 | Màn Bản đã gửi: route, banner V1/V2, riêng tư, trạng thái; ảnh 390/1280, sáng/tối, chữ 100/200% so V1/V2. Khi bản chưa đọc được `/publication/review`, banner chỉ nói “Bản này không thay đổi được.”, không suy ra công khai hay riêng tư. |
 | #1003 | Dialog, exact, Xem xét lại, quyết định cũ; ảnh so D1–D5, M1–M3, P1; regression Web đầy đủ sau lát này. |
+| #1372 | Bản gọn: contract JSON/Protobuf, PostgreSQL `work_moderation::author_review_source`, unit `desk_review::tests`; scenario `review`, `notifications`, `publication`, `evaluator-message` và `moderator-review` đo thứ tự, cỡ chữ, người phản hồi, Xem thêm, link và tương phản sáng/tối ở 390/1280. |

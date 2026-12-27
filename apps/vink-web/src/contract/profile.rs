@@ -41,6 +41,62 @@ impl AvatarRef {
     }
 }
 
+/// The preset standing for Vink's moderation bot on a work decision (#1372): Robot Mắt Kính. The
+/// API names no avatar for a bot, and the files are content-addressed, so the build pins them.
+const VINK_BOT_PRESET: &str = "robot-mat-kinh";
+const VINK_BOT_128: &str = "401d3c6f03b99e421765b5361338c0292329b18f8646778346cd17c7959d8f28";
+const VINK_BOT_256: &str = "9d47ffbb2dc67a6b4f027a16ca65a71d39d9c5e5b9cbfeded27022b1280a8424";
+
+/// The bot's picture. A missing file falls back to the initials, like any avatar.
+pub(crate) fn vink_bot_avatar() -> AvatarRef {
+    let url = |digest: &str, size: &str| {
+        [
+            "/_h/",
+            digest,
+            "/avatars/",
+            VINK_BOT_PRESET,
+            "-",
+            size,
+            ".webp",
+        ]
+        .concat()
+    };
+    AvatarRef {
+        id: VINK_BOT_PRESET.into(),
+        url_128: url(VINK_BOT_128, "128"),
+        url_256: url(VINK_BOT_256, "256"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_bot_picture_is_the_catalogue_file() {
+    let catalogue: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../infra/cloudflare/production/avatar-catalogue/catalogue-r2.json"
+    ))
+    .unwrap();
+    let preset = catalogue["avatars"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|preset| preset["id"] == VINK_BOT_PRESET)
+        .unwrap();
+    let digest = |width: u64| {
+        preset["variants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|variant| variant["width"] == width)
+            .unwrap()["sha256"]
+            .clone()
+    };
+    assert_eq!(digest(128), VINK_BOT_128);
+    assert_eq!(digest(256), VINK_BOT_256);
+    for large in [false, true] {
+        assert_ne!(vink_bot_avatar().image(large), vink_ui::ImageState::Failed);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AvatarChoice {
     #[serde(flatten)]

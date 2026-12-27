@@ -34,6 +34,7 @@ use crate::domain::endorsement::{EndorsementState, EndorsementTarget};
 use crate::domain::ids::{CommentId, PrincipalId, WorkId};
 use crate::domain::principal::PrincipalKind;
 use crate::domain::taxonomy::{CatalogTag, MatchTier, TagFacet, WorkTags};
+use crate::persistence::notification_reads::WorkDecisionSource;
 
 /// Draft PUT only. Compact canonical JSON needs at most 4,199,232 bytes, including
 /// escaped raw source, the optional trimmed title, framing and version.
@@ -857,6 +858,40 @@ pub(super) struct AuthorWorkDecisionView {
     pub(super) reason_code: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub(super) decided_at: OffsetDateTime,
+    /// `bot`, `moderator` or `admin`; absent when the stored provenance names no known source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) decided_by: Option<&'static str>,
+    /// Only for a Moderator who still has a public profile (MOD-04).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reviewer: Option<WorkDecisionReviewerView>,
+}
+
+/// The deciding Moderator's public face: no account ID, handle or profile link.
+#[derive(serde::Serialize)]
+pub(super) struct WorkDecisionReviewerView {
+    pub(super) pen_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) avatar: Option<AvatarRef>,
+}
+
+impl AuthorWorkDecisionView {
+    /// The two source fields of one decision. A reviewer never travels without `moderator`.
+    pub(super) fn source(
+        source: Option<WorkDecisionSource>,
+    ) -> (Option<&'static str>, Option<WorkDecisionReviewerView>) {
+        match source {
+            None => (None, None),
+            Some(WorkDecisionSource::Bot) => (Some("bot"), None),
+            Some(WorkDecisionSource::Admin) => (Some("admin"), None),
+            Some(WorkDecisionSource::Moderator(reviewer)) => (
+                Some("moderator"),
+                reviewer.map(|reviewer| WorkDecisionReviewerView {
+                    pen_name: reviewer.pen_name,
+                    avatar: reviewer.avatar,
+                }),
+            ),
+        }
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -3750,6 +3785,7 @@ mod tests {
     /// fixtures, so a provider change to the state, the commands or their refusals fails both sides.
     mod author_publication {
         use super::*;
+        use crate::persistence::notification_reads::WorkDecisionReviewer;
 
         const WORK: &str = "33333333-3333-4333-8333-333333333333";
         const R1: &str = "0192f3a1-0000-7000-8000-0000000000b1";
@@ -3783,6 +3819,26 @@ mod tests {
             }
         }
 
+        /// #1372: only a Moderator can carry a reviewer, and a source the store does not name
+        /// leaves both fields out instead of guessing a bot.
+        #[test]
+        fn a_decision_source_never_names_anyone_but_a_moderator() {
+            let source = |source| {
+                let (decided_by, reviewer) = AuthorWorkDecisionView::source(source);
+                (decided_by, reviewer.map(|reviewer| reviewer.pen_name))
+            };
+            assert_eq!(source(None), (None, None));
+            assert_eq!(source(Some(WorkDecisionSource::Bot)), (Some("bot"), None));
+            assert_eq!(
+                source(Some(WorkDecisionSource::Admin)),
+                (Some("admin"), None)
+            );
+            assert_eq!(
+                source(Some(WorkDecisionSource::Moderator(None))),
+                (Some("moderator"), None)
+            );
+        }
+
         #[test]
         fn publication_review_matches_fixture() {
             let accepted = "Đã xem xét lại";
@@ -3798,8 +3854,9 @@ mod tests {
             );
             rev.reason_message = Some(accepted.into());
             rev.decision_reason = rev.reason_message.clone();
-            let decision =
-                |version, outcome, current, reason: &str, decided_at| AuthorWorkDecisionView {
+            let decision = |version, outcome, current, reason: &str, decided_at, source| {
+                let (decided_by, reviewer) = AuthorWorkDecisionView::source(Some(source));
+                AuthorWorkDecisionView {
                     revision_id: uuid::Uuid::parse_str(R1).unwrap(),
                     decision_version: version,
                     outcome,
@@ -3810,7 +3867,10 @@ mod tests {
                     reason_message: Some(reason.into()),
                     reason_code: None,
                     decided_at,
-                };
+                    decided_by,
+                    reviewer,
+                }
+            };
             assert_twin(
                 "publication.review.json",
                 &AuthorWorkReviewView {
@@ -3837,6 +3897,7 @@ mod tests {
                             true,
                             accepted,
                             datetime!(2026-11-24 10:15 UTC),
+                            WorkDecisionSource::Admin,
                         ),
                         decision(
                             2,
@@ -3844,6 +3905,10 @@ mod tests {
                             false,
                             rejected,
                             datetime!(2026-11-24 09:00 UTC),
+                            WorkDecisionSource::Moderator(Some(WorkDecisionReviewer {
+                                pen_name: "An Nhiên".into(),
+                                avatar: Some(crate::http::proto_fixtures::avatar()),
+                            })),
                         ),
                     ],
                     appeals: vec![AppealDto {

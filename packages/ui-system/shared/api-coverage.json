@@ -1205,7 +1205,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk_review.rs",
         "reason": "Bố cục biên nhận, lịch sử duyệt và hành động khi văn bản dài.",
-        "families": "#desk-review #desk-review-content #desk-review-feedback #desk-review-history-toggle #review-time-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review--overlay .vk-review-actions .vk-review-appeal .vk-review-badge .vk-review-chip .vk-review-field .vk-review-field__count .vk-review-head .vk-review-head__icon .vk-review-history .vk-review-history__appeal .vk-review-history__count .vk-review-history__entries .vk-review-history__entry .vk-review-history__icon .vk-review-history__link .vk-review-history__time .vk-review-history__top .vk-review-links .vk-review-message .vk-review-message__label .vk-review-message__text .vk-review-meta .vk-review-publication .vk-review-status .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-tag .vk-review-time .vk-review-time__details .vk-review-time__label .vk-review-time__row .vk-review-time__single .vk-review-verdict .vk-review-work .vk-review-work__current .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__heading"
+        "families": "#desk-review #desk-review-content #desk-review-feedback #review-more-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review--overlay .vk-review-actions .vk-review-appeal .vk-review-aside .vk-review-badge .vk-review-field .vk-review-field__count .vk-review-head .vk-review-history .vk-review-history__entries .vk-review-history__entry .vk-review-history__go .vk-review-history__icon .vk-review-history__label .vk-review-history__row .vk-review-history__time .vk-review-history__title .vk-review-message .vk-review-message__text .vk-review-more .vk-review-more__links .vk-review-more__panel .vk-review-responder .vk-review-responder__name .vk-review-responder__shield .vk-review-responder__text .vk-review-responder__time .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-verdict .vk-review-work .vk-review-work__current .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/discovery.rs",
@@ -1421,11 +1421,6 @@
         "owner": "packages/ui-system/patterns/leptos/src/tags.rs",
         "reason": "Bố cục chip và danh sách nhóm thẻ.",
         "families": ".vk-tag-chip__body .vk-tag-themes__controls"
-      },
-      {
-        "owner": "packages/ui-system/patterns/leptos/src/timestamp.rs",
-        "reason": "Hiển thị chi tiết thời điểm theo trạng thái mở.",
-        "families": ".vk-time-disclosure"
       },
       {
         "owner": "apps/vink-web/src/lib.rs",
@@ -1689,6 +1684,18 @@
     ]
   },
   "style_exceptions": [
+    {
+      "path": "apps/vink-web/style/vink.css",
+      "declaration": "font-size: 1.625rem",
+      "owner": "apps/vink-web/src/pages/desk_review.rs",
+      "reason": "Tên tác phẩm 26 px là chữ lớn duy nhất của kết quả kiểm duyệt theo LayoutSpec R8 Bản gọn (#1372), nằm giữa page-title 24 px và headline 30 px."
+    },
+    {
+      "path": "apps/vink-web/style/vink.css",
+      "declaration": "font-size: 0.9375rem",
+      "owner": "apps/vink-web/src/pages/desk_review.rs",
+      "reason": "Chip kết quả và Xem thêm 15 px theo LayoutSpec R8 Bản gọn (#1372), nằm giữa label 14 px và body 16 px."
+    },
     {
       "path": "apps/vink-web/style/vink.css",
       "declaration": "background: #ffffff",

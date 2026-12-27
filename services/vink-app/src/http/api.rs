@@ -685,20 +685,25 @@ async fn get_author_work_review(
         decisions: review
             .decisions
             .into_iter()
-            .map(|decision| AuthorWorkDecisionView {
-                revision_id: decision.revision_id,
-                decision_version: decision.decision_version,
-                outcome: decision.detail.outcome,
-                is_current: decision.detail.is_current,
-                action_required: decision.detail.action_required,
-                can_appeal: decision.detail.can_appeal,
-                reason_message: decision.detail.reason_message.clone(),
-                reason_code: decision.detail.reason_code.clone(),
-                reason: decision
-                    .detail
-                    .reason_message
-                    .or(decision.detail.reason_code),
-                decided_at: decision.detail.decided_at,
+            .map(|decision| {
+                let (decided_by, reviewer) = AuthorWorkDecisionView::source(decision.source);
+                AuthorWorkDecisionView {
+                    revision_id: decision.revision_id,
+                    decision_version: decision.decision_version,
+                    outcome: decision.detail.outcome,
+                    is_current: decision.detail.is_current,
+                    action_required: decision.detail.action_required,
+                    can_appeal: decision.detail.can_appeal,
+                    reason_message: decision.detail.reason_message.clone(),
+                    reason_code: decision.detail.reason_code.clone(),
+                    reason: decision
+                        .detail
+                        .reason_message
+                        .or(decision.detail.reason_code),
+                    decided_at: decision.detail.decided_at,
+                    decided_by,
+                    reviewer,
+                }
             })
             .collect(),
         appeals: review.appeals.into_iter().map(AppealDto::from).collect(),
