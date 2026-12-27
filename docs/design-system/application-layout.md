@@ -269,8 +269,9 @@ Region #drafts — Tác phẩm của bạn
 
 ### 5.5. Hai tab và thẻ tác phẩm v3 ([`VDR-DESK-TABS@r1`](../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml))
 
-**Đích mới cho Bàn viết (26/12/2026):** thẻ v3 và hàng công cụ dưới đây chuyển sang [hàng phẳng của Bàn viết](../domains/discovery/work-list-design.md#bàn-viết)
-theo [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) đã duyệt (theo dõi ở [#1371](https://github.com/loveoverflowcom/vink/issues/1371)). Chia tab, lọc, tìm và quyền giữ nguyên.
+**Hình của hàng và công cụ (r2):** [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) đã thay thẻ v3
+bằng [hàng phẳng của Bàn viết](../domains/discovery/work-list-design.md#bàn-viết) ([#1371](https://github.com/loveoverflowcom/vink/issues/1371)). Số đo, dải báo, khiên và thứ tự Tab
+đọc ở đó. Phần dưới giữ quy tắc chia tab, lọc, tìm và nội dung từng dòng.
 
 Quyết định sản phẩm `PRODUCT_CONFIRMED` ngày 18/12/2026, nguồn thiết kế là canvas “Bàn viết và Thông báo —
 phương án sửa” (artboard D1, thẻ v3 PA2, thẻ dùng chung). Phần này thay §5.3 và delta R8 ở §5.4 về
@@ -289,7 +290,7 @@ Region #drafts — Tác phẩm của bạn
                        Bản nháp: chỉ #draft-sort
     Row trạng thái lọc — “Đang lọc theo …” · Bỏ lọc tên (chỉ Đã đăng) · số kết quả
     Region [data-testid=desk-tab-empty] — tab trống trong khi tab kia có bài: câu ngắn + “Xem N …”
-    List #draft-results — thẻ v3
+    List #draft-results — hàng phẳng
 ```
 
 **Chia tab theo lịch sử công khai.** “Đã đăng” gồm bài đang có bản công khai, bài đã từng công khai
@@ -302,51 +303,32 @@ hay bị từ chối không đưa bài đã đăng sang tab khác. Không có ta
 phiên. Tab dùng mẫu WAI tablist: mũi tên trái/phải đổi tab và chọn luôn, Home/End về đầu/cuối, mỗi
 tabpanel có `aria-labelledby`. Đổi tab không đổi focus khỏi tablist.
 
-**Thẻ v3 (PA2, tonal).** Nền `bg-content`, bo 20 px, khe 8 px, padding 16/20 px, không viền, không bóng.
-
-```text
-Card .vk-author-work[data-tab]
-  Link chính (Đã đăng → Reader; Bản nháp → /desk/:id/read hoặc bản đã gửi)
-    Row .vk-author-work__eyebrow — [trạng thái: icon + chữ] · thể loại (khi có) · thời gian
-    H3 .vk-work-title — Literata 21/600, wrap-anywhere, tô chữ khớp khi tìm
-    P .vk-work-excerpt — Literata 15, tối đa 2 dòng, giữ xuống dòng của thơ (khi có chữ)
-    Row .vk-work-stats — Thấm · Nhận xét · Lượt xem (chỉ khi từng công khai)
-  Actions — [Sửa] (Text, icon bút, khi có nháp) · [khiên] (icon, khi có ngữ cảnh kiểm duyệt)
-  Note .vk-author-work__note — dải đáy liền mép (khi có bản sửa chờ/bị từ chối, bị ẩn)
-```
-
 - **Dòng đầu:** trạng thái giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip:
   tab “Đã đăng” đã nói điều đó, chữ chỉ còn cho trình đọc màn hình (20/12/2026). Thể loại và thời gian dùng
   `on-surface-variant`; tím chỉ cho nút, liên kết và tín hiệu chờ.
-- **Số liệu:** icon 20 px (Thấm 22 px), số 14 px chữ số đều cột, icon cách số 8 px, các số cách nhau 24 px
-  (nới từ 6/20 px theo yêu cầu ngày 20/12/2026), cách trích đoạn 16 px; tên đầy đủ cho trình
-  đọc màn hình và tooltip. Bàn viết giữ số đầy đủ và “0” (VIEW-12); khi cả ba là 0, cả dòng dùng
-  `on-surface-variant` (không giảm độ mờ, giữ tương phản 4.5:1) và vẫn đọc “0 Thấm, 0 nhận xét, 0 lượt xem”.
+- **Số liệu:** tên đầy đủ cho trình đọc màn hình và tooltip. Bàn viết giữ số đầy đủ và “0” (VIEW-12).
   Lượt xem chưa có số giữ quy tắc R7.
-- **Khiên kiểm duyệt:** IconButton 48 px, icon `verified-user-outline`. Chờ duyệt: nền `primary-container`
-  và chấm báo; không được duyệt: nền `tertiary-container` và chấm báo; còn lại nền trong suốt.
-  `aria-label` và tooltip: “Xem kiểm duyệt”, “Xem kiểm duyệt: có bản đang chờ”, “Xem kiểm duyệt: có bản
-  không được duyệt”. Mở cùng chi tiết như §5.3. Cụm thao tác căn giữa theo chiều dọc ở cột phải; dưới
-  560 px chuyển lên cùng hàng với dòng đầu.
-- **Dải ghi chú:** liền mép trái, phải và đáy thẻ, padding 10/20 px, nền theo tone (chờ:
-  `secondary-container`, từ chối: `tertiary-container`, ẩn: `surface-container-high`), một câu và một
-  liên kết đi tiếp tới cùng chi tiết kiểm duyệt (`/desk?review=…`, chỉ khi có ngữ cảnh). Copy:
-  “Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.” (Xem kiểm duyệt) ·
-  “Bản sửa không được duyệt — người đọc vẫn thấy bản đang đăng.” (Xem lý do) · “Đang ẩn khỏi Khám phá và
-  hồ sơ — chỉ bạn thấy.” · “Bản gửi không được duyệt — sửa rồi gửi lại được.” (Xem lý do). Khi tên bản
-  đang đăng khác tên nháp, câu thêm “Người đọc đang thấy “…”.”; không ghi ngày vì danh sách chưa có thời
-  điểm gửi của revision. Bản sửa chờ hoặc bị từ chối của bài đang đăng không thành nhãn thứ hai.
+- **Khiên kiểm duyệt:** chỉ có khi bài có ngữ cảnh kiểm duyệt và chưa có dải báo dẫn tới đó. Chờ duyệt: nền
+  `primary-container` và chấm báo; không được duyệt: nền `tertiary-container` và chấm báo; còn lại nền trong
+  suốt. `aria-label` và tooltip: “Xem kiểm duyệt”, “Xem kiểm duyệt: có bản đang chờ”, “Xem kiểm duyệt: có
+  bản không được duyệt”. Mở cùng chi tiết như §5.3.
+- **Dải báo:** chữ nhìn thấy, rồi phần chỉ trình đọc màn hình đọc: “Bản sửa đang chờ duyệt” (Người đọc vẫn thấy
+  bản đang đăng. Xem kiểm duyệt) · “Không được duyệt” (bài đang đăng: Người đọc vẫn thấy bản đang đăng; bài chưa
+  đăng: Sửa rồi gửi lại được. Xem lý do) · “Đang ẩn khỏi Khám phá và hồ sơ” (Chỉ bạn thấy. Xem kiểm duyệt). Cả
+  dải mở chi tiết kiểm duyệt (`/desk?review=…`), chỉ khi có ngữ cảnh. Khi tên bản đang đăng khác tên nháp, câu
+  nối thêm “· đang đăng “…””; không có gì chờ thì dải chỉ ghi “Người đọc đang thấy “…”” và không có đích. Không ghi
+  ngày vì danh sách chưa có thời điểm gửi của revision. Bản sửa chờ hoặc bị từ chối của bài đang đăng không
+  thành nhãn thứ hai.
 - Không có menu ⋮ (#810), không có liên kết “Đọc” (D-02), không có “Bản công khai: …” riêng khi tên
   trùng; khi khác tên, dải ghi chú nêu tên bản đang đăng.
-- Kiểm ở 320/390/834/1440 px, Light/Dark, chữ 100/150/200%: không tràn ngang, khiên và Sửa ≥48 px,
-  thứ tự Tab: liên kết chính → Sửa → khiên → liên kết trong dải ghi chú.
+- Kiểm ở 320/390/834/1440 px, Light/Dark, chữ 100/150/200%: không tràn ngang, khiên và Sửa ≥48 px.
 
 Phần dùng chung `WorkTitle`, `WorkExcerpt`, `WorkStats` cũng áp cho Khám phá và hồ sơ ở §4, số theo
 `VDR-WORK-VIEWS@r6`. Hiện trạng (#1346, 26/12/2026, [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml)):
 Khám phá và Đang theo dõi đã chuyển sang [hàng phẳng](../domains/discovery/work-list-design.md) với nhan đề 21/600,
 dòng dạng bài · ngày không nền viên ở trên nhan đề, trích đoạn tối đa 4 dòng (15 hẹp / 17 rộng từ 32 rem), hàng cuối
 đặt tác giả bên trái và `PublicWorkStats` biến thể `Quiet` (icon 20 px, số 14/400, màu phụ) ở mép phải. Hồ sơ giữ
-danh sách phẳng và dùng cùng `PublicWorkStats` biến thể `Quiet` căn mép phải. Bàn viết giữ thẻ v3 cho đến #1371.
+danh sách phẳng và dùng cùng `PublicWorkStats` biến thể `Quiet` căn mép phải. Bàn viết dùng cùng khung hàng (#1371).
 
 ## 6. Interaction và kiểm lại theo owner
 

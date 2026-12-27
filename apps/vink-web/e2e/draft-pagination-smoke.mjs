@@ -99,16 +99,16 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     gate.holdGets = true;
     await page.click('#desk-tab-drafts');
     const tabRead = await gate.next('gets');
-    await page.waitFor('window.__listWait.shown', 'the new tab shows its waiting cards');
+    await page.waitFor('window.__listWait.shown', 'the new tab shows its waiting rows');
     const waiting = await page.eval(`(() => {
       __listWaitObserver.disconnect();
-      const card = document.querySelector('[data-testid=draft-scope-loading] .vk-ui-skeleton--card').getBoundingClientRect();
+      const card = document.querySelector('[data-testid=draft-scope-loading] .vk-ui-skeleton--work-row').getBoundingClientRect();
       return { delay: __listWait.shown - __listWait.mounted, box: [card.x, card.y, card.width],
-        cards: document.querySelectorAll('[data-testid=draft-scope-loading] .vk-ui-skeleton--card').length,
+        cards: document.querySelectorAll('[data-testid=draft-scope-loading] .vk-ui-skeleton--work-row').length,
         bar: !!document.querySelector('[data-testid=draft-content] .vk-ui-edge'), rows: document.querySelectorAll('[data-testid=draft-row]').length };
     })()`);
     check(waiting.delay >= 250 && waiting.cards === 3 && !waiting.bar && waiting.rows === 0,
-      'a new tab waits with three cards and no thin bar ' + JSON.stringify(waiting));
+      'a new tab waits with three flat rows and no thin bar ' + JSON.stringify(waiting));
     gate.holdGets = false;
     await gate.answerGet(tabRead);
     await settled();
@@ -416,7 +416,7 @@ export async function deskReturn(page, { args, check, DraftGate }) {
     gate.list = { body: { drafts: narrowed.body.drafts.map(d => d.work_id === noted ? { ...d, publication: pending } : d) } };
     await page.goto(args.base + '/desk');
     await settled();
-    await page.click(`#draft-row-${noted} .vk-author-work__note-link`);
+    await page.click(`#draft-row-${noted} a.vk-author-work__note`);
     await page.waitFor(`document.querySelector('#desk-review')?.open`, 'the note link opens the review dialog');
     await page.key('Escape');
     await page.waitFor(`!document.querySelector('#desk-review')?.open && !location.search`, 'the review dialog closes');

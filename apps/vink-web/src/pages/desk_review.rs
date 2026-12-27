@@ -117,8 +117,40 @@ pub(super) fn use_open_review() -> Callback<ReviewTarget> {
     })
 }
 
-fn trigger_id(work_id: &str) -> String {
+pub(crate) fn trigger_id(work_id: &str) -> String {
     format!("desk-review-trigger-{work_id}")
+}
+
+/// The linked moderation strip opens the dialog like the shield does: same history entry, so
+/// closing steps back and focus returns to it. A modified click stays an ordinary link.
+#[cfg(feature = "browser")]
+pub(super) fn open_from_note(
+    event: &leptos::ev::MouseEvent,
+    work_id: &str,
+    open: Callback<ReviewTarget>,
+    review_pointer: RwSignal<Option<bool>>,
+) {
+    use wasm_bindgen::JsCast;
+
+    if event.default_prevented()
+        || event.button() != 0
+        || event.ctrl_key()
+        || event.meta_key()
+        || event.shift_key()
+        || event.alt_key()
+    {
+        return;
+    }
+    let on_note = event
+        .target()
+        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        .and_then(|element| element.closest("a.vk-author-work__note").ok().flatten())
+        .is_some();
+    if on_note {
+        event.prevent_default();
+        review_pointer.set(Some(event.detail() > 0));
+        open.run(ReviewTarget::work(work_id.to_owned()));
+    }
 }
 
 #[component]
@@ -336,8 +368,12 @@ pub(super) fn recover_desk_focus(
             return;
         }
         let document = document();
+        // A row control that left while the dialog was open cannot take focus back, and until the
+        // next paint the closed dialog's own title still counts as focused.
         if document.active_element().is_some_and(|element| {
-            !matches!(element.tag_name().as_str(), "BODY" | "HTML") && element.id() != "noi-dung"
+            !matches!(element.tag_name().as_str(), "BODY" | "HTML")
+                && element.id() != "noi-dung"
+                && !matches!(element.closest("dialog:not([open])"), Ok(Some(_)))
         }) {
             return;
         }
