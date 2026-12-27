@@ -368,8 +368,12 @@ pub(super) fn recover_desk_focus(
             return;
         }
         let document = document();
+        // A row control that left while the dialog was open cannot take focus back, and until the
+        // next paint the closed dialog's own title still counts as focused.
         if document.active_element().is_some_and(|element| {
-            !matches!(element.tag_name().as_str(), "BODY" | "HTML") && element.id() != "noi-dung"
+            !matches!(element.tag_name().as_str(), "BODY" | "HTML")
+                && element.id() != "noi-dung"
+                && !matches!(element.closest("dialog:not([open])"), Ok(Some(_)))
         }) {
             return;
         }

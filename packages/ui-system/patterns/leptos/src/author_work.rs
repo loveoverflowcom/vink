@@ -95,6 +95,8 @@ pub struct AuthorWorkNoteLink {
     /// Lets the host return focus here after the review closes.
     pub id: String,
     pub href: String,
+    /// Where the strip leads, for assistive technology: the sentence alone names no action.
+    pub label: &'static str,
 }
 
 impl AuthorWorkNoteTone {
@@ -230,7 +232,7 @@ fn AuthorWorkCount(name: &'static str, icon: IconName, count: Option<i64>) -> im
         |n| format!("{n} {name}"),
     );
     view! {
-        <span class="vk-author-work__count inline-flex items-center [gap:8px] wrap-anywhere [max-inline-size:100%]" title=title>
+        <span class="vk-author-work__count inline-flex items-center [gap:5px] wrap-anywhere [max-inline-size:100%]" title=title>
             <Icon name=icon />
             {match formatted {
                 Some(n) => view! { <span>{n}<span class="vk-ui-visually-hidden">" " {name}</span></span> }.into_any(),
@@ -260,7 +262,7 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
                     data-views-state="counted"
                     title=title
                 >
-                    <span class="vk-author-work__views-value inline-flex items-center [gap:8px] [max-inline-size:100%]">
+                    <span class="vk-author-work__views-value inline-flex items-center [gap:5px] [max-inline-size:100%]">
                         <Icon name=IconName::VisibilityOutline />
                         <span class="wrap-anywhere whitespace-normal">
                             {formatted}
@@ -282,7 +284,7 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
             };
             view! {
                 <span
-                    class="vk-author-work__count vk-author-work__views inline-flex items-center [gap:8px] [max-inline-size:100%]"
+                    class="vk-author-work__count vk-author-work__views inline-flex items-center [gap:5px] [max-inline-size:100%]"
                     class:vk-author-work__views--historical=historical
                     class:vk-author-work__views--off=state == "unavailable"
                     data-testid="author-work-views"
@@ -313,42 +315,43 @@ pub fn AuthorWorkRow(
             {move || work.get().title}
         }
     };
+    let note = Memo::new(move |_| work.with(|w| w.note.clone()));
     view! {
         <div class="vk-author-work" data-review=move || work.with(|w| w.review.id())>
-        <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
-            <Show when=move || draft.get()>
-                <span class="inline-flex" title="Bản nháp">
-                    <Icon name=IconName::InsertDriveFileOutline size=IconSize::Small />
-                    <span class="vk-ui-visually-hidden">"Bản nháp"</span>
-                </span>
-            </Show>
-            {move || work.get().status.into_iter().filter(|label| !draft.get() || label.kind != AuthorWorkLabelKind::Private).map(|label| {
-                // The “Đã đăng” tab already says it: a live public work shows no chip and
-                // keeps the words for assistive technology only.
-                if label.tone == AuthorWorkLabelTone::Ok {
-                    return view! {
-                        <span class="vk-ui-visually-hidden" data-tone=label.tone.id()>{label.detail}</span>
-                    }.into_any();
-                }
-                let class = format!(
-                    "vk-author-work__label inline-flex items-center gap-vk-1 [max-inline-size:100%] {}",
-                    label.tone.classes()
-                );
-                view! {
-                    <span class=class data-tone=label.tone.id() title=label.detail>
-                        <Icon name=label.icon size=IconSize::Small />
-                        <span aria-hidden="true">{label.short}</span>
-                        <span class="vk-ui-visually-hidden">{label.detail}</span>
+            <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
+                <Show when=move || draft.get()>
+                    <span class="inline-flex" title="Bản nháp">
+                        <Icon name=IconName::InsertDriveFileOutline size=IconSize::Small />
+                        <span class="vk-ui-visually-hidden">"Bản nháp"</span>
                     </span>
-                }.into_any()
-            }).collect_view()}
-            // In “Bản nháp” the folded-page icon already says what the time is; the word
-            // stays for assistive technology only.
-            <span class="vk-author-work__time">
-                <span class:vk-ui-visually-hidden=move || draft.get()>"Cập nhật "</span>
-                {move || view! { <Timestamp instant=work.get().updated_at /> }}
-            </span>
-        </div>
+                </Show>
+                {move || work.get().status.into_iter().filter(|label| !draft.get() || label.kind != AuthorWorkLabelKind::Private).map(|label| {
+                    // The “Đã đăng” tab already says it: a live public work shows no chip and
+                    // keeps the words for assistive technology only.
+                    if label.tone == AuthorWorkLabelTone::Ok {
+                        return view! {
+                            <span class="vk-ui-visually-hidden" data-tone=label.tone.id()>{label.detail}</span>
+                        }.into_any();
+                    }
+                    let class = format!(
+                        "vk-author-work__label inline-flex items-center gap-vk-1 [max-inline-size:100%] {}",
+                        label.tone.classes()
+                    );
+                    view! {
+                        <span class=class data-tone=label.tone.id() title=label.detail>
+                            <Icon name=label.icon size=IconSize::Small />
+                            <span aria-hidden="true">{label.short}</span>
+                            <span class="vk-ui-visually-hidden">{label.detail}</span>
+                        </span>
+                    }.into_any()
+                }).collect_view()}
+                // In “Bản nháp” the folded-page icon already says what the time is; the word
+                // stays for assistive technology only.
+                <span class="vk-author-work__time">
+                    <span class:vk-ui-visually-hidden=move || draft.get()>"Cập nhật "</span>
+                    {move || view! { <Timestamp instant=work.get().updated_at /> }}
+                </span>
+            </div>
             <h3 class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>
                 <Show when=move || work.with(|w| w.view_href.is_some()) fallback=title>
                     // A plain anchor: the Standalone link would force label type on the title.
@@ -363,18 +366,19 @@ pub fn AuthorWorkRow(
             <Show when=move || work.with(|w| w.editor_href.is_none())>
                 <p class=AUTHOR_WORK_CONTEXT_CLASS>"Không có bản nháp để sửa"</p>
             </Show>
-            {move || work.get().note.map(|note| {
+            // Its own memo: a new count or date must not rebuild a strip that may hold focus.
+            {move || note.get().map(|note| {
                 let tone = note.tone;
-                let linked = note.link.is_some();
+                let label = note.link.as_ref().map(|link| link.label);
                 let body = view! {
                     <Icon name=tone.icon() />
                     <span class="vk-author-work__note-text">
                         {note.text}
-                        {note.detail.map(|detail| view! {
-                            <span class="vk-ui-visually-hidden">". " {detail}</span>
-                        })}
+                        {[note.detail, label].into_iter().flatten().map(|spoken| view! {
+                            <span class="vk-ui-visually-hidden">". " {spoken}</span>
+                        }).collect_view()}
                     </span>
-                    {linked.then(|| view! { <Icon name=IconName::ArrowForward /> })}
+                    {label.map(|_| view! { <Icon name=IconName::ArrowForward /> })}
                 };
                 match note.link {
                     Some(link) => view! {
@@ -405,16 +409,13 @@ pub fn AuthorWorkRow(
                     let has_metrics = !draft.get() && (current.public.is_some() || current.views.shows_in_metrics());
                     let historical = current.public.is_none();
                     let never_public = !draft.get() && current.views == AuthorWorkViews::NeverPublic;
-                    // Bàn viết keeps real zeros (VIEW-12); an all-zero row only steps back.
-                    let zero = current.public.as_ref().is_none_or(|p| p.tham == Some(0) && p.comments == Some(0))
-                        && matches!(current.views, AuthorWorkViews::Counted { count: 0, .. } | AuthorWorkViews::NotStarted);
+                    // Bàn viết keeps real zeros and full numbers (VIEW-12).
                     view! {
                         {has_metrics.then(|| {
                             let public = current.public.clone();
                             let views = current.views.clone();
                             view! {
-                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 wrap-anywhere"
-                                    class:vk-author-work__metrics--zero=zero data-testid="author-work-metrics">
+                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 wrap-anywhere" data-testid="author-work-metrics">
                                     {public.map(|p| view! {
                                         <AuthorWorkCount name="Thấm" icon=IconName::PenFlight count=p.tham />
                                         <AuthorWorkCount name="nhận xét" icon=IconName::ChatBubbleOutline count=p.comments />
@@ -516,7 +517,7 @@ mod tests {
     }
 
     #[test]
-    fn author_work_row_v3_has_excerpt_review_tone_and_a_sibling_note_link() {
+    fn author_work_row_has_excerpt_review_tone_and_a_sibling_note_link() {
         // VDR-DESK-TABS@r2: title link → excerpt → strip link → Sửa; the shield's tone is a
         // row fact.
         let summary = AuthorWorkSummary {
@@ -539,16 +540,22 @@ mod tests {
             note: Some(AuthorWorkNote {
                 tone: AuthorWorkNoteTone::Waiting,
                 text: "Bản sửa đang chờ duyệt".into(),
-                detail: Some("Người đọc vẫn thấy bản đang đăng."),
+                detail: Some("Người đọc vẫn thấy bản đang đăng"),
                 link: Some(AuthorWorkNoteLink {
                     id: "review-w1".into(),
                     href: "/desk?review=w1".into(),
+                    label: "Xem kiểm duyệt",
                 }),
             }),
             review: AuthorWorkReview::Waiting,
         };
-        let html = Owner::new()
-            .with(|| view! { <AuthorWorkRow work=Signal::stored(summary) /> }.to_html());
+        let render = |summary: AuthorWorkSummary| {
+            Owner::new().with(|| view! { <AuthorWorkRow work=Signal::stored(summary) /> }.to_html())
+        };
+        let mut unlinked = summary.clone();
+        unlinked.note.as_mut().unwrap().link = None;
+        assert!(summary.note_opens_review() && !unlinked.note_opens_review());
+        let html = render(summary);
         let main = html.find("href=\"/w/w1\"").unwrap();
         let excerpt = html.find("author-work-excerpt").unwrap();
         let edit = html.find("href=\"/desk/w1\"").unwrap();
@@ -557,8 +564,23 @@ mod tests {
         assert!(
             html.contains("data-review=\"waiting\"")
                 && html.contains("data-tone=\"waiting\"")
-                && html.contains("vk-author-work__metrics--zero")
-                && !html.contains("Bản công khai:"),
+                && html.contains("id=\"review-w1\"")
+                && html.contains("Xem kiểm duyệt")
+                && html.contains("data-icon=\"arrow-forward\""),
+            "{html}"
+        );
+        // The main link holds the title alone (AC-07).
+        let link = &html[main..main + html[main..].find("</a>").unwrap()];
+        assert!(
+            link.contains("Chiều ga cũ") && !link.contains("Sân ga") && !link.contains("<svg"),
+            "{link}"
+        );
+        // Without a way on the strip is plain text and shows no arrow.
+        let html = render(unlinked);
+        assert!(
+            html.contains("author-work-note")
+                && !html.contains("Xem kiểm duyệt")
+                && !html.contains("data-icon=\"arrow-forward\""),
             "{html}"
         );
         assert_eq!(

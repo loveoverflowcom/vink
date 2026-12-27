@@ -187,7 +187,7 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         }),
                         ("[Dữ liệu mẫu] Chưa bắt đầu thống kê", AuthorWorkViews::NotStarted),
                         ("[Dữ liệu mẫu] Chưa đọc được lượt xem", AuthorWorkViews::Unavailable),
-                    ].into_iter().map(|(title, views)| view! { <AuthorWorkRow work=AuthorWorkSummary {
+                    ].into_iter().enumerate().map(|(index, (title, views))| view! { <AuthorWorkRow work=AuthorWorkSummary {
                         title: title.into(),
                         untitled: false,
                         updated_at: "2026-11-15T12:00:00Z".into(),
@@ -207,8 +207,8 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         note: Some(AuthorWorkNote {
                             tone: AuthorWorkNoteTone::Waiting,
                             text: "Bản sửa đang chờ duyệt".into(),
-                            detail: Some("Người đọc vẫn thấy bản đang đăng."),
-                            link: Some(AuthorWorkNoteLink { id: "sample-review-note".into(), href: "#sample-review".into() }),
+                            detail: Some("Người đọc vẫn thấy bản đang đăng"),
+                            link: Some(AuthorWorkNoteLink { id: format!("sample-review-note-{index}"), href: "#sample-review".into(), label: "Xem kiểm duyệt" }),
                         }),
                         review: AuthorWorkReview::Waiting,
                     } /> }).collect_view()}

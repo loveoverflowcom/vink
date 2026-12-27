@@ -2395,7 +2395,7 @@ async function literarySpecimens(page) {
     await page.open('screen.desk', 'long');
     check(await page.eval(`(() => {
       const sample = document.getElementById('specimen-scope');
-      return sample.innerText.includes('Bản mới chờ duyệt') &&
+      return sample.innerText.includes('Bản sửa đang chờ duyệt') &&
         sample.innerText.includes('Không nối tìm kiếm/phân trang');
     })()`), 'screen.desk/long shows sample rows and labels their boundary');
     check(await page.eval(`(() => {

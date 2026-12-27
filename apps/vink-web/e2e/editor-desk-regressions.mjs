@@ -160,9 +160,10 @@ export async function firstDraftFormat(page, { args, check }) {
     check(nodes.filter(node => node.role?.value === 'button' && node.name?.value?.includes('Viết')).length === 1 &&
       !nodes.some(node => /Định dạng bản thảo|AsciiDoc|Đổi định dạng/.test(node.name?.value ?? '')),
       '#1141 populated Desk exposes a single direct write action');
-    check(nodes.some(node => node.role?.value === 'link' &&
-      node.name?.value?.includes(label) && node.name.value.includes('Bản nháp')),
-      '#842 the Vietnamese visibility status reaches the Editor link accessible name ' + stage);
+    // #1371 AC-07: the main link is named by the title; the row still says it is a draft.
+    check(nodes.some(node => !node.ignored && node.role?.value === 'link' && node.name?.value === label) &&
+      await page.eval(`document.querySelector('${row} .vk-author-work__status').textContent.includes('Bản nháp')`),
+      '#842 the main link is named by its title and the row states “Bản nháp” ' + stage);
     check(await page.eval(`(() => {
       const card = document.querySelector('${row}'), pen = document.querySelector('${link}');
       return card.querySelector('[title="Bản nháp"]') && !card.querySelector('[data-icon=lock-outline], .vk-author-work__metrics') &&

@@ -1978,37 +1978,44 @@ a {
   .vk-draft-tools .vk-ui-menu__leading { display: none; }
 }
 .vk-draft-search > .vk-ui-field { margin: 0; }
-/* The name search shares the pill surface of the Trạng thái and Sắp xếp menus. The shared shell keeps its
- * full-perimeter focus outline, so the stroke never stops short of the search icon. */
+/* VDR-DESK-TABS@r2 (#1371): the search is a sunken pill of its own; Trạng thái and Sắp xếp are one
+ * connected pair a step above it. The shared shell keeps its full-perimeter focus outline. */
+.vk-draft-tools {
+  --vk-draft-search-fill: var(--vk-surface-container-high);
+  --vk-draft-pair-fill: var(--vk-surface-container-highest);
+}
+:root[data-theme="dark"] .vk-draft-tools {
+  --vk-draft-search-fill: var(--vk-surface-container-low);
+  --vk-draft-pair-fill: var(--vk-surface-container-high);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vk-draft-tools {
+    --vk-draft-search-fill: var(--vk-surface-container-low);
+    --vk-draft-pair-fill: var(--vk-surface-container-high);
+  }
+}
 .vk-draft-search .vk-ui-search__shell {
   min-block-size: 48px;
   padding-block: 0;
   border-radius: 24px;
-  background: var(--vk-surface-container-high);
-}
-:root[data-theme="dark"] .vk-draft-search .vk-ui-search__shell { background: var(--vk-surface-container-low); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .vk-draft-search .vk-ui-search__shell { background: var(--vk-surface-container-low); }
-  :root:not([data-theme="light"]) .vk-draft-tools__pair .vk-ui-menu__trigger--text { background: var(--vk-surface-container-high); }
-  :root:not([data-theme="light"]) .vk-draft-tools__pair #draft-status-trigger:not([data-value="all"]) { background: var(--vk-primary-container); }
+  background: var(--vk-draft-search-fill);
 }
 .vk-draft-search .vk-ui-search__shell .vk-ui-icon { inline-size: 22px; block-size: 22px; }
-/* Trạng thái and Sắp xếp read as one connected pair (VDR-DESK-TABS@r2). */
 .vk-draft-tools__pair { display: flex; flex-wrap: wrap; gap: 2px; min-inline-size: 0; max-inline-size: 100%; }
 .vk-draft-tools__pair .vk-ui-menu__trigger--text {
-  min-block-size: 48px;
-  border-radius: 24px 8px 8px 24px;
-  background: var(--vk-surface-container-highest);
-  color: var(--vk-on-surface);
   font-size: var(--vk-type-caption-size);
   font-weight: var(--vk-type-caption-weight);
 }
-.vk-draft-tools__pair .vk-ui-menu ~ .vk-ui-menu .vk-ui-menu__trigger--text { border-radius: 8px 24px 24px 8px; }
-.vk-draft-tools__pair .vk-ui-menu__leading .vk-ui-icon,
-.vk-draft-tools__pair .vk-ui-menu__caret .vk-ui-icon { inline-size: 18px; block-size: 18px; color: var(--vk-on-surface-variant); }
-:root[data-theme="dark"] .vk-draft-tools__pair .vk-ui-menu__trigger--text { background: var(--vk-surface-container-high); }
-.vk-draft-tools__pair #draft-status-trigger:not([data-value="all"]) { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
-.vk-draft-tools__pair #draft-status-trigger:not([data-value="all"]) .vk-ui-icon { color: var(--vk-on-primary-container); }
+.vk-draft-tools__pair .vk-ui-icon { inline-size: 18px; block-size: 18px; }
+/* An open trigger keeps the shared Menu look (squared, secondary container). */
+.vk-draft-tools__pair .vk-ui-menu__trigger--text:not([aria-expanded="true"]) {
+  border-radius: 24px 8px 8px 24px;
+  background: var(--vk-draft-pair-fill);
+}
+.vk-draft-tools__pair .vk-ui-menu ~ .vk-ui-menu .vk-ui-menu__trigger--text:not([aria-expanded="true"]) { border-radius: 8px 24px 24px 8px; }
+.vk-draft-tools__pair .vk-ui-menu__trigger--text:not([aria-expanded="true"]) .vk-ui-icon { color: var(--vk-on-surface-variant); }
+.vk-draft-tools__pair #draft-status-trigger:not([data-value="all"], [aria-expanded="true"]) { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
+.vk-draft-tools__pair #draft-status-trigger:not([data-value="all"], [aria-expanded="true"]) .vk-ui-icon { color: inherit; }
 .vk-draft-search .vk-ui-input { block-size: 48px; min-block-size: 48px; padding-block: 0; }
 #draft-scope { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 #draft-scope[data-refreshing="true"] { opacity: 0; }

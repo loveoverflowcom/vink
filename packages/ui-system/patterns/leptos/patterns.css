@@ -80,11 +80,6 @@
   .vk-work-card .vk-work-byline { grid-template-columns: minmax(0, max-content) auto; align-items: center; column-gap: var(--vk-space-3); }
   .vk-work-card .vk-work-byline__date { padding-inline-start: 0; }
 }
-.vk-draft-row__link { container: vk-draft-row / inline-size; grid-template-columns: minmax(0, 1fr) auto; border-radius: var(--vk-radius-md); background: transparent; color: var(--vk-on-surface); text-align: start; text-decoration: none; }
-.vk-draft-row__link:hover .vk-draft-row__title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-@container vk-draft-row (max-width: 16rem) {
-  .vk-draft-row__text { grid-column: 1 / -1; }
-}
 .vk-feedback-composer { gap: var(--vk-space-3); }
 /* Keep the default in legacy so the narrow scaffold can reserve its bottom bar. */
 .vk-discussion-comment { padding: 0; border: 0; scroll-margin-block: var(--vk-space-6); }
@@ -519,9 +514,6 @@
 .vk-save-slot__action { display: inline-flex; }
 .vk-save-slot__action:not(:has(*)) { display: none; }
 .vk-save-slot__action > :is(.vk-ui-action, .vk-ui-plain-tooltip) { flex: 0 1 auto; min-width: 0; }
-.vk-draft-row__title { font-family: var(--vk-type-title-font); font-size: var(--vk-type-title-size); font-weight: var(--vk-type-title-weight); line-height: var(--vk-type-title-line-height); }
-
-.vk-draft-row__link:hover { text-decoration: none; background: var(--vk-surface-container); }
 
 /* TagSelector / TagChip (TAG-PR-05): two groups in flow, wrapping chips, candidates as a list.
    Keep chip paint and height here so applied filters can override them within the legacy layer. */
@@ -642,11 +634,6 @@
   .vk-discussion-remove-confirm { outline: 2px solid Highlight; }
 }
 
-/* #213: compact rows retain the full Unicode title and expand for deliberate inspection.
-   The link remains the sole target; touch follows it to the complete title in the editor. */
-.vk-draft-row__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.vk-draft-row__link:is(:focus, :hover) .vk-draft-row__title { display: block; -webkit-line-clamp: unset; overflow: visible; }
-
 /* Flat Bàn viết row (VDR-DESK-TABS@r2, #1371): text on the page, a hairline between rows, no
    card surface. Order: eyebrow → title → excerpt → moderation strip → foot. */
 .vk-author-work {
@@ -703,10 +690,13 @@
   gap: var(--vk-space-2);
   position: relative;
   z-index: 1;
-  max-inline-size: 100%;
+  max-inline-size: calc(100% + 12px);
+  /* Lines the first icon up with the title. On the button itself, the outdent would shrink this
+     box and with it the button's own `max-width: 100%`, breaking “Sửa” one letter per line. */
+  margin-inline-start: -12px;
 }
 .vk-author-work__actions:empty { display: none; }
-.vk-author-work__edit { --vk-ui-control-radius: var(--vk-radius-full); margin-inline-start: -12px; }
+.vk-author-work__edit { --vk-ui-control-radius: var(--vk-radius-full); }
 .vk-author-work__actions .vk-author-work__edit { padding-inline: 12px; min-block-size: 48px; }
 .vk-author-work__edit > .vk-ui-icon { inline-size: var(--vk-size-icon-sm); block-size: var(--vk-size-icon-sm); }
 .vk-author-work__time {
@@ -733,9 +723,6 @@
   line-height: var(--vk-type-label-line-height);
   font-variant-numeric: tabular-nums;
 }
-.vk-author-work__count,
-.vk-author-work__count.vk-author-work__views,
-.vk-author-work__views-value { gap: 5px; column-gap: 5px; }
 .vk-author-work__count > .vk-ui-icon,
 .vk-author-work__views-value > .vk-ui-icon {
   inline-size: var(--vk-size-icon-sm);
@@ -755,9 +742,6 @@
 }
 .vk-author-work__context { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
 .vk-author-work .vk-draft-row__title {
-  display: block;
-  overflow: visible;
-  -webkit-line-clamp: unset;
   margin: 0;
   overflow-anchor: none;
   font-family: var(--vk-type-card-title-font);
@@ -780,9 +764,11 @@
 }
 /* The margin lives here, not in a Tailwind `m-0`: utilities sit above this layer. */
 .vk-author-work__metrics { margin-block: 0; margin-inline-end: 0; }
+/* Only a strip that leads somewhere rises above the row link; plain text stays under it. */
+a.vk-author-work__note { position: relative; z-index: 1; }
+a.vk-author-work__note:hover { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
+a.vk-author-work__note:active { background-image: linear-gradient(color-mix(in srgb, currentColor 12%, transparent) 0 0); }
 .vk-author-work__note {
-  position: relative;
-  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--vk-space-3);
