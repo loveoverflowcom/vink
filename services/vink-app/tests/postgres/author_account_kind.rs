@@ -1,12 +1,13 @@
 //! End-to-end PostgreSQL tests for #1288 (EPIC #1269 slice 09A): every in-scope Product and
 //! Staff endpoint reports `account_kind = "bot"` in both JSON and Protobuf while omitting the
-//! field on public member responses and retired/hidden/deleted identities.
+//! field on Product member responses, retired identities and anonymous Reader replacements.
 
 use prost::Message;
 use time::OffsetDateTime;
 use time::macros::datetime;
 use vink_app::application::follow::SetFollowInput;
 use vink_app::application::saved_works::SavedWorksStore;
+use vink_app::application::social_retirement::SocialRetirement;
 use vink_app::domain::document::DocumentData;
 use vink_app::domain::ids::CaseId;
 use vink_app::domain::moderation::authority::ReviewActor;
@@ -522,14 +523,29 @@ async fn product_and_staff_apis_expose_bot_account_kind_across_both_codecs(pool:
         Some("bot")
     );
 
-    let bot_followers_json = get_json(
-        &app,
-        &format!("/api/v1/authors/{bot_handle}/followers"),
-        None,
-        &[],
-    )
-    .await;
-    assert_eq!(bot_followers_json["author"]["account_kind"], "bot");
+    let followers_path = format!("/api/v1/authors/{bot_handle}/followers");
+    let followers = get_json(&app, &followers_path, None, &[]).await;
+    assert_eq!(followers["author"]["account_kind"], "bot");
+    let followers: follow_pb::PublicRelationshipListResponse =
+        get_pb(&app, &followers_path, None, &[]).await;
+    let Some(follow_pb::public_relationship_list_response::State::Page(page)) = followers.state
+    else {
+        panic!("expected public followers page");
+    };
+    assert_eq!(page.author.unwrap().account_kind.as_deref(), Some("bot"));
+
+    // Exercise the directory projection via the test principal, not automation admission.
+    let own_path = "/api/v1/me/relationships/followers";
+    let own = get_json(&app, own_path, Some(bot_id.as_uuid()), &[SESSION]).await;
+    assert_eq!(own["author"]["account_kind"], "bot");
+    assert_eq!(own["people"][0]["author"]["handle"], reader_handle);
+    let own: follow_pb::OwnRelationshipListResponse =
+        get_pb(&app, own_path, Some(bot_id.as_uuid()), &[SESSION]).await;
+    let Some(follow_pb::own_relationship_list_response::State::Page(page)) = own.state else {
+        panic!("expected own followers page");
+    };
+    assert_eq!(page.author.unwrap().account_kind.as_deref(), Some("bot"));
+    assert_eq!(page.people[0].author.as_ref().unwrap().account_kind, None);
 
     let own_following_json = get_json(
         &app,
@@ -684,6 +700,14 @@ async fn product_and_staff_apis_expose_bot_account_kind_across_both_codecs(pool:
     )
     .await;
     assert_eq!(staff_bot_pb.account_kind.as_deref(), Some("bot"));
+    let staff_member_pb: staff_pb::Member = get_pb(
+        &app,
+        &format!("/api/v1/staff/members/{member_id}"),
+        Some(admin_id.as_uuid()),
+        &[],
+    )
+    .await;
+    assert_eq!(staff_member_pb.account_kind.as_deref(), Some("member"));
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -773,20 +797,87 @@ async fn review_withdrawn_exposes_bot_kind_while_hidden_deleted_and_retired_stay
         .await
         .unwrap();
 
+    // A live bot and a separate work prevent retirement from masking a leak on Reader.
+    // The private library retains the current byline until the account is retired (W13/W14).
+    let (other_work, other_rev) =
+        publish_bot_work(&pool, admin_id, bot_id, "Bài tự ẩn", "Nội dung.").await;
+    store
+        .set_membership(SetSaved {
+            key: SavedWorkKey {
+                principal: reader_id,
+                work: WorkId::from_uuid(other_work),
+            },
+            desired: SaveIntent::Saved,
+            expected_generation: SavedGeneration::FIRST,
+        })
+        .await
+        .unwrap();
+    set_work_control(&pool, other_work, other_rev, "review_withdrawn").await;
+    let other_path = format!("/api/v1/works/{other_work}/reader");
+    for state in ["hidden", "author_deleted"] {
+        set_work_control(&pool, other_work, other_rev, state).await;
+        let reader = get_json(&app, &other_path, None, &[]).await;
+        assert_eq!(reader, json!({"status":state, "work_id":other_work}));
+        let reader = super::conditional_reads::get_protobuf(&app, &other_path, None).await;
+        let work = publication_pb::ReaderWork {
+            work_id: other_work.to_string(),
+        };
+        use publication_pb::reader_response::Status;
+        let status = if state == "hidden" {
+            Status::Hidden(work)
+        } else {
+            Status::AuthorDeleted(work)
+        };
+        let expected = publication_pb::ReaderResponse {
+            status: Some(status),
+        };
+        assert_eq!(reader.status, StatusCode::OK);
+        assert_eq!(reader.body, expected.encode_to_vec());
+
+        let saved = get_json(
+            &app,
+            "/api/v1/me/saved-works",
+            Some(reader_id.as_uuid()),
+            &[],
+        )
+        .await;
+        let row = saved["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["work_id"] == other_work.to_string())
+            .unwrap();
+        assert_eq!(row["kind"], state);
+        assert_eq!(row["author"]["account_kind"], "bot");
+        let saved: saved_works_pb::SavedWorksPage = get_pb(
+            &app,
+            "/api/v1/me/saved-works",
+            Some(reader_id.as_uuid()),
+            &[],
+        )
+        .await;
+        use saved_works_pb::saved_work_row::Kind;
+        let row = match (state, saved.items[0].kind.as_ref().unwrap()) {
+            ("hidden", Kind::Hidden(row)) | ("author_deleted", Kind::AuthorDeleted(row)) => row,
+            _ => panic!("expected saved work {state}"),
+        };
+        assert_eq!(row.work_id, other_work.to_string());
+        assert_eq!(author_kind_of(row.author.as_ref().unwrap()), Some("bot"));
+    }
+
     // Retire the bot while still in review_withdrawn (before terminal author_deleted):
     // review_withdrawn, profile and saved-works must not leak account_kind.
-    sqlx::query(
-        "INSERT INTO social_retirements (principal_id, operation_id) VALUES ($1, gen_random_uuid())",
-    )
-        .bind(bot_id.as_uuid())
-        .execute(&pool)
+    store
+        .fence_social_retirement(SocialRetirement::new(bot_id, Uuid::new_v4()).unwrap())
         .await
         .unwrap();
-    sqlx::query("UPDATE author_profiles SET current_handle = NULL WHERE principal_id = $1")
-        .bind(bot_id.as_uuid())
-        .execute(&pool)
-        .await
-        .unwrap();
+    let kind: Option<String> =
+        sqlx::query_scalar("SELECT account_kind FROM public_author_attribution WHERE id = $1")
+            .bind(bot_id.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kind, None);
 
     let retired_withdrawn_json = get_json(&app, &reader_path, None, &[]).await;
     assert_eq!(retired_withdrawn_json["author_name"], "Tài khoản đã xóa");
@@ -801,25 +892,7 @@ async fn review_withdrawn_exposes_bot_kind_while_hidden_deleted_and_retired_stay
     assert_eq!(retired_row.account_kind, None);
 
     let retired_profile = get_json(&app, &format!("/api/v1/authors/{bot_handle}"), None, &[]).await;
-    assert_eq!(retired_profile["state"], "gone");
-    assert!(retired_profile.get("account_kind").is_none());
-
-    // Hidden and author_deleted (terminal last) never expose author_name or account_kind.
-    set_work_control(&pool, bot_work, bot_rev, "hidden").await;
-    let hidden_json = get_json(&app, &reader_path, None, &[]).await;
-    assert_eq!(hidden_json["status"], "hidden");
-    assert!(hidden_json.get("author_name").is_none());
-    assert!(hidden_json.get("account_kind").is_none());
-    assert_eq!(hidden_json.as_object().unwrap().len(), 2, "{hidden_json}");
-
-    // Terminal author_deleted writes deletion_provenance = 'tombstone', so saved-works keeps
-    // the row with a neutral deleted author and never leaks account_kind.
-    set_work_control(&pool, bot_work, bot_rev, "author_deleted").await;
-    let deleted_json = get_json(&app, &reader_path, None, &[]).await;
-    assert_eq!(deleted_json["status"], "author_deleted");
-    assert!(deleted_json.get("author_name").is_none());
-    assert!(deleted_json.get("account_kind").is_none());
-    assert_eq!(deleted_json.as_object().unwrap().len(), 2, "{deleted_json}");
+    assert_eq!(retired_profile, json!({"state": "gone"}));
 
     let saved_retired = get_json(
         &app,
@@ -828,6 +901,7 @@ async fn review_withdrawn_exposes_bot_kind_while_hidden_deleted_and_retired_stay
         &[],
     )
     .await;
+    assert_eq!(saved_retired["items"][0]["work_id"], other_work.to_string());
     assert_eq!(saved_retired["items"][0]["kind"], "author_deleted");
     assert_eq!(saved_retired["items"][0]["author"]["kind"], "deleted");
     assert!(
@@ -835,4 +909,22 @@ async fn review_withdrawn_exposes_bot_kind_while_hidden_deleted_and_retired_stay
             .get("account_kind")
             .is_none()
     );
+    let saved: saved_works_pb::SavedWorksPage = get_pb(
+        &app,
+        "/api/v1/me/saved-works",
+        Some(reader_id.as_uuid()),
+        &[],
+    )
+    .await;
+    let Some(saved_works_pb::saved_work_row::Kind::AuthorDeleted(row)) =
+        saved.items[0].kind.as_ref()
+    else {
+        panic!("expected saved tombstone");
+    };
+    let Some(common_pb::author_projection::Kind::Deleted(label)) =
+        row.author.as_ref().unwrap().kind.as_ref()
+    else {
+        panic!("expected a neutral author");
+    };
+    assert_eq!(label.account_kind, None);
 }

@@ -117,8 +117,17 @@ pub(super) async fn public_relationships_summary(
 pub(super) async fn require_active_actor_read(
     conn: &mut PgConnection,
     actor: PrincipalId,
-) -> Result<(String, String, Option<String>, Option<String>), FollowError> {
-    let row: Option<(String, Option<String>, Option<String>, String, bool)> = sqlx::query_as(
+) -> Result<AuthorRef, FollowError> {
+    #[derive(sqlx::FromRow)]
+    struct ActorRow {
+        display_name: String,
+        current_handle: Option<String>,
+        avatar_id: Option<String>,
+        kind: String,
+        suspended: bool,
+    }
+
+    let row: Option<ActorRow> = sqlx::query_as(
         "SELECT p.display_name, s.current_handle, s.avatar_id, p.kind,
                 EXISTS (SELECT 1 FROM principal_suspensions ps
                          WHERE ps.principal_id = p.id AND ps.lifted_at IS NULL) AS suspended
@@ -130,16 +139,14 @@ pub(super) async fn require_active_actor_read(
     .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
-    let Some((pen_name, current_handle, avatar_id, account_kind, suspended)) = row else {
-        return Err(StoreError::UnknownPrincipal.into());
-    };
-    if suspended {
+    let row = row.ok_or(StoreError::UnknownPrincipal)?;
+    if row.suspended {
         return Err(StoreError::PrincipalSuspended.into());
     }
-    let Some(handle) = current_handle else {
-        return Err(FollowError::ActorUnavailable);
-    };
-    Ok((pen_name, handle, avatar_id, Some(account_kind)))
+    let handle = row.current_handle.ok_or(FollowError::ActorUnavailable)?;
+    Ok(AuthorRef::new(row.display_name, handle)
+        .with_avatar(row.avatar_id.as_deref())
+        .with_account_kind(parse_account_kind(Some(row.kind))?))
 }
 
 async fn lock_follow_row(
@@ -1188,11 +1195,7 @@ impl PgStore {
     ) -> Result<OwnRelationshipList, FollowError> {
         ready(self.pool()).await?;
         let mut tx = read_snapshot(self.pool()).await?;
-        let (pen_name, handle, avatar_id, account_kind) =
-            require_active_actor_read(&mut tx, actor).await?;
-        let author = AuthorRef::new(pen_name, handle)
-            .with_avatar(avatar_id.as_deref())
-            .with_account_kind(parse_account_kind(account_kind)?);
+        let author = require_active_actor_read(&mut tx, actor).await?;
         let scope = FollowCursorScope::own(actor, direction, session_scope);
         let after = match cursor {
             None | Some("") => None,

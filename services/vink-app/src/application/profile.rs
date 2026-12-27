@@ -276,16 +276,15 @@ impl AuthorAttribution {
         if retired {
             return Self::Deleted;
         }
-        let bot_kind = account_kind.filter(|kind| *kind == PrincipalKind::Bot);
         match handle {
             Some(handle) => Self::Linked(
                 super::handle::AuthorRef::new(name, handle)
                     .with_avatar(avatar_id)
-                    .with_account_kind(bot_kind),
+                    .with_account_kind(account_kind),
             ),
             None => Self::Unavailable {
                 label: name,
-                account_kind: bot_kind,
+                account_kind: account_kind.filter(|kind| *kind == PrincipalKind::Bot),
             },
         }
     }

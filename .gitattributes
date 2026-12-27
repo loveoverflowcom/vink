@@ -3,3 +3,4 @@ packages/expressions/assets/*.svg -whitespace
 
 # Golden Protobuf messages contain arbitrary bytes, including CR and LF.
 services/vink-app/contracts/http/v1/fixtures/*.pb binary
+services/vink-app/tests/fixtures/conditional_reads/*.pb binary

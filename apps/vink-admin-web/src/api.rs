@@ -2809,67 +2809,6 @@ mod tests {
         let bot: Member = decode("staff.member.bot.json");
         assert_eq!(bot.account_kind, Some(AccountKind::Bot));
 
-        // AC-05 / AC-06: older App omitting account_kind stays None; unknown values never map to Member.
-        let legacy_json = serde_json::json!({
-            "principal_id": "11111111-1111-4111-8111-111111111111",
-            "display_name": "Thành viên cũ",
-            "handle": "cu",
-            "standing": "active",
-            "admin_seat": false,
-            "is_moderator": false,
-            "appointment_id": null,
-            "appointment_expires_at": null,
-            "grant_ids": [],
-            "group_ids": []
-        });
-        let legacy: Member = serde_json::from_value(legacy_json).unwrap();
-        assert_eq!(legacy.account_kind, None);
-        let mut unknown_json = serde_json::to_value(serde_json::json!({
-            "principal_id": "11111111-1111-4111-8111-111111111111",
-            "account_kind": "future_service",
-            "display_name": "Lạ",
-            "handle": "la",
-            "standing": "active",
-            "admin_seat": false,
-            "is_moderator": false,
-            "appointment_id": null,
-            "appointment_expires_at": null,
-            "grant_ids": [],
-            "group_ids": []
-        }))
-        .unwrap();
-        let unknown: Member = serde_json::from_value(unknown_json.take()).unwrap();
-        assert_eq!(unknown.account_kind, Some(AccountKind::Unknown));
-
-        let unknown_pb = proto::moderation::Member {
-            principal_id: "11111111-1111-4111-8111-111111111111".into(),
-            display_name: "Lạ".into(),
-            standing: "active".into(),
-            account_kind: Some("future_service".into()),
-            ..Default::default()
-        }
-        .encode_to_vec();
-        assert_eq!(
-            <Member as Decode>::decode(200, &unknown_pb)
-                .unwrap()
-                .account_kind,
-            Some(AccountKind::Unknown)
-        );
-        let absent_pb = proto::moderation::Member {
-            principal_id: "11111111-1111-4111-8111-111111111111".into(),
-            display_name: "Cũ".into(),
-            standing: "active".into(),
-            account_kind: None,
-            ..Default::default()
-        }
-        .encode_to_vec();
-        assert_eq!(
-            <Member as Decode>::decode(200, &absent_pb)
-                .unwrap()
-                .account_kind,
-            None
-        );
-
         // Old Admin decoder shape without account_kind accepts the new bot payload.
         #[derive(serde::Deserialize)]
         struct OldMember {
@@ -2880,6 +2819,31 @@ mod tests {
         let old: OldMember = serde_json::from_slice(&bot_bytes).unwrap();
         assert_eq!(old.principal_id, bot.principal_id);
         assert_eq!(old.standing, "active");
+    }
+
+    #[test]
+    fn member_account_kind_distinguishes_absence_and_unknown_values_in_both_codecs() {
+        let bytes = std::fs::read(format!("{FIXTURES}/staff.member.bot.pb")).unwrap();
+        let mut pb = proto::moderation::Member::decode(bytes.as_slice()).unwrap();
+        let mut json: serde_json::Value = decode("staff.member.bot.json");
+        for (raw, expected) in [
+            (None, None),
+            (Some("member"), Some(AccountKind::Member)),
+            (Some("bot"), Some(AccountKind::Bot)),
+            (Some("future_service"), Some(AccountKind::Unknown)),
+            (Some(""), Some(AccountKind::Unknown)),
+        ] {
+            if let Some(value) = raw {
+                json["account_kind"] = value.into();
+            } else {
+                json.as_object_mut().unwrap().remove("account_kind");
+            }
+            pb.account_kind = raw.map(str::to_owned);
+            let from_json: Member = serde_json::from_value(json.clone()).unwrap();
+            let from_pb = <Member as proto::Decode>::decode(200, &pb.encode_to_vec()).unwrap();
+            assert_eq!(from_json.account_kind, expected, "{raw:?}");
+            assert_eq!(from_json, from_pb, "{raw:?}");
+        }
     }
 
     #[test]

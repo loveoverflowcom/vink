@@ -483,6 +483,25 @@ fn publication_reads_match_the_provider() {
         pb::<ReaderResponse>("reader.author_deleted.pb"),
         ReaderResponse::AuthorDeleted { .. }
     ));
+    // A reader answer without a status is unreadable, never an empty publication.
+    assert_eq!(
+        decode_response::<ReaderResponse, publication_pb::ReaderResponse>(
+            WireCodec::Protobuf,
+            200,
+            Some(MEDIA_TYPE_PROTOBUF),
+            &[],
+        ),
+        Err(ApiError::Network)
+    );
+    assert_eq!(
+        refusal("error.not_found.pb", 404),
+        json_refusal("error.not_found.json", 404)
+    );
+}
+
+#[test]
+fn reader_account_kind_distinguishes_absence_and_unknown_values_in_both_codecs() {
+    use crate::contract::ReaderResponse;
     // AC-03 / AC-05 / AC-06: absent stays None, "bot" decodes as Bot, unknown values never become Member.
     assert!(matches!(
         pb::<ReaderResponse>("reader.review_withdrawn.pb"),
@@ -595,20 +614,6 @@ fn publication_reads_match_the_provider() {
     assert_eq!(
         (old.pen_name.as_str(), old.handle.as_str()),
         ("Gợi Chuyện", "goi-chuyen-bot1")
-    );
-    // A reader answer without a status is unreadable, never an empty publication.
-    assert_eq!(
-        decode_response::<ReaderResponse, publication_pb::ReaderResponse>(
-            WireCodec::Protobuf,
-            200,
-            Some(MEDIA_TYPE_PROTOBUF),
-            &[],
-        ),
-        Err(ApiError::Network)
-    );
-    assert_eq!(
-        refusal("error.not_found.pb", 404),
-        json_refusal("error.not_found.json", 404)
     );
 }
 

@@ -17,10 +17,10 @@ fn publication_path(work: Uuid) -> String {
 }
 
 #[derive(Debug)]
-struct Reply {
-    status: StatusCode,
+pub(super) struct Reply {
+    pub(super) status: StatusCode,
     headers: HeaderMap,
-    body: Vec<u8>,
+    pub(super) body: Vec<u8>,
 }
 
 impl Reply {
@@ -1206,6 +1206,84 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     assert!(handle_state.aliases.is_empty());
 }
 
+pub(super) async fn get_protobuf(app: &Router, path: &str, etag: Option<&str>) -> Reply {
+    let mut request = Request::builder()
+        .uri(path)
+        .header(header::ACCEPT, "application/protobuf");
+    if let Some(etag) = etag {
+        request = request.header(header::IF_NONE_MATCH, etag);
+    }
+    let response = exchange(app, request.body(Body::empty()).unwrap()).await;
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    Reply {
+        status,
+        headers,
+        body: body.to_vec(),
+    }
+}
+
+fn protobuf_etag(bytes: &[u8]) -> String {
+    oracle(&[b"application/protobuf\0".as_slice(), bytes].concat())
+}
+
+// AC-03: exact HTTP bodies captured with this seed on develop@4dbbe2d3, before account_kind.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn member_publication_and_profile_keep_pre_label_bytes_and_validators(pool: PgPool) {
+    let app = app(&pool).await;
+    sqlx::query(
+        "UPDATE publications SET published_at = '2026-10-30 08:00:00+00' WHERE work_id = $1",
+    )
+    .bind(dev_seed::SAMPLE_WORK)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let member = super::handle::create(&pool, "member-etag", "Nhật Ánh").await;
+    sqlx::query("INSERT INTO author_handle_names (handle, principal_id) VALUES ('ngay-nang', $1)")
+        .bind(member.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE author_profiles SET current_handle = 'ngay-nang' WHERE principal_id = $1")
+        .bind(member.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE author_handle_rollout SET ready = true WHERE singleton")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for (path, json, pb) in [
+        (
+            publication_path(dev_seed::SAMPLE_WORK),
+            include_bytes!("../fixtures/conditional_reads/member-publication.json").as_slice(),
+            include_bytes!("../fixtures/conditional_reads/member-publication.pb").as_slice(),
+        ),
+        (
+            "/api/v1/authors/ngay-nang".into(),
+            include_bytes!("../fixtures/conditional_reads/member-profile.json").as_slice(),
+            include_bytes!("../../contracts/http/v1/fixtures/profile.author.current.pb").as_slice(),
+        ),
+    ] {
+        let full = get(&app, &path, &[]).await;
+        full.assert_full(Some("Accept"));
+        assert_eq!(full.body, json, "{path}");
+        get(&app, &path, &[&oracle(json)])
+            .await
+            .assert_not_modified(full.etag());
+
+        let full = get_protobuf(&app, &path, None).await;
+        assert_eq!(full.status, StatusCode::OK);
+        assert_eq!(full.body, pb, "{path}");
+        assert_eq!(full.etag(), protobuf_etag(pb));
+        get_protobuf(&app, &path, Some(full.etag()))
+            .await
+            .assert_not_modified(full.etag());
+    }
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(pool: PgPool) {
     use prost::Message;
@@ -1242,17 +1320,6 @@ async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(po
     )
     .await;
 
-    let oracle_negotiated = |media: &str, bytes: &[u8]| {
-        let mut digest = Sha256::new();
-        digest.update(media.as_bytes());
-        digest.update(b"\0");
-        digest.update(bytes);
-        let hex: String = digest.finalize()[..16]
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        format!("\"{hex}\"")
-    };
     let strip_author_kind = |projection: &mut Option<common_pb::AuthorProjection>| {
         if let Some(common_pb::AuthorProjection {
             kind: Some(common_pb::author_projection::Kind::Linked(author)),
@@ -1261,33 +1328,6 @@ async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(po
             author.account_kind = None;
         }
     };
-
-    // AC-03: Member work list, publication and profile omit account_kind in both JSON and Protobuf.
-    let member_pub_path = publication_path(dev_seed::SAMPLE_WORK);
-    let member_json = get(&app, &member_pub_path, &[]).await;
-    member_json.assert_full(Some("Accept"));
-    assert!(member_json.json()["author"].get("account_kind").is_none());
-    let member_pb_res = exchange(
-        &app,
-        Request::builder()
-            .uri(&member_pub_path)
-            .header(header::ACCEPT, "application/protobuf")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
-    let member_pb_bytes = member_pb_res
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes();
-    let member_pb = publication_pb::Publication::decode(member_pb_bytes.as_ref()).unwrap();
-    if let Some(common_pb::author_projection::Kind::Linked(author)) =
-        member_pb.author.and_then(|a| a.kind)
-    {
-        assert_eq!(author.account_kind, None);
-    }
 
     // AC-04: Pre-label ETag (without account_kind) receives 200 with new body and new ETag on both codecs.
     let bot_pub_path = publication_path(bot_work);
@@ -1299,27 +1339,12 @@ async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(po
     ] {
         let full = get(&app, &path, &[]).await;
         full.assert_full(Some("Accept"));
-        let mut legacy_json = full.json();
-        if path == LIST {
-            let card = legacy_json["works"]
-                .as_array_mut()
-                .unwrap()
-                .iter_mut()
-                .find(|w| w["work_id"] == bot_work.to_string())
-                .unwrap();
-            assert_eq!(card["author"]["account_kind"], "bot");
-            card["author"]
-                .as_object_mut()
-                .unwrap()
-                .remove("account_kind");
-        } else {
-            assert_eq!(legacy_json["author"]["account_kind"], "bot");
-            legacy_json["author"]
-                .as_object_mut()
-                .unwrap()
-                .remove("account_kind");
-        }
-        let legacy_json_etag = oracle(&serde_json::to_vec(&legacy_json).unwrap());
+        // Re-serializing a serde_json::Value sorts object keys and changes the old validator.
+        // This fixture has exactly one bot. Remove only its trailing field, keeping all other bytes.
+        let body = std::str::from_utf8(&full.body).unwrap();
+        let field = r#","account_kind":"bot""#;
+        assert_eq!(body.matches(field).count(), 1, "{path}");
+        let legacy_json_etag = oracle(body.replace(field, "").as_bytes());
         assert_ne!(
             legacy_json_etag,
             full.etag(),
@@ -1332,26 +1357,11 @@ async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(po
             .await
             .assert_not_modified(full.etag());
 
-        let pb_res = exchange(
-            &app,
-            Request::builder()
-                .uri(&path)
-                .header(header::ACCEPT, "application/protobuf")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(pb_res.status(), StatusCode::OK);
-        let new_pb_etag = pb_res
-            .headers()
-            .get(header::ETAG)
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .to_owned();
-        let new_pb_bytes = pb_res.into_body().collect().await.unwrap().to_bytes();
+        let pb = get_protobuf(&app, &path, None).await;
+        assert_eq!(pb.status, StatusCode::OK);
+        assert_eq!(pb.etag(), protobuf_etag(&pb.body));
         let legacy_pb_bytes = if path == LIST {
-            let mut decoded = discovery_pb::WorkList::decode(new_pb_bytes.as_ref()).unwrap();
+            let mut decoded = discovery_pb::WorkList::decode(pb.body.as_slice()).unwrap();
             for card in &mut decoded.works {
                 if card.work_id == bot_work.to_string() {
                     strip_author_kind(&mut card.author);
@@ -1359,11 +1369,11 @@ async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(po
             }
             decoded.encode_to_vec()
         } else if path == bot_pub_path {
-            let mut decoded = publication_pb::Publication::decode(new_pb_bytes.as_ref()).unwrap();
+            let mut decoded = publication_pb::Publication::decode(pb.body.as_slice()).unwrap();
             strip_author_kind(&mut decoded.author);
             decoded.encode_to_vec()
         } else {
-            let mut decoded = profile_pb::AuthorResolution::decode(new_pb_bytes.as_ref()).unwrap();
+            let mut decoded = profile_pb::AuthorResolution::decode(pb.body.as_slice()).unwrap();
             if let Some(profile_pb::author_resolution::State::Current(current)) =
                 decoded.state.as_mut()
             {
@@ -1371,21 +1381,14 @@ async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(po
             }
             decoded.encode_to_vec()
         };
-        let legacy_pb_etag = oracle_negotiated("application/protobuf", &legacy_pb_bytes);
-        assert_ne!(legacy_pb_etag, new_pb_etag, "pb etag must change: {path}");
-        let pb_replayed = exchange(
-            &app,
-            Request::builder()
-                .uri(&path)
-                .header(header::ACCEPT, "application/protobuf")
-                .header(header::IF_NONE_MATCH, &legacy_pb_etag)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(pb_replayed.status(), StatusCode::OK, "pb {path}");
-        let pb_replayed_bytes = pb_replayed.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(pb_replayed_bytes, new_pb_bytes);
+        let legacy_pb_etag = protobuf_etag(&legacy_pb_bytes);
+        assert_ne!(legacy_pb_etag, pb.etag(), "pb etag must change: {path}");
+        let replayed = get_protobuf(&app, &path, Some(&legacy_pb_etag)).await;
+        assert_eq!(replayed.status, StatusCode::OK, "pb {path}");
+        assert_eq!(replayed.body, pb.body);
+        get_protobuf(&app, &path, Some(pb.etag()))
+            .await
+            .assert_not_modified(pb.etag());
     }
 }
 
