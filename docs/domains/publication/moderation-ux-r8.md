@@ -134,8 +134,10 @@ Cây chung (#desk-review, #exact-review)
 với ba giá trị bot, moderator, admin. Riêng moderator kèm bút danh và ảnh công khai khi còn hồ sơ. Không trả ID, và không
 trả tên của Admin. Khi nguồn vắng hoặc không nhận ra, bỏ avatar và tên, chỉ giữ giờ và lý do; không đoán là bot.
 
-**Còn mở.** Tên “Vink Bot” và ảnh robot là đề xuất. Quyết định Moderator đã ra trước ngày bật tính năng: đề xuất chỉ hiện
-“Moderator”, vì lúc đó họ chưa biết tên sẽ hiện cho tác giả.
+**Quyết định cũ của Moderator.** Quyết định đã ra trước ngày bật tính năng chỉ hiện “Moderator” với khiên-dấu-tích,
+không trả bút danh hay ảnh. Chủ sản phẩm chốt trong chat ngày 27/12/2026.
+
+**Còn mở.** Tên “Vink Bot” và ảnh robot là đề xuất.
 
 ## Cây vùng
 
