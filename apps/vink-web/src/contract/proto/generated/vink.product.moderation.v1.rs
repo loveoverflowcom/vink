@@ -23,6 +23,13 @@ pub struct UnpublishWorkRequest {
     pub expected_decision_version: ::core::option::Option<i64>,
     #[prost(string, optional, tag = "3")]
     pub reason: ::core::option::Option<::prost::alloc::string::String>,
+    /// Only policy is valid on withdrawal.
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "4"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// Answer of `POST /api/v1/moderation/works/{work_id}/unpublish`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -259,6 +266,13 @@ pub struct ConcludeCaseRequest {
     pub verdict: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "3")]
     pub reason: ::core::option::Option<::prost::alloc::string::String>,
+    /// Editorial is only valid when rejecting a pending bot submission.
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "4"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// Answer of `claim`, `release`, `note` and `escalate`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

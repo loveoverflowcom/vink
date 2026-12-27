@@ -221,6 +221,11 @@ pub async fn file(
         return Err(Error::NotFound);
     }
     require_active(&mut tx, actor).await?;
+    if super::principal::stored_kind(&mut tx, actor).await?
+        == crate::domain::principal::PrincipalKind::Bot
+    {
+        return Err(Error::Forbidden("bot_cannot_appeal"));
+    }
     if super::publication::terminal_work(&mut tx, work).await? {
         return Err(Error::NotFound);
     }

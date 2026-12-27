@@ -4,7 +4,6 @@ use super::admin_cases::{PRODUCT, STAFF, assert_hidden, post, read, read_protobu
 use super::*;
 use prost::Message;
 use vink_app::application::follow::SetFollowInput;
-use vink_app::domain::ids::AppealId;
 use vink_app::domain::moderation::appeal::AppealVerdict;
 use vink_app::domain::principal::SuspensionReason;
 use vink_app::http::proto::moderation_pb;
@@ -21,7 +20,7 @@ async fn suspend(pool: &PgPool, principal: PrincipalId) {
 
 /// Everything a refused approval must leave alone: cases, notes, decisions, levels, intent,
 /// pointers and appeals.
-async fn durable(pool: &PgPool) -> Vec<Value> {
+pub(super) async fn durable(pool: &PgPool) -> Vec<Value> {
     sqlx::query_scalar(
         "SELECT to_jsonb(c) FROM moderation_cases c
          UNION ALL SELECT to_jsonb(n) FROM moderation_case_notes n
@@ -84,10 +83,7 @@ async fn suspension_refuses_every_publishing_path_and_changes_nothing(pool: PgPo
     }
     let expected = DecisionVersion::new(2).unwrap();
     let (appealed, appealed_rev) = rejected[0];
-    let (record, _) = appeals::file(&pool, bot, appealed, appealed_rev, expected, None)
-        .await
-        .unwrap();
-    let appeal = AppealId::from_uuid(record.id);
+    let appeal = legacy_bot_appeal(&pool, appealed, appealed_rev).await;
     let (draft, draft_rev) =
         draft_and_snapshot(&vink, bot, None, 0, "Chưa nộp", "Nháp.", "held-snapshot").await;
     let (corrected, corrected_rev) = rejected[1];

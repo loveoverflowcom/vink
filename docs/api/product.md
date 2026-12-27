@@ -600,7 +600,7 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/conclude`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được. reason_kind tùy chọn khi từ chối, policy hoặc editorial. Chỉ bản bot đang chờ được dùng editorial, sai trả 422.
 
 - `product.moderation.conclude_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
@@ -668,7 +668,7 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 ## `POST /api/v1/moderation/works/{work_id}/unpublish`
 
-Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện.
+Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện. Chỉ chấp nhận policy nếu gửi reason_kind, editorial trả 422.
 
 - `product.moderation.unpublish` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -844,7 +844,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 ## `GET /api/v1/works/{work_id}/publication/review`
 
-Chỉ tác giả của tác phẩm.
+Chỉ tác giả của tác phẩm. Bot không thấy hồ sơ người duyệt và không được phản đối. reason_kind là policy hoặc editorial nếu đã phân loại.
 
 - `product.publication.review` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `publication_review_matches_fixture`
@@ -860,7 +860,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 ## `GET /api/v1/works/{work_id}/publication/state`
 
-Chỉ tác giả của tác phẩm.
+Chỉ tác giả của tác phẩm. Bot luôn nhận can_appeal=false. reason_kind có mặt khi đã phân loại lý do từ chối.
 
 - `product.publication.state` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `author_state_messages_match_fixtures`
@@ -926,7 +926,7 @@ Chỉ tác giả của tác phẩm.
 
 ## `POST /api/v1/works/{work}/revisions/{revision}/appeals`
 
-Tác giả, quyết định bị từ chối còn đủ điều kiện.
+Tác giả, quyết định bị từ chối còn đủ điều kiện. Bot bị từ chối với 403.
 
 - `product.publication.file_appeal` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `catalog_matches_api_router`

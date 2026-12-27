@@ -28,7 +28,6 @@ use crate::application::ports::{
 use crate::domain::document::{DocumentData, Title};
 use crate::domain::draft::DraftVersion;
 use crate::domain::ids::{EvaluationId, GrantId, PrincipalId, RevisionId, WorkId};
-use crate::domain::moderation::ReviewRequest;
 use crate::domain::moderation::automation::EvaluatorReadiness;
 use crate::domain::moderation::case::CaseOrigin;
 use crate::domain::moderation::{
@@ -36,6 +35,7 @@ use crate::domain::moderation::{
     EvaluationTarget, JobState, ModerationError, NeedsAdminCause, PolicyReasonCode, PolicyVersion,
     ReviewLevel, RevisionDecisionFacts, WorkModeration, WorkModerationFacts,
 };
+use crate::domain::moderation::{ReviewRequest, WorkRejectionKind};
 use crate::domain::principal::{PrincipalKind, Standing};
 use crate::domain::publication::{
     Audience, AuthorCommand, AuthorOutcome, DeletionProvenance, IntentGeneration, Lifecycle,
@@ -221,13 +221,14 @@ async fn load_paired_facts<C>(
         admin_actor: Option<Uuid>,
         admin_verdict: Option<String>,
         admin_reason: Option<String>,
+        reason_kind: Option<String>,
         moderator_grant_id: Option<Uuid>,
     }
 
     let mod_rows: Vec<ModRow> = query_as(
         "SELECT revision_id, decision_version, moderation, policy_version, review_level,
                 provenance_kind, policy_reason_code, needs_admin_cause,
-                admin_actor, admin_verdict, admin_reason, moderator_grant_id
+                admin_actor, admin_verdict, admin_reason, reason_kind, moderator_grant_id
            FROM work_revision_moderation
           WHERE work_id = $1",
     )
@@ -279,6 +280,14 @@ async fn load_paired_facts<C>(
                     other => return Err(integrity("unknown moderation status", other)),
                 };
 
+                let reason_kind = m
+                    .reason_kind
+                    .as_deref()
+                    .map(|raw| {
+                        WorkRejectionKind::parse(raw)
+                            .ok_or_else(|| integrity("stored rejection kind", raw))
+                    })
+                    .transpose()?;
                 let provenance = match m.provenance_kind.as_deref() {
                     None => None,
                     Some("ai_approved") => Some(DecisionProvenance::AiApproved),
@@ -318,6 +327,7 @@ async fn load_paired_facts<C>(
                         };
                         let reason =
                             DecisionReason::parse(m.admin_reason.as_deref().unwrap_or_default())
+                                .map(|reason| reason.classified(reason_kind))
                                 .map_err(|e| integrity("admin reason invalid", e))?;
                         Some(DecisionProvenance::Admin {
                             actor,
@@ -346,6 +356,7 @@ async fn load_paired_facts<C>(
                         };
                         let reason =
                             DecisionReason::parse(m.admin_reason.as_deref().unwrap_or_default())
+                                .map(|reason| reason.classified(reason_kind))
                                 .map_err(|e| integrity("moderator reason invalid", e))?;
                         Some(DecisionProvenance::Moderator {
                             actor,
@@ -573,24 +584,29 @@ async fn close_withdrawn_moderation(
 
 /// The owner-read fence of the author's private reads (`/publication/state`, `/publication/review`,
 /// a submitted revision): the actor owns the work, the owner's account is not deleted and the
-/// work's lifecycle is active. A missing work and any other case are the same `false`, so a
+/// work's lifecycle is active. A missing work and any other case are the same `None`, so a
 /// refusal never tells which. Read inside the caller's snapshot, with the data it guards.
-async fn owner_reads(
+async fn active_owner_kind(
     conn: &mut PgConnection,
     actor: PrincipalId,
     work_id: WorkId,
-) -> Result<bool, StoreError> {
-    let owner: Option<Uuid> = query_scalar(
-        "SELECT owner_id FROM works WHERE id = $1
+) -> Result<Option<PrincipalKind>, StoreError> {
+    let kind: Option<String> = query_scalar(
+        "SELECT pr.kind FROM works JOIN principals pr ON pr.id = works.owner_id
+         WHERE works.id = $1 AND works.owner_id = $2
          AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = works.owner_id)
          AND NOT EXISTS (SELECT 1 FROM work_publications p
                           WHERE p.work_id = works.id AND p.lifecycle <> 'active')",
     )
     .bind(work_id.as_uuid())
+    .bind(actor.as_uuid())
     .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
-    Ok(owner == Some(actor.as_uuid()))
+    kind.map(|raw| {
+        PrincipalKind::parse(&raw).ok_or_else(|| integrity("stored principal kind", raw))
+    })
+    .transpose()
 }
 
 async fn read_author_state(
@@ -598,9 +614,9 @@ async fn read_author_state(
     actor: PrincipalId,
     work_id: WorkId,
 ) -> Result<Option<AuthorPublicationStateFacts>, StoreError> {
-    if !owner_reads(conn, actor, work_id).await? {
+    let Some(owner_kind) = active_owner_kind(conn, actor, work_id).await? else {
         return Ok(None);
-    }
+    };
 
     let (p, m, revision_metadata) =
         load_paired_facts(conn, actor, work_id, STATE_REVISIONS_SQL, |rev| {
@@ -622,6 +638,7 @@ async fn read_author_state(
     .await
     .map_err(classify)?;
     Ok(Some(AuthorPublicationStateFacts {
+        owner_kind,
         evaluator_messages: messages
             .into_iter()
             .map(|(id, version, text)| ((id, version), text))
@@ -686,7 +703,7 @@ impl PgStore {
         revision_id: RevisionId,
     ) -> Result<Option<SubmittedRevision>, StoreError> {
         let mut tx = read_snapshot(self.pool()).await?;
-        if !owner_reads(&mut tx, actor, work_id).await? {
+        if active_owner_kind(&mut tx, actor, work_id).await?.is_none() {
             tx.commit().await.map_err(classify)?;
             return Ok(None);
         }

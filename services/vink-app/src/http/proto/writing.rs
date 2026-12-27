@@ -460,6 +460,9 @@ impl From<&AuthorRevisionView> for publication_pb::AuthorRevision {
     fn from(revision: &AuthorRevisionView) -> Self {
         Self {
             can_appeal: revision.can_appeal,
+            reason_kind: revision
+                .reason_kind
+                .map(|kind| super::common_pb::WorkRejectionKind::from(kind) as i32),
             decision_reason: revision.decision_reason.clone(),
             reason_message: revision.reason_message.clone(),
             reason_code: revision.reason_code.clone(),
@@ -538,6 +541,9 @@ impl From<&AuthorWorkDecisionView> for publication_pb::AuthorWorkDecision {
             is_current: decision.is_current,
             action_required: decision.action_required,
             can_appeal: decision.can_appeal,
+            reason_kind: decision
+                .reason_kind
+                .map(|kind| super::common_pb::WorkRejectionKind::from(kind) as i32),
             reason: decision.reason.clone(),
             reason_message: decision.reason_message.clone(),
             reason_code: decision.reason_code.clone(),

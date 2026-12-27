@@ -315,6 +315,21 @@ fn decision(moderation: Moderation, prior: Option<Conclusion>, version: i64) -> 
     })
 }
 
+#[test]
+fn member_filter_preserves_invalidations_but_never_converts_a_notice_into_one() {
+    let notice = decision(Moderation::Rejected, None, 2).unwrap();
+    assert_eq!(notice.clone().for_members(|_| false), None);
+    assert_eq!(
+        notice.clone().for_members(|id| id == principal(7)),
+        Some(notice)
+    );
+    let invalidation = principal_standing_changed(principal(7), 1);
+    assert_eq!(
+        invalidation.clone().for_members(|_| false),
+        Some(invalidation)
+    );
+}
+
 /// §4.3 C and P-11a/b.
 #[test]
 fn work_decisions_notify_new_conclusions_only() {

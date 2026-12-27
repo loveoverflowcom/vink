@@ -66,6 +66,7 @@ pub struct AuthorWorkDecision {
     pub reason: Option<String>,
     pub reason_message: Option<String>,
     pub reason_code: Option<String>,
+    pub reason_kind: Option<super::publication::WorkRejectionKind>,
     pub decided_at: String,
     /// Absent from an older server, and for a decision whose source was never recorded.
     #[serde(default)]

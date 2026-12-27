@@ -406,6 +406,12 @@ pub struct HistoryEvent {
     /// Role at the time of the action: "admin", "moderator" or "author".
     #[prost(string, optional, tag = "23")]
     pub actor_role: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(
+        enumeration = "super::super::super::product::common::v1::WorkRejectionKind",
+        optional,
+        tag = "24"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct History {

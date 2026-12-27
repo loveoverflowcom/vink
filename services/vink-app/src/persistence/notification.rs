@@ -100,8 +100,27 @@ pub(crate) async fn emit(
         return Ok(0);
     };
     let now: OffsetDateTime = row.try_get("now").map_err(classify)?;
+    // Account kind is immutable. One lookup per active batch, none for invalidations.
+    // Filter before hashing the canonical envelope, never mutate an event during relay.
+    let candidates: Vec<_> = notices
+        .iter()
+        .flat_map(Notice::recipients)
+        .map(|id| id.as_uuid())
+        .collect();
+    let members: Vec<Uuid> = if candidates.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_scalar("SELECT id FROM principals WHERE id = ANY($1) AND kind = 'member'")
+            .bind(&candidates)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(classify)?
+    };
     let mut written = 0;
     for notice in notices {
+        let Some(notice) = notice.for_members(|id| members.contains(&id.as_uuid())) else {
+            continue;
+        };
         let dedup_key = notice.dedup_key();
         let envelope = Envelope::new(Uuid::now_v7(), epoch, now, notice)
             .ok_or_else(|| integrity("notification envelope", epoch))?;

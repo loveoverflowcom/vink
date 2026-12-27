@@ -1023,6 +1023,7 @@ mod tests {
             can_appeal: false,
             reason_message: None,
             reason_code: None,
+            reason_kind: None,
             decision_reason: reason.map(str::to_string),
             revision_id: id.into(),
             title: title.into(),

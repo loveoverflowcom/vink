@@ -32,6 +32,7 @@ use crate::domain::document::DocumentData;
 use crate::domain::draft::{DraftSummary, WorkingDraft};
 use crate::domain::endorsement::{EndorsementState, EndorsementTarget};
 use crate::domain::ids::{CommentId, PrincipalId, WorkId};
+use crate::domain::moderation::WorkRejectionKind;
 use crate::domain::principal::PrincipalKind;
 use crate::domain::taxonomy::{CatalogTag, MatchTier, TagFacet, WorkTags};
 use crate::persistence::notification_reads::WorkDecisionSource;
@@ -856,6 +857,8 @@ pub(super) struct AuthorWorkDecisionView {
     pub(super) reason: Option<String>,
     pub(super) reason_message: Option<String>,
     pub(super) reason_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reason_kind: Option<WorkRejectionKind>,
     #[serde(with = "time::serde::rfc3339")]
     pub(super) decided_at: OffsetDateTime,
     /// `bot`, `moderator` or `admin`; absent when the stored provenance names no known source.
@@ -975,6 +978,8 @@ pub struct AuthorRevisionView {
     pub reason_message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_kind: Option<WorkRejectionKind>,
     pub revision_id: String,
     pub title: String,
     pub content_hash: String,
@@ -1086,6 +1091,7 @@ pub struct TakeoverReq {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ConcludeReq {
+    pub reason_kind: Option<WorkRejectionKind>,
     pub expected_version: i64,
     pub verdict: String,
     pub reason: Option<String>,
@@ -3809,6 +3815,7 @@ mod tests {
                 decision_reason: None,
                 reason_message: None,
                 reason_code: None,
+                reason_kind: None,
                 revision_id: id.to_string(),
                 title: title.to_string(),
                 content_hash: hash.repeat(32).chars().take(64).collect(),
@@ -3866,6 +3873,7 @@ mod tests {
                     reason: Some(reason.into()),
                     reason_message: Some(reason.into()),
                     reason_code: None,
+                    reason_kind: None,
                     decided_at,
                     decided_by,
                     reviewer,

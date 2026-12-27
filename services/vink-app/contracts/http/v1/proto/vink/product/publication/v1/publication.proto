@@ -124,6 +124,7 @@ message AuthorRevision {
   optional int64 decision_version = 9;
   optional string metadata_snapshot_id = 10;
   string created_at_rfc3339 = 11;
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 12;
 }
 
 // An evaluation still open for one revision.
@@ -167,8 +168,9 @@ message AuthorWorkDecision {
   // "bot", "moderator" or "admin". Absent when the source is not recorded (legacy bootstrap):
   // never read an absent source as a bot.
   optional string decided_by = 11;
-  // Only with `decided_by = "moderator"`, and only while their public profile exists.
+  // Member authors only, with a current public Moderator profile.
   optional WorkDecisionReviewer reviewer = 12;
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 13;
 }
 
 // One appeal of the author.

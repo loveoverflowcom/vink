@@ -1117,6 +1117,19 @@ Receipt plain giữ encoding submit.v1, Markdown dùng submit.markdown.v1. Phát
 
 `publication/state` và `publication/review` cung cấp `reason_message` và `reason_code` trên revision hoặc decision tương ứng. Giá trị thiếu là null hoặc trường vắng. Hai alias cũ `decision_reason` (state) và `reason` (history) ưu tiên message rồi tới code. Client mới giữ code riêng khi diễn giải việc thiếu lời nhắn. Quyết định do người kiểm duyệt giữ nguyên lý do đã ghi. Cả hai API giữ owner fence và `no-store`.
 
+### Lý do từ chối bài bot
+
+Cả Product và Staff nhận `reason_kind` tùy chọn khi kết luận ca tác phẩm với `verdict=rejected`.
+`policy` chỉ lý do chính sách. `editorial` chỉ lý do biên tập và chỉ hợp lệ với bản bot đang chờ.
+Thu hồi qua `unpublish` hoặc qua ca can thiệp chỉ nhận `policy` nếu gửi loại. Loại sai, không rõ hoặc
+kèm quyết định duyệt trả `422`. Lời nhắn `reason` khi bác vẫn bắt buộc và dài tối đa 240 ký tự.
+
+`publication/state`, `publication/review` và lịch sử tác phẩm Staff trả `reason_kind` khi đã ghi.
+Protobuf dùng `optional WorkRejectionKind`. Không gửi trường này giữ nguyên hành vi cũ, không phân loại
+lại dữ liệu. Lý do biên tập không có `reason_code`. Tác giả bot không nhận `reviewer`, nhận
+`can_appeal=false` ở cả hai nơi và không được tạo phản đối (`403 bot_cannot_appeal` tại lệnh
+ghi, cổng automation chặn từ trước theo danh sách thao tác). Bot có thể sửa và nộp revision mới.
+
 ### Nguồn của quyết định tác phẩm
 
 Mỗi mục `decisions` của `publication/review` có thêm hai trường tùy chọn (MOD-04, #1372). Client cũ bỏ qua cả hai.
@@ -1124,7 +1137,7 @@ Mỗi mục `decisions` của `publication/review` có thêm hai trường tùy 
 | Trường | Giá trị | Khi vắng |
 | --- | --- | --- |
 | `decided_by` | `bot`, `moderator` hoặc `admin` | Quyết định `legacy_bootstrap` không ghi nguồn. Client không đoán là bot; giá trị lạ cũng đọc là không rõ |
-| `reviewer` | `{pen_name, avatar?}` của Moderator, đọc từ hồ sơ công khai hiện tại mỗi lần gọi | Không phải quyết định của Moderator, tài khoản đã xóa hoặc không còn hồ sơ công khai |
+| `reviewer` | `{pen_name, avatar?}` của Moderator, đọc từ hồ sơ công khai hiện tại mỗi lần gọi | Tác giả là bot, không phải quyết định của Moderator, tài khoản đã xóa hoặc không còn hồ sơ công khai |
 
 `reviewer` không có ID tài khoản, @handle hay liên kết hồ sơ. Quyết định của Admin chỉ có nguồn. `publication/state`, chi tiết
 quyết định nhận xét và các API Thông báo không có hai trường này.

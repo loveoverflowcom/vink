@@ -14,7 +14,7 @@ use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, requir
 use super::{ApiError, AppState};
 use crate::application::moderation::{StaffPerson, WorkCorrection, recorded_role};
 use crate::domain::ids::{CommentId, RevisionId, WorkId};
-use crate::domain::moderation::{AdminVerdict, DecisionReason, DecisionVersion};
+use crate::domain::moderation::{AdminVerdict, DecisionReason, DecisionVersion, WorkRejectionKind};
 use crate::persistence::moderation::history::{self, History, HistoryEvent};
 
 pub(super) fn staff_routes() -> Router<AppState> {
@@ -60,6 +60,8 @@ struct EventDto {
     evaluator_model: Option<String>,
     appeal_id: Option<Uuid>,
     reason_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason_kind: Option<WorkRejectionKind>,
     reason: Option<String>,
     author_message: Option<String>,
     publicly_withdrawn: bool,
@@ -69,9 +71,9 @@ struct EventDto {
 }
 
 impl HistoryDto {
-    fn new(history: History, comment_id: Option<Uuid>) -> Self {
+    fn new(history: History, comment_id: Option<Uuid>) -> Result<Self, ApiError> {
         let people = history.people;
-        Self {
+        Ok(Self {
             work_id: history.work,
             comment_id,
             work_title: history.work_title,
@@ -80,14 +82,14 @@ impl HistoryDto {
                 .events
                 .into_iter()
                 .map(|event| EventDto::new(people.get(event.actor_id), event))
-                .collect(),
-        }
+                .collect::<Result<_, _>>()?,
+        })
     }
 }
 
 impl EventDto {
-    fn new(actor: Option<StaffPerson>, event: HistoryEvent) -> Self {
-        Self {
+    fn new(actor: Option<StaffPerson>, event: HistoryEvent) -> Result<Self, ApiError> {
+        Ok(Self {
             actor,
             actor_role: recorded_role(event.provenance_kind.as_deref()),
             revision_id: event.revision_id,
@@ -106,12 +108,17 @@ impl EventDto {
             evaluator_model: event.evaluator_model,
             appeal_id: event.appeal_id,
             reason_code: event.reason_code,
+            reason_kind: event
+                .reason_kind
+                .as_deref()
+                .map(|raw| WorkRejectionKind::parse(raw).ok_or(ApiError::Internal))
+                .transpose()?,
             reason: event.reason,
             author_message: event.author_message,
             publicly_withdrawn: event.publicly_withdrawn,
             missing_legacy_evidence: event.missing_legacy_evidence,
             occurred_at: event.occurred_at,
-        }
+        })
     }
 }
 
@@ -122,7 +129,7 @@ async fn work(
 ) -> Result<Wired<HistoryDto>, ApiError> {
     let work = WorkId::parse(&raw).ok_or(ApiError::NotFound)?;
     let history = history::work(state.vink.store().pool(), admin.principal, work).await?;
-    Ok(Wired(HistoryDto::new(history, None)))
+    Ok(Wired(HistoryDto::new(history, None)?))
 }
 
 async fn comment(
@@ -132,7 +139,7 @@ async fn comment(
 ) -> Result<Wired<HistoryDto>, ApiError> {
     let comment = CommentId::parse(&raw).ok_or(ApiError::NotFound)?;
     let history = history::comment(state.vink.store().pool(), admin.principal, comment).await?;
-    Ok(Wired(HistoryDto::new(history, Some(comment.as_uuid()))))
+    Ok(Wired(HistoryDto::new(history, Some(comment.as_uuid()))?))
 }
 
 #[derive(Deserialize)]
@@ -267,6 +274,9 @@ impl ToProto for HistoryDto {
                     evaluator_model: event.evaluator_model.clone(),
                     appeal_id: event.appeal_id.map(|id| id.to_string()),
                     reason_code: event.reason_code.clone(),
+                    reason_kind: event
+                        .reason_kind
+                        .map(|kind| super::proto::common_pb::WorkRejectionKind::from(kind) as i32),
                     reason: event.reason.clone(),
                     author_message: event.author_message.clone(),
                     publicly_withdrawn: event.publicly_withdrawn,
@@ -327,6 +337,7 @@ mod tests {
             evaluator_model: None,
             appeal_id: None,
             reason_code: None,
+            reason_kind: None,
             reason: by_admin.then(|| "Đã đối chiếu đúng bản gửi.".into()),
             author_message: None,
             publicly_withdrawn: false,

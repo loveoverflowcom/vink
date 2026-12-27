@@ -280,6 +280,7 @@ message HistoryEvent {
   optional StaffPersonRef actor = 22;
   // Role at the time of the action: "admin", "moderator" or "author".
   optional string actor_role = 23;
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 24;
 }
 
 message History {

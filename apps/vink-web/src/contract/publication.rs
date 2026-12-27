@@ -72,8 +72,19 @@ pub struct PublicPointer {
     pub intent_generation: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkRejectionKind {
+    Policy,
+    Editorial,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthorRevision {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_kind: Option<WorkRejectionKind>,
     pub can_appeal: bool,
     pub decision_reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

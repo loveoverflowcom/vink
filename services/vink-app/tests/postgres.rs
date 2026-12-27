@@ -111,6 +111,7 @@ const PRINCIPAL_KIND_MIGRATION: i64 = 20270110000000;
 const REPUTATION_MEMBER_RECIPIENTS_MIGRATION: i64 = 20270111000000;
 const WORK_REVIEW_LEVEL_MIGRATION: i64 = 20270112000000;
 const PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION: i64 = 20270113000000;
+const WORK_REJECTION_KIND_MIGRATION: i64 = 20270114000000;
 const ANALYTICS_SEARCH_MIGRATION: i64 = 20270101000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
@@ -453,11 +454,13 @@ async fn legacy_standing_fixture(pool: &PgPool) {
 }
 
 /// Only for current publication readers running against a pre-MOD-17 schema.
-/// Remove both columns before applying the real review-level migration.
+/// Remove the fixture columns before applying the real migrations.
 async fn legacy_review_level_fixture(pool: &PgPool) {
     sqlx::raw_sql(
         "ALTER TABLE work_publications ADD COLUMN min_review_level text NOT NULL DEFAULT 'automatic';
-         ALTER TABLE work_revision_moderation ADD COLUMN review_level text NOT NULL DEFAULT 'automatic';",
+         ALTER TABLE work_revision_moderation ADD COLUMN review_level text NOT NULL DEFAULT 'automatic',
+             ADD COLUMN reason_kind text;
+         ALTER TABLE principals ADD COLUMN kind text NOT NULL DEFAULT 'member';",
     )
     .execute(pool)
     .await

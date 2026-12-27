@@ -314,6 +314,7 @@ pub(crate) async fn write_decision(
     let mut verdict = None;
     let mut reason = None;
     let mut grant = None;
+    let mut reason_kind = None;
     match &decision.provenance {
         None => {}
         Some(DecisionProvenance::AiApproved) => kind = Some("ai_approved"),
@@ -334,6 +335,7 @@ pub(crate) async fn write_decision(
             actor = Some(a.as_uuid());
             verdict = Some(verdict_str(*v));
             reason = Some(r.as_str().to_owned());
+            reason_kind = r.kind().map(|kind| kind.as_str());
         }
         Some(DecisionProvenance::Moderator {
             actor: a,
@@ -345,6 +347,7 @@ pub(crate) async fn write_decision(
             actor = Some(a.as_uuid());
             verdict = Some(verdict_str(*v));
             reason = Some(r.as_str().to_owned());
+            reason_kind = r.kind().map(|kind| kind.as_str());
             grant = Some(g.as_uuid());
         }
         Some(DecisionProvenance::PolicyRereview) => kind = Some("policy_rereview"),
@@ -357,10 +360,10 @@ pub(crate) async fn write_decision(
         "INSERT INTO work_revision_decision_history
             (id, work_id, revision_id, decision_version, moderation, policy_version,
              review_level, provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
-             moderator_grant_id, reason, created_at, legacy_evidence)
+             moderator_grant_id, reason, reason_kind, created_at, legacy_evidence)
          SELECT $4, work_id, revision_id, decision_version, moderation, policy_version,
                 review_level, provenance_kind, policy_reason_code, needs_admin_cause, admin_actor,
-                moderator_grant_id, admin_reason, updated_at, true
+                moderator_grant_id, admin_reason, reason_kind, updated_at, true
            FROM work_revision_moderation
           WHERE work_id = $1 AND revision_id = $2 AND decision_version < $3
          ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
@@ -377,10 +380,10 @@ pub(crate) async fn write_decision(
         "INSERT INTO work_revision_moderation (
              work_id, revision_id, decision_version, moderation, policy_version,
              review_level, provenance_kind, policy_reason_code, needs_admin_cause,
-             admin_actor, admin_verdict, admin_reason, moderator_grant_id,
+             admin_actor, admin_verdict, admin_reason, moderator_grant_id, reason_kind,
              created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12, now(), now())
+         VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12, $14, now(), now())
          ON CONFLICT (work_id, revision_id) DO UPDATE SET
              decision_version = EXCLUDED.decision_version,
              moderation = EXCLUDED.moderation,
@@ -396,6 +399,7 @@ pub(crate) async fn write_decision(
              admin_actor = EXCLUDED.admin_actor,
              admin_verdict = EXCLUDED.admin_verdict,
              admin_reason = EXCLUDED.admin_reason,
+             reason_kind = EXCLUDED.reason_kind,
              moderator_grant_id = EXCLUDED.moderator_grant_id,
              updated_at = now()",
     )
@@ -412,6 +416,7 @@ pub(crate) async fn write_decision(
     .bind(reason.as_deref())
     .bind(grant)
     .bind(decision.review_level.as_str())
+    .bind(reason_kind)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
@@ -422,10 +427,10 @@ pub(crate) async fn write_decision(
              id, work_id, revision_id, decision_version, moderation, policy_version,
              review_level, provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
              moderator_grant_id, reason, evaluation_id, case_id, appeal_id, evaluator_message,
-             is_correction, publicly_withdrawn, evaluator_kind, evaluator_model, created_at
+             is_correction, publicly_withdrawn, evaluator_kind, evaluator_model, reason_kind, created_at
          )
          VALUES ($1, $2, $3, $4, $5, $6, $21, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                 $17, $18, $19, $20, now())
+                 $17, $18, $19, $20, $22, now())
          ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
     )
     .bind(Uuid::now_v7())
@@ -449,6 +454,7 @@ pub(crate) async fn write_decision(
     .bind(source.evaluator_kind)
     .bind(source.evaluator_model)
     .bind(decision.review_level.as_str())
+    .bind(reason_kind)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
