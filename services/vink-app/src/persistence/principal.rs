@@ -71,8 +71,7 @@ pub(super) async fn locked_standing(
     })
 }
 
-/// Only submission needs the immutable account kind. Read it while the
-/// standing fence still holds the principal lock.
+/// Read the submitter's kind while the standing fence holds the principal lock.
 pub(super) async fn locked_standing_and_kind(
     tx: &mut Transaction<'_, Postgres>,
     actor: PrincipalId,
@@ -82,15 +81,16 @@ pub(super) async fn locked_standing_and_kind(
 }
 
 /// The kind never changes, so it needs no lock.
-async fn stored_kind(
+pub(super) async fn stored_kind(
     conn: &mut PgConnection,
     principal: PrincipalId,
 ) -> Result<PrincipalKind, StoreError> {
     let raw: String = sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1")
         .bind(principal.as_uuid())
-        .fetch_one(conn)
+        .fetch_optional(conn)
         .await
-        .map_err(classify)?;
+        .map_err(classify)?
+        .ok_or(StoreError::UnknownPrincipal)?;
     PrincipalKind::parse(&raw)
         .ok_or_else(|| super::postgres::integrity("stored principal kind", raw))
 }

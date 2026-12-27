@@ -7,8 +7,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::postgres::{classify, integrity};
-use super::principal::insert_bound;
+use super::postgres::classify;
+use super::principal::{insert_bound, stored_kind};
 use crate::application::ports::{BoundPrincipal, PrincipalStore, Provisioned, StoreError};
 use crate::application::profile::{OwnProfile, ProfileError, SaveAvatar, SaveProfile};
 use crate::domain::ids::PrincipalId;
@@ -51,13 +51,8 @@ pub async fn principal_kind(
     pool: &PgPool,
     principal: PrincipalId,
 ) -> Result<PrincipalKind, StoreError> {
-    let raw: String = sqlx::query_scalar("SELECT kind FROM principals WHERE id = $1")
-        .bind(principal.as_uuid())
-        .fetch_optional(pool)
-        .await
-        .map_err(classify)?
-        .ok_or(StoreError::UnknownPrincipal)?;
-    PrincipalKind::parse(&raw).ok_or_else(|| integrity("stored principal kind", raw))
+    let mut conn = pool.acquire().await.map_err(classify)?;
+    stored_kind(&mut conn, principal).await
 }
 
 /// One field of a bot's profile. The other fields keep their stored values.

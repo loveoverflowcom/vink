@@ -47,6 +47,9 @@ pub(super) async fn appoint_in(
     expires_at: Option<OffsetDateTime>,
     admin: Option<PrincipalId>,
 ) -> Result<Option<GrantOutcome>, StoreError> {
+    if admin.is_some() {
+        super::require_member_target(tx, principal).await?;
+    }
     let known: Option<Uuid> =
         sqlx::query_scalar("SELECT id FROM principals WHERE id = $1 FOR UPDATE")
             .bind(principal.as_uuid())

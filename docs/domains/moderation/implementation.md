@@ -568,6 +568,9 @@ nào của bot lên công khai. Ca đang chờ và bài đang công khai giữ n
   duyệt. Lệnh đình chỉ lấy `FOR KEY SHARE` trên cùng dòng nên hoặc commit xong trước khi lần duyệt đọc trạng thái,
   hoặc chờ lần duyệt kết thúc. Hai principal luôn khóa theo ID tăng dần, giống lệnh theo dõi, nên người duyệt đang
   theo dõi bot hoặc mở ca khác của bot không tạo vòng chờ.
+- Lệnh cấp ghế, bổ nhiệm hoặc đổi thành viên nhóm trên Staff đã khóa Admin. Các lệnh này đọc loại tài khoản
+  bất biến trước khi khóa đích, để không chờ bot đang giữ khóa và cần khóa cùng Admin khi duyệt bài.
+  Với thành viên, khóa đích và khóa ngoại vẫn bảo vệ trước thay đổi đồng thời.
 - **Chốt cuối:** `apply_pointer_effect` kiểm lại trạng thái bot trước khi ghi con trỏ. Đường mới quên hỏi sẽ báo lỗi
   nội bộ và không công khai bài. Chưa có trigger PostgreSQL cho quy tắc này.
 - **Mở lại:** không ghi con trỏ nào. Lần duyệt kế tiếp xét lại người duyệt, mức, revision và ý định đăng.

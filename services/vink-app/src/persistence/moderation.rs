@@ -24,7 +24,7 @@ use super::moderation_write::{
     sync_job_states, write_case, write_decision, write_publication_pointers,
 };
 use super::postgres::{classify, integrity};
-use super::principal::{require_active, require_active_reviewer};
+use super::principal::{require_active, require_active_reviewer, stored_kind};
 use crate::application::moderation::{ModerationActionError, case_refusal_to_action_error};
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
@@ -326,6 +326,19 @@ async fn write_directory_audit(
     Ok(())
 }
 
+/// Staff already holds the acting Admin. A concurrent approval can hold the bot first,
+/// then wait for that same Admin. Reject an ineligible target without locking it.
+/// Keep the normal member lock and composite FK for a concurrent removal or replacement.
+async fn require_member_target(
+    conn: &mut PgConnection,
+    target: PrincipalId,
+) -> Result<(), StoreError> {
+    match stored_kind(conn, target).await? {
+        PrincipalKind::Member => Ok(()),
+        PrincipalKind::Bot => Err(StoreError::BotRoleForbidden),
+    }
+}
+
 /// Only for an INSERT whose target principal is already locked in this transaction.
 /// Without the lock the same composite FK can also mean that the principal is missing.
 fn classify_role_insert(error: sqlx::Error) -> StoreError {
@@ -366,6 +379,9 @@ async fn add_admin_seat_in(
     principal: PrincipalId,
     reason: Option<&str>,
 ) -> Result<bool, StoreError> {
+    if admin.is_some() {
+        require_member_target(conn, principal).await?;
+    }
     let known: Option<i32> = query_scalar("SELECT 1 FROM principals WHERE id = $1 FOR SHARE")
         .bind(principal.as_uuid())
         .fetch_optional(&mut *conn)
@@ -782,12 +798,14 @@ const fn standing(suspended: bool) -> Standing {
 
 // Mirror case_level and ReviewActor::can_access_work_case before LIMIT, including the Q5
 // exception only for an open intervention bound to the exact readable decision. $7 is Staff
-// admission; only Staff learns the author's standing, and never its reason.
+// admission; only Staff learns the author's standing, and never its reason. The unique
+// active suspension makes this a scalar lookup per page item, avoiding a hash of every
+// suspended principal when PostgreSQL plans the Staff query.
 pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.decision_version, c.origin, c.version, c.state,
                 c.claimed_by, c.target_content_owner, c.target_work_owner, c.created_at, r.title, r.document,
                 p.display_name AS author_name, p.kind AS author_kind, a.avatar_id, r.readable, r.min_review_level, r.review_level,
-                CASE WHEN $7::boolean THEN EXISTS (SELECT FROM principal_suspensions s
-                      WHERE s.principal_id = p.id AND s.lifted_at IS NULL) END AS author_suspended
+                CASE WHEN $7::boolean THEN (SELECT s.principal_id FROM principal_suspensions s
+                      WHERE s.principal_id = p.id AND s.lifted_at IS NULL) IS NOT NULL END AS author_suspended
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
            LEFT JOIN public_author_attribution a ON a.id = c.target_content_owner
@@ -2047,6 +2065,17 @@ pub async fn set_group_membership(
     if locked.is_none() {
         return Err(ModerationActionError::NotFound);
     }
+    require_member_target(&mut tx, member)
+        .await
+        .map_err(|error| match error {
+            StoreError::UnknownPrincipal => {
+                ModerationActionError::ValidationFailed("unknown_principal")
+            }
+            StoreError::BotRoleForbidden if !present => {
+                ModerationActionError::Conflict("membership_unchanged")
+            }
+            other => other.into(),
+        })?;
     let known: Option<i32> = query_scalar("SELECT 1 FROM principals WHERE id = $1 FOR KEY SHARE")
         .bind(member.as_uuid())
         .fetch_optional(&mut *tx)

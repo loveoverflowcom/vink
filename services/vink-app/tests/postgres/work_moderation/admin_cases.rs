@@ -60,7 +60,7 @@ pub(super) async fn post(
     json(&body)
 }
 
-async fn assert_hidden(
+pub(super) async fn assert_hidden(
     app: &Router,
     actor: PrincipalId,
     work: WorkId,
@@ -181,6 +181,22 @@ async fn product_cannot_observe_or_change_a_case_after_upgrade(pool: PgPool) {
     assert_eq!(public_pointer(&pool, work.as_uuid()).await, None);
 }
 
+pub(super) async fn read_protobuf(app: &Router, actor: PrincipalId, url: &str) -> Vec<u8> {
+    let (status, headers, bytes) = send_raw_request(
+        app,
+        "GET",
+        url,
+        Some(actor.as_uuid()),
+        &[("accept", "application/protobuf")],
+        vec![],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+    bytes
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn staff_sees_both_levels_release_and_escalation_keep_the_floor(pool: PgPool) {
     let app = app_router(&pool);
@@ -190,20 +206,7 @@ async fn staff_sees_both_levels_release_and_escalation_keep_the_floor(pool: PgPo
     let (_, _, low) = submit(&vink, bot, ReviewLevel::Moderator).await;
     let (work, _, high) = submit(&vink, bot, ReviewLevel::Admin).await;
     for (actor, base, count) in [(admin, STAFF, 2), (moderator, PRODUCT, 1)] {
-        let pb = async |url: &str| {
-            let (status, headers, bytes) = send_raw_request(
-                &app,
-                "GET",
-                url,
-                Some(actor.as_uuid()),
-                &[("accept", "application/protobuf")],
-                vec![],
-            )
-            .await;
-            assert_eq!(status, StatusCode::OK);
-            assert_eq!(headers[header::CACHE_CONTROL], "no-store");
-            bytes
-        };
+        let pb = async |url: &str| read_protobuf(&app, actor, url).await;
         let url = format!("{base}/queue/page");
         let page = read(&app, actor, &url).await;
         let wire = moderation_pb::WorkModerationPage::decode(pb(&url).await.as_slice()).unwrap();
@@ -227,6 +230,9 @@ async fn staff_sees_both_levels_release_and_escalation_keep_the_floor(pool: PgPo
                 assert_eq!(row["review_level"], expected);
             }
             assert_eq!(item.author_kind.as_deref(), Some("bot"));
+            let standing = (base == STAFF).then_some("active");
+            assert_eq!(item.author_standing.as_deref(), standing);
+            assert_eq!(full.author_standing.as_deref(), standing);
             assert_eq!(item.review_level.as_deref(), Some(expected));
             assert_eq!(
                 (full.review_level, full.author_kind),

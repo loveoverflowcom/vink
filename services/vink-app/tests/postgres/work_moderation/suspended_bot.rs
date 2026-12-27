@@ -1,11 +1,13 @@
 //! Q7 of EPIC #1269 (#1284, MOD-17). A suspended bot publishes nothing on any path, keeps its
 //! waiting cases and its public revision, and nothing goes public by itself once it is reinstated.
-use super::admin_cases::{PRODUCT, STAFF, post, read, submit};
+use super::admin_cases::{PRODUCT, STAFF, assert_hidden, post, read, read_protobuf, submit};
 use super::*;
+use prost::Message;
 use vink_app::application::follow::SetFollowInput;
 use vink_app::domain::ids::AppealId;
 use vink_app::domain::moderation::appeal::AppealVerdict;
 use vink_app::domain::principal::SuspensionReason;
+use vink_app::http::proto::moderation_pb;
 use vink_app::persistence::moderation::history::correct_work;
 use vink_app::persistence::{appeals, reinstate_principal, suspend_principal};
 
@@ -68,7 +70,7 @@ async fn suspension_refuses_every_publishing_path_and_changes_nothing(pool: PgPo
 
     let (waiting, _, low) = submit(&vink, bot, ReviewLevel::Moderator).await;
     let low_version = claim(&pool, product, low).await;
-    let (high_work, _, high) = submit(&vink, bot, ReviewLevel::Admin).await;
+    let (high_work, high_rev, high) = submit(&vink, bot, ReviewLevel::Admin).await;
     let high_version = claim(&pool, staff, high).await;
     let mut rejected = Vec::new();
     for _ in 0..2 {
@@ -116,6 +118,8 @@ async fn suspension_refuses_every_publishing_path_and_changes_nothing(pool: PgPo
 
     suspend(&pool, bot).await;
     let before = durable(&pool).await;
+    // Admission wins over the suspension conflict, even for the exact case and version.
+    assert_hidden(&app_router(&pool), moderator, high_work, high_rev, high).await;
     assert_eq!(
         vink.request_public_with_level(
             Some(bot),
@@ -231,6 +235,28 @@ async fn suspension_keeps_reading_rejecting_and_withdrawing(pool: PgPool) {
             }
             assert!(!row.to_string().contains("Nguồn tin sai"));
         }
+
+        let pb = async |path: &str| {
+            let bytes = read_protobuf(&app, actor, path).await;
+            assert!(!String::from_utf8_lossy(&bytes).contains(REASON));
+            bytes
+        };
+        let page = moderation_pb::WorkModerationPage::decode(
+            pb(&format!("{base}/queue/page")).await.as_slice(),
+        )
+        .unwrap();
+        let queue = moderation_pb::WorkModerationQueue::decode(
+            pb(&format!("{base}/queue")).await.as_slice(),
+        )
+        .unwrap();
+        let full = moderation_pb::CaseDetail::decode(pb(&detail(base)).await.as_slice()).unwrap();
+        let expected = (base == STAFF).then_some("suspended");
+        for item in [&page.items[0], &queue.items[0]] {
+            assert_eq!(item.id, case.to_string());
+            assert_eq!(item.author_standing.as_deref(), expected);
+        }
+        assert_eq!(full.id, case.to_string());
+        assert_eq!(full.author_standing.as_deref(), expected);
     }
 
     // Claiming and noting go on; only the approval is held, with its own code on both surfaces.
@@ -243,16 +269,29 @@ async fn suspension_keeps_reading_rejecting_and_withdrawing(pool: PgPool) {
         StatusCode::OK,
     )
     .await;
+    let note = "Cần kiểm tra nguồn";
+    post(
+        &app,
+        moderator,
+        &format!("{path}/note"),
+        json!({"expected_version":2,"note":note}),
+        StatusCode::OK,
+    )
+    .await;
+    let before = durable(&pool).await;
     let held = post(
         &app,
         moderator,
         &format!("{path}/conclude"),
-        json!({"expected_version":2,"verdict":"approved","reason":"Ổn"}),
+        json!({"expected_version":3,"verdict":"approved","reason":"Ổn"}),
         StatusCode::CONFLICT,
     )
     .await;
     assert_eq!(held["error"]["code"], "author_suspended");
-    assert_eq!(read(&app, moderator, &path).await["version"], 2);
+    assert_eq!(durable(&pool).await, before);
+    let unchanged = read(&app, moderator, &path).await;
+    assert_eq!(unchanged["version"], 3);
+    assert_eq!(unchanged["notes"][0]["note"], note);
     let reader = async || {
         let (status, _, body) = call(
             &app,
@@ -271,7 +310,7 @@ async fn suspension_keeps_reading_rejecting_and_withdrawing(pool: PgPool) {
         &app,
         moderator,
         &format!("{path}/conclude"),
-        json!({"expected_version":2,"verdict":"rejected","reason":"Chưa rõ nguồn"}),
+        json!({"expected_version":3,"verdict":"rejected","reason":"Chưa rõ nguồn"}),
         StatusCode::OK,
     )
     .await;
@@ -293,6 +332,35 @@ async fn suspension_keeps_reading_rejecting_and_withdrawing(pool: PgPool) {
     assert_eq!(reader().await["status"], "review_withdrawn");
     reinstate_principal(&pool, bot).await.unwrap();
     assert_eq!(public_pointer(&pool, work.as_uuid()).await, None);
+}
+
+/// AC-05: changing credentials leaves both an already published revision and a claimed Admin
+/// case intact. Identity is scripted here; the App, HTTP requests and database are real.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn rotating_a_bot_token_preserves_publication_and_pending_review(pool: PgPool) {
+    let edge = crate::automation::edge(&pool).await;
+    let (admin, moderator) = setup_admin_and_moderator(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let actor = ReviewActor::Moderator(moderator);
+    let (work, rev, case) = submit(&vink, edge.bot, ReviewLevel::Moderator).await;
+    let version = claim(&pool, actor, case).await;
+    decide(&pool, actor, case, version, CaseVerdict::Approve)
+        .await
+        .unwrap();
+    assert_eq!(
+        public_pointer(&pool, work.as_uuid()).await,
+        Some(rev.as_uuid())
+    );
+    let (pending, _, high) = submit(&vink, edge.bot, ReviewLevel::Admin).await;
+    let staff = ReviewActor::Admin(admin);
+    let version = claim(&pool, staff, high).await;
+    assert_eq!(work_min_level(&pool, pending).await, "admin");
+    let before = durable(&pool).await;
+    edge.rotate().await;
+    assert_eq!(durable(&pool).await, before);
+    decide(&pool, staff, high, version, CaseVerdict::Approve)
+        .await
+        .unwrap();
 }
 
 /// AC-07: a suspended member's waiting work is still reviewed and published as before.
@@ -362,6 +430,15 @@ async fn suspension_and_approval_serialize_in_both_orders(pool: PgPool) {
         .unwrap();
         let blocked = approve();
         wait_blocked_by(&pool, pid).await;
+        // While the decision waits for the bot, it may hold only a smaller reviewer ID.
+        // Taking the reviewer first unconditionally would deadlock with a follow in ID order.
+        let reviewer_free: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM principals WHERE id = $1 FOR UPDATE SKIP LOCKED")
+                .bind(moderator.as_uuid())
+                .fetch_optional(&mut *suspending)
+                .await
+                .unwrap();
+        assert_eq!(reviewer_free.is_some(), bot < moderator);
         suspending.commit().await.unwrap();
         assert_eq!(blocked.await.unwrap(), Err(HELD));
         assert_eq!(public_pointer(&pool, work.as_uuid()).await, None);
