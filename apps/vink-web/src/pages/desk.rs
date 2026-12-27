@@ -276,7 +276,7 @@ pub(crate) fn desk_opening() -> AnyView {
 fn DeskLoading() -> impl IntoView {
     view! {
         <crate::ui::PendingList label="Đang mở Bàn viết…" slow_label="Vẫn đang mở Bàn viết…"
-            shape=vink_ui::SkeletonShape::Card attr:data-testid="draft-loading" />
+            shape=vink_ui::SkeletonShape::WorkRow attr:data-testid="draft-loading" />
     }
 }
 

@@ -27,6 +27,7 @@ use crate::ui::{
 pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
     let open_review = desk_review::use_open_review();
     let review_pointer = RwSignal::new(None::<bool>);
+    let review_invoker = RwSignal::new(None::<String>);
     // Reading or editing a work leaves this page; coming back finds the same list (#1153 AC-06).
     let desk_return = super::DeskReturn::current();
     let place = desk_return.take_place(&scope);
@@ -230,8 +231,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             let requested = if current.filters() {
                 (applied.get(), sort.get(), status.get(), current)
             } else {
-                // “Bản nháp” has no tools: the newest draft always comes first.
-                (String::new(), DraftSort::Recent, StatusFilter::ALL, current)
+                // “Bản nháp” keeps only sorting; search and status stay on “Đã đăng”.
+                (String::new(), sort.get(), StatusFilter::ALL, current)
             };
             desk_return.keep_place(super::DeskPlace {
                 scope: scope.get_value(),
@@ -440,10 +441,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                             }
                         })
                         can_create create prompt=prompt.get_value() session
-                        clear=clear_all more refresh refresh_disabled open_review review_pointer search=search.clone() name_filter=name_filter.clone() />
+                        clear=clear_all more refresh refresh_disabled open_review review_pointer review_invoker search=search.clone() name_filter=name_filter.clone() />
                 </div>
             </section>
-            <DeskReview session review_pointer />
+            <DeskReview session review_pointer review_invoker />
         </Show>
     }.into_any()
 }
@@ -630,6 +631,7 @@ fn AuthorWorkListView(
     refresh_disabled: Signal<bool>,
     open_review: Callback<ReviewTarget>,
     review_pointer: RwSignal<Option<bool>>,
+    review_invoker: RwSignal<Option<String>>,
     search: ViewFn,
     name_filter: ViewFn,
 ) -> AnyView {
@@ -703,22 +705,25 @@ fn AuthorWorkListView(
             <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
                 aria-labelledby=move || tab_id(tab.get())>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
-                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get() || !tab.get().filters()>
-                    // Search, status filter and sort belong to “Đã đăng” only. “Bản nháp” holds a few
-                    // drafts and always lists the newest first.
+                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                    // “Đã đăng” keeps search, status and sort; “Bản nháp” keeps only sorting.
                     <Show when=move || tab.get().filters()>
                         {search.run()}
-                        <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
-                            text=Signal::derive(move || status.get().label.to_string())
-                            selected=Signal::derive(move || status.get().value.to_string())
-                            items=status_items.clone()
-                            on_select=on_status />
-                        <Menu id="draft-sort" label="Sắp xếp"
+                    </Show>
+                    <div class="vk-draft-tools__group" data-joined=move || if tab.get().filters() { "true" } else { "false" }>
+                        <Show when=move || tab.get().filters()>
+                            <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
+                                text=Signal::derive(move || status.get().label.to_string())
+                                selected=Signal::derive(move || status.get().value.to_string())
+                                items=status_items.clone()
+                                on_select=on_status />
+                        </Show>
+                        <Menu id="draft-sort" label="Sắp xếp" icon=IconName::Sort
                             text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
                             selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
                             items=sort_items.clone()
                             on_select=on_sort />
-                    </Show>
+                    </div>
                 </div>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
                     <Show when=move || tab.get().filters()>{name_filter.run()}</Show>
@@ -782,7 +787,7 @@ fn AuthorWorkListView(
             // A new tab, filter or query has no rows of its own yet: wait like any other list.
             // `#draft-scope` already announces this read, so the rows stay decorative here.
             <Show when=awaiting_rows>
-                <crate::ui::PendingList label="Đang tìm tác phẩm…" shape=vink_ui::SkeletonShape::Card
+                <crate::ui::PendingList label="Đang tìm tác phẩm…" shape=vink_ui::SkeletonShape::WorkRow
                     attr:aria-hidden="true" attr:data-testid="draft-scope-loading" />
             </Show>
             {move || load_error.get().map(|error| {
@@ -804,7 +809,7 @@ fn AuthorWorkListView(
                     </div>
                 }
             })}
-            <ul id="draft-results" class="vk-draft-rows grid gap-vk-card-gap p-0 [list-style:none] empty:hidden" aria-label="Tác phẩm đã tải" role="list">
+            <ul id="draft-results" class="vk-draft-rows grid gap-0 p-0 [list-style:none] empty:hidden" aria-label="Tác phẩm đã tải" role="list">
                 <For each=move || works.get()
                     key=|work| work.work_id.clone()
                     children=move |work| {
@@ -815,16 +820,41 @@ fn AuthorWorkListView(
                             .unwrap_or_else(|| fallback.clone())));
                         let summary = Signal::derive(move || row.with(|(summary, _)| summary.clone()));
                         let review_work_id = work.work_id.clone();
+                        let note_work_id = work.work_id.clone();
+                        let on_review_note = Callback::new(move |event: leptos::ev::MouseEvent| {
+                            #[cfg(feature = "browser")]
+                            {
+                                if !event.default_prevented()
+                                    && event.button() == 0
+                                    && !event.ctrl_key()
+                                    && !event.meta_key()
+                                    && !event.shift_key()
+                                    && !event.alt_key()
+                                {
+                                    event.prevent_default();
+                                    review_pointer.set(Some(event.detail() > 0));
+                                    review_invoker.set(Some(desk_review::note_trigger_id(&note_work_id)));
+                                    open_review.run(ReviewTarget::work(note_work_id.clone()));
+                                }
+                            }
+                            #[cfg(not(feature = "browser"))]
+                            let _ = (event, &note_work_id, review_pointer, review_invoker, open_review);
+                        });
                         view! {
                             <li id=format!("draft-row-{}", work.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row">
-                                <AuthorWorkRow work=summary draft=Signal::derive(move || tab.get() == DeskTab::Drafts) review_action=Box::new(move || view! {
-                                    <Show when=move || row.with(|(_, show_review)| *show_review)>
-                                        <ReviewTrigger work_id=review_work_id.clone()
-                                            title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))
-                                            review=Signal::derive(move || row.with(|(w, _)| w.review))
-                                            open=open_review review_pointer />
-                                    </Show>
-                                }.into_any()) />
+                                <AuthorWorkRow
+                                    work=summary
+                                    draft=Signal::derive(move || tab.get() == DeskTab::Drafts)
+                                    on_review_note=on_review_note
+                                    review_action=Box::new(move || view! {
+                                        <Show when=move || row.with(|(summary, show_review)| *show_review && !summary.has_review_link())>
+                                            <ReviewTrigger work_id=review_work_id.clone()
+                                                title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))
+                                                review=Signal::derive(move || row.with(|(w, _)| w.review))
+                                                open=open_review review_pointer review_invoker />
+                                        </Show>
+                                    }.into_any())
+                                />
                             </li>
                         }
                     } />

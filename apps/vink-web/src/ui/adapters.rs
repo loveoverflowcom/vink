@@ -531,7 +531,7 @@ pub fn author_work_summary(
     )];
     let mut public = None;
     let mut review = AuthorWorkReview::Quiet;
-    let mut note: Option<(AuthorWorkNoteTone, String, Option<&'static str>)> = None;
+    let mut note: Option<(AuthorWorkNoteTone, String, Option<String>, bool)> = None;
     if let Some(p) = &work.publication
         && p.audience != Audience::Unknown
         && p.lifecycle != Lifecycle::Unknown
@@ -614,40 +614,46 @@ pub fn author_work_summary(
             // VDR-DESK-TABS@r1 Q1: an edit of a published work reads in the foot strip, not as a
             // second badge; the readers' version is unchanged meanwhile.
             let public_now = current_public.is_some();
-            let public_name = public
+            let public_title = public
                 .as_ref()
-                .and_then(|p: &AuthorWorkPublic| p.title.clone())
-                .map(|title| format!(" Người đọc đang thấy “{title}”."))
-                .unwrap_or_default();
+                .and_then(|p: &AuthorWorkPublic| p.title.as_deref());
+            let with_public_title = |base: &str| match public_title {
+                Some(t) => format!("{base} · Đang đăng: “{t}”"),
+                None => base.to_owned(),
+            };
             note = match (public_now, review) {
                 (true, AuthorWorkReview::Waiting) => Some((
                     AuthorWorkNoteTone::Waiting,
-                    format!(
-                        "Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.{public_name}"
-                    ),
-                    Some("Xem kiểm duyệt"),
+                    with_public_title("Bản sửa đang chờ duyệt"),
+                    Some("Người đọc vẫn thấy bản đang đăng.".to_owned()),
+                    true,
                 )),
                 (true, AuthorWorkReview::Rejected) => Some((
                     AuthorWorkNoteTone::Rejected,
-                    format!(
-                        "Bản sửa không được duyệt — người đọc vẫn thấy bản đang đăng.{public_name}"
-                    ),
-                    Some("Xem lý do"),
+                    with_public_title("Không được duyệt"),
+                    Some("Bản sửa không được duyệt. Người đọc vẫn thấy bản đang đăng.".to_owned()),
+                    true,
                 )),
-                (true, _) if !public_name.is_empty() => Some((
+                (true, _) if public_title.is_some() => Some((
                     AuthorWorkNoteTone::Quiet,
-                    public_name.trim_start().to_owned(),
+                    format!(
+                        "Người đọc đang thấy “{}”.",
+                        public_title.unwrap_or_default()
+                    ),
                     None,
+                    false,
                 )),
                 (false, _) if p.review_withdrawn => Some((
                     AuthorWorkNoteTone::Hidden,
-                    "Đang ẩn khỏi Khám phá và hồ sơ — chỉ bạn thấy.".to_owned(),
-                    None,
+                    "Đang ẩn khỏi Khám phá và hồ sơ".to_owned(),
+                    Some("Chỉ bạn thấy tác phẩm này.".to_owned()),
+                    true,
                 )),
                 (false, AuthorWorkReview::Rejected) => Some((
                     AuthorWorkNoteTone::Rejected,
-                    "Bản gửi không được duyệt — sửa rồi gửi lại được.".to_owned(),
-                    Some("Xem lý do"),
+                    "Không được duyệt".to_owned(),
+                    Some("Bản gửi không được duyệt. Sửa rồi gửi lại được.".to_owned()),
+                    true,
                 )),
                 _ => None,
             };
@@ -737,13 +743,16 @@ pub fn author_work_summary(
         public,
         views,
         excerpt,
-        // The strip's way on opens the same review as the shield, only where it is offered.
-        note: note.map(|(tone, text, link)| AuthorWorkNote {
-            tone,
-            text,
-            link: link
-                .filter(|_| work.shows_review_action())
-                .map(|label| (label, crate::routes::desk_review_href(&work.work_id))),
+        // The linked strip opens the same review as the shield, only where review is offered.
+        note: note.map(|(tone, text, detail, wants_link)| {
+            let linked = wants_link && work.shows_review_action();
+            AuthorWorkNote {
+                tone,
+                text,
+                detail,
+                id: linked.then(|| crate::pages::desk_review::note_trigger_id(&work.work_id)),
+                href: linked.then(|| crate::routes::desk_review_href(&work.work_id)),
+            }
         }),
         review,
     }
