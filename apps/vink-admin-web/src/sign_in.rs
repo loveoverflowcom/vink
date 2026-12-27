@@ -149,7 +149,6 @@ pub fn TwoStepSignIn(
     #[prop(into)] on_signed_in: Callback<()>,
     #[prop(optional)] in_flight: Option<RwSignal<bool>>,
     #[prop(optional, into)] on_cancel: Option<Callback<()>>,
-    #[prop(optional)] expired: bool,
 ) -> impl IntoView {
     let session = AdminSession::get();
     let step = RwSignal::new(Step::Password);
@@ -375,10 +374,6 @@ pub fn TwoStepSignIn(
                 {(!dialog).then(|| view! { <Heading level=HeadingLevel::H1>{title}</Heading> })}
                 {expires_label}
             </div>
-            {expired.then(|| view! {
-                <InlineNotice tone=Tone::Warning
-                    message="Phiên quản trị đã kết thúc. Hãy đăng nhập lại." />
-            })}
             {move || error.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
             <Show when=move || on_second.get() fallback=move || {
                 view! {

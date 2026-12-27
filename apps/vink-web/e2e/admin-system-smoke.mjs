@@ -8,6 +8,7 @@ import { mailedCode, fill, q } from './auth-smoke.mjs';
 import { ageStaffSessions } from './staff-session.mjs';
 import { Wire, call, post, enter, enterAdmin } from './publication-author-smoke.mjs';
 import { setInput, staffSignInFull } from './admin-moderation-smoke.mjs';
+import { dialogFits, dialogSays } from './admin-dialog.mjs';
 
 const AUTOMATION = '/api/v1/staff/moderation/automation';
 const MODE = AUTOMATION + '/mode';
@@ -57,7 +58,7 @@ const backLink = (id) => `(() => {
 })()`;
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [320, 390, 834, 1440]) {
+  for (const width of [320, 390, 834, 1280, 1440]) {
     await page.viewport(width, 844);
     await frame(page);
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
@@ -66,12 +67,19 @@ async function checkNoOverflow(page, label, check) {
   await page.viewport(1440, 900);
 }
 
-async function confirmIntent(page, button, what, stepUp) {
+const INTENT_COPY = {
+  '#automation-pause': { title: 'Dừng tự động duyệt?', consequence: 'Mọi bài sẽ chờ người duyệt.' },
+  '#automation-resume': { title: 'Chạy lại tự động duyệt?', consequence: 'Chỉ áp dụng cho bài gửi từ giờ.' },
+  '#automation-policy-apply': { title: 'Đổi chế độ duyệt tác phẩm', consequence: 'Chỉ áp dụng cho bài gửi từ giờ.' },
+};
+
+async function confirmIntent(page, button, what, stepUp, check) {
   await page.click(button);
-  await page.waitFor("Boolean(document.querySelector('#automation-confirm')?.open)", 'confirmation for ' + what);
+  await dialogSays(page, 'automation-confirm', { ...INTENT_COPY[button], label: 'Lý do nội bộ', max: 240 }, check);
   const body = await page.eval("({ ...document.querySelector('#automation-confirm-body')?.dataset })");
   assert.equal(body.stepUp, stepUp ? 'true' : 'false', `${what}: step-up expectation`);
   await frame(page);
+  if (what === 'cancelled hybrid') await dialogFits(page, 'automation-confirm', check);
   await setInput(page, '#automation-reason', `${REASON} ${what}`);
   await page.click('#automation-confirm-action');
 }
@@ -115,6 +123,7 @@ async function reauthenticate(page, account, ctx, check) {
     await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(fontSize)}`);
   }
   await frame(page);
+  await dialogFits(page, 'reauth-dialog', check);
   await fill(page, '#reauth-username', account.username);
   await fill(page, '#reauth-password', account.password);
   await page.click('#reauth-submit');
@@ -138,14 +147,11 @@ async function allAudit(page, query) {
 
 const auditSummary = (page) => page.eval("document.querySelector('#audit-summary')?.textContent.trim() ?? ''");
 const auditRows = (page) => page.eval(`[...document.querySelectorAll('#audit-list [data-audit-row]')].map((li) => {
-  const ids = new Map([...li.querySelectorAll('.vk-admin-facts > dt')].map(term => [
-    term.textContent.trim(), term.nextElementSibling?.querySelector('.vk-admin-code')?.textContent.trim() ?? null,
-  ]));
   return {
     action: li.dataset.auditAction,
     at: li.querySelector('time')?.dateTime,
-    actorId: ids.get('Người thực hiện'),
-    targetId: ids.get('Đối tượng'),
+    actorId: li.dataset.auditActorId ?? null,
+    targetId: li.dataset.auditTargetId ?? null,
     legacy: li.dataset.auditLegacy,
     text: li.innerText,
   };
@@ -206,7 +212,7 @@ async function captureAdmin(page, scene, check) {
   if (scene === 'he-thong') sections.push(['-van-hanh', '#system-status']);
   if (scene === 'nhat-ky') sections.push(['-ngay', '#audit-until'], ['-su-kien', '#audit-list li']);
   try {
-    for (const width of [320, 390, 834, 1440]) {
+    for (const width of [320, 390, 834, 1280, 1440]) {
       await page.viewport(width, 900);
       let titleSize;
       for (const scale of [100, 200]) {
@@ -261,6 +267,72 @@ async function captureAdmin(page, scene, check) {
   }
 }
 
+// #1353 AC-04 on the real directory: nothing is asked while an input method composes, a short
+// text asks nothing, a late answer to an older text shows nothing, and arrows plus Enter choose.
+/** `wire` is the page's own interceptor, already paused on the member directory: two on one page
+ *  would release each other's held answers. */
+async function pickActorByKeyboard(page, wire, person, check) {
+  const MEMBERS = '/api/v1/staff/members';
+  const input = "document.querySelector('#audit-actor')";
+  const typed = (text) => setInput(page, '#audit-actor', text);
+  const quiet = () => page.eval('new Promise(r => setTimeout(r, 600))');
+  const options = "document.querySelectorAll('#audit-actor-options [role=option]').length";
+  const asked = wire.count('GET', MEMBERS);
+  await typed('Q');
+  await quiet();
+  await page.eval(`${input}.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))`);
+  await typed('Quản tri');
+  await quiet();
+  check(wire.count('GET', MEMBERS) === asked, '#1353 AC-04: one letter and a composition in progress ask nothing');
+
+  // The answer to the first text is held while a second text is typed and answered.
+  wire.holdResponse = { method: 'GET', suffix: MEMBERS };
+  await page.eval(`${input}.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'trị' }))`);
+  await typed('Thành viên 883');
+  await wire.heldAnswer();
+  wire.holdResponse = null;
+  await typed('Quản trị Hai');
+  await page.waitFor(`${options} > 0`, 'people for the newer text');
+  const ids = () => page.eval("[...document.querySelectorAll('#audit-actor-options [role=option]')].map(el => el.dataset.person)");
+  const before = await ids();
+  await wire.releaseAnswer();
+  await quiet();
+  check(before.includes(person) && JSON.stringify(await ids()) === JSON.stringify(before),
+    '#1353 AC-04: a late answer to the older text replaces nothing');
+
+  const closed = await page.eval(`({ role: ${input}.getAttribute('role'), expanded: ${input}.getAttribute('aria-expanded'),
+    list: document.getElementById(${input}.getAttribute('aria-controls'))?.getAttribute('role'), active: ${input}.getAttribute('aria-activedescendant') })`);
+  check(closed.role === 'combobox' && closed.expanded === 'true' && closed.list === 'listbox' && closed.active === null,
+    '#1353 AC-04: the field is a combobox over a listbox and marks nobody by itself ' + JSON.stringify(closed));
+  await page.key('Escape');
+  check(await page.eval(`${options} === 0 && document.activeElement?.id === 'audit-actor' && ${input}.value === 'Quản trị Hai'`),
+    '#1353 AC-04: Escape closes the list and keeps the text');
+
+  await typed('Quản trị Hai ');
+  await page.waitFor(`${options} > 0`, 'the list again');
+  for (let step = 0; step <= before.length; step++) {
+    await page.key('ArrowDown');
+    const marked = await page.eval(`document.getElementById(${input}.getAttribute('aria-activedescendant'))?.dataset.person ?? null`);
+    if (marked === person) break;
+  }
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#audit-actor-chosen')?.dataset.person === ${JSON.stringify(person)} && document.activeElement?.id === 'audit-actor-clear'`,
+    'Enter chooses the marked person and focus stays in the filter');
+  check(true, '#1353 AC-04: arrows and Enter choose one person');
+
+  // Dropping the choice returns to the field; a whole ID is read directly.
+  await page.key('Enter');
+  await page.waitFor("document.activeElement?.id === 'audit-actor'", 'the field is back with focus');
+  const searches = wire.count('GET', MEMBERS);
+  await typed(person);
+  await page.waitFor(`${options} === 1`, 'the person behind a pasted ID');
+  check(wire.count('GET', MEMBERS + '/' + person) === 1 && wire.count('GET', MEMBERS) === searches,
+    '#1353 AC-04: a pasted ID reads that one member');
+  await page.key('ArrowDown');
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#audit-actor-chosen')?.dataset.person === ${JSON.stringify(person)}`, 'chosen by ID');
+}
+
 async function crossGroupQualification(staff, staff2, reporter, { origin, account, admin, principal, ctx, check }) {
   const samples = [];
   const reason = 'Hành trình liên nhóm #883 [Mẫu]';
@@ -283,7 +355,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   await selectValue(staff, '#member-action-term', '30d');
   await setInput(staff, '#member-action-reason', reason);
   await measure(staff, '#member-action-confirm',
-    "document.querySelector('#moderator-status')?.innerText.includes('Có thời hạn')",
+    "document.querySelector('#moderator-status')?.innerText.includes('Tới ')",
     'member-appointment', '/api/v1/staff/members/' + principal + '/moderator', samples);
   const members = await call(staff2, '/api/v1/staff/members?q=' + encodeURIComponent('Thành viên 883'));
   const member = members.body?.items?.find(item => item.principal_id === principal);
@@ -307,13 +379,13 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   };
   await group('moderation', "location.pathname === '/moderation' && " + settled);
   const previous = (await panel(staff)).version;
-  await confirmIntent(staff, '#automation-pause', 'cross-group pause', false);
+  await confirmIntent(staff, '#automation-pause', 'cross-group pause', false, check);
   await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'paused'", 'cross-group pause visible');
   const paused = await call(staff2, AUTOMATION);
   check(paused.status === 200 && paused.body.mode === 'paused' && paused.body.version === previous + 1,
     '#883 a second Staff session reads the saved emergency pause');
   await captureAdmin(staff, 'kiem-duyet', check);
-  await confirmIntent(staff, '#automation-resume', 'cross-group resume', true);
+  await confirmIntent(staff, '#automation-resume', 'cross-group resume', true, check);
   await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'enabled'", 'resume for system checks');
 
   const row = '#fb-item-' + reportId;
@@ -450,7 +522,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   const writes = new Wire(staff);
   try {
     await writes.enable(['*' + AUTOMATION + '*']);
-    await confirmIntent(staff, '#automation-pause', 'pause', false);
+    await confirmIntent(staff, '#automation-pause', 'pause', false, check);
     await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'paused'", 'paused by an old session');
     let api = (await call(staff2, AUTOMATION)).body;
     check(!(await staff.eval("Boolean(document.querySelector('#reauth-dialog')?.open)")) &&
@@ -460,14 +532,14 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check((await panel(staff)).reason?.includes('dừng khẩn cấp'), '#882 AC-02: the stop is shown apart from the Works policy');
 
     await choosePolicy(staff, 'human');
-    await confirmIntent(staff, '#automation-policy-apply', 'human', false);
+    await confirmIntent(staff, '#automation-policy-apply', 'human', false, check);
     await staff.waitFor(settled + " && document.getElementById('automation-policy')?.dataset.policy === 'human'", 'human policy applied');
     check(writes.count('POST', MODE) === 2 && writes.count('GET', AUTOMATION) === 2 &&
       (await call(staff2, AUTOMATION)).body.work_review_policy === 'human',
       '#882 AC-02: Thủ công uses the current session and is read back');
 
     await choosePolicy(staff, 'hybrid');
-    await confirmIntent(staff, '#automation-policy-apply', 'cancelled hybrid', true);
+    await confirmIntent(staff, '#automation-policy-apply', 'cancelled hybrid', true, check);
     await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'step-up for Kết hợp');
     await staff.key('Escape');
     await staff.waitFor("!document.querySelector('#reauth-dialog')?.open", 'step-up closes on Escape');
@@ -477,7 +549,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
 
     const prior = api.version;
     await choosePolicy(staff, 'hybrid');
-    await confirmIntent(staff, '#automation-policy-apply', 'hybrid', true);
+    await confirmIntent(staff, '#automation-policy-apply', 'hybrid', true, check);
     await reauthenticate(staff, account1, ctx, check);
     await staff.waitFor(settled + " && document.getElementById('automation-policy')?.dataset.policy === 'hybrid'", 'hybrid after step-up');
     api = (await call(staff2, AUTOMATION)).body;
@@ -486,14 +558,14 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check(binaryAnswer(writes, MODE, 403) && binaryAnswer(writes, MODE, 200),
       '#882 AC-02: the browser reads the typed refusal and the binary success');
 
-    await confirmIntent(staff, '#automation-resume', 'resume', true);
+    await confirmIntent(staff, '#automation-resume', 'resume', true, check);
     await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'enabled'", 'resumed inside the new window');
     check(!(await staff.eval("Boolean(document.querySelector('#reauth-dialog')?.open)")),
       '#882 AC-02: a fresh sign-in resumes without another step-up');
 
     // ---- AC-04: a failed read-back keeps the written state and says so ----------------------
     writes.failBefore = { method: 'GET', suffix: AUTOMATION };
-    await confirmIntent(staff, '#automation-pause', 'pause, read-back fails', false);
+    await confirmIntent(staff, '#automation-pause', 'pause, read-back fails', false, check);
     await staff.waitFor("document.getElementById('mod-automation-notice')?.textContent.includes('chưa đọc lại được')", 'read-back failure notice');
     check((await panel(staff)).mode === 'paused' && (await call(staff2, AUTOMATION)).body.mode === 'paused',
       '#882 AC-04: a failed read-back shows the saved stop and asks for a fresh read');
@@ -505,7 +577,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   // ---- AC-03: system status and Nhật ký ----------------------------------------------------
   const reads = new Wire(staff);
   try {
-    await reads.enable(['*' + STATUS + '*', '*' + AUDIT + '*']);
+    await reads.enable(['*' + STATUS + '*', '*' + AUDIT + '*', '*/api/v1/staff/members*']);
     await staff.eval("document.querySelector('#admin-rail [data-destination=system]').focus()");
     await staff.key('Enter');
     await staff.waitFor("location.pathname === '/system' && Boolean(document.getElementById('system-status-facts'))", 'keyboard opens Hệ thống');
@@ -514,10 +586,10 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     const facts = await staff.eval(`(() => { const d = document.getElementById('system-status-facts').dataset; return {
       mode: d.mode, version: Number(d.version), dead: Number(d.outboxDead),
       signIn: document.getElementById('system-staff-sign-in').dataset.enabled,
-      window: document.getElementById('system-reauth-window').textContent.trim() }; })()`);
+      deadText: document.getElementById('system-outbox-dead').textContent.trim() }; })()`);
     check(facts.mode === status.automation.mode && facts.version === status.automation.version &&
       facts.dead === status.outbox_dead_count && facts.signIn === String(status.staff.sign_in_enabled) &&
-      facts.window === `${status.staff.reauthentication_window_seconds / 60} phút`,
+      facts.deadText === String(status.outbox_dead_count),
       '#882 AC-03: Hệ thống shows the operational facts the App reports');
     check(binaryAnswer(reads, STATUS, 200), '#882 AC-03: system status negotiates Protobuf with no-store');
 
@@ -526,12 +598,24 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.goto(origin + '/system');
     await staff.waitFor(q('#system-status-facts'), 'Hệ thống with the persisted session');
     const { session } = (await call(staff, '/api/v1/staff/auth/session')).body;
-    const deadlines = await staff.eval(`['staff-recent-until', 'staff-expires-at'].map(id =>
+    const times = await staff.eval(`['staff-authenticated-at', 'staff-expires-at'].map(id =>
       document.getElementById(id)?.querySelector('time')?.dateTime)`);
-    check(Date.parse(deadlines[0]) === Date.parse(session.recent_until) &&
-      Date.parse(deadlines[1]) === Date.parse(session.expires_at) && Date.parse(deadlines[0]) < Date.parse(deadlines[1]),
-      '#929 sensitive actions and session expiry show their own server timestamps ' +
-      JSON.stringify({ deadlines, recent: session.recent_until, expiry: session.expires_at }));
+    check(Date.parse(times[0]) === Date.parse(session.authenticated_at) &&
+      Date.parse(times[1]) === Date.parse(session.expires_at) && Date.parse(times[0]) < Date.parse(times[1]),
+      '#929 the last sign-in and the session expiry show their own server timestamps ' +
+      JSON.stringify({ times, authenticated: session.authenticated_at, expiry: session.expires_at }));
+
+    // #1353 AC-03: a failed read is neither “Không có” nor 0.
+    reads.failBefore = { method: 'GET', suffix: STATUS };
+    await staff.click('#system-status-read');
+    await staff.waitFor("document.getElementById('system-status-facts')?.dataset.read === 'failed'", 'failed status read');
+    const unread = await staff.eval(`['system-automation-policy', 'system-automation-readiness', 'system-outbox-dead', 'system-staff-sign-in']
+      .map(id => document.getElementById(id).textContent.trim())`);
+    check(unread.every((text) => text === 'Chưa đọc được'), '#1353 AC-03: a failed read says “Chưa đọc được” for every fact ' + JSON.stringify(unread));
+    await staff.click('#system-status-read');
+    await staff.waitFor("document.getElementById('system-status-facts')?.dataset.read === 'ready'", 'status read again');
+    check(await staff.eval("document.getElementById('system-outbox-dead').textContent.trim()") === String(status.outbox_dead_count),
+      '#1353 AC-03: the number the App reports is shown, 0 included');
 
     reads.holdResponse = { method: 'GET', suffix: AUDIT };
     await staff.click('#system-audit-link');
@@ -562,7 +646,8 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     }
     await staff.eval("document.documentElement.style.removeProperty('font-size')");
     await staff.viewport(1440, 900);
-    await setInput(staff, '#audit-actor', admin2);
+    await pickActorByKeyboard(staff, reads, admin2, check);
+    await staff.eval("document.querySelector('#audit-apply').focus()");
     await staff.key('Enter');
     await staff.waitFor(`${auditLoaded} && document.querySelector('#audit-summary').textContent.includes('khớp bộ lọc')`, 'actor filter applied');
     const expected = await allAudit(staff, `actor=${admin2}`);
@@ -595,7 +680,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await setInput(staff, '#audit-from', '2000-01-01');
     await setInput(staff, '#audit-until', '2000-01-01');
     await staff.click('#audit-apply');
-    await staff.waitFor("document.querySelector('#audit-results')?.innerText.includes('Không có sự kiện khớp bộ lọc')",
+    await staff.waitFor("document.querySelector('#audit-results')?.innerText.includes('Không có sự kiện khớp')",
       'no matches for a day before the scratch events');
     check(!(await staff.eval(q('#audit-more-btn'))), '#929 changing the filter drops the old pages and cursor');
 
@@ -618,7 +703,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await setInput(staff, '#audit-from', '2026-02-30');
     await staff.key('Enter');
     await staff.waitFor("document.activeElement?.id === 'audit-from'", 'invalid date keeps focus on its field');
-    check(reads.count('GET', AUDIT) === auditGets && (await staff.eval("document.querySelector('#audit-filters').innerText")).includes('YYYY-MM-DD'),
+    check(reads.count('GET', AUDIT) === auditGets && (await staff.eval("document.querySelector('#audit-filters').innerText")).includes('Viết theo dạng 2026-12-26.'),
       '#882 AC-03: an invalid date is refused in place and sends nothing');
     await setInput(staff, '#audit-from', '');
     await checkNoOverflow(staff, '/system/audit-log', check);
@@ -630,6 +715,38 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.waitFor("location.pathname === '/system/audit-log' && document.querySelectorAll('#audit-list [data-audit-row]').length > 0", 'Nhật ký restored');
     check(reads.count('GET', AUDIT) === auditGets, '#882 AC-03: returning to Nhật ký keeps the loaded rows without a new read');
   } finally { await reads.close(); }
+
+  // ---- #1353 AC-01: Tổng quan shows the App's own total, or says that it could not read it ----
+  const COMMENTS = '/api/v1/staff/moderation/comments';
+  const overview = new Wire(staff);
+  try {
+    const total = (await call(staff, COMMENTS + '?limit=1')).body.pending_total;
+    await staff.goto(origin + '/');
+    await staff.waitFor(q('#overview-page'), 'Tổng quan');
+    await staff.waitFor(`document.querySelector('#overview-comments-waiting')?.textContent.trim() === ${JSON.stringify(total > 0 ? `${total} nhận xét đang chờ` : '')}`,
+      'the waiting comments the App counts');
+    check(await staff.eval(`JSON.stringify([...document.querySelectorAll('.vk-admin-group-card')].map(a => a.dataset.group)) === '["moderation","members","feedback","system"]'`),
+      '#1353 AC-01: four groups in the agreed order');
+    await overview.enable(['*' + COMMENTS + '*']);
+    overview.failBefore = { method: 'GET', suffix: COMMENTS };
+    await staff.click('#admin-rail [data-destination=system]');
+    await staff.waitFor("location.pathname === '/system'", 'leave Tổng quan');
+    await staff.eval('history.back()');
+    await staff.waitFor("document.querySelector('#overview-comments-waiting')?.textContent.trim() === 'Chưa tải được số đang chờ'", 'a failed count');
+    check(true, '#1353 AC-01: a failed count says so and shows no number');
+  } finally { await overview.close(); }
+  await captureAdmin(staff, 'tong-quan', check);
+
+  // ---- #1353 AC-07: a seat lost on a member's page takes the member off the screen ----------
+  await staff.goto(origin + '/members/' + principal);
+  await staff.waitFor(`document.querySelector('#admin-page-title')?.textContent.includes('Thành viên 883')`, 'member page before seat loss');
+  cli('admin', 'remove', admin1, `${REASON} seat loss on a profile`);
+  try {
+    await staff.click('#profile-reload');
+    await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'the refused read ends the Staff view');
+    check(await staff.eval("!document.body.textContent.includes('Thành viên 883') && document.querySelector('h1')?.textContent.trim() === 'Ghế Admin của bạn đã bị thu hồi' && document.querySelector('#staff-to-product')?.getAttribute('href') === 'https://vink.forum'"),
+      '#1353 AC-07: after the seat is lost the member data is gone and the page says why');
+  } finally { cli('admin', 'add', admin1, `${REASON} restore after the profile`); }
 
   // ---- AC-04: a seat lost while a read is in flight drops the late answer -------------------
   await staff.goto(origin + '/moderation');

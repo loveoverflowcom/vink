@@ -9,15 +9,17 @@ use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind, FieldVariant,
     Heading, HeadingLevel, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, Select, SelectVariant, SkeletonShape, Text, TextField, TextInput, TextTone,
-    TypeRole,
+    RecoveryIntent, Select, SelectVariant, SkeletonShape, TextField, TextInput,
 };
 
 use super::AuditStore;
+use super::people_picker::PeoplePicker;
 use super::state::{
-    ACTIONS, AuditFilter, AuditRow, FilterErrors, FilterField, TARGETS, action_label, result_label,
-    target_href, target_label,
+    ACTIONS, AuditFilter, AuditRow, FilterErrors, FilterField, TARGETS, action_label,
+    actor_role_label, result_label, target_href, target_label,
 };
+
+use crate::api::{PersonRef, encode_query_component};
 
 #[component]
 pub fn AuditLogPage() -> impl IntoView {
@@ -55,12 +57,8 @@ pub fn AuditLogPage() -> impl IntoView {
     let problem = Signal::derive(move || {
         let failed = list.with(|l| l.failed())?;
         let mut p = match failed {
-            ProblemKind::Network => Problem::new(
-                failed,
-                "Chưa tải được nhật ký",
-                "Không kết nối được tới máy chủ. Các sự kiện đã tải trước đó (nếu có) vẫn được giữ.",
-            ),
-            other => Problem::fallback(other),
+            ProblemKind::Forbidden | ProblemKind::SessionExpired => Problem::fallback(failed),
+            other => Problem::new(other, "Chưa tải được nhật ký.", ""),
         };
         if failed.allows(RecoveryIntent::Retry)
             && let Ok(with_retry) = p.clone().with_action(RecoveryIntent::Retry, "Thử lại")
@@ -73,8 +71,8 @@ pub fn AuditLogPage() -> impl IntoView {
         if store.applied.with(|q| q.is_filtered()) {
             PanelContent::empty(
                 EmptyKind::NoResults,
-                "Không có sự kiện khớp bộ lọc",
-                "Đổi hoặc xóa bộ lọc để xem các sự kiện khác.",
+                "Không có sự kiện khớp",
+                "",
                 vec![RecoveryAction {
                     intent: RecoveryIntent::ClearFilter,
                     label: "Xóa bộ lọc".into(),
@@ -82,13 +80,7 @@ pub fn AuditLogPage() -> impl IntoView {
             )
             .ok()
         } else {
-            PanelContent::empty(
-                EmptyKind::FirstUse,
-                "Nhật ký đang trống",
-                "Chưa có thao tác quản trị hay kiểm duyệt nào được ghi.",
-                Vec::new(),
-            )
-            .ok()
+            PanelContent::empty(EmptyKind::FirstUse, "Nhật ký đang trống", "", Vec::new()).ok()
         }
     });
 
@@ -140,6 +132,9 @@ pub fn AuditLogPage() -> impl IntoView {
         })
     };
 
+    // Only another person rebuilds the picker, never a letter typed into it.
+    let actor = Memo::new(move |_| draft.with(|d| d.actor.clone()));
+
     let choices = |table: &[(&str, &str)]| -> Vec<ChoiceOption> {
         table
             .iter()
@@ -152,11 +147,8 @@ pub fn AuditLogPage() -> impl IntoView {
                <header class="vk-admin-page__header">
                    <vink_ui::BackLink href="/system" label="Hệ thống" attr:id="audit-back" />
                    <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                       <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
+                       <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký quản trị"</Heading>
                    </div>
-                   <Text role=TypeRole::Body tone=TextTone::Muted>
-                       "Sự kiện mới nhất ở trên. Nhật ký chỉ hiển thị mã, loại và kết quả."
-                   </Text>
                </header>
 
                <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
@@ -164,12 +156,18 @@ pub fn AuditLogPage() -> impl IntoView {
                        ev.prevent_default();
                        apply();
                    }>
-                   <TextField id="audit-actor" label="Mã người thực hiện"
-                       variant=FieldVariant::Underline
-                       placeholder="UUID"
-                       value=Signal::derive(move || draft.with(|d| d.actor.clone()))
+                   <PeoplePicker id="audit-actor" label="Người thực hiện"
+                       text=Signal::derive(move || draft.with(|d| d.actor_text.clone()))
+                       person=actor
                        error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
-                       on_input=move |input: TextInput| draft.update(|d| d.actor = input.value) />
+                       on_text=Callback::new(move |text| {
+                           draft.update(|d| d.actor_text = text);
+                           errors.update(|e| e.actor = None);
+                       })
+                       on_pick=Callback::new(move |person| draft.update(|d| {
+                           d.actor = person;
+                           d.actor_text.clear();
+                       })) />
                    <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
                        variant=SelectVariant::Underline
                        options=choices(ACTIONS)
@@ -181,12 +179,12 @@ pub fn AuditLogPage() -> impl IntoView {
                        value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
                        on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
                    <div class="vk-admin-audit-dates">
-                       <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="YYYY-MM-DD"
+                       <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="2026-12-26"
                            variant=FieldVariant::Underline
                            value=Signal::derive(move || draft.with(|d| d.from.clone()))
                            error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
                            on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
-                       <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="YYYY-MM-DD"
+                       <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="2026-12-26"
                            variant=FieldVariant::Underline
                            value=Signal::derive(move || draft.with(|d| d.until.clone()))
                            error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
@@ -251,28 +249,57 @@ pub fn AuditLogPage() -> impl IntoView {
 
 const NOT_RECORDED: &str = "Không ghi nhận (bản ghi cũ)";
 
+fn short_id(raw: &str) -> String {
+    raw.chars().take(8).collect()
+}
+
+/// A person as they are known now, with a way to their profile.
+fn person_link(person: PersonRef) -> impl IntoView {
+    view! {
+        <a class="vk-ui-link" href=format!("/members/{}", encode_query_component(&person.principal_id))>
+            {person.display_name}
+        </a>
+    }
+}
+
 #[component]
 fn AuditEventRow(row: AuditRow) -> impl IntoView {
     let event = row.event;
     let legacy = event.actor_id.is_none() || event.result.is_none();
     let href = target_href(&event);
+    let role = event
+        .actor_role
+        .as_deref()
+        .map(|role| format!(" · {}", actor_role_label(role)));
+    let actor = match (event.actor, event.actor_id.clone()) {
+        (Some(person), _) => view! { {person_link(person)}{role} }.into_any(),
+        (None, Some(id)) => view! {
+            <span class="vk-admin-code">{short_id(&id)}</span>{role}
+        }
+        .into_any(),
+        (None, None) => NOT_RECORDED.into_any(),
+    };
     let target = {
         let kind = target_label(&event.target_type);
-        match (event.target_id.clone(), href) {
-            (Some(id), Some(href)) => view! {
-                {kind}" · "<a class="vk-ui-link vk-admin-code" href=href>{id}</a>
+        match (event.target_person, event.target_id.clone(), href) {
+            (Some(person), _, _) => person_link(person).into_any(),
+            (None, Some(id), Some(href)) => view! {
+                {kind}" · "<a class="vk-ui-link vk-admin-code" href=href>{short_id(&id)}</a>
             }
             .into_any(),
-            (Some(id), None) => {
-                view! { {kind}" · "<span class="vk-admin-code">{id}</span> }.into_any()
+            (None, Some(id), None) => view! {
+                {kind}" · "<span class="vk-admin-code">{short_id(&id)}</span>
             }
-            (None, _) => view! { {kind}" · không có mã riêng" }.into_any(),
+            .into_any(),
+            (None, None, _) => kind.into_any(),
         }
     };
     view! {
         <li class="vk-admin-event" data-audit-row=row.key
             data-audit-action=event.action_kind.clone()
             data-audit-target=event.target_type.clone()
+            data-audit-actor-id=event.actor_id
+            data-audit-target-id=event.target_id
             data-audit-legacy=if legacy { "true" } else { "false" }>
             <div class="vk-admin-event__head">
                 <strong>{action_label(&event.action_kind)}</strong>
@@ -282,18 +309,11 @@ fn AuditEventRow(row: AuditRow) -> impl IntoView {
             </div>
             <dl class="vk-admin-facts">
                 <dt>"Người thực hiện"</dt>
-                <dd>{match event.actor_id {
-                    Some(id) => view! { <span class="vk-admin-code">{id}</span> }.into_any(),
-                    None => view! { <span>{NOT_RECORDED}</span> }.into_any(),
-                }}</dd>
+                <dd>{actor}</dd>
                 <dt>"Đối tượng"</dt>
                 <dd>{target}</dd>
                 <dt>"Kết quả"</dt>
                 <dd>{event.result.as_deref().map_or_else(|| NOT_RECORDED.to_owned(), result_label)}</dd>
-                {event.related_id.map(|id| view! {
-                    <dt>"Liên quan"</dt>
-                    <dd><span class="vk-admin-code">{id}</span></dd>
-                })}
             </dl>
         </li>
     }

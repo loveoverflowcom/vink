@@ -11,6 +11,7 @@ pub mod analytics;
 pub mod analytics_page;
 pub mod audit_page;
 pub mod automation;
+mod people_picker;
 pub mod state;
 pub mod status_page;
 
@@ -18,7 +19,9 @@ use leptos::prelude::*;
 
 pub use analytics_page::AnalyticsPage;
 pub use audit_page::AuditLogPage;
-pub use automation::AutomationPanel;
+pub use automation::{
+    AutomationDesk, AutomationDialog, AutomationNotice, AutomationPanel, PausedBanner,
+};
 pub use status_page::SystemPage;
 
 use crate::api;

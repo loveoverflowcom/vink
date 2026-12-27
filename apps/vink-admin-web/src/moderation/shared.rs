@@ -1,4 +1,4 @@
-//! Shared UI widgets for `/moderation/*`: mandatory-reason confirmation dialog,
+//! Shared UI widgets for `/moderation/*`: the confirmation dialog,
 //! `409` stale lock banner, action notices with reconcile trigger, provenance tags and
 //! revision-scoped / comment histories.
 
@@ -10,17 +10,10 @@ use vink_ui::{
     Space, Stack, Surface, SurfaceTone, TextArea, TextInput, Tone, TypeRole,
 };
 
-use super::state::{
-    MAX_COMMENT_REASON, MAX_DECISION_REASON, ProvenanceKind, comment_reason_error,
-    decision_reason_error, group_work_history, outcome_label,
-};
-use crate::api;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReasonKind {
-    Decision,
-    Comment,
-}
+use super::state::{ProvenanceKind, group_work_history, outcome_label};
+use crate::api::{self, Failure};
+use crate::ask::{Ask, Field};
+use crate::drafts::{Drafts, dialog_key};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionNotice {
@@ -29,163 +22,123 @@ pub struct ActionNotice {
     pub reconcile: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReasonDialogSpec {
-    pub title: String,
-    pub context: String,
-    pub danger: bool,
-    pub reason_kind: ReasonKind,
-}
-
+/// The confirmation dialog of `/moderation/*`: what [`Ask`] says, one field at most. The typed
+/// text is kept under `place` until it is sent or the person cancels.
 #[component]
-pub fn ReasonDialog(
-    open_spec: RwSignal<Option<ReasonDialogSpec>>,
+pub fn AskDialog(
+    ask: RwSignal<Option<Ask>>,
+    #[prop(into)] place: Signal<String>,
     busy: Signal<bool>,
     on_submit: Callback<String>,
 ) -> impl IntoView {
-    let reason = RwSignal::new(String::new());
-    let reason_err = RwSignal::new(None::<String>);
+    let drafts = Drafts::get();
+    let text = RwSignal::new(String::new());
+    let error = RwSignal::new(None::<String>);
+    let field = Memo::new(move |_| ask.with(|ask| ask.as_ref().and_then(Ask::field)));
+    let draft = Signal::derive(move || {
+        ask.with(|ask| {
+            ask.as_ref()
+                .filter(|ask| ask.field().is_some())
+                .map(|ask| dialog_key(&place.get(), ask))
+        })
+    });
+    drafts.keep(draft, text);
 
-    Effect::new(move |prev_open: Option<bool>| {
-        let open = open_spec.with(Option::is_some);
-        if open && prev_open != Some(true) {
-            reason.set(String::new());
-            reason_err.set(None);
+    let close = move || {
+        if let Some(key) = draft.get_untracked() {
+            drafts.forget(&key);
         }
-        open
-    });
-
-    let submit_state = Signal::derive(move || {
-        if busy.get() {
-            ActionState::pending("Đang lưu")
-        } else {
-            ActionState::Enabled
-        }
-    });
-    let cancel_state = Signal::derive(move || {
-        if busy.get() {
-            ActionState::disabled("Đang gửi")
-        } else {
-            ActionState::Enabled
-        }
-    });
-    let title = Signal::derive(move || {
-        open_spec
-            .with(|s| s.as_ref().map(|d| d.title.clone()))
-            .unwrap_or_default()
-    });
-    let context = Signal::derive(move || {
-        open_spec
-            .with(|s| s.as_ref().map(|d| d.context.clone()))
-            .unwrap_or_default()
-    });
-    let confirm_variant = Signal::derive(move || {
-        if open_spec.with(|s| s.as_ref().is_some_and(|d| d.danger)) {
-            ButtonVariant::Danger
-        } else {
-            ButtonVariant::Filled
-        }
-    });
-    let char_count = Signal::derive(move || {
-        let kind = open_spec
-            .with(|s| s.as_ref().map(|d| d.reason_kind))
-            .unwrap_or(ReasonKind::Decision);
-        let len = reason.with(|s| s.trim().chars().count());
-        let max = match kind {
-            ReasonKind::Decision => MAX_DECISION_REASON,
-            ReasonKind::Comment => MAX_COMMENT_REASON,
-        };
-        format!("{len}/{max}")
-    });
-
-    let on_confirm = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        let Some(spec) = open_spec.get_untracked() else {
-            return;
-        };
-        let raw = reason.get_untracked();
-        let err = match spec.reason_kind {
-            ReasonKind::Decision => decision_reason_error(&raw),
-            ReasonKind::Comment => comment_reason_error(&raw),
-        };
-        if let Some(msg) = err {
-            reason_err.set(Some(msg.to_string()));
-            return;
-        }
-        let cleaned = raw.trim().to_string();
-        on_submit.run(cleaned);
+        error.set(None);
+        ask.set(None);
     };
-
-    let reason_rule = Signal::derive(move || {
-        let kind = open_spec
-            .with(|s| s.as_ref().map(|d| d.reason_kind))
-            .unwrap_or(ReasonKind::Decision);
-        match kind {
-            ReasonKind::Decision => {
-                format!("Bắt buộc · một dòng, tối đa {MAX_DECISION_REASON} ký tự.")
-            }
-            ReasonKind::Comment => {
-                format!("Bắt buộc · cho phép xuống dòng, tối đa {MAX_COMMENT_REASON} ký tự.")
-            }
+    let confirm = move || {
+        if busy.get_untracked() || ask.with_untracked(Option::is_none) {
+            return;
         }
-    });
+        let Some(field) = field.get_untracked() else {
+            on_submit.run(String::new());
+            return;
+        };
+        let raw = text.get_untracked();
+        if let Some(message) = field.error(&raw) {
+            error.set(Some(message));
+            return;
+        }
+        error.set(None);
+        on_submit.run(raw.trim().to_owned());
+    };
 
     view! {
         <Dialog
             id="mod-action-dialog"
-            open=Signal::derive(move || open_spec.with(Option::is_some))
+            open=Signal::derive(move || ask.with(Option::is_some))
             role=DialogRole::AlertDialog
-            title=title
-            context=context
+            title=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::title)).unwrap_or_default())
+            context=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::consequence)).unwrap_or_default())
             dismiss=DismissPolicy::EscapeOnly
             block_dismiss=busy
-            on_dismiss=move |_: DismissReason| {
-                reason_err.set(None);
-                open_spec.set(None);
-            }
+            on_dismiss=move |_: DismissReason| close()
             actions=move || view! {
                 <Button
                     id="mod-action-cancel"
                     variant=ButtonVariant::Text
-                    state=cancel_state
-                    on_press=move |_| {
-                        if !busy.get_untracked() {
-                            reason_err.set(None);
-                            open_spec.set(None);
-                        }
-                    }
+                    state=Signal::derive(move || if busy.get() {
+                        ActionState::disabled("Đang gửi")
+                    } else {
+                        ActionState::Enabled
+                    })
+                    on_press=move |_| if !busy.get_untracked() { close() }
                 >"Hủy"</Button>
                 <Button
                     id="mod-action-confirm"
-                    variant=confirm_variant
-                    state=submit_state
-                    on_press=on_confirm
+                    variant=Signal::derive(move || if ask.with(|ask| ask.as_ref().is_some_and(Ask::danger)) {
+                        ButtonVariant::Danger
+                    } else {
+                        ButtonVariant::Filled
+                    })
+                    state=Signal::derive(move || if busy.get() {
+                        ActionState::pending("Đang lưu")
+                    } else {
+                        ActionState::Enabled
+                    })
+                    on_press=move |_| confirm()
                 >"Xác nhận"</Button>
             }
         >
-            <Stack gap=Space::S2>
-                <p id="mod-action-rule" class="vk-admin-summary">{move || reason_rule.get()}</p>
-                <TextArea
-                    id="mod-action-reason"
-                    label="Lý do"
-                    variant=FieldVariant::Underline
-                    value=reason
-                    required=true
-                    rows=3
-                    help="Lý do sẽ được ghi trực tiếp vào lịch sử kiểm duyệt của mục này."
-                    error=reason_err
-                    on_input=move |input: TextInput| {
-                        reason.set(input.value);
-                        if reason_err.get_untracked().is_some() {
-                            reason_err.set(None);
-                        }
-                    }
-                />
-                <p class="vk-admin-char-count">{move || char_count.get()}</p>
-            </Stack>
+            {move || field.get().map(|field| view! {
+                <AskField id="mod-action-reason" field text error />
+            })}
         </Dialog>
+    }
+}
+
+/// The one text field of a dialog or of a decision card: its label names who reads it.
+#[component]
+pub fn AskField(
+    id: &'static str,
+    field: Field,
+    text: RwSignal<String>,
+    error: RwSignal<Option<String>>,
+) -> impl IntoView {
+    view! {
+        <Stack gap=Space::S1>
+            <TextArea
+                id
+                label=field.label()
+                variant=FieldVariant::Underline
+                value=text
+                required=true
+                rows=3
+                error=error
+                on_input=move |input: TextInput| {
+                    text.set(input.value);
+                    if error.get_untracked().is_some() {
+                        error.set(None);
+                    }
+                }
+            />
+            <p class="vk-admin-char-count">{move || text.with(|text| field.count(text))}</p>
+        </Stack>
     }
 }
 
@@ -219,7 +172,7 @@ pub fn ActionNoticeView(
     on_reconcile: Callback<()>,
 ) -> impl IntoView {
     view! {
-        <div id=id>
+        <div id=id role="status" aria-live="polite">
             {move || notice.get().map(|n| {
                 if n.reconcile {
                     view! {
@@ -475,24 +428,58 @@ pub fn CommentHistorySection(
     }
 }
 
+/// Why a detail page has nothing to show. An item that is gone is final (#1353): one way back
+/// and no “Thử lại”. Any other failure can be read again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadProblem {
+    Missing,
+    Failed(String),
+}
+
+impl From<&Failure> for LoadProblem {
+    fn from(failure: &Failure) -> Self {
+        match failure {
+            Failure::NotFound => Self::Missing,
+            other => Self::Failed(other.message()),
+        }
+    }
+}
+
 #[component]
 pub fn LoadErrorView(
     id: &'static str,
-    message: String,
+    problem: LoadProblem,
+    /// “Không tìm thấy nhận xét này” and the like.
+    missing: &'static str,
     on_retry: Callback<()>,
     on_back: Callback<()>,
 ) -> impl IntoView {
-    view! {
-        <div id=id>
-            <Stack gap=Space::S3>
-                <InlineNotice tone=Tone::Error message />
-                <div class="vk-admin-actions">
-                    <Button variant=ButtonVariant::Outlined leading=IconName::Refresh
-                        on_press=move |_| on_retry.run(())>"Thử lại"</Button>
-                    <Button variant=ButtonVariant::Text leading=IconName::ArrowBack
-                        on_press=move |_| on_back.run(())>"Về hàng chờ"</Button>
-                </div>
-            </Stack>
-        </div>
+    match problem {
+        LoadProblem::Missing => view! {
+            <div id=id data-missing="true">
+                <Stack gap=Space::S3>
+                    <Heading level=HeadingLevel::H1 id="admin-page-title">{missing}</Heading>
+                    <div class="vk-admin-actions">
+                        <Button variant=ButtonVariant::Filled
+                            on_press=move |_| on_back.run(())>"Về hàng chờ"</Button>
+                    </div>
+                </Stack>
+            </div>
+        }
+        .into_any(),
+        LoadProblem::Failed(message) => view! {
+            <div id=id>
+                <Stack gap=Space::S3>
+                    <InlineNotice tone=Tone::Error message />
+                    <div class="vk-admin-actions">
+                        <Button variant=ButtonVariant::Outlined leading=IconName::Refresh
+                            on_press=move |_| on_retry.run(())>"Thử lại"</Button>
+                        <Button variant=ButtonVariant::Text leading=IconName::ArrowBack
+                            on_press=move |_| on_back.run(())>"Về hàng chờ"</Button>
+                    </div>
+                </Stack>
+            </div>
+        }
+        .into_any(),
     }
 }

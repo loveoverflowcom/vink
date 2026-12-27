@@ -7,6 +7,7 @@ use vink_read_lifecycle::{Intent, ReadOwner};
 use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RegionState};
 
 use crate::api::{self, Failure};
+use crate::ask::Ask;
 
 /// Maximum `GrantNote` length accepted by the App (`services/vink-app`).
 pub const MAX_REASON: usize = 200;
@@ -227,21 +228,184 @@ impl ListState {
     }
 }
 
+/// What a member's profile says about their Moderator appointment. Groups never grant it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModerationStatus {
     None,
-    Appointed { expires_at: Option<String> },
-    ViaGroup,
+    Until(String),
+    Indefinite,
+    /// The appointment ended by itself and can be renewed.
+    Expired(String),
+    /// The appointment stands but gives nothing while the account is suspended.
+    Suspended,
+    Deleted,
 }
 
-pub fn moderation_status(member: &api::Member) -> ModerationStatus {
-    match (&member.appointment_id, member.is_moderator) {
-        (Some(_), _) => ModerationStatus::Appointed {
-            expires_at: member.appointment_expires_at.clone(),
-        },
-        (None, true) => ModerationStatus::ViaGroup,
-        (None, false) => ModerationStatus::None,
+pub fn moderation_status(member: &api::Member, now_secs: i64) -> ModerationStatus {
+    if member.standing == "deleted" {
+        return ModerationStatus::Deleted;
     }
+    if member.appointment_id.is_none() {
+        return ModerationStatus::None;
+    }
+    let ended = member
+        .appointment_expires_at
+        .as_ref()
+        .filter(|at| vink_intl::timestamp_millis(at).is_some_and(|ms| ms <= now_secs * 1000));
+    match (ended, &member.appointment_expires_at) {
+        (Some(at), _) => ModerationStatus::Expired(at.clone()),
+        _ if member.standing == "suspended" => ModerationStatus::Suspended,
+        (None, Some(at)) => ModerationStatus::Until(at.clone()),
+        (None, None) => ModerationStatus::Indefinite,
+    }
+}
+
+impl ModerationStatus {
+    /// `day` formats an instant in the browser's time zone.
+    pub fn line(&self, day: impl Fn(&str) -> Option<String>) -> String {
+        let dated = |prefix: &str, at: &str, without: &str| {
+            day(at).map_or_else(|| without.to_owned(), |day| format!("{prefix} {day}"))
+        };
+        match self {
+            Self::None => "Chưa có".into(),
+            Self::Until(at) => dated("Tới", at, "Có thời hạn"),
+            Self::Indefinite => "Vô hạn".into(),
+            Self::Expired(at) => dated("Hết hạn", at, "Hết hạn"),
+            Self::Suspended => "Chưa dùng được: tài khoản đang bị đình chỉ.".into(),
+            Self::Deleted => "Tài khoản đã xóa".into(),
+        }
+    }
+
+    pub const fn key(&self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Until(_) => "until",
+            Self::Indefinite => "indefinite",
+            Self::Expired(_) => "expired",
+            Self::Suspended => "suspended",
+            Self::Deleted => "deleted",
+        }
+    }
+
+    pub const fn offers(&self) -> &'static [ModeratorOffer] {
+        match self {
+            Self::None => &[ModeratorOffer::Appoint],
+            Self::Until(_) => &[ModeratorOffer::Renew, ModeratorOffer::Revoke],
+            Self::Indefinite => &[ModeratorOffer::SetTerm, ModeratorOffer::Revoke],
+            Self::Expired(_) => &[ModeratorOffer::AppointAgain],
+            Self::Suspended => &[ModeratorOffer::Revoke],
+            Self::Deleted => &[],
+        }
+    }
+}
+
+/// The buttons of the Moderator card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModeratorOffer {
+    Appoint,
+    /// The App keeps an ended appointment, so appointing again renews it.
+    AppointAgain,
+    Renew,
+    /// The App only extends a term; an indefinite one has none to extend.
+    SetTerm,
+    Revoke,
+}
+
+impl ModeratorOffer {
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Appoint => "action-appoint",
+            Self::AppointAgain => "action-appoint-again",
+            Self::Renew => "action-renew",
+            Self::SetTerm => "action-set-term",
+            Self::Revoke => "action-revoke-mod",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Appoint => "Bổ nhiệm Moderator",
+            Self::AppointAgain => "Bổ nhiệm lại",
+            Self::Renew => "Gia hạn",
+            Self::SetTerm => "Đổi thời hạn",
+            Self::Revoke => "Thu hồi quyền",
+        }
+    }
+
+    /// The command and its dialog; none where the App would always refuse.
+    pub fn command(self, name: &str) -> Option<(Action, Ask)> {
+        let name = name.to_owned();
+        match self {
+            Self::Appoint => Some((Action::Appoint, Ask::Appoint(name))),
+            Self::AppointAgain => Some((Action::Renew, Ask::Appoint(name))),
+            Self::Renew => Some((Action::Renew, Ask::Renew(name))),
+            Self::SetTerm => None,
+            Self::Revoke => Some((Action::RevokeModerator, Ask::RevokeModerator(name))),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeatStatus {
+    None,
+    /// Other Admins exist, or their number is not known yet; the App checks again.
+    Held,
+    Only,
+}
+
+pub fn seat_status(member: &api::Member, seats: Option<usize>) -> SeatStatus {
+    match (member.admin_seat, seats) {
+        (false, _) => SeatStatus::None,
+        (true, Some(0 | 1)) => SeatStatus::Only,
+        (true, _) => SeatStatus::Held,
+    }
+}
+
+impl SeatStatus {
+    pub const fn line(self) -> &'static str {
+        match self {
+            Self::None => "Chưa có",
+            Self::Held => "Đang có ghế",
+            Self::Only => "Ghế Admin duy nhất",
+        }
+    }
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Held => "held",
+            Self::Only => "only",
+        }
+    }
+}
+
+/// The terms on offer: key, label and length in days (`None` is indefinite).
+pub const TERMS: [(&str, &str, Option<i64>); 4] = [
+    ("indefinite", "Vô hạn", None),
+    ("30d", "30 ngày", Some(30)),
+    ("90d", "90 ngày", Some(90)),
+    ("365d", "1 năm", Some(365)),
+];
+
+/// The App refuses a term that does not end later than `current`, so it is not offered.
+pub fn terms_after(
+    current: Option<&str>,
+    now_secs: i64,
+) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let current = current.and_then(vink_intl::timestamp_millis);
+    TERMS
+        .into_iter()
+        .filter(move |(_, _, days)| match (days, current) {
+            (Some(days), Some(current)) => (now_secs + days * 86_400) * 1000 > current,
+            _ => true,
+        })
+        .map(|(key, label, _)| (key, label))
+}
+
+/// The expiry to send for a chosen term; `None` is indefinite.
+pub fn term_expiry(key: &str, now_secs: i64) -> Option<String> {
+    let days = TERMS.iter().find(|(term, _, _)| *term == key)?.2?;
+    Some(rfc3339_after_days(now_secs, days))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,8 +422,8 @@ impl Action {
         matches!(self, Self::Appoint | Self::Renew | Self::RevokeModerator)
     }
 
-    pub const fn is_danger(self) -> bool {
-        matches!(self, Self::RevokeModerator | Self::RemoveSeat)
+    pub const fn has_term(self) -> bool {
+        matches!(self, Self::Appoint | Self::Renew)
     }
 }
 
@@ -295,10 +459,6 @@ impl InFlight {
         self.open.is_some()
     }
 
-    pub fn current(&self) -> Option<&WriteTicket> {
-        self.open.as_ref()
-    }
-
     pub fn finish(&mut self, ticket: &WriteTicket) -> bool {
         if self.open.as_ref() == Some(ticket) {
             self.open = None;
@@ -313,19 +473,34 @@ impl InFlight {
     }
 }
 
-/// Checks whether a previously confirmed write intent is still valid to replay once after MFA.
+/// The authority the Admin saw when confirming.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    appointment_id: Option<String>,
+    expires_at: Option<String>,
+}
+
+impl Seen {
+    pub fn of(member: &api::Member) -> Self {
+        Self {
+            appointment_id: member.appointment_id.clone(),
+            expires_at: member.appointment_expires_at.clone(),
+        }
+    }
+}
+
+/// Whether a confirmed write may be sent once after the person signed in again: only while the
+/// authority it changes is still the one they confirmed against.
 pub fn intent_still_valid(
     action: Action,
-    original_appointment_id: Option<&str>,
+    seen: &Seen,
     latest: &api::Member,
     seats: &[api::AdminSeat],
 ) -> bool {
     match action {
         Action::Appoint => latest.appointment_id.is_none() && latest.standing != "deleted",
         Action::Renew | Action::RevokeModerator => {
-            latest.appointment_id.is_some()
-                && (original_appointment_id.is_none()
-                    || latest.appointment_id.as_deref() == original_appointment_id)
+            latest.appointment_id.is_some() && *seen == Seen::of(latest)
         }
         Action::AddSeat => !latest.admin_seat && latest.standing != "deleted",
         // Never replay a regular seat removal if it became the last Admin seat.
@@ -559,6 +734,7 @@ mod tests {
             principal_id: id.into(),
             display_name: format!("Thành viên {id}"),
             handle: Some(format!("user-{id}")),
+            avatar: None,
             standing: "active".into(),
             admin_seat: false,
             is_moderator: false,
@@ -715,32 +891,123 @@ mod tests {
         assert!(!gate.busy());
     }
 
+    /// Table 2 of #1353: six Moderator states and three seat states, their words and buttons.
+    #[test]
+    fn a_profile_names_nine_authority_states_and_what_can_be_done() {
+        const NOW: i64 = 1_797_811_200; // 2026-12-21T00:00:00Z
+        let day = |at: &str| Some(format!("{}/{}/{}", &at[8..10], &at[5..7], &at[..4]));
+        let member = |standing: &str, grant: bool, expires: Option<&str>| {
+            let mut m = sample_member("p1");
+            m.standing = standing.into();
+            m.appointment_id = grant.then(|| "g1".into());
+            m.appointment_expires_at = expires.map(Into::into);
+            m
+        };
+        let table: [(api::Member, &str, &[&str]); 6] = [
+            (
+                member("active", false, None),
+                "Chưa có",
+                &["Bổ nhiệm Moderator"],
+            ),
+            (
+                member("active", true, Some("2027-01-19T05:00:00Z")),
+                "Tới 19/01/2027",
+                &["Gia hạn", "Thu hồi quyền"],
+            ),
+            (
+                member("active", true, None),
+                "Vô hạn",
+                &["Đổi thời hạn", "Thu hồi quyền"],
+            ),
+            (
+                member("active", true, Some("2026-12-02T05:00:00Z")),
+                "Hết hạn 02/12/2026",
+                &["Bổ nhiệm lại"],
+            ),
+            (
+                member("suspended", true, None),
+                "Chưa dùng được: tài khoản đang bị đình chỉ.",
+                &["Thu hồi quyền"],
+            ),
+            (member("deleted", true, None), "Tài khoản đã xóa", &[]),
+        ];
+        for (member, line, buttons) in table {
+            let status = moderation_status(&member, NOW);
+            assert_eq!(status.line(day), line);
+            let labels: Vec<_> = status.offers().iter().map(|offer| offer.label()).collect();
+            assert_eq!(labels, buttons, "{line}");
+        }
+        // A group membership or the public badge alone is no appointment.
+        let mut grouped = sample_member("p1");
+        grouped.is_moderator = true;
+        grouped.group_ids = vec!["nhom".into()];
+        assert_eq!(moderation_status(&grouped, NOW), ModerationStatus::None);
+
+        let mut seated = sample_member("p1");
+        assert_eq!(seat_status(&seated, Some(1)).line(), "Chưa có");
+        seated.admin_seat = true;
+        assert_eq!(seat_status(&seated, Some(2)).line(), "Đang có ghế");
+        assert_eq!(seat_status(&seated, None), SeatStatus::Held);
+        assert_eq!(seat_status(&seated, Some(1)).line(), "Ghế Admin duy nhất");
+    }
+
+    #[test]
+    fn an_ended_appointment_is_renewed_and_only_later_terms_are_offered() {
+        const NOW: i64 = 1_797_811_200;
+        let (action, ask) = ModeratorOffer::AppointAgain.command("Khoa").unwrap();
+        assert_eq!(action, Action::Renew);
+        assert_eq!(ask.title(), "Bổ nhiệm Khoa làm Moderator?");
+        let keys = |current| -> Vec<_> { terms_after(current, NOW).map(|(key, _)| key).collect() };
+        assert_eq!(keys(None), ["indefinite", "30d", "90d", "365d"]);
+        assert_eq!(
+            keys(Some("2027-02-15T00:00:00Z")),
+            ["indefinite", "90d", "365d"]
+        );
+        assert_eq!(keys(Some("2030-01-01T00:00:00Z")), ["indefinite"]);
+        assert_eq!(term_expiry("indefinite", NOW), None);
+        assert_eq!(
+            term_expiry("30d", NOW).as_deref(),
+            Some("2027-01-20T00:00:00Z")
+        );
+    }
+
     #[test]
     fn reauth_replay_rejects_stale_or_last_seat_transitions() {
         let mut m = sample_member("p1");
         let two_seats = vec![sample_seat("p1"), sample_seat("p2")];
         let one_seat = vec![sample_seat("p1")];
 
-        assert!(intent_still_valid(Action::Appoint, None, &m, &two_seats));
+        let none = Seen::of(&m);
+        assert!(intent_still_valid(Action::Appoint, &none, &m, &two_seats));
         m.appointment_id = Some("g1".into());
-        assert!(!intent_still_valid(Action::Appoint, None, &m, &two_seats));
-        assert!(intent_still_valid(
-            Action::Renew,
-            Some("g1"),
-            &m,
-            &two_seats
-        ));
-        assert!(!intent_still_valid(
-            Action::Renew,
-            Some("g0"),
-            &m,
-            &two_seats
-        ));
+        assert!(!intent_still_valid(Action::Appoint, &none, &m, &two_seats));
+        let seen = Seen::of(&m);
+        for action in [Action::Renew, Action::RevokeModerator] {
+            assert!(intent_still_valid(action, &seen, &m, &two_seats));
+            // Another Admin appointed anew, or only moved the end of the same appointment.
+            let mut replaced = m.clone();
+            replaced.appointment_id = Some("g2".into());
+            assert!(!intent_still_valid(action, &seen, &replaced, &two_seats));
+            let mut moved = m.clone();
+            moved.appointment_expires_at = Some("2027-01-19T00:00:00Z".into());
+            assert!(!intent_still_valid(action, &seen, &moved, &two_seats));
+            assert!(!intent_still_valid(
+                action,
+                &seen,
+                &sample_member("p1"),
+                &two_seats
+            ));
+        }
 
         m.admin_seat = true;
-        assert!(intent_still_valid(Action::RemoveSeat, None, &m, &two_seats));
+        assert!(intent_still_valid(
+            Action::RemoveSeat,
+            &seen,
+            &m,
+            &two_seats
+        ));
         assert!(
-            !intent_still_valid(Action::RemoveSeat, None, &m, &one_seat),
+            !intent_still_valid(Action::RemoveSeat, &seen, &m, &one_seat),
             "must not replay regular RemoveSeat when it became the last seat"
         );
     }

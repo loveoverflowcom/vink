@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
 import { ageStaffSessions } from './staff-session.mjs';
+import { dialogFits, dialogSays, escapeReturnsFocus } from './admin-dialog.mjs';
 
 const ANH_THU_1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ANH_THU_2 = 'aaaaaaaa-0000-4000-8000-000000000002';
@@ -133,6 +134,60 @@ async function adminReauthDialog(page, account, ctx) {
   await page.click('#reauth-code-submit');
 }
 
+/** #1353 AC-06: the authority changes while this Admin signs in again. The waiting action is
+ *  checked against the current record and is not sent. Two sign-ins: the caller's phase must have
+ *  that much left of the App's ceiling (10 per network in 15 minutes). */
+export async function overtakenAuthority(staff, { Wire, origin, account, adminName, principal, name, ctx, check }) {
+  const modPath = `/api/v1/staff/members/${principal}/moderator`;
+  const cli = (...argv) => execFileSync(process.env.VINK_E2E_APP_BIN, argv, { env: process.env, stdio: 'pipe' });
+  cli('moderator', 'appoint', principal, 'never', 'verify #1353 before the overtaken revocation');
+  await staff.goto(origin + '/members/' + principal);
+  await staff.waitFor("document.querySelector('#moderator-status')?.innerText.trim() === 'Vô hạn'", 'the appointed member profile');
+  check(ageStaffSessions(10) >= 1, 'aged Staff session before the overtaken revocation');
+  const overtakenWire = new Wire(staff);
+  try {
+    await staff.click('#action-revoke-mod');
+    await dialogSays(staff, 'member-action-dialog', {
+      title: `Thu hồi quyền Moderator của ${name}?`, consequence: 'Bài đang duyệt dở trở lại hàng chờ.', label: 'Lý do nội bộ', max: 200,
+    }, check);
+    await setInput(staff, '#member-action-reason', 'verify #1353 overtaken revoke');
+    await staff.click('#member-action-confirm');
+    await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'the revocation asks for a second sign-in');
+    check(await staff.eval(`document.querySelector('#reauth-dialog')?.textContent.includes('Thu hồi quyền Moderator của ${name}') && document.querySelector('#reauth-admin-name')?.textContent.trim() === '${adminName}'`),
+      '#1353 AC-06: the second sign-in names the waiting action and the Admin');
+    cli('moderator', 'revoke', principal);
+    await adminReauthDialog(staff, account, ctx);
+    await staff.waitFor("Boolean(document.querySelector('#member-overtaken')?.open)", 'the overtaken action is reported');
+    const said = await staff.eval("document.querySelector('#member-overtaken').innerText");
+    check(said.includes('Chưa thu hồi được quyền') && said.includes(`Quyền của ${name} vừa thay đổi.`) &&
+      overtakenWire.count('DELETE', modPath) === 1,
+      '#1353 AC-06: a changed authority stops the waiting action before a second request');
+    await staff.click('#member-overtaken-view');
+    await staff.waitFor("!document.querySelector('#member-overtaken')?.open && document.querySelector('#moderator-status')?.innerText.trim() === 'Chưa có'",
+      '“Xem hồ sơ” shows the current authority');
+  } finally {
+    await overtakenWire.close();
+  }
+  // The same for an appointment that someone else made first.
+  check(ageStaffSessions(10) >= 1, 'aged Staff session before the overtaken appointment');
+  const appointWire = new Wire(staff);
+  try {
+    await staff.click('#action-appoint');
+    await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'appoint dialog opens');
+    await setInput(staff, '#member-action-reason', 'verify #1353 overtaken appoint');
+    await staff.click('#member-action-confirm');
+    await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'the appointment asks for a second sign-in');
+    cli('moderator', 'appoint', principal, 'never', 'verify #1353 appointed elsewhere');
+    await adminReauthDialog(staff, account, ctx);
+    await staff.waitFor("document.querySelector('#member-overtaken')?.open && document.querySelector('#member-overtaken').innerText.includes('Chưa bổ nhiệm được')", 'the overtaken appointment is reported');
+    check(appointWire.count('POST', modPath) === 1, '#1353 AC-06: “Chưa bổ nhiệm được” after one refused request and no second one');
+    await staff.click('#member-overtaken-view');
+    await staff.waitFor("document.querySelector('#moderator-status')?.innerText.trim() === 'Vô hạn'", 'the profile shows the appointment made elsewhere');
+  } finally {
+    await appointWire.close();
+  }
+}
+
 async function adminSignInFull(page, account, ctx) {
   await page.waitFor(q('#staff-sign-in-username'), 'staff sign-in password step');
   await fillCredentials(page, '#staff-sign-in-username', '#staff-sign-in-password', account);
@@ -146,7 +201,7 @@ async function adminSignInFull(page, account, ctx) {
 // dark, for side-by-side review against the design. PNGs are written only with --capture full.
 async function captureMembersR2(page, scene, target) {
   try {
-    for (const [width, themes] of [[390, ['light', 'dark']], [834, ['light']], [1440, ['light', 'dark']]]) {
+    for (const [width, themes] of [[390, ['light', 'dark']], [834, ['light']], [1280, ['light', 'dark']], [1440, ['light', 'dark']]]) {
       await page.viewport(width, 900);
       await page.eval('window.scrollTo(0, 0)');
       for (const theme of themes) {
@@ -173,7 +228,7 @@ async function captureMembersR2(page, scene, target) {
 }
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [320, 390, 834, 1440]) {
+  for (const width of [320, 390, 834, 1280, 1440]) {
     await page.viewport(width, 844);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
@@ -318,9 +373,9 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await lookupWire.close();
   }
   const resolvedName = await staff.eval("document.querySelector('#admin-page-title')?.textContent.trim()");
-  const resolvedHandle = await staff.eval("document.querySelector('#profile-facts')?.innerText ?? ''");
+  const resolvedHandle = await staff.eval("document.querySelector('#profile-handle')?.textContent.trim() ?? ''");
   check(
-    resolvedName === 'Ánh Thư' && resolvedHandle.includes('@anh-thu') && !resolvedHandle.includes('@anh-thu-2'),
+    resolvedName === 'Ánh Thư' && resolvedHandle === '@anh-thu',
     '#879 AC-01 (CHOICE-01): deep-link reload resolves exact principal_id among similar handles',
   );
 
@@ -345,8 +400,13 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   try {
     doubleWire.hold = { method: 'POST', suffix: modPath };
     await doubleWire.enable(['*' + modPath]);
+    const appointCopy = { title: 'Bổ nhiệm Tác giả [Mẫu] làm Moderator?', label: 'Lý do nội bộ', max: 200 };
     await staff.click('#action-appoint');
-    await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'appoint dialog opens');
+    await dialogSays(staff, 'member-action-dialog', appointCopy, check);
+    await dialogFits(staff, 'member-action-dialog', check);
+    await escapeReturnsFocus(staff, 'member-action-dialog', 'action-appoint', check);
+    await staff.click('#action-appoint');
+    await dialogSays(staff, 'member-action-dialog', appointCopy, check);
     await setSelect(staff, '#member-action-term', '30d');
     await setInput(staff, '#member-action-reason', 'verify #879 appoint bounded moderator');
     await staff.click('#member-action-confirm');
@@ -356,7 +416,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     check(doubleWire.count('POST', modPath) === 1,
       '#879 AC-04: double-click while in flight sends only one POST /moderator');
     await doubleWire.release();
-    await staff.waitFor("document.querySelector('#moderator-status')?.innerText.includes('Có thời hạn')",
+    await staff.waitFor("document.querySelector('#moderator-status')?.innerText.includes('Tới ')",
       'bounded Moderator appointment is reflected on profile');
   } finally {
     await doubleWire.close();
@@ -377,7 +437,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await staff.waitFor("!document.querySelector('#reauth-dialog')?.open", 'cancelling reauth closes dialog');
     check(
       renewWire.count('PATCH', modPath) === 1 &&
-      await staff.eval("document.querySelector('#moderator-status')?.innerText.includes('Có thời hạn')"),
+      await staff.eval("document.querySelector('#moderator-status')?.innerText.includes('Tới ')"),
       '#879 AC-03: cancelled 5m step-up leaves bounded Moderator term unchanged',
     );
     await staff.click('#action-renew');
@@ -391,6 +451,9 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
       'reauth completes and PATCH /moderator replays once to indefinite');
     check(renewWire.count('PATCH', modPath) === 3,
       '#879 AC-03: reauth replays PATCH /moderator exactly once');
+    // The App only extends a term, so an indefinite appointment offers no working “Đổi thời hạn”.
+    check(await staff.eval("document.querySelector('#action-set-term')?.getAttribute('aria-disabled') === 'true' && Boolean(document.querySelector('#action-revoke-mod')) && !document.querySelector('#action-renew')"),
+      '#1353 AC-02: an indefinite appointment offers revocation, with the term change held back');
   } finally {
     await renewWire.close();
   }
@@ -413,7 +476,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await lostSeatWire.close();
   }
   await staff.click('#seat-notice button');
-  await staff.waitFor("document.querySelector('#seat-status')?.innerText.includes('Đang giữ ghế Admin') && document.querySelector('#seat-status')?.innerText.includes('2 ghế Admin')",
+  await staff.waitFor("document.querySelector('#seat-status')?.innerText.trim() === 'Đang có ghế'",
     'reconcile read confirms committed seat count (2 seats)');
 
   // Revoke Moderator on principalA while keeping Admin seat & Product isolation (ADM-01@r3).
@@ -421,9 +484,9 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'revoke mod dialog opens');
   await setInput(staff, '#member-action-reason', 'verify #879 revoke moderator keep seat');
   await staff.click('#member-action-confirm');
-  await staff.waitFor("document.querySelector('#moderator-status')?.innerText.includes('Chưa bổ nhiệm Moderator')",
+  await staff.waitFor("document.querySelector('#moderator-status')?.innerText.trim() === 'Chưa có'",
     'Moderator appointment revoked');
-  check(await staff.eval("document.querySelector('#seat-status')?.innerText.includes('Đang giữ ghế Admin')"),
+  check(await staff.eval("document.querySelector('#seat-status')?.innerText.trim() === 'Đang có ghế'"),
     '#879 AC-02: revoking Moderator keeps Admin seat independent (ADM-01@r3)');
   check((await call(authorPage, '/api/v1/moderation/works/queue')).status === 403,
     '#879 AC-02: Admin seat grant does not grant Product moderation access');
@@ -433,12 +496,12 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'remove admin seat dialog opens');
   await setInput(staff, '#member-action-reason', 'verify #879 remove second admin seat');
   await staff.click('#member-action-confirm');
-  await staff.waitFor("document.querySelector('#seat-status')?.innerText.includes('Không giữ ghế Admin') && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
+  await staff.waitFor("document.querySelector('#seat-status')?.innerText.trim() === 'Chưa có'",
     'principalA Admin seat removed cleanly (back to 1 seat)');
 
   // ---- AC-03: Last Admin seat self-revoke (/last-seat): cancel, concurrent conflict, 2FA -> 204 ----
   await staff.goto(origin + `/members/${principalAdmin}`);
-  await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
+  await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.trim() === 'Ghế Admin duy nhất'",
     'viewer sole seat shows Thao tác ghế cuối');
   await captureMembersR2(staff, 'ho-so', '#profile-heading');
   await staff.click('#action-last-seat');
@@ -476,7 +539,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   // Remove principalA's seat via CLI, reload viewer profile, then complete full last-seat self-revoke.
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'remove', principalA, 'verify #879 restore single seat'], { env: process.env, stdio: 'pipe' });
   await staff.click('#profile-reload');
-  await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
+  await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.trim() === 'Ghế Admin duy nhất'",
     'reloaded profile returns to 1 admin seat');
 
   await staff.click('#action-last-seat');

@@ -19,7 +19,10 @@ use vink_ui::{
 };
 
 pub mod api;
+mod ask;
+mod drafts;
 mod feedback;
+mod identity;
 mod members;
 mod moderation;
 mod pages;
@@ -32,6 +35,9 @@ use pages::GROUPS;
 use reauth::{Reauth, ReauthDialog};
 use session::{AdminSession, Gate};
 use sign_in::TwoStepSignIn;
+
+/// Where someone without a seat goes back to: the public product, never a Staff page.
+const PRODUCT_ORIGIN: &str = "https://vink.forum";
 
 /// The list region has no rows yet and waits for its first read.
 fn awaiting_rows(region: Signal<vink_ui::RegionState>) -> bool {
@@ -126,6 +132,7 @@ fn current(path: &str, href: &str) -> bool {
 #[component]
 pub fn App() -> impl IntoView {
     let session = AdminSession::provide();
+    drafts::Drafts::provide();
     let gate_key = Memo::new(move |_| {
         session.gate.with(|gate| match gate {
             Gate::Active { staff, .. } => (gate.id(), Some(staff.principal_id.clone())),
@@ -143,6 +150,7 @@ pub fn App() -> impl IntoView {
         now
     });
     observe_expiry(session);
+    observe_connection(session);
     view! {
         <UiRoot preferences=Signal::stored(vink_ui::theme::Preferences::default()) label="Vink Admin">
             <div
@@ -175,7 +183,7 @@ pub fn App() -> impl IntoView {
                         match state {
                             "checking" => view! { <Checking /> }.into_any(),
                             "anonymous" => view! { <SignInPage /> }.into_any(),
-                            "expired" => view! { <SignInPage expired=true /> }.into_any(),
+                            "expired" => view! { <SessionEnded /> }.into_any(),
                             "ineligible" => view! { <Ineligible /> }.into_any(),
                             "unavailable" => view! { <Unavailable /> }.into_any(),
                             _ => view! { <Shell /> }.into_any(),
@@ -214,6 +222,30 @@ fn observe_expiry(session: AdminSession) {
     }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = session;
+}
+
+/// Losing or regaining the network reads the session again, so the shell says at once that it
+/// shows older data, and stops saying so once an answer arrives.
+fn observe_connection(session: AdminSession) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let offline = window_event_listener(leptos::ev::offline, move |_| session.refresh());
+        let online = window_event_listener(leptos::ev::online, move |_| session.refresh());
+        on_cleanup(move || {
+            offline.remove();
+            online.remove();
+        });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = session;
+}
+
+/// “Mất kết nối. Đang xem bản lúc 14:20.”, in the browser's time zone.
+fn connection_lost(last_answer: Option<&str>) -> String {
+    match last_answer.and_then(vink_patterns::viewer_clock_time) {
+        Some(clock) => format!("Mất kết nối. Đang xem bản lúc {clock}."),
+        None => "Mất kết nối.".into(),
+    }
 }
 
 pub(crate) fn focus_target(id: impl Into<String>) {
@@ -290,11 +322,42 @@ fn Checking() -> impl IntoView {
 }
 
 #[component]
-fn SignInPage(#[prop(optional)] expired: bool) -> impl IntoView {
+fn SignInPage() -> impl IntoView {
     view! {
         <Centered sign_in=true>
-            <TwoStepSignIn id="staff-sign-in" expired on_signed_in=|_| {} />
+            <TwoStepSignIn id="staff-sign-in" on_signed_in=|_| {} />
         </Centered>
+    }
+}
+
+/// The session ended while the Admin worked. The private subtree is already gone; what they
+/// typed waits in [`drafts::Drafts`] for the same account.
+#[component]
+fn SessionEnded() -> impl IntoView {
+    let unsent = drafts::Drafts::get().any();
+    let signing_in = RwSignal::new(false);
+    focus_target("main");
+    move || {
+        if signing_in.get() {
+            view! { <SignInPage /> }.into_any()
+        } else {
+            view! {
+                <Centered>
+                    <Heading level=HeadingLevel::H1 id="staff-expired-title">"Phiên quản trị đã hết"</Heading>
+                    {unsent.then(|| view! {
+                        <div id="staff-expired-unsent">
+                            <Text role=TypeRole::Body>"Chữ đang viết chưa được gửi."</Text>
+                        </div>
+                    })}
+                    <Button id="staff-sign-in-again" variant=ButtonVariant::Filled
+                        on_press=move |_| {
+                            signing_in.set(true);
+                            focus_target("staff-sign-in-username");
+                        }>"Đăng nhập lại"</Button>
+                </Centered>
+            }
+            .into_any()
+        }
     }
 }
 
@@ -304,7 +367,7 @@ fn Ineligible() -> impl IntoView {
     focus_target("main");
     view! {
         <Centered>
-            <Heading level=HeadingLevel::H1>"Tài khoản không có quyền quản trị"</Heading>
+            <Heading level=HeadingLevel::H1>"Ghế Admin của bạn đã bị thu hồi"</Heading>
             {move || session.last_seat_revoked.get().then(|| view! {
                 <div id="last-seat-revoked-notice">
                     <vink_ui::InlineNotice
@@ -314,10 +377,10 @@ fn Ineligible() -> impl IntoView {
                     />
                 </div>
             })}
-            <Text role=TypeRole::Body>
-                "Phiên này hiện không có quyền vào Vink Admin."
-            </Text>
-            <Button id="staff-ineligible-logout" variant=ButtonVariant::Outlined leading=IconName::Logout
+            <a id="staff-to-product" class=ButtonVariant::Filled.classes() href=PRODUCT_ORIGIN>
+                <span class="vk-ui-button__label">"Về vink.forum"</span>
+            </a>
+            <Button id="staff-ineligible-logout" variant=ButtonVariant::Text leading=IconName::Logout
                 on_press=move |_| {
                     leptos::task::spawn_local(async move {
                         let _ = session.sign_out().await;
@@ -333,10 +396,7 @@ fn Unavailable() -> impl IntoView {
     focus_target("main");
     view! {
         <Centered>
-            <Heading level=HeadingLevel::H1>"Chưa thể xác minh phiên"</Heading>
-            <Text role=TypeRole::Body>
-                "Chưa kết nối được để kiểm tra phiên. Hãy thử lại."
-            </Text>
+            <Heading level=HeadingLevel::H1>"Chưa kiểm tra được phiên"</Heading>
             <Button id="staff-read" variant=ButtonVariant::Filled leading=IconName::Refresh
                 on_press=move |_| session.refresh()>"Thử lại"</Button>
         </Centered>
@@ -349,6 +409,7 @@ fn Unavailable() -> impl IntoView {
 fn Shell() -> impl IntoView {
     let session = AdminSession::get();
     let reauth = Reauth::provide();
+    identity::OwnProfile::provide();
     let store = members::MembersStore::provide();
     let mod_store = moderation::ModerationStore::provide();
     let fb_store = feedback::FeedbackStore::provide();
@@ -525,9 +586,9 @@ fn Shell() -> impl IntoView {
         >
             {move || session.degraded.get().then(|| view! {
                 <vink_ui::Banner tone=vink_ui::Tone::Warning
-                    message="Chưa thể xác minh lại phiên quản trị. Hãy kiểm tra phiên trước khi tiếp tục." />
+                    message=connection_lost(api::last_answer_at().as_deref()) />
                 <Button id="staff-read" variant=ButtonVariant::Tonal leading=IconName::Refresh
-                    on_press=move |_| if !session.checking.get_untracked() { session.refresh() }>"Kiểm tra lại"</Button>
+                    on_press=move |_| if !session.checking.get_untracked() { session.refresh() }>"Thử lại"</Button>
             })}
             <main id="main" class="vk-admin-main" tabindex="-1">
                 <Routes fallback=pages::NotFound>
@@ -570,6 +631,15 @@ mod tests {
         assert!(!current("/", "/system"));
     }
 
+    #[test]
+    fn a_lost_connection_never_invents_the_age_of_the_data() {
+        assert_eq!(connection_lost(None), "Mất kết nối.");
+        assert_eq!(
+            connection_lost(Some("không phải thời điểm")),
+            "Mất kết nối."
+        );
+    }
+
     /// Q13: exactly four groups, each a route the router serves.
     #[test]
     fn the_four_groups_are_the_routed_destinations() {
@@ -577,7 +647,7 @@ mod tests {
         let labels: Vec<_> = GROUPS.iter().map(|group| group.label).collect();
         assert_eq!(
             labels,
-            ["Thành viên", "Kiểm duyệt & AI", "Phản hồi", "Hệ thống"]
+            ["Kiểm duyệt & AI", "Thành viên", "Phản hồi", "Hệ thống"]
         );
         for group in &GROUPS {
             assert!(

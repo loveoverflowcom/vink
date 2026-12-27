@@ -1,11 +1,13 @@
 //! Re-authentication (#747 Q14). The App refuses a sensitive operation with
 //! `403 reauthentication_required` when the session signed in more than five minutes ago. The
 //! dialog runs the same two-factor sign-in; once the App issued the fresh session, the operation
-//! the person already confirmed is sent again once. Dismissing the dialog drops it.
+//! the person already confirmed is sent again once. Dismissing the dialog drops it. The dialog
+//! names that operation and the Admin who signs in (#1353).
 
 use leptos::prelude::*;
 use vink_ui::{Dialog, DialogRole, DismissPolicy, DismissReason};
 
+use crate::identity::OwnIdentity;
 use crate::session::AdminSession;
 use crate::sign_in::TwoStepSignIn;
 
@@ -14,6 +16,8 @@ pub struct Reauth {
     session: AdminSession,
     open: RwSignal<bool>,
     in_flight: RwSignal<bool>,
+    /// The operation that waits, as the person confirmed it; empty when only the sign-in is wanted.
+    task: RwSignal<String>,
     retry: StoredValue<Option<(String, Callback<()>)>>,
 }
 
@@ -23,6 +27,7 @@ impl Reauth {
             session: AdminSession::get(),
             open: RwSignal::new(false),
             in_flight: RwSignal::new(false),
+            task: RwSignal::new(String::new()),
             retry: StoredValue::new(None),
         };
         provide_context(reauth);
@@ -33,12 +38,13 @@ impl Reauth {
         expect_context::<Self>()
     }
 
-    /// Opens the dialog; `retry` runs once after a successful sign-in.
-    pub fn request(self, retry: Option<Callback<()>>) {
+    /// Opens the dialog for `task`; `retry` runs once after a successful sign-in.
+    pub fn request(self, task: &str, retry: Option<Callback<()>>) {
         if self.open.get_untracked() {
             return;
         }
         self.retry.set_value(self.session.principal().zip(retry));
+        self.task.set(task.to_owned());
         self.open.set(true);
     }
 
@@ -69,14 +75,13 @@ pub fn ReauthDialog() -> impl IntoView {
             open=reauth.open
             role=DialogRole::Dialog
             title=Signal::stored("Xác thực lại".to_string())
-            context=Signal::stored(
-                "Thao tác này cần đăng nhập lại.".to_string(),
-            )
+            context=reauth.task
             dismiss=DismissPolicy::EscapeOnly
             block_dismiss=reauth.in_flight
             on_dismiss=move |_: DismissReason| reauth.close()
         >
             {move || reauth.open.get().then(|| view! {
+                <OwnIdentity name_id="reauth-admin-name" />
                 <TwoStepSignIn id="reauth" in_flight=reauth.in_flight
                     on_cancel=move |_| reauth.close() on_signed_in=done />
             })}

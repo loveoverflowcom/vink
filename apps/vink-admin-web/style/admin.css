@@ -115,7 +115,8 @@ body {
   min-inline-size: 0;
 }
 
-.vk-admin-sign-in > .vk-ui-compact-stepper { margin-block-end: var(--vk-space-2); }
+.vk-admin-sign-in > .vk-ui-compact-stepper { flex-wrap: wrap; margin-block-end: var(--vk-space-2); }
+.vk-admin-person + .vk-admin-sign-in { margin-block-start: var(--vk-space-4); }
 
 .vk-admin-auth-heading {
   display: grid;
@@ -231,6 +232,9 @@ body {
 .vk-admin-group-card {
   display: grid;
   grid-template-columns: auto 1fr;
+  align-content: start;
+  box-sizing: border-box;
+  block-size: 100%;
   gap: var(--vk-space-1) var(--vk-space-3);
   padding: var(--vk-space-4);
   border-radius: var(--vk-radius-md);
@@ -249,16 +253,44 @@ body {
 }
 
 .vk-admin-group-card__icon {
-  grid-row: span 2;
   color: var(--vk-primary);
 }
 
 .vk-admin-group-card__label {
+  align-self: center;
   font-weight: 600;
 }
 
-.vk-admin-group-card__summary {
+.vk-admin-group-card__fact {
+  grid-column: 2;
   color: var(--vk-on-surface-variant);
+}
+
+.vk-admin-group-card__fact:empty { display: none; }
+
+/* One person: avatar, name and `@địa chỉ`. */
+.vk-admin-person {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-3);
+  min-inline-size: 0;
+}
+
+.vk-admin-person__text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-person__name { font-weight: 600; }
+
+.vk-admin-person__handle {
+  margin: 0;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
 }
 
 .vk-admin-actions {
@@ -371,7 +403,6 @@ body {
 .vk-admin-system-tools {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--vk-space-3);
 }
 
 .vk-admin-system-link {
@@ -380,10 +411,9 @@ body {
   justify-content: space-between;
   gap: var(--vk-space-2);
   min-block-size: 48px;
-  padding: var(--vk-space-3) var(--vk-space-6);
-  border-radius: var(--vk-radius-md);
+  padding-block: var(--vk-space-2);
+  border-radius: var(--vk-radius-sm);
   color: var(--vk-on-surface);
-  background: var(--vk-surface-container-low);
   font-weight: 600;
   text-decoration: none;
 }
@@ -395,23 +425,12 @@ body {
   outline-offset: 2px;
 }
 
-#system-audit-link {
-  color: var(--vk-on-primary-container);
-  background: var(--vk-primary-container);
-}
-
 #staff-session-facts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(11rem, 40%)), 1fr));
   gap: var(--vk-space-3);
 }
 
 #staff-session-facts dd { font-weight: 600; margin: 0; }
-
-.vk-admin-deadline {
-  padding: var(--vk-space-3);
-  background: var(--vk-surface-container);
-  border-radius: var(--vk-radius-sm);
-}
 
 #system-status { container-type: inline-size; }
 #system-status-facts { grid-template-columns: minmax(0, 1fr); }
@@ -440,13 +459,73 @@ body {
 }
 
 .vk-admin-filters > .vk-admin-actions { align-self: end; }
+/* The list of people lies over the filters below it, so nothing moves while the Admin types. */
+.vk-admin-picker {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.vk-admin-picker > .vk-admin-summary:empty { display: none; }
+
+.vk-admin-picker__options {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  max-block-size: 20rem;
+  margin: var(--vk-space-1) 0 0;
+  padding: var(--vk-space-1);
+  overflow-y: auto;
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: var(--vk-radius-sm);
+  background: var(--vk-surface-container-high);
+  list-style: none;
+}
+
+.vk-admin-picker__options[hidden] { display: none; }
+
+.vk-admin-picker__option {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding: var(--vk-space-1) var(--vk-space-3);
+  border-radius: var(--vk-radius-sm);
+  cursor: pointer;
+}
+
+.vk-admin-picker__option:hover {
+  background-image: linear-gradient(var(--vk-state-hover), var(--vk-state-hover));
+}
+
+.vk-admin-picker__option[aria-selected="true"] {
+  background-color: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: -2px;
+}
+
+.vk-admin-picker__option[aria-selected="true"] .vk-admin-person__handle { color: inherit; }
+
+.vk-admin-picker__label {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+}
+
+.vk-admin-picker__chosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+  min-block-size: 48px;
+}
+
 #audit-list .vk-admin-facts { grid-template-columns: minmax(0, 1fr); }
 #audit-list .vk-admin-event { background: var(--vk-surface-container-low); }
 #audit-list .vk-admin-code { font-size: var(--vk-type-label-size); }
 
 @container (min-width: 36rem) {
   .vk-admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vk-admin-filters > .vk-ui-field:first-child,
+  .vk-admin-filters > .vk-admin-picker,
   .vk-admin-audit-dates,
   .vk-admin-filters > .vk-admin-actions { grid-column: 1 / -1; }
   .vk-admin-audit-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -455,7 +534,7 @@ body {
 
 @container (min-width: 55rem) {
   .vk-admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) 24rem; }
-  .vk-admin-filters > .vk-ui-field:first-child,
+  .vk-admin-filters > .vk-admin-picker,
   .vk-admin-filters > .vk-admin-actions { grid-column: auto; }
   .vk-admin-audit-dates { grid-column: span 2; }
 
@@ -475,7 +554,6 @@ body {
   #audit-list dt:nth-of-type(1) { grid-area: 1 / 1; }
   #audit-list dt:nth-of-type(2) { grid-area: 1 / 2; }
   #audit-list dt:nth-of-type(3) { grid-area: 1 / 3; }
-  #audit-list dd:nth-of-type(4) { grid-column: span 2; }
 }
 
 @container (max-width: 22rem) {
@@ -619,22 +697,15 @@ body {
   color: var(--vk-on-primary-container);
 }
 
-.vk-admin-card-icon[data-kind="seat"] {
+.vk-admin-card-icon:is([data-kind="seat"], [data-kind="account"], [data-kind="group"]) {
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
 
 .vk-admin-status-box {
+  margin: 0;
+  overflow-wrap: anywhere;
   padding: var(--vk-space-4);
-  border-radius: var(--vk-radius-md);
-  background: var(--vk-bg-page);
-}
-
-.vk-admin-groups-box {
-  display: flex;
-  flex-direction: column;
-  gap: var(--vk-space-2);
-  padding: var(--vk-space-3);
   border-radius: var(--vk-radius-md);
   background: var(--vk-bg-page);
 }
@@ -747,13 +818,6 @@ body {
 .vk-admin-code {
   font-family: var(--vk-font-code);
   overflow-wrap: anywhere;
-}
-
-.vk-admin-status-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--vk-space-2) var(--vk-space-3);
 }
 
 .vk-admin-loading {
@@ -941,12 +1005,6 @@ body {
   font-size: var(--vk-type-body-size);
   line-height: var(--vk-type-body-line-height);
   font-weight: 600;
-}
-
-.vk-admin-emergency-banner__desc {
-  margin: 0;
-  font-size: var(--vk-type-caption-size);
-  line-height: var(--vk-type-caption-line-height);
 }
 
 .vk-admin-auto-strip {

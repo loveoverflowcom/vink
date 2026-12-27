@@ -10,7 +10,7 @@ const [site, port, apiPort] = process.argv.slice(2);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
-  '.txt': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp',
 };
 const security = {
   'content-security-policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; " +

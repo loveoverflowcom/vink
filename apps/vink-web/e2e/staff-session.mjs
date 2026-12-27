@@ -70,12 +70,15 @@ export function ageStaffSessions(minutes) {
   return updateStaffSessions(`created_at = created_at - interval '${minutes} minutes'`);
 }
 
-/** Gives the visible Admin tab a real near-term expiry to observe. */
-export function shortenStaffSessions() {
-  return updateStaffSessions(`expires_at = now() + interval '12 seconds'`);
+/** Gives the visible Admin tab a real near-term expiry to observe. With `username`, only that
+ * person's sessions end; other signed-in Admins keep theirs. */
+export function shortenStaffSessions(username) {
+  if (username !== undefined) assert.match(username, /^[a-z0-9]+$/);
+  return updateStaffSessions(`expires_at = now() + interval '12 seconds'`,
+    username && `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
 }
 
-function updateStaffSessions(update) {
+function updateStaffSessions(update, owner = '') {
   const db = identityScratch && new URL(identityScratch);
   if (!db || db.pathname !== '/vink_verify_web_identity' ||
       !['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname))
@@ -90,7 +93,7 @@ function updateStaffSessions(update) {
       PGPASSWORD: decodeURIComponent(db.password),
     },
     input: `UPDATE sessions SET ${update}
-             WHERE purpose = 'staff' AND revoked_at IS NULL RETURNING 1;`,
+             WHERE purpose = 'staff' AND revoked_at IS NULL ${owner} RETURNING 1;`,
     encoding: 'utf8',
   }).trim().split('\n').filter(Boolean).length;
 }

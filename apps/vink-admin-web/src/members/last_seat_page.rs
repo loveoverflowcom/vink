@@ -305,7 +305,7 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
                     });
                     let id_retry = id.clone();
-                    reauth.request(Some(Callback::new(move |_| {
+                    reauth.request("Thu hồi ghế Admin cuối", Some(Callback::new(move |_| {
                         let Some(new_scope) = store.session.scope() else {
                             return;
                         };
@@ -500,7 +500,7 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
                     });
                     let id_retry = id.clone();
-                    reauth.request(Some(Callback::new(move |_| {
+                    reauth.request("Thu hồi ghế Admin cuối", Some(Callback::new(move |_| {
                         let Some(new_scope) = store.session.scope() else {
                             return;
                         };
