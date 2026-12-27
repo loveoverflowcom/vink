@@ -163,6 +163,42 @@ impl Ask {
         self.title().trim_end_matches('?').to_owned()
     }
 
+    /// The button that confirms. “Tiếp tục” where the App always asks for a recent sign-in next.
+    pub const fn confirm(&self) -> &'static str {
+        match self {
+            Self::ResumeAutomation | Self::Appoint(_) | Self::Renew(_) | Self::AddSeat(_) => {
+                "Tiếp tục"
+            }
+            Self::PauseAutomation => "Dừng ngay",
+            _ => self.act(),
+        }
+    }
+
+    /// The action itself, on the last button of a second sign-in.
+    pub const fn act(&self) -> &'static str {
+        match self {
+            Self::RejectComment => "Từ chối",
+            Self::HideComment => "Ẩn nhận xét",
+            Self::RestoreComment => "Khôi phục",
+            Self::RemoveComment => "Gỡ bỏ",
+            Self::Unpublish => "Thu hồi",
+            Self::CorrectToApproved => "Đổi thành duyệt",
+            Self::CorrectToRejected => "Đổi thành từ chối",
+            Self::TakeOver(_) => "Tiếp quản",
+            Self::Release => "Thôi duyệt",
+            Self::UpholdAppeal => "Giữ nguyên",
+            Self::ReverseAppeal => "Đảo quyết định",
+            Self::PauseAutomation => "Dừng",
+            Self::ResumeAutomation => "Chạy lại",
+            Self::ReviewPolicy => "Đổi chế độ",
+            Self::Appoint(_) => "Bổ nhiệm",
+            Self::Renew(_) => "Gia hạn",
+            Self::RevokeModerator(_) => "Thu hồi quyền",
+            Self::AddSeat(_) => "Cấp ghế",
+            Self::RemoveSeat { .. } => "Thu hồi ghế",
+        }
+    }
+
     /// What follows from confirming; empty when the title already says all of it.
     pub fn consequence(&self) -> String {
         match self {
@@ -218,7 +254,6 @@ impl Ask {
                 | Self::RemoveComment
                 | Self::Unpublish
                 | Self::CorrectToRejected
-                | Self::UpholdAppeal
                 | Self::PauseAutomation
                 | Self::RevokeModerator(_)
                 | Self::RemoveSeat { .. }
@@ -377,5 +412,9 @@ mod tests {
             "Bổ nhiệm Bùi Đăng Khoa làm Moderator"
         );
         assert_eq!(Ask::TakeOver(None).consequence(), "");
+        // The dialog leads to the second sign-in; the action is named where it really happens.
+        let appoint = Ask::Appoint("Bùi Đăng Khoa".into());
+        assert_eq!((appoint.confirm(), appoint.act()), ("Tiếp tục", "Bổ nhiệm"));
+        assert_eq!(Ask::PauseAutomation.confirm(), "Dừng ngay");
     }
 }

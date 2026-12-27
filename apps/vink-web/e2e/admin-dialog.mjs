@@ -47,7 +47,9 @@ export async function dialogFits(page, id, check) {
           await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
           const fits = await page.eval(`(() => {
             const dialog = document.getElementById(${JSON.stringify(id)}), box = dialog.getBoundingClientRect();
-            const wide = [dialog, ...dialog.querySelectorAll('*')].filter(el => el.getClientRects().length)
+            // The code input is wider than its control on purpose; the control itself clips it.
+            const clipped = (el) => el.matches('[data-otp] .vk-ui-field__control > input');
+            const wide = [dialog, ...dialog.querySelectorAll('*')].filter(el => el.getClientRects().length && !clipped(el))
               .some(el => { const b = el.getBoundingClientRect(); return b.width > 1 && (b.left < box.left - 1 || b.right > box.right + 1); });
             return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && !wide;
           })()`);

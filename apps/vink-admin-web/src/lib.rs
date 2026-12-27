@@ -14,8 +14,8 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::hooks::use_location;
 use leptos_router::path;
 use vink_ui::{
-    AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, Heading, HeadingLevel, IconName,
-    LoadingIndicator, NavDestination, NavigationRail, Stack, Text, TopBar, TypeRole, UiRoot,
+    AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, IconName, LoadingIndicator,
+    NavDestination, NavigationRail, Stack, Text, TopBar, TypeRole, UiRoot,
 };
 
 pub mod api;
@@ -343,7 +343,7 @@ fn SessionEnded() -> impl IntoView {
         } else {
             view! {
                 <Centered>
-                    <Heading level=HeadingLevel::H1 id="staff-expired-title">"Phiên quản trị đã hết"</Heading>
+                    <pages::PageState icon=IconName::Lock title="Phiên quản trị đã hết" title_id="staff-expired-title">
                     {unsent.then(|| view! {
                         <div id="staff-expired-unsent">
                             <Text role=TypeRole::Body>"Chữ đang viết chưa được gửi."</Text>
@@ -354,6 +354,7 @@ fn SessionEnded() -> impl IntoView {
                             signing_in.set(true);
                             focus_target("staff-sign-in-username");
                         }>"Đăng nhập lại"</Button>
+                    </pages::PageState>
                 </Centered>
             }
             .into_any()
@@ -367,7 +368,7 @@ fn Ineligible() -> impl IntoView {
     focus_target("main");
     view! {
         <Centered>
-            <Heading level=HeadingLevel::H1>"Ghế Admin của bạn đã bị thu hồi"</Heading>
+            <pages::PageState icon=IconName::Block title="Ghế Admin của bạn đã bị thu hồi" title_id="staff-ineligible-title">
             {move || session.last_seat_revoked.get().then(|| view! {
                 <div id="last-seat-revoked-notice">
                     <vink_ui::InlineNotice
@@ -377,7 +378,7 @@ fn Ineligible() -> impl IntoView {
                     />
                 </div>
             })}
-            <a id="staff-to-product" class=ButtonVariant::Filled.classes() href=PRODUCT_ORIGIN>
+            <a id="staff-to-product" class=ButtonVariant::Tonal.classes() href=PRODUCT_ORIGIN>
                 <span class="vk-ui-button__label">"Về vink.forum"</span>
             </a>
             <Button id="staff-ineligible-logout" variant=ButtonVariant::Text leading=IconName::Logout
@@ -386,6 +387,7 @@ fn Ineligible() -> impl IntoView {
                         let _ = session.sign_out().await;
                     });
                 }>"Đăng xuất"</Button>
+            </pages::PageState>
         </Centered>
     }
 }
@@ -396,9 +398,10 @@ fn Unavailable() -> impl IntoView {
     focus_target("main");
     view! {
         <Centered>
-            <Heading level=HeadingLevel::H1>"Chưa kiểm tra được phiên"</Heading>
-            <Button id="staff-read" variant=ButtonVariant::Filled leading=IconName::Refresh
-                on_press=move |_| session.refresh()>"Thử lại"</Button>
+            <pages::PageState icon=IconName::Warning failed=true title="Chưa kiểm tra được phiên" title_id="staff-unavailable-title">
+                <Button id="staff-read" variant=ButtonVariant::Tonal leading=IconName::Refresh
+                    on_press=move |_| session.refresh()>"Thử lại"</Button>
+            </pages::PageState>
         </Centered>
     }
 }

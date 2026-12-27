@@ -5,23 +5,24 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::viewer_calendar_day;
 use vink_ui::{
-    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ChoiceOption, Dialog,
-    DialogRole, DismissPolicy, DismissReason, Heading, HeadingLevel, Icon, IconName, InlineNotice,
-    LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Select, SelectVariant, Space, Stack,
-    Surface, SurfaceTone, Text, Tone, TypeRole,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, Dialog, DialogRole,
+    DismissPolicy, DismissReason, Heading, HeadingLevel, Icon, IconName, IconSize, InlineNotice,
+    LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Space, Stack, Surface, SurfaceTone,
+    Text, Tone, TypeRole,
 };
 
 use super::state::{
     Action, InFlight, ModeratorOffer, SeatStatus, Seen, SubjectReads, SubjectTicket, WriteTicket,
     begin_subject_read, intent_still_valid, moderation_status, now_unix_seconds, seat_status,
-    term_expiry, terms_after,
+    term_expiry, term_label, terms_after,
 };
 use super::{MembersStore, browser_back};
 use crate::api::{self, Failure};
 use crate::ask::Ask;
 use crate::drafts::{Drafts, dialog_key};
 use crate::identity::avatar_image;
-use crate::moderation::shared::AskField;
+use crate::moderation::shared::{AskField, OptionCard, OptionCards};
+use crate::pages::PageState;
 use crate::reauth::Reauth;
 use crate::session::Answer;
 
@@ -39,8 +40,20 @@ struct PendingWrite {
     action: Action,
     ask: Ask,
     reason: String,
+    /// The chosen term, for the Admin who signs in again.
+    term: Option<&'static str>,
     expires_at: Option<String>,
     seen: Seen,
+}
+
+impl PendingWrite {
+    /// “Bổ nhiệm Bùi Đăng Khoa làm Moderator, 90 ngày”.
+    fn task(&self) -> String {
+        match self.term {
+            Some(term) => format!("{}, {}", self.ask.task(), term.to_lowercase()),
+            None => self.ask.task(),
+        }
+    }
 }
 
 fn standing_label(standing: &str) -> &'static str {
@@ -259,24 +272,28 @@ impl ProfileDesk {
                 p.as_ref()
                     .is_some_and(|m| m.appointment_expires_at.is_some())
             });
-            let offered: Vec<_> = self.terms().into_iter().map(|term| term.value).collect();
+            let offered: Vec<_> = self.terms().into_iter().map(|term| term.key).collect();
             let wanted = if had_end { "90d" } else { "indefinite" };
-            let term = offered
-                .iter()
-                .find(|key| *key == wanted)
-                .or_else(|| offered.last())
-                .cloned();
+            // A term too short to extend this one is not offered; the next longer one is.
+            let term = [wanted, "365d", "indefinite"]
+                .into_iter()
+                .find(|key| offered.contains(key))
+                .map(str::to_owned);
             self.term.set(term);
         }
         self.dialog.set(Some((action, ask)));
     }
 
-    fn terms(self) -> Vec<ChoiceOption> {
+    fn terms(self) -> Vec<OptionCard> {
         let current = self
             .profile
             .with_untracked(|p| p.as_ref().and_then(|m| m.appointment_expires_at.clone()));
         terms_after(current.as_deref(), now_unix_seconds())
-            .map(|(key, label)| ChoiceOption::new(key, label))
+            .map(|(key, label)| OptionCard {
+                key,
+                label,
+                detail: "",
+            })
             .collect()
     }
 
@@ -287,16 +304,16 @@ impl ProfileDesk {
         let Some(seen) = self.profile.with_untracked(|p| p.as_ref().map(Seen::of)) else {
             return;
         };
+        let term = self.term.get_untracked().filter(|_| action.has_term());
         let write = PendingWrite {
             target_id: self.principal_id.get_untracked(),
             action,
             ask,
             reason,
-            expires_at: self
-                .term
-                .get_untracked()
-                .filter(|_| action.has_term())
-                .and_then(|term| term_expiry(&term, now_unix_seconds())),
+            term: term.as_deref().and_then(term_label),
+            expires_at: term
+                .as_deref()
+                .and_then(|term| term_expiry(term, now_unix_seconds())),
             seen,
         };
         self.dialog_error.set(None);
@@ -398,8 +415,9 @@ impl ProfileDesk {
             Err(Failure::Reauthenticate) if first => {
                 self.dialog.set(None);
                 self.reauth.request(
-                    &write.ask.task(),
-                    Some(Callback::new(move |_| self.send(write.clone(), true))),
+                    &write.task(),
+                    write.ask.act(),
+                    Callback::new(move |_| self.send(write.clone(), true)),
                 );
             }
             Err(err) if err.ends_session() => {
@@ -502,17 +520,6 @@ pub fn ProfilePage() -> impl IntoView {
         <section id="profile-page" class="vk-admin-page" aria-labelledby="profile-heading">
             <div id="profile-back" class="vk-admin-backbar">
                 <crate::BackToList id="profile-back-btn" href="/members" label="Thành viên" on_back=go_back_to_list />
-                <Button
-                    id="profile-reload"
-                    variant=ButtonVariant::Outlined
-                    leading=IconName::Refresh
-                    state=Signal::derive(move || if desk.loading.get() {
-                        ActionState::pending("Đang đọc")
-                    } else {
-                        ActionState::Enabled
-                    })
-                    on_press=move |_| desk.reload()
-                >"Đọc lại"</Button>
             </div>
 
             {move || desk.load_error.get().map(|message| view! {
@@ -529,11 +536,18 @@ pub fn ProfilePage() -> impl IntoView {
 
             {move || match desk.profile.get() {
                 Some(member) => view! { <Profile desk member open_last_seat /> }.into_any(),
+                None if desk.missing.get() => view! {
+                    <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                        <PageState icon=IconName::Search title="Không tìm thấy thành viên này" title_id="admin-page-title">
+                            <a class=ButtonVariant::Tonal.classes() href="/members">
+                                <span class="vk-ui-button__label">"Về Thành viên"</span>
+                            </a>
+                        </PageState>
+                    </div>
+                }.into_any(),
                 None => view! {
                     <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                        <Heading level=HeadingLevel::H1 id="admin-page-title">
-                            {if desk.missing.get() { "Không tìm thấy thành viên này" } else { "Hồ sơ thành viên" }}
-                        </Heading>
+                        <Heading level=HeadingLevel::H1 id="admin-page-title">"Hồ sơ thành viên"</Heading>
                     </div>
                     {desk.loading.get().then(|| view! {
                         <div class="vk-admin-loading" role="status">
@@ -567,6 +581,7 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
     let state = desk.action_state();
     let offer = {
         let name = name.clone();
+        let only = moderation.offers().len() == 1;
         move |offer: ModeratorOffer| {
             let command = StoredValue::new(offer.command(&name));
             let state = if command.with_value(Option::is_none) {
@@ -579,11 +594,7 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
             view! {
                 <Button
                     id=offer.id()
-                    variant=if offer == ModeratorOffer::Revoke {
-                        ButtonVariant::Danger
-                    } else {
-                        ButtonVariant::Tonal
-                    }
+                    variant=offer.variant(only)
                     has_popup="dialog"
                     state
                     on_press=move |_| if let Some((action, ask)) = command.get_value() {
@@ -620,44 +631,52 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
             </div>
         </header>
 
-        <div class="vk-admin-profile-grid">
+        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
             <section id="profile-account" aria-labelledby="profile-account-title">
-                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
-                    <Stack gap=Space::S4>
-                        <CardTitle id="profile-account-title" icon=IconName::Person kind="account">"Tài khoản"</CardTitle>
-                        <dl id="profile-facts" class="vk-admin-facts">
+                <Stack gap=Space::S3>
+                    <Heading level=HeadingLevel::H2 id="profile-account-title">"Tài khoản"</Heading>
+                    <dl id="profile-facts" class="vk-admin-pairs">
+                        <div>
                             <dt>"Trạng thái"</dt>
                             <dd id="profile-standing" data-standing=member.standing.clone()>{standing_label(&member.standing)}</dd>
+                        </div>
+                        <div>
                             <dt>"Mã thành viên"</dt>
                             <dd><code class="vk-admin-code">{member.principal_id.clone()}</code></dd>
-                        </dl>
-                    </Stack>
-                </Surface>
+                        </div>
+                    </dl>
+                </Stack>
             </section>
+        </Surface>
 
-            <section id="profile-moderator" aria-labelledby="profile-moderator-title">
-                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
-                    <Stack gap=Space::S4>
-                        <CardTitle id="profile-moderator-title" icon=IconName::VerifiedUserOutline kind="mod">"Quyền Moderator"</CardTitle>
-                        <p class="vk-admin-status-box" id="moderator-status" data-state=moderation.key()>
-                            {moderation.line(viewer_calendar_day)}
-                        </p>
+        <div class="vk-admin-profile-grid">
+            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                <section id="profile-moderator" aria-labelledby="profile-moderator-title">
+                    <Stack gap=Space::S3>
+                        <div class="vk-admin-card-title">
+                            <Heading level=HeadingLevel::H2 id="profile-moderator-title">"Quyền Moderator"</Heading>
+                            <StatusChip id="moderator-status" state=moderation.key() chip=moderation.chip()
+                                line=moderation.line(viewer_calendar_day) />
+                        </div>
                         <NoticeSlot id="moderator-notice" notice=desk.mod_notice desk />
                         <div class="vk-admin-actions">
                             {moderation.offers().iter().map(|o| offer(*o)).collect_view()}
                         </div>
                     </Stack>
-                </Surface>
-            </section>
+                </section>
+            </Surface>
 
             {seat_card.then(|| view! {
-                <section id="profile-seat" aria-labelledby="profile-seat-title">
-                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
-                        <Stack gap=Space::S4>
-                            <CardTitle id="profile-seat-title" icon=IconName::LockOutline kind="seat">"Ghế Admin"</CardTitle>
-                            <p class="vk-admin-status-box" id="seat-status" data-state=move || seat.get().key()>
-                                {move || seat.get().line()}
-                            </p>
+                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                    <section id="profile-seat" aria-labelledby="profile-seat-title">
+                        <Stack gap=Space::S3>
+                            <div class="vk-admin-card-title">
+                                <Heading level=HeadingLevel::H2 id="profile-seat-title">"Ghế Admin"</Heading>
+                                {move || {
+                                    let seat = seat.get();
+                                    view! { <StatusChip id="seat-status" state=seat.key() chip=seat.chip() line=seat.line().to_owned() /> }
+                                }}
+                            </div>
                             <NoticeSlot id="seat-notice" notice=desk.seat_notice desk />
                             <div class="vk-admin-actions">
                                 {move || match seat.get() {
@@ -668,7 +687,7 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                                         >"Cấp ghế Admin"</Button>
                                     }.into_any(),
                                     SeatStatus::Held => view! {
-                                        <Button id="action-remove-seat" variant=ButtonVariant::Danger has_popup="dialog" state
+                                        <Button id="action-remove-seat" variant=ButtonVariant::Tonal has_popup="dialog" state
                                             on_press=move |_| desk.ask(Action::RemoveSeat, Ask::RemoveSeat {
                                                 name: seat_name.get_value(),
                                                 own: is_self,
@@ -677,7 +696,7 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                                     }.into_any(),
                                     // Only its holder can give up the last seat, in its own flow.
                                     SeatStatus::Only if is_self => view! {
-                                        <Button id="action-last-seat" variant=ButtonVariant::Danger state
+                                        <Button id="action-last-seat" variant=ButtonVariant::Tonal state
                                             on_press=move |_| open_last_seat.run(())
                                         >"Thu hồi ghế cuối"</Button>
                                     }.into_any(),
@@ -685,40 +704,40 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                                 }}
                             </div>
                         </Stack>
-                    </Surface>
-                </section>
-            })}
-
-            {(!groups.is_empty()).then(|| view! {
-                <section id="moderator-groups" aria-labelledby="profile-groups-title">
-                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
-                        <Stack gap=Space::S4>
-                            <CardTitle id="profile-groups-title" icon=IconName::Person kind="group">"Nhóm"</CardTitle>
-                            <ul class="vk-admin-chips" aria-labelledby="profile-groups-title">
-                                {move || groups.iter().map(|id| view! {
-                                    <li><span class="vk-admin-pill" data-kind="group">{store.group_name(id)}</span></li>
-                                }).collect_view()}
-                            </ul>
-                        </Stack>
-                    </Surface>
-                </section>
+                    </section>
+                </Surface>
             })}
         </div>
+
+        {(!groups.is_empty()).then(|| view! {
+            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                <section id="moderator-groups" aria-labelledby="profile-groups-title">
+                    <Stack gap=Space::S3>
+                        <Heading level=HeadingLevel::H2 id="profile-groups-title">"Nhóm"</Heading>
+                        <ul class="vk-admin-names" aria-labelledby="profile-groups-title">
+                            {move || groups.iter().map(|id| view! { <li>{store.group_name(id)}</li> }).collect_view()}
+                        </ul>
+                    </Stack>
+                </section>
+            </Surface>
+        })}
     }
 }
 
+/// The state of one authority: words first, tone and icon only repeat them.
 #[component]
-fn CardTitle(
+fn StatusChip(
     id: &'static str,
-    icon: IconName,
-    kind: &'static str,
-    children: Children,
+    state: &'static str,
+    chip: (&'static str, Option<IconName>),
+    line: String,
 ) -> impl IntoView {
+    let (tone, icon) = chip;
     view! {
-        <div class="vk-admin-card-title">
-            <span class="vk-admin-card-icon" data-kind=kind aria-hidden="true"><Icon name=icon /></span>
-            <Heading level=HeadingLevel::H2 role=TypeRole::Title id=id>{children()}</Heading>
-        </div>
+        <p class="vk-admin-pill" id=id data-state=state data-kind=tone>
+            {icon.map(|name| view! { <Icon name size=IconSize::Small /> })}
+            <span>{line}</span>
+        </p>
     }
 }
 
@@ -821,7 +840,7 @@ fn ActionDialog(desk: ProfileDesk) -> impl IntoView {
                     })
                     state=desk.action_state()
                     on_press=move |_| if !busy.get_untracked() { confirm() }
-                >"Xác nhận"</Button>
+                >{move || ask.with(|ask| ask.as_ref().map(Ask::confirm))}</Button>
             }
         >
             <Stack gap=Space::S4>
@@ -829,15 +848,13 @@ fn ActionDialog(desk: ProfileDesk) -> impl IntoView {
                     <InlineNotice tone=Tone::Error message />
                 })}
                 {move || has_term.get().then(|| view! {
-                    <Select
+                    <OptionCards
                         id="member-action-term"
-                        label="Thời hạn"
-                        variant=SelectVariant::Underline
+                        legend="Thời hạn"
                         options=desk.terms()
                         value=desk.term
-                        required=true
                         disabled=busy
-                        on_change=move |picked| desk.term.set(picked)
+                        on_change=Callback::new(move |picked: &'static str| desk.term.set(Some(picked.to_owned())))
                     />
                 })}
                 {move || field.get().map(|field| view! {

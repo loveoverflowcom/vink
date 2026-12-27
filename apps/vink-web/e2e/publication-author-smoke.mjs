@@ -674,7 +674,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await checkAdminNavigation(first, 1440, check);
   await second.goto(origin + '/system/audit-log');
   await adminState(second, 'active');
-  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Nhật ký quản trị' &&
+  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Nhật ký' &&
     await second.eval("document.querySelector('#admin-rail [data-destination=system]')?.getAttribute('aria-current')") === 'page',
     'a direct URL opens its page with its group current');
   await second.goto(origin + '/khong-co');

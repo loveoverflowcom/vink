@@ -87,8 +87,8 @@ pub fn Overview() -> impl IntoView {
     }
     view! {
         <section id="overview-page" class="vk-admin-page" aria-labelledby="admin-page-title">
-            <PausedBanner desk />
             <Heading level=HeadingLevel::H1 id="admin-page-title">"Tổng quan"</Heading>
+            <PausedBanner desk />
             <AutomationNotice desk />
             <ul class="vk-admin-groups" role="list">
                 {GROUPS.iter().map(|group| view! {
@@ -103,6 +103,9 @@ pub fn Overview() -> impl IntoView {
                                     {move || waiting.get().line()}
                                 </span>
                             })}
+                            <span class="vk-admin-group-card__chevron" aria-hidden="true">
+                                <vink_ui::Icon name=IconName::ExpandMore />
+                            </span>
                         </a>
                     </li>
                 }).collect_view()}
@@ -112,16 +115,38 @@ pub fn Overview() -> impl IntoView {
     }
 }
 
+/// A state that takes the whole page, or a whole list with `level` H2: what happened, at most one sentence, the way out.
+#[component]
+pub fn PageState(
+    icon: IconName,
+    title: &'static str,
+    title_id: &'static str,
+    #[prop(default = HeadingLevel::H1)] level: HeadingLevel,
+    /// Something failed, as opposed to something being gone.
+    #[prop(optional)]
+    failed: bool,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <div class="vk-admin-page-state">
+            <span class="vk-admin-page-state__icon" data-failed=failed.then_some("true") aria-hidden="true">
+                <vink_ui::Icon name=icon />
+            </span>
+            <Heading level id=title_id>{title}</Heading>
+            {children()}
+        </div>
+    }
+}
+
 #[component]
 pub fn NotFound() -> impl IntoView {
     view! {
         <section id="not-found-page" class="vk-admin-page" aria-labelledby="admin-page-title">
-            <Heading level=HeadingLevel::H1 id="admin-page-title">"Không tìm thấy trang này"</Heading>
-            <div class="vk-admin-actions">
+            <PageState icon=IconName::ExploreOutline title="Không tìm thấy trang này" title_id="admin-page-title">
                 <a id="not-found-home" class=ButtonVariant::Filled.classes() href="/">
                     <span class="vk-ui-button__label">"Về Tổng quan"</span>
                 </a>
-            </div>
+            </PageState>
         </section>
     }
 }

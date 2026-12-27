@@ -8,9 +8,7 @@ use std::time::Duration;
 
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
-use vink_ui::{
-    Avatar, AvatarKind, AvatarSize, FieldVariant, IconButton, IconName, TextField, TextInput,
-};
+use vink_ui::{Avatar, AvatarKind, AvatarSize, IconButton, IconName, TextField, TextInput};
 
 use super::state::is_uuid;
 use crate::api::{self, Failure, PersonRef};
@@ -228,7 +226,7 @@ pub fn PeoplePicker(
                     stop_timer();
                     search.update(Search::close);
                 }>
-                <TextField id label variant=FieldVariant::Underline placeholder="Tên hoặc @địa chỉ"
+                <TextField id label placeholder="Tên hoặc @địa chỉ"
                     autocomplete="off" input_ref=input value=text error on_input=typed />
                 <ul id=format!("{id}-options") class="vk-admin-picker__options" role="listbox"
                     aria-label=label hidden=move || !open.get()>

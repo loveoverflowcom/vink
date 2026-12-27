@@ -287,6 +287,17 @@ impl ModerationStatus {
         }
     }
 
+    /// Tone and icon of the status chip.
+    pub const fn chip(&self) -> (&'static str, Option<vink_ui::IconName>) {
+        use vink_ui::IconName as I;
+        match self {
+            Self::Until(_) | Self::Indefinite => ("ok", Some(I::Check)),
+            Self::Expired(_) => ("warn", Some(I::Schedule)),
+            Self::Suspended => ("warn", Some(I::Warning)),
+            Self::None | Self::Deleted => ("neutral", None),
+        }
+    }
+
     pub const fn offers(&self) -> &'static [ModeratorOffer] {
         match self {
             Self::None => &[ModeratorOffer::Appoint],
@@ -332,6 +343,17 @@ impl ModeratorOffer {
         }
     }
 
+    /// One filled button at most: the way in for someone without a working appointment.
+    pub const fn variant(self, only: bool) -> vink_ui::ButtonVariant {
+        use vink_ui::ButtonVariant as V;
+        match self {
+            Self::Appoint | Self::AppointAgain => V::Filled,
+            Self::Renew | Self::SetTerm => V::Tonal,
+            Self::Revoke if only => V::Tonal,
+            Self::Revoke => V::Text,
+        }
+    }
+
     /// The command and its dialog; none where the App would always refuse.
     pub fn command(self, name: &str) -> Option<(Action, Ask)> {
         let name = name.to_owned();
@@ -370,6 +392,16 @@ impl SeatStatus {
         }
     }
 
+    /// Tone and icon of the status chip.
+    pub const fn chip(self) -> (&'static str, Option<vink_ui::IconName>) {
+        use vink_ui::IconName as I;
+        match self {
+            Self::None => ("neutral", None),
+            Self::Held => ("ok", Some(I::Check)),
+            Self::Only => ("warn", Some(I::Key)),
+        }
+    }
+
     pub const fn key(self) -> &'static str {
         match self {
             Self::None => "none",
@@ -381,10 +413,10 @@ impl SeatStatus {
 
 /// The terms on offer: key, label and length in days (`None` is indefinite).
 pub const TERMS: [(&str, &str, Option<i64>); 4] = [
-    ("indefinite", "Vô hạn", None),
     ("30d", "30 ngày", Some(30)),
     ("90d", "90 ngày", Some(90)),
     ("365d", "1 năm", Some(365)),
+    ("indefinite", "Vô hạn", None),
 ];
 
 /// The App refuses a term that does not end later than `current`, so it is not offered.
@@ -400,6 +432,13 @@ pub fn terms_after(
             _ => true,
         })
         .map(|(key, label, _)| (key, label))
+}
+
+pub fn term_label(key: &str) -> Option<&'static str> {
+    TERMS
+        .iter()
+        .find(|(term, _, _)| *term == key)
+        .map(|(_, label, _)| *label)
 }
 
 /// The expiry to send for a chosen term; `None` is indefinite.
@@ -958,10 +997,10 @@ mod tests {
         assert_eq!(action, Action::Renew);
         assert_eq!(ask.title(), "Bổ nhiệm Khoa làm Moderator?");
         let keys = |current| -> Vec<_> { terms_after(current, NOW).map(|(key, _)| key).collect() };
-        assert_eq!(keys(None), ["indefinite", "30d", "90d", "365d"]);
+        assert_eq!(keys(None), ["30d", "90d", "365d", "indefinite"]);
         assert_eq!(
             keys(Some("2027-02-15T00:00:00Z")),
-            ["indefinite", "90d", "365d"]
+            ["90d", "365d", "indefinite"]
         );
         assert_eq!(keys(Some("2030-01-01T00:00:00Z")), ["indefinite"]);
         assert_eq!(term_expiry("indefinite", NOW), None);

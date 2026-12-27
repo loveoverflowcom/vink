@@ -18,7 +18,7 @@ use super::state::{
 use crate::api::{self, Automation, Failure};
 use crate::ask::{AUTOMATION_REASON as REASON, Ask};
 use crate::drafts::{Drafts, dialog_key};
-use crate::moderation::shared::AskField;
+use crate::moderation::shared::{AskField, OptionCard, OptionCards};
 use crate::reauth::Reauth;
 use crate::session::AdminSession;
 
@@ -91,7 +91,7 @@ impl AutomationDesk {
         Signal::derive(move || self.pending.get() || self.reading.get())
     }
 
-    fn action_state(self) -> Signal<ActionState> {
+    pub fn action_state(self) -> Signal<ActionState> {
         Signal::derive(move || {
             if self.pending.get() {
                 ActionState::pending("Đang lưu")
@@ -101,6 +101,30 @@ impl AutomationDesk {
                 ActionState::Enabled
             }
         })
+    }
+
+    /// “Đổi chế độ duyệt” from a page without its own switch: the dialog starts at the mode the
+    /// App reports and waits for another one.
+    pub fn ask_policy(self) {
+        if let Some(current) = self.state.with_untracked(|s| s.clone()) {
+            let policy = current
+                .work_review_policy
+                .unwrap_or(api::WorkReviewPolicy::Human);
+            self.ask(AutomationIntent::Policy(policy));
+        }
+    }
+
+    /// Changes whenever the App answered with another version of the record.
+    pub fn version(self) -> Memo<Option<i64>> {
+        Memo::new(move |_| self.state.with(|s| s.as_ref().map(|s| s.version)))
+    }
+
+    /// Whether the open dialog asks for something the App would not refuse as unchanged.
+    fn would_change(self) -> bool {
+        match (self.confirm.get(), self.state.get()) {
+            (Some(intent), Some(current)) => intent.changes(&current),
+            _ => true,
+        }
     }
 
     fn ask(self, intent: AutomationIntent) {
@@ -301,8 +325,9 @@ impl AutomationDesk {
             pending.set(false);
             confirm.set(None);
             reauth.request(
-                &intent.ask().task(),
-                Some(Callback::new(move |_| self.replay(command.clone()))),
+                &intent.task(),
+                intent.ask().act(),
+                Callback::new(move |_| self.replay(command.clone())),
             );
         });
     }
@@ -315,12 +340,10 @@ pub fn PausedBanner(desk: AutomationDesk) -> impl IntoView {
     view! {
         <Show when=move || desk.paused()>
             <div class="vk-admin-emergency-banner" role="alert">
-                <span class="vk-admin-emergency-banner__icon" aria-hidden="true">
-                    <Icon name=IconName::Error />
-                </span>
-                <div class="vk-admin-emergency-banner__body">
-                    <p class="vk-admin-emergency-banner__title">"Đang dừng tự động duyệt"</p>
-                </div>
+                <p class="vk-admin-emergency-banner__title">
+                    <Icon name=IconName::Warning />
+                    <span>"Đang dừng tự động duyệt"</span>
+                </p>
                 <div class="vk-admin-auto-strip__actions">
                     <Button
                         id="automation-resume"
@@ -346,6 +369,13 @@ pub fn AutomationNotice(desk: AutomationDesk) -> impl IntoView {
         </div>
     }
 }
+
+/// From the least to the most human work, as the dialog lists them.
+const DIALOG_POLICIES: [api::WorkReviewPolicy; 3] = [
+    api::WorkReviewPolicy::Ai,
+    api::WorkReviewPolicy::Hybrid,
+    api::WorkReviewPolicy::Human,
+];
 
 /// The one confirmation of an automation change.
 #[component]
@@ -382,6 +412,8 @@ pub fn AutomationDialog(desk: AutomationDesk) -> impl IntoView {
             id="automation-confirm"
             open=Signal::derive(move || confirm.with(Option::is_some))
             role=DialogRole::AlertDialog
+            icon=IconName::Warning
+            icon_tone=vink_ui::DialogIconTone::Danger
             title=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::title)).unwrap_or_default())
             context=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::consequence)).unwrap_or_default())
             dismiss=DismissPolicy::EscapeOnly
@@ -395,28 +427,47 @@ pub fn AutomationDialog(desk: AutomationDesk) -> impl IntoView {
                         ActionState::Enabled
                     })
                     on_press=move |_| if !pending.get_untracked() { close() }>"Hủy"</Button>
-                <Button id="automation-confirm-action" state=desk.action_state()
+                <Button id="automation-confirm-action"
+                    state=Signal::derive(move || {
+                        let state = desk.action_state().get();
+                        if matches!(state, ActionState::Enabled) && !desk.would_change() {
+                            ActionState::Disabled { reason: None }
+                        } else {
+                            state
+                        }
+                    })
                     variant=Signal::derive(move || if ask.with(|ask| ask.as_ref().is_some_and(Ask::danger)) {
                         ButtonVariant::Danger
                     } else {
                         ButtonVariant::Filled
                     })
-                    on_press=move |_| submit()>"Xác nhận"</Button>
+                    on_press=move |_| submit()>{move || ask.with(|ask| ask.as_ref().map(Ask::confirm))}</Button>
             }
         >
             <div id="automation-confirm-body"
                 data-intent=move || confirm.get().map(AutomationIntent::key)
                 data-step-up=move || confirm.get().map(|i| if i.requires_step_up() { "true" } else { "false" })>
                 <Stack gap=Space::S3>
-                    {move || match confirm.get() {
-                        Some(AutomationIntent::Policy(policy)) => Some(view! {
-                            <dl class="vk-admin-facts">
-                                <dt>"Chế độ mới"</dt>
-                                <dd>{policy_label(policy)}</dd>
-                            </dl>
-                        }),
-                        _ => None,
-                    }}
+                    {move || (ask.get() == Some(Ask::ReviewPolicy)).then(|| view! {
+                        <OptionCards
+                            id="automation-policy-option"
+                            legend="Chế độ duyệt tác phẩm"
+                            legend_hidden=true
+                            options=DIALOG_POLICIES.into_iter().map(|policy| OptionCard {
+                                key: policy_key(policy),
+                                label: policy_label(policy),
+                                detail: policy_help(policy),
+                            }).collect()
+                            value=Signal::derive(move || confirm.with(|intent| match intent {
+                                Some(AutomationIntent::Policy(policy)) => Some(policy_key(*policy).to_owned()),
+                                _ => None,
+                            }))
+                            disabled=pending
+                            on_change=Callback::new(move |key: &'static str| {
+                                confirm.set(parse_policy(key).map(AutomationIntent::Policy));
+                            })
+                        />
+                    })}
                     <AskField id="automation-reason" field=REASON text error />
                 </Stack>
             </div>

@@ -277,7 +277,8 @@ pub fn AppealPage() -> impl IntoView {
             verdict,
             reason: message.get_untracked().trim().to_owned(),
         };
-        let task = verdict_ask(verdict).task();
+        let ask = verdict_ask(verdict);
+        let (task, act) = (ask.task(), ask.act());
         leptos::task::spawn_local(async move {
             let reply = api::conclude_appeal(
                 &cmd.appeal_id,
@@ -299,7 +300,8 @@ pub fn AppealPage() -> impl IntoView {
             }
             reauth.request(
                 &task,
-                Some(Callback::new(move |_| {
+                act,
+                Callback::new(move |_| {
                     let Some(scope) = store.session.scope() else {
                         return;
                     };
@@ -359,7 +361,7 @@ pub fn AppealPage() -> impl IntoView {
                             }
                         }
                     });
-                })),
+                }),
             );
         });
     });

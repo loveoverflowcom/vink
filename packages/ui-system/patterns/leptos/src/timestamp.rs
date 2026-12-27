@@ -15,6 +15,8 @@ pub enum TimeMode {
     Date,
     Absolute,
     CompactDot,
+    /// `14:12 hôm nay`; a day further away than yesterday or tomorrow is written out.
+    Day,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -134,6 +136,16 @@ pub fn provide_display_clock(visible: Signal<bool>) {
     let _ = visible;
 }
 
+fn near_day(at: OffsetDateTime, today: time::Date) -> String {
+    let day = match (at.date() - today).whole_days() {
+        0 => "hôm nay",
+        -1 => "hôm qua",
+        1 => "ngày mai",
+        _ => return absolute(at),
+    };
+    format!("{:02}:{:02} {day}", at.hour(), at.minute())
+}
+
 fn day_group(day: time::Date, today: time::Date) -> &'static str {
     match (today - day).whole_days() {
         0 => "Hôm nay",
@@ -220,6 +232,10 @@ pub fn Timestamp(
                 TimeMode::Absolute => absolute(value.at),
                 TimeMode::CompactDot => absolute_dot(value.at),
                 TimeMode::Date => calendar_date(value.at),
+                TimeMode::Day => clock
+                    .day
+                    .get()
+                    .map_or_else(|| absolute(value.at), |today| near_day(value.at, today)),
             }
         })
     });
@@ -249,6 +265,21 @@ pub fn Timestamp(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_near_day_is_named_by_its_civil_date() {
+        let at =
+            |s| OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).unwrap();
+        let today = at("2026-12-26T09:00:00+07:00").date();
+        for (instant, label) in [
+            ("2026-12-26T00:05:00+07:00", "00:05 hôm nay"),
+            ("2026-12-25T23:59:00+07:00", "23:59 hôm qua"),
+            ("2026-12-27T06:12:00+07:00", "06:12 ngày mai"),
+            ("2026-12-24T16:20:00+07:00", "16:20, 24/12/2026"),
+        ] {
+            assert_eq!(near_day(at(instant), today), label);
+        }
+    }
 
     #[test]
     fn inbox_groups_by_civil_day_across_dst() {

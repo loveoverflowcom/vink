@@ -5,15 +5,16 @@
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason,
-    FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, RecoveryAction, RecoveryIntent,
-    Space, Stack, Surface, SurfaceTone, TextArea, TextInput, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, Heading,
+    HeadingLevel, IconName, InlineNotice, RecoveryAction, RecoveryIntent, Space, Stack, Surface,
+    SurfaceTone, TextArea, TextInput, Tone, TypeRole,
 };
 
 use super::state::{ProvenanceKind, group_work_history, outcome_label};
 use crate::api::{self, Failure};
 use crate::ask::{Ask, Field};
 use crate::drafts::{Drafts, dialog_key};
+use crate::pages::PageState;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionNotice {
@@ -97,12 +98,12 @@ pub fn AskDialog(
                         ButtonVariant::Filled
                     })
                     state=Signal::derive(move || if busy.get() {
-                        ActionState::pending("Đang lưu")
+                        ActionState::pending("Đang gửi…")
                     } else {
                         ActionState::Enabled
                     })
                     on_press=move |_| confirm()
-                >"Xác nhận"</Button>
+                >{move || ask.with(|ask| ask.as_ref().map(Ask::confirm))}</Button>
             }
         >
             {move || field.get().map(|field| view! {
@@ -125,7 +126,6 @@ pub fn AskField(
             <TextArea
                 id
                 label=field.label()
-                variant=FieldVariant::Underline
                 value=text
                 required=true
                 rows=3
@@ -139,6 +139,49 @@ pub fn AskField(
             />
             <p class="vk-admin-char-count">{move || text.with(|text| field.count(text))}</p>
         </Stack>
+    }
+}
+
+/// One choice of [`OptionCards`]: its key, its name and, when needed, what it means.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OptionCard {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub detail: &'static str,
+}
+
+/// Native radios as filled cards, one below the other, inside a dialog. Each radio has the id
+/// `{id}-{key}`.
+#[component]
+pub fn OptionCards(
+    id: &'static str,
+    legend: &'static str,
+    /// The dialog title already names the choice.
+    #[prop(optional)]
+    legend_hidden: bool,
+    options: Vec<OptionCard>,
+    #[prop(into)] value: Signal<Option<String>>,
+    #[prop(into)] disabled: Signal<bool>,
+    on_change: Callback<&'static str>,
+) -> impl IntoView {
+    view! {
+        <fieldset id=id class="vk-admin-options">
+            <legend class=if legend_hidden { "vk-ui-visually-hidden" } else { "vk-ui-field__label" }>{legend}</legend>
+            {options.into_iter().map(|OptionCard { key, label, detail }| {
+                let input = format!("{id}-{key}");
+                let detail_id = (!detail.is_empty()).then(|| format!("{input}-detail"));
+                view! {
+                    <label class="vk-admin-option" for=input.clone()>
+                        <input type="radio" id=input.clone() name=id value=key aria-describedby=detail_id.clone()
+                            prop:checked=move || value.with(|v| v.as_deref() == Some(key))
+                            disabled=disabled
+                            on:change=move |_| on_change.run(key) />
+                        <span class="vk-admin-option__label">{label}</span>
+                        {detail_id.map(|id| view! { <span class="vk-admin-option__detail" id=id aria-hidden="true">{detail}</span> })}
+                    </label>
+                }
+            }).collect_view()}
+        </fieldset>
     }
 }
 
@@ -457,13 +500,10 @@ pub fn LoadErrorView(
     match problem {
         LoadProblem::Missing => view! {
             <div id=id data-missing="true">
-                <Stack gap=Space::S3>
-                    <Heading level=HeadingLevel::H1 id="admin-page-title">{missing}</Heading>
-                    <div class="vk-admin-actions">
-                        <Button variant=ButtonVariant::Filled
-                            on_press=move |_| on_back.run(())>"Về hàng chờ"</Button>
-                    </div>
-                </Stack>
+                <PageState icon=IconName::Search title=missing title_id="admin-page-title">
+                    <Button variant=ButtonVariant::Tonal
+                        on_press=move |_| on_back.run(())>"Về hàng chờ"</Button>
+                </PageState>
             </div>
         }
         .into_any(),

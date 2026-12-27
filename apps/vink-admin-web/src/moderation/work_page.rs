@@ -221,11 +221,11 @@ pub fn WorkPage() -> impl IntoView {
                 expected_decision_version,
                 verdict,
             } => {
-                let task = match verdict {
+                let ask = match verdict {
                     CorrectionVerdict::Approved => Ask::CorrectToApproved,
                     CorrectionVerdict::Rejected => Ask::CorrectToRejected,
-                }
-                .task();
+                };
+                let (task, act) = (ask.task(), ask.act());
                 let pending = PendingCorrection {
                     work_id: wid.clone(),
                     revision_id: revision_id.clone(),
@@ -256,7 +256,8 @@ pub fn WorkPage() -> impl IntoView {
                     }
                     reauth.request(
                         &task,
-                        Some(Callback::new(move |_| {
+                        act,
+                        Callback::new(move |_| {
                             let Some(scope) = store.session.scope() else {
                                 return;
                             };
@@ -325,7 +326,7 @@ pub fn WorkPage() -> impl IntoView {
                                 let mapped = replay.map(corrected);
                                 settle_write(cmd.work_id, mapped);
                             });
-                        })),
+                        }),
                     );
                 });
             }

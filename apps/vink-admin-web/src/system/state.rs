@@ -57,6 +57,14 @@ impl AutomationIntent {
         }
     }
 
+    /// What the Admin signs in again for.
+    pub fn task(self) -> String {
+        match self {
+            Self::Policy(policy) => format!("{}: {}", self.ask().task(), policy_label(policy)),
+            _ => self.ask().task(),
+        }
+    }
+
     pub const fn ask(self) -> Ask {
         match self {
             Self::Pause => Ask::PauseAutomation,
@@ -168,9 +176,9 @@ pub const fn policy_label(policy: WorkReviewPolicy) -> &'static str {
 
 pub const fn policy_help(policy: WorkReviewPolicy) -> &'static str {
     match policy {
-        WorkReviewPolicy::Ai => "Evaluator quyết định; kết quả không chắc chắn chuyển người duyệt.",
-        WorkReviewPolicy::Human => "Mọi lượt gửi vào hàng chờ người duyệt.",
-        WorkReviewPolicy::Hybrid => "Evaluator đề xuất, người duyệt xử lý các ca cần xem.",
+        WorkReviewPolicy::Ai => "AI quyết định, trừ bài AI chưa chắc chắn.",
+        WorkReviewPolicy::Human => "Người duyệt xem mọi bài.",
+        WorkReviewPolicy::Hybrid => "AI xét trước, người duyệt xem bài cần xem thêm.",
     }
 }
 
@@ -318,6 +326,27 @@ pub fn result_label(raw: &str) -> String {
     }
 }
 
+/// Tone of a result chip; the words carry the meaning.
+pub fn result_tone(raw: &str) -> &'static str {
+    match raw {
+        "approved" | "reversed" | "enabled" | "actioned" => "ok",
+        "rejected" => "danger",
+        "paused" | "escalated" | "needs_admin" => "warn",
+        _ => "neutral",
+    }
+}
+
+/// `0192f9c4…a7be`: enough of an identifier to recognise it.
+pub fn short_id(raw: &str) -> String {
+    let count = raw.chars().count();
+    if count <= 13 {
+        return raw.to_owned();
+    }
+    let head: String = raw.chars().take(8).collect();
+    let tail: String = raw.chars().skip(count - 4).collect();
+    format!("{head}…{tail}")
+}
+
 /// The role the source row recorded for the actor.
 pub fn actor_role_label(raw: &str) -> &str {
     match raw {
@@ -345,7 +374,9 @@ pub fn target_href(event: &SystemAuditEvent) -> Option<String> {
 pub fn evaluator_fact(readiness: Option<EvaluatorReadiness>) -> &'static str {
     match readiness {
         Some(EvaluatorReadiness::NotConfigured) => "Không có",
-        Some(_) => readiness_label(readiness),
+        Some(EvaluatorReadiness::Mock536) => "Kịch bản mẫu, không phải AI thật",
+        Some(EvaluatorReadiness::OpenAiUnqualified) => "OpenAI, chưa qua bộ đánh giá tiếng Việt",
+        Some(EvaluatorReadiness::Qualified182) => "Đã đủ điều kiện",
         None => UNREAD,
     }
 }

@@ -95,15 +95,6 @@ async function setInput(page, selector, value) {
   })()`);
 }
 
-async function setSelect(page, selector, value) {
-  await page.eval(`(() => {
-    const el = document.querySelector(${JSON.stringify(selector)});
-    if (!el) throw new Error('missing select ' + ${JSON.stringify(selector)});
-    el.value = ${JSON.stringify(value)};
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
-}
-
 async function setCheckbox(page, selector, wanted) {
   const checked = await page.eval(`Boolean(document.querySelector(${JSON.stringify(selector)})?.checked)`);
   if (checked !== wanted) {
@@ -303,13 +294,13 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await staff.waitFor(`location.pathname === '/members/${targetPid}' && Boolean(document.querySelector('#profile-facts'))`,
       'member profile opens from list row');
     const card = await staff.eval(`(() => {
-      const surface = document.querySelector('#profile-moderator > .vk-ui-surface');
-      const stack = surface?.querySelector(':scope > .vk-ui-stack');
+      const surface = document.querySelector('.vk-ui-surface:has(> #profile-moderator)');
+      const stack = document.querySelector('#profile-moderator > .vk-ui-stack');
       if (!surface || !stack) return null;
       const s = getComputedStyle(surface);
       return [s.paddingTop, s.borderTopLeftRadius, getComputedStyle(stack).rowGap].join(' ');
     })()`);
-    check(card === '24px 12px 16px',
+    check(card === '24px 20px 12px',
       `Admin CSP: profile card keeps Surface padding/radius and Stack gap (got ${card})`);
     const getsBeforeBack = navWire.count('GET', '/api/v1/staff/members');
     await staff.click('#profile-back-btn');
@@ -407,7 +398,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await escapeReturnsFocus(staff, 'member-action-dialog', 'action-appoint', check);
     await staff.click('#action-appoint');
     await dialogSays(staff, 'member-action-dialog', appointCopy, check);
-    await setSelect(staff, '#member-action-term', '30d');
+    await staff.click('label[for=member-action-term-30d]');
     await setInput(staff, '#member-action-reason', 'verify #879 appoint bounded moderator');
     await staff.click('#member-action-confirm');
     await doubleWire.heldRequest();
@@ -428,7 +419,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   try {
     await staff.click('#action-renew');
     await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'renew dialog opens');
-    await setSelect(staff, '#member-action-term', 'indefinite');
+    await staff.click('label[for=member-action-term-indefinite]');
     await setInput(staff, '#member-action-reason', 'verify #879 renew indefinite');
     await staff.click('#member-action-confirm');
     await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)",
@@ -442,7 +433,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     );
     await staff.click('#action-renew');
     await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'reopen renew dialog');
-    await setSelect(staff, '#member-action-term', 'indefinite');
+    await staff.click('label[for=member-action-term-indefinite]');
     await setInput(staff, '#member-action-reason', 'verify #879 renew after step-up');
     await staff.click('#member-action-confirm');
     await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'reauth dialog opens again');
@@ -538,7 +529,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
 
   // Remove principalA's seat via CLI, reload viewer profile, then complete full last-seat self-revoke.
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'remove', principalA, 'verify #879 restore single seat'], { env: process.env, stdio: 'pipe' });
-  await staff.click('#profile-reload');
+  await staff.goto(`${origin}/members/${principalAdmin}`);
   await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.trim() === 'Ghế Admin duy nhất'",
     'reloaded profile returns to 1 admin seat');
 

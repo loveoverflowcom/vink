@@ -335,27 +335,32 @@ Caller: [`pages.rs`](../../../apps/vink-admin-web/src/pages.rs), [`members/profi
 LayoutSpec: Vink Admin R3 — Tổng quan, 404, hồ sơ, Hệ thống, Nhật ký, hộp thoại, trạng thái trang
 Region #main — cuộn chính, trong shell bốn nhóm
   Page #overview-page
-    Banner “Đang dừng tự động duyệt” + nút “Chạy lại” — chỉ khi App báo đang dừng; đứng trước H1
     H1 “Tổng quan”
-    List — bốn thẻ liên kết: Kiểm duyệt & AI · Thành viên · Phản hồi · Hệ thống; không câu mô tả, không lời chào
+    Banner “Đang dừng tự động duyệt” + nút “Chạy lại” — chỉ khi App báo đang dừng
+    List — bốn thẻ liên kết, hai cột khi đủ chỗ; mỗi thẻ có ô biểu tượng, tên, mũi tên: Kiểm duyệt & AI · Thành viên · Phản hồi · Hệ thống; không câu mô tả, không lời chào
       Thẻ Kiểm duyệt & AI: #overview-comments-waiting
   Page #not-found-page — H1 “Không tìm thấy trang này”, nút “Về Tổng quan”
   Page #profile-page
-    Hàng đầu — BackLink “Thành viên”, nút “Đọc lại”
-    Header — ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle
+    BackLink “Thành viên”
+    Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle
     Card #profile-account — “Trạng thái”, “Mã thành viên”
-    Card #profile-moderator — #moderator-status, #moderator-notice, các nút
-    Card #profile-seat — #seat-status, #seat-notice, nút
-    Card #moderator-groups — tên nhóm; chỉ khi có nhóm. Nhóm không cấp quyền Moderator
+    Hai thẻ cạnh nhau khi đủ chỗ; trạng thái là nhãn ở cuối dòng tiêu đề, có chữ và biểu tượng
+      Card #profile-moderator — #moderator-status, #moderator-notice, các nút
+      Card #profile-seat — #seat-status, #seat-notice, nút
+    Card #moderator-groups — mỗi nhóm một dòng; chỉ khi có nhóm. Nhóm không cấp quyền Moderator
   Page #system-page — H1 “Hệ thống”
     Card “Phiên của bạn” — ảnh, tên, @địa chỉ, “Xác thực gần nhất”, “Phiên hết hạn”, “Xác thực lại”, “Đăng xuất”
     Card “Vận hành” — #system-status-facts: “Chế độ duyệt tác phẩm”, “Bộ đánh giá”, “Việc nền bị lỗi”,
-      “Đăng nhập quản trị mới”; liên kết “Đổi chế độ duyệt”, “Nhật ký quản trị”, “Thống kê”
-  Page #audit-page — BackLink “Hệ thống”, H1 “Nhật ký quản trị”
-    Form #audit-filters — #audit-actor (chọn người), hành động, loại đối tượng, từ ngày và đến hết ngày (UTC)
+      “Đăng nhập quản trị mới”; nút #system-policy “Đổi chế độ duyệt” mở hộp thoại; “Thử lại” khi đọc lỗi
+    Nav “Công cụ hệ thống” — hai dòng liên kết “Nhật ký quản trị”, “Thống kê”
+  Page #audit-page — BackLink “Hệ thống”, H1 “Nhật ký”
+    Nút #audit-filters-toggle “Lọc nhật ký” — chỉ khi hẹp; bộ lọc gập sẵn
+    Form #audit-filters — năm ô một hàng khi đủ chỗ, rồi “Áp dụng”, “Xóa bộ lọc”: #audit-actor (chọn người), hành động, loại đối tượng, từ ngày và đến hết ngày (UTC)
     Region #audit-results — List #audit-list: thời điểm, việc, người thực hiện kèm vai trò, đối tượng, kết quả
+    “Tải thêm” ở cuối. Số sự kiện đã tải (#audit-summary) chỉ dành cho trình đọc màn hình
   Overlay — hộp xác nhận, #reauth-dialog, #member-overtaken (quyền vừa đổi)
-Trạng thái cả trang (thay toàn bộ shell) — hết phiên, mất ghế, chưa kiểm tra được phiên
+Trạng thái cả trang (thay toàn bộ shell) — hết phiên, mất ghế, chưa kiểm tra được phiên. Cùng 404 và mục không tìm thấy,
+  và danh sách Nhật ký trống hoặc lỗi, dùng một bố cục giữa trang: ô biểu tượng, H1, tối đa một câu, nút
 Responsive: rail khi rộng, thanh dưới khi hẹp. Thẻ hồ sơ và Hệ thống xếp hai cột khi đủ chỗ, một cột khi hẹp;
   thứ tự đọc giữ nguyên. Danh sách chọn người phủ lên các ô lọc bên dưới, không đẩy trang.
 Themes: sáng/tối cùng cấu trúc, màu theo role. Mọi trạng thái có chữ.
@@ -378,7 +383,7 @@ Compare: 390, 834, 1280 px; chữ 200%; sáng/tối; bàn phím; trình đọc m
 | Đang bị đình chỉ | “Chưa dùng được: tài khoản đang bị đình chỉ.” | “Thu hồi quyền” |
 | Tài khoản đã xóa | “Tài khoản đã xóa” | — |
 
-Ngày theo múi giờ của trình duyệt. App chỉ kéo dài thời hạn: `PATCH …/moderator` từ chối đặt hạn cho bổ nhiệm vô hạn
+Tài khoản bị đình chỉ hiện câu trên trong nhãn cảnh báo. Ngày theo múi giờ của trình duyệt. App chỉ kéo dài thời hạn: `PATCH …/moderator` từ chối đặt hạn cho bổ nhiệm vô hạn
 (`appointment_not_renewable`). Vì vậy “Đổi thời hạn” khóa kèm lý do “Muốn đặt hạn, hãy thu hồi rồi bổ nhiệm lại.” cho tới khi App có lệnh này.
 “Bổ nhiệm lại” dùng `PATCH`, vì App còn giữ bổ nhiệm đã hết hạn. Lựa chọn hạn không dài hơn hạn hiện tại không được đưa ra.
 
@@ -393,7 +398,7 @@ của chữ cũ bị bỏ. `role="combobox"` và `role="listbox"`, dùng phím l
 “Không tìm thấy thành viên.” Thành phần nằm trong `system/` (CHOICE-01 A) vì Vink Admin chỉ có một nơi dùng.
 
 **Hàng Nhật ký.** Người hiện bằng tên và liên kết hồ sơ; đối tượng khác hiện loại và mã rút gọn, có liên kết khi Vink Admin có màn của nó. Bản ghi cũ
-thiếu người thực hiện hoặc kết quả hiện “Không ghi nhận (bản ghi cũ)”. Trống: “Không có sự kiện khớp”, “Xóa bộ lọc”. Lỗi: “Chưa tải được nhật ký.”,
+thiếu người thực hiện hiện “Không ghi nhận (bản ghi cũ)”; App không gửi kết quả thì cột đó ghi “Không ghi nhận”. Chính mình hiện “Bạn”. Trống: “Không có sự kiện khớp”, “Xóa bộ lọc”. Lỗi: “Chưa tải được nhật ký.”,
 “Thử lại”. Ngày sai: “Viết theo dạng 2026-12-26.” `until` gửi đầu ngày kế tiếp vì App loại trừ mốc này. Đổi bộ lọc bỏ cursor cũ; danh sách
 và bộ lọc giữ trong shell khi rời rồi quay lại.
 
@@ -421,8 +426,23 @@ và bộ lọc giữ trong shell khi rời rồi quay lại.
 | “Cấp ghế Admin cho …?” | “Không kèm quyền Moderator.” | “Lý do nội bộ” | `admin-seats.reason` | 200 |
 | “Thu hồi ghế Admin của …?” | “Bạn sẽ mất quyền vào Vink Admin ngay.” khi là chính mình | “Lý do nội bộ” | `admin-seats.reason` | 200 |
 
-**Xác thực lại.** `#reauth-dialog` nêu tên việc đang chờ, ảnh, tên và `@địa chỉ` của Admin. Xác thực xong, trang đọc lại hồ sơ, ghế hoặc phiên bản
+Nút xác nhận mang tên việc: “Ẩn nhận xét”, “Gỡ bỏ”, “Thu hồi”, “Tiếp quản”, “Dừng ngay”, “Đổi chế độ”, “Thu hồi quyền”. Việc App luôn đòi xác thực
+gần đây (chạy lại, bổ nhiệm, gia hạn, cấp ghế) ghi “Tiếp tục”. Thời hạn và chế độ duyệt chọn bằng thẻ radio; chế độ đang dùng được chọn sẵn và nút
+khóa tới khi chọn chế độ khác. Chỉ hộp dừng khẩn cấp có ô cảnh báo. Đang gửi: “Đang gửi…”.
+
+**Xác thực lại.** `#reauth-dialog` nêu việc đang chờ trong một khung (“Bổ nhiệm Bùi Đăng Khoa làm Moderator, 90 ngày”), rồi hai vạch cho hai bước.
+
+| Bước | Tiêu đề | Nội dung | Nút |
+| --- | --- | --- | --- |
+| Mật khẩu | “Xác thực lại” | Ảnh, tên, `@địa chỉ`; tên đăng nhập, mật khẩu | “Hủy”, “Gửi mã email” |
+| Mã | “Nhập mã trong email” | “Mã 6 chữ số”, “Mã hết hạn lúc 14:32.” | “Hủy”, tên việc (“Bổ nhiệm”); “Xác nhận” khi không có việc chờ |
+| Mã không còn dùng được | “Mã đã hết hạn” | — | “Hủy”, “Lấy mã mới” (về bước mật khẩu) |
+
+Ô tên đăng nhập không có trong ảnh duyệt; ô này còn tới khi [#1355](https://github.com/loveoverflowcom/vink/issues/1355) xong. Trang đăng nhập giữ bố cục riêng. Xác thực xong, trang đọc lại hồ sơ, ghế hoặc phiên bản
 hiện hành rồi gửi việc đó đúng một lần. Quyền vừa đổi thì không gửi: “Chưa bổ nhiệm được”, “Quyền của {tên} vừa thay đổi.”, “Xem hồ sơ”.
+
+**Khác với ảnh duyệt.** Số việc nền bị lỗi bằng 0 hiện “0” theo AC-03, ảnh ghi “Không có”. Thứ tự nhóm, logo và nhãn “Admin” trên thanh điều hướng, và
+thẻ tự động duyệt ở Kiểm duyệt & AI không thuộc lát này. Ô mã sáu số giữ mẫu gạch chân dùng chung.
 
 **Trạng thái cả trang**
 

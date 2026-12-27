@@ -13,6 +13,7 @@ use vink_ui::{
 
 use crate::api::proto::{self, auth, operations};
 use crate::api::{self, Failure};
+use crate::identity::OwnIdentity;
 use crate::session::{AdminSession, Answer};
 use prost::Message;
 
@@ -63,9 +64,20 @@ impl proto::Decode for CodeSent {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Step {
+pub enum Step {
     Password,
     Code,
+    /// The code can no longer be used. Only the dialog stops here; the page asks for the password
+    /// again at once.
+    Expired,
+}
+
+/// The re-authentication dialog around the form: it names the step and the waiting operation.
+#[derive(Clone, Copy)]
+pub struct InDialog {
+    pub on_cancel: Callback<()>,
+    pub act: RwSignal<&'static str>,
+    pub step: RwSignal<Step>,
 }
 
 fn compact_code(raw: &str) -> String {
@@ -148,7 +160,7 @@ pub fn TwoStepSignIn(
     id: &'static str,
     #[prop(into)] on_signed_in: Callback<()>,
     #[prop(optional)] in_flight: Option<RwSignal<bool>>,
-    #[prop(optional, into)] on_cancel: Option<Callback<()>>,
+    #[prop(optional)] dialog: Option<InDialog>,
 ) -> impl IntoView {
     let session = AdminSession::get();
     let step = RwSignal::new(Step::Password);
@@ -190,19 +202,28 @@ pub fn TwoStepSignIn(
             retry_timeout.set_value(Some(handle));
         }
     };
-    let dialog = on_cancel.is_some();
+    let shell = dialog;
+    let dialog = shell.is_some();
+    // The dialog of the approved R3 set fills its fields; the page keeps the Auth recipe.
+    let field_variant = if dialog {
+        FieldVariant::ExternalLabel
+    } else {
+        FieldVariant::Underline
+    };
     let on_second = Signal::derive(move || step.get() == Step::Code);
 
     Effect::new(move |previous: Option<Step>| {
         let current = step.get();
         // Page entry is passive. The dialog and explicit step transitions own focus.
         if dialog || previous.is_some() {
-            let field = if current == Step::Code {
-                code
-            } else {
-                username
-            };
-            field.focus();
+            match current {
+                Step::Password => username.focus(),
+                Step::Code => code.focus(),
+                Step::Expired => crate::focus_target("reauth-new-code"),
+            }
+        }
+        if let Some(shell) = shell {
+            shell.step.set(current);
         }
         current
     });
@@ -297,6 +318,10 @@ pub fn TwoStepSignIn(
                     reset_step();
                     error.set(Some(Failure::Ineligible.message()));
                 }
+                Err(Failure::ChallengeClosed) if dialog => {
+                    reset_step();
+                    step.set(Step::Expired);
+                }
                 Err(failure @ (Failure::ChallengeClosed | Failure::Ineligible)) => {
                     reset_step();
                     error.set(Some(failure.sign_in_message()));
@@ -336,10 +361,10 @@ pub fn TwoStepSignIn(
         }
     });
     let cancel = move || {
-        on_cancel.map(|cancel| {
+        shell.map(|shell| {
             view! {
                 <Button id="reauth-cancel" variant=ButtonVariant::Text state=secondary
-                    on_press=move |_| cancel.run(())>"Hủy"</Button>
+                    on_press=move |_| shell.on_cancel.run(())>"Hủy"</Button>
             }
         })
     };
@@ -360,30 +385,45 @@ pub fn TwoStepSignIn(
         let (instant, clock) = expiry.get()?;
         Some(view! {
             <p class="vk-admin-auth-expiry" id=expires_id.get_value()>
-                "Hết hạn lúc " <time datetime=instant>{clock}</time>
+                {if dialog { "Mã hết hạn lúc " } else { "Hết hạn lúc " }}
+                <time datetime=instant>{clock}</time>{dialog.then_some(".")}
             </p>
         })
     };
 
     view! {
         <div class="vk-admin-sign-in" data-dialog=dialog.then_some("true")
-            data-step=move || if on_second.get() { "code" } else { "password" }>
+            data-step=move || match step.get() {
+                Step::Password => "password",
+                Step::Code => "code",
+                Step::Expired => "expired",
+            }>
             <CompactStepper label="Tiến trình xác thực" first="Mật khẩu"
                 second="Mã email" on_second />
-            <div class="vk-admin-auth-heading">
-                {(!dialog).then(|| view! { <Heading level=HeadingLevel::H1>{title}</Heading> })}
-                {expires_label}
-            </div>
+            {(!dialog).then(|| view! {
+                <div class="vk-admin-auth-heading">
+                    <Heading level=HeadingLevel::H1>{title}</Heading>
+                    {expires_label}
+                </div>
+            })}
             {move || error.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
+            {move || (step.get() == Step::Expired).then(|| view! {
+                <div class="vk-admin-auth-actions">
+                    {cancel()}
+                    <Button id="reauth-new-code" variant=ButtonVariant::Filled
+                        on_press=move |_| step.set(Step::Password)>"Lấy mã mới"</Button>
+                </div>
+            })}
             <Show when=move || on_second.get() fallback=move || {
-                view! {
+                (step.get() == Step::Password).then(|| view! {
+                    {dialog.then(|| view! { <OwnIdentity name_id="reauth-admin-name" /> })}
                     <form id=format!("{id}-form") novalidate on:submit=move |ev| {
                         ev.prevent_default();
                         send_password();
                     }>
                         <Stack gap=Space::S4>
                             <TextField id=format!("{id}-username") label="Tên đăng nhập"
-                                variant=FieldVariant::Underline input_ref=username.node value=last_name
+                                variant=field_variant input_ref=username.node value=last_name
                                 name="username" autocomplete="username" required=true mode leading=IconName::PersonOutline
                                 error=Signal::derive(move || username.ime_error().or_else(|| missing_name.get().then_some("Nhập tên đăng nhập.")))
                                 on_input=move |input: TextInput| {
@@ -394,7 +434,7 @@ pub fn TwoStepSignIn(
                                     }
                                 } />
                             <TextField id=format!("{id}-password") label="Mật khẩu"
-                                variant=FieldVariant::Underline input_ref=password.node
+                                variant=field_variant input_ref=password.node
                                 kind=TextKind::Password reveal_password=true value=Signal::stored(String::new())
                                 name="password" autocomplete="current-password" required=true mode leading=IconName::LockOutline
                                 error=Signal::derive(move || password.ime_error().or_else(|| missing_password.get().then_some("Nhập mật khẩu.")))
@@ -409,19 +449,23 @@ pub fn TwoStepSignIn(
                                 {cancel()}
                                 <Button id=format!("{id}-submit") kind=ButtonKind::Submit state=state
                                     variant=ButtonVariant::Filled>
-                                    {move || if pending.get() { "Đang gửi…" } else { "Tiếp tục" }}
+                                    {move || match (pending.get(), dialog) {
+                                        (true, _) => "Đang gửi…",
+                                        (false, true) => "Gửi mã email",
+                                        (false, false) => "Tiếp tục",
+                                    }}
                                 </Button>
                             </div>
                         </Stack>
                     </form>
-                }
+                })
             }>
                 <form id=format!("{id}-code-form") novalidate on:submit=move |ev| {
                     ev.prevent_default();
                     send_code();
                 }>
                     <Stack gap=Space::S4>
-                        <OtpField id=format!("{id}-code") label="Mã email" input_ref=code.node
+                        <OtpField id=format!("{id}-code") label=if dialog { "Mã 6 chữ số" } else { "Mã email" } input_ref=code.node
                             error=Signal::derive(move || code.ime_error().map(String::from).or_else(|| code_error.get())) mode
                             described_by=expiry.with_untracked(|label| label.as_ref().map(|_| expires_id.get_value()))
                             on_input=move |input: TextInput| {
@@ -434,17 +478,22 @@ pub fn TwoStepSignIn(
                                     }
                                 }
                             } />
+                        {dialog.then_some(expires_label)}
                         <div class="vk-admin-auth-actions vk-admin-auth-actions--code">
-                            <Button id=format!("{id}-back") variant=ButtonVariant::Text
+                            {(!dialog).then(|| view! { <Button id=format!("{id}-back") variant=ButtonVariant::Text
                                 leading=IconName::ArrowBack state=secondary
                                 on_press=move |_| {
                                     if !retry_wait.get_untracked() { error.set(None); }
                                     reset_step();
-                                }>"Quay lại"</Button>
+                                }>"Quay lại"</Button> })}
                             {cancel()}
                             <Button id=format!("{id}-code-submit") kind=ButtonKind::Submit state=state
-                                variant=ButtonVariant::Filled leading=IconName::Key>
-                                {move || if pending.get() { "Đang gửi…" } else { "Xác nhận" }}
+                                variant=ButtonVariant::Filled>
+                                {move || match shell {
+                                    _ if pending.get() => "Đang gửi…",
+                                    Some(shell) => shell.act.get(),
+                                    None => "Xác nhận",
+                                }}
                             </Button>
                         </div>
                     </Stack>

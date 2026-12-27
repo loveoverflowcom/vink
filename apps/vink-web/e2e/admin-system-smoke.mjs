@@ -37,18 +37,17 @@ const binaryAnswer = (wire, path, status) => wire.responses.some((r) =>
 const AUDIT_WAITING = `(() => {
   const line = document.querySelector('#audit-summary');
   return { rows: Boolean(document.querySelector('#audit-results .vk-ui-skeleton')?.checkVisibility({ opacityProperty: true })),
-    said: line.textContent.trim(), role: line.getAttribute('role'), seen: getComputedStyle(line).opacity !== '0' };
+    said: line.textContent.trim(), role: line.getAttribute('role'), seen: line.getBoundingClientRect().width > 1 };
 })()`;
-// Filters keep the shared underline recipe, and fields that share a row share one line.
+// On a wide page the five filters stand on one line, each filled like the other R3 fields.
 const AUDIT_FIELDS = `(() => {
-  const fields = [...document.querySelectorAll('#audit-filters .vk-ui-field--underline .vk-ui-input')].map((el) => {
-    const css = getComputedStyle(el), box = el.getBoundingClientRect();
-    return { id: el.id, top: box.top, line: box.bottom, start: css.paddingInlineStart, edge: css.boxShadow };
+  const fields = ['audit-actor', 'audit-action', 'audit-target', 'audit-from', 'audit-until'].map((id) => {
+    const el = document.getElementById(id), box = el.getBoundingClientRect();
+    return { id, top: box.top, bottom: box.bottom, underline: Boolean(el.closest('.vk-ui-field--underline')) };
   });
-  const rows = [['audit-actor', 'audit-action', 'audit-target'], ['audit-from', 'audit-until']]
-    .map((ids) => ids.map((id) => fields.find((field) => field.id === id).line));
-  return { shared: fields.length === 5 && fields.every((field) => field.start === '0px' && / 0px -1px 0px 0px inset$/.test(field.edge)),
-    level: rows.every((lines) => Math.max(...lines) - Math.min(...lines) < 0.5), fields };
+  const tops = fields.map((field) => field.top), lines = fields.map((field) => field.bottom);
+  return { shared: fields.every((field) => !field.underline),
+    level: Math.max(...tops) - Math.min(...tops) < 0.5 && Math.max(...lines) - Math.min(...lines) < 0.5, fields };
 })()`;
 // The shared back link: a real link, named by its destination, with one drawn arrow.
 const backLink = (id) => `(() => {
@@ -73,6 +72,17 @@ const INTENT_COPY = {
   '#automation-policy-apply': { title: 'Đổi chế độ duyệt tác phẩm', consequence: 'Chỉ áp dụng cho bài gửi từ giờ.' },
 };
 
+/** One picture on a phone and on a wide page, for states that the layout loops never reach. */
+async function captureState(page, state) {
+  for (const width of [390, 1280]) {
+    await page.viewport(width, 900);
+    await frame(page);
+    await page.capture(`admin-1353-${state}-${width}x900-light`, { scenario: '#1353-admin-states', state,
+      requestedScene: { width, height: 900, scale: 100, theme: 'system' } });
+  }
+  await page.viewport(1440, 900);
+}
+
 async function confirmIntent(page, button, what, stepUp, check) {
   await page.click(button);
   await dialogSays(page, 'automation-confirm', { ...INTENT_COPY[button], label: 'Lý do nội bộ', max: 240 }, check);
@@ -80,6 +90,7 @@ async function confirmIntent(page, button, what, stepUp, check) {
   assert.equal(body.stepUp, stepUp ? 'true' : 'false', `${what}: step-up expectation`);
   await frame(page);
   if (what === 'cancelled hybrid') await dialogFits(page, 'automation-confirm', check);
+  if (what === 'pause') await captureState(page, 'dung-khan');
   await setInput(page, '#automation-reason', `${REASON} ${what}`);
   await page.click('#automation-confirm-action');
 }
@@ -94,7 +105,7 @@ async function choosePolicy(page, policy) {
   await page.waitFor(q('#automation-policy-apply'), `apply ${policy}`);
 }
 
-async function reauthenticate(page, account, ctx, check) {
+async function reauthenticate(page, account, ctx, check, { task, act }) {
   await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-username'), 'reauth password step');
   const [width, height, fontSize] = await page.eval('[innerWidth, innerHeight, document.documentElement.style.fontSize]');
   try {
@@ -113,21 +124,28 @@ async function reauthenticate(page, account, ctx, check) {
         pageOverflow: root.scrollWidth - root.clientWidth,
         dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
         revealOffset: Math.abs(center(control.querySelector('.vk-ui-field__reveal button')) -
-          center(control.querySelector(':scope > .vk-ui-icon'))),
+          center(document.getElementById('reauth-password'))),
       };
     })()`);
     check(geometry.pageOverflow === 0 && geometry.dialogOverflow === 0 && geometry.revealOffset <= 1,
-      `#920: reauth at 320px and 200% text fits the layout viewport and keeps password icons aligned (${JSON.stringify(geometry)})`);
+      `#920: reauth at 320px and 200% text fits the layout viewport and keeps the reveal button on the line of the password (${JSON.stringify(geometry)})`);
   } finally {
     await page.viewport(width, height);
     await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(fontSize)}`);
   }
   await frame(page);
   await dialogFits(page, 'reauth-dialog', check);
+  const shown = await page.eval(`({ title: document.querySelector('#reauth-dialog h2').textContent.trim(),
+    task: document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim(), button: document.querySelector('#reauth-submit').innerText.trim() })`);
+  check(shown.title === 'Xác thực lại' && shown.task === task && shown.button === 'Gửi mã email',
+    '#1353 AC-06: the second sign-in names the waiting operation ' + JSON.stringify(shown));
   await fill(page, '#reauth-username', account.username);
   await fill(page, '#reauth-password', account.password);
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth code step');
+  check(await page.eval(`document.querySelector('#reauth-dialog h2').textContent.trim() === 'Nhập mã trong email' && document.querySelector('#reauth-code-submit').innerText.trim() === ${JSON.stringify(act)}`),
+    '#1353 AC-06: the code step finishes with the operation itself');
+  await dialogFits(page, 'reauth-dialog', check);
   await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
   await page.click('#reauth-code-submit');
   await page.waitFor("!document.querySelector('#reauth-dialog')?.open", 'reauth dialog closes');
@@ -209,6 +227,8 @@ async function captureAdmin(page, scene, check) {
   // Keep the same Staff session and data for each viewport, including the sections
   // below the fold on a phone. Text size is a DOM override, not an OS setting.
   const sections = [['', '#admin-page-title']];
+  // Capture the filters of Nhật ký open on a phone too.
+  if (scene === 'nhat-ky') await page.eval("document.querySelector('#audit-filters').dataset.open === 'true' || document.querySelector('#audit-filters-toggle').click()");
   if (scene === 'he-thong') sections.push(['-van-hanh', '#system-status']);
   if (scene === 'nhat-ky') sections.push(['-ngay', '#audit-until'], ['-su-kien', '#audit-list li']);
   try {
@@ -352,7 +372,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   await staff.waitFor(`location.pathname === '${memberPath}' && ${q('#action-appoint')}`, 'deep-link member profile');
   await staff.click('#action-appoint');
   await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'appointment dialog');
-  await selectValue(staff, '#member-action-term', '30d');
+  await staff.click('label[for=member-action-term-30d]');
   await setInput(staff, '#member-action-reason', reason);
   await measure(staff, '#member-action-confirm',
     "document.querySelector('#moderator-status')?.innerText.includes('Tới ')",
@@ -439,7 +459,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   await readNext();
   await staff.waitFor(`${auditLoaded} && ${rowCount} > 25`, 'second audit page warm-up');
   for (let sample = 0; sample < 3; sample++) {
-    await measure(staff, '#audit-reload', `${auditLoaded} && ${rowCount} === 25`,
+    await measure(staff, '#audit-apply', `${auditLoaded} && ${rowCount} === 25`,
       'audit-first-page', AUDIT, samples);
     await measure(staff, '#audit-more-btn', `${auditLoaded} && ${rowCount} > 25`,
       'audit-next-page', AUDIT, samples);
@@ -550,7 +570,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     const prior = api.version;
     await choosePolicy(staff, 'hybrid');
     await confirmIntent(staff, '#automation-policy-apply', 'hybrid', true, check);
-    await reauthenticate(staff, account1, ctx, check);
+    await reauthenticate(staff, account1, ctx, check, { task: 'Đổi chế độ duyệt tác phẩm: Kết hợp', act: 'Đổi chế độ' });
     await staff.waitFor(settled + " && document.getElementById('automation-policy')?.dataset.policy === 'hybrid'", 'hybrid after step-up');
     api = (await call(staff2, AUTOMATION)).body;
     check(writes.count('POST', MODE) === 5 && writes.count('GET', AUTOMATION) === 4 && api.version === prior + 1,
@@ -607,8 +627,8 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
 
     // #1353 AC-03: a failed read is neither “Không có” nor 0.
     reads.failBefore = { method: 'GET', suffix: STATUS };
-    await staff.click('#system-status-read');
-    await staff.waitFor("document.getElementById('system-status-facts')?.dataset.read === 'failed'", 'failed status read');
+    await staff.goto(origin + '/system');
+    await staff.waitFor("document.getElementById('system-status-facts')?.dataset.read === 'failed' && Boolean(document.querySelector('#system-status-read'))", 'failed status read');
     const unread = await staff.eval(`['system-automation-policy', 'system-automation-readiness', 'system-outbox-dead', 'system-staff-sign-in']
       .map(id => document.getElementById(id).textContent.trim())`);
     check(unread.every((text) => text === 'Chưa đọc được'), '#1353 AC-03: a failed read says “Chưa đọc được” for every fact ' + JSON.stringify(unread));
@@ -616,6 +636,17 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.waitFor("document.getElementById('system-status-facts')?.dataset.read === 'ready'", 'status read again');
     check(await staff.eval("document.getElementById('system-outbox-dead').textContent.trim()") === String(status.outbox_dead_count),
       '#1353 AC-03: the number the App reports is shown, 0 included');
+
+    // #1353 AC-03: the mode can be changed here; the dialog starts at the current one and waits.
+    const chosen = "document.querySelector('#automation-policy-option input:checked')?.value";
+    const waits = "document.querySelector('#automation-confirm-action')?.getAttribute('aria-disabled') === 'true'";
+    await staff.click('#system-policy');
+    await staff.waitFor("Boolean(document.querySelector('#automation-confirm')?.open) && " + chosen + " === " + JSON.stringify(status.automation.work_review_policy), 'mode dialog on Hệ thống');
+    check(await staff.eval(waits), '#1353 AC-03: the current mode is chosen and cannot be sent again');
+    await staff.click('label[for=automation-policy-option-human]');
+    check(await staff.eval(`${chosen} === 'human' && !(${waits})`), '#1353 AC-03: another mode can be confirmed');
+    await staff.key('Escape');
+    await staff.waitFor("document.activeElement?.id === 'system-policy'", 'the mode dialog returns focus');
 
     reads.holdResponse = { method: 'GET', suffix: AUDIT };
     await staff.click('#system-audit-link');
@@ -626,16 +657,17 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       'Nhật ký shows waiting rows and leaves the loading sentence to assistive technology ' + JSON.stringify(waiting));
     await reads.releaseAnswer();
     await staff.waitFor("location.pathname === '/system/audit-log' && " + auditLoaded, 'Nhật ký first page');
-    check((await staff.eval(AUDIT_WAITING)).seen, 'Nhật ký shows its count once rows are loaded');
     const back = await staff.eval(backLink('audit-back'));
     check(back.shared && back.tag === 'A' && back.href === '/system' && back.name === 'Về Hệ thống' && back.arrows === 1,
       'Nhật ký uses the shared back link ' + JSON.stringify(back));
     const filters = await staff.eval(AUDIT_FIELDS);
-    check(filters.shared && filters.level, 'Nhật ký filters keep the shared underline and line up ' + JSON.stringify(filters));
+    check(filters.shared && filters.level, 'Nhật ký filters are filled fields on one line ' + JSON.stringify(filters));
     await staff.waitFor("document.activeElement?.id === 'audit-heading'", 'focus enters Nhật ký');
     await staff.viewport(320, 900);
     await staff.eval("document.documentElement.style.fontSize = '200%'");
-    for (const id of ['actor', 'action', 'target', 'from', 'until', 'apply', 'reset', 'reload']) {
+    check(await staff.eval("!document.querySelector('#audit-filters').checkVisibility()"),
+      '#1353 AC-04: a narrow page folds the filters away');
+    for (const id of ['filters-toggle', 'actor', 'action', 'target', 'from', 'until', 'apply', 'reset']) {
       await staff.key('Tab');
       await frame(staff);
       check(await staff.eval(`(() => {
@@ -643,6 +675,11 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
         const box = el.getBoundingClientRect();
         return el.id === 'audit-${id}' && box.left >= 0 && box.right <= innerWidth && box.height >= 44;
       })()`), '#929 reachable filter at 320px/200%: ' + id);
+      if (id === 'filters-toggle') {
+        await staff.key('Enter');
+        await staff.waitFor("document.querySelector('#audit-filters-toggle').getAttribute('aria-expanded') === 'true' && document.querySelector('#audit-filters').checkVisibility()",
+          'the keyboard opens the filters');
+      }
     }
     await staff.eval("document.documentElement.style.removeProperty('font-size')");
     await staff.viewport(1440, 900);
@@ -682,11 +719,13 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.click('#audit-apply');
     await staff.waitFor("document.querySelector('#audit-results')?.innerText.includes('Không có sự kiện khớp')",
       'no matches for a day before the scratch events');
+    await captureState(staff, 'nhat-ky-trong');
     check(!(await staff.eval(q('#audit-more-btn'))), '#929 changing the filter drops the old pages and cursor');
 
     reads.failBefore = { method: 'GET', suffix: AUDIT };
     await staff.click('#audit-reset');
     await staff.waitFor('Boolean(' + retry + ')', 'retry on first-page error');
+    await captureState(staff, 'nhat-ky-loi');
     await staff.eval('(' + retry + ').click()');
     await staff.waitFor(auditLoaded, 'filter cleared');
     await selectValue(staff, '#audit-action', 'seat_added');
@@ -736,16 +775,20 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check(true, '#1353 AC-01: a failed count says so and shows no number');
   } finally { await overview.close(); }
   await captureAdmin(staff, 'tong-quan', check);
+  await staff.goto(origin + '/khong-co');
+  await staff.waitFor(q('#not-found-home'), '404');
+  await captureState(staff, '404');
 
   // ---- #1353 AC-07: a seat lost on a member's page takes the member off the screen ----------
   await staff.goto(origin + '/members/' + principal);
   await staff.waitFor(`document.querySelector('#admin-page-title')?.textContent.includes('Thành viên 883')`, 'member page before seat loss');
   cli('admin', 'remove', admin1, `${REASON} seat loss on a profile`);
   try {
-    await staff.click('#profile-reload');
+    await staff.click('#admin-rail [data-destination=members]');
     await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'the refused read ends the Staff view');
     check(await staff.eval("!document.body.textContent.includes('Thành viên 883') && document.querySelector('h1')?.textContent.trim() === 'Ghế Admin của bạn đã bị thu hồi' && document.querySelector('#staff-to-product')?.getAttribute('href') === 'https://vink.forum'"),
       '#1353 AC-07: after the seat is lost the member data is gone and the page says why');
+    await captureState(staff, 'mat-ghe');
   } finally { cli('admin', 'add', admin1, `${REASON} restore after the profile`); }
 
   // ---- AC-04: a seat lost while a read is in flight drops the late answer -------------------
