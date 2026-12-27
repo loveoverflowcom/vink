@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use vink_intl::format_vi_count;
-use vink_ui::{ButtonVariant, Icon, IconName, IconSize, Link, LinkButton, LinkVariant};
+use vink_ui::{ButtonVariant, Icon, IconName, IconSize, LinkButton};
 
 use crate::timestamp::Timestamp;
 
@@ -351,9 +351,10 @@ pub fn AuthorWorkRow(
         </div>
             <h3 class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>
                 <Show when=move || work.with(|w| w.view_href.is_some()) fallback=title>
-                    <Link href=Signal::derive(move || work.get().view_href.unwrap_or_default()) attr:class=AUTHOR_WORK_LINK_CLASS variant=LinkVariant::Standalone>
+                    // A plain anchor: the Standalone link would force label type on the title.
+                    <a class=AUTHOR_WORK_LINK_CLASS href=move || work.get().view_href.unwrap_or_default()>
                         {title()}
-                    </Link>
+                    </a>
                 </Show>
             </h3>
             {move || work.get().excerpt.map(|text| view! {
