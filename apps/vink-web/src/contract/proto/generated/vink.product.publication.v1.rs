@@ -179,6 +179,12 @@ pub struct AuthorRevision {
     pub metadata_snapshot_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, tag = "11")]
     pub created_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "12"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// An evaluation still open for one revision.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -246,9 +252,15 @@ pub struct AuthorWorkDecision {
     /// never read an absent source as a bot.
     #[prost(string, optional, tag = "11")]
     pub decided_by: ::core::option::Option<::prost::alloc::string::String>,
-    /// Only with `decided_by = "moderator"`, and only while their public profile exists.
+    /// Member authors only, with a current public Moderator profile.
     #[prost(message, optional, tag = "12")]
     pub reviewer: ::core::option::Option<WorkDecisionReviewer>,
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "13"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// One appeal of the author.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

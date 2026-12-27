@@ -1644,6 +1644,16 @@ async fn conclude_in(
         decision: dec_facts.version,
     };
 
+    if let Some(kind) = reason.as_ref().and_then(DecisionReason::kind)
+        && !kind.permits(
+            stored_kind(&mut tx, owner).await?,
+            rev_facts.moderation,
+            verdict,
+        )
+    {
+        return Err(ModerationActionError::ValidationFailed("reason_kind"));
+    }
+
     if super::appeals::has_open(&mut tx, work_id, rev_id, dec_facts.version).await? {
         return Err(ModerationActionError::Conflict("appeal_open"));
     }

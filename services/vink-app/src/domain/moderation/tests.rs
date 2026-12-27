@@ -15,6 +15,37 @@ pub(crate) fn comment(n: u128) -> CommentId {
     CommentId::from_uuid(uuid::Uuid::from_u128(n))
 }
 
+#[test]
+fn editorial_is_only_for_rejecting_pending_bot_submissions() {
+    use WorkRejectionKind::{Editorial, Policy};
+    let message = "ế".repeat(240);
+    let typed = DecisionReason::parse(&message)
+        .unwrap()
+        .classified(Some(Editorial));
+    assert_eq!(typed.kind(), Some(Editorial));
+    assert_eq!(typed.as_str(), message);
+    assert_eq!(DecisionReason::parse("biên tập").unwrap().kind(), None);
+    assert!(DecisionReason::parse(&(message + "ư")).is_err());
+    assert_eq!(WorkRejectionKind::parse("other"), None);
+    for author in [PrincipalKind::Member, PrincipalKind::Bot] {
+        for state in [
+            Moderation::Pending,
+            Moderation::Approved,
+            Moderation::Rejected,
+            Moderation::NeedsAdmin,
+            Moderation::Unsubmitted,
+        ] {
+            assert!(!Editorial.permits(author, state, CaseVerdict::Approve));
+            assert!(!Policy.permits(author, state, CaseVerdict::Approve));
+            assert!(Policy.permits(author, state, CaseVerdict::Reject));
+            assert_eq!(
+                Editorial.permits(author, state, CaseVerdict::Reject),
+                (author, state) == (PrincipalKind::Bot, Moderation::Pending)
+            );
+        }
+    }
+}
+
 pub(crate) fn reason(text: &str) -> DecisionReason {
     DecisionReason::parse(text).unwrap()
 }

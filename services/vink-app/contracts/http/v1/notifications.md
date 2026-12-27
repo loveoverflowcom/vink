@@ -24,6 +24,10 @@ Gateway dùng dịch vụ nội bộ của `#347` để đọc nhóm và ghi ACK
 
 ### 1.1. Event Envelope & Chính sách tối thiểu dữ liệu
 
+Theo mặc định N6 còn chờ ký (#1285), App giữ lại người nhận là thành viên trước khi tạo envelope.
+Nếu lọc hết người nhận, App bỏ thông báo đó. Sự kiện vô hiệu hóa vốn không có người nhận vẫn được
+ghi. Thay đổi chỉ áp dụng cho sự kiện mới, không sửa dữ liệu relay đã lưu.
+
 App xác định `event_type`, `recipient(s)`, quyền lúc phát và thứ tự nguồn **bên trong giao dịch
 nghiệp vụ PostgreSQL đã khóa**. Relay không đọc thêm trạng thái nghiệp vụ để tự đoán người nhận;
 Notification Service không đọc trực tiếp App DB hay Identity DB (`K4`).

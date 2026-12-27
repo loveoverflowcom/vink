@@ -1218,8 +1218,18 @@ pub struct ModerationHistory {
     pub events: Vec<ModerationEvent>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkRejectionKind {
+    Policy,
+    Editorial,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModerationEvent {
+    pub reason_kind: Option<WorkRejectionKind>,
     pub revision_id: Option<String>,
     pub decision_version: Option<i64>,
     pub case_id: Option<String>,
@@ -1727,6 +1737,14 @@ impl proto::Decode for ModerationHistory {
                         evaluator_model: event.evaluator_model,
                         appeal_id: event.appeal_id,
                         reason_code: event.reason_code,
+                        reason_kind: event.reason_kind.map(|raw| {
+                            use proto::shared::common::v1::WorkRejectionKind as Wire;
+                            match Wire::try_from(raw) {
+                                Ok(Wire::Policy) => WorkRejectionKind::Policy,
+                                Ok(Wire::Editorial) => WorkRejectionKind::Editorial,
+                                _ => WorkRejectionKind::Unknown,
+                            }
+                        }),
                         reason: event.reason,
                         author_message: event.author_message,
                         publicly_withdrawn: event.publicly_withdrawn,
@@ -1783,6 +1801,7 @@ impl proto::Encode for TakeoverCaseRequest {
 impl proto::Encode for ConcludeCaseRequest {
     fn encode(&self) -> Vec<u8> {
         proto::shared::moderation::v1::ConcludeCaseRequest {
+            reason_kind: None,
             expected_version: Some(self.expected_version),
             verdict: Some(self.verdict.as_str().to_owned()),
             reason: self.reason.clone(),
@@ -1794,6 +1813,7 @@ impl proto::Encode for ConcludeCaseRequest {
 impl proto::Encode for UnpublishWorkRequest {
     fn encode(&self) -> Vec<u8> {
         proto::shared::moderation::v1::UnpublishWorkRequest {
+            reason_kind: None,
             expected_revision_id: Some(self.expected_revision_id.clone()),
             expected_decision_version: Some(self.expected_decision_version),
             reason: Some(self.reason.clone()),
@@ -2843,6 +2863,30 @@ mod tests {
             let from_pb = <Member as proto::Decode>::decode(200, &pb.encode_to_vec()).unwrap();
             assert_eq!(from_json.account_kind, expected, "{raw:?}");
             assert_eq!(from_json, from_pb, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn work_history_reads_rejection_kinds_in_both_codecs() {
+        use WorkRejectionKind as Kind;
+        use proto::shared::common::v1::WorkRejectionKind as Wire;
+        let bytes = std::fs::read(format!("{FIXTURES}/moderation.history.work.pb")).unwrap();
+        let mut pb = proto::moderation::History::decode(bytes.as_slice()).unwrap();
+        let mut json: serde_json::Value = decode("moderation.history.work.json");
+        assert_eq!(pb.events[0].reason_kind, None);
+        for (name, tag, expected) in [
+            ("editorial", Wire::Editorial as i32, Kind::Editorial),
+            ("policy", Wire::Policy as i32, Kind::Policy),
+            ("future", 93, Kind::Unknown),
+        ] {
+            json["events"][0]["reason_kind"] = name.into();
+            pb.events[0].reason_kind = Some(tag);
+            let history: ModerationHistory = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(history.events[0].reason_kind, Some(expected));
+            assert_eq!(
+                <ModerationHistory as proto::Decode>::decode(200, &pb.encode_to_vec()),
+                Some(history)
+            );
         }
     }
 

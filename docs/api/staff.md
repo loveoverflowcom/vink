@@ -401,7 +401,7 @@ Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. 
 
 ## `GET /api/v1/staff/moderation/history/works/{work_id}`
 
-Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên bản quyết định. Che lời nhắn và lý do tự do khi tác phẩm riêng tư hoặc đã xóa.
+Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên bản quyết định. Che lời nhắn và lý do tự do khi tác phẩm riêng tư hoặc đã xóa. reason_kind ghi đúng loại khi từ chối, không suy từ lời nhắn cũ.
 
 - `staff.moderation.work_history` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation_history.rs)
 - Bộ lọc test: `work_moderation_history_and_proactive_correction_preserve_newer_pointer`
@@ -434,7 +434,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/conclude`
 
-Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được.
+Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được. reason_kind tùy chọn khi từ chối, policy hoặc editorial. Chỉ bản bot đang chờ được dùng editorial, sai trả 422.
 
 - `staff.moderation.conclude_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -554,7 +554,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự
 
 ## `POST /api/v1/staff/moderation/works/{work_id}/unpublish`
 
-Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện.
+Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện. Chỉ chấp nhận policy nếu gửi reason_kind, editorial trả 422.
 
 - `staff.moderation.unpublish` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`

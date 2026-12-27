@@ -2174,11 +2174,14 @@ mod community {
         let unpublish_pb: UnpublishRequest = request(
             "moderation.unpublish.request.pb",
             moderation_pb::UnpublishWorkRequest {
+                reason_kind: None,
                 expected_revision_id: Some(unpublish_json.expected_revision_id.clone()),
                 expected_decision_version: Some(unpublish_json.expected_decision_version),
                 reason: unpublish_json.reason.clone(),
             },
         );
+        assert_eq!(unpublish_pb.reason_kind, None);
+        assert_eq!(unpublish_json.reason_kind, None);
         assert_eq!(
             (
                 unpublish_pb.expected_revision_id,
@@ -2397,12 +2400,14 @@ mod community {
         let conclude_req: ConcludeReq = request(
             "moderation.work_case.conclude.request.pb",
             moderation_pb::ConcludeCaseRequest {
+                reason_kind: None,
                 expected_version: Some(2),
                 verdict: Some("rejected".into()),
                 reason: Some("Cần xem lại chính sách".into()),
             },
         );
         assert_eq!(conclude_req.verdict, "rejected");
+        assert_eq!(conclude_req.reason_kind, None);
         assert_pb(
             "moderation.work_case.conclude.response.pb",
             &ConcludeOutcomeDto {

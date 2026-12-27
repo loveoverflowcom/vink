@@ -1589,6 +1589,15 @@
           },
           "reserved_numbers": [],
           "reserved_names": []
+        },
+        "WorkRejectionKind": {
+          "values": {
+            "0": "WORK_REJECTION_KIND_UNSPECIFIED",
+            "1": "WORK_REJECTION_KIND_POLICY",
+            "2": "WORK_REJECTION_KIND_EDITORIAL"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
         }
       }
     },
@@ -4212,6 +4221,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "4": {
+              "name": "reason_kind",
+              "wire_type": ".vink.product.common.v1.WorkRejectionKind",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -4356,6 +4372,13 @@
             "3": {
               "name": "reason",
               "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "reason_kind",
+              "wire_type": ".vink.product.common.v1.WorkRejectionKind",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
@@ -6747,6 +6770,13 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "12": {
+              "name": "reason_kind",
+              "wire_type": ".vink.product.common.v1.WorkRejectionKind",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -6835,6 +6865,13 @@
             "12": {
               "name": "reviewer",
               "wire_type": ".vink.product.publication.v1.WorkDecisionReviewer",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "13": {
+              "name": "reason_kind",
+              "wire_type": ".vink.product.common.v1.WorkRejectionKind",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
@@ -11005,6 +11042,13 @@
             "23": {
               "name": "actor_role",
               "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "24": {
+              "name": "reason_kind",
+              "wire_type": ".vink.product.common.v1.WorkRejectionKind",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null

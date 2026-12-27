@@ -148,6 +148,84 @@ async fn submit(
     .comment_id
 }
 
+// N6 (#1285). The App writes the same envelopes consumed by the relay. The bot
+// owns the work and also figures in a mixed recipient set as a legacy reply writer.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn bot_work_notification_filter_preserves_members_and_invalidations(pool: PgPool) {
+    use super::work_moderation::review_level::{admin_cases, claim, create_bot};
+    use vink_app::domain::moderation::{ReviewLevel, case::CaseVerdict};
+    use vink_app::persistence::moderation::conclude_case;
+
+    let vink = setup(&pool).await;
+    let bot = create_bot(&pool, "Bot tác giả").await;
+    activate(&pool).await;
+    let (work, rev, case) = admin_cases::submit(&vink, bot, ReviewLevel::Moderator).await;
+    let actor = ReviewActor::Moderator(PrincipalId::from_uuid(MODERATOR));
+    conclude_case(
+        &pool,
+        actor,
+        case,
+        claim(&pool, actor, case).await,
+        CaseVerdict::Approve,
+        None,
+        time::OffsetDateTime::now_utc(),
+    )
+    .await
+    .unwrap();
+    vink.set_work_endorsement(
+        other(),
+        SetWorkEndorsement {
+            work_id: work,
+            revision: rev.to_string(),
+            command_key: Uuid::now_v7().to_string(),
+            expected_order: 1,
+            endorsed: true,
+        },
+    )
+    .await
+    .unwrap();
+    let approved = async |writer: Uuid, target: Option<CommentId>, text: &str| {
+        let id = vink
+            .submit_comment(
+                principal(writer),
+                SubmitComment {
+                    work_id: work,
+                    target,
+                    body_format: Default::default(),
+                    body: text.into(),
+                    command_key: format!("k-{}", Uuid::now_v7().simple()),
+                },
+            )
+            .await
+            .unwrap()
+            .comment_id;
+        moderate(&vink, id, 1, ModerationAction::Approve)
+            .await
+            .unwrap();
+        id
+    };
+    let root = approved(dev_seed::OTHER_PRINCIPAL, None, "Nhận xét gốc").await;
+    assert!(
+        events(&pool).await.is_empty(),
+        "decision, Thấm and root approval have no human recipient"
+    );
+    // Use the App use case to model a historic comment. The automation surface grants no comment operation.
+    let reply = approved(bot.as_uuid(), Some(root), "Trả lời gốc").await;
+    approved(dev_seed::SAMPLE_AUTHOR, Some(reply), "Trả lời cả hai").await;
+    vink.set_private(Some(bot), work, "bot-hide", 2)
+        .await
+        .unwrap();
+    let owed = events(&pool).await;
+    assert_eq!(owed.len(), 3, "{:?}", types(&owed));
+    for item in &owed[..2] {
+        assert_eq!(item.event_type, "comment.reply.approved");
+        assert_eq!(recipients(item), [dev_seed::OTHER_PRINCIPAL.to_string()]);
+        assert_minimal(item, &["Nhận xét gốc", "Trả lời cả hai"]);
+    }
+    assert_eq!(owed[2].event_type, "notification.invalidation");
+    assert!(recipients(&owed[2]).is_empty());
+}
+
 async fn new_principal(pool: &PgPool, name: &str) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query("INSERT INTO principals (id, display_name) VALUES ($1, $2)")

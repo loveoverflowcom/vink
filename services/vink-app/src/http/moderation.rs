@@ -23,7 +23,6 @@ use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, requir
 use super::{Actor, ApiError, AppState};
 use crate::application::discussion::ModerateComment;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
-use crate::domain::moderation::DecisionReason;
 use crate::domain::moderation::authority::{
     GrantScope, GrantSpec, Grantee, ReviewActor, ReviewCapability,
 };
@@ -31,6 +30,7 @@ use crate::domain::moderation::automation::{
     AutomationChange, AutomationMode, AutomationVersion, WorkReviewPolicy,
 };
 use crate::domain::moderation::case::{CaseVerdict, CaseVersion, InternalNote};
+use crate::domain::moderation::{DecisionReason, WorkRejectionKind};
 use crate::persistence::moderation as moderation_store;
 
 pub(super) fn community_routes() -> Router<AppState> {
@@ -238,6 +238,7 @@ async fn comment_post_review<const STAFF: bool>(
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct UnpublishRequest {
+    pub reason_kind: Option<WorkRejectionKind>,
     pub expected_revision_id: String,
     pub expected_decision_version: i64,
     pub reason: Option<String>,
@@ -276,8 +277,12 @@ async fn unpublish_work<const STAFF: bool>(
         .ok_or_else(|| invalid("expected_revision_id"))?;
     let decision = crate::domain::moderation::DecisionVersion::new(body.expected_decision_version)
         .ok_or_else(|| invalid("expected_decision_version"))?;
+    if body.reason_kind == Some(WorkRejectionKind::Editorial) {
+        return Err(invalid("reason_kind"));
+    }
     let reason = DecisionReason::parse(body.reason.as_deref().unwrap_or(""))
-        .map_err(|_| invalid("reason"))?;
+        .map_err(|_| invalid("reason"))?
+        .classified(body.reason_kind);
     let version = state
         .vink
         .unpublish_work(
@@ -679,6 +684,9 @@ async fn conclude_work_moderation_case<const STAFF: bool>(
             });
         }
     };
+    if body.reason_kind.is_some() && verdict != CaseVerdict::Reject {
+        return Err(invalid("reason_kind"));
+    }
     let reason = body
         .reason
         .as_deref()
@@ -687,7 +695,8 @@ async fn conclude_work_moderation_case<const STAFF: bool>(
         .map_err(|e| ApiError::Validation {
             field: "reason",
             message: e.to_string(),
-        })?;
+        })?
+        .map(|reason| reason.classified(body.reason_kind));
     let store = state.vink.store();
     if verdict == CaseVerdict::Approve
         && let Some(files) = state.image_files.as_ref()

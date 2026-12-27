@@ -218,9 +218,44 @@ impl PolicyReasonCode {
     }
 }
 
+/// Explicit classification of a human work rejection (MOD-17). Legacy text has no kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkRejectionKind {
+    Policy,
+    Editorial,
+}
+
+impl WorkRejectionKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Policy => "policy",
+            Self::Editorial => "editorial",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "policy" => Some(Self::Policy),
+            "editorial" => Some(Self::Editorial),
+            _ => None,
+        }
+    }
+
+    /// Check the actual revision under the case fence, including an intervention on a public one.
+    pub fn permits(self, author: PrincipalKind, current: Moderation, verdict: CaseVerdict) -> bool {
+        verdict == CaseVerdict::Reject
+            && (self == Self::Policy
+                || (author == PrincipalKind::Bot && current == Moderation::Pending))
+    }
+}
+
 /// Validated non-empty human reason required for every admin override (AC-05, MOD-09).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DecisionReason(String);
+pub struct DecisionReason {
+    message: String,
+    kind: Option<WorkRejectionKind>,
+}
 
 impl DecisionReason {
     pub const MAX_CHARS: usize = 240;
@@ -233,11 +268,23 @@ impl DecisionReason {
         {
             return Err(ModerationError::ReasonRequired);
         }
-        Ok(Self(trimmed.to_owned()))
+        Ok(Self {
+            message: trimmed.to_owned(),
+            kind: None,
+        })
+    }
+
+    pub fn classified(mut self, kind: Option<WorkRejectionKind>) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    pub const fn kind(&self) -> Option<WorkRejectionKind> {
+        self.kind
     }
 
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.message
     }
 }
 
@@ -1693,6 +1740,14 @@ impl WorkModeration {
         };
         if !pub_facts.lifecycle.is_active() {
             return Err(ModerationError::TargetGone);
+        }
+        if let Some(reason_kind) = decision.reason.kind()
+            && (!matches!(kind, HumanReview::CheckedCase)
+                || decision.verdict != AdminVerdict::Reject
+                || (reason_kind == WorkRejectionKind::Editorial
+                    && pub_rev.moderation != Moderation::Pending))
+        {
+            return Err(ModerationError::InvalidFacts);
         }
         if pub_rev.moderation == Moderation::Unsubmitted {
             return Err(ModerationError::NotSubmitted);

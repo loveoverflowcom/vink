@@ -618,6 +618,33 @@ fn reader_account_kind_distinguishes_absence_and_unknown_values_in_both_codecs()
 }
 
 #[test]
+fn rejection_kinds_reach_the_author_in_both_codecs() {
+    use crate::contract::moderation::AuthorWorkReview;
+    use crate::contract::proto::common_pb::WorkRejectionKind as Wire;
+    use crate::contract::publication::WorkRejectionKind as Kind;
+    let mut pb =
+        publication_pb::AuthorWorkReview::decode(bytes("publication.review.pb").as_slice())
+            .unwrap();
+    let mut json: serde_json::Value = json("publication.review.json");
+    assert_eq!(pb.decisions[0].reason_kind, None);
+    for (name, tag, expected) in [
+        ("editorial", Wire::Editorial as i32, Kind::Editorial),
+        ("policy", Wire::Policy as i32, Kind::Policy),
+        ("future", 93, Kind::Unknown),
+    ] {
+        json["decisions"][0]["reason_kind"] = name.into();
+        json["state"]["revisions"][0]["reason_kind"] = name.into();
+        pb.decisions[0].reason_kind = Some(tag);
+        pb.state.as_mut().unwrap().revisions[0].reason_kind = Some(tag);
+        let from_json: AuthorWorkReview = serde_json::from_value(json.clone()).unwrap();
+        for review in [from_json, AuthorWorkReview::try_from(pb.clone()).unwrap()] {
+            assert_eq!(review.decisions[0].reason_kind, Some(expected));
+            assert_eq!(review.state.revisions[0].reason_kind, Some(expected));
+        }
+    }
+}
+
+#[test]
 fn publication_commands_state_and_review_match_the_provider() {
     use crate::contract::moderation::{AuthorWorkReview, FileAppealRequest, Filed};
     use crate::contract::publication::{

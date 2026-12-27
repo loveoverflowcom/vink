@@ -31,15 +31,44 @@ use vink_app::application::moderation::{ModerationActionError, WorkCorrection};
 use vink_app::domain::moderation::{AdminVerdict, DecisionVersion, WorkEvaluatorAnswer};
 use vink_app::persistence::moderation::{CaseCommand, case_command, open_intervention_case};
 
+/// A pre-06E appeal must still respect the Admin and suspension fences. The live writer
+/// refuses new appeals by bots, so seed this historical row from the exact stored rejection.
+async fn legacy_bot_appeal(
+    pool: &PgPool,
+    work: WorkId,
+    rev: RevisionId,
+) -> vink_app::domain::ids::AppealId {
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO work_appeals(id, work_id, revision_id, decision_version, content_digest,
+                                   appellant_id, decided_by, moderator_id)
+         SELECT $3, m.work_id, m.revision_id, m.decision_version, r.content_hash,
+                w.owner_id, 'moderator', m.admin_actor
+           FROM work_revision_moderation m JOIN works w ON w.id = m.work_id
+           JOIN revisions r ON r.id = m.revision_id AND r.work_id = m.work_id
+          WHERE m.work_id = $1 AND m.revision_id = $2 AND m.moderation = 'rejected'
+            AND m.provenance_kind = 'moderator'
+         RETURNING id",
+    )
+    .bind(work.as_uuid())
+    .bind(rev.as_uuid())
+    .bind(Uuid::now_v7())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    vink_app::domain::ids::AppealId::from_uuid(id)
+}
+
 #[path = "admin_cases.rs"]
-mod admin_cases;
+pub(crate) mod admin_cases;
+#[path = "editorial.rs"]
+mod editorial;
 #[path = "suspended_bot.rs"]
 mod suspended_bot;
 
 const DOWN: &str =
     include_str!("../../../migrations-rollback/20270112000000_work_review_level.down.sql");
 
-async fn create_bot(pool: &PgPool, name: &str) -> PrincipalId {
+pub(crate) async fn create_bot(pool: &PgPool, name: &str) -> PrincipalId {
     bot::create(
         &PgStore::new(pool.clone()),
         Uuid::now_v7(),
@@ -783,6 +812,7 @@ async fn migration_defaults_existing_works_flags_old_binary_and_refuses_unsafe_b
         [
             WORK_REVIEW_LEVEL_MIGRATION,
             PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION,
+            WORK_REJECTION_KIND_MIGRATION,
         ]
     );
     assert_eq!(
@@ -1036,7 +1066,7 @@ async fn admin_upgrade_races_a_claimed_moderator_in_both_orders(pool: PgPool) {
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn appeals_and_corrections_require_admin_before_publishing_bot_work(pool: PgPool) {
-    use vink_app::domain::{ids::AppealId, moderation::appeal::AppealVerdict};
+    use vink_app::domain::moderation::appeal::AppealVerdict;
     use vink_app::persistence::{appeals, moderation::history::correct_work};
     let (admin, moderator) = setup_admin_and_moderator(&pool).await;
     let bot = create_bot(&pool, "Bot phúc tra").await;
@@ -1080,10 +1110,7 @@ async fn appeals_and_corrections_require_admin_before_publishing_bot_work(pool: 
         let expected = DecisionVersion::new(2).unwrap();
         let reason = DecisionReason::parse("Đã kiểm tra lại").unwrap();
         if appeal {
-            let (record, _) = appeals::file(&pool, bot, work, rev, expected, None)
-                .await
-                .unwrap();
-            let id = AppealId::from_uuid(record.id);
+            let id = legacy_bot_appeal(&pool, work, rev).await;
             assert!(matches!(
                 appeals::conclude(
                     &pool,

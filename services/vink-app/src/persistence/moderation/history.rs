@@ -37,6 +37,7 @@ pub struct HistoryEvent {
     pub evaluator_model: Option<String>,
     pub appeal_id: Option<Uuid>,
     pub reason_code: Option<String>,
+    pub reason_kind: Option<String>,
     pub reason: Option<String>,
     pub author_message: Option<String>,
     pub publicly_withdrawn: bool,

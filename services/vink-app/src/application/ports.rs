@@ -312,6 +312,7 @@ pub enum AuthorWithdrawalResult {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorPublicationStateFacts {
+    pub owner_kind: crate::domain::principal::PrincipalKind,
     pub publication: crate::domain::publication::PublicationState,
     pub moderation: crate::domain::moderation::ModerationState,
     pub evaluator_messages: std::collections::HashMap<(uuid::Uuid, i64), String>,

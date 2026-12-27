@@ -551,6 +551,25 @@ tách cursor Staff và Product kể cả khi cùng một người dùng hai phi�
   đối chiếu phản hồi, trạng thái bền vững và mất ghế. [Kiểm thử cạnh tranh](../../../services/vink-app/tests/postgres/work_moderation/review_level.rs)
   giữ khóa tác phẩm để kiểm cả hai thứ tự giữa nâng mức và Duyệt.
 
+### Từ chối bài bot vì lý do biên tập (#1285)
+
+[MOD-17](README.md#mod-17) và Q8 tách biên tập khỏi chính sách. App áp dụng mặc định
+[N6, N7, N13](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) trong khi
+hai đề xuất `VDR-BOT-ACCOUNT@r2` và `VDR-REVIEW-LEVEL@r1` còn `PENDING`.
+
+- Khi kết luận, App kiểm loại tài khoản của chủ bài và trạng thái đúng revision trong giao dịch.
+  Chỉ chấp nhận `editorial` khi bác bản bot đang chờ. [Hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#lý-do-từ-chối-bài-bot)
+  áp dụng cho Product và Staff. Giao diện chọn loại thuộc #1292.
+- Bot đọc lời nhắn, loại lý do và nguồn, không thấy hồ sơ Moderator. Bot có thể sửa rồi nộp bản mới trên
+  cùng tác phẩm. App từ chối tạo phản đối cho bot. Hồ sơ cũ vẫn chịu các điều kiện kết luận của Admin.
+- App lọc người nhận trước khi ghi [outbox](../../../services/vink-app/contracts/http/v1/notifications.md#11-event-envelope--chính-sách-tối-thiểu-dữ-liệu).
+  Trạng thái và lịch sử quyết định của thành viên giữ quy tắc cũ.
+- Áp dụng migration `20270114000000` trước khi cập nhật App và Worker. Không gửi trường mới khi còn
+  máy chủ cũ vì chúng có thể bỏ qua loại lý do. [Rollback](../../../services/vink-app/migrations-rollback/20270114000000_work_rejection_kind.down.sql)
+  từ chối gỡ cột nếu đã có loại được ghi ở quyết định hoặc lịch sử.
+  [Kiểm thử API và tranh chấp](../../../services/vink-app/tests/postgres/work_moderation/editorial.rs) ·
+  [Kiểm thử thông báo](../../../services/vink-app/tests/postgres/notification.rs).
+
 ### Đình chỉ bot tạm dừng duyệt đăng (#1284)
 
 Theo Q7 của [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269), khi bot bị đình chỉ thì không bản

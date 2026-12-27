@@ -7,7 +7,7 @@ use vink_app::persistence::moderation::remove_admin_seat;
 pub(super) const PRODUCT: &str = "/api/v1/moderation/works";
 pub(super) const STAFF: &str = "/api/v1/staff/moderation/works";
 
-pub(super) async fn submit(
+pub(crate) async fn submit(
     vink: &Vink<PgStore>,
     bot: PrincipalId,
     level: ReviewLevel,

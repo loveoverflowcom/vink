@@ -92,7 +92,7 @@ impl Edge {
     }
 
     /// No `Origin` and no cookie, as a program sends it.
-    async fn call(
+    pub(super) async fn call(
         &self,
         token: &str,
         method: &str,
@@ -122,7 +122,13 @@ impl Edge {
         self.call(token, "POST", "/api/v1/drafts", Some(body)).await
     }
 
-    async fn save(&self, token: &str, work: Uuid, version: i64, text: &str) -> (StatusCode, Value) {
+    pub(super) async fn save(
+        &self,
+        token: &str,
+        work: Uuid,
+        version: i64,
+        text: &str,
+    ) -> (StatusCode, Value) {
         let body = json!({
             "expected_version": version,
             "document": {"format": "markdown", "source": text},

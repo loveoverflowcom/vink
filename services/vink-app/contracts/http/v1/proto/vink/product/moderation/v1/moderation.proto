@@ -23,6 +23,8 @@ message UnpublishWorkRequest {
   optional string expected_revision_id = 1;
   optional int64 expected_decision_version = 2;
   optional string reason = 3;
+  // Only policy is valid on withdrawal.
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 4;
 }
 
 // Answer of `POST /api/v1/moderation/works/{work_id}/unpublish`.
@@ -185,6 +187,8 @@ message ConcludeCaseRequest {
   optional int64 expected_version = 1;
   optional string verdict = 2;
   optional string reason = 3;
+  // Editorial is only valid when rejecting a pending bot submission.
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 4;
 }
 
 // Answer of `claim`, `release`, `note` and `escalate`.

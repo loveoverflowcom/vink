@@ -261,7 +261,8 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
         "ALTER TABLE working_drafts DROP COLUMN label;
          DROP TABLE working_draft_images;
          ALTER TABLE work_publications DROP COLUMN min_review_level;
-         ALTER TABLE work_revision_moderation DROP COLUMN review_level;",
+         ALTER TABLE work_revision_moderation DROP COLUMN review_level, DROP COLUMN reason_kind;
+         ALTER TABLE principals DROP COLUMN kind;",
     )
     .execute(&pool)
     .await
@@ -347,6 +348,7 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
             REPUTATION_MEMBER_RECIPIENTS_MIGRATION,
             WORK_REVIEW_LEVEL_MIGRATION,
             PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION,
+            WORK_REJECTION_KIND_MIGRATION,
         ]
     );
     // A binary embedding only the prior ledger is not ready after an additive migration.

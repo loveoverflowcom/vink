@@ -131,6 +131,7 @@ impl WireEncode for ConcludeWorkCase {
     type Proto = moderation_pb::ConcludeCaseRequest;
     fn to_proto(&self) -> Self::Proto {
         moderation_pb::ConcludeCaseRequest {
+            reason_kind: None,
             expected_version: Some(self.expected_version),
             verdict: Some(self.verdict.as_str().to_owned()),
             reason: self.reason.clone(),

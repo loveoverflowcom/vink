@@ -2,6 +2,13 @@ syntax = "proto3";
 
 package vink.product.common.v1;
 
+// Explicit classification of a human rejection. Absence preserves legacy decisions.
+enum WorkRejectionKind {
+  WORK_REJECTION_KIND_UNSPECIFIED = 0;
+  WORK_REJECTION_KIND_POLICY = 1;
+  WORK_REJECTION_KIND_EDITORIAL = 2;
+}
+
 // Public preset avatar metadata resolved by App.
 message AvatarRef {
   string id = 1;

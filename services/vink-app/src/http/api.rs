@@ -694,6 +694,7 @@ async fn get_author_work_review(
                     is_current: decision.detail.is_current,
                     action_required: decision.detail.action_required,
                     can_appeal: decision.detail.can_appeal,
+                    reason_kind: decision.reason_kind,
                     reason_message: decision.detail.reason_message.clone(),
                     reason_code: decision.detail.reason_code.clone(),
                     reason: decision
@@ -805,7 +806,8 @@ fn author_publication_state_view(
             crate::domain::publication::Moderation::NeedsAdmin => "needs_admin",
         };
 
-        let can_appeal = pub_facts.audience == crate::domain::publication::Audience::Public
+        let can_appeal = facts.owner_kind == crate::domain::principal::PrincipalKind::Member
+            && pub_facts.audience == crate::domain::publication::Audience::Public
             && pub_facts.lifecycle.is_active()
             && rev.moderation == crate::domain::publication::Moderation::Rejected
             && mod_decision
@@ -840,6 +842,13 @@ fn author_publication_state_view(
         };
         revisions.push(AuthorRevisionView {
             can_appeal,
+            reason_kind: match provenance {
+                Some(
+                    DecisionProvenance::Moderator { reason, .. }
+                    | DecisionProvenance::Admin { reason, .. },
+                ) => reason.kind(),
+                _ => None,
+            },
             decision_reason: reason_message.clone().or_else(|| reason_code.clone()),
             reason_message,
             reason_code,

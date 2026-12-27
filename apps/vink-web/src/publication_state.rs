@@ -1328,6 +1328,7 @@ mod tests {
             can_appeal: false,
             reason_message: None,
             reason_code: None,
+            reason_kind: None,
             decision_reason: None,
             revision_id: id.into(),
             title: format!("Bản {id}"),

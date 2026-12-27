@@ -168,6 +168,36 @@ pub mod author_projection {
         Unavailable(super::AuthorLabel),
     }
 }
+/// Explicit classification of a human rejection. Absence preserves legacy decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum WorkRejectionKind {
+    Unspecified = 0,
+    Policy = 1,
+    Editorial = 2,
+}
+impl WorkRejectionKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "WORK_REJECTION_KIND_UNSPECIFIED",
+            Self::Policy => "WORK_REJECTION_KIND_POLICY",
+            Self::Editorial => "WORK_REJECTION_KIND_EDITORIAL",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "WORK_REJECTION_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "WORK_REJECTION_KIND_POLICY" => Some(Self::Policy),
+            "WORK_REJECTION_KIND_EDITORIAL" => Some(Self::Editorial),
+            _ => None,
+        }
+    }
+}
 /// Audience of one profile fact. `VISIBILITY_SELF` is the owner-only value (`"self"` in JSON).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
