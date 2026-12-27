@@ -151,6 +151,32 @@ async function reauthenticate(page, account, ctx, check, { task, act }) {
   await page.waitFor("!document.querySelector('#reauth-dialog')?.open", 'reauth dialog closes');
 }
 
+/** Wrong codes until Identity closes the challenge: the dialog says so, keeps naming the operation
+ *  and starts again from the password. */
+async function exhaustCode(page, account, ctx, check, task) {
+  await page.waitFor(q('#reauth-username'), 'reauth password step before wrong codes');
+  await fill(page, '#reauth-username', account.username);
+  await fill(page, '#reauth-password', account.password);
+  await page.click('#reauth-submit');
+  await page.waitFor(q('#reauth-code'), 'reauth code step before wrong codes');
+  const code = await mailedCode(ctx.args.outbox, account.email, ctx.seen);
+  const wrong = [...code].map((digit) => (Number(digit) + 1) % 10).join('');
+  const expired = "document.querySelector('#reauth-dialog h2').textContent.trim() === 'Mã đã hết hạn'";
+  let tries = 0;
+  while (!(await page.eval(expired))) {
+    assert.ok(++tries <= 6, 'Identity closes the challenge after a few wrong codes');
+    await fill(page, '#reauth-code', wrong);
+    await page.click('#reauth-code-submit');
+    await page.waitFor(`${expired} || (document.querySelector('#reauth-code')?.getAttribute('aria-invalid') === 'true' && document.querySelector('#reauth-code-submit').getAttribute('aria-disabled') !== 'true')`, 'the wrong code is refused');
+  }
+  await page.waitFor("document.activeElement?.id === 'reauth-new-code'", 'focus moves to “Lấy mã mới”');
+  check(await page.eval(`document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim() === ${JSON.stringify(task)} && !document.querySelector('#reauth-code')`),
+    `#1353 AC-06: a closed code (${tries} wrong) still names the operation and offers a new one`);
+  await captureState(page, 'ma-het-han');
+  await page.click('#reauth-new-code');
+  await page.waitFor(q('#reauth-password') + " && document.activeElement?.id === 'reauth-username'", 'a new code starts from the password');
+}
+
 async function allAudit(page, query) {
   const items = [];
   let cursor = null;
@@ -561,6 +587,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await choosePolicy(staff, 'hybrid');
     await confirmIntent(staff, '#automation-policy-apply', 'cancelled hybrid', true, check);
     await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'step-up for Kết hợp');
+    await exhaustCode(staff, account1, ctx, check, 'Đổi chế độ duyệt tác phẩm: Kết hợp');
     await staff.key('Escape');
     await staff.waitFor("!document.querySelector('#reauth-dialog')?.open", 'step-up closes on Escape');
     api = (await call(staff2, AUTOMATION)).body;
