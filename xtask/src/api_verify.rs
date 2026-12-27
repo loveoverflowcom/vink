@@ -437,7 +437,7 @@ impl ApiLiveScenario {
                 "real Product sign-in and Web Push Gateway with native Identity, PostgreSQL and a local fake worker"
             }
             Self::NotificationsGateway => {
-                "real vink-app serve-api + vink-worker + vink-notifications: Unix sockets, relay, Gateway badge/list/Seen/Read and recovery gate"
+                "real vink-app serve-api + vink-identity + vink-worker + vink-notifications: authenticated bot submission, Unix sockets, relay, Gateway badge/list/Seen/Read and recovery gate"
             }
         }
     }
@@ -448,15 +448,8 @@ impl ApiLiveScenario {
     }
 
     pub fn needs_identity(self) -> bool {
-        matches!(
-            self,
-            Self::All
-                | Self::IdentityRpc
-                | Self::StaffSession
-                | Self::PasswordCutover
-                | Self::GoogleSignIn
-                | Self::NotificationsWebPush
-        )
+        // The Notifications Gateway also submits a bot work via Identity.
+        true
     }
 
     /// Also builds the opt-in `google-fixture` Identity and its issuer.
@@ -726,7 +719,7 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                         "vink-app (serve-api) + vink-identity (google-fixture)".into()
                     }
                     ApiLiveScenario::NotificationsGateway => {
-                        "vink-app (serve-api) + vink-worker + vink-notifications".into()
+                        "vink-app (serve-api) + vink-identity + vink-worker + vink-notifications".into()
                     }
                     ApiLiveScenario::NotificationsWebPush => "vink-app (serve-api) + vink-identity + vink-notifications".into(),
                     ApiLiveScenario::All => unreachable!(),
@@ -1539,7 +1532,7 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
             | ApiLiveScenario::PasswordCutover
             | ApiLiveScenario::GoogleSignIn => identity::verify_live(&id_scratch, item.name()),
             ApiLiveScenario::NotificationsGateway => {
-                notifications::verify_live_gateway(&notif_scratch)
+                notifications::verify_live_gateway(&notif_scratch, &id_scratch)
             }
             ApiLiveScenario::NotificationsWebPush => {
                 identity::verify_live_push(&id_scratch, &notif_scratch)
@@ -2140,6 +2133,14 @@ mod tests {
         assert_eq!(ApiLiveScenario::All.expand(), ApiLiveScenario::CONCRETE);
         assert!(ApiLiveScenario::parse("").is_err());
         assert!(ApiLiveScenario::parse("chrome").is_err());
+    }
+
+    #[test]
+    fn gateway_bot_requires_identity_in_the_live_plan() {
+        let gateway = ApiVerifyScope::Live(ApiLiveScenario::NotificationsGateway);
+        assert!(gateway.artifacts().contains(&Artifact::Identity));
+        assert!(gateway.services().contains(&Service::Identity));
+        assert!(gateway.migrations().contains(&"Identity scratch"));
     }
 
     #[test]

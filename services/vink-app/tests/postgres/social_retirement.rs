@@ -1,6 +1,6 @@
-use super::{app, backend_pid, call, follow::seed_author, json, wait_blocked_by};
+use super::{app, backend_pid, call, follow::seed_author, json, wait_blocked, wait_blocked_by};
 use axum::http::StatusCode;
-use sqlx::PgPool;
+use sqlx::{Connection, PgConnection, PgPool};
 use uuid::Uuid;
 use vink_app::application::follow::{FollowError, SetFollowInput};
 use vink_app::application::handle::{HandleCommand, HandleError};
@@ -232,9 +232,16 @@ async fn social_retirement_wins_against_queued_follow_unfollow_and_rename(pool: 
     store.set_follow(peer, "tac-gia", follow).await.unwrap();
 
     let command = operation(owner);
-    let mut blocker = pool.begin().await.unwrap();
+    // Hold the profile, not the principal. Once retirement blocks here it already
+    // owns the principal fence. A waiter on the principal alone can be overtaken
+    // when the blocker commits. Leave all five pool slots for four writers and
+    // the observer.
+    let mut connection = PgConnection::connect_with(&pool.connect_options())
+        .await
+        .unwrap();
+    let mut blocker = connection.begin().await.unwrap();
     let blocker_pid = backend_pid(&mut blocker).await;
-    sqlx::query("SELECT id FROM principals WHERE id=$1 FOR UPDATE")
+    sqlx::query("SELECT principal_id FROM author_profiles WHERE principal_id=$1 FOR UPDATE")
         .bind(owner.as_uuid())
         .execute(&mut *blocker)
         .await
@@ -293,11 +300,15 @@ async fn social_retirement_wins_against_queued_follow_unfollow_and_rename(pool: 
                 .await
         }
     });
+    wait_blocked(&pool, 4).await;
     blocker.commit().await.unwrap();
     assert_eq!(fence.await.unwrap().unwrap(), Fenced);
     assert!(matches!(unfollow.await.unwrap(), Err(FollowError::Gone)));
     assert!(matches!(rename.await.unwrap(), Err(HandleError::Missing)));
-    assert!(reverse.await.unwrap().is_err());
+    assert!(matches!(
+        reverse.await.unwrap(),
+        Err(FollowError::ActorUnavailable)
+    ));
     assert_eq!(
         store.step_social_retirement(command).await.unwrap(),
         Complete

@@ -76,6 +76,13 @@ pub enum Moderation {
     NeedsAdmin,
 }
 
+impl Moderation {
+    /// Includes a previously approved, now hidden revision reopened at a higher level.
+    pub(crate) fn awaits_review(self) -> bool {
+        matches!(self, Self::Pending | Self::NeedsAdmin)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct IntentGeneration(i64);
 
@@ -221,10 +228,7 @@ impl<C> PublicationFacts<C> {
                 && self
                     .pointer
                     .is_some_and(|pointer| pointer.revision == revision))
-                || (matches!(
-                    facts.moderation,
-                    Moderation::Pending | Moderation::NeedsAdmin
-                ) && self.has_public_intent(revision)))
+                || (facts.moderation.awaits_review() && self.has_public_intent(revision)))
     }
 
     fn revision(&self, id: RevisionId) -> Result<&RevisionFacts<C>, PublicationError> {
@@ -683,7 +687,7 @@ impl Publication {
         to: Moderation,
     ) -> Result<Self, PublicationError> {
         self.active()?;
-        if !matches!(to, Moderation::Pending | Moderation::NeedsAdmin) {
+        if !to.awaits_review() {
             return Err(PublicationError::InvalidFacts);
         }
         if self.revision(revision)?.moderation != Moderation::Approved {

@@ -223,7 +223,7 @@ impl Run<'_> {
             "worker starts with the runtime role, reports a current schema, stops on SIGTERM",
             || lifecycle::worker_lifecycle(self.root, &self.url(&self.fresh.runtime, FRESH), "current"),
         ) && crate::identity::verify(report, &self.identity_scratch())
-            && crate::notifications::verify(report, &self.notifications_scratch())
+            && crate::notifications::verify(report, &self.notifications_scratch(), &self.identity_scratch())
             && report.step(
                 "backup/restore per owner: pg_dump of App, Identity and Notifications restored elsewhere matches data and history; originals untouched",
                 || self.backup_restore(),
