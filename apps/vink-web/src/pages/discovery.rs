@@ -22,10 +22,10 @@ use crate::ui::{
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
-use vink_ui::{ActionSurface, Button, ButtonVariant, HiddenField};
+use vink_ui::{ActionSurface, Button, ButtonVariant, HiddenField, LinkButton, SearchBar};
 use vink_ui::{
     Dialog, DialogKind, DismissPolicy, Heading, HeadingLevel, Icon, IconButton, IconName,
-    InlineNotice, RecoveryAction, RecoveryIntent, SearchField, SearchVariant, Tone, TypeRole,
+    InlineNotice, RecoveryAction, RecoveryIntent, Tone, TypeRole,
 };
 
 mod feed;
@@ -1038,12 +1038,11 @@ fn DiscoverySearch(
             {move || hidden_tags.get().into_iter().map(|tag| view! {
                 <HiddenField name="tag" value=Signal::stored(tag) />
             }).collect_view()}
-            <SearchField id="public-query"
+            <SearchBar id="public-query"
                 label=if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
                 placeholder=if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
                 compact_placeholder=if is_tag { "Tìm trong thẻ" } else { "Tìm kiếm" }
                 name="q"
-                variant=SearchVariant::Bar
                 value=buffer
                 on_input=move |input: vink_ui::TextInput| {
                     // The field also ends a composition whose end event was lost.
@@ -2536,11 +2535,11 @@ fn PublicResults(
                                     } else {
                                         "Bỏ lọc thẻ để xem các tác phẩm khác."
                                     }}</p>
-                                    <a id="clear-public-tags" class=ButtonVariant::Tonal.classes() href=no_tags.href(None)>"Bỏ lọc thẻ"</a>
+                                    <LinkButton attr:id="clear-public-tags" variant=ButtonVariant::Tonal href=no_tags.href(None)>"Bỏ lọc thẻ"</LinkButton>
                                 </div> }.into_any()
                             } else {
                                 let clear_tags = show_clear_tags.then(|| view! {
-                                    <a id="clear-public-tags" class=ButtonVariant::Tonal.classes() href=no_tags.href(None)>"Bỏ lọc thẻ"</a>
+                                    <LinkButton attr:id="clear-public-tags" variant=ButtonVariant::Tonal href=no_tags.href(None)>"Bỏ lọc thẻ"</LinkButton>
                                 });
                                 if has_query && !page_empty {
                                     if retained() {
@@ -2581,7 +2580,7 @@ fn PublicResults(
                                     view! { <div data-testid=if page_empty { "public-empty-page" } else if filtered { "public-no-results" } else { "public-empty" }>
                                         <EmptyState artwork=if filtered || page_empty { EmptyArtwork::NoResults } else { EmptyArtwork::NoPublicWorks } message announce=true>
                                             {clear_tags}
-                                            {(!filtered && !page_empty).then(|| view! { <a class=ButtonVariant::Tonal.classes() href=crate::routes::DESK_PATH>"Đến Bàn viết"</a> })}
+                                            {(!filtered && !page_empty).then(|| view! { <LinkButton variant=ButtonVariant::Tonal href=crate::routes::DESK_PATH>"Đến Bàn viết"</LinkButton> })}
                                         </EmptyState>
                                     </div> }.into_any()
                                 }
@@ -2886,7 +2885,7 @@ fn DiscoveryFailure(
         return view! {
             <div data-testid="public-unavailable">
                 <EmptyState icon=IconName::Error heading=HeadingLevel::H2 title="Chưa tải được tác phẩm" alert=true>
-                    <noscript><a class=ButtonVariant::Tonal.classes() href=context.href(None)>"Thử lại"</a></noscript>
+                    <noscript><LinkButton variant=ButtonVariant::Tonal href=context.href(None)>"Thử lại"</LinkButton></noscript>
                     {on_retry.map(|retry| view! {
                         <Show when=move || ready.get()><Button id="retry-public" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal state=Signal::derive(move || {
                             if retrying.get() { vink_ui::ActionState::pending("Đang tải lại…") }
@@ -2967,11 +2966,12 @@ fn DiscoveryFailure(
     view! {
         <div data-testid=if kind == "missing" { "public-not-found" } else { "public-invalid" } data-invalid-kind=kind>
             <EmptyState icon=IconName::Error heading=HeadingLevel::H2 title alert=true>
-                <a id=id class=ButtonVariant::Tonal.classes() href=href>
-                    {(label == "Về Khám phá").then(|| view! { <Icon name=IconName::Explore /> })}
-                    {label}
-                </a>
-                {secondary.map(|label| view! { <a class=ButtonVariant::Text.classes() href="/">{label}</a> })}
+                {if label == "Về Khám phá" {
+                    view! { <crate::ui::empty_state::ExploreRecovery attr:id=id href label /> }.into_any()
+                } else {
+                    view! { <LinkButton attr:id=id variant=ButtonVariant::Tonal href>{label}</LinkButton> }.into_any()
+                }}
+                {secondary.map(|label| view! { <LinkButton variant=ButtonVariant::Text href="/">{label}</LinkButton> })}
             </EmptyState>
         </div>
     }.into_any()

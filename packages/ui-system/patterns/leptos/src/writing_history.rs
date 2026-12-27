@@ -1,7 +1,10 @@
 //! Private writing history. The host supplies localized metadata separately from the one
 //! authorized document. Keys are opaque, local to one list, never rendered or persisted.
 use leptos::prelude::*;
-use vink_ui::*;
+use vink_ui::{
+    ActionState, Button, ButtonVariant, Dialog, DialogKind, Icon, IconButton, IconName, IconSize,
+    Menu, MenuItem,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
@@ -194,6 +197,24 @@ enum Confirmation {
     Disable,
 }
 
+/// Why the chosen version cannot be restored yet, with the step that clears it. The footer shows
+/// a locked gate as pending before it asks.
+fn blocker(gate: Gate) -> Option<(&'static str, Option<(&'static str, Intent)>)> {
+    match gate {
+        Gate::Ready | Gate::Restoring | Gate::Checking => None,
+        Gate::Unchanged => Some(("Trùng với bản nháp hiện tại.", None)),
+        Gate::Dirty | Gate::Saving => Some(("Cần lưu nháp trước.", Some(("Lưu", Intent::Save)))),
+        Gate::Conflict => Some((
+            "Bản nháp đã thay đổi ở nơi khác.",
+            Some(("Xử lý xung đột", Intent::Resolve)),
+        )),
+        Gate::RestoreConflict => Some((
+            "Nháp đã thay đổi ở nơi khác. Chưa khôi phục.",
+            Some(("Xử lý xung đột", Intent::Resolve)),
+        )),
+    }
+}
+
 #[component]
 fn Footer(
     gate: Signal<Gate>,
@@ -244,29 +265,16 @@ fn Footer(
             }.into_any();
         }
         let Some(k) = key else { return ().into_any() };
-        let (note, action) = match state {
-            Gate::Ready => {
-                return view! {
-                    <div id="history-footer-restore">
-                        <Button id="history-restore" on_press=move |_| {
-                            confirm.set(Some(Confirmation::Restore(k)));
-                            focus("#history-cancel");
-                        }>"Khôi phục"<span class="vk-history-suffix">" bản này"</span></Button>
-                    </div>
-                }
-                .into_any();
+        let Some((note, action)) = blocker(state) else {
+            return view! {
+                <div id="history-footer-restore">
+                    <Button id="history-restore" on_press=move |_| {
+                        confirm.set(Some(Confirmation::Restore(k)));
+                        focus("#history-cancel");
+                    }>"Khôi phục"<span class="vk-history-suffix">" bản này"</span></Button>
+                </div>
             }
-            Gate::Unchanged => ("Trùng với bản nháp hiện tại.", None),
-            Gate::Dirty | Gate::Saving => ("Cần lưu nháp trước.", Some(("Lưu", Intent::Save))),
-            Gate::Conflict => (
-                "Bản nháp đã thay đổi ở nơi khác.",
-                Some(("Xử lý xung đột", Intent::Resolve)),
-            ),
-            Gate::RestoreConflict => (
-                "Nháp đã thay đổi ở nơi khác. Chưa khôi phục.",
-                Some(("Xử lý xung đột", Intent::Resolve)),
-            ),
-            Gate::Restoring | Gate::Checking => unreachable!(),
+            .into_any();
         };
         let disabled = ActionState::Disabled { reason: None };
         view! {

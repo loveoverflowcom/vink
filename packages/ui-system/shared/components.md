@@ -72,6 +72,7 @@ Button #action
   Note #note                   — lý do disabled; trạng thái pending ở Web chỉ cho trình đọc màn hình (id `{id}-note`)
 IconButton #action             — Icon + label bắt buộc (accessible name), pressed tùy chọn
 Link #link                     — <a href> thật; Web Standalone có thể có leading; NewTab báo "(mở tab mới)"
+LinkButton #link               — (Web) <a href> thật mang dáng Button: Icon trước? → Label → Icon sau?
 FilterChip #chip               — toggle (aria-pressed / selected), dấu ✓ khi chọn
 
 Field #field
@@ -106,12 +107,12 @@ nhóm chọn một với dấu kiểm, chuyển thành cột khi không đủ ch
 `TextField` / `VinkTextField` thêm `variant: FieldVariant`:
 `ExternalLabel` (mặc định) và `FloatingTonal`. `FloatingTonal` là short field một dòng;
 PR-02 dùng `variant=FieldVariant::FloatingTonal` cho `draft-title` và giữ nguyên `id`, `name`,
-`max_length`, `input_ref`, `on_focus`, callback và value. `TextArea` Web thêm `variant` opt-in cho recipe multiline Nhận xét R3.1 (#134), tái dùng native field/composition owner; mặc định và CMP giữ nhãn ngoài;
+`max_length`, `input_ref`, callback và value. `TextArea` Web thêm `variant` opt-in cho recipe multiline Nhận xét R3.1 (#134), tái dùng native field/composition owner; mặc định và CMP giữ nhãn ngoài;
 `TextKind::Password` của Leptos dùng một input native `type=password`, không render giá trị vào HTML.
 `reveal_password` thêm nút icon `type=button`, tên “Hiện mật khẩu” và `aria-pressed`, không đổi node
 hay chỗ dành cho nút khi bật/tắt. Host chọn autocomplete và giữ secret trong form; CMP chưa có mode này.
-`SearchField` mặc định giữ anatomy nhãn ngoài. Search R3 (#90) bổ sung trên Web
-`SearchVariant::Bar`, optional `name`, `clear_href`, `clear_id`, `on_clear`, `input_ref`.
+`SearchField` giữ anatomy nhãn ngoài. Thanh tìm của Search R3 (#90) là component riêng trên Web,
+`SearchBar` (#1367), với `compact_placeholder`, `clear_href`, `leading` và `submit_at_end`.
 Bar dùng cùng native `text_control`, một kính lúp `type=submit`, nhãn thật intrinsic và
 clear trong một tonal shell; caller sở hữu form/URL/query. `clear_href` là fallback link thật
 khi không JS, hydrated clear phát raw empty + callback rồi focus input; modifier click giữ
@@ -119,7 +120,7 @@ nghĩa link. Không có name thì không serialize query riêng vào form. Enter
 luôn chặn native submit (kể cả Safari keyCode229). CMP giữ API/hình học hiện có;
 Bar là Web-only, chưa tuyên bố parity/native qualification.
 Opt-in `submit_at_end` (#1250) đặt kính lúp sau clear, ở cuối Bar. Khi ô trống, nút giữ chỗ và bấm vào chỉ
-đưa focus về ô, còn Enter vẫn submit. Mặc định giữ kính lúp ở đầu. Trên Web, mọi `SearchField` có
+đưa focus về ô, còn Enter vẫn submit. Mặc định giữ kính lúp ở đầu. Trên Web, `SearchField` và `SearchBar` có
 `enterkeyhint="search"` và `spellcheck="false"`.
 
 Surface R5.1 (#90) thay phần label của Web Bar: native label visually-hidden, placeholder
@@ -155,6 +156,19 @@ icon tùy chọn, `danger`, `disabled` (vẫn focus được, không phát inten
 bật thì đóng menu, trả focus về trigger rồi mới phát intent typed, nên Dialog do caller mở vẫn
 trả focus về trigger. Vị trí đi qua CSSOM và `data-side`/`data-placed`, không có `style=` (CSP Admin).
 CMP chưa có counterpart (`unsupported`).
+
+Web `Tabs<K> { label, items: Vec<TabItem<K>>, selected, on_select, id?, class? }` (#1369) là hàng tab
+cho panel trong cùng một trang, không dùng cho điều hướng route. `K` là kiểu của nơi gọi, nên tab gõ sai
+không biên dịch. Cả hàng có một điểm Tab; mũi tên trái/phải đi vòng, Home/End về hai đầu, và chuyển
+focus cũng là chọn. Phím kèm Alt, Ctrl hoặc Meta để lại cho trình duyệt. `TabItem` nối tab với panel
+qua `aria-controls`; nơi gọi đặt `role="tabpanel"` và `aria-labelledby`. Nhãn và số đếm là signal nên
+số đổi mà không mất focus; số chưa biết thì không hiện, khác với 0. `class` giữ dáng riêng của màn
+(gạch chân, viên, phân đoạn). CMP chưa có counterpart (`unsupported`).
+
+Web `LinkButton { href, variant, target, leading?, leading_size, trailing? }` (#1369) dùng khi hành động
+là một lần chuyển trang. Nó giữ quy tắc địa chỉ và báo mở tab mới của `Link`, không có disabled hay
+pending. Nơi gọi đặt `id`, `aria-*` và `data-*` bằng `attr:`. App và patterns không mượn class
+`vk-ui-button` cho thẻ khác: guard trong `verify static repo` chặn.
 
 Cây floating Web: `Field → Control [Input + Label] → Help/Error`. `TextField` và
 `VinkTextField` nhận `leading` tùy chọn từ icon catalog. Icon trang trí nằm trong control,
@@ -280,9 +294,12 @@ Tên dùng chung; Leptos viết `snake_case` và component không tiền tố (`
 | `Button` | `variant: ButtonVariant` (Filled/Tonal/Outlined/Text/Danger/DangerText; Web nhận `Signal<ButtonVariant>`), `state: ActionState`, `leading: IconName?`; Web: `kind: ButtonKind` (Button mặc định / Submit), `id?`, `described_by?` liên kết mô tả vào native target và nối note của state | Web gọi `on_press`, CMP gọi `onPress` một lần khi Enabled | Fetch, retry, permission, spinner (UIS-03). CMP không có Submit. Khi nhấn, `ButtonShapes` đổi từ viên thuốc (nhãn một dòng) hoặc `radius.xl` (nhiều dòng) sang `radius.md` theo `VinkMotion.material`. Pending/Disabled giữ hình. Web giữ state layer `:active` |
 | `IconButton` | `icon`, `label` (bắt buộc), `surface: ActionSurface`, `state`, `pressed: bool?`; Web: `id?`, `described_by?` | `on_press` ×1 | Tooltip hover-only |
 | `Link` | `href`, `variant: LinkVariant` (Inline/Standalone); Web: `target: LinkTarget` (SameTab/NewTab); CMP: `external`, `onNavigate` | Web: trình duyệt điều hướng, giữ modifier-click; CMP: `onNavigate(href)` | Router. URL ngoài allow-list hiện như chữ ở cả hai |
+| `LinkButton` (Web) | `href`, `variant: ButtonVariant`, `target: LinkTarget`, `leading?`, `leading_size` (Small mặc định), `trailing?` | Trình duyệt điều hướng | Disabled, pending, router |
+| `Tabs` (Web) | `label`, `items: Vec<TabItem<K>>`, `selected: K`, `id?`, `class?` | `on_select(K)` | Panel, dữ liệu sau tab, URL |
 | `FilterChip` | `label`, `selected`, `state`; Web: `id?` | `on_toggle(bool)` ×1 | Danh sách lọc, query |
 | `ToggleAction` | `id` (bắt buộc), `surface: ActionSurface`, `copy: ToggleCopy` (label, selected_name, count_unit, ghi chú, “Kiểm tra lại”), `value: ToggleValue`, `phase: TogglePhase`, `count: CountFact`, `blocked: Option<String>`, `icon: IconName?` (nét viền ở mọi giá trị; dấu ✓ chỉ hiện khi đã xác nhận là bật); Web: `blocked_description: Option<String>` opt-in tham chiếu một mô tả do pattern cung cấp, chỉ khi blocked/Idle (không đổi gate hoặc count) | `on_set(desired: bool)` ×1 khi được phép; `on_recover(Reconcile)` | Request, order/ticket, session, đếm lại. CMP: `blocked` dùng `enabled = false`, tên + số trong `contentDescription` |
 | `TextField` / `TextArea` | `label`, `value`, `help?`, `error?`, `required`, `mode: FieldMode` (Editable/ReadOnly/Disabled), `kind: TextKind` cho TextField (CMP hỗ trợ Text/Email/Url/Tel), `rows` cho TextArea. CMP nhận `inputModifier`, `imeAction` và `onImeAction`. Web nhận `id`, `autocomplete?`, `actions: ViewFn?` (tối đa hai nút icon trong ô `Underline`; chỗ được giữ cả khi trống) | Web: `on_input(TextInput { value, composing })`, phát thêm khi `compositionend`; CMP: `onValueChange(TextFieldValue)` | Trim/normalize/parse, validate, save |
+| `SearchBar` (Web) | `label`, `value`, `help?`, `mode`, `placeholder?` (mặc định là nhãn), `compact_placeholder?`, `name?`, `clear_href?`, `clear_available`, `clear_id?`, `leading?`, `submit_at_end` | `on_input`; `on_submit(String)`; `on_clear` | Form, URL, truy vấn. Tên nút xóa: “Xóa tìm kiếm” khi có `clear_href`, “Xóa chữ tìm” khi không |
 | `SearchField` | như TextField + nút xóa khi có chữ | `on_input`; `on_submit(String)` (Web: Enter ngoài composition; CMP: hành động Search của IME) | Tìm kiếm, debounce |
 | `Checkbox` / `Switch` | `label`, `checked`, `help?`, `error?` (Checkbox); Web: `id`, `disabled`; CMP: `enabled` | `on_change(bool)` ×1 | Read-only (không có trên choice native) |
 | `RadioGroup` | `legend`, `options: [ChoiceOption]`, `value: String?`, `help?`, `error?`, `required`; Web: `id`, `disabled`, `variant` (`Standard` \| `Segmented`, #778), `described_by?`, children ghi chú; CMP: `enabled` | `on_change(String)` ×1 | Read-only |
@@ -439,7 +456,7 @@ Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố �
 | Nhóm / Caller | Quyết định PR1 | Ghi chú |
 | --- | --- | --- |
 | `TextField` / `TextArea` (`vink-ui/src/field.rs`) | Thêm `FieldVariant::Underline` (opt-in) | CHOICE-01 A: giữ nguyên `ExternalLabel` / `FloatingTonal` / `AuthTonal` cho caller chưa migrate |
-| `SearchField` (`vink-ui/src/field.rs`) | Thêm `SearchVariant::Underline` (opt-in) | CHOICE-02 A: inline search trong form/bảng; giữ `SearchVariant::Bar` tonal cho global search dock; nối `clear_available`/`clear_id`/`on_clear` cho search field |
+| `SearchField` (`vink-ui/src/field.rs`) | Thêm `SearchVariant::Underline` (opt-in) | CHOICE-02 A: inline search trong form/bảng; thanh tonal của global search dock là `SearchBar`; nối `clear_available`/`clear_id`/`on_clear` cho search field |
 | `Select` (`vink-ui/src/field.rs`) | Thêm `SelectVariant::Underline` (opt-in) | CHOICE-02 A: giữ native `<select>`, chevron 18px ở cạnh phải (reserve 26px, gap 8px); cao bằng `TextField` một dòng để hai vạch đáy thẳng hàng |
 | `FilterChip` (`vink-ui/src/action.rs`) | Giữ nguyên | Chip lọc (`aria-pressed` + ✓) giữ nguyên vai trò chip và wrap nhiều dòng |
 | `apps/vink-admin-web` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (mốc PR1); [D0 r4](../../../docs/domains/accounts/admin-auth-design.md) áp dụng Underline cho cả trang Staff, cổng hết phiên và dialog xác thực lại. Ô nhập và ô chọn dùng nguyên vạch, lề và cỡ chữ của `vink-ui.css`; `admin.css` chỉ xếp chỗ |

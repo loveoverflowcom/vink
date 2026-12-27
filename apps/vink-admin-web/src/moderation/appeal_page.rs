@@ -5,8 +5,8 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
+    Radius, Space, Stack, Surface, SurfaceTone, Tone, TypeRole,
 };
 
 use super::shared::{
@@ -412,7 +412,7 @@ pub fn AppealPage() -> impl IntoView {
 
             {move || (loading.get() && detail.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải hồ sơ phản đối…"</span>
                 </div>
             })}

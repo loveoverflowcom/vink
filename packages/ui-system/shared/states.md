@@ -27,7 +27,7 @@ kiểu dưới đây.
 | --- | --- | --- | --- |
 | Nội dung đang có | `Content`: `Absent` · `Empty(EmptyKind)` · `Present { low, partial }` | Resource/list của caller | `low`: ít nội dung thật; `partial`: một phần không tải được |
 | Pha yêu cầu | `Phase`: `Idle` · `Loading { slow }` · `Failed(ProblemKind)` · `Cancelled` | Resource/action của caller | `slow` đến từ `LoadingGate`, không phải timeout |
-| Khả dụng hành động | `ActionState` (UIS-02): `Enabled` · `Disabled { reason }` · `Pending { status }` | Caller | Nút pending giữ nhãn + vùng chạm; `LoadingIndicator` thay icon đầu, hoặc đứng ở slot `status` khi nút không có icon |
+| Khả dụng hành động | `ActionState` (UIS-02): `Enabled` · `Disabled { reason }` · `Pending { status }` | Caller | Nút pending giữ nhãn + vùng chạm; `LoadingView` thay icon đầu, hoặc đứng ở slot `status` khi nút không có icon |
 | Kiểm hợp lệ | `FormSummary` + `error` của field (UIS-02) | Validator của caller | Giữ chữ thô; summary link tới field |
 | Tương tác | `ActionPhase`: `Idle` · `Dirty` · `Pending` · `Confirmed` · `Failed(ProblemKind)` · `Cancelled` · `Uncertain` | Reducer có ticket của caller (vd. `EditorSession`) | `Confirmed` chỉ sau ack của ticket hiện hành |
 | Thông báo | `NoticeSpec { placement, tone, announce, dismiss }` | Chính sách dưới đây | Vị trí theo tác động |
@@ -139,7 +139,7 @@ frame/dấu chấm tải, không lặp sau recomposition). Lỗi/retry không t�
 | Purpose | Component | Khi | Giảm chuyển động | Không hoạt động |
 | --- | --- | --- | --- | --- |
 | SurfacePulse (Web dùng Shimmer) | `Skeleton` / `LoadingView` | Nội dung lần đầu (`Absent` + `Loading`) | Khối tĩnh | Dừng hiệu ứng |
-| MicroArc | `LoadingIndicator` / `LoadingView` | Hành động pending (slot `status` của Button), giữ nhãn và vùng chạm | Cung tĩnh + nhãn | Dừng quay |
+| MicroArc | `LoadingView` (Web), `VinkLoadingIndicator` (CMP) | Hành động pending (slot `status` của Button), giữ nhãn và vùng chạm | Cung tĩnh + nhãn | Dừng quay |
 | EdgeProgress | `EdgeProgress` | Refresh/tìm kiếm đang bay; `Determinate(v)` chỉ khi caller có tiến độ thật | Thanh tĩnh + nhãn | Dừng trượt |
 
 - Vòng lặp (`duration.pulse`, `duration.loop`) dừng bằng `loop.iterations: 0`, **không** chạy với
@@ -176,7 +176,7 @@ Skeleton #skeleton             — cùng geometry/thứ tự đọc nội dung t
 ContentRegion #region          — Notice? → Body (Skeleton | StatePanel | Content giữ mount); EdgeProgress? phủ mép trên,
                                  không chiếm chỗ (Web `absolute`, CMP lớp trên trong Box)
                                  aria-busy khi tải; một nhãn trạng thái cho cả vùng
-LoadingIndicator #micro-arc    — vòng 20/24 (Small/Medium); trong Button: aria-hidden, nhãn ở note
+LoadingView #micro-arc         — vòng 16–48 theo LoadingSize; trong Button: aria-hidden, nhãn ở note
 EdgeProgress #edge-progress    — thanh 4px ở mép trên vùng; role=progressbar, valuenow chỉ khi determinate
 StatusBadge #status            — Icon/arc + Label; tone từ ActionPhase, không chỉ bằng màu
 ListEnd #list-end              — Divider + "Đã hết danh sách"; không phải CTA, không announce
@@ -202,12 +202,20 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 | `StatePanel` | `content: PanelContent` (`from_problem`, `empty`, `cancelled`), `heading: HeadingLevel`; optional caller action slot (`children` Web / `actions` CMP); CMP `pending: PendingRecovery?` | `on_recover(intent)` ×1; slot giữ callback/link của caller | Phân loại lỗi |
 | `InlineNotice` / `Banner` | `tone: Tone`, `title?`, `message`, `action: RecoveryAction?`, `announce: Announce`; dismiss tùy chọn | `on_recover`, `on_dismiss` | Tự ẩn |
 | `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`; Web thêm `WorkRow`, `Ranked` và `LoadingView.rows`) | — | Nhãn (ở `ContentRegion`) |
-| `LoadingIndicator` | `label?` (rỗng = trang trí), `size: IndicatorSize` | — | Tiến độ giả |
+| `LoadingView` (Web) / `VinkLoadingIndicator` (CMP) | `label?` (rỗng = trang trí), `size`; Web: `variant` (Arc, Shimmer, Edge), `tone` | — | Tiến độ giả |
 | `EdgeProgress` | `progress: Progress` (`Indeterminate` / `Determinate(0..=1)`), `label` | — | Ước lượng phần trăm |
 | `StatusBadge` | `phase: ActionPhase`, `label` | — | Tự đổi phase |
 | `ListEnd` | `label` (mặc định "Đã hết danh sách") | — | Tải thêm |
 | `Snackbar` | `message: Option<SnackbarMessage { text, action? }>` (controlled) | `on_action`, `on_dismiss` | Hẹn giờ: adapter `use_snackbar_timeout` / `rememberSnackbarTimeout` |
 | `Dialog` | `open`, `title`, `context?` (Web nhận `Signal<String>`), `role: DialogRole` (Dialog/AlertDialog), `kind: DialogKind` (Dialog/Sheet), `dismiss: DismissPolicy` (Explicit/EscapeOnly/EscapeAndOutside), content + `actions` + optional `secondary_actions` slot; Web `id`, `header_action?`, `icon?` + `icon_tone` (`DialogIconTone` Neutral/Danger: ô icon trang trí `aria-hidden` trên tiêu đề, chưa có ở CMP) | `on_dismiss(DismissReason)` | Mở/đóng (controlled), coordinator (UIS-04). Web: `<dialog>` + `showModal()` (inert ngoài, Escape → `cancel`), tự cuộn với `scroll-padding-block`, lưu/trả focus; `@container vk-overlay (max-width: 24rem)` xếp action 100%; CMP: `Dialog` window + `DialogProperties`, `FocusRequester`, `secondaryActions?` |
+
+Web `ConfirmDialog { id, open, title, consequence?, confirm_label, cancel_label, tone, cancel_variant, icon?, state,
+dismiss, cancel_id?, confirm_id?, on_confirm, on_cancel, children? }` (#1369) là `Dialog` với một câu hỏi và hai nút.
+Vai trò luôn là `AlertDialog`; nút hủy đứng trước và nhận focus, kiểu Text trừ khi thiết kế của miền chọn
+kiểu khác qua `cancel_variant`; `ConfirmTone::Danger` đổi nút xác
+nhận sang Danger. Khi `state` pending, hai nút khóa và Escape hay bấm ngoài không đóng; `Disabled` chỉ khóa
+nút xác nhận. Nơi gọi đóng hộp hoặc chuyển sang pending trong `on_confirm`. Luồng nhiều bước (xóa bài, rời
+trang khi còn chữ) giữ `Dialog` riêng. CMP ghép `VinkDialog` với hai nút.
 
 Nút phá hủy trong `AlertDialog`: focus ban đầu vào lựa chọn an toàn (`initial_focus` = an toàn, mặc
 định phần tử đầu của actions). Trên Web, khi nội dung dài hơn scrollport, mặc định focus tiêu đề
@@ -248,7 +256,7 @@ Vectors chung (lawful combinations, intent, placement, `LoadingGate`) ở
 - `CreateState::Uncertain` → `ActionPhase::Uncertain` + `Problem(Uncertain)` với `Reconcile`; chỉ
   `Reconciled` mới cho gửi lại có chủ ý. `SaveStatus` của `EditorSession` → `ActionPhase`
   (`Saved` → `Confirmed`, `Conflict` → `Failed(Conflict)`).
-- Pilot nhỏ trong UIS-03: `Button` pending của thư viện hiện `LoadingIndicator` trong slot `status`.
+- Pilot nhỏ trong UIS-03: `Button` pending của thư viện hiện vòng quay trong slot `status`.
   Không màn nào của app đổi sang component mới trong PR này.
 
 ## CMP theme và trạng thái đọc (#1055)

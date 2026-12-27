@@ -5,7 +5,7 @@
 
 use crate::values::{CatalogEntry, Scenario};
 
-pub const CATALOG_VERSION: &str = "0.13.0";
+pub const CATALOG_VERSION: &str = "0.14.0";
 pub const STATUSES: &[&str] = &["implemented-unverified", "unsupported", "verified"];
 pub const FAMILIES: &[(&str, &str)] = &[("foundation", "Nền tảng"), ("text", "Chữ"), ("layout", "Bố cục"), ("action", "Hành động"), ("field", "Nhập và chọn"), ("identity", "Danh tính và hình ảnh"), ("state", "Trạng thái và phản hồi"), ("navigation", "Điều hướng và khung"), ("composition", "Kết hợp"), ("screen", "Màn Vink — Mẫu")];
 
@@ -263,6 +263,28 @@ pub const ENTRIES: &[CatalogEntry] = &[
         cmp: "implemented-unverified",
     },
     CatalogEntry {
+        id: "action.link-button",
+        family: "action",
+        label: "LinkButton",
+        summary: "Link điều hướng thật mang dáng nút: mở tab mới, sao chép địa chỉ và quy tắc địa chỉ như Link.",
+        scenarios: &[
+            Scenario {
+                id: "default",
+                label: "Các biến thể",
+            },
+            Scenario {
+                id: "icons",
+                label: "Icon trước, icon sau, mở tab mới",
+            },
+            Scenario {
+                id: "long-label",
+                label: "Nhãn dài xuống dòng",
+            },
+        ],
+        leptos: "implemented-unverified",
+        cmp: "unsupported",
+    },
+    CatalogEntry {
         id: "action.menu",
         family: "action",
         label: "Menu thao tác",
@@ -275,6 +297,24 @@ pub const ENTRIES: &[CatalogEntry] = &[
             Scenario {
                 id: "options",
                 label: "Tùy chọn tuyển tập",
+            },
+        ],
+        leptos: "implemented-unverified",
+        cmp: "unsupported",
+    },
+    CatalogEntry {
+        id: "action.tabs",
+        family: "action",
+        label: "Tabs",
+        summary: "Hàng tab cho panel trong một trang: một điểm Tab, mũi tên, Home và End vừa chuyển vừa chọn.",
+        scenarios: &[
+            Scenario {
+                id: "default",
+                label: "Ba tab, mỗi tab một panel",
+            },
+            Scenario {
+                id: "counts",
+                label: "Có số đếm, chung một panel",
             },
         ],
         leptos: "implemented-unverified",
@@ -861,6 +901,28 @@ pub const ENTRIES: &[CatalogEntry] = &[
         ],
         leptos: "implemented-unverified",
         cmp: "implemented-unverified",
+    },
+    CatalogEntry {
+        id: "state.confirm-dialog",
+        family: "state",
+        label: "Hộp xác nhận",
+        summary: "Một câu hỏi trước một hành động: lựa chọn an toàn đứng trước và nhận focus, đang gửi thì khóa cả hai nút.",
+        scenarios: &[
+            Scenario {
+                id: "default",
+                label: "Hành động thường",
+            },
+            Scenario {
+                id: "danger",
+                label: "Hành động phá hủy",
+            },
+            Scenario {
+                id: "pending",
+                label: "Đang gửi, khóa cả hai nút",
+            },
+        ],
+        leptos: "implemented-unverified",
+        cmp: "unsupported",
     },
     CatalogEntry {
         id: "state.playground",

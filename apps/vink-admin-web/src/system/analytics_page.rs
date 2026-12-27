@@ -9,7 +9,7 @@
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, Button, ButtonVariant, ChoiceOption, Heading, HeadingLevel, IconName,
-    InlineNotice, Link, LinkTarget, LinkVariant, LoadingIndicator, RadioGroup, RadioVariant,
+    InlineNotice, Link, LinkTarget, LinkVariant, LoadingView, RadioGroup, RadioVariant,
     RecoveryAction, RecoveryIntent, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
 };
 
@@ -111,7 +111,7 @@ pub fn AnalyticsPage() -> impl IntoView {
                     match (r.shown(), r.reading()) {
                         (None, true) => view! {
                             <p class="vk-admin-analytics__reading">
-                                <LoadingIndicator />
+                                <LoadingView />
                                 <span class="vk-ui-visually-hidden">{format!("Đang đọc số liệu {label}…")}</span>
                             </p>
                         }.into_any(),

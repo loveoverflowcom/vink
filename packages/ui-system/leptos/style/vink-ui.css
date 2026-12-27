@@ -230,7 +230,7 @@
   font-weight: var(--vk-type-label-weight);
   line-height: var(--vk-type-label-line-height);
   text-align: center;
-  /* A native link styled as a button (`ButtonVariant::classes`) keeps the button's look. */
+  /* LinkButton keeps the button's look. */
   text-decoration: none;
   cursor: pointer;
   transition:
@@ -283,6 +283,11 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+/* An icon-only link button names itself with aria-label and leaves no gap. */
+.vk-ui-button__label:empty { display: none; }
+
+/* Tabs: the row wraps before it overflows; the host's class draws underline, pill or segments. */
+.vk-ui-tabs { display: flex; flex-wrap: wrap; min-inline-size: 0; }
 
 /* A button without a leading glyph shows progress after its label. While pending, two equal
  * spacers hold the label where it was; the arc sits in the trailing one. Only when the button has
@@ -2378,8 +2383,7 @@ a.vk-ui-byline__identity:focus-visible {
   position: fixed;
   box-sizing: border-box;
   left: calc(var(--vk-ui-tooltip-left, var(--vk-ui-rail-width)) + 8px);
-  top: var(--vk-ui-tooltip-top, 2.5rem);
-  transform: translateY(-50%);
+  top: 1.75rem;
   inline-size: max-content;
   max-inline-size: min(16rem, calc(100vw - var(--vk-ui-tooltip-left, var(--vk-ui-rail-width)) - 16px));
   padding: 4px 8px;
@@ -2419,7 +2423,7 @@ a.vk-ui-byline__identity:focus-visible {
 .vk-ui-plain-tooltip__text[hidden] { display: none; }
 /* Menu: an anchored action list. The browser adapter writes left/top through the CSSOM and
  * marks the list placed, so the first frame never paints at the fallback corner. The edge
- * equals MENU_EDGE in menu.rs (a unit test pins both); the adapter only replaces the room with
+ * equals EDGE in overlay.rs (a unit test pins both); the adapter only replaces the room with
  * the layout viewport, which excludes a classic scrollbar, so the width bounds live here. */
 .vk-ui-menu { display: inline-flex; min-inline-size: 0; }
 .vk-ui-menu__list {

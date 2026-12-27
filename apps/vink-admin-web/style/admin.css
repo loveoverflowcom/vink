@@ -318,7 +318,7 @@ body {
   overflow-wrap: anywhere;
   font-size: var(--vk-type-section-size);
   line-height: var(--vk-type-section-line-height);
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
 }
 
 .vk-admin-group-card:has(.vk-admin-group-card__fact:not(:empty)) .vk-admin-group-card__label { grid-row: 1; }
@@ -388,7 +388,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.vk-admin-person__name { font-weight: 600; }
+.vk-admin-person__name { font-weight: var(--vk-type-section-weight); }
 
 .vk-admin-person__handle {
   margin: 0;
@@ -402,14 +402,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--vk-space-2);
-}
-
-.vk-admin-status {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--vk-space-1);
-  align-items: baseline;
 }
 
 .vk-admin-facts {
@@ -568,11 +560,8 @@ body {
 .vk-admin-filters :is(.vk-ui-input, select) { min-block-size: 3.25rem; }
 #audit-results .vk-ui-region { padding-block-start: 0; }
 
-.vk-admin-filters-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--vk-space-2);
+.vk-admin-filters-toggle .vk-ui-action { inline-size: 100%; }
+.vk-admin-filters-toggle .vk-ui-button {
   inline-size: 100%;
   min-block-size: 48px;
   padding: var(--vk-space-2) var(--vk-space-4);
@@ -581,17 +570,17 @@ body {
   background: var(--vk-surface-container-low);
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
   text-align: start;
-  cursor: pointer;
 }
-
-.vk-admin-filters-toggle:focus-visible {
-  outline: 2px solid var(--vk-focus-ring);
-  outline-offset: 2px;
+.vk-admin-filters-toggle .vk-ui-button__label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
 }
-
-.vk-admin-filters-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.vk-admin-filters-toggle [aria-expanded="true"] svg { transform: rotate(180deg); }
 
 /* The list of people lies over the filters below it, so nothing moves while the Admin types. */
 .vk-admin-picker {
@@ -826,7 +815,7 @@ body {
   gap: var(--vk-space-2) var(--vk-space-3);
 }
 
-.vk-admin-card-title .vk-admin-pill { margin: 0; gap: var(--vk-space-1); font-weight: 400; }
+.vk-admin-card-title .vk-admin-pill { margin: 0; gap: var(--vk-space-1); font-weight: var(--vk-type-caption-weight); }
 
 .vk-admin-names {
   display: grid;
@@ -1072,31 +1061,25 @@ body {
   gap: var(--vk-space-1);
 }
 
-.vk-admin-tab {
+.vk-admin-tabs .vk-ui-tab {
   min-block-size: 48px;
   padding: 0 var(--vk-space-4);
-  border-radius: var(--vk-radius-full);
   border: 0;
-  background: transparent;
   color: var(--vk-on-surface-variant);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
 }
 
-.vk-admin-tab:hover {
+.vk-admin-tabs .vk-ui-tab:hover {
   background: var(--vk-surface-container-low);
 }
 
-.vk-admin-tab[data-selected="true"] {
+.vk-admin-tabs .vk-ui-tab[aria-selected="true"] {
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
-  font-weight: 600;
 }
 
-.vk-admin-tab:focus-visible {
-  outline: 2px solid var(--vk-primary);
-  outline-offset: 2px;
+/* The pill's own fill is the state layer. */
+.vk-admin-tabs .vk-ui-tab::after {
+  content: none;
 }
 
 .vk-admin-sr-only {
@@ -1502,14 +1485,8 @@ body {
 .vk-review-reading { max-inline-size: 672px; min-inline-size: 0; }
 .vk-review-reading pre { white-space: pre-wrap; }
 .vk-review-switch { display: flex; gap: var(--vk-space-2); flex-wrap: wrap; }
-.vk-review-switch button, #review-viewer button {
-  min-block-size: 44px;
-  padding-inline: var(--vk-space-3);
-  border-radius: var(--vk-radius-full);
-  color: var(--vk-on-surface);
-  font: inherit;
-}
-.vk-review-switch [aria-pressed="true"] {
+.vk-review-switch .vk-ui-button { padding-inline: var(--vk-space-3); color: var(--vk-on-surface); }
+.vk-review-switch .vk-ui-button[aria-pressed="true"] {
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
 }
@@ -1847,17 +1824,15 @@ body {
 }
 
 /* The tabpanel keeps its filter and rows together during tab changes. */
-#fb-panel {
+#fb-panel,
+#mod-panel {
   display: flex;
   flex-direction: column;
   gap: var(--vk-space-3);
   min-inline-size: 0;
 }
-
-#fb-tabs .vk-admin-tab {
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
+/* The queue keeps the page rhythm it had before the panel wrapped it. */
+#mod-panel { gap: var(--vk-space-6); }
 
 #fb-stale-reload,
 .vk-admin-decision__actions .vk-ui-button {

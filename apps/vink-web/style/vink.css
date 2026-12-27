@@ -1744,6 +1744,7 @@ a {
 /* VDR-DESK-TABS@r1: Đã đăng / Bản nháp. Underline indicator as on the profile, left-aligned. */
 .vk-desk-tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: var(--vk-space-6);
   margin-block: var(--vk-space-4) 0;
   box-shadow: inset 0 -1px var(--vk-outline-variant);
@@ -1771,7 +1772,7 @@ a {
 }
 .vk-desk-tabs [aria-selected="true"] { color: var(--vk-on-surface); }
 .vk-desk-tabs [aria-selected="true"]::before { transform: scaleX(1); }
-.vk-desk-tabs__count {
+.vk-desk-tabs .vk-ui-tab__count {
   margin-inline-start: var(--vk-space-1);
   min-inline-size: 1.5rem;
   padding: 0 var(--vk-space-2);
@@ -1781,7 +1782,7 @@ a {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.vk-desk-tabs [aria-selected="true"] .vk-desk-tabs__count {
+.vk-desk-tabs [aria-selected="true"] .vk-ui-tab__count {
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
@@ -2692,6 +2693,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 .vk-editor-tabs {
   min-inline-size: 0;
   display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
   padding: 3px;
   border-radius: var(--vk-radius-full);
@@ -3163,75 +3165,6 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   padding: var(--vk-space-6);
   border-radius: var(--vk-radius-lg);
   background: var(--vk-surface-container-low);
-}
-
-.vk-save-slot__icon {
-  color: var(--vk-on-surface-variant);
-}
-
-.vk-save-slot[data-status="failed"] .vk-save-slot__icon {
-  color: var(--vk-error);
-}
-
-.vk-save-slot[data-status="failed"][data-problem="uncertain"] .vk-save-slot__icon,
-.vk-save-slot[data-status="conflict"] .vk-save-slot__icon {
-  color: var(--vk-warning);
-}
-
-.vk-save-slot__readout:has(.vk-save-status[data-status="failed"][data-problem="uncertain"]),
-.vk-save-slot__readout:has(.vk-save-status[data-status="conflict"]) {
-  padding: var(--vk-space-1) var(--vk-space-2);
-  border-radius: var(--vk-radius-sm);
-  background: var(--vk-warning-container);
-}
-
-.vk-save-slot__readout:has(.vk-save-status[data-status="failed"][data-problem="uncertain"]) .vk-save-slot__icon,
-.vk-save-slot__readout:has(.vk-save-status[data-status="conflict"]) .vk-save-slot__icon {
-  color: var(--vk-on-warning-container);
-}
-
-.vk-save-status {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--vk-space-2);
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-label-size);
-  line-height: var(--vk-type-label-line-height);
-}
-
-.vk-save-status[data-status="unsaved"]::before,
-.vk-save-status[data-status="saving"]::before {
-  content: "";
-  flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 50%;
-  background: var(--vk-tertiary);
-}
-
-.vk-save-status[data-status="saving"]::before {
-  background: var(--vk-primary);
-}
-
-.vk-save-status[data-quiet]::before {
-  content: none;
-}
-
-.vk-save-status[data-status="unsaved"] {
-  color: var(--vk-on-surface);
-  font-weight: var(--vk-type-label-weight);
-}
-
-.vk-save-status[data-status="failed"] {
-  color: var(--vk-error);
-  font-weight: var(--vk-type-label-weight);
-}
-
-.vk-save-status[data-status="failed"][data-problem="uncertain"],
-.vk-save-status[data-status="conflict"] {
-  color: var(--vk-on-warning-container);
-  font-weight: var(--vk-type-label-weight);
 }
 
 /* Draft save action: 18px stroke icon + 8px gap. */
@@ -4803,6 +4736,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-profile-tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: var(--vk-space-8);
   margin-block: var(--vk-space-6) 1.25rem;
   box-shadow: inset 0 -1px var(--vk-outline-variant);
@@ -5211,8 +5145,17 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   align-items: center;
   gap: var(--vk-space-1);
 }
+/* Takes the room of the longest label with the Button's type, border and the padding above. */
 .vk-author-search__follow-sizer {
   visibility: hidden;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: 4px var(--vk-space-3);
+  border: 1px solid transparent;
+  font: var(--vk-type-label-weight) var(--vk-type-label-size) / var(--vk-type-label-line-height) var(--vk-type-label-font);
   pointer-events: none;
 }
 .vk-author-search__follow > .vk-ui-action { align-items: stretch; }

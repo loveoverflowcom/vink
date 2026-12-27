@@ -5,8 +5,8 @@
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
+    Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
 };
 
 use super::shared::{
@@ -273,7 +273,7 @@ pub fn CommentPage() -> impl IntoView {
 
             {move || (loading.get() && history.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải lịch sử và trạng thái hậu kiểm nhận xét…"</span>
                 </div>
             })}

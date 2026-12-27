@@ -2,8 +2,13 @@
 
 Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ). API Kotlin và runtime native có phạm vi kiểm chứng riêng.
 
-Token source hiện hành 0.10.0, catalog 0.13.0, API admission map 0.6.0. Package nội bộ chưa phát
+Token source hiện hành 0.10.0, catalog 0.14.0, API admission map 0.7.0. Package nội bộ chưa phát
 hành registry.
+
+Component dùng chung (#1369, catalog 0.14.0): Web thêm `Tabs`/`TabItem`, `LinkButton` và `ConfirmDialog`;
+ba entry `action.tabs`, `action.link-button`, `state.confirm-dialog` có CMP `unsupported`. Đổi phá vỡ, chỉ
+ở Leptos và mọi nơi gọi trong repo đã chuyển: `Button` bỏ `role`, `selected`, `tab_index` (dùng `Tabs`);
+`ButtonVariant::classes` không còn công khai (dùng `LinkButton`). Token không đổi.
 
 Spike IME (#1056, catalog 0.13.0): `composition.interaction` thêm kịch bản `ime` (vùng thơ, dòng đo
 composition và dạng Unicode). Chỉ thêm kịch bản diagnostic; không đổi component, token hay API.
@@ -131,3 +136,12 @@ Underline Field System (#920, PR 1/2): Leptos bổ sung opt-in `FieldVariant::Un
 nền trong suốt; caller cũ giữ nguyên mặc định (`ExternalLabel` / `Field` / `Standard`) nên không đổi
 Product Web hay Auth #848. Catalog bổ sung scenario `underline` cho `field.text-field`,
 `field.text-area`, `field.search-field` và `field.select`; CMP chưa mở rollout native trong PR1.
+
+Tinh gọn UI System (#1364, 27/12/2026), Leptos: hai crate chỉ còn đường dẫn gốc cho component; module
+nội bộ thành riêng tư, trừ bảy module nêu ở [README Leptos](../leptos/README.md). Bỏ `DraftResume`,
+`DraftRow`, `DraftMetadata`, `FeedbackThread`, `FeedbackItem`, `ParticipantSummary`, `RecentFeedback` và
+`EditorToolbar` của `vink-patterns` vì không màn nào vẽ; trạng thái lưu của trang soạn thảo thành
+`SaveSlot`. Component Kotlin không đổi. API ô nhập (#1367): `SearchVariant::Bar` thành component `SearchBar`;
+`LoadingIndicator`/`IndicatorSize` thành `LoadingView`/`LoadingSize` (`Small` là `Md`, `Medium` là `Lg`);
+bỏ `TextField.on_focus` và `name`, `max_length`, `autocomplete`, `on_focus` của `TextArea` vì không
+nơi nào dùng. DOM giữ nguyên.

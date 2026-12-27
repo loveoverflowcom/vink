@@ -214,6 +214,17 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     "Boolean(document.querySelector('#automation-mode')) && Boolean(document.querySelector('#mod-tab-works')) && Boolean(document.querySelector('#mod-tab-comments')) && Boolean(document.querySelector('#mod-tab-appeals'))",
     'hub mounts with MOD-14 panel and three source tabs',
   );
+  // #1369: one tab stop, arrows wrap, Home and End, and a panel named by the selected tab.
+  await staff.eval("document.getElementById('mod-tab-works').focus()");
+  for (const [key, tab] of [['ArrowRight', 'comments'], ['ArrowRight', 'appeals'], ['ArrowRight', 'works'],
+    ['ArrowLeft', 'appeals'], ['Home', 'works'], ['End', 'appeals'], ['Home', 'works']]) {
+    await staff.key(key);
+    check(await staff.eval(`document.activeElement?.id === 'mod-tab-${tab}'
+      && document.activeElement.getAttribute('aria-selected') === 'true'
+      && document.querySelectorAll('#mod-tabs [role=tab][tabindex="0"]').length === 1
+      && document.getElementById(document.activeElement.getAttribute('aria-controls'))?.getAttribute('aria-labelledby') === 'mod-tab-${tab}'`),
+      `#1369 ${key} moves focus and selection to ${tab}`);
+  }
   await checkNoOverflow(staff, '/moderation', check);
   await captureR2(staff, 'hang-cho', [[1440, 920], [390, 1400]]);
 

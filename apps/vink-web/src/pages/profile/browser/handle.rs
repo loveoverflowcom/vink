@@ -423,14 +423,7 @@ fn pending_for(principal: &str) -> Option<HandleCommand> {
     (command.principal_id == principal
         && command.expected_version >= 0
         && valid_canonical_handle(&command.handle)
-        && command.command_id.len() == 36
-        && command.command_id.bytes().enumerate().all(|(index, byte)| {
-            if matches!(index, 8 | 13 | 18 | 23) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_hexdigit()
-            }
-        }))
+        && crate::routes::canonical_uuid(&command.command_id).is_some())
     .then_some(command)
 }
 

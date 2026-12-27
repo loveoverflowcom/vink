@@ -4,8 +4,7 @@ use leptos::prelude::*;
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, ContentRegion,
     EmptyKind, Heading, HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind,
-    RecoveryAction, RecoveryIntent, SearchField, SearchVariant, SkeletonShape, Text, TextInput,
-    TextTone, TypeRole,
+    RecoveryAction, RecoveryIntent, SearchBar, SkeletonShape, Text, TextInput, TextTone, TypeRole,
 };
 
 use super::MembersStore;
@@ -150,10 +149,9 @@ pub fn MembersPage() -> impl IntoView {
                    }
                >
                    <div class="vk-admin-search__field">
-                       <SearchField
+                       <SearchBar
                            id="members-q"
                            label="Tìm thành viên"
-                           variant=SearchVariant::Bar
                            value=input_val
                            on_input=on_input
                            on_submit=on_submit

@@ -7,7 +7,12 @@
 
 use leptos::prelude::*;
 
-use crate::{ActionSurface, Icon, IconName, IconSize};
+use crate::action::ActionSurface;
+use crate::icons::IconName;
+use crate::media::{Icon, IconSize};
+#[cfg(target_arch = "wasm32")]
+use crate::overlay::{self, Listener, Rule, hits, holds};
+use crate::roving::Step;
 
 /// Visual tone of one menu item. Danger marks a destructive or irreversible intent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -75,91 +80,39 @@ impl<T> MenuItem<T> {
     }
 }
 
-/// Roving-focus movement inside an open menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuMove {
-    Next,
-    Previous,
-    First,
-    Last,
+fn find<'a, T>(items: &'a [MenuItem<T>], key: &str) -> Option<&'a MenuItem<T>> {
+    items.iter().find(|item| item.key == key)
 }
 
-impl MenuMove {
-    /// The movement a key requests inside the open list, if any.
-    pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "ArrowDown" => Some(Self::Next),
-            "ArrowUp" => Some(Self::Previous),
-            "Home" | "PageUp" => Some(Self::First),
-            "End" | "PageDown" => Some(Self::Last),
-            _ => None,
-        }
+/// How a mounted row looks now. A row whose item has just left the list is inert.
+#[derive(Clone, Debug, PartialEq)]
+struct RowLook {
+    label: String,
+    icon: Option<IconName>,
+    tone: MenuTone,
+    disabled: bool,
+    separated: bool,
+}
+
+impl RowLook {
+    fn find<T>(items: &[MenuItem<T>], key: &str) -> Self {
+        find(items, key).map_or(
+            Self {
+                label: String::new(),
+                icon: None,
+                tone: MenuTone::Standard,
+                disabled: true,
+                separated: false,
+            },
+            |item| Self {
+                label: item.label.clone(),
+                icon: item.icon,
+                tone: item.tone,
+                disabled: item.disabled,
+                separated: item.separated,
+            },
+        )
     }
-
-    /// The index to focus among `len` items, from the focused index (none when focus is
-    /// elsewhere). Next/Previous wrap around.
-    pub fn target(self, len: usize, current: Option<usize>) -> Option<usize> {
-        let last = len.checked_sub(1)?;
-        Some(match (self, current) {
-            (Self::First, _) | (Self::Next, None) => 0,
-            (Self::Last, _) | (Self::Previous, None) => last,
-            (Self::Next, Some(at)) if at >= last => 0,
-            (Self::Next, Some(at)) => at + 1,
-            (Self::Previous, Some(0)) => last,
-            (Self::Previous, Some(at)) => (at - 1).min(last),
-        })
-    }
-}
-
-/// A box in CSS px of the layout viewport.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MenuRect {
-    pub left: f64,
-    pub top: f64,
-    pub right: f64,
-    pub bottom: f64,
-}
-
-/// Where the list goes: its fixed `left`/`top` and whether it opened above the trigger.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MenuPlacement {
-    pub left: f64,
-    pub top: f64,
-    pub above: bool,
-}
-
-/// Gap between the trigger and the list.
-pub const MENU_GAP: f64 = 4.0;
-/// Margin the list keeps from every viewport edge.
-pub const MENU_EDGE: f64 = 8.0;
-
-/// Place a `width` × `height` list for a trigger, in a viewport `viewport_width` wide whose
-/// usable height ends at `usable_bottom` (the top of a visible bottom navigation bar, or the
-/// viewport height). The list aligns its end edge with the trigger's end edge, falls back to the
-/// trigger's start edge, and never leaves the horizontal viewport. It opens below unless the
-/// space below is too short and the space above is larger.
-pub fn place_menu(
-    anchor: MenuRect,
-    width: f64,
-    height: f64,
-    viewport_width: f64,
-    usable_bottom: f64,
-) -> MenuPlacement {
-    let mut left = anchor.right - width;
-    if left < MENU_EDGE {
-        left = anchor.left;
-    }
-    let left = left.min(viewport_width - width - MENU_EDGE).max(MENU_EDGE);
-    let below = usable_bottom - anchor.bottom - MENU_GAP - MENU_EDGE;
-    let above_space = anchor.top - MENU_GAP - MENU_EDGE;
-    let above = height > below && above_space > below;
-    let top = if above {
-        anchor.top - MENU_GAP - height
-    } else {
-        anchor.bottom + MENU_GAP
-    };
-    let top = top.min(usable_bottom - height - MENU_EDGE).max(MENU_EDGE);
-    MenuPlacement { left, top, above }
 }
 
 /// An icon-button trigger with an anchored action menu. `label` names the trigger and the list
@@ -221,13 +174,13 @@ where
         #[cfg(not(target_arch = "wasm32"))]
         let _ = restore;
     };
-    let show = move |start: MenuMove| {
+    let show = move |start: Step| {
         open.set(true);
         #[cfg(target_arch = "wasm32")]
         request_animation_frame(move || {
             if open.try_get_untracked().unwrap_or(false) {
                 place(trigger, list);
-                if !(choice && start == MenuMove::First && focus_checked(list)) {
+                if !(choice && start == Step::First && focus_checked(list)) {
                     move_focus(list, start);
                 }
             }
@@ -237,44 +190,33 @@ where
     };
 
     #[cfg(target_arch = "wasm32")]
-    {
-        use leptos::wasm_bindgen::JsCast;
-        let outside = window_event_listener(leptos::ev::pointerdown, move |event| {
-            if !open.get_untracked() {
-                return;
-            }
-            let inside = event
-                .target()
-                .and_then(|target| target.dyn_into::<web_sys::Node>().ok())
-                .is_some_and(|target| {
-                    root.get_untracked()
-                        .is_some_and(|root| root.contains(Some(&target)))
-                });
-            if !inside {
-                close(false);
-            }
-        });
-        let resize = window_event_listener(leptos::ev::resize, move |_| close(false));
-        let scroll = window_event_listener(leptos::ev::scroll, move |_| {
-            if open.get_untracked() {
-                request_animation_frame(move || {
-                    if open.try_get_untracked().unwrap_or(false) {
-                        place(trigger, list);
-                    }
-                });
-            }
-        });
-        on_cleanup(move || {
-            outside.remove();
-            resize.remove();
-            scroll.remove();
-        });
-    }
+    overlay::while_open(open.into(), move || {
+        [
+            Listener::window("pointerdown", move |event| {
+                if !root.get_untracked().is_some_and(|root| hits(&event, &root)) {
+                    close(false);
+                }
+            }),
+            Listener::window("resize", move |_| close(false)),
+            Listener::window("scroll", move |event| {
+                if trigger
+                    .get_untracked()
+                    .is_some_and(|button| holds(&event, &button))
+                {
+                    request_animation_frame(move || {
+                        if open.try_get_untracked().unwrap_or(false) {
+                            place(trigger, list);
+                        }
+                    });
+                }
+            }),
+        ]
+    });
 
     let on_trigger_key = move |event: leptos::ev::KeyboardEvent| {
         let start = match event.key().as_str() {
-            "ArrowDown" => MenuMove::First,
-            "ArrowUp" => MenuMove::Last,
+            "ArrowDown" => Step::First,
+            "ArrowUp" => Step::Last,
             "Escape" if open.get_untracked() => {
                 event.prevent_default();
                 event.stop_propagation();
@@ -295,7 +237,7 @@ where
             close(true);
         } else if key == "Tab" {
             close(false);
-        } else if let Some(step) = MenuMove::from_key(&key) {
+        } else if let Some(step) = Step::vertical(&key) {
             event.prevent_default();
             #[cfg(target_arch = "wasm32")]
             move_focus(list, step);
@@ -326,58 +268,21 @@ where
     };
 
     let row = move |item: MenuItem<T>| {
-        let MenuItem { key, tone, .. } = item;
         // Rows are keyed, so a caller's later list (an edge reached, a write pending, a new
-        // label, icon or separator) reaches an existing row through these reads, never a stale copy.
-        let key = StoredValue::new(key);
-        let disabled = Signal::derive(move || {
-            items.with(|list| {
-                key.with_value(|key| {
-                    list.iter()
-                        .find(|item| &item.key == key)
-                        .is_none_or(|item| item.disabled)
-                })
-            })
-        });
-        let label = Signal::derive(move || {
-            items.with(|list| {
-                key.with_value(|key| {
-                    list.iter()
-                        .find(|item| &item.key == key)
-                        .map(|item| item.label.clone())
-                        .unwrap_or_default()
-                })
-            })
-        });
-        let icon = Signal::derive(move || {
-            items.with(|list| {
-                key.with_value(|key| {
-                    list.iter()
-                        .find(|item| &item.key == key)
-                        .and_then(|item| item.icon)
-                })
-            })
-        });
-        let separated = Signal::derive(move || {
-            items.with(|list| {
-                key.with_value(|key| {
-                    list.iter()
-                        .find(|item| &item.key == key)
-                        .is_some_and(|item| item.separated)
-                })
-            })
-        });
+        // label, icon, tone or separator) reaches an existing row through this one read, never a
+        // stale copy.
+        let key = StoredValue::new(item.key);
+        let look =
+            Memo::new(move |_| items.with(|list| key.with_value(|key| RowLook::find(list, key))));
         let checked = selected.map(|selected| {
             Signal::derive(move || key.with_value(|key| selected.with(|value| value == key)))
         });
         let activate = move |event: leptos::ev::MouseEvent| {
             event.prevent_default();
             let intent = items.with_untracked(|list| {
-                key.with_value(|key| {
-                    list.iter()
-                        .find(|item| &item.key == key && !item.disabled)
-                        .map(|item| item.intent.clone())
-                })
+                key.with_value(|key| find(list, key))
+                    .filter(|item| !item.disabled)
+                    .map(|item| item.intent.clone())
             });
             let Some(intent) = intent else {
                 return;
@@ -386,7 +291,7 @@ where
             on_select.run(intent);
         };
         view! {
-            <Show when=move || separated.get()>
+            <Show when=move || look.with(|look| look.separated)>
                 <div role="separator" class="vk-ui-menu__separator"></div>
             </Show>
             <button
@@ -395,9 +300,9 @@ where
                 tabindex="-1"
                 class="vk-ui-menu__item"
                 data-key=key.get_value()
-                data-tone=tone.id()
+                data-tone=move || look.with(|look| look.tone.id())
                 aria-checked=move || checked.map(|on| if on.get() { "true" } else { "false" })
-                aria-disabled=move || disabled.get().then_some("true")
+                aria-disabled=move || look.with(|look| look.disabled).then_some("true")
                 on:click=activate
             >
                 {checked.map(|on| view! {
@@ -405,10 +310,10 @@ where
                         <Show when=move || on.get()><Icon name=IconName::Check size=IconSize::Small /></Show>
                     </span>
                 })}
-                {move || icon.get().map(|name| view! {
+                {move || look.with(|look| look.icon).map(|name| view! {
                     <span class="vk-ui-menu__icon"><Icon name /></span>
                 })}
-                <span class="vk-ui-menu__label">{move || label.get()}</span>
+                <span class="vk-ui-menu__label">{move || look.with(|look| look.label.clone())}</span>
             </button>
         }
     };
@@ -446,7 +351,7 @@ where
                     if open.get_untracked() {
                         close(true);
                     } else {
-                        show(MenuMove::First);
+                        show(Step::First);
                     }
                 }
                 on:keydown=on_trigger_key
@@ -483,7 +388,7 @@ fn focus_quietly(element: &web_sys::HtmlElement) {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn move_focus(list: NodeRef<leptos::html::Div>, step: MenuMove) {
+fn move_focus(list: NodeRef<leptos::html::Div>, step: Step) {
     use leptos::wasm_bindgen::JsCast;
     let Some(list) = list.try_get_untracked().flatten() else {
         return;
@@ -530,63 +435,12 @@ fn place(trigger: NodeRef<leptos::html::Button>, list: NodeRef<leptos::html::Div
     if !trigger.is_connected() {
         return;
     }
-    let rect = trigger.get_bounding_client_rect();
-    // The layout viewport excludes a classic vertical scrollbar, unlike innerWidth.
-    let width = document()
-        .document_element()
-        .map(|root| f64::from(root.client_width()))
-        .filter(|width| *width > 0.0)
-        .or_else(|| window().inner_width().ok().and_then(|v| v.as_f64()))
-        .unwrap_or(320.0);
     // Large text grows the 13rem minimum past a narrow viewport, and a minimum beats a maximum
     // in CSS: the stylesheet caps both by this room so the list keeps its edge margins.
-    let style = web_sys::HtmlElement::style(&list);
-    let room = (width - 2.0 * MENU_EDGE).max(0.0);
-    let _ = style.set_property("--vk-ui-menu-room", &format!("{room}px"));
-    let size = list.get_bounding_client_rect();
-    let height = window()
-        .inner_height()
-        .ok()
-        .and_then(|v| v.as_f64())
-        .unwrap_or(600.0);
-    // A visible bottom navigation bar covers the lower part of the layout viewport.
-    let usable_bottom = document()
-        .query_selector(".vk-ui-bottom-nav")
-        .ok()
-        .flatten()
-        .map(|nav| nav.get_bounding_client_rect())
-        .filter(|bar| {
-            bar.width() > 0.0
-                && bar.height() > 0.0
-                && bar.top() > 0.0
-                && bar.bottom() >= height - 1.0
-                && bar.left() <= 0.0
-                && bar.right() >= width - 1.0
-        })
-        .map_or(height, |bar| bar.top());
-    let placement = place_menu(
-        MenuRect {
-            left: rect.left(),
-            top: rect.top(),
-            right: rect.right(),
-            bottom: rect.bottom(),
-        },
-        size.width(),
-        size.height(),
-        width,
-        usable_bottom,
-    );
-    let _ = style.set_property("left", &format!("{}px", placement.left));
-    let _ = style.set_property("top", &format!("{}px", placement.top));
-    // A query container, transform or filter on an ancestor becomes the fixed list's containing
-    // block, which shifts it by that block's offset. Correct by where the browser put it.
-    let placed = list.get_bounding_client_rect();
-    let (dx, dy) = (placed.left() - placement.left, placed.top() - placement.top);
-    if dx.abs() > 0.5 || dy.abs() > 0.5 {
-        let _ = style.set_property("left", &format!("{}px", placement.left - dx));
-        let _ = style.set_property("top", &format!("{}px", placement.top - dy));
-    }
-    let _ = list.set_attribute("data-side", if placement.above { "above" } else { "below" });
+    let room = (overlay::screen().width - 2.0 * overlay::EDGE).max(0.0);
+    let _ =
+        web_sys::HtmlElement::style(&list).set_property("--vk-ui-menu-room", &format!("{room}px"));
+    let _ = overlay::anchor_to(&list, overlay::edges(&trigger), Rule::Dropdown);
     let _ = list.set_attribute("data-placed", "");
 }
 
@@ -594,15 +448,6 @@ fn place(trigger: NodeRef<leptos::html::Button>, list: NodeRef<leptos::html::Div
 mod tests {
     use super::*;
     use crate::tests::render;
-
-    fn rect(left: f64, top: f64, size: f64) -> MenuRect {
-        MenuRect {
-            left,
-            top,
-            right: left + size,
-            bottom: top + size,
-        }
-    }
 
     #[test]
     fn stylesheet_edge_and_width_bounds_have_one_owner_each() {
@@ -615,7 +460,7 @@ mod tests {
             .and_then(|rest| rest.split('}').next())
             .expect("menu list rule");
         assert!(
-            list.contains(&format!("--vk-ui-menu-edge: {MENU_EDGE}px;")),
+            list.contains(&format!("--vk-ui-menu-edge: {}px;", crate::overlay::EDGE)),
             "{list}"
         );
         for line in [
@@ -643,47 +488,19 @@ mod tests {
     }
 
     #[test]
-    fn movement_wraps_and_starts_from_the_requested_edge() {
-        assert_eq!(MenuMove::Next.target(3, None), Some(0));
-        assert_eq!(MenuMove::Previous.target(3, None), Some(2));
-        assert_eq!(MenuMove::Next.target(3, Some(2)), Some(0));
-        assert_eq!(MenuMove::Previous.target(3, Some(0)), Some(2));
-        assert_eq!(MenuMove::Next.target(3, Some(0)), Some(1));
-        assert_eq!(MenuMove::First.target(3, Some(1)), Some(0));
-        assert_eq!(MenuMove::Last.target(3, Some(1)), Some(2));
-        assert_eq!(MenuMove::Next.target(0, None), None);
-        assert_eq!(MenuMove::from_key("ArrowDown"), Some(MenuMove::Next));
-        assert_eq!(MenuMove::from_key("Enter"), None);
-    }
-
-    #[test]
-    fn opens_below_aligned_to_the_trigger_end() {
-        let placement = place_menu(rect(330.0, 100.0, 44.0), 208.0, 160.0, 390.0, 764.0);
-        assert_eq!(placement.left, 374.0 - 208.0);
-        assert_eq!(placement.top, 148.0);
-        assert!(!placement.above);
-    }
-
-    #[test]
-    fn flips_above_when_the_bottom_bar_leaves_too_little_room() {
-        // A 390 × 844 phone whose bottom navigation starts at 764.
-        let placement = place_menu(rect(330.0, 660.0, 44.0), 208.0, 160.0, 390.0, 764.0);
-        assert!(placement.above);
-        assert_eq!(placement.top, 660.0 - MENU_GAP - 160.0);
-        assert!(placement.top + 160.0 <= 764.0);
-    }
-
-    #[test]
-    fn never_overflows_a_narrow_viewport() {
-        // Near the start edge: falls back to the trigger start.
-        let start = place_menu(rect(4.0, 100.0, 44.0), 208.0, 160.0, 320.0, 600.0);
-        assert_eq!(start.left, MENU_EDGE);
-        // Wider than the room at 200% text: clamps to the edge margin.
-        let wide = place_menu(rect(150.0, 100.0, 44.0), 400.0, 160.0, 320.0, 600.0);
-        assert_eq!(wide.left, MENU_EDGE);
-        // Taller than both sides: stays inside the usable height.
-        let tall = place_menu(rect(150.0, 280.0, 44.0), 200.0, 700.0, 320.0, 600.0);
-        assert_eq!(tall.top, MENU_EDGE);
+    fn a_mounted_row_follows_every_part_of_its_item() {
+        let mut items = vec![MenuItem::new("hide", "Ẩn", 1_u8).icon(IconName::Lock)];
+        let before = RowLook::find(&items, "hide");
+        assert_eq!((before.tone, before.disabled), (MenuTone::Standard, false));
+        items[0] = MenuItem::new("hide", "Gỡ hẳn", 1).danger().separated();
+        let after = RowLook::find(&items, "hide");
+        assert_eq!(after.tone, MenuTone::Danger);
+        assert_eq!((after.label.as_str(), after.icon), ("Gỡ hẳn", None));
+        assert!(after.separated);
+        assert!(
+            RowLook::find(&items, "gone").disabled,
+            "a leaving row is inert"
+        );
     }
 
     #[test]

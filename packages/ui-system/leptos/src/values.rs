@@ -152,14 +152,6 @@ pub struct Easing {
     pub points: [f64; 4],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ContrastPair {
-    pub fg: crate::tokens::ColorRole,
-    pub bg: crate::tokens::ColorRole,
-    pub min: f64,
-    pub usage: &'static str,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scenario {
     pub id: &'static str,

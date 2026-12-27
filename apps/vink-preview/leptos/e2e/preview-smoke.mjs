@@ -176,6 +176,7 @@ class Page {
       ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
       ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
       ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
+      ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
       Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
       Home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
       End: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
@@ -554,6 +555,7 @@ async function selectChevron(page) {
     ${audience}.parentElement.querySelector(".vk-ui-select__value-icon [data-icon=lock-outline]")`,
     'Preview value icon follows the native keyboard choice');
   await page.viewport(390);
+  await page.open('action.link');
   check(await page.eval(`(() => {
     const a = document.querySelector('.vk-ui-back-link'), r = a.getBoundingClientRect();
     const glyph = a.querySelector('svg').getBoundingClientRect();
@@ -1144,6 +1146,46 @@ async function menus(page) {
   s = await state('menu-second');
   check(!s.open && !(await page.log()).includes('action.menu → Lên'), 'Menu: an outside press closes without an intent');
 
+  // #1368: nothing open keeps no window listener; an inner scroller moves an open layer with its
+  // control, also under a transformed ancestor.
+  const listeners = async () => {
+    const { result } = await page.send('Runtime.evaluate', { expression: 'window' });
+    const { listeners: all } = await page.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+    return all.filter((l) => ['pointerdown', 'resize', 'scroll'].includes(l.type)).length;
+  };
+  const idle = await listeners();
+  const beside = (layer, control) => page.eval(`(() => {
+    const l = document.getElementById('${layer}').getBoundingClientRect(), c = document.getElementById('${control}').getBoundingClientRect();
+    return Math.min(Math.abs(l.top - c.bottom), Math.abs(c.top - l.bottom));
+  })()`);
+  const scrollInner = async (by) => {
+    await page.eval(`document.getElementById('nested-region').scrollBy(0, ${by})`);
+    await page.settle();
+  };
+  await page.eval(`document.getElementById('nested-region').scrollIntoView({ block: 'center' }); document.getElementById('menu-nested-trigger').focus({ preventScroll: true })`);
+  await page.key('Enter');
+  await page.waitFor(`document.getElementById('menu-nested').hasAttribute('data-placed')`, 'nested menu placed');
+  check(await listeners() === idle + 3, `Menu: an open menu adds its three window listeners (${idle} → ${await listeners()})`);
+  await scrollInner(24);
+  check(await beside('menu-nested', 'menu-nested-trigger') <= 5, `Menu: follows its trigger while an inner region scrolls (${await beside('menu-nested', 'menu-nested-trigger')})`);
+  await page.key('Escape');
+  await page.settle();
+  check(await listeners() === idle, 'Menu: closing removes every window listener');
+  await page.eval(`document.getElementById('nested-tip').focus({ preventScroll: true })`);
+  await page.waitFor(`getComputedStyle(document.getElementById('nested-tip-tooltip')).visibility === 'visible'`, 'nested tooltip placed');
+  await scrollInner(24);
+  check(await page.eval(`!document.getElementById('nested-tip-tooltip').hidden`) && await beside('nested-tip-tooltip', 'nested-tip') <= 1, 'Tooltip: a keyboard tooltip follows its control while an inner region scrolls');
+  await page.eval(`document.activeElement.blur()`);
+  const tipAt = await page.eval(`(() => { const r = document.getElementById('nested-tip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...tipAt });
+  await page.waitFor(`!document.getElementById('nested-tip-tooltip').hidden`, 'nested tooltip on hover');
+  await scrollInner(4);
+  check(await page.eval(`document.getElementById('nested-tip-tooltip').hidden`), 'Tooltip: a pointer tooltip closes when an inner region scrolls');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  await page.settle();
+  check(await listeners() === idle, 'Tooltip: a hidden tooltip keeps no window listener');
+  await page.eval(`document.getElementById('nested-region').scrollTo(0, 0)`);
+
   // Too little room below: the list flips above its trigger and stays inside the viewport.
   const bottom = await page.eval(`(() => { const t = document.getElementById('menu-second-trigger'); t.scrollIntoView({ block: 'end' }); return t.getBoundingClientRect().bottom; })()`);
   await page.viewport(saved.width, Math.ceil(bottom) + 40);
@@ -1167,6 +1209,50 @@ async function menus(page) {
   check(danger[0][2] === 'true' && danger[3][1] === 'danger', 'Menu: options keep a disabled request and a danger delete');
   await page.key('Escape');
   await page.viewport(saved.width, saved.height);
+}
+
+// #1369: Tabs, LinkButton and ConfirmDialog.
+async function sharedChoices(page) {
+  const active = () => page.eval('document.activeElement.id');
+  await page.open('action.tabs');
+  await page.eval(`document.getElementById('sample-tab-works').focus()`);
+  for (const [key, id] of [['ArrowRight', 'comments'], ['ArrowRight', 'appeals'], ['ArrowRight', 'works'],
+    ['ArrowLeft', 'appeals'], ['Home', 'works'], ['End', 'appeals']]) {
+    await page.key(key);
+    check((await active()) === `sample-tab-${id}` && await page.eval(`(() => {
+      const tab = document.activeElement;
+      const open = [...document.querySelectorAll('[role=tabpanel]')].filter((panel) => !panel.hidden);
+      return tab.getAttribute('aria-selected') === 'true' && open.length === 1
+        && open[0].id === tab.getAttribute('aria-controls') && open[0].getAttribute('aria-labelledby') === tab.id
+        && document.querySelectorAll('#sample-tabs [tabindex="0"]').length === 1;
+    })()`), `Tabs: ${key} selects ${id} and shows its panel`);
+  }
+  await page.open('action.tabs', 'counts');
+  await page.eval(`window.tabBefore = document.getElementById('sample-tab-comments')`);
+  await page.click('#sample-count');
+  check(await page.eval(`document.getElementById('sample-tab-comments') === window.tabBefore
+    && window.tabBefore.querySelector('.vk-ui-tab__count').textContent === '13'
+    && !document.querySelector('#sample-tab-appeals .vk-ui-tab__count')`), 'Tabs: a count changes in place and an unknown count is not drawn');
+
+  await page.open('action.link-button');
+  check(await page.eval(`(() => {
+    const refused = document.querySelector('[data-testid=refused-link-button] a');
+    return !refused.hasAttribute('href') && refused.dataset.invalidHref === 'true'
+      && document.querySelector('a.vk-ui-button--tonal').getAttribute('href') === '/ban-viet';
+  })()`), 'LinkButton: a real address, or none when it is refused');
+
+  await page.open('state.confirm-dialog', 'danger');
+  await page.eval(`document.getElementById('confirm-open').focus()`);
+  await page.key('Enter');
+  check((await active()) === 'confirm-sample-cancel', 'ConfirmDialog: the safe choice takes focus');
+  await page.key('Escape');
+  check((await active()) === 'confirm-open' && (await page.log()).includes('state.confirm-dialog → hủy'), 'ConfirmDialog: Escape cancels and returns focus');
+  await page.open('state.confirm-dialog', 'pending');
+  await page.click('#confirm-open');
+  const before = await page.log();
+  await page.click('#confirm-sample-confirm');
+  await page.key('Escape');
+  check(await page.eval(`document.getElementById('confirm-sample').open`) && (await page.log()) === before, 'ConfirmDialog: nothing answers or closes it while sending');
 }
 
 async function mediaHydration(page) {
@@ -1718,6 +1804,19 @@ async function states(page, cdp) {
   await page.settle();
   check(await page.eval(`document.getElementById('delete-dialog').open`), 'an outside click does not close an EscapeOnly dialog');
   await page.click('[data-testid=dialog-keep] button');
+  await page.eval(`document.querySelector('[data-testid=removed-dialog-open] button').focus()`);
+  await page.key('Enter');
+  check(await page.eval(`document.getElementById('removed-dialog').open && document.getElementById('removed-dialog').contains(document.activeElement)`), 'a dialog mounted open takes focus');
+  await page.click('[data-testid=removed-dialog-remove] button');
+  await page.settle();
+  check(await page.eval(`!document.getElementById('removed-dialog') && document.activeElement.textContent === 'Mở rồi gỡ hộp thoại'`), 'removing an open dialog returns focus to the control that opened it');
+  // The browser closed the dialog itself and the person moved on: unmounting must not take focus back.
+  await page.eval(`document.querySelector('[data-testid=removed-dialog-open] button').click()`);
+  await page.waitFor(`document.getElementById('removed-dialog')?.open`, 'the removable dialog opens again');
+  await page.eval(`(() => { document.getElementById('removed-dialog').close(); document.querySelector('[data-testid=dialog-open] button').focus(); })()`);
+  await page.waitFor(`!document.getElementById('removed-dialog')`, 'a dialog the browser closed is dismissed and unmounted');
+  check(await page.eval(`document.activeElement === document.querySelector('[data-testid=dialog-open] button')`), 'unmounting a dialog the browser already closed leaves focus where the person put it');
+  await sharedChoices(page);
   await page.open('state.dialog', 'sheet');
   await page.click('[data-testid=dialog-open] button');
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 4, y: 4, button: 'left', clickCount: 1 });

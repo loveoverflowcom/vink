@@ -5,7 +5,7 @@ use leptos_meta::{Link, Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
 use vink_ui::{
     ActionState, AvatarSize, BackLink, Button, ButtonVariant, Heading, HeadingLevel, Icon,
-    IconName, IconSize, Link as UiLink, LinkVariant, TypeRole,
+    IconName, IconSize, Link as UiLink, LinkButton, LinkVariant, TypeRole,
 };
 
 use crate::ui::empty_state::{EmptyArtwork, EmptyState, ExploreRecovery, NotFoundContent};
@@ -215,11 +215,10 @@ pub(super) fn ProfileSocial(
                     let href = encode_next_target(&stored_handle.get_value());
                     view! {
                         // #714: Auth handles availability after activation.
-                        <a id="follow-sign-in" class=ButtonVariant::Filled.classes()
-                            data-profile-return="true" href=href>
-                            <Icon name=IconName::PersonAdd size=IconSize::Small />
-                            <span class="vk-ui-button__label">"Theo dõi"</span>
-                        </a>
+                        <LinkButton attr:id="follow-sign-in" attr:data-profile-return="true"
+                            leading=IconName::PersonAdd href>
+                            "Theo dõi"
+                        </LinkButton>
                     }.into_any()
                 }
                 Standing::Active(_) => {

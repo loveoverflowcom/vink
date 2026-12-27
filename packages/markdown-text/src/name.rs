@@ -19,7 +19,7 @@ use pulldown_cmark::LinkType;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::submission::invisible;
+use super::submission::{has_visible_comment_text as visible, invisible};
 use super::{Event, HeadingLevel, Tag, TagEnd, commonmark, leading_h1_projection};
 
 /// Grapheme clusters a label may show, the ellipsis included.
@@ -89,10 +89,6 @@ pub fn literal_label(text: &str) -> String {
     };
     let broken = lines.next().is_some_and(visible);
     shorten(if broken { first } else { first_sentence(first) })
-}
-
-fn visible(text: &str) -> bool {
-    text.chars().any(|c| !invisible(c) && !is_combining_mark(c))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -647,5 +643,138 @@ mod tests {
         );
         let set_then_drop = drop_markdown_title(&set_markdown_title("Thơ\nhai", "Tên")).unwrap();
         assert_eq!(set_then_drop.source, "Thơ\nhai");
+    }
+
+    /// xorshift64*: enough spread for a generator, and the same documents on every run.
+    struct Seeded(u64);
+
+    impl Seeded {
+        fn below(&mut self, bound: usize) -> usize {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            let drawn = self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 32;
+            usize::try_from(drawn).unwrap() % bound
+        }
+
+        fn text(&mut self, pieces: &[&str], most: usize) -> String {
+            (0..self.below(most + 1))
+                .map(|_| pieces[self.below(pieces.len())])
+                .collect()
+        }
+    }
+
+    /// Pieces a title may hold: `Title` already refuses line breaks and controls.
+    const TITLE_PIECES: &[&str] = &[
+        "Mưa",
+        "me\u{302}\u{323}",
+        "ỹ",
+        "đ",
+        " ",
+        "👩‍👩‍👧",
+        "🇻🇳",
+        "e\u{301}\u{323}\u{302}",
+        "#",
+        "\\",
+        "`",
+        "*",
+        "_",
+        "[a](b)",
+        "<b>",
+        "&amp;",
+        "!",
+        "-",
+        "1.",
+        "=",
+        "~",
+        "“",
+        "”",
+        "…",
+    ];
+    const SOURCE_PIECES: &[&str] = &[
+        "\n",
+        "\r\n",
+        "\r",
+        "\n\n",
+        "\t",
+        "    ",
+        "# ",
+        "## ",
+        "#",
+        "===\n",
+        "---\n",
+        "> ",
+        "- ",
+        "1. ",
+        "```\n",
+        "`",
+        "**",
+        "_",
+        "[a](https://a.vn)",
+        "![ảnh](a.png)",
+        "<div>",
+        "<!-- x -->",
+        "&#x01;",
+        "&nbsp;",
+        "\\",
+        "\u{200b}",
+        "\u{ad}",
+        "\u{feff}",
+        "\u{301}",
+        ".",
+        "! ",
+        "v.v. ",
+        "Một câu đủ dài để nhãn phải cắt ở ranh giới từ trước khi hết chỗ. ",
+    ];
+
+    /// The promises that held over 1.4 million random documents (#1365), kept on a fixed sample.
+    #[test]
+    fn names_keep_their_promises_on_seeded_documents() {
+        let mut seeded = Seeded(0x5649_4e4b_1365);
+        let pieces = [TITLE_PIECES, SOURCE_PIECES].concat();
+        let (mut titled, mut dropped) = (0, 0);
+        for _ in 0..12_000 {
+            let source = seeded.text(&pieces, 14);
+            let name = label(&source);
+            assert!(
+                name.graphemes(true).count() <= LABEL_MAX_GRAPHEMES,
+                "{source:?}"
+            );
+            assert!(name.chars().count() <= LABEL_MAX_CHARS, "{source:?}");
+            assert!(name.nfc().eq(name.chars()), "{source:?}");
+            assert_eq!(has_draft_text(&source), !name.is_empty(), "{source:?}");
+
+            let title = seeded.text(TITLE_PIECES, 6);
+            if visible(&title) {
+                titled += 1;
+                let named = set_markdown_title(&source, &title);
+                assert!(
+                    same_title(&leading_h1_projection(&named), &title),
+                    "{title:?} in {source:?}"
+                );
+            }
+
+            let heading = leading_h1_lines(&source);
+            let result = drop_markdown_title(&source);
+            assert_eq!(heading.is_some(), result.is_some(), "{source:?}");
+            if let (Some(heading), Some(result)) = (heading, result) {
+                dropped += 1;
+                let rest = result
+                    .source
+                    .strip_prefix(&source[..heading.start])
+                    .expect("bytes before the title stay");
+                let gap = source[heading.end..]
+                    .strip_suffix(rest)
+                    .expect("bytes after the title stay");
+                assert!(
+                    gap.chars().all(|c| matches!(c, ' ' | '\t' | '\r' | '\n')),
+                    "{source:?}"
+                );
+            }
+        }
+        assert!(
+            titled > 6_000 && dropped > 200,
+            "{titled} titled, {dropped} dropped"
+        );
     }
 }

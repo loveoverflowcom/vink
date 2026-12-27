@@ -6,7 +6,7 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, FieldVariant, Heading,
-    HeadingLevel, Icon, IconName, InlineNotice, LoadingIndicator, RadioGroup, Radius, Space, Stack,
+    HeadingLevel, Icon, IconName, InlineNotice, LoadingView, RadioGroup, Radius, Space, Stack,
     Surface, SurfaceTone, TextArea, TextField, TextInput, Tone, TypeRole,
 };
 
@@ -514,7 +514,7 @@ pub fn WorkCasePage() -> impl IntoView {
 
             {move || (loading.get() && detail.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải chi tiết ca kiểm duyệt…"</span>
                 </div>
             })}

@@ -1,4 +1,4 @@
-//! Presentation of Vietnamese numbers, durations and explicit civil-time facts.
+//! Presentation of Vietnamese numbers and explicit civil-time facts.
 use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 
 pub const INVALID: &str = "Thời gian không hợp lệ";
@@ -10,10 +10,6 @@ pub fn utc_instant(timestamp: &str) -> Option<OffsetDateTime> {
         return None;
     }
     parsed.checked_to_offset(UtcOffset::UTC)
-}
-
-pub fn updated_at_label(timestamp: &str) -> String {
-    utc_instant(timestamp).map_or_else(|| INVALID.into(), utc_label)
 }
 
 pub fn utc_label(instant: OffsetDateTime) -> String {
@@ -108,7 +104,6 @@ pub fn exact_utc_label(instant: OffsetDateTime) -> String {
     )
 }
 
-/// Group a signed integer with Vietnamese thousands separators.
 /// A public card number (VIEW-07, `VDR-WORK-VIEWS@r6`): Vietnamese short form, rounded down so it
 /// never shows more than the truth. Below 1.000 in full; N from 1.000, Tr from 1.000.000; one
 /// decimal while the whole part is below 10, without a trailing “,0” (1.234 → “1,2 N”,
@@ -135,6 +130,7 @@ pub fn format_vi_compact(count: u64) -> String {
     }
 }
 
+/// Group a signed integer with Vietnamese thousands separators.
 pub fn format_vi_count(count: i64) -> String {
     let negative = count < 0;
     let digits = count.unsigned_abs().to_string();
@@ -150,19 +146,6 @@ pub fn format_vi_count(count: i64) -> String {
         out.push(ch);
     }
     out
-}
-
-/// Format a duration supplied in milliseconds.
-pub fn duration_label_vi(ms: u32) -> String {
-    if ms < 1_000 {
-        return format!("{ms} ms");
-    }
-    let (whole, rem) = (ms / 1_000, ms % 1_000);
-    if rem == 0 {
-        return format!("{whole} giây");
-    }
-    let frac = format!("{rem:03}");
-    format!("{whole},{} giây", frac.trim_end_matches('0'))
 }
 
 #[cfg(test)]
@@ -287,7 +270,8 @@ mod tests {
             ("", INVALID),
             ("ỹỷữợ", INVALID),
         ] {
-            assert_eq!(updated_at_label(source), expected, "{source}");
+            let shown = utc_instant(source).map_or_else(|| INVALID.into(), utc_label);
+            assert_eq!(shown, expected, "{source}");
         }
     }
 
@@ -343,14 +327,6 @@ mod tests {
         assert_eq!(format_vi_count(1_234), "1.234");
         assert_eq!(format_vi_count(12_345), "12.345");
         assert_eq!(format_vi_count(123_456_789), "123.456.789");
-    }
-
-    #[test]
-    fn threshold_label_formats_whole_fractional_and_subsecond_values() {
-        assert_eq!(duration_label_vi(5_000), "5 giây");
-        assert_eq!(duration_label_vi(1_500), "1,5 giây");
-        assert_eq!(duration_label_vi(1_250), "1,25 giây");
-        assert_eq!(duration_label_vi(250), "250 ms");
     }
 
     #[test]

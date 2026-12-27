@@ -2166,7 +2166,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.key('ArrowUp');
   await page.waitFor("document.activeElement?.id==='profile-following-visibility-cancel'", 'CSR Cancel receives focus');
   const ax=await page.send('Accessibility.getFullAXTree');
-  check(ax.nodes.some(node=>node.role?.value==='dialog' &&
+  check(ax.nodes.some(node=>node.role?.value==='alertdialog' &&
     node.description?.value?.includes('cả số lượng và danh sách')), 'AX exposes both facts in the dialog');
   await page.key('Escape');
   check((await read(page,'/api/v1/me/profile')).data.profile_version===author.data.profile_version,

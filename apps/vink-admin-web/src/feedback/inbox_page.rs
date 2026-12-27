@@ -7,7 +7,7 @@ use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, ContentRegion, EmptyKind, FilterChip, Heading,
     HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, SkeletonShape,
+    RecoveryIntent, SkeletonShape, TabItem, Tabs,
 };
 
 use super::FeedbackStore;
@@ -16,6 +16,10 @@ use super::state::{
     row_kind_pill, status_kind, status_label, target_label,
 };
 use crate::api::StaffReportSummary;
+
+fn tab_id(tab: InboxTab) -> String {
+    format!("fb-tab-{}", tab.key())
+}
 
 #[component]
 pub fn FeedbackInboxPage() -> impl IntoView {
@@ -126,6 +130,10 @@ pub fn FeedbackInboxPage() -> impl IntoView {
         })
     };
 
+    let tabs = InboxTab::ALL
+        .map(|tab| TabItem::new(tab, tab_id(tab), "fb-panel", tab.label()))
+        .to_vec();
+
     view! {
            <section id="feedback-page" class="vk-admin-page" aria-labelledby="feedback-heading">
                <header class="vk-admin-page__header">
@@ -137,53 +145,14 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                <section id="fb-queue-section" class="vk-admin-page" aria-labelledby="fb-queue-title">
                    <h2 id="fb-queue-title" class="vk-admin-sr-only">"Hộp tiếp nhận theo luồng"</h2>
                    <div class="vk-admin-queue-head">
-                       <div id="fb-tabs" class="vk-admin-tabs" role="tablist" aria-label="Luồng phản hồi">
-                           {InboxTab::ALL
-                               .into_iter()
-                               .map(|tab| {
-                                   let selected = Signal::derive(move || active_tab.get() == tab);
-                                   let flag = move || if selected.get() { "true" } else { "false" };
-                                   view! {
-                                       <button
-                                           type="button"
-                                           role="tab"
-                                           id=format!("fb-tab-{}", tab.key())
-                                           class="vk-admin-tab"
-                                           aria-selected=flag
-                                           aria-controls="fb-panel"
-                                           tabindex=move || if selected.get() { 0 } else { -1 }
-                                           data-selected=flag
-                                           on:click=move |_| store.select_tab(tab)
-                                           on:keydown=move |event| {
-                                               let next = match event.key().as_str() {
-                                                   "ArrowLeft" | "ArrowRight" => match tab {
-                                                       InboxTab::Feedback => InboxTab::Escalated,
-                                                       InboxTab::Escalated => InboxTab::Feedback,
-                                                   },
-                                                   "Home" => InboxTab::Feedback,
-                                                   "End" => InboxTab::Escalated,
-                                                   _ => return,
-                                               };
-                                               event.prevent_default();
-                                               store.select_tab(next);
-                                               #[cfg(target_arch = "wasm32")]
-                                               {
-                                                   use wasm_bindgen::JsCast;
-                                                   if let Some(button) = document()
-                                                       .get_element_by_id(&format!("fb-tab-{}", next.key()))
-                                                       .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
-                                                   {
-                                                       let _ = button.focus();
-                                                   }
-                                               }
-                                           }
-                                       >
-                                           {tab.label()}
-                                       </button>
-                                   }
-                               })
-                               .collect_view()}
-                       </div>
+                       <Tabs
+                           id="fb-tabs"
+                           class="vk-admin-tabs"
+                           label="Luồng phản hồi"
+                           items=tabs
+                           selected=active_tab
+                           on_select=move |tab| store.select_tab(tab)
+                       />
                        <Button
                            id="fb-reload"
                            variant=ButtonVariant::Tonal
@@ -193,7 +162,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                        >"Đọc lại hộp"</Button>
                    </div>
 
-                   <div id="fb-panel" role="tabpanel" aria-labelledby=move || format!("fb-tab-{}", active_tab.get().key())>
+                   <div id="fb-panel" role="tabpanel" aria-labelledby=move || tab_id(active_tab.get())>
                    <div id="fb-status-filters" class="vk-admin-chips" role="group" aria-label="Trạng thái">
                        {StatusFilter::ALL
                            .into_iter()

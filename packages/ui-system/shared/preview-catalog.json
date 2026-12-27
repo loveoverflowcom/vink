@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.13.0",
+  "version": "0.14.0",
   "statuses": {
     "implemented-unverified": "Source registered in this renderer's preview; no runtime, accessibility or design acceptance is claimed.",
     "verified": "Runtime evidence for the named scenarios is recorded in the evidence document.",
@@ -330,6 +330,33 @@
       }
     },
     {
+      "id": "action.link-button",
+      "family": "action",
+      "label": "LinkButton",
+      "summary": "Link điều hướng thật mang dáng nút: mở tab mới, sao chép địa chỉ và quy tắc địa chỉ như Link.",
+      "scenarios": [
+        {
+          "id": "default",
+          "label": "Các biến thể"
+        },
+        {
+          "id": "icons",
+          "label": "Icon trước, icon sau, mở tab mới"
+        },
+        {
+          "id": "long-label",
+          "label": "Nhãn dài xuống dòng"
+        }
+      ],
+      "status": {
+        "leptos": "implemented-unverified",
+        "cmp": "unsupported"
+      },
+      "unsupported": {
+        "cmp": "Dáng nút trên link phục vụ Product Web (#1369). CMP điều hướng bằng VinkButton và callback của host."
+      }
+    },
+    {
       "id": "action.menu",
       "family": "action",
       "label": "Menu thao tác",
@@ -350,6 +377,29 @@
       },
       "unsupported": {
         "cmp": "Menu neo phục vụ Tuyển tập R4 trên Product Web (#981). CMP chưa có component tương ứng."
+      }
+    },
+    {
+      "id": "action.tabs",
+      "family": "action",
+      "label": "Tabs",
+      "summary": "Hàng tab cho panel trong một trang: một điểm Tab, mũi tên, Home và End vừa chuyển vừa chọn.",
+      "scenarios": [
+        {
+          "id": "default",
+          "label": "Ba tab, mỗi tab một panel"
+        },
+        {
+          "id": "counts",
+          "label": "Có số đếm, chung một panel"
+        }
+      ],
+      "status": {
+        "leptos": "implemented-unverified",
+        "cmp": "unsupported"
+      },
+      "unsupported": {
+        "cmp": "Hàng tab dùng chung phục vụ Product Web và Admin Web (#1369). CMP chưa có màn dùng tab trong trang."
       }
     },
     {
@@ -981,6 +1031,33 @@
       "status": {
         "leptos": "implemented-unverified",
         "cmp": "implemented-unverified"
+      }
+    },
+    {
+      "id": "state.confirm-dialog",
+      "family": "state",
+      "label": "Hộp xác nhận",
+      "summary": "Một câu hỏi trước một hành động: lựa chọn an toàn đứng trước và nhận focus, đang gửi thì khóa cả hai nút.",
+      "scenarios": [
+        {
+          "id": "default",
+          "label": "Hành động thường"
+        },
+        {
+          "id": "danger",
+          "label": "Hành động phá hủy"
+        },
+        {
+          "id": "pending",
+          "label": "Đang gửi, khóa cả hai nút"
+        }
+      ],
+      "status": {
+        "leptos": "implemented-unverified",
+        "cmp": "unsupported"
+      },
+      "unsupported": {
+        "cmp": "Hộp xác nhận dùng chung phục vụ Product Web (#1369). CMP ghép VinkDialog với hai VinkButton."
       }
     },
     {

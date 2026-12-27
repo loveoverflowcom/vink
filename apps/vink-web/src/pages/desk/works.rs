@@ -4,8 +4,8 @@
 use leptos::prelude::*;
 
 use vink_ui::{
-    ActionState, Button, ButtonVariant, IconName, Menu, MenuItem, PanelContent, PanelKind,
-    ProblemKind, SearchField, SearchVariant, StatePanel,
+    ActionState, Button, ButtonVariant, IconName, LinkButton, Menu, MenuItem, PanelContent,
+    PanelKind, ProblemKind, SearchBar, StatePanel, TabItem, Tabs,
 };
 
 use super::{CreateDraftControls, DeskAccess, DeskHeading, DeskLoading, blocked};
@@ -344,8 +344,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     event.prevent_default();
                     submit.run(());
                 }>
-                <SearchField id="draft-search" label="Tìm tác phẩm" placeholder="Tìm kiếm"
-                    value=query variant=SearchVariant::Bar
+                <SearchBar id="draft-search" label="Tìm tác phẩm" placeholder="Tìm kiếm"
+                    value=query
                     help="Theo tên bản thảo; gồm cả tác phẩm đã đăng" on_clear=clear
                     on_input=move |input: vink_ui::TextInput| {
                         // Deleting the last character or cancelling composition can hide
@@ -400,15 +400,15 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     });
     view! {
         <DeskHeading private=true>
-            <a id="desk-collections" class=ButtonVariant::Tonal.classes() href=crate::pages::collections::DESK_PATH>
-                <vink_ui::Icon name=IconName::LibraryBooks size=vink_ui::IconSize::Small />
-                <span class="vk-ui-button__label">"Tuyển tập"</span>
-            </a>
+            <LinkButton attr:id="desk-collections" variant=ButtonVariant::Tonal leading=IconName::LibraryBooks
+                href=crate::pages::collections::DESK_PATH>
+                "Tuyển tập"
+            </LinkButton>
         </DeskHeading>
         {move || access_error.get().map(|error| view! {
             <DeskAccess title=if error == ApiError::Unauthenticated { "Phiên đăng nhập cần được kiểm tra lại" } else { "Bạn không có quyền xem danh sách tác phẩm" }
                 message="Mở Tài khoản để kiểm tra phiên hiện tại.">
-                <a class=ButtonVariant::Filled.classes() href=crate::routes::ME_PATH>"Mở Tài khoản"</a>
+                <LinkButton href=crate::routes::ME_PATH>"Mở Tài khoản"</LinkButton>
             </DeskAccess>
         })}
         <Show when=allowed>
@@ -578,42 +578,24 @@ fn DeskTabs(
     counts: Signal<Option<AuthorTabCounts>>,
     select: Callback<DeskTab>,
 ) -> impl IntoView {
-    let keys = move |event: leptos::ev::KeyboardEvent| {
-        let current = tab.get_untracked();
-        let next = match event.key().as_str() {
-            "ArrowLeft" | "ArrowRight" => match current {
-                DeskTab::Published => DeskTab::Drafts,
-                DeskTab::Drafts => DeskTab::Published,
-            },
-            "Home" => DeskTab::Published,
-            "End" => DeskTab::Drafts,
-            _ => return,
-        };
-        event.prevent_default();
-        select.run(next);
-        #[cfg(feature = "browser")]
-        crate::shell::focus_without_scroll(document().get_element_by_id(&tab_id(next)));
-    };
-    view! {
-        <div id="desk-tabs" class="vk-desk-tabs" role="tablist" aria-label="Loại tác phẩm" on:keydown=keys>
-            {DeskTab::ALL.into_iter().map(|item| {
-                let count = move || counts.get().map(|c| match item {
+    let items = DeskTab::ALL
+        .into_iter()
+        .map(|item| {
+            let count = Signal::derive(move || {
+                let total = counts.get().map(|c| match item {
                     DeskTab::Published => c.published,
                     DeskTab::Drafts => c.drafts,
-                });
-                view! {
-                    <Button id=tab_id(item) variant=ButtonVariant::Text role="tab"
-                        selected=Signal::derive(move || tab.get() == item) controls="desk-panel".to_owned()
-                        tab_index=Signal::derive(move || if tab.get() == item { 0 } else { -1 })
-                        on_press=Callback::new(move |()| select.run(item))>
-                        {item.label()}
-                        {move || count().map(|n| view! {
-                            <span class="vk-desk-tabs__count" data-testid="desk-tab-count">{vink_intl::format_vi_count(i64::try_from(n).unwrap_or(i64::MAX))}</span>
-                        })}
-                    </Button>
-                }
-            }).collect_view()}
-        </div>
+                })?;
+                Some(vink_intl::format_vi_count(
+                    i64::try_from(total).unwrap_or(i64::MAX),
+                ))
+            });
+            TabItem::new(item, tab_id(item), "desk-panel", item.label()).count(count)
+        })
+        .collect::<Vec<_>>();
+    view! {
+        <Tabs id="desk-tabs" class="vk-desk-tabs" label="Loại tác phẩm" items selected=tab
+            on_select=select />
     }
 }
 

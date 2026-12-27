@@ -43,7 +43,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, Button, ButtonVariant, FieldMode, Heading, HeadingLevel, Icon, IconButton,
-    IconName, IconSize, LoadingVariant, LoadingView, SkeletonShape, TextInput, TypeRole,
+    IconName, IconSize, LinkButton, LoadingVariant, LoadingView, SkeletonShape, TextInput,
+    TypeRole,
 };
 use vink_ui::{Clock, use_loading_gate};
 
@@ -654,7 +655,7 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
                 }
                 view! { <crate::ui::PendingRead label="Đang mở nhận xét…" /> }.into_any()
             }}
-            <a class=ButtonVariant::Tonal.classes() href=show_all>"Xem toàn bộ nhận xét"</a>
+            <LinkButton variant=ButtonVariant::Tonal href=show_all>"Xem toàn bộ nhận xét"</LinkButton>
         </section>
     }
 }

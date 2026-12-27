@@ -9,8 +9,8 @@ use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
-    PanelContent, PanelKind, ProblemKind, StatePanel, TypeRole,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, LinkButton, PanelContent,
+    PanelKind, ProblemKind, StatePanel, TypeRole,
 };
 
 use super::desk_review::{self, ReviewPublication, Verdict, VerdictBadge};
@@ -94,10 +94,9 @@ fn SignInInvite(href: String) -> impl IntoView {
                 code: None,
             }>
                 {open.then(|| view! {
-                    <a id="submitted-sign-in-link" class=ButtonVariant::Filled.classes() href=href.clone()>
-                        <Icon name=IconName::Login size=IconSize::Small />
-                        <span class="vk-ui-button__label">"Đăng nhập"</span>
-                    </a>
+                    <LinkButton attr:id="submitted-sign-in-link" leading=IconName::Login href=href.clone()>
+                        "Đăng nhập"
+                    </LinkButton>
                 })}
             </StatePanel>
         </div>
@@ -372,10 +371,10 @@ fn SubmittedBanner(
             {move || editable.get().then(|| view! {
                 <div class="vk-submitted-banner__edit">
                     // A real link: the immutable revision is never overwritten; the Desk opens the draft.
-                    <a id="submitted-edit" class=ButtonVariant::Tonal.classes() href=edit_href.clone() aria-describedby="submitted-edit-note">
-                        <Icon name=IconName::Edit size=IconSize::Small />
-                        <span class="vk-ui-button__label">"Sửa bài"</span>
-                    </a>
+                    <LinkButton attr:id="submitted-edit" attr:aria-describedby="submitted-edit-note"
+                        variant=ButtonVariant::Tonal leading=IconName::Edit href=edit_href.clone()>
+                        "Sửa bài"
+                    </LinkButton>
                     <p id="submitted-edit-note" class="vk-submitted-banner__meta">"Mở bản nháp hiện tại trong Bàn viết"</p>
                 </div>
             })}

@@ -1,5 +1,5 @@
-use super::patterns::{Author, DraftSummary, ProfileLink};
-use crate::contract::{AuthorProjection, DraftCard, Publication, WorkCard};
+use super::patterns::{Author, ProfileLink};
+use crate::contract::{AuthorProjection, Publication, WorkCard};
 
 pub fn author_name(
     legacy_name: &str,
@@ -112,15 +112,6 @@ pub fn publication_author(publication: &Publication, unverified: bool) -> Author
         unverified,
         work_moderator(publication.author.as_ref()),
     )
-}
-
-pub fn draft_summary(draft: &DraftCard) -> DraftSummary {
-    DraftSummary {
-        title: crate::draft_list::display_name(&draft.title, draft.label.as_deref()),
-        version: draft.version,
-        updated_at: draft.updated_at.clone(),
-        href: crate::routes::desk_draft_href(&draft.work_id),
-    }
 }
 
 pub fn discussion_thread(
@@ -576,7 +567,8 @@ pub fn author_work_summary(
                 "Chỉ mình tôi",
                 IconName::Lock,
                 AuthorWorkLabelTone::Quiet,
-            ),
+            )
+            .private(),
             Lifecycle::Active => label(
                 "Chưa có bản công khai",
                 "Chưa có bản công khai",

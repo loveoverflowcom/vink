@@ -56,8 +56,6 @@ pub fn display_name(title: &str, label: Option<&str>) -> String {
 
 pub const UNTITLED_DRAFT: &str = "Bản nháp mới";
 
-pub use vink_intl::updated_at_label;
-
 #[cfg(test)]
 mod tests {
     use super::*;

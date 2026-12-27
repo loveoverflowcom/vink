@@ -126,6 +126,22 @@ cuộn lặp, khôi phục hàng khi đi theo BackLink và tôn trọng vị tr�
 Fragment Quyền riêng tư của Chỉnh hồ sơ có thể chờ nhóm được tải sau hydration.
 Bộ lọc, phân trang và overlay tiếp tục dùng hành vi cuộn của caller. Xem [LayoutSpec A2–A4](../../../docs/domains/accounts/account-profile-design.md#điều-hướng-a2a4-858).
 
+**Lớp nổi neo vào nút (Web, #1368).** Tooltip, menu và tooltip của rail dùng chung một phép đặt chỗ
+thuần, `overlay::place` trong `vink-ui`: chừa 8 px mỗi mép, tránh thanh dưới đang hiện, và bù khi tổ
+tiên có `transform`, `filter` hoặc `contain`. Mỗi lớp tự gắn listener `pointerdown`, `resize`, `scroll`
+trên `window` khi mở và gỡ khi đóng hoặc khi component bị gỡ; không có gì mở thì không có listener. Cuộn
+được bắt ở pha capture nên gồm cả vùng cuộn bên trong, chỉ tính vùng đang chứa nút. Menu và tooltip hiện
+do bàn phím thì bám nút; tooltip hiện do chuột thì ẩn.
+
+**`<dialog>` ngoài component `Dialog` (Web).** Ba chỗ giữ riêng vì khác cấu trúc, không phải vì chưa
+chuyển:
+
+| Nơi | Lý do |
+| --- | --- |
+| [Lớp phủ của shell](../../../apps/vink-web/src/shell.rs) | `OverlayLayer` và `NavigationGuard` điều phối một modal, lý do đóng gồm Back và đổi cỡ; nội dung là cả một bảng, không phải tiêu đề kèm hàng nút |
+| [Bảng bên của trang soạn thảo](../../../apps/vink-web/src/pages/desk.rs) | Là khung cố định trên màn lớn, chỉ thành modal trên màn hẹp, giữ nguyên node khi đổi cỡ |
+| [Đăng nhập trong trang đọc](../../../apps/vink-web/src/pages/discussion/auth.rs) | Chiếm cả màn hẹp, giữ vị trí cuộn của bài và chỉ trả focus sau khi phiên được xác nhận |
+
 ## Bảo toàn
 
 - Đổi theme/rail/thanh, mở/đóng lớp phủ, resize không lưu, không gọi guard, không remount `#main`.

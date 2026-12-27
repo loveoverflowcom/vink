@@ -6,6 +6,11 @@
 > và autosave chữ bình thường yên lặng; xem [Lưu yên lặng](editor-layout.md) và
 > [VDR-EDITOR-SAVE-PROJECTION@r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) (`PENDING`).
 > Option B bên dưới là lịch sử của r1.
+>
+> Từ #1366, `EditorToolbar` không còn. Slot `#save-slot` là component `SaveSlot` của
+> `vink-patterns`, dùng chung cho trang soạn thảo và Preview. `id`, `data-status`, `data-problem`
+> và vùng thông báo giữ nguyên; giá trị của hai thuộc tính đến từ enum `SaveSlotState`, nên “đã
+> lưu” không thể đi cùng một loại lỗi. Nút lưu và “Chi tiết lưu” do trang soạn thảo giữ.
 
 Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) **PENDING** ghi projection và guard thủ công đã triển khai; không chốt autosave, không thay D-04. `@r2` (**PENDING**) thay riêng quy ước hiển thị clean.
 
@@ -22,7 +27,7 @@ Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/
 - Fidelity tham chiếu: `NO_APPROVED_REFERENCE` (kế thừa R5 Lavender tokens, tự kiểm theo rubric 5 chiều của `ux-quality`).
 - Owners:
   - State & guards: [`DraftSession` / `EditorSession`](../../../apps/vink-web/src/desk_state.rs), [`TagSession`](../../../apps/vink-web/src/tag_state.rs), [`TagLoad`](../../../apps/vink-web/src/pages/work_info.rs)
-  - Pattern & preview: [`EditorToolbar`](../../../packages/ui-system/patterns/leptos/src/lib.rs), [`patterns.css`](../../../packages/ui-system/patterns/leptos/patterns.css), [`screens.rs`](../../../apps/vink-preview/leptos/src/screens.rs)
+  - Pattern & preview: [`SaveSlot`](../../../packages/ui-system/patterns/leptos/src/save_slot.rs), [`patterns.css`](../../../packages/ui-system/patterns/leptos/patterns.css), [`screens.rs`](../../../apps/vink-preview/leptos/src/screens.rs)
   - Web desk & CSS & CM bridge: [`Editor` / `project_save_slot`](../../../apps/vink-web/src/pages/desk.rs), [`vink.css`](../../../apps/vink-web/style/vink.css), [`editor.ts`](../../../apps/vink-web/editor/src/editor.ts)
 
 ## LayoutSpec và `CHOICE-01 B`

@@ -142,9 +142,10 @@ pub(crate) fn ExploreRecovery(
     #[prop(default = "Về Khám phá".into(), into)] label: TextProp,
 ) -> impl IntoView {
     view! {
-        <a class=vink_ui::ButtonVariant::Tonal.classes() href=href>
-            <vink_ui::Icon name=vink_ui::IconName::Explore /><span class="vk-ui-button__label">{move || label.get()}</span>
-        </a>
+        <vink_ui::LinkButton href variant=vink_ui::ButtonVariant::Tonal leading=vink_ui::IconName::Explore
+            leading_size=vink_ui::IconSize::Medium>
+            {move || label.get()}
+        </vink_ui::LinkButton>
     }
 }
 

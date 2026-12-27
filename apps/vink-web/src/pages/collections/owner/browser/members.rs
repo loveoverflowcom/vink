@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, DismissPolicy, Icon,
-    IconButton, IconName, IconSize, Menu, MenuItem, SearchField, SearchVariant, TextInput,
+    IconButton, IconName, IconSize, Menu, MenuItem, SearchBar, TextInput,
 };
 
 use super::super::{PickState, member_status_line, pick_empty, pick_heading};
@@ -559,8 +559,8 @@ fn AddWorksBody(
         })
     };
     view! {
-        <SearchField id="collection-add-search" label="Tìm tác phẩm của bạn" placeholder="Tìm tác phẩm của bạn"
-            value=query variant=SearchVariant::Bar on_input
+        <SearchBar id="collection-add-search" label="Tìm tác phẩm của bạn" placeholder="Tìm tác phẩm của bạn"
+            value=query on_input
             on_submit=Callback::new(move |text: String| if !composing.get_untracked() { apply(text) })
             on_clear=Callback::new(move |()| { query.set(String::new()); apply(String::new()); }) />
         <div class="vk-collections__pick-feedback" aria-live="polite" data-testid="collection-add-status">

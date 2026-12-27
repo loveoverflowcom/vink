@@ -17,9 +17,9 @@ use crate::read_events::{WakePolicy, now};
 use leptos::prelude::*;
 use vink_patterns::{AuthorIdentity, TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, BackLink, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissReason,
-    FieldMode, Heading, HeadingLevel, Icon, IconName, InlineNotice, LoadingIndicator, RadioGroup,
-    RadioVariant, Surface, SurfaceTag, SurfaceTone, TextArea, TextInput, Tone, TypeRole,
+    ActionState, BackLink, Button, ButtonVariant, ChoiceOption, ConfirmDialog, FieldMode, Heading,
+    HeadingLevel, Icon, IconName, InlineNotice, LinkButton, LoadingView, RadioGroup, RadioVariant,
+    Surface, SurfaceTag, SurfaceTone, TextArea, TextInput, Tone, TypeRole,
 };
 
 const PANEL: &str = "mod-decision-title";
@@ -476,9 +476,9 @@ fn manuscript_view(desk: Desk, manuscript: Manuscript) -> impl IntoView {
 #[component]
 fn QueueLink() -> impl IntoView {
     view! {
-        <a class=ButtonVariant::Tonal.classes() href=crate::routes::MODERATION_PATH>
-            <span class="vk-ui-button__label">"Về hàng chờ"</span>
-        </a>
+        <LinkButton variant=ButtonVariant::Tonal href=crate::routes::MODERATION_PATH>
+            "Về hàng chờ"
+        </LinkButton>
     }
 }
 
@@ -648,7 +648,7 @@ fn Decision(desk: Desk) -> impl IntoView {
             }
         })}
         <Show when=move || desk.busy.get() == Some(Busy::Check)>
-            <LoadingIndicator label="Đang kiểm tra đã gửi được chưa" />
+            <LoadingView label="Đang kiểm tra đã gửi được chưa" />
         </Show>
     }
 }
@@ -657,7 +657,7 @@ fn Decision(desk: Desk) -> impl IntoView {
 fn missing_view(missing: Missing) -> AnyView {
     match missing {
         Missing::Waiting => {
-            view! { <LoadingIndicator label="Đang tải ảnh trong bài" /> }.into_any()
+            view! { <LoadingView label="Đang tải ảnh trong bài" /> }.into_any()
         }
         Missing::Unplaced => view! {
             <InlineNotice tone=Tone::Warning title="Không hiển thị được đủ bài"
@@ -732,7 +732,13 @@ fn Confirm(desk: Desk) -> impl IntoView {
             last.set(ask);
         }
     });
-    let busy = Signal::derive(move || desk.busy.get().is_some());
+    let state = Signal::derive(move || {
+        if desk.busy.get().is_some() {
+            ActionState::pending("Đang gửi…")
+        } else {
+            ActionState::Enabled
+        }
+    });
     let words = move || match last.get() {
         Ask::Release => (
             "Thôi duyệt bài này?",
@@ -746,19 +752,15 @@ fn Confirm(desk: Desk) -> impl IntoView {
         ),
     };
     view! {
-        <Dialog id="mod-confirm" role=DialogRole::AlertDialog open=Signal::derive(move || desk.ask.get().is_some())
-            title=Signal::derive(move || words().0.to_owned()) context=Signal::derive(move || words().1.to_owned())
-            block_dismiss=busy on_dismiss=move |_: DismissReason| desk.ask.set(None)
-            actions=move || view! {
-                <Button id="mod-confirm-cancel" variant=ButtonVariant::Text autofocus=true
-                    state=Signal::derive(move || if busy.get() { ActionState::Disabled { reason: None } } else { ActionState::Enabled })
-                    on_press=move |_| desk.ask.set(None)>"Hủy"</Button>
-                <Button id="mod-confirm-go"
-                    state=Signal::derive(move || if busy.get() { ActionState::pending("Đang gửi…") } else { ActionState::Enabled })
-                    on_press=move |_| match last.get_untracked() {
-                        Ask::Release => desk.run(Busy::Release, Command::Release),
-                        Ask::Escalate => desk.run(Busy::Escalate, Command::Escalate),
-                    }>{move || words().2}</Button>
+        <ConfirmDialog id="mod-confirm" open=Signal::derive(move || desk.ask.get().is_some())
+            title=Signal::derive(move || words().0.to_owned())
+            consequence=Signal::derive(move || words().1.to_owned())
+            confirm_label=Signal::derive(move || words().2.to_owned()) cancel_label="Hủy" state
+            cancel_id="mod-confirm-cancel" confirm_id="mod-confirm-go"
+            on_cancel=move |()| desk.ask.set(None)
+            on_confirm=move |()| match last.get_untracked() {
+                Ask::Release => desk.run(Busy::Release, Command::Release),
+                Ask::Escalate => desk.run(Busy::Escalate, Command::Escalate),
             } />
     }
 }

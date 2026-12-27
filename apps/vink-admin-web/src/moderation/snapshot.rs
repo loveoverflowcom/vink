@@ -3,7 +3,7 @@
 use crate::api::{AppealDocument, ReviewImage};
 use leptos::prelude::*;
 use vink_patterns::markdown::{Markdown, StoredPicture};
-use vink_ui::{Button, ButtonVariant, Dialog, DialogKind, DismissReason};
+use vink_ui::{ActionState, Button, ButtonVariant, Dialog, DialogKind, DismissReason};
 
 pub(super) const HOLD: &str = "Chưa hỗ trợ đảo quyết định cho bản có ảnh.";
 
@@ -128,8 +128,10 @@ impl Review {
         self.states.set(vec![Load::Waiting; count]);
         view! {
             <div class="vk-review-switch" role="group" aria-label="Cách xem bản gửi">
-                <button type="button" aria-pressed=move || (!self.source.get()).to_string() on:click=move |_| self.source.set(false)>"Bản đọc"</button>
-                <button type="button" aria-pressed=move || self.source.get().to_string() on:click=move |_| self.source.set(true)>"Nguồn"</button>
+                <Button id="review-as-reader" variant=ButtonVariant::Text pressed=Signal::derive(move || !self.source.get())
+                    on_press=move |()| self.source.set(false)>"Bản đọc"</Button>
+                <Button id="review-as-source" variant=ButtonVariant::Text pressed=Signal::derive(move || self.source.get())
+                    on_press=move |()| self.source.set(true)>"Nguồn"</Button>
             </div>
             <div hidden=move || self.source.get() class="vk-admin-poem vk-review-reading">
                 {(!complete).then_some("Không thể hiển thị ảnh của bản gửi. Hãy kiểm tra nguồn.")}
@@ -179,6 +181,17 @@ fn ReviewPicture(review: Review, index: usize) -> impl IntoView {
     }
 }
 
+/// A step that has nowhere left to go is disabled and keeps its focus.
+fn edge(reached: impl Fn() -> bool + Send + Sync + 'static) -> Signal<ActionState> {
+    Signal::derive(move || {
+        if reached() {
+            ActionState::Disabled { reason: None }
+        } else {
+            ActionState::Enabled
+        }
+    })
+}
+
 #[component]
 fn Viewer(review: Review, count: usize) -> impl IntoView {
     let close = move || review.viewer.set(None);
@@ -196,8 +209,10 @@ fn Viewer(review: Review, count: usize) -> impl IntoView {
                 kind=DialogKind::Large title=Signal::derive(move || format!("Ảnh {}/{count}",current()+1))
                 on_dismiss=move |_:DismissReason| close()
                 actions=move || view! {
-                    <button type="button" disabled=move || current()==0 on:click=move |_| review.step(-1)>"Ảnh trước"</button>
-                    <button type="button" disabled=move || current()+1>=count on:click=move |_| review.step(1)>"Ảnh sau"</button>
+                    <Button variant=ButtonVariant::Text state=edge(move || current() == 0)
+                        on_press=move |()| review.step(-1)>"Ảnh trước"</Button>
+                    <Button variant=ButtonVariant::Text state=edge(move || current() + 1 >= count)
+                        on_press=move |()| review.step(1)>"Ảnh sau"</Button>
                     <Button variant=ButtonVariant::Tonal on_press=move |_| close()>"Đóng"</Button>
                 }>
                 {move || review.viewer.get().map(|index| {

@@ -2,7 +2,7 @@
 //! (gồm Nhật ký), the overview and the not-found page. Each group owns its module.
 
 use leptos::prelude::*;
-use vink_ui::{ButtonVariant, Heading, HeadingLevel, IconName};
+use vink_ui::{Heading, HeadingLevel, IconName, LinkButton};
 
 use crate::api;
 use crate::session::AdminSession;
@@ -143,9 +143,7 @@ pub fn NotFound() -> impl IntoView {
     view! {
         <section id="not-found-page" class="vk-admin-page" aria-labelledby="admin-page-title">
             <PageState icon=IconName::ExploreOutline title="Không tìm thấy trang này" title_id="admin-page-title">
-                <a id="not-found-home" class=ButtonVariant::Filled.classes() href="/">
-                    <span class="vk-ui-button__label">"Về Tổng quan"</span>
-                </a>
+                <LinkButton attr:id="not-found-home" href="/">"Về Tổng quan"</LinkButton>
             </PageState>
         </section>
     }

@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink, WorkCard};
 use vink_ui::{
     AvatarSize, Button, ButtonVariant, ExpressiveShape, Heading, HeadingLevel, Icon, IconName,
-    LoadingSize, LoadingVariant, LoadingView, SearchField, SearchVariant, ShapeMark, SkeletonShape,
+    LoadingSize, LoadingVariant, LoadingView, SearchBar, ShapeMark, SkeletonShape,
     TooltipIconButton, TypeRole,
 };
 
@@ -50,15 +50,13 @@ fn SearchFixture() -> impl IntoView {
     view! {
         <h1 class="vk-ui-visually-hidden">"Tìm kiếm"</h1>
         <div class="vk-rep-preview__search">
-            <SearchField id="rep-fixture-query" label="Tìm tác phẩm hoặc tác giả" name="q"
-                variant=SearchVariant::Bar value=q on_input=move |input: vink_ui::TextInput| q.set(input.value)
+            <SearchBar id="rep-fixture-query" label="Tìm tác phẩm hoặc tác giả" name="q" value=q on_input=move |input: vink_ui::TextInput| q.set(input.value)
                 leading=|| view! { <span class="vk-ui-icon-button" aria-hidden="true"><Icon name=IconName::ArrowBack /></span> } />
         </div>
         <div class="vk-rep-preview__choices" role="group" aria-label="Phạm vi tìm kiếm">
             { [("all", "Tất cả"), ("works", "Tác phẩm"), ("authors", "Tác giả")].into_iter().map(|(id, label)| view! {
-                <button type="button" class=ButtonVariant::Tonal.classes()
-                    aria-pressed=move || (scope.get() == id).to_string()
-                    on:click=move |_| scope.set(id)>{label}</button>
+                <Button variant=ButtonVariant::Tonal pressed=Signal::derive(move || scope.get() == id)
+                    on_press=move |_| scope.set(id)>{label}</Button>
             }).collect_view() }
         </div>
         <Show when=move || scope.get() != "authors" && !q.with(|q| q.trim().is_empty())>

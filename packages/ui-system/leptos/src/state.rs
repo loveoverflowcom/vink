@@ -5,6 +5,8 @@
 
 use std::fmt;
 
+use crate::icons::IconName;
+
 /// What a region holds right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Content {
@@ -423,6 +425,21 @@ impl PanelContent {
         })
     }
 
+    /// Neutral copy without actions, for a region whose caller supplied none.
+    pub(crate) fn empty_fallback(kind: EmptyKind) -> Self {
+        let (title, message) = match kind {
+            EmptyKind::FirstUse => ("Chưa có gì ở đây", "Nội dung sẽ xuất hiện khi có."),
+            EmptyKind::NoResults => ("Không có kết quả phù hợp", "Thử từ khóa hoặc bộ lọc khác."),
+        };
+        Self {
+            kind: PanelKind::Empty(kind),
+            title: title.into(),
+            message: message.into(),
+            actions: Vec::new(),
+            code: None,
+        }
+    }
+
     /// A stopped load is neutral, never red; reloading is the caller's `Retry`.
     pub fn cancelled(
         title: impl Into<String>,
@@ -451,8 +468,8 @@ impl PanelContent {
         }
     }
 
-    pub const fn icon(&self) -> crate::IconName {
-        use crate::IconName as I;
+    pub const fn icon(&self) -> IconName {
+        use IconName as I;
         match self.kind {
             PanelKind::Empty(EmptyKind::FirstUse) => I::Edit,
             PanelKind::Empty(EmptyKind::NoResults) => I::Search,
@@ -468,8 +485,8 @@ pub enum PanelError {
 }
 
 impl ProblemKind {
-    pub const fn icon(self) -> crate::IconName {
-        use crate::IconName as I;
+    pub const fn icon(self) -> IconName {
+        use IconName as I;
         match self {
             Self::Validation | Self::Unavailable | Self::Network | Self::Timeout => I::Error,
             Self::Conflict | Self::RateLimited => I::Warning,
@@ -482,8 +499,8 @@ impl ProblemKind {
 }
 
 impl Tone {
-    pub const fn icon(self) -> crate::IconName {
-        use crate::IconName as I;
+    pub const fn icon(self) -> IconName {
+        use IconName as I;
         match self {
             Self::Neutral | Self::Info => I::Info,
             Self::Success => I::Check,
@@ -563,15 +580,6 @@ impl SkeletonShape {
             _ => 6,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum IndicatorSize {
-    /// 20px, inside a button's status slot.
-    #[default]
-    Small,
-    /// 24px, beside a status label.
-    Medium,
 }
 
 /// One short message that needs no decision, with at most one action.
@@ -1115,10 +1123,6 @@ impl LoadingGate {
         }
     }
 
-    pub const fn running(&self) -> bool {
-        matches!(self.state, GateState::Running { .. })
-    }
-
     pub fn visible(&self, now: u64) -> bool {
         match self.state {
             GateState::Idle => false,
@@ -1166,6 +1170,7 @@ mod tests {
 
     #[test]
     fn region_layouts_match_the_shared_vectors() {
+        assert_eq!(v::VERSION, "state-contract-v1");
         assert_eq!(v::REGIONS.len(), 7 * 16);
         for (content, phase, expected) in v::REGIONS {
             let state = RegionState::new(
