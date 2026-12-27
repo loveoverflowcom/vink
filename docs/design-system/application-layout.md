@@ -271,6 +271,7 @@ Region #drafts — Tác phẩm của bạn
 
 **Đích mới cho Bàn viết (26/12/2026):** thẻ v3 và hàng công cụ dưới đây chuyển sang [hàng phẳng của Bàn viết](../domains/discovery/work-list-design.md#bàn-viết)
 theo [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) đã duyệt (theo dõi ở [#1371](https://github.com/loveoverflowcom/vink/issues/1371)). Chia tab, lọc, tìm và quyền giữ nguyên.
+Hàng phẳng đã có mã Web, chưa kiểm chứng; phần thẻ v3 bên dưới chỉ còn mô tả hình cũ.
 
 Quyết định sản phẩm `PRODUCT_CONFIRMED` ngày 18/12/2026, nguồn thiết kế là canvas “Bàn viết và Thông báo —
 phương án sửa” (artboard D1, thẻ v3 PA2, thẻ dùng chung). Phần này thay §5.3 và delta R8 ở §5.4 về

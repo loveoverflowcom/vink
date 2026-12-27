@@ -516,8 +516,8 @@ pub fn author_work_summary(
     work: &crate::contract::author_works::AuthorWorkCard,
 ) -> super::patterns::AuthorWorkSummary {
     use super::patterns::{
-        AuthorWorkLabel, AuthorWorkLabelTone, AuthorWorkNote, AuthorWorkNoteTone, AuthorWorkPublic,
-        AuthorWorkReview, AuthorWorkViews,
+        AuthorWorkLabel, AuthorWorkLabelTone, AuthorWorkNote, AuthorWorkNoteLink,
+        AuthorWorkNoteTone, AuthorWorkPublic, AuthorWorkReview, AuthorWorkViews,
     };
     use crate::contract::author_works::WorkViewsState;
     use crate::contract::publication::{Audience, Decision, Lifecycle};
@@ -531,7 +531,8 @@ pub fn author_work_summary(
     )];
     let mut public = None;
     let mut review = AuthorWorkReview::Quiet;
-    let mut note: Option<(AuthorWorkNoteTone, String, Option<&'static str>)> = None;
+    // (tone, visible sentence, spoken explanation, opens the review)
+    let mut note: Option<(AuthorWorkNoteTone, String, Option<&'static str>, bool)> = None;
     if let Some(p) = &work.publication
         && p.audience != Audience::Unknown
         && p.lifecycle != Lifecycle::Unknown
@@ -616,38 +617,44 @@ pub fn author_work_summary(
             let public_now = current_public.is_some();
             let public_name = public
                 .as_ref()
-                .and_then(|p: &AuthorWorkPublic| p.title.clone())
-                .map(|title| format!(" Người đọc đang thấy “{title}”."))
-                .unwrap_or_default();
+                .and_then(|p: &AuthorWorkPublic| p.title.clone());
+            let with_public_name = |sentence: &str| match &public_name {
+                Some(title) => format!("{sentence} · đang đăng “{title}”"),
+                None => sentence.to_owned(),
+            };
+            const UNCHANGED: &str = "Người đọc vẫn thấy bản đang đăng.";
             note = match (public_now, review) {
                 (true, AuthorWorkReview::Waiting) => Some((
                     AuthorWorkNoteTone::Waiting,
-                    format!(
-                        "Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.{public_name}"
-                    ),
-                    Some("Xem kiểm duyệt"),
+                    with_public_name("Bản sửa đang chờ duyệt"),
+                    Some(UNCHANGED),
+                    true,
                 )),
                 (true, AuthorWorkReview::Rejected) => Some((
                     AuthorWorkNoteTone::Rejected,
-                    format!(
-                        "Bản sửa không được duyệt — người đọc vẫn thấy bản đang đăng.{public_name}"
-                    ),
-                    Some("Xem lý do"),
+                    with_public_name("Không được duyệt"),
+                    Some(UNCHANGED),
+                    true,
                 )),
-                (true, _) if !public_name.is_empty() => Some((
-                    AuthorWorkNoteTone::Quiet,
-                    public_name.trim_start().to_owned(),
-                    None,
-                )),
+                (true, _) => public_name.as_ref().map(|title| {
+                    (
+                        AuthorWorkNoteTone::Quiet,
+                        format!("Người đọc đang thấy “{title}”"),
+                        None,
+                        false,
+                    )
+                }),
                 (false, _) if p.review_withdrawn => Some((
                     AuthorWorkNoteTone::Hidden,
-                    "Đang ẩn khỏi Khám phá và hồ sơ — chỉ bạn thấy.".to_owned(),
-                    None,
+                    "Đang ẩn khỏi Khám phá và hồ sơ".to_owned(),
+                    Some("Chỉ bạn thấy."),
+                    false,
                 )),
                 (false, AuthorWorkReview::Rejected) => Some((
                     AuthorWorkNoteTone::Rejected,
-                    "Bản gửi không được duyệt — sửa rồi gửi lại được.".to_owned(),
-                    Some("Xem lý do"),
+                    "Không được duyệt".to_owned(),
+                    Some("Sửa rồi gửi lại được."),
+                    true,
                 )),
                 _ => None,
             };
@@ -737,13 +744,16 @@ pub fn author_work_summary(
         public,
         views,
         excerpt,
-        // The strip's way on opens the same review as the shield, only where it is offered.
-        note: note.map(|(tone, text, link)| AuthorWorkNote {
+        // The strip opens the same review as the shield, only where it is offered. It takes the
+        // shield's id so closing the dialog returns focus to whichever of the two is there.
+        note: note.map(|(tone, text, detail, opens)| AuthorWorkNote {
             tone,
             text,
-            link: link
-                .filter(|_| work.shows_review_action())
-                .map(|label| (label, crate::routes::desk_review_href(&work.work_id))),
+            detail,
+            link: (opens && work.shows_review_action()).then(|| AuthorWorkNoteLink {
+                id: crate::pages::desk_review::trigger_id(&work.work_id),
+                href: crate::routes::desk_review_href(&work.work_id),
+            }),
         }),
         review,
     }

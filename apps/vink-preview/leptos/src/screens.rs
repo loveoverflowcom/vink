@@ -206,8 +206,9 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         excerpt: Some("[Dữ liệu mẫu] Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…".into()),
                         note: Some(AuthorWorkNote {
                             tone: AuthorWorkNoteTone::Waiting,
-                            text: "Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.".into(),
-                            link: Some(("Xem kiểm duyệt", "#sample-review".into())),
+                            text: "Bản sửa đang chờ duyệt".into(),
+                            detail: Some("Người đọc vẫn thấy bản đang đăng."),
+                            link: Some(AuthorWorkNoteLink { id: "sample-review-note".into(), href: "#sample-review".into() }),
                         }),
                         review: AuthorWorkReview::Waiting,
                     } /> }).collect_view()}

@@ -183,13 +183,12 @@ mod tests {
         assert_eq!(facts.review, crate::ui::patterns::AuthorWorkReview::Waiting);
         let note = facts.note.clone().expect("pending edit strip");
         assert_eq!(note.tone, crate::ui::patterns::AuthorWorkNoteTone::Waiting);
-        assert!(
-            note.text
-                .starts_with("Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.")
-                && note.text.contains("“Tên bản đang công khai”"),
-            "{note:?}"
+        assert_eq!(
+            note.text,
+            "Bản sửa đang chờ duyệt · đang đăng “Tên bản đang công khai”"
         );
-        assert_eq!(note.link.map(|(label, _)| label), Some("Xem kiểm duyệt"));
+        assert_eq!(note.detail, Some("Người đọc vẫn thấy bản đang đăng."));
+        assert!(note.link.is_some());
         let public = facts.public.unwrap();
         assert_eq!((public.tham, public.comments), (Some(0), Some(12)));
         assert_eq!(public.title.as_deref(), Some("Tên bản đang công khai"));

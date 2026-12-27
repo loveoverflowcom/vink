@@ -708,16 +708,18 @@ fn AuthorWorkListView(
                     // drafts and always lists the newest first.
                     <Show when=move || tab.get().filters()>
                         {search.run()}
+                        <div class="vk-draft-tools__pair">
                         <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
                             text=Signal::derive(move || status.get().label.to_string())
                             selected=Signal::derive(move || status.get().value.to_string())
                             items=status_items.clone()
                             on_select=on_status />
-                        <Menu id="draft-sort" label="Sắp xếp"
+                        <Menu id="draft-sort" label="Sắp xếp" icon=IconName::Sort
                             text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
                             selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
                             items=sort_items.clone()
                             on_select=on_sort />
+                        </div>
                     </Show>
                 </div>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
@@ -782,7 +784,7 @@ fn AuthorWorkListView(
             // A new tab, filter or query has no rows of its own yet: wait like any other list.
             // `#draft-scope` already announces this read, so the rows stay decorative here.
             <Show when=awaiting_rows>
-                <crate::ui::PendingList label="Đang tìm tác phẩm…" shape=vink_ui::SkeletonShape::Card
+                <crate::ui::PendingList label="Đang tìm tác phẩm…" shape=vink_ui::SkeletonShape::WorkRow
                     attr:aria-hidden="true" attr:data-testid="draft-scope-loading" />
             </Show>
             {move || load_error.get().map(|error| {
@@ -804,7 +806,7 @@ fn AuthorWorkListView(
                     </div>
                 }
             })}
-            <ul id="draft-results" class="vk-draft-rows grid gap-vk-card-gap p-0 [list-style:none] empty:hidden" aria-label="Tác phẩm đã tải" role="list">
+            <ul id="draft-results" class="vk-draft-rows grid gap-0 p-0 [list-style:none] empty:hidden" aria-label="Tác phẩm đã tải" role="list">
                 <For each=move || works.get()
                     key=|work| work.work_id.clone()
                     children=move |work| {
@@ -815,10 +817,18 @@ fn AuthorWorkListView(
                             .unwrap_or_else(|| fallback.clone())));
                         let summary = Signal::derive(move || row.with(|(summary, _)| summary.clone()));
                         let review_work_id = work.work_id.clone();
+                        #[cfg(feature = "browser")]
+                        let note_work_id = work.work_id.clone();
                         view! {
-                            <li id=format!("draft-row-{}", work.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row">
+                            <li id=format!("draft-row-{}", work.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row"
+                                on:click:capture=move |event: leptos::ev::MouseEvent| {
+                                    #[cfg(feature = "browser")]
+                                    crate::pages::desk_review::open_from_note(&event, &note_work_id, open_review, review_pointer);
+                                    #[cfg(not(feature = "browser"))]
+                                    let _ = event;
+                                }>
                                 <AuthorWorkRow work=summary draft=Signal::derive(move || tab.get() == DeskTab::Drafts) review_action=Box::new(move || view! {
-                                    <Show when=move || row.with(|(_, show_review)| *show_review)>
+                                    <Show when=move || row.with(|(summary, show_review)| *show_review && !summary.note_opens_review())>
                                         <ReviewTrigger work_id=review_work_id.clone()
                                             title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))
                                             review=Signal::derive(move || row.with(|(w, _)| w.review))

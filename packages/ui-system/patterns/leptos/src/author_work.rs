@@ -24,10 +24,10 @@ pub struct AuthorWorkSummary {
     pub views: AuthorWorkViews,
     /// The author's own excerpt (VDR-DESK-TABS@r1), at most two lines on the card.
     pub excerpt: Option<String>,
-    /// The flush moderation strip at the card's foot (pending or rejected edit, hidden work,
+    /// The moderation strip above the row's foot (pending or rejected edit, hidden work,
     /// public title that differs from the draft).
     pub note: Option<AuthorWorkNote>,
-    /// Tone of the host's review action (the shield), carried on the card as `data-review`.
+    /// Tone of the host's review action (the shield), carried on the row as `data-review`.
     pub review: AuthorWorkReview,
 }
 
@@ -79,12 +79,40 @@ impl AuthorWorkNoteTone {
     }
 }
 
-/// One sentence and an optional way on (label, href), below the card's main link.
+/// One visible sentence below the excerpt. With a link the whole strip opens the review, and the
+/// host then offers no shield for the same work.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AuthorWorkNote {
     pub tone: AuthorWorkNoteTone,
     pub text: String,
-    pub link: Option<(&'static str, String)>,
+    /// The explanation only assistive technology reads.
+    pub detail: Option<&'static str>,
+    pub link: Option<AuthorWorkNoteLink>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuthorWorkNoteLink {
+    /// Lets the host return focus here after the review closes.
+    pub id: String,
+    pub href: String,
+}
+
+impl AuthorWorkNoteTone {
+    const fn icon(self) -> IconName {
+        match self {
+            Self::Waiting => IconName::Schedule,
+            Self::Rejected => IconName::Cancel,
+            Self::Hidden => IconName::VisibilityOff,
+            Self::Quiet => IconName::Info,
+        }
+    }
+}
+
+impl AuthorWorkSummary {
+    /// Whether the strip itself leads to the review.
+    pub fn note_opens_review(&self) -> bool {
+        self.note.as_ref().is_some_and(|note| note.link.is_some())
+    }
 }
 
 /// Selective tonal emphasis for Work Views r3 status badges (no tertiary while DQ-10 is OPEN).
@@ -190,11 +218,7 @@ impl AuthorWorkViews {
     }
 }
 
-const AUTHOR_WORK_LINK_CLASS: &str = "vk-draft-row__link grid items-center min-w-0 py-vk-4 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
-
-const AUTHOR_WORK_STATIC_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-1 min-w-0 py-vk-4 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
-
-const AUTHOR_WORK_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-1 min-w-0";
+const AUTHOR_WORK_LINK_CLASS: &str = "vk-draft-row__link";
 
 const AUTHOR_WORK_CONTEXT_CLASS: &str = "vk-author-work__context m-0 wrap-anywhere";
 
@@ -281,57 +305,100 @@ pub fn AuthorWorkRow(
     #[prop(optional, into)] draft: Signal<bool>,
     #[prop(optional)] review_action: Option<Children>,
 ) -> impl IntoView {
-    // Card v3 (VDR-DESK-TABS@r1): eyebrow (status · time) → title → excerpt → metrics, inside
-    // the main link; Sửa and the review shield beside it; the moderation strip at the foot.
-    let details = move |padded: bool| {
-        let text_class = if padded {
-            AUTHOR_WORK_STATIC_TEXT_CLASS
-        } else {
-            AUTHOR_WORK_TEXT_CLASS
-        };
+    // Flat row (VDR-DESK-TABS@r2): eyebrow (status · time) → title → excerpt → strip → foot.
+    // The title is the one main link and its overlay covers the row (#1153: the row reads
+    // first); strip, “Sửa” and shield sit above the overlay as siblings, never nested.
+    let title = move || {
         view! {
-            <div class=text_class>
-                <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
-                    <Show when=move || draft.get()>
-                        <span class="inline-flex" title="Bản nháp">
-                            <Icon name=IconName::InsertDriveFileOutline size=IconSize::Small />
-                            <span class="vk-ui-visually-hidden">"Bản nháp"</span>
-                        </span>
-                    </Show>
-                    {move || work.get().status.into_iter().filter(|label| !draft.get() || label.kind != AuthorWorkLabelKind::Private).map(|label| {
-                        // The “Đã đăng” tab already says it: a live public work shows no chip and
-                        // keeps the words for assistive technology only.
-                        if label.tone == AuthorWorkLabelTone::Ok {
-                            return view! {
-                                <span class="vk-ui-visually-hidden" data-tone=label.tone.id()>{label.detail}</span>
-                            }.into_any();
-                        }
-                        let class = format!(
-                            "vk-author-work__label inline-flex items-center gap-vk-1 [max-inline-size:100%] {}",
-                            label.tone.classes()
-                        );
-                        view! {
-                            <span class=class data-tone=label.tone.id() title=label.detail>
-                                <Icon name=label.icon size=IconSize::Small />
-                                <span aria-hidden="true">{label.short}</span>
-                                <span class="vk-ui-visually-hidden">{label.detail}</span>
-                            </span>
-                        }.into_any()
-                    }).collect_view()}
-                    // In “Bản nháp” the folded-page icon already says what the time is; the word
-                    // stays for assistive technology only.
-                    <span class="vk-author-work__time">
-                        <span class:vk-ui-visually-hidden=move || draft.get()>"Cập nhật "</span>
-                        {move || view! { <Timestamp instant=work.get().updated_at /> }}
+            {move || work.get().title}
+        }
+    };
+    view! {
+        <div class="vk-author-work" data-review=move || work.with(|w| w.review.id())>
+        <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
+            <Show when=move || draft.get()>
+                <span class="inline-flex" title="Bản nháp">
+                    <Icon name=IconName::InsertDriveFileOutline size=IconSize::Small />
+                    <span class="vk-ui-visually-hidden">"Bản nháp"</span>
+                </span>
+            </Show>
+            {move || work.get().status.into_iter().filter(|label| !draft.get() || label.kind != AuthorWorkLabelKind::Private).map(|label| {
+                // The “Đã đăng” tab already says it: a live public work shows no chip and
+                // keeps the words for assistive technology only.
+                if label.tone == AuthorWorkLabelTone::Ok {
+                    return view! {
+                        <span class="vk-ui-visually-hidden" data-tone=label.tone.id()>{label.detail}</span>
+                    }.into_any();
+                }
+                let class = format!(
+                    "vk-author-work__label inline-flex items-center gap-vk-1 [max-inline-size:100%] {}",
+                    label.tone.classes()
+                );
+                view! {
+                    <span class=class data-tone=label.tone.id() title=label.detail>
+                        <Icon name=label.icon size=IconSize::Small />
+                        <span aria-hidden="true">{label.short}</span>
+                        <span class="vk-ui-visually-hidden">{label.detail}</span>
                     </span>
-                </div>
-                <span class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>{move || work.get().title}</span>
-                {move || work.get().excerpt.map(|text| view! {
-                    <p class="vk-author-work__excerpt m-0 wrap-anywhere" data-testid="author-work-excerpt">{text}</p>
-                })}
-                <Show when=move || work.with(|w| w.editor_href.is_none())>
-                    <p class=AUTHOR_WORK_CONTEXT_CLASS>"Không có bản nháp để sửa"</p>
+                }.into_any()
+            }).collect_view()}
+            // In “Bản nháp” the folded-page icon already says what the time is; the word
+            // stays for assistive technology only.
+            <span class="vk-author-work__time">
+                <span class:vk-ui-visually-hidden=move || draft.get()>"Cập nhật "</span>
+                {move || view! { <Timestamp instant=work.get().updated_at /> }}
+            </span>
+        </div>
+            <h3 class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>
+                <Show when=move || work.with(|w| w.view_href.is_some()) fallback=title>
+                    <Link href=Signal::derive(move || work.get().view_href.unwrap_or_default()) attr:class=AUTHOR_WORK_LINK_CLASS variant=LinkVariant::Standalone>
+                        {title()}
+                    </Link>
                 </Show>
+            </h3>
+            {move || work.get().excerpt.map(|text| view! {
+                <p class="vk-author-work__excerpt m-0 wrap-anywhere" data-testid="author-work-excerpt">{text}</p>
+            })}
+            <Show when=move || work.with(|w| w.editor_href.is_none())>
+                <p class=AUTHOR_WORK_CONTEXT_CLASS>"Không có bản nháp để sửa"</p>
+            </Show>
+            {move || work.get().note.map(|note| {
+                let tone = note.tone;
+                let linked = note.link.is_some();
+                let body = view! {
+                    <Icon name=tone.icon() />
+                    <span class="vk-author-work__note-text">
+                        {note.text}
+                        {note.detail.map(|detail| view! {
+                            <span class="vk-ui-visually-hidden">". " {detail}</span>
+                        })}
+                    </span>
+                    {linked.then(|| view! { <Icon name=IconName::ArrowForward /> })}
+                };
+                match note.link {
+                    Some(link) => view! {
+                        <a class="vk-author-work__note" id=link.id href=link.href data-tone=tone.id() data-testid="author-work-note">
+                            {body}
+                        </a>
+                    }.into_any(),
+                    None => view! {
+                        <p class="vk-author-work__note" data-tone=tone.id() data-testid="author-work-note">{body}</p>
+                    }.into_any(),
+                }
+            })}
+            <div class="vk-author-work__foot">
+                <div class="vk-author-work__actions">
+                    {move || work.get().editor_href.map(|href| {
+                        let label = format!("Sửa {}", work.with(|w| w.title.clone()));
+                        view! {
+                            <LinkButton class:vk-author-work__edit=true attr:title=label.clone() attr:aria-label=label
+                                attr:data-testid="author-work-edit" variant=ButtonVariant::Text leading=IconName::Edit href>
+                                {(!draft.get()).then_some("Sửa")}
+                            </LinkButton>
+                        }
+                    })}
+                    {review_action.map(|action| action())}
+                </div>
                 {move || {
                     let current = work.get();
                     let has_metrics = !draft.get() && (current.public.is_some() || current.views.shows_in_metrics());
@@ -345,7 +412,7 @@ pub fn AuthorWorkRow(
                             let public = current.public.clone();
                             let views = current.views.clone();
                             view! {
-                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 [column-gap:24px] wrap-anywhere"
+                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 wrap-anywhere"
                                     class:vk-author-work__metrics--zero=zero data-testid="author-work-metrics">
                                     {public.map(|p| view! {
                                         <AuthorWorkCount name="Thấm" icon=IconName::PenFlight count=p.tham />
@@ -363,38 +430,6 @@ pub fn AuthorWorkRow(
                     }
                 }}
             </div>
-        }
-    };
-    // #1153: the card reads first. Its main link opens the view; “Sửa” is a sibling link, never
-    // nested, so the editor (and its keyboard) only opens when the author asks for it.
-    view! {
-        <div class="vk-author-work flex flex-wrap items-center [min-inline-size:0] [background:var(--vk-bg-content)] rounded-vk-card"
-            data-review=move || work.with(|w| w.review.id())>
-            <Show when=move || work.with(|w| w.view_href.is_some()) fallback=move || details(true)>
-                <Link href=Signal::derive(move || work.get().view_href.unwrap_or_default()) attr:class=AUTHOR_WORK_LINK_CLASS variant=LinkVariant::Standalone>
-                    {details(false)}
-                </Link>
-            </Show>
-            <div class="vk-author-work__actions flex flex-wrap items-center [min-inline-size:0] [max-inline-size:100%]">
-                {move || work.get().editor_href.map(|href| {
-                    let label = format!("Sửa {}", work.with(|w| w.title.clone()));
-                    view! {
-                        <LinkButton class:vk-author-work__edit=true attr:title=label.clone() attr:aria-label=label
-                            attr:data-testid="author-work-edit" variant=ButtonVariant::Text leading=IconName::Edit href>
-                            {(!draft.get()).then_some("Sửa")}
-                        </LinkButton>
-                    }
-                })}
-                {review_action.map(|action| action())}
-            </div>
-            {move || work.get().note.map(|note| view! {
-                <p class="vk-author-work__note m-0 wrap-anywhere" data-tone=note.tone.id() data-testid="author-work-note">
-                    <span>{note.text}</span>
-                    {note.link.map(|(label, href)| view! {
-                        <a class="vk-author-work__note-link" href=href>{label}</a>
-                    })}
-                </p>
-            })}
         </div>
     }
 }
@@ -481,8 +516,8 @@ mod tests {
 
     #[test]
     fn author_work_row_v3_has_excerpt_review_tone_and_a_sibling_note_link() {
-        // VDR-DESK-TABS@r1: the excerpt reads inside the main link; the strip's way on is a
-        // sibling link after the actions, and the shield's tone is a card fact.
+        // VDR-DESK-TABS@r2: title link → excerpt → strip link → Sửa; the shield's tone is a
+        // row fact.
         let summary = AuthorWorkSummary {
             title: "Chiều ga cũ".into(),
             untitled: false,
@@ -502,8 +537,12 @@ mod tests {
             excerpt: Some("Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…".into()),
             note: Some(AuthorWorkNote {
                 tone: AuthorWorkNoteTone::Waiting,
-                text: "Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.".into(),
-                link: Some(("Xem kiểm duyệt", "/desk?review=w1".into())),
+                text: "Bản sửa đang chờ duyệt".into(),
+                detail: Some("Người đọc vẫn thấy bản đang đăng."),
+                link: Some(AuthorWorkNoteLink {
+                    id: "review-w1".into(),
+                    href: "/desk?review=w1".into(),
+                }),
             }),
             review: AuthorWorkReview::Waiting,
         };
@@ -513,7 +552,7 @@ mod tests {
         let excerpt = html.find("author-work-excerpt").unwrap();
         let edit = html.find("href=\"/desk/w1\"").unwrap();
         let note = html.find("href=\"/desk?review=w1\"").unwrap();
-        assert!(main < excerpt && excerpt < edit && edit < note, "{html}");
+        assert!(main < excerpt && excerpt < note && note < edit, "{html}");
         assert!(
             html.contains("data-review=\"waiting\"")
                 && html.contains("data-tone=\"waiting\"")
