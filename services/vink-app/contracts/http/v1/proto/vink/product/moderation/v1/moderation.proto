@@ -108,6 +108,9 @@ message CaseSummary {
   optional string review_level = 15;
   // Kind of the author account of the submitted revision: `member` or `bot`.
   optional string author_kind = 16;
+  // Staff API only: `active` or `suspended`. While a `bot` author is suspended its works cannot be
+  // approved (MOD-17). Product omits it, and no surface carries the reason of the suspension.
+  optional string author_standing = 17;
 }
 
 // Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
@@ -162,6 +165,8 @@ message CaseDetail {
   optional string review_level = 20;
   // Kind of the author account of the submitted revision: `member` or `bot`.
   optional string author_kind = 21;
+  // Staff API only, as in `CaseSummary`. Product omits it.
+  optional string author_standing = 22;
 }
 
 // Request of `POST …/cases/{case_id}/{claim,release,escalate}`.

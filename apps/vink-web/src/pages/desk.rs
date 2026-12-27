@@ -3839,6 +3839,7 @@ pub(crate) fn failure(error: &ApiError) -> Failure {
         | ApiError::CommentsClosed
         | ApiError::TargetUnavailable
         | ApiError::KeyReused
+        | ApiError::AuthorSuspended
         | ApiError::CommentRemoved
         | ApiError::SelfEndorsement
         | ApiError::EndorsementNotPermitted

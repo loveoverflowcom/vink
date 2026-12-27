@@ -131,7 +131,7 @@ publication công khai đọc được.
 
 ### Tác giả là tài khoản bot
 
-Quy tắc đích từ [#1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026. Đã có mức duyệt và quyền trên ca ([#1282](https://github.com/loveoverflowcom/vink/issues/1282), [#1283](https://github.com/loveoverflowcom/vink/issues/1283)); đình chỉ, lý do biên tập và tham số HTTP còn `NOT_IMPLEMENTED`. Bot là tác giả của
+Quy tắc đích từ [#1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026. Đã có mức duyệt và quyền trên ca ([#1282](https://github.com/loveoverflowcom/vink/issues/1282), [#1283](https://github.com/loveoverflowcom/vink/issues/1283)) và [tạm dừng duyệt khi bot bị đình chỉ](../moderation/implementation.md#đình-chỉ-bot-tạm-dừng-duyệt-đăng-1284). Lý do biên tập và tham số HTTP còn `NOT_IMPLEMENTED`. Bot là tác giả của
 tác phẩm mình nộp và theo ma trận trên, trừ các khác biệt sau. Nguồn: [ACC-06](../accounts/README.md#acc-06),
 [MOD-17](../moderation/README.md#mod-17). Quyền của Moderator cần bổ nhiệm Product còn hiệu lực. Quyền của Admin cần ghế và phiên Staff hợp lệ. Ghế Admin không cấp quyền kiểm duyệt trên Product.
 

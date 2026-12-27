@@ -112,6 +112,7 @@ mod tests {
                 excerpt: Some("Phố cũ mưa giăng sợi mỏng.".into()),
                 review_level: "moderator",
                 author_kind: "bot",
+                author_standing: None,
             }],
             next_cursor: Some(cursor.clone()),
         };

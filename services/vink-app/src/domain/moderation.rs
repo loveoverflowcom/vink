@@ -34,7 +34,7 @@ use self::automation::AutomationMode;
 use self::case::{CaseConclusion, CaseVerdict, ReviewSubject};
 use super::discussion::submission::PayloadDigest;
 use super::ids::{CommentId, EvaluationId, GrantId, PrincipalId, RevisionId, WorkId};
-use super::principal::PrincipalKind;
+use super::principal::{PrincipalKind, Standing};
 use super::publication::{
     Audience, AuthorCommand, AuthorOutcome, Effects, EvaluationRequest, Moderation, PointerEffect,
     Publication, PublicationError, ReviewOutcome, ReviewedRevision,
@@ -905,6 +905,36 @@ pub struct AdminTransition {
     pub effects: Effects,
 }
 
+/// Whether the author's standing pauses approvals of the author's works (Q7, MOD-17). Suspending
+/// a bot keeps its cases and its public revision; a reviewer may still reject or withdraw. A
+/// suspended member keeps the earlier rule: the review goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalHold {
+    Open,
+    BotSuspended,
+}
+
+impl ApprovalHold {
+    pub const fn of(author: PrincipalKind, standing: Standing) -> Self {
+        match (author, standing) {
+            (PrincipalKind::Bot, Standing::Suspended) => Self::BotSuspended,
+            (PrincipalKind::Bot, Standing::Active) | (PrincipalKind::Member, _) => Self::Open,
+        }
+    }
+
+    /// Refuses every approval while the hold stands, also one that moves no pointer now: a
+    /// recorded approval could be reused later without a new look at the work.
+    pub fn admit(self, next: AdminTransition) -> Result<AdminTransition, ModerationError> {
+        match (self, next.outcome) {
+            (Self::BotSuspended, AdminOutcome::Published | AdminOutcome::ApprovedUnpublished) => {
+                Err(ModerationError::AuthorSuspended)
+            }
+            (Self::BotSuspended, AdminOutcome::Rejected | AdminOutcome::Unpublished)
+            | (Self::Open, _) => Ok(next),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ReevaluateRefusal {
     #[error("work is not active")]
@@ -965,6 +995,8 @@ pub enum ModerationError {
     ReviewLevelRequiresNewRevision,
     #[error("caller does not satisfy the required review level")]
     InsufficientReviewLevel,
+    #[error("the bot author is suspended; its publications are paused")]
+    AuthorSuspended,
     #[error(transparent)]
     Refused(#[from] EvaluationRefusal),
     #[error(transparent)]

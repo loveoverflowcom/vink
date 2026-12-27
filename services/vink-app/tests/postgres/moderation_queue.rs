@@ -490,6 +490,42 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
         .await
         .unwrap();
     println!("WORK_GLOBAL_PLAN={global_plan}");
+    assert!(!global_plan.to_string().contains("principal_suspensions"));
+
+    // Staff alone probes the active suspension. Give the planner a real history to skip.
+    sqlx::query(
+        "INSERT INTO principal_suspensions (id, principal_id, reason, lifted_at)
+                 SELECT gen_random_uuid(), $1, 'Đã mở', now() FROM generate_series(1, 1000)",
+    )
+    .bind(dev_seed::SAMPLE_AUTHOR)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("ANALYZE principal_suspensions")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let staff_plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}",
+        moderation::WORK_QUEUE_SQL
+    )))
+    .bind(actor)
+    .bind(true)
+    .bind(Vec::<Uuid>::new())
+    .bind(None::<time::OffsetDateTime>)
+    .bind(None::<Uuid>)
+    .bind(51i64)
+    .bind(true)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    println!("WORK_STAFF_PLAN={staff_plan}");
+    assert_eq!(staff_plan[0]["Plan"]["Actual Rows"], 51);
+    assert!(
+        staff_plan
+            .to_string()
+            .contains("principal_suspensions_active_key")
+    );
     assert_eq!(global_plan[0]["Plan"]["Actual Rows"], 51);
     assert!(
         global_plan

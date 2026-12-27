@@ -521,25 +521,48 @@ async fn no_path_gives_a_bot_a_moderation_role(owner: PgPool) {
     };
     let before = traces().await;
 
-    // Staff API.
-    for (path, body) in [
+    // An approval can hold the bot while waiting for its Admin (bot ID first).
+    // A role change that already holds the Admin must never wait for the bot.
+    let mut approving = owner.begin().await.unwrap();
+    let pid = backend_pid(&mut approving).await;
+    sqlx::query("SELECT id FROM principals WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *approving)
+        .await
+        .unwrap();
+    for (method, path, body, code) in [
         (
+            "POST",
             format!("/members/{id}/moderator"),
-            json!({"reason":"Bổ nhiệm thử"}),
+            Some(json!({"reason":"Bổ nhiệm thử"})),
+            "bot_role_forbidden",
         ),
         (
+            "POST",
             "/admin-seats".to_owned(),
-            json!({"principal_id":id,"reason":"Cấp ghế thử"}),
+            Some(json!({"principal_id":id,"reason":"Cấp ghế thử"})),
+            "bot_role_forbidden",
         ),
         (
+            "POST",
             format!("/moderation/groups/{group}/members"),
-            json!({"principal_id":id}),
+            Some(json!({"principal_id":id})),
+            "bot_role_forbidden",
+        ),
+        (
+            "DELETE",
+            format!("/moderation/groups/{group}/members/{id}"),
+            None,
+            "membership_unchanged",
         ),
     ] {
-        let refused =
-            staff_resource(&app, "POST", &path, admin, Some(body), StatusCode::CONFLICT).await;
-        assert_eq!(refused["error"]["code"], "bot_role_forbidden", "{path}");
+        let refused = tokio::select! {
+            response = staff_resource(&app, method, &path, admin, body, StatusCode::CONFLICT) => response,
+            () = wait_blocked_by(&owner, pid) => panic!("{path} waited for the bot while holding the Admin"),
+        };
+        assert_eq!(refused["error"]["code"], code, "{path}");
     }
+    approving.rollback().await.unwrap();
     // The legacy grant endpoint rejects all direct capability grants in V1.
     let refused = staff_resource(
         &app,

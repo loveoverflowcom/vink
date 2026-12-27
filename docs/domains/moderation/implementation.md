@@ -105,6 +105,8 @@ Mọi đường ghi cùng chiều với lệnh tác giả #158, discussion và e
 - `request-public` đọc chế độ tự động trong commit: khi đang dừng, revision vào hàng chờ người
   (`automation_paused`) và không tạo job.
 - Kết luận ca đọc `work_id` của ca không khóa, rồi khóa tiền tố tác phẩm trước khi khóa ca.
+- Khi tác giả là bot, lệnh của người duyệt khóa `FOR UPDATE` cả principal của bot lẫn của người duyệt, ID nhỏ
+  trước ([mục đình chỉ bot](#đình-chỉ-bot-tạm-dừng-duyệt-đăng-1284)). Thành viên là tác giả thì không bị khóa.
 - Dừng tự động khóa độc quyền dòng chế độ, rồi chuyển mọi job `open`/`leased` sang `rerouted`
   và mở ca cho revision còn chờ, trong cùng commit.
 
@@ -545,3 +547,39 @@ tách cursor Staff và Product kể cả khi cùng một người dùng hai phi�
 - [Kiểm thử hai cửa](../../../services/vink-app/tests/postgres/work_moderation/admin_cases.rs)
   đối chiếu phản hồi, trạng thái bền vững và mất ghế. [Kiểm thử cạnh tranh](../../../services/vink-app/tests/postgres/work_moderation/review_level.rs)
   giữ khóa tác phẩm để kiểm cả hai thứ tự giữa nâng mức và Duyệt.
+
+### Đình chỉ bot tạm dừng duyệt đăng (#1284)
+
+Theo Q7 của [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269), khi bot bị đình chỉ thì không bản
+nào của bot lên công khai. Ca đang chờ và bài đang công khai giữ nguyên. Thành viên bị đình chỉ vẫn theo luồng cũ.
+
+| Đường có thể công khai | Khi bot đang bị đình chỉ |
+| --- | --- |
+| Bot nộp bài | `403 principal_suspended`, như mọi lệnh ghi của bot |
+| Duyệt ca, trên Product và Staff | `409 author_suspended` |
+| Admin sửa quyết định sang Duyệt | `409 author_suspended` |
+| Admin kết luận phản đối theo hướng công khai | `409 author_suspended` |
+| Evaluator | Không nhận bài bot (#1282) |
+
+- **Quy tắc:** `ApprovalHold` trong lõi từ chối mọi lần duyệt, kể cả lần duyệt không đổi con trỏ, vì quyết định đã
+  ghi có thể được dùng lại về sau. Từ chối ca, sửa sang Từ chối và thu hồi vẫn chạy. Lệnh bị từ chối không ghi gì:
+  ca giữ trạng thái, version và ghi chú.
+- **Khóa (CHOICE-01 A):** `require_active_reviewer` khóa principal của bot ngay sau khóa tác phẩm và căn cứ của người
+  duyệt. Lệnh đình chỉ lấy `FOR KEY SHARE` trên cùng dòng nên hoặc commit xong trước khi lần duyệt đọc trạng thái,
+  hoặc chờ lần duyệt kết thúc. Hai principal luôn khóa theo ID tăng dần, giống lệnh theo dõi, nên người duyệt đang
+  theo dõi bot hoặc mở ca khác của bot không tạo vòng chờ.
+- Lệnh cấp ghế, bổ nhiệm hoặc đổi thành viên nhóm trên Staff đã khóa Admin. Các lệnh này đọc loại tài khoản
+  bất biến trước khi khóa đích, để không chờ bot đang giữ khóa và cần khóa cùng Admin khi duyệt bài.
+  Với thành viên, khóa đích và khóa ngoại vẫn bảo vệ trước thay đổi đồng thời.
+- **Chốt cuối:** `apply_pointer_effect` kiểm lại trạng thái bot trước khi ghi con trỏ. Đường mới quên hỏi sẽ báo lỗi
+  nội bộ và không công khai bài. Chưa có trigger PostgreSQL cho quy tắc này.
+- **Mở lại:** không ghi con trỏ nào. Lần duyệt kế tiếp xét lại người duyệt, mức, revision và ý định đăng.
+- **Token:** thu hồi hoặc xoay token chỉ ghi ở Identity, App không đổi dòng nào của ca, mức hay con trỏ.
+- **Hiển thị:** tóm tắt và chi tiết ca của Staff có `author_standing` (`active` hoặc `suspended`) cho mọi tác giả.
+  Product không có trường này. Không cửa nào trả lý do đình chỉ. Giao diện Vink Admin thuộc
+  [#1292](https://github.com/loveoverflowcom/vink/issues/1292).
+
+[Kiểm thử](../../../services/vink-app/tests/postgres/work_moderation/suspended_bot.rs) đi qua từng đường, giữ rào
+PostgreSQL ở cả hai thứ tự và chạy lặp năm lệnh chéo nhau trên cùng một bot.
+[Kịch bản App và Identity](../../../xtask/src/identity/email_code/automation_edge.rs) đối chiếu ca, mức duyệt,
+ý định đăng và con trỏ trước và sau khi thu hồi rồi thay token.

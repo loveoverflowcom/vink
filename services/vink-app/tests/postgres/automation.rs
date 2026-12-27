@@ -40,13 +40,13 @@ impl IdentityResolver for Tokens {
     }
 }
 
-struct Edge {
+pub(super) struct Edge {
     app: Router,
     tokens: Arc<Tokens>,
-    bot: PrincipalId,
+    pub(super) bot: PrincipalId,
 }
 
-async fn edge(pool: &PgPool) -> Edge {
+pub(super) async fn edge(pool: &PgPool) -> Edge {
     seed(pool).await;
     let store = PgStore::new(pool.clone());
     let name = PenName::parse("Bot thử").unwrap();
@@ -73,6 +73,24 @@ async fn edge(pool: &PgPool) -> Edge {
 }
 
 impl Edge {
+    /// Replace the first credential with the other token for the same automation subject.
+    /// The App sees only the resolver's answer, as it does after an Identity revocation.
+    pub(super) async fn rotate(&self) {
+        let account = async |token: &str| {
+            self.call(token, "GET", "/api/v1/auth/session/account", None)
+                .await
+        };
+        let first = "vink_a1_first";
+        let (status, before) = account(first).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(before["principal_id"], self.bot.to_string());
+        self.tokens.0.lock().unwrap().insert(first.into());
+        assert_eq!(account(first).await.0, StatusCode::UNAUTHORIZED);
+        let (status, after) = account("vink_a1_second").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(after["principal_id"], before["principal_id"]);
+    }
+
     /// No `Origin` and no cookie, as a program sends it.
     async fn call(
         &self,

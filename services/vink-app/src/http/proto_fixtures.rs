@@ -2263,6 +2263,7 @@ mod community {
             excerpt: Some("Phố cũ mưa giăng sợi mỏng.".into()),
             review_level: "moderator",
             author_kind: "bot",
+            author_standing: None,
         };
         assert_pb(
             "moderation.works.queue.pb",
@@ -2284,7 +2285,25 @@ mod community {
             "moderation.works.end.pb",
             &QueuePage {
                 authority_key: authority_key.clone(),
-                items: vec![case_summary],
+                items: vec![case_summary.clone()],
+                next_cursor: None,
+            },
+        );
+        // Only the Staff entrance carries the author's standing, including the array route.
+        let staff_summary = CaseSummaryDto {
+            author_standing: Some("suspended"),
+            ..case_summary
+        };
+        assert_pb(
+            "staff.moderation.works.queue.pb",
+            &WorkModerationQueue(vec![staff_summary.clone()]),
+        );
+        assert_pair(
+            "staff.moderation.works.page.json",
+            "staff.moderation.works.page.pb",
+            &QueuePage {
+                authority_key: authority_key.clone(),
+                items: vec![staff_summary],
                 next_cursor: None,
             },
         );
@@ -2304,39 +2323,50 @@ mod community {
                 version: 1,
             },
         );
+        let case_detail = CaseDetailDto {
+            review_level: "moderator",
+            author_kind: "bot",
+            author_standing: None,
+            images: vec![],
+            viewer_is_admin: false,
+            id: "00000000-0000-4000-8000-000000000001".into(),
+            subject_kind: "work_revision".into(),
+            work_id: WORK.into(),
+            revision_id: Some(REVISION.into()),
+            content_digest: Some("sha256:abcd".into()),
+            title: Some("Mưa trên phố cũ".into()),
+            document: Some(DocumentData {
+                format: "default".into(),
+                source: "Phố cũ mưa giăng sợi mỏng.".into(),
+            }),
+            author_id: VIEWER.into(),
+            author_name: "Nhật Ánh".into(),
+            avatar: Some(super::avatar()),
+            decision_version: 1,
+            origin: "automation_paused".into(),
+            version: 2,
+            state: "claimed".into(),
+            claimed_by: Some("22222222-2222-4222-8222-222222222222".into()),
+            notes: vec![NoteRecordDto {
+                id: "00000000-0000-4000-8000-000000000099".into(),
+                author_id: "22222222-2222-4222-8222-222222222222".into(),
+                note: "Đã đọc qua bản nộp.".into(),
+                created_at: datetime!(2026-11-16 00:05 UTC),
+            }],
+            created_at: datetime!(2026-11-16 00:00 UTC),
+        };
         assert_pair(
             "moderation.work_case.detail.json",
             "moderation.work_case.detail.pb",
+            &case_detail,
+        );
+        assert_pair(
+            "staff.moderation.work_case.detail.json",
+            "staff.moderation.work_case.detail.pb",
             &CaseDetailDto {
-                review_level: "moderator",
-                author_kind: "bot",
-                images: vec![],
-                viewer_is_admin: false,
-                id: "00000000-0000-4000-8000-000000000001".into(),
-                subject_kind: "work_revision".into(),
-                work_id: WORK.into(),
-                revision_id: Some(REVISION.into()),
-                content_digest: Some("sha256:abcd".into()),
-                title: Some("Mưa trên phố cũ".into()),
-                document: Some(DocumentData {
-                    format: "default".into(),
-                    source: "Phố cũ mưa giăng sợi mỏng.".into(),
-                }),
-                author_id: VIEWER.into(),
-                author_name: "Nhật Ánh".into(),
-                avatar: Some(super::avatar()),
-                decision_version: 1,
-                origin: "automation_paused".into(),
-                version: 2,
-                state: "claimed".into(),
-                claimed_by: Some("22222222-2222-4222-8222-222222222222".into()),
-                notes: vec![NoteRecordDto {
-                    id: "00000000-0000-4000-8000-000000000099".into(),
-                    author_id: "22222222-2222-4222-8222-222222222222".into(),
-                    note: "Đã đọc qua bản nộp.".into(),
-                    created_at: datetime!(2026-11-16 00:05 UTC),
-                }],
-                created_at: datetime!(2026-11-16 00:00 UTC),
+                author_standing: Some("suspended"),
+                viewer_is_admin: true,
+                ..case_detail
             },
         );
         let expected_v: CaseExpectedVersionReq = request(
@@ -2560,6 +2590,10 @@ mod community {
             (
                 "error.moderation_conflict.pb",
                 ApiError::ModerationConflict { current_version: 2 },
+            ),
+            (
+                "error.author_suspended.pb",
+                ApiError::CaseConflict("author_suspended"),
             ),
             ("error.comment_removed.pb", ApiError::CommentRemoved),
             (

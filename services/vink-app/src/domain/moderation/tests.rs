@@ -1197,3 +1197,54 @@ fn evaluator_refuses_non_automatic_work_and_level_rereview_reopens_ai_approval()
         Err(ModerationError::InvalidFacts)
     );
 }
+
+/// Q7 (#1284): suspending a bot holds back approvals only. A refusal publishes nothing, and a
+/// suspended member keeps the rule that applied before bots existed.
+#[test]
+fn a_suspended_bot_holds_every_approval_and_nothing_else() {
+    let (publication, moderation) = (
+        Publication::new(work(1), owner()),
+        WorkModeration::new(work(1)),
+    );
+    let (publication, moderation, _) = save_and_submit(&publication, &moderation, 1, 100);
+    let approved = moderation
+        .apply_admin_decision(
+            &publication,
+            Some(AdminAuthority::scoped(admin(), work(1))),
+            AdminDecision {
+                revision: revision(1),
+                digest: snapshot(1).content.hash().clone(),
+                expected: DecisionVersion::FIRST,
+                verdict: AdminVerdict::Approve,
+                reason: reason("Đã đọc"),
+            },
+        )
+        .unwrap();
+    for kind in [PrincipalKind::Member, PrincipalKind::Bot] {
+        for standing in [Standing::Active, Standing::Suspended] {
+            let hold = ApprovalHold::of(kind, standing);
+            let held = kind == PrincipalKind::Bot && standing == Standing::Suspended;
+            for (outcome, approves) in [
+                (AdminOutcome::Published, true),
+                (AdminOutcome::ApprovedUnpublished, true),
+                (AdminOutcome::Rejected, false),
+                (AdminOutcome::Unpublished, false),
+            ] {
+                let next = AdminTransition {
+                    outcome,
+                    ..approved.clone()
+                };
+                let expected = if held && approves {
+                    Err(ModerationError::AuthorSuspended)
+                } else {
+                    Ok(next.clone())
+                };
+                assert_eq!(
+                    hold.admit(next),
+                    expected,
+                    "{kind:?} {standing:?} {outcome:?}"
+                );
+            }
+        }
+    }
+}

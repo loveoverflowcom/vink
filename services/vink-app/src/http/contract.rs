@@ -970,6 +970,9 @@ pub struct CaseSummaryDto {
     pub review_level: &'static str,
     /// Kind of the author account: `member` or `bot`.
     pub author_kind: &'static str,
+    /// Staff only: `active` or `suspended`. Product omits it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_standing: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1011,6 +1014,9 @@ pub struct CaseDetailDto {
     pub review_level: &'static str,
     /// Kind of the author account: `member` or `bot`.
     pub author_kind: &'static str,
+    /// Staff only: `active` or `suspended`. Product omits it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_standing: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

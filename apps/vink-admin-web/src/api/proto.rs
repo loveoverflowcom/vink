@@ -162,7 +162,8 @@ mod tests {
             fixture::<review::PostCommentReviewRequest>(&format!("moderation.{action}.request"));
             fixture::<review::ModerationDecision>(&format!("moderation.{action}.response"));
         }
-        fixture::<review::WorkModerationQueue>("moderation.works.queue");
+        let queue = fixture::<review::WorkModerationQueue>("staff.moderation.works.queue");
+        assert_eq!(queue.items[0].author_standing.as_deref(), Some("suspended"));
         fixture::<review::WorkModerationPage>("moderation.works.page");
         fixture::<review::CaseOpened>("moderation.work_case.opened");
         fixture::<review::CaseDetail>("moderation.work_case.detail");
@@ -232,6 +233,7 @@ mod tests {
             "unauthenticated",
             "not_found",
             "moderator_recused",
+            "author_suspended",
             "report_version_stale",
             "report_decision_mismatch",
             "last_seat_confirmation_required",

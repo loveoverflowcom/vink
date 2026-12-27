@@ -12,7 +12,7 @@ use super::moderation_write::{
     write_publication_pointers,
 };
 use super::postgres::{classify, integrity};
-use super::principal::require_active;
+use super::principal::{require_active, require_active_reviewer};
 use crate::application::moderation::{ModerationActionError as Error, StaffPerson};
 use crate::application::ports::StoreError;
 use crate::domain::document::DocumentData;
@@ -285,7 +285,7 @@ pub async fn conclude(
     let owner = lock_work(&mut tx, work).await?.ok_or(Error::NotFound)?;
     // Seat removal holds the seat before touching the principal and revalidating cases.
     let has_seat = lock_admin_seat(&mut tx, actor).await?;
-    require_active(&mut tx, actor).await?;
+    let hold = require_active_reviewer(&mut tx, actor, Some(owner)).await?;
     if !has_seat {
         return Err(Error::Forbidden("not_admin"));
     }
@@ -316,7 +316,11 @@ pub async fn conclude(
         .map_err(refusal)?;
     let applied = m
         .apply_appeal_conclusion(&p, &conclusion)
+        .and_then(|next| hold.admit(next))
         .map_err(|err| match err {
+            crate::domain::moderation::ModerationError::AuthorSuspended => {
+                Error::Conflict("author_suspended")
+            }
             crate::domain::moderation::ModerationError::Publication(
                 crate::domain::publication::PublicationError::ImagesNotReviewable,
             ) => Error::Conflict("images_not_reviewable"),

@@ -1033,7 +1033,7 @@ owner = "services/vink-app/src/http/moderation.rs"
 surface = "staff"
 method = "GET"
 path = "/api/v1/staff/moderation/works/queue"
-admission = "Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind."
+admission = "Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ."
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
@@ -1046,7 +1046,7 @@ proto_schema = "vink/product/moderation/v1/moderation.proto"
 proto_response = "vink.product.moderation.v1.WorkModerationQueue"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["moderation.works.queue.pb", "staff.error.staff_ineligible.pb"]
+proto_fixtures = ["staff.moderation.works.queue.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.work_page"
@@ -1055,8 +1055,8 @@ owner = "services/vink-app/src/http/moderation.rs"
 surface = "staff"
 method = "GET"
 path = "/api/v1/staff/moderation/works/queue/page"
-admission = "Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind."
-fixtures = ["moderation.works.page.json", "moderation.works.end.json"]
+admission = "Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ."
+fixtures = ["staff.moderation.works.page.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
 mount = "staff_origin"
@@ -1068,7 +1068,7 @@ proto_schema = "vink/product/moderation/v1/moderation.proto"
 proto_response = "vink.product.moderation.v1.WorkModerationPage"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["moderation.works.page.pb", "moderation.works.end.pb", "moderation.queue.empty.pb", "staff.error.staff_ineligible.pb"]
+proto_fixtures = ["staff.moderation.works.page.pb", "moderation.queue.empty.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.work_case"
@@ -1077,8 +1077,8 @@ owner = "services/vink-app/src/http/moderation.rs"
 surface = "staff"
 method = "GET"
 path = "/api/v1/staff/moderation/works/cases/{case_id}"
-admission = "Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level và author_kind."
-fixtures = ["moderation.work_case.detail.json", "error.staff_ineligible.json"]
+admission = "Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ."
+fixtures = ["staff.moderation.work_case.detail.json", "error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
 mount = "staff_origin"
@@ -1090,7 +1090,7 @@ proto_schema = "vink/product/moderation/v1/moderation.proto"
 proto_response = "vink.product.moderation.v1.CaseDetail"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["moderation.work_case.detail.pb", "staff.error.staff_ineligible.pb", "staff.error.moderator_recused.pb"]
+proto_fixtures = ["staff.moderation.work_case.detail.pb", "staff.error.staff_ineligible.pb", "staff.error.moderator_recused.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.case_image"
@@ -1259,8 +1259,8 @@ owner = "services/vink-app/src/http/moderation.rs"
 surface = "staff"
 method = "POST"
 path = "/api/v1/staff/moderation/works/cases/{case_id}/conclude"
-admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né"
-fixtures = ["error.moderator_recused.json"]
+admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được."
+fixtures = ["error.moderator_recused.json", "error.author_suspended.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
 mount = "staff_origin"
@@ -1272,7 +1272,7 @@ proto_schema = "vink/product/moderation/v1/moderation.proto"
 proto_response = "vink.product.moderation.v1.ConcludeCaseOutcome"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["moderation.work_case.conclude.request.pb", "moderation.work_case.conclude.response.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb", "staff.error.moderator_recused.pb"]
+proto_fixtures = ["moderation.work_case.conclude.request.pb", "moderation.work_case.conclude.response.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb", "staff.error.moderator_recused.pb", "staff.error.author_suspended.pb"]
 proto_request = "vink.product.moderation.v1.ConcludeCaseRequest"
 
 [[operation]]
@@ -1662,8 +1662,8 @@ owner = "services/vink-app/src/http/appeals.rs"
 surface = "staff"
 method = "POST"
 path = "/api/v1/staff/moderation/appeals/{id}/conclude"
-admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
-fixtures = ["moderation.appeal.conclude.request.json", "moderation.appeal.conclude.response.json", "error.reauthentication_required.json"]
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được."
+fixtures = ["moderation.appeal.conclude.request.json", "moderation.appeal.conclude.response.json", "error.reauthentication_required.json", "error.author_suspended.json"]
 test_selector = "work_appeal_deduplicates_and_only_admin_concludes_with_history"
 disposition = "REPAIR"
 mount = "staff_origin"
@@ -1675,7 +1675,7 @@ proto_schema = "vink/staff/moderation/v1/moderation.proto"
 proto_response = "vink.staff.moderation.v1.Appeal"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["moderation.appeal.conclude.request.pb", "moderation.appeal.conclude.response.pb", "staff.error.reauthentication_required.pb"]
+proto_fixtures = ["moderation.appeal.conclude.request.pb", "moderation.appeal.conclude.response.pb", "staff.error.reauthentication_required.pb", "staff.error.author_suspended.pb"]
 proto_request = "vink.staff.moderation.v1.ConcludeAppeal"
 
 [[operation]]
@@ -1751,8 +1751,8 @@ owner = "services/vink-app/src/http/moderation_history.rs"
 surface = "staff"
 method = "POST"
 path = "/api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/corrections"
-admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự né, lý do bắt buộc và CAS phiên bản quyết định. Hồ sơ phản đối đang mở đi qua luồng kết luận phản đối."
-fixtures = ["moderation.correction.request.json", "moderation.correction.response.json", "error.reauthentication_required.json"]
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự né, lý do bắt buộc và CAS phiên bản quyết định. Hồ sơ phản đối đang mở đi qua luồng kết luận phản đối. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được."
+fixtures = ["moderation.correction.request.json", "moderation.correction.response.json", "error.reauthentication_required.json", "error.author_suspended.json"]
 test_selector = "work_moderation_history_and_proactive_correction_preserve_newer_pointer"
 disposition = "NEW"
 mount = "staff_origin"
@@ -1764,7 +1764,7 @@ proto_schema = "vink/staff/moderation/v1/moderation.proto"
 proto_response = "vink.staff.moderation.v1.WorkCorrection"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["moderation.correction.request.pb", "moderation.correction.response.pb", "staff.error.reauthentication_required.pb"]
+proto_fixtures = ["moderation.correction.request.pb", "moderation.correction.response.pb", "staff.error.reauthentication_required.pb", "staff.error.author_suspended.pb"]
 proto_request = "vink.staff.moderation.v1.CorrectWork"
 
 [[operation]]
@@ -3815,8 +3815,8 @@ owner = "services/vink-app/src/http/moderation.rs"
 surface = "product"
 method = "POST"
 path = "/api/v1/moderation/works/cases/{case_id}/conclude"
-admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai."
-fixtures = []
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được."
+fixtures = ["error.author_suspended.json"]
 test_selector = "http::catalog_tests::"
 disposition = "DOCUMENT"
 provider = "vink-app"
@@ -3827,7 +3827,7 @@ proto_schema = "vink/product/moderation/v1/moderation.proto"
 proto_request = "vink.product.moderation.v1.ConcludeCaseRequest"
 proto_response = "vink.product.moderation.v1.ConcludeCaseOutcome"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
-proto_fixtures = ["error.not_found.pb", "moderation.work_case.conclude.request.pb", "moderation.work_case.conclude.response.pb", "error.moderation_conflict.pb", "error.moderator_recused.pb"]
+proto_fixtures = ["error.not_found.pb", "moderation.work_case.conclude.request.pb", "moderation.work_case.conclude.response.pb", "error.moderation_conflict.pb", "error.moderator_recused.pb", "error.author_suspended.pb"]
 max_request_bytes = 16384
 cacheable = false
 

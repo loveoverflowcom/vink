@@ -600,10 +600,11 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/conclude`
 
-Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai.
+Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store. Ca chờ Admin trả 404 như ca không tồn tại. Chỉ được thu hồi bản đang công khai. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được.
 
 - `product.moderation.conclude_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
+- Fixture: [error.author_suspended.json](../../services/vink-app/contracts/http/v1/fixtures/error.author_suspended.json)
 
 ## `POST /api/v1/moderation/works/cases/{case_id}/escalate`
 

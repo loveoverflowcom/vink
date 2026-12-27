@@ -329,6 +329,8 @@ pub enum Failure {
     NotLastSeat,
     /// `409 comment_removed`: comment was removed by its author (OP-03 A blocks restore).
     CommentRemoved,
+    /// `409 author_suspended`: the approval is on hold, the case has not moved.
+    AuthorSuspended,
     /// `409 case_closed`: the moderation case was already concluded or closed.
     CaseClosed,
     /// `409 already_claimed`: another reviewer claimed the case first.
@@ -384,6 +386,7 @@ impl Failure {
             (409, Some("already_seated")) => Self::AlreadySeated,
             (409, Some("not_last_seat")) => Self::NotLastSeat,
             (409, Some("comment_removed")) => Self::CommentRemoved,
+            (409, Some("author_suspended")) => Self::AuthorSuspended,
             (409, Some("case_closed")) => Self::CaseClosed,
             (409, Some("already_claimed")) => Self::AlreadyClaimed,
             (409, Some("appeal_closed")) => Self::AppealClosed,
@@ -500,6 +503,9 @@ impl Failure {
             Self::CommentRemoved => {
                 "Nhận xét này đã bị tác giả tự gỡ. Theo OP-03 A, Admin không khôi phục nhận xét do tác giả tự gỡ."
                     .into()
+            }
+            Self::AuthorSuspended => {
+                "Tài khoản bot đang bị đình chỉ. Bạn có thể duyệt lại khi tài khoản được mở.".into()
             }
             Self::CaseClosed => {
                 "Ca kiểm duyệt này đã được kết luận hoặc đóng trước đó. Hãy đọc lại dữ liệu mới nhất."
@@ -1248,6 +1254,8 @@ pub struct WorkCorrection {
 pub struct CaseSummary {
     pub review_level: Option<String>,
     pub author_kind: Option<String>,
+    /// `active` or `suspended`; absent from an App that does not send it yet.
+    pub author_standing: Option<String>,
     pub title: Option<String>,
     pub id: String,
     pub subject_kind: String,
@@ -1280,6 +1288,8 @@ pub struct NoteRecord {
 pub struct CaseDetail {
     pub review_level: Option<String>,
     pub author_kind: Option<String>,
+    /// `active` or `suspended`; absent from an App that does not send it yet.
+    pub author_standing: Option<String>,
     #[serde(default)]
     pub images: Vec<ReviewImage>,
     pub viewer_is_admin: bool,
@@ -1418,6 +1428,7 @@ impl From<proto::shared::moderation::v1::CaseSummary> for CaseSummary {
             id: value.id,
             review_level: value.review_level,
             author_kind: value.author_kind,
+            author_standing: value.author_standing,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -1464,6 +1475,7 @@ impl proto::Decode for CaseDetail {
             id: value.id,
             review_level: value.review_level,
             author_kind: value.author_kind,
+            author_standing: value.author_standing,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -2599,6 +2611,7 @@ mod tests {
     fn app_owned_error_envelopes_map_to_distinct_failures() {
         for (status, name, expected) in [
             (403, "error.staff_ineligible.json", Failure::Ineligible),
+            (409, "error.author_suspended.json", Failure::AuthorSuspended),
             (
                 409,
                 "error.last_seat_confirmation_required.json",
@@ -2855,6 +2868,20 @@ mod tests {
         );
         assert_eq!(detail.review_level.as_deref(), Some("moderator"));
         assert_eq!(detail.author_kind.as_deref(), Some("bot"));
+        assert_eq!(detail.author_standing, None, "an earlier App omits it");
+        let staff = CaseDetail::decode(200, &pb("staff.moderation.work_case.detail")).unwrap();
+        assert_eq!(
+            staff,
+            decode::<CaseDetail>("staff.moderation.work_case.detail.json")
+        );
+        let page = WorkModerationPage::decode(200, &pb("staff.moderation.works.page")).unwrap();
+        assert_eq!(
+            page,
+            decode::<WorkModerationPage>("staff.moderation.works.page.json")
+        );
+        for standing in [&staff.author_standing, &page.items[0].author_standing] {
+            assert_eq!(standing.as_deref(), Some("suspended"));
+        }
         assert!(CaseOpened::decode(201, &pb("moderation.work_case.opened")).is_some());
         assert!(CaseStatus::decode(200, &pb("moderation.work_case.status")).is_some());
         assert!(
@@ -2992,6 +3019,11 @@ mod tests {
             Failure::from_response(409, Some("comment_removed"), None),
             Failure::CommentRemoved
         );
+        let held = Failure::AuthorSuspended;
+        assert!(!held.is_state_conflict());
+        assert!(!held.is_stale_lock());
+        assert!(!held.write_outcome_uncertain());
+        assert!(held.message().contains("đình chỉ"));
         assert_eq!(
             Failure::from_response(409, Some("case_closed"), None),
             Failure::CaseClosed
