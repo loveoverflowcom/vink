@@ -135,6 +135,41 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "AutomationContext": {
+          "fields": {
+            "1": {
+              "name": "token_expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "new_works_remaining_today",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "pending_reviews",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "max_pending_reviews",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "ChallengeSent": {
           "fields": {
             "1": {
@@ -205,6 +240,20 @@
               "wire_type": "Bool",
               "label": "optional",
               "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "account_kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "automation",
+              "wire_type": ".vink.product.auth.v1.AutomationContext",
+              "label": "optional",
+              "proto3_optional": true,
               "oneof": null
             }
           },
@@ -6693,6 +6742,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "9": {
+              "name": "review_level",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -8980,6 +9036,13 @@
             "12": {
               "name": "review_context_present",
               "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "13": {
+              "name": "review_level",
+              "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null

@@ -61,6 +61,8 @@ impl From<Option<ViewCount>> for WorkViews {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PublicationSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<&'static str>,
     pub audience: String,
     pub lifecycle: String,
     pub generation: i64,
@@ -102,6 +104,7 @@ impl From<app::AuthorWorkPage> for AuthorWorkList {
                     draft_version: w.draft_version.map(|v| v.get()),
                     updated_at: w.updated_at,
                     publication: w.publication.map(|p| PublicationSummary {
+                        review_level: p.review_level.map(|level| level.as_str()),
                         audience: p.audience,
                         lifecycle: p.lifecycle,
                         generation: p.generation,
@@ -148,6 +151,7 @@ mod tests {
                 draft_version: DraftVersion::new(3),
                 updated_at: time::OffsetDateTime::from_unix_timestamp(1794744000).unwrap(),
                 publication: Some(app::PublicationSummary {
+                    review_level: None,
                     audience: "public".into(),
                     lifecycle: "active".into(),
                     generation: 3,
@@ -183,6 +187,11 @@ mod tests {
         assert!(pb_pub.has_review_context);
         assert_eq!(pb_pub.review_context_present, Some(true));
         crate::http::proto_fixtures::assert_pb("author.works.page.pb", &list);
+        // Pin member key ordering against the pre-bot fixture as well.
+        assert_eq!(
+            serde_json::to_string_pretty(&list).unwrap(),
+            include_str!("../../contracts/http/v1/fixtures/author.works.page.json").trim_end()
+        );
         let actual = serde_json::to_value(list).unwrap();
         let expected: serde_json::Value = serde_json::from_str(include_str!(
             "../../contracts/http/v1/fixtures/author.works.page.json"
@@ -215,6 +224,7 @@ mod tests {
         };
         let publication = if shape == "draft" {
             app::PublicationSummary {
+                review_level: None,
                 audience: "private".into(),
                 lifecycle: "active".into(),
                 generation: 1,
@@ -229,6 +239,7 @@ mod tests {
             }
         } else {
             app::PublicationSummary {
+                review_level: None,
                 audience: if public { "public" } else { "private" }.into(),
                 lifecycle: "active".into(),
                 generation: if public { 2 } else { 3 },

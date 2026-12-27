@@ -144,6 +144,9 @@ pub struct PublicationSummary {
     /// readers) and tag 12; new consumers prefer tag 12 and fall back conservatively on tag 9.
     #[prost(bool, optional, tag = "12")]
     pub review_context_present: ::core::option::Option<bool>,
+    /// Bot only: effective minimum for this work across revisions.
+    #[prost(string, optional, tag = "13")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// One row of `GET /api/v1/author/works`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

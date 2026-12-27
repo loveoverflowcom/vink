@@ -24,6 +24,7 @@ impl From<auth_pb::CurrentAccount> for CurrentAccount {
             avatar: pb.avatar.map(Into::into),
             notification_scope: pb.notification_scope,
             web_push_available: pb.web_push_available,
+            account_kind: (!pb.account_kind.is_empty()).then_some(pb.account_kind),
         }
     }
 }

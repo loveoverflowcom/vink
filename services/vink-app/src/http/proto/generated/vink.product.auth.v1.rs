@@ -25,6 +25,24 @@ pub struct CurrentAccount {
     /// false also when the App runs without Web Push; Web then hides the device switch.
     #[prost(bool, tag = "6")]
     pub web_push_available: bool,
+    /// "member" or "bot"; unknown on older providers.
+    #[prost(string, tag = "7")]
+    pub account_kind: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "8")]
+    pub automation: ::core::option::Option<AutomationContext>,
+}
+/// Only on a bot request. Expiry belongs to this token, counters to its owner.
+/// Every count must be present, including explicit zero.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct AutomationContext {
+    #[prost(string, tag = "1")]
+    pub token_expires_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(uint32, optional, tag = "2")]
+    pub new_works_remaining_today: ::core::option::Option<u32>,
+    #[prost(uint32, optional, tag = "3")]
+    pub pending_reviews: ::core::option::Option<u32>,
+    #[prost(uint32, optional, tag = "4")]
+    pub max_pending_reviews: ::core::option::Option<u32>,
 }
 /// Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode
 /// must finish Stage 3 account setup (username + password) with a 30-minute registration session.

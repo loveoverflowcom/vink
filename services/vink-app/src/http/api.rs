@@ -899,6 +899,10 @@ fn author_publication_state_view(
         });
 
     Ok(AuthorPublicationState {
+        review_level: mod_facts
+            .min_review_level
+            .author_review_level(facts.owner_kind)
+            .map(|level| level.as_str()),
         work_id: work.to_string(),
         audience,
         lifecycle,

@@ -36,6 +36,17 @@ message CurrentAccount {
   // The App admits this member to Web Push in this environment, canary cohort included.
   // false also when the App runs without Web Push; Web then hides the device switch.
   bool web_push_available = 6;
+  string account_kind = 7; // "member" or "bot"; unknown on older providers.
+  optional AutomationContext automation = 8;
+}
+
+// Only on a bot request. Expiry belongs to this token, counters to its owner.
+// Every count must be present, including explicit zero.
+message AutomationContext {
+  string token_expires_at_rfc3339 = 1;
+  optional uint32 new_works_remaining_today = 2;
+  optional uint32 pending_reviews = 3;
+  optional uint32 max_pending_reviews = 4;
 }
 
 // Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode

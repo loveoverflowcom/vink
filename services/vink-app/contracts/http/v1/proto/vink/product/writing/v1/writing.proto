@@ -106,6 +106,8 @@ message PublicationSummary {
   // Explicit presence of `has_review_context` (#958). New providers emit both tag 9 (for legacy
   // readers) and tag 12; new consumers prefer tag 12 and fall back conservatively on tag 9.
   optional bool review_context_present = 12;
+  // Bot only: effective minimum for this work across revisions.
+  optional string review_level = 13;
 }
 
 // One row of `GET /api/v1/author/works`.

@@ -6,13 +6,17 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 
 use axum::extract::ConnectInfo;
+use prost::Message;
 use vink_app::domain::abuse::AUTOMATION_WRITE;
 use vink_app::domain::principal::{PenName, SubjectKey, SuspensionReason};
+use vink_app::http::proto::{auth_pb, common_pb};
+use vink_app::http::wire::MEDIA_TYPE_PROTOBUF;
 use vink_app::identity::{AutomationCredential, AutomationFuture};
 use vink_app::persistence::{bot, reinstate_principal, suspend_principal};
 
 use super::*;
 
+const ACCOUNT: &str = "/api/v1/auth/session/account";
 const SUBJECT: Uuid = Uuid::from_u128(0x018f3c2e_0000_7000_8000_00000000d001);
 const UNBOUND: Uuid = Uuid::from_u128(0x018f3c2e_0000_7000_8000_00000000d002);
 
@@ -32,11 +36,17 @@ impl IdentityResolver for Tokens {
             "vink_a1_unbound" => Some(UNBOUND),
             _ => None,
         };
-        Box::pin(std::future::ready(
-            subject.map_or(AutomationCredential::Rejected, |id| {
-                AutomationCredential::Subject(SubjectKey::automation(id))
-            }),
-        ))
+        Box::pin(std::future::ready(subject.map_or(
+            AutomationCredential::Rejected,
+            |id| AutomationCredential::Subject {
+                subject: SubjectKey::automation(id),
+                expires_at: if token == "vink_a1_second" {
+                    time::macros::datetime!(2027-01-25 09:00 UTC)
+                } else {
+                    time::macros::datetime!(2027-01-24 09:00 UTC)
+                },
+            },
+        )))
     }
 }
 
@@ -121,6 +131,64 @@ impl Edge {
         (status, serde_json::from_slice(&bytes).unwrap())
     }
 
+    pub(super) async fn get_proto(&self, token: &str, path: &str, expected: u16) -> Vec<u8> {
+        let request = Request::get(path)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
+            .body(Body::empty())
+            .unwrap();
+        let response = exchange(&self.app, request).await;
+        assert_eq!(response.status().as_u16(), expected);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            MEDIA_TYPE_PROTOBUF
+        );
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec()
+    }
+
+    pub(super) async fn check_quota(&self, remaining: u32, pending: u32) {
+        for (token, expiry) in [
+            ("vink_a1_first", "2027-01-24T09:00:00Z"),
+            ("vink_a1_second", "2027-01-25T09:00:00Z"),
+        ] {
+            let (status, body) = self.call(token, "GET", ACCOUNT, None).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                body,
+                json!({
+                    "principal_id":self.bot.to_string(), "display_name":"Bot thử", "account_kind":"bot",
+                    "automation":{"token_expires_at":expiry,"new_works_remaining_today":remaining,
+                        "pending_reviews":pending,"max_pending_reviews":2}
+                })
+            );
+            let bytes = self.get_proto(token, ACCOUNT, 200).await;
+            let pb = auth_pb::CurrentAccount::decode(bytes.as_slice()).unwrap();
+            assert_eq!(
+                pb,
+                auth_pb::CurrentAccount {
+                    principal_id: self.bot.to_string(),
+                    display_name: "Bot thử".into(),
+                    account_kind: "bot".into(),
+                    automation: Some(auth_pb::AutomationContext {
+                        token_expires_at_rfc3339: expiry.into(),
+                        new_works_remaining_today: Some(remaining),
+                        pending_reviews: Some(pending),
+                        max_pending_reviews: Some(2),
+                    }),
+                    ..Default::default()
+                }
+            );
+        }
+    }
+
     pub(super) async fn create(&self, token: &str, work: Uuid, text: &str) -> (StatusCode, Value) {
         let body = json!({"work_id": work, "document": {"format": "markdown", "source": text}});
         self.call(token, "POST", "/api/v1/drafts", Some(body)).await
@@ -140,6 +208,57 @@ impl Edge {
         let path = format!("/api/v1/drafts/{work}");
         self.call(token, "PUT", &path, Some(body)).await
     }
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn account_never_guesses_a_quota_on_failure_timeout_or_suspension(pool: PgPool) {
+    let edge = edge(&pool).await;
+    edge.check_quota(1, 0).await;
+    let failed = async |status: u16, expected: &str| {
+        let (actual, body) = edge.call("vink_a1_first", "GET", ACCOUNT, None).await;
+        assert_eq!(actual.as_u16(), status);
+        assert_eq!(code(&body), expected);
+        assert!(body.get("automation").is_none());
+        let bytes = edge.get_proto("vink_a1_second", ACCOUNT, status).await;
+        assert_eq!(
+            common_pb::ErrorEnvelope::decode(bytes.as_slice())
+                .unwrap()
+                .error
+                .unwrap()
+                .code,
+            expected
+        );
+    };
+    // Fail only the quota statement. Directory and profile lookups still work.
+    sqlx::query(
+        "ALTER TABLE work_publications RENAME COLUMN bot_first_submitted_at TO missing_first",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    failed(503, "dependency_unavailable").await;
+    sqlx::query(
+        "ALTER TABLE work_publications RENAME COLUMN missing_first TO bot_first_submitted_at",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // PostgreSQL cancels this read at the statement deadline.
+    sqlx::raw_sql(
+        "CREATE OR REPLACE FUNCTION bot_submission_now() RETURNS timestamptz
+                   LANGUAGE sql VOLATILE AS $$ SELECT clock_timestamp() FROM pg_sleep(8) $$",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, body) = edge.call("vink_a1_first", "GET", ACCOUNT, None).await;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::SERVICE_UNAVAILABLE, "dependency_unavailable")
+    );
+    let reason = SuspensionReason::parse("Đình chỉ tài khoản thử").unwrap();
+    suspend_principal(&pool, edge.bot, &reason).await.unwrap();
+    failed(403, "principal_suspended").await;
 }
 
 fn code(body: &Value) -> &str {

@@ -326,6 +326,31 @@ Nguồn gọi ảnh bằng `![Mô tả](vink-media:<asset_id>)`. Luật đọc c
   `snapshots`, `request-public` và `submit` trả `422 images_not_reviewable`. Bản có ảnh hợp lệ
   khi mở duyệt ảnh đi vào hàng chờ người.
 
+### Ngữ cảnh tài khoản
+
+`GET /api/v1/auth/session/account` trả `Cache-Control: no-store`. [Thành viên](fixtures/auth.session.account.json)
+nhận thêm `account_kind=member`, kể cả trong `account` của phiên. Trường 1–6 của Protobuf giữ nguyên.
+[Bot](fixtures/auth.session.account.bot.json) nhận `account_kind=bot` và `automation`. Bot không có
+`moderation`, `notification_scope` hay `web_push_available`. Không có token, mã token hoặc mã phiên trong thân.
+
+| Trường trong `automation` | Ý nghĩa |
+| --- | --- |
+| `token_expires_at` (`token_expires_at_rfc3339` trong Protobuf) | Hạn chính xác của token vừa được Identity xác minh. Đọc không gia hạn |
+| `new_works_remaining_today` | Số tác phẩm còn được nộp lần đầu trong ngày theo `Asia/Ho_Chi_Minh`. Rút bài không hoàn suất |
+| `pending_reviews` | Số tác phẩm của bot đang chờ duyệt |
+| `max_pending_reviews` | Trần tác phẩm chờ duyệt của bot |
+
+Ba số dùng chung cho mọi token của bot. Phản hồi thành công luôn có cả ba, kể cả khi giá trị bằng 0.
+Trường đếm Protobuf có `optional` để client nhận ra dữ liệu thiếu. Không đọc được số thì trả
+`503 dependency_unavailable`. Bot bị đình chỉ nhận `403 principal_suspended`. Kết quả chỉ đúng lúc đọc.
+Lệnh nộp kiểm lại trong giao dịch. Client cũ bỏ qua trường mới. Khi đọc từ App cũ, thiếu loại tài khoản
+hoặc số đếm có nghĩa là chưa biết.
+
+Với tác phẩm của bot, `GET …/publication/state` trả `review_level`, còn `GET /api/v1/author/works`
+trả `works[].publication.review_level`. Đây là mức thấp nhất cho lần nộp tiếp theo của cùng tác phẩm.
+Tác phẩm mới có mức `moderator`. Sau khi nâng lên `admin`, đổi bản hoặc rút bài vẫn giữ mức đó.
+Phản hồi tác phẩm thành viên không có trường này.
+
 ### Bot nộp bài
 
 Theo mặc định [Q2](../../../../../docs/domains/accounts/bot-accounts.md#4-hạn-mức),

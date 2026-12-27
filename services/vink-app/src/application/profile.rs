@@ -19,7 +19,15 @@ pub struct ModeratorCapabilities {
     pub comments: bool,
 }
 
+pub struct BotSubmissionCounts {
+    pub new_works_remaining_today: u32,
+    pub pending_reviews: u32,
+    pub max_pending_reviews: u32,
+}
+
 pub struct AccountIdentity {
+    /// Present only for bots. A failed count fails the whole read.
+    pub bot_submissions: Option<BotSubmissionCounts>,
     pub display_name: String,
     pub avatar: Option<AvatarRef>,
     pub moderation: Option<ModeratorCapabilities>,

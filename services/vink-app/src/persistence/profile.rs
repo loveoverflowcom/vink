@@ -14,14 +14,16 @@ use super::{
 use crate::application::discovery::summaries;
 use crate::application::handle::{AuthorRef, Resolution};
 use crate::application::profile::{
-    AccountIdentity, AvatarChoice, AvatarPicker, AvatarReceipt, AvatarRef, ModeratorCapabilities,
-    OwnProfile, ProfileError, ProfileWork, ProfileWorks, SaveAvatar, SaveProfile,
+    AccountIdentity, AvatarChoice, AvatarPicker, AvatarReceipt, AvatarRef, BotSubmissionCounts,
+    ModeratorCapabilities, OwnProfile, ProfileError, ProfileWork, ProfileWorks, SaveAvatar,
+    SaveProfile,
 };
 use crate::domain::discovery::{DiscoveryCursor, PagePosition, PageSize, SearchScope, cut_page};
 use crate::domain::handle;
 use crate::domain::ids::{PrincipalId, WorkId};
-use crate::domain::principal::PenName;
+use crate::domain::principal::{PenName, PrincipalKind};
 use crate::domain::profile::{Bio, ProfilePolicies, Visibility};
+use crate::domain::publication::BotSubmissionQuota;
 
 #[derive(sqlx::FromRow)]
 struct OwnRow {
@@ -208,17 +210,41 @@ impl PgStore {
         &self,
         owner: PrincipalId,
     ) -> Result<AccountIdentity, crate::application::ports::StoreError> {
-        let (name, avatar_id, moderator): (String, Option<String>, bool) = sqlx::query_as(
-            "SELECT p.display_name, a.avatar_id, public_moderator_badge(p.id)
+        let (name, avatar_id, moderator, kind): (String, Option<String>, bool, String) =
+            sqlx::query_as(
+                "SELECT p.display_name, a.avatar_id, public_moderator_badge(p.id), p.kind
                FROM principals p JOIN public_author_attribution a ON a.id = p.id
               WHERE p.id = $1",
-        )
-        .bind(owner.as_uuid())
-        .fetch_optional(self.pool())
-        .await
-        .map_err(classify)?
-        .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
+            )
+            .bind(owner.as_uuid())
+            .fetch_optional(self.pool())
+            .await
+            .map_err(classify)?
+            .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
+        let bot_submissions = match PrincipalKind::parse(&kind) {
+            Some(PrincipalKind::Member) => None,
+            Some(PrincipalKind::Bot) => {
+                // Bound only this read, without changing the timeout of a pooled connection
+                // or the submit transaction that uses the same quota query.
+                let mut tx = self.pool().begin().await.map_err(classify)?;
+                sqlx::query("SET LOCAL statement_timeout = '2s'")
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(classify)?;
+                let quota = super::publication::bot_submission_quota(&mut tx, owner, None).await?;
+                tx.commit().await.map_err(classify)?;
+                Some(BotSubmissionCounts {
+                    new_works_remaining_today: u32::from(!quota.used_today),
+                    pending_reviews: u32::try_from(quota.pending).map_err(|_| {
+                        super::postgres::integrity("bot pending reviews", quota.pending)
+                    })?,
+                    max_pending_reviews: BotSubmissionQuota::MAX_PENDING,
+                })
+            }
+            None => return Err(super::postgres::integrity("stored principal kind", kind)),
+        };
         Ok(AccountIdentity {
+            bot_submissions,
             display_name: name,
             avatar: AvatarRef::resolve(avatar_id.as_deref()),
             moderation: moderator.then_some(ModeratorCapabilities {

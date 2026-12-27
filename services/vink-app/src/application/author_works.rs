@@ -37,6 +37,7 @@ pub struct AuthorTabCounts {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicationSummary {
+    pub review_level: Option<crate::domain::moderation::ReviewLevel>,
     pub audience: String,
     pub lifecycle: String,
     pub generation: i64,

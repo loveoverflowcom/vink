@@ -76,7 +76,10 @@ impl IdentityResolver for Script {
 
     fn verify_automation<'a>(&'a self, token: &'a str) -> AutomationFuture<'a> {
         self.verified.lock().unwrap().push(token.to_owned());
-        let subject = |last| AutomationCredential::Subject(SubjectKey::automation(uuid(last)));
+        let subject = |last| AutomationCredential::Subject {
+            subject: SubjectKey::automation(uuid(last)),
+            expires_at: time::macros::datetime!(2027-01-24 09:00 UTC),
+        };
         Box::pin(std::future::ready(match token {
             GOOD => subject(1),
             "vink_a1_suspended" => subject(2),

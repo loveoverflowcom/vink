@@ -17,6 +17,8 @@ use crate::domain::{
     draft::DraftVersion,
     draft_query::{AuthorWorkStatus, DeskTab, DraftPosition, DraftSearch, DraftSort},
     ids::{PrincipalId, RevisionId, WorkId},
+    moderation::ReviewLevel,
+    principal::PrincipalKind,
     work_view::count::{FirstPublic, ViewCount, ViewCountFacts, read_view_count},
 };
 use sqlx::{Acquire, AssertSqlSafe, PgPool, types::Json};
@@ -127,6 +129,7 @@ WITH candidates AS NOT MATERIALIZED (
      ORDER BY {order} LIMIT $5
 )
 SELECT page.work_id, page.version, page.title, page.label, page.updated_at,
+       owner.kind AS owner_kind, wp.min_review_level,
        wp.audience, wp.lifecycle, wp.generation, wp.pointer_revision_id,
        wp.intent_revision_id, im.moderation AS intent_moderation,
        latest.id AS latest_revision_id, lm.moderation AS latest_moderation,
@@ -139,6 +142,7 @@ SELECT page.work_id, page.version, page.title, page.label, page.updated_at,
        {DRAFT_CHANGES} AS has_draft_changes,
        d.document AS draft_document
   FROM page
+  JOIN principals owner ON owner.id = $1
   LEFT JOIN working_drafts d ON d.work_id = page.work_id
   LEFT JOIN work_publications wp ON wp.work_id = page.work_id
   LEFT JOIN publications p ON p.work_id = page.work_id
@@ -220,6 +224,8 @@ struct Row {
     label: Option<String>,
     updated_at: OffsetDateTime,
     audience: Option<String>,
+    owner_kind: String,
+    min_review_level: Option<String>,
     lifecycle: Option<String>,
     generation: Option<i64>,
     pointer_revision_id: Option<Uuid>,
@@ -247,7 +253,15 @@ impl Row {
             && (self.public_revision_id.is_none()
                 || (self.audience.as_deref() == Some("public")
                     && self.lifecycle.as_deref() == Some("active")));
+        let kind = PrincipalKind::parse(&self.owner_kind)
+            .ok_or_else(|| integrity("stored principal kind", &self.owner_kind))?;
+        // No work_publications row yet on a new draft, just as in load_paired_facts.
+        let minimum = self.min_review_level.as_deref().unwrap_or("automatic");
+        let review_level = ReviewLevel::parse(minimum)
+            .ok_or_else(|| integrity("work min_review_level invalid", minimum))?
+            .author_review_level(kind);
         let publication = consistent.then(|| PublicationSummary {
+            review_level,
             audience: self.audience.unwrap_or_else(|| "private".into()),
             lifecycle: self.lifecycle.unwrap_or_else(|| "active".into()),
             generation: self.generation.unwrap_or(1),

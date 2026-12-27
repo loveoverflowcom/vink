@@ -4,6 +4,53 @@ use vink_app::application::author_works::AuthorWorkSummary;
 use vink_app::application::drafts::SearchDrafts;
 use vink_app::domain::draft_query::DraftSort;
 
+pub(super) async fn check_level(edge: &automation::Edge, work: Uuid, expected: &str) {
+    use prost::Message;
+    use vink_app::http::proto::{publication_pb, writing_pb};
+    let token = "vink_a1_second";
+    let state = format!("/api/v1/works/{work}/publication/state");
+    let list = "/api/v1/author/works";
+    let (status, body) = edge.call(token, "GET", &state, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["review_level"], expected);
+    let (status, body) = edge.call(token, "GET", list, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let row = body["works"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["work_id"] == work.to_string())
+        .unwrap();
+    assert_eq!(row["publication"]["review_level"], expected);
+    let state = edge.get_proto(token, &state, 200).await;
+    let state = publication_pb::AuthorPublicationState::decode(state.as_slice()).unwrap();
+    assert_eq!(state.review_level.as_deref(), Some(expected));
+    let list = edge.get_proto(token, list, 200).await;
+    let list = writing_pb::AuthorWorkList::decode(list.as_slice()).unwrap();
+    let row = list
+        .works
+        .iter()
+        .find(|w| w.work_id == work.to_string())
+        .unwrap();
+    assert_eq!(
+        row.publication.as_ref().unwrap().review_level.as_deref(),
+        Some(expected)
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn only_a_bot_has_a_review_floor_even_before_its_first_submission(pool: PgPool) {
+    let edge = automation::edge(&pool).await;
+    let work = Uuid::now_v7();
+    assert_eq!(
+        edge.create("vink_a1_first", work, "# Thử").await.0,
+        StatusCode::CREATED
+    );
+    check_level(&edge, work, "moderator").await;
+    let vink = Vink::new(PgStore::new(pool));
+    assert_eq!(page(&vink).await.publication.unwrap().review_level, None);
+}
+
 async fn page(vink: &Vink<PgStore>) -> AuthorWorkSummary {
     vink.search_author_works(author(), SearchDrafts::default())
         .await

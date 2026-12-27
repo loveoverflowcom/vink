@@ -148,6 +148,8 @@ message AuthorPublicationState {
   optional PublicPointer pointer = 6;
   repeated AuthorRevision revisions = 7;
   optional OpenTicket open_ticket = 8;
+  // Bot only: effective minimum for this work across revisions.
+  optional string review_level = 9;
 }
 
 // The Moderator who made a work decision, as the author of that work may see them: the current
