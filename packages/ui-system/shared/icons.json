@@ -605,6 +605,13 @@
       "use": "Phản hồi đang chọn",
       "path": "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
       "outlined": "chat-bubble-outline"
+    },
+    "sort": {
+      "variant": "single",
+      "upstream": "src/content/sort/materialicons/24px.svg",
+      "sha256": "49248279546bdd6489569e5bb749256d007ff1fcf90010ca5238337abaffaa95",
+      "use": "Sắp xếp danh sách",
+      "path": "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"
     }
   }
 }
