@@ -679,8 +679,11 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     'a direct URL opens its page with its group current');
   await second.goto(origin + '/khong-co');
   await adminState(second, 'active');
-  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Không tìm thấy trang',
+  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Không tìm thấy trang này',
     'an unknown Admin route shows the Admin not-found state');
+  await second.click('#not-found-home');
+  await second.waitFor("location.pathname === '/' && document.querySelector('#overview-page')", '404 leads to Tổng quan');
+  check(true, '#1353 AC-01: “Về Tổng quan” leaves the not-found page');
   await first.click('#admin-rail [data-destination=moderation]');
   await first.waitFor("location.pathname === '/moderation' && document.querySelector('#automation-mode')",
     'the router opens Kiểm duyệt & AI with the real automation state');
@@ -755,7 +758,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     check((await call(first, session)).status === 503, 'real Identity outage is a dependency error');
     await signal(second, 'vink-admin-session');
     await adminState(first, 'unavailable');
-    check(await first.eval("!document.querySelector('#admin-rail') && document.body.innerText.includes('Chưa thể xác minh phiên')"),
+    check(await first.eval("!document.querySelector('#admin-rail') && document.body.innerText.includes('Chưa kiểm tra được phiên') && document.querySelector('#staff-read')?.textContent.trim() === 'Thử lại'"),
       'after a reported cookie change an unavailable check withholds the Staff shell');
   } finally { await rename(socket + '.offline', socket); }
   await signal(second, 'vink-admin-session');
@@ -856,6 +859,9 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await adminState(first, 'expired');
   check(await first.eval("!document.querySelector('#automation-mode, #admin-rail')"),
     'expired Staff session clears automation and the shell');
+  check(await first.eval("document.querySelector('#staff-expired-title')?.textContent.trim() === 'Phiên quản trị đã hết' && !document.querySelector('#staff-expired-unsent')"),
+    '#1353 AC-07: an ended session with nothing typed says only that it ended');
+  await first.click('#staff-sign-in-again');
   await adminSignIn(first, 'staff-sign-in', account, ctx);
   await adminState(first, 'active');
   check(await first.eval("location.pathname === '/moderation'"), 'expired session keeps the deep link through MFA');

@@ -305,7 +305,7 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
                     });
                     let id_retry = id.clone();
-                    reauth.request(Some(Callback::new(move |_| {
+                    reauth.request("Thu hồi ghế Admin cuối", "Xác nhận", Callback::new(move |_| {
                         let Some(new_scope) = store.session.scope() else {
                             return;
                         };
@@ -319,7 +319,7 @@ pub fn LastSeatPage() -> impl IntoView {
                             "Đã xác thực lại cửa sổ 5 phút. Nhập lại thông tin để cấp challenge ghế cuối cho phiên mới."
                                 .into(),
                         )));
-                    })));
+                    }));
                 }
                 Err(err) if err.ends_session() => {
                     store.session.refused(&err);
@@ -500,7 +500,7 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
                     });
                     let id_retry = id.clone();
-                    reauth.request(Some(Callback::new(move |_| {
+                    reauth.request("Thu hồi ghế Admin cuối", "Xác nhận", Callback::new(move |_| {
                         let Some(new_scope) = store.session.scope() else {
                             return;
                         };
@@ -514,7 +514,7 @@ pub fn LastSeatPage() -> impl IntoView {
                             "Đã xác thực lại cửa sổ 5 phút. Xác thực mật khẩu để cấp challenge ghế cuối cho phiên mới."
                                 .into(),
                         )));
-                    })));
+                    }));
                 }
                 Err(Failure::ChallengeClosed) => {
                     let fresh_scope = store.session.scope().unwrap_or(scope);

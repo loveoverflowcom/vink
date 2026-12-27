@@ -7,17 +7,21 @@
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind, FieldVariant,
-    Heading, HeadingLevel, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, Select, SelectVariant, SkeletonShape, Text, TextField, TextInput, TextTone,
-    TypeRole,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ChoiceOption,
+    ContentRegion, Heading, HeadingLevel, Icon, IconName, ListEnd, Problem, ProblemKind,
+    RecoveryIntent, Select, SkeletonShape, TextField, TextInput,
 };
 
 use super::AuditStore;
+use super::people_picker::PeoplePicker;
 use super::state::{
-    ACTIONS, AuditFilter, AuditRow, FilterErrors, FilterField, TARGETS, action_label, result_label,
-    target_href, target_label,
+    ACTIONS, AuditFilter, AuditRow, FilterErrors, FilterField, TARGETS, action_label,
+    actor_role_label, result_label, result_tone, short_id, target_href, target_label,
 };
+
+use crate::api::{PersonRef, encode_query_component};
+use crate::identity::avatar_image;
+use crate::pages::PageState;
 
 #[component]
 pub fn AuditLogPage() -> impl IntoView {
@@ -26,6 +30,7 @@ pub fn AuditLogPage() -> impl IntoView {
     let list = store.list;
     let draft = store.draft;
     let errors = RwSignal::new(FilterErrors::default());
+    let filters_open = RwSignal::new(false);
 
     let region_state = Signal::derive(move || {
         let filtered = store.applied.with(|q| q.is_filtered());
@@ -55,12 +60,8 @@ pub fn AuditLogPage() -> impl IntoView {
     let problem = Signal::derive(move || {
         let failed = list.with(|l| l.failed())?;
         let mut p = match failed {
-            ProblemKind::Network => Problem::new(
-                failed,
-                "Chưa tải được nhật ký",
-                "Không kết nối được tới máy chủ. Các sự kiện đã tải trước đó (nếu có) vẫn được giữ.",
-            ),
-            other => Problem::fallback(other),
+            ProblemKind::Forbidden | ProblemKind::SessionExpired => Problem::fallback(failed),
+            other => Problem::new(other, "Chưa tải được nhật ký.", ""),
         };
         if failed.allows(RecoveryIntent::Retry)
             && let Ok(with_retry) = p.clone().with_action(RecoveryIntent::Retry, "Thử lại")
@@ -69,27 +70,21 @@ pub fn AuditLogPage() -> impl IntoView {
         }
         Some(p)
     });
-    let empty = Signal::derive(move || {
-        if store.applied.with(|q| q.is_filtered()) {
-            PanelContent::empty(
-                EmptyKind::NoResults,
-                "Không có sự kiện khớp bộ lọc",
-                "Đổi hoặc xóa bộ lọc để xem các sự kiện khác.",
-                vec![RecoveryAction {
-                    intent: RecoveryIntent::ClearFilter,
-                    label: "Xóa bộ lọc".into(),
-                }],
-            )
-            .ok()
-        } else {
-            PanelContent::empty(
-                EmptyKind::FirstUse,
-                "Nhật ký đang trống",
-                "Chưa có thao tác quản trị hay kiểm duyệt nào được ghi.",
-                Vec::new(),
-            )
-            .ok()
-        }
+    // Without a single event the list gives way to one state of its own.
+    let nothing = Memo::new(move |_| {
+        list.with(|l| {
+            if l.reading() || !l.items.is_empty() {
+                None
+            } else if let Some(failed) = l.failed() {
+                Some(Nothing::Failed(failed.allows(RecoveryIntent::Retry)))
+            } else if !l.loaded() {
+                None
+            } else if store.applied.with(|q| q.is_filtered()) {
+                Some(Nothing::NoMatch)
+            } else {
+                Some(Nothing::Recorded)
+            }
+        })
     });
 
     let focus_field = move |field: FilterField| {
@@ -121,10 +116,10 @@ pub fn AuditLogPage() -> impl IntoView {
         draft.set(AuditFilter::default());
         store.apply(AuditFilter::default(), Default::default());
     };
-    let on_recover = Callback::new(move |intent: RecoveryIntent| match intent {
-        RecoveryIntent::Retry => store.retry(),
-        RecoveryIntent::ClearFilter => reset(),
-        _ => {}
+    let on_recover = Callback::new(move |intent: RecoveryIntent| {
+        if intent == RecoveryIntent::Retry {
+            store.retry();
+        }
     });
 
     let reading = Signal::derive(move || list.with(|l| l.reading()));
@@ -140,6 +135,9 @@ pub fn AuditLogPage() -> impl IntoView {
         })
     };
 
+    // Only another person rebuilds the picker, never a letter typed into it.
+    let actor = Memo::new(move |_| draft.with(|d| d.actor.clone()));
+
     let choices = |table: &[(&str, &str)]| -> Vec<ChoiceOption> {
         table
             .iter()
@@ -148,153 +146,230 @@ pub fn AuditLogPage() -> impl IntoView {
     };
 
     view! {
-           <section id="audit-page" class="vk-admin-page" aria-labelledby="admin-page-title">
-               <header class="vk-admin-page__header">
-                   <vink_ui::BackLink href="/system" label="Hệ thống" attr:id="audit-back" />
-                   <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                       <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
-                   </div>
-                   <Text role=TypeRole::Body tone=TextTone::Muted>
-                       "Sự kiện mới nhất ở trên. Nhật ký chỉ hiển thị mã, loại và kết quả."
-                   </Text>
-               </header>
+        <section id="audit-page" class="vk-admin-page" aria-labelledby="admin-page-title">
+            <header class="vk-admin-page__header">
+                <vink_ui::BackLink href="/system" label="Hệ thống" attr:id="audit-back" />
+                <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                    <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
+                </div>
+            </header>
 
-               <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
-                   on:submit=move |ev| {
-                       ev.prevent_default();
-                       apply();
-                   }>
-                   <TextField id="audit-actor" label="Mã người thực hiện"
-                       variant=FieldVariant::Underline
-                       placeholder="UUID"
-                       value=Signal::derive(move || draft.with(|d| d.actor.clone()))
-                       error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
-                       on_input=move |input: TextInput| draft.update(|d| d.actor = input.value) />
-                   <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
-                       variant=SelectVariant::Underline
-                       options=choices(ACTIONS)
-                       value=Signal::derive(move || draft.with(|d| d.action_kind.clone()))
-                       on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.action_kind = v)) />
-                   <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
-                       variant=SelectVariant::Underline
-                       options=choices(TARGETS)
-                       value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
-                       on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
-                   <div class="vk-admin-audit-dates">
-                       <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="YYYY-MM-DD"
-                           variant=FieldVariant::Underline
-                           value=Signal::derive(move || draft.with(|d| d.from.clone()))
-                           error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
-                           on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
-                       <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="YYYY-MM-DD"
-                           variant=FieldVariant::Underline
-                           value=Signal::derive(move || draft.with(|d| d.until.clone()))
-                           error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
-                           on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />
-                   </div>
-                   <div class="vk-admin-actions">
-                       <Button id="audit-apply" variant=ButtonVariant::Filled leading=IconName::Search
-                           kind=vink_ui::ButtonKind::Submit state=read_state("Đang đọc")>"Áp dụng"</Button>
-                       <Button id="audit-reset" variant=ButtonVariant::Text
-                           on_press=move |_| reset()>"Xóa bộ lọc"</Button>
-                       <Button id="audit-reload" variant=ButtonVariant::Outlined leading=IconName::Refresh
-                           state=read_state("Đang đọc") on_press=move |_| store.refresh()>"Đọc lại"</Button>
-                   </div>
-               </form>
+            // Only a narrow page folds the filters away; CSS shows them at once on a wide one.
+            <button type="button" id="audit-filters-toggle" class="vk-admin-filters-toggle"
+                aria-controls="audit-filters" aria-expanded=move || filters_open.get().to_string()
+                on:click=move |_| filters_open.update(|open| *open = !*open)>
+                <span>"Lọc nhật ký"</span>
+                <Icon name=IconName::ExpandMore />
+            </button>
+            <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
+                data-open=move || filters_open.get().to_string()
+                on:submit=move |ev| {
+                    ev.prevent_default();
+                    apply();
+                }>
+                <PeoplePicker id="audit-actor" label="Người thực hiện"
+                    text=Signal::derive(move || draft.with(|d| d.actor_text.clone()))
+                    person=actor
+                    error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
+                    on_text=Callback::new(move |text| {
+                        draft.update(|d| d.actor_text = text);
+                        errors.update(|e| e.actor = None);
+                    })
+                    on_pick=Callback::new(move |person| draft.update(|d| {
+                        d.actor = person;
+                        d.actor_text.clear();
+                    })) />
+                <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
+                                           options=choices(ACTIONS)
+                    value=Signal::derive(move || draft.with(|d| d.action_kind.clone()))
+                    on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.action_kind = v)) />
+                <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
+                                           options=choices(TARGETS)
+                    value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
+                    on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
+                    <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="2026-12-26"
+                                                   value=Signal::derive(move || draft.with(|d| d.from.clone()))
+                        error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
+                        on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
+                    <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="2026-12-26"
+                                                   value=Signal::derive(move || draft.with(|d| d.until.clone()))
+                        error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
+                        on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />
+                <div class="vk-admin-actions">
+                    <Button id="audit-apply" variant=ButtonVariant::Filled
+                        kind=vink_ui::ButtonKind::Submit state=read_state("Đang đọc")>"Áp dụng"</Button>
+                    <Button id="audit-reset" variant=ButtonVariant::Text
+                        on_press=move |_| reset()>"Xóa bộ lọc"</Button>
+                </div>
+            </form>
 
-               <Show when=move || draft.with(|d| store.applied_filter.with(|a| d != a))>
-                   <p class="vk-admin-summary">"Bộ lọc đã thay đổi. Chọn Áp dụng để cập nhật kết quả."</p>
-               </Show>
-               <p id="audit-summary" class="vk-admin-summary" role="status" aria-live="polite"
-    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
-                   {move || summary.get()}
-               </p>
+            <p id="audit-summary" class="vk-ui-visually-hidden" role="status" aria-live="polite">
+                {move || summary.get()}
+            </p>
 
-               <div id="audit-results">
-                   <ContentRegion
-                       state=region_state
-                       label="Sự kiện nhật ký"
-                       problem=problem
-                       empty=empty
-                       skeleton=SkeletonShape::Byline
-                       rows=SkeletonShape::Byline.list_rows()
-                       indicator_visible=crate::waiting_rows_visible(region_state)
-                       heading=HeadingLevel::H2
-                       on_recover=on_recover
-                   >
-                       <ul id="audit-list" class="vk-admin-event-list">
-                           <For
-                               each=move || list.with(|l| l.items.clone())
-                               key=|row| row.key.clone()
-                               children=move |row: AuditRow| view! { <AuditEventRow row /> }
-                           />
-                       </ul>
-                       <div id="audit-more" class="vk-admin-more">
-                           <Show
-                               when=move || has_more.get()
-                               fallback=move || view! {
-                                   <Show when=move || loaded.get()>
-                                       <ListEnd label="Đã hết nhật ký khớp bộ lọc." />
-                                   </Show>
-                               }
-                           >
-                               <Button id="audit-more-btn" variant=ButtonVariant::Outlined
-                                   state=read_state("Đang tải thêm")
-                                   on_press=move |_| store.load_more()>"Tải thêm"</Button>
-                           </Show>
-                       </div>
-                   </ContentRegion>
-               </div>
-           </section>
-       }
+            <div id="audit-results">
+                {move || nothing.get().map(|nothing| match nothing {
+                    Nothing::Failed(retry) => view! {
+                        <PageState icon=IconName::Warning failed=true title="Chưa tải được nhật ký."
+                            title_id="audit-state-title" level=HeadingLevel::H2>
+                            {retry.then(|| view! {
+                                <Button variant=ButtonVariant::Tonal leading=IconName::Refresh
+                                    on_press=move |_| store.retry()>"Thử lại"</Button>
+                            })}
+                        </PageState>
+                    },
+                    Nothing::NoMatch => view! {
+                        <PageState icon=IconName::FilterList title="Không có sự kiện khớp"
+                            title_id="audit-state-title" level=HeadingLevel::H2>
+                            {Some(view! {
+                                <Button variant=ButtonVariant::Tonal
+                                    on_press=move |_| reset()>"Xóa bộ lọc"</Button>
+                            })}
+                        </PageState>
+                    },
+                    Nothing::Recorded => view! {
+                        <PageState icon=IconName::History title="Nhật ký đang trống"
+                            title_id="audit-state-title" level=HeadingLevel::H2>
+                            {None::<()>}
+                        </PageState>
+                    },
+                }.into_any())}
+                <Show when=move || nothing.get().is_none()>
+                <ContentRegion
+                    state=region_state
+                    label="Sự kiện nhật ký"
+                    problem=problem
+                    skeleton=SkeletonShape::Byline
+                    rows=SkeletonShape::Byline.list_rows()
+                    indicator_visible=crate::waiting_rows_visible(region_state)
+                    heading=HeadingLevel::H2
+                    on_recover=on_recover
+                >
+                    <ul id="audit-list" class="vk-admin-event-list">
+                        <For
+                            each=move || list.with(|l| l.items.clone())
+                            key=|row| row.key.clone()
+                            children=move |row: AuditRow| view! { <AuditEventRow row /> }
+                        />
+                    </ul>
+                    <div id="audit-more" class="vk-admin-more">
+                        <Show
+                            when=move || has_more.get()
+                            fallback=move || view! {
+                                <Show when=move || loaded.get()>
+                                    <ListEnd label="Đã hết nhật ký khớp bộ lọc." />
+                                </Show>
+                            }
+                        >
+                            <Button id="audit-more-btn" variant=ButtonVariant::Tonal
+                                state=read_state("Đang tải thêm")
+                                on_press=move |_| store.load_more()>"Tải thêm"</Button>
+                        </Show>
+                    </div>
+                </ContentRegion>
+                </Show>
+            </div>
+        </section>
+    }
+}
+
+/// Why the list shows no event at all.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Nothing {
+    /// Whether trying again can help.
+    Failed(bool),
+    NoMatch,
+    Recorded,
 }
 
 const NOT_RECORDED: &str = "Không ghi nhận (bản ghi cũ)";
 
+fn profile_link(person: &PersonRef) -> impl IntoView + use<> {
+    view! {
+        <a class="vk-ui-link" href=format!("/members/{}", encode_query_component(&person.principal_id))>
+            {person.display_name.clone()}
+        </a>
+    }
+}
+
+/// One event: when, what and who, on what, and how it ended. The labels that the layout replaces
+/// stay for assistive technology.
 #[component]
 fn AuditEventRow(row: AuditRow) -> impl IntoView {
     let event = row.event;
+    let own = AuditStore::get().session.principal();
     let legacy = event.actor_id.is_none() || event.result.is_none();
     let href = target_href(&event);
-    let target = {
-        let kind = target_label(&event.target_type);
-        match (event.target_id.clone(), href) {
-            (Some(id), Some(href)) => view! {
-                {kind}" · "<a class="vk-ui-link vk-admin-code" href=href>{id}</a>
+    let role = event
+        .actor_role
+        .as_deref()
+        .map(|role| format!(" · {}", actor_role_label(role)));
+    let actor = match (event.actor, event.actor_id.clone()) {
+        (Some(person), _) => {
+            let own = own.as_deref() == Some(person.principal_id.as_str());
+            view! {
+                <Avatar
+                    name=person.display_name.clone()
+                    identity_key=person.principal_id.clone()
+                    image=Signal::stored(avatar_image(person.avatar.as_ref()))
+                    size=AvatarSize::Small
+                    kind=AvatarKind::Account
+                    decorative=true
+                />
+                <span>{if own { "Bạn".into_any() } else { view! { {profile_link(&person)}{role} }.into_any() }}</span>
             }
-            .into_any(),
-            (Some(id), None) => {
-                view! { {kind}" · "<span class="vk-admin-code">{id}</span> }.into_any()
-            }
-            (None, _) => view! { {kind}" · không có mã riêng" }.into_any(),
+            .into_any()
         }
+        (None, Some(id)) => view! {
+            <span><span class="vk-admin-code">{short_id(&id)}</span>{role}</span>
+        }
+        .into_any(),
+        (None, None) => NOT_RECORDED.into_any(),
     };
+    let kind = target_label(&event.target_type);
+    let target = match (event.target_person, event.target_id.clone(), href) {
+        (Some(person), _, _) => view! { <span>{kind}</span>{profile_link(&person)} }.into_any(),
+        (None, Some(id), href) => view! {
+            {match href {
+                Some(href) => view! { <a class="vk-ui-link" href=href>{kind}</a> }.into_any(),
+                None => view! { <span>{kind}</span> }.into_any(),
+            }}
+            <span class="vk-admin-summary">"Mã "<span class="vk-admin-code">{short_id(&id)}</span></span>
+        }
+        .into_any(),
+        (None, None, _) => view! { <span>{kind}</span> }.into_any(),
+    };
+    let result = event.result.as_deref().map(|raw| {
+        view! { <span class="vk-admin-pill" data-kind=result_tone(raw)>{result_label(raw)}</span> }
+    });
     view! {
-        <li class="vk-admin-event" data-audit-row=row.key
+        <li class="vk-admin-audit-row" data-audit-row=row.key
             data-audit-action=event.action_kind.clone()
             data-audit-target=event.target_type.clone()
+            data-audit-actor-id=event.actor_id
+            data-audit-target-id=event.target_id
             data-audit-legacy=if legacy { "true" } else { "false" }>
-            <div class="vk-admin-event__head">
+            <span class="vk-admin-audit-row__time">
+                <Timestamp instant=event.occurred_at.clone() mode=TimeMode::Day />
+            </span>
+            <div class="vk-admin-audit-row__what">
                 <strong>{action_label(&event.action_kind)}</strong>
-                <span class="vk-admin-event__time">
-                    <Timestamp instant=event.occurred_at.clone() mode=TimeMode::Absolute />
+                <span class="vk-admin-audit-row__who">
+                    <span class="vk-ui-visually-hidden">"Người thực hiện: "</span>
+                    {actor}
                 </span>
             </div>
-            <dl class="vk-admin-facts">
-                <dt>"Người thực hiện"</dt>
-                <dd>{match event.actor_id {
-                    Some(id) => view! { <span class="vk-admin-code">{id}</span> }.into_any(),
-                    None => view! { <span>{NOT_RECORDED}</span> }.into_any(),
-                }}</dd>
-                <dt>"Đối tượng"</dt>
-                <dd>{target}</dd>
-                <dt>"Kết quả"</dt>
-                <dd>{event.result.as_deref().map_or_else(|| NOT_RECORDED.to_owned(), result_label)}</dd>
-                {event.related_id.map(|id| view! {
-                    <dt>"Liên quan"</dt>
-                    <dd><span class="vk-admin-code">{id}</span></dd>
-                })}
-            </dl>
+            <div class="vk-admin-audit-row__target">
+                <span class="vk-ui-visually-hidden">"Đối tượng: "</span>
+                {target}
+            </div>
+            <div class="vk-admin-audit-row__result">
+                <span class="vk-ui-visually-hidden">"Kết quả: "</span>
+                {match result {
+                    Some(result) => result.into_any(),
+                    None => view! { <span class="vk-admin-summary">"Không ghi nhận"</span> }.into_any(),
+                }}
+            </div>
         </li>
     }
 }

@@ -86,6 +86,53 @@ pub struct SystemAuditEvent {
     pub target_id: Option<String>,
     pub related_id: Option<String>,
     pub result: Option<String>,
+    #[serde(default)]
+    pub actor: Option<PersonRef>,
+    /// The role the source row recorded; absent when it did not. Never the current role.
+    #[serde(default)]
+    pub actor_role: Option<String>,
+    #[serde(default)]
+    pub target_person: Option<PersonRef>,
+}
+
+/// An avatar from Vink's own catalog, served by this host.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct AvatarRef {
+    pub url_128: String,
+    pub url_256: String,
+}
+
+impl AvatarRef {
+    /// The avatar's path in the packaged catalogue; `None` for any address outside it.
+    pub fn catalogue_path(&self) -> Option<&str> {
+        let (hash, file) = self.url_128.strip_prefix("/_h/")?.split_once("/avatars/")?;
+        let plain = |s: &str| !s.is_empty() && !s.contains(['/', '\\', '?', '#']);
+        (plain(hash) && plain(file)).then_some(self.url_128.as_str())
+    }
+}
+
+/// Someone named in the audit, as they are known now.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct PersonRef {
+    pub principal_id: String,
+    pub display_name: String,
+    #[serde(default)]
+    pub handle: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<AvatarRef>,
+    pub standing: String,
+}
+
+impl From<Member> for PersonRef {
+    fn from(member: Member) -> Self {
+        Self {
+            principal_id: member.principal_id,
+            display_name: member.display_name,
+            handle: member.handle,
+            avatar: member.avatar,
+            standing: member.standing,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -178,6 +225,8 @@ pub struct Member {
     pub principal_id: String,
     pub display_name: String,
     pub handle: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<AvatarRef>,
     pub standing: String,
     pub admin_seat: bool,
     pub is_moderator: bool,
@@ -550,6 +599,27 @@ impl proto::Decode for SystemStatus {
     }
 }
 
+impl From<proto::shared::common::v1::AvatarRef> for AvatarRef {
+    fn from(value: proto::shared::common::v1::AvatarRef) -> Self {
+        Self {
+            url_128: value.url_128,
+            url_256: value.url_256,
+        }
+    }
+}
+
+impl From<proto::moderation::StaffPersonRef> for PersonRef {
+    fn from(value: proto::moderation::StaffPersonRef) -> Self {
+        Self {
+            principal_id: value.principal_id,
+            display_name: value.display_name,
+            handle: value.handle,
+            avatar: value.avatar.map(AvatarRef::from),
+            standing: value.standing,
+        }
+    }
+}
+
 impl proto::Decode for SystemAuditPage {
     fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
         let value = proto::moderation::AuditPage::decode(bytes).ok()?;
@@ -565,6 +635,9 @@ impl proto::Decode for SystemAuditPage {
                     target_id: event.target_id,
                     related_id: event.related_id,
                     result: event.result,
+                    actor: event.actor.map(PersonRef::from),
+                    actor_role: event.actor_role,
+                    target_person: event.target_person.map(PersonRef::from),
                 })
                 .collect(),
             next_cursor: value.next_cursor,
@@ -621,6 +694,7 @@ impl From<proto::moderation::Member> for Member {
             principal_id: value.principal_id,
             display_name: value.display_name,
             handle: value.handle,
+            avatar: value.avatar.map(AvatarRef::from),
             standing: value.standing,
             admin_seat: value.admin_seat,
             is_moderator: value.is_moderator,
@@ -914,6 +988,28 @@ pub async fn list_moderation_groups() -> Result<Vec<ModerationGroup>, Failure> {
     request_typed::<(), _>(&proto::operations::STAFF_MODERATION_GROUPS, None).await
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static LAST_ANSWER: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+fn record_answer() {
+    #[cfg(target_arch = "wasm32")]
+    LAST_ANSWER.with(|at| at.set(Some(js_sys::Date::now())));
+}
+
+/// When this document last received a readable Staff answer (RFC 3339): how old the data on
+/// screen is while the connection is lost. `None` before the first one.
+pub fn last_answer_at() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let ms = LAST_ANSWER.with(std::cell::Cell::get)?;
+        js_sys::Date::new(&ms.into()).to_iso_string().as_string()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
+}
+
 async fn send<B: Serialize, T: DeserializeOwned>(
     method: &str,
     path: &str,
@@ -977,6 +1073,9 @@ async fn send<B: Serialize, T: DeserializeOwned>(
         } else {
             std::str::from_utf8(&bytes).ok().and_then(decode_success)
         };
+        if value.is_some() {
+            record_answer();
+        }
         return value.ok_or(Failure::Unexpected { status });
     }
     let code = if protobuf {
@@ -2483,6 +2582,12 @@ mod tests {
             std::slice::from_ref(&page.items[0].principal_id)
         );
         assert_eq!(seats[0].display_name, "Quản trị thử");
+        assert!(page.items[0].avatar.is_some());
+        let audit: SystemAuditPage = decode("staff.system.audit.json");
+        let actor = audit.items[0].actor.as_ref().unwrap();
+        assert_eq!(actor.display_name, "Quản trị thử");
+        assert_eq!(audit.items[0].actor_role.as_deref(), Some("admin"));
+        assert!(audit.items[0].target_person.is_none());
     }
 
     fn code(name: &str) -> Option<String> {

@@ -579,6 +579,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     await expired.close();
   }
 
+  check(await staff.eval("document.querySelector('#staff-expired-title')?.textContent.trim() === 'Phiên quản trị đã hết'"),
+    '#1353 AC-07: a refused read shows the ended-session page');
+  await staff.click('#staff-sign-in-again');
   await staffSignInFull(staff, admin2Account, ctx, 'different Staff principal in the same tab');
   await staff.waitFor("document.querySelector('#fb-resolve-reason')?.value === '' && !document.querySelector('#fb-unsent-draft')",
     'different Staff principal has a fresh form for the same report');

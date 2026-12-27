@@ -2,7 +2,7 @@
 //! Cargo owns compiler freshness; the package is regenerated from scratch under the workflow
 //! artifact lock into its own directory, without consulting Product's release receipts. Product
 //! packaging refuses every file named here (`web_boundary`, Pages `artifacts.py`).
-use crate::{checks, doctor, process, tailwind, web_assets};
+use crate::{build, checks, doctor, process, tailwind, web_assets};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -20,8 +20,9 @@ const ROOT_FILES: &[&str] = &[
     "vink-admin-web-brand-dark.svg",
 ];
 /// Directories whose files are inventoried individually: bindgen snippets (the Intl adapter of
-/// the shared timestamp pattern) and the UI System fonts that `vink-admin-web.css` references.
-const DIRS: &[&str] = &["snippets", "fonts"];
+/// the shared timestamp pattern), the UI System fonts that `vink-admin-web.css` references and
+/// the avatar catalogue at the content-addressed paths (`/_h/…/avatars/…`) the Staff API returns.
+const DIRS: &[&str] = &["snippets", "fonts", "_h"];
 
 pub fn build(root: &Path, release: bool) -> Result<(), String> {
     let bindgen = doctor::require_wasm_bindgen(root)?;
@@ -102,6 +103,13 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
         if name.ends_with(".woff2") || name.starts_with("OFL") {
             fs::copy(&path, fonts.join(name)).map_err(|e| format!("copy font {name}: {e}"))?;
         }
+    }
+    for (name, relative_path) in build::avatar_files(root)? {
+        let target = stage.join(relative_path);
+        let parent = target.parent().ok_or("avatar path has no directory")?;
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::copy(root.join(build::AVATAR_DIR).join(&name), &target)
+            .map_err(|e| format!("copy avatar {name}: {e}"))?;
     }
 
     let receipt = serde_json::json!({"app":"vink-admin-web","profile":profile,"target":target,
@@ -197,6 +205,8 @@ mod tests {
         }
         fs::write(dir.join("fonts/be-vietnam-pro-400.woff2"), b"f").unwrap();
         fs::write(dir.join("snippets/vink-patterns-x/inline0.js"), b"s").unwrap();
+        fs::create_dir_all(dir.join("_h/0a/avatars")).unwrap();
+        fs::write(dir.join("_h/0a/avatars/mau-128.webp"), b"a").unwrap();
         assert!(inventory(&dir).unwrap_err().contains("robots noindex"));
         fs::write(
             dir.join("index.html"),
@@ -204,7 +214,7 @@ mod tests {
         )
         .unwrap();
         let assets = inventory(&dir).unwrap();
-        assert_eq!(assets.len(), ROOT_FILES.len() + 2);
+        assert_eq!(assets.len(), ROOT_FILES.len() + 3);
         fs::write(dir.join("vink.css"), b"product").unwrap();
         assert!(inventory(&dir).unwrap_err().contains("unexpected"));
         fs::remove_file(dir.join("vink.css")).unwrap();
