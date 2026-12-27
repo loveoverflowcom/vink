@@ -76,7 +76,7 @@ pub async fn staff_comment(
         .map_err(classify)?;
     directory
         .require_admin(actor, now)
-        .map_err(|refusal| Error::Forbidden(refusal.as_str()))?;
+        .map_err(|_| Error::Forbidden("staff_ineligible"))?;
     let row: Row = query_as(post_reviewable_comment_sql!(
         "t.work_id, w.owner_id, c.author_id, c.kind='root' AS is_root, c.body_format, c.body,
          c.review='approved' AS visible, c.moderation_version, c.created_at,

@@ -231,6 +231,7 @@ mod tests {
             "reauthentication_required",
             "unauthenticated",
             "not_found",
+            "moderator_recused",
             "report_version_stale",
             "report_decision_mismatch",
             "last_seat_confirmation_required",

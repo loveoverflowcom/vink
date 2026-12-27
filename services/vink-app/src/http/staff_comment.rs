@@ -13,7 +13,7 @@ use super::auth::staff::StaffAdmin;
 use super::proto::{rfc3339, vink::staff::moderation::v1 as pb};
 use super::wire::{ToProto, Wired};
 use super::{ApiError, AppState};
-use crate::application::moderation::StaffPerson;
+use crate::application::moderation::{ModerationActionError, StaffPerson};
 use crate::domain::discussion::body::CommentFormat;
 use crate::persistence::moderation::comment::{self, StaffComment};
 
@@ -62,7 +62,13 @@ async fn read(
     Path(raw): Path<String>,
 ) -> Result<Wired<StaffCommentDto>, ApiError> {
     let pool = state.vink.store().pool();
-    let comment = comment::staff_comment(pool, admin.principal, comment_id(&raw)?).await?;
+    let comment = comment::staff_comment(pool, admin.principal, comment_id(&raw)?)
+        .await
+        .map_err(|error| match error {
+            ModerationActionError::Forbidden("staff_ineligible") => ApiError::StaffIneligible,
+            ModerationActionError::Forbidden("moderator_recused") => ApiError::ModeratorRecused,
+            other => other.into(),
+        })?;
     Ok(Wired(comment.into()))
 }
 

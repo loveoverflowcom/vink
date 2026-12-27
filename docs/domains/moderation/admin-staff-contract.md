@@ -98,6 +98,7 @@ trạng thái tài khoản **hiện tại**. Vai trò `actor_role` lấy từ c�
 | `Appeal` | `appellant`, `title` | — |
 | `ReportEvent`, `StaffReportData` | `actor`, `reporter` | — |
 | `Member`, `Seat`, `CommentQueueEntry` | `avatar`; `Seat` thêm `handle` | Chưa chọn ảnh, chưa có địa chỉ hoặc tài khoản đã xóa |
+| `StaffComment` | `work_author`, `author` | Không bao giờ vắng — nếu một trong hai tài khoản đã xóa, endpoint trả `404` |
 
 - Tài khoản đã xóa chỉ còn `principal_id`, nhãn “Tài khoản đã xóa” và `standing = "deleted"`.
 - Sự kiện báo cáo chỉ ghi `moderator_grant_id`. Không có quyền này thì Nhật ký để trống
