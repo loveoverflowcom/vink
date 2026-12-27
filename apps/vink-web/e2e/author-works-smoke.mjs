@@ -129,7 +129,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         time.dateTime==='2026-11-15T12:00:00Z' && time.title.includes(new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(time.dateTime))) && !/GMT|UTC/.test(time.textContent);
     })()`), '#410 untitled works use an italic placeholder and retain the authoritative timestamp');
     check(await page.eval(`document.querySelector('#draft-row-${works[5].work_id} .vk-author-work__status').querySelector('[title="Chỉ mình tôi"]') && document.querySelector('#draft-row-${works[5].work_id}').textContent.includes('Không có bản nháp để sửa') && !document.querySelector('#draft-row-${works[5].work_id} a')`), 'a private work without a draft has truthful status and no fabricated editor target');
-    check(await page.eval(`document.querySelector('#draft-row-${works[0].work_id}').textContent.includes('Đã đăng · Có bản sửa') && document.querySelector('#draft-row-${works[2].work_id}').textContent.includes('không được duyệt') && document.querySelector('#draft-row-${works[6].work_id}').textContent.includes('Đã ẩn')`), 'public pointer coexists with pending/rejected newer revisions and withdrawn status');
+    check(await page.eval(`document.querySelector('#draft-row-${works[0].work_id}').textContent.includes('Đã đăng · Có bản sửa') && document.querySelector('#draft-row-${works[2].work_id}').textContent.includes('Không được duyệt') && document.querySelector('#draft-row-${works[6].work_id}').textContent.includes('Đã ẩn')`), 'public pointer coexists with pending/rejected newer revisions and withdrawn status');
     check(await page.eval(`document.querySelector('#draft-row-${works[4].work_id}').querySelector('[title="Chưa tải được số Thấm"]') && document.querySelector('#draft-row-${works[4].work_id} .vk-draft-row__link')?.getAttribute('href')==='/w/${works[4].work_id}' && document.querySelector('#draft-row-${works[4].work_id} [data-testid=author-work-edit]')?.getAttribute('href')==='/desk/${works[4].work_id}'`), 'unavailable metrics keep the read link and Sửa usable');
     check(await page.eval(`(() => {
       const list = document.querySelector('#draft-results');
@@ -158,119 +158,137 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const editOk = workId === '${works[5].work_id}' ? !edit : edit?.getAttribute('href') === '/desk/' + workId && edit.textContent.trim() === 'Sửa';
       const flat = links.every(a => !a.querySelector('a, button')) && !row.querySelector('.vk-author-work__reader') && !links.some(a => a.textContent.trim() === 'Đọc');
       if (!viewOk || !editOk || !flat) return false;
-      if (workId === '${works[1].work_id}') return buttons.length === 0;
+      const noteLink = row.querySelector('a[data-testid=author-work-note]');
+      if (workId === '${works[1].work_id}') return buttons.length === 0 && !noteLink;
+      if (noteLink) {
+        return buttons.length === 0 && noteLink.id === 'desk-review-note-' + workId &&
+          noteLink.getAttribute('href') === '/desk?review=' + workId &&
+          Boolean(noteLink.querySelector('svg[data-icon=arrow-forward][aria-hidden=true]'));
+      }
       return buttons.length === 1 && review.id === 'desk-review-trigger-' + workId &&
         review.classList.contains('vk-ui-button--text') &&
         Boolean(review.querySelector('svg[data-icon=verified-user-outline][aria-hidden=true]')) &&
         review.getAttribute('aria-haspopup') === 'dialog' && review.textContent.trim() === 'Xem kiểm duyệt';
-    })`), '#1153 card controls are the read link, a sibling Sửa and conditional review, without disclosure, delete or Read');
-    await page.eval(`document.querySelector('#draft-row-${works[0].work_id} button').focus()`);
-    // VDR-DESK-TABS@r1: a pending edit of a published work adds the foot strip's way on.
+    })`), '#1371 row controls are title link, optional linked strip (suppressing shield), sibling Sửa and conditional shield');
+    // VDR-DESK-TABS@r2 AC-03/AC-04: pending edit of published work renders whole linked strip
+    // with short sentence, SR detail, trailing arrow, and no duplicate shield.
     check(await page.eval(`(() => {
       const row = document.querySelector('#draft-row-${works[0].work_id}');
-      const card = row.querySelector('.vk-author-work'), note = row.querySelector('[data-testid=author-work-note]');
-      const shield = row.querySelector('button');
+      const card = row.querySelector('.vk-author-work'), note = row.querySelector('a[data-testid=author-work-note]');
+      const sr = note?.querySelector('.vk-author-work__note-body .vk-ui-visually-hidden');
       return card.dataset.review === 'waiting' && note?.dataset.tone === 'waiting' &&
-        note.textContent.startsWith('Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.') &&
-        note.querySelector('a')?.getAttribute('href') === '/desk?review=${works[0].work_id}' &&
-        !row.querySelector('.vk-author-work__status').textContent.includes('Bản mới chờ duyệt') &&
-        !shield.hasAttribute('title') && document.getElementById(shield.id + '-tooltip')?.textContent === 'Xem kiểm duyệt: có bản đang chờ' &&
-        shield.getAttribute('aria-label').endsWith(': có bản đang chờ') && shield.getBoundingClientRect().width >= 48;
-    })()`), 'VDR-DESK-TABS Q1: the pending edit reads in the strip and on the shield, not as a badge');
-    await checkHover(page, check, ['#draft-row-' + works[0].work_id + ' .vk-author-work__note-link']);
+        note.id === 'desk-review-note-${works[0].work_id}' &&
+        note.getAttribute('href') === '/desk?review=${works[0].work_id}' &&
+        note.textContent.includes('Bản sửa đang chờ duyệt') &&
+        sr?.textContent.includes('Người đọc vẫn thấy bản đang đăng.') &&
+        Boolean(note.querySelector('svg[data-icon=arrow-forward]')) &&
+        row.querySelectorAll('button').length === 0 &&
+        !row.querySelector('.vk-author-work__status').textContent.includes('Bản mới chờ duyệt');
+    })()`), 'AC-03/AC-04: pending edit reads in the linked strip with short text, SR detail, arrow, and no shield');
+    await checkHover(page, check, ['#desk-review-note-' + works[0].work_id]);
+    // AC-07: Tab order on linked-strip row: title → review note → Sửa → next title link.
+    await page.eval(`document.querySelector('#draft-row-${works[0].work_id} .vk-draft-row__link').focus()`);
     await page.key('Tab');
-    check(await page.eval(`document.activeElement?.matches('#draft-row-${works[0].work_id} .vk-author-work__note-link')`),
-      'VDR-DESK-TABS Tab moves from the shield to the strip link');
+    check(await page.eval(`document.activeElement?.id === 'desk-review-note-${works[0].work_id}'`),
+      'AC-07 Tab moves from title link to the review strip');
+    await page.key('Tab');
+    check(await page.eval(`document.activeElement?.matches('#draft-row-${works[0].work_id} [data-testid=author-work-edit]')`),
+      'AC-07 Tab moves from review strip to Sửa');
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[1].work_id} .vk-draft-row__link')`),
-      '#810 Tab then moves to the next read link');
+      'AC-07 Tab moves from Sửa (no shield) to the next title link');
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[1].work_id} [data-testid=author-work-edit]')`),
       '#1153 Sửa follows its read link');
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[2].work_id} .vk-draft-row__link')`),
       '#810 row without review has no further tab stop');
+    // Check a row with review context and no linked strip keeps Tab order: title → Sửa → shield.
+    const shieldRow = await page.eval(`(() => {
+      const row = [...document.querySelectorAll('#draft-results [data-testid=draft-row]')].find(r => r.querySelector('button[id^="desk-review-trigger-"]'));
+      return row ? { rowId: row.id, hasEdit: Boolean(row.querySelector('[data-testid=author-work-edit]')), shieldId: row.querySelector('button[id^="desk-review-trigger-"]').id } : null;
+    })()`);
+    if (shieldRow) {
+      await page.eval(`document.querySelector('#${shieldRow.rowId} .vk-draft-row__link, #${shieldRow.rowId} [data-testid=author-work-edit], #${shieldRow.shieldId}')?.focus()`);
+      if (shieldRow.hasEdit) {
+        await page.eval(`document.querySelector('#${shieldRow.rowId} .vk-draft-row__link')?.focus()`);
+        await page.key('Tab');
+        check(await page.eval(`document.activeElement?.matches('#${shieldRow.rowId} [data-testid=author-work-edit]')`),
+          'AC-07 shield row Tab moves from title to Sửa');
+        await page.key('Tab');
+      }
+      check(await page.eval(`document.activeElement?.id === '${shieldRow.shieldId}'`),
+        'AC-07 shield row keeps shield after Sửa');
+    }
     check(await page.eval(`(() => {
       const row=document.querySelector('#draft-row-${works[0].work_id}');
       const title=row.querySelector('.vk-draft-row__title'), metadata=row.querySelector('.vk-author-work__status');
-      const editor=row.querySelector('.vk-draft-row__link');
-      return editor.contains(title) && editor.contains(metadata) && !row.querySelector('.vk-author-work__reader') &&
-        editor.getAttribute('href')==='/w/${works[0].work_id}';
-    })()`), '#1153 the read link covers status, title and metrics with no sibling Read link');
+      const main=row.querySelector('.vk-draft-row__link'), metrics=row.querySelector('[data-testid=author-work-metrics]');
+      return title.contains(main) && !main.contains(metadata) && !main.contains(metrics) &&
+        !row.querySelector('.vk-author-work__reader') && main.getAttribute('href')==='/w/${works[0].work_id}';
+    })()`), 'AC-07 main link encloses only the title; status and metrics stay outside');
     // Compare the resting row independently of the prior pointer position.
     await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
     await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
+    await page.viewport(1440, 900);
+    await page.eval(`document.documentElement.dataset.theme='light';document.documentElement.style.fontSize='100%';document.activeElement?.blur();scrollTo(0,0)`);
+    await page.eval(`document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
     check(await page.eval(`(() => {
+      const rows=[...document.querySelectorAll('#draft-results > [data-testid=draft-row]')];
       const cards=[...document.querySelectorAll('.vk-author-work')], first=cards[0];
       const [tham,comments,views]=first.querySelectorAll('.vk-author-work__count');
-      const shape=getComputedStyle(first);
+      const shape=getComputedStyle(first), metricsStyle=getComputedStyle(first.querySelector('[data-testid=author-work-metrics]'));
+      const rEdit=first.querySelector('[data-testid=author-work-edit]').getBoundingClientRect();
       const rT=tham.getBoundingClientRect(), rC=comments.getBoundingClientRect(), rV=views.getBoundingClientRect();
       const labels=[...first.querySelectorAll('.vk-author-work__label')];
       const zeroViews=document.querySelector('#draft-row-${works[2].work_id} [data-testid=author-work-views]');
       const list = document.querySelector('#draft-results');
-      const controls = document.querySelector('.vk-draft-controls');
-      const space = list.getBoundingClientRect().top - controls.getBoundingClientRect().bottom;
-      return parseFloat(shape.borderRadius) === 20 && shape.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
-        shape.backgroundColor !== getComputedStyle(list.closest('.vk-main')).backgroundColor &&
-        shape.borderTopWidth === '0px' && shape.boxShadow === 'none' &&
-        getComputedStyle(list).rowGap === '8px' && space >= 16 && space <= 24 &&
+      return parseFloat(shape.borderRadius) === 0 && shape.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        shape.boxShadow === 'none' &&
+        getComputedStyle(rows[0]).borderTopWidth === '0px' &&
+        getComputedStyle(rows[1]).borderTopWidth === '1px' &&
+        getComputedStyle(list).rowGap === '0px' &&
         getComputedStyle(tham).fontVariantNumeric==='tabular-nums' &&
         getComputedStyle(views).fontVariantNumeric==='tabular-nums' &&
+        metricsStyle.fontSize === '14px' && metricsStyle.fontWeight === '400' &&
         tham.title==='0 Thấm' && comments.title==='123.456.789 nhận xét' &&
         views.title==='1.234 lượt xem, tính từ 01/12/2026' &&
         zeroViews.title==='0 lượt xem' && !zeroViews.textContent.includes('Tính từ') &&
-        rT.left < rC.left && rC.left < rV.left &&
-        tham.querySelector('[data-icon=pen-flight]').getBoundingClientRect().width===22 &&
+        rEdit.right <= rT.left && rT.left < rC.left && rC.left < rV.left &&
+        tham.querySelector('[data-icon=pen-flight]').getBoundingClientRect().width===20 &&
         comments.querySelector('[data-icon=chat-bubble-outline]').getBoundingClientRect().width===20 &&
         views.querySelector('[data-icon=visibility-outline]').getBoundingClientRect().width===20 &&
-        // VDR-DESK-TABS@r1: the waiting revision of a published work is the note strip, not a third
-        // label; the “Đã đăng” tab already names a live work, so its status is words for AT only.
         labels.length===1 && labels[0].dataset.tone==='quiet' &&
         first.querySelector('.vk-author-work__eyebrow > .vk-ui-visually-hidden[data-tone=ok]')?.textContent==='Đã đăng';
-    })()`), '#614 Desk rows: quiet surface, 20px radius, 8px gap (#1011), 16–24px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons, no visible “Đã đăng” chip');
+    })()`), 'AC-01/AC-02/AC-06: flat rows, 0px radius, 1px hairline between rows, 0px gap, left Sửa / right 20px-icon 14/400 tabular metrics, Vietnamese grouping, no visible “Đã đăng” chip');
 
-    // #1011: measure the same seven representative rows at the same viewport and font.
-    // The temporary baseline restores only the pre-R8 spacing in the live DOM; it
-    // does not replace a separate run against the original source for visual evidence.
-    await page.viewport(1440,900);
-    await page.eval(`document.documentElement.dataset.theme='light';document.documentElement.style.fontSize='100%';document.activeElement?.blur();scrollTo(0,0)`);
-    await page.eval(`document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
-    const density = await page.eval(`(() => {
-      const rows = [...document.querySelectorAll('#draft-results > [data-testid=draft-row]')];
-      const measure = () => {
-        const rects = rows.map(row => row.getBoundingClientRect());
-        return {count:rects.filter(r=>r.top>=0 && r.bottom<=innerHeight+1).length,
-          heights:rects.map(r=>Math.round(r.height)), firstTop:Math.round(rects[0].top)};
-      };
-      const after = measure(), restore = [];
-      const set = (selector, styles) => {
-        for (const el of document.querySelectorAll(selector)) {
-          restore.push([el,el.getAttribute('style')]);
-          for (const [name,value] of Object.entries(styles)) el.style.setProperty(name,value);
-        }
-      };
-      let before;
-      try {
-        set('#draft-results',{'row-gap':'var(--vk-space-3)'});
-        set('.vk-author-work > .vk-draft-row__link, .vk-author-work > .vk-draft-row__text',{'padding-block':'var(--vk-space-4)'});
-        set('.vk-author-work .vk-draft-row__text',{'gap':'var(--vk-space-2)'});
-        set('.vk-author-work__status',{'row-gap':'var(--vk-space-2)'});
-        set('.vk-author-work__metrics',{'margin-top':'var(--vk-space-1)'});
-        before=measure();
-      } finally {
-        for (const [el,style] of restore.reverse()) {
-          if (style===null) el.removeAttribute('style'); else el.setAttribute('style',style);
-        }
-      }
-      return {before,after,restored:measure()};
-    })()`);
-    console.log('#1011 same-DOM spacing comparison 1440x900 light 100%:', JSON.stringify(density));
-    check(density.after.count >= density.before.count &&
-      density.after.heights.length > 0 &&
-      density.after.heights.every((height, index) => height < density.before.heights[index]) &&
-      JSON.stringify(density.after)===JSON.stringify(density.restored),
-      '#1011 denser cards save vertical height and the candidate layout is restored');
-    await page.capture('author-works-density-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#1011-desk-card-density'});
+    // AC-05: joined Status + Sort toolbar on Đã đăng; Sort icon; active primary-container state.
+    check(await page.eval(`(() => {
+      const search = document.querySelector('#draft-search').closest('.vk-ui-search__shell');
+      const status = document.querySelector('#draft-status-trigger');
+      const sort = document.querySelector('#draft-sort-trigger');
+      const st = getComputedStyle(status), so = getComputedStyle(sort), se = getComputedStyle(search);
+      return status.dataset.value === 'all' &&
+        Boolean(sort.querySelector('svg[data-icon=sort]')) &&
+        st.backgroundColor === so.backgroundColor &&
+        st.fontSize === '13px' && st.fontWeight === '400' &&
+        so.fontSize === '13px' && so.fontWeight === '400' &&
+        parseFloat(se.borderRadius) === 24 &&
+        Math.round(sort.getBoundingClientRect().left - status.getBoundingClientRect().right) === 2;
+    })()`), 'AC-05: Đã đăng has standalone search pill and joined Status/Sort buttons (2px gap, 13/400, sort icon)');
+    const restingStatusBg = await page.eval(`getComputedStyle(document.querySelector('#draft-status-trigger')).backgroundColor`);
+    await page.click('#draft-status-trigger');
+    await page.waitFor(`document.querySelector('#draft-status [data-key="private"]')?.checkVisibility()`, 'status menu opens');
+    await page.click('#draft-status [data-key="private"]');
+    await page.waitFor(`document.querySelector('#draft-status-trigger')?.dataset.value === 'private'`, 'status filters private');
+    const activeStatusBg = await page.eval(`getComputedStyle(document.querySelector('#draft-status-trigger')).backgroundColor`);
+    check(activeStatusBg !== restingStatusBg, 'AC-05: active Status filter switches surface to primary-container');
+    await page.click('#draft-status-trigger');
+    await page.waitFor(`document.querySelector('#draft-status [data-key="all"]')?.checkVisibility()`, 'status menu reopens');
+    await page.click('#draft-status [data-key="all"]');
+    await page.waitFor(`document.querySelector('#draft-status-trigger')?.dataset.value === 'all'`, 'status resets to all');
+    await settled();
+    await page.capture('author-works-density-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#1371-flat-desk-rows'});
 
     // #706: one shared, nonvisual description; no control or empty overlay.
     await page.viewport(1440);
@@ -286,9 +304,13 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         !description.checkVisibility();
     })()`), '#706 shared semantics replaces the visible explainer without an extra control');
     const ax = await page.send('Accessibility.getFullAXTree');
-    check(ax.nodes.some(node => !node.ignored && node.role?.value === 'button' &&
-      node.name?.value?.normalize('NFC') === 'Xem kiểm duyệt của ' + title.normalize('NFC') + ': có bản đang chờ'),
-      '#810 review retains an accessible name with the work title and its waiting revision');
+    check(ax.nodes.some(node => !node.ignored && node.role?.value === 'link' &&
+      node.name?.value?.normalize('NFC').includes('Bản sửa đang chờ duyệt') &&
+      node.name?.value?.normalize('NFC').includes('Người đọc vẫn thấy bản đang đăng.')),
+      'AC-03/AC-04 pending edit review strip exposes short text and SR explanation as a link');
+    check(ax.nodes.some(node => !node.ignored && node.role?.value === 'link' &&
+      node.name?.value?.normalize('NFC') === title.normalize('NFC')),
+      'AC-07 main work link accessible name matches the title only');
     check(!ax.nodes.some(node => !node.ignored && /^(Tùy chọn|Xóa tác phẩm)/.test(node.name?.value ?? '')),
       '#810 accessibility tree has no list disclosure or delete action');
     const worksRegion = ax.nodes.find(node => node.role?.value === 'region' && node.name?.value === 'Tác phẩm của bạn');
@@ -324,13 +346,20 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       await page.eval(`document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
       await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
       const overflow = await page.eval(`(() => {
-        const wide = [...document.querySelectorAll('.vk-author-work, .vk-author-work .vk-draft-row__text, .vk-author-work__status, .vk-author-work__metrics')]
+        const wide = [...document.querySelectorAll('.vk-author-work, .vk-author-work__main, .vk-author-work__foot, .vk-author-work__note, .vk-author-work__status, .vk-author-work__metrics, .vk-draft-tools')]
           .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
           .map(e => ({ block: e.classList[0], scroll: e.scrollWidth, width: e.clientWidth }));
         if (document.documentElement.scrollWidth > innerWidth) wide.push({ block: 'document' });
         return wide;
       })()`);
       check(overflow.length === 0, `author rows reflow ${width}/${theme}/text${scale} ${JSON.stringify(overflow)}`);
+      if (width <= 390 && scale === 100) {
+        check(await page.eval(`(() => {
+          const s = document.querySelector('#draft-search').closest('.vk-draft-search').getBoundingClientRect();
+          const g = document.querySelector('.vk-draft-tools__group').getBoundingClientRect();
+          return g.top >= s.bottom - 1;
+        })()`), `AC-09 below 480px search and joined buttons sit on two rows (${width}/${theme})`);
+      }
       if (width <= 390) {
         check(await page.eval(`(() => {
           const title=document.querySelector('#draft-row-${works[0].work_id} .vk-draft-row__title');
@@ -338,7 +367,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
           return title.textContent===${JSON.stringify(title)} && style.overflow==='visible' && style.webkitLineClamp==='none';
         })()`), `#1011 full NFD title at rest ${width}/${theme}/text${scale}`);
       }
-      await page.capture(`author-works-${width}-${theme}-${scale}`,{boundary:'fabricated-author-summary-real-hydration',scenario:'#514-work-views-r3-reflow'});
+      await page.capture(`author-works-${width}-${theme}-${scale}`,{boundary:'fabricated-author-summary-real-hydration',scenario:'#1371-flat-desk-reflow'});
     }
     await page.viewport(390);await page.eval(`document.documentElement.dataset.theme='dark';document.documentElement.style.fontSize='200%';document.querySelector('#draft-row-${works[5].work_id}').scrollIntoView({block:'center'})`);
     await page.capture('author-works-no-draft-390-dark-200',{boundary:'fabricated-author-summary-real-hydration',scenario:'#514-private-historical-without-draft'});

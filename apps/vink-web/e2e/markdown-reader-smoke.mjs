@@ -329,7 +329,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const resubmitted = await submit(r2.data.revision_id, publicState.data.generation, 'markdown-reader-submit-r2');
     check(resubmitted.status === 200 && (await request(reviewer, readerAPI, { etag: live.etag })).status === 304, 'r1 remains current while r2 waits for a decision');
     await page.goto(author + '/desk');
-    const reviewTrigger = `#desk-review-trigger-${work}`;
+    const reviewTrigger = `#desk-review-note-${work}`;
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một bản khác đang công khai')`, '#706 r2 pending preserves r1 public pointer');

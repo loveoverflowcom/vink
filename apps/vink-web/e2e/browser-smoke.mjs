@@ -3765,13 +3765,13 @@ async function draftR6Hierarchy(page) {
       const rows=[...document.querySelectorAll('.vk-draft-row__link')], list=document.querySelector('#draft-results');
       return !document.querySelector('#resume, #resume-title-toggle') && document.documentElement.scrollWidth<=innerWidth &&
         getComputedStyle(list).backgroundColor==='rgba(0, 0, 0, 0)' && rows.every((row,i)=>
-          getComputedStyle(row.closest('.vk-author-work')).backgroundColor!=='rgba(0, 0, 0, 0)' &&
-          getComputedStyle(row.closest('.vk-author-work')).borderRadius==='20px' &&
+          getComputedStyle(row.closest('.vk-author-work')).backgroundColor==='rgba(0, 0, 0, 0)' &&
+          getComputedStyle(row.closest('.vk-author-work')).borderRadius==='0px' &&
           row.getAttribute('href')==='/desk/'+${JSON.stringify(cards)}[i].work_id+'/read' &&
-          row.querySelector('.vk-draft-row__title').textContent===${JSON.stringify(cards)}[i].title &&
-          !row.textContent.includes('Phiên bản') && getComputedStyle(row).paddingLeft===getComputedStyle(row).paddingRight &&
+          row.textContent===${JSON.stringify(cards)}[i].title &&
+          !row.textContent.includes('Phiên bản') &&
           row.querySelectorAll('a,button,input').length===0);
-    })()`), `#213 ${width}/${scale}/${theme}: quiet rounded row surfaces, no resume, full Unicode titles and exact IDs (#614)`);
+    })()`), `#1371 ${width}/${scale}/${theme}: flat rows on page bg, no resume, full Unicode titles and exact IDs`);
     await page.eval(`document.querySelector('#drafts').scrollIntoView({block:'start'})`);
     await page.capture(`r6-list-${width}-${scale}-${theme}`);
     await textContrast(page, theme, 'desk');
@@ -3781,10 +3781,10 @@ async function draftR6Hierarchy(page) {
     await page.eval(`document.querySelector('.vk-draft-row__link').focus()`);
     await page.key('Tab'); await page.key('Tab', SHIFT);
     check(await page.eval(`(() => {
-      const row=document.querySelector('.vk-draft-row__link'), t=row.querySelector('.vk-draft-row__title');
+      const row=document.querySelector('.vk-draft-row__link'), t=row.closest('.vk-draft-row__title');
       return document.activeElement===row && row.matches(':focus-visible') && getComputedStyle(t).overflow==='visible' &&
-        t.textContent===${JSON.stringify(title)} && parseFloat(getComputedStyle(row).outlineWidth)>=2;
-    })()`), '#213 full NFD title expands on keyboard focus, including forced colors');
+        t.textContent===${JSON.stringify(title)} && parseFloat(getComputedStyle(row, '::after').outlineWidth)>=2;
+    })()`), '#1371 full NFD title expands with ::after focus ring on keyboard focus, including forced colors');
     await page.capture(`r6-focus-${forced?'forced-colors':'normal'}`);
   }
   check(gate.requests.length===1 && gate.requests.every(u=>new URL(u).searchParams.get('limit')==='24'), '#213 one bounded head GET, zero Recent/1 resume reads');

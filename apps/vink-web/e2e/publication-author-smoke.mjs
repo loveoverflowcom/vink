@@ -1198,7 +1198,7 @@ async function rest(env) {
   console.log('  r1 stays public while r2 waits and is rejected:');
   const sentNew = await sendRevision(env, reopen);
   check(!sentNew.review && !sentNew.editor && sentNew.published &&
-    sentNew.note.startsWith('Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
+    sentNew.note.startsWith('Bản sửa đang chờ duyệt'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
   await author.eval('history.back()');
   await author.waitFor(`location.pathname === '/desk/${work}' && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'Back reopens the editor of r2');
   const two = await stateOf(author, work);
@@ -1255,7 +1255,7 @@ async function rest(env) {
   await author.waitFor(`location.pathname === '/desk' && ['', '?tab=drafts'].includes(location.search) && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
   const wire = new Wire(author);
   try {
-    const trigger = `#desk-review-trigger-${work}`;
+    const trigger = `#desk-review-note-${work}`;
     await author.goto(`${base}/desk`);
     await author.waitFor(`document.querySelector('${trigger}')`, 'the work has its own review trigger');
     const countDetails = () => wire.count('GET', '/publication/review') +

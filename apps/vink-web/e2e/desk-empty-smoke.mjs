@@ -315,7 +315,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
     loader = (await page.send('Page.getFrameTree')).frameTree.frame.loaderId;
     const initial = await gate.next('gets');
     await page.waitFor(`document.querySelector('[data-testid=draft-loading]')`, 'held initial read');
-    await page.waitFor(`document.querySelector('[data-testid=draft-loading] [data-shown=true] .vk-ui-skeleton--card')`, '#411 a held read shows the UIS-03 skeleton');
+    await page.waitFor(`document.querySelector('[data-testid=draft-loading] [data-shown=true] .vk-ui-skeleton--work-row')`, '#411 a held read shows the UIS-03 skeleton');
     await page.capture('desk-loading-held-390', {scenario:'#411-initial-load',target:'[data-testid=draft-loading]',boundary:'intercepted-private-summary-transport'});
     check(network.length === 0 && await page.eval(`!document.querySelector('[data-testid=draft-empty], [data-testid=draft-no-results], #create-draft')`), '#259 loading requests no artwork and claims no empty corpus');
     await watchNodes(page, 'searchRemoved', '#draft-search', 'removedNodes');

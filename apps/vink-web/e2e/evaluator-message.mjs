@@ -1032,7 +1032,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         }
       }
       await page.goto(`${base}/desk${deskSearch}`);
-      const trigger = `#desk-review-trigger-${work}`;
+      const trigger = rejected ? `#desk-review-note-${work}` : `#desk-review-trigger-${work}`;
       await page.waitFor(`document.querySelector('${trigger}')`, 'work card in Desk');
       if (!rejected) {
         const list = (await get(page, '/api/v1/author/works?limit=24')).body;

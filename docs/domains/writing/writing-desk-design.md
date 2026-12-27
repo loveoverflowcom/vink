@@ -47,20 +47,23 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    Hai trạng thái có tác phẩm và kho rỗng dùng chung thanh gợi mở này, luôn tạo bản thảo Markdown.
    Khi mất ACK, “Tải lại danh sách” và “Viết thêm” giữ thứ tự đối soát của luồng tạo.
 
-## Hai tab và thẻ v3
+## Hai tab và hàng phẳng Bàn viết
 
-[`VDR-DESK-TABS@r1`](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) (`PRODUCT_CONFIRMED`, 18/12/2026; bản có hiệu lực nay là [r2](../../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml))
-chia danh sách thành “Đã đăng” và “Bản nháp” theo lịch sử công khai, chỉ cho lọc và tìm ở “Đã đăng”,
-và đổi thẻ sang v3 PA2. LayoutSpec ở [§5.5](../../design-system/application-layout.md#55-hai-tab-và-thẻ-tác-phẩm-v3-vdr-desk-tabsr1).
+[`VDR-DESK-TABS@r2`](../../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) (`PRODUCT_CONFIRMED`, 26/12/2026;
+kế thừa hai tab của [r1](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml)) chia danh sách thành “Đã đăng”
+và “Bản nháp” theo lịch sử công khai, chỉ cho tìm và lọc trạng thái ở “Đã đăng” (giữ Sắp xếp ở cả hai tab), và
+chuyển sang hàng phẳng trên `bg-page`. LayoutSpec ở
+[§5.5](../../design-system/application-layout.md#55-hai-tab-và-thẻ-tác-phẩm-v3-vdr-desk-tabsr1) và
+[work-list-design.md](../discovery/work-list-design.md#bàn-viết).
 
 | Phần | Hiện trạng |
 | --- | --- |
 | `tab=published\|drafts`, `tab_counts` (chỉ ở trang đầu có tab) và cursor riêng theo tab trên `/api/v1/author/works` | `persistence-api`: [lineage](../../../services/vink-app/src/persistence/author_works.rs) dùng `publications`, `review_withdrawn_revision_id` và `work_first_publications`; proto `AuthorWorkTabCounts` |
-| Trích đoạn riêng của tác giả trên thẻ | `persistence-api` + `web`: `public_excerpt` trên bản nháp; nháp đọc lỗi chỉ mất trích đoạn |
-| Tablist, lọc/tìm chỉ ở “Đã đăng”, `/desk?tab=drafts` | `web`: [DeskTabs](../../../apps/vink-web/src/pages/desk/works.rs); URL giữ tab, hộp kiểm duyệt (`?review=`) không đổi tab bên dưới |
+| Trích đoạn riêng của tác giả trên hàng | `persistence-api` + `web`: `public_excerpt` trên bản nháp; nháp đọc lỗi chỉ mất trích đoạn |
+| Tablist, tìm/lọc chỉ ở “Đã đăng”, Sắp xếp ở cả hai tab, `/desk?tab=drafts` | `web`: [DeskTabs](../../../apps/vink-web/src/pages/desk/works.rs); URL giữ tab, hộp kiểm duyệt (`?review=`) không đổi tab bên dưới; `#draft-tools` dùng cặp nút nối Trạng thái/Sắp xếp ở “Đã đăng” và nút Sắp xếp riêng (`icon=sort`) ở “Bản nháp” |
 | Quay về đúng tab | `web`: nút “Bàn viết” của trình soạn và trang đọc nháp, lối về sau khi gửi duyệt, xoá bài hay đóng kiểm duyệt mở tab tác giả vừa xem trong phiên trang ([`DeskReturn`](../../../apps/vink-web/src/pages/desk.rs)); bài mới tạo về “Bản nháp”. Tải lại trang thì mở tab mặc định. r1 không nói về lối về; đây là lựa chọn triển khai, chờ chủ sản phẩm xem lại |
 | Quay về đúng chỗ trong danh sách | `web`: mở một bài từ danh sách rồi quay lại (Back hoặc nút “Bàn viết”) thì giữ tên đang lọc, trạng thái, sắp xếp; hàng vừa mở nằm đúng vị trí cũ trên màn hình và nhận focus, kể cả khi hàng ở trang đã tải thêm (#1153 AC-06, cùng [`DeskReturn`](../../../apps/vink-web/src/pages/desk.rs)). Chỉ giữ trong bộ nhớ của trang, theo từng phiên tài khoản; tải lại trang thì bỏ lọc. Hàng không còn hoặc thuộc phần sau 10 trang đầu thì mở ở đầu danh sách |
-| Thẻ v3: dòng đầu, khiên theo tone, dải ghi chú | `web`: [AuthorWorkRow](../../../packages/ui-system/patterns/leptos/src/author_work.rs), [adapter](../../../apps/vink-web/src/ui/adapters.rs) |
+| Hàng phẳng, dải báo liên kết, khiên và phục hồi tiêu điểm (#1371) | `web`: [AuthorWorkRow](../../../packages/ui-system/patterns/leptos/src/author_work.rs), [adapter](../../../apps/vink-web/src/ui/adapters.rs), [DeskReview](../../../apps/vink-web/src/pages/desk_review.rs). Liên kết nhan đề phủ hàng bằng `::after` (`CHOICE-01 A`); dải báo một câu ngắn (giải thích giữ cho trình đọc màn hình), khi có đích kiểm duyệt thì cả dải là liên kết có mũi tên và ẩn khiên. Khung chờ dùng `SkeletonShape::WorkRow` |
 | Thể loại trên dòng đầu | `NOT_IMPLEMENTED`: danh sách riêng chưa đọc thẻ chủ đề của bản nháp |
 | Không có chip “Đã đăng” | `web`: tab đã nói trạng thái nên bài đang công khai chỉ giữ chữ “Đã đăng” cho trình đọc màn hình; theo yêu cầu của chủ sản phẩm ngày 20/12/2026, khớp artboard DeskTabs |
 | Phần dùng chung ở Khám phá và hồ sơ | `persistence-api` + `web`: [PublicWorkStats](../../../packages/ui-system/patterns/leptos/src/work_card.rs) (số rút gọn, số 0 chỉ còn icon) trên thẻ Khám phá, Đang theo dõi và hồ sơ; Khám phá đã chuyển sang [hàng phẳng](../discovery/work-list-design.md) với tác giả và số liệu ở cuối hàng (#1346); hồ sơ giữ cỡ chữ và số dòng trích đoạn của #587 |

@@ -161,14 +161,15 @@ export async function firstDraftFormat(page, { args, check }) {
       !nodes.some(node => /Định dạng bản thảo|AsciiDoc|Đổi định dạng/.test(node.name?.value ?? '')),
       '#1141 populated Desk exposes a single direct write action');
     check(nodes.some(node => node.role?.value === 'link' &&
-      node.name?.value?.includes(label) && node.name.value.includes('Bản nháp')),
-      '#842 the Vietnamese visibility status reaches the Editor link accessible name ' + stage);
+      node.name?.value?.trim() === label),
+      '#1371 main link accessible name matches the title only ' + stage);
     check(await page.eval(`(() => {
       const card = document.querySelector('${row}'), pen = document.querySelector('${link}');
-      return card.querySelector('[title="Bản nháp"]') && !card.querySelector('[data-icon=lock-outline], .vk-author-work__metrics') &&
-        pen.getAttribute('href') === '/desk/${id}' && !pen.innerText.trim() &&
+      return card.querySelector('.vk-author-work__status')?.textContent.includes('Bản nháp') &&
+        !card.querySelector('[data-icon=lock-outline], [data-icon=insert-drive-file-outline], .vk-author-work__metrics') &&
+        pen.getAttribute('href') === '/desk/${id}' && pen.innerText.trim() === 'Sửa' &&
         pen.title === 'Sửa ' + ${JSON.stringify(label)} && pen.title === pen.ariaLabel;
-    })()`), '#1189 the draft has an accessible pen and no lock or metrics ' + stage);
+    })()`), '#1371 the draft shows only the date visually, keeps AT “Bản nháp”, visible Sửa, and no lock or metrics ' + stage);
     const stamp = await page.eval(`(() => {
       const time = document.querySelector('${row} time');
       return { visible: document.visibilityState, label: time.textContent, instant: time.dateTime,
