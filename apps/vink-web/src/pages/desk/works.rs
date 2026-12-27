@@ -459,7 +459,13 @@ fn row_id(work_id: &str) -> String {
 fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
     use wasm_bindgen::JsCast;
 
-    if event.ctrl_key() || event.meta_key() || event.shift_key() {
+    if event.default_prevented()
+        || event.button() != 0
+        || event.ctrl_key()
+        || event.meta_key()
+        || event.shift_key()
+        || event.alt_key()
+    {
         return None;
     }
     let link = event
@@ -468,6 +474,19 @@ fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
         .ok()?
         .closest("a[href]")
         .ok()??;
+    // Chromium also sends a click after dragging to select link text. Keep that selection
+    // without navigating or recording a return position. Keyboard activations have detail 0.
+    if event.detail() > 0
+        && link.matches(".vk-draft-row__link").unwrap_or(false)
+        && let Some(selection) = window().get_selection().ok().flatten()
+        && !selection.is_collapsed()
+        && selection
+            .anchor_node()
+            .is_some_and(|node| link.contains(Some(&node)))
+    {
+        event.prevent_default();
+        return None;
+    }
     if link
         .dyn_ref::<web_sys::HtmlAnchorElement>()
         .is_none_or(|a| a.pathname() == crate::routes::DESK_PATH)

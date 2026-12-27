@@ -340,8 +340,16 @@ pub(super) fn recover_desk_focus(
             return;
         }
         let document = document();
+        // When the invoker was removed, Chrome can still report the closed sheet's
+        // title as active until the next layout. Only respect focus outside that sheet.
         if document.active_element().is_some_and(|element| {
-            !matches!(element.tag_name().as_str(), "BODY" | "HTML") && element.id() != "noi-dung"
+            !matches!(element.tag_name().as_str(), "BODY" | "HTML")
+                && element.id() != "noi-dung"
+                && element
+                    .closest("#desk-review:not([open])")
+                    .ok()
+                    .flatten()
+                    .is_none()
         }) {
             return;
         }
