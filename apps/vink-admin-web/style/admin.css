@@ -318,7 +318,7 @@ body {
   overflow-wrap: anywhere;
   font-size: var(--vk-type-section-size);
   line-height: var(--vk-type-section-line-height);
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
 }
 
 .vk-admin-group-card:has(.vk-admin-group-card__fact:not(:empty)) .vk-admin-group-card__label { grid-row: 1; }
@@ -388,7 +388,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.vk-admin-person__name { font-weight: 600; }
+.vk-admin-person__name { font-weight: var(--vk-type-section-weight); }
 
 .vk-admin-person__handle {
   margin: 0;
@@ -560,11 +560,8 @@ body {
 .vk-admin-filters :is(.vk-ui-input, select) { min-block-size: 3.25rem; }
 #audit-results .vk-ui-region { padding-block-start: 0; }
 
-.vk-admin-filters-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--vk-space-2);
+.vk-admin-filters-toggle .vk-ui-action { inline-size: 100%; }
+.vk-admin-filters-toggle .vk-ui-button {
   inline-size: 100%;
   min-block-size: 48px;
   padding: var(--vk-space-2) var(--vk-space-4);
@@ -573,17 +570,17 @@ body {
   background: var(--vk-surface-container-low);
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
   text-align: start;
-  cursor: pointer;
 }
-
-.vk-admin-filters-toggle:focus-visible {
-  outline: 2px solid var(--vk-focus-ring);
-  outline-offset: 2px;
+.vk-admin-filters-toggle .vk-ui-button__label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
 }
-
-.vk-admin-filters-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.vk-admin-filters-toggle [aria-expanded="true"] svg { transform: rotate(180deg); }
 
 /* The list of people lies over the filters below it, so nothing moves while the Admin types. */
 .vk-admin-picker {
@@ -818,7 +815,7 @@ body {
   gap: var(--vk-space-2) var(--vk-space-3);
 }
 
-.vk-admin-card-title .vk-admin-pill { margin: 0; gap: var(--vk-space-1); font-weight: 400; }
+.vk-admin-card-title .vk-admin-pill { margin: 0; gap: var(--vk-space-1); font-weight: var(--vk-type-caption-weight); }
 
 .vk-admin-names {
   display: grid;
@@ -1834,6 +1831,8 @@ body {
   gap: var(--vk-space-3);
   min-inline-size: 0;
 }
+/* The queue keeps the page rhythm it had before the panel wrapped it. */
+#mod-panel { gap: var(--vk-space-6); }
 
 #fb-stale-reload,
 .vk-admin-decision__actions .vk-ui-button {

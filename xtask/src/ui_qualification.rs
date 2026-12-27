@@ -307,6 +307,13 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
 
 const PRODUCT_SOURCES: [&str; 2] = ["apps/vink-web/src", "apps/vink-admin-web/src"];
 
+/// The one control a product still draws itself, by file and tag. `OptionCards` puts a description
+/// under each radio, which `RadioGroup` cannot; it leaves this list when vink-ui offers that.
+const NATIVE_CONTROL: (&str, &str) = (
+    "apps/vink-admin-web/src/moderation/shared.rs",
+    "<input type=\"radio\" id=input.clone() name=id",
+);
+
 /// Buttons, fields and links that look like buttons come from vink-ui. A native control, or the
 /// button's class on any other element, would keep its own copy of states, address rule and look.
 fn check_shared_controls(root: &Path, problems: &mut Vec<String>) {
@@ -317,7 +324,14 @@ fn check_shared_controls(root: &Path, problems: &mut Vec<String>) {
     for dir in PRODUCT_SOURCES {
         for file in files(&root.join(dir), "rs") {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let (path, control) = NATIVE_CONTROL;
+            let own = file
+                .strip_prefix(root)
+                .is_ok_and(|file| file == Path::new(path));
             for (i, line) in text.lines().enumerate() {
+                if own && line.trim_start().starts_with(control) {
+                    continue;
+                }
                 if ["<button", "<input", "<select", "<textarea"]
                     .iter()
                     .any(|tag| line.contains(tag))
@@ -354,7 +368,7 @@ fn borrows_button_class(line: &str) -> bool {
 const ADMIN_CSS: &str = "apps/vink-admin-web/style/admin.css";
 /// Hand-written type sizes, weights and radii still in the Admin stylesheet (#1369). Lower this
 /// number with every value that moves to a `--vk-*` token; it never goes up.
-const ADMIN_LITERALS: usize = 24;
+const ADMIN_LITERALS: usize = 22;
 
 fn check_admin_literals(css: &str, problems: &mut Vec<String>) {
     let found = admin_literals(css);
@@ -1375,13 +1389,21 @@ mod tests {
             "packages/ui-system/patterns/leptos/src/c.rs",
             "view! { <LinkButton href=x>\"Sửa\"</LinkButton> }\n#[cfg(test)]\nmod tests { const X: &str = \"class=vk-ui-button\"; }\n",
         );
+        // The listed radio passes only in its own file, and only that tag.
+        let (listed, control) = NATIVE_CONTROL;
+        let radio = format!("view! {{\n  {control} value=key />\n");
+        write(listed, &format!("{radio}<input type=\"text\" /> }}\n"));
+        write("apps/vink-web/src/z.rs", &format!("{radio}}}\n"));
         let mut problems = vec![];
         check_shared_controls(dir.path(), &mut problems);
+        problems.sort();
         assert_eq!(
             problems,
             [
                 "apps/vink-admin-web/src/a.rs:2: migrated app must use shared controls",
+                "apps/vink-admin-web/src/moderation/shared.rs:3: migrated app must use shared controls",
                 "apps/vink-web/src/b.rs:2: use `Button` or `LinkButton`, not its class",
+                "apps/vink-web/src/z.rs:2: migrated app must use shared controls",
             ]
         );
     }

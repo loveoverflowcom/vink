@@ -14,7 +14,7 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::hooks::use_location;
 use leptos_router::path;
 use vink_ui::{
-    AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, IconName, LoadingView,
+    AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, IconName, LinkButton, LoadingView,
     NavDestination, NavigationRail, Stack, Text, TopBar, TypeRole, UiRoot,
 };
 
@@ -378,9 +378,9 @@ fn Ineligible() -> impl IntoView {
                     />
                 </div>
             })}
-            <a id="staff-to-product" class=ButtonVariant::Tonal.classes() href=PRODUCT_ORIGIN>
-                <span class="vk-ui-button__label">"Về vink.forum"</span>
-            </a>
+            <LinkButton attr:id="staff-to-product" variant=ButtonVariant::Tonal href=PRODUCT_ORIGIN>
+                "Về vink.forum"
+            </LinkButton>
             <Button id="staff-ineligible-logout" variant=ButtonVariant::Text leading=IconName::Logout
                 on_press=move |_| {
                     leptos::task::spawn_local(async move {

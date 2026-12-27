@@ -155,12 +155,14 @@ pub fn AuditLogPage() -> impl IntoView {
             </header>
 
             // Only a narrow page folds the filters away; CSS shows them at once on a wide one.
-            <button type="button" id="audit-filters-toggle" class="vk-admin-filters-toggle"
-                aria-controls="audit-filters" aria-expanded=move || filters_open.get().to_string()
-                on:click=move |_| filters_open.update(|open| *open = !*open)>
-                <span>"Lọc nhật ký"</span>
-                <Icon name=IconName::ExpandMore />
-            </button>
+            <div class="vk-admin-filters-toggle">
+                <Button id="audit-filters-toggle" variant=ButtonVariant::Text
+                    controls="audit-filters" expanded=filters_open
+                    on_press=move |()| filters_open.update(|open| *open = !*open)>
+                    <span>"Lọc nhật ký"</span>
+                    <Icon name=IconName::ExpandMore />
+                </Button>
+            </div>
             <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
                 data-open=move || filters_open.get().to_string()
                 on:submit=move |ev| {

@@ -7,8 +7,8 @@ use vink_patterns::viewer_calendar_day;
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, Dialog, DialogRole,
     DismissPolicy, DismissReason, Heading, HeadingLevel, Icon, IconName, IconSize, InlineNotice,
-    LoadingView, Radius, RecoveryAction, RecoveryIntent, Space, Stack, Surface, SurfaceTone, Text,
-    Tone, TypeRole,
+    LinkButton, LoadingView, Radius, RecoveryAction, RecoveryIntent, Space, Stack, Surface,
+    SurfaceTone, Text, Tone, TypeRole,
 };
 
 use super::state::{
@@ -539,9 +539,9 @@ pub fn ProfilePage() -> impl IntoView {
                 None if desk.missing.get() => view! {
                     <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
                         <PageState icon=IconName::Search title="Không tìm thấy thành viên này" title_id="admin-page-title">
-                            <a class=ButtonVariant::Tonal.classes() href="/members">
-                                <span class="vk-ui-button__label">"Về Thành viên"</span>
-                            </a>
+                            <LinkButton variant=ButtonVariant::Tonal href="/members">
+                                "Về Thành viên"
+                            </LinkButton>
                         </PageState>
                     </div>
                 }.into_any(),
