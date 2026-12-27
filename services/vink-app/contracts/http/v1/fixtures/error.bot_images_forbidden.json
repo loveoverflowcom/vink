@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "bot_images_forbidden",
+    "message": "bot works cannot include images",
+    "field": "document"
+  }
+}

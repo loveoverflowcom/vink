@@ -403,6 +403,7 @@ impl FromProto for RequestPublicRequest {
     type Proto = publication_pb::RequestPublicRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
         Ok(Self {
+            review_level: pb.review_level,
             command_key: required(pb.command_key, "command_key")?,
             revision_id: required(pb.revision_id, "revision_id")?,
             expected_generation: required(pb.expected_generation, "expected_generation")?,
@@ -414,6 +415,7 @@ impl ToProto for RequestPublicResponse {
     type Proto = publication_pb::RequestPublicReceipt;
     fn to_proto(&self) -> Self::Proto {
         publication_pb::RequestPublicReceipt {
+            review_level: self.review_level.map(str::to_owned),
             outcome: self.outcome.to_owned(),
             revision_id: self.revision_id.clone(),
             generation: self.generation,

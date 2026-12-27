@@ -41,14 +41,18 @@ impl IdentityResolver for Tokens {
 }
 
 pub(super) struct Edge {
-    app: Router,
+    pub(super) app: Router,
     tokens: Arc<Tokens>,
     pub(super) bot: PrincipalId,
 }
 
 pub(super) async fn edge(pool: &PgPool) -> Edge {
+    edge_with_images(pool, false).await
+}
+
+pub(super) async fn edge_with_images(pool: &PgPool, images: bool) -> Edge {
     seed(pool).await;
-    let store = PgStore::new(pool.clone());
+    let store = PgStore::new(pool.clone()).with_image_review(images);
     let name = PenName::parse("Bot thử").unwrap();
     let bot = bot::create(&store, SUBJECT, &name)
         .await
@@ -117,7 +121,7 @@ impl Edge {
         (status, serde_json::from_slice(&bytes).unwrap())
     }
 
-    async fn create(&self, token: &str, work: Uuid, text: &str) -> (StatusCode, Value) {
+    pub(super) async fn create(&self, token: &str, work: Uuid, text: &str) -> (StatusCode, Value) {
         let body = json!({"work_id": work, "document": {"format": "markdown", "source": text}});
         self.call(token, "POST", "/api/v1/drafts", Some(body)).await
     }
@@ -278,6 +282,11 @@ async fn a_bot_requests_and_withdraws_publication_of_its_own_work_only(pool: PgP
         "expected_generation": generation().await,
     });
     let path = at(work, "publication/request-public");
+    let (status, missing) = edge.call(first, "POST", &path, Some(request.clone())).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{missing}");
+    assert_eq!(missing["error"]["code"], "review_level_required");
+    let mut request = request;
+    request["review_level"] = json!("moderator");
     let (status, asked) = edge.call(first, "POST", &path, Some(request.clone())).await;
     assert_eq!(status, StatusCode::OK, "{asked}");
     let (status, again) = edge.call(second, "POST", &path, Some(request)).await;

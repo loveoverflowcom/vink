@@ -204,6 +204,7 @@ async fn staff_sees_both_levels_release_and_escalation_keep_the_floor(pool: PgPo
     let bot = create_bot(&pool, "Bot hai mức").await;
     let vink = Vink::new(PgStore::new(pool.clone()));
     let (_, _, low) = submit(&vink, bot, ReviewLevel::Moderator).await;
+    advance_bot_day(&pool).await;
     let (work, _, high) = submit(&vink, bot, ReviewLevel::Admin).await;
     for (actor, base, count) in [(admin, STAFF, 2), (moderator, PRODUCT, 1)] {
         let pb = async |url: &str| read_protobuf(&app, actor, url).await;

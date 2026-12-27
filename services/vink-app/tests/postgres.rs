@@ -112,6 +112,7 @@ const REPUTATION_MEMBER_RECIPIENTS_MIGRATION: i64 = 20270111000000;
 const WORK_REVIEW_LEVEL_MIGRATION: i64 = 20270112000000;
 const PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION: i64 = 20270113000000;
 const WORK_REJECTION_KIND_MIGRATION: i64 = 20270114000000;
+const BOT_SUBMISSION_MIGRATION: i64 = 20270115000000;
 const ANALYTICS_SEARCH_MIGRATION: i64 = 20270101000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
@@ -147,6 +148,9 @@ mod author_discovery;
 mod author_works;
 #[path = "postgres/automation.rs"]
 mod automation;
+#[path = "postgres/bot_publication.rs"]
+mod bot_publication;
+
 #[path = "postgres/canonical_document.rs"]
 mod canonical_document;
 #[path = "postgres/collections.rs"]
@@ -355,6 +359,16 @@ async fn revised_sample(conn: &mut PgConnection) -> Uuid {
     .await
     .unwrap();
     id
+}
+
+// Each SQLx test owns its database. Only that database gets a controlled clock.
+async fn advance_bot_day(pool: &PgPool) {
+    sqlx::raw_sql("DO $clock$
+        DECLARE next_day timestamptz := bot_submission_now() + interval '1 day';
+        BEGIN
+            EXECUTE format('CREATE OR REPLACE FUNCTION bot_submission_now() RETURNS timestamptz LANGUAGE sql VOLATILE AS %L',
+                           format('SELECT %L::timestamptz', next_day));
+        END $clock$").execute(pool).await.unwrap();
 }
 
 // Lock-wait helpers for race tests (shared by the taxonomy and discussion suites).

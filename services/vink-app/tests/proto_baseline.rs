@@ -160,6 +160,7 @@ fn measure_payload_and_cpu_baseline() {
 
     let conflict_err = ErrorEnvelope {
         error: ErrorBody {
+            retry_at: None,
             issues: Vec::new(),
             code: "version_conflict",
             message: "Trạng thái theo dõi đã thay đổi.".into(),

@@ -72,6 +72,8 @@ message RequestPublicRequest {
   optional string command_key = 1;
   optional string revision_id = 2;
   optional int64 expected_generation = 3;
+  // Required for bots ("moderator" or "admin"), forbidden for members.
+  optional string review_level = 4;
 }
 
 // Answer of `POST …/publication/request-public`. A replay carries no ticket.
@@ -81,6 +83,8 @@ message RequestPublicReceipt {
   int64 generation = 3;
   optional string ticket_id = 4;
   bool replayed = 5;
+  // Bot only. Effective level at acceptance, including on replay.
+  optional string review_level = 6;
 }
 
 // Request of `POST …/publication/set-private` and `POST /api/v1/works/{work_id}/delete`.

@@ -175,6 +175,10 @@ use crate::domain::taxonomy::MetadataVersion;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AuthorPublicationError {
+    #[error("bot works cannot include images")]
+    BotImagesForbidden,
+    #[error("bot submission limit reached")]
+    BotSubmissionLimited(crate::domain::publication::BotSubmissionLimit),
     #[error("unauthenticated")]
     Unauthenticated,
     #[error("principal suspended")]
@@ -273,6 +277,9 @@ where
             CaptureSnapshotOutcome::InvalidSubmission(issues) => {
                 Err(AuthorPublicationError::InvalidSubmission(issues))
             }
+            CaptureSnapshotOutcome::BotImagesForbidden => {
+                Err(AuthorPublicationError::BotImagesForbidden)
+            }
             CaptureSnapshotOutcome::ImagesNotReviewable => {
                 Err(AuthorPublicationError::ImagesNotReviewable)
             }
@@ -363,6 +370,12 @@ where
             }
             RequestPublicOutcome::InvalidSubmission(issues) => {
                 Err(AuthorPublicationError::InvalidSubmission(issues))
+            }
+            RequestPublicOutcome::BotImagesForbidden => {
+                Err(AuthorPublicationError::BotImagesForbidden)
+            }
+            RequestPublicOutcome::BotSubmissionLimited(limit) => {
+                Err(AuthorPublicationError::BotSubmissionLimited(limit))
             }
             RequestPublicOutcome::ImagesNotReviewable => {
                 Err(AuthorPublicationError::ImagesNotReviewable)

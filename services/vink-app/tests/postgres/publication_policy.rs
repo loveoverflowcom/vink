@@ -855,6 +855,7 @@ async fn review_level_reopens_legacy_and_ai_only_for_bots_at_policy_one(pool: Pg
             .execute(&pool)
             .await
             .unwrap();
+        advance_bot_day(&pool).await;
         let new = vink
             .request_public_with_level(Some(bot), w, "require-humans", r, 3, ReviewLevel::Moderator)
             .await

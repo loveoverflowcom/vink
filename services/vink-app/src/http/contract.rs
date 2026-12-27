@@ -797,9 +797,21 @@ pub struct CapturedSnapshotResponse {
     pub replayed: bool,
 }
 
+// Explicit null and non-text values are present but invalid, never the legacy omission.
+fn present_review_level<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<String>, D::Error> {
+    Ok(Some(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(value) => value,
+        _ => String::new(),
+    }))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestPublicRequest {
+    #[serde(default, deserialize_with = "present_review_level")]
+    pub review_level: Option<String>,
     pub command_key: String,
     pub revision_id: String,
     pub expected_generation: i64,
@@ -807,6 +819,8 @@ pub struct RequestPublicRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RequestPublicResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<&'static str>,
     pub outcome: &'static str,
     pub revision_id: String,
     pub generation: i64,
@@ -1245,6 +1259,8 @@ pub struct SubmissionIssue {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ErrorBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<SubmissionIssue>,
     pub code: &'static str,
@@ -4047,6 +4063,7 @@ mod tests {
                 },
             );
             let request: RequestPublicRequest = parse("publication.request_public.request.json");
+            assert_eq!(request.review_level, None);
             assert_eq!(
                 (request.revision_id.as_str(), request.expected_generation),
                 (R2, 3)
@@ -4054,6 +4071,7 @@ mod tests {
             assert_twin(
                 "publication.request_public.response.json",
                 &RequestPublicResponse {
+                    review_level: None,
                     outcome: "submitted",
                     revision_id: R2.into(),
                     generation: 4,
@@ -4061,10 +4079,24 @@ mod tests {
                     replayed: false,
                 },
             );
+            let bot: RequestPublicRequest = parse("publication.request_public.bot.request.json");
+            assert_eq!(bot.review_level.as_deref(), Some("admin"));
+            assert_twin(
+                "publication.request_public.bot.response.json",
+                &RequestPublicResponse {
+                    review_level: Some("admin"),
+                    outcome: "submitted",
+                    revision_id: R2.into(),
+                    generation: 4,
+                    ticket_id: None,
+                    replayed: false,
+                },
+            );
             // A replay does not carry the ticket: the client reads the state instead.
             assert_twin(
                 "publication.request_public.response.replayed.json",
                 &RequestPublicResponse {
+                    review_level: None,
                     outcome: "submitted",
                     revision_id: R2.into(),
                     generation: 4,
@@ -4103,7 +4135,36 @@ mod tests {
         /// A client reconciles the right version because the refusal names the one that moved.
         #[test]
         fn publication_refusals_match_fixtures() {
+            use crate::domain::publication::BotSubmissionLimit;
+            let retry_at = time::OffsetDateTime::parse(
+                "2027-01-01T17:00:00Z",
+                &time::format_description::well_known::Rfc3339,
+            )
+            .unwrap();
             let cases = [
+                (
+                    "error.review_level_required.json",
+                    ApiError::ReviewLevelRequired,
+                    422,
+                ),
+                (
+                    "error.bot_images_forbidden.json",
+                    ApiError::BotImagesForbidden,
+                    422,
+                ),
+                (
+                    "error.bot_daily_submission_limit.json",
+                    ApiError::BotSubmissionLimited(BotSubmissionLimit::Daily {
+                        retry_at,
+                        retry_after_seconds: 60,
+                    }),
+                    429,
+                ),
+                (
+                    "error.bot_pending_submission_limit.json",
+                    ApiError::BotSubmissionLimited(BotSubmissionLimit::Pending { retry_at }),
+                    409,
+                ),
                 (
                     "error.snapshot_draft_conflict.json",
                     ApiError::SnapshotConflict {

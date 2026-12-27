@@ -1342,6 +1342,13 @@
               "label": "repeated",
               "proto3_optional": false,
               "oneof": null
+            },
+            "13": {
+              "name": "retry_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -7316,6 +7323,13 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "6": {
+              "name": "review_level",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -7341,6 +7355,13 @@
             "3": {
               "name": "expected_generation",
               "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "review_level",
+              "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null

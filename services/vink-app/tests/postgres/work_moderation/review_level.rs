@@ -223,7 +223,6 @@ async fn work_min_level(pool: &PgPool, work: WorkId) -> String {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn bot_submissions_always_queue_for_humans_across_all_modes(pool: PgPool) {
     let (admin, _) = setup_admin_and_moderator(&pool).await;
-    let bot = create_bot(&pool, "Bot AC-01").await;
     let fake = FakeOpenAi::start(StatusCode::OK, false).await;
 
     let modes = [
@@ -272,6 +271,7 @@ async fn bot_submissions_always_queue_for_humans_across_all_modes(pool: PgPool) 
         }
         let vink = Vink::new(PgStore::new(pool.clone()).with_evaluator(readiness));
         for level in [ReviewLevel::Moderator, ReviewLevel::Admin] {
+            let bot = create_bot(&pool, "Bot AC-01").await;
             let (work, rev) = draft_and_snapshot(
                 &vink,
                 bot,
@@ -538,6 +538,7 @@ async fn work_review_level_is_monotonic_per_work_even_under_direct_sql(pool: PgP
     )
     .await
     .unwrap();
+    advance_bot_day(&pool).await;
     vink.request_public_with_level(
         Some(bot),
         work_b,
@@ -813,6 +814,7 @@ async fn migration_defaults_existing_works_flags_old_binary_and_refuses_unsafe_b
             WORK_REVIEW_LEVEL_MIGRATION,
             PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION,
             WORK_REJECTION_KIND_MIGRATION,
+            BOT_SUBMISSION_MIGRATION,
         ]
     );
     assert_eq!(
@@ -908,12 +910,12 @@ async fn ordered_race<A, B>(
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn concurrent_levels_fence_stale_commands_and_preserve_admin_on_retry(pool: PgPool) {
-    let bot = create_bot(&pool, "Bot đồng thời").await;
     let vink = Vink::new(PgStore::new(pool.clone()));
     for (first, second) in [
         (ReviewLevel::Admin, ReviewLevel::Moderator),
         (ReviewLevel::Moderator, ReviewLevel::Admin),
     ] {
+        let bot = create_bot(&pool, "Bot đồng thời").await;
         let (work, rev) = draft_and_snapshot(
             &vink,
             bot,
@@ -925,25 +927,39 @@ async fn concurrent_levels_fence_stale_commands_and_preserve_admin_on_retry(pool
         )
         .await;
         let sub = vink
-            .request_public(Some(bot), work, "legacy-submit", rev, 1)
+            .request_public_with_level(
+                Some(bot),
+                work,
+                "first-submit",
+                rev,
+                1,
+                ReviewLevel::Moderator,
+            )
             .await
             .unwrap();
         assert_eq!(work_min_level(&pool, work).await, "moderator");
         assert!(sub.ticket.is_none());
         assert!(
-            vink.request_public(Some(bot), work, "legacy-submit", rev, 1)
-                .await
-                .unwrap()
-                .replayed
+            vink.request_public_with_level(
+                Some(bot),
+                work,
+                "first-submit",
+                rev,
+                1,
+                ReviewLevel::Moderator
+            )
+            .await
+            .unwrap()
+            .replayed
         );
         assert_eq!(
             vink.request_public_with_level(
                 Some(bot),
                 work,
-                "legacy-submit",
+                "first-submit",
                 rev,
                 1,
-                ReviewLevel::Moderator
+                ReviewLevel::Admin
             )
             .await
             .unwrap_err(),
@@ -982,10 +998,10 @@ async fn concurrent_levels_fence_stale_commands_and_preserve_admin_on_retry(pool
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn admin_upgrade_races_a_claimed_moderator_in_both_orders(pool: PgPool) {
     let (_, moderator) = setup_admin_and_moderator(&pool).await;
-    let bot = create_bot(&pool, "Bot tranh chấp").await;
     let actor = ReviewActor::Moderator(moderator);
     let vink = Vink::new(PgStore::new(pool.clone()));
     for upgrade_first in [true, false] {
+        let bot = create_bot(&pool, "Bot tranh chấp").await;
         let (work, rev) = draft_and_snapshot(
             &vink,
             bot,
@@ -1069,9 +1085,9 @@ async fn appeals_and_corrections_require_admin_before_publishing_bot_work(pool: 
     use vink_app::domain::moderation::appeal::AppealVerdict;
     use vink_app::persistence::{appeals, moderation::history::correct_work};
     let (admin, moderator) = setup_admin_and_moderator(&pool).await;
-    let bot = create_bot(&pool, "Bot phúc tra").await;
     let vink = Vink::new(PgStore::new(pool.clone()));
     for appeal in [true, false] {
+        let bot = create_bot(&pool, "Bot phúc tra").await;
         let (work, rev) = draft_and_snapshot(
             &vink,
             bot,

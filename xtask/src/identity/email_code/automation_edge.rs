@@ -5,6 +5,8 @@
 use std::ffi::OsStr;
 use std::time::Duration;
 
+use crate::notifications::gateway::{exchange_bytes, int, message};
+use prost::Message;
 use serde_json::json;
 use sqlx::{Connection, PgConnection, types::Uuid};
 
@@ -91,7 +93,7 @@ impl Run<'_> {
             }
 
             // #1284 AC-05: the credential changes, the bot's pending publication does not.
-            submit_for_review(port, &first, work)?;
+            let work = race_submissions(port, &first, &second, work)?;
             let snapshot = || pending_publication(&s.app_runtime, work);
             let before = snapshot()?;
             self.automation_ok(&["token", "revoke", &first_id])?;
@@ -134,13 +136,13 @@ impl Run<'_> {
         checked?;
         self.no_token_in_logs()?;
         println!(
-            "==> App automation edge: gate, own account and draft, Origin, cookies, closed list, revoke and rotate without changing the pending case, suspension, outage"
+            "==> App automation edge: gate, own account and draft, Origin, cookies, closed list, two-token daily limit and protobuf replay, revoke and rotate without changing the pending case, suspension, outage"
         );
         Ok(())
     }
 }
 
-fn submit_for_review(port: u16, token: &str, work: Uuid) -> Result<(), String> {
+fn prepare_submission(port: u16, token: &str, work: Uuid) -> Result<serde_json::Value, String> {
     let tags = bot(
         port,
         token,
@@ -169,15 +171,121 @@ fn submit_for_review(port: u16, token: &str, work: Uuid) -> Result<(), String> {
         }),
     )?;
     revision.expect("bot snapshot", 201, "revision_id")?;
-    post(
-        "publication/request-public",
-        json!({
-            "command_key": "bot-submit-1284",
-            "expected_generation": 1,
-            "revision_id": revision.json()["revision_id"],
-        }),
-    )?
-    .expect("bot submission", 200, "revision_id")
+    let mut submit = json!({
+        "command_key": "bot-submit-1284",
+        "expected_generation": 1,
+        "revision_id": revision.json()["revision_id"],
+    });
+    post("publication/request-public", submit.clone())?.expect(
+        "missing bot review level",
+        422,
+        "review_level_required",
+    )?;
+    submit["review_level"] = json!("moderator");
+    Ok(submit)
+}
+
+#[derive(Clone, PartialEq, Message)]
+struct Submit {
+    #[prost(string, tag = "1")]
+    key: String,
+    #[prost(string, tag = "2")]
+    revision: String,
+    #[prost(int64, tag = "3")]
+    generation: i64,
+    #[prost(string, tag = "4")]
+    level: String,
+}
+
+// Real Identity credentials, HTTP and the restricted App role. The SQLx tests
+// separately hold the principal lock to force both writers to wait.
+fn race_submissions(port: u16, first: &str, second: &str, work: Uuid) -> Result<Uuid, String> {
+    let other = Uuid::from_u128(0x018f3c2e_0000_7000_8000_00000000e002);
+    let mut draft: serde_json::Value = serde_json::from_str(DRAFT).map_err(|e| e.to_string())?;
+    draft["work_id"] = json!(other.to_string());
+    bot(port, second, "POST", DRAFTS, &[], Some(&draft.to_string()))?.expect(
+        "second bot work",
+        201,
+        "work_id",
+    )?;
+    let a = prepare_submission(port, first, work)?;
+    let b = prepare_submission(port, second, other)?;
+    let path = |id| format!("{WORKS}/{id}/publication/request-public");
+    // Keep the live race on one Vietnam day. Midnight itself has a controlled PG test.
+    let utc = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?;
+    let until_midnight = 86400 - (utc.as_secs() + 7 * 3600) % 86400;
+    if until_midnight <= 15 {
+        std::thread::sleep(Duration::from_secs(until_midnight + 1));
+    }
+    let start = std::sync::Barrier::new(2);
+    let send = |token: &str, id, cmd: &serde_json::Value| {
+        start.wait();
+        bot(port, token, "POST", &path(id), &[], Some(&cmd.to_string()))
+    };
+    let (left, right) = std::thread::scope(|scope| {
+        let pending = scope.spawn(|| send(first, work, &a));
+        let right = send(second, other, &b);
+        (
+            pending
+                .join()
+                .map_err(|_| "bot submit thread failed".to_owned())
+                .and_then(|r| r),
+            right,
+        )
+    });
+    let (left, right) = (left?, right?);
+    let (winner, accepted, loser, limited, command, token) = if left.status == 200 {
+        (work, left, other, right, a, second)
+    } else {
+        (other, right, work, left, b, first)
+    };
+    accepted.expect("bot submission", 200, "moderator")?;
+    limited.expect("daily limit", 429, "bot_daily_submission_limit")?;
+    if limited.retry_after.is_none() || !limited.json()["error"]["retry_at"].is_string() {
+        return Err("daily refusal missing retry time".into());
+    }
+    let body = Submit {
+        key: command["command_key"].as_str().ok_or("no key")?.into(),
+        revision: command["revision_id"].as_str().ok_or("no revision")?.into(),
+        generation: 1,
+        level: "moderator".into(),
+    };
+    let auth = format!("Bearer {token}");
+    let (status, headers, reply) = exchange_bytes(
+        port,
+        "POST",
+        &path(winner),
+        &[
+            ("Authorization", &auth),
+            ("Content-Type", "application/protobuf"),
+            ("Accept", "application/protobuf"),
+        ],
+        &body.encode_to_vec(),
+    )?;
+    if status != 200
+        || !headers.contains("cache-control: no-store")
+        || int(&reply, 5)? != 1
+        || message(&reply, 6)? != b"moderator"
+        || message(&reply, 2)? != body.revision.as_bytes()
+        || int(&reply, 3)? != 2
+    {
+        return Err("the other token must replay the original bot receipt".into());
+    }
+    let untouched = bot(
+        port,
+        token,
+        "GET",
+        &format!("{WORKS}/{loser}/publication/state"),
+        &[],
+        None,
+    )?;
+    untouched.expect("unsubmitted work", 200, "generation")?;
+    if untouched.json()["generation"] != 1 {
+        return Err("daily refusal changed generation".into());
+    }
+    Ok(winner)
 }
 
 /// Require a real open case on the intended revision and compare all four rows, including

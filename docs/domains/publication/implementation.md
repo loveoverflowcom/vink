@@ -30,9 +30,26 @@ Tất cả các endpoint tác giả trả về header `Cache-Control: no-store`,
 | Method | Path | Quyền / Auth | Mô tả |
 | --- | --- | --- | --- |
 | `POST` | `/api/v1/works/{work_id}/snapshots` | Actor (Author) | Chụp snapshot bất biến từ working draft, liên kết `metadata_snapshot_id`. Nhận `expected_draft_version` & `expected_metadata_version`. Idempotency qua `command_key`. |
-| `POST` | `/api/v1/works/{work_id}/publication/request-public` | Actor (Author) | Yêu cầu công khai revision. Tạo job `open` trong `work_evaluation_jobs`, tăng generation, ghi intent. |
+| `POST` | `/api/v1/works/{work_id}/publication/request-public` | Actor (Author) | Yêu cầu công khai revision. Tăng generation, ghi intent và chuyển đúng bản tới người duyệt hoặc evaluator khi cần. |
 | `POST` | `/api/v1/works/{work_id}/publication/set-private` | Actor (Author) | Chuyển tác phẩm sang `private`. Xóa con trỏ trong `publications`, tăng generation, giữ nguyên quyết định kiểm duyệt đã có. |
 | `GET` | `/api/v1/works/{work_id}/publication/state` | Actor (Author) | Đọc toàn bộ trạng thái publication của tác giả, danh sách revision và ticket đang mở. |
+
+### Hạn mức nộp bài của bot
+
+App đọc [hạn mức Q4](../accounts/bot-accounts.md#4-hạn-mức) sau khi khóa principal, đối chiếu
+biên nhận và tính chuyển trạng thái. Hàm `bot_submission_quota` trong
+[publication.rs](../../../services/vink-app/src/persistence/publication.rs) lấy một mốc
+`clock_timestamp()` từ PostgreSQL sau khi hết chờ khóa. Ngày mới bắt đầu lúc 00 giờ
+`Asia/Ho_Chi_Minh`. Truy vấn theo chủ tác phẩm dùng `works_owner_id_idx` và không khóa thêm bài khác.
+Chỉ tính intent công khai còn hoạt động trỏ đến bản `pending` hoặc `needs_admin`. Thay bản
+của cùng tác phẩm giữ một chỗ. Ca can thiệp trên bản đã được duyệt không chiếm chỗ.
+
+[Migration 20270115000000](../../../services/vink-app/migrations/20270115000000_bot_submission.sql)
+lấy lần nộp đầu từ biên nhận thành công cũ của bot. `work_publications.bot_first_submitted_at`
+được giữ khi đổi bản, chuyển riêng tư và xóa. Ghi mốc này cùng giao dịch với intent, ca và
+mức hiệu lực trên biên nhận. Khi nâng cấp, giữ cổng bot tắt đến khi mọi writer đã cập nhật.
+[Quay lui](../../../services/vink-app/migrations-rollback/20270115000000_bot_submission.down.sql)
+chỉ trước khi có biên nhận lưu mức. Sau đó giữ dữ liệu và sửa bằng migration tiếp theo.
 
 ### Tác giả xóa tác phẩm (#691)
 
