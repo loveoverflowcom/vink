@@ -1,0 +1,28 @@
+{
+  "comment_id": "0192f3a1-0000-7000-8000-000000000011",
+  "work_id": "33333333-3333-4333-8333-333333333333",
+  "work_title": "[Mẫu] Mưa trên phố cũ",
+  "work_author": {
+    "principal_id": "0192f400-0000-7000-8000-000000000021",
+    "display_name": "Nhật Ánh",
+    "handle": "nhat-anh",
+    "avatar": {
+      "id": "mau",
+      "url_128": "/_h/0123456789abcdef/avatars/mau-128.webp",
+      "url_256": "/_h/0123456789abcdef/avatars/mau-256.webp"
+    },
+    "standing": "active"
+  },
+  "kind": "reply",
+  "author": {
+    "principal_id": "0192f400-0000-7000-8000-000000000024",
+    "display_name": "Lan",
+    "handle": "lan",
+    "standing": "active"
+  },
+  "body_format": "plain",
+  "body": "Mình cũng thấy vậy.",
+  "state": "visible",
+  "version": 2,
+  "created_at": "2026-11-03T08:05:00Z"
+}

@@ -2520,3 +2520,6 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
 
 #[path = "comment_moderation_governance/withdraw_readable.rs"]
 mod withdraw_readable;
+
+#[path = "comment_moderation_governance/staff_comment_read.rs"]
+mod staff_comment_read;

@@ -75,6 +75,7 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | GET | `/system/audit` | Staff Admin | Nhật ký cấu trúc, cursor theo phiên bản hợp đồng và bộ lọc, chỉ đọc. |
 | GET | `/system/status` | Staff Admin | Automation, trạng thái cấu hình evaluator, tổng số delivery dead và trạng thái mở đăng nhập Staff. |
 | GET | `/moderation/history/works/{work_id}` | Staff Admin | Lịch sử quyết định theo revision/version. `404` nếu thiếu lịch sử kiểm duyệt. |
+| GET | `/moderation/comments/{comment_id}` | Staff Admin, tự né | Nguyên văn một nhận xét đang hiển thị hoặc đang ẩn do hậu kiểm, kèm phiên bản để quyết định (`VDR-MODERATION-HIDDEN-COMMENT-READ@r1`). Không có ở Product. |
 | GET | `/moderation/history/comments/{comment_id}` | Staff Admin | Lịch sử admission và quyết định theo version, áp dụng che lý do khi tác giả đã gỡ. |
 | POST | `/moderation/works/{work_id}/revisions/{revision_id}/corrections` | Staff Admin, xác thực lại trong 5 phút | Lý do và CAS quyết định bắt buộc. Tự né và kiểm hồ sơ phản đối đang mở. Sửa bản cũ giữ con trỏ công khai trên revision khác. |
 | GET | `/moderation/appeals` | Staff Admin. E2E review | `200` array hồ sơ mở, tự né và phân trang Link cùng bề mặt. |

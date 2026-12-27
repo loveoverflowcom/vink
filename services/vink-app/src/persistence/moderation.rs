@@ -5,6 +5,7 @@
 //! acting principal before it reads the directory, and writes its audit in the same commit.
 
 pub mod appointments;
+pub mod comment;
 pub mod history;
 pub mod people;
 pub mod staff;
@@ -1748,14 +1749,14 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
                 )
             }
             PostReviewTarget::Comment(comment) => {
-                let (work, owner, writer, version): (Uuid,Uuid,Uuid,i64) = query_as(
-                    "SELECT t.work_id,w.owner_id,c.author_id,c.moderation_version FROM comments c
-                     JOIN discussion_threads t ON t.id=c.thread_id
-                     JOIN works w ON w.id=t.work_id JOIN readable_work_publications p ON p.work_id=t.work_id
-                     WHERE c.id=$1 AND c.removal IS NULL AND (c.review='approved' OR EXISTS
-                       (SELECT FROM comment_moderation_decisions d WHERE d.comment_id=c.id
-                        AND d.version=c.moderation_version AND d.action='hide'))")
-                    .bind(comment.as_uuid()).fetch_optional(&mut *tx).await.map_err(classify)?
+                let (work, owner, writer, version): (Uuid, Uuid, Uuid, i64) =
+                    query_as(comment::post_reviewable_comment_sql!(
+                        "t.work_id,w.owner_id,c.author_id,c.moderation_version"
+                    ))
+                    .bind(comment.as_uuid())
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(classify)?
                     .ok_or(ModerationActionError::NotFound)?;
                 (
                     ReviewTarget::comment(
