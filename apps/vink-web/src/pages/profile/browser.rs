@@ -593,6 +593,7 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
             <ConfirmDialog id=format!("{}-dialog", field.id())
                 open=Signal::derive(move || proposed.get().is_some())
                 title consequence=context confirm_label="Công khai" cancel_label="Hủy"
+                cancel_variant=ButtonVariant::Tonal
                 dismiss=DismissPolicy::EscapeAndOutside
                 cancel_id=format!("{}-cancel", field.id()) confirm_id=format!("{}-confirm", field.id())
                 on_cancel=move |()| cancel()

@@ -30,6 +30,9 @@ pub fn ConfirmDialog(
     #[prop(into)] confirm_label: Signal<String>,
     #[prop(into)] cancel_label: Signal<String>,
     #[prop(optional)] tone: ConfirmTone,
+    /// Text unless the owning design gives the safe choice more weight.
+    #[prop(default = ButtonVariant::Text)]
+    cancel_variant: ButtonVariant,
     /// A decorative icon above the title.
     #[prop(optional, into)]
     icon: Option<IconName>,
@@ -75,7 +78,7 @@ pub fn ConfirmDialog(
         .on_dismiss(move |_: DismissReason| on_cancel.run(()))
         .actions(move || {
             view! {
-                <Button id=cancel_id.clone() variant=ButtonVariant::Text autofocus=true state=held
+                <Button id=cancel_id.clone() variant=cancel_variant autofocus=true state=held
                     on_press=on_cancel>{move || cancel_label.get()}</Button>
                 <Button id=confirm_id.clone() variant state on_press=confirm>
                     {move || confirm_label.get()}
@@ -126,6 +129,21 @@ mod tests {
             assert!(html[confirm..].contains(class), "{html}");
             assert!(!html.contains("aria-busy"), "{html}");
         }
+    }
+
+    #[test]
+    fn a_design_can_give_the_safe_choice_more_weight() {
+        let html = render(|| {
+            view! {
+                <ConfirmDialog id="ask" open=false title="Công khai?" confirm_label="Công khai"
+                    cancel_label="Hủy" cancel_variant=ButtonVariant::Tonal
+                    on_confirm=|()| {} on_cancel=|()| {} />
+            }
+            .into_any()
+        });
+        let confirm = html.find("id=\"ask-confirm\"").unwrap();
+        assert!(html[..confirm].contains("vk-ui-button--tonal"), "{html}");
+        assert!(html[confirm..].contains("vk-ui-button--filled"), "{html}");
     }
 
     #[test]
