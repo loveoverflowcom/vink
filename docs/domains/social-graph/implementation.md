@@ -148,8 +148,8 @@ hồ sơ tác giả.
 
 ## Hồ sơ và bút danh #292/#293
 
-- **Sản phẩm.** Các mặc định và ownership SOC theo #288. `USER-01@r1` còn `DEFERRED`,
-  `USER-01@r2` còn `PENDING`. SOC-OPEN-01 chọn xác nhận từng mục khi công khai (15/12/2026, [r5](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) còn `PENDING`).
+- **Sản phẩm.** Các mặc định và ownership SOC theo #288. `USER-01@r3` có hiệu lực từ 28/12/2026
+  và vẫn hoãn ngày sinh. Phần ngày sinh tự nguyện của r2 cần một revision mới. SOC-OPEN-01 chọn xác nhận từng mục khi công khai (15/12/2026, [r5](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) còn `PENDING`).
   SOC-OPEN-04 đã chốt [preset công khai](#avatar-preset-748) theo #748. Hồ sơ chưa chọn dùng fallback.
 - **Kiến trúc.** CHOICE-05 dùng SSR công khai và reads riêng sau hydrate vì cả Reader và
   Tôi đã có hai ranh giới này. App chiếu một snapshot cho API và SSR. Version hồ sơ riêng

@@ -1,0 +1,11 @@
+version = 1
+id = "USER-01"
+revision = 3
+sha256 = "4808d10e2f76ccfb2683111dbbb96641150b17cd61c8501a6a70fb1c8e41eefa"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-28"
+source = """
+Trong phiên Claude Code ngày 28/12/2026, chủ sản phẩm được hỏi “Bạn có ký USER-01 bản 3 với mã SHA-256 trên không?”, kèm liên kết tới proposal tại commit 4e7f196
+(SHA-256 4808d10e2f76ccfb2683111dbbb96641150b17cd61c8501a6a70fb1c8e41eefa), và trả lời “Ký USER-01 bản 3”.
+Chữ ký này chỉ áp dụng cho USER-01@r3. Nó không công bố Điều khoản hay Chính sách quyền riêng tư.
+"""

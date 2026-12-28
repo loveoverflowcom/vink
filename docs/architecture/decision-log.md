@@ -80,7 +80,7 @@ nằm ở owner trong cột cuối. D-ID đã thay bằng ID khác ở
 | D-08 | `D-08@r1` (gate sửa công khai); kiểm duyệt bằng trợ lý AI ở `USER-04@r1`; sửa bình luận ở `USER-15@r1` | `DESIGN_PROPOSED` (“Cần spike”) | `premoderation.v1`, chặn sửa và delta `trusted-cohort.v1` (**PROPOSED**): [admission](../domains/discussion/admission.md) §5, §8, [sửa bình luận](../domains/discussion/comment-editing.md), [discussion-core](../domains/discussion/core.md) |
 | D-09 | `USER-10@r1` (`historical_alias`) | `DEFERRED` | Ví dụ Tạp Chí ở §3 là lịch sử |
 | D-10 | `USER-09@r1` (`historical_alias`) | `PRODUCT_CONFIRMED`; WR-04 `DEFERRED` | Tổ chức bài bằng bộ sưu tập: D-16 |
-| D-11 | `USER-01@r1` (`historical_alias`) | `DEFERRED` | Mốc M2 ở §7 ghi giả định đã gỡ |
+| D-11 | `USER-01@r1` (`historical_alias`), hiện hành `USER-01@r3` | `PRODUCT_CONFIRMED` | Đủ 16 tuổi mới được tạo tài khoản, tự xác nhận. Mốc M2 ở §7 ghi giả định đã gỡ |
 | D-12 | `D-12@r1` (thu hồi đọc, cache/excerpt); bốn trường hợp xóa ở `USER-07@r1`; trang ẩn ở `ADM-07@r1`, `ADM-08@r1` | `DESIGN_PROPOSED` (“Cần chốt policy + spike”) | Retention/purge còn `OPEN` ở `O-08`; mặc định thu hồi ở §5; [đặc tả đích](../domains/moderation/publication-moderation.md#6-xóa-riêng-tư-gỡ-trang-ẩn-và-tombstone) |
 | D-13 | `D-13@r1` | `PRODUCT_CONFIRMED` (“Đã chốt 03/11/2026”) | [ADR §4](../domains/discussion/ownership.md#4-quyền-của-tác-giả-tác-phẩm) |
 | D-14 | `D-14@r1`; lựa chọn `LVE-PR-01-CHOICE-*`, `LVE-PR-02-03-CHOICE-*`, `LVE-WP-04-CHOICE-07/10` | `DESIGN_PROPOSED` (“Lựa chọn pure slice LVE-PR-01”) | Đầu vào xếp hạng ở `USER-12`, `USER-13`, `O-06`, `O-07`. Runtime và bằng chứng: [endorsement-core](../domains/literary-endorsement/core.md), [runtime](../domains/literary-endorsement/implementation.md) |
