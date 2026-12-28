@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -11,7 +12,7 @@ plugins {
 // property when VINK_UI_NATIVE_TARGETS=1.
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
 if (nativeTargets) {
-    apply(plugin = "com.android.library")
+    apply(plugin = "com.android.kotlin.multiplatform.library")
 }
 
 kotlin {
@@ -21,19 +22,25 @@ kotlin {
         }
     }
     if (nativeTargets) {
-        androidTarget {
-            compilerOptions {
-                jvmTarget.set(JvmTarget.JVM_17)
+        targets.named<KotlinMultiplatformAndroidLibraryTarget>("android") {
+            namespace = "vink.ui"
+            compileSdk {
+                version = release(libs.versions.android.compile.get().toInt()) {
+                    minorApiLevel = libs.versions.android.minor.get().toInt()
+                }
             }
+            minSdk = libs.versions.android.min.get().toInt()
+            withHostTest {}
+            compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
         }
         iosArm64()
         iosSimulatorArm64()
     }
     sourceSets {
         commonMain.dependencies {
-            api(compose.runtime)
-            api(compose.foundation)
-            api(compose.ui)
+            api(libs.compose.runtime)
+            api(libs.compose.foundation)
+            api(libs.compose.ui)
             // Material3 1.13.0 (aligned with Jetpack M3 1.5.0). VinkTheme uses its stable Expressive APIs
             // (MotionScheme, ButtonShapes) only; experimental ones stay out (#1055).
             api(libs.compose.material3)
@@ -51,20 +58,6 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(compose.desktop.uiTestJUnit4)
             }
-        }
-    }
-}
-
-if (nativeTargets) {
-    extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-        namespace = "vink.ui"
-        compileSdk = 36
-        defaultConfig {
-            minSdk = 24
-        }
-        compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
         }
     }
 }

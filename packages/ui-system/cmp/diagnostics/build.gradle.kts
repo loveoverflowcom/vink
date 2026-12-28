@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
@@ -69,11 +70,25 @@ val generateEmptyArtwork by tasks.registering {
 }
 
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
-if (nativeTargets) apply(plugin = "com.android.library")
+if (nativeTargets) apply(plugin = "com.android.kotlin.multiplatform.library")
 kotlin {
     jvm("desktop") { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
     if (nativeTargets) {
-        androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+        targets.named<KotlinMultiplatformAndroidLibraryTarget>("android") {
+            namespace = "vink.ui.diagnostics"
+            compileSdk {
+                version = release(libs.versions.android.compile.get().toInt()) {
+                    minorApiLevel = libs.versions.android.minor.get().toInt()
+                }
+            }
+            minSdk = libs.versions.android.min.get().toInt()
+            // commonTest decodes real WebP pixels with ImageDecoder or BitmapFactory.
+            withDeviceTestBuilder { sourceSetTreeName = "test" }.configure {
+                instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            }
+            androidResources.enable = true
+            compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        }
         listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
             target.binaries.framework {
                 baseName = "VinkDiagnostics"
@@ -85,28 +100,22 @@ kotlin {
     sourceSets {
         commonMain { kotlin.srcDir(files(emptySourceDir).builtBy(generateEmptyArtwork)) }
         commonMain.dependencies {
-            implementation(compose.components.resources)
+            implementation(libs.compose.resources)
             api(project(":ui"))
             api(project(":patterns"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation(libs.coroutines.core)
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         val skiaMain by creating { dependsOn(commonMain.get()) }
-        if (nativeTargets) named("iosMain") { dependsOn(skiaMain) }
+        if (nativeTargets) {
+            named("iosMain") { dependsOn(skiaMain) }
+            named("androidDeviceTest") {
+                dependencies { implementation(libs.androidx.test.runner) }
+            }
+        }
         val desktopMain by getting {
             dependsOn(skiaMain)
             dependencies { implementation(compose.desktop.currentOs) }
-        }
-    }
-}
-if (nativeTargets) {
-    extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-        namespace = "vink.ui.diagnostics"
-        compileSdk = 36
-        defaultConfig { minSdk = 24 }
-        compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
         }
     }
 }

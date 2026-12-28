@@ -57,7 +57,7 @@ Nguồn lệnh duy nhất vẫn là [docs/engineering](../../docs/engineering/RE
 | `cargo xtask ui-tokens` | Validate các nguồn shared rồi ghi 16 file sinh ra (chỉ ghi file thay đổi, gồm `tailwind-theme.css`) |
 | `cargo xtask ui-tokens --check` | Không ghi; lỗi khi thiếu hoặc lệch. Chạy trong `verify quick` và trước mọi build web/preview |
 | `cargo xtask ui-preview leptos build\|run\|verify` | Bundle wasm (`csr`) vào `target/ui-preview/leptos`; `run` phục vụ ở `VINK_UI_PREVIEW_BIND` (mặc định `127.0.0.1:3019`); `verify` chạy Chrome headless và ghi ảnh vào `target/ui-preview/leptos/captures/` |
-| `cargo xtask ui-preview cmp build\|run\|verify` | Gradle wrapper 8.14.3; `run` mở cửa sổ desktop; `verify` chạy test common + desktop và ghi ảnh vào `apps/vink-preview/cmp/build/captures/` |
+| `cargo xtask ui-preview cmp build\|run\|verify` | Gradle wrapper 9.5.0; `run` mở cửa sổ desktop; `verify` chạy test common + desktop và ghi ảnh vào `apps/vink-preview/cmp/build/captures/` |
 | `VINK_UI_NATIVE_TARGETS=1 cargo xtask ui-preview cmp build\|verify` | Thêm Android (`ANDROID_HOME`) và iOS arm64/simulator arm64 (Xcode, tải Kotlin/Native lần đầu) |
 
 Link kịch bản chính xác của preview Leptos: `http://127.0.0.1:3019/#<catalog-id>/<scenario>`, ví dụ

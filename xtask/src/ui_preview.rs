@@ -337,15 +337,16 @@ fn cmp_build_tasks(env: &Env) -> Vec<&'static str> {
         tasks.extend([
             ":ui:compileKotlinIosSimulatorArm64",
             ":ui:compileKotlinIosArm64",
-            ":ui:compileDebugKotlinAndroid",
+            ":ui:compileAndroidMain",
             ":patterns:compileKotlinIosSimulatorArm64",
             ":patterns:compileKotlinIosArm64",
-            ":patterns:compileDebugKotlinAndroid",
+            ":patterns:compileAndroidMain",
+            ":diagnostics:compileAndroidMain",
             ":core:compileKotlinIosArm64",
             ":core:compileKotlinIosSimulatorArm64",
             ":shared:compileKotlinIosArm64",
             ":shared:compileKotlinIosSimulatorArm64",
-            ":shared:compileDebugKotlinAndroid",
+            ":shared:compileAndroidMain",
         ]);
     }
     tasks
@@ -365,17 +366,18 @@ fn cmp_verify_tasks(env: &Env) -> Vec<&'static str> {
     if native_targets(env) {
         tasks.extend([
             ":ui:iosSimulatorArm64Test",
-            ":ui:compileDebugKotlinAndroid",
+            ":ui:compileAndroidMain",
             ":patterns:iosSimulatorArm64Test",
             ":patterns:compileKotlinIosArm64",
-            ":patterns:compileDebugKotlinAndroid",
+            ":patterns:compileAndroidMain",
+            ":diagnostics:compileAndroidMain",
             ":diagnostics:iosSimulatorArm64Test",
             ":core:iosSimulatorArm64Test",
             ":core:compileKotlinIosArm64",
             ":shared:iosSimulatorArm64Test",
             ":shared:compileKotlinIosArm64",
-            ":shared:compileDebugKotlinAndroid",
-            ":shared:testDebugUnitTest",
+            ":shared:compileAndroidMain",
+            ":shared:testAndroidHostTest",
         ]);
     }
     tasks
@@ -407,12 +409,15 @@ fn gradle(root: &Path, env: &Env, tasks: &[&str], label: &str) -> Result<(), Str
 /// Native hosts are opt-in and share `:diagnostics`; JVM/Web never configure them implicitly.
 fn native(root: &Path, env: &Env, target: &str, action: &str) -> Result<(), String> {
     if target == "android" {
-        let task = match action {
-            "build" => ":androidDiagnostic:assembleDebug",
-            "verify" => ":androidDiagnostic:connectedDebugAndroidTest",
-            _ => ":androidDiagnostic:installDebug",
+        let tasks: &[&str] = match action {
+            "build" => &[":androidDiagnostic:assembleDebug"],
+            "verify" => &[
+                ":diagnostics:connectedAndroidDeviceTest",
+                ":androidDiagnostic:connectedDebugAndroidTest",
+            ],
+            _ => &[":androidDiagnostic:installDebug"],
         };
-        gradle(root, env, &[task], "Android diagnostic")?;
+        gradle(root, env, tasks, "Android diagnostic")?;
         if action == "run" {
             let sdk = env
                 .get("ANDROID_HOME")
