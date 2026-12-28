@@ -356,7 +356,8 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.waitFor(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '${API}' && !new URL(e.name).searchParams.has('cursor'))`, 'feed head arrives before append');
   await obsoletePage.finish(false, true);
   check(await page.eval(ROWS+"===12 && document.activeElement.matches('#following-cards a')"), 'obsolete Feed append rejected without stealing focus');
-  const persisted = await holdAnswer(page, 'GET', API);
+  // A persisted restore reloads this route, while the old document also restarts its own read.
+  const persisted = await holdAnswer(page, 'GET', API, () => true, { nextDocument: true });
   await page.eval(`window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
     window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))`);
   check(await persisted.held() === 200 && await page.eval(ROWS + '===0'), 'simulated persisted restore withholds all Feed cards until authorized');
@@ -376,7 +377,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
     FROM work_first_publications f JOIN publications p USING(work_id)
     WHERE f.provenance='exact' AND f.work_id IN (${bWorks.map(literal).join(',')});`));
   await page.viewport(1440, 900);
-  const reload = await holdAnswer(page, 'GET', API);
+  const reload = await holdAnswer(page, 'GET', API, () => true, { nextDocument: true });
   await page.goto(base + FEED);
   check(await reload.held() === 200, 'direct Following reload awaits the real feed');
   const placeholder = '[data-feed-state=loading] [data-shown=true] .vk-ui-skeleton--work-row';

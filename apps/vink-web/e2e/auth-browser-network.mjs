@@ -19,12 +19,25 @@ export function captureRequest(page, method, path) {
   };
 }
 
-/** Hold the first matching real answer before delivery. Can release it or lose the ACK. */
-export async function holdAnswer(page, method, path, matchesUrl = () => true) {
+/**
+ * Hold the first matching real answer before delivery. Can release it or lose the ACK.
+ * `nextDocument` lets the current document's own reads pass. Arm with it before a load or a reload:
+ * once its document is replaced, Chrome never reports how a held read ended.
+ */
+export async function holdAnswer(page, method, path, matchesUrl = () => true, { nextDocument = false } = {}) {
   let held;
   let networkDone;
-  const listener = (event) => {
+  const current = nextDocument ? (await page.send('Page.getFrameTree')).frameTree.frame.loaderId : null;
+  const loaders = new Map();
+  const fromCurrent = async (networkId) => {
+    for (let i = 0; !loaders.has(networkId) && i < 40; i++) await sleep(5);
+    return loaders.get(networkId) === current;
+  };
+  const listener = async (event) => {
     if (event.sessionId !== page.sessionId) return;
+    if (nextDocument && event.method === 'Network.requestWillBeSent') {
+      loaders.set(event.params.requestId, event.params.loaderId);
+    }
     if (held && event.params?.requestId === held.networkId &&
         (event.method === 'Network.loadingFinished' || event.method === 'Network.loadingFailed')) {
       networkDone = event.method;
@@ -32,7 +45,8 @@ export async function holdAnswer(page, method, path, matchesUrl = () => true) {
     if (event.method !== 'Fetch.requestPaused') return;
     const { request, requestId, networkId, responseStatusCode, responseHeaders } = event.params;
     const url = new URL(request.url);
-    if (!held && request.method === method && url.pathname === path && matchesUrl(url)) {
+    const matches = request.method === method && url.pathname === path && matchesUrl(url);
+    if (!held && matches && !(nextDocument && await fromCurrent(networkId)) && !held) {
       held = { requestId, networkId, status: responseStatusCode, responseHeaders };
     } else {
       page.send('Fetch.continueRequest', { requestId }).catch(() => {});
@@ -42,7 +56,8 @@ export async function holdAnswer(page, method, path, matchesUrl = () => true) {
   await page.send('Fetch.enable', { patterns: [{ urlPattern: `*${path}*`, requestStage: 'Response' }] });
   const waitForDisposition = async () => {
     for (let i = 0; !networkDone && i < 100; i++) await sleep(50);
-    if (!networkDone) throw new Error(`no network disposition for ${method} ${path}`);
+    // Chrome reports nothing when the held document was replaced or its script never read the body.
+    if (!networkDone) throw new Error(`no network disposition for ${method} ${path} (document replaced or body unread?)`);
     return networkDone;
   };
   const dispose = async () => {

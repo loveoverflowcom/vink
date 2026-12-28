@@ -63,6 +63,8 @@ async function notificationGateway(page, validScope, earlierScope = null) {
 }
 
 async function credentials(page, form, username, password) {
+  // Signing out in Settings reports `anonymous` there first. The form mounts after the return to /me.
+  await page.waitFor(q(`${form}-username`), `${form} is on screen`);
   await fill(page, `${form}-username`, username);
   await fill(page, `${form}-password`, password);
 }
