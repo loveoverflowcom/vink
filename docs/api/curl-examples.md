@@ -118,7 +118,7 @@ curl -sS -D "$TMP_DIR/member-auth.hdr" -o "$TMP_DIR/member-auth.json" \
   -H "Origin: $VINK_BASE" \
   -H "Content-Type: application/json" \
   -H "Cookie: __Host-vink_register=$REG_COOKIE" \
-  -d "$(json_body email "$MEMBER_EMAIL" code "$REG_OTP" username "$MEMBER_USER" password "$VINK_TEST_PASSWORD")"
+  -d "$(json_body email "$MEMBER_EMAIL" code "$REG_OTP" password "$VINK_TEST_PASSWORD")"
 chmod 600 "$TMP_DIR/member-auth.hdr"
 unset REG_COOKIE REG_OTP
 
@@ -141,12 +141,12 @@ curl -sS -i -X DELETE "$VINK_BASE/api/v1/auth/session" \
   -H "Cookie: __Host-vink_session=$MEMBER_SESSION"
 curl -sS -i -H "Cookie: __Host-vink_session=$MEMBER_SESSION" "$VINK_BASE/api/v1/drafts"
 
-# Đăng nhập lại bằng username + password (200 active)
+# Đăng nhập lại bằng email + mật khẩu (200 active)
 curl -sS -D "$TMP_DIR/member-login.hdr" -o "$TMP_DIR/member-login.json" \
   -X POST "$VINK_BASE/api/v1/auth/login" \
   -H "Origin: $VINK_BASE" \
   -H "Content-Type: application/json" \
-  -d "$(json_body username "$MEMBER_USER" password "$VINK_TEST_PASSWORD")"
+  -d "$(json_body email "$MEMBER_EMAIL" password "$VINK_TEST_PASSWORD")"
 chmod 600 "$TMP_DIR/member-login.hdr"
 MEMBER_SESSION="$(cookie_value __Host-vink_session "$TMP_DIR/member-login.hdr")"
 

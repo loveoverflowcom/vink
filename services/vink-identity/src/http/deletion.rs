@@ -1,7 +1,7 @@
 use super::*;
-use crate::contract::{AccountDeletion, Bounded};
+use crate::contract::{AccountDeletion, Bounded, MAX_EMAIL_FIELD_BYTES};
 use crate::outcome::{DeletionReceipt, DeletionRejection};
-use crate::proto::{opt_uuid, req_bounded, req_uuid, rpc_pb};
+use crate::proto::{opt_bounded, opt_uuid, req_bounded, req_uuid, rpc_pb};
 use axum::extract::Query;
 use axum::http::HeaderMap;
 use uuid::Uuid;
@@ -36,8 +36,13 @@ pub(super) struct Start {
 #[derive(serde::Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Confirm {
+    /// With `expected` (the caller's session) the identifier may be left out; without it exactly
+    /// one names the account.
     Password {
-        username: Bounded<64>,
+        #[serde(default)]
+        email: Option<Bounded<MAX_EMAIL_FIELD_BYTES>>,
+        #[serde(default)]
+        username: Option<Bounded<64>>,
         password: Bounded<{ crate::contract::MAX_PASSWORD_FIELD_BYTES }>,
         expected: Option<Uuid>,
         operation_id: Uuid,
@@ -101,7 +106,8 @@ pub(super) async fn confirm(
             use rpc_pb::account_deletion_confirm_request::Method as PbMethod;
             match pb.method.ok_or(ContractError::MalformedRequest)? {
                 PbMethod::Password(p) => Ok(Confirm::Password {
-                    username: req_bounded(p.username)?,
+                    email: opt_bounded(p.email)?,
+                    username: opt_bounded(p.username)?,
                     password: req_bounded(p.password)?,
                     expected: opt_uuid(p.expected)?,
                     operation_id: req_uuid(p.operation_id)?,
@@ -118,15 +124,24 @@ pub(super) async fn confirm(
         let authority = &state.inner.authority;
         let receipt = match request {
             Confirm::Password {
+                email,
                 username,
                 password,
                 expected,
                 operation_id,
             } => {
-                let username = Username::parse(username.expose())
-                    .map_err(|_| ContractError::InvalidCredentials)?;
+                authority.require(Method::Password)?;
+                let identifier = identifier(email.as_ref(), username.as_ref())?;
+                if identifier.is_none() && expected.is_none() {
+                    return Err(ContractError::InvalidIdentifier);
+                }
                 authority
-                    .confirm_deletion_password(&username, password.expose(), expected, operation_id)
+                    .confirm_deletion_password(
+                        identifier,
+                        password.expose(),
+                        expected,
+                        operation_id,
+                    )
                     .await?
             }
             Confirm::EmailCode {

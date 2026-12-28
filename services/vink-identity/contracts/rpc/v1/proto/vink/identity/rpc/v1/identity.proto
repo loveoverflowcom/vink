@@ -278,6 +278,7 @@ message RegisterPasswordRequest {
   optional string email = 1;
   optional string challenge = 2;
   optional string code = 3;
+  // Deprecated (#1357): an account created without a username stores none. Removed by #1360.
   optional string username = 4;
   optional string password = 5;
   optional string registration_token = 6;
@@ -301,11 +302,15 @@ message RegisterPasswordResponse {
   }
 }
 
-// Request payload for POST /identity/v1/password/sign-in.
+// Request payload for POST /identity/v1/password/sign-in. Exactly one of email and username;
+// both or neither is refused with 422 invalid_identifier.
 message SignInPasswordRequest {
+  // Deprecated (#1357): use email. Removed by #1360.
   optional string username = 1;
   optional string password = 2;
   optional SessionPurpose purpose = 3;
+  // Verified email address, at most 254 bytes.
+  optional string email = 4;
 }
 
 message SignInPasswordAuthenticated {
@@ -363,11 +368,16 @@ message AccountDeletionChallengeRequest {
   optional string expected = 2;
 }
 
+// With expected (the account of the caller's session) the identifier may be left out, and one
+// that is sent must belong to that account. Without expected, exactly one of email and username.
 message AccountDeletionPasswordProof {
+  // Deprecated (#1357): use email. Removed by #1360.
   optional string username = 1;
   optional string password = 2;
   optional string expected = 3;
   optional string operation_id = 4;
+  // Verified email address, at most 254 bytes.
+  optional string email = 5;
 }
 
 message AccountDeletionEmailCodeProof {

@@ -45,7 +45,7 @@ pub struct AutomationContext {
     pub max_pending_reviews: ::core::option::Option<u32>,
 }
 /// Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode
-/// must finish Stage 3 account setup (username + password) with a 30-minute registration session.
+/// must finish Stage 3 account setup (password) with a 30-minute registration session.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RegistrationRequired {
     #[prost(string, tag = "1")]
@@ -99,13 +99,18 @@ pub struct CompleteSignInRequest {
     #[prost(string, optional, tag = "1")]
     pub code: ::core::option::Option<::prost::alloc::string::String>,
 }
-/// Request of POST /auth/login (and the /auth/password/login alias).
+/// Request of POST /auth/login (and the /auth/password/login alias). Exactly one of email and
+/// username; both or neither is refused with 422 validation_failed.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct LoginRequest {
+    /// Deprecated (#1357): use email. Removed by #1360.
     #[prost(string, optional, tag = "1")]
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "2")]
     pub password: ::core::option::Option<::prost::alloc::string::String>,
+    /// Verified email address, at most 254 bytes.
+    #[prost(string, optional, tag = "3")]
+    pub email: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of POST /auth/password/register/verify (Stage 2).
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -128,6 +133,7 @@ pub struct RegisterRequest {
     pub email: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "2")]
     pub code: ::core::option::Option<::prost::alloc::string::String>,
+    /// Deprecated (#1357): Stage 3 only needs password. Removed by #1360.
     #[prost(string, optional, tag = "3")]
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "4")]
@@ -199,15 +205,21 @@ pub struct AccountDeletionChallenge {
     #[prost(string, tag = "2")]
     pub expires_at_rfc3339: ::prost::alloc::string::String,
 }
-/// Password proof of an account deletion.
+/// Password proof of an account deletion. A signed-in browser sends only password: the account is
+/// the one of its session, and an identifier sent along must belong to it. A guest sends exactly
+/// one of email and username.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AccountDeletionPasswordProof {
     #[prost(string, optional, tag = "1")]
     pub operation_id: ::core::option::Option<::prost::alloc::string::String>,
+    /// Deprecated (#1357): use email. Removed by #1360.
     #[prost(string, optional, tag = "2")]
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "3")]
     pub password: ::core::option::Option<::prost::alloc::string::String>,
+    /// Verified email address, at most 254 bytes.
+    #[prost(string, optional, tag = "4")]
+    pub email: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Email code proof of an account deletion.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
