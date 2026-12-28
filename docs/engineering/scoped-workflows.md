@@ -122,8 +122,9 @@ thô thuộc GitHub Actions artifact, artwork và ảnh thuộc Drive
 
 `verify static repo` kiểm các lời gọi `var(--vk-…)` trong `vink-ui.css` và các tệp `*.css`
 thuộc `apps/vink-web/style`, `apps/vink-admin-web/style` và `apps/vink-preview/leptos/style`.
-SVG data URI chỉ được sinh trong `icon-masks.css` từ `icons.json`. Kiểm tra đầu ra bằng
-`verify static tokens`. Khai báo trong `tokens.css` và `vink-ui.css` dùng chung. Khai báo trong thư mục style của một
+Phép kiểm cũng từ chối SVG data URI trong các tệp đó. Biểu tượng thuộc
+[icons.json](../../packages/ui-system/shared/icons.json).
+Khai báo trong `tokens.css` và `vink-ui.css` dùng chung. Khai báo trong thư mục style của một
 ứng dụng chỉ dùng cho ứng dụng đó, kể cả khi nằm ở tệp khác. Có thể dùng biến chưa khai báo
 khi `var()` có giá trị dự phòng. Các lời gọi `var()` bên trong giá trị dự phòng vẫn được kiểm
 theo cùng quy tắc. Phép kiểm xác nhận sự tồn tại của khai báo trong CSS, còn selector, cascade
