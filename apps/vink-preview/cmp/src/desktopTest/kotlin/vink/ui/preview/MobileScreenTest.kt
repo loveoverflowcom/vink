@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
@@ -104,6 +106,50 @@ class MobileScreenTest {
         onNodeWithText("Cái ấm sứt vòi").assertDoesNotExist()
         onNodeWithContentDescription("Xóa chữ").performClick()
         onNodeWithText("Cái ấm sứt vòi").assertExists()
+    }
+
+    @Test fun deskSearchTakesFocusOnlyWhenTheReaderOpensIt() = runComposeUiTest {
+        // A focused field raises the touch keyboard, which covers the only action at large text.
+        mount("desk", "no-results")
+        val field = onNode(hasSetTextAction())
+        field.assertIsNotFocused()
+        onNodeWithText("Xóa tìm kiếm").performScrollTo().performClick()
+        field.assertIsNotFocused()
+        onNodeWithContentDescription("Về Bàn viết").performScrollTo().performClick()
+        onNodeWithContentDescription("Tìm").performClick()
+        field.assertIsFocused()
+        onNodeWithContentDescription("Về Bàn viết").performClick()
+        onNodeWithContentDescription("Tìm").performClick()
+        field.assertIsFocused()
+    }
+
+    @Test fun deskSearchKeepsTheTypingStateWhenTheHostIsRebuilt() = rebuildKeepsTyping("screen.desk")
+
+    @Test fun exploreSearchKeepsTheTypingStateWhenTheHostIsRebuilt() = rebuildKeepsTyping("screen.explore")
+
+    private fun rebuildKeepsTyping(screen: String) = runComposeUiTest {
+        val registry = mutableStateOf<SaveableStateRegistry?>(SaveableStateRegistry(null) { true })
+        setContent {
+            VinkTheme(VinkPreferences(motion = MotionPreference.Reduce)) {
+                registry.value?.let {
+                    CompositionLocalProvider(LocalSaveableStateRegistry provides it) {
+                        Column(Modifier.width(390.dp)) { ScreenRecipe(screen, "no-results") }
+                    }
+                }
+            }
+        }
+        // A system host saves first and removes the screen after, while the field still has focus.
+        fun rebuild() {
+            val saved = runOnIdle { registry.value!!.performSave().also { registry.value = null } }
+            runOnIdle { registry.value = SaveableStateRegistry(saved) { true } }
+            waitForIdle()
+        }
+        val field = onNode(hasSetTextAction())
+        rebuild()
+        field.assertIsNotFocused().performClick()
+        field.performTextReplacement("Mưa")
+        rebuild()
+        field.assertTextContains("Mưa").assertIsFocused()
     }
 
     @Test fun missingTitleOffersAnInsertionWithoutTouchingTheBody() = runComposeUiTest {
