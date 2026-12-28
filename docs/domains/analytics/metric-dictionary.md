@@ -38,7 +38,10 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Quyền | Chỉ Staff Admin (ANL-01). Số tổng không gắn được với một người đọc hay một bài. |
 | Backfill | Chỉ từ dữ liệu thật trong phạm vi lưu giữ của nguồn và sau mốc thu của nguồn; theo lô, dừng được, ngoài giờ cao điểm. Không suy số từ nguồn khác. |
 
-**Tài khoản bot (đích, chưa triển khai).** Chủ sản phẩm chốt ngày 24/12/2026 ([#1269](https://github.com/loveoverflowcom/vink/issues/1269)): loại bài bot và lượt xem trên các bài đó khỏi thống kê cộng đồng. M-09, M-11 và M-12 vẫn tính nhận xét và phản hồi hợp lệ của người thật dưới bài bot. Giữ điều kiện công khai của ANL-10 khi xét thảo luận, không dùng tập đã loại bài bot của M-08 cho M-09. [Bảng quy tắc từng chỉ số](../accounts/bot-accounts.md#5-số-liệu-ấn-và-phân-phối) giữ phạm vi loại cho M-01 đến M-13. Các bảng dưới đây mô tả công thức đang chạy, chưa có bộ lọc này. Lát [#1294](https://github.com/loveoverflowcom/vink/issues/1294) cập nhật dòng Quần thể và Loại trừ khi đổi truy vấn.
+**Tài khoản bot.** Theo [bảng quy tắc từng chỉ số](../accounts/bot-accounts.md#5-số-liệu-ấn-và-phân-phối),
+tập E của M-01 đến M-08 gồm các bài đọc công khai của thành viên (`principals.kind = 'member'`).
+Worker loại bài bot trước khi tính tổng, tỷ trọng, tổ hợp nhóm, cửa sổ thời gian và ngưỡng ẩn bổ sung.
+M-09, M-11 và M-12 xét người viết nhận xét độc lập với chủ bài. Số trên trang tác phẩm giữ nguyên.
 
 ## Từ điển metric
 
@@ -51,8 +54,8 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Đơn vị | lượt xem |
 | Nguồn sự thật | `work_view_days` + `work_view_counting` ([migration](../../../services/vink-app/migrations/20261130000000_work_views.sql#L20-L63)) |
 | Owner | Lượt xem (App) — luật đếm VIEW-01..12 giữ nguyên |
-| Quần thể | Tác phẩm có publication đọc công khai và tác giả đủ điều kiện tại snapshot |
-| Loại trừ | Tác phẩm nháp, riêng tư, ẩn, bị rút, đã xóa; lượt bị loại ở nguồn (tự xem, trong cửa sổ 24h) |
+| Quần thể | Bài đọc công khai của thành viên tại thời điểm tính |
+| Loại trừ | Bài bot và tác phẩm nháp, riêng tư, ẩn, bị rút, đã xóa. Bỏ cả lượt bị loại ở nguồn (tự xem, trong cửa sổ 24h) |
 | Mốc thời gian | Ngày quyết định đếm do owner ghi (`day`) |
 | Múi giờ | Chung |
 | Chống trùng | Do owner: cửa sổ 24h trượt theo (tác phẩm, người đọc). Analytics không chống trùng thêm và không tính unique liên bài. |
@@ -114,8 +117,8 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Đơn vị | tác phẩm |
 | Nguồn sự thật | `work_first_publications` ([migration](../../../services/vink-app/migrations/20261123000000_first_publication.sql#L5-L19)) |
 | Owner | Xuất bản (App) |
-| Quần thể | Tác phẩm còn công khai tại snapshot |
-| Loại trừ | `legacy`, `unknown`, `never_public`; tác phẩm đã rời E |
+| Quần thể | Bài của thành viên còn công khai tại thời điểm tính |
+| Loại trừ | Bài bot (kể cả khi tính số bài thiếu mốc), bài đã rời E và mốc `legacy`, `unknown`, `never_public` |
 | Mốc thời gian | `first_published_at` |
 | Múi giờ | Chung |
 | Chống trùng | Một hàng mỗi WorkId |
@@ -135,7 +138,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Đơn vị | tác giả |
 | Nguồn sự thật | ANL-M-04 + `works.owner_id` |
 | Owner | Xuất bản (App) |
-| Quần thể | Tác giả đủ điều kiện tại snapshot |
+| Quần thể | Thành viên có bài thuộc ANL-M-04 |
 | Loại trừ | Như ANL-M-04; tác giả đã xóa tài khoản |
 | Mốc thời gian | Như ANL-M-04 |
 | Múi giờ | Chung |
@@ -157,7 +160,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Nguồn sự thật | ANL-M-01 + `work_first_publications` |
 | Owner | Lượt xem, Xuất bản |
 | Quần thể | Như ANL-M-01 |
-| Loại trừ | `unknown`, `never_public` |
+| Loại trừ | Bài bot và lượt xem tương ứng, bài có mốc `unknown` hoặc `never_public` |
 | Mốc thời gian | `first_published_at` (`exact`) hoặc `legacy_published_at` (`legacy`) |
 | Múi giờ | Chung |
 | Chống trùng | Mỗi tác phẩm một lần |
@@ -178,7 +181,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Nguồn sự thật | `work_endorsements` ([migration](../../../services/vink-app/migrations/20261105000000_literary_endorsement.sql#L22-L45)); Thấm đếm khi đọc, **không có counter** |
 | Owner | Ghi nhận văn học (App) |
 | Quần thể | Như ANL-M-01 |
-| Loại trừ | Thấm trên revision không còn công khai; tác phẩm rời E |
+| Loại trừ | Bài bot trước khi lấy 50 ứng viên và khi đọc lại, tác phẩm rời E và Thấm trên bản không còn công khai |
 | Mốc thời gian | Số hiện tại tại watermark (không theo kỳ) |
 | Múi giờ | Không áp dụng |
 | Chống trùng | Một Thấm mỗi (revision, người) theo owner |
@@ -199,7 +202,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Nguồn sự thật | `comments` ([migration](../../../services/vink-app/migrations/20261103000000_discussion.sql#L22-L40)) qua `discussion_threads` |
 | Owner | Thảo luận (App) |
 | Quần thể | Như ANL-M-01 |
-| Loại trừ | `review` khác `approved`, có `removal`, thread của tác phẩm rời E |
+| Loại trừ | Bài bot trước khi lấy 50 ứng viên và khi đọc lại, tác phẩm rời E, nhận xét bị gỡ hoặc chưa được duyệt |
 | Mốc thời gian | Số hiện tại tại watermark |
 | Múi giờ | Không áp dụng |
 | Chống trùng | Mỗi comment một lần |
@@ -215,12 +218,12 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Thuộc tính | Giá trị |
 | --- | --- |
 | Ý nghĩa | Hoạt động phản hồi trong kỳ. |
-| Công thức | Số nhận xét gốc và phản hồi hiện còn công khai có `created_at ∈ kỳ`, trên `w ∈ E`. |
+| Công thức | Số nhận xét gốc và phản hồi hiện còn công khai có `created_at ∈ kỳ` trên mọi tác phẩm đọc công khai. |
 | Đơn vị | nhận xét (gốc, phản hồi tách riêng) |
 | Nguồn sự thật | `comments` |
 | Owner | Thảo luận (App) |
-| Quần thể | Như ANL-M-08 |
-| Loại trừ | Như ANL-M-08 |
+| Quần thể | Nhận xét gốc và phản hồi của thành viên, kể cả dưới bài bot |
+| Loại trừ | Người viết là bot, nhận xét chưa được duyệt hoặc đã bị gỡ, bài không còn đọc công khai |
 | Mốc thời gian | `created_at` |
 | Múi giờ | Chung |
 | Chống trùng | Mỗi comment một lần |
@@ -240,8 +243,8 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Đơn vị | tài khoản |
 | Nguồn sự thật | `accounts.created_at` ([migration](../../../services/vink-identity/migrations/20261107000000_email_code_authority.sql#L7-L11)) |
 | Owner | Identity |
-| Quần thể | Tài khoản đã commit. Identity không biết ghế Staff, nên số này gồm cả tài khoản sau đó được bổ nhiệm Staff. |
-| Loại trừ | Hàng bị xóa trong cùng transaction đăng ký (đã có ở owner). Giữ đăng ký lịch sử khi về sau tài khoản bị vô hiệu hóa hoặc xóa theo **ANL-OD-01**. Dữ liệu mẫu chỉ nạp ở local, không suy loại tài khoản từ principal. |
+| Quần thể | Tài khoản thành viên đã ghi vào `accounts`. Identity không biết ghế Staff, nên số này gồm cả tài khoản sau đó được bổ nhiệm Staff. |
+| Loại trừ | Chủ thể và token automation nằm ngoài `accounts`. Bỏ hàng bị xóa trong cùng giao dịch đăng ký. Giữ đăng ký lịch sử khi về sau tài khoản bị vô hiệu hóa hoặc xóa theo **ANL-OD-01**. Dữ liệu mẫu chỉ nạp ở local, không suy loại tài khoản từ principal. |
 | Mốc thời gian | `created_at` (giờ bắt đầu transaction tạo tài khoản) |
 | Múi giờ | Identity cắt ngày theo `Asia/Ho_Chi_Minh` |
 | Chống trùng | Một hàng mỗi tài khoản |
@@ -261,8 +264,8 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Đơn vị | người |
 | Nguồn sự thật | `work_first_publications` + `works.owner_id`; `comments.author_id` |
 | Owner | Xuất bản, Thảo luận (App) |
-| Quần thể | Principal còn tồn tại, chưa xóa tài khoản |
-| Loại trừ | Đọc, refresh, login, autosave, Thấm/Ưng, lưu bài, thao tác Staff (không thuộc hai nguồn trên). Seed/test: xem **ANL-OD-02**. |
+| Quần thể | Thành viên còn đủ điều kiện, kể cả khi nhận xét hoặc phản hồi dưới bài bot |
+| Loại trừ | Bot, tài khoản đã xóa hoặc đã rút khỏi hoạt động xã hội. Bỏ cả đọc, refresh, login, autosave, Thấm/Ưng, lưu bài, thao tác Staff (không thuộc hai nguồn trên). Seed/test: xem **ANL-OD-02**. |
 | Mốc thời gian | `first_published_at`; `comments.created_at` |
 | Múi giờ | Chung |
 | Chống trùng | DISTINCT principal trên **toàn** cửa sổ; WAU ≠ Σ DAU |
@@ -282,8 +285,8 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Đơn vị | % kèm tử, mẫu |
 | Nguồn sự thật | Trung gian của ANL-M-11 |
 | Owner | Analytics (tính), Xuất bản và Thảo luận (nguồn) |
-| Quần thể | Mỗi người được tính một lần cho mỗi ngày D có đóng góp (người-ngày). |
-| Loại trừ | Như ANL-M-11 |
+| Quần thể | Mỗi thành viên của M-11 được tính một lần cho mỗi ngày D có đóng góp (người-ngày). |
+| Loại trừ | Như ANL-M-11. Bỏ bot ở cả tử và mẫu trước khi xét ngưỡng 10 người. |
 | Mốc thời gian | Ngày D và đúng ngày D+n (không phải “trong vòng n ngày”) |
 | Múi giờ | Chung |
 | Chống trùng | Một người nhiều hành động trong một ngày tính một lần |
@@ -305,7 +308,7 @@ Ví dụ, ngày 10/12/2026, kỳ 7 ngày trọn từ 03 đến 09/12 lấy D7 c�
 | Đơn vị | request tại origin |
 | Nguồn sự thật | Bộ đếm thụ động sau `discover_works` thành công ([api.rs](../../../services/vink-app/src/http/api.rs#L357-L377)), trong bộ nhớ của `vink-app serve`, flush mỗi phút vào `analytics_search_*` ([chi tiết](implementation.md#tìm-kiếm-không-có-kết-quả-1035)) |
 | Owner | Khám phá (App); Analytics giữ rollup |
-| Quần thể | Trang đầu thành công có `q` |
+| Quần thể | Trang đầu thành công có `q`. Theo đề xuất hiện tại, giữ mọi loại chủ bài. |
 | Loại trừ | Feed mặc định, trang sau cursor, lỗi, tìm bản thảo/tác giả, kết quả CDN cache không tới origin, `HEAD`, prefetch/prerender trình duyệt đã báo (`Sec-Purpose`, `Purpose`, `X-Purpose`, `X-Moz`) |
 | Mốc thời gian | Thời điểm handler hoàn tất |
 | Múi giờ | Chung |

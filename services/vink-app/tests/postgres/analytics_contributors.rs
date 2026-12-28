@@ -694,3 +694,61 @@ async fn the_contributors_migration_rolls_back_and_reapplies_over_populated_data
         .unwrap();
     assert_eq!(after, comments);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn only_members_contribute_and_return_under_bot_works(pool: PgPool) {
+    load(&pool, SMALL).await;
+    let bot = super::analytics_fixture::bot(&pool).await;
+    sqlx::query("UPDATE works SET owner_id = $1")
+        .bind(bot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    pass_at(&pool, NOW).await;
+    assert!(days_of(&pool, bot).await.is_empty(), "first publications");
+
+    // Only these comments fall in the new retention period. Include a stray bot
+    // comment even though Product denies the operation.
+    let member = principal(&pool, "Người nhận xét").await;
+    let later = NOW + Duration::days(80);
+    let today = period::day_of(later);
+    for lag in [31, 8, 2, 1] {
+        for who in [member, bot] {
+            comment(
+                &pool,
+                who,
+                at(today - Duration::days(lag)),
+                "approved",
+                false,
+            )
+            .await;
+        }
+    }
+    pass_at(&pool, later).await;
+    assert!(days_of(&pool, bot).await.is_empty());
+    assert_eq!(days_of(&pool, member).await.len(), 4);
+    let windows = stored_windows(&pool).await;
+    assert_eq!(windows[&(today.previous_day().unwrap(), 1)], 1);
+    let returns = stored_returns(&pool).await;
+    for lag in LAGS {
+        assert!(
+            returns
+                .iter()
+                .any(|((_, _, d), &(people, size, returned))| *d == lag
+                    && people == 1
+                    && size >= 1
+                    && returned == 1)
+        );
+    }
+    use vink_app::persistence::analytics::responses;
+    let pass = responses::pass(&pool, Bounds::default(), Clock::At(later))
+        .await
+        .unwrap();
+    assert!(matches!(pass, Pass::Done(_)));
+    let roots: i64 = sqlx::query_scalar("SELECT roots FROM analytics_comment_days WHERE day = $1")
+        .bind(today.previous_day().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(roots, 1);
+}

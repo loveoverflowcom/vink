@@ -676,3 +676,33 @@ async fn the_responses_migration_rolls_back_and_reapplies_over_populated_data(po
     .unwrap();
     assert_eq!(after, owner);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn bots_leave_both_boards_before_the_candidate_cut_but_not_member_discussion(pool: PgPool) {
+    load(&pool, SMALL).await;
+    pass_at(&pool, NOW).await;
+    let comments = comment_days(&pool).await;
+    let bot = super::analytics_fixture::bot(&pool).await;
+    // Give the bot the entire previous Top K on both boards, not just the ten shown.
+    let old: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE works SET owner_id = $1 WHERE id IN (SELECT work_id FROM analytics_top_works)
+         RETURNING id",
+    )
+    .bind(bot)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(old.len() >= TOP_CANDIDATES);
+    let stale = read(&pool).await;
+    assert_eq!(stale.candidates.len(), 2 * TOP_CANDIDATES);
+    assert!(stale.candidates.iter().all(|row| row.title.is_none()));
+
+    pass_at(&pool, NOW).await;
+    let fresh = read(&pool).await;
+    for board in [Board::Endorsed, Board::Commented] {
+        let rows = eligible(&fresh, board);
+        assert_eq!(rows.len(), TOP_CANDIDATES);
+        assert!(rows.iter().all(|id| !old.contains(id)));
+    }
+    assert_eq!(comment_days(&pool).await, comments);
+}
