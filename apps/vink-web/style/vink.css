@@ -1047,7 +1047,7 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   box-decoration-break: clone;
 }
 .vk-legal__next { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); }
-.vk-legal__next > a, .vk-about__links > a {
+.vk-legal__next > a {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -1060,10 +1060,10 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   font: var(--vk-type-page-title-weight) var(--vk-type-card-excerpt-size)/1.35 var(--vk-font-ui);
   text-decoration: none;
 }
-:is(.vk-legal__next, .vk-about__links) > a:hover {
+.vk-legal__next > a:hover {
   background-image: linear-gradient(var(--vk-state-hover), var(--vk-state-hover));
 }
-:is(.vk-legal__next, .vk-about__links) > a:active {
+.vk-legal__next > a:active {
   background-image: linear-gradient(var(--vk-state-pressed), var(--vk-state-pressed));
 }
 :is(.vk-legal__next, .vk-about__links, .vk-auth-legal, .vk-legal__top) > a:focus-visible {
@@ -1071,37 +1071,48 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   outline-offset: var(--vk-size-focus-offset);
 }
 
-/* The end of Khám phá says what Vink is; wide shows two pills, narrow two segmented rows. */
+/* Let the two groups wrap independently when the rail or larger text leaves less room. */
 .vk-about {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2) var(--vk-space-6);
+  padding-block: var(--vk-space-6) var(--vk-space-4);
+  border-block-start: 1px solid var(--vk-outline-variant);
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-body-weight) var(--vk-type-label-size)/1.5 var(--vk-font-ui);
   overflow-wrap: anywhere;
-  gap: 20px;
-  min-inline-size: 0;
-  margin-block-start: 40px;
-  padding: var(--vk-space-6);
-  border-radius: 24px;
-  background: var(--vk-surface-container-low);
 }
-.vk-about :is(h2, p) { margin: 0; }
-.vk-about__intro { display: grid; gap: var(--vk-space-2); min-inline-size: 0; }
-.vk-about h2 {
+.vk-about__intro {
+  flex: 1 1 20rem;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0;
-  font: var(--vk-type-page-title-weight) var(--vk-text-profile-name)/1.35 var(--vk-font-ui);
+  gap: var(--vk-space-3);
 }
-.vk-about h2 > .vk-brand__lockup { inline-size: 2rem; block-size: 2rem; }
-.vk-about p {
-  max-inline-size: 35rem;
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-card-excerpt-size);
-  line-height: 1.6;
+.vk-about__intro > .vk-brand__lockup { inline-size: 1.75rem; block-size: 1.75rem; }
+.vk-about p { margin: 0; text-wrap: pretty; }
+.vk-about__links {
+  display: flex;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  column-gap: 1.25rem;
 }
-.vk-about__links { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); min-inline-size: 0; }
-.vk-about__links .vk-ui-icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--vk-on-surface-variant); }
-.vk-about__chevron { display: none; }
+.vk-about__links > a {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  color: inherit;
+  font-weight: var(--vk-type-label-weight);
+  line-height: 1.45;
+  text-decoration: none;
+}
+.vk-about__links > a:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+@container vk-explore (width < 44rem) {
+  .vk-about { padding-block: 1.25rem var(--vk-space-2); row-gap: var(--vk-space-1); }
+  .vk-about__intro { align-items: flex-start; }
+}
+
 /* Use the same icon and text columns as Giao diện and Thông báo. */
 .vk-settings-about__title > .vk-brand__lockup {
   inline-size: var(--vk-size-icon);
@@ -1151,18 +1162,6 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   .vk-legal__facts > div { grid-template-columns: minmax(0, 1fr); padding: 14px 20px; }
   .vk-legal__next { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
-@container vk-explore (max-width: 45.5rem) {
-  .vk-about { padding: 20px 8px 8px; }
-  .vk-about__intro { padding-inline: var(--vk-space-3); }
-  .vk-about__intro:last-child { padding-block-end: var(--vk-space-3); }
-  .vk-about__links { display: grid; gap: 2px; }
-  .vk-about__links > a { gap: var(--vk-space-3); min-block-size: 60px; padding-inline: 16px; border-radius: 6px; font-size: var(--vk-type-body-size); font-weight: var(--vk-type-label-weight); }
-  .vk-about__links > a > :nth-child(2) { flex: 1; min-inline-size: 0; }
-  .vk-about__links > :first-child { border-start-start-radius: 20px; border-start-end-radius: 20px; }
-  .vk-about__links > :last-child { border-end-start-radius: 20px; border-end-end-radius: 20px; }
-  .vk-about__chevron { display: grid; transform: rotate(-90deg); }
-  .vk-about__links .vk-ui-icon { inline-size: 24px; block-size: 24px; }
-}
 @media (max-width: 759px) {
   /* The form keeps its place; the links rest above the bottom bar. */
   .vk-me .vk-account-session:has(.vk-auth-entry) > .vk-auth-legal { margin-block-start: auto; }
@@ -1173,7 +1172,7 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   .vk-auth-legal > [aria-hidden] { display: none; }
 }
 @media (forced-colors: active) {
-  .vk-about, .vk-legal__summary li, .vk-legal__facts > div, :is(.vk-legal__next, .vk-about__links) > a { border: 1px solid CanvasText; }
+  .vk-legal__summary li, .vk-legal__facts > div, .vk-legal__next > a { border: 1px solid CanvasText; }
 }
 
 /* Public reading (#9/#14): v4 density, current publication summaries only. */

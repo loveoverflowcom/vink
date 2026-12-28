@@ -10,9 +10,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import vink.ui.*
 
 private enum class AccountPage(val title: String) {
@@ -27,7 +31,13 @@ private val books = listOf(
 )
 
 @Composable
-internal fun AccountSample(scenario: String, hostChoice: MutableState<ThemePreference>?, navigate: (String) -> Unit) {
+internal fun AccountSample(
+    scenario: String,
+    hostChoice: MutableState<ThemePreference>?,
+    navigate: (String) -> Unit,
+    viewportHeight: Dp,
+    openWeb: (String) -> Unit,
+) {
     val selection: MutableState<ThemePreference> = hostChoice ?: rememberSaveable { mutableStateOf(ThemePreference.System) }
     var choice by selection
     var page by rememberSaveable { mutableStateOf(if (scenario == "auth-required") AccountPage.Login else AccountPage.Home) }
@@ -55,7 +65,13 @@ internal fun AccountSample(scenario: String, hostChoice: MutableState<ThemePrefe
                 }
             }
             when (page) {
-                AccountPage.Login -> SampleLogin({ page = AccountPage.Home }, navigate)
+                AccountPage.Login -> Column(
+                    Modifier.heightIn(min = viewportHeight),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    SampleLogin({ page = AccountPage.Home }, navigate)
+                    LoginLegalLinks(openWeb)
+                }
                 AccountPage.Settings -> {
                     VinkSurface(Modifier.fillMaxWidth(), SurfaceTone.Content, Radius.Xl, Space.S2) {
                         Column {
@@ -66,6 +82,7 @@ internal fun AccountSample(scenario: String, hostChoice: MutableState<ThemePrefe
                     }
                     VinkHeading("Chế độ màu", HeadingLevel.H2, role = TypeRole.Section)
                     VinkThemePicker(choice, { choice = it })
+                    SettingsLegalLinks(openWeb)
                     VinkButton("Đăng xuất", { page = AccountPage.Login }, variant = ButtonVariant.Text, leading = IconName.Logout)
                 }
                 AccountPage.Profile -> {
@@ -155,5 +172,71 @@ private fun SampleLogin(open: () -> Unit, navigate: (String) -> Unit) {
         VinkButton("Tiếp tục với Google", open, Modifier.fillMaxWidth(), ButtonVariant.Tonal, leading = IconName.Login)
         VinkButton("Dùng mã email", { navigate("#email-code") }, Modifier.fillMaxWidth(), ButtonVariant.Tonal, leading = IconName.Mail)
         VinkButton("Tạo tài khoản", { navigate("#register") }, Modifier.fillMaxWidth(), ButtonVariant.Text, leading = IconName.PersonAdd)
+    }
+}
+
+private enum class LegalPage(val path: String, val title: String, val shortTitle: String) {
+    Terms("/terms", "Điều khoản sử dụng", "Điều khoản"),
+    Privacy("/privacy", "Chính sách quyền riêng tư", "Quyền riêng tư"),
+}
+
+private fun Modifier.webAction(page: LegalPage, openWeb: (String) -> Unit) =
+    clickable(role = Role.Button, onClickLabel = "mở trang Web") { openWeb(page.path) }
+
+@Composable
+private fun SettingsLegalLinks(openWeb: (String) -> Unit) {
+    val colors = LocalVink.current.colors
+    val muted = colors[ColorRole.OnSurfaceVariant]
+    Column(
+        Modifier.semantics { contentDescription = "Về Vink"; isTraversalGroup = true },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        for (page in LegalPage.entries) {
+            val top = if (page == LegalPage.Terms) VinkDimens.RadiusLg else 4.dp
+            val bottom = if (page == LegalPage.Privacy) VinkDimens.RadiusLg else 4.dp
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .clip(RoundedCornerShape(top, top, bottom, bottom))
+                    .background(colors[ColorRole.SurfaceContainerLow]).webAction(page, openWeb)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VinkIcon(IconName.DescriptionOutline, tint = muted)
+                VinkText(page.title, Modifier.weight(1f))
+                VinkIcon(IconName.OpenInNew, size = IconSize.Small, tint = muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginLegalLinks(openWeb: (String) -> Unit) {
+    val theme = LocalVink.current
+    val style = theme.text(VinkTextRoles.Caption).copy(
+        fontSize = 12.sp, lineHeight = 16.sp, color = theme.colors[ColorRole.OnSurfaceVariant],
+    )
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val separator = " · "
+        val needed = LegalPage.entries.sumOf { measurer.measure(it.shortTitle, style).size.width } +
+            measurer.measure(separator, style).size.width
+        @Composable fun Link(page: LegalPage) {
+            Box(Modifier.heightIn(min = 48.dp).webAction(page, openWeb), contentAlignment = Alignment.Center) {
+                Text(page.shortTitle, style = style)
+            }
+        }
+        if (needed <= constraints.maxWidth) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Link(LegalPage.Terms)
+                Text(separator, Modifier.clearAndSetSemantics {}, style = style)
+                Link(LegalPage.Privacy)
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Link(LegalPage.Terms)
+                Link(LegalPage.Privacy)
+            }
+        }
     }
 }

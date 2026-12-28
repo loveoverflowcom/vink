@@ -103,5 +103,6 @@ Xem [quy ước nguồn icon](../../packages/ui-system/shared/assets.md),
 | Tài khoản và Auth | [Đọc gần đây, Đã lưu và Cài đặt (đích #1117)](../domains/accounts/personal-library.md) · [Tài khoản và Chỉnh hồ sơ R5](../domains/accounts/account-profile-design.md) · [Giao diện R1](appearance-preferences.md) · [đăng nhập, đăng ký và Google R3.3](../domains/accounts/google-sign-in-design.md) · [đăng nhập và mật khẩu](../domains/accounts/password-authentication-design.md) · [đăng nhập trong Reader](../domains/accounts/reader-authentication-design.md) · [quên mật khẩu (đề xuất)](../domains/accounts/password-recovery-design.md) · [xóa tài khoản](../domains/accounts/account-deletion-design.md) · [chữ giao diện #585](web-interface-language.md) |
 | Thông báo | [Thông báo R4](../domains/notifications/design.md) |
 | Điều hướng mobile | [NavigationBar R1](mobile-navigation.md) |
+| Màn mobile CMP | [Khám phá, Đọc, Bàn viết, Viết, Tài khoản r3](mobile-screens.md) (giao diện đích) |
 | Trạng thái, phản hồi, thời gian | [trạng thái và phản hồi (UIS-03)](state-and-feedback.md) · [ngày giờ](time-formatting.md) |
 | CMP | [interaction foundation](interaction-foundation.md) · [bộ gõ tiếng Việt #1056](vietnamese-ime.md) · [empty artwork diagnostic #261](native-empty-state-artwork.md) |

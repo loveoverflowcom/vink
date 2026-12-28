@@ -83,7 +83,7 @@ List #draft-results — chữ thẳng trên bg-page
 | Chữ hai nút | `type.caption` 13/400, `on-surface`; icon 18 `on-surface-variant`; đang lọc: cả chữ và icon `on-primary-container` |
 
 Khi vùng danh sách rộng tối đa 480 px, ô tìm chiếm một hàng, cặp nút chia đều hàng dưới. Chữ lớn thì cặp nút tự xuống dòng.
-Thứ tự Tab: nhan đề, dải báo, Sửa, khiên. CMP giữ màn Tìm và bảng Lọc riêng theo [đặc tả mobile](https://github.com/loveoverflowcom/vink/blob/22c06ce1629b2e24e4c83688b6e80597b9825917/docs/design-system/mobile-screens.md#bàn-viết).
+Thứ tự Tab: nhan đề, dải báo, Sửa, khiên. CMP giữ màn Tìm và bảng Lọc riêng theo [đặc tả mobile](../../design-system/mobile-screens.md#bàn-viết).
 
 ## Trạng thái
 

@@ -1,6 +1,8 @@
 package vink.ui.preview
 
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.Alignment
@@ -15,6 +17,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import vink.ui.*
 import vink.patterns.*
 
@@ -26,15 +29,22 @@ fun ScreenRecipe(id: String, scenario: String, accountChoice: MutableState<Theme
     val navigate: (String) -> Unit = { message = "Mẫu · Đích $it"; log("screen → $it (sample)") }
     val submit = { message = "Mẫu · Chưa gửi nhận xét."; log("feedback → submit intent (sample)") }
     val measure = if (id != "screen.explore") VinkDimens.Measure else VinkDimens.SizePageColumn
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        // The gallery and short windows already scroll. In a bounded host the whole form,
+        // including the links, scrolls together as soon as it outgrows the available space.
+        val accountViewport = if (id == "screen.me" && constraints.hasBoundedHeight) maxHeight else 0.dp
         Column(
-            Modifier.widthIn(max = measure).fillMaxWidth().testTag("screen:$id:$scenario"),
+            Modifier.widthIn(max = measure).fillMaxWidth().testTag("screen:$id:$scenario")
+                .then(if (accountViewport > 0.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             verticalArrangement = Arrangement.spacedBy(if (id == "screen.desk") VinkDimens.Space1 else VinkDimens.Space4),
         ) {
             when (id) {
                 "screen.reader" -> ReaderSample(scenario, navigate, submit)
                 "screen.desk" -> DeskSample(scenario, navigate) { message = it }
-                "screen.me" -> AccountSample(scenario, accountChoice, navigate)
+                "screen.me" -> AccountSample(scenario, accountChoice, navigate, accountViewport) { path ->
+                    // The diagnostic host records the intent without launching a browser.
+                    log("openWeb → $path (sample)")
+                }
                 "screen.editor" -> if (scenario == "loading") VinkSkeleton(shape = SkeletonShape.Card)
                     else EditorSample(scenario, navigate)
                 "screen.explore" -> ExploreSample(scenario, navigate) { message = it }
@@ -48,7 +58,7 @@ fun ScreenRecipe(id: String, scenario: String, accountChoice: MutableState<Theme
                 }
             }
             val result = remember { BringIntoViewRequester() }
-            VinkText(
+            if (id != "screen.me" || message.isNotBlank()) VinkText(
                 message,
                 Modifier.testTag("sample-result").bringIntoViewRequester(result)
                     .semantics { liveRegion = LiveRegionMode.Polite },

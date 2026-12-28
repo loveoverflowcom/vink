@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -63,16 +62,12 @@ private fun ThemeOption(option: ThemePreference, selected: Boolean, choose: () -
         horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space1, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        when {
-            selected -> VinkIcon(IconName.Check, size = IconSize.Small, tint = ink)
-            option == ThemePreference.System -> VinkIcon(IconName.Devices, size = IconSize.Small, tint = ink)
-            else -> Box(Modifier.size(VinkDimens.SizeIconSm).background(VinkColors(option.resolve(false))[ColorRole.Surface], CircleShape))
+        val (icon, label) = when (option) {
+            ThemePreference.Light -> IconName.LightModeOutline to "Sáng"
+            ThemePreference.Dark -> IconName.DarkModeOutline to "Tối"
+            ThemePreference.System -> IconName.Devices to "Hệ thống"
         }
-        val label = when (option) {
-            ThemePreference.Light -> "Sáng"
-            ThemePreference.Dark -> "Tối"
-            ThemePreference.System -> "Hệ thống"
-        }
+        VinkIcon(if (selected) IconName.Check else icon, size = IconSize.Small, tint = ink)
         Text(label, style = scope.text(VinkTextRoles.Label), color = ink)
     }
 }

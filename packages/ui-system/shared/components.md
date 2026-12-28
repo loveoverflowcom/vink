@@ -102,7 +102,9 @@ control giữ chiều cao tối thiểu nhưng được cao thêm. Sáng/Tối: 
 Trong CMP, `FieldVariant.Writing` đặt tiêu đề và nội dung lên cùng mặt giấy,
 giữ nhãn, focus và lỗi. Nhan đề dài tự xuống dòng để đọc. Mẫu chuẩn hóa dấu
 xuống dòng được dán sau khi bộ gõ kết thúc tổ hợp. `VinkThemePicker` dùng
-nhóm chọn một với dấu kiểm, chuyển thành cột khi không đủ chỗ cho ba nhãn.
+nhóm chọn một, chuyển thành cột khi không đủ chỗ cho ba nhãn. Mặt trời, mặt trăng
+và thiết bị lần lượt đứng trước “Sáng”, “Tối” và “Hệ thống”. Dấu kiểm thay
+biểu tượng của mục đang chọn. Trình đọc màn hình đọc nhãn và trạng thái chọn.
 
 `TextField` / `VinkTextField` thêm `variant: FieldVariant`:
 `ExternalLabel` (mặc định) và `FloatingTonal`. `FloatingTonal` là short field một dòng;
