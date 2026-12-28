@@ -37,6 +37,11 @@ export async function firstDraftFormat(page, { args, check }) {
       document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`);
     check(await page.eval(`document.documentElement.scrollWidth <= innerWidth + 1 &&
       !document.querySelector('#draft-sort-trigger')?.checkVisibility()`), `${state}: no draft sorting control or overflow at ${width}/${scale}`);
+    if (state !== 'empty' && scale === 100) {
+      const gap = await page.eval(`document.querySelector('[data-testid=draft-row]').getBoundingClientRect().top -
+        document.querySelector('#desk-tabs').getBoundingClientRect().bottom`);
+      check(gap >= 0 && gap <= 20, `${state}: first row follows tabs without a toolbar gap (${gap}px)`);
+    }
     await page.capture(`desk-${state}-${theme}-${width}-${scale}`, {
       scenario: 'first-draft-desk', boundary: 'Chrome CDP, real owner row via scratch PostgreSQL',
     });

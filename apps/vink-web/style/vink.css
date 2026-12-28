@@ -4296,8 +4296,10 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-main :is(.vk-state-page, .vk-state-page > .vk-state-slot) > .vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region) { margin-block: auto; }
 .vk-desk--index > .vk-desk-access { margin-block: auto; }
 /* Keep the live result count without reserving an empty toolbar row in the draft list. */
-.vk-desk-panel,
-.vk-desk-panel[aria-labelledby="desk-tab-drafts"] :is(.vk-draft-controls, .vk-draft-controls__status) { display: contents; }
+.vk-desk-panel { display: contents; }
+.vk-desk-panel[aria-labelledby="desk-tab-drafts"] > .vk-draft-controls:has(#draft-scope.vk-ui-visually-hidden) {
+  position: absolute;
+}
 .vk-desk-access--guest {
   inline-size: min(100%, 28rem, 480px);
   align-self: center;
