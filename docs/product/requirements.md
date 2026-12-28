@@ -32,8 +32,8 @@ nhiều chương **không triển khai** (WR-04 `DEFERRED`). Bài được tổ 
 (COL-01..06), không phải chương. Vai trò “biên tập Tạp Chí” và “người duyệt chính sách” dưới đây
 được giữ làm lịch sử: Tạp Chí hoãn (ED-02 `DEFERRED`), kiểm duyệt mặc định do trợ lý AI thực hiện
 và quản trị viên (chủ sản phẩm) là cấp cao hơn (MOD-07..10). **11/11/2026:** quản trị viên ủy
-quyền cho moderator theo grant (MOD-11..15); moderator không phải vai trò ngầm định của tài khoản. Nhóm tuổi phục vụ chưa được quyết
-định và không thuộc phạm vi hiện tại (D-11 `DEFERRED`).
+quyền cho moderator theo grant (MOD-11..15); moderator không phải vai trò ngầm định của tài khoản. Người tạo tài khoản thành viên phải tự
+xác nhận đủ 16 tuổi (`USER-01@r3`, 28/12/2026). Nhóm tuổi người đọc vẫn hoãn.
 
 Các vai trò tối thiểu: khách đọc, tác giả, người duyệt chính sách, biên tập Tạp Chí và quản trị hệ thống. Một người có thể giữ nhiều vai trò trong pilot; quyền thực thi vẫn phân biệt theo hành động. Quyền biên tập, trust level hoặc có tài khoản đăng nhập không tự cấp quyền xuất bản thay tác giả.
 
@@ -129,8 +129,10 @@ nghĩa cá nhân hóa; feed **Đề xuất** theo vote + độ mới (RANK) và 
 
 Không viết DDL cuối cùng, OpenAPI đầy đủ hoặc model Quint thực thi trong đợt requirements này. Các tài liệu đó cần theo sau quyết định phạm vi, editor schema, identity và integration spike.
 
-Ngoại lệ được đề xuất cho **ngày sinh tùy chọn trên hồ sơ tác giả** nằm ở §15.
-[USER-01@r2](../decisions/proposals/audience-age/USER-01.r2.toml) còn chờ duyệt.
+**28/12/2026:** [USER-01@r3](../decisions/proposals/audience-age/USER-01.r3.toml) đưa tuổi tối thiểu vào phạm vi:
+người tạo tài khoản thành viên tự xác nhận đủ 16 tuổi, kể cả khi đăng ký bằng Google. Đọc bài công
+khai không hỏi tuổi. Màn đăng ký chưa có bước này. Ngày sinh, xác minh tuổi, parental consent và nhóm
+tuổi người đọc vẫn ngoài phạm vi. Ngày sinh tùy chọn trên hồ sơ tác giả (§15) cần một revision mới.
 
 ## 12. Literary endorsement (LVE)
 
@@ -285,8 +287,8 @@ Yêu cầu và điều kiện liên quan: [Hồ sơ và Theo dõi (SOC-ID-01…S
 
 Ngày 18/11/2026 chủ sản phẩm chốt mốc setup trong [#290 r2](https://github.com/loveoverflowcom/vink/issues/290).
 Phần ghi vào [registry](../domains/social-graph/README.md#quyết-định-theo-revision) còn `PENDING`. Riêng SOC-PRIV-01,
-`USER-01@r1 DEFERRED` đang hoãn cả ngày sinh. Chỉ mở thu thập ngày sinh khi revision ngoại lệ
-có hiệu lực. Age gate, nhóm tuổi và parental consent tiếp tục hoãn. Các phương án sản phẩm còn
+`USER-01@r3` đang hoãn ngày sinh. Chỉ mở thu thập ngày sinh khi một revision mới cho phép.
+Xác minh tuổi, nhóm tuổi người đọc và parental consent tiếp tục hoãn. Các phương án sản phẩm còn
 mở, phụ thuộc Account và phạm vi từng lát nằm trong [hợp đồng](../domains/social-graph/architecture.md).
 
 Ngoài roadmap Social hiện tại (`NOT_YET_PLANNED`) có Block, Remove Follower, Mute, duyệt người

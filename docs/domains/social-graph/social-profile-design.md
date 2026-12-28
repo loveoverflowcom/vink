@@ -254,7 +254,7 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 | Bút danh | `everyone` | Luôn công khai, hiển thị thông tin quyền ở cạnh trường. |
 | Ảnh đại diện preset (#748) | Chưa chọn, dùng fallback | Chọn, đổi hoặc bỏ ảnh trong Chỉnh hồ sơ. Preset đã lưu là công khai. Dòng thông tin quyền chỉ đọc theo r1. |
 | Bio | `everyone` | Giữ điều khiển riêng. |
-| Ngày sinh đầy đủ | `self` khi được phép thu thập | `USER-01@r1 DEFERRED` là revision có hiệu lực. Chỉ hiện trường thu thập sau khi ngoại lệ `USER-01@r2` có hiệu lực. Khi đó công khai cả ngày/tháng/năm cần xác nhận chủ động gắn đúng giá trị và version. |
+| Ngày sinh đầy đủ | `self` khi được phép thu thập | `USER-01@r3` có hiệu lực và hoãn thu thập ngày sinh. Chỉ hiện trường thu thập sau khi một revision mới cho phép. Khi đó công khai cả ngày/tháng/năm cần xác nhận chủ động gắn đúng giá trị và version. |
 | Danh sách và số Người theo dõi | `everyone` cho từng mục | Hai điều khiển độc lập. |
 | Danh sách và số Đang theo dõi | `self` cho cả cặp | Một nhóm segmented “Số lượng và danh sách” dưới nhãn Bạn đang theo dõi trong Quyền riêng tư, dấu tích đứng trước lựa chọn đã lưu. Lời giải thích nêu cả số lượng và danh sách. Người có Đang theo dõi riêng tư vẫn có thể xuất hiện trong danh sách Người theo dõi công khai của người khác. |
 

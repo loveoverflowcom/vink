@@ -173,11 +173,11 @@ Nguồn: `PRODUCT-DECISIONS-20261110`; ánh xạ đầy đủ ở
 | Đăng nhập | **Email + mật khẩu** là chính; mã email là dự phòng, Google là bổ sung của Product; không còn tên đăng nhập, mỗi người có `@handle` và bút danh (26/12/2026, [#1355](https://github.com/loveoverflowcom/vink/issues/1355); code chưa đổi) | Username + mật khẩu của 10/11/2026; trước đó là đề xuất mã email của D-05 |
 | Tài khoản bot | Bot là loại tài khoản riêng, có nhãn, dùng token có hạn. Mọi bản bot nộp cần Moderator hoặc Admin duyệt. Bot không vào số liệu cộng đồng, Ấn, Đề xuất và Top 100 (24/12/2026, [#1269](https://github.com/loveoverflowcom/vink/issues/1269)). Ba proposal còn `PENDING`; code hiện có mặc định tắt ([đặc tả](../domains/accounts/bot-accounts.md)) | Bổ sung mục 5 và mục 7 |
 | Tạp Chí | **Hoãn**: chưa có Tạp Chí, tuyển chọn, biên tập; không còn là điều kiện của bản đầu | Mục 3 “Tạp Chí”, mục 4 “tuyển tập nhỏ”, vai trò “hỗ trợ tuyển chọn” của AI ở mục 7 |
-| Nhóm tuổi | **Hoãn**: chưa quyết định phục vụ nhóm tuổi nào; chưa làm age gate hay thu thập ngày sinh. Hoãn không có nghĩa mở cho mọi độ tuổi | Mục 2 “nhóm beta đầu có thể là người trưởng thành được mời”; câu hỏi 1 ở mục 12 |
+| Nhóm tuổi | Đủ 16 tuổi mới được tạo tài khoản, người đăng ký tự xác nhận (28/12/2026, [USER-01@r3](../decisions/proposals/audience-age/USER-01.r3.toml); code chưa đổi). Đọc không hỏi tuổi. **Hoãn** ngày sinh, xác minh tuổi và nhóm tuổi người đọc | Mục 2 “nhóm beta đầu có thể là người trưởng thành được mời”; câu hỏi 1 ở mục 12 |
 
 Những điều **không đổi**: Bàn viết riêng tư và lưu nháp tin cậy; lưu nháp không gửi bản thảo cho
 AI; kiểm duyệt theo chính sách cộng đồng, không theo “hay/dở”; tác giả bật/tắt nhận bình luận
 nhưng không sửa/xóa lời người khác; không số liệu giả; tiếng Việt, thơ và đoạn văn được giữ đúng.
 
-Trong mục 12, câu hỏi 1 (nhóm tuổi) được hoãn; câu hỏi 2 (nhiều chương) và 3 (hai mức riêng tư)
+Trong mục 12, câu hỏi 1 (nhóm tuổi) đã chốt tuổi tạo tài khoản, phần còn lại được hoãn; câu hỏi 2 (nhiều chương) và 3 (hai mức riêng tư)
 đã có câu trả lời ở bảng trên; câu hỏi 4 (Tạp Chí) được hoãn.
