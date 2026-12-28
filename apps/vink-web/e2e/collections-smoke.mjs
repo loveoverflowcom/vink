@@ -1,3 +1,4 @@
+import { chooseAppearance } from './appearance-menu.mjs';
 import { confirmTwice, checkPending } from './confirm-dialog.mjs';
 import { ledger, burst } from './profile-wake.mjs';
 import { publicHeadMatrix } from './public-head.mjs';
@@ -1414,8 +1415,8 @@ export async function collections(author, { args, check, openPage }) {
 
   await author.goto(base + '/me');
   await openSettings(author);
-  await author.click('#page-theme label:has([value="dark"])');
-  await author.click('#page-text label:has([value="125"])');
+  await chooseAppearance(author, 'theme', 'dark');
+  await chooseAppearance(author, 'text', 125);
   await author.waitFor("document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.text === '125'", 'dark theme and large text set through Tài khoản');
   await author.viewport(320, 850);
   await author.goto(base + DESK);

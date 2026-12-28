@@ -12,8 +12,8 @@ const SWITCH = '#device-push-switch';
 const STATUS = '#device-push-status';
 const KEY = [4, ...Array(64).fill(7)];
 const COPY = {
-  off: 'Báo cả khi đã đóng Vink.',
-  on: 'Màn khóa chỉ hiện “Bạn có thông báo mới”.',
+  off: 'Báo trên thiết bị này, cả khi đã đóng Vink.',
+  on: 'Trên thiết bị này. Màn khóa chỉ hiện “Bạn có thông báo mới”.',
   denied: 'Trình duyệt đang chặn thông báo của Vink.',
   subscribe: 'Trình duyệt chưa tạo được đăng ký thông báo.',
   unavailable: 'Vink tạm chưa nhận đăng ký thông báo.',

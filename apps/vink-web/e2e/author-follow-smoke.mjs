@@ -1,4 +1,5 @@
 import { confirmTwice, checkPending } from './confirm-dialog.mjs';
+import { appearanceValue } from './appearance-menu.mjs';
 import { pagedWake } from './paged-wake.mjs';
 import { collectElementAccessibility } from './visual-evidence.mjs';
 import { profileWake } from './profile-wake.mjs';
@@ -327,7 +328,7 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
   };
   await page.send('Page.bringToFront');
   await openAppearance();
-  const previous = await page.eval("['theme', 'text'].map(group => document.querySelector('#page-' + group + ' input:checked').value)");
+  const previous = await page.eval(`[${appearanceValue('theme')}, ${appearanceValue('text')}]`);
 
   const capture = async (width, theme, scale, state, direction, target) => {
     await page.viewport(width, 900);

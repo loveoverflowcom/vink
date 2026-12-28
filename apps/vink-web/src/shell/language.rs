@@ -131,7 +131,7 @@ pub(super) fn trigger(id: &'static str) -> Option<impl IntoView> {
     let language = move || state.get().effective();
     if id == "language-settings" {
         return Some(view! {
-            <Button id has_popup="dialog" attr:class="vk-language-settings"
+            <Button id has_popup="dialog" attr:class="vk-account-setting-action vk-language-settings"
                 variant=ButtonVariant::Text leading=IconName::Language on_press=move |_| open.run(id)>
                 <span>{Language::Vi.copy(CopyKey::PickerSettings)}</span>
                 <span class="ms-auto" lang=move || language().code()>

@@ -383,10 +383,7 @@ pub(crate) fn Terms() -> impl IntoView {
     document_view(&TERMS)
 }
 
-const LINKS: [(IconName, &str, &str); 2] = [
-    (IconName::DescriptionOutline, TERMS_TITLE, TERMS_PATH),
-    (IconName::VerifiedUserOutline, PRIVACY_TITLE, PRIVACY_PATH),
-];
+const LINKS: [(&str, &str); 2] = [(TERMS_TITLE, TERMS_PATH), (PRIVACY_TITLE, PRIVACY_PATH)];
 
 /// The end of Khám phá. Server-rendered for every viewer and list state, so a crawler or a
 /// reader without JavaScript can tell what Vink is. `/` and every tag page end with the same block,
@@ -402,7 +399,7 @@ pub(crate) fn AboutVink() -> impl IntoView {
             </div>
             {legal_pages_open().then(|| view! {
                 <div class="vk-about__links">
-                    {LINKS.map(|(_, label, href)| view! {
+                    {LINKS.map(|(label, href)| view! {
                         <a href=href>{label}</a>
                     }).collect_view()}
                 </div>
@@ -417,10 +414,7 @@ pub(crate) fn AuthLegal() -> impl IntoView {
     legal_pages_open().then(|| {
         view! {
             <nav id="auth-legal" class="vk-auth-legal" aria-label="Thông tin pháp lý">
-                <p>"Đọc trước bản nháp"</p>
-                <a href=TERMS_PATH>"Điều khoản"</a>
-                <span aria-hidden="true">"·"</span>
-                <a href=PRIVACY_PATH>"Quyền riêng tư"</a>
+                {LINKS.map(|(label, href)| view! { <a href=href>{label}</a> }).collect_view()}
             </nav>
         }
     })
@@ -430,15 +424,12 @@ pub(crate) fn AuthLegal() -> impl IntoView {
 #[component]
 pub(crate) fn AboutSettings() -> impl IntoView {
     legal_pages_open().then(|| view! {
-        <section id="settings-about" class="mt-vk-4 grid min-w-0 gap-vk-3" aria-labelledby="settings-about-title">
-            <vink_ui::Heading id="settings-about-title" level=vink_ui::HeadingLevel::H2
-                role=vink_ui::TypeRole::Title class:vk-account-setting-row=true class:vk-settings-about__title=true>
-                {mark()}<span>"Về Vink"</span>
-            </vink_ui::Heading>
+        <section id="settings-about" class="min-w-0" aria-labelledby="settings-about-title">
+            <h2 id="settings-about-title" class="vk-ui-visually-hidden">"Về Vink"</h2>
             <div class="vk-account-settings__list">
-                {LINKS.map(|(icon, label, href)| view! {
+                {LINKS.map(|(label, href)| view! {
                     <Link attr:class="vk-account-setting-row vk-account-setting-link"
-                        variant=LinkVariant::Standalone leading=icon href=href>
+                        variant=LinkVariant::Standalone leading=IconName::DescriptionOutline href=href>
                         <span class="vk-account-setting-label">{label}</span>
                         <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore /></span>
                     </Link>
@@ -471,7 +462,7 @@ mod tests {
                 r#"<h2 id="about-vink-title" class="vk-ui-visually-hidden">Về Vink</h2>"#
             ));
             assert_eq!(html.contains("vk-about__links"), open);
-            for (_, _, href) in LINKS {
+            for (_, href) in LINKS {
                 assert_eq!(html.contains(&format!("href=\"{href}\"")), open, "{href}");
             }
         }

@@ -3,7 +3,7 @@ use super::{VerifiedOwner, list::SavedPreview};
 use crate::{
     account::Session,
     api,
-    contract::{ApiError, AuthorProjection, SavedWorkRow},
+    contract::{ApiError, RecentRead},
     profile_return::{focus_return, remember_return},
     ui::{
         adapters::{author_image, author_name, neutral_label},
@@ -11,7 +11,7 @@ use crate::{
     },
 };
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
-use vink_ui::{ActionState, Avatar, AvatarSize, Button, ButtonVariant, Icon, IconButton, IconName};
+use vink_ui::{ActionState, Avatar, AvatarSize, Button, ButtonVariant, IconButton, IconName};
 use wasm_bindgen::{JsCast, closure::Closure};
 
 #[component]
@@ -28,31 +28,13 @@ pub(in crate::pages::saved_profile) fn Preview(
     }
 }
 
-#[derive(Clone)]
-struct Card {
-    work: String,
-    title: String,
-    excerpt: Option<String>,
-    form: Option<String>,
-    author: AuthorProjection,
-    at: Option<String>,
-}
+/// The account keeps 16 recent reads; the page offers the newest few to pick up again.
+const RECENT_LIMIT: usize = 8;
 
-async fn recent_cards(principal: &str) -> Result<Vec<Card>, ApiError> {
-    Ok(api::recent_reads(principal)
-        .await?
-        .items
-        .into_iter()
-        .take(15)
-        .map(|r| Card {
-            work: r.work_id,
-            title: r.title,
-            excerpt: r.excerpt,
-            form: None,
-            author: r.author,
-            at: Some(r.opened_at),
-        })
-        .collect())
+async fn recent_cards(principal: &str) -> Result<Vec<RecentRead>, ApiError> {
+    let mut items = api::recent_reads(principal).await?.items;
+    items.truncate(RECENT_LIMIT);
+    Ok(items)
 }
 
 #[component]
@@ -60,7 +42,7 @@ fn Recent(owner: StoredValue<VerifiedOwner>, on_denied: Callback<()>) -> impl In
     let session = Session::current();
     let edges = RwSignal::new((false, false));
     let retry = RwSignal::new(0u64);
-    let result = RwSignal::new(None::<Result<Vec<Card>, ApiError>>);
+    let result = RwSignal::new(None::<Result<Vec<RecentRead>, ApiError>>);
     Effect::new(move |_| {
         let ticket = retry.get();
         let actor = owner.get_value();
@@ -101,7 +83,7 @@ fn Recent(owner: StoredValue<VerifiedOwner>, on_denied: Callback<()>) -> impl In
                 Some(Ok(rows)) => view! {
                     <ul id="recent-works" class="vk-library-list" on:scroll=move |_| measure(edges)>
                         {rows.into_iter().map(move |card| view! {
-                            <li>{work_card(owner, card, true)}</li>
+                            <li>{work_card(owner, card)}</li>
                         }).collect_view()}
                     </ul>
                 }.into_any(),
@@ -110,91 +92,38 @@ fn Recent(owner: StoredValue<VerifiedOwner>, on_denied: Callback<()>) -> impl In
     }
 }
 
-pub(super) fn saved_card(owner: StoredValue<VerifiedOwner>, row: SavedWorkRow) -> impl IntoView {
-    let SavedWorkRow::Readable {
+/// One work to a card: title, public excerpt, then who wrote it and when it was read.
+fn work_card(owner: StoredValue<VerifiedOwner>, card: RecentRead) -> impl IntoView {
+    let RecentRead {
         work_id: work,
         title,
-        form,
-        author,
-        published_at: at,
         excerpt,
-        ..
-    } = row
-    else {
-        return ().into_any();
-    };
-    work_card(
-        owner,
-        Card {
-            work,
-            title,
-            form,
-            author,
-            at,
-            excerpt,
-        },
-        false,
-    )
-    .into_any()
-}
-
-fn work_card(owner: StoredValue<VerifiedOwner>, card: Card, recent: bool) -> impl IntoView {
-    let Card {
-        work,
-        title,
-        excerpt,
-        form,
         author,
-        at,
+        opened_at,
     } = card;
-    let key = if recent { "recent" } else { "preview" };
     let (name, _) = author_name("", Some(&author));
     let image = author_image(Some(&author));
     let neutral = neutral_label(Some(&author), false);
-    // Đọc gần đây leads with when it was read; Đã lưu leads with the
-    // form and ends with the work's own publication time, not the
-    // membership's. Both show the public excerpt between title and author.
-    let body = view! {
-        {recent.then(|| at.clone().map(|at| view! {
-            <span class="vk-library-eyebrow">"Đã đọc "
-                <vink_patterns::Timestamp instant=at class="vk-feed-date" context="Đã đọc" /></span>
-        })).flatten()}
-        {(!recent).then(|| form.map(|form| view! {
-            <span class="vk-library-form">{form}</span>
-        })).flatten()}
-        <strong>{title.clone()}</strong>
-        {excerpt.map(|text| view! { <span class="vk-library-excerpt">{text}</span> })}
-        <span class="vk-library-meta">
-            <span class="vk-library-byline" data-neutral=neutral.then_some("true")>
-                <Avatar name=if neutral { String::new() } else { name.clone() }
-                    image=Signal::stored(image) size=AvatarSize::Small decorative=true />
-                <span>{name}</span>
-            </span>
-            {(!recent).then(|| at.clone().map(|at| view! {
-                <span class="vk-library-time">
-                    <span aria-hidden="true">"·"</span>
-                    <vink_patterns::Timestamp instant=at class="vk-feed-date" context="Đăng" />
-                </span>
-            })).flatten()}
-        </span>
-    };
     view! {
-        <a class="vk-library-card" id=format!("{key}-open-{work}") href=crate::routes::Page::Work.href(&work,Some(&title))
+        <a class="vk-library-card" id=format!("recent-open-{work}") href=crate::routes::Page::Work.href(&work,Some(&title))
             on:click=move |ev| {
                 if super::super::super::is_primary_link_click(&ev) {
-                    remember_return(key,&owner.get_value().scope,&work,1);
+                    remember_return("recent",&owner.get_value().scope,&work,1);
                 }
             }>
-            {if recent {
-                body.into_any()
-            } else {
-                // The text column stops at a reading measure; the
-                // bookmark stays at the card's trailing edge.
-                view! {
-                    <span class="vk-library-body">{body}</span>
-                    <Icon name=IconName::Bookmark />
-                }.into_any()
-            }}
+            <strong>{title.clone()}</strong>
+            {excerpt.map(|text| view! { <span class="vk-library-excerpt">{text}</span> })}
+            <span class="vk-library-meta">
+                <span class="vk-library-byline" data-neutral=neutral.then_some("true")>
+                    <Avatar name=if neutral { String::new() } else { name.clone() }
+                        image=Signal::stored(image) size=AvatarSize::Small decorative=true />
+                    <span>{name}</span>
+                </span>
+                <span class="vk-library-time">
+                    <span aria-hidden="true">"·"</span>
+                    <span>"Đọc "<vink_patterns::Timestamp instant=opened_at class="vk-feed-date" context="Đọc" /></span>
+                </span>
+            </span>
         </a>
     }
 }
@@ -244,10 +173,16 @@ fn ScrollControls(edges: Edges) -> impl IntoView {
         let Some(second) = first.next_element_sibling() else {
             return;
         };
-        // Adjacent pages are one container plus the same gutter as adjacent cards.
-        let gap =
-            second.get_bounding_client_rect().left() - first.get_bounding_client_rect().right();
-        row.set_scroll_left(row.scroll_left() + dir * (row.client_width() + gap.round() as i32));
+        // The next card on that side, also from the last stop, where no card meets the left edge.
+        let step =
+            second.get_bounding_client_rect().left() - first.get_bounding_client_rect().left();
+        let at = f64::from(row.scroll_left()) / step;
+        let card = if dir < 0 {
+            (at - 0.05).ceil() - 1.0
+        } else {
+            (at + 0.05).floor() + 1.0
+        };
+        row.set_scroll_left((card.max(0.0) * step).round() as i32);
     };
     let state = |available| {
         if available {
@@ -258,10 +193,10 @@ fn ScrollControls(edges: Edges) -> impl IntoView {
     };
     view! {
         <span node_ref=probe hidden=move || edges.get() == (false, false)>
-            <IconButton id="recent-prev".to_owned() icon=IconName::ExpandMore label="Trang trước".to_owned()
+            <IconButton id="recent-prev".to_owned() icon=IconName::ExpandMore label="Bài trước".to_owned()
                 state=Signal::derive(move || state(edges.get().0))
                 controls="recent-works" on_press=move |_| scroll(-1) />
-            <IconButton id="recent-next".to_owned() icon=IconName::ExpandMore label="Trang sau".to_owned()
+            <IconButton id="recent-next".to_owned() icon=IconName::ExpandMore label="Bài sau".to_owned()
                 state=Signal::derive(move || state(edges.get().1))
                 controls="recent-works" on_press=move |_| scroll(1) />
         </span>

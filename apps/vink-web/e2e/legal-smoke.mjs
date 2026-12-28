@@ -202,10 +202,11 @@ export async function legalGuest(page, { args, check, textContrast }) {
   const nav = await page.eval(`(() => {
     const nav = document.querySelector('#auth-legal'), bar = document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect();
     return { links: [...nav.querySelectorAll('a')].map(a => a.getAttribute('href') + '=' + a.textContent).join(), font: getComputedStyle(nav).fontSize,
+      underlined: [...nav.querySelectorAll('a')].every(a => getComputedStyle(a).textDecorationLine === 'underline'),
       targets: [...nav.querySelectorAll('a')].every(a => a.getBoundingClientRect().height >= 48),
       clear: nav.getBoundingClientRect().bottom <= Math.max(bar.top, document.documentElement.scrollHeight - bar.height) };
   })()`);
-  check(nav.links === '/terms=Điều khoản,/privacy=Quyền riêng tư' && nav.font === '12px' && nav.targets && nav.clear, `#1238 /me links both pages under the form ${JSON.stringify(nav)}`);
+  check(nav.links === '/terms=Điều khoản sử dụng,/privacy=Chính sách quyền riêng tư' && nav.font === '13px' && nav.underlined && nav.targets && nav.clear, `#1238 /me links both pages under the form ${JSON.stringify(nav)}`);
   await readable(page, args, textContrast, 'auth-legal', ['#auth-legal a']);
   await page.eval(`delete document.documentElement.dataset.theme`);
   await page.click('#auth-legal a[href="/privacy"]');
@@ -226,15 +227,15 @@ export async function legalMember(page, { args, check }) {
   await page.waitFor(`${HYDRATED} && document.querySelector('#settings-about')`, 'Về Vink in settings');
   const group = await page.eval(`(() => {
     const group = document.querySelector('#settings-about'), after = (a, b) => Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const title = group.querySelector('h2'), peer = document.querySelector('#page-appearance h2');
-    const left = node => node.getBoundingClientRect().left;
-    const aligned = Math.abs(left(title.querySelector('span')) - left(group.querySelector('a svg'))) <= 1 &&
-      Math.abs(left(title.querySelector('span:last-child')) - left(group.querySelector('.vk-account-setting-label'))) <= 1;
-    return { title: title.innerText, aligned, sameSize: getComputedStyle(title).fontSize === getComputedStyle(peer).fontSize, links: [...group.querySelectorAll('a')].map(a => a.getAttribute('href')).join(),
+    const left = node => node.getBoundingClientRect().left, peer = document.querySelector('#profile-privacy-link');
+    const links = [...group.querySelectorAll('a')];
+    const aligned = links.every(a => Math.abs(left(a.querySelector('svg')) - left(peer.querySelector('svg'))) <= 1 &&
+      Math.abs(left(a.querySelector('.vk-account-setting-label')) - left(peer.querySelector('.vk-account-setting-label'))) <= 1);
+    return { title: group.querySelector('h2').textContent, aligned, links: links.map(a => a.getAttribute('href')).join(),
       afterAppearance: after(document.querySelector('#page-appearance'), group),
       setting: Boolean(document.querySelector('a[href="/settings/privacy"]')) };
   })()`);
-  check(group.title === 'Về Vink' && group.links === '/terms,/privacy' && group.afterAppearance && group.setting && group.aligned && group.sameSize, `#1238 Cài đặt groups both pages after the preferences ${JSON.stringify(group)}`);
+  check(group.title === 'Về Vink' && group.links === '/terms,/privacy' && group.afterAppearance && group.setting && group.aligned, `#1238 Cài đặt groups both pages after the preferences ${JSON.stringify(group)}`);
   await page.eval(`document.querySelector('#settings-about').scrollIntoView({ block: 'center' })`);
   await page.capture('settings-about');
   await page.viewport(390, 844);
@@ -281,7 +282,7 @@ export async function legalStandalone(parent, { args, check, openPage }) {
     }
     await page.click('#use-registration');
     await page.waitFor(`document.querySelector('#registration-email')`, 'registration form');
-    check(await page.eval(`document.querySelector('#auth-legal')?.textContent.includes('Đọc trước bản nháp') &&
+    check(await page.eval(`document.querySelectorAll('#auth-legal a').length === 2 &&
       !document.querySelector('#page-account').textContent.includes('bạn đồng ý') &&
       !document.querySelector('#registration-email #auth-legal')`), '#1238 registration offers reading without implying acceptance');
     await page.eval(`document.documentElement.style.fontSize = '200%'`);

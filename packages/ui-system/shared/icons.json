@@ -158,6 +158,14 @@
       "use": "Lịch sử kiểm duyệt",
       "path": "M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"
     },
+    "format-size": {
+      "variant": "single",
+      "upstream": "src/editor/format_size/materialicons/24px.svg",
+      "frame": "M0 0h24v24H0z",
+      "sha256": "b33af06a699b969b259ef99adfca669fa9a1beeb2d7216675c836b8ff6fac3ae",
+      "use": "Cỡ chữ trong Cài đặt",
+      "path": "M9 4v3h5v12h3V7h5V4H9zm-6 8h3v7h3v-7h3V9H3v3z"
+    },
     "help": {
       "variant": "outlined",
       "upstream": "src/action/help_outline/materialicons/24px.svg",

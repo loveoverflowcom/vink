@@ -1,4 +1,5 @@
 import { composingLanguage, guestLanguage, legacyLanguage, memberLanguage, pinGuestLanguage, retainedLanguage } from './reading-language-smoke.mjs';
+import { appearanceRows, appearanceValue, chooseAppearance } from './appearance-menu.mjs';
 import { openSettings } from './auth-smoke.mjs';
 // AUTH-PASSWORD-WEB-01: real Chrome, App, native Identity, separate scratch PostgreSQL.
 // The mail carrier is a local outbox. Faults delay/drop a real response or inject a refusal.
@@ -254,12 +255,6 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
   await setSession(page, aCookie);
   await announce(page);
   await page.waitFor(only(titleA, titleB), '#492 A returns to the shared browser with only A’s works');
-}
-
-async function chooseAppearance(page, group, value) {
-  const selected = `document.querySelector('#page-${group} input:checked')?.value === '${value}'`;
-  if (!await page.eval(selected)) await page.click(`#page-${group} label:has(input[value="${value}"])`);
-  await page.waitFor(selected, `Appearance ${group} applies ${value}`);
 }
 
 async function matrix(page, scenario, anchor, check) {
@@ -907,76 +902,48 @@ async function accountManagement(page, base, check, email) {
 
 async function accountSettingsGeometry(page) {
   return page.eval(`(() => {
-    const region = document.querySelector('.vk-account-settings');
-    const account = document.querySelector('#me');
-    const edge = region.getBoundingClientRect();
-    const rows = [
-      '#profile-privacy-link', '#account-management-link',
-      '#page-appearance-title', '#sign-out',
-    ].map(selector => region.querySelector(selector));
-    const heading = document.querySelector('#account-settings-title');
-    const headingStyle = getComputedStyle(heading);
-    const icons = rows.map(row => row.querySelector('svg, [data-appearance-icon]').getBoundingClientRect());
-    const axisDelta = Math.max(...icons.map(icon => Math.abs(icon.left - icons[0].left)));
-    const transparent = 'rgba(0, 0, 0, 0)';
-    const surface = getComputedStyle(rows[0]).getPropertyValue('--vk-account-row-surface').trim();
+    const region = document.querySelector('.vk-account-settings'), me = document.querySelector('#me');
+    const edge = region.getBoundingClientRect(), rootStyle = getComputedStyle(document.documentElement);
+    const rows = [...region.querySelectorAll('.vk-account-settings__list > *')].filter(row => row.checkVisibility());
+    const lists = [...region.querySelectorAll('.vk-account-settings__list')].filter(list => list.checkVisibility());
     const canvas = document.createElement('canvas').getContext('2d');
     const color = value => { canvas.fillStyle = value; return canvas.fillStyle; };
+    const surface = color(getComputedStyle(lists[0]).getPropertyValue('--vk-account-row-surface').trim());
+    const icons = rows.map(row => row.querySelector('svg').getBoundingClientRect());
+    const labels = rows.map(row => row.querySelector('.vk-account-setting-label, .vk-ui-button__label, .vk-ui-choice__label').getBoundingClientRect());
+    const spread = boxes => Math.max(...boxes.map(box => Math.abs(box.left - boxes[0].left)));
     const settingsFit = rows.every((row, index) => {
-      const rect = row.getBoundingClientRect(), style = getComputedStyle(row);
-      return rect.height >= 48 && rect.left >= edge.left && rect.right <= edge.right + 1 &&
-        row.scrollWidth <= row.clientWidth + 1 && (index < 2
-          ? color(style.backgroundColor) === color(surface) && style.borderTopWidth === '0px'
-          : style.backgroundColor === transparent && style.borderTopColor === transparent) &&
-        style.textDecorationLine === 'none' &&
-        (index === 0 || rows[index - 1].getBoundingClientRect().bottom <= rect.top);
+      const rect = row.getBoundingClientRect(), face = row.matches('.vk-account-setting-row') ? row : row.querySelector('button');
+      const style = getComputedStyle(face);
+      return rect.height >= 52 && Math.abs(rect.left - edge.left) <= 1 && Math.abs(rect.right - edge.right) <= 1 &&
+        row.scrollWidth <= row.clientWidth + 1 && color(style.backgroundColor) === surface &&
+        style.textDecorationLine === 'none' && (index === 0 || rows[index - 1].getBoundingClientRect().bottom <= rect.top);
     });
-    const rootStyle = getComputedStyle(document.documentElement);
-    const palette = color(rootStyle.getPropertyValue('--vk-primary-container').trim());
+    // Space parts the groups: 2px inside, 20px (at 100% text) between, no rule and no visible heading.
+    const quietGroups = lists.every((list, index) => getComputedStyle(list).borderTopWidth === '0px' &&
+        (index === 0 || list.getBoundingClientRect().top - lists[index - 1].getBoundingClientRect().bottom >= 1.25 * parseFloat(rootStyle.fontSize) - 1)) &&
+      [...region.querySelectorAll('h2')].every(title => title.getBoundingClientRect().width <= 1);
+    const palette = color(rootStyle.getPropertyValue('--vk-error').trim());
     // #718: email and deletion live in Quản lý tài khoản; Tài khoản has no error-coloured row.
     const managedElsewhere = !region.querySelector('#account-email, #account-deletion-settings-link, #account-deletion-link') &&
-      ![...region.querySelectorAll('a, button')].some(node =>
-        color(getComputedStyle(node).color) === color(rootStyle.getPropertyValue('--vk-error').trim()));
-    const fullWidthDividers = [...region.querySelectorAll(':scope > .vk-appearance-card, :scope > .vk-account-settings__session')]
-      .filter(group => getComputedStyle(group).borderTopWidth === '1px' &&
-        Math.abs(group.getBoundingClientRect().width - edge.width) <= 1).length === 2;
-    const groups = [...region.querySelectorAll('fieldset[role=radiogroup]')];
-    const choicesFit = groups.length === 3 && groups.every(group => {
-      const options = [...group.querySelectorAll('label')];
-      const widths = options.map(option => option.getBoundingClientRect().width);
-      return Math.max(...widths) - Math.min(...widths) <= 1 &&
-        group.querySelectorAll('input:checked').length === 1 && options.every(option => {
-          const rect = option.getBoundingClientRect(), selected = Boolean(option.querySelector(':checked'));
-          return rect.width >= 48 && rect.height >= 48 && rect.left >= edge.left && rect.right <= edge.right + 1 &&
-            option.scrollWidth <= option.clientWidth + 1 &&
-            (color(getComputedStyle(option).backgroundColor) === palette) === selected &&
-            (getComputedStyle(option, '::after').opacity === '1') === selected;
-        });
-    });
-    const inlineGroups = groups.filter(group => {
-      const label = group.previousElementSibling.getBoundingClientRect();
-      return group.getBoundingClientRect().left >= label.right;
-    }).length;
-    const measure = rootStyle.getPropertyValue('--vk-measure').trim();
-    const capped = getComputedStyle(account).maxInlineSize ===
-      (parseFloat(measure) * parseFloat(rootStyle.fontSize)) + 'px' &&
-      edge.width <= parseFloat(getComputedStyle(account).maxInlineSize) + 1;
-    const appearanceTitle = getComputedStyle(region.querySelector('#page-appearance-title'));
-    const matchingTitle = parseFloat(appearanceTitle.fontSize) <= parseFloat(headingStyle.fontSize);
+      ![...region.querySelectorAll('a, button')].some(node => color(getComputedStyle(node).color) === palette);
+    const column = parseFloat(rootStyle.getPropertyValue('--vk-size-page-column')) * parseFloat(rootStyle.fontSize);
+    const main = document.querySelector('.vk-main').getBoundingClientRect(), box = me.getBoundingClientRect();
     return {
-      settingsFit, axisDelta, icons24: icons.every(icon => icon.width === 24 && icon.height === 24),
-      matchingTitle, choicesFit, inlineGroups, managedElsewhere, fullWidthDividers, capped,
-      overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+      settingsFit, iconSpread: spread(icons), labelSpread: spread(labels), quietGroups, managedElsewhere,
+      icons24: icons.every(icon => icon.width === 24 && icon.height === 24),
+      column: box.width <= column + 1 && Math.abs((box.left - main.left) - (main.right - box.right)) <= 1,
+      groups: lists.length, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
     };
   })()`);
 }
 
-async function checkAccountSettingsGeometry(page, check, inline, context) {
+async function checkAccountSettingsGeometry(page, check, context) {
   const geometry = await accountSettingsGeometry(page);
-  check(geometry.settingsFit && geometry.axisDelta <= 1 && geometry.icons24 && geometry.matchingTitle &&
-    geometry.choicesFit && geometry.inlineGroups === (inline ? 3 : 0) && geometry.managedElsewhere &&
-    geometry.fullWidthDividers && geometry.capped && geometry.overflow <= 1,
-    `#602 ${context}: aligned settings and equal native segments fit (${JSON.stringify(geometry)})`);
+  check(geometry.settingsFit && geometry.iconSpread <= 1 && geometry.labelSpread <= 1 && geometry.icons24 && geometry.quietGroups &&
+    geometry.groups >= 4 && geometry.managedElsewhere && geometry.column && geometry.overflow <= 1,
+    `#602 ${context}: every setting is one aligned row in a centred column (${JSON.stringify(geometry)})`);
+  check(await appearanceRows(page), `#602 ${context}: each preference shows its whole label and current value in one target`);
 }
 
 // Each journey borrows the two account tabs and may open more tabs for cross-tab checks.
@@ -1338,15 +1305,14 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
         getComputedStyle(document.documentElement).fontSize === '${16 * scale / 100}px' &&
         ${APPEARANCE_SETTLED}`, 'member appearance matrix');
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-      await checkAccountSettingsGeometry(page, check, width >= 834 && scale === 100,
-        `${width}px/${scale}% ${theme}`);
+      await checkAccountSettingsGeometry(page, check, `${width}px/${scale}% ${theme}`);
       const capture = { textScale: scale, textScaleLane: scale === 200
         ? 'dom-override-geometry-only' : scale === 125 ? 'app-appearance-control' : 'default-100' };
       if (width === 834 && scale === 100) {
         await page.eval("window.scrollTo({top: 0, behavior: 'instant'})");
         await page.capture(`account-tablet-ssr-${theme}-100`, { ...capture, requiredTargets: ['#me'] });
       }
-      for (const [region, selector] of [['settings', '#account-settings-title'], ['appearance', '#page-appearance-title']]) {
+      for (const [region, selector] of [['settings', '#account-settings-title'], ['appearance', '#page-appearance']]) {
         await page.eval(`document.querySelector('${selector}').scrollIntoView({block:'start', behavior:'instant'})`);
         await page.capture(`account-${region}-ssr-${width}-${theme}-${scale}`, { ...capture, requiredTargets: [selector] });
       }
@@ -1357,19 +1323,21 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(['Quyền riêng tư', 'Quản lý tài khoản'].every(name =>
     nodes.some(node => node.role?.value === 'link' && node.name?.value === name)) &&
     ['Chế độ màu', 'Cỡ chữ', 'Thanh điều hướng'].every(name => nodes.some(node =>
-      node.role?.value === 'radiogroup' && node.name?.value === name &&
-        (name !== 'Thanh điều hướng' || node.description?.value?.includes('Trên màn hình vừa')))),
-    '#602 AX exposes both settings links and each named radio group, including the rail description');
+      node.role?.value === 'button' && node.name?.value?.startsWith(name + ': '))),
+    '#602 AX exposes both settings links and each preference with its current value');
   await page.eval("document.querySelector('#account-settings-title').setAttribute('tabindex', '-1'); document.querySelector('#account-settings-title').focus()");
   await page.key('Tab');
   check(await page.eval("document.activeElement?.id === 'profile-privacy-link' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"),
     '#602 Tab reaches the full privacy row with a visible focus ring');
-  await page.eval("document.querySelector('#page-theme input:checked').focus()");
-  await page.key('ArrowRight');
-  await page.waitFor("document.querySelector('#page-theme input:checked')?.value === 'system'", '#602 native Arrow changes the checked theme');
+  await page.eval("document.querySelector('#page-theme-trigger').focus()");
+  await page.key('ArrowDown');
+  await page.waitFor(`document.activeElement?.matches('#page-theme [aria-checked=true]')`, '#602 Arrow opens the theme menu on its value');
+  await page.key('ArrowUp');
+  await page.key('Enter');
+  await page.waitFor(`${appearanceValue('theme')} === 'light' && document.activeElement?.id === 'page-theme-trigger'`, '#602 keyboard changes the theme and returns to its row');
   await page.key('Tab');
-  check(await page.eval("document.activeElement?.matches('#page-text input:checked')"),
-    '#602 Tab moves from the selected theme to the selected text size');
+  check(await page.eval("document.activeElement?.id === 'page-text-trigger'"),
+    '#602 Tab moves from the theme row to the text size row');
   await chooseAppearance(page, 'theme', 'dark');
   await chooseAppearance(page, 'text', 125);
   await nativeAccountZoom(page, openPage, check, true);
@@ -2144,7 +2112,7 @@ export async function standalone(page, {args, check, openPage}) {
     'CSR member settings tablet layout is settled');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
   await checkRetiredSettings(page, check);
-  await checkAccountSettingsGeometry(page, check, true, 'CSR 834px/100% light');
+  await checkAccountSettingsGeometry(page, check, 'CSR 834px/100% light');
   await page.capture('account-tablet-csr-light-100', { requiredTargets: ['#me', '#account-settings-title'] });
   await page.viewport(memberViewport.width, memberViewport.height);
   await chooseAppearance(page, 'theme', 'dark');

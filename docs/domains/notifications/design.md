@@ -231,13 +231,13 @@ công tắc chỉ bật khi Gateway đã ghi nhận binding của phiên hiện 
 ```text
 Section #notification-settings — trong Cài đặt (/settings), chỉ khi phiên có notification_scope
   và tài khoản có `web_push_available` (App nhận đăng ký Web Push ở môi trường này, gồm canary); thiếu thì ẩn cả nhóm (#1152)
-  H2 #notification-settings-title "Thông báo" (biểu tượng chuông, cùng nhịp nhóm Giao diện)
-  Switch #device-push-switch "Thông báo đẩy trên thiết bị này" (role=switch, công tắc nằm cuối hàng, rãnh tắt tonal nền sáng không viền; không hiện chữ Bật/Tắt; label là vùng chạm)
-  Text #device-push-status (role=status, aria-busy khi đang kiểm/bật/tắt; câu đang xử lý chỉ đọc cho trình đọc màn hình)
+  H2 #notification-settings-title "Thông báo" (chỉ ở ngữ nghĩa)
+  Row — biểu tượng chuông · Switch #device-push-switch "Thông báo đẩy" (role=switch, công tắc nằm cuối hàng, rãnh tắt tonal nền sáng không viền; không hiện chữ Bật/Tắt; label là vùng chạm)
+  Text #device-push-status dưới hàng, 13 px, nêu phạm vi “thiết bị này” (role=status, aria-busy khi đang kiểm/bật/tắt; câu đang xử lý chỉ đọc cho trình đọc màn hình)
   Text .vk-notif-device__guide (chỉ iOS/iPadOS chưa mở từ Màn hình chính)
   Button #device-push-recheck "Kiểm tra lại" khi chưa trả lời, quyền bị chặn hoặc không thể đăng ký
 Hierarchy: sau nhóm Giao diện, trước Đăng xuất. Hộp thư /notifications và popover không có công tắc.
-Sizing: label và nút ≥ 44 CSS px. Đường outline-variant tách nhóm như các nhóm khác của Cài đặt.
+Sizing: hàng ≥ 52 CSS px. Khoảng trắng tách nhóm theo [Cài đặt R5](../accounts/personal-library.md#cài-đặt).
 Navigation: không đẩy lịch sử. Back của Cài đặt về Tài khoản; thông báo đẩy vẫn mở /notifications.
 Responsive: một cột ở mọi bề rộng, theme sáng/tối theo token; 320 CSS px với chữ 200% không cuộn ngang.
 States: Đang kiểm tra (SSR và trước khi đọc browser; disabled) · Tắt · Đang bật · Bật · Đang tắt ·
@@ -258,8 +258,8 @@ Invariants: không báo Bật khi Gateway chưa ACK; permission granted không b
 
 | Trạng thái | Câu trong `#device-push-status` |
 | --- | --- |
-| Tắt | Báo cả khi đã đóng Vink. |
-| Bật | Màn khóa chỉ hiện “Bạn có thông báo mới”. |
+| Tắt | Báo trên thiết bị này, cả khi đã đóng Vink. |
+| Bật | Trên thiết bị này. Màn khóa chỉ hiện “Bạn có thông báo mới”. |
 | Chưa trả lời | Chưa có quyền thông báo. Thử bật lại. Nếu không thấy lời nhắc, hãy cho phép thông báo trong cài đặt trang web của trình duyệt. |
 | Bị chặn | Trình duyệt đang chặn thông báo của Vink. Cho phép trong cài đặt trang web của trình duyệt, rồi bật lại. |
 | Không hỗ trợ | Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc mở Hộp thư để đọc thông báo. |

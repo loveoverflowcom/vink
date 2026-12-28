@@ -473,14 +473,16 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
         <section id=ROW node_ref=row tabindex="-1" aria-labelledby="author-handle-heading"
             class="grid min-w-0 rounded-vk-sm wrap-anywhere focus-visible:[outline:var(--vk-size-focus-ring)_solid_var(--vk-focus-ring)]">
             <h2 id="author-handle-heading" class="m-0 text-vk-label font-vk-role-label">"Liên kết"</h2>
-            <div class="flex min-w-0 items-center gap-vk-1">
+            <div class="flex min-w-0 items-center justify-between gap-vk-2">
                 {move || controller.confirmed.get().map(|own| view! {
-                    <Link attr:id="own-handle-public-link" attr:class="min-w-0 py-vk-2"
-                        target=LinkTarget::NewTab href=format!("/@{}", own.handle)>
-                        <span id="handle-saved" data-setup=own.setup_complete.to_string()>
-                            {format!("@{}", own.handle)}
-                        </span>
-                    </Link>
+                    <div class="vk-handle-link">
+                        <Link attr:id="own-handle-public-link"
+                            target=LinkTarget::NewTab href=format!("/@{}", own.handle)>
+                            <span id="handle-saved" data-setup=own.setup_complete.to_string()>
+                                {format!("@{}", own.handle)}
+                            </span>
+                        </Link>
+                    </div>
                 })}
                 <Show when=can_open>
                     <Show when=recovering fallback=move || view! {
