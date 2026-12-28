@@ -130,6 +130,34 @@ async function matrix(page, check, textContrast) {
   await page.viewport(1280);
 }
 
+/** The new-tab mark and the pencil centre on the address at every width and text size. */
+async function linkRowLayouts(page, check) {
+  const original = await page.eval('({ width: innerWidth, height: innerHeight, font: document.documentElement.style.fontSize })');
+  try {
+    for (const width of [320, 390, 1280]) {
+      for (const scale of [100, 200]) {
+        await page.viewport(width);
+        await page.eval(`document.documentElement.style.fontSize = '${scale}%';
+          new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+        const row = await page.eval(`(() => {
+          const mid = node => { const r = node.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+          const link = ${has(link)}, address = mid(link.querySelector('#handle-saved'));
+          return { mark: mid(link.querySelector('svg')) - address, pencil: mid(${has(edit)}) - address,
+            overflow: document.documentElement.scrollWidth - innerWidth };
+        })()`);
+        check(Math.abs(row.mark) <= 1 && Math.abs(row.pencil) <= 1 && row.overflow <= 1,
+          `the link row centres its mark and pencil on the address at ${width}px/${scale}% (${JSON.stringify(row)})`);
+        await page.capture(`handle-link-${width}-${scale}`, {
+          textScale: scale, textScaleLane: scale === 100 ? 'default-100' : 'dom-override-geometry-only', requiredTargets: [link, edit],
+        });
+      }
+    }
+  } finally {
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.font)}`);
+    await page.viewport(original.width, original.height);
+  }
+}
+
 export async function authorHandles(page, { base, openPage, check, holdAnswer, textContrast }) {
   await page.waitFor(has('#edit-profile-link'), 'owner profile entry');
   check(await page.eval("!document.querySelector('a[href=\"/toi/dia-chi\"]')"), 'Tôi has one entry to edit identity');
@@ -172,16 +200,12 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     return row.querySelector('h2').textContent === 'Liên kết' && !row.textContent.includes('Chưa thiết lập')
       && link.getAttribute('href') === ${JSON.stringify('/@' + suggested)} && link.target === '_blank'
       && pencil.getAttribute('aria-label') === 'Đổi liên kết' && pencil.textContent.trim() === ''
-      && row.querySelector('h2').getBoundingClientRect().bottom <= link.getBoundingClientRect().top + 1
-      && (() => {
-        const mid = node => { const r = node.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-        return Math.abs(mid(link.querySelector('svg')) - mid(link.querySelector('#handle-saved'))) <= 1
-          && Math.abs(mid(pencil) - mid(link)) <= 1;
-      })();
+      && row.querySelector('h2').getBoundingClientRect().bottom <= link.getBoundingClientRect().top + 1;
   })()`), 'before setup the row shows its title above a working public link and a named pencil');
   await page.capture('handle-suggested', {
     scenario: 'handle-suggested', textScale: 100, requiredTargets: [link, edit, '#profile-pen-name-save', '#profile-bio-save'],
   });
+  await linkRowLayouts(page, check);
   const bothDirty = `location.pathname === '/me/edit' && !${has('#profile-leave[open]')}
     && ${has('#profile-pen-name')}.value === ${JSON.stringify(name)} && ${has('#profile-pen-name-save')}
     && ${has('#profile-bio')}.value === ${JSON.stringify(bio)} && ${has('#profile-bio-save')}`;

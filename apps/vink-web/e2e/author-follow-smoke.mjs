@@ -21,21 +21,26 @@ const privateBack = privateState + ' a';
 const privateHeading = 'relationship-title';
 
 export async function checkPrivateRelationship(page, profilePath, check, label) {
-  await page.waitFor(q(privateState), label + ' renders the privacy guard');
-  const facts = await page.eval(`(() => {
-    const panel = ${q(privateState)}, h1 = ${q('#' + privateHeading)}, back = ${q(privateBack)};
-    return {
-      heading: h1?.tagName === 'H1' && h1.textContent === 'Danh sách riêng tư',
-      message: panel.querySelector('p')?.textContent,
-      lock: panel.querySelector('[data-icon=lock-outline]')?.getAttribute('aria-hidden'),
-      links: panel.querySelectorAll('a').length,
-      href: back?.getAttribute('href'),
-      label: back?.textContent.trim(),
-      backName: back?.getAttribute('aria-label'),
-      icon: back?.firstElementChild?.getAttribute('data-icon'),
-      noList: !${q('#relationship-count, #relationship-empty, #rel-other-direction, .vk-rel-item, #rel-retry')},
-    };
-  })()`);
+  // A signed-in page checks the session after hydration and mounts the guard again. Find and read
+  // it in one evaluation, or the guard can be gone between the two.
+  let facts = null;
+  while (!facts) {
+    await page.waitFor(q(privateState), label + ' renders the privacy guard');
+    facts = await page.eval(`(() => {
+      const panel = ${q(privateState)}, h1 = ${q('#' + privateHeading)}, back = ${q(privateBack)};
+      return panel && {
+        heading: h1?.tagName === 'H1' && h1.textContent === 'Danh sách riêng tư',
+        message: panel.querySelector('p')?.textContent,
+        lock: panel.querySelector('[data-icon=lock-outline]')?.getAttribute('aria-hidden'),
+        links: panel.querySelectorAll('a').length,
+        href: back?.getAttribute('href'),
+        label: back?.textContent.trim(),
+        backName: back?.getAttribute('aria-label'),
+        icon: back?.firstElementChild?.getAttribute('data-icon'),
+        noList: !${q('#relationship-count, #relationship-empty, #rel-other-direction, .vk-rel-item, #rel-retry')},
+      };
+    })()`);
+  }
   check(facts.heading && facts.message === 'Chỉ tác giả có thể xem danh sách này.' &&
     facts.lock === 'true' && facts.links === 1 && facts.href === profilePath &&
     facts.label === 'Về hồ sơ' && facts.backName === facts.label &&
@@ -1648,7 +1653,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await tab.goto(`${base}/@${handleA}/following`);
   const staleRow = `.vk-rel-item a[href="/@${handleB}"]`;
   await tab.waitFor(q(staleRow), 'A own following initially contains B');
-  const heldOwn = await holdAnswer(tab, 'GET', '/api/v1/me/relationships/following');
+  const heldOwn = await holdAnswer(tab, 'GET', '/api/v1/me/relationships/following', () => true, { nextDocument: true });
   await tab.reload();
   check((await heldOwn.held()) === 200, 'A nonempty own-following read held before session switch');
   await switchActor('b');

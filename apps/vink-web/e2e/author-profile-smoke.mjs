@@ -631,7 +631,8 @@ async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnsw
   // Gate the profile PUT first at transport, then before WASM receives its body.
   // Arm both tabs before navigation. Ctrl+Enter can issue the PUT immediately.
   const transport=await holdAnswer(staleTab,'PUT',API);
-  const lateOwn=await holdAnswer(readTab,'GET',API);
+  // The tab still shows the public profile, which reads the same path when another tab saves.
+  const lateOwn=await holdAnswer(readTab,'GET',API,()=>true,{nextDocument:true});
   await readTab.goto(base+EDIT);
   check(await lateOwn.held()===200,'hold A’s real own profile');
   await staleTab.send('Page.bringToFront');
@@ -700,7 +701,7 @@ async function accountProfileRead(page, { base, check, holdAnswer }) {
   const editLink = '#edit-profile-link';
   const read = captureRequest(page, 'GET', API);
   try {
-    const pending = await holdAnswer(page, 'GET', API);
+    const pending = await holdAnswer(page, 'GET', API, () => true, { nextDocument: true });
     await page.goto(base + EDIT);
     check(await pending.held() === 200, 'Account journey starts with a real profile read');
     await page.click(BACK);
@@ -1140,7 +1141,9 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await guest.key('Enter');
   await guest.waitFor(`location.pathname===${JSON.stringify(readerPath)} && ${q('#reader-paper')}`, 'the sibling work link opens the Reader');
   await guest.eval('history.back()');
-  await guest.waitFor(`document.activeElement===${q(titleA)}`, 'Reader Back restores the same work title');
+  // A cached row withholds its author link until the list is confirmed again.
+  await guest.waitFor(`document.activeElement===${q(titleA)} && ${q(cardA)}`,
+    'Reader Back restores the same work title and the confirmed author link');
   await guest.key('Tab');
   await guest.key('Enter');
   await guest.waitFor(`location.pathname===${JSON.stringify(aPath)} && ${q('#author-profile-heading')}`, 'Enter opens the right profile');
