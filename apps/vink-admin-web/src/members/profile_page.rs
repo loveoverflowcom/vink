@@ -640,7 +640,14 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                 />
             </span>
             <div class="vk-admin-profile-head__text">
-                <div id="profile-heading" class="vk-admin-focus-anchor" class:vk-admin-profile-head__name=bot tabindex="-1">
+                <div
+                    id="profile-heading"
+                    class="vk-admin-focus-anchor"
+                    class:vk-admin-profile-head__name=bot
+                    tabindex="-1"
+                    role=bot.then_some("group")
+                    aria-describedby=bot.then_some("profile-bot-notice")
+                >
                     <Heading level=HeadingLevel::H1 id="admin-page-title">
                         {name}
                         {is_self.then_some(" (Bạn)")}

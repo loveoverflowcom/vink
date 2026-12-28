@@ -324,6 +324,10 @@ async function botMembers(staff, { origin, check }) {
   await staff.key('Enter');
   await staff.waitFor(`location.pathname === '/members/${bot}' && ${BOT_PROFILE}`, 'Enter opens the profile of the bot');
   await staff.waitFor("document.activeElement?.id === 'profile-heading'", 'focus is on the profile heading');
+  const { nodes } = await staff.send('Accessibility.getFullAXTree');
+  check(nodes.some(node => !node.ignored && node.role?.value === 'group' && node.description?.value === BOT_RULE) &&
+    await staff.eval("document.activeElement.getAttribute('aria-describedby') === 'profile-bot-notice'"),
+    '#1293 AC-06: the focused profile header describes why the bot cannot hold a role');
   check(await staff.eval(`(() => {
     const heading = document.querySelector('#profile-heading');
     const last = [...document.querySelectorAll('#profile-account > .vk-ui-stack > *')].at(-1);
@@ -345,7 +349,7 @@ async function botMembers(staff, { origin, check }) {
   // ---- AC-01: an App that names no kind, or one this page does not know ---------------------------
   const other = new OtherAppVersion(staff, 'unknown');
   const MEMBER_PROFILE = "Boolean(document.querySelector('#action-appoint')) && Boolean(document.querySelector('#action-add-seat')) && " +
-    "!document.querySelector('.vk-admin-bot-label, #profile-kind, #profile-bot-notice')";
+    "!document.querySelector('.vk-admin-bot-label, #profile-kind, #profile-bot-notice, #profile-heading[aria-describedby~=profile-bot-notice]')";
   try {
     await other.open();
     for (const kind of ['unknown', 'absent']) {
