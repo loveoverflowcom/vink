@@ -7,7 +7,8 @@ async function editorOverlayListeners(page, check) {
   const move = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   await move(1, 1);
   await page.eval('document.activeElement.blur()');
-  const closed = `!document.querySelector('[role=tooltip]:not([hidden]), [role=menu]:not([hidden]), dialog[open]')`;
+  // On desktop the persistent side panel is an open, non-modal dialog.
+  const closed = `!document.querySelector('[role=tooltip]:not([hidden]), [role=menu]:not([hidden]), dialog:modal')`;
   await page.waitFor(closed, 'editor with all overlays closed');
   const idle = await windowListeners(page);
   const tips = await page.eval(`document.querySelectorAll('.vk-editor [role=tooltip]').length`);
