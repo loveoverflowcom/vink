@@ -17,6 +17,7 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 | Hạng mục | Trạng thái | Nguồn xác nhận |
 | --- | --- | --- |
 | D1 · viên tonal `tertiary-container` không viền, icon robot một màu, chữ “Bot” | **Chốt** 24/12/2026 | [Chủ sản phẩm trong #1276](https://github.com/loveoverflowcom/vink/issues/1276) và [README r1](https://drive.google.com/file/d/1MmAfGv-orbJxLMSPG83QmIj0XUuPQGXM/view) |
+| D1 · icon `smart_toy` của Material, dùng ở mọi bề mặt | **Chốt** 28/12/2026 | Chủ sản phẩm trong phiên Claude Code: “Dùng icon Material” và “Đổi hết các icon thành smart_toy Material cho đồng nhất” |
 | D1 · số đo, vị trí, căn hàng | `DESIGN_PROPOSED` | Lấy theo bản vẽ r1, chưa có lời duyệt riêng |
 | D1 · viền riêng cho `forced-colors` | `DESIGN_PROPOSED` | Chưa có lời duyệt riêng |
 | D2 · hồ sơ công khai của bot | `DESIGN_PROPOSED` | Chưa có. Câu giới thiệu và đơn vị vận hành chờ N2 |
@@ -28,7 +29,7 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 
 - Đối chiếu mã nguồn tại [develop@77b72a9a](https://github.com/loveoverflowcom/vink/tree/77b72a9ab20178ca97bb67278031da8e4d317ad8).
 - [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) là đề xuất mới nhất,
-  `PENDING`, chưa có revision hiệu lực. A8 đã chốt ảnh mặc định. B1–B5, gồm Q1 và N1–N3, vẫn là đề xuất.
+  `PENDING`, chưa có revision hiệu lực. A8 đã chốt ảnh mặc định. Q1 đã chốt riêng ngày 28/12/2026. Phần còn lại của B1–B5, gồm N1–N3, vẫn là đề xuất.
 - Bản thiết kế r1: [thư mục Drive `vink-1276-bot-label-r1`](https://drive.google.com/drive/folders/1ngRKAjeiRqw_Ccdr9SR87XS-U-phe7U9).
   Ảnh và bản xem dùng dữ liệu mẫu, không phải ảnh chụp ứng dụng.
 - Hình thức D1 theo bản r1. Các hạng mục khác là `NO_APPROVED_REFERENCE`.
@@ -70,8 +71,11 @@ bo `radius.full`, không viền. Tính lại từ [tokens.css](../../../packages
 | Tối | `#65364d` / `#ffd9e8` | 7,47:1 | 1,75:1 |
 
 Cả hai cặp chữ và nền vượt 4,5:1. Khi mất màu nền, chữ “Bot” vẫn truyền đạt loại tài khoản.
-Icon giúp phân biệt bằng mắt và ẩn với trình đọc màn hình. Bản vẽ dùng
-[`bot-icon.svg`](https://drive.google.com/file/d/1TK5Xv-7pwFOOhdA3WjJ9Gj7CphcvwbL9/view).
+Icon giúp phân biệt bằng mắt và ẩn với trình đọc màn hình. Product Web,
+CMP và Vink Admin dùng chung một icon: `smart_toy` bản viền của Material (Apache-2.0), lấy qua
+[bộ icon chung](../../../packages/ui-system/shared/icons.json). Ảnh r1 và ảnh Admin R3 còn vẽ robot theo
+[`bot-icon.svg`](https://drive.google.com/file/d/1TK5Xv-7pwFOOhdA3WjJ9Gj7CphcvwbL9/view); nét khác ảnh là có chủ ý.
+Không đưa `bot-icon.svg` vào mã.
 
 **Khác viên Moderator** ([đặc tả hiện hành](../moderation/community-moderation-v1.md#huy-hiệu-moderator--hướng-a-826-04122026)):
 
@@ -280,13 +284,12 @@ Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ ch�
 
 ## Điểm chờ chủ sản phẩm
 
-1. D1 chốt chữ “Bot”, còn [đặc tả tài khoản bot](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) vẫn ghi Q1
-   là đề xuất. Xác nhận Q1 để đồng bộ đặc tả và `VDR-BOT-ACCOUNT`.
+1. Chữ “Bot” (Q1) [đã chốt ngày 28/12/2026](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất). `VDR-BOT-ACCOUNT@r2` vẫn chờ ký.
 2. D2: dùng trường giới thiệu kèm câu dự phòng (đề xuất), hay hệ thống tự dựng câu từ trường riêng (phải thêm hợp
    đồng ở #1288). Tên đơn vị vận hành.
 3. D3 còn chờ duyệt ma trận, việc có đưa W13, W14 vào #1290 và lát phụ trách nhãn trên màn duyệt Moderator.
 4. D8 còn chờ duyệt việc thêm chỗ đặt nhãn vào `VinkAuthorByline`.
-5. Icon: xác nhận quyền với ảnh tham khảo dùng để vẽ, trước khi ghi icon là tài sản của Vink.
+5. Icon đã chốt ngày 28/12/2026: dùng `smart_toy` của Material, nên không cần xác nhận quyền với ảnh tham khảo.
 6. Khi `forced-colors` thay màu nền, có cần thêm viền hệ thống để nhận ra hình viên không?
 
 ## Kiểm chứng

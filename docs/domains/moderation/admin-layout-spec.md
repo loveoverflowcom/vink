@@ -2,6 +2,7 @@
 
 Trạng thái thiết kế **`DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`**. Phạm vi [#833](https://github.com/loveoverflowcom/vink/issues/833) (PR 1/4), [#834](https://github.com/loveoverflowcom/vink/issues/834) (PR 2/4), [#835](https://github.com/loveoverflowcom/vink/issues/835) (PR 3/4) và [#836](https://github.com/loveoverflowcom/vink/issues/836) (PR 4/4) của [#832](https://github.com/loveoverflowcom/vink/issues/832) dưới [#747](https://github.com/loveoverflowcom/vink/issues/747); màn [Thống kê](#layoutspec--hệ-thống--thống-kê-1030) thuộc [#1030](https://github.com/loveoverflowcom/vink/issues/1030) của Epic #971.
 Riêng Tổng quan, 404, hồ sơ, Hệ thống, Nhật ký, hộp thoại, xác thực lại và trạng thái cả trang theo [LayoutSpec R3](#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353); chỗ nào r1 khác R3 thì R3 thắng.
+Bài và tài khoản bot theo [LayoutSpec R3 phần bot](#layoutspec--r3-bài-và-tài-khoản-bot-1277), chủ sản phẩm duyệt ngày 28/12/2026.
 Đây là bản nháp thiết kế UX r1 (không phải mốc nghiệm thu thị giác được phê duyệt và không đổi quyết định sản phẩm). Caller thật hiện hành là [`apps/vink-admin-web`](../../../apps/vink-admin-web/README.md) (đã ghép thật ở `#879`–`#882` và tiếp tục cập nhật R2 ở `#926`/`#947`; hợp đồng Staff xem [admin-staff-contract.md](admin-staff-contract.md) và [Staff HTTP](../../api/staff.md)). Quyết định áp dụng: `ADM-01@r3` (`PRODUCT_CONFIRMED`), `VDR-MODERATION-COMMENT-RESTORE@r1` (`PRODUCT_CONFIRMED`: OP-03 A — Admin được khôi phục nhận xét ẩn do hậu kiểm, không khôi phục nhận xét tác giả tự gỡ), `USER-05@r1` (`PRODUCT_CONFIRMED`; `USER-05@r2` đang `PENDING`), `ADM-04@r1` (`r3` đang `PENDING`), `O-15@r2` (`r3` đang `PENDING`), `MOD-06..15` và Q06–Q14 của #747. Trường hoặc phản hồi suy từ mô tả mà chưa có nguồn trong hợp đồng được liệt kê ở [Giả định và khoảng trống](#giả-định-và-khoảng-trống).
 
 **Nguồn đối chiếu:**
@@ -457,6 +458,170 @@ thẻ tự động duyệt ở Kiểm duyệt & AI không thuộc lát này. Ô 
 
 **Chữ đang viết khi hết phiên.** Chỉ nằm trong bộ nhớ của trang, theo đúng tài khoản và đúng hộp thoại hoặc hồ sơ. Cùng tài khoản đăng nhập lại rồi mở lại
 chỗ đó thì thấy chữ cũ; không tự gửi. Đăng xuất, mất ghế hoặc tài khoản khác thì xóa. Không ghi browser storage.
+
+## LayoutSpec · R3: bài và tài khoản bot (#1277)
+
+Phạm vi [#1277](https://github.com/loveoverflowcom/vink/issues/1277), lát 02B của [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269).
+Phần này đặt lên bố cục hàng chờ, màn duyệt ([#1352](https://github.com/loveoverflowcom/vink/issues/1352)) và [hồ sơ thành viên](#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353), không tạo bố cục thứ hai.
+Quy tắc thuộc [MOD-17](README.md#mod-17) và [đặc tả tài khoản bot](../accounts/bot-accounts.md). Triển khai: `NOT_IMPLEMENTED`; D4, D5 thuộc [#1292](https://github.com/loveoverflowcom/vink/issues/1292), D7 thuộc [#1293](https://github.com/loveoverflowcom/vink/issues/1293).
+
+### Trạng thái duyệt phần bot
+
+Chủ sản phẩm duyệt trong phiên Claude Code ngày 28/12/2026 bằng hai dòng “Ký cả 7 mục” và “Duyệt bộ ảnh 03 kèm sáu mục theo đề xuất; mình viết LayoutSpec, chưa ký VDR”.
+Bộ ảnh: [03 · Bài và tài khoản bot](https://drive.google.com/drive/folders/1kkOruBH69Eo0P0ab7mLBFKXzjCA5aKGY), 11 ảnh, digest `ade1cb652f4730aaae47a32ecf9a056a3c259bc4973dc97b80bb5fd6d86c3c4d`.
+
+| Mục đã ký | Nội dung | Hạng mục |
+| --- | --- | --- |
+| 1 | Bộ ảnh 03 theo digest trên | D4, D5, D7 |
+| 2 | Q1: chữ “Bot”. N12: chuyển hoặc trả ca không đổi mức duyệt. N13: lý do biên tập chỉ dùng để từ chối bản đang chờ | D4, D5, D7 |
+| 3 | Hồ sơ bot có câu “Bot không thể làm Moderator hoặc giữ ghế Admin.” | D7 |
+| 4 | Bài bot luôn ghi mức ở hàng chờ và chi tiết ca, trừ trường hợp ở mục 9. Trên thẻ, mức nằm ở hàng tác giả, góc phải dành cho trạng thái giữ ca | D4, D5 |
+| 5 | Hai bộ lọc mức chia trọn hàng chờ, chỉ chọn một, kết hợp được với “Bài của bot” | D4 |
+| 6 | Bài bot không ghi nguồn ca | D4 |
+| 7 | Mất ghế Admin dùng trạng thái cả trang đã duyệt ngày 27/12/2026 | D5 |
+
+Cùng ngày, sau khi đặc tả được viết, chủ sản phẩm trả lời “Duyệt, mở PR” và “Duyệt †, ẩn mức khi đã chuyển Admin; commit, push và mở PR”:
+
+| Mục bổ sung | Nội dung | Hạng mục |
+| --- | --- | --- |
+| 8 | Chữ và hành vi đánh dấu † bên dưới | D4, D5, D7 |
+| 9 | Ẩn nhãn mức trong lúc ca ở trạng thái đã chuyển Admin. Mức đã lưu không đổi | D4, D5 |
+
+Các mục 3–9 thắng ảnh ở chỗ khác nhau. Các lời duyệt này không ký `VDR-BOT-ACCOUNT@r2` hay `VDR-REVIEW-LEVEL@r1`; cả hai vẫn `PENDING`.
+Dấu † là chỗ ảnh không vẽ: đã duyệt theo chữ ở đây, chưa có ảnh để đối chiếu.
+
+```text
+LayoutSpec: Vink Admin R3 — bài và tài khoản bot; chủ sản phẩm duyệt 28/12/2026
+Region #main — cuộn chính, trong shell bốn nhóm
+  Page #moderation-page, tab “Tác phẩm” (D4)
+    Row #mod-work-filters — “Cần Admin duyệt” | “Moderator duyệt được” · “Bài của bot”; nằm giữa tab và danh sách
+    List #mod-list — mỗi thẻ là một liên kết
+      Row — thời điểm gửi … trạng thái giữ ca (góc phải; chưa ai giữ thì trống)
+      Tên bài · trích đoạn
+      Row — ảnh, bút danh, #bot-label … mức duyệt (bài bot) hoặc lý do cần người duyệt (bài thành viên)
+  Page #work-case-page (D5)
+    Region — thời điểm gửi, H1 tên bài, ảnh, bút danh, #bot-label, nguyên văn bản gửi
+    Card #work-decision — khung bên
+      Row — ai đang giữ ca, “Thôi duyệt”
+      Mức duyệt — chỉ bài bot, ẩn khi ca đã chuyển Admin
+      Choice #work-verdict — “Duyệt” | “Từ chối”
+      Choice #work-reason-kind — “Vi phạm quy tắc” | “Lý do biên tập”; chỉ bài bot, sau khi chọn Từ chối
+      TextArea #work-author-message — “Lời nhắn gửi tác giả”, đếm 0/240; sau khi chọn Từ chối
+      Notice — lý do khóa, lỗi hoặc xung đột, ngay trên nút gửi
+      Nút gửi — “Duyệt và công khai” hoặc “Từ chối”; chỉ hiện sau khi chọn
+    Disclosure #work-case-notes “Ghi chú nội bộ” · “Lịch sử bản này” · “Thông tin đối chiếu” — gập sẵn
+  Page #members-page (D7) — #bot-label ngay sau bút danh; nhãn vai trò và đình chỉ giữ ở cuối hàng
+  Page #profile-page của bot (D7)
+    Header — ảnh, H1 bút danh, #bot-label cỡ hồ sơ, @địa chỉ
+    Card #profile-account — “Loại tài khoản: Bot”, “Trạng thái”, “Mã thành viên”, #profile-bot-notice
+    Không có Card #profile-moderator, #profile-seat và #moderator-groups
+```
+
+### D4 · Hàng chờ có bài bot
+
+- **Nhãn Bot** theo hình thức [D1](../accounts/bot-label-design.md#d1--viên-nhãn), là chữ tĩnh trong liên kết của thẻ. Icon là `smart_toy` của Material, khác nét robot trong ảnh 03. Tên đọc của thẻ gồm bút danh rồi “Bot”.
+  Chỉ hiện khi `author_kind = "bot"`; thiếu trường hoặc giá trị lạ thì không hiện. Bút danh trùng một thành viên vẫn phân biệt bằng nhãn này.
+- **Mức duyệt** đọc từ `review_level`, chỉ hiện ở bài bot: `admin` là “Cần Admin duyệt”, nền cảnh báo và khiên; `moderator` là “Moderator duyệt được”, nền trung tính †.
+  Giá trị khác hoặc vắng thì không ghi mức, không suy ra mức thấp hơn †.
+- **Trạng thái giữ ca** dùng chữ của R3: “Bạn đang duyệt”, “Người khác đang duyệt”, “Đã chuyển Admin”, “Bạn không xử lý được”. Trạng thái này và mức có thể cùng hiện,
+  trừ “Đã chuyển Admin” (`state = escalated`): lúc đó ẩn mức, vì chỉ Admin nhận được ca. Admin tiếp quản hoặc ca trở lại hàng chờ thì mức hiện lại.
+- **Nguồn ca:** bài thành viên giữ “AI chưa chắc chắn”, “AI lỗi”, “Bài có ảnh”. Bài bot không ghi nguồn.
+
+| Bộ lọc | Gồm |
+| --- | --- |
+| “Cần Admin duyệt” | Ca có `review_level = admin`, và ca đã chuyển Admin (`state = escalated`) của cả bot lẫn thành viên |
+| “Moderator duyệt được” | Mọi ca còn lại, kể cả bài thành viên |
+| “Bài của bot” | Ca có `author_kind = bot` |
+
+Bấm lại chip đang chọn để bỏ. Chọn một mức thì mức kia tự bỏ. Chip dùng `aria-pressed`; ba chip thuộc một nhóm tên “Lọc hàng chờ” †.
+Đổi lọc đọc lại từ trang đầu, bỏ cursor và phản hồi muộn. Quay lại từ chi tiết giữ lọc, vị trí cuộn và mục vừa mở.
+Chỉ hiện trạng thái rỗng khi đã hết trang. Hàng chờ chưa có tham số lọc ở API; #1292 chọn nơi lọc.
+
+| Lọc không có kết quả | Chữ |
+| --- | --- |
+| “Bài của bot” | “Không có bài của bot đang chờ” |
+| “Cần Admin duyệt” † | “Không có bài cần Admin duyệt” |
+| “Moderator duyệt được” † | “Không có bài Moderator duyệt được” |
+| Kết hợp hai lọc † | “Không có bài khớp bộ lọc” |
+
+Cả bốn có nút “Bỏ lọc”. Hàng chờ trống khi không lọc giữ “Không có bài chờ duyệt”.
+
+**CHOICE-01 — A.** Ba chip đặt cạnh nhau, theo ảnh 03-01 đến 03-04. Tab Tác phẩm chưa có bộ lọc nào khác nên không cần menu gộp; ở 390 px và chữ 200% chip xuống dòng.
+
+### D5 · Chi tiết ca bài bot
+
+- Mức hiện trong khung bên là mức có hiệu lực: mức cao hơn giữa lần nộp này và mức tác phẩm từng yêu cầu. Bot xin mức Moderator cho tác phẩm đã từng cần Admin thì vẫn ghi “Cần Admin duyệt”.
+- “Cần Admin duyệt”: chỉ Admin có phiên Staff kết luận. “Moderator duyệt được”: Moderator hoặc Admin kết luận. Chuyển hoặc trả ca giữ nguyên mức đã lưu (N12).
+- **D6, chỉ là quy tắc:** ca mức Admin trả `404` cho Moderator ở Product API; [màn duyệt trên Product Web](product-moderation-layout.md) đã xử lý. Không có màn mới.
+- Ca của thành viên không có nhãn mức, nhãn Bot hay lựa chọn loại lý do, và giữ luồng hiện hành.
+
+| Trạng thái | Khung bên |
+| --- | --- |
+| Bạn đang duyệt | “Bạn đang duyệt”, “Thôi duyệt”, mức, hai lựa chọn. Chưa chọn thì chưa có nút gửi |
+| Đã chuyển lên Admin | “Đã chuyển lên Admin”, người chuyển và thời điểm, “Tiếp quản”. Không ghi mức |
+| Bot đang bị đình chỉ | Chọn Duyệt hiện “Chưa duyệt được: bot đang bị đình chỉ.” và nút “Duyệt và công khai” bị khóa, nối bằng `aria-describedby`. Từ chối vẫn dùng được |
+| Đình chỉ trong lúc mở ca (`409 author_suspended`) | Ca không đổi. Hiện cùng câu trên, đọc lại ca và giữ lựa chọn † |
+| Từ chối, chưa chọn loại | “Chọn loại lý do.” dưới nhóm loại lý do; chữ đã gõ còn nguyên |
+| Từ chối, thiếu lời nhắn | “Hãy viết lời nhắn cho tác giả.” |
+| Không rõ kết quả gửi | “Chưa rõ đã gửi được chưa”, “Chữ bạn viết vẫn còn.”, “Kiểm tra lại”. Không tự gửi lại |
+
+**Loại lý do.** “Vi phạm quy tắc” gửi `reason_kind = policy`, “Lý do biên tập” gửi `editorial`. Không chọn sẵn. Đổi loại hoặc đổi qua lại giữa Duyệt và Từ chối không xóa lời nhắn.
+Hộp thoại thu hồi bản đang công khai không có lựa chọn này (N13).
+
+**Hai ô chữ**
+
+| | Lời nhắn gửi tác giả | Ghi chú nội bộ |
+| --- | --- | --- |
+| Nhãn | “Lời nhắn gửi tác giả” | “Thêm ghi chú nội bộ”, dưới tiêu đề “Ghi chú nội bộ” |
+| Câu phụ | — | “Không gửi cho tác giả.” † |
+| Người đọc | Bot đọc qua API cùng loại lý do | Người duyệt có quyền đọc ca; không bao giờ tới bot |
+| Giới hạn | 1–240 ký tự, một dòng | 1–2.000 ký tự, cho xuống dòng |
+| Gửi | Cùng quyết định Từ chối | Nút riêng “Lưu ghi chú”, không kết luận ca |
+
+**Ca đổi trong lúc đang mở**
+
+| Tình huống | Màn hình |
+| --- | --- |
+| Mức vừa được nâng, ca đã về hàng chờ | Sau khi đọc lại: “Bot vừa xin Admin duyệt.”, nhãn “Cần Admin duyệt”, nút “Nhận duyệt” |
+| Mức vừa được nâng, Admin đang giữ ca † | App giữ lượt duyệt. Lần đọc sau đổi nhãn thành “Cần Admin duyệt”, giữ lựa chọn và chữ |
+| Gửi với phiên bản cũ (`409`) † | “Người khác vừa xử lý bài này”, “Chữ bạn viết vẫn còn.”, “Đọc lại”. Khóa nút gửi tới khi đọc lại; không gửi đè |
+| Ca đã có kết luận | “Đã từ chối” hoặc “Đã duyệt và công khai”; ảnh, tên, vai trò, thời điểm của người kết luận; loại lý do nếu là từ chối bài bot; “Về hàng chờ” |
+| Ca đóng vì bot rút bài hoặc nộp bản khác † | “Bài này không còn chờ duyệt”, “Về hàng chờ” |
+| Người xem mất ghế Admin | [Trạng thái cả trang](#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353) “Ghế Admin của bạn đã bị thu hồi”, “Về vink.forum”, “Đăng xuất”. Dữ liệu ca và chữ đang viết rời khỏi màn |
+
+### D7 · Thành viên bot
+
+- Danh sách: nhãn Bot cạnh bút danh; “Đang bị đình chỉ” vẫn ở cuối hàng, hai nhãn cùng hiện được.
+- Hồ sơ: “Loại tài khoản” ghi “Bot”. Không vẽ nút Bổ nhiệm, Cấp ghế, kể cả dạng khóa. `#profile-bot-notice` là chữ thật ở cuối thẻ Tài khoản †:
+  “Bot không thể làm Moderator hoặc giữ ghế Admin.”
+- Hồ sơ thành viên không thêm dòng “Loại tài khoản”. `account_kind` vắng hoặc lạ thì giữ hồ sơ hiện nay và để App quyết định.
+- App trả `409 bot_role_forbidden`: “Chưa bổ nhiệm được” hoặc “Chưa cấp ghế được” †, kèm câu trên; đọc lại hồ sơ và không phát lại lệnh.
+
+### Bố cục, bàn phím và focus của phần bot
+
+| Bề rộng | Hàng chờ | Chi tiết ca | Thành viên |
+| --- | --- | --- | --- |
+| 1280 px | Danh sách cạnh cột tự động duyệt | Nội dung cạnh khung bên | Một cột danh sách; thẻ Tài khoản hai cột |
+| 768 px | Một cột; tự động duyệt gập phía trên | Một cột, khung bên sau nội dung † | Như 1280, thẻ xuống một cột khi thiếu chỗ † |
+| 390 px | Một cột, chip lọc xuống dòng | Một cột, khung bên sau nội dung | Một cột; nhãn Bot xuống dòng khi tên dài |
+
+Khung bên chỉ nằm cạnh nội dung khi vùng nội dung rộng từ `60rem`. Ở chữ 200%, nhãn, chip và hai cặp lựa chọn được xuống dòng hoặc xếp dọc; không cắt chữ, không cuộn ngang.
+Nền tối cùng cấu trúc, màu theo role. Phần nền tối, chi tiết ca 768 px và chữ 200% ngoài hàng chờ chưa có ảnh; #1292 và #1293 kiểm trên màn thật.
+
+Thứ tự Tab ở khung bên: “Thôi duyệt” → Quyết định → Loại lý do → Lời nhắn → nút gửi → ba khối gập. Trong mỗi nhóm lựa chọn, phím mũi tên đổi lựa chọn. Enter trong ô lời nhắn không gửi quyết định †.
+
+| Sau khi | Focus † |
+| --- | --- |
+| Chọn Duyệt, Từ chối hoặc loại lý do | Ở lại lựa chọn vừa bấm |
+| Gửi thiếu loại hoặc thiếu lời nhắn | Lựa chọn loại đầu tiên, hoặc ô lời nhắn |
+| Nhận duyệt thành công | Tiêu đề “Bạn đang duyệt” |
+| Duyệt hoặc từ chối thành công | Tiêu đề kết quả trong khung bên |
+| Bị từ chối vì đình chỉ, xung đột hoặc chưa rõ kết quả | Thông báo trong khung bên; bấm “Đọc lại” xong thì tới tiêu đề khung bên |
+| “Về hàng chờ” | Mục vừa mở nếu còn, nếu không thì H1 của hàng chờ |
+| Đổi lọc | Ở lại chip; số kết quả đọc qua vùng `aria-live="polite"` |
+| “Bỏ lọc” | Chip “Cần Admin duyệt” |
+
+Không chuyển focus vì dữ liệu tải xong hoặc phản hồi muộn.
 
 ## LayoutSpec · Hệ thống → Thống kê (#1030)
 

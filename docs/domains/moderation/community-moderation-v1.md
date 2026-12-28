@@ -120,14 +120,14 @@ Ghế Admin không cấp quyền kiểm duyệt trên Product. Người giữ gh
 
 **Mức giữ theo tác phẩm.** Mức có hiệu lực là mức cao hơn giữa lần nộp này và mức cao nhất tác phẩm từng yêu cầu.
 Ví dụ, bot nộp bản 1 của tác phẩm A ở mức `admin` và bị từ chối. Bot sửa rồi nộp bản 2 ở mức `moderator`. Bản 2 vẫn chờ
-Admin. Tác phẩm B không bị ảnh hưởng. Theo đề xuất N12, chuyển cấp hoặc trả ca chỉ thay đổi điều phối, giữ nguyên mức của tác phẩm.
+Admin. Tác phẩm B không bị ảnh hưởng. Theo N12, chuyển cấp hoặc trả ca chỉ thay đổi điều phối, giữ nguyên mức của tác phẩm.
 
 **Thu hồi tách khỏi duyệt.** Bản 1 đang công khai do Admin duyệt, bản 2 chờ Admin. Moderator thu hồi được bản 1 và không
 biết có bản 2. Bản 2 giữ nguyên ca, mức và ý định đăng.
 
 **Hai loại lý do khi từ chối bài bot.** Lý do chính sách dùng khi bài vi phạm quy tắc cộng đồng. Lý do biên tập dùng khi bài
 an toàn nhưng lạc đề, chất lượng thấp hoặc ít hữu ích, và không được ghi thành vi phạm. Bài của thành viên chỉ có lý do
-chính sách ([MOD-01](README.md#mod-01)). Đề xuất N13: thu hồi bài bot đang công khai vẫn cần lý do chính sách.
+chính sách ([MOD-01](README.md#mod-01)). Theo N13, thu hồi bài bot đang công khai vẫn cần lý do chính sách.
 
 **Đình chỉ bot.** Yêu cầu tiếp theo của bot bị từ chối. Ca đang chờ được giữ và không duyệt đăng được. Sau khi mở lại, người đủ quyền xử lý tiếp. Thu hồi riêng một
 token không ảnh hưởng ca.

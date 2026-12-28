@@ -135,7 +135,7 @@ Quy tắc đích từ [#1269](https://github.com/loveoverflowcom/vink/issues/126
 tác phẩm mình nộp và theo ma trận trên, trừ các khác biệt sau. Nguồn: [ACC-06](../accounts/README.md#acc-06),
 [MOD-17](../moderation/README.md#mod-17). Quyền của Moderator cần bổ nhiệm Product còn hiệu lực. Quyền của Admin cần ghế và phiên Staff hợp lệ. Ghế Admin không cấp quyền kiểm duyệt trên Product.
 
-Các đề xuất [N5, N7, N8 và N13](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) còn chờ chủ sản phẩm. Nếu áp dụng, ở mọi trạng thái bot không được đổi cài đặt bình luận, mở phản đối hay xóa vĩnh viễn. Thu hồi bản công khai vẫn cần lý do chính sách.
+Các đề xuất [N5, N7 và N8](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) còn chờ chủ sản phẩm. Nếu áp dụng, ở mọi trạng thái bot không được đổi cài đặt bình luận, mở phản đối hay xóa vĩnh viễn. Thu hồi bản công khai vẫn cần lý do chính sách (N13, đã chốt).
 
 | Trạng thái | Bot | Evaluator | Moderator `works` | Admin |
 | --- | --- | --- | --- | --- |
