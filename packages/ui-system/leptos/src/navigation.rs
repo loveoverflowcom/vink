@@ -8,7 +8,9 @@ use leptos::html;
 use leptos::prelude::*;
 
 use crate::icons::IconName;
-use crate::media::{Icon, IconSize};
+use crate::media::{Icon, IconSize, render_icon};
+#[cfg(target_arch = "wasm32")]
+use crate::overlay::{self, Listener, Rule};
 
 /// Available window width class. The host measures its own available width; thresholds are
 /// Web CSS px from the #7 shell and Material dp on CMP.
@@ -303,14 +305,9 @@ fn plain_click(event: &leptos::ev::MouseEvent) -> bool {
         && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key())
 }
 
-fn navigation_icon(icon: IconName) -> IconName {
-    match icon {
-        IconName::Explore => IconName::ExploreOutline,
-        IconName::Edit => IconName::EditOutline,
-        IconName::Person => IconName::PersonOutline,
-        IconName::Notifications => IconName::NotificationsNone,
-        other => other,
-    }
+fn navigation_icon(icon: IconName, active_icon: Option<IconName>, selected: bool) -> impl IntoView {
+    let name = active_icon.filter(|_| selected).unwrap_or(icon);
+    render_icon(name.glyph(selected), None, IconSize::Medium)
 }
 
 /// A route destination: a real link, `aria-current="page"` when active. With `on_navigate` (hosts
@@ -362,8 +359,7 @@ pub fn NavItem(
         >
             <span class="vk-ui-nav-item__indicator">
                 {leading.map_or_else(|| (move || {
-                    let name = navigation_icon(if active.get() { active_icon.unwrap_or(icon) } else { icon });
-                    view! { <Icon name=name /> }
+                    navigation_icon(icon, active_icon, active.get())
                 }).into_any(), |leading| leading.run())}
             </span>
             <span class="vk-ui-nav-item__label">{move || visible_label.get()}</span>
@@ -401,8 +397,7 @@ pub fn NavUtility(
             {match leading {
                 Some(leading) => leading.run(),
                 None => (move || {
-                    let name = navigation_icon(active_icon.filter(|_| selected()).unwrap_or(icon));
-                    view! { <Icon name=name /> }
+                    navigation_icon(icon, active_icon, selected())
                 }).into_any(),
             }}
         </span>
@@ -451,40 +446,18 @@ fn items(
     destinations
         .into_iter()
         .map(|(destination, active)| {
-            let key = destination.key.clone();
-            let visible_label = item_label.map(|label| {
-                let key = key.clone();
-                Signal::derive(move || label.run(key.clone()))
-            });
-            let accessible_label = visible_label;
-            let label_lang = item_lang.map(|lang| {
-                let key = key.clone();
-                Signal::derive(move || lang.run(key.clone()).unwrap_or("vi"))
-            });
-            match (on_navigate, visible_label, accessible_label, label_lang) {
-                (Some(navigate), Some(visible), Some(accessible), Some(lang)) => view! {
-                    <NavItem destination active on_navigate=navigate visible_label=visible accessible_label=accessible label_lang=lang />
-                }.into_any(),
-                (Some(navigate), Some(visible), Some(accessible), None) => view! {
-                    <NavItem destination active on_navigate=navigate visible_label=visible accessible_label=accessible />
-                }.into_any(),
-                (Some(navigate), _, _, Some(lang)) => view! {
-                    <NavItem destination active on_navigate=navigate label_lang=lang />
-                }.into_any(),
-                (Some(navigate), _, _, None) => {
-                    view! { <NavItem destination active on_navigate=navigate /> }.into_any()
-                }
-                (None, Some(visible), Some(accessible), Some(lang)) => view! {
-                    <NavItem destination active visible_label=visible accessible_label=accessible label_lang=lang />
-                }.into_any(),
-                (None, Some(visible), Some(accessible), None) => view! {
-                    <NavItem destination active visible_label=visible accessible_label=accessible />
-                }.into_any(),
-                (None, _, _, Some(lang)) => view! {
-                    <NavItem destination active label_lang=lang />
-                }.into_any(),
-                (None, _, _, None) => view! { <NavItem destination active /> }.into_any(),
-            }
+            let key = StoredValue::new(destination.key.clone());
+            let label = item_label.map(|label| Signal::derive(move || label.run(key.get_value())));
+            let mut item = NavItemProps::builder()
+                .destination(destination)
+                .active(active)
+                .build();
+            item.on_navigate = on_navigate;
+            item.visible_label = label;
+            item.accessible_label = label;
+            item.label_lang = item_lang
+                .map(|lang| Signal::derive(move || lang.run(key.get_value()).unwrap_or("vi")));
+            NavItem(item)
         })
         .collect_view()
         .into_any()
@@ -533,24 +506,22 @@ pub fn NavigationRail(
     };
     let accessible_name = name.clone();
     let described = tooltip_id.clone();
-    let show = move || {
-        tooltip.set(true);
-        place_tooltip(toggle, tip);
-    };
-
     #[cfg(target_arch = "wasm32")]
-    {
-        let escape = window_event_listener(leptos::ev::keydown, move |event| {
-            if event.key() == "Escape" {
-                tooltip.set(false);
-            }
-        });
-        let resize = window_event_listener(leptos::ev::resize, move |_| tooltip.set(false));
-        on_cleanup(move || {
-            escape.remove();
-            resize.remove();
-        });
-    }
+    overlay::while_open(tooltip.into(), move || {
+        place_tooltip(toggle, tip);
+        [
+            Listener::window("keydown", move |event| {
+                use leptos::wasm_bindgen::JsCast;
+                if event
+                    .dyn_ref::<leptos::ev::KeyboardEvent>()
+                    .is_some_and(|event| event.key() == "Escape")
+                {
+                    tooltip.set(false);
+                }
+            }),
+            Listener::window("resize", move |_| tooltip.set(false)),
+        ]
+    });
 
     let primary = items(destinations, on_navigate, item_label, item_lang);
     let controls = id.clone();
@@ -574,9 +545,9 @@ pub fn NavigationRail(
                     on_toggle.run(());
                     tooltip.set(false);
                 }
-                on:mouseenter=move |_| show()
+                on:mouseenter=move |_| tooltip.set(true)
                 on:mouseleave=move |_| tooltip.set(false)
-                on:focus=move |_| show()
+                on:focus=move |_| tooltip.set(true)
                 on:blur=move |_| tooltip.set(false)
             >
                 <span class="vk-ui-rail-expand"><Icon name=IconName::Menu size=IconSize::Small /></span>
@@ -595,21 +566,19 @@ pub fn NavigationRail(
     }
 }
 
-/// Anchors the tooltip to the right of the toggle, centred on its row, so it never covers the
+/// Anchors the tooltip at the end of the toggle, centred on its row, so it never covers the
 /// first destination below it (R4.2 #403).
+#[cfg(target_arch = "wasm32")]
 fn place_tooltip(toggle: NodeRef<html::Button>, tip: NodeRef<html::Span>) {
-    #[cfg(target_arch = "wasm32")]
     if let (Some(toggle), Some(tip)) = (toggle.get_untracked(), tip.get_untracked()) {
-        let rect = toggle.get_bounding_client_rect();
-        let style = web_sys::HtmlElement::style(&tip);
-        let _ = style.set_property("--vk-ui-tooltip-left", &format!("{}px", rect.right()));
-        let _ = style.set_property(
-            "--vk-ui-tooltip-top",
-            &format!("{}px", rect.top() + rect.height() / 2.0),
-        );
+        let anchor = overlay::edges(&toggle);
+        // The stylesheet caps the width by this edge. The attribute effect may run after this
+        // one, so show the layer before measuring it.
+        let _ = web_sys::HtmlElement::style(&tip)
+            .set_property("--vk-ui-tooltip-left", &format!("{}px", anchor.right));
+        let _ = tip.remove_attribute("hidden");
+        let _ = overlay::anchor_to(&tip, anchor, Rule::Beside);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = (toggle, tip);
 }
 
 /// Bottom bar for narrow windows. In the browser it measures its own height (text size and safe
@@ -765,6 +734,7 @@ mod tests {
 
     #[test]
     fn window_classes_match_the_shared_breakpoints() {
+        assert_eq!(vectors::VERSION, "navigation-contract-v1");
         assert_eq!(
             vectors::CSS_PX,
             (WindowClass::CSS_PX.0 as u32, WindowClass::CSS_PX.1 as u32)
@@ -907,7 +877,7 @@ mod tests {
     }
 
     #[test]
-    fn nav_item_keeps_outlined_glyph_and_marks_only_the_current_destination() {
+    fn nav_item_fills_only_the_current_destination() {
         for (key, label, icon, outlined, href) in [
             (
                 "explore",
@@ -930,9 +900,23 @@ mod tests {
                 IconName::PersonOutline,
                 "/toi",
             ),
+            (
+                "moderation",
+                "Kiểm duyệt",
+                IconName::VerifiedUser,
+                IconName::VerifiedUserOutline,
+                "/moderation",
+            ),
+            (
+                "notifications",
+                "Thông báo",
+                IconName::Notifications,
+                IconName::NotificationsNone,
+                "/notifications",
+            ),
         ] {
             let active_html = render(move || {
-                view! { <NavItem destination=NavDestination::new(key, label, icon, href) active=Signal::stored(true) /> }
+                view! { <NavItem destination=NavDestination::new(key, label, outlined, href) active=Signal::stored(true) /> }
                     .into_any()
             });
             let inactive_html = render(move || {
@@ -948,11 +932,11 @@ mod tests {
                 "{inactive_html}"
             );
             assert!(
-                active_html.contains(&format!("data-icon=\"{}\"", outlined.id())),
+                active_html.contains(&format!("data-icon=\"{}\"", icon.id())),
                 "active {key}: {active_html}"
             );
             assert!(
-                active_html.contains(&format!("d=\"{}\"", outlined.path())),
+                active_html.contains(&format!("d=\"{}\"", icon.path())),
                 "active path {key}: {active_html}"
             );
             assert!(
@@ -1021,6 +1005,26 @@ mod tests {
         });
         assert!(fixed.contains("data-layout=\"bar\""), "{fixed}");
         assert!(!fixed.contains("data-hide-bar"), "{fixed}");
+    }
+
+    #[test]
+    fn bell_follows_the_current_page_or_open_popover() {
+        for (current, expanded, expected) in [
+            (false, false, IconName::NotificationsNone),
+            (true, false, IconName::Notifications),
+            (false, true, IconName::Notifications),
+        ] {
+            let html = render(move || {
+                view! {
+                    <NavUtility id="bell" label="Thông báo" controls="inbox"
+                        icon=IconName::NotificationsNone active_icon=IconName::Notifications
+                        current expanded on_open=Callback::new(|_| ()) />
+                }
+                .into_any()
+            });
+            assert!(html.contains(expected.path()), "{html}");
+            assert_eq!(html.contains("aria-current=\"page\""), current, "{html}");
+        }
     }
 
     #[test]

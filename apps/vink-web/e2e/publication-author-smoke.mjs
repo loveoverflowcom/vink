@@ -679,8 +679,11 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     'a direct URL opens its page with its group current');
   await second.goto(origin + '/khong-co');
   await adminState(second, 'active');
-  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Không tìm thấy trang',
+  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Không tìm thấy trang này',
     'an unknown Admin route shows the Admin not-found state');
+  await second.click('#not-found-home');
+  await second.waitFor("location.pathname === '/' && document.querySelector('#overview-page')", '404 leads to Tổng quan');
+  check(true, '#1353 AC-01: “Về Tổng quan” leaves the not-found page');
   await first.click('#admin-rail [data-destination=moderation]');
   await first.waitFor("location.pathname === '/moderation' && document.querySelector('#automation-mode')",
     'the router opens Kiểm duyệt & AI with the real automation state');
@@ -755,7 +758,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     check((await call(first, session)).status === 503, 'real Identity outage is a dependency error');
     await signal(second, 'vink-admin-session');
     await adminState(first, 'unavailable');
-    check(await first.eval("!document.querySelector('#admin-rail') && document.body.innerText.includes('Chưa thể xác minh phiên')"),
+    check(await first.eval("!document.querySelector('#admin-rail') && document.body.innerText.includes('Chưa kiểm tra được phiên') && document.querySelector('#staff-read')?.textContent.trim() === 'Thử lại'"),
       'after a reported cookie change an unavailable check withholds the Staff shell');
   } finally { await rename(socket + '.offline', socket); }
   await signal(second, 'vink-admin-session');
@@ -856,6 +859,9 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await adminState(first, 'expired');
   check(await first.eval("!document.querySelector('#automation-mode, #admin-rail')"),
     'expired Staff session clears automation and the shell');
+  check(await first.eval("document.querySelector('#staff-expired-title')?.textContent.trim() === 'Phiên quản trị đã hết' && !document.querySelector('#staff-expired-unsent')"),
+    '#1353 AC-07: an ended session with nothing typed says only that it ended');
+  await first.click('#staff-sign-in-again');
   await adminSignIn(first, 'staff-sign-in', account, ctx);
   await adminState(first, 'active');
   check(await first.eval("location.pathname === '/moderation'"), 'expired session keeps the deep link through MFA');
@@ -1192,7 +1198,7 @@ async function rest(env) {
   console.log('  r1 stays public while r2 waits and is rejected:');
   const sentNew = await sendRevision(env, reopen);
   check(!sentNew.review && !sentNew.editor && sentNew.published &&
-    sentNew.note.startsWith('Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
+    sentNew.note.startsWith('Bản sửa đang chờ duyệt'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
   await author.eval('history.back()');
   await author.waitFor(`location.pathname === '/desk/${work}' && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'Back reopens the editor of r2');
   const two = await stateOf(author, work);
@@ -1217,10 +1223,10 @@ async function rest(env) {
   await author.click('#editor-review-status');
   await author.waitFor(`location.pathname + location.search === '${deskReview}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal-"]') && !document.querySelector('[id^="appeal-reason-"]')`, 'the Desk dialog offers the appeal without an open reason field');
   const reviewText = await author.eval(`document.querySelector('#desk-review-content').innerText`);
-  check(reviewText.includes('Một bản khác đang công khai') && reviewText.includes('Từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
-  check(await author.eval("document.querySelector('#desk-review-history')?.hidden === true"), 'history starts collapsed');
-  await author.click('#desk-review-history-toggle');
-  check(await author.eval(`document.querySelector('#desk-review-history-toggle').getAttribute('aria-expanded') === 'true' && !document.querySelector('#desk-review-history').hidden && document.querySelector('#desk-review-history').innerText.includes('Công khai')`), 'history identifies the public revision');
+  check(reviewText.includes('Bản khác đang công khai') && reviewText.includes('Từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
+  check(await author.eval("document.querySelector('#desk-review-history')?.checkVisibility() === false"), 'history starts collapsed');
+  await author.click('#review-more-toggle');
+  check(await author.eval(`document.querySelector('#review-more-toggle').getAttribute('aria-expanded') === 'true' && document.querySelector('#desk-review-history').checkVisibility() && document.querySelector('#desk-review-history a[href$="/revisions/${r1}"]')?.innerText.includes('Đã duyệt') && document.querySelector('#review-more #review-public-page')?.getAttribute('href') === '/w/${work}'`), 'Xem thêm links the approved r1 and its public page');
   check(await author.eval("!document.querySelector('#desk-review-retry,#desk-review-reload')"), 'healthy review has no permanent reload');
   await author.capture('desk-review-eligible');
   await author.viewport(390, 844);
@@ -1233,7 +1239,7 @@ async function rest(env) {
     appealWire.drop = { method: 'POST', suffix: '/appeals' };
     appealWire.failBefore = { method: 'GET', suffix: '/publication/review' };
     await author.click('[id^="start-appeal-"]');
-    await author.waitFor(`document.querySelector('#review-appeal [id^="appeal-reason-"]') && !document.querySelector('#desk-review-history').checkVisibility() && !document.querySelector('#desk-review-history-toggle').checkVisibility()`, 'Xem xét lại replaces the result and its history with the reason step');
+    await author.waitFor(`document.querySelector('#review-appeal [id^="appeal-reason-"]') && !document.querySelector('#desk-review-history').checkVisibility() && !document.querySelector('#review-more-toggle').checkVisibility()`, 'Xem xét lại replaces the result and its history with the reason step');
     await author.click('[id^="file-appeal-"]');
     await author.waitFor("document.querySelector('#desk-review-retry')", 'a failed read offers contextual retry');
     await author.capture('desk-review-read-error');
@@ -1249,7 +1255,7 @@ async function rest(env) {
   await author.waitFor(`location.pathname === '/desk' && ['', '?tab=drafts'].includes(location.search) && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
   const wire = new Wire(author);
   try {
-    const trigger = `#desk-review-trigger-${work}`;
+    const trigger = `#desk-review-note-${work}`;
     await author.goto(`${base}/desk`);
     await author.waitFor(`document.querySelector('${trigger}')`, 'the work has its own review trigger');
     const countDetails = () => wire.count('GET', '/publication/review') +

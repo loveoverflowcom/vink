@@ -31,6 +31,7 @@ pub fn available_for_assignment(name: &str) -> bool {
                 | "explore"
                 | "privacy"
                 | "terms"
+                | "moderation"
         )
 }
 
@@ -137,5 +138,14 @@ mod tests {
             candidate(&PenName::parse("Đặng Thùy").unwrap(), 15),
             "dang-thuy-may-00000f"
         );
+    }
+
+    #[test]
+    fn a_name_reserved_later_is_never_assigned_but_its_holder_keeps_it() {
+        for name in ["me", "moderation"] {
+            assert!(valid(name), "{name}");
+            assert!(!available_for_assignment(name), "{name}");
+        }
+        assert!(available_for_assignment("moderation-team"));
     }
 }

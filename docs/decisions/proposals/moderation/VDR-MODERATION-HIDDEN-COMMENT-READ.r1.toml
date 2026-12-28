@@ -1,0 +1,48 @@
+version = 1
+id = "VDR-MODERATION-HIDDEN-COMMENT-READ"
+revision = 1
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Admin đọc nguyên văn nhận xét đang ẩn trước khi khôi phục"
+resolution = """
+Admin có phiên Staff còn hiệu lực được đọc nguyên văn một nhận xét hoặc trả lời **đang ẩn do hậu kiểm** khi mở đúng nhận
+xét đó trên Vink Admin, để quyết định khôi phục hoặc gỡ bỏ. Nhận xét đang hiển thị công khai cũng đọc được tại đây, như mọi
+người đọc được ở trang tác phẩm.
+
+Mỗi lần đọc, máy chủ kiểm lại đủ các điều kiện:
+- Tác phẩm chứa nhận xét còn đọc được công khai.
+- Admin không phải người viết nhận xét và không phải chủ tác phẩm (nguyên tắc tự né).
+- Quyết định mới nhất của nhận xét là ẩn, hoặc nhận xét đang hiển thị công khai.
+
+Không trả nội dung khi:
+- Nhận xét bị từ chối ở hàng chờ hoặc đã bị gỡ bỏ.
+- Người viết đã tự gỡ nhận xét.
+- Tác phẩm đã chuyển “Chỉ mình tôi”, bị thu hồi hoặc bị xóa.
+- Người viết hoặc chủ tác phẩm đã xóa tài khoản.
+
+Quyền này chỉ có trên Vink Admin. Moderator không đọc được nhận xét đang ẩn qua Product. Không có danh sách nhận xét đang
+ẩn kèm nội dung và không đọc hàng loạt. Nội dung nhận xét không đi vào nhật ký quản trị, lịch sử quyết định hay log.
+
+Quyết định này bổ sung cho MOD-15. Phạm vi đọc tác phẩm và luật ẩn, khôi phục, gỡ bỏ của
+VDR-MODERATION-COMMENT-RESTORE@r1 giữ nguyên.
+"""
+rationale = """
+Chủ sản phẩm trả lời ngày 26/12/2026: “Cho Admin đọc nhận xét đã ẩn, còn lại theo đề xuất”, rồi “Ghi đi” khi được hỏi về
+việc đưa vào kho. Hai lời này chọn hướng, chưa phải chữ ký cho revision này.
+
+VDR-MODERATION-COMMENT-RESTORE@r1 cho Admin khôi phục nhận xét bị ẩn, nhưng Vink Admin chỉ trả số phiên bản và lịch sử, nên
+Admin phải quyết định mà không đọc được chữ. Nhận xét đang ẩn từng hiển thị công khai và còn khôi phục được. Nhận xét bị từ
+chối hoặc đã gỡ không có đường khôi phục nên không có lý do để đọc.
+
+Đánh đổi: thêm một đường đọc nội dung không còn công khai. Giới hạn theo từng nhận xét, chỉ Admin và kiểm lại mỗi lần đọc
+giữ đường này hẹp. Đặc tả: https://github.com/loveoverflowcom/vink/issues/1350.
+"""
+requires = ["VDR-MODERATION-COMMENT-RESTORE@r1"]
+related_ids = [
+    "ADM-01",
+    "MOD-12",
+    "MOD-13",
+    "MOD-15",
+]

@@ -63,13 +63,13 @@ cho phép client tự chọn bucket — khi đó giới hạn theo mạng mất 
 
 Production mặc định `disabled`. App trả `501 authority_not_configured` cho route tạo phiên;
 phiên hiện hữu vẫn xác minh và đăng xuất được. Khi operator đặt `enabled` theo từng môi trường,
-đăng nhập/đăng ký mở cho mọi người, không có invite hay allowlist. Email xác minh không là
-điều kiện mặc định của đăng ký bằng mật khẩu; mã email bổ sung. Không tự đổi điều kiện O-11.
+đăng nhập/đăng ký mở cho mọi người, không có invite hay allowlist. Đăng ký bằng
+mật khẩu cần email đã xác minh (#607). Không tự đổi điều kiện O-11.
 
 Thử trước trên một origin HTTPS cô lập với cơ sở dữ liệu, key và domain gửi riêng.
 Vòng qualification này vẫn chạy được sau khi ngừng host test công khai theo
 [quy trình Cloudflare/VPS](../../../infra/production/cloudflare-edge.md). Đối chiếu
-mật khẩu, gắn email và mã email, bút danh, Bàn viết và đăng xuất; kiểm SSR/hydration, cookie
+mật khẩu, mã email, bút danh, Bàn viết và đăng xuất; kiểm SSR/hydration, cookie
 `Secure`/`HttpOnly`/`SameSite`, CSRF, refresh và hai tab trên đúng origin HTTPS. Xem
 [ADR §9](authentication-authority.md#9-blocker-trước-khi-accepted) cho các gate ngoài code.
 
@@ -90,6 +90,19 @@ Xem [bàn giao cấu hình production](../../../infra/production/production-hand
 cấu hình VPS, khôi phục khóa từ Google Secret Manager và giữ overlay khi đổi image.
 Để dừng cấp phiên mới, đặt `VINK_PROD_AUTH_SIGN_IN=disabled` rồi recreate riêng App bằng
 cùng tập manifest và release env. Giữ Identity để phiên hiện hữu xác minh và đăng xuất.
+
+#### Chuyển từ tên đăng nhập sang email ([#1355](https://github.com/loveoverflowcom/vink/issues/1355))
+
+Quy tắc tại [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml). Chưa có code và chưa chạy bước nào.
+
+- **Ngày bắt đầu:** ngày Vink Web và Vink Admin bản đăng nhập bằng email **cùng** chạy trên production. Ghi ngày này
+  trong [#1358](https://github.com/loveoverflowcom/vink/issues/1358) và [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Vink Admin [chưa kích hoạt trên production](../../../infra/production/admin-edge.md),
+  nên thời gian chuyển chưa thể bắt đầu.
+- **Thời hạn:** 30 ngày. Đổi thời hạn cần revision quyết định mới.
+- **Bỏ thời gian chờ:** chỉ khi tới ngày bắt đầu chưa có người dùng thật nào đăng nhập được trên production. Production
+  đã mở đăng nhập từ 22/11/2026 theo mốc ở trên, nên người vận hành phải xác nhận số liệu trước khi dùng ngoại lệ này.
+- **Điều kiện bắt đầu [#1360](https://github.com/loveoverflowcom/vink/issues/1360):** hết thời gian chuyển, không còn phục vụ Web hoặc Admin bản cũ. Sau đó mới ngừng nhận và
+  xóa tên đăng nhập đã lưu.
 
 ### 3.2 Google cho Product Web
 

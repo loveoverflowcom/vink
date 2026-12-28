@@ -475,3 +475,19 @@ async fn analytics_fixture_is_reproducible(pool: PgPool) {
 
 /// Digest of [`SMALL`], printed by the test above.
 const SMALL_CHECKSUM: &str = "640b1ce6bd616b7f49a0aec152f7ed20";
+
+/// A real App principal with its required automation binding. No Identity credential.
+pub(super) async fn bot(pool: &PgPool) -> uuid::Uuid {
+    use vink_app::domain::principal::PenName;
+    use vink_app::persistence::{PgStore, bot};
+    bot::create(
+        &PgStore::new(pool.clone()),
+        uuid::Uuid::new_v4(),
+        &PenName::parse("Bot thống kê").unwrap(),
+    )
+    .await
+    .unwrap()
+    .bound
+    .principal
+    .as_uuid()
+}

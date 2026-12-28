@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Đọc công khai.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -15,12 +15,12 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Đ
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Snapshot công khai qua restart: cửa sổ 24 giờ và tín hiệu hết hạn](../../../docs/decisions/proposals/public-read/VDR-PUBLIC-OFFLINE-AGE.r1.toml) · `VDR-PUBLIC-OFFLINE-AGE@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Ngôn ngữ giao diện đọc trên Web và CMP](../../../docs/decisions/proposals/public-read/VDR-READING-LANGUAGE.r1.toml) · `VDR-READING-LANGUAGE@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-PUBLIC-OFFLINE-AGE` | Snapshot công khai qua restart: cửa sổ 24 giờ và tín hiệu hết hạn | Sản phẩm | ∅ | [r1](../../decisions/proposals/public-read/VDR-PUBLIC-OFFLINE-AGE.r1.toml) PENDING |  |
+| `VDR-READING-LANGUAGE` | Ngôn ngữ giao diện đọc trên Web và CMP | Sản phẩm | ∅ | [r1](../../decisions/proposals/public-read/VDR-READING-LANGUAGE.r1.toml) PENDING |  |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
@@ -31,4 +31,4 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Đ
 ### UX-01 · Đọc dài trên desktop/mobile, M3 nhất quán
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Giữ thơ/đoạn; không vỡ layout ở màn hẹp mục tiêu và khi tăng cỡ chữ; keyboard focus, screen-reader labels, tương phản sáng/tối được kiểm; public reader có nội dung HTML từ server. **#413 và #576 (26/11/2026).** Chỉ thành viên Active đã xác nhận chỉnh Giao diện trong Cài đặt tại `/toi`, với hai cỡ chữ `Mặc định` (100%) và `Lớn` (125%). Khi chưa có xác nhận Active, Web theo màu hệ thống, chữ 100% và rail theo ngữ cảnh. Giữ phóng chữ/trợ năng tới 200% của trình duyệt và kiểm hình học
+- **Nghiệm thu** — Giữ thơ/đoạn; không vỡ layout ở màn hẹp mục tiêu và khi tăng cỡ chữ; keyboard focus, screen-reader labels, tương phản sáng/tối được kiểm; public reader có nội dung HTML từ server. **#413 và #576 (26/11/2026).** Chỉ thành viên Active đã xác nhận chỉnh Giao diện trong Cài đặt tại `/settings`, với hai cỡ chữ `Mặc định` (100%) và `Lớn` (125%). Khi chưa có xác nhận Active, Web theo màu hệ thống, chữ 100% và rail theo ngữ cảnh. Giữ phóng chữ/trợ năng tới 200% của trình duyệt và kiểm hình học

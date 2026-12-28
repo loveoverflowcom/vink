@@ -1,7 +1,7 @@
 use super::{
     PgStore,
     discussion::read_snapshot,
-    postgres::{classify, decorative_excerpt},
+    postgres::{classify, decorative_excerpt, parse_account_kind},
     saved_works::{command_access, require_live_owner},
 };
 use crate::{
@@ -28,6 +28,7 @@ struct Row {
     display_name: String,
     handle: Option<String>,
     avatar_id: Option<String>,
+    account_kind: Option<String>,
     opened_at: OffsetDateTime,
 }
 
@@ -36,7 +37,7 @@ impl RecentReadsStore for PgStore {
         let mut tx = read_snapshot(self.pool()).await?;
         require_live_owner(&mut tx, actor).await?;
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT h.work_id, r.title, r.document, a.display_name, a.handle, a.avatar_id, h.opened_at
+            "SELECT h.work_id, r.title, r.document, a.display_name, a.handle, a.avatar_id, a.account_kind, h.opened_at
              FROM recent_reads h
              JOIN saved_work_targets t ON t.work_id = h.work_id AND t.kind = 'readable'
              JOIN readable_work_publications p ON p.work_id = t.work_id AND p.revision_id = t.revision_id
@@ -45,21 +46,23 @@ impl RecentReadsStore for PgStore {
              WHERE h.principal_id = $1 ORDER BY h.position DESC LIMIT 16")
             .bind(actor.as_uuid()).fetch_all(&mut *tx).await.map_err(classify)?;
         tx.commit().await.map_err(classify)?;
-        Ok(rows
-            .into_iter()
-            .map(|row| RecentRead {
-                work: WorkId::from_uuid(row.work_id),
-                excerpt: decorative_excerpt(row.document, &row.title),
-                title: row.title,
-                author: AuthorAttribution::project_with_avatar(
-                    row.display_name,
-                    row.handle,
-                    false,
-                    row.avatar_id.as_deref(),
-                ),
-                opened_at: row.opened_at,
+        rows.into_iter()
+            .map(|row| {
+                Ok(RecentRead {
+                    work: WorkId::from_uuid(row.work_id),
+                    excerpt: decorative_excerpt(row.document, &row.title),
+                    title: row.title,
+                    author: AuthorAttribution::project_with_avatar_and_kind(
+                        row.display_name,
+                        row.handle,
+                        false,
+                        row.avatar_id.as_deref(),
+                        parse_account_kind(row.account_kind)?,
+                    ),
+                    opened_at: row.opened_at,
+                })
             })
-            .collect())
+            .collect()
     }
 
     async fn record(

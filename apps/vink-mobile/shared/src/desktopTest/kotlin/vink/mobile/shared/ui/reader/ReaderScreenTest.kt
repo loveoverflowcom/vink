@@ -116,9 +116,9 @@ class ReaderScreenTest {
         waitForIdle()
 
         onNodeWithTag("reader-hidden").assertExists()
-        onNodeWithText("Không hiển thị").assertExists()
+        onNodeWithText("Không hiển thị").assertDoesNotExist()
         onNodeWithText("Nội dung đã được ẩn").assertExists()
-        onNodeWithText("Tác phẩm này không còn hiển thị với người đọc.").assertExists()
+        onNodeWithText("Tác phẩm này không còn hiển thị với người đọc.").assertDoesNotExist()
         onNodeWithTag("reader-paper").assertDoesNotExist()
         onNodeWithText("Mưa trên phố cũ").assertDoesNotExist()
         onNodeWithText("Nhật Ánh").assertDoesNotExist()
@@ -130,7 +130,7 @@ class ReaderScreenTest {
         state = deletedCheck.state.complete(deletedCheck.load!!, ReaderOutcome.AuthorDeleted(workA))
         waitForIdle()
         onNodeWithTag("reader-author-deleted").assertExists()
-        onNodeWithText("Đã xóa").assertExists()
+        onNodeWithText("Đã xóa").assertDoesNotExist()
         onNodeWithText("Bạn vẫn có thể đọc các nhận xét còn hiển thị.").assertDoesNotExist()
         onNodeWithText("Tác phẩm đã bị xóa").assertExists()
         onNodeWithText("Nhật Ánh").assertDoesNotExist()
@@ -143,9 +143,9 @@ class ReaderScreenTest {
         )
         waitForIdle()
         onNodeWithTag("reader-review-withdrawn").assertExists()
-        onNodeWithText("Gỡ sau kiểm duyệt").assertExists()
+        onNodeWithText("Gỡ sau kiểm duyệt").assertDoesNotExist()
         onNodeWithText("Nhật Ánh").assertExists()
-        onNodeWithText("Bản này đã bị gỡ sau khi kiểm duyệt.").assertExists()
+        onNodeWithText("Bản này đã bị gỡ sau kiểm duyệt").assertExists()
         onNodeWithText("Mưa trên phố cũ").assertDoesNotExist()
         onNodeWithText("Thơ").assertDoesNotExist()
 
@@ -312,6 +312,13 @@ class ReaderScreenTest {
         val beforeRefresh = scrollState.value
         assertTrue(beforeRefresh > 0)
 
+        // Background revalidation leaves the current article quiet and in place.
+        val automatic = state.accept(ReaderIntent.Refresh)
+        state = automatic.state.complete(automatic.load!!, ReadFailure.Unavailable)
+        waitForIdle()
+        onNodeWithTag("reader-refresh-failed").assertDoesNotExist()
+        assertEquals(beforeRefresh, scrollState.value)
+
         // Trigger Refresh: top edge progress appears, scroll stays unchanged.
         onNodeWithContentDescription("Làm mới").performClick()
         waitForIdle()
@@ -325,11 +332,11 @@ class ReaderScreenTest {
         waitForIdle()
         assertEquals(beforeRefresh, scrollState.value)
         onNodeWithTag("reader-refresh-failed").assertExists()
-        onNodeWithText("Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó.").assertExists()
+        onNodeWithText("Chưa làm mới được").assertExists()
         onNode(hasText("Thử lại") and hasClickAction()).performClick()
         waitForIdle()
 
-        // Refresh returns rev2: rev1 stays shown, scroll stays, "Xem bản mới" notice appears.
+        // Refresh returns rev2: rev1 stays shown, scroll stays, "Có bản mới" notice appears.
         val refresh2 = r1.accept(ReaderIntent.Refresh)
         state = refresh2.state.complete(refresh2.load!!, ReaderOutcome.Published(rev2))
         waitForIdle()
@@ -337,11 +344,11 @@ class ReaderScreenTest {
         onNodeWithText("Bản một").assertExists()
         onNodeWithText("Bản hai").assertDoesNotExist()
         onNodeWithTag("reader-update").assertExists()
-        onNodeWithText("Tác phẩm vừa có bản cập nhật.").assertExists()
+        onNodeWithContentDescription("Xem bản mới của tác phẩm").assertExists()
 
-        // Accept "Xem bản mới": emits ShowUpdate(rev2), renders rev2, scrolls back to 0.
+        // Accept "Có bản mới": emits ShowUpdate(rev2), renders rev2, scrolls back to 0.
         intents.clear()
-        onNode(hasText("Xem bản mới") and hasClickAction()).performClick()
+        onNode(hasText("Có bản mới") and hasClickAction()).performClick()
         waitForIdle()
         assertEquals(listOf<ReaderIntent>(ReaderIntent.ShowUpdate(RevisionId("rev-2"))), intents.toList())
         onNodeWithText("Bản hai").assertExists()
@@ -376,9 +383,10 @@ class ReaderScreenTest {
 
         assertEquals(ColorRole.Surface.dark, darkSurface)
         onNodeWithTag("region-progress").assert(SemanticsMatcher.expectValue(LoopRunning, false))
-        onNodeWithText("Tác phẩm vừa có bản cập nhật.").assertExists()
-        onNode(hasText("Xem bản mới") and hasClickAction()).assertIsDisplayed()
-        onNodeWithText("Mưa trên phố cũ").assertIsDisplayed()
+        onNodeWithContentDescription("Xem bản mới của tác phẩm").assertExists()
+        val updateButton = onNode(hasText("Có bản mới") and hasClickAction()).assertIsDisplayed()
+        val title = onNodeWithText("Mưa trên phố cũ").assertIsDisplayed()
+        assertTrue(title.fetchSemanticsNode().boundsInRoot.bottom <= updateButton.fetchSemanticsNode().boundsInRoot.top)
     }
 
     @Test

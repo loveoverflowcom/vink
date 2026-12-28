@@ -23,6 +23,9 @@ pins, keep the acceptance IDs, integration owner and dependencies, and continue 
 asking about a stale fact or decision that materially changes correctness. The target environment is
 unknown until you inspect it.
 
+When the user also requests issue tracking, follow [vink-github-issue](../vink-github-issue/SKILL.md)
+at each verified milestone, on a blocker and before handoff.
+
 ## Change the owning module
 
 Follow the entrypoint through its caller, module and existing assertions and confirm the behavior in

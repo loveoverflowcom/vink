@@ -5,9 +5,8 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 mod next;
 pub use next::{
-    FOLLOWING_HREF, MAX_INTERNAL_NEXT_BYTES, desk_return_href, parse_valid_desk_query,
-    profile_return_next_href, safe_internal_next, safe_profile_return, submitted_return_href,
-    valid_canonical_handle,
+    FOLLOWING_HREF, parse_valid_desk_query, safe_internal_next, safe_profile_return,
+    safe_profile_return_with, submitted_return_href, valid_canonical_handle,
 };
 
 const SEGMENT_ENCODE: &AsciiSet = &NON_ALPHANUMERIC

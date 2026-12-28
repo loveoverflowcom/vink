@@ -44,7 +44,7 @@ use uuid::Uuid;
 use super::PgStore;
 use super::author_works::{AUTHOR_METRICS_SQL, ViewRow, view_count};
 use super::discussion::{integrity, read_snapshot};
-use super::postgres::{classify, content};
+use super::postgres::{classify, content, parse_account_kind};
 use super::taxonomy::{
     SlotRow, public_overrides, resolution_catalog, slug_facts_of, tags_from_slots,
 };
@@ -143,6 +143,7 @@ macro_rules! filter_slot {
 pub const DISCOVERY_SEARCH_SQL: &str = concat!(
     "
     SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
+           a.account_kind,
            public_moderator_badge(a.id) AS is_moderator,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM readable_work_publications p
@@ -264,6 +265,7 @@ pub(super) struct CardRow {
     handle: Option<String>,
     retired: bool,
     avatar_id: Option<String>,
+    account_kind: Option<String>,
     is_moderator: bool,
     pub(super) published_at: OffsetDateTime,
     first_published_at: Option<OffsetDateTime>,
@@ -441,11 +443,12 @@ pub(super) async fn project_cards(
                 work_id: WorkId::from_uuid(row.work_id),
                 title: published.title().clone(),
                 excerpt: public_excerpt(&published),
-                author: AuthorAttribution::project_with_avatar(
+                author: AuthorAttribution::project_with_avatar_and_kind(
                     row.display_name,
                     row.handle,
                     row.retired,
                     row.avatar_id.as_deref(),
+                    parse_account_kind(row.account_kind)?,
                 )
                 .with_moderator_badge(row.is_moderator),
                 published_at: row.published_at,
@@ -571,6 +574,7 @@ impl PublicationStore for PgStore {
             Option<String>,
             bool,
             Option<String>,
+            Option<String>,
             bool,
             OffsetDateTime,
             Json<DocumentData>,
@@ -579,7 +583,7 @@ impl PublicationStore for PgStore {
             String,
         )> = sqlx::query_as(
             "SELECT p.work_id, r.id, r.title, a.display_name, a.handle, a.retired, a.avatar_id,
-                    public_moderator_badge(a.id), p.published_at, r.document,
+                    a.account_kind, public_moderator_badge(a.id), p.published_at, r.document,
                     p.metadata_snapshot_id, s.digest, r.content_hash
                FROM readable_work_publications p
                JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
@@ -601,6 +605,7 @@ impl PublicationStore for PgStore {
             handle,
             retired,
             avatar_id,
+            account_kind,
             is_moderator,
             published_at,
             raw_document,
@@ -639,11 +644,12 @@ impl PublicationStore for PgStore {
             work_id: WorkId::from_uuid(work),
             revision_id: RevisionId::from_uuid(revision),
             content,
-            author: AuthorAttribution::project_with_avatar(
+            author: AuthorAttribution::project_with_avatar_and_kind(
                 author,
                 handle,
                 retired,
                 avatar_id.as_deref(),
+                parse_account_kind(account_kind)?,
             )
             .with_moderator_badge(is_moderator),
             published_at,
@@ -683,12 +689,14 @@ impl PgStore {
             handle: Option<String>,
             retired: bool,
             avatar_id: Option<String>,
+            account_kind: Option<String>,
             hidden: bool,
             deleted: bool,
         }
 
         let row: Option<WithdrawnRow> = sqlx::query_as(
-            "SELECT a.display_name, a.handle, a.retired, a.avatar_id, (wp.hidden_revision_id IS NOT NULL) AS hidden,
+            "SELECT a.display_name, a.handle, a.retired, a.avatar_id, a.account_kind,
+                    (wp.hidden_revision_id IS NOT NULL) AS hidden,
                     (wp.lifecycle = 'author_deleted') AS deleted
                FROM work_publications wp
                JOIN works w ON w.id = wp.work_id
@@ -712,11 +720,12 @@ impl PgStore {
             }
             return Ok(Some(ReaderWorkFacts::ReviewWithdrawn {
                 work_id,
-                author: AuthorAttribution::project_with_avatar(
+                author: AuthorAttribution::project_with_avatar_and_kind(
                     r.display_name,
                     r.handle,
                     r.retired,
                     r.avatar_id.as_deref(),
+                    parse_account_kind(r.account_kind)?,
                 ),
             }));
         }

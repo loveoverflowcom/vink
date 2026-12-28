@@ -218,7 +218,7 @@ private fun StateError(scenario: String) {
     }
     when (scenario) {
         "auth-required" -> Hint("Chưa có đăng nhập trong Vink (auth chưa cấu hình): không có nút đăng nhập giả. Nội dung công khai không cần đăng nhập.")
-        "rate-limited" -> Hint("Chỉ là fixture: API hiện không trả 429.")
+        "rate-limited" -> Hint("Dữ liệu mẫu: API trả 429 khi vượt giới hạn.")
         "unknown" -> Hint("Chưa rõ nguyên nhân: copy không khẳng định thao tác đã thất bại chắc chắn.")
         else -> {}
     }
@@ -288,7 +288,7 @@ private fun StateNotice(scenario: String) {
         }
         else -> {
             VinkInlineNotice(Tone.Neutral, "Bản nháp chỉ mình bạn thấy.", onRecover = onRecover)
-            VinkInlineNotice(Tone.Info, "Vẫn đang tải, lâu hơn thường lệ. Nội dung sẽ hiện khi xong.", onRecover = onRecover)
+            VinkInlineNotice(Tone.Info, "Vẫn đang tải…", onRecover = onRecover)
             VinkInlineNotice(Tone.Success, "Đã lưu lúc 09:00 (máy chủ xác nhận).", onRecover = onRecover)
             VinkInlineNotice(
                 Tone.Warning, ProblemKind.Conflict.fallbackCopy.second, title = ProblemKind.Conflict.fallbackCopy.first,

@@ -5,17 +5,19 @@
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
+    Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, LoadErrorView, ReasonDialog, ReasonDialogSpec, ReasonKind,
-    StaleBanner, WorkHistorySection,
+    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner,
+    WorkHistorySection,
 };
 use super::state::{InFlightGuard, group_work_history, outcome_label};
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, CorrectionVerdict, Failure};
+use crate::ask::Ask;
+use crate::drafts::Drafts;
 use crate::reauth::Reauth;
 
 #[derive(Clone)]
@@ -40,6 +42,18 @@ struct PendingCorrection {
     reason: String,
 }
 
+fn place(work_id: &str) -> String {
+    format!("/moderation/works/{work_id}")
+}
+
+fn corrected(result: api::WorkCorrection) -> String {
+    if result.outcome == "approved" {
+        "Đã đổi quyết định thành duyệt.".into()
+    } else {
+        "Đã đổi quyết định thành từ chối.".into()
+    }
+}
+
 #[component]
 pub fn WorkPage() -> impl IntoView {
     let store = ModerationStore::get();
@@ -51,14 +65,15 @@ pub fn WorkPage() -> impl IntoView {
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let post_review = RwSignal::new(None::<Result<api::WorkPostReview, Failure>>);
     let loading = RwSignal::new(false);
-    let load_error = RwSignal::new(None::<String>);
+    let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
     let in_flight = RwSignal::new(InFlightGuard::default());
     // A read is applied only if it is still the latest one for this page (ABA-safe).
     let read_seq = StoredValue::new(0_u64);
 
-    let dialog_spec = RwSignal::new(None::<ReasonDialogSpec>);
+    let drafts = Drafts::get();
+    let dialog_spec = RwSignal::new(None::<Ask>);
     let dialog_op = StoredValue::new(None::<WorkDialogOp>);
 
     let load_work = move |wid: String, clear_notice: bool| {
@@ -106,7 +121,7 @@ pub fn WorkPage() -> impl IntoView {
                 Err(err) => {
                     history.set(None);
                     post_review.set(None);
-                    load_error.set(Some(err.message()));
+                    load_error.set(Some(LoadProblem::from(&err)));
                 }
             }
         });
@@ -133,6 +148,7 @@ pub fn WorkPage() -> impl IntoView {
     let settle_write = move |wid: String, outcome: Result<String, Failure>| match outcome {
         Ok(msg) => {
             stale.set(false);
+            drafts.forget_dialogs(&place(&wid));
             action_notice.set(Some(ActionNotice {
                 tone: Tone::Success,
                 message: msg,
@@ -196,12 +212,7 @@ pub fn WorkPage() -> impl IntoView {
                         g.finish(&ticket);
                     });
                     dialog_spec.set(None);
-                    let mapped = reply.map(|res| {
-                        format!(
-                            "Đã thu hồi bản công khai (qđ v{}). Tác phẩm và bản nháp của tác giả vẫn được giữ nguyên.",
-                            res.decision_version
-                        )
-                    });
+                    let mapped = reply.map(|_| "Đã thu hồi bản công khai.".to_owned());
                     settle_write(wid, mapped);
                 });
             }
@@ -210,6 +221,11 @@ pub fn WorkPage() -> impl IntoView {
                 expected_decision_version,
                 verdict,
             } => {
+                let ask = match verdict {
+                    CorrectionVerdict::Approved => Ask::CorrectToApproved,
+                    CorrectionVerdict::Rejected => Ask::CorrectToRejected,
+                };
+                let (task, act) = (ask.task(), ask.act());
                 let pending = PendingCorrection {
                     work_id: wid.clone(),
                     revision_id: revision_id.clone(),
@@ -234,92 +250,84 @@ pub fn WorkPage() -> impl IntoView {
                     });
                     dialog_spec.set(None);
                     if reply.as_ref().err() != Some(&Failure::Reauthenticate) {
-                        let mapped = reply.map(|res| {
-                            format!(
-                                "Đã ghi sửa sai chủ động ({} · qđ v{}).",
-                                outcome_label(&res.outcome),
-                                res.decision_version
-                            )
-                        });
+                        let mapped = reply.map(corrected);
                         settle_write(wid, mapped);
                         return;
                     }
-                    reauth.request(Some(Callback::new(move |_| {
-                        let Some(scope) = store.session.scope() else {
-                            return;
-                        };
-                        let cmd = pending.clone();
-                        let mut replay_ticket = None;
-                        in_flight.update(|g| replay_ticket = g.begin(&cmd.work_id));
-                        let Some(replay_ticket) = replay_ticket else {
-                            return;
-                        };
-                        leptos::task::spawn_local(async move {
-                            let latest = api::get_work_history(&cmd.work_id).await;
-                            if in_flight.is_disposed()
-                                || store.session.scope().as_ref() != Some(&scope)
-                            {
+                    reauth.request(
+                        &task,
+                        act,
+                        Callback::new(move |_| {
+                            let Some(scope) = store.session.scope() else {
                                 return;
-                            }
-                            let still_matches = match latest {
-                                Ok(ref h) => {
-                                    let groups = group_work_history(&h.events);
-                                    groups.iter().any(|g| {
-                                        g.revision_id == cmd.revision_id
-                                            && g.latest_decision_version
-                                                == cmd.expected_decision_version
-                                            && g.open_appeal_id.is_none()
-                                    })
+                            };
+                            let cmd = pending.clone();
+                            let mut replay_ticket = None;
+                            in_flight.update(|g| replay_ticket = g.begin(&cmd.work_id));
+                            let Some(replay_ticket) = replay_ticket else {
+                                return;
+                            };
+                            leptos::task::spawn_local(async move {
+                                let latest = api::get_work_history(&cmd.work_id).await;
+                                if in_flight.is_disposed()
+                                    || store.session.scope().as_ref() != Some(&scope)
+                                {
+                                    return;
                                 }
-                                Err(err) => {
+                                let still_matches = match latest {
+                                    Ok(ref h) => {
+                                        let groups = group_work_history(&h.events);
+                                        groups.iter().any(|g| {
+                                            g.revision_id == cmd.revision_id
+                                                && g.latest_decision_version
+                                                    == cmd.expected_decision_version
+                                                && g.open_appeal_id.is_none()
+                                        })
+                                    }
+                                    Err(err) => {
+                                        in_flight.update(|g| {
+                                            g.finish(&replay_ticket);
+                                        });
+                                        settle_write(cmd.work_id, Err(err));
+                                        return;
+                                    }
+                                };
+                                if !still_matches {
                                     in_flight.update(|g| {
                                         g.finish(&replay_ticket);
                                     });
-                                    settle_write(cmd.work_id, Err(err));
+                                    if let Ok(h) = latest {
+                                        history.set(Some(h));
+                                    }
+                                    stale.set(true);
+                                    action_notice.set(Some(ActionNotice {
+                                        tone: Tone::Warning,
+                                        message: Failure::Conflict.message(),
+                                        reconcile: true,
+                                    }));
                                     return;
                                 }
-                            };
-                            if !still_matches {
+                                let replay = api::correct_work(
+                                    &cmd.work_id,
+                                    &cmd.revision_id,
+                                    cmd.expected_decision_version,
+                                    cmd.verdict,
+                                    cmd.reason,
+                                )
+                                .await;
+                                if in_flight.is_disposed()
+                                    || store.session.scope().as_ref() != Some(&scope)
+                                {
+                                    return;
+                                }
                                 in_flight.update(|g| {
                                     g.finish(&replay_ticket);
                                 });
-                                if let Ok(h) = latest {
-                                    history.set(Some(h));
-                                }
-                                stale.set(true);
-                                action_notice.set(Some(ActionNotice {
-                                    tone: Tone::Warning,
-                                    message: Failure::Conflict.message(),
-                                    reconcile: true,
-                                }));
-                                return;
-                            }
-                            let replay = api::correct_work(
-                                &cmd.work_id,
-                                &cmd.revision_id,
-                                cmd.expected_decision_version,
-                                cmd.verdict,
-                                cmd.reason,
-                            )
-                            .await;
-                            if in_flight.is_disposed()
-                                || store.session.scope().as_ref() != Some(&scope)
-                            {
-                                return;
-                            }
-                            in_flight.update(|g| {
-                                g.finish(&replay_ticket);
+                                let mapped = replay.map(corrected);
+                                settle_write(cmd.work_id, mapped);
                             });
-                            let mapped = replay.map(|res| {
-                                format!(
-                                    "Đã ghi sửa sai chủ động ({} · qđ v{}).",
-                                    outcome_label(&res.outcome),
-                                    res.decision_version
-                                )
-                            });
-                            settle_write(cmd.work_id, mapped);
-                        });
-                    })));
+                        }),
+                    );
                 });
             }
         }
@@ -393,15 +401,16 @@ pub fn WorkPage() -> impl IntoView {
 
             {move || (loading.get() && history.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải lịch sử và trạng thái hậu kiểm…"</span>
                 </div>
             })}
 
-            {move || load_error.get().map(|message| view! {
+            {move || load_error.get().map(|problem| view! {
                 <LoadErrorView
                     id="work-load-error"
-                    message
+                    problem
+                    missing="Không tìm thấy tác phẩm này"
                     on_retry=Callback::new(move |_| load_work(work_id.get_untracked(), true))
                     on_back=Callback::new(move |_| go_back())
                 />
@@ -490,15 +499,7 @@ pub fn WorkPage() -> impl IntoView {
                                                                                         expected_decision_version: dv,
                                                                                         verdict: CorrectionVerdict::Approved,
                                                                                     }));
-                                                                                    dialog_spec.set(Some(ReasonDialogSpec {
-                                                                                        title: "Sửa sai chủ động → Duyệt?".into(),
-                                                                                        context: format!(
-                                                                                            "Đổi quyết định bản {} (qđ kỳ vọng v{}) sang Đã duyệt. Cần xác thực lại trong 5 phút.",
-                                                                                            rev_id_approve, dv
-                                                                                        ),
-                                                                                        danger: false,
-                                                                                        reason_kind: ReasonKind::Decision,
-                                                                                    }));
+                                                                                    dialog_spec.set(Some(Ask::CorrectToApproved));
                                                                                 }
                                                                             >"Sửa sai → Duyệt"</Button>
                                                                             <Button
@@ -515,15 +516,7 @@ pub fn WorkPage() -> impl IntoView {
                                                                                         expected_decision_version: dv,
                                                                                         verdict: CorrectionVerdict::Rejected,
                                                                                     }));
-                                                                                    dialog_spec.set(Some(ReasonDialogSpec {
-                                                                                        title: "Sửa sai chủ động → Từ chối?".into(),
-                                                                                        context: format!(
-                                                                                            "Đổi quyết định bản {} (qđ kỳ vọng v{}) sang Từ chối (rút công khai nếu đang xuất bản). Cần xác thực lại trong 5 phút.",
-                                                                                            rev_id_reject, dv
-                                                                                        ),
-                                                                                        danger: true,
-                                                                                        reason_kind: ReasonKind::Decision,
-                                                                                    }));
+                                                                                    dialog_spec.set(Some(Ask::CorrectToRejected));
                                                                                 }
                                                                             >"Sửa sai → Từ chối"</Button>
                                                                         })}
@@ -581,15 +574,7 @@ pub fn WorkPage() -> impl IntoView {
                                                                             expected_revision_id: rev.clone(),
                                                                             expected_decision_version: dv,
                                                                         }));
-                                                                        dialog_spec.set(Some(ReasonDialogSpec {
-                                                                            title: "Thu hồi bản đang công khai?".into(),
-                                                                            context: format!(
-                                                                                "Rút hiển thị công khai bản {} (qđ kỳ vọng v{}). Tác giả vẫn giữ tác phẩm và có thể sửa hoặc phản đối.",
-                                                                                rev, dv
-                                                                            ),
-                                                                            danger: true,
-                                                                            reason_kind: ReasonKind::Decision,
-                                                                        }));
+                                                                        dialog_spec.set(Some(Ask::Unpublish));
                                                                     }
                                                                 >"Thu hồi bản công khai"</Button>
                                                             </div>
@@ -625,8 +610,9 @@ pub fn WorkPage() -> impl IntoView {
                 }
             })}
 
-            <ReasonDialog
-                open_spec=dialog_spec
+            <AskDialog
+                ask=dialog_spec
+                place=Signal::derive(move || place(&work_id.get()))
                 busy=busy
                 on_submit=on_dialog_submit
             />

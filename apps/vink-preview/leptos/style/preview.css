@@ -35,6 +35,22 @@ body {
 .taxonomy-playground input, .taxonomy-playground select { max-inline-size: 100%; }
 
 /* .vkp-page and .vkp-header layout migrated to Tailwind utilities in preview/src/lib.rs. */
+.vkp-nested-scroll {
+  max-block-size: 9rem;
+  overflow-y: auto;
+  transform: translateX(0);
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: var(--vk-radius-md);
+}
+
+.vkp-nested-scroll__body {
+  display: grid;
+  justify-items: start;
+  gap: var(--vk-space-2);
+  padding-block: 4rem 16rem;
+  padding-inline: var(--vk-space-3);
+}
+
 .vkp-header p {
   margin: 0;
   min-inline-size: 0;
@@ -683,6 +699,11 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
   color: var(--vk-on-surface-variant);
 }
 .vk-rep-preview__search .vk-ui-search__shell > button[type="submit"] { display: none; }
+.vkp-tabs { gap: var(--vk-space-1); }
+.vkp-tabs [aria-selected="true"] {
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
 .vk-rep-preview__choices {
   display: flex;
   flex-wrap: wrap;
@@ -708,7 +729,6 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
 
 /* Same editor nodes in both layouts. Keep the example label visible in focus mode. */
 .vkp-history-editor > div:first-child { justify-content: flex-end; }
-.vkp-history-editor .vk-editor-toolbar { max-inline-size: 100%; }
 .vkp-history-editor h2 { font-family: var(--vk-font-reading); }
 .vkp-page:has(.vkp-writing-focus) :is(.vkp-header, .vkp-nav, .vkp-controls, .vkp-specimen__head, .vkp-inspector) {
   /* Override the gallery's display utilities only in focus mode. */

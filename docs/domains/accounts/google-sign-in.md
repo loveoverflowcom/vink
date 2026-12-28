@@ -1,20 +1,20 @@
 # Đăng nhập Product bằng Google — đặc tả
 
 Google là phương thức đăng nhập bổ sung cho Product, đặt trong `vink-identity` như một credential nữa của tài khoản
-Vink. Username và mật khẩu vẫn là phương thức chính, mã email vẫn là phương thức dự phòng. Người mới vào bằng Google
-không đặt username hay mật khẩu, chỉ chọn họ tên hoặc bút danh.
+Vink. Email và mật khẩu là phương thức chính, mã email là phương thức dự phòng. Người mới vào bằng Google
+không đặt mật khẩu, chỉ chọn họ tên hoặc bút danh. Code hiện còn dùng tên đăng nhập cho tới [#1357](https://github.com/loveoverflowcom/vink/issues/1357) và [#1358](https://github.com/loveoverflowcom/vink/issues/1358).
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) đều `PRODUCT_CONFIRMED` ngày 22/12/2026 |
+| Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) đều `PRODUCT_CONFIRMED` ngày 26/12/2026. Bản trước (r1 và r2) được ký ngày 22/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3). App có cờ `VINK_AUTH_GOOGLE`, bốn route, cookie, hủy lượt và decoder Web (PR 4, [google.rs](../../../services/vink-app/src/http/auth/google.rs)). Cả hai phía mặc định tắt. Product Web có LayoutSpec R3.3 ([google-sign-in-design.md](google-sign-in-design.md)), nút Google và màn nhập mã tại `/me` (PR 5, #1244). Có [overlay và ACL riêng](../../../infra/auth-mail/README.md#google-cho-product-web) cho phần repo của PR 6, chưa triển khai lên host |
 | Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. App và Identity thật chạy cùng nhau với issuer giả bằng `verify api live --scenario google-sign-in`. Product Web dùng Chrome và issuer giả trong `verify web --scenario google-sign-in`, cũng chạy khi chọn `password`. Chưa đăng nhập Google thật |
 
-<!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r1 -->
-<!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r2 -->
-<!-- vdr: active USER-08@r2 -->
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r2 -->
+<!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r3 -->
+<!-- vdr: active USER-08@r3 -->
+<!-- vdr: active O-12@r5 -->
 <!-- vdr: active D-05@r1 -->
 
 **Ngoài phạm vi V1:** Vink Admin, nút Google trong Reader, ứng dụng mobile, tự gỡ liên kết, thêm mật khẩu sau đăng nhập
@@ -29,7 +29,7 @@ Không suy phê duyệt từ trường `requires` ([mục 9](#9-điểm-còn-m�
 | --- | --- | --- |
 | Email | Người dùng nhập | Lấy từ Google |
 | Xác minh email | Mã 6 số | Google, hoặc mã 6 số khi Google không có thẩm quyền với địa chỉ |
-| Username và mật khẩu | Bắt buộc | Không hỏi, không tự sinh |
+| Mật khẩu | Bắt buộc | Không hỏi, không tự sinh |
 | Họ tên hoặc bút danh | Bước hoàn thiện hồ sơ | Tương tự, không điền sẵn tên từ Google |
 | Đăng nhập lần sau | Mật khẩu hoặc mã email | Google hoặc mã email |
 

@@ -225,11 +225,11 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     check(sent.seen.length === 1 && sent.seen[0].method === 'PUT' && sent.seen[0].generation === server.body.generation &&
       /^[0-9a-f-]{36}$/.test(sent.seen[0].principal ?? ''),
       `#388 one PUT with the confirmed generation and the acting principal, even after a second Enter while pending (${JSON.stringify(sent.seen)})`);
-    check(confirmed.icon === 'bookmark' && confirmed.check && confirmed.name === 'Lưu' && confirmed.radius.every(r => r === '28px') &&
+    check(confirmed.icon === 'bookmark-border' && confirmed.check && confirmed.name === 'Lưu' && confirmed.radius.every(r => r === '28px') &&
       confirmed.live === 'polite' && confirmed.confirmedNoteClip === 'inset(50%)' &&
       confirmed.focus && confirmed.link?.[0] === 'Mở Đã lưu' &&
       confirmed.link?.[1] === '/me/saved' && confirmed.link?.[2] >= 44,
-      `#388 D3: filled bookmark, check, full pill, stable name “Lưu”, polite note with “Mở Đã lưu” ≥44px (${JSON.stringify(confirmed)})`);
+      `#388 D3: outlined bookmark, check, full pill, stable name “Lưu”, polite note with “Mở Đã lưu” ≥44px (${JSON.stringify(confirmed)})`);
 
     await page.reload();
     await page.waitFor(`${settled} && ${pressed('true')}`, 'reload keeps the saved state');

@@ -15,6 +15,19 @@ cả nơi đóng gói lẫn nơi gọi, kể cả URL công khai và công cụ 
 | Biểu cảm | [Noto](../../expressions/README.md), SVG tĩnh Apache-2.0 và Lottie JSON CC BY 4.0 | Catalogue biểu cảm, giữ ghi công |
 | Phông chữ | [Hồ sơ font](../../../apps/vink-web/assets/fonts/provenance.json), WOFF2 và TTF dẫn xuất, SIL OFL | Web và Preview Desktop. Khi thêm kiểu chữ, ghi giấy phép, dung lượng và độ phủ tiếng Việt |
 
+Khai báo `variant` cho từng mục trong [danh mục icon](icons.json) theo
+[đặc tả biểu tượng](../../../docs/design-system/README.md#biểu-tượng).
+
+| `variant` | Cách dùng |
+| --- | --- |
+| `outlined` | Hình mặc định có nét viền, kể cả các tên nguồn như `bookmark_border`. |
+| `single` | Hình duy nhất như dấu kiểm, mũi tên hoặc Đăng nhập. Giữ nguyên khi chọn. |
+| `filled` | Bản tô đặc dành cho điều hướng. Trường `outlined` bắt buộc trỏ tới ID nét viền của cùng biểu tượng. |
+
+Mỗi ID chỉ thuộc một cặp. Hai hình phải có đường vẽ khác nhau. Giữ nguồn, giấy phép và
+mã băm của từng bản. Chạy `cargo xtask ui-tokens` để sinh lại ánh xạ cho Leptos và CMP.
+Khi review, đối chiếu hình thực với `variant` đã khai báo, kể cả khi nguồn chỉ có một hình.
+
 ## Đọc hồ sơ nguồn
 
 Mỗi nhóm giữ manifest riêng. Dùng cùng ý nghĩa cho các trường dưới đây, không đổi tên

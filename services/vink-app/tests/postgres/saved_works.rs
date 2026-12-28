@@ -749,7 +749,7 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
          LANGUAGE sql IMMUTABLE AS 'SELECT false';
          ALTER VIEW public_author_attribution RENAME TO legacy_public_author_attribution;
          CREATE VIEW public_author_attribution AS
-         SELECT a.*, NULL::text AS avatar_id FROM legacy_public_author_attribution a",
+         SELECT a.*, NULL::text AS avatar_id, NULL::text AS account_kind FROM legacy_public_author_attribution a",
     )
     .execute(&pool)
     .await
@@ -808,6 +808,12 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             WORK_IMAGE_RECLAIM_MIGRATION,
             REVISION_IMAGES_MIGRATION,
             PRINCIPAL_KIND_MIGRATION,
+            REPUTATION_MEMBER_RECIPIENTS_MIGRATION,
+            WORK_REVIEW_LEVEL_MIGRATION,
+            PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION,
+            WORK_REJECTION_KIND_MIGRATION,
+            BOT_SUBMISSION_MIGRATION,
+            ANALYTICS_MEMBERS_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

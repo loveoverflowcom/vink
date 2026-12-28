@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WorkCase {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_kind: Option<String>,
     pub id: String,
     pub title: Option<String>,
     pub state: String,
@@ -35,6 +39,10 @@ pub struct WorkCaseNote {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WorkCaseDetail {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_kind: Option<String>,
     #[serde(default)]
     pub images: Vec<DraftImage>,
     pub id: String,
@@ -63,10 +71,26 @@ pub struct AddWorkCaseNote {
     pub note: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkCaseVerdict {
+    Approved,
+    Rejected,
+}
+
+impl WorkCaseVerdict {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ConcludeWorkCase {
     pub expected_version: i64,
-    pub verdict: &'static str,
+    pub verdict: WorkCaseVerdict,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -78,5 +102,5 @@ pub struct WorkCaseStatus {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct WorkCaseOutcome {
-    pub verdict: String,
+    pub verdict: WorkCaseVerdict,
 }

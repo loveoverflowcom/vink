@@ -1,5 +1,9 @@
 # D-05 / S-03 — Lựa chọn auth authority
 
+> **Đổi hướng 26/12/2026 (chủ sản phẩm):** **email + mật khẩu** là phương thức đăng nhập chính, bỏ
+> tên đăng nhập ([USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml)). Đích, thời gian chuyển và phần
+> code còn thiếu nằm ở [§13](#13-đổi-hướng-26122026-email--mật-khẩu-bỏ-tên-đăng-nhập). Đoạn 10/11/2026 dưới đây là lịch sử.
+
 > **Đổi hướng 10/11/2026 (chủ sản phẩm):** **username + mật khẩu** là phương thức đăng nhập chính;
 > mã email có thể bổ sung sau, chưa ưu tiên (ACC-03). Lựa chọn “mã email trước” của tài liệu này
 > **không còn là hướng chính**. Các mục spike dưới đây được giữ làm lịch sử; hiện trạng và phần
@@ -23,7 +27,7 @@ mật độc lập, chưa có người chịu trách nhiệm vận hành auth.
 Ranh giới database/process có từ trước: [identity-postgres-boundaries](../../architecture/identity-database-boundaries.md).
 
 **Record (11/11/2026):** quyết định auth authority tra tại `D-05@r1` (`PROVISIONAL`). Phương thức
-đăng nhập chính tra tại `USER-08@r2`. Tài liệu này giữ spike, so sánh, đường production, blocker
+đăng nhập chính tra tại `USER-08@r3`. Tài liệu này giữ spike, so sánh, đường production, blocker
 trước khi Accepted và hiện trạng code.
 
 <!-- vdr: active D-05@r1 -->
@@ -218,8 +222,8 @@ Trạng thái sau §11 (10/11/2026): **đã xử lý trong code** = có implemen
 
 1. **Đã trả lời 10/11/2026:** chủ sản phẩm **không** chọn UX chỉ-mã-email; yêu cầu username + mật
    khẩu làm phương thức chính (§12). Web/App/Identity đã có luồng mật khẩu. Xem [mốc mở production](authentication-operations.md#31-production-username-mật-khẩu-và-mã-email).
-2. **Một phần:** mail transport dùng Resend HTTPS API + outbox bền; **còn mở:** kiểm egress, giao thư thật
-   qua API từ domain Vink, SPF/DKIM/DMARC, bounce/complaint và chi phí thật.
+2. **Một phần:** mail transport dùng Resend HTTPS API + outbox bền; **còn mở:** SPF/DKIM/DMARC,
+   bounce/complaint và chi phí thật.
 3. **Một phần:** rate limit theo mạng nguồn (trusted proxy) + trần Identity, log giám sát; **còn
    mở:** biên/WAF chống flood thể tích, quy trình phục hồi tài khoản, thông báo về địa chỉ cũ khi đổi
    email.
@@ -238,7 +242,7 @@ Trạng thái sau §11 (10/11/2026): **đã xử lý trong code** = có implemen
    limit biên, retention, thông báo đổi email, fence đình chỉ tại commit; giữ contract v1.
 2. **Phiên + API được bảo vệ:** UI đăng nhập/đăng xuất Leptos, `GET /auth/session` trong shell, thử
    trình duyệt (cookie, reload, hai tab) — **đã có cho Web trong môi trường thử**
-   ([Auth Web](web-authentication.md)). Còn: đổi bút danh, HTTPS/domain thật, trình duyệt khác.
+   ([Auth Web](web-authentication.md)). Còn: trình duyệt khác.
 3. **Native/CMP:** carrier Bearer cho app, lưu trữ an toàn, qualification Android/iOS.
 
 ## 11. Đường production (10/11/2026)
@@ -318,9 +322,9 @@ mặc định tắt; đăng xuất và xác minh phiên cũ không phụ thuộc
 
 ## 12. Đổi hướng 10/11/2026: username + mật khẩu là chính
 
-<!-- vdr: active USER-08@r2 -->
+<!-- vdr: historical USER-08@r2 -->
 
-**Quyết định (`PRODUCT_CONFIRMED`, USER-08 → ACC-03):** username + mật khẩu là đăng nhập chính; mã
+**Quyết định 10/11/2026 (`USER-08@r2`, đã được `USER-08@r3` thay ngày 26/12/2026):** username + mật khẩu là đăng nhập chính; mã
 email có thể bổ sung sau, chưa ưu tiên; username đăng nhập khác bút danh công khai và không buộc
 trùng nhau. Lượt 10/11/2026 **không** viết runtime auth, không xóa code mã email, không bỏ
 session/rate-limit/security guard nào.
@@ -348,14 +352,14 @@ cùng tài khoản** (Argon2id, chuỗi PHC, rehash khi tham số đổi): đó 
    chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự. Dữ liệu nhập vượt 4096
    byte bị từ chối trước khi chuẩn hóa. Username giữ đề xuất trên.
 
-<!-- vdr: active O-12@r2 -->
+<!-- vdr: historical O-12@r2 -->
 
 2. Lỗi đăng nhập đồng nhất (không lộ username tồn tại); rate limit theo mạng nguồn **và** theo
    username; đổi mật khẩu thu hồi phiên khác.
 3. Khôi phục tài khoản (O-11): ngày 13/11/2026 chủ sản phẩm xác nhận email và luồng riêng
    ([#181](https://github.com/loveoverflowcom/vink/issues/181)). [Đặc tả recovery](password-recovery.md)
    giữ proof reset riêng. Phần email tùy chọn trong O-11@r2 đã được #607 thay thế. Chính sách thu hồi phiên khi reset vẫn chờ signoff.
-4. Tài khoản mã email hiện có có thể thêm username và mật khẩu qua luồng triển khai bên dưới.
+4. Tài khoản mã email không thêm được mật khẩu sau đăng nhập (#703).
 5. Danh sách blocker §9 đổi trọng tâm: deliverability không còn chặn đăng nhập; thêm review lưu trữ
    mật khẩu, chống credential stuffing, và (sau) kiểm mật khẩu đã lộ.
 6. Số phận code mã email (giữ làm phụ/khôi phục hay gỡ bằng migration có chủ đích) do PR auth quyết
@@ -367,11 +371,12 @@ khai trên Identity (`vink-identity`) và App (`vink-app`):
 - Bảng `account_passwords` (FK `accounts`, username UNIQUE, password_hash, version) và `password_login_attempts` (throttling 10 lần sai / 15 phút).
 - Đăng nhập kiểm Argon2id với hash giả khi username không tồn tại. Với cùng đầu vào, cả hai nhánh
   thử cùng các dạng mật khẩu. Nhánh tương thích 10–128 byte cho phép dùng chính mật khẩu của hash
-  cũ trước NFKC. Đăng ký luôn áp dụng `O-12@r2`.
+  cũ trước NFKC. Đăng ký và đặt lại mật khẩu áp mức 10–128 ký tự sau NFKC và từ chối mật khẩu phổ biến
+  theo `O-12@r5` (§13).
 - Identity contract v1: `POST /identity/v1/password/register` và `POST /identity/v1/password/sign-in`.
-- App HTTP v1 edge: `POST /api/v1/auth/register` và `POST /api/v1/auth/login`, rate limit theo mạng nguồn (`PASSWORD_REGISTER` 5/giờ, `PASSWORD_LOGIN` 15/15 phút) trong PostgreSQL, phát cookie `__Host-vink_session`, thu hồi phiên cũ.
+- App HTTP v1 edge: `POST /api/v1/auth/password/register` và `POST /api/v1/auth/login`, rate limit theo mạng nguồn (`PASSWORD_REGISTER` 5/giờ, `PASSWORD_LOGIN` 15/15 phút) trong PostgreSQL, phát cookie `__Host-vink_session`, thu hồi phiên cũ.
 - `VINK_AUTH_SIGN_IN` vẫn mặc định `disabled` trong production. [Auth Web](web-authentication.md)
-  đã có form mật khẩu. CMP và khôi phục mật khẩu (`O-11`, `OPEN`) còn thiếu.
+  đã có form mật khẩu. Khôi phục mật khẩu có code, đóng ngoài fixture (`O-11` `OPEN`). CMP chưa có auth.
 
 ### Xác minh email khi tạo tài khoản (#607)
 
@@ -387,7 +392,7 @@ PostgreSQL giữ bảng một-một `account_emails`. Khóa ngoại hoãn đến
 
 ### Google là credential của cùng tài khoản
 
-[Đặc tả đăng nhập Google](google-sign-in.md) thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) đã `PRODUCT_CONFIRMED` ngày 22/12/2026. Thiết kế kỹ thuật vẫn `DESIGN_PROPOSED`, code trong Identity mặc định tắt và không đổi trạng thái `PROVISIONAL` của D-05.
+[Đặc tả đăng nhập Google](google-sign-in.md) thêm Google vào authority native, ngang hàng với mật khẩu và mã email. Đây không phải chuyển sang authority OIDC mới như phương án thoát ở §8: subject, binding và phiên giữ nguyên. Trùng email không đủ để liên kết. [VDR-AUTH-GOOGLE-SIGN-IN@r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) đã `PRODUCT_CONFIRMED` ngày 26/12/2026, giữ quy tắc liên kết của r1. Thiết kế kỹ thuật vẫn `DESIGN_PROPOSED`, code trong Identity mặc định tắt và không đổi trạng thái `PROVISIONAL` của D-05.
 
 ### Token automation cho chương trình (#1279)
 
@@ -403,13 +408,29 @@ không có HTTP cấp token, refresh token hay token cho thành viên.
 - Chỉ `verify-credential` với `purpose: automation` nhận token; mục đích khác trả `wrong_purpose`.
   Hợp đồng ở [RPC Identity](../../../services/vink-identity/contracts/rpc/v1/README.md#automation-tokens-1279).
 - Identity chỉ khẳng định token còn hiệu lực. Token được làm gì, gắn với tài khoản bot nào và trạng
-  thái principal là quyết định của App (lát 05,
-  [#1280](https://github.com/loveoverflowcom/vink/issues/1280)); chưa có route App nào nhận token.
+  thái principal là quyết định của App ([#1280](https://github.com/loveoverflowcom/vink/issues/1280),
+  [cách App xử lý](bot-accounts.md#app-xử-lý-token-bot)). Cổng `VINK_AUTOMATION` mặc định tắt.
 
 Thiết kế theo [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml), đang
 `PENDING`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng
 [N9 và N11](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) ngày 25/12/2026 khi rà
 [#1332](https://github.com/loveoverflowcom/vink/pull/1332).
+
+## 13. Đổi hướng 26/12/2026: email + mật khẩu, bỏ tên đăng nhập
+
+<!-- vdr: active USER-08@r3 -->
+<!-- vdr: active O-12@r5 -->
+
+**Quyết định (`PRODUCT_CONFIRMED`, USER-08 → ACC-03):** email đã xác minh + mật khẩu là đăng nhập chính của Vink Web và
+Vink Admin; không đăng nhập bằng `@handle`. Tên cũ được nhận thêm 30 ngày kể từ ngày cả Web và Admin bản mới chạy trên
+production, rồi bị ngừng nhận và xóa. Điều kiện vận hành ở
+[runbook §3.1](authentication-operations.md#31-production-username-mật-khẩu-và-mã-email). Mật khẩu mới dài 10–128 ký tự theo
+[O-12@r5](../../decisions/proposals/account/O-12.r5.toml).
+
+**Không đổi:** authority native, subject, binding, phiên opaque và trạng thái `PROVISIONAL` của D-05.
+
+**Hiện trạng.** Identity đã áp dụng độ dài mật khẩu mới ở §13 nhưng vẫn tìm tài khoản và đếm lần sai theo username.
+Các lát: [#1357](https://github.com/loveoverflowcom/vink/issues/1357) (Identity, App), [#1358](https://github.com/loveoverflowcom/vink/issues/1358) (Web), [#1359](https://github.com/loveoverflowcom/vink/issues/1359) (Admin), [#1360](https://github.com/loveoverflowcom/vink/issues/1360) (xóa tên cũ).
 
 ## Nguồn (truy cập 07/11/2026)
 

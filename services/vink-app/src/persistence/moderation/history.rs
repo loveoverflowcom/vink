@@ -1,10 +1,12 @@
 //! Staff read projection over the existing histories, and correction under the work writer lock.
-use sqlx::{PgPool, query_as, query_scalar};
+use sqlx::{PgConnection, PgPool, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::people::{self, People};
 use super::{admin_read_snapshot, staff};
-use crate::application::moderation::{ModerationActionError as Error, WorkCorrection};
+use crate::application::moderation::{ModerationActionError as Error, StaffPerson, WorkCorrection};
+use crate::application::ports::StoreError;
 use crate::domain::ids::{CommentId, PrincipalId, WorkId};
 use crate::domain::moderation::{
     AdminAuthority, AdminDecision, AdminOutcome, DecisionVersion, ModerationError,
@@ -35,20 +37,65 @@ pub struct HistoryEvent {
     pub evaluator_model: Option<String>,
     pub appeal_id: Option<Uuid>,
     pub reason_code: Option<String>,
+    pub reason_kind: Option<String>,
     pub reason: Option<String>,
     pub author_message: Option<String>,
     pub publicly_withdrawn: bool,
     pub missing_legacy_evidence: bool,
     pub occurred_at: OffsetDateTime,
+    disclose_text: bool,
 }
 
-pub async fn work(
-    pool: &PgPool,
-    actor: PrincipalId,
-    work: WorkId,
-) -> Result<Vec<HistoryEvent>, Error> {
+/// The events of one work or comment with the people they name, read in one snapshot.
+pub struct History {
+    pub work: Uuid,
+    pub events: Vec<HistoryEvent>,
+    pub people: People,
+    /// Both `None` once the text of the work or comment may no longer be disclosed.
+    pub work_title: Option<String>,
+    pub work_author: Option<StaffPerson>,
+}
+
+/// Name the work from its public revision, else from the latest one submitted for review.
+/// A working draft has no moderation row, so its title never appears here.
+async fn named(
+    conn: &mut PgConnection,
+    work: Uuid,
+    events: Vec<HistoryEvent>,
+) -> Result<History, StoreError> {
+    // The rule for disclosing text belongs to the event queries; every event carries its answer.
+    let subject: Option<(Uuid, Option<String>)> = if events.iter().any(|e| e.disclose_text) {
+        query_as(
+            "SELECT w.owner_id, COALESCE(
+                 (SELECT r.title FROM readable_work_publications p
+                    JOIN revisions r ON r.id = p.revision_id WHERE p.work_id = w.id),
+                 (SELECT r.title FROM work_revision_moderation m
+                    JOIN revisions r ON r.id = m.revision_id AND r.work_id = m.work_id
+                   WHERE m.work_id = w.id AND r.title IS NOT NULL
+                   ORDER BY r.created_at DESC, r.id DESC LIMIT 1))
+               FROM works w WHERE w.id = $1",
+        )
+        .bind(work)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(classify)?
+    } else {
+        None
+    };
+    let (author, work_title) = subject.map_or((None, None), |(id, title)| (Some(id), title));
+    let people = people::load(conn, events.iter().map(|e| e.actor_id).chain([author])).await?;
+    Ok(History {
+        work,
+        events,
+        work_title,
+        work_author: people.get(author),
+        people,
+    })
+}
+
+pub async fn work(pool: &PgPool, actor: PrincipalId, work: WorkId) -> Result<History, Error> {
     let mut tx = admin_read_snapshot(pool, actor).await?;
-    let events = query_as(include_str!("work_history.sql"))
+    let events: Vec<HistoryEvent> = query_as(include_str!("work_history.sql"))
         .bind(work.as_uuid())
         .fetch_all(&mut *tx)
         .await
@@ -57,15 +104,16 @@ pub async fn work(
         // A missing work and a private draft with no moderation record are indistinguishable.
         return Err(Error::NotFound);
     }
+    let history = named(&mut tx, work.as_uuid(), events).await?;
     tx.commit().await.map_err(classify)?;
-    Ok(events)
+    Ok(history)
 }
 
 pub async fn comment(
     pool: &PgPool,
     actor: PrincipalId,
     comment: CommentId,
-) -> Result<(Uuid, Vec<HistoryEvent>), Error> {
+) -> Result<History, Error> {
     let mut tx = admin_read_snapshot(pool, actor).await?;
     let work = query_scalar(
         "SELECT t.work_id FROM comments c JOIN discussion_threads t ON t.id = c.thread_id
@@ -81,8 +129,9 @@ pub async fn comment(
         .fetch_all(&mut *tx)
         .await
         .map_err(classify)?;
+    let history = named(&mut tx, work, events).await?;
     tx.commit().await.map_err(classify)?;
-    Ok((work, events))
+    Ok(history)
 }
 
 pub async fn correct_work(
@@ -93,7 +142,7 @@ pub async fn correct_work(
 ) -> Result<(DecisionVersion, AdminOutcome), Error> {
     let mut tx = pool.begin().await.map_err(classify)?;
     let owner = lock_work(&mut tx, correction.work).await?;
-    staff::locked_admin(&mut tx, actor).await?;
+    let hold = staff::locked_admin_over(&mut tx, actor, owner).await?;
     let owner = owner.ok_or(Error::NotFound)?;
     if owner == actor {
         return Err(Error::Forbidden("moderator_recused"));
@@ -149,10 +198,15 @@ pub async fn correct_work(
                 reason: correction.reason,
             },
         )
+        .and_then(|next| hold.admit(next))
         .map_err(|error| match error {
+            ModerationError::AuthorSuspended => Error::Conflict("author_suspended"),
             ModerationError::StaleDecision => Error::Conflict("stale_decision"),
             ModerationError::CaseClosed | ModerationError::TargetGone => Error::NotFound,
             ModerationError::NotAdmin => Error::Forbidden("moderator_recused"),
+            ModerationError::InsufficientReviewLevel => {
+                Error::Forbidden("insufficient_review_level")
+            }
             ModerationError::Publication(
                 crate::domain::publication::PublicationError::ImagesNotReviewable,
             ) => Error::Conflict("images_not_reviewable"),

@@ -114,6 +114,17 @@ Phiên Staff và ghế Admin hiện hành.
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.staff.moderation.v1.MemberPage` · Refusal `vink.staff.common.v1.ErrorEnvelope`
 - Fixture Protobuf · [staff.members.page.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.members.page.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
+## `GET /api/v1/staff/members/{principal_id}`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.moderation.member` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.member.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.json), [staff.member.deleted.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.deleted.json), [staff.member.bot.json](../../services/vink-app/contracts/http/v1/fixtures/staff.member.bot.json)
+- [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.staff.moderation.v1.Member` · Refusal `vink.staff.common.v1.ErrorEnvelope`
+- Fixture Protobuf · [staff.member.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.pb), [staff.member.deleted.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.deleted.pb), [staff.member.bot.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.member.bot.pb), [staff.error.not_found.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.not_found.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+
 ## `DELETE /api/v1/staff/members/{principal_id}/moderator`
 
 Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
@@ -182,14 +193,14 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `POST /api/v1/staff/moderation/appeals/{id}/conclude`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được.
 
 - `staff.moderation.conclude_appeal` · moderation · REPAIR · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `work_appeal_deduplicates_and_only_admin_concludes_with_history`
 - Điều kiện mount: `staff_origin`
-- Fixture: [moderation.appeal.conclude.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.request.json), [moderation.appeal.conclude.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.response.json), [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
+- Fixture: [moderation.appeal.conclude.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.request.json), [moderation.appeal.conclude.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.response.json), [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json), [error.author_suspended.json](../../services/vink-app/contracts/http/v1/fixtures/error.author_suspended.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `vink.staff.moderation.v1.ConcludeAppeal` · Success `vink.staff.moderation.v1.Appeal` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [moderation.appeal.conclude.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.request.pb), [moderation.appeal.conclude.response.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.response.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb)
+- Fixture Protobuf · [moderation.appeal.conclude.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.request.pb), [moderation.appeal.conclude.response.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeal.conclude.response.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb), [staff.error.author_suspended.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.author_suspended.pb)
 
 ## `GET /api/v1/staff/moderation/appeals/{id}/images/{asset_id}/content`
 
@@ -233,6 +244,17 @@ Phiên Staff và ghế Admin hiện hành.
 - Fixture: [moderation.queue.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.json), [moderation.queue.empty.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.empty.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.CommentModerationQueue` · Refusal `vink.staff.common.v1.ErrorEnvelope`
 - Fixture Protobuf · [moderation.queue.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+
+## `GET /api/v1/staff/moderation/comments/{comment_id}`
+
+Phiên Staff và ghế Admin hiện hành, tự né, no-store. Trả nguyên văn một nhận xét đang hiển thị hoặc đang ẩn do hậu kiểm dưới tác phẩm còn đọc được. Mọi trường hợp khác là cùng một `404`.
+
+- `staff.moderation.comment` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_comment.rs)
+- Bộ lọc test: `staff_comment_read::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.moderation.comment.hidden.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.hidden.json), [staff.moderation.comment.visible.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.visible.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json), [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.staff.moderation.v1.StaffComment` · Refusal `vink.staff.common.v1.ErrorEnvelope`
+- Fixture Protobuf · [staff.moderation.comment.hidden.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.hidden.pb), [staff.moderation.comment.visible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.comment.visible.pb), [staff.error.not_found.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.not_found.pb), [staff.error.moderator_recused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderator_recused.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
 ## `POST /api/v1/staff/moderation/comments/{comment_id}/decisions`
 
@@ -291,7 +313,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `POST /api/v1/staff/moderation/grants`
 
-Staff Admin, xác thực lại trong 5 phút. Yêu cầu cấp Works/Comments riêng trả 422; #796 sở hữu API bổ nhiệm..
+Staff Admin, xác thực lại trong 5 phút. Yêu cầu cấp Works/Comments riêng trả 422; #796 sở hữu API bổ nhiệm.
 
 - `staff.moderation.create_grant` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
@@ -368,7 +390,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 ## `GET /api/v1/staff/moderation/history/comments/{comment_id}`
 
-Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. Che lý do tự do khi tác giả gỡ nhận xét hoặc tác phẩm riêng tư, đã xóa..
+Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. Che lý do tự do khi tác giả gỡ nhận xét hoặc tác phẩm riêng tư, đã xóa.
 
 - `staff.moderation.comment_history` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation_history.rs)
 - Bộ lọc test: `post_moderation_history_keeps_the_actor_after_handle_change_and_grant_revocation`
@@ -379,7 +401,7 @@ Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. 
 
 ## `GET /api/v1/staff/moderation/history/works/{work_id}`
 
-Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên bản quyết định. Che lời nhắn và lý do tự do khi tác phẩm riêng tư hoặc đã xóa..
+Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên bản quyết định. Che lời nhắn và lý do tự do khi tác phẩm riêng tư hoặc đã xóa. reason_kind ghi đúng loại khi từ chối, không suy từ lời nhắn cũ.
 
 - `staff.moderation.work_history` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation_history.rs)
 - Bộ lọc test: `work_moderation_history_and_proactive_correction_preserve_newer_pointer`
@@ -390,14 +412,14 @@ Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên 
 
 ## `GET /api/v1/staff/moderation/works/cases/{case_id}`
 
-Phiên Staff và ghế Admin hiện hành.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ.
 
 - `staff.moderation.work_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
-- Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- Fixture: [staff.moderation.work_case.detail.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.work_case.detail.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.CaseDetail` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [moderation.work_case.detail.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.detail.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb), [staff.error.moderator_recused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderator_recused.pb)
+- Fixture Protobuf · [staff.moderation.work_case.detail.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.work_case.detail.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb), [staff.error.moderator_recused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderator_recused.pb)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/claim`
 
@@ -412,14 +434,14 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/conclude`
 
-Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
+Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được. reason_kind tùy chọn khi từ chối, policy hoặc editorial. Chỉ bản bot đang chờ được dùng editorial, sai trả 422.
 
 - `staff.moderation.conclude_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
-- Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
+- Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json), [error.author_suspended.json](../../services/vink-app/contracts/http/v1/fixtures/error.author_suspended.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `vink.product.moderation.v1.ConcludeCaseRequest` · Success `vink.product.moderation.v1.ConcludeCaseOutcome` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [moderation.work_case.conclude.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.conclude.request.pb), [moderation.work_case.conclude.response.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.conclude.response.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb), [staff.error.moderation_conflict.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderation_conflict.pb), [staff.error.moderator_recused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderator_recused.pb)
+- Fixture Protobuf · [moderation.work_case.conclude.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.conclude.request.pb), [moderation.work_case.conclude.response.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.work_case.conclude.response.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb), [staff.error.moderation_conflict.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderation_conflict.pb), [staff.error.moderator_recused.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.moderator_recused.pb), [staff.error.author_suspended.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.author_suspended.pb)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/escalate`
 
@@ -477,25 +499,25 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 ## `GET /api/v1/staff/moderation/works/queue`
 
-Phiên Staff và ghế Admin hiện hành.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ.
 
 - `staff.moderation.work_queue` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.WorkModerationQueue` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [moderation.works.queue.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.queue.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+- Fixture Protobuf · [staff.moderation.works.queue.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.queue.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
 ## `GET /api/v1/staff/moderation/works/queue/page`
 
-Phiên Staff và ghế Admin hiện hành.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ.
 
 - `staff.moderation.work_page` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
-- Fixture: [moderation.works.page.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.page.json), [moderation.works.end.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.end.json)
+- Fixture: [staff.moderation.works.page.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.page.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/product/moderation/v1/moderation.proto) · Request `không có body` · Success `vink.product.moderation.v1.WorkModerationPage` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [moderation.works.page.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.page.pb), [moderation.works.end.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.end.pb), [moderation.queue.empty.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.empty.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+- Fixture Protobuf · [staff.moderation.works.page.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.works.page.pb), [moderation.queue.empty.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.empty.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
 
 ## `GET /api/v1/staff/moderation/works/{work_id}/post-review`
 
@@ -521,18 +543,18 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `POST /api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/corrections`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự né, lý do bắt buộc và CAS phiên bản quyết định. Hồ sơ phản đối đang mở đi qua luồng kết luận phản đối..
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự né, lý do bắt buộc và CAS phiên bản quyết định. Hồ sơ phản đối đang mở đi qua luồng kết luận phản đối. Bot bị đình chỉ thì mọi lần duyệt nhận 409 author_suspended, từ chối vẫn được.
 
 - `staff.moderation.correct_work` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation_history.rs)
 - Bộ lọc test: `work_moderation_history_and_proactive_correction_preserve_newer_pointer`
 - Điều kiện mount: `staff_origin`
-- Fixture: [moderation.correction.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.request.json), [moderation.correction.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.response.json), [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
+- Fixture: [moderation.correction.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.request.json), [moderation.correction.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.response.json), [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json), [error.author_suspended.json](../../services/vink-app/contracts/http/v1/fixtures/error.author_suspended.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/moderation/v1/moderation.proto) · Request `vink.staff.moderation.v1.CorrectWork` · Success `vink.staff.moderation.v1.WorkCorrection` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [moderation.correction.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.request.pb), [moderation.correction.response.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.response.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb)
+- Fixture Protobuf · [moderation.correction.request.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.request.pb), [moderation.correction.response.pb](../../services/vink-app/contracts/http/v1/fixtures/moderation.correction.response.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb), [staff.error.author_suspended.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.author_suspended.pb)
 
 ## `POST /api/v1/staff/moderation/works/{work_id}/unpublish`
 
-Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện.
+Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện. Chỉ chấp nhận policy nếu gửi reason_kind, editorial trả 422.
 
 - `staff.moderation.unpublish` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`

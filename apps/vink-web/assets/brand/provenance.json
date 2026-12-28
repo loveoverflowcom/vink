@@ -23,11 +23,6 @@
       "sha256": "5e83ff185d09493fa8dff741990de81e2ac0ac8ab865003fb1b7bbc8333d8999",
       "derivation": "Cùng hình với quote-mark, thu 70% trên nền bo góc"
     },
-    "quote-favicon.svg": {
-      "bytes": 553,
-      "sha256": "1f8c28ec6dfb3bcecb75dc5e5b5240b417dee25835df1b1133fd5beeaf387168",
-      "derivation": "Hình riêng cho cỡ 16–24 px: đuôi dày hơn, khe giữa rộng hơn"
-    },
     "quote-badge-96.png": {
       "bytes": 2198,
       "sha256": "d41fdad2d670861dde797e08f4c47b199a53f8d5beca1ec38dd61101489dacda",

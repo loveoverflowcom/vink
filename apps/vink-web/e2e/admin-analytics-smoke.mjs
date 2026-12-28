@@ -77,7 +77,10 @@ const TAGS = [
   ['theme-gia-dinh', 'theme', 'Gia đình 1031', 'gia-đình-1031'],
   ['theme-ky-uc', 'theme', 'Ký ức 1031', 'ký-ức-1031'],
 ];
-const seed = (works = 16, lookback = 10) => `
+// The serving fixture adds one readable bot work with views. Keep the #1036
+// load benchmark unchanged. The oracle excludes the known fixture by ID.
+const botWork = "md5('vink-1030:work17')::uuid";
+const seed = (works = 17, lookback = 10) => `
 BEGIN;
 CREATE FUNCTION pg_temp.id(k text) RETURNS uuid LANGUAGE sql IMMUTABLE AS
   $$ SELECT md5('vink-1030:' || k)::uuid $$;
@@ -101,6 +104,11 @@ CREATE TEMP TABLE fx ON COMMIT DROP AS
 INSERT INTO principals (id, display_name, created_at)
   SELECT pg_temp.id('author' || a), 'Tác giả 1030 ' || a, now() - interval '90 days'
     FROM generate_series(1, 3) AS a;
+${works === 17 ? `
+INSERT INTO principals (id, display_name, kind) VALUES (pg_temp.id('bot'), 'Bot 1294', 'bot');
+INSERT INTO principal_bindings (authority, subject_id, principal_id)
+  VALUES ('vink-automation', pg_temp.id('subject')::text, pg_temp.id('bot'));
+UPDATE fx SET owner_id = pg_temp.id('bot') WHERE n = 17;` : ''}
 ALTER TABLE works DISABLE TRIGGER initialize_first_publication;
 ALTER TABLE publications DISABLE TRIGGER record_first_publication;
 INSERT INTO works (id, owner_id, created_at) SELECT work_id, owner_id, pub_at - interval '1 day' FROM fx;
@@ -117,6 +125,10 @@ INSERT INTO work_metadata_snapshot_tags (snapshot_id, slot, tag_id, facet)
   SELECT snapshot_id, 0, form, 'form' FROM fx WHERE form IS NOT NULL
   UNION ALL
   SELECT snapshot_id, t.slot::smallint, t.id, 'theme' FROM fx, unnest(themes) WITH ORDINALITY AS t (id, slot);
+INSERT INTO work_revision_moderation (work_id, revision_id, decision_version, moderation,
+    provenance_kind, admin_actor, admin_verdict, admin_reason, review_level)
+  SELECT work_id, revision_id, 2, 'approved', 'admin', pg_temp.id('author1'), 'approve', 'Duyệt mẫu', 'moderator'
+    FROM fx WHERE owner_id = pg_temp.id('bot');
 INSERT INTO publications (work_id, revision_id, generation, published_at, metadata_snapshot_id)
   SELECT work_id, revision_id, 1, pub_at, snapshot_id FROM fx;
 INSERT INTO work_publications (work_id, audience, lifecycle, generation, intent_revision_id,
@@ -147,7 +159,7 @@ function sourceDays(first, last) {
   for (const day of [first, last]) assert.match(String(day), /^\d{4}-\d{2}-\d{2}$/, `day ${day}`);
   const rows = sql(`SELECT d.day, sum(d.views) FROM work_view_days d
                       JOIN readable_work_publications p USING (work_id)
-                     WHERE d.day BETWEEN '${first}' AND '${last}' GROUP BY d.day ORDER BY d.day;`);
+                     WHERE d.work_id <> ${botWork} AND d.day BETWEEN '${first}' AND '${last}' GROUP BY d.day ORDER BY d.day;`);
   return new Map(rows.split('\n').filter(Boolean).map((line) => {
     const [day, views] = line.split('|');
     return [day, Number(views)];
@@ -164,7 +176,7 @@ function sourceGroups(first, last) {
   }));
   const views = `SELECT d.work_id, sum(d.views) AS views FROM work_view_days d
                    JOIN readable_work_publications p USING (work_id)
-                  WHERE d.day BETWEEN '${first}' AND '${last}' GROUP BY d.work_id`;
+                  WHERE d.work_id <> ${botWork} AND d.day BETWEEN '${first}' AND '${last}' GROUP BY d.work_id`;
   const forms = parse(sql(`SELECT coalesce(t.tag_id::text, 'unclassified'), sum(v.views) FROM (${views}) v
       JOIN publications p USING (work_id)
       LEFT JOIN work_metadata_snapshot_tags t ON t.snapshot_id = p.metadata_snapshot_id AND t.slot = 0
@@ -189,7 +201,7 @@ function sourceContent(first, last) {
                          AND EXISTS (SELECT 1 FROM work_view_days d WHERE d.work_id = p.work_id
                                        AND d.day BETWEEN '${first}' AND '${last}'))
     FROM readable_work_publications p JOIN works w ON w.id = p.work_id
-    LEFT JOIN work_first_publications f ON f.work_id = p.work_id;`).split('|').map(Number);
+    LEFT JOIN work_first_publications f ON f.work_id = p.work_id WHERE p.work_id <> ${botWork};`).split('|').map(Number);
   return { works, authors, excluded, old };
 }
 
@@ -348,7 +360,7 @@ const sourceContributors = (first, last) => Number(sql(
   `SELECT count(DISTINCT s.p) FROM (
       SELECT w.owner_id AS p, f.first_published_at AS at FROM work_first_publications f
         JOIN readable_work_publications r ON r.work_id = f.work_id JOIN works w ON w.id = f.work_id
-       WHERE f.provenance = 'exact'
+       WHERE f.provenance = 'exact' AND f.work_id <> ${botWork}
       UNION ALL
       SELECT c.author_id, c.created_at FROM comments c JOIN discussion_threads t ON t.id = c.thread_id
         JOIN readable_work_publications r ON r.work_id = t.work_id
@@ -784,6 +796,11 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     await readAgain(staff, '7d');
     api = (await call(staff, `${OVERVIEW}?period=7d`)).body;
     ui = await tiles(staff);
+    const botId = sql(`SELECT ${botWork}`);
+    const reader = await call(product, `/api/v1/works/${botId}/reader`);
+    check(reader.status === 200 && reader.body.status === 'published' && reader.body.work_id === botId &&
+      Number(sql(`SELECT sum(views) FROM work_view_days WHERE work_id = ${botWork}`)) > 0,
+    '#1294: Reader still serves the bot work and its views remain in Product');
     const week = sourceDays(api.first_day, api.last_day);
     const weekTotal = [...week.values()].reduce((a, b) => a + b, 0);
     check(['observed', 'stale'].includes(api.views.site.status.state) && api.views.site.value === weekTotal &&

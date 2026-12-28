@@ -164,6 +164,7 @@ impl From<&PublicationSummary> for writing_pb::PublicationSummary {
             has_draft_changes: summary.has_draft_changes,
             current_public: summary.current_public.as_ref().map(Into::into),
             review_context_present: Some(summary.has_review_context),
+            review_level: summary.review_level.map(str::to_owned),
         }
     }
 }
@@ -354,9 +355,11 @@ impl ToProto for ReaderResponse {
             ReaderResponse::ReviewWithdrawn {
                 work_id,
                 author_name,
+                account_kind,
             } => Status::ReviewWithdrawn(publication_pb::ReaderReviewWithdrawn {
                 work_id: work_id.clone(),
                 author_name: author_name.clone(),
+                account_kind: account_kind.map(|kind| kind.as_str().to_owned()),
             }),
         };
         publication_pb::ReaderResponse {
@@ -401,6 +404,7 @@ impl FromProto for RequestPublicRequest {
     type Proto = publication_pb::RequestPublicRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
         Ok(Self {
+            review_level: pb.review_level,
             command_key: required(pb.command_key, "command_key")?,
             revision_id: required(pb.revision_id, "revision_id")?,
             expected_generation: required(pb.expected_generation, "expected_generation")?,
@@ -412,6 +416,7 @@ impl ToProto for RequestPublicResponse {
     type Proto = publication_pb::RequestPublicReceipt;
     fn to_proto(&self) -> Self::Proto {
         publication_pb::RequestPublicReceipt {
+            review_level: self.review_level.map(str::to_owned),
             outcome: self.outcome.to_owned(),
             revision_id: self.revision_id.clone(),
             generation: self.generation,
@@ -458,6 +463,9 @@ impl From<&AuthorRevisionView> for publication_pb::AuthorRevision {
     fn from(revision: &AuthorRevisionView) -> Self {
         Self {
             can_appeal: revision.can_appeal,
+            reason_kind: revision
+                .reason_kind
+                .map(|kind| super::common_pb::WorkRejectionKind::from(kind) as i32),
             decision_reason: revision.decision_reason.clone(),
             reason_message: revision.reason_message.clone(),
             reason_code: revision.reason_code.clone(),
@@ -476,6 +484,7 @@ impl From<&AuthorPublicationState> for publication_pb::AuthorPublicationState {
     fn from(state: &AuthorPublicationState) -> Self {
         Self {
             work_id: state.work_id.clone(),
+            review_level: state.review_level.map(str::to_owned),
             audience: state.audience.to_owned(),
             lifecycle: state.lifecycle.to_owned(),
             generation: state.generation,
@@ -536,10 +545,20 @@ impl From<&AuthorWorkDecisionView> for publication_pb::AuthorWorkDecision {
             is_current: decision.is_current,
             action_required: decision.action_required,
             can_appeal: decision.can_appeal,
+            reason_kind: decision
+                .reason_kind
+                .map(|kind| super::common_pb::WorkRejectionKind::from(kind) as i32),
             reason: decision.reason.clone(),
             reason_message: decision.reason_message.clone(),
             reason_code: decision.reason_code.clone(),
             decided_at_rfc3339: rfc3339(decision.decided_at),
+            decided_by: decision.decided_by.map(str::to_owned),
+            reviewer: decision.reviewer.as_ref().map(|reviewer| {
+                publication_pb::WorkDecisionReviewer {
+                    pen_name: reviewer.pen_name.clone(),
+                    avatar: reviewer.avatar.as_ref().map(Into::into),
+                }
+            }),
         }
     }
 }

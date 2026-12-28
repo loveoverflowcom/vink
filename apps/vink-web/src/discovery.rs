@@ -423,6 +423,7 @@ mod tests {
             display_name: "Lan".into(),
             notification_scope: None,
             web_push_available: false,
+            account_kind: None,
         });
         let access = |enabled, standing: &Standing, scope, checking| {
             FollowingAccess::resolve(enabled, standing, scope, checking)

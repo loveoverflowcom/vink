@@ -203,6 +203,8 @@ pub enum ReaderResponse {
     ReviewWithdrawn {
         work_id: String,
         author_name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_kind: Option<AccountKind>,
     },
 }
 
@@ -677,6 +679,8 @@ pub struct QueueEntry {
     pub body: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<profile::AvatarRef>,
     pub created_at: String,
     pub version: i64,
     pub can_decide: bool,
@@ -856,6 +860,9 @@ pub struct ModeratorCapabilities {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurrentAccount {
+    /// Older providers omit the kind. This projection never determines authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moderation: Option<ModeratorCapabilities>,
     pub principal_id: String,
@@ -1100,6 +1107,8 @@ pub enum ApiError {
         title_missing: bool,
         body_missing: bool,
     },
+    /// MOD-17: the bot author cannot have a work approved while suspended.
+    AuthorSuspended,
     /// A moderation decision on a removed comment.
     CommentRemoved,
     /// `403 self_endorsement`: the work's author or the comment's writer.
@@ -1305,6 +1314,7 @@ impl ApiError {
             (409, Some("collection_limit_reached")) => Self::CollectionLimit,
             (409, Some("comments_closed")) => Self::CommentsClosed,
             (409, Some("target_unavailable")) => Self::TargetUnavailable,
+            (409, Some("author_suspended")) => Self::AuthorSuspended,
             (409, Some("comment_removed")) => Self::CommentRemoved,
             (410, Some("profile_gone")) => Self::ProfileGone,
             (422, Some("idempotency_key_reused")) => Self::KeyReused,
@@ -1395,6 +1405,27 @@ pub fn classify_public_read_bytes(status: u16, body: Option<&[u8]>) -> crate::fr
     classify_public_read_envelope(status, envelope.as_ref())
 }
 
+/// Declared account kind (`principals.kind`). `None` means absent/undeclared; unknown strings
+/// decode as [`Self::Unknown`] and are never treated as a confirmed member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountKind {
+    Member,
+    Bot,
+    #[serde(other)]
+    Unknown,
+}
+
+impl AccountKind {
+    pub fn from_wire(raw: Option<&str>) -> Option<Self> {
+        raw.map(|value| match value {
+            "member" => Self::Member,
+            "bot" => Self::Bot,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AuthorProjection {
@@ -1404,6 +1435,8 @@ pub enum AuthorProjection {
     },
     Unavailable {
         label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_kind: Option<AccountKind>,
     },
     #[serde(other)]
     Unsupported,
@@ -1446,6 +1479,8 @@ pub struct PublicAuthorRef {
     pub avatar: Option<profile::AvatarRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_moderator: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_kind: Option<AccountKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1658,6 +1693,7 @@ mod tests {
         assert!(cached.neutral, "a deleted label never rebuilds initials");
         let forged = AuthorProjection::Linked(Box::new(PublicAuthorRef {
             is_moderator: None,
+            account_kind: None,
             avatar: None,
             pen_name: name,
             handle: "ngay-nang".into(),
@@ -1816,6 +1852,11 @@ mod tests {
     #[test]
     fn decodes_the_current_account_without_credentials() {
         let account: CurrentAccount = round_trip("auth.session.account.json");
+        assert_eq!(account.account_kind.as_deref(), Some("member"));
+        let mut legacy = fixture("auth.session.account.json");
+        legacy.as_object_mut().unwrap().remove("account_kind");
+        let legacy: CurrentAccount = serde_json::from_value(legacy).unwrap();
+        assert_eq!(legacy.account_kind, None);
         assert_eq!(account.display_name, "An Nhiên");
     }
 
@@ -2008,6 +2049,11 @@ mod tests {
             ("error.not_comment_writer.json", 403, ApiError::Forbidden),
             ("error.not_moderator.json", 403, ApiError::Forbidden),
             ("error.moderator_recused.json", 403, ApiError::Forbidden),
+            (
+                "error.author_suspended.json",
+                409,
+                ApiError::AuthorSuspended,
+            ),
             ("error.comment_removed.json", 409, ApiError::CommentRemoved),
             (
                 "error.moderation_conflict.json",

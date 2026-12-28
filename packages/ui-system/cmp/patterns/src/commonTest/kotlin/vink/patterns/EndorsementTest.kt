@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import vink.ui.IconName
-import vink.ui.toggleGlyph
 
 /** The same copy oracle as the Leptos `endorsement_copy_names_its_target_and_keeps_counts_apart`. */
 class EndorsementTest {
@@ -33,17 +32,9 @@ class EndorsementTest {
         assertEquals("Cần đăng nhập để Thấm.", EndorsementKind.Work.reason(EndorsementBlock.SignedOut))
     }
 
-    /** Same oracle as the Leptos `a_selected_glyph_follows_only_the_confirmed_value`. */
     @Test
-    fun ungUsesAnOutlineHeartUntilTheConfirmedValueIsOn() {
-        assertEquals(IconName.PenFlight, EndorsementKind.Work.icon(selected = true))
-        assertEquals(IconName.HeartOutline, EndorsementKind.Comment.icon(selected = false))
-        assertEquals(IconName.Heart, EndorsementKind.Comment.icon(selected = true))
-        val outline = EndorsementKind.Comment.icon(selected = false)
-        val filled = EndorsementKind.Comment.icon(selected = true)
-        assertEquals(filled, toggleGlyph(outline, filled, pressed = true))
-        assertEquals(outline, toggleGlyph(outline, filled, pressed = false))
-        assertEquals(outline, toggleGlyph(outline, filled, pressed = null))
-        assertEquals(outline, toggleGlyph(outline, null, pressed = true))
+    fun endorsementsUseTheOutlinedGlyph() {
+        assertEquals(IconName.PenFlight, EndorsementKind.Work.icon)
+        assertEquals(IconName.HeartOutline, EndorsementKind.Comment.icon)
     }
 }

@@ -8,11 +8,11 @@ use vink_ui::{
     ActionState, ActionSurface, Align, AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind,
     AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, CompactStepper,
     Container, Direction, Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin,
-    Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
-    LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField, Person, RadioGroup, RadioVariant,
-    Radius, SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone,
-    Switch, Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference,
-    ThemeScope, TypeRole,
+    Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, IconSize, ImageFrame,
+    ImageState, Link, LinkButton, LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField,
+    Person, RadioGroup, RadioVariant, Radius, SearchBar, SearchField, SearchVariant, Select,
+    SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, TabItem, Tabs, Text, TextArea,
+    TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope, TypeRole,
 };
 
 /// The preview's event log; absent when a specimen is rendered in a unit test.
@@ -54,7 +54,9 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "action.button" => action_button(scenario),
         "action.icon-button" => action_icon_button(scenario),
         "action.link" => action_link(scenario == "long-label"),
+        "action.link-button" => action_link_button(scenario),
         "action.menu" => action_menu(scenario == "options"),
+        "action.tabs" => action_tabs(scenario == "counts"),
         "action.filter-chip" => action_filter_chip(scenario),
         "field.text-field" => field_text(scenario),
         "field.verification-code" => verification_code(scenario),
@@ -445,6 +447,7 @@ fn action_link(long: bool) -> AnyView {
                 <Link href="/tac-pham/mau-1">"Ghi chép từ phố Hàng Đường"</Link>
                 " trên Khám phá."
             </p>
+            <vink_ui::BackLink href="/" label="Danh mục" />
             <Link href="/ban-viet" variant=LinkVariant::Standalone>"Về Bàn viết"</Link>
             <Link href="https://github.com/google/material-design-icons" target=LinkTarget::NewTab variant=LinkVariant::Standalone>
                 "Nguồn icon (Apache-2.0)"
@@ -452,6 +455,115 @@ fn action_link(long: bool) -> AnyView {
             <span data-testid="refused-link">
                 <Link href="javascript:alert(1)">"URL bị từ chối hiển thị như chữ"</Link>
             </span>
+        </Stack>
+    }
+    .into_any()
+}
+
+fn action_link_button(scenario: &str) -> AnyView {
+    match scenario {
+        "icons" => view! {
+            <Stack direction=Direction::Row gap=Space::S3 wrap=true>
+                <LinkButton href="/tac-gia" variant=ButtonVariant::Tonal leading=IconName::Search>"Tìm tác giả"</LinkButton>
+                <LinkButton href="/" variant=ButtonVariant::Tonal leading=IconName::Explore leading_size=IconSize::Medium>"Về Khám phá"</LinkButton>
+                <LinkButton href="/privacy" variant=ButtonVariant::Text trailing=IconName::ArrowForward>"Quyền riêng tư"</LinkButton>
+                <LinkButton href="https://github.com/google/material-design-icons" target=LinkTarget::NewTab
+                    variant=ButtonVariant::Outlined>"Nguồn icon"</LinkButton>
+            </Stack>
+        }
+        .into_any(),
+        "long-label" => view! {
+            <Container measure=Measure::Reading>
+                <LinkButton href="/tac-pham/mau-1" variant=ButtonVariant::Tonal leading=IconName::LibraryBooks>
+                    "Một nhãn rất dài để kiểm tra việc xuống dòng của link dáng nút tiếng Việt có dấu ở màn hình hẹp và chữ lớn"
+                </LinkButton>
+            </Container>
+        }
+        .into_any(),
+        _ => view! {
+            <Stack direction=Direction::Row gap=Space::S3 wrap=true>
+                {ButtonVariant::ALL
+                    .into_iter()
+                    .map(|variant| view! { <LinkButton href="/ban-viet" variant>{variant.id()}</LinkButton> })
+                    .collect_view()}
+                <span data-testid="refused-link-button">
+                    <LinkButton href="javascript:alert(1)">"URL bị từ chối"</LinkButton>
+                </span>
+            </Stack>
+        }
+        .into_any(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SampleTab {
+    Works,
+    Comments,
+    Appeals,
+}
+
+impl SampleTab {
+    const ALL: [Self; 3] = [Self::Works, Self::Comments, Self::Appeals];
+
+    const fn parts(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Works => ("works", "Tác phẩm"),
+            Self::Comments => ("comments", "Nhận xét"),
+            Self::Appeals => ("appeals", "Phản đối"),
+        }
+    }
+}
+
+fn action_tabs(counts: bool) -> AnyView {
+    let selected = RwSignal::new(SampleTab::Works);
+    let comments = RwSignal::new(12_u32);
+    let choose = move |tab: SampleTab| {
+        selected.set(tab);
+        log(format!("action.tabs → {}", tab.parts().1));
+    };
+    let tab_id = |tab: SampleTab| format!("sample-tab-{}", tab.parts().0);
+    let items = SampleTab::ALL
+        .map(|tab| {
+            let (key, label) = tab.parts();
+            if !counts {
+                return TabItem::new(tab, tab_id(tab), format!("sample-panel-{key}"), label);
+            }
+            let count = Signal::derive(move || match tab {
+                SampleTab::Works => Some("4".to_owned()),
+                SampleTab::Comments => Some(comments.get().to_string()),
+                // Unknown is not zero: the tab shows no number.
+                SampleTab::Appeals => None,
+            });
+            TabItem::new(tab, tab_id(tab), "sample-panel", label).count(count)
+        })
+        .to_vec();
+    let tabs = view! { <Tabs id="sample-tabs" class="vkp-tabs" label="Nguồn [Mẫu]" items selected on_select=choose /> };
+    if counts {
+        return view! {
+            <Stack gap=Space::S3>
+                {tabs}
+                <div id="sample-panel" role="tabpanel" aria-labelledby=move || tab_id(selected.get())>
+                    <Text>{move || format!("Đang xem {}", selected.get().parts().1)}</Text>
+                </div>
+                <Button id="sample-count" variant=ButtonVariant::Outlined on_press=move |()| comments.update(|n| *n += 1)>
+                    "Thêm một nhận xét"
+                </Button>
+            </Stack>
+        }
+        .into_any();
+    }
+    view! {
+        <Stack gap=Space::S3>
+            {tabs}
+            {SampleTab::ALL.map(|tab| {
+                let (key, label) = tab.parts();
+                view! {
+                    <div id=format!("sample-panel-{key}") role="tabpanel" aria-labelledby=tab_id(tab)
+                        hidden=move || selected.get() != tab>
+                        <Text>{format!("Panel {label}")}</Text>
+                    </div>
+                }
+            }).into_iter().collect_view()}
         </Stack>
     }
     .into_any()
@@ -518,27 +630,6 @@ fn text_logger(
 
 fn action_menu(options: bool) -> AnyView {
     let select = |intent: &'static str| log(format!("action.menu → {intent}"));
-    if options {
-        let items = vec![
-            MenuItem::new("request", "Gửi duyệt để công khai", "Gửi duyệt").disabled(true),
-            MenuItem::new(
-                "private",
-                "Chuyển về Chỉ mình tôi",
-                "Chuyển về Chỉ mình tôi",
-            ),
-            MenuItem::new("reload", "Tải lại trạng thái", "Tải lại trạng thái"),
-            MenuItem::new("delete", "Xóa tuyển tập…", "Xóa tuyển tập")
-                .danger()
-                .separated(),
-        ];
-        return view! {
-            <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
-                <Text>"Những ngã rẽ có mưa"</Text>
-                <Menu id="menu-options" label="Tùy chọn tuyển tập" items on_select=select />
-            </Stack>
-        }
-        .into_any();
-    }
     let row = move |key: &'static str, title: &'static str, first: bool| {
         let items = vec![
             MenuItem::new("up", "Lên", "Lên")
@@ -557,11 +648,53 @@ fn action_menu(options: bool) -> AnyView {
             </Stack>
         }
     };
+    if options {
+        let managing = RwSignal::new(false);
+        let items = vec![
+            MenuItem::new("request", "Gửi duyệt để công khai", "Gửi duyệt").disabled(true),
+            MenuItem::new(
+                "private",
+                "Chuyển về Chỉ mình tôi",
+                "Chuyển về Chỉ mình tôi",
+            ),
+            MenuItem::new("reload", "Tải lại trạng thái", "Tải lại trạng thái"),
+            MenuItem::new("manage", "Sắp xếp tác phẩm…", "Sắp xếp tác phẩm"),
+            MenuItem::new("delete", "Xóa tuyển tập…", "Xóa tuyển tập")
+                .danger()
+                .separated(),
+        ];
+        return view! {
+            <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
+                <Text>"Những ngã rẽ có mưa"</Text>
+                <Menu id="menu-options" label="Tùy chọn tuyển tập" items on_select=move |intent| {
+                    select(intent);
+                    if intent == "Sắp xếp tác phẩm" {
+                        managing.set(true);
+                    }
+                } />
+            </Stack>
+            <vink_ui::Dialog id="arrange-dialog" open=managing title="Sắp xếp tác phẩm [Mẫu]"
+                on_dismiss=move |_| managing.set(false)
+                actions=move || view! { <Button on_press=move |_| managing.set(false)>"Đóng"</Button> }>
+                {row("dialog", "Tháng Chạp", false)}
+            </vink_ui::Dialog>
+        }
+        .into_any();
+    }
     view! {
         <Stack gap=Space::S2>
             {row("first", "Ngã tư Kim Mã lúc sáu giờ chiều", true)}
             {row("second", "Tháng Chạp", false)}
             <Button id="menu-after" variant=ButtonVariant::Text>"Sau menu"</Button>
+            // A transformed ancestor shifts fixed layers, and an inner scroller never reaches a
+            // bubbling window listener: both layers must stay on their control here (#1368).
+            <div id="nested-region" class="vkp-nested-scroll" tabindex="0" role="region" aria-label="Vùng cuộn lồng nhau [Mẫu]">
+                <div class="vkp-nested-scroll__body">
+                    {row("nested", "Trong vùng cuộn lồng nhau", false)}
+                    <vink_ui::TooltipIconButton id="nested-tip" icon=IconName::InfoOutline label="Thông tin"
+                        tooltip="Tooltip bám nút khi mở bằng bàn phím" />
+                </div>
+            </div>
         </Stack>
     }
     .into_any()
@@ -794,10 +927,9 @@ fn field_search(scenario: &str) -> AnyView {
                     placeholder="Tên hiển thị, @handle hoặc email…"
                     help="Inline search dạng underline; Enter để tìm."
                 />
-                <SearchField
+                <SearchBar
                     id="search-bar-keep"
-                    label="Tìm toàn trang (SearchVariant::Bar giữ nguyên)"
-                    variant=SearchVariant::Bar
+                    label="Tìm toàn trang (SearchBar)"
                     value=bar_q
                     on_input=text_logger("search-bar-keep", bar_q)
                     on_submit=move |q: String| log(format!("search-bar-keep → gửi {q:?}"))
@@ -826,6 +958,7 @@ fn field_search(scenario: &str) -> AnyView {
             value=query
             on_input=text_logger("search", query)
             on_submit=move |q: String| log(format!("search → gửi {q:?}"))
+            on_clear=move |()| log("search → xóa")
             placeholder="Ví dụ: mùa thu"
             help="Enter để tìm; không gửi khi đang gõ dấu."
         />
@@ -1031,7 +1164,6 @@ fn field_select(scenario: &str) -> AnyView {
     let audience = RwSignal::new(Some("everyone".to_string()));
     view! {
       <Stack gap=Space::S4>
-        <vink_ui::BackLink href="/" label="Danh mục" />
         <Select
             id="audience-select" label="Ai có thể xem"
             options=vec![
@@ -1165,6 +1297,7 @@ fn identity_icon() -> AnyView {
         <Grid min=GridMin::Small gap=Space::S2>
             {IconName::ALL
                 .into_iter()
+                .filter(|name| name.outlined() == *name)
                 .map(|name| view! {
                     <div class="vkp-icon-cell" data-icon-cell=name.id()>
                         <Icon name=name label=name.id() />

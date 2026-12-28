@@ -1,89 +1,22 @@
-//! UIS-03 feedback components (`shared/states.md`): loading primitives, state panels, notices,
-//! status, snackbar and dialog, plus the clock/visibility adapters that drive them. Components
-//! render the caller's state and report intents; they never fetch, retry, navigate or decide.
-//! Loops are CSS animations gated by `data-active` and the motion scope, so no child runs its own
-//! timer; the only timers are the adapters' single scheduled wake-ups.
+//! UIS-03 feedback components (`shared/states.md`): state panels, notices, status, snackbar and
+//! dialog, plus the clock adapters that drive them. Components render the caller's state and
+//! report intents; they never fetch, retry, navigate or decide. The only timers are the adapters'
+//! single scheduled wake-ups; loading primitives live in `loading`.
 
 use leptos::prelude::*;
 
 use crate::action::{Button, ButtonVariant, IconButton};
 use crate::icons::IconName;
+use crate::loading::{LoadingVariant, LoadingView};
 use crate::media::{Icon, IconSize};
 use crate::state::{
-    ActionPhase, Announce, Body, DialogKind, DialogRole, DismissPolicy, DismissReason,
-    IndicatorSize, LoadingGate, LoadingPolicy, PanelContent, PanelKind, Problem, Progress,
-    RecoveryAction, RecoveryIntent, RegionCopy, RegionNotice, RegionState, SkeletonShape,
-    SnackbarMessage, Tone,
+    ActionPhase, Announce, Body, DialogKind, DialogRole, DismissPolicy, DismissReason, LoadingGate,
+    LoadingPolicy, PanelContent, PanelKind, Problem, RecoveryAction, RecoveryIntent, RegionCopy,
+    RegionNotice, RegionState, SkeletonShape, SnackbarMessage, Tone,
 };
 use crate::text::{Heading, HeadingLevel};
 
-// Activity and clocks ---------------------------------------------------------------------------
-
-/// Whether loops may run here (tab visible, app in the foreground, region on screen). Additive
-/// like reduced motion: an inactive ancestor wins over an active descendant.
-#[derive(Clone, Copy)]
-pub struct MotionActivity(pub Signal<bool>);
-
-/// Provides activity on the current owner, combined with any enclosing provider. Call it at a
-/// host root (the app or preview component); inside a view use [`MotionActivityScope`].
-pub fn provide_motion_activity(active: Signal<bool>) {
-    let parent = use_context::<MotionActivity>();
-    provide_context(MotionActivity(Signal::derive(move || {
-        active.get() && parent.is_none_or(|p| p.0.get())
-    })));
-}
-
-/// Activity for its children only. It renders them in a child owner, so the provider ends with
-/// them instead of staying on an enclosing reactive scope that renders something else later.
-#[component]
-pub fn MotionActivityScope(
-    #[prop(into)] active: Signal<bool>,
-    children: Children,
-) -> impl IntoView {
-    let parent = motion_active();
-    let combined = MotionActivity(Signal::derive(move || active.get() && parent.get()));
-    view! { <leptos::context::Provider value=combined>{children()}</leptos::context::Provider> }
-}
-
-/// The current activity; active when no host provided one.
-pub fn motion_active() -> Signal<bool> {
-    use_context::<MotionActivity>().map_or(Signal::stored(true), |a| a.0)
-}
-
-fn active_attr() -> impl Fn() -> &'static str + Send + Sync + 'static {
-    let active = motion_active();
-    move || if active.get() { "true" } else { "false" }
-}
-
-/// Page Visibility adapter: `false` while the document is hidden (background tab, minimized
-/// window). Always `true` outside the browser.
-pub fn document_visibility() -> Signal<bool> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use leptos::wasm_bindgen::JsCast;
-        use leptos::wasm_bindgen::closure::Closure;
-
-        let hidden = || document().visibility_state() == web_sys::VisibilityState::Hidden;
-        let visible = RwSignal::new(!hidden());
-        let changed = Closure::<dyn Fn()>::new(move || visible.set(!hidden()));
-        let _ = document()
-            .add_event_listener_with_callback("visibilitychange", changed.as_ref().unchecked_ref());
-        let listener = StoredValue::new_local(Some(changed));
-        on_cleanup(move || {
-            if let Some(changed) = listener.try_update_value(Option::take).flatten() {
-                let _ = document().remove_event_listener_with_callback(
-                    "visibilitychange",
-                    changed.as_ref().unchecked_ref(),
-                );
-            }
-        });
-        visible.into()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        Signal::stored(true)
-    }
-}
+// Clocks ----------------------------------------------------------------------------------------
 
 /// Time for the adapters, in milliseconds. `Manual` is a caller-driven clock (previews, tests);
 /// `Browser` reads `performance.now()` and schedules one timeout per change.
@@ -230,255 +163,6 @@ pub fn use_snackbar_timeout(
     });
 }
 
-// Loading primitives ----------------------------------------------------------------------------
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LoadingSize {
-    Xs,
-    Sm,
-    #[default]
-    Md,
-    Lg,
-    Xl,
-    Xxl,
-}
-
-impl LoadingSize {
-    fn dimension(self) -> &'static str {
-        match self {
-            Self::Xs => "var(--vk-size-loading-xs)",
-            Self::Sm => "var(--vk-size-loading-sm)",
-            Self::Md => "var(--vk-size-loading-md)",
-            Self::Lg => "var(--vk-size-loading-lg)",
-            Self::Xl => "var(--vk-size-loading-xl)",
-            Self::Xxl => "var(--vk-size-loading-xxl)",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LoadingTone {
-    #[default]
-    Lavender,
-    OnPrimary,
-    Inherit,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LoadingVariant {
-    #[default]
-    Arc,
-    Shimmer(SkeletonShape),
-    Edge,
-}
-
-/// Presentation only. The owning region gates visibility and announces decorative placeholders.
-/// Width and height are CSS pixels. A circle defaults to the selected Arc size.
-/// `rows` repeats a Shimmer shape as a list that fades out towards its end.
-#[component]
-pub fn LoadingView(
-    #[prop(optional)] variant: LoadingVariant,
-    #[prop(optional)] size: LoadingSize,
-    #[prop(optional)] tone: LoadingTone,
-    #[prop(optional, into)] label: Option<String>,
-    #[prop(optional, into)] progress: Signal<Progress>,
-    #[prop(optional)] width: Option<u16>,
-    #[prop(optional)] height: Option<u16>,
-    #[prop(optional)] radius: Option<crate::Radius>,
-    #[prop(optional)] stationary: bool,
-    #[prop(optional_no_strip, into)] rows: Option<u8>,
-) -> impl IntoView {
-    match variant {
-        LoadingVariant::Arc => arc(size, tone, label).into_any(),
-        LoadingVariant::Edge => view! {
-            <EdgeProgress progress label=label.unwrap_or_else(|| "Đang làm mới…".into()) />
-        }
-        .into_any(),
-        LoadingVariant::Shimmer(shape) => {
-            let row = move || shimmer(shape, size, width, height, radius, stationary);
-            match rows {
-                None => row().into_any(),
-                Some(rows) => view! {
-                    <span
-                        class=match shape {
-                            SkeletonShape::Card => "vk-ui-skeleton-list grid [gap:var(--vk-space-card-gap)] [mask-image:linear-gradient(var(--vk-on-surface)_35%,transparent)]",
-                            _ => "vk-ui-skeleton-list grid gap-vk-1 [mask-image:linear-gradient(var(--vk-on-surface)_35%,transparent)]",
-                        }
-                        aria-hidden="true"
-                    >
-                        {(0..rows.max(1)).map(|_| row()).collect_view()}
-                    </span>
-                }
-                .into_any(),
-            }
-        }
-    }
-}
-
-/// Compatibility for the original 20/24 px API.
-#[component]
-pub fn LoadingIndicator(
-    #[prop(optional, into)] label: Option<String>,
-    #[prop(optional)] size: IndicatorSize,
-) -> impl IntoView {
-    arc(
-        match size {
-            IndicatorSize::Small => LoadingSize::Md,
-            IndicatorSize::Medium => LoadingSize::Lg,
-        },
-        LoadingTone::Lavender,
-        label,
-    )
-}
-
-fn arc(size: LoadingSize, tone: LoadingTone, label: Option<String>) -> impl IntoView {
-    let decorative = label.is_none();
-    view! {
-        <span
-            class="vk-ui-arc"
-            style:--vk-arc-size=size.dimension()
-            data-tone=match tone {
-                LoadingTone::Lavender => "lavender",
-                LoadingTone::OnPrimary => "on-primary",
-                LoadingTone::Inherit => "inherit",
-            }
-            role=(!decorative).then_some("progressbar")
-            aria-label=label
-            aria-hidden=decorative.then_some("true")
-            data-active=active_attr()
-        >
-            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                <circle class="vk-ui-arc__track" cx="12" cy="12" r="9"></circle>
-                <circle class="vk-ui-arc__arc" cx="12" cy="12" r="9"></circle>
-            </svg>
-        </span>
-    }
-}
-
-/// EdgeProgress: a region refreshes or a search is in flight. `Determinate` only with real
-/// progress from the caller; the label is the accessible name and shows as text when the loop
-/// cannot run.
-#[component]
-pub fn EdgeProgress(
-    #[prop(optional, into)] progress: Signal<Progress>,
-    #[prop(into)] label: String,
-) -> impl IntoView {
-    let value = move || progress.get().value();
-    let name = label.clone();
-    view! {
-        <div
-            class="vk-ui-edge"
-            role="progressbar"
-            aria-label=name
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow=move || value().map(|v| format!("{:.0}", v * 100.0))
-            data-mode=move || if value().is_some() { "determinate" } else { "indeterminate" }
-            data-active=active_attr()
-        >
-            <span class="vk-ui-edge__track" aria-hidden="true">
-                <span
-                    class="vk-ui-edge__bar"
-                    style=move || value().map(|v| format!("inline-size: {:.1}%", v * 100.0))
-                ></span>
-            </span>
-            <span class="vk-ui-edge__label" aria-hidden="true">{label}</span>
-        </div>
-    }
-}
-
-/// Shimmer: placeholder geometry in the reading order of the real content. Decorative;
-/// the region around it names the loading state.
-#[component]
-pub fn Skeleton(#[prop(optional)] shape: Option<SkeletonShape>) -> impl IntoView {
-    shimmer(
-        shape.unwrap_or(SkeletonShape::Card),
-        LoadingSize::Md,
-        None,
-        None,
-        None,
-        false,
-    )
-}
-
-fn shimmer(
-    shape: SkeletonShape,
-    size: LoadingSize,
-    width: Option<u16>,
-    height: Option<u16>,
-    radius: Option<crate::Radius>,
-    stationary: bool,
-) -> impl IntoView {
-    const LINE: &str = "vk-ui-skeleton__line block [block-size:1em] rounded-vk-sm";
-    const SHORT_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--short block [block-size:1em] [inline-size:60%] rounded-vk-sm";
-    const META_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--meta block [block-size:.8em] [inline-size:20%] rounded-vk-sm";
-    const AVATAR: &str = "vk-ui-skeleton__avatar block flex-none rounded-vk-full";
-
-    let line = |class: &'static str| view! { <span class=class></span> };
-    let person = || {
-        view! {
-            <span class=format!("{AVATAR} [inline-size:var(--vk-size-avatar-md)] [block-size:var(--vk-size-avatar-md)]")></span>
-            <span class="vk-ui-skeleton__stack grid flex-1 gap-vk-2">
-                <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:45%] rounded-vk-sm"></span>
-                <span class="vk-ui-skeleton__line block [block-size:.8em] [inline-size:28%] rounded-vk-sm"></span>
-            </span>
-        }
-    };
-    let body = match shape {
-        SkeletonShape::Text { lines } => (0..lines.max(1))
-            .map(|i| {
-                line(if i + 1 == lines.max(1) {
-                    SHORT_LINE
-                } else {
-                    LINE
-                })
-            })
-            .collect_view()
-            .into_any(),
-        SkeletonShape::Card => view! {
-            <span class=META_LINE></span>
-            <span class="vk-ui-skeleton__line vk-ui-skeleton__line--title block [inline-size:55%] [block-size:1.5em] rounded-vk-sm"></span>
-            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:80%] rounded-vk-sm"></span>
-            <span class=SHORT_LINE></span>
-            <span class="vk-ui-skeleton__byline flex items-center gap-vk-2">
-                <span class="vk-ui-skeleton__line me-auto block [block-size:1em] [inline-size:24%] rounded-vk-sm"></span>
-                <span class=format!("{AVATAR} [inline-size:var(--vk-size-avatar-sm)] [block-size:var(--vk-size-avatar-sm)]")></span>
-                <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:24%] rounded-vk-sm"></span>
-            </span>
-        }
-        .into_any(),
-        SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => ().into_any(),
-        SkeletonShape::Byline => person().into_any(),
-        SkeletonShape::Ranked => view! {
-            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:1.5ch] rounded-vk-sm"></span>
-            {person()}
-            <span class="vk-ui-skeleton__line block [block-size:1em] [inline-size:3ch] rounded-vk-sm"></span>
-        }
-        .into_any(),
-    };
-    view! {
-        <span
-            class=match shape {
-                SkeletonShape::Text { .. } => "vk-ui-skeleton vk-ui-skeleton--text grid gap-vk-3 p-0",
-                SkeletonShape::Card => "vk-ui-skeleton vk-ui-skeleton--card grid gap-vk-3 py-vk-4 [padding-inline:clamp(16px,4vw,20px)]",
-                SkeletonShape::Byline => "vk-ui-skeleton vk-ui-skeleton--row flex items-center gap-vk-3 px-vk-3 py-vk-2 rounded-vk-md [min-block-size:4rem]",
-                SkeletonShape::Ranked => "vk-ui-skeleton vk-ui-skeleton--row flex items-center gap-vk-3 px-vk-3 py-vk-2 rounded-vk-md [min-block-size:3.5rem]",
-                SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => "vk-ui-skeleton vk-ui-skeleton--block",
-            }
-            data-shape=shape.id()
-            style:--vk-placeholder-size=size.dimension()
-            style:inline-size=width.map(|px| format!("{px}px"))
-            style:block-size=height.map(|px| format!("{px}px"))
-            style:border-radius=radius.map(|r| r.var())
-            aria-hidden="true"
-            data-stationary=stationary.then_some("true")
-            data-active=active_attr()
-        >
-            {body}
-        </span>
-    }
-}
-
 // Panels and notices ----------------------------------------------------------------------------
 
 fn recover(on_recover: Option<Callback<RecoveryIntent>>, intent: RecoveryIntent) {
@@ -536,7 +220,9 @@ pub fn StatePanel(
                     <Icon name=icon />
                 </span>
                 <Heading level=heading>{c.title}</Heading>
-                <p class="vk-ui-panel__message m-0 wrap-break-word">{c.message}</p>
+                {(!c.message.is_empty()).then(|| view! {
+                    <p class="vk-ui-panel__message m-0 wrap-break-word">{c.message}</p>
+                })}
                 {has_actions.then(|| view! { <div class="vk-ui-panel__actions flex flex-wrap items-center gap-y-vk-2 gap-x-vk-3">{actions}{custom_actions}</div> })}
                 {c.code.map(|code| view! {
                     <p class="vk-ui-panel__code m-0">"Mã: "<code>{code.to_string()}</code></p>
@@ -791,8 +477,8 @@ impl DialogIconTone {
 /// A controlled modal dialog on the native `<dialog>` with `showModal()`: the rest of the page is
 /// inert and focus stays inside. Opening focuses an `[autofocus]` element, the title when the
 /// content needs scrolling, or the first action (put the safe choice first for destructive
-/// confirmations). It starts at the top; closing returns focus to the
-/// element that had it. Escape and outside clicks report [`DismissReason`] only when the policy
+/// confirmations). It starts at the top; closing it, or removing its component while it is open,
+/// returns focus to the element that had it. Escape and outside clicks report [`DismissReason`] only when the policy
 /// allows them; the caller closes by setting `open` to false. One dialog at a time: the
 /// app-wide overlay coordinator is UIS-04.
 #[component]
@@ -833,7 +519,31 @@ pub fn Dialog(
     #[cfg(target_arch = "wasm32")]
     {
         use leptos::wasm_bindgen::JsCast;
-        let returned = StoredValue::new_local(None::<leptos::web_sys::HtmlElement>);
+        type Opened = (
+            leptos::web_sys::HtmlDialogElement,
+            Option<leptos::web_sys::HtmlElement>,
+        );
+        // The open element and where focus came from. Taking it is the one way out, whether the
+        // caller closes the dialog or its component leaves the page while it is open.
+        let opened = StoredValue::new_local(None::<Opened>);
+        let leave = move || {
+            let Some((el, target)) = opened.try_update_value(Option::take).flatten() else {
+                return;
+            };
+            // The browser can close a dialog by itself (a repeated Escape) and has returned focus
+            // then; the person may be elsewhere by the time the component leaves the page.
+            if !el.open() {
+                return;
+            }
+            // The rest of the page stays inert, and refuses focus, until the modal closes.
+            el.close();
+            if let Some(target) = target.filter(|target| target.is_connected()) {
+                let options = leptos::web_sys::FocusOptions::new();
+                options.set_prevent_scroll(true);
+                let _ = target.focus_with_options(&options);
+            }
+        };
+        on_cleanup(leave);
         Effect::new(move |_| {
             let want = open.get();
             let Some(el) = node.get() else { return };
@@ -848,22 +558,14 @@ pub fn Dialog(
                     },
                 );
                 open_modality.set(Some(if keyboard { "keyboard" } else { "pointer" }));
-                returned.set_value(
-                    active.and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()),
-                );
+                let origin = active.and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok());
+                opened.set_value(Some((el.clone(), origin)));
                 if el.show_modal().is_ok() {
                     focus_initial(&el);
                 }
             } else if !want && el.open() {
                 open_modality.set(None);
-                el.close();
-                if let Some(target) = returned.try_update_value(Option::take).flatten()
-                    && target.is_connected()
-                {
-                    let options = leptos::web_sys::FocusOptions::new();
-                    options.set_prevent_scroll(true);
-                    let _ = target.focus_with_options(&options);
-                }
+                leave();
             }
         });
     }
@@ -889,18 +591,20 @@ pub fn Dialog(
     };
     let closed = move |_| {
         // `close` is queued. An earlier close can arrive after this dialog has reopened;
-        // only a dialog which is closed now may dismiss the caller's current intent.
-        if node.get_untracked().is_some_and(|el| el.open()) {
+        // only a dialog which is closed now may dismiss the caller's current intent. It can also
+        // arrive after the component has left the page and its signals are gone.
+        let el = node.try_get_untracked().flatten();
+        if el.as_ref().is_some_and(|el| el.open()) {
             return;
         }
         // Chrome may close a dialog after a repeated, un-activated Escape even though `cancel` was
         // prevented. Keep a required decision open; otherwise report it as an Escape.
-        if !open.get_untracked() {
+        if !open.try_get_untracked().unwrap_or(false) {
             return;
         }
         if !block_dismiss.get_untracked() && dismiss.allows(DismissReason::Escape) {
             on_dismiss.run(DismissReason::Escape);
-        } else if let Some(el) = node.get_untracked()
+        } else if let Some(el) = el
             && el.show_modal().is_ok()
         {
             #[cfg(target_arch = "wasm32")]
@@ -1117,31 +821,14 @@ pub fn ContentRegion(
             .filter(|p| p.kind == kind)
             .unwrap_or_else(|| Problem::fallback(kind))
     };
-    let panel = move || -> Option<PanelContent> {
-        match body.get() {
-            Ok(Body::Panel(PanelKind::Error(kind))) => {
-                Some(PanelContent::from_problem(&problem_for(kind)))
-            }
-            Ok(Body::Panel(PanelKind::Empty(kind))) => Some(empty.get().unwrap_or_else(|| {
-                let (title, message) = match kind {
-                    crate::state::EmptyKind::FirstUse => {
-                        ("Chưa có gì ở đây", "Nội dung sẽ xuất hiện khi có.")
-                    }
-                    crate::state::EmptyKind::NoResults => {
-                        ("Không có kết quả phù hợp", "Thử từ khóa hoặc bộ lọc khác.")
-                    }
-                };
-                PanelContent::empty(kind, title, message, Vec::new()).expect("no actions")
-            })),
-            Ok(Body::Panel(PanelKind::Cancelled)) => {
-                let c = copy.get_value();
-                Some(PanelContent::cancelled(
-                    c.cancelled_title,
-                    c.cancelled_message,
-                    Some(c.reload),
-                ))
-            }
-            _ => None,
+    let panel_for = move |kind| match kind {
+        PanelKind::Error(kind) => PanelContent::from_problem(&problem_for(kind)),
+        PanelKind::Empty(kind) => empty
+            .get()
+            .unwrap_or_else(|| PanelContent::empty_fallback(kind)),
+        PanelKind::Cancelled => {
+            let c = copy.get_value();
+            PanelContent::cancelled(c.cancelled_title, c.cancelled_message, Some(c.reload))
         }
     };
     let notice = move || {
@@ -1163,7 +850,11 @@ pub fn ContentRegion(
             RegionNotice::Refresh(kind) => {
                 let p = problem_for(kind);
                 let action = retry(&p);
-                (kind.tone(), Some(p.title), p.message, action)
+                if p.message.is_empty() {
+                    (kind.tone(), None, p.title, action)
+                } else {
+                    (kind.tone(), Some(p.title), p.message, action)
+                }
             }
         })
     };
@@ -1172,8 +863,8 @@ pub fn ContentRegion(
         Ok(l) => {
             if let Some((_, title, message, _)) = notice() {
                 title.unwrap_or(message)
-            } else if let Some(p) = panel() {
-                p.title
+            } else if let Body::Panel(kind) = l.body {
+                panel_for(kind).title
             } else if l.body == Body::Skeleton && shown.get() || l.progress {
                 copy.get_value().loading
             } else {
@@ -1228,8 +919,8 @@ pub fn ContentRegion(
                     </div>
                 }
                 .into_any(),
-                Ok(Body::Panel(_)) => view! {
-                    <StatePanel content=Signal::derive(move || panel().expect("panel body")) heading=heading.unwrap_or(HeadingLevel::H3) on_recover=on_recover />
+                Ok(Body::Panel(kind)) => view! {
+                    <StatePanel content=Signal::derive(move || panel_for(kind)) heading=heading.unwrap_or(HeadingLevel::H3) on_recover=on_recover />
                 }
                 .into_any(),
                 Ok(Body::Content) => ().into_any(),
@@ -1244,97 +935,9 @@ pub fn ContentRegion(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{Content, EmptyKind, Phase, ProblemKind};
+    use crate::loading::EdgeProgress;
+    use crate::state::{Content, EmptyKind, Phase, ProblemKind, Progress};
     use crate::tests::render;
-
-    #[test]
-    fn loading_view_keeps_shapes_decorative_and_exposes_only_real_progress() {
-        let html = render(|| {
-            view! {
-                <LoadingView size=LoadingSize::Xs />
-                <LoadingView size=LoadingSize::Sm />
-                <LoadingView />
-                <LoadingView size=LoadingSize::Lg />
-                <LoadingView size=LoadingSize::Xl label="Đang mở" />
-                <LoadingView size=LoadingSize::Xxl />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Text { lines: 3 }) />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Circle) size=LoadingSize::Xxl />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Rectangle) width=88 height=120 />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Pill) width=96 />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Ranked) />
-                <LoadingView variant=LoadingVariant::Edge label="Đang làm mới" />
-                <LoadingView variant=LoadingVariant::Edge label="Đang tải lên" progress=Progress::Determinate(0.42) />
-            }
-            .into_any()
-        });
-        assert_eq!(html.matches("role=\"progressbar\"").count(), 3);
-        assert_eq!(html.matches("aria-valuenow").count(), 1);
-        assert!(html.contains("aria-valuenow=\"42\""));
-        assert_eq!(html.matches("data-shape=").count(), 6);
-        for size in ["xs", "sm", "md", "lg", "xl", "xxl"] {
-            assert!(html.contains(&format!("var(--vk-size-loading-{size})")));
-        }
-        let buttons = render(|| {
-            view! {
-                <div><Button leading=IconName::Check>"Lưu"</Button></div>
-                <div><Button leading=IconName::Check state=crate::ActionState::pending("Đang lưu")>"Lưu"</Button></div>
-            }
-            .into_any()
-        });
-        assert_eq!(buttons.matches("data-tone=\"on-primary\"").count(), 1);
-        let text = html
-            .split_once("data-shape=\"text\"")
-            .unwrap()
-            .1
-            .split("data-shape=")
-            .next()
-            .unwrap();
-        assert_eq!(text.matches("class=\"vk-ui-skeleton__line ").count(), 3);
-        assert!(html.contains("inline-size:88px") && html.contains("block-size:120px"));
-    }
-
-    #[test]
-    fn a_waiting_list_repeats_one_shape_as_a_single_decoration() {
-        for shape in [
-            SkeletonShape::Card,
-            SkeletonShape::Byline,
-            SkeletonShape::Ranked,
-        ] {
-            let html = render(move || {
-                view! { <LoadingView variant=LoadingVariant::Shimmer(shape) rows=shape.list_rows() /> }
-                    .into_any()
-            });
-            assert_eq!(html.matches("vk-ui-skeleton-list").count(), 1, "{html}");
-            assert_eq!(
-                html.matches(&format!("data-shape=\"{}\"", shape.id()))
-                    .count(),
-                usize::from(shape.list_rows()),
-                "{html}"
-            );
-            assert!(!html.contains("role="), "the region names the wait: {html}");
-        }
-        // A list always shows a row, and one shape without `rows` stays a single block.
-        let html = render(|| {
-            view! {
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) rows=0u8 />
-                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) />
-            }
-            .into_any()
-        });
-        assert_eq!(html.matches("data-shape=\"card\"").count(), 2, "{html}");
-        assert_eq!(html.matches("vk-ui-skeleton-list").count(), 1, "{html}");
-        let html = render(|| {
-            view! {
-                <ContentRegion state=RegionState::new(Content::Absent, Phase::LOADING) label="Hàng chờ"
-                    skeleton=SkeletonShape::Byline rows=4>
-                    "Nội dung"
-                </ContentRegion>
-            }
-            .into_any()
-        });
-        assert_eq!(html.matches("data-shape=\"byline\"").count(), 4, "{html}");
-    }
 
     fn region(state: RegionState) -> String {
         render(move || {
@@ -1524,7 +1127,7 @@ mod tests {
                 .into_any()
         });
         assert!(html.contains("aria-valuenow=\"42\""), "{html}");
-        let html = render(|| view! { <LoadingIndicator /> }.into_any());
+        let html = render(|| view! { <LoadingView /> }.into_any());
         assert!(
             html.contains("aria-hidden=\"true\"") && !html.contains("progressbar"),
             "{html}"

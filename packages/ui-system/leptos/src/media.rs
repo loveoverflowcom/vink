@@ -4,6 +4,7 @@
 
 use leptos::prelude::*;
 
+use crate::href::{safe_href, safe_image_src};
 use crate::icons::{IconName, VIEW_BOX};
 use crate::identity::{initials, tone};
 
@@ -16,6 +17,13 @@ pub enum IconSize {
     Medium,
 }
 
+impl IconName {
+    /// Default glyph for actions, including pressed and pending states.
+    pub const fn outlined(self) -> Self {
+        self.glyph(false)
+    }
+}
+
 /// A registry icon drawn in `currentColor`. Without `label` it is decorative (hidden from
 /// assistive technology), so a labelled control never announces its icon twice.
 #[component]
@@ -24,6 +32,10 @@ pub fn Icon(
     #[prop(optional, into)] label: Option<String>,
     #[prop(optional)] size: IconSize,
 ) -> impl IntoView {
+    render_icon(name.outlined(), label, size)
+}
+
+pub(crate) fn render_icon(name: IconName, label: Option<String>, size: IconSize) -> impl IntoView {
     let class = match size {
         IconSize::Small => "vk-ui-icon vk-ui-icon--sm",
         IconSize::Medium => "vk-ui-icon",
@@ -60,30 +72,6 @@ impl ImageState {
     pub fn ready(src: impl Into<String>) -> Self {
         Self::Ready { src: src.into() }
     }
-}
-
-const IMAGE_DATA: [&str; 4] = [
-    "data:image/png;base64,",
-    "data:image/jpeg;base64,",
-    "data:image/webp;base64,",
-    "data:image/gif;base64,",
-];
-
-/// `src` when it is https/http, root-relative (`/…`, not `//host`), a `blob:` the adapter made,
-/// or an allowed base64 raster `data:` URL; `None` (treated as failed) otherwise.
-/// This checks URL syntax. The producer or adapter owns the delivered image format.
-pub fn safe_image_src(src: &str) -> Option<&str> {
-    let src = src.trim();
-    if src.is_empty() || src.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return None;
-    }
-    let lower = src.to_ascii_lowercase();
-    let accepted = (src.starts_with('/') && !src.starts_with("//"))
-        || lower.starts_with("https://")
-        || lower.starts_with("http://")
-        || lower.starts_with("blob:")
-        || IMAGE_DATA.iter().any(|prefix| lower.starts_with(prefix));
-    accepted.then_some(src)
 }
 
 /// What a frame or avatar shows for a state, given the `src` that already failed to load.
@@ -382,7 +370,7 @@ pub fn AuthorByline(
     };
     let href = href
         .filter(|_| !neutral)
-        .and_then(|h| crate::action::safe_href(&h).map(str::to_string));
+        .and_then(|h| safe_href(&h).map(str::to_string));
     let handle = href.as_ref().and(handle).and_then(|h| handle_text(&h));
     let meta = meta
         .into_iter()
@@ -504,6 +492,30 @@ mod tests {
     use crate::tests::render;
 
     #[test]
+    fn actions_use_the_outline_even_when_given_a_filled_name() {
+        for (input, expected) in [
+            (IconName::Edit, IconName::EditOutline),
+            (IconName::Bookmark, IconName::BookmarkBorder),
+            (IconName::Person, IconName::PersonOutline),
+            (IconName::PenFlightFilled, IconName::PenFlight),
+            (IconName::Heart, IconName::HeartOutline),
+        ] {
+            let html = render(move || view! { <Icon name=input /> }.into_any());
+            assert!(
+                html.contains(&format!("data-icon=\"{}\"", expected.id())),
+                "{html}"
+            );
+            assert!(
+                html.contains(&format!("d=\"{}\"", expected.path())),
+                "{html}"
+            );
+        }
+        for icon in [IconName::Mail, IconName::PersonAdd, IconName::PersonRemove] {
+            assert!(icon.upstream().ends_with("/materialiconsoutlined/24px.svg"));
+        }
+    }
+
+    #[test]
     fn moderator_label_is_text_outside_the_profile_link() {
         let html = render(|| {
             view! {
@@ -526,26 +538,7 @@ mod tests {
     }
 
     #[test]
-    fn image_sources_are_allow_listed() {
-        for ok in [
-            "/pkg/a",
-            "https://img.vink.vn/a",
-            "data:image/webp;base64,AAAA",
-            "blob:https://vink.vn/1",
-        ] {
-            assert_eq!(safe_image_src(ok), Some(ok), "{ok}");
-        }
-        for bad in [
-            "javascript:alert(1)",
-            "//evil/a.png",
-            "data:image/svg+xml;base64,PHN2Zz4=",
-            "data:image/avif;base64,AAAA",
-            "data:text/html,x",
-            "a.png\" onerror=\"x",
-            "",
-        ] {
-            assert_eq!(safe_image_src(bad), None, "{bad:?}");
-        }
+    fn only_an_accepted_source_that_has_not_failed_is_shown() {
         let ready = ImageState::ready("/a.webp");
         assert_eq!(shown(&ready, None), Shown::Image("/a.webp".into()));
         assert_eq!(shown(&ready, Some("/a.webp")), Shown::Fallback("failed"));
@@ -576,7 +569,7 @@ mod tests {
         );
         let html = render(|| view! { <Avatar decorative=true /> }.into_any());
         assert!(html.contains("data-tone=\"neutral\""), "{html}");
-        assert!(html.contains("data-icon=\"person\""), "{html}");
+        assert!(html.contains("data-icon=\"person-outline\""), "{html}");
         assert!(!html.contains("role=\"img\""), "{html}");
     }
 
@@ -620,8 +613,8 @@ mod tests {
         assert!(renamed.contains(">MC<"), "{renamed}");
         // No letters: a bookmark, never a person; no ID: the neutral tone.
         let symbol = mark("🌧️", Some("col-002"));
-        assert!(symbol.contains("data-icon=\"bookmark\""), "{symbol}");
-        assert!(!symbol.contains("data-icon=\"person\""), "{symbol}");
+        assert!(symbol.contains("data-icon=\"bookmark-border\""), "{symbol}");
+        assert!(!symbol.contains("data-icon=\"person-outline\""), "{symbol}");
         let orphan = mark("Tháng Chạp", None);
         assert_eq!(tone(&orphan).as_deref(), Some("neutral"));
         // Named but not decorative: the collection fallback name, not a person's.

@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use leptos::{prelude::*, task::spawn_local};
-use vink_ui::{ActionState, ActionSurface, Button, ButtonVariant, IconButton, IconName};
+use vink_ui::{
+    ActionState, ActionSurface, Button, ButtonVariant, IconButton, IconName, LinkButton,
+};
 use wasm_bindgen::JsCast;
 
 use crate::{
@@ -585,7 +587,7 @@ pub(in crate::pages::saved_profile) fn SavedList(
         <Show when=move || empty.get()>
             <EmptyState region=true artwork=EmptyArtwork::Saved title="Bạn chưa lưu bài nào."
                 title_id="saved-empty-heading" message="Bấm Lưu ở cuối một tác phẩm để đọc lại sau ở đây.">
-                <a class=ButtonVariant::Tonal.classes() href="/">"Khám phá tác phẩm"</a>
+                <LinkButton variant=ButtonVariant::Tonal href="/">"Khám phá tác phẩm"</LinkButton>
             </EmptyState>
         </Show>
         <ul id="saved-list" class="vk-saved-list">

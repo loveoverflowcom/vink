@@ -23,7 +23,7 @@ Tra [kho TOML](../decisions/README.md): `LVE-WP-04-CHOICE-07@r1` giữ Pen Fligh
 20px trang trí; `LVE-PR-01-CHOICE-08@r1` chặn self endorsement. Cả hai record nhập vẫn
 `DESIGN_PROPOSED`; không nâng thành `Accepted` hoặc quyết định mới của chủ sản phẩm.
 Nhãn lúc #226 là **Thấm / Hữu ích**, không đổi lại theo ảnh cũ. Từ #359 (20/11/2026) nhãn bình luận
-là **Ưng** với tim viền/đặc; xem [delta thuật ngữ](../domains/literary-endorsement/architecture.md#delta-thuật-ngữ-20112026--359).
+là **Ưng** với tim viền. Xem [delta thuật ngữ](../domains/literary-endorsement/architecture.md#delta-thuật-ngữ-20112026--359).
 
 `References: NO_APPROVED_REFERENCE`. Ảnh own-content lịch sử được issue dẫn là
 `BUILD_SHA_UNVERIFIED`, không làm baseline eligible reader. Ảnh baseline của lượt thực thi
@@ -116,7 +116,7 @@ text/IME khi chờ/đóng bình luận; không dùng việc tác giả sở hữ
 | --- | --- | --- |
 | R1/R2/R3 order | [pages/mod.rs](../../apps/vink-web/src/pages/mod.rs) `PublicationContent` | Giữ article → `WorkEndorsement` → `Discussion` |
 | R2 | [pages/endorsement.rs](../../apps/vink-web/src/pages/endorsement.rs) `WorkEndorsement` | Truyền surface Tonal opt-in tại work caller; không đổi session/request |
-| R2 + Hữu ích | [patterns lib.rs](../../packages/ui-system/patterns/leptos/src/lib.rs) `EndorsementAction`, `comment_endorsement` | Dùng prop từ #224, comment giữ default Standard; không thêm toggle thay thế |
+| R2 + Hữu ích | [endorsement.rs](../../packages/ui-system/patterns/leptos/src/endorsement.rs) `EndorsementAction`, [discussion.rs](../../packages/ui-system/patterns/leptos/src/discussion.rs) `comment_endorsement` | Dùng prop từ #224, comment giữ default Standard; không thêm toggle thay thế |
 | R3b actions/order | Cùng `lib.rs`: `DiscussionThread`, `discussion_comment` | Trả lời nhận leading reply glyph; giữ capability và flat provider order; không sửa selector Desk/Discovery #225 |
 | R3a/reply composer | `FeedbackComposer` cùng `lib.rs`; [discussion.rs](../../apps/vink-web/src/pages/discussion.rs) | Giữ `tonal=true`, `#root-composer-send`, `#reply-composer-{root}-send`, thu ô/giữ chữ/recovery. Không tạo composer mới |
 | Geometry | [patterns.css](../../packages/ui-system/patterns/leptos/patterns.css) `.vk-discussion-actions`, `.vk-endorsement`; [vink.css](../../apps/vink-web/style/vink.css) page glue | Ưu tiên shared surface; chỉ sửa wrap/spacing đúng composition nếu capture chứng minh cần |

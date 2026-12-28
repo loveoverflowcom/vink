@@ -86,6 +86,53 @@ pub struct SystemAuditEvent {
     pub target_id: Option<String>,
     pub related_id: Option<String>,
     pub result: Option<String>,
+    #[serde(default)]
+    pub actor: Option<PersonRef>,
+    /// The role the source row recorded; absent when it did not. Never the current role.
+    #[serde(default)]
+    pub actor_role: Option<String>,
+    #[serde(default)]
+    pub target_person: Option<PersonRef>,
+}
+
+/// An avatar from Vink's own catalog, served by this host.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct AvatarRef {
+    pub url_128: String,
+    pub url_256: String,
+}
+
+impl AvatarRef {
+    /// The avatar's path in the packaged catalogue; `None` for any address outside it.
+    pub fn catalogue_path(&self) -> Option<&str> {
+        let (hash, file) = self.url_128.strip_prefix("/_h/")?.split_once("/avatars/")?;
+        let plain = |s: &str| !s.is_empty() && !s.contains(['/', '\\', '?', '#']);
+        (plain(hash) && plain(file)).then_some(self.url_128.as_str())
+    }
+}
+
+/// Someone named in the audit, as they are known now.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct PersonRef {
+    pub principal_id: String,
+    pub display_name: String,
+    #[serde(default)]
+    pub handle: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<AvatarRef>,
+    pub standing: String,
+}
+
+impl From<Member> for PersonRef {
+    fn from(member: Member) -> Self {
+        Self {
+            principal_id: member.principal_id,
+            display_name: member.display_name,
+            handle: member.handle,
+            avatar: member.avatar,
+            standing: member.standing,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -173,11 +220,36 @@ pub struct MemberPage {
     pub items: Vec<Member>,
     pub next_cursor: Option<String>,
 }
+/// Declared account kind (`principals.kind`). `None` means absent/undeclared (older App);
+/// unknown strings decode as [`Self::Unknown`], never as a confirmed member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountKind {
+    Member,
+    Bot,
+    #[serde(other)]
+    Unknown,
+}
+
+impl AccountKind {
+    pub fn from_wire(raw: Option<&str>) -> Option<Self> {
+        raw.map(|value| match value {
+            "member" => Self::Member,
+            "bot" => Self::Bot,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Member {
     pub principal_id: String,
+    #[serde(default)]
+    pub account_kind: Option<AccountKind>,
     pub display_name: String,
     pub handle: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<AvatarRef>,
     pub standing: String,
     pub admin_seat: bool,
     pub is_moderator: bool,
@@ -239,13 +311,6 @@ pub struct LastSeatReauthRequest<'a> {
     pub password: &'a str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MemberLookup {
-    Found(Member),
-    NotFound,
-    ScanLimitReached,
-}
-
 pub const AUTOMATION_MODE: &str = "/api/v1/staff/moderation/automation/mode";
 
 /// Why a Staff request did not succeed, as the person needs to tell the cases apart.
@@ -287,6 +352,8 @@ pub enum Failure {
     NotLastSeat,
     /// `409 comment_removed`: comment was removed by its author (OP-03 A blocks restore).
     CommentRemoved,
+    /// `409 author_suspended`: the approval is on hold, the case has not moved.
+    AuthorSuspended,
     /// `409 case_closed`: the moderation case was already concluded or closed.
     CaseClosed,
     /// `409 already_claimed`: another reviewer claimed the case first.
@@ -342,6 +409,7 @@ impl Failure {
             (409, Some("already_seated")) => Self::AlreadySeated,
             (409, Some("not_last_seat")) => Self::NotLastSeat,
             (409, Some("comment_removed")) => Self::CommentRemoved,
+            (409, Some("author_suspended")) => Self::AuthorSuspended,
             (409, Some("case_closed")) => Self::CaseClosed,
             (409, Some("already_claimed")) => Self::AlreadyClaimed,
             (409, Some("appeal_closed")) => Self::AppealClosed,
@@ -459,6 +527,9 @@ impl Failure {
                 "Nhận xét này đã bị tác giả tự gỡ. Theo OP-03 A, Admin không khôi phục nhận xét do tác giả tự gỡ."
                     .into()
             }
+            Self::AuthorSuspended => {
+                "Tài khoản bot đang bị đình chỉ. Bạn có thể duyệt lại khi tài khoản được mở.".into()
+            }
             Self::CaseClosed => {
                 "Ca kiểm duyệt này đã được kết luận hoặc đóng trước đó. Hãy đọc lại dữ liệu mới nhất."
                     .into()
@@ -557,6 +628,27 @@ impl proto::Decode for SystemStatus {
     }
 }
 
+impl From<proto::shared::common::v1::AvatarRef> for AvatarRef {
+    fn from(value: proto::shared::common::v1::AvatarRef) -> Self {
+        Self {
+            url_128: value.url_128,
+            url_256: value.url_256,
+        }
+    }
+}
+
+impl From<proto::moderation::StaffPersonRef> for PersonRef {
+    fn from(value: proto::moderation::StaffPersonRef) -> Self {
+        Self {
+            principal_id: value.principal_id,
+            display_name: value.display_name,
+            handle: value.handle,
+            avatar: value.avatar.map(AvatarRef::from),
+            standing: value.standing,
+        }
+    }
+}
+
 impl proto::Decode for SystemAuditPage {
     fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
         let value = proto::moderation::AuditPage::decode(bytes).ok()?;
@@ -572,6 +664,9 @@ impl proto::Decode for SystemAuditPage {
                     target_id: event.target_id,
                     related_id: event.related_id,
                     result: event.result,
+                    actor: event.actor.map(PersonRef::from),
+                    actor_role: event.actor_role,
+                    target_person: event.target_person.map(PersonRef::from),
                 })
                 .collect(),
             next_cursor: value.next_cursor,
@@ -626,8 +721,10 @@ impl From<proto::moderation::Member> for Member {
     fn from(value: proto::moderation::Member) -> Self {
         Self {
             principal_id: value.principal_id,
+            account_kind: AccountKind::from_wire(value.account_kind.as_deref()),
             display_name: value.display_name,
             handle: value.handle,
+            avatar: value.avatar.map(AvatarRef::from),
             standing: value.standing,
             admin_seat: value.admin_seat,
             is_moderator: value.is_moderator,
@@ -636,6 +733,14 @@ impl From<proto::moderation::Member> for Member {
             grant_ids: value.grant_ids,
             group_ids: value.group_ids,
         }
+    }
+}
+
+impl proto::Decode for Member {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        proto::moderation::Member::decode(bytes)
+            .ok()
+            .map(Self::from)
     }
 }
 
@@ -795,57 +900,18 @@ pub async fn list_members(
     request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_MEMBERS, &path, None).await
 }
 
-/// CHOICE-01 (A-03): resolves an exact `principal_id` using `GET /api/v1/staff/members` without a
-/// separate detail endpoint. Uses an optional query hint first (up to 10 pages), then scans the
-/// UUID-ordered directory (up to 20 pages / 2,000 members, stopping early once past `principal_id`).
-pub async fn find_member_by_id(
-    principal_id: &str,
-    hint_q: Option<&str>,
-) -> Result<MemberLookup, Failure> {
-    const MAX_HINT_PAGES: usize = 10;
-    const MAX_SCAN_PAGES: usize = 20;
+pub fn member_path(principal_id: &str) -> String {
+    format!("{MEMBERS}/{}", encode_query_component(principal_id))
+}
 
-    if let Some(hint) = hint_q.map(str::trim).filter(|h| !h.is_empty()) {
-        let mut cursor: Option<String> = None;
-        for _ in 0..MAX_HINT_PAGES {
-            let page = list_members(hint, cursor.as_deref(), Some(100)).await?;
-            if let Some(member) = page
-                .items
-                .into_iter()
-                .find(|m| m.principal_id == principal_id)
-            {
-                return Ok(MemberLookup::Found(member));
-            }
-            match page.next_cursor {
-                Some(next) => cursor = Some(next),
-                None => break,
-            }
-        }
+/// One member by exact `principal_id`, deleted accounts included; `None` when nobody has that ID.
+pub async fn find_member_by_id(principal_id: &str) -> Result<Option<Member>, Failure> {
+    let operation = &proto::operations::STAFF_MODERATION_MEMBER;
+    match request_typed_path::<(), _>(operation, &member_path(principal_id), None).await {
+        Ok(member) => Ok(Some(member)),
+        Err(Failure::NotFound) => Ok(None),
+        Err(failure) => Err(failure),
     }
-
-    let mut cursor: Option<String> = None;
-    for _ in 0..MAX_SCAN_PAGES {
-        let page = list_members("", cursor.as_deref(), Some(100)).await?;
-        let past_target = page.items.last().is_some_and(|last| {
-            last.principal_id.len() == principal_id.len()
-                && last.principal_id.as_str() > principal_id
-        });
-        if let Some(member) = page
-            .items
-            .into_iter()
-            .find(|m| m.principal_id == principal_id)
-        {
-            return Ok(MemberLookup::Found(member));
-        }
-        if past_target {
-            return Ok(MemberLookup::NotFound);
-        }
-        match page.next_cursor {
-            Some(next) => cursor = Some(next),
-            None => return Ok(MemberLookup::NotFound),
-        }
-    }
-    Ok(MemberLookup::ScanLimitReached)
 }
 
 pub async fn appoint_moderator(
@@ -952,6 +1018,28 @@ pub async fn list_moderation_groups() -> Result<Vec<ModerationGroup>, Failure> {
     request_typed::<(), _>(&proto::operations::STAFF_MODERATION_GROUPS, None).await
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static LAST_ANSWER: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+fn record_answer() {
+    #[cfg(target_arch = "wasm32")]
+    LAST_ANSWER.with(|at| at.set(Some(js_sys::Date::now())));
+}
+
+/// When this document last received a readable Staff answer (RFC 3339): how old the data on
+/// screen is while the connection is lost. `None` before the first one.
+pub fn last_answer_at() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let ms = LAST_ANSWER.with(std::cell::Cell::get)?;
+        js_sys::Date::new(&ms.into()).to_iso_string().as_string()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
+}
+
 async fn send<B: Serialize, T: DeserializeOwned>(
     method: &str,
     path: &str,
@@ -1015,6 +1103,9 @@ async fn send<B: Serialize, T: DeserializeOwned>(
         } else {
             std::str::from_utf8(&bytes).ok().and_then(decode_success)
         };
+        if value.is_some() {
+            record_answer();
+        }
         return value.ok_or(Failure::Unexpected { status });
     }
     let code = if protobuf {
@@ -1127,8 +1218,18 @@ pub struct ModerationHistory {
     pub events: Vec<ModerationEvent>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkRejectionKind {
+    Policy,
+    Editorial,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModerationEvent {
+    pub reason_kind: Option<WorkRejectionKind>,
     pub revision_id: Option<String>,
     pub decision_version: Option<i64>,
     pub case_id: Option<String>,
@@ -1185,6 +1286,10 @@ pub struct WorkCorrection {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct CaseSummary {
+    pub review_level: Option<String>,
+    pub author_kind: Option<String>,
+    /// `active` or `suspended`; absent from an App that does not send it yet.
+    pub author_standing: Option<String>,
     pub title: Option<String>,
     pub id: String,
     pub subject_kind: String,
@@ -1215,6 +1320,10 @@ pub struct NoteRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct CaseDetail {
+    pub review_level: Option<String>,
+    pub author_kind: Option<String>,
+    /// `active` or `suspended`; absent from an App that does not send it yet.
+    pub author_standing: Option<String>,
     #[serde(default)]
     pub images: Vec<ReviewImage>,
     pub viewer_is_admin: bool,
@@ -1351,6 +1460,9 @@ impl From<proto::shared::moderation::v1::CaseSummary> for CaseSummary {
         Self {
             title: value.title,
             id: value.id,
+            review_level: value.review_level,
+            author_kind: value.author_kind,
+            author_standing: value.author_standing,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -1395,6 +1507,9 @@ impl proto::Decode for CaseDetail {
                 .collect::<Option<_>>()?,
             viewer_is_admin: value.viewer_is_admin,
             id: value.id,
+            review_level: value.review_level,
+            author_kind: value.author_kind,
+            author_standing: value.author_standing,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -1622,6 +1737,14 @@ impl proto::Decode for ModerationHistory {
                         evaluator_model: event.evaluator_model,
                         appeal_id: event.appeal_id,
                         reason_code: event.reason_code,
+                        reason_kind: event.reason_kind.map(|raw| {
+                            use proto::shared::common::v1::WorkRejectionKind as Wire;
+                            match Wire::try_from(raw) {
+                                Ok(Wire::Policy) => WorkRejectionKind::Policy,
+                                Ok(Wire::Editorial) => WorkRejectionKind::Editorial,
+                                _ => WorkRejectionKind::Unknown,
+                            }
+                        }),
                         reason: event.reason,
                         author_message: event.author_message,
                         publicly_withdrawn: event.publicly_withdrawn,
@@ -1678,6 +1801,7 @@ impl proto::Encode for TakeoverCaseRequest {
 impl proto::Encode for ConcludeCaseRequest {
     fn encode(&self) -> Vec<u8> {
         proto::shared::moderation::v1::ConcludeCaseRequest {
+            reason_kind: None,
             expected_version: Some(self.expected_version),
             verdict: Some(self.verdict.as_str().to_owned()),
             reason: self.reason.clone(),
@@ -1689,6 +1813,7 @@ impl proto::Encode for ConcludeCaseRequest {
 impl proto::Encode for UnpublishWorkRequest {
     fn encode(&self) -> Vec<u8> {
         proto::shared::moderation::v1::UnpublishWorkRequest {
+            reason_kind: None,
             expected_revision_id: Some(self.expected_revision_id.clone()),
             expected_decision_version: Some(self.expected_decision_version),
             reason: Some(self.reason.clone()),
@@ -2513,6 +2638,12 @@ mod tests {
             std::slice::from_ref(&page.items[0].principal_id)
         );
         assert_eq!(seats[0].display_name, "Quản trị thử");
+        assert!(page.items[0].avatar.is_some());
+        let audit: SystemAuditPage = decode("staff.system.audit.json");
+        let actor = audit.items[0].actor.as_ref().unwrap();
+        assert_eq!(actor.display_name, "Quản trị thử");
+        assert_eq!(audit.items[0].actor_role.as_deref(), Some("admin"));
+        assert!(audit.items[0].target_person.is_none());
     }
 
     fn code(name: &str) -> Option<String> {
@@ -2524,6 +2655,7 @@ mod tests {
     fn app_owned_error_envelopes_map_to_distinct_failures() {
         for (status, name, expected) in [
             (403, "error.staff_ineligible.json", Failure::Ineligible),
+            (409, "error.author_suspended.json", Failure::AuthorSuspended),
             (
                 409,
                 "error.last_seat_confirmation_required.json",
@@ -2674,6 +2806,91 @@ mod tests {
     }
 
     #[test]
+    fn one_member_reads_by_id_in_both_codecs_and_keeps_a_deleted_account_unnamed() {
+        use proto::Decode;
+        assert_eq!(
+            member_path("11111111-1111-4111-8111-111111111111"),
+            "/api/v1/staff/members/11111111-1111-4111-8111-111111111111"
+        );
+        assert_eq!(
+            member_path("../admin-seats"),
+            "/api/v1/staff/members/..%2Fadmin-seats"
+        );
+        for name in ["staff.member", "staff.member.deleted", "staff.member.bot"] {
+            let json: Member = decode(&format!("{name}.json"));
+            let bytes = std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+            assert_eq!(<Member as Decode>::decode(200, &bytes).unwrap(), json);
+        }
+        let deleted: Member = decode("staff.member.deleted.json");
+        assert_eq!(deleted.standing, "deleted");
+        assert_eq!(deleted.handle, None);
+        assert_eq!(deleted.account_kind, Some(AccountKind::Member));
+
+        let bot: Member = decode("staff.member.bot.json");
+        assert_eq!(bot.account_kind, Some(AccountKind::Bot));
+
+        // Old Admin decoder shape without account_kind accepts the new bot payload.
+        #[derive(serde::Deserialize)]
+        struct OldMember {
+            principal_id: String,
+            standing: String,
+        }
+        let bot_bytes = std::fs::read(format!("{FIXTURES}/staff.member.bot.json")).unwrap();
+        let old: OldMember = serde_json::from_slice(&bot_bytes).unwrap();
+        assert_eq!(old.principal_id, bot.principal_id);
+        assert_eq!(old.standing, "active");
+    }
+
+    #[test]
+    fn member_account_kind_distinguishes_absence_and_unknown_values_in_both_codecs() {
+        let bytes = std::fs::read(format!("{FIXTURES}/staff.member.bot.pb")).unwrap();
+        let mut pb = proto::moderation::Member::decode(bytes.as_slice()).unwrap();
+        let mut json: serde_json::Value = decode("staff.member.bot.json");
+        for (raw, expected) in [
+            (None, None),
+            (Some("member"), Some(AccountKind::Member)),
+            (Some("bot"), Some(AccountKind::Bot)),
+            (Some("future_service"), Some(AccountKind::Unknown)),
+            (Some(""), Some(AccountKind::Unknown)),
+        ] {
+            if let Some(value) = raw {
+                json["account_kind"] = value.into();
+            } else {
+                json.as_object_mut().unwrap().remove("account_kind");
+            }
+            pb.account_kind = raw.map(str::to_owned);
+            let from_json: Member = serde_json::from_value(json.clone()).unwrap();
+            let from_pb = <Member as proto::Decode>::decode(200, &pb.encode_to_vec()).unwrap();
+            assert_eq!(from_json.account_kind, expected, "{raw:?}");
+            assert_eq!(from_json, from_pb, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn work_history_reads_rejection_kinds_in_both_codecs() {
+        use WorkRejectionKind as Kind;
+        use proto::shared::common::v1::WorkRejectionKind as Wire;
+        let bytes = std::fs::read(format!("{FIXTURES}/moderation.history.work.pb")).unwrap();
+        let mut pb = proto::moderation::History::decode(bytes.as_slice()).unwrap();
+        let mut json: serde_json::Value = decode("moderation.history.work.json");
+        assert_eq!(pb.events[0].reason_kind, None);
+        for (name, tag, expected) in [
+            ("editorial", Wire::Editorial as i32, Kind::Editorial),
+            ("policy", Wire::Policy as i32, Kind::Policy),
+            ("future", 93, Kind::Unknown),
+        ] {
+            json["events"][0]["reason_kind"] = name.into();
+            pb.events[0].reason_kind = Some(tag);
+            let history: ModerationHistory = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(history.events[0].reason_kind, Some(expected));
+            assert_eq!(
+                <ModerationHistory as proto::Decode>::decode(200, &pb.encode_to_vec()),
+                Some(history)
+            );
+        }
+    }
+
+    #[test]
     fn moderation_protobuf_roundtrips_match_all_provider_fixtures() {
         use proto::{Decode, Encode};
         let pb = |name: &str| std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
@@ -2752,7 +2969,27 @@ mod tests {
             assert_eq!(CommentDecision::decode(200, &pb(name)), Some(expected));
         }
 
-        assert!(CaseDetail::decode(200, &pb("moderation.work_case.detail")).is_some());
+        let detail = CaseDetail::decode(200, &pb("moderation.work_case.detail")).unwrap();
+        assert_eq!(
+            detail,
+            decode::<CaseDetail>("moderation.work_case.detail.json")
+        );
+        assert_eq!(detail.review_level.as_deref(), Some("moderator"));
+        assert_eq!(detail.author_kind.as_deref(), Some("bot"));
+        assert_eq!(detail.author_standing, None, "an earlier App omits it");
+        let staff = CaseDetail::decode(200, &pb("staff.moderation.work_case.detail")).unwrap();
+        assert_eq!(
+            staff,
+            decode::<CaseDetail>("staff.moderation.work_case.detail.json")
+        );
+        let page = WorkModerationPage::decode(200, &pb("staff.moderation.works.page")).unwrap();
+        assert_eq!(
+            page,
+            decode::<WorkModerationPage>("staff.moderation.works.page.json")
+        );
+        for standing in [&staff.author_standing, &page.items[0].author_standing] {
+            assert_eq!(standing.as_deref(), Some("suspended"));
+        }
         assert!(CaseOpened::decode(201, &pb("moderation.work_case.opened")).is_some());
         assert!(CaseStatus::decode(200, &pb("moderation.work_case.status")).is_some());
         assert!(
@@ -2890,6 +3127,11 @@ mod tests {
             Failure::from_response(409, Some("comment_removed"), None),
             Failure::CommentRemoved
         );
+        let held = Failure::AuthorSuspended;
+        assert!(!held.is_state_conflict());
+        assert!(!held.is_stale_lock());
+        assert!(!held.write_outcome_uncertain());
+        assert!(held.message().contains("đình chỉ"));
         assert_eq!(
             Failure::from_response(409, Some("case_closed"), None),
             Failure::CaseClosed

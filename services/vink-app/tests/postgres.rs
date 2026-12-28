@@ -108,6 +108,12 @@ const WORKING_DRAFT_IMAGES_MIGRATION: i64 = 20270107000000;
 const REVISION_IMAGES_MIGRATION: i64 = 20270109000000;
 const WORK_IMAGE_RECLAIM_MIGRATION: i64 = 20270108000000;
 const PRINCIPAL_KIND_MIGRATION: i64 = 20270110000000;
+const REPUTATION_MEMBER_RECIPIENTS_MIGRATION: i64 = 20270111000000;
+const WORK_REVIEW_LEVEL_MIGRATION: i64 = 20270112000000;
+const PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION: i64 = 20270113000000;
+const WORK_REJECTION_KIND_MIGRATION: i64 = 20270114000000;
+const BOT_SUBMISSION_MIGRATION: i64 = 20270115000000;
+const ANALYTICS_MEMBERS_MIGRATION: i64 = 20270116000000;
 const ANALYTICS_SEARCH_MIGRATION: i64 = 20270101000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
@@ -133,12 +139,19 @@ mod analytics_responses;
 mod analytics_search;
 #[path = "postgres/analytics_views.rs"]
 mod analytics_views;
+#[path = "postgres/author_account_kind.rs"]
+mod author_account_kind;
 #[path = "postgres/author_delete.rs"]
 mod author_delete;
 #[path = "postgres/author_discovery.rs"]
 mod author_discovery;
 #[path = "postgres/author_works.rs"]
 mod author_works;
+#[path = "postgres/automation.rs"]
+mod automation;
+#[path = "postgres/bot_publication.rs"]
+mod bot_publication;
+
 #[path = "postgres/canonical_document.rs"]
 mod canonical_document;
 #[path = "postgres/collections.rs"]
@@ -349,6 +362,16 @@ async fn revised_sample(conn: &mut PgConnection) -> Uuid {
     id
 }
 
+// Each SQLx test owns its database. Only that database gets a controlled clock.
+async fn advance_bot_day(pool: &PgPool) {
+    sqlx::raw_sql("DO $clock$
+        DECLARE next_day timestamptz := bot_submission_now() + interval '1 day';
+        BEGIN
+            EXECUTE format('CREATE OR REPLACE FUNCTION bot_submission_now() RETURNS timestamptz LANGUAGE sql VOLATILE AS %L',
+                           format('SELECT %L::timestamptz', next_day));
+        END $clock$").execute(pool).await.unwrap();
+}
+
 // Lock-wait helpers for race tests (shared by the taxonomy and discussion suites).
 async fn backend_pid(conn: &mut PgConnection) -> i32 {
     sqlx::query_scalar("SELECT pg_backend_pid()")
@@ -439,6 +462,20 @@ async fn legacy_standing_fixture(pool: &PgPool) {
     sqlx::query(
         "CREATE VIEW account_deletions AS
          SELECT NULL::uuid AS principal_id, NULL::uuid AS account_id WHERE false",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Only for current publication readers running against a pre-MOD-17 schema.
+/// Remove the fixture columns before applying the real migrations.
+async fn legacy_review_level_fixture(pool: &PgPool) {
+    sqlx::raw_sql(
+        "ALTER TABLE work_publications ADD COLUMN min_review_level text NOT NULL DEFAULT 'automatic';
+         ALTER TABLE work_revision_moderation ADD COLUMN review_level text NOT NULL DEFAULT 'automatic',
+             ADD COLUMN reason_kind text;
+         ALTER TABLE principals ADD COLUMN kind text NOT NULL DEFAULT 'member';",
     )
     .execute(pool)
     .await

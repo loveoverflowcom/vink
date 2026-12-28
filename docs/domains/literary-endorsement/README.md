@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ghi nhận văn học.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -15,26 +15,24 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Gh
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Ghi nhận văn học (LVE, #73): work revision, root, flat reply](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L56) · `D-14@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-01, lát LVE-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L47) · `LVE-PR-01-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-02, lát LVE-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L48) · `LVE-PR-01-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-03 (core ordering/retry), lát LVE-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L49) · `LVE-PR-01-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-08, lát LVE-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L50) · `LVE-PR-01-CHOICE-08@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
-| [Tách quyền tự Thấm và Ưng khỏi hiệu ứng cộng đồng](../../../docs/decisions/proposals/endorsement/LVE-PR-01-CHOICE-08.r2.toml) · `LVE-PR-01-CHOICE-08@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [#73 CHOICE-09, lát LVE-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L51) · `LVE-PR-01-CHOICE-09@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-11, lát LVE-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L52) · `LVE-PR-01-CHOICE-11@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-03 (HTTP), lát API + PostgreSQL #81 (LVE-PR-02/03)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L147) · `LVE-PR-02-03-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-04, lát API + PostgreSQL #81 (LVE-PR-02/03)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L148) · `LVE-PR-02-03-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-05, lát API + PostgreSQL #81 (LVE-PR-02/03)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L149) · `LVE-PR-02-03-CHOICE-05@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-12, lát API + PostgreSQL #81 (LVE-PR-02/03)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L150) · `LVE-PR-02-03-CHOICE-12@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
-| [Mở rộng P-08 R3: danh sách người Thấm công khai có phân trang cho tác phẩm](../../../docs/decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) · `LVE-PR-02-03-CHOICE-12@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [#73 CHOICE-13, lát API + PostgreSQL #81 (LVE-PR-02/03)](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L151) · `LVE-PR-02-03-CHOICE-13@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-07 biểu tượng Pen Flight R2 (A · Mềm), lát Web adapter WP-04](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/design/pen-flight-r2.md#L1) · `LVE-WP-04-CHOICE-07@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [#73 CHOICE-10, lát Web adapter WP-04](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L192) · `LVE-WP-04-CHOICE-10@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `D-14` | Ghi nhận văn học (LVE, #73): work revision, root, flat reply | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L56) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-01-CHOICE-01` | #73 CHOICE-01, lát LVE-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L47) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-01-CHOICE-02` | #73 CHOICE-02, lát LVE-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L48) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-01-CHOICE-03` | #73 CHOICE-03 (core ordering/retry), lát LVE-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L49) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-01-CHOICE-08` | #73 CHOICE-08, lát LVE-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L50) DESIGN_PROPOSED | [r2](../../decisions/proposals/endorsement/LVE-PR-01-CHOICE-08.r2.toml) PENDING · Tách quyền tự Thấm và Ưng khỏi hiệu ứng cộng đồng |  |
+| `LVE-PR-01-CHOICE-09` | #73 CHOICE-09, lát LVE-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L51) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-01-CHOICE-11` | #73 CHOICE-11, lát LVE-PR-01 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L52) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-02-03-CHOICE-03` | #73 CHOICE-03 (HTTP), lát API + PostgreSQL #81 (LVE-PR-02/03) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L147) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-02-03-CHOICE-04` | #73 CHOICE-04, lát API + PostgreSQL #81 (LVE-PR-02/03) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L148) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-02-03-CHOICE-05` | #73 CHOICE-05, lát API + PostgreSQL #81 (LVE-PR-02/03) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L149) DESIGN_PROPOSED | ≡ |  |
+| `LVE-PR-02-03-CHOICE-12` | #73 CHOICE-12, lát API + PostgreSQL #81 (LVE-PR-02/03) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L150) DESIGN_PROPOSED | [r2](../../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) PENDING · Mở rộng P-08 R3: danh sách người Thấm công khai có phân trang cho tác phẩm |  |
+| `LVE-PR-02-03-CHOICE-13` | #73 CHOICE-13, lát API + PostgreSQL #81 (LVE-PR-02/03) | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L151) DESIGN_PROPOSED | ≡ |  |
+| `LVE-WP-04-CHOICE-07` | #73 CHOICE-07 biểu tượng Pen Flight R2 (A · Mềm), lát Web adapter WP-04 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/design/pen-flight-r2.md#L1) DESIGN_PROPOSED | ≡ |  |
+| `LVE-WP-04-CHOICE-10` | #73 CHOICE-10, lát Web adapter WP-04 | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/literary-endorsement.md#L192) DESIGN_PROPOSED | ≡ |  |
 
 ## 12. Literary endorsement (LVE)
 
@@ -46,7 +44,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Gh
 
 Actor có capability thật chọn/bỏ một tín hiệu tích cực cho work theo revision, root hoặc flat reply; chặn self endorsement
 
-- **Phạm vi lát triển khai gốc** — Pure decision; authority thật chưa có
+- **Phạm vi lát triển khai gốc** — Core, API, PostgreSQL và Web; kiểm phiên và đình chỉ khi ghi
 
 <a name="lve-fr-02"></a>
 
@@ -55,7 +53,7 @@ Actor có capability thật chọn/bỏ một tín hiệu tích cực cho work t
 Aggregate có nguồn tách own state; unavailable khác 0
 
 - **Nghiệm thu** — Thẻ Khám phá và hồ sơ công khai ([VIEW-07](../work-views/README.md#view-07), VDR-WORK-VIEWS@r6) chỉ hiện tổng Thấm còn hiệu lực của đúng `WorkId` và `RevisionId` đang công khai. Bỏ Thấm hoặc thay bản công khai thì tính theo tập còn hiệu lực của bản đang hiển thị. Không kèm trạng thái chọn riêng của người đọc. Chỉ dùng cách hiện số 0 khi đã xác nhận tổng bằng 0.
-- **Phạm vi lát triển khai gốc** — Checked count + visibility seam; query/read adapter để sau
+- **Phạm vi lát triển khai gốc** — Đếm khi đọc, API công khai và Web
 
 <a name="lve-fr-03"></a>
 
@@ -63,7 +61,7 @@ Aggregate có nguồn tách own state; unavailable khác 0
 
 Desired state, không toggle; retry/duplicate/lệnh đến muộn không nhân hiệu ứng hoặc hồi sinh intent cũ
 
-- **Phạm vi lát triển khai gốc** — Every accepted intent tăng order, receipt exact payload; UI/session/ACK để sau
+- **Phạm vi lát triển khai gốc** — Order, receipt và đối soát ACK trên Web
 
 <a name="lve-fr-04"></a>
 
@@ -79,7 +77,7 @@ Truy vết văn bản được ghi nhận, không tự chuyển qua rewrite
 
 Read/write/summary/cursor giữ visibility; không leak draft/pending/withdrawn
 
-- **Phạm vi lát triển khai gốc** — Guard/count projection + private own-removal; I/O để sau
+- **Phạm vi lát triển khai gốc** — Guard ở core, SQL và HTTP
 
 <a name="lve-fr-06"></a>
 
@@ -103,7 +101,7 @@ Endorsement độc lập emotion/bookmark/report; không nhập policy reaction,
 
 UI có default/selected/pending/uncertain/rejected/unavailable/disabled-reason, keyboard/focus/text200%/reduced motion
 
-- **Phạm vi lát triển khai gốc** — Ngoài PR1, giữ yêu cầu epic
+- **Phạm vi lát triển khai gốc** — Reader Web; native chưa có
 
 <a name="lve-fr-09"></a>
 
@@ -119,7 +117,7 @@ Canonical source, rebuild/reconciliation và policy abuse/retention có owner/ve
 
 Fixture/skeleton không giả success; production cần auth/authority/persistence thật
 
-- **Phạm vi lát triển khai gốc** — Không route/store giả; epic AC-03 chỉ PARTIAL
+- **Phạm vi lát triển khai gốc** — Không route/store giả
 
 ## Tình huống ghi nhận
 

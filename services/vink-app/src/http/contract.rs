@@ -20,6 +20,7 @@ use crate::application::endorsement::{
     Capability, EndorsementOutcomeView, EndorsementResult, EndorsementSummaries, OwnEndorsement,
     OwnEndorsements, Summary,
 };
+use crate::application::moderation::StaffPerson;
 use crate::application::profile::{AuthorAttribution, AvatarRef, DELETED_AUTHOR_LABEL};
 use crate::application::taxonomy::{DraftWorkTags, SavedWorkTags};
 use crate::application::{PublicWork, PublicWorkSummary, SavedDraft};
@@ -31,7 +32,10 @@ use crate::domain::document::DocumentData;
 use crate::domain::draft::{DraftSummary, WorkingDraft};
 use crate::domain::endorsement::{EndorsementState, EndorsementTarget};
 use crate::domain::ids::{CommentId, PrincipalId, WorkId};
+use crate::domain::moderation::WorkRejectionKind;
+use crate::domain::principal::PrincipalKind;
 use crate::domain::taxonomy::{CatalogTag, MatchTier, TagFacet, WorkTags};
+use crate::persistence::notification_reads::WorkDecisionSource;
 
 /// Draft PUT only. Compact canonical JSON needs at most 4,199,232 bytes, including
 /// escaped raw source, the optional trimmed title, framing and version.
@@ -76,8 +80,14 @@ pub use crate::application::catalog::PublicTag;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AuthorProjection {
     Linked(crate::application::handle::AuthorRef),
-    Deleted { label: &'static str },
-    Unavailable { label: String },
+    Deleted {
+        label: &'static str,
+    },
+    Unavailable {
+        label: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account_kind: Option<PrincipalKind>,
+    },
 }
 
 impl From<&AuthorAttribution> for AuthorProjection {
@@ -87,8 +97,12 @@ impl From<&AuthorAttribution> for AuthorProjection {
             AuthorAttribution::Deleted => Self::Deleted {
                 label: DELETED_AUTHOR_LABEL,
             },
-            AuthorAttribution::Unavailable(label) => Self::Unavailable {
+            AuthorAttribution::Unavailable {
+                label,
+                account_kind,
+            } => Self::Unavailable {
                 label: label.clone(),
+                account_kind: *account_kind,
             },
         }
     }
@@ -154,6 +168,8 @@ pub enum ReaderResponse {
     ReviewWithdrawn {
         work_id: String,
         author_name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account_kind: Option<PrincipalKind>,
     },
 }
 
@@ -481,6 +497,9 @@ pub struct QueueEntry {
     pub body_format: CommentFormat,
     pub body_text: String,
     pub body: String,
+    /// Public avatar of the comment writer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<AvatarRef>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     /// Send back as `expected_version` with the decision.
@@ -778,9 +797,21 @@ pub struct CapturedSnapshotResponse {
     pub replayed: bool,
 }
 
+// Explicit null and non-text values are present but invalid, never the legacy omission.
+fn present_review_level<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<String>, D::Error> {
+    Ok(Some(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(value) => value,
+        _ => String::new(),
+    }))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestPublicRequest {
+    #[serde(default, deserialize_with = "present_review_level")]
+    pub review_level: Option<String>,
     pub command_key: String,
     pub revision_id: String,
     pub expected_generation: i64,
@@ -788,6 +819,8 @@ pub struct RequestPublicRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RequestPublicResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<&'static str>,
     pub outcome: &'static str,
     pub revision_id: String,
     pub generation: i64,
@@ -814,6 +847,8 @@ pub struct SetPrivateResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuthorPublicationState {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_level: Option<&'static str>,
     pub work_id: String,
     pub audience: &'static str,
     pub lifecycle: &'static str,
@@ -838,8 +873,44 @@ pub(super) struct AuthorWorkDecisionView {
     pub(super) reason: Option<String>,
     pub(super) reason_message: Option<String>,
     pub(super) reason_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reason_kind: Option<WorkRejectionKind>,
     #[serde(with = "time::serde::rfc3339")]
     pub(super) decided_at: OffsetDateTime,
+    /// `bot`, `moderator` or `admin`; absent when the stored provenance names no known source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) decided_by: Option<&'static str>,
+    /// Only for a Moderator who still has a public profile (MOD-04).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reviewer: Option<WorkDecisionReviewerView>,
+}
+
+/// The deciding Moderator's public face: no account ID, handle or profile link.
+#[derive(serde::Serialize)]
+pub(super) struct WorkDecisionReviewerView {
+    pub(super) pen_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) avatar: Option<AvatarRef>,
+}
+
+impl AuthorWorkDecisionView {
+    /// The two source fields of one decision. A reviewer never travels without `moderator`.
+    pub(super) fn source(
+        source: Option<WorkDecisionSource>,
+    ) -> (Option<&'static str>, Option<WorkDecisionReviewerView>) {
+        match source {
+            None => (None, None),
+            Some(WorkDecisionSource::Bot) => (Some("bot"), None),
+            Some(WorkDecisionSource::Admin) => (Some("admin"), None),
+            Some(WorkDecisionSource::Moderator(reviewer)) => (
+                Some("moderator"),
+                reviewer.map(|reviewer| WorkDecisionReviewerView {
+                    pen_name: reviewer.pen_name,
+                    avatar: reviewer.avatar,
+                }),
+            ),
+        }
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -923,6 +994,8 @@ pub struct AuthorRevisionView {
     pub reason_message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_kind: Option<WorkRejectionKind>,
     pub revision_id: String,
     pub title: String,
     pub content_hash: String,
@@ -962,6 +1035,13 @@ pub struct CaseSummaryDto {
     /// Opening text of the exact submitted revision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
+    /// Level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+    pub review_level: &'static str,
+    /// Kind of the author account: `member` or `bot`.
+    pub author_kind: &'static str,
+    /// Staff only: `active` or `suspended`. Product omits it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_standing: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -999,6 +1079,13 @@ pub struct CaseDetailDto {
     pub notes: Vec<NoteRecordDto>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+    pub review_level: &'static str,
+    /// Kind of the author account: `member` or `bot`.
+    pub author_kind: &'static str,
+    /// Staff only: `active` or `suspended`. Product omits it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_standing: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -1020,6 +1107,7 @@ pub struct TakeoverReq {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ConcludeReq {
+    pub reason_kind: Option<WorkRejectionKind>,
     pub expected_version: i64,
     pub verdict: String,
     pub reason: Option<String>,
@@ -1128,10 +1216,16 @@ pub struct StaffAuditEventDto {
     #[serde(with = "time::serde::rfc3339")]
     pub occurred_at: OffsetDateTime,
     pub actor_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor: Option<StaffPerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor_role: Option<String>,
     pub action_kind: String,
     pub target_type: String,
     pub target_id: Option<String>,
     pub related_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_person: Option<StaffPerson>,
     pub result: Option<String>,
 }
 
@@ -1167,6 +1261,8 @@ pub struct SubmissionIssue {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ErrorBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<SubmissionIssue>,
     pub code: &'static str,
@@ -1303,6 +1399,7 @@ impl From<crate::application::ReaderWork> for ReaderResponse {
                 Self::ReviewWithdrawn {
                     work_id: work_id.to_string(),
                     author_name: author.label().to_owned(),
+                    account_kind: author.account_kind(),
                 }
             }
         }
@@ -1325,6 +1422,7 @@ impl From<&crate::application::ReaderWork> for ReaderResponse {
                 Self::ReviewWithdrawn {
                     work_id: work_id.to_string(),
                     author_name: author.label().to_owned(),
+                    account_kind: author.account_kind(),
                 }
             }
         }
@@ -1630,6 +1728,7 @@ impl From<&ModerationQueue> for ModerationQueueResponse {
                     body_text: item.body_format.visible_text(&item.body),
                     body_format: item.body_format,
                     body: item.body.clone(),
+                    avatar: item.avatar.clone(),
                     created_at: item.created_at,
                     version: item.version.get(),
                     can_decide: item.can_decide,
@@ -2889,6 +2988,7 @@ mod tests {
                         work_title: title.clone(),
                         is_root: true,
                         writer: person(2, "Minh"),
+                        avatar: Some(crate::http::proto_fixtures::avatar()),
                         body_format: Default::default(),
                         body: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
                         created_at: AT,
@@ -2901,6 +3001,7 @@ mod tests {
                         work_title: title,
                         is_root: false,
                         writer: person(7, "Lan"),
+                        avatar: None,
                         body_format: Default::default(),
                         body: "Mình cũng thấy vậy.".into(),
                         created_at: AT,
@@ -3708,6 +3809,7 @@ mod tests {
     /// fixtures, so a provider change to the state, the commands or their refusals fails both sides.
     mod author_publication {
         use super::*;
+        use crate::persistence::notification_reads::WorkDecisionReviewer;
 
         const WORK: &str = "33333333-3333-4333-8333-333333333333";
         const R1: &str = "0192f3a1-0000-7000-8000-0000000000b1";
@@ -3731,6 +3833,7 @@ mod tests {
                 decision_reason: None,
                 reason_message: None,
                 reason_code: None,
+                reason_kind: None,
                 revision_id: id.to_string(),
                 title: title.to_string(),
                 content_hash: hash.repeat(32).chars().take(64).collect(),
@@ -3739,6 +3842,26 @@ mod tests {
                 metadata_snapshot_id: Some(snapshot.to_string()),
                 created_at: at(minutes),
             }
+        }
+
+        /// #1372: only a Moderator can carry a reviewer, and a source the store does not name
+        /// leaves both fields out instead of guessing a bot.
+        #[test]
+        fn a_decision_source_never_names_anyone_but_a_moderator() {
+            let source = |source| {
+                let (decided_by, reviewer) = AuthorWorkDecisionView::source(source);
+                (decided_by, reviewer.map(|reviewer| reviewer.pen_name))
+            };
+            assert_eq!(source(None), (None, None));
+            assert_eq!(source(Some(WorkDecisionSource::Bot)), (Some("bot"), None));
+            assert_eq!(
+                source(Some(WorkDecisionSource::Admin)),
+                (Some("admin"), None)
+            );
+            assert_eq!(
+                source(Some(WorkDecisionSource::Moderator(None))),
+                (Some("moderator"), None)
+            );
         }
 
         #[test]
@@ -3756,8 +3879,9 @@ mod tests {
             );
             rev.reason_message = Some(accepted.into());
             rev.decision_reason = rev.reason_message.clone();
-            let decision =
-                |version, outcome, current, reason: &str, decided_at| AuthorWorkDecisionView {
+            let decision = |version, outcome, current, reason: &str, decided_at, source| {
+                let (decided_by, reviewer) = AuthorWorkDecisionView::source(Some(source));
+                AuthorWorkDecisionView {
                     revision_id: uuid::Uuid::parse_str(R1).unwrap(),
                     decision_version: version,
                     outcome,
@@ -3767,12 +3891,17 @@ mod tests {
                     reason: Some(reason.into()),
                     reason_message: Some(reason.into()),
                     reason_code: None,
+                    reason_kind: None,
                     decided_at,
-                };
+                    decided_by,
+                    reviewer,
+                }
+            };
             assert_twin(
                 "publication.review.json",
                 &AuthorWorkReviewView {
                     state: AuthorPublicationState {
+                        review_level: None,
                         work_id: WORK.into(),
                         audience: "public",
                         lifecycle: "active",
@@ -3795,6 +3924,7 @@ mod tests {
                             true,
                             accepted,
                             datetime!(2026-11-24 10:15 UTC),
+                            WorkDecisionSource::Admin,
                         ),
                         decision(
                             2,
@@ -3802,6 +3932,10 @@ mod tests {
                             false,
                             rejected,
                             datetime!(2026-11-24 09:00 UTC),
+                            WorkDecisionSource::Moderator(Some(WorkDecisionReviewer {
+                                pen_name: "An Nhiên".into(),
+                                avatar: Some(crate::http::proto_fixtures::avatar()),
+                            })),
                         ),
                     ],
                     appeals: vec![AppealDto {
@@ -3823,6 +3957,7 @@ mod tests {
         #[test]
         fn author_state_messages_match_fixtures() {
             let public_r1_pending_r2 = AuthorPublicationState {
+                review_level: None,
                 work_id: WORK.into(),
                 audience: "public",
                 lifecycle: "active",
@@ -3880,6 +4015,7 @@ mod tests {
             assert_twin(
                 "publication.state.public_rejected.json",
                 &AuthorPublicationState {
+                    review_level: None,
                     work_id: WORK.into(),
                     audience: "public",
                     lifecycle: "active",
@@ -3893,18 +4029,22 @@ mod tests {
                     open_ticket: None,
                 },
             );
-            assert_twin(
-                "publication.state.private.json",
-                &AuthorPublicationState {
-                    work_id: WORK.into(),
-                    audience: "private",
-                    lifecycle: "active",
-                    generation: 1,
-                    intent: None,
-                    pointer: None,
-                    revisions: vec![],
-                    open_ticket: None,
-                },
+            let private = AuthorPublicationState {
+                review_level: None,
+                work_id: WORK.into(),
+                audience: "private",
+                lifecycle: "active",
+                generation: 1,
+                intent: None,
+                pointer: None,
+                revisions: vec![],
+                open_ticket: None,
+            };
+            assert_twin("publication.state.private.json", &private);
+            assert_eq!(
+                serde_json::to_string_pretty(&private).unwrap(),
+                include_str!("../../contracts/http/v1/fixtures/publication.state.private.json")
+                    .trim_end()
             );
         }
 
@@ -3932,6 +4072,7 @@ mod tests {
                 },
             );
             let request: RequestPublicRequest = parse("publication.request_public.request.json");
+            assert_eq!(request.review_level, None);
             assert_eq!(
                 (request.revision_id.as_str(), request.expected_generation),
                 (R2, 3)
@@ -3939,6 +4080,7 @@ mod tests {
             assert_twin(
                 "publication.request_public.response.json",
                 &RequestPublicResponse {
+                    review_level: None,
                     outcome: "submitted",
                     revision_id: R2.into(),
                     generation: 4,
@@ -3946,10 +4088,24 @@ mod tests {
                     replayed: false,
                 },
             );
+            let bot: RequestPublicRequest = parse("publication.request_public.bot.request.json");
+            assert_eq!(bot.review_level.as_deref(), Some("admin"));
+            assert_twin(
+                "publication.request_public.bot.response.json",
+                &RequestPublicResponse {
+                    review_level: Some("admin"),
+                    outcome: "submitted",
+                    revision_id: R2.into(),
+                    generation: 4,
+                    ticket_id: None,
+                    replayed: false,
+                },
+            );
             // A replay does not carry the ticket: the client reads the state instead.
             assert_twin(
                 "publication.request_public.response.replayed.json",
                 &RequestPublicResponse {
+                    review_level: None,
                     outcome: "submitted",
                     revision_id: R2.into(),
                     generation: 4,
@@ -3988,7 +4144,36 @@ mod tests {
         /// A client reconciles the right version because the refusal names the one that moved.
         #[test]
         fn publication_refusals_match_fixtures() {
+            use crate::domain::publication::BotSubmissionLimit;
+            let retry_at = time::OffsetDateTime::parse(
+                "2027-01-01T17:00:00Z",
+                &time::format_description::well_known::Rfc3339,
+            )
+            .unwrap();
             let cases = [
+                (
+                    "error.review_level_required.json",
+                    ApiError::ReviewLevelRequired,
+                    422,
+                ),
+                (
+                    "error.bot_images_forbidden.json",
+                    ApiError::BotImagesForbidden,
+                    422,
+                ),
+                (
+                    "error.bot_daily_submission_limit.json",
+                    ApiError::BotSubmissionLimited(BotSubmissionLimit::Daily {
+                        retry_at,
+                        retry_after_seconds: 60,
+                    }),
+                    429,
+                ),
+                (
+                    "error.bot_pending_submission_limit.json",
+                    ApiError::BotSubmissionLimited(BotSubmissionLimit::Pending { retry_at }),
+                    409,
+                ),
                 (
                     "error.snapshot_draft_conflict.json",
                     ApiError::SnapshotConflict {
@@ -4015,6 +4200,11 @@ mod tests {
                 (
                     "error.revision_rejected.json",
                     ApiError::RevisionRejected,
+                    409,
+                ),
+                (
+                    "error.review_level_requires_new_revision.json",
+                    ApiError::ReviewLevelRequiresNewRevision,
                     409,
                 ),
                 (

@@ -394,6 +394,7 @@ fn item_view(
             identities.get(actor).map_or_else(
                 || AuthorProjection::Unavailable {
                     label: crate::persistence::notification_reads::UNAVAILABLE_LABEL.into(),
+                    account_kind: None,
                 },
                 AuthorProjection::from,
             )

@@ -174,36 +174,6 @@ impl MembersStore {
         self.list.update(|list| list.patch(member));
         self.profile_cache.set(Some(member.clone()));
     }
-
-    pub fn hint_for(self, principal_id: &str) -> Option<String> {
-        let cached = self.profile_cache.with_untracked(|cache| {
-            cache
-                .as_ref()
-                .filter(|m| m.principal_id == principal_id)
-                .cloned()
-        });
-        let found = cached.or_else(|| {
-            self.list.with_untracked(|list| {
-                list.items()
-                    .iter()
-                    .find(|m| m.principal_id == principal_id)
-                    .cloned()
-            })
-        })?;
-        member_hint(&found)
-    }
-}
-
-pub fn member_hint(member: &api::Member) -> Option<String> {
-    if let Some(handle) = member.handle.as_deref().filter(|h| !h.is_empty()) {
-        return Some(format!("@{handle}"));
-    }
-    let name = member.display_name.trim();
-    if !name.is_empty() && !name.contains('@') {
-        Some(name.to_owned())
-    } else {
-        None
-    }
 }
 
 pub fn read_window_scroll_y() -> f64 {

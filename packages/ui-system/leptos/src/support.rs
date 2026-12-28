@@ -3,10 +3,15 @@
 
 use leptos::prelude::*;
 
-use crate::{
-    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DismissPolicy, Icon, IconButton,
-    IconName,
+use crate::action::{
+    ActionState, ActionSurface, Button, ButtonVariant, IconButton, IconButtonProps,
 };
+use crate::feedback::Dialog;
+use crate::icons::IconName;
+use crate::media::Icon;
+#[cfg(target_arch = "wasm32")]
+use crate::overlay::{self, Listener, Rule, hits, holds};
+use crate::state::DismissPolicy;
 
 /// A hoverable, persistent plain tooltip. The trigger keeps its own accessible name and
 /// references `id` only for additional description. Empty text suppresses a state-dependent
@@ -25,8 +30,6 @@ pub fn PlainTooltip(
     #[prop(optional)] fallback_state: Option<RwSignal<bool>>,
     #[prop(optional, into)] fallback_action: Option<Callback<()>>,
 ) -> impl IntoView {
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = prefer_above;
     let hovered = RwSignal::new(false);
     let focused = RwSignal::new(false);
     let touched = RwSignal::new(false);
@@ -39,90 +42,77 @@ pub fn PlainTooltip(
     });
     let anchor = NodeRef::<leptos::html::Span>::new();
     let tip = NodeRef::<leptos::html::Span>::new();
-    let show = move || {
-        // A newly unhidden fixed element has its static position until placement. Keep it
-        // out of pointer hit-testing in that frame so focus on pointerdown cannot steal the
-        // following pointerup (and the action's click).
-        positioned.set(false);
-        dismissed.set(false);
+    let dismiss = move || {
+        touched.set(false);
+        dismissed.set(true);
+    };
+    // Place in the frame after a change, once the layer has a size.
+    let settle = move || {
         #[cfg(target_arch = "wasm32")]
         request_animation_frame(move || {
             if visible.try_get_untracked().unwrap_or(false) {
-                let fits = place_tooltip(
-                    anchor,
-                    tip,
+                let must_fit = fallback_enabled && fallback_state.is_some();
+                let rule = Rule::Caption {
                     prefer_above,
-                    fallback_enabled && fallback_state.is_some(),
-                );
+                    must_fit,
+                };
+                let fits = place_tooltip(anchor, tip, rule);
                 if let Some(state) = fallback_state {
                     state.try_set(!fits);
                 }
                 positioned.try_set(fits);
             }
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = prefer_above;
+    };
+    let show = move || {
+        // A newly unhidden fixed element has its static position until placement. Keep it
+        // out of pointer hit-testing in that frame so focus on pointerdown cannot steal the
+        // following pointerup (and the action's click).
+        positioned.set(false);
+        dismissed.set(false);
+        settle();
     };
     #[cfg(target_arch = "wasm32")]
-    {
-        // Keyboard focus may scroll its target into view. Keep that tooltip anchored rather
-        // than dismissing it immediately after focus; never revive one dismissed by Escape.
-        // Pointer-only tooltips still close when the viewport moves.
-        use web_sys::wasm_bindgen::JsCast;
-        let outside = window_event_listener(leptos::ev::pointerdown, move |event| {
-            if (touch_disclosure || click_disclosure) && touched.get_untracked() {
-                let inside = event
-                    .target()
-                    .and_then(|target| target.dyn_into::<web_sys::Node>().ok())
-                    .is_some_and(|target| {
-                        anchor
-                            .get_untracked()
-                            .is_some_and(|anchor| anchor.contains(Some(&target)))
-                    });
-                if !inside {
-                    touched.set(false);
-                    dismissed.set(true);
+    overlay::while_open(visible.into(), move || {
+        let anchored =
+            move |event: &web_sys::Event, inside: fn(&web_sys::Event, &web_sys::Node) -> bool| {
+                anchor
+                    .get_untracked()
+                    .is_some_and(|anchor| inside(event, &anchor))
+            };
+        [
+            // The press that opened a disclosure is inside the anchor, so it cannot close it.
+            Listener::window("pointerdown", move |event| {
+                if touched.get_untracked() && !anchored(&event, hits) {
+                    dismiss();
                 }
-            }
-        });
-        // Pointer-only disclosure also needs Escape when focus is elsewhere.
-        Effect::new(move |_| {
-            if !visible.get() {
-                return;
-            }
-            let escape = window_event_listener(leptos::ev::keydown, move |event| {
-                if event.key() == "Escape" && !event.is_composing() {
-                    touched.set(false);
-                    dismissed.set(true);
+            }),
+            // Pointer-only disclosure also needs Escape when focus is elsewhere.
+            Listener::window("keydown", move |event| {
+                use leptos::wasm_bindgen::JsCast;
+                if event
+                    .dyn_ref::<leptos::ev::KeyboardEvent>()
+                    .is_some_and(|event| event.key() == "Escape" && !event.is_composing())
+                {
+                    dismiss();
                 }
-            });
-            on_cleanup(move || escape.remove());
-        });
-        let resize = window_event_listener(leptos::ev::resize, move |_| dismissed.set(true));
-        let scroll = window_event_listener(leptos::ev::scroll, move |_| {
-            if focused.get_untracked() && !dismissed.get_untracked() {
-                request_animation_frame(move || {
-                    if visible.try_get_untracked().unwrap_or(false) {
-                        let fits = place_tooltip(
-                            anchor,
-                            tip,
-                            prefer_above,
-                            fallback_enabled && fallback_state.is_some(),
-                        );
-                        if let Some(state) = fallback_state {
-                            state.try_set(!fits);
-                        }
-                        positioned.try_set(fits);
+            }),
+            Listener::window("resize", move |_| dismiss()),
+            // Keyboard focus may scroll its target into view: keep that tooltip anchored rather
+            // than dismissing it immediately after focus. A pointer-only one closes.
+            Listener::window("scroll", move |event| {
+                if anchored(&event, holds) {
+                    if focused.get_untracked() {
+                        settle();
+                    } else {
+                        dismiss();
                     }
-                });
-            } else {
-                dismissed.set(true);
-            }
-        });
-        on_cleanup(move || {
-            outside.remove();
-            resize.remove();
-            scroll.remove();
-        });
-    }
+                }
+            }),
+        ]
+    });
     view! {
         <span class="vk-ui-plain-tooltip" node_ref=anchor
             on:pointerdown=move |event| {
@@ -138,8 +128,7 @@ pub fn PlainTooltip(
                 }
                 if click_disclosure {
                     if touched.get_untracked() && !dismissed.get_untracked() {
-                        touched.set(false);
-                        dismissed.set(true);
+                        dismiss();
                     } else {
                         touched.set(true);
                         show();
@@ -180,8 +169,7 @@ pub fn PlainTooltip(
             on:focusout=move |_| focused.set(false)
             on:keydown=move |event| {
                 if event.key() == "Escape" && !event.is_composing() && visible.get_untracked() {
-                    touched.set(false);
-                    dismissed.set(true);
+                    dismiss();
                     event.prevent_default();
                     event.stop_propagation();
                 }
@@ -195,80 +183,27 @@ pub fn PlainTooltip(
     }
 }
 
+/// False when the rule refuses both sides; the layer then stays where it was, unseen.
 #[cfg(target_arch = "wasm32")]
 fn place_tooltip(
     anchor: NodeRef<leptos::html::Span>,
     tip: NodeRef<leptos::html::Span>,
-    prefer_above: bool,
-    strict_fit: bool,
+    rule: Rule,
 ) -> bool {
-    if let (Some(anchor), Some(tip)) = (
+    let (Some(anchor), Some(tip)) = (
         anchor.try_get_untracked().flatten(),
         tip.try_get_untracked().flatten(),
-    ) {
-        let rect = anchor.get_bounding_client_rect();
-        let size = tip.get_bounding_client_rect();
-        // The layout viewport excludes a classic vertical scrollbar, unlike innerWidth.
-        let width = document()
-            .document_element()
-            .map(|root| f64::from(root.client_width()))
-            .filter(|width| *width > 0.0)
-            .or_else(|| window().inner_width().ok().and_then(|v| v.as_f64()))
-            .unwrap_or(320.0);
-        let height = window()
-            .inner_height()
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(600.0);
-        // A visible bottom navigation bar covers the lower part of the layout viewport.
-        // Keep the tooltip in the usable region so it does not intercept navigation.
-        let height = document()
-            .query_selector(".vk-ui-bottom-nav")
-            .ok()
-            .flatten()
-            .map(|nav| nav.get_bounding_client_rect())
-            .filter(|bar| {
-                bar.width() > 0.0
-                    && bar.height() > 0.0
-                    && bar.top() > 0.0
-                    && bar.top() < height
-                    && bar.bottom() >= height - 1.0
-                    && bar.left() <= 0.0
-                    && bar.right() >= width - 1.0
-            })
-            .map_or(height, |bar| bar.top());
-        let x = (rect.left() + (rect.width() - size.width()) / 2.0)
-            .max(8.0)
-            .min((width - size.width() - 8.0).max(8.0));
-        // Keep a grouped disclosure clear of adjacent controls even when the
-        // group wraps. Stay horizontally aligned with the actual invoker.
-        let bounds = anchor
-            .closest("[data-tooltip-group]")
-            .ok()
-            .flatten()
-            .map_or(rect, |group| group.get_bounding_client_rect());
-        let fits_above = bounds.top() >= size.height() + 8.0;
-        let fits_below = bounds.bottom() + size.height() <= height - 8.0;
-        if strict_fit && !fits_above && !fits_below {
-            return false;
-        }
-        let above = fits_above
-            && (prefer_above
-                || (strict_fit && !fits_below)
-                || bounds.bottom() + size.height() > height);
-        let y = if above {
-            bounds.top() - size.height()
-        } else {
-            bounds.bottom()
-        };
-        let style = web_sys::HtmlElement::style(&tip);
-        let _ = style.set_property("left", &format!("{x}px"));
-        let y = y.max(8.0).min((height - size.height() - 8.0).max(8.0));
-        let _ = style.set_property("top", &format!("{y}px"));
-        let _ = tip.set_attribute("data-side", if above { "above" } else { "below" });
-        return true;
+    ) else {
+        return false;
+    };
+    let mut around = overlay::edges(&anchor);
+    // Keep a grouped disclosure clear of adjacent controls even when the
+    // group wraps. Stay horizontally aligned with the actual invoker.
+    if let Ok(Some(group)) = anchor.closest("[data-tooltip-group]") {
+        let group = overlay::edges(&group);
+        (around.top, around.bottom) = (group.top, group.bottom);
     }
-    false
+    overlay::anchor_to(&tip, around, rule).is_some()
 }
 
 /// Named IconButton with the shared tooltip. A required stable ID makes the SSR relationship
@@ -297,7 +232,7 @@ pub fn TooltipIconButton(
     let dialog_title = label.clone();
     let dialog_text = text.clone();
     let dialog_id = format!("{id}-dialog");
-    let mut button = crate::action::IconButtonProps::builder()
+    let mut button = IconButtonProps::builder()
         .id(id)
         .icon(icon)
         .label(label)

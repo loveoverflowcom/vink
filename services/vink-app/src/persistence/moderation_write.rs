@@ -3,7 +3,8 @@
 //!
 //! Lock order (same as the author commands in `publication.rs`, discussion and endorsement):
 //! `publications` FOR UPDATE -> `work_publications` FOR UPDATE -> `works` FOR SHARE ->
-//! `principals` FOR UPDATE (standing fence) -> `moderation_automation_state` FOR SHARE ->
+//! `principals` FOR UPDATE (standing fence of the actor, and of a bot author a person decides on,
+//! in ascending ID order) -> `moderation_automation_state` FOR SHARE ->
 //! `work_evaluation_jobs` FOR UPDATE -> `moderation_cases` FOR UPDATE. Every path that touches
 //! a work's moderation takes the prefix it needs in this order, so no two paths wait on each
 //! other in opposite directions. `work_publications` always has a row once a revision was
@@ -15,15 +16,17 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::postgres::{classify, integrity};
+use super::principal::locked_standing;
 use crate::application::ports::StoreError;
 use crate::domain::ids::{AppealId, CaseId, EvaluationId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{AuthorityBasis, ModerationDirectory};
 use crate::domain::moderation::case::{CaseOrigin, CaseState, CaseVerdict, ReviewCase};
 use crate::domain::moderation::{
-    AdminVerdict, DecisionProvenance, JobState, NeedsAdminCause, RevisionDecisionFacts,
-    WorkModerationFacts,
+    AdminVerdict, DecisionProvenance, JobState, NeedsAdminCause, ReviewLevel,
+    RevisionDecisionFacts, WorkModerationFacts,
 };
 use crate::domain::notification::{Conclusion, WorkDecisionFacts, work_decided};
+use crate::domain::principal::{PrincipalKind, Standing};
 use crate::domain::publication::{Moderation, PointerEffect, PublicationFacts};
 
 /// Take the work prefix of the lock order. Returns the owner, or `None` for an unknown work.
@@ -90,6 +93,84 @@ pub(crate) async fn write_publication_pointers(
     Ok(())
 }
 
+/// Verify in Rust (CHOICE-03 A, paired with the `publications_review_level_check` trigger) that a
+/// bot work or non-automatic review-level target is only published with a qualifying human approval.
+/// A suspended bot publishes nothing (Q7). Every command refuses earlier with its own answer and
+/// already holds this row; the check here stops a later path that forgets to ask.
+async fn verify_pointer_review_level(
+    conn: &mut PgConnection,
+    work: WorkId,
+    revision: RevisionId,
+) -> Result<(), StoreError> {
+    let owner_row: Option<(Uuid, String, String)> = query_as(
+        "SELECT w.owner_id, pr.kind, COALESCE(wp.min_review_level, 'automatic')
+           FROM works w
+           JOIN principals pr ON pr.id = w.owner_id
+           LEFT JOIN work_publications wp ON wp.work_id = w.id
+          WHERE w.id = $1",
+    )
+    .bind(work.as_uuid())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(classify)?;
+    let Some((owner, raw_kind, raw_work_level)) = owner_row else {
+        return Err(integrity("publication pointer for unknown work", work));
+    };
+    let owner_kind = PrincipalKind::parse(&raw_kind)
+        .ok_or_else(|| integrity("stored principal kind", raw_kind))?;
+    let work_level = ReviewLevel::parse(&raw_work_level)
+        .ok_or_else(|| integrity("stored work review level", raw_work_level))?;
+    if owner_kind == PrincipalKind::Bot
+        && locked_standing(&mut *conn, PrincipalId::from_uuid(owner)).await? != Standing::Active
+    {
+        return Err(integrity("publication pointer of a suspended bot", work));
+    }
+
+    let rev_row: Option<(String, Option<String>, Option<String>, String)> = query_as(
+        "SELECT moderation, provenance_kind, admin_verdict, review_level
+           FROM work_revision_moderation
+          WHERE work_id = $1 AND revision_id = $2",
+    )
+    .bind(work.as_uuid())
+    .bind(revision.as_uuid())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(classify)?;
+    let rev_level = match &rev_row {
+        Some((_, _, _, raw)) => {
+            ReviewLevel::parse(raw).ok_or_else(|| integrity("stored revision review level", raw))?
+        }
+        None => ReviewLevel::Automatic,
+    };
+    let required = work_level.effective(rev_level, owner_kind);
+    if !required.requires_human() {
+        return Ok(());
+    }
+    let satisfied = rev_row
+        .as_ref()
+        .is_some_and(|(moderation, prov, verdict, _)| {
+            moderation == "approved"
+                && verdict.as_deref() == Some("approve")
+                && match required {
+                    ReviewLevel::Automatic => true,
+                    ReviewLevel::Moderator => {
+                        matches!(prov.as_deref(), Some("moderator" | "admin"))
+                    }
+                    ReviewLevel::Admin => prov.as_deref() == Some("admin"),
+                }
+        });
+    if !satisfied {
+        return Err(integrity(
+            "publication pointer blocked by review level",
+            format!(
+                "work={work} revision={revision} required={}",
+                required.as_str()
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Apply the pointer effect on the public projection, with the metadata frozen on the revision.
 pub(crate) async fn apply_pointer_effect(
     conn: &mut PgConnection,
@@ -98,6 +179,7 @@ pub(crate) async fn apply_pointer_effect(
 ) -> Result<(), StoreError> {
     match effect {
         PointerEffect::Set(p) => {
+            verify_pointer_review_level(conn, work, p.revision).await?;
             let meta_id: Option<Uuid> = query_scalar(
                 "SELECT metadata_snapshot_id FROM revisions WHERE id = $1 AND work_id = $2",
             )
@@ -232,6 +314,7 @@ pub(crate) async fn write_decision(
     let mut verdict = None;
     let mut reason = None;
     let mut grant = None;
+    let mut reason_kind = None;
     match &decision.provenance {
         None => {}
         Some(DecisionProvenance::AiApproved) => kind = Some("ai_approved"),
@@ -252,6 +335,7 @@ pub(crate) async fn write_decision(
             actor = Some(a.as_uuid());
             verdict = Some(verdict_str(*v));
             reason = Some(r.as_str().to_owned());
+            reason_kind = r.kind().map(|kind| kind.as_str());
         }
         Some(DecisionProvenance::Moderator {
             actor: a,
@@ -263,6 +347,7 @@ pub(crate) async fn write_decision(
             actor = Some(a.as_uuid());
             verdict = Some(verdict_str(*v));
             reason = Some(r.as_str().to_owned());
+            reason_kind = r.kind().map(|kind| kind.as_str());
             grant = Some(g.as_uuid());
         }
         Some(DecisionProvenance::PolicyRereview) => kind = Some("policy_rereview"),
@@ -274,11 +359,11 @@ pub(crate) async fn write_decision(
     query(
         "INSERT INTO work_revision_decision_history
             (id, work_id, revision_id, decision_version, moderation, policy_version,
-             provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
-             moderator_grant_id, reason, created_at, legacy_evidence)
+             review_level, provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
+             moderator_grant_id, reason, reason_kind, created_at, legacy_evidence)
          SELECT $4, work_id, revision_id, decision_version, moderation, policy_version,
-                provenance_kind, policy_reason_code, needs_admin_cause, admin_actor,
-                moderator_grant_id, admin_reason, updated_at, true
+                review_level, provenance_kind, policy_reason_code, needs_admin_cause, admin_actor,
+                moderator_grant_id, admin_reason, reason_kind, updated_at, true
            FROM work_revision_moderation
           WHERE work_id = $1 AND revision_id = $2 AND decision_version < $3
          ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
@@ -294,21 +379,27 @@ pub(crate) async fn write_decision(
     query(
         "INSERT INTO work_revision_moderation (
              work_id, revision_id, decision_version, moderation, policy_version,
-             provenance_kind, policy_reason_code, needs_admin_cause,
-             admin_actor, admin_verdict, admin_reason, moderator_grant_id,
+             review_level, provenance_kind, policy_reason_code, needs_admin_cause,
+             admin_actor, admin_verdict, admin_reason, moderator_grant_id, reason_kind,
              created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+         VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12, $14, now(), now())
          ON CONFLICT (work_id, revision_id) DO UPDATE SET
              decision_version = EXCLUDED.decision_version,
              moderation = EXCLUDED.moderation,
              policy_version = EXCLUDED.policy_version,
+             review_level = CASE
+                 WHEN review_level_rank(work_revision_moderation.review_level) < review_level_rank(EXCLUDED.review_level)
+                     THEN EXCLUDED.review_level
+                 ELSE work_revision_moderation.review_level
+             END,
              provenance_kind = EXCLUDED.provenance_kind,
              policy_reason_code = EXCLUDED.policy_reason_code,
              needs_admin_cause = EXCLUDED.needs_admin_cause,
              admin_actor = EXCLUDED.admin_actor,
              admin_verdict = EXCLUDED.admin_verdict,
              admin_reason = EXCLUDED.admin_reason,
+             reason_kind = EXCLUDED.reason_kind,
              moderator_grant_id = EXCLUDED.moderator_grant_id,
              updated_at = now()",
     )
@@ -324,6 +415,8 @@ pub(crate) async fn write_decision(
     .bind(verdict)
     .bind(reason.as_deref())
     .bind(grant)
+    .bind(decision.review_level.as_str())
+    .bind(reason_kind)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
@@ -332,12 +425,12 @@ pub(crate) async fn write_decision(
     let inserted = query(
         "INSERT INTO work_revision_decision_history (
              id, work_id, revision_id, decision_version, moderation, policy_version,
-             provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
+             review_level, provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
              moderator_grant_id, reason, evaluation_id, case_id, appeal_id, evaluator_message,
-             is_correction, publicly_withdrawn, evaluator_kind, evaluator_model, created_at
+             is_correction, publicly_withdrawn, evaluator_kind, evaluator_model, reason_kind, created_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                 $17, $18, $19, $20, now())
+         VALUES ($1, $2, $3, $4, $5, $6, $21, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                 $17, $18, $19, $20, $22, now())
          ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
     )
     .bind(Uuid::now_v7())
@@ -360,6 +453,8 @@ pub(crate) async fn write_decision(
     .bind(source.publicly_withdrawn)
     .bind(source.evaluator_kind)
     .bind(source.evaluator_model)
+    .bind(decision.review_level.as_str())
+    .bind(reason_kind)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
@@ -443,6 +538,10 @@ pub(crate) async fn open_work_case(
         .iter()
         .find(|r| r.revision == revision)
         .ok_or_else(|| integrity("case for undecided revision facts", revision))?;
+    // A resubmission may raise the level without changing the decision version. In
+    // the same work transaction, fence the old Product claim on this exact pending
+    // revision. Never disturb a Staff claim or an intervention on a different pointer.
+    let admin_only = moderation.min_review_level.max(decision.review_level) == ReviewLevel::Admin;
     query(
         "INSERT INTO moderation_cases (
              id, subject_kind, work_id, revision_id, content_digest, decision_version,
@@ -451,7 +550,10 @@ pub(crate) async fn open_work_case(
          )
          VALUES ($1, 'work_revision', $2, $3, $4, $5, $6, $6, $7, 1, 'queued', now(), now())
          ON CONFLICT (work_id, revision_id) WHERE (state IN ('queued', 'claimed', 'escalated') AND subject_kind = 'work_revision')
-         DO NOTHING",
+         DO UPDATE SET state = 'queued', version = moderation_cases.version + 1,
+                       claimed_by = NULL, claimed_basis_kind = NULL, claimed_basis_grant_id = NULL,
+                       updated_at = now()
+         WHERE $8 AND moderation_cases.state = 'claimed' AND moderation_cases.claimed_basis_kind = 'grant'",
     )
     .bind(Uuid::now_v7())
     .bind(moderation.work.as_uuid())
@@ -460,6 +562,7 @@ pub(crate) async fn open_work_case(
     .bind(decision.version.get())
     .bind(owner.as_uuid())
     .bind(origin_str(origin))
+    .bind(admin_only)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
@@ -647,4 +750,119 @@ pub(crate) async fn reroute_open_jobs(
         .map_err(classify)?;
     }
     Ok(count)
+}
+
+/// Close open or leased evaluation jobs belonging to bots or works/revisions whose review level
+/// is above `automatic` (AC-02). Still-submitted undecided revisions receive a `human_policy` case.
+pub(crate) async fn reroute_non_automatic_jobs(
+    conn: &mut PgConnection,
+    work: Option<Uuid>,
+    job: Option<Uuid>,
+) -> Result<i64, StoreError> {
+    // Automation changes hold the global fence. Workers hold the work lock and
+    // pass a single work id. Count all closed jobs, even if no case is due.
+    let closed: i64 = query_scalar(
+        "WITH target_jobs AS (
+             SELECT j.id,
+                    EXISTS (
+                        SELECT 1 FROM work_review_targets t
+                         WHERE t.work_id = j.work_id AND t.revision_id = j.revision_id
+                           AND t.content_hash = j.content_digest AND t.submitted
+                    ) AS is_submitted
+               FROM work_evaluation_jobs j
+               JOIN works w ON w.id = j.work_id
+               JOIN principals pr ON pr.id = w.owner_id
+               LEFT JOIN work_publications wp ON wp.work_id = j.work_id
+               LEFT JOIN work_revision_moderation m
+                 ON m.work_id = j.work_id AND m.revision_id = j.revision_id
+              WHERE ($1::uuid IS NULL OR j.work_id = $1)
+                AND ($2::uuid IS NULL OR j.id = $2)
+                AND j.state IN ('open', 'leased')
+                AND (pr.kind = 'bot'
+                     OR COALESCE(wp.min_review_level, 'automatic') <> 'automatic'
+                     OR COALESCE(m.review_level, 'automatic') <> 'automatic')
+         ),
+         closed AS (
+             UPDATE work_evaluation_jobs j
+                SET state = CASE WHEN tj.is_submitted THEN 'rerouted' ELSE 'withdrawn' END,
+                    lease_expires_at = NULL,
+                    updated_at = now()
+               FROM target_jobs tj
+              WHERE j.id = tj.id AND j.state IN ('open', 'leased')
+          RETURNING j.work_id, j.revision_id, j.content_digest, tj.is_submitted
+         ), queued AS (
+             INSERT INTO moderation_cases (
+                 id, subject_kind, work_id, revision_id, content_digest, decision_version,
+                 target_content_owner, target_work_owner, origin, version, state,
+                 created_at, updated_at
+             )
+             SELECT gen_random_uuid(), 'work_revision', c.work_id, c.revision_id,
+                    c.content_digest, m.decision_version, w.owner_id, w.owner_id,
+                    'human_policy', 1, 'queued', now(), now()
+               FROM closed c
+               JOIN works w ON w.id = c.work_id
+               JOIN work_revision_moderation m
+                 ON m.work_id = c.work_id AND m.revision_id = c.revision_id
+              WHERE c.is_submitted AND m.moderation = 'pending' AND m.provenance_kind IS NULL
+             ON CONFLICT (work_id, revision_id) WHERE (state IN ('queued', 'claimed', 'escalated') AND subject_kind = 'work_revision')
+             DO NOTHING
+         )
+         SELECT count(*) FROM closed",
+    )
+    .bind(work)
+    .bind(job)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(classify)?;
+    Ok(closed)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    fn visit(dir: &Path, hits: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                visit(&path, hits);
+                continue;
+            }
+            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                continue;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name == "dev_seed.rs" || name == "tests.rs" {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let prod = text.split("\n#[cfg(test)]\n").next().unwrap_or(&text);
+            let insert_needle = concat!("INSERT ", "INTO publications");
+            let update_needle = concat!("UPDATE ", "publications");
+            let has_write = prod.contains(insert_needle) || prod.contains(update_needle);
+            if has_write {
+                hits.push(path.display().to_string());
+            }
+        }
+    }
+
+    #[test]
+    fn apply_pointer_effect_is_the_only_runtime_writer_to_publications() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("services/vink-app directory")
+            .join("src");
+        let mut hits = Vec::new();
+        visit(&src, &mut hits);
+        assert_eq!(hits.len(), 1, "unexpected publications writers: {hits:?}");
+        assert!(
+            hits[0].ends_with("persistence/moderation_write.rs"),
+            "sole writer must be persistence/moderation_write.rs, got {hits:?}"
+        );
+    }
 }

@@ -85,7 +85,27 @@ fn load(root: &Path, registry: &Registry) -> Result<BTreeMap<String, Document>, 
             return Err(format!("duplicate scope {domain}"));
         }
     }
+    check_decision_owners(registry, &docs)?;
     Ok(docs)
+}
+
+/// A decision whose domain no specification lists would be missing from every generated page.
+fn check_decision_owners(
+    registry: &Registry,
+    docs: &BTreeMap<String, Document>,
+) -> Result<(), String> {
+    for (key, entry) in &registry.entries {
+        let domain = &entry.content.domain;
+        if !docs
+            .values()
+            .any(|doc| doc.data.decision_domains.contains(domain))
+        {
+            return Err(format!(
+                "{key}: no specification lists decision domain {domain} in decision_domains"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn check_packages(root: &Path, docs: &BTreeMap<String, Document>) -> Result<(), String> {

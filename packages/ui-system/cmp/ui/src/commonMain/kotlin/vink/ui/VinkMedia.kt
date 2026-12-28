@@ -53,8 +53,13 @@ enum class IconSize(val dp: Dp) { Small(VinkDimens.SizeIconSm), Medium(VinkDimen
 
 private val vectors = mutableMapOf<IconName, ImageVector>()
 
-/** The registry path as a vector; built once per icon. */
-fun IconName.vector(): ImageVector = vectors.getOrPut(this) {
+/** Default glyph for actions, including pressed and pending states. */
+fun IconName.outlined(): IconName = glyph()
+
+/** The default vector, cached by rendered glyph. */
+fun IconName.vector(): ImageVector = outlined().registryVector()
+
+private fun IconName.registryVector(): ImageVector = vectors.getOrPut(this) {
     ImageVector.Builder(id, VinkDimens.SizeIcon, VinkDimens.SizeIcon, VinkIconSource.VIEWPORT, VinkIconSource.VIEWPORT)
         .addPath(addPathNodes(path), fill = SolidColor(Color.Black))
         .build()
@@ -64,6 +69,12 @@ fun IconName.vector(): ImageVector = vectors.getOrPut(this) {
 @Composable
 fun VinkIcon(name: IconName, modifier: Modifier = Modifier, label: String? = null, size: IconSize = IconSize.Medium, tint: Color = LocalContentColor.current) {
     Icon(name.vector(), contentDescription = label, modifier = modifier.size(size.dp), tint = tint)
+}
+
+/** Selection belongs to the navigation host. Other controls always use the outlined vector. */
+@Composable
+internal fun NavigationIcon(name: IconName, selected: Boolean) {
+    Icon(name.glyph(selectedNavigation = selected).registryVector(), contentDescription = null, modifier = Modifier.size(IconSize.Medium.dp))
 }
 
 /** A decoded image the host resolved. Only [Ready] shows; a decode failure is the host's [Failed]. */

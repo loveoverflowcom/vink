@@ -56,11 +56,14 @@ fn access(standing: &Standing, scope: Option<String>) -> Access {
 
 #[component]
 pub(crate) fn ReviewQueue() -> impl IntoView {
-    guarded("vk-mod-queue", |_viewer, _refused| {
+    guarded("vk-mod-queue", |viewer, refused| {
         #[cfg(feature = "browser")]
-        return view! { <queue::Queue viewer=_viewer refused=_refused /> }.into_any();
+        return view! { <queue::Queue viewer refused /> }.into_any();
         #[cfg(not(feature = "browser"))]
-        ().into_any()
+        {
+            let _ = (viewer, refused);
+            ().into_any()
+        }
     })
 }
 
@@ -68,13 +71,13 @@ pub(crate) fn ReviewQueue() -> impl IntoView {
 pub(crate) fn ReviewCase() -> impl IntoView {
     let params = leptos_router::hooks::use_params_map();
     let id = Memo::new(move |_| params.with(|params| params.get("id").unwrap_or_default()));
-    guarded("vk-mod-case", move |_viewer, _refused| {
+    guarded("vk-mod-case", move |viewer, refused| {
         let id = id.get();
         #[cfg(feature = "browser")]
-        return view! { <case::Case viewer=_viewer id refused=_refused /> }.into_any();
+        return view! { <case::Case viewer id refused /> }.into_any();
         #[cfg(not(feature = "browser"))]
         {
-            let _ = id;
+            let _ = (viewer, id, refused);
             ().into_any()
         }
     })

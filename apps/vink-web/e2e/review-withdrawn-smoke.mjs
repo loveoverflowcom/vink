@@ -181,37 +181,36 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const expectEdit = Boolean(liveDecision?.action_required) && !liveReview.body.appeals.some(a => a.revision_id === revision && a.decision_version === liveDecision.decision_version);
   const reviewLayout = await page.eval(`(() => {
     const dialog=document.querySelector('#desk-review'), title=document.querySelector('#desk-review-title'), close=document.querySelector('#desk-review-close');
-    const status=document.querySelector('#desk-review-content .vk-review-status'), pub=document.querySelector('#review-publication'), name=document.querySelector('#review-work-title');
+    const status=document.querySelector('#desk-review-content .vk-review-status'), pub=document.querySelector('#review-publication'), name=document.querySelector('#review-work-title'), who=document.querySelector('.vk-review-responder');
     const reason=document.querySelector('#desk-review-content .vk-review-message'), action=document.querySelector('[id^="start-appeal"]'), edit=document.querySelector('#review-edit');
-    const a=title.getBoundingClientRect(), b=close.getBoundingClientRect(), s=status.getBoundingClientRect(), n=name.getBoundingClientRect(), m=reason.getBoundingClientRect(), c=action.getBoundingClientRect();
-    const titleStyle=getComputedStyle(title), statusStyle=getComputedStyle(status), nameStyle=getComputedStyle(name);
-    const linksText=[...document.querySelectorAll('#review-actions, .vk-review-links')].map(el => el.innerText).join(' ');
-    return {header:title.textContent.trim(), titleSize:titleStyle.fontSize, titleWeight:titleStyle.fontWeight,
-      statusSize:statusStyle.fontSize, nameSize:parseFloat(nameStyle.fontSize),
-      sameRow:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<12, closeWidth:b.width, closeHeight:b.height, width:dialog.getBoundingClientRect().width,
-      badgesBeforeName:s.bottom<=n.top+1 && pub.getBoundingClientRect().bottom<=n.top+1,
+    const b=close.getBoundingClientRect(), s=status.getBoundingClientRect(), n=name.getBoundingClientRect(), m=reason.getBoundingClientRect(), c=action.getBoundingClientRect();
+    const statusStyle=getComputedStyle(status), nameStyle=getComputedStyle(name);
+    const linksText=[...document.querySelectorAll('#review-actions, .vk-review-more__links')].map(el => el.innerText).join(' ');
+    return {header:title.textContent.trim(), statusSize:statusStyle.fontSize, nameSize:parseFloat(nameStyle.fontSize), nameWeight:nameStyle.fontWeight,
+      sameRow:Math.abs((s.top+s.bottom)-(b.top+b.bottom))<12, clear:pub.getBoundingClientRect().right<=b.left+1, closeWidth:b.width, closeHeight:b.height, width:dialog.getBoundingClientRect().width,
+      resultNamePublic:s.bottom<=n.top+1 && pub.getBoundingClientRect().bottom<=n.top+1,
       messageAfterName:m.top>=n.bottom-1, actionAfterMessage:c.top>=m.bottom-1, actionHeight:c.height,
       noField:!document.querySelector('[id^="appeal-reason"]'), filled:action.classList.contains('vk-ui-button--filled'), radius:parseFloat(getComputedStyle(action).borderRadius),
-      message:reason.querySelector('.vk-review-message__text')?.textContent.trim(), label:reason.querySelector('.vk-review-message__label')?.textContent,
+      message:reason.querySelector('.vk-review-message__text')?.textContent.trim(), who:[who?.dataset.source, who?.querySelector('#review-responder')?.innerText.trim(), who?.querySelectorAll('a').length],
       edit:edit?.getAttribute('href') ?? null, editFirst:!edit || Boolean(edit.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING),
       submitted:document.querySelector('#review-submitted')?.getAttribute('href'),
-      submittedHeight:document.querySelector('#review-submitted')?.getBoundingClientRect().height ?? 0,
+      submittedInMore:Boolean(document.querySelector('#review-more #review-submitted')), more:document.querySelector('#review-more-toggle').getBoundingClientRect().height,
       publicPage:Boolean(document.querySelector('#review-public-page')),
       strayDot:/(^|\\s)·(\\s|$)/.test(linksText),
       leaked:document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(revision)})};
   })()`);
-  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.titleSize === '14px' && reviewLayout.titleWeight === '600' &&
-    reviewLayout.nameSize === 24 && parseFloat(reviewLayout.statusSize) < reviewLayout.nameSize &&
-    reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 &&
-    reviewLayout.width >= 520 && reviewLayout.width <= 560 &&
-    reviewLayout.badgesBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage &&
-    reviewLayout.actionHeight >= 44 && reviewLayout.submittedHeight >= 44 && reviewLayout.noField &&
-    reviewLayout.filled === !expectEdit && reviewLayout.radius >= 12 && reviewLayout.message &&
-    reviewLayout.label === 'Lời nhắn kiểm duyệt' && !reviewLayout.strayDot && !reviewLayout.leaked,
-    `#1154 AC-01 Desk overlay: 14/600 title, two badges, 24px work title, notes and actions in 520-560px frame ${JSON.stringify(reviewLayout)}`);
+  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.nameSize === 26 && reviewLayout.nameWeight === '600' && reviewLayout.statusSize === '15px' &&
+    reviewLayout.sameRow && reviewLayout.clear && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 && reviewLayout.width === 480 &&
+    reviewLayout.resultNamePublic && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage &&
+    reviewLayout.actionHeight >= 48 && reviewLayout.more >= 44 && reviewLayout.noField &&
+    reviewLayout.filled === !expectEdit && reviewLayout.radius >= 24 && reviewLayout.message && !reviewLayout.strayDot && !reviewLayout.leaked,
+    `#1372 AC-05 Desk overlay: chip, public state and Close on one row, 26px work title, response and pill actions in a 480px frame ${JSON.stringify(reviewLayout)}`);
+  // The granted reviewer of this journey never opened a public profile.
+  check(JSON.stringify(reviewLayout.who) === JSON.stringify(['moderator', 'Moderator', 0]) && liveDecision?.decided_by === 'moderator' && !('reviewer' in liveDecision),
+    `#1372 AC-03 a Moderator without a public profile is the role alone, in the API and on screen ${JSON.stringify(reviewLayout.who)}`);
   check(reviewLayout.edit === (expectEdit ? `/desk/${work}` : null) && reviewLayout.editFirst &&
-    reviewLayout.submitted === `/desk/${work}/revisions/${revision}` && !reviewLayout.publicPage,
-    `#1154 AC-02 Sửa bài matches action_required (${expectEdit}); Xem bản đã gửi names the revision; a removed work has no Reader link ${JSON.stringify(reviewLayout)}`);
+    reviewLayout.submitted === `/desk/${work}/revisions/${revision}` && reviewLayout.submittedInMore && !reviewLayout.publicPage,
+    `#1372 AC-07 Sửa bài matches action_required (${expectEdit}); Xem thêm opens the submitted revision; a removed work has no Reader link ${JSON.stringify(reviewLayout)}`);
   // Keep the original decision visible in a second tab while the first files the appeal.
   const stale = await openPage();
   await stale.viewport(390, 844);
@@ -327,6 +326,8 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     ownReview.body.decisions.some(d => d.revision_id === revision && d.is_current && d.outcome === 'approved') &&
     ownReview.body.appeals.some(a => a.id === appeal.id && a.decision_version === appeal.decision_version && a.state === 'reversed'),
     'the author review pairs the public pointer, exact decision history and resolved appeal');
+  const concluded = ownReview.body.decisions.find(d => d.revision_id === revision && d.is_current);
+  check(concluded.decided_by === 'admin' && !('reviewer' in concluded), `#1372 AC-01/02 the Admin who concluded the appeal is a source without a name ${JSON.stringify(concluded)}`);
   check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'another Product principal cannot read the private author review');
   // Presentation-only legacy fixture: retain the real response and appeal, but omit its
   // old decision record. This does not claim the real server returned legacy data.
@@ -347,9 +348,9 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   await page.send('Fetch.enable', {patterns:[{urlPattern:`*${reviewPath}*`,requestStage:'Request'}]});
   try {
     await page.goto(`${author.base}/desk?review=${work}`);
-    await page.waitFor("document.querySelector('#desk-review-history-toggle')", 'legacy fixture has meaningful history');
-    await page.click('#desk-review-history-toggle');
-    check(await page.eval("!document.querySelector('#desk-review-history').hidden && document.querySelector('#desk-review-history').innerText.includes('Đã chấp nhận xem xét lại') && !document.querySelector('#desk-review-history :is([id^=file-appeal],[id^=start-appeal])')"),
+    await page.waitFor("document.querySelector('#review-more-toggle')?.checkVisibility()", 'legacy fixture has meaningful history');
+    await page.click('#review-more-toggle');
+    check(await page.eval("document.querySelector('#desk-review-history').checkVisibility() && document.querySelector('#desk-review-history').innerText.includes('Đã chấp nhận xem xét lại') && !document.querySelector('#desk-review-history :is([id^=file-appeal],[id^=start-appeal])')"),
       '#706 labelled legacy fixture preserves the appeal without inventing another action');
     await page.capture('review-history-legacy-fixture');
   } finally {
@@ -363,18 +364,18 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     && document.querySelector('#desk-review-content').innerText.includes('Đã chấp nhận xem xét lại')
     && !document.querySelector('[id^="file-appeal"],[id^="start-appeal"],#review-edit')
     && document.querySelector('#review-superseded')?.textContent === 'Quyết định trước đây'
-    && document.querySelector('#review-current-state')?.textContent === 'Kết quả hiện tại của bản này: Đã duyệt'`), '#1003 AC-04 the old decision keeps its reason and resolved appeal, names the revision\'s current result and offers no action');
+    && document.querySelector('#review-current-state')?.textContent === 'Bản này hiện đã được duyệt.'`), '#1003 AC-04 the old decision keeps its reason and resolved appeal, names the revision\'s current result and offers no action');
   const historySelector = '#desk-review-history';
-  const historyToggle = '#desk-review-history-toggle';
-  const historyOpen = `(document.querySelector('${historySelector}') && !document.querySelector('${historySelector}').hidden)`;
-  check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'), t=document.querySelector('${historyToggle}'); return d && d.hidden && t.textContent.includes('Lịch sử kiểm duyệt')
-      && t.querySelector('.vk-review-history__count')?.textContent === d.querySelectorAll('.vk-review-history__entry').length + ' mục' && t.querySelector('[data-icon="history"]'); })()`),
-    '#706 newer decision is in a collapsed history for the old exact target');
+  const historyToggle = '#review-more-toggle';
+  const historyOpen = `Boolean(document.querySelector('${historySelector}')?.checkVisibility())`;
+  check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'), t=document.querySelector('${historyToggle}'); return d && !d.checkVisibility() && t.checkVisibility() && t.innerText.trim() === 'Xem thêm'
+      && d.getAttribute('aria-labelledby') === 'desk-review-history-title' && document.querySelector('#desk-review-history-title').textContent === 'Các lần trước' && d.querySelectorAll('.vk-review-history__entry').length === 2; })()`),
+    '#706 the first approval and the newer decision wait under Xem thêm for the old exact target');
   const historyPresentation = await page.eval(`(() => { const t=document.querySelector('${historyToggle}'), c=t.querySelector('.vk-review__chevron'); return {chevron:!!c.querySelector('[data-icon="expand-more"]'), height:t.getBoundingClientRect().height, rotation:new DOMMatrixReadOnly(getComputedStyle(c).transform).m11}; })()`);
   check(historyPresentation.chevron && historyPresentation.height >= 44 && historyPresentation.rotation > 0.99,
     `#477 exact history toggle is a full-size action with a collapsed chevron ${JSON.stringify(historyPresentation)}`);
   const collapsedAX = await historyAX(page, historyToggle);
-  check(collapsedAX.name?.includes('Lịch sử') && collapsedAX.expanded === false,
+  check(collapsedAX.name?.includes('Xem thêm') && collapsedAX.expanded === false,
     '#706 exact history exposes its name and collapsed state in Chrome AX');
   const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
   const historyLocation = await page.eval('location.href');
@@ -383,7 +384,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   await page.waitFor(historyOpen, 'Enter expands history');
   await page.waitFor(`new DOMMatrixReadOnly(getComputedStyle(document.querySelector('${historyToggle} .vk-review__chevron')).transform).m11 < -0.99`, '#706 expanded chevron rotates');
   const expandedAX = await historyAX(page, historyToggle);
-  check(expandedAX.name?.includes('Lịch sử') && expandedAX.expanded === true,
+  check(expandedAX.name?.includes('Thu gọn') && expandedAX.expanded === true,
     '#706 exact history exposes expanded state in Chrome AX');
   check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã duyệt') && document.querySelector('${historySelector}').querySelector('[data-review-revision]')?.dataset.reviewRevision === '${revision}' && !document.querySelector('${historySelector}').innerText.includes('${revision}') && !document.querySelector('${historySelector} :is([id^="file-appeal"],[id^="start-appeal"])')`),
     '#706 current newer decision remains visible without an unauthorized action');
@@ -395,7 +396,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
       await document.fonts.ready;
       const history = document.querySelector('${historySelector}');
       const content = document.querySelector('#desk-review-content');
-      return !history.hidden && history.innerText.includes('Đã duyệt') &&
+      return history.checkVisibility() && history.innerText.includes('Đã duyệt') &&
         innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth + 1 &&
         [content, history].every(node => node.scrollWidth <= node.clientWidth + 1);
     })()`), `#706 exact history remains readable without horizontal overflow ${width}/${theme}/${scale}`);

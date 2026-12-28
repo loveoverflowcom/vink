@@ -5,17 +5,19 @@
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
+    Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, CommentHistorySection, LoadErrorView, ReasonDialog,
-    ReasonDialogSpec, ReasonKind, StaleBanner,
+    ActionNotice, ActionNoticeView, AskDialog, CommentHistorySection, LoadErrorView, LoadProblem,
+    StaleBanner,
 };
 use super::state::{CommentLifecycle, InFlightGuard, derive_comment_lifecycle};
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, CommentDecisionAction, Failure};
+use crate::ask::Ask;
+use crate::drafts::Drafts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CommentDialogOp {
@@ -23,6 +25,10 @@ enum CommentDialogOp {
     Remove { expected_version: i64 },
     Hide { expected_version: i64 },
     Restore { expected_version: i64 },
+}
+
+fn place(comment_id: &str) -> String {
+    format!("/moderation/comments/{comment_id}")
 }
 
 #[component]
@@ -36,14 +42,15 @@ pub fn CommentPage() -> impl IntoView {
     let post_review = RwSignal::new(None::<Result<api::CommentPostReview, Failure>>);
     let queue_entry = RwSignal::new(None::<api::CommentQueueEntry>);
     let loading = RwSignal::new(false);
-    let load_error = RwSignal::new(None::<String>);
+    let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
     let in_flight = RwSignal::new(InFlightGuard::default());
     // A read is applied only if it is still the latest one for this page (ABA-safe).
     let read_seq = StoredValue::new(0_u64);
 
-    let dialog_spec = RwSignal::new(None::<ReasonDialogSpec>);
+    let drafts = Drafts::get();
+    let dialog_spec = RwSignal::new(None::<Ask>);
     let dialog_op = StoredValue::new(None::<CommentDialogOp>);
 
     let load_comment = move |cid: String, clear_notice: bool| {
@@ -92,7 +99,7 @@ pub fn CommentPage() -> impl IntoView {
                 Err(err) => {
                     history.set(None);
                     post_review.set(None);
-                    load_error.set(Some(err.message()));
+                    load_error.set(Some(LoadProblem::from(&err)));
                 }
             }
         });
@@ -125,6 +132,7 @@ pub fn CommentPage() -> impl IntoView {
             Ok(msg) => {
                 stale.set(false);
                 store.evict_comment(&cid);
+                drafts.forget_dialogs(&place(&cid));
                 action_notice.set(Some(ActionNotice {
                     tone: Tone::Success,
                     message: msg,
@@ -176,7 +184,7 @@ pub fn CommentPage() -> impl IntoView {
             in_flight.update(|g| {
                 g.finish(&ticket);
             });
-            let mapped = reply.map(|dec| format!("Đã duyệt nhận xét (v{}).", dec.version));
+            let mapped = reply.map(|_| "Đã duyệt nhận xét.".to_owned());
             finish_write(cid, mapped, false);
         });
     };
@@ -201,7 +209,7 @@ pub fn CommentPage() -> impl IntoView {
                     Some(reason),
                 )
                 .await
-                .map(|d| format!("Đã từ chối nhận xét (v{}).", d.version)),
+                .map(|_| "Đã từ chối nhận xét.".to_owned()),
                 CommentDialogOp::Remove { expected_version } => api::decide_comment(
                     &cid,
                     expected_version,
@@ -209,16 +217,16 @@ pub fn CommentPage() -> impl IntoView {
                     Some(reason),
                 )
                 .await
-                .map(|d| format!("Đã gỡ nhận xét (v{}).", d.version)),
+                .map(|_| "Đã gỡ nhận xét.".to_owned()),
                 CommentDialogOp::Hide { expected_version } => {
                     api::hide_comment(&cid, expected_version, reason)
                         .await
-                        .map(|d| format!("Đã ẩn nhận xét ở hậu kiểm (v{}).", d.version))
+                        .map(|_| "Đã ẩn nhận xét.".to_owned())
                 }
                 CommentDialogOp::Restore { expected_version } => {
                     api::restore_comment(&cid, expected_version, reason)
                         .await
-                        .map(|d| format!("Đã khôi phục nhận xét theo OP-03 A (v{}).", d.version))
+                        .map(|_| "Đã khôi phục nhận xét.".to_owned())
                 }
             };
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
@@ -265,15 +273,16 @@ pub fn CommentPage() -> impl IntoView {
 
             {move || (loading.get() && history.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải lịch sử và trạng thái hậu kiểm nhận xét…"</span>
                 </div>
             })}
 
-            {move || load_error.get().map(|message| view! {
+            {move || load_error.get().map(|problem| view! {
                 <LoadErrorView
                     id="comment-load-error"
-                    message
+                    problem
+                    missing="Không tìm thấy nhận xét này"
                     on_retry=Callback::new(move |_| load_comment(comment_id.get_untracked(), true))
                     on_back=Callback::new(move |_| go_back())
                 />
@@ -406,12 +415,7 @@ pub fn CommentPage() -> impl IntoView {
                                                                     return;
                                                                 }
                                                                 dialog_op.set_value(Some(CommentDialogOp::Reject { expected_version: version }));
-                                                                dialog_spec.set(Some(ReasonDialogSpec {
-                                                                    title: "Từ chối nhận xét?".into(),
-                                                                    context: format!("Từ chối nhận xét đang chờ ở phiên bản v{version}. Lý do bắt buộc."),
-                                                                    danger: false,
-                                                                    reason_kind: ReasonKind::Comment,
-                                                                }));
+                                                                dialog_spec.set(Some(Ask::RejectComment));
                                                             }
                                                         >"Từ chối"</Button>
                                                         <Button
@@ -424,12 +428,7 @@ pub fn CommentPage() -> impl IntoView {
                                                                     return;
                                                                 }
                                                                 dialog_op.set_value(Some(CommentDialogOp::Remove { expected_version: version }));
-                                                                dialog_spec.set(Some(ReasonDialogSpec {
-                                                                    title: "Gỡ bỏ nhận xét?".into(),
-                                                                    context: format!("Gỡ bỏ nhận xét ở phiên bản v{version}. Lý do bắt buộc."),
-                                                                    danger: true,
-                                                                    reason_kind: ReasonKind::Comment,
-                                                                }));
+                                                                dialog_spec.set(Some(Ask::RemoveComment));
                                                             }
                                                         >"Gỡ bỏ"</Button>
                                                     </div>
@@ -454,14 +453,7 @@ pub fn CommentPage() -> impl IntoView {
                                                                     return;
                                                                 }
                                                                 dialog_op.set_value(Some(CommentDialogOp::Hide { expected_version: post_review_version }));
-                                                                dialog_spec.set(Some(ReasonDialogSpec {
-                                                                    title: "Ẩn nhận xét hậu kiểm?".into(),
-                                                                    context: format!(
-                                                                        "Ẩn nhận xét đã duyệt (phiên bản kỳ vọng v{post_review_version}). Có thể khôi phục sau theo OP-03 A."
-                                                                    ),
-                                                                    danger: true,
-                                                                    reason_kind: ReasonKind::Comment,
-                                                                }));
+                                                                dialog_spec.set(Some(Ask::HideComment));
                                                             }
                                                         >"Ẩn nhận xét"</Button>
                                                     </div>
@@ -482,14 +474,7 @@ pub fn CommentPage() -> impl IntoView {
                                                                         return;
                                                                     }
                                                                     dialog_op.set_value(Some(CommentDialogOp::Restore { expected_version: post_review_version }));
-                                                                    dialog_spec.set(Some(ReasonDialogSpec {
-                                                                        title: "Khôi phục nhận xét (OP-03 A)?".into(),
-                                                                        context: format!(
-                                                                            "Khôi phục nhận xét đã ẩn do hậu kiểm (phiên bản kỳ vọng v{post_review_version}). Tạo sự kiện khôi phục mới."
-                                                                        ),
-                                                                        danger: false,
-                                                                        reason_kind: ReasonKind::Comment,
-                                                                    }));
+                                                                    dialog_spec.set(Some(Ask::RestoreComment));
                                                                 }
                                                             >"Khôi phục nhận xét"</Button>
                                                         </div>
@@ -521,8 +506,9 @@ pub fn CommentPage() -> impl IntoView {
                 .into_any()
             }}
 
-            <ReasonDialog
-                open_spec=dialog_spec
+            <AskDialog
+                ask=dialog_spec
+                place=Signal::derive(move || place(&comment_id.get()))
                 busy=busy
                 on_submit=on_dialog_submit
             />

@@ -7,11 +7,12 @@
 //!
 //! 1. It claims the source's lease, so a second worker skips instead of running alongside, and
 //!    reads the database clock (the pass's watermark) and the counting start (`coverage_from`).
+//!    The holder locks the source row for a whole chunk, so the claim skips a locked row
+//!    (`SKIP LOCKED`): waiting would turn a slow chunk into the second worker's [`Failure::Lock`].
 //! 2. Days are recomputed newest first, at most [`CHUNK_DAYS`] per short transaction bounded by
 //!    `statement_timeout` and `lock_timeout`. Each chunk replaces its days with absolute values
-//!    read at one snapshot through the owner's `readable_work_publications` and the public
-//!    classification `analytics_work_classes`: the site-wide row (zeros included), the rows by
-//!    form and by root theme, and the atoms ([`RECOMPUTE_SQL`], one statement, so the form rows of
+//!    read at one snapshot from `analytics_work_classes` for member authors only: the site-wide
+//!    row (zeros included), form and root theme rows, and atoms ([`RECOMPUTE_SQL`], one statement, so the form rows of
 //!    a day always add up to its site row). A retry, an overlapping worker or a replay converges,
 //!    and a work that was hidden, withdrawn, deleted or reclassified leaves its old days and
 //!    groups. An older snapshot never replaces a newer site row.
@@ -161,7 +162,9 @@ async fn run(pool: &PgPool, bounds: Bounds, clock: Clock, holder: Uuid) -> Resul
     let claimed: Option<(OffsetDateTime, Option<OffsetDateTime>)> = sqlx::query_as(
         "UPDATE analytics_source_state
             SET lease_holder = $1, lease_until = now() + $2, attempted_at = now(), disabled_at = NULL
-          WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+          WHERE source = (SELECT source FROM analytics_source_state
+                           WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+                             FOR UPDATE SKIP LOCKED)
          RETURNING coalesce($4, now()), (SELECT started_at FROM work_view_counting)",
     )
     .bind(holder)
@@ -340,7 +343,8 @@ pub const RECOMPUTE_SQL: &str = "
 WITH c AS MATERIALIZED (
     SELECT work_id, owner_id, form_id, themes,
            dense_rank() OVER (ORDER BY form_id NULLS FIRST, themes) AS k
-      FROM analytics_work_classes
+      FROM analytics_work_classes c
+      JOIN analytics_members m ON m.id = c.owner_id
 ),
 k AS MATERIALIZED (
     SELECT DISTINCT k, form_id, themes FROM c
@@ -437,7 +441,7 @@ async fn recompute_window(
 }
 
 /// One content window (`$1` last day, `$2` length, `$3` first day; `$4`..`$6` the instants of its
-/// start, of the ANL-M-06 cutoff and of its end). Eligible works are `readable_work_publications`
+/// start, of the ANL-M-06 cutoff and of its end). Only readable works by members qualify
 /// (ANL-10). A first publication is exact only with provenance `exact`; ANL-M-06 also accepts the
 /// `legacy` pointer time, which the real first publication is never later than.
 pub const WINDOW_SQL: &str = "
@@ -445,9 +449,8 @@ INSERT INTO analytics_content_windows (
     last_day, days, new_works, new_authors, inexact_works, viewed_works, viewed_views,
     viewed_authors, old_works, old_views, old_authors, other_authors, computed_at)
 WITH e AS MATERIALIZED (
-    SELECT p.work_id, w.owner_id, f.provenance, f.first_published_at, f.legacy_published_at
-      FROM readable_work_publications p
-      JOIN works w ON w.id = p.work_id
+    SELECT p.work_id, p.owner_id, f.provenance, f.first_published_at, f.legacy_published_at
+      FROM analytics_member_publications p
       LEFT JOIN work_first_publications f ON f.work_id = p.work_id
 ),
 fresh AS (

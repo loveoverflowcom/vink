@@ -160,13 +160,14 @@ export async function firstDraftFormat(page, { args, check }) {
     check(nodes.filter(node => node.role?.value === 'button' && node.name?.value?.includes('Viết')).length === 1 &&
       !nodes.some(node => /Định dạng bản thảo|AsciiDoc|Đổi định dạng/.test(node.name?.value ?? '')),
       '#1141 populated Desk exposes a single direct write action');
-    check(nodes.some(node => node.role?.value === 'link' &&
-      node.name?.value?.includes(label) && node.name.value.includes('Bản nháp')),
-      '#842 the Vietnamese visibility status reaches the Editor link accessible name ' + stage);
+    // #1371 AC-07: the main link is named by the title; the row still says it is a draft.
+    check(nodes.some(node => !node.ignored && node.role?.value === 'link' && node.name?.value === label) &&
+      await page.eval(`document.querySelector('${row} .vk-author-work__status').textContent.includes('Bản nháp')`),
+      '#842 the main link is named by its title and the row states “Bản nháp” ' + stage);
     check(await page.eval(`(() => {
       const card = document.querySelector('${row}'), pen = document.querySelector('${link}');
-      return card.querySelector('[title="Bản nháp"]') && !card.querySelector('[data-icon=lock], .vk-author-work__metrics') &&
-        pen.getAttribute('href') === '/desk/${id}' && !pen.innerText.trim() &&
+      return !card.querySelector('[data-icon=insert-drive-file-outline], [data-icon=lock-outline], .vk-author-work__metrics') &&
+        pen.getAttribute('href') === '/desk/${id}' && pen.innerText.trim() === 'Sửa' &&
         pen.title === 'Sửa ' + ${JSON.stringify(label)} && pen.title === pen.ariaLabel;
     })()`), '#1189 the draft has an accessible pen and no lock or metrics ' + stage);
     const stamp = await page.eval(`(() => {
@@ -192,7 +193,7 @@ export async function firstDraftFormat(page, { args, check }) {
   check(await page.eval(`document.querySelector('[data-testid=desk-tab-empty] .vk-empty-state__text').childElementCount === 1 &&
     document.querySelector('#desk-tab-elsewhere').textContent.includes('1 bản nháp')`), 'single sentence and a link to existing drafts');
   check(await page.eval(`(() => {
-    const totals = [...document.querySelectorAll('.vk-desk-tabs__count')];
+    const totals = [...document.querySelectorAll('.vk-desk-tabs .vk-ui-tab__count')];
     return totals.length === 2 && totals.every(el => {
       const label = document.createRange();
       label.selectNodeContents(el.parentNode);

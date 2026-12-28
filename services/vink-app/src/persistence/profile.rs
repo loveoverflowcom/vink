@@ -14,14 +14,16 @@ use super::{
 use crate::application::discovery::summaries;
 use crate::application::handle::{AuthorRef, Resolution};
 use crate::application::profile::{
-    AccountIdentity, AvatarChoice, AvatarPicker, AvatarReceipt, AvatarRef, ModeratorCapabilities,
-    OwnProfile, ProfileError, ProfileWork, ProfileWorks, SaveAvatar, SaveProfile,
+    AccountIdentity, AvatarChoice, AvatarPicker, AvatarReceipt, AvatarRef, BotSubmissionCounts,
+    ModeratorCapabilities, OwnProfile, ProfileError, ProfileWork, ProfileWorks, SaveAvatar,
+    SaveProfile,
 };
 use crate::domain::discovery::{DiscoveryCursor, PagePosition, PageSize, SearchScope, cut_page};
 use crate::domain::handle;
 use crate::domain::ids::{PrincipalId, WorkId};
-use crate::domain::principal::PenName;
+use crate::domain::principal::{PenName, PrincipalKind};
 use crate::domain::profile::{Bio, ProfilePolicies, Visibility};
+use crate::domain::publication::BotSubmissionQuota;
 
 #[derive(sqlx::FromRow)]
 struct OwnRow {
@@ -208,17 +210,41 @@ impl PgStore {
         &self,
         owner: PrincipalId,
     ) -> Result<AccountIdentity, crate::application::ports::StoreError> {
-        let (name, avatar_id, moderator): (String, Option<String>, bool) = sqlx::query_as(
-            "SELECT p.display_name, a.avatar_id, public_moderator_badge(p.id)
+        let (name, avatar_id, moderator, kind): (String, Option<String>, bool, String) =
+            sqlx::query_as(
+                "SELECT p.display_name, a.avatar_id, public_moderator_badge(p.id), p.kind
                FROM principals p JOIN public_author_attribution a ON a.id = p.id
               WHERE p.id = $1",
-        )
-        .bind(owner.as_uuid())
-        .fetch_optional(self.pool())
-        .await
-        .map_err(classify)?
-        .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
+            )
+            .bind(owner.as_uuid())
+            .fetch_optional(self.pool())
+            .await
+            .map_err(classify)?
+            .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
+        let bot_submissions = match PrincipalKind::parse(&kind) {
+            Some(PrincipalKind::Member) => None,
+            Some(PrincipalKind::Bot) => {
+                // Bound only this read, without changing the timeout of a pooled connection
+                // or the submit transaction that uses the same quota query.
+                let mut tx = self.pool().begin().await.map_err(classify)?;
+                sqlx::query("SET LOCAL statement_timeout = '2s'")
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(classify)?;
+                let quota = super::publication::bot_submission_quota(&mut tx, owner, None).await?;
+                tx.commit().await.map_err(classify)?;
+                Some(BotSubmissionCounts {
+                    new_works_remaining_today: u32::from(!quota.used_today),
+                    pending_reviews: u32::try_from(quota.pending).map_err(|_| {
+                        super::postgres::integrity("bot pending reviews", quota.pending)
+                    })?,
+                    max_pending_reviews: BotSubmissionQuota::MAX_PENDING,
+                })
+            }
+            None => return Err(super::postgres::integrity("stored principal kind", kind)),
+        };
         Ok(AccountIdentity {
+            bot_submissions,
             display_name: name,
             avatar: AvatarRef::resolve(avatar_id.as_deref()),
             moderation: moderator.then_some(ModeratorCapabilities {
@@ -259,13 +285,14 @@ impl PgStore {
             policies: Json<ProfilePolicies>,
             has_public_works: bool,
             avatar_id: Option<String>,
+            account_kind: Option<String>,
         }
 
         // No private value or version is selected. The owner and all page rows share one snapshot.
         let row: Option<PublicRow> = sqlx::query_as(
             "SELECT public_moderator_badge(s.principal_id) AS is_moderator, s.principal_id, a.display_name AS pen_name, a.handle AS current_handle,
                     CASE WHEN s.policies->>'bio' = 'everyone' THEN s.bio END AS bio,
-                    s.policies, a.avatar_id,
+                    s.policies, a.avatar_id, a.account_kind,
                     EXISTS (SELECT FROM works w JOIN readable_work_publications pub ON pub.work_id = w.id
                              WHERE w.owner_id = s.principal_id) AS has_public_works
                FROM author_handle_names n
@@ -290,6 +317,7 @@ impl PgStore {
                 href: AuthorRef::href_for(&current),
             },
             Some(row) => {
+                let account_kind = super::postgres::parse_account_kind(row.account_kind)?;
                 let relationships = super::follow::public_relationships_summary(
                     &mut tx,
                     row.principal_id,
@@ -300,7 +328,8 @@ impl PgStore {
                 Resolution::Current {
                     is_moderator: row.is_moderator,
                     author: AuthorRef::new(row.pen_name, name.to_owned())
-                        .with_avatar(row.avatar_id.as_deref()),
+                        .with_avatar(row.avatar_id.as_deref())
+                        .with_account_kind(account_kind),
                     bio: row.bio,
                     has_public_works: row.has_public_works,
                     publications: public_works(&mut tx, row.principal_id, name, cursor).await?,
@@ -340,6 +369,7 @@ async fn avatar_receipt(
 /// Public only so that the PostgreSQL test can `EXPLAIN` exactly this statement.
 pub const PROFILE_WORKS_SQL: &str = "
     SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
+           a.account_kind,
            false AS is_moderator,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM works w

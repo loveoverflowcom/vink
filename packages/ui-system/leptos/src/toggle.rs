@@ -9,11 +9,12 @@
 
 use leptos::prelude::*;
 
-use crate::action::{Button, ButtonVariant};
-use crate::feedback::LoadingView;
+use crate::action::{ActionSurface, Button, ButtonVariant, Link};
 use crate::icons::IconName;
+use crate::loading::{LoadingSize, LoadingView};
 use crate::media::{Icon, IconSize};
 use crate::state::RecoveryIntent;
+use crate::support::PlainTooltip;
 
 /// What the owner last confirmed for this viewer. `Unknown`: not read yet, failed to read or
 /// not the viewer's to know; it never defaults to Off.
@@ -220,14 +221,14 @@ impl ToggleCopy {
             pending_on: "Đang gửi…".into(),
             pending_off: "Đang gửi…".into(),
             uncertain: "Chưa xác nhận được.".into(),
-            failed: "Chưa thực hiện được. Bạn có thể thử lại.".into(),
+            failed: "Chưa thực hiện được".into(),
             unknown: "Chưa rõ trạng thái.".into(),
             reconcile: "Kiểm tra lại".into(),
         }
     }
 
     /// The text for a note; `Blocked` uses the caller's reason.
-    pub fn note(&self, note: ToggleNote, reason: Option<&str>) -> Option<String> {
+    pub(crate) fn note(&self, note: ToggleNote, reason: Option<&str>) -> Option<String> {
         Some(match note {
             ToggleNote::PendingOn => self.pending_on.clone(),
             ToggleNote::PendingOff => self.pending_off.clone(),
@@ -260,25 +261,12 @@ pub struct ToggleOutcome {
     pub link: Option<ToggleLink>,
 }
 
-/// A same-origin link shown after an outcome. Unsafe schemes are dropped by [`crate::Link`].
+/// A same-origin link shown after an outcome. Unsafe schemes are dropped by [`Link`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToggleLink {
     pub id: String,
     pub label: String,
     pub href: String,
-}
-
-/// The leading glyph for a confirmed `pressed` projection: `selected` only when confirmed on, so
-/// the state never rests on colour alone and a pending or unknown press shows no new glyph.
-pub const fn toggle_glyph(
-    icon: IconName,
-    selected: Option<IconName>,
-    pressed: Option<bool>,
-) -> IconName {
-    match (pressed, selected) {
-        (Some(true), Some(selected)) => selected,
-        _ => icon,
-    }
 }
 
 /// A confirmed on/off action with an optional count. One `<button>` target; the accessible name
@@ -290,7 +278,7 @@ pub const fn toggle_glyph(
 pub fn ToggleAction(
     /// Independent of the confirmed value, phase and availability.
     #[prop(optional, into)]
-    surface: Signal<crate::ActionSurface>,
+    surface: Signal<ActionSurface>,
     /// Stable, unique: `{id}-count` and `{id}-note` are derived from it for SSR/hydration.
     #[prop(into)]
     id: String,
@@ -311,16 +299,9 @@ pub fn ToggleAction(
     /// An external reason, used only while this target is idle and blocked.
     #[prop(optional, into)]
     blocked_description: Signal<Option<String>>,
-    /// Leading glyph from the registry (kept in every state); the check mark is separate.
+    /// Leading outlined glyph, the same in every state; the check mark alone signals confirmed on.
     #[prop(optional)]
     icon: Option<IconName>,
-    /// Glyph shown instead of `icon` only while the confirmed value is on (an outline/filled
-    /// pair). Pending, uncertain and unknown keep the confirmed glyph: nothing optimistic.
-    #[prop(optional)]
-    selected_icon: Option<IconName>,
-    /// A filled leading glyph signals selection on its own. Keep the busy slot stable.
-    #[prop(optional)]
-    hide_check: bool,
     #[prop(into)] on_set: Callback<bool>,
     #[prop(into)] on_recover: Callback<RecoveryIntent>,
     /// A separate non-mutating intent, for example authentication before a toggle.
@@ -465,13 +446,10 @@ pub fn ToggleAction(
                     }
                 }
             >
-                {icon.map(|name| {
-                    let glyph = move || toggle_glyph(name, selected_icon, view.get().pressed);
-                    view! {
-                        <span class="vk-ui-toggle__glyph" aria-hidden="true">
-                            {move || view! { <Icon name=glyph() size=IconSize::Small /> }}
-                        </span>
-                    }
+                {icon.map(|name| view! {
+                    <span class="vk-ui-toggle__glyph" aria-hidden="true">
+                        <Icon name size=IconSize::Small />
+                    </span>
                 })}
                 <span class="vk-ui-toggle__label">{copy.with_value(|c| c.label.clone())}</span>
                 {move || {
@@ -501,9 +479,9 @@ pub fn ToggleAction(
                     {move || {
                         let v = view.get();
                         if v.busy {
-                            Some(view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any())
+                            Some(view! { <LoadingView size=LoadingSize::Sm /> }.into_any())
                         } else {
-                            (!hide_check && v.pressed == Some(true)).then(|| {
+                            (v.pressed == Some(true)).then(|| {
                                 view! { <Icon name=IconName::Check size=IconSize::Small /> }.into_any()
                             })
                         }
@@ -516,10 +494,10 @@ pub fn ToggleAction(
             {if let Some(action) = count_action {
                 let control = if let Some((text, tip_id)) = hint {
                     view! {
-                        <crate::PlainTooltip id=tip_id.get_value()
+                        <PlainTooltip id=tip_id.get_value()
                             text=Signal::derive(move || if can_turn_on() { text.to_owned() } else { String::new() })>
                             {control}
-                        </crate::PlainTooltip>
+                        </PlainTooltip>
                     }.into_any()
                 } else {
                     control.into_any()
@@ -553,7 +531,7 @@ pub fn ToggleAction(
                         </span>
                         {outcome.link.map(|link| view! {
                             <span class="vk-ui-toggle__outcome-link" id=link.id>
-                                <crate::Link href=link.href>{link.label}</crate::Link>
+                                <Link href=link.href>{link.label}</Link>
                             </span>
                         })}
                     }
@@ -576,7 +554,7 @@ pub fn ToggleAction(
 fn note_mark(note: Option<ToggleNote>) -> Option<AnyView> {
     let inner = match note? {
         ToggleNote::PendingOn | ToggleNote::PendingOff => {
-            view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any()
+            view! { <LoadingView size=LoadingSize::Sm /> }.into_any()
         }
         ToggleNote::Failed => {
             view! { <Icon name=IconName::Error size=IconSize::Small /> }.into_any()
@@ -875,7 +853,7 @@ mod tests {
             unknown.contains("Chưa rõ trạng thái.") && unknown.contains("Kiểm tra lại"),
             "{unknown}"
         );
-        assert!(unknown.contains("data-icon=\"info\""), "{unknown}");
+        assert!(unknown.contains("data-icon=\"info-outline\""), "{unknown}");
 
         let failed = opted_in(
             ToggleValue::Off,
@@ -948,19 +926,7 @@ mod tests {
     }
 
     #[test]
-    fn a_selected_glyph_follows_only_the_confirmed_value() {
-        let (outline, filled) = (IconName::HeartOutline, Some(IconName::Heart));
-        for &(val, ph, avail, ..) in v::VIEWS {
-            let pressed = ToggleView::resolve(value(val), phase(ph), avail == "enabled").pressed;
-            let expected = if pressed == Some(true) {
-                IconName::Heart
-            } else {
-                outline
-            };
-            let case = format!("{val} × {ph} × {avail}");
-            assert_eq!(toggle_glyph(outline, filled, pressed), expected, "{case}");
-            assert_eq!(toggle_glyph(outline, None, pressed), outline, "{case}");
-        }
+    fn the_glyph_stays_outlined_and_the_check_follows_only_the_confirmed_value() {
         let render_glyph = |value: ToggleValue, phase: TogglePhase| {
             render(move || {
                 view! {
@@ -970,7 +936,6 @@ mod tests {
                         value=value
                         phase=phase
                         icon=IconName::HeartOutline
-                        selected_icon=IconName::Heart
                         on_set=|_: bool| {}
                         on_recover=|_: RecoveryIntent| {}
                     />
@@ -979,11 +944,19 @@ mod tests {
             })
         };
         let on = render_glyph(ToggleValue::On, TogglePhase::Idle);
-        assert!(on.contains("data-icon=\"heart\""), "{on}");
-        // A press toward on is not confirmed yet: the outline stays.
+        assert!(
+            on.contains("data-icon=\"heart-outline\"") && on.contains("data-icon=\"check\""),
+            "{on}"
+        );
+        // A press toward on is not confirmed yet: no check.
         let pending = render_glyph(ToggleValue::Off, TogglePhase::Pending { desired: true });
-        assert!(pending.contains("data-icon=\"heart-outline\""), "{pending}");
         let unknown = render_glyph(ToggleValue::Unknown, TogglePhase::Idle);
-        assert!(unknown.contains("data-icon=\"heart-outline\""), "{unknown}");
+        for html in [pending, unknown] {
+            assert!(
+                html.contains("data-icon=\"heart-outline\"")
+                    && !html.contains("data-icon=\"check\""),
+                "{html}"
+            );
+        }
     }
 }

@@ -25,7 +25,7 @@ use uuid::Uuid;
 use super::PgStore;
 use super::discussion::{integrity, read_snapshot};
 use super::handle::ready;
-use super::postgres::classify;
+use super::postgres::{classify, parse_account_kind};
 use super::principal::require_active;
 use crate::application::follow::{
     FollowError, FollowObserved, FollowReceiptView, FollowToken, MembershipBatch, MembershipItem,
@@ -117,9 +117,18 @@ pub(super) async fn public_relationships_summary(
 pub(super) async fn require_active_actor_read(
     conn: &mut PgConnection,
     actor: PrincipalId,
-) -> Result<(String, String, Option<String>), FollowError> {
-    let row: Option<(String, Option<String>, Option<String>, bool)> = sqlx::query_as(
-        "SELECT p.display_name, s.current_handle, s.avatar_id,
+) -> Result<AuthorRef, FollowError> {
+    #[derive(sqlx::FromRow)]
+    struct ActorRow {
+        display_name: String,
+        current_handle: Option<String>,
+        avatar_id: Option<String>,
+        kind: String,
+        suspended: bool,
+    }
+
+    let row: Option<ActorRow> = sqlx::query_as(
+        "SELECT p.display_name, s.current_handle, s.avatar_id, p.kind,
                 EXISTS (SELECT 1 FROM principal_suspensions ps
                          WHERE ps.principal_id = p.id AND ps.lifted_at IS NULL) AS suspended
            FROM principals p
@@ -130,16 +139,14 @@ pub(super) async fn require_active_actor_read(
     .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
-    let Some((pen_name, current_handle, avatar_id, suspended)) = row else {
-        return Err(StoreError::UnknownPrincipal.into());
-    };
-    if suspended {
+    let row = row.ok_or(StoreError::UnknownPrincipal)?;
+    if row.suspended {
         return Err(StoreError::PrincipalSuspended.into());
     }
-    let Some(handle) = current_handle else {
-        return Err(FollowError::ActorUnavailable);
-    };
-    Ok((pen_name, handle, avatar_id))
+    let handle = row.current_handle.ok_or(FollowError::ActorUnavailable)?;
+    Ok(AuthorRef::new(row.display_name, handle)
+        .with_avatar(row.avatar_id.as_deref())
+        .with_account_kind(parse_account_kind(Some(row.kind))?))
 }
 
 async fn lock_follow_row(
@@ -246,6 +253,7 @@ struct PersonRow {
     display_name: String,
     handle: String,
     avatar_id: Option<String>,
+    account_kind: String,
     cursor_key: Uuid,
 }
 
@@ -254,6 +262,7 @@ struct OwnPersonRow {
     display_name: String,
     handle: String,
     avatar_id: Option<String>,
+    account_kind: String,
     cursor_key: Uuid,
     mutual: bool,
 }
@@ -301,7 +310,7 @@ async fn fetch_public_page(
 ) -> Result<Vec<PersonRow>, StoreError> {
     let sql = match (direction, after.is_some()) {
         (FollowDirection::Followers, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.follower_id
                JOIN principals p ON p.id = ap.principal_id
@@ -312,7 +321,7 @@ async fn fetch_public_page(
               LIMIT $2"
         }
         (FollowDirection::Followers, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.follower_id
                JOIN principals p ON p.id = ap.principal_id
@@ -325,7 +334,7 @@ async fn fetch_public_page(
               LIMIT $4"
         }
         (FollowDirection::Following, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.followee_id
                JOIN principals p ON p.id = ap.principal_id
@@ -336,7 +345,7 @@ async fn fetch_public_page(
               LIMIT $2"
         }
         (FollowDirection::Following, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.followee_id
                JOIN principals p ON p.id = ap.principal_id
@@ -377,7 +386,7 @@ async fn fetch_own_page(
 ) -> Result<Vec<OwnPersonRow>, StoreError> {
     let sql = match (direction, after.is_some()) {
         (FollowDirection::Followers, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = $1
                                AND rev.followee_id = f.follower_id
@@ -392,7 +401,7 @@ async fn fetch_own_page(
               LIMIT $2"
         }
         (FollowDirection::Followers, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = $1
                                AND rev.followee_id = f.follower_id
@@ -409,7 +418,7 @@ async fn fetch_own_page(
               LIMIT $4"
         }
         (FollowDirection::Following, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = f.followee_id
                                AND rev.followee_id = $1
@@ -424,7 +433,7 @@ async fn fetch_own_page(
               LIMIT $2"
         }
         (FollowDirection::Following, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, p.kind AS account_kind, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = f.followee_id
                                AND rev.followee_id = $1
@@ -1075,9 +1084,11 @@ impl PgStore {
             current_handle: Option<String>,
             policies: Json<ProfilePolicies>,
             avatar_id: Option<String>,
+            account_kind: String,
         }
         let target: Option<TargetRow> = sqlx::query_as(
-            "SELECT s.principal_id, p.display_name AS pen_name, s.current_handle, s.policies, s.avatar_id
+            "SELECT s.principal_id, p.display_name AS pen_name, s.current_handle, s.policies, s.avatar_id,
+                    p.kind AS account_kind
                FROM author_handle_names n
                JOIN author_profiles s USING (principal_id)
                JOIN principals p ON p.id = s.principal_id
@@ -1110,7 +1121,8 @@ impl PgStore {
 
         let target_id = PrincipalId::from_uuid(target.principal_id);
         let author = AuthorRef::new(target.pen_name, current_handle)
-            .with_avatar(target.avatar_id.as_deref());
+            .with_avatar(target.avatar_id.as_deref())
+            .with_account_kind(parse_account_kind(Some(target.account_kind))?);
         let scope = FollowCursorScope::public(target_id, direction);
         let after = match cursor?.as_deref() {
             None | Some("") => None,
@@ -1156,17 +1168,20 @@ impl PgStore {
         tx.commit().await.map_err(classify)?;
 
         let (rows, next) = cut_follow_page(rows, page_size, scope, |row| row.cursor_key);
+        let people = rows
+            .into_iter()
+            .map(|row| {
+                let kind = parse_account_kind(Some(row.account_kind))?;
+                Ok(AuthorRef::new(row.display_name, row.handle)
+                    .with_avatar(row.avatar_id.as_deref())
+                    .with_account_kind(kind))
+            })
+            .collect::<Result<Vec<_>, StoreError>>()?;
         Ok(PublicRelationshipList::Page {
             author,
             direction,
             count,
-            people: rows
-                .into_iter()
-                .map(|row| {
-                    AuthorRef::new(row.display_name, row.handle)
-                        .with_avatar(row.avatar_id.as_deref())
-                })
-                .collect(),
+            people,
             next_cursor: next.map(|cursor| cursor.encode()),
         })
     }
@@ -1180,8 +1195,7 @@ impl PgStore {
     ) -> Result<OwnRelationshipList, FollowError> {
         ready(self.pool()).await?;
         let mut tx = read_snapshot(self.pool()).await?;
-        let (pen_name, handle, avatar_id) = require_active_actor_read(&mut tx, actor).await?;
-        let author = AuthorRef::new(pen_name, handle).with_avatar(avatar_id.as_deref());
+        let author = require_active_actor_read(&mut tx, actor).await?;
         let scope = FollowCursorScope::own(actor, direction, session_scope);
         let after = match cursor {
             None | Some("") => None,
@@ -1213,18 +1227,23 @@ impl PgStore {
         tx.commit().await.map_err(classify)?;
 
         let (rows, next) = cut_follow_page(rows, page_size, scope, |row| row.cursor_key);
+        let people = rows
+            .into_iter()
+            .map(|row| {
+                let kind = parse_account_kind(Some(row.account_kind))?;
+                Ok(OwnRelationshipPerson {
+                    author: AuthorRef::new(row.display_name, row.handle)
+                        .with_avatar(row.avatar_id.as_deref())
+                        .with_account_kind(kind),
+                    mutual: row.mutual,
+                })
+            })
+            .collect::<Result<Vec<_>, StoreError>>()?;
         Ok(OwnRelationshipList::Page {
             author,
             direction,
             count,
-            people: rows
-                .into_iter()
-                .map(|row| OwnRelationshipPerson {
-                    author: AuthorRef::new(row.display_name, row.handle)
-                        .with_avatar(row.avatar_id.as_deref()),
-                    mutual: row.mutual,
-                })
-                .collect(),
+            people,
             next_cursor: next.map(|cursor| cursor.encode()),
         })
     }

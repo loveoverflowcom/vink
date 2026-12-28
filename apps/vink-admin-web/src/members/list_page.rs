@@ -4,29 +4,21 @@ use leptos::prelude::*;
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, ContentRegion,
     EmptyKind, Heading, HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind,
-    RecoveryAction, RecoveryIntent, SearchField, SearchVariant, SkeletonShape, Text, TextInput,
-    TextTone, TypeRole,
+    RecoveryAction, RecoveryIntent, SearchBar, SkeletonShape, Text, TextInput, TextTone, TypeRole,
 };
 
 use super::MembersStore;
-use super::state::{ListState, ModerationStatus, moderation_status};
+use super::state::{ListState, ModerationStatus, moderation_status, now_unix_seconds};
 use crate::api;
+use crate::identity::avatar_image;
 
 fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     let mut pills = Vec::new();
-    match moderation_status(member) {
-        ModerationStatus::Appointed { expires_at: None } => {
-            pills.push(("mod", "Moderator · vô hạn"));
-        }
-        ModerationStatus::Appointed {
-            expires_at: Some(_),
-        } => {
-            pills.push(("mod", "Moderator · có hạn"));
-        }
-        ModerationStatus::ViaGroup => {
-            pills.push(("mod-group", "Moderator (nhóm)"));
-        }
-        ModerationStatus::None => {}
+    match moderation_status(member, now_unix_seconds()) {
+        ModerationStatus::Indefinite => pills.push(("mod", "Moderator · vô hạn")),
+        ModerationStatus::Until(_) => pills.push(("mod", "Moderator · có hạn")),
+        ModerationStatus::Expired(_) => pills.push(("muted", "Moderator · hết hạn")),
+        ModerationStatus::Suspended | ModerationStatus::None | ModerationStatus::Deleted => {}
     }
     if member.admin_seat {
         pills.push(("seat", "Ghế Admin"));
@@ -157,10 +149,9 @@ pub fn MembersPage() -> impl IntoView {
                    }
                >
                    <div class="vk-admin-search__field">
-                       <SearchField
+                       <SearchBar
                            id="members-q"
                            label="Tìm thành viên"
-                           variant=SearchVariant::Bar
                            value=input_val
                            on_input=on_input
                            on_submit=on_submit
@@ -233,6 +224,7 @@ pub fn MembersPage() -> impl IntoView {
                                                    <Avatar
                                                        name=m.display_name.clone()
                                                        identity_key=m.principal_id.clone()
+                                                       image=Signal::stored(avatar_image(m.avatar.as_ref()))
                                                        size=AvatarSize::Reader
                                                        kind=AvatarKind::Account
                                                        decorative=true

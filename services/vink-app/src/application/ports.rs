@@ -250,6 +250,7 @@ pub struct AuthorSnapshotCapture {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureSnapshotOutcome {
+    BotImagesForbidden,
     Saved(AuthorSnapshotCapture),
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
     /// The draft names stored images, which nobody can review yet (WR-08).
@@ -264,6 +265,7 @@ pub enum CaptureSnapshotOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorPublicRequestOutcome {
+    pub review_level: Option<crate::domain::moderation::ReviewLevel>,
     pub outcome: AuthorOutcome,
     pub generation: IntentGeneration,
     pub ticket: Option<EvaluationTicket>,
@@ -272,10 +274,18 @@ pub struct AuthorPublicRequestOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestPublicOutcome {
+    BotImagesForbidden,
+    BotSubmissionLimited(crate::domain::publication::BotSubmissionLimit),
     Accepted(AuthorPublicRequestOutcome),
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
     /// As in [`CaptureSnapshotOutcome::ImagesNotReviewable`], for a revision captured earlier.
     ImagesNotReviewable,
+    /// A bot attempted to submit without a human review level (MOD-17).
+    ReviewLevelRequired,
+    /// A member attempted to specify a bot review level (Q2, MOD-17).
+    ReviewLevelForbidden,
+    /// The currently readable revision does not satisfy the effective review level (CHOICE-04 A).
+    ReviewLevelRequiresNewRevision,
     Stale {
         current_generation: IntentGeneration,
     },
@@ -306,6 +316,7 @@ pub enum AuthorWithdrawalResult {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorPublicationStateFacts {
+    pub owner_kind: crate::domain::principal::PrincipalKind,
     pub publication: crate::domain::publication::PublicationState,
     pub moderation: crate::domain::moderation::ModerationState,
     pub evaluator_messages: std::collections::HashMap<(uuid::Uuid, i64), String>,
@@ -343,6 +354,16 @@ pub trait AuthorPublicationStore: Send + Sync {
         command_key: &str,
         revision_id: RevisionId,
         expected_generation: IntentGeneration,
+    ) -> impl Future<Output = Result<RequestPublicOutcome, StoreError>> + Send;
+
+    fn request_public_with_level(
+        &self,
+        actor: PrincipalId,
+        work_id: WorkId,
+        command_key: &str,
+        revision_id: RevisionId,
+        expected_generation: IntentGeneration,
+        requested_level: Option<crate::domain::moderation::ReviewLevel>,
     ) -> impl Future<Output = Result<RequestPublicOutcome, StoreError>> + Send;
 
     fn withdraw_author_publication(

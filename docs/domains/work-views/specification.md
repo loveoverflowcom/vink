@@ -49,7 +49,7 @@ Mã HTTP không phải bằng chứng người đọc đã xem thân bài.
 
 ## 2. Định nghĩa và thuật ngữ
 
-> **Một lượt xem** là một lần người đọc chủ động mở trang đọc công khai `/tac-pham/{id}` của
+> **Một lượt xem** là một lần người đọc chủ động mở trang đọc công khai `/w/{id}/{slug}` của
 > một tác phẩm, thân bài công khai đã hiện trên trình duyệt có JavaScript **và** hiển thị ở tab
 > foreground/visible đủ tối thiểu ngưỡng cấu hình dùng chung mặc định **5 giây (`5.000 ms`)**
 > trong cùng lần mở đó (tính bằng đồng hồ monotonic; tạm dừng khi tab ẩn, tiếp tục khi hiện; hủy
@@ -71,7 +71,7 @@ xóa khi hết cửa sổ (P-11). Đúng mốc 24 giờ (08:00:00 thứ Ba) vẫ
 
 | Tên trong sản phẩm | Tên trong code/API hiện có | Trạng thái | Ranh giới |
 | --- | --- | --- | --- |
-| Lượt xem | `views` trong `GET /api/v1/author/works` | có (API tác giả, #342) | API Bàn viết chỉ dành cho tác giả. Thẻ công khai theo [VIEW-07](README.md#view-07) chưa triển khai. |
+| Lượt xem | `views` trong `GET /api/v1/author/works` | có (API tác giả, #342) | API Bàn viết chỉ dành cho tác giả. Thẻ công khai đọc `stats` theo [VIEW-07](README.md#view-07) (#1191). |
 | Tác phẩm | `WorkId` | có sẵn | Khóa cộng dồn của Lượt xem (P-06). |
 | Bản công khai | `RevisionId`, `Publication` | có sẵn | Không phải khóa của Lượt xem. Thấm dùng khóa này ([`LVE-PR-01-CHOICE-02@r1`](../literary-endorsement/architecture.md)). |
 | Ngưỡng hiển thị tối thiểu | `WORK_VIEW_MIN_VISIBLE_MS` (`5_000 ms`) trong `vink-work-view-policy` | có (shared crate, PR1 #343) | Một nguồn cấu hình duy nhất cho timer Reader, giải thích UI (`UX-07`) và test. |
@@ -85,7 +85,7 @@ xóa khi hết cửa sổ (P-11). Đúng mốc 24 giờ (08:00:00 thứ Ba) vẫ
 | Mã sự kiện | `ViewEventId` (UUIDv7), receipt `work_view_receipts` | có (core + PostgreSQL) | Phát một lần tại đúng ngưỡng; gửi lại cùng mã không bao giờ cộng thêm (P-03, P-10). |
 | Tổng theo tác phẩm, tổng theo ngày | `work_view_totals`, `work_view_days` | có (PostgreSQL); tổng đọc qua API tác giả (#342), tổng ngày chưa đọc | Không theo người (P-11). |
 | Mốc bật | `work_view_counting.started_at` | có (PostgreSQL #341; `views.counted_since` #342; nhãn Web #514) | Ngày bắt đầu đếm; nhãn “Tính từ dd/mm/yyyy” (P-09). |
-| Bàn viết | `/ban-viet`, `GET /api/v1/author/works` ([read-model](../writing/author-feedback-implementation.md), [LayoutSpec r3](design.md)) | có (`persistence-api` #342 + `web` #514) | Nơi tác giả thấy số; thứ tự cố định Thấm → Nhận xét → Lượt xem, bỏ nút “Đọc”. |
+| Bàn viết | `/desk`, `GET /api/v1/author/works` ([read-model](../writing/author-feedback-implementation.md), [LayoutSpec r3](design.md)) | có (`persistence-api` #342 + `web` #514) | Nơi tác giả thấy số; thứ tự cố định Thấm → Nhận xét → Lượt xem, bỏ nút “Đọc”. |
 
 ## 3. Bảng quyết định P-01..P-11
 
@@ -131,7 +131,7 @@ Ngày 25/11/2026, chủ sản phẩm chốt toàn bộ `OQ-1..OQ-4`, giữ số 
 | Admin, moderator ở màn kiểm duyệt, ca duyệt, bản gửi duyệt | Sinh lượt | — | Không bao giờ | Các bề mặt này không phát tín hiệu lượt xem. |
 | Admin, moderator ở Reader công khai | Sinh lượt | Như người đọc | Như người đọc | Như người đọc. Nếu chính họ là tác giả của bài thì luật tác giả thắng. |
 | Tác giả tại Bàn viết | Đọc số của tác phẩm mình | Mọi trạng thái còn tác phẩm (VIEW-08) | Chủ tác phẩm lấy từ phiên | Quyền hiện tại tại lúc đọc; phản hồi `no-store`; không vào HTML SSR, cache công khai hay JSON Reader công khai. |
-| Mọi độc giả trên Product, kể cả khách và người có ghế Staff | Đọc tổng trên thẻ Khám phá và hồ sơ | Tác phẩm còn được cho đọc tại lúc trả thẻ | [VIEW-07](README.md#view-07), r5 và r6 | Tổng theo `WorkId` và ngày “Tính từ” nếu có. Quyền đọc hiện tại áp dụng cả với dữ liệu đệm. Chưa triển khai. |
+| Mọi độc giả trên Product, kể cả khách và người có ghế Staff | Đọc tổng trên thẻ Khám phá và hồ sơ | Tác phẩm còn được cho đọc tại lúc trả thẻ | [VIEW-07](README.md#view-07), r5 và r6 | Tổng theo `WorkId` và ngày “Tính từ” nếu có. Quyền đọc hiện tại áp dụng cả với dữ liệu đệm. |
 | Staff trong Thống kê | Xem xu hướng toàn site và theo nhóm đủ mẫu | Tập tác phẩm đủ điều kiện | [ANL-03](../analytics/README.md#anl-03), đề xuất `PENDING` | Không truy vấn số theo từng tác phẩm hoặc tác giả. |
 | Hệ thống | Xóa mã chống trùng hết hạn; xóa số liệu khi xóa tài khoản tác giả (runtime từ #550, OQ-2) hoặc xóa tác phẩm (#691, OQ-2) | — | Hết cửa sổ; sự kiện xóa | Xóa theo `WorkId` trong giao dịch xóa; không cần dữ liệu theo người. Quyết định đến sau fence xóa tài khoản không ghi gì. |
 
@@ -149,7 +149,7 @@ hiện số. Các ví dụ cho thẻ công khai nằm ngay sau bảng này.
 | E-01 | Thành viên A bấm chuột vào thẻ W ở Khám phá và đọc đủ 5s | “Đang mở tác phẩm…” rồi thân bài hiện ở tab foreground `≥ 5.000 ms` | +1 | T thấy +1 | VIEW-01, 02 |
 | E-02 | A chạm thẻ W trên điện thoại và ở lại đủ 5s | Như E-01 | +1 | T thấy +1 | VIEW-02 |
 | E-03 | A dùng Tab tới link W rồi nhấn Enter và ở lại đủ 5s | Như E-01 | +1 | T thấy +1 | VIEW-02 |
-| E-04 | Khách G dán URL `/tac-pham/W` vào thanh địa chỉ và ở lại đủ 5s | HTML từ server đã có thân bài, hydration, rồi ở lại `≥ 5.000 ms` foreground | +1 sau khi hydration chạy bộ đếm foreground đủ ngưỡng; HTML server tự nó không là lượt | T thấy +1 | VIEW-01, 02 |
+| E-04 | Khách G dán URL `/w/W` vào thanh địa chỉ và ở lại đủ 5s | HTML từ server đã có thân bài, hydration, rồi ở lại `≥ 5.000 ms` foreground | +1 sau khi hydration chạy bộ đếm foreground đủ ngưỡng; HTML server tự nó không là lượt | T thấy +1 | VIEW-01, 02 |
 | E-05 | G mở link chia sẻ W từ một ứng dụng chat và ở lại đủ 5s | Như E-04 | +1 | T thấy +1 | VIEW-02, 04 |
 | E-06 | Ứng dụng chat tự tải link để tạo bản xem trước | Không có ai mở bài | +0 | Không đổi | VIEW-02 |
 | E-07 | A Ctrl/Cmd+click hoặc chọn “Mở trong tab mới” (mở nền) | Tab mở ở nền (`hidden`), 10s sau A mới chuyển sang tab và ở lại thêm 5s | +0 lúc còn ẩn; +1 sau khi lên foreground đủ 5s (OQ-3B) | T thấy +1 | VIEW-02, OQ-3B |
@@ -303,7 +303,7 @@ OQ-1..4, UX-01..10, D-01/D-02 trên Bàn viết, số chỉ tác giả thấy �
 độ trễ và lưu giữ (VIEW-10, 11), HTTP intake và tín hiệu trên Reader Web, giao diện Bàn viết ở `#514`.
 
 **Bổ sung theo r5/r6 ngày 18/12/2026.** [VIEW-07](README.md#view-07) mở số trên thẻ
-Khám phá và hồ sơ công khai. Chưa chốt kiến trúc đọc số cho thẻ. Phần này `NOT_IMPLEMENTED`.
+Khám phá và hồ sơ công khai. Thẻ đọc trường `stats` (#1191).
 
 **Ngoài phạm vi:** số công khai ở Reader, danh sách người xem, dashboard và
 biểu đồ; xếp hạng; Notifications; CMP/native; export; văn bản chính sách quyền riêng tư hay cookie

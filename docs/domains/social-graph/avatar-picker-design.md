@@ -1,6 +1,6 @@
 # LayoutSpec · Bộ chọn ảnh đại diện Compact
 
-Chính chủ đang ở Chỉnh hồ sơ (`/toi/chinh-ho-so`). Người dùng có thể xem trước, chọn, đổi hoặc bỏ
+Chính chủ đang ở Chỉnh hồ sơ (`/me/edit`). Người dùng có thể xem trước, chọn, đổi hoặc bỏ
 ảnh đại diện công khai. Bấm **Lưu** mới ghi dữ liệu. Bố cục Compact được duyệt ngày 02/12/2026
 trong phiên triển khai [PR #777](https://github.com/loveoverflowcom/vink/pull/777).
 Thiết kế picker r1 cung cấp đường dẫn, trạng thái tương tác và bộ ảnh Pilot B đã duyệt.
@@ -13,7 +13,7 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
 
 ```text
 #edit-profile
-  #avatar-hero — Avatar 112, nút bút chì 48, bút danh, @địa chỉ, tên mẫu, status
+  #avatar-hero — Avatar 112, nút bút chì 40 trong vùng bấm 48, bút danh, @địa chỉ, tên mẫu, status
   #profile-fields — Bút danh, Giới thiệu, lối đổi địa chỉ theo luồng hiện hành
   #quyen-rieng-tu — Ảnh đại diện · Luôn công khai, các nút quyền còn lại
 #avatar-picker — Dialog rộng tối đa 36 rem; sheet đáy dưới 760 CSS px

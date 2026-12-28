@@ -364,22 +364,6 @@ pub fn case_conclusion(
     }
 }
 
-/// Validates a comment moderation/hide/restore reason (`ModerationReason::parse` in `services/vink-app`).
-pub fn comment_reason_error(raw: &str) -> Option<&'static str> {
-    let normalized = raw.replace("\r\n", "\n");
-    let trimmed = normalized.trim();
-    if trimmed.is_empty() {
-        return Some("Nhập lý do xử lý nhận xét.");
-    }
-    if trimmed.chars().count() > MAX_COMMENT_REASON {
-        return Some("Lý do tối đa 500 ký tự.");
-    }
-    if trimmed.chars().any(|c| c.is_control() && c != '\n') {
-        return Some("Lý do không được chứa ký tự điều khiển.");
-    }
-    None
-}
-
 /// Validates an internal case note (`InternalNote::parse` in `services/vink-app`).
 pub fn internal_note_error(raw: &str) -> Option<&'static str> {
     let trimmed = raw.trim();
@@ -752,6 +736,9 @@ mod tests {
 
     fn sample_case(id: &str) -> api::CaseSummary {
         api::CaseSummary {
+            review_level: None,
+            author_kind: None,
+            author_standing: None,
             title: Some(format!("Tác phẩm {id}")),
             id: id.into(),
             subject_kind: "work_revision".into(),
@@ -789,6 +776,7 @@ mod tests {
             evaluator_model: None,
             appeal_id: None,
             reason_code: None,
+            reason_kind: None,
             reason: None,
             author_message: None,
             publicly_withdrawn: false,
@@ -883,11 +871,6 @@ mod tests {
         assert!(decision_reason_error("dòng 1\ndòng 2").is_some());
         assert!(decision_reason_error(&"á".repeat(241)).is_some());
         assert_eq!(decision_reason_error(&"á".repeat(240)), None);
-
-        assert!(comment_reason_error("").is_some());
-        assert_eq!(comment_reason_error("dòng 1\ndòng 2"), None);
-        assert!(comment_reason_error(&"ệ".repeat(501)).is_some());
-        assert_eq!(comment_reason_error(&"ệ".repeat(500)), None);
 
         assert!(internal_note_error("").is_some());
         assert_eq!(internal_note_error("ghi chú\nhai dòng"), None);

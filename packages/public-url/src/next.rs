@@ -6,7 +6,7 @@
 use crate::canonical_uuid;
 
 /// Upper bound on an internal `next` return target, in bytes (`google-sign-in.md` §6).
-pub const MAX_INTERNAL_NEXT_BYTES: usize = 512;
+const MAX_INTERNAL_NEXT_BYTES: usize = 512;
 
 pub const FOLLOWING_HREF: &str = "/?mode=following";
 const DESK_PATH: &str = "/desk";
@@ -25,6 +25,15 @@ pub fn valid_canonical_handle(raw: &str) -> bool {
 
 /// Public return targets can never enter a private profile view.
 pub fn safe_profile_return(raw: &str) -> Option<String> {
+    safe_profile_return_with(raw, |_, _| false)
+}
+
+/// [`safe_profile_return`] plus the segments `also(handle, segment)` admits. A caller that knows
+/// the viewer uses it to let an author back into their own private list.
+pub fn safe_profile_return_with(
+    raw: &str,
+    also: impl FnOnce(&str, &str) -> bool,
+) -> Option<String> {
     let trimmed = raw.trim();
     let rest = trimmed.strip_prefix("/@")?;
     if rest.contains('\\') || rest.contains('?') || rest.contains('#') {
@@ -39,7 +48,7 @@ pub fn safe_profile_return(raw: &str) -> Option<String> {
             let valid_seg = matches!(
                 segment,
                 "followers" | "following" | "nguoi-theo-doi" | "dang-theo-doi"
-            );
+            ) || also(handle, segment);
             (valid_seg && valid_canonical_handle(handle)).then(|| format!("/@{handle}/{segment}"))
         }
     }
@@ -76,7 +85,7 @@ pub fn parse_valid_desk_query(query: &str) -> Option<String> {
 }
 
 /// Validates a return URL for `/desk` (accepts canonical `/desk` and legacy `/ban-viet`).
-pub fn desk_return_href(next: &str) -> Option<String> {
+fn desk_return_href(next: &str) -> Option<String> {
     if next == DESK_PATH || next == "/ban-viet" {
         return Some(DESK_PATH.to_owned());
     }
@@ -105,7 +114,7 @@ pub fn submitted_return_href(next: &str) -> Option<String> {
 }
 
 /// Validates a return URL for an author profile or relationship list.
-pub fn profile_return_next_href(next: &str) -> Option<String> {
+fn profile_return_next_href(next: &str) -> Option<String> {
     if next.contains('%') || next.bytes().any(|b| b <= 0x1f || b == 0x7f) {
         return None;
     }

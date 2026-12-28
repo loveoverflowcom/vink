@@ -10,7 +10,9 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 use vink_app::domain::analytics::period::{self, RETAINED_DAYS};
 use vink_app::domain::ids::WorkId;
-use vink_app::persistence::analytics::{self, Bounds, Clock, Failure, Pass, PassReport};
+use vink_app::persistence::analytics::{
+    self, Bounds, Clock, Failure, Pass, PassReport, contributors, responses,
+};
 use vink_app::persistence::work_view;
 use vink_worker::analytics_worker::{AnalyticsSettings, AnalyticsWorker};
 
@@ -356,6 +358,32 @@ async fn overlapping_failed_and_restarted_passes_converge(pool: PgPool) {
     .unwrap();
     pass_at(&pool, later).await;
     assert_eq!(rollup(&pool).await.last().unwrap().1, 999);
+}
+
+/// AC-02: the lease holder locks its source row for a whole chunk, which may outlast
+/// `lock_timeout`. A second worker claiming then skips; it does not report a failure.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn a_worker_claiming_during_a_chunk_is_busy(pool: PgPool) {
+    load(&pool, SMALL).await;
+    let mut chunk = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM analytics_source_state FOR UPDATE")
+        .execute(&mut *chunk)
+        .await
+        .unwrap();
+    let (bounds, clock) = (Bounds::default(), Clock::At(NOW));
+    assert_eq!(
+        analytics::pass(&pool, bounds, clock).await,
+        Ok(Pass::Busy),
+        "views"
+    );
+    let second = responses::pass(&pool, bounds, clock).await;
+    assert!(matches!(second, Ok(Pass::Busy)), "responses: {second:?}");
+    let second = contributors::pass(&pool, bounds, clock).await;
+    assert!(matches!(second, Ok(Pass::Busy)), "contributors: {second:?}");
+    chunk.rollback().await.unwrap();
+
+    pass_at(&pool, NOW).await;
+    assert_converged(&pool, NOW).await;
 }
 
 /// AC-03: hidden, withdrawn or deleted, a work's views leave every retained day, and running
@@ -727,4 +755,76 @@ async fn analytics_views_measurement(pool: PgPool) {
         }
     }
     tx.rollback().await.unwrap();
+}
+
+/// A release may encounter bot-inclusive aggregates and a worker partway through the days.
+/// The old watermark must not authorize even a single such read after the upgrade.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn analytics_members_upgrade_fences_old_passes_and_keeps_product_rows(pool: PgPool) {
+    use vink_app::persistence::migrate;
+    const DOWN: &str =
+        include_str!("../../migrations-rollback/20270116000000_analytics_members.down.sql");
+
+    load(&pool, SMALL).await;
+    pass_at(&pool, NOW).await;
+    let all = rollup(&pool).await;
+    assert!(!all.is_empty());
+    sqlx::raw_sql(DOWN).execute(&pool).await.unwrap();
+    migrate(&pool).await.unwrap();
+    assert_eq!(rollup(&pool).await, all, "no bot, no invalidation");
+
+    sqlx::raw_sql(DOWN).execute(&pool).await.unwrap();
+    let bot = super::analytics_fixture::bot(&pool).await;
+    sqlx::query("UPDATE works SET owner_id = $1")
+        .bind(bot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE analytics_source_state SET lease_holder = gen_random_uuid(),
+        lease_until = now() + interval '2 minutes', watermark = now()
+        WHERE source IN ('views','responses','contributors')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let source = async || {
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT count(*), sum(d.views)::bigint FROM readable_work_publications p
+           JOIN work_view_days d USING (work_id)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before = source().await;
+    assert!(before.1 > 0);
+
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [super::ANALYTICS_MEMBERS_MIGRATION]
+    );
+    assert!(rollup(&pool).await.is_empty());
+    let reset: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM analytics_source_state
+        WHERE source IN ('views','responses','contributors')
+          AND watermark IS NULL AND lease_holder IS NULL AND lease_until IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reset, 3);
+    pass_at(&pool, NOW).await;
+    let rebuilt = rollup(&pool).await;
+    assert_eq!(rebuilt.len(), all.len());
+    assert!(rebuilt.iter().all(|&(_, v, w, a)| (v, w, a) == (0, 0, 0)));
+    assert_eq!(source().await, before);
+
+    let mut conn = pool.acquire().await.unwrap();
+    let error = sqlx::raw_sql(DOWN).execute(&mut *conn).await.unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().message(),
+        "rollback would count bots in community analytics"
+    );
+    sqlx::query("ROLLBACK").execute(&mut *conn).await.unwrap();
 }

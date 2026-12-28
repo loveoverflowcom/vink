@@ -84,8 +84,8 @@ fun optionsStatus(options: TagOptions, query: String, themes: Int): String {
 /** The written note under a chip, or null; never colour alone. */
 fun tagNote(tag: TagFacts): String? = when {
     tag.problem != null -> tag.problem
-    tag.retired && tag.successor != null -> "Thẻ này đã ngừng dùng; vẫn được giữ trên bản nháp. Ban biên tập gợi ý “${tag.successor.label}”."
-    tag.retired -> "Thẻ này đã ngừng dùng; vẫn được giữ trên bản nháp."
+    tag.retired && tag.successor != null -> "Thẻ này đã ngừng dùng. Ban biên tập gợi ý “${tag.successor.label}”."
+    tag.retired -> "Thẻ này đã ngừng dùng."
     else -> null
 }
 

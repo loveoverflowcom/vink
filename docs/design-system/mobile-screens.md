@@ -1,15 +1,15 @@
 # Màn mobile CMP · Khám phá, Đọc, Bàn viết, Viết, Tài khoản
 
-LayoutSpec r3, 26/12/2026 · liên quan [#1104](https://github.com/loveoverflowcom/vink/issues/1104),
+LayoutSpec r3, 26/12/2026, thêm lối vào pháp lý 28/12/2026 · liên quan [#1104](https://github.com/loveoverflowcom/vink/issues/1104),
 [#1117](https://github.com/loveoverflowcom/vink/issues/1117) ·
 [canvas Vink Mobile](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws) (riêng tư, chủ sản phẩm mở được) ·
 [ảnh và bản bấm thử trên Drive](https://drive.google.com/drive/folders/1LaDci6-XaPD411aF-PjSuPuBU6RsP3Xh)
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | Ngày 26/12/2026 chủ sản phẩm chọn hướng A cho Khám phá, chữ đặt thẳng trên nền trang, và yêu cầu bỏ hoặc rút chữ thừa, chuyển phần chỉ trình đọc màn hình cần sang cây ngữ nghĩa. Cùng ngày chốt thêm: nút lệnh có icon đứng trước nhãn; một mặt viết không có ô tiêu đề riêng, theo Web; cỡ chữ theo hệ thống; ô tìm bỏ viền; không có công tắc Công khai khi gửi duyệt; nút nổi “Viết” thay câu gợi mở; lọc thẻ nằm trong màn Tìm. Hàng phẳng của Khám phá và Bàn viết đã được duyệt theo `VDR-DESK-TABS@r2`. Phần còn lại là `DESIGN_PROPOSED`. |
+| Sản phẩm | Ngày 26/12/2026 chủ sản phẩm chọn hướng A cho Khám phá, chữ đặt thẳng trên nền trang, và yêu cầu bỏ hoặc rút chữ thừa, chuyển phần chỉ trình đọc màn hình cần sang cây ngữ nghĩa. Cùng ngày chốt thêm: nút lệnh có icon đứng trước nhãn; một mặt viết không có ô tiêu đề riêng, theo Web; cỡ chữ theo hệ thống; ô tìm bỏ viền; không có công tắc Công khai khi gửi duyệt; nút nổi “Viết” thay câu gợi mở; lọc thẻ nằm trong màn Tìm. Hàng phẳng của Khám phá và Bàn viết đã được duyệt theo `VDR-DESK-TABS@r2`. Ngày 28/12/2026 duyệt [lối vào Điều khoản và Chính sách](../domains/accounts/legal-pages-design.md#lối-vào-gọn). Phần còn lại là `DESIGN_PROPOSED`. |
 | Mốc thị giác | `NO_APPROVED_REFERENCE`. Chọn hướng chưa phải duyệt ảnh chuẩn. |
-| Triển khai | Chưa có mã cho đặc tả này: [#1347](https://github.com/loveoverflowcom/vink/issues/1347) cho Khám phá và Tìm, [#1348](https://github.com/loveoverflowcom/vink/issues/1348) cho bốn màn còn lại. App mobile hiện chưa có đăng nhập, Bàn viết và gửi nhận xét, nên bốn màn sau mô tả giao diện đích. |
+| Triển khai | [#1377](https://github.com/loveoverflowcom/vink/pull/1377) đã thêm mẫu Preview cho bốn màn Đọc, Bàn viết, Viết, Tài khoản ([#1348](https://github.com/loveoverflowcom/vink/issues/1348)); Khám phá và Tìm chờ [#1347](https://github.com/loveoverflowcom/vink/issues/1347). Mẫu chưa có lối vào pháp lý. App mobile chưa có đăng nhập, Bàn viết và gửi nhận xét, nên bốn màn sau mô tả giao diện đích. |
 | Kiểm chứng | Bản bấm thử HTML chạy qua trong Chromium ở 390 px. CMP, máy thật, TalkBack và VoiceOver là **NOT_RUN**. |
 
 Quyền, nghĩa trạng thái và quy tắc lưu thuộc [các miền](../domains/README.md). Trang này chỉ sở hữu bố cục và chữ
@@ -170,12 +170,13 @@ Screen #account — ảnh, bút danh, @handle; Hồ sơ, Chỉnh sửa, Cài đ�
   Region #recent — Đọc gần đây (H2), dải cuộn ngang
   Region #saved — Đã lưu (H2), Tất cả
 Screen #sign-in — tên đăng nhập, mật khẩu, Đăng nhập; Google, mã email; Tạo tài khoản
-Screen #settings — Quyền riêng tư, Quản lý tài khoản; Chế độ màu; Đăng xuất
+  Nav — Điều khoản · Quyền riêng tư, sát đáy
+Screen #settings — Quyền riêng tư, Quản lý tài khoản; Chế độ màu; Điều khoản sử dụng, Chính sách quyền riêng tư; Đăng xuất
 Screen #author — hồ sơ, Theo dõi, tác phẩm công khai theo hàng của Khám phá
 ```
 
 Màn đăng nhập không ghi “hoặc”, “Chưa có tài khoản?” hay tiêu đề nhìn thấy; tiêu đề “Đăng nhập” và “Tài khoản” nằm ở
-ngữ nghĩa. Mục trống ghi “Chưa có bài nào”. Thẻ đọc gần đây ghi “2 giờ trước”, nhãn đọc thêm “đã đọc”.
+ngữ nghĩa. Hai liên kết pháp lý mở trang Web; số đo và nhãn đọc theo [lối vào gọn](../domains/accounts/legal-pages-design.md#lối-vào-gọn). Mục trống ghi “Chưa có bài nào”. Thẻ đọc gần đây ghi “2 giờ trước”, nhãn đọc thêm “đã đọc”.
 
 ## Khác Web hiện hành
 

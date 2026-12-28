@@ -1201,6 +1201,7 @@ fn classify(error: &ApiError) -> Answer {
         ApiError::VersionConflict { .. }
         | ApiError::CommentsClosed
         | ApiError::TargetUnavailable
+        | ApiError::AuthorSuspended
         | ApiError::CommentRemoved
         | ApiError::SelfEndorsement
         | ApiError::EndorsementNotPermitted
@@ -1327,6 +1328,7 @@ mod tests {
             can_appeal: false,
             reason_message: None,
             reason_code: None,
+            reason_kind: None,
             decision_reason: None,
             revision_id: id.into(),
             title: format!("Bản {id}"),

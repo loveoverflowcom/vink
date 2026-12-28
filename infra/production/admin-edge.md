@@ -30,6 +30,7 @@ chối mọi file `vink-admin*`. Tên build theo package; host `admin.vink.forum
 Host phục vụ:
 
 - File có phần mở rộng: đúng file trong gói, không fallback HTML.
+  Gói có cả ảnh đại diện ở `/_h/<sha256>/avatars/<file>.webp` (`image/webp`), nên `img-src 'self'` là đủ.
 - Sau kiểm Access và trước fallback, GET/HEAD theo [bảng E](../../docs/architecture/canonical-urls.md)
   trả một 301 tương đối cùng host, giữ UUID, lane, last-seat và query hợp lệ. Root giữ 200.
   Phương thức ghi ngoài API trả 405. Host kiểm thử dùng [matcher](../../xtask/fixtures/admin-host/serve.mjs)

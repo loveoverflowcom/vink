@@ -64,7 +64,7 @@ bàn phím và khả năng no-JS. Không giấu warning, blocker hay unsaved sta
 ## Delta Khám phá #621
 
 [#621](https://github.com/loveoverflowcom/vink/issues/621) chọn anatomy từ [preview R5](https://drive.google.com/file/d/1IDM3FWKPYF_LhwnIQZ4mNRa8z2LNZKPt/view).
-Bản chạy dùng `SearchField::Bar` sẵn có: nền field tonal và bán kính full từ UI System.
+Bản chạy dùng `SearchBar` sẵn có: nền field tonal và bán kính full từ UI System.
 Dock đã hydrate có nút Back, input Be Vietnam Pro regular một dòng, và link X khi có chữ
 hoặc khi q vẫn đang áp dụng. Mode Tác giả dùng cùng dock. Trang thẻ và HTML trước hydrate dùng
 submit icon native. Các đích icon cân bằng quanh ô nhập, giữ target 48 CSS px, min-height 56 px,

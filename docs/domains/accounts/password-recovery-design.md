@@ -5,7 +5,7 @@ Nguồn: [đặc tả recovery](password-recovery.md),
 [Auth Password Web](password-authentication-design.md), `/toi` và component hiện có tại `4c78601`.
 Không có mốc thị giác recovery đã duyệt: `NO_APPROVED_REFERENCE`.
 
-Hai hướng cùng ca khó “gửi lại mã nhưng thư cũ tới muộn”: A, một luồng inline trong `/toi`,
+Hai hướng cùng ca khó “gửi lại mã nhưng thư cũ tới muộn”: A, một luồng inline trong `/me`,
 nhãn “Dùng mã cho yêu cầu đang mở trên trình duyệt này”, đường xin lại và quay về login; B, route recovery riêng
 với cùng step/error, dễ deep-link nhưng thêm routing/history trong khi không dùng link token.
 Đề xuất A vì không cần route/token URL mới, tái dùng form owner/AuthGate; không là signoff.
@@ -36,7 +36,7 @@ trường cuối hoặc dòng hướng dẫn bên dưới trường `space-6` (2
 Trường `Underline` giữ nhãn độc lập với placeholder và nút hiện mật khẩu. Lỗi định dạng hoặc
 mã bị từ chối hiện một lần tại trường, liên kết qua `aria-describedby` và có thông báo live riêng.
 Lỗi ở cấp form vẫn hiển thị cạnh các thao tác. Recovery dùng lại Button và text action hiện có.
-Không hỏi username hoặc bút danh trong reset. Không hiện “không tìm thấy tài khoản”.
+Không hỏi tên đăng nhập cũ, `@handle` hoặc bút danh trong reset. Không hiện “không tìm thấy tài khoản”.
 
 **Responsive/theme/scroll.** 320/390/834/1440 CSS px × sáng/tối × chữ100/200; một cột co theo vùng
 chứa, nút xuống hàng, không thu font. Cuộn trang chính, không cuộn lồng hoặc sticky CTA;

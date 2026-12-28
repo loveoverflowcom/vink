@@ -67,8 +67,8 @@ Be Vietnam Pro (riêng tiêu đề và bìa chữ của hàng dùng Literata), m
 Menu không ra khỏi viewport và lật lên khi sát thanh điều hướng. Tương phản 4,5:1 cho chữ,
 3:1 cho focus-visible và control. Thứ tự nguồn phục vụ Tab, focus-visible, touch và giảm
 chuyển động; giữ IME, focus và Back. Chỉ App xác nhận mới đổi thứ tự; lệnh đang chờ khóa
-mọi mutation. Không gán mô tả, ngày hay bìa cho thành viên; danh sách owner chỉ có tên và
-mô tả.
+mọi mutation. Không gán mô tả, ngày hay bìa cho thành viên; danh sách owner có tên,
+mô tả và số tác phẩm.
 
 ## Lát triển khai
 

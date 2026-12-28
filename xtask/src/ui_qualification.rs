@@ -143,6 +143,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
             "{COVERAGE}: public component lacks scenario mapping: {key:?}"
         ));
     }
+    check_consumers(root, &coverage, problems);
     for manifest in [
         "apps/vink-web/Cargo.toml",
         "packages/ui-system/patterns/leptos/Cargo.toml",
@@ -188,18 +189,10 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
                     i + 1
                 ));
             }
-            if ["<button", "<input", "<select", "<textarea"]
-                .iter()
-                .any(|tag| line.contains(tag))
-            {
-                problems.push(format!(
-                    "{}:{}: migrated app must use shared controls",
-                    file.display(),
-                    i + 1
-                ));
-            }
         }
     }
+    check_shared_controls(root, problems);
+    check_admin_literals(&read(ADMIN_CSS), problems);
     check_retained_css(root, &coverage, problems);
     let exceptions: Vec<(&str, &str)> = coverage["style_exceptions"]
         .as_array()
@@ -309,6 +302,201 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
                 }
             }
         }
+    }
+}
+
+const PRODUCT_SOURCES: [&str; 2] = ["apps/vink-web/src", "apps/vink-admin-web/src"];
+
+/// The one control a product still draws itself, by file and tag. `OptionCards` puts a description
+/// under each radio, which `RadioGroup` cannot; it leaves this list when vink-ui offers that.
+const NATIVE_CONTROL: (&str, &str) = (
+    "apps/vink-admin-web/src/moderation/shared.rs",
+    "<input type=\"radio\" id=input.clone() name=id",
+);
+
+/// Buttons, fields and links that look like buttons come from vink-ui. A native control, or the
+/// button's class on any other element, would keep its own copy of states, address rule and look.
+fn check_shared_controls(root: &Path, problems: &mut Vec<String>) {
+    let mut report = |file: &Path, line: usize, advice: &str| {
+        let path = file.strip_prefix(root).unwrap_or(file).display();
+        problems.push(format!("{path}:{line}: {advice}"));
+    };
+    for dir in PRODUCT_SOURCES {
+        for file in files(&root.join(dir), "rs") {
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let (path, control) = NATIVE_CONTROL;
+            let own = file
+                .strip_prefix(root)
+                .is_ok_and(|file| file == Path::new(path));
+            for (i, line) in text.lines().enumerate() {
+                if own && line.trim_start().starts_with(control) {
+                    continue;
+                }
+                if ["<button", "<input", "<select", "<textarea"]
+                    .iter()
+                    .any(|tag| line.contains(tag))
+                {
+                    report(&file, i + 1, "migrated app must use shared controls");
+                }
+            }
+        }
+    }
+    for dir in PRODUCT_SOURCES
+        .into_iter()
+        .chain(["packages/ui-system/patterns/leptos/src"])
+    {
+        for file in files(&root.join(dir), "rs") {
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            for (i, line) in production_code(&text).lines().enumerate() {
+                if borrows_button_class(line) {
+                    report(&file, i + 1, "use `Button` or `LinkButton`, not its class");
+                }
+            }
+        }
+    }
+}
+
+/// A class attribute that takes the button recipe itself; `vk-ui-button__label` is only text.
+fn borrows_button_class(line: &str) -> bool {
+    line.split_once("class").is_some_and(|(_, value)| {
+        value
+            .match_indices("vk-ui-button")
+            .any(|(at, hook)| !value[at + hook.len()..].starts_with("__"))
+    })
+}
+
+const ADMIN_CSS: &str = "apps/vink-admin-web/style/admin.css";
+/// Hand-written type sizes, weights and radii still in the Admin stylesheet (#1369). Lower this
+/// number with every value that moves to a `--vk-*` token; it never goes up.
+const ADMIN_LITERALS: usize = 22;
+
+fn check_admin_literals(css: &str, problems: &mut Vec<String>) {
+    let found = admin_literals(css);
+    if found != ADMIN_LITERALS {
+        problems.push(format!(
+            "{ADMIN_CSS}: {found} type or radius literals, expected {ADMIN_LITERALS}; use a \
+             `--vk-*` token, or lower ADMIN_LITERALS when some were removed"
+        ));
+    }
+}
+
+fn admin_literals(css: &str) -> usize {
+    css.split([';', '{', '}'])
+        .filter_map(|declaration| declaration.split_once(':'))
+        .filter(|(property, value)| {
+            // A comment may sit between the previous declaration and this one.
+            let property = property.rsplit("*/").next().unwrap_or_default().trim();
+            matches!(property, "font-size" | "font-weight" | "border-radius")
+                && value.trim().starts_with(|c: char| c.is_ascii_digit())
+                && value.trim() != "0"
+        })
+        .count()
+}
+
+/// Rust source as the compiler ships it: no line comments, no unit-test module.
+fn production_code(source: &str) -> String {
+    source
+        .split("\n#[cfg(test)]\nmod tests")
+        .next()
+        .unwrap_or_default()
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn names_word(code: &str, word: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(word)
+        .any(|(at, _)| !code[..at].ends_with(part) && !code[at + word.len()..].starts_with(part))
+}
+
+/// Names a crate root re-exports, in this repository's `pub use module::{A, B};` form.
+fn exported_names(lib: &str) -> BTreeSet<String> {
+    production_code(lib)
+        .split("pub use ")
+        .skip(1)
+        .filter_map(|rest| rest.split(';').next()?.split_once("::"))
+        .flat_map(|(_, names)| {
+            names
+                .trim_matches(['{', '}'])
+                .split(',')
+                .map(|name| name.trim().trim_matches(['{', '}']).trim().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+/// Every Leptos component names the product file that uses it, or says why it has none:
+/// `library` (another shared component or the contract needs it) or `planned` (with its document).
+/// Every other public name is used by a product, or listed under `exports` with a reason. A word
+/// match is the bound: it catches a stale path or an orphan, not a name two owners share.
+fn check_consumers(root: &Path, coverage: &Value, problems: &mut Vec<String>) {
+    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    let text = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().trim().to_owned();
+    let mut components = BTreeSet::new();
+    for row in coverage["components"].as_array().into_iter().flatten() {
+        if row["renderer"] != "leptos" {
+            continue;
+        }
+        let (symbol, consumer) = (text(row, "symbol"), text(row, "consumer"));
+        let explained = !text(row, "reason").is_empty();
+        let valid = match consumer.as_str() {
+            "library" => explained,
+            "planned" => {
+                let document = text(row, "document");
+                explained && document.starts_with("docs/") && root.join(document).is_file()
+            }
+            path => {
+                PRODUCT_SOURCES
+                    .iter()
+                    .any(|dir| path.starts_with(&format!("{dir}/")))
+                    && names_word(&production_code(&read(path)), &symbol)
+            }
+        };
+        if !valid {
+            problems.push(format!(
+                "{COVERAGE}: {symbol} has no product consumer or reason: {consumer:?}"
+            ));
+        }
+        components.insert(symbol);
+    }
+    let sources = |dirs: &[&str]| -> Vec<String> {
+        dirs.iter()
+            .flat_map(|dir| files(&root.join(dir), "rs"))
+            .map(|file| production_code(&std::fs::read_to_string(file).unwrap_or_default()))
+            .collect()
+    };
+    let products = sources(&PRODUCT_SOURCES);
+    let patterns = sources(&["packages/ui-system/patterns/leptos/src"]);
+    let mut exported = BTreeSet::new();
+    let listed: BTreeSet<String> = coverage["exports"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| !text(row, "reason").is_empty())
+        .map(|row| text(row, "symbol"))
+        .collect();
+    for (lib, shared) in [
+        ("packages/ui-system/leptos/src/lib.rs", patterns.as_slice()),
+        ("packages/ui-system/patterns/leptos/src/lib.rs", &[]),
+    ] {
+        for name in exported_names(&read(lib)) {
+            let used = products
+                .iter()
+                .chain(shared)
+                .any(|code| names_word(code, &name));
+            if !used && !components.contains(&name) && !listed.contains(&name) {
+                problems.push(format!(
+                    "{COVERAGE}: {lib} exports `{name}` without a product consumer or reason"
+                ));
+            }
+            exported.insert(name);
+        }
+    }
+    for name in listed.difference(&exported) {
+        problems.push(format!("{COVERAGE}: stale export reason: {name}"));
     }
 }
 
@@ -1178,6 +1366,161 @@ mod tests {
             "transition: opacity var(--vk-duration-short) var(--vk-ease-emphasized)",
         ] {
             assert!(!style_literal(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn products_cannot_write_their_own_buttons() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |path: &str, text: &str| {
+            let file = dir.path().join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        };
+        write(
+            "apps/vink-admin-web/src/a.rs",
+            "// <a class=\"vk-ui-button\">\nview! { <button type=\"button\">\"Nguồn\"</button> }\n",
+        );
+        write(
+            "apps/vink-web/src/b.rs",
+            "view! {\n<a href=x class=\"vk-ui-button vk-ui-button--tonal\">\"Mở\"</a>\n<span class=\"vk-ui-button__label\">\"Mở\"</span> }\n",
+        );
+        write(
+            "packages/ui-system/patterns/leptos/src/c.rs",
+            "view! { <LinkButton href=x>\"Sửa\"</LinkButton> }\n#[cfg(test)]\nmod tests { const X: &str = \"class=vk-ui-button\"; }\n",
+        );
+        // The listed radio passes only in its own file, and only that tag.
+        let (listed, control) = NATIVE_CONTROL;
+        let radio = format!("view! {{\n  {control} value=key />\n");
+        write(listed, &format!("{radio}<input type=\"text\" /> }}\n"));
+        write("apps/vink-web/src/z.rs", &format!("{radio}}}\n"));
+        let mut problems = vec![];
+        check_shared_controls(dir.path(), &mut problems);
+        problems.sort();
+        assert_eq!(
+            problems,
+            [
+                "apps/vink-admin-web/src/a.rs:2: migrated app must use shared controls",
+                "apps/vink-admin-web/src/moderation/shared.rs:3: migrated app must use shared controls",
+                "apps/vink-web/src/b.rs:2: use `Button` or `LinkButton`, not its class",
+                "apps/vink-web/src/z.rs:2: migrated app must use shared controls",
+            ]
+        );
+    }
+
+    #[test]
+    fn admin_type_and_radius_literals_are_counted_apart_from_tokens() {
+        let css = ".a { font-weight: 600; /* why */ font-size: 0.75rem; border-radius: 16px }
+            .b { font-weight: var(--vk-type-label-weight); font-size: inherit; border-radius: 0; }";
+        assert_eq!(admin_literals(css), 3);
+        let mut problems = vec![];
+        check_admin_literals(css, &mut problems);
+        assert!(
+            problems[0].contains("3 type or radius literals"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn public_ui_names_need_a_product_consumer_or_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            "packages/ui-system/leptos/src/lib.rs",
+            "pub use action::{Button,\n    Orphan, Kept};\npub use text::Text;\n",
+        );
+        write("packages/ui-system/patterns/leptos/src/lib.rs", "");
+        write("docs/plan.md", "plan");
+        write(
+            "apps/vink-web/src/page.rs",
+            "view! { <Button/> <Text/> }\n// Orphan\n#[cfg(test)]\nmod tests { use x::Orphan; }\n",
+        );
+        write("apps/vink-web/src/other.rs", "fn buttons() {}\n");
+        let row = |symbol: &str, consumer: &str, extra: Value| {
+            let mut row =
+                serde_json::json!({"renderer":"leptos","symbol":symbol,"consumer":consumer});
+            row.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            row
+        };
+        let none = serde_json::json!({});
+        let check = |components: Vec<Value>, exports: Value| {
+            let mut problems = vec![];
+            check_consumers(
+                root,
+                &serde_json::json!({"components": components, "exports": exports}),
+                &mut problems,
+            );
+            problems
+        };
+        let button = row("Button", "apps/vink-web/src/page.rs", none.clone());
+        let reasons = serde_json::json!([
+            {"symbol":"Orphan","reason":"return type"},
+            {"symbol":"Kept","reason":"contract"}
+        ]);
+        assert_eq!(
+            check(vec![button.clone()], reasons.clone()),
+            Vec::<String>::new()
+        );
+        let orphans = check(
+            vec![button],
+            serde_json::json!([{"symbol":"Gone","reason":"old"}]),
+        );
+        for expected in [
+            "exports `Orphan`",
+            "exports `Kept`",
+            "stale export reason: Gone",
+        ] {
+            assert!(orphans.iter().any(|p| p.contains(expected)), "{orphans:?}");
+        }
+        for (row, ok) in [
+            (
+                row("Button", "apps/vink-web/src/other.rs", none.clone()),
+                false,
+            ),
+            (
+                row(
+                    "Button",
+                    "packages/ui-system/leptos/src/lib.rs",
+                    none.clone(),
+                ),
+                false,
+            ),
+            (row("Button", "", none.clone()), false),
+            (row("Button", "library", none), false),
+            (
+                row(
+                    "Button",
+                    "library",
+                    serde_json::json!({"reason":"composed"}),
+                ),
+                true,
+            ),
+            (
+                row(
+                    "Button",
+                    "planned",
+                    serde_json::json!({"reason":"soon","document":"docs/no.md"}),
+                ),
+                false,
+            ),
+            (
+                row(
+                    "Button",
+                    "planned",
+                    serde_json::json!({"reason":"soon","document":"docs/plan.md"}),
+                ),
+                true,
+            ),
+        ] {
+            let problems = check(vec![row.clone()], reasons.clone());
+            assert_eq!(problems.is_empty(), ok, "{row}: {problems:?}");
         }
     }
 

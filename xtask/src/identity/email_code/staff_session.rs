@@ -594,6 +594,52 @@ impl Flow<'_> {
                 return Err("Product session must be no-store".into());
             }
             let body = reply.json();
+            let account = self.call(
+                "GET",
+                "/api/v1/auth/session/account",
+                Some(&moderator_session.cookie()),
+                None,
+            )?;
+            if account.status != 200
+                || !account
+                    .head
+                    .to_ascii_lowercase()
+                    .contains("cache-control: no-store")
+                || account.json() != body["account"]
+                || body["account"]["account_kind"] != "member"
+                || body["account"].get("automation").is_some()
+                || !body["account"]["notification_scope"].is_string()
+            {
+                return Err(
+                    "Product cookie account must match the private session projection".into(),
+                );
+            }
+            use crate::notifications::gateway::{exchange_bytes, message};
+            let (status, head, bytes) = exchange_bytes(
+                self.port,
+                "GET",
+                "/api/v1/auth/session/account",
+                &[
+                    ("Cookie", &moderator_session.cookie()),
+                    ("Accept", "application/protobuf"),
+                ],
+                &[],
+            )?;
+            if status != 200
+                || !head.contains("cache-control: no-store")
+                || message(&bytes, 7)? != b"member"
+                || message(&bytes, 8).is_ok()
+                || message(&bytes, 1).is_ok() != expected
+                || message(&bytes, 5)?
+                    != body["account"]["notification_scope"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .as_bytes()
+            {
+                return Err(
+                    "Product Protobuf account lost the cookie scope or moderator role".into(),
+                );
+            }
             let actual = body["account"].get("moderation");
             if actual
                 != expected

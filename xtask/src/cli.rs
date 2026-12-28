@@ -29,10 +29,12 @@ API domains: all, auth, staff, publication, moderation, reports, discussion, dra
 API live scenarios: all, identity-rpc, staff-session, password-cutover, google-sign-in,
   notifications-gateway, notifications-web-push.
 PostgreSQL without a selector runs the full lane. --filter applies to owner tests only.
-Web scenarios: main (alias), editor-first-draft, editor-chrome, editor, editor-format,
+Web scenarios (default run): main (alias), editor-first-draft, editor-chrome, editor, editor-format,
   desk, appearance, reader, discussion, storage, discovery, restart, endorsement, review,
-  auth, password (includes google-sign-in), google-sign-in, account-deletion, author-search, reputation, publication, admin-system, admin-analytics, notifications,\n  standalone (CSR + API), perf-baseline, return-position.
-No selector runs full Web regression, excluding standalone and the two performance opt-ins.
+  auth, password (includes google-sign-in), google-sign-in, author-search, publication, notifications.
+Web scenarios (only when named): account-deletion, admin-analytics, admin-system, collections,
+  evaluator-message, moderator-review, perf-baseline, reputation, return-position,
+  standalone (CSR + API), taxonomy-playground.
 --capture checks requires explicit scenarios; it retains functional/a11y/DOM checks.
 --plan performs no selected task I/O.
 Diff-aware selection (docs/engineering/scoped-workflows.md#lập-kế-hoạch-theo-diff):
@@ -339,6 +341,27 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A scenario absent from the help text can only be found by reading the source.
+    #[test]
+    fn help_lists_every_web_scenario_in_its_group() {
+        let listed = |heading: &str| -> std::collections::BTreeSet<&str> {
+            let (_, list) = HELP.split_once(heading).expect("the heading is in HELP");
+            let (list, _) = list.split_once(".\n").expect("the list ends with a period");
+            list.split(',')
+                .map(|entry| entry.split_whitespace().next().unwrap())
+                .collect()
+        };
+        let by_default = [Scenario::Main].into_iter().chain(Scenario::ALL);
+        let by_default = by_default.map(Scenario::name).collect();
+        let only_named = Scenario::selectable()
+            .map(Scenario::name)
+            .filter(|name| !std::collections::BTreeSet::contains(&by_default, name))
+            .collect();
+        assert_eq!(listed("Web scenarios (default run):"), by_default);
+        assert_eq!(listed("Web scenarios (only when named):"), only_named);
+    }
+
     #[test]
     fn release_web_plan_keeps_the_selected_checks() {
         let plan = parse(&[

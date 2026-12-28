@@ -1,0 +1,22 @@
+version = 1
+id = "USER-01"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "6b02829e85d36b66d36f55b1a72c55f07142397cfed82ff5fa78fbc4d1280163"
+
+[content]
+kind = "product"
+domain = "audience-age"
+title = "Đủ 16 tuổi mới được tạo tài khoản thành viên"
+resolution = """
+Đề xuất thay phần hoãn nhóm tuổi của USER-01@r1. Người tạo tài khoản thành viên phải đủ 16 tuổi. Màn đăng ký yêu cầu người dùng tự xác nhận điều này, kể cả khi đăng ký bằng Google. Người chưa xác nhận thì không tạo được tài khoản. Đọc bài công khai không cần tài khoản và không hỏi tuổi. Tài khoản bot nằm ngoài quy tắc này.
+Tự xác nhận không phải xác minh tuổi. Vink không ghi hoặc trình bày nó như bằng chứng về tuổi hay danh tính. Khi Vink biết một tài khoản thuộc về người dưới 16 tuổi, Vink khóa tài khoản và xóa dữ liệu theo quy tắc xóa tài khoản hiện hành.
+Tiếp tục DEFERRED: thu thập ngày sinh, parental consent, xác minh tuổi bằng giấy tờ hoặc số điện thoại, nhóm tuổi người đọc và nhãn độ tuổi cho tác phẩm. Phần ngày sinh tự nguyện của USER-01@r2 không nằm trong đề xuất này. Nếu revision này được ký trước, phần đó cần một revision mới.
+Còn mở, chờ quyết định riêng: cách hỏi tài khoản tạo trước ngày áp dụng, và cách xác thực tài khoản nếu luật về mạng xã hội áp dụng cho Vink.
+Trong khi revision này PENDING, USER-01@r1 vẫn có hiệu lực.
+"""
+rationale = "Ngày 28/12/2026 chủ sản phẩm chọn “Đủ 16 tuổi” rồi yêu cầu “Giữ tuổi tối thiểu đủ 16 tuổi. Tạo đề xuất quyết định mới để tôi ký riêng.” Lời đó chọn hướng và giao soạn đề xuất, chưa phải signoff cho payload này. Mức 16 giúp Vink không phải làm luồng cha mẹ đồng ý. Đánh đổi: tự xác nhận dễ bị khai sai và có thể chưa đủ theo luật Việt Nam, nên cần luật sư rà soát trước khi công bố Điều khoản."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = ["D-11"]

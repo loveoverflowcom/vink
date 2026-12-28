@@ -6,9 +6,16 @@ SQL, row mapping, port và migrations ở lại service sở hữu. Chiều ph�
 `services/* → vink-store-postgres`; `verify quick` từ chối package phụ thuộc service, web hay
 framework HTTP. Lý do tách: [ranh giới PostgreSQL và Identity](../../docs/architecture/identity-database-boundaries.md).
 
-Consumer hiện tại: [vink-app](../../services/vink-app/src/persistence/mod.rs) và
-[vink-identity](../../services/vink-identity/src/persistence.rs). Mỗi wrapper gắn vòng đời với
-`MIGRATOR` của owner để registry khác không chạm database của mình.
+Consumer hiện tại:
+
+| Package | Dùng để |
+| --- | --- |
+| [vink-app](../../services/vink-app/src/persistence/mod.rs) | Pool, trạng thái schema và migration của App. [vink-app/core](../../services/vink-app/core/src/lib.rs) biên dịch cùng mã này nên khai cùng phụ thuộc |
+| [vink-identity](../../services/vink-identity/src/persistence.rs) | Pool, trạng thái schema và migration của Identity |
+| [vink-notifications](../../services/vink-notifications/src/persistence.rs) | Pool, trạng thái schema và migration của Notifications |
+| [xtask](../../xtask/src/doctor.rs) | `doctor` hỏi `role_is_privileged` để từ chối role runtime có quyền cao |
+
+Mỗi wrapper gắn vòng đời với `MIGRATOR` của owner để registry khác không chạm database của mình.
 
 ```rust
 use sqlx::migrate::Migrator;

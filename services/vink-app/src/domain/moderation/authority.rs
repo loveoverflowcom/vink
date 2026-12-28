@@ -275,6 +275,19 @@ pub enum ReviewActor {
 }
 
 impl ReviewActor {
+    /// MOD-17 restricts the entrance independently of appointment, seat and recusal.
+    /// Q5 only opens a path to withdraw the current public revision. Approval still
+    /// requires the full level at the decision fence in WorkModeration.
+    pub const fn can_access_work_case(
+        self,
+        level: super::ReviewLevel,
+        public_intervention: bool,
+    ) -> bool {
+        matches!(self, Self::Admin(_))
+            || !matches!(level, super::ReviewLevel::Admin)
+            || public_intervention
+    }
+
     pub const fn principal(self) -> PrincipalId {
         match self {
             Self::Moderator(principal) | Self::Admin(principal) => principal,

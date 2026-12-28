@@ -158,19 +158,25 @@ fn synthetic_delivery(
 ) -> Result<String, String> {
     use crate::notifications::{canonical, sha256_hex};
     let owner = sqlx::types::Uuid::try_parse(owner).map_err(|_| "invalid fixture principal")?;
-    const WORK: &str = "33333333-3333-4333-8333-333333333333";
-    const REVISION: &str = "44444444-4444-4444-8444-444444444444";
+    const WORK: &str = "41897898-1189-4497-a234-120000001335";
+    const REVISION: &str = "41897898-1189-4497-a234-120000001336";
     const EVENT: &str = "f86c4d48-f2a9-417e-8dd5-cca203112938";
-    // Seed an actual owner-readable committed decision for a fresh local principal.
-    sql(
-        &scratch.admin_app,
-        &format!("UPDATE works SET owner_id = '{owner}' WHERE id = '{WORK}'"),
-    )?;
+    // Gateway deletes the dev-seed work in --scenario all. Give this owner a separate
+    // active work and an approved revision, committed together before ingest.
     sql(&scratch.admin_app, &format!(
-        "INSERT INTO work_revision_decision_history
+        "INSERT INTO works (id, owner_id) VALUES ('{WORK}', '{owner}');
+         INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
+         VALUES ('{REVISION}', '{WORK}', '[Mẫu] Web Push',
+                 jsonb_build_object('format', 'default', 'source', 'Mưa rơi trên mái hiên.'),
+                 'd2ccc9fca935b8ba82be0bb4bd74612e245ccae819ea809703cf3ceb8e7582a4', '{owner}');
+         INSERT INTO work_publications (work_id, audience, lifecycle, generation)
+         VALUES ('{WORK}', 'private', 'active', 3);
+         INSERT INTO work_revision_moderation
+             (work_id, revision_id, decision_version, moderation, provenance_kind)
+         VALUES ('{WORK}', '{REVISION}', 2, 'approved', 'legacy_bootstrap');
+         INSERT INTO work_revision_decision_history
              (id, work_id, revision_id, decision_version, moderation, policy_version, provenance_kind)
-         VALUES ('{EVENT}', '{WORK}', '{REVISION}', 2, 'approved', 1, 'legacy_bootstrap')
-         ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
+         VALUES ('{EVENT}', '{WORK}', '{REVISION}', 2, 'approved', 1, 'legacy_bootstrap')",
     ))?;
     std::thread::sleep(Duration::from_millis(10));
     let when = time::OffsetDateTime::now_utc()

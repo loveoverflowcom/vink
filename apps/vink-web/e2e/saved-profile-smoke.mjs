@@ -431,7 +431,7 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     await outsider.goto(base + legacy);
     await outsider.waitFor(q(NOT_FOUND), '#389 guest direct destination returns ordinary NotFound');
     check(await outsider.eval(`${q(NOT_FOUND)}.querySelector('a[href="/"].vk-ui-button--tonal')
-      ?.firstElementChild.matches('svg[data-icon=explore][aria-hidden=true]') &&
+      ?.firstElementChild.matches('svg[data-icon=explore-outline][aria-hidden=true]') &&
       !${q('#profile-saved-privacy')}`), '#612 denied Saved uses the shared leading Explore icon');
     check(outsiderCalls.count() === 0, '#389 guest never requests the private list');
     await outsider.goto(base + '/me');

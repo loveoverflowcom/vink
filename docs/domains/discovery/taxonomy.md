@@ -174,8 +174,8 @@ rỗng. `draft_tags` cho tác giả thấy cả thẻ đã ngừng dùng.
 **HOW (đường ghi thẻ nháp hiện có):** `Vink::save_work_tags(actor, SaveWorkTags)` → actor (không có →
 `Unauthenticated`, không chạm store) → `MetadataVersion::new` → `TagSelection::parse` (đếm tham chiếu trước,
 parse UUID, khử trùng giữ thứ tự) → `TagChange` → `WorkTagStore::save_work_tags` (một transaction: nạp
-facts → `decide_tag_change` → ghi) → `TagOutcome` → `SavedWorkTags`/`TagError`. Chưa có adapter
-PostgreSQL hay route: đường này chạy với store giả gọi đúng policy thật
+facts → `decide_tag_change` → ghi) → `TagOutcome` → `SavedWorkTags`/`TagError`. Adapter
+ở `persistence/taxonomy/`, route `PUT /api/v1/drafts/{id}/tags`; test thuần dùng store giả
 ([taxonomy_tests.rs](../../../services/vink-app/src/application/taxonomy_tests.rs)).
 
 **WHY:** mô tả tác phẩm (tag) tách khỏi mong đợi góp ý, tuyển chọn, kiểm duyệt và ACL; một nhãn không

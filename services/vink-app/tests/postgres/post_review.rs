@@ -345,6 +345,80 @@ async fn structured_result_is_exactly_replayed_and_hold_projects_through_existin
     );
 }
 
+/// SQLx rolls a dropped transaction back in the background, once its connection returns to the
+/// pool. A refused command must not answer before its row locks are gone: the worker claims with
+/// `SKIP LOCKED` and would miss the delivery. This operator's pool never gets to that cleanup.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn refused_commands_release_their_row_locks_before_answering(pool: PgPool) {
+    let vink = setup(&pool).await;
+    let id = approved(&pool, &vink).await;
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let cleanup = gate.clone();
+    // One connection for the pool's own check and one for each command below.
+    let held = PgPoolOptions::new()
+        .max_connections(5)
+        .after_release(move |_, _| {
+            let cleanup = cleanup.clone();
+            Box::pin(async move { Ok(cleanup.acquire().await.is_ok()) })
+        })
+        .connect_with(pool.connect_options().as_ref().clone())
+        .await
+        .unwrap();
+    let operator = Vink::new(PgStore::new(held.clone()));
+    let request_as_operator = async |version| {
+        operator
+            .request_review(ReviewAuthority::operator(), true, &request(id, version))
+            .await
+            .unwrap()
+    };
+    let record_as_operator = async |ticket| {
+        operator
+            .record_review_result(
+                ReviewAuthority::operator(),
+                &result(ticket, PostReviewFinding::Clear),
+            )
+            .await
+            .unwrap()
+    };
+    // Require the exact row to be visible to a second connection using the worker's SKIP LOCKED.
+    let lock = async |sql: &'static str, id: Uuid| {
+        sqlx::query(sql).bind(id).fetch_one(&pool).await.unwrap();
+    };
+    let comment = "SELECT 1 FROM comments WHERE id = $1 FOR UPDATE SKIP LOCKED";
+    let delivery = "SELECT 1 FROM discussion_deliveries WHERE event_id = $1 AND consumer = 'operator_post_review.v1' FOR UPDATE SKIP LOCKED";
+    let review = "SELECT 1 FROM comment_post_reviews WHERE id = $1 FOR UPDATE SKIP LOCKED";
+
+    assert_eq!(request_as_operator(9).await, ReviewWrite::Refused);
+    lock(comment, id.as_uuid()).await;
+    let ticket = enqueue(&vink, id).await;
+    assert_eq!(request_as_operator(2).await, ReviewWrite::Conflict);
+    lock(comment, id.as_uuid()).await;
+
+    assert_eq!(
+        vink.record_review_result(
+            ReviewAuthority::operator(),
+            &result(ticket, PostReviewFinding::Flagged),
+        )
+        .await
+        .unwrap(),
+        ReviewWrite::Accepted(ticket)
+    );
+    assert_eq!(record_as_operator(ticket).await, ReviewWrite::Conflict);
+    lock(review, ticket).await;
+    let policy = OutboxPolicy::DEFAULT;
+    let claimed = claim(&pool, policy).await;
+    assert!(matches!(
+        finish(&pool, &claimed, policy).await,
+        Completion::Succeed { .. }
+    ));
+    assert_eq!(record_as_operator(ticket).await, ReviewWrite::Refused);
+    lock(delivery, ticket).await;
+    lock(review, ticket).await;
+
+    gate.close();
+    held.close().await;
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn clear_human_reaffirmation_and_author_removal_preserve_their_distinct_outcomes(
     pool: PgPool,

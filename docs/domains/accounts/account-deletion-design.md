@@ -5,14 +5,14 @@ Nguồn nghiệp vụ [#297 · DEL-01–08](https://github.com/loveoverflowcom/v
 [#605](https://github.com/loveoverflowcom/vink/issues/605) thay vị trí điểm vào của r1;
 [#718](https://github.com/loveoverflowcom/vink/issues/718) chuyển điểm vào của thành viên.
 Thành viên Active chọn **Xóa tài khoản** trong [Quản lý tài khoản](account-profile-design.md#layoutspec),
-không còn hàng xóa cạnh Đăng xuất. Người đã đăng xuất mở trực tiếp `/toi?quan-ly=xoa` hoặc
+không còn hàng xóa cạnh Đăng xuất. Người đã đăng xuất mở trực tiếp `/settings/account/delete` hoặc
 chọn **Hỗ trợ quản lý tài khoản** trong Quản lý tài khoản. Auth khách không có hàng hỗ trợ này
 ([#848](https://github.com/loveoverflowcom/vink/issues/848)). Khi bị đình chỉ, liên kết hỗ trợ
 vẫn có trong trang Tài khoản. Các lối vào dẫn tới nút mở xác nhận riêng. Back
-về Quản lý tài khoản khi phiên Active, về `/toi` trong các trường hợp khác. Trang Login, Register,
+về Quản lý tài khoản khi phiên Active, về `/me` trong các trường hợp khác. Trang Login, Register,
 OTP, Chọn bút danh và Auth trong Reader không dựng biểu mẫu xóa. Đường dẫn trực tiếp không cấp phiên.
 Vùng xác nhận dùng TextField và Button chung, một cột với nút xuống hàng khi hẹp hoặc phóng chữ.
 
-Biểu mẫu báo rõ dữ liệu tác phẩm bị xóa vĩnh viễn. Người dùng chọn mật khẩu hoặc mã email đã xác minh. Mật khẩu dùng tên đăng nhập và mật khẩu hiện tại. Mã dùng địa chỉ email, nút gửi mã và trường mã một lần ở bước sau. **Xóa vĩnh viễn** là nút xác nhận cuối cùng. **Hủy** đóng biểu mẫu và trả focus về nút mở. Pending khóa submit và cho công nghệ hỗ trợ biết tiến độ. Lỗi để người dùng sửa thông tin hoặc xin mã mới. Sau khi tiếp nhận, làm mới trạng thái phiên và báo kết quả ngay trong vùng quản lý xóa, kể cả sau khi phiên đã thành khách.
+Biểu mẫu báo rõ dữ liệu tác phẩm bị xóa vĩnh viễn. Người dùng chọn mật khẩu hoặc mã email đã xác minh. Mật khẩu dùng tên đăng nhập và mật khẩu hiện tại; theo [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), người đang có phiên sẽ chỉ nhập mật khẩu ([#1358](https://github.com/loveoverflowcom/vink/issues/1358), chưa có code). Mã dùng địa chỉ email, nút gửi mã và trường mã một lần ở bước sau. **Xóa vĩnh viễn** là nút xác nhận cuối cùng. **Hủy** đóng biểu mẫu và trả focus về nút mở. Pending khóa submit và cho công nghệ hỗ trợ biết tiến độ. Lỗi để người dùng sửa thông tin hoặc xin mã mới. Sau khi tiếp nhận, làm mới trạng thái phiên và báo kết quả ngay trong vùng quản lý xóa, kể cả sau khi phiên đã thành khách.
 
 Reader dùng vùng thay thế hiện có với nhãn bài đã xóa, không in tiêu đề cũ, tên hay liên kết tác giả. Bình luận hợp lệ giữ quy tắc của [Social r2](../social-graph/social-profile-design.md).

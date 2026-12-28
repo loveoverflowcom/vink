@@ -174,18 +174,18 @@ enum class ProblemKind(val id: String) {
     /** Default Vietnamese copy; never claims a certain failure for `Unknown`/`Uncertain`. */
     val fallbackCopy: Pair<String, String>
         get() = when (this) {
-            Validation -> "Cần sửa vài chỗ" to "Kiểm tra các ô được đánh dấu; chữ bạn đã nhập vẫn còn."
-            Conflict -> "Bản trên máy chủ đã thay đổi" to "Chữ của bạn vẫn còn ở đây. Đối chiếu trước khi lưu để không ghi đè."
-            RateLimited -> "Thao tác quá nhanh" to "Vui lòng đợi một chút rồi thử lại."
-            Timeout -> "Máy chủ chưa trả lời kịp" to "Có thể thử lại; nội dung đang có không bị xóa."
-            Network -> "Chưa kết nối được" to "Không gửi hoặc nhận được dữ liệu. Kiểm tra kết nối rồi thử lại."
-            Unavailable -> "Dịch vụ tạm thời không sẵn sàng" to "Có thể thử lại sau ít phút."
-            Uncertain -> "Chưa rõ thao tác đã hoàn tất hay chưa" to "Kiểm tra lại trước khi gửi lần nữa để không tạo bản trùng."
-            Unknown -> "Chưa tải được" to "Chưa rõ nguyên nhân. Có thể thử lại."
-            AuthRequired -> "Cần đăng nhập để xem phần này" to "Nội dung công khai vẫn đọc được mà không cần đăng nhập."
-            SessionExpired -> "Phiên đăng nhập đã hết hạn" to "Chữ bạn đang viết vẫn còn trên trang này."
-            Forbidden -> "Không có quyền xem nội dung này" to "Nội dung này không dành cho tài khoản hiện tại."
-            NotFound -> "Không tìm thấy nội dung" to "Có thể nội dung đã được gỡ hoặc đường dẫn không đúng."
+            Validation -> "Cần sửa vài chỗ" to "Kiểm tra các ô được đánh dấu."
+            Conflict -> "Bản trên máy chủ đã thay đổi" to "Đối chiếu trước khi lưu để tránh ghi đè."
+            RateLimited -> "Thao tác quá nhanh" to ""
+            Timeout -> "Máy chủ chưa trả lời kịp" to ""
+            Network -> "Chưa kết nối được" to ""
+            Unavailable -> "Dịch vụ tạm thời không sẵn sàng" to ""
+            Uncertain -> "Chưa rõ thao tác đã hoàn tất hay chưa" to "Kiểm tra trước khi gửi lại để tránh tạo bản trùng."
+            Unknown -> "Chưa tải được" to ""
+            AuthRequired -> "Cần đăng nhập để xem phần này" to ""
+            SessionExpired -> "Phiên đăng nhập đã hết hạn" to ""
+            Forbidden -> "Không có quyền xem nội dung này" to ""
+            NotFound -> "Không tìm thấy nội dung" to ""
         }
 
     companion object {
@@ -575,7 +575,7 @@ data class PanelContent internal constructor(
 data class RegionCopy(
     /** Status while the skeleton shows. */
     val loading: String = "Đang tải…",
-    val slow: String = "Vẫn đang tải, lâu hơn thường lệ. Nội dung sẽ hiện khi xong.",
+    val slow: String = "Vẫn đang tải…",
     val partial: String = "Một phần chưa tải được; phần còn lại vẫn dùng được.",
     val lowContent: String = "Chưa có nhiều nội dung ở đây.",
     val cancelledTitle: String = "Đã dừng tải",

@@ -1,6 +1,6 @@
 # Publication intent core — PUB-CORE-01 (#150)
 
-**Phạm vi:** Rust thuần + application planning seam, chưa publication runtime. Nguồn luật là
+**Phạm vi:** lõi thuần và application planning; runtime ở [implementation](implementation.md). Nguồn luật là
 AUD-01/02, PUB-01/02/05, MOD-05 và INV-01/02/07/08 trong [PRD](../../product/requirements.md),
 [đặc tả](../moderation/publication-moderation.md), [DecisionDelta](../../product/product-decision-history.md).
 Không đổi D-06/D-07/D-12 thành Accepted và không quyết định các điểm OPEN.
@@ -59,41 +59,11 @@ consumer, provider, admin role/grant hay route mới.
 | Intent generation cũ, revision lạ/khác work, owner sai | Refusal, không plan/effect | Không đổi state cũ |
 | AuthorDeleted/Removed | Không | Không; không có lệnh hồi sinh |
 
-## Acceptance và evidence
+## Bằng chứng
 
-| AC | Source/check thật |
-| --- | --- |
-| AC-01 | `PublicationFacts`, hai variant Audience, typed generation/intent/pointer/lifecycle, per-revision Moderation; restore tests |
-| AC-02 | SaveSnapshot effects NONE, exact revision/hash EvaluationRequest; unit + author replay |
-| AC-03 | `readable_revision` vs `promotion_eligible`; r1/r2 table, private retains decisions; unit + application + replay |
-| AC-04 | fallible restoration, wrong owner/work/hash/revision, duplicate, stale/reaffirmation, overflow; tests trả Err không transition/effects |
-| AC-05 | withdrawn intent unit + NC replay; terminal fixture guards; không claim delete/tombstone runtime |
-| AC-06 | `plan_publication` gọi core thật trong use-case test; PublicationStore, revision/hash v1 và metadata code giữ nguyên |
-| AC-07 | Canonical M1, required FILTERS/REPLAYS, hai tên test bắt buộc và exact coverage counts; action matrix owner README |
-| AC-08 | Registry/feature map/AGENTS/đặc tả tách pure core với runtime gap |
-
-Môi trường kiểm: macOS arm64, rustc 1.99.1, Node 22.15.0, npm 10.9.2, Quint 0.33.1.
-Base `origin/develop@e16b1cc94aa87aa90aab145a133b5a1d7425933c`; worktree
-`/Users/manhblue/Documents/Codex/2026-11-10/task-9/vink`, branch `codex/publication-intent-core`.
-Inputs là base cộng diff #150 (publication domain/application/tests, canonical model relocation,
-runner selection và tài liệu). Implementation SHA nằm ở PR để không tự tham chiếu commit.
-Build dùng `CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0` để giảm
-artifact trên máy ít dung lượng; không đổi source/profile repository. npm dùng cache local có sẵn (`npm_config_offline=true npm_config_cache=/tmp/vink-task8-npm-cache`).
-Lượt quick cuối chạy với quyền Unix socket loopback/local cho Identity test. Các lượt trước đã
-**FAIL** vì sandbox chặn socket và vì hết dung lượng ở archive Rust; đã dọn đúng orphan object /
-test binary cũ trong target của task, giới hạn 2 build jobs rồi chạy lại lane đầy đủ. Không bỏ test.
-Logs local: `/tmp/vink150-focused.log`, `/tmp/vink150-quick-final.log`,
-`/tmp/vink150-discussion-final.log`; FAIL cũ ở `/tmp/vink150-quick.log`,
-`/tmp/vink150-quick-local-sockets.log`, `/tmp/vink150-discussion.log`.
-
-| Check | Kết quả | Boundary |
-| --- | --- | --- |
-| `cargo test --locked -p vink-app --lib publication` | PASS (9 tests; cũng được lane quick chọn trên diff cuối) | Pure core, application caller và scoped replay |
-| `cargo xtask verify quick` | PASS (9/9 bước, 47 doctest, 579 unit/contract tests) | Repo, server/wasm clippy, doctests, unit/contract |
-| `cargo xtask verify discussion` | PASS (5/5 bước, 62 tests, đủ 13 required replays) | Baseline models + canonical M1/target drift + required production replays |
-| PostgreSQL / HTTP / browser / Kani | NOT_RUN | Ngoài scope #150; không SQL/UI/Kani change |
-| GitHub CI | NOT_RUN, NOT_REQUIRED | Không đọc/poll Actions/checks |
-| Production | NOT_RUN | Không deploy/activation |
+Unit test ở `domain::publication::tests`, `application::publication::tests` và replay trong
+`cargo xtask verify discussion`. Bảng AC và lượt chạy của #150:
+[bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/publication/core.md#acceptance-và-evidence).
 
 ## Tích hợp tiếp
 
@@ -130,43 +100,11 @@ tác phẩm của tác giả ghi AuthorDeleted, với provenance gắn quyền �
 | API / Method | Hợp đồng và hành vi |
 | --- | --- |
 | `decide_author(Delete)` | Owner + active lifecycle; xoá pointer và intent; chuyển audience sang `Private`; tăng `intent_generation`; ghi nhận `DeletionProvenance::PublicTombstone` nếu tại thời điểm xóa bài có readable revision approved, hoặc `Hidden` nếu chưa từng công khai hoặc đang riêng tư |
-| `Publication::access_plan()` | `PublicBody(&Snapshot)` khi active + public + readable pointer; `AuthorTombstone` khi author deleted có tombstone; `Unavailable` trong mọi trường hợp khác (riêng tư, deleted hidden, moderation removed) |
+| `Publication::access_plan()` | `PublicBody(&Snapshot)` khi active + public + readable pointer; `AuthorTombstone` khi author deleted có tombstone; `AuthorHidden` khi tác giả chuyển riêng tư bài từng công khai; `ReviewWithdrawn` khi bản công khai bị thu hồi; `Unavailable` trong mọi trường hợp khác (riêng tư, deleted hidden, moderation removed) |
 | `plan_work_access` | Application entry point trả về `WorkAccessPlan` |
 | `plan_comment_view` | Nếu thread không accessible (`Unavailable`), trả về `CommentView::Unavailable`; nếu là tombstone hoặc public body, chuyển tiếp sang `visibility::view` |
 | `check_comment_submission` | Barrier chống gửi bình luận: `PublicBody` cho phép gửi; `AuthorTombstone` trả lỗi `TombstoneReadOnly`; `Unavailable` trả lỗi `WorkUnavailable` |
 | `check_own_comment_removal` | Cổng mức tác phẩm cho người viết tự gỡ bình luận: cho phép trên `PublicBody` và `AuthorTombstone` (baseline được xác nhận ở `O-03@r2`, `PRODUCT_CONFIRMED`); `Unavailable` trả `WorkUnavailable`. Lifecycle của bình luận vẫn do `CommentState` quyết định |
-
-### Chuyển canonical M3 và hoàn tất 51/51 replay M1
-
-> Lịch sử của #157. Số bước và scenario hiện hành (M1 64, M3 41, NC mới) ở
-> [PUB-HIDDEN-01](#trang-ẩn-và-gửi-duyệt-theo-phiên-bản--pub-hidden-01).
-
-1. **Khử hoàn toàn 5 bước model-only trong M1:**
-   Tất cả 51 bước của `publication-vectors.json` (`author`: 24, `ai_result`: 13, `admin_decide`: 6,
-   `admin_remove`: 3, `reevaluate`: 4, `policy_bump`: 1) đã chạy 100% qua code production thật của
-   `Publication` và `WorkModeration`.
-2. **Chuyển canonical M3:**
-   `tombstone.qnt`, `tombstone-vectors.json`, và `tombstone-private-as-deleted-counterexample.json`
-   đã chuyển từ `services/vink-app/behavior/target/` sang `services/vink-app/behavior/publication/`.
-3. **Replay 30/30 bước M3 & Negative Control:**
-   Replay đủ 3 scenario (`author_deleted_public_work` 14 bước, `private_then_deleted` 10 bước,
-   `moderation_removed` 6 bước) qua application planning và `Publication`. Mọi lệnh mức tác phẩm,
-   kể cả từ chối (`work_unavailable`) và `make_private` lặp (`unchanged` = `Reaffirmed`), đều gọi
-   production rồi map kết quả/lỗi; outcome xoá lấy từ provenance production. Shell `publish` của
-   model = yêu cầu công khai + một approval đã được admit cho revision 1 (giả định authority; đường
-   evaluator/admin thuộc M1). Replay mutant
-   `tombstone-private-as-deleted-counterexample.json` chứng minh bài riêng tư bị xoá không bao giờ
-   lộ tombstone hay bình luận.
-
-### Bàn giao cho PR runtime (#158 SQL/API, #159 worker/evaluator)
-
-- **#158 Persistence & API:** Cần lưu `DeletionProvenance` trong bảng `publications` hoặc cột trạng thái
-  tương ứng, áp dụng standing fence tại commit, tạo route `DELETE /api/v1/works/{id}` (tác giả) và
-  tích hợp reader SSR/UI cho trang tombstone. Route `POST /api/v1/admin/works/{id}/remove` đã bị bỏ
-  từ 30/11/2026 (PUB-08).
-- **#159 Worker & Evaluator:** Dispatch durable job khi submit revision; evaluator kết nối worker và áp dụng
-  quyết định vào publication fact đã serialize.
-
 
 ## Trang ẩn và gửi duyệt theo phiên bản — PUB-HIDDEN-01
 
@@ -201,8 +139,8 @@ core thuần, application planning, model và replay ở tài liệu này; phạ
 
 ### Bằng chứng
 
-M1 64/64 bước (`policy_rereview` mới, NC `pointerMovesLawfully`) và M3 53/53 bước (5 scenario, gồm `ReviewWithdrawn`; NC
-`noExceptionForUnavailableWork`, `noNoticeFromHiddenPeriod`, `bodyOnlyWhilePublic`) replay qua production; xem
+M1 (NC `pointerMovesLawfully`) và M3 (NC `noExceptionForUnavailableWork`, `noNoticeFromHiddenPeriod`,
+`bodyOnlyWhilePublic`) replay qua production; scenario và số bước ở
 [behavior/publication](../../../services/vink-app/behavior/publication/README.md). Unit test trong
 `domain::publication::tests` và `application::publication::tests`.
 
@@ -212,5 +150,5 @@ M1 64/64 bước (`policy_rereview` mới, NC `pointerMovesLawfully`) và M3 53/
 `ever_public`, `public_epoch`, policy theo từng quyết định và trạng thái job `withdrawn`/`rerouted`;
 `load_paired_state` đọc đủ các fact này. Phần hoàn thiện sau #170 phục vụ trang ẩn qua reader
 API/SSR/Web (`200`, `noindex`, `no-store`), chặn bình luận mới và giữ đọc/tự gỡ bình luận.
-`set-private` rút job, đóng ca và phản đối trong cùng commit. Xóa bài/tombstone và admin remove
-vẫn chưa có route/runtime; không suy rộng bằng chứng reader thay thế sang các đường này.
+`set-private` rút job, đóng ca và phản đối trong cùng commit. Tác giả xóa bài qua
+`POST /api/v1/works/{work_id}/delete`; kiểm duyệt không có lệnh xóa (PUB-08).

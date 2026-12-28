@@ -1,6 +1,7 @@
 # Đặc tả kiến trúc URL lai của Vink
 
 <!-- vdr: active VDR-CANONICAL-URLS@r1 -->
+<!-- vdr: active VDR-RESERVED-HANDLE-MODERATION@r1 -->
 
 Tài liệu này là nguồn đặc tả dùng chung cho cấu trúc URL, quyền riêng tư tài liệu, quy tắc chuyển
 hướng 301, danh sách tên dành riêng và bộ fixture đối chiếu của Product Web, Cloudflare Edge,
@@ -40,8 +41,10 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
   [#1124](https://github.com/loveoverflowcom/vink/issues/1124) sau kiểm kê xung đột): `me`,
   `settings`, `login`, `desk`, `notifications`, `w`, `collections`, `tags`, `explore`.
   Hai trang công khai của [#1238](https://github.com/loveoverflowcom/vink/issues/1238) thêm `privacy` và `terms`.
+  [`VDR-RESERVED-HANDLE-MODERATION@r1`](../decisions/proposals/platform/VDR-RESERVED-HANDLE-MODERATION.r1.toml)
+  thêm `moderation`, chỉ khi trùng cả tên.
 - Handle đã cấp trước đó vẫn đọc bình thường; giữ nguyên alias, tombstone và hạn mức đổi. Không
-  dùng username đăng nhập hay bút danh thay cho handle.
+  dùng email, tên đăng nhập cũ hay bút danh thay cho handle.
 
 ## C · Nội dung công khai, slug mô tả và SEO
 
@@ -81,7 +84,7 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 | `/settings/account` | `/toi?quan-ly=tai-khoan` | Account (`pages/me.rs`) · PR 1 | `me` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/toi?quan-ly=tai-khoan` → 301 `/settings/account` |
 | `/settings/account/delete` | `/toi?quan-ly=xoa` | Account (`pages/me.rs`) · PR 1 | `me` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/toi?quan-ly=xoa` → 301 `/settings/account/delete` |
 | `/settings/privacy` | `/toi/quyen-rieng-tu` | Profile (`pages/profile.rs`) · PR 1 | `me` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/toi/quyen-rieng-tu` → 301 `/settings/privacy` |
-| `/privacy`, `/terms` | — | Trang chính sách và điều khoản ([LayoutSpec](../domains/accounts/legal-pages-design.md)) · #1238 | Không sáng tab | Công khai, không đọc phiên. 404 khi `VINK_LEGAL_DRAFT` tắt. Bản nháp `noindex`, ngoài sitemap | Bỏ `/` cuối bằng 301 |
+| `/privacy`, `/terms` | — | Trang chính sách và điều khoản ([LayoutSpec](../domains/accounts/legal-pages-design.md)) · #1238 | Không sáng tab | Công khai, không đọc phiên. App trả 404 khi đặt `VINK_LEGAL_DRAFT=disabled`. Mặc định mở bản nháp `noindex`, ngoài sitemap | Bỏ `/` cuối bằng 301 |
 | `/desk` | `/ban-viet` | Desk (`pages/desk.rs`) · PR 1 | `desk` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/ban-viet` → 301 `/desk`; giữ cặp `review`, `revision`+`decision` hợp lệ |
 | `/desk/collections` | `/ban-viet/bo-suu-tap` | Collections (`pages/collections/owner.rs`) · PR 1 | `desk` (không phải editor) | `noindex, nofollow, no-store`, ngoài sitemap | Ưu tiên khớp trước `:id`; GET/HEAD `/ban-viet/bo-suu-tap` → 301 `/desk/collections` |
 | `/desk/:id` | `/ban-viet/:id` | Editor (`pages/desk.rs`) · PR 1 | `desk` (chế độ editor tập trung) | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/ban-viet/:id` → 301 `/desk/:id` |
@@ -95,7 +98,7 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 | `/notifications/works/:id/endorsers/:revision` | `/tac-pham/:id/tham/:revision` | Notifications (`notifications/destinations.rs`) · PR 1 | `notifications` (không tự tải Inbox) | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD → 301 `/notifications/works/:id/endorsers/:revision` (tách khỏi Reader) |
 | `/@:handle/da-luu` *(ngoại lệ cũ → `/me/saved`)* | `/@:handle/da-luu` | Saved Works (`pages/saved_profile.rs`) · PR 1 | Không sáng tab trước xác minh | HTTP 404, `noindex, nofollow, no-store`, ngoài sitemap | **Không 301 HTTP.** Chỉ sau khi trình duyệt xác minh đúng chủ và handle hiện hành mới replace sang `/me/saved`. Khách, khác chủ, đổi phiên và lỗi giữ giao diện 404. |
 | `/w/:id/:slug` | `/tac-pham/:id` | Reader (`pages/mod.rs`) · PR 2 | `explore` | Công khai khi `Published`; replacement/lỗi `noindex` | 301 theo tiêu đề của revision đang công khai |
-| `/collections/:id/:slug` | `/bo-suu-tap/:id` | Collections (`pages/collections.rs`) · PR 2 | `explore` | Công khai khi hiển thị | 301 theo tên của bộ công khai đã duyệt |
+| `/collections/:id/:slug` | `/bo-suu-tap/:id` | Collections (`pages/collections.rs`) · PR 2 | `explore` | Công khai khi hiển thị | 301 theo tên hiện tại của bộ công khai |
 | `/tags/:tagId/:slug` | `/the/:slug` | Taxonomy (`pages/discovery.rs`) · PR 2 | `explore` | Công khai khi thẻ hợp lệ | Tra slug Unicode cũ trước rồi 301 sang `/tags/:tagId/:slug` |
 | `/@:handle` | `/@:handle` | Author (`pages/handle.rs`) · giữ nguyên | `explore` (hoặc `me` khi xác nhận chính chủ) | Công khai theo quyền; alias 301 tới handle hiện hành | Chỉ nhận `@` hợp lệ |
 | `/@:handle/followers` | `/@:handle/nguoi-theo-doi` | Social (`pages/follow.rs`) · PR 2 | `explore` | Công khai/riêng tư theo quyền danh sách | Web xác thực và chuẩn hóa href cũ/mới đúng hướng |

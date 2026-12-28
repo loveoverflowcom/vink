@@ -5,17 +5,19 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
+    Radius, Space, Stack, Surface, SurfaceTone, Tone, TypeRole,
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, LoadErrorView, ReasonDialog, ReasonDialogSpec, ReasonKind,
-    StaleBanner, WorkHistorySection,
+    ActionNotice, ActionNoticeView, AskDialog, AskField, LoadErrorView, LoadProblem, StaleBanner,
+    WorkHistorySection,
 };
 use super::state::{InFlightGuard, appeal_state_label};
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, AppealVerdict, Failure};
+use crate::ask::{APPEAL_MESSAGE, Ask};
+use crate::drafts::Drafts;
 use crate::reauth::Reauth;
 
 #[derive(Clone)]
@@ -25,6 +27,21 @@ struct PendingAppealConclude {
     expected_decision_version: i64,
     verdict: AppealVerdict,
     reason: String,
+}
+
+fn place(appeal_id: &str) -> String {
+    format!("/moderation/appeals/{appeal_id}")
+}
+
+fn message_key(appeal_id: &str) -> String {
+    format!("{}#message", place(appeal_id))
+}
+
+const fn verdict_ask(verdict: AppealVerdict) -> Ask {
+    match verdict {
+        AppealVerdict::Uphold => Ask::UpholdAppeal,
+        AppealVerdict::Reverse => Ask::ReverseAppeal,
+    }
 }
 
 #[component]
@@ -39,15 +56,24 @@ pub fn AppealPage() -> impl IntoView {
     let settled_appeal = RwSignal::new(None::<api::Appeal>);
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let loading = RwSignal::new(false);
-    let load_error = RwSignal::new(None::<String>);
+    let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
     let in_flight = RwSignal::new(InFlightGuard::default());
     // A read is applied only if it is still the latest one for this page (ABA-safe).
     let read_seq = StoredValue::new(0_u64);
 
-    let dialog_spec = RwSignal::new(None::<ReasonDialogSpec>);
+    let drafts = Drafts::get();
+    let dialog_spec = RwSignal::new(None::<Ask>);
     let pending_verdict = StoredValue::new(None::<AppealVerdict>);
+    // The author reads this message with either conclusion, so it is written on the page and the
+    // confirmation asks for nothing more.
+    let message = RwSignal::new(String::new());
+    let message_error = RwSignal::new(None::<String>);
+    drafts.keep(
+        Signal::derive(move || Some(message_key(&appeal_id.get()))),
+        message,
+    );
 
     let load_appeal = move |aid: String, clear_notice: bool| {
         if aid.is_empty() {
@@ -138,12 +164,7 @@ pub fn AppealPage() -> impl IntoView {
                         }
                     }
                     if detail.with_untracked(Option::is_none) {
-                        load_error.set(Some(if err == Failure::NotFound {
-                            "Không tìm thấy phản đối đang mở (có thể đã kết luận, tự đóng hoặc tác phẩm không còn công khai)."
-                                .into()
-                        } else {
-                            err.message()
-                        }));
+                        load_error.set(Some(LoadProblem::from(&err)));
                     } else {
                         action_notice.set(Some(ActionNotice {
                             tone: Tone::Error,
@@ -165,6 +186,7 @@ pub fn AppealPage() -> impl IntoView {
         action_notice.set(None);
         load_error.set(None);
         dialog_spec.set(None);
+        message_error.set(None);
         in_flight.update(InFlightGuard::clear);
         load_appeal(aid, true);
     });
@@ -180,6 +202,10 @@ pub fn AppealPage() -> impl IntoView {
             Ok(concluded) => {
                 stale.set(false);
                 store.evict_appeal(&aid);
+                drafts.forget(&message_key(&aid));
+                if appeal_id.get_untracked() == aid {
+                    message.set(String::new());
+                }
                 if let Some(mut cur) = detail.get_untracked() {
                     cur.appeal = concluded.clone();
                     detail.set(Some(cur));
@@ -187,13 +213,11 @@ pub fn AppealPage() -> impl IntoView {
                 settled_appeal.set(Some(concluded.clone()));
                 action_notice.set(Some(ActionNotice {
                     tone: Tone::Success,
-                    message: format!(
-                        "Đã kết luận phản đối: {} (qđ kết quả v{}).",
-                        appeal_state_label(&concluded.state),
-                        concluded
-                            .resulting_decision_version
-                            .unwrap_or(concluded.decision_version)
-                    ),
+                    message: if concluded.state == "reversed" {
+                        "Đã đảo quyết định.".into()
+                    } else {
+                        "Đã giữ nguyên quyết định.".into()
+                    },
                     reconcile: false,
                 }));
                 let Some(scope) = store.session.scope() else {
@@ -232,7 +256,7 @@ pub fn AppealPage() -> impl IntoView {
             }
         };
 
-    let on_dialog_submit = Callback::new(move |reason: String| {
+    let on_dialog_submit = Callback::new(move |_: String| {
         let Some(cur) = detail.get_untracked() else {
             return;
         };
@@ -251,8 +275,10 @@ pub fn AppealPage() -> impl IntoView {
             work_id: cur.appeal.work_id.clone(),
             expected_decision_version: cur.appeal.decision_version,
             verdict,
-            reason,
+            reason: message.get_untracked().trim().to_owned(),
         };
+        let ask = verdict_ask(verdict);
+        let (task, act) = (ask.task(), ask.act());
         leptos::task::spawn_local(async move {
             let reply = api::conclude_appeal(
                 &cmd.appeal_id,
@@ -272,70 +298,88 @@ pub fn AppealPage() -> impl IntoView {
                 apply_conclude_outcome(cmd.appeal_id, cmd.work_id, reply);
                 return;
             }
-            reauth.request(Some(Callback::new(move |_| {
-                let Some(scope) = store.session.scope() else {
-                    return;
-                };
-                let cmd = cmd.clone();
-                let mut replay_ticket = None;
-                in_flight.update(|g| replay_ticket = g.begin(&cmd.appeal_id));
-                let Some(replay_ticket) = replay_ticket else {
-                    return;
-                };
-                leptos::task::spawn_local(async move {
-                    let latest = api::get_appeal_detail(&cmd.appeal_id).await;
-                    if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
+            reauth.request(
+                &task,
+                act,
+                Callback::new(move |_| {
+                    let Some(scope) = store.session.scope() else {
                         return;
-                    }
-                    match latest {
-                        Ok(d)
-                            if d.appeal.state == "open"
-                                && d.appeal.decision_version == cmd.expected_decision_version =>
+                    };
+                    let cmd = cmd.clone();
+                    let mut replay_ticket = None;
+                    in_flight.update(|g| replay_ticket = g.begin(&cmd.appeal_id));
+                    let Some(replay_ticket) = replay_ticket else {
+                        return;
+                    };
+                    leptos::task::spawn_local(async move {
+                        let latest = api::get_appeal_detail(&cmd.appeal_id).await;
+                        if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope)
                         {
-                            detail.set(Some(d));
-                            let replay = api::conclude_appeal(
-                                &cmd.appeal_id,
-                                cmd.expected_decision_version,
-                                cmd.verdict,
-                                cmd.reason,
-                            )
-                            .await;
-                            if in_flight.is_disposed()
-                                || store.session.scope().as_ref() != Some(&scope)
+                            return;
+                        }
+                        match latest {
+                            Ok(d)
+                                if d.appeal.state == "open"
+                                    && d.appeal.decision_version
+                                        == cmd.expected_decision_version =>
                             {
-                                return;
+                                detail.set(Some(d));
+                                let replay = api::conclude_appeal(
+                                    &cmd.appeal_id,
+                                    cmd.expected_decision_version,
+                                    cmd.verdict,
+                                    cmd.reason,
+                                )
+                                .await;
+                                if in_flight.is_disposed()
+                                    || store.session.scope().as_ref() != Some(&scope)
+                                {
+                                    return;
+                                }
+                                in_flight.update(|g| {
+                                    g.finish(&replay_ticket);
+                                });
+                                apply_conclude_outcome(cmd.appeal_id, cmd.work_id, replay);
                             }
-                            in_flight.update(|g| {
-                                g.finish(&replay_ticket);
-                            });
-                            apply_conclude_outcome(cmd.appeal_id, cmd.work_id, replay);
+                            Ok(d) => {
+                                detail.set(Some(d));
+                                in_flight.update(|g| {
+                                    g.finish(&replay_ticket);
+                                });
+                                stale.set(true);
+                                action_notice.set(Some(ActionNotice {
+                                    tone: Tone::Warning,
+                                    message: Failure::Conflict.message(),
+                                    reconcile: true,
+                                }));
+                            }
+                            Err(err) => {
+                                in_flight.update(|g| {
+                                    g.finish(&replay_ticket);
+                                });
+                                apply_conclude_outcome(cmd.appeal_id, cmd.work_id, Err(err));
+                            }
                         }
-                        Ok(d) => {
-                            detail.set(Some(d));
-                            in_flight.update(|g| {
-                                g.finish(&replay_ticket);
-                            });
-                            stale.set(true);
-                            action_notice.set(Some(ActionNotice {
-                                tone: Tone::Warning,
-                                message: Failure::Conflict.message(),
-                                reconcile: true,
-                            }));
-                        }
-                        Err(err) => {
-                            in_flight.update(|g| {
-                                g.finish(&replay_ticket);
-                            });
-                            apply_conclude_outcome(cmd.appeal_id, cmd.work_id, Err(err));
-                        }
-                    }
-                });
-            })));
+                    });
+                }),
+            );
         });
     });
 
+    let ask_verdict = move |verdict: AppealVerdict| {
+        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+            return;
+        }
+        if let Some(error) = message.with_untracked(|text| APPEAL_MESSAGE.error(text)) {
+            message_error.set(Some(error));
+            crate::focus_target("appeal-message");
+            return;
+        }
+        pending_verdict.set_value(Some(verdict));
+        dialog_spec.set(Some(verdict_ask(verdict)));
+    };
+
     let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
-    let locked = Signal::derive(move || stale.get() || busy.get());
 
     let btn_state = Signal::derive(move || {
         if busy.get() {
@@ -368,15 +412,16 @@ pub fn AppealPage() -> impl IntoView {
 
             {move || (loading.get() && detail.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải hồ sơ phản đối…"</span>
                 </div>
             })}
 
-            {move || load_error.get().map(|message| view! {
+            {move || load_error.get().map(|problem| view! {
                 <LoadErrorView
                     id="appeal-load-error"
-                    message
+                    problem
+                    missing="Không tìm thấy phản đối đang mở"
                     on_retry=Callback::new(move |_| load_appeal(appeal_id.get_untracked(), true))
                     on_back=Callback::new(move |_| go_back())
                 />
@@ -468,7 +513,7 @@ pub fn AppealPage() -> impl IntoView {
                                     <section id="appeal-decision" aria-labelledby="appeal-decision-title">
                                         <Stack gap=Space::S4>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-decision-title">
-                                                "Kết luận của Admin (MOD-10)"
+                                                "Quyết định về phản đối"
                                             </Heading>
                                             <ActionNoticeView
                                                 id="appeal-notice"
@@ -478,49 +523,21 @@ pub fn AppealPage() -> impl IntoView {
                                             {if is_open {
                                                 view! {
                                                     <Stack gap=Space::S3>
-                                                        <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                            "Kết luận phản đối là quyết định cuối ở V1 và yêu cầu xác thực lại trong 5 phút gần nhất cùng lý do bắt buộc."
-                                                        </Text>
+                                                        <AskField id="appeal-message" field=APPEAL_MESSAGE text=message error=message_error />
                                                         <div class="vk-admin-actions">
                                                             <Button
                                                                 id="appeal-uphold"
                                                                 variant=ButtonVariant::Danger
                                                                 has_popup="dialog"
                                                                 state=btn_state
-                                                                on_press=move |_| {
-                                                                    if locked.get_untracked() {
-                                                                        return;
-                                                                    }
-                                                                    pending_verdict.set_value(Some(AppealVerdict::Uphold));
-                                                                    dialog_spec.set(Some(ReasonDialogSpec {
-                                                                        title: "Giữ nguyên quyết định từ chối?".into(),
-                                                                        context: format!(
-                                                                            "Xác nhận giữ nguyên quyết định bị phản đối (qđ kỳ vọng v{dv}). Yêu cầu xác thực lại 5 phút."
-                                                                        ),
-                                                                        danger: true,
-                                                                        reason_kind: ReasonKind::Decision,
-                                                                    }));
-                                                                }
+                                                                on_press=move |_| ask_verdict(AppealVerdict::Uphold)
                                                             >"Giữ nguyên quyết định"</Button>
                                                             <Button
                                                                 id="appeal-reverse"
                                                                 variant=ButtonVariant::Filled
                                                                 has_popup="dialog"
                                                                 state=Signal::derive(move || if illustrated { ActionState::disabled(super::snapshot::HOLD) } else {btn_state.get()})
-                                                                on_press=move |_| {
-                                                                    if locked.get_untracked() {
-                                                                        return;
-                                                                    }
-                                                                    pending_verdict.set_value(Some(AppealVerdict::Reverse));
-                                                                    dialog_spec.set(Some(ReasonDialogSpec {
-                                                                        title: "Đảo quyết định → Duyệt bản gửi?".into(),
-                                                                        context: format!(
-                                                                            "Đảo quyết định từ chối ở v{dv} sang Duyệt và cập nhật con trỏ công khai nếu hợp lệ. Yêu cầu xác thực lại 5 phút."
-                                                                        ),
-                                                                        danger: false,
-                                                                        reason_kind: ReasonKind::Decision,
-                                                                    }));
-                                                                }
+                                                                on_press=move |_| ask_verdict(AppealVerdict::Reverse)
                                                             >"Đảo quyết định"</Button>
                                                         </div>
                                                     </Stack>
@@ -549,8 +566,9 @@ pub fn AppealPage() -> impl IntoView {
                 }
             })}
 
-            <ReasonDialog
-                open_spec=dialog_spec
+            <AskDialog
+                ask=dialog_spec
+                place=Signal::derive(move || place(&appeal_id.get()))
                 busy=busy
                 on_submit=on_dialog_submit
             />

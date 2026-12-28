@@ -10,7 +10,8 @@
 //!   whole population) and Top Growth from its ledger. A stale period (late event, correction,
 //!   deletion, suspension) gets a new version built the same way, never patched from the reserve.
 //! - Each generation keeps the board plus the reserve ([`BOARD_SIZE`] + [`CLOSED_RESERVE`]).
-//!   Suspended and deleted recipients are left out when building; readers recheck at read time.
+//!   Bots, suspended and deleted recipients are left out when building; readers recheck at read
+//!   time.
 //! - **Retention:** the open period and 52 weeks / 12 months closed; older generations, periods,
 //!   ledger rows and current-log rows are deleted.
 

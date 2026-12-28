@@ -26,7 +26,7 @@ Owner: [forms.rs](../../apps/vink-web/src/account/forms.rs),
 
 | Vị trí / trước | Sau | Quyết định và lý do |
 | --- | --- | --- |
-| Register/Enroll: tên đăng nhập có hai câu bổ sung về hoa thường và bút danh | “3–30 ký tự: chữ không dấu, số, _ hoặc dấu chấm.” | Rút helper dùng chung, giữ giới hạn và ký tự hợp lệ. Bước chọn bút danh vẫn giải thích tên công khai. |
+| Register/Enroll: tên đăng nhập có hai câu bổ sung về hoa thường và bút danh | “3–30 ký tự: chữ không dấu, số, _ hoặc dấu chấm.” | Rút helper dùng chung, giữ giới hạn và ký tự hợp lệ. Bước chọn bút danh vẫn giải thích tên công khai. Ô này bị bỏ theo [USER-08@r3](../decisions/proposals/account/USER-08.r3.toml); đổi cùng code ở [#1358](https://github.com/loveoverflowcom/vink/issues/1358). |
 | Register/Enroll: mật khẩu mô tả Unicode, 4.096 byte và quy tắc chữ hoa/số/ký hiệu | “10–128 ký tự.” | Giữ thông tin nhập thường dùng; validator không đổi. Lỗi InvalidPassword vẫn có điều kiện chuẩn hóa/byte vì backend gộp các nguyên nhân vào cùng lỗi. |
 | Register: “Quay lại đăng nhập” | “Đăng nhập” | Đích đã rõ; giữ cùng handler. |
 | Email: “Dùng mã email” ở heading | “Đăng nhập bằng email” | Gọi đúng phương thức đang dùng. CTA chuyển từ password vẫn là “Dùng mã email” theo Auth R3. |

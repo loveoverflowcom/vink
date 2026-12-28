@@ -5,18 +5,21 @@ cục bộ, Chrome headless trên loopback). D-05 vẫn **Provisional**; tài li
 production — các điều kiện còn mở nằm ở [ADR §9](authentication-authority.md) và
 [runbook §3](authentication-operations.md).
 
-Phạm vi `AUTH-PASSWORD-WEB-01`: mật khẩu là lựa chọn đầu trên `/toi`; khách có thể tạo
+Phạm vi `AUTH-PASSWORD-WEB-01`: mật khẩu là lựa chọn đầu trên `/me`; khách có thể tạo
 tài khoản hoặc dùng mã email. Cả hai đi qua bút danh nếu máy chủ trả `needs_principal`.
 Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp. Dùng [API Auth đã có](../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05).
 [Bố cục và tương tác](password-authentication-design.md) kế thừa trang Tôi.
 
-Từ 22/12/2026, [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml)
-đã `PRODUCT_CONFIRMED`, giữ luồng email và thêm [ngoại lệ Google](google-sign-in.md) chưa triển khai. Bảng dưới giữ trạng thái lịch sử.
+Từ 26/12/2026, [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), [O-12@r5](../../decisions/proposals/account/O-12.r5.toml)
+và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
+đã `PRODUCT_CONFIRMED`: đăng nhập bằng email + mật khẩu, bước 3 chỉ đặt mật khẩu 10–128 ký tự. [Ngoại lệ Google](google-sign-in.md)
+giữ nguyên, đã có code và mặc định tắt. **Trang này mô tả code hiện tại**, còn dùng `username` cho tới
+[#1357](https://github.com/loveoverflowcom/vink/issues/1357) và [#1358](https://github.com/loveoverflowcom/vink/issues/1358). Bảng dưới giữ trạng thái lịch sử.
 
 Đối soát tại base `7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`; snapshot registry SHA-256
 `70a6a63ebbf19622599853050ca0910a3dbd99fdca9b4ceab4f87bfede908107`:
 
-| Yêu cầu/quyết định hiện hành | Trạng thái và nguồn |
+| Yêu cầu/quyết định tại base trên | Trạng thái và nguồn |
 | --- | --- |
 | ACC-03 / USER-08@r2 | Must — Pilot / `PRODUCT_CONFIRMED`: [PRD §14.6](../../product/requirements.md#146-tài-khoản-acc-03), [DecisionDelta](../../product/product-decision-history.md) tại `af3c34b` dòng 41 |
 | O-12@r2 / O-12@r3 | `O-12@r2` đang hiệu lực (`PRODUCT_CONFIRMED`: [proposal](../../decisions/proposals/account/O-12.r2.toml), [signoff](../../decisions/signoffs/account/O-12.r2.toml), 10–128 code point). Đề xuất [O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, chưa có signoff) nâng mức tối thiểu mật khẩu mới lên 15–128 code point sau NFKC và từ chối mật khẩu phổ biến/rò rỉ theo NIST SP 800-63B-4; login giữ đường tương thích cho tài khoản 10–128 ký tự và hash cũ |
@@ -75,10 +78,10 @@ hydration, danh sách riêng chờ hai round trip (phiên kèm tài khoản, r�
 số đo ở [Web Performance](../../engineering/web-performance-baseline.md#bàn-viết-sau-hydration-492).
 Mỗi scope sở hữu ô tìm, danh sách và các lượt đọc của mình. Lỗi kết nối cùng scope có thể thử lại
 với ô tìm hiện tại. Khi lượt đọc bị từ chối quyền, trang dừng hiển thị danh sách trong lúc đối soát phiên.
-Khi môi trường mở đăng nhập, nút **Đăng nhập** ở Bàn viết dẫn đến `/toi?next=/ban-viet`.
+Khi môi trường mở đăng nhập, nút **Đăng nhập** ở Bàn viết dẫn đến `/me?next=/desk`.
 Sau khi xác nhận principal hoạt động, trang đưa người vừa đăng nhập hoặc vừa đặt bút danh về
 Bàn viết. Khi môi trường đóng đăng nhập, khách có lối sang Khám phá. Mục tài khoản ở chân rail
-và thanh dưới dẫn tới `/toi`. Thành viên đã xác nhận mới có các lựa chọn Giao diện tại đây.
+và thanh dưới dẫn tới `/me`. Thành viên đã xác nhận mới có các lựa chọn Giao diện tại đây.
 
 **Form R2 trong Tôi [#327](https://github.com/loveoverflowcom/vink/issues/327).** `account::AuthEntry`
 là điểm gắn duy nhất của form khách/bút danh trên trang: đọc `Session::standing` và epoch của
@@ -92,7 +95,7 @@ Scenario `password` và `standalone` đi qua phiên thật để kiểm vùng c�
 và chuỗi đăng nhập/đăng xuất. [LayoutSpec](../../design-system/appearance-preferences.md).
 Reader [#328](https://github.com/loveoverflowcom/vink/issues/328) gắn cùng view trong
 [host nhận xét](../../../apps/vink-web/src/pages/discussion/auth.rs). #615 dùng chung cột,
-logo, kiểu chữ, trường `Underline` và hành động với `/toi`. Tiêu đề theo mục đích, cỡ Reader
+logo, kiểu chữ, trường `Underline` và hành động với `/me`. Tiêu đề theo mục đích, cỡ Reader
 và nút Đóng thuộc overlay. Thấm, Ưng, Lưu và Gửi mở cùng overlay từ Reader.
 Khách soạn nhận xét gốc và trả lời bằng cùng nút Gửi như thành viên. Kích hoạt Gửi mở Auth kể cả khi ô trống và gate đóng. Mode, đích trả lời, IME và lượt gửi đang xử lý vẫn được kiểm trước thao tác. Auth hiển thị form, bước Chọn bút danh hoặc lý do chưa mở đăng nhập theo trạng thái phiên và gate.
 Composer phân luồng qua `SendIntent`. Quyền ghi vẫn phải qua `DiscussionController::begin`
@@ -112,8 +115,8 @@ trong overlay đọc lại phần riêng và quyền, không tự làm rơi tran
      (hạn 10 phút, tối đa 5 lần thử). Nếu email đã có tài khoản, máy chủ trả `409 email_already_registered` sau khi
      chủ hộp thư đã chứng minh quyền truy cập để dẫn sang *Đăng nhập* / *Dùng mã email*. Nếu email chưa có tài khoản,
      máy chủ cấp phiên đăng ký cố định 30 phút qua cookie `__Host-vink_reg_session` (`Secure; HttpOnly; SameSite=Strict`).
-   - *Bước 3/3 (Thiết lập tài khoản):* `POST /api/v1/auth/password/register` nhận `email`, `username` và `password` (15–128 ký tự
-     sau NFKC theo đề xuất `O-12@r3`) cùng cookie `__Host-vink_reg_session`, tạo tài khoản, lưu credential, tiêu thụ
+   - *Bước 3/3 (Thiết lập tài khoản):* `POST /api/v1/auth/password/register` nhận `email`, `username` và `password` (10–128 ký tự
+     sau NFKC theo `O-12@r5`) cùng cookie `__Host-vink_reg_session`, tạo tài khoản, lưu credential, tiêu thụ
      phiên đăng ký và cấp phiên đăng nhập trong cùng giao dịch PostgreSQL. Nếu phiên hết hạn hoặc cookie thuộc email khác do đổi tab (`409
      registration_session_expired`), form giữ tên đăng nhập và mật khẩu trong bộ nhớ DOM và cho xác minh lại email
      ngay tại chỗ rồi đưa focus về nút *Tạo tài khoản* (không tự gửi). Đổi email gọi
@@ -196,7 +199,7 @@ Xem [kiểm kê hành động Auth Product Web](authentication-actions.md) cho #
 
 Auth R3.1 [#559](https://github.com/loveoverflowcom/vink/issues/559) dùng
 `cargo xtask verify web --scenario auth --scenario password --scenario standalone`. Chrome chạy
-với App, Identity và PostgreSQL scratch. Các scenario kiểm Reader (nhận xét, Lưu) và `/toi`,
+với App, Identity và PostgreSQL scratch. Các scenario kiểm Reader (nhận xét, Lưu) và `/me`,
 hình học, tương phản, đổi mode bằng bàn phím không gửi request Auth, đăng ký, mã email,
 bút danh, focus và phản hồi lỗi. Dùng `--capture full` để đối chiếu ảnh. Ma trận khách
 dùng cỡ chữ mặc định 100%, fixture cho CSS 125% của Product và stress cỡ chữ gốc 200% riêng.
@@ -208,9 +211,9 @@ Trang Tôi và Reader dùng `Underline` cho đăng nhập, đăng ký, mã email
 bút danh. Phép kiểm giao diện đo tương phản của đường đáy với nền trang hoặc dialog
 ở cả hai theme. Form xóa tài khoản dùng `AuthTonal` và vành focus/lỗi theo #848.
 Reader giữ native `dialog` với CSS sheet.
-Điểm vào xóa Active thuộc Quản lý tài khoản (`/toi?quan-ly=tai-khoan`, #718). Hồ sơ bị đình chỉ
+Điểm vào xóa Active thuộc Quản lý tài khoản (`/settings/account`, #718). Hồ sơ bị đình chỉ
 giữ liên kết hỗ trợ. Người đã đăng xuất dùng đường dẫn chuyên biệt hoặc Quản lý tài khoản.
-Chế độ `/toi?quan-ly=xoa` trong `Me` sở hữu mount của `AccountDeletion` qua các thay đổi
+Chế độ `/settings/account/delete` trong `Me` sở hữu mount của `AccountDeletion` qua các thay đổi
 standing để đọc lại biên nhận trên cùng trang. Session/AuthGate vẫn sở hữu kiểm tra epoch và
 ủy quyền. [LayoutSpec xóa tài khoản](account-deletion-design.md).
 
@@ -228,7 +231,7 @@ và kiểm proof tại giao dịch. Việc đọc lại phiên dưới đây là
 | Mailbox đã thuộc tài khoản (phát hiện ở Bước 2 sau khi xác minh OTP) | Chỉ OTP hợp lệ mới đến bước kiểm email. Identity giữ chủ cũ, tiêu thụ OTP và trả `email_already_registered` → App trả `409 email_already_registered` → `EmailAlreadyRegistered` | Hiện thông báo rõ email đã có tài khoản kèm lựa chọn *Đăng nhập* hoặc *Dùng mã email*. Không cấp phiên hoặc nối lại tài khoản. |
 | Phiên đăng ký 30 phút hết hạn trước khi gửi Bước 3 | Cookie `__Host-vink_reg_session` thiếu hoặc hết hạn/đã dùng ở Identity → App trả `409 registration_session_expired` → `RegistrationSessionExpired` | Giữ nguyên tên đăng nhập và mật khẩu trong bộ nhớ form (không lưu storage), mở khối *Xác minh lại email* ngay tại Bước 3; xác minh lại xong đưa focus về *Tạo tài khoản* và không tự gửi. |
 | Tên đăng nhập trùng với email mới | `username_taken` từ Identity, giao dịch rollback (phiên đăng ký không bị tiêu thụ) → `409 username_taken` → `UsernameTaken` | Lỗi ở ô tên, giữ mật khẩu và phiên đăng ký còn hạn để sửa riêng tên. |
-| Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` (15–128 ký tự sau NFKC, từ chối mật khẩu phổ biến) → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Web kiểm tra độ dài trước khi gửi và hướng dẫn chọn cụm từ khác nếu máy chủ từ chối mật khẩu đủ dài. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
+| Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` (10–128 ký tự sau NFKC, từ chối mật khẩu phổ biến) → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Web kiểm tra độ dài trước khi gửi và hướng dẫn chọn cụm từ khác nếu máy chủ từ chối mật khẩu đủ dài. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
 | Đăng nhập mật khẩu sai hoặc tên không tồn tại | Cùng refusal từ Identity → `401 invalid_credentials` → `InvalidCredentials` | Một lỗi chung ở form; người dùng sửa và tự gửi lại. |
 | Mã đăng nhập sai, proof đóng, hoặc email mới cần đặt mật khẩu | `invalid_code` / `challenge_closed` → `422 code_rejected` / `409 challenge_closed`; email mới trên deployment bật mật khẩu → `200 {state: "anonymous", registration_required}` + `__Host-vink_reg_session` | Báo ở ô mã khi còn lượt. Proof đóng quay lại bước xin mã. Tài khoản cũ đăng nhập bình thường; email mới chuyển thẳng sang Bước 3 (*Thiết lập tài khoản*). |
 | Đã có phiên hợp lệ, hoặc phiên cần xác minh lại | App trả `409 already_signed_in` ở đăng ký, hoặc `401 unauthenticated` khi thao tác cần phiên → `AlreadySignedIn` / `Unauthenticated` | Kiểm tra cookie thật. Khách có cookie cũ vẫn được xác minh lại theo guard hiện hành. |
@@ -240,7 +243,7 @@ và kiểm proof tại giao dịch. Việc đọc lại phiên dưới đây là
 Baseline R5 là #626 cho đăng ký bắt buộc email xác minh và #604 cho Notifications/Appearance.
 Các sửa bố cục #559, #585, #588–590 giữ thứ tự hành động, câu chữ, quyền và các hướng danh sách.
 [#714](https://github.com/loveoverflowcom/vink/issues/714) thay riêng presentation khách của #588:
-hồ sơ public luôn hiện **Theo dõi**. Link native dẫn đến `/toi?next=…` với đích canonical an toàn.
+hồ sơ public luôn hiện **Theo dõi**. Link native dẫn đến `/me?next=…` với đích canonical an toàn.
 Cổng đóng được giải thích ở Auth sau khi kích hoạt. Sau đăng nhập, Auth trở về hồ sơ và giữ nguyên cạnh Follow.
 Mẫu tóm tắt danh tính chung nằm ở UI System. `AuthorByline` dùng nó cho byline, kết quả tìm kiếm,
 gợi ý và người theo dõi. Tài khoản, hồ sơ, heading danh sách và người đã Thấm dùng cùng class.
@@ -278,7 +281,7 @@ sách. Tài khoản bị Identity khóa cho kết quả như phiên bị thu h�
 
 - Loopback và Chrome headless; chưa kiểm HTTPS thật, edge/WAF, mail thật, Safari/Firefox,
   trình quản lý mật khẩu thật, IME tiếng Việt cấp hệ điều hành, screen reader hoặc thiết bị thật.
-- Không có CMP/native auth, đổi mật khẩu/username/email, hay khôi phục mật khẩu trong lát này.
+- Không có CMP/native auth hay đổi mật khẩu/username/email. Khôi phục mật khẩu có code, đóng ngoài fixture.
   D-05 vẫn Provisional; production vẫn khóa mặc định.
 - Các view nháp còn đọc nối tiếp: lần đọc mới có thể đợi câu trả lời cũ đến hạn; dữ liệu danh
   sách thuộc scope cũ bị gỡ. Thảo luận đã có cơ chế bỏ lượt đọc riêng cũ khi đổi scope
@@ -290,4 +293,4 @@ Khi mở cài đặt, Web đọc `GET /api/v1/auth/email` theo principal và epo
 
 ## Đặt lại mật khẩu (#181, phần còn lại của #329)
 
-[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md) sở hữu luồng riêng. Source đã có fixture và ba thao tác reset `/api/v1/auth/password/reset/{challenges,complete,status}`; Web dùng form Auth R6. App/Identity mặc định đóng các thao tác, không suy production mở hay có quyền deploy. Tài khoản chỉ dùng mã email không nhận mật khẩu đầu tiên qua reset (#703). O-11@r1 OPEN; [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) PENDING cho chính sách phiên sau reset. O-12@r2 PRODUCT_CONFIRMED, D-05 PROVISIONAL. Tra [Accounts](README.md) cho current/head. [Đặc tả trước khi có runtime reset](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/accounts/web-authentication.md#L264-L269).
+[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md) sở hữu luồng riêng. Source đã có fixture và ba thao tác reset `/api/v1/auth/password/reset/{challenges,complete,status}`; Web dùng form Auth R6. App/Identity mặc định đóng các thao tác, không suy production mở hay có quyền deploy. Tài khoản chỉ dùng mã email không nhận mật khẩu đầu tiên qua reset (#703). O-11@r1 OPEN; [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) PENDING cho chính sách phiên sau reset. O-12@r5 PRODUCT_CONFIRMED, D-05 PROVISIONAL. Tra [Accounts](README.md) cho current/head. [Đặc tả trước khi có runtime reset](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/accounts/web-authentication.md#L264-L269).

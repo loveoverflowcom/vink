@@ -4,7 +4,8 @@
 
 use super::Vink;
 use super::ports::{RateLimitStore, StoreError};
-use crate::domain::abuse::{Admission, Network, RateLimit, decide};
+use crate::domain::abuse::{Admission, Network, RateLimit, decide, principal_key};
+use crate::domain::ids::PrincipalId;
 
 impl<S> Vink<S>
 where
@@ -22,6 +23,23 @@ where
             .count_request(
                 limit.bucket,
                 &network.key(limit.bucket),
+                limit.window_seconds,
+            )
+            .await?;
+        Ok(decide(limit, count.hits, count.seconds_left))
+    }
+
+    /// [`Self::admit`] for a principal: all its credentials and networks share one window.
+    pub async fn admit_principal(
+        &self,
+        limit: &RateLimit,
+        principal: PrincipalId,
+    ) -> Result<Admission, StoreError> {
+        let count = self
+            .store()
+            .count_request(
+                limit.bucket,
+                &principal_key(limit.bucket, principal),
                 limit.window_seconds,
             )
             .await?;

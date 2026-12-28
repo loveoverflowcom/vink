@@ -23,6 +23,13 @@ pub struct UnpublishWorkRequest {
     pub expected_decision_version: ::core::option::Option<i64>,
     #[prost(string, optional, tag = "3")]
     pub reason: ::core::option::Option<::prost::alloc::string::String>,
+    /// Only policy is valid on withdrawal.
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "4"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// Answer of `POST /api/v1/moderation/works/{work_id}/unpublish`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -89,6 +96,9 @@ pub struct CommentQueueEntry {
     pub version: i64,
     #[prost(bool, tag = "11")]
     pub can_decide: bool,
+    /// Public avatar of the comment writer.
+    #[prost(message, optional, tag = "12")]
+    pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
 }
 /// Answer of `GET /api/v1/moderation/comments`.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -133,6 +143,17 @@ pub struct CaseSummary {
     /// Opening text of the exact submitted revision; absent when it has none to show.
     #[prost(string, optional, tag = "14")]
     pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
+    /// Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17). Product may
+    /// only intervene on the current public revision of an `admin` work to withdraw it.
+    #[prost(string, optional, tag = "15")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
+    /// Kind of the author account of the submitted revision: `member` or `bot`.
+    #[prost(string, optional, tag = "16")]
+    pub author_kind: ::core::option::Option<::prost::alloc::string::String>,
+    /// Staff API only: `active` or `suspended`. While a `bot` author is suspended its works cannot be
+    /// approved (MOD-17). Product omits it, and no surface carries the reason of the suspension.
+    #[prost(string, optional, tag = "17")]
+    pub author_standing: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -212,6 +233,15 @@ pub struct CaseDetail {
     pub images: ::prost::alloc::vec::Vec<super::super::writing::v1::DraftImage>,
     #[prost(message, optional, tag = "19")]
     pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
+    /// Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+    #[prost(string, optional, tag = "20")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
+    /// Kind of the author account of the submitted revision: `member` or `bot`.
+    #[prost(string, optional, tag = "21")]
+    pub author_kind: ::core::option::Option<::prost::alloc::string::String>,
+    /// Staff API only, as in `CaseSummary`. Product omits it.
+    #[prost(string, optional, tag = "22")]
+    pub author_standing: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of `POST …/cases/{case_id}/{claim,release,escalate}`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -236,6 +266,13 @@ pub struct ConcludeCaseRequest {
     pub verdict: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "3")]
     pub reason: ::core::option::Option<::prost::alloc::string::String>,
+    /// Editorial is only valid when rejecting a pending bot submission.
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "4"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// Answer of `claim`, `release`, `note` and `escalate`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

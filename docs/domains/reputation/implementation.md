@@ -19,7 +19,7 @@ REP-01..14. Đặc tả: [miền](specification.md), [SR-01](scoring-research.md
 | --- | --- |
 | Sản phẩm | [VDR-REPUTATION@r1](../../decisions/proposals/reputation/VDR-REPUTATION.r1.toml) Q01..Q44 `PRODUCT_CONFIRMED` — [signoff](../../decisions/signoffs/reputation/VDR-REPUTATION.r1.toml) ngày 28/11/2026, SHA-256 `2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee`. |
 | Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/reputation/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `PROVISIONAL` — [signoff](../../decisions/signoffs/reputation/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
-| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc #648 dùng projection và snapshot. |
+| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc #648 dùng projection và snapshot. Người nhận chỉ là thành viên (#1295, [mục 4g](#4g-người-nhận-là-thành-viên-1295)). |
 | Bằng chứng | SR-01 tổng hợp, unit/golden/Quint/Kani cho pure core (mục 4). PostgreSQL S05 và đo worker 10.000 hồ sơ ở [mục 4d](#4d-thống-kê-kỳ-s05-647). HTTP và qualification tải hỗn hợp ở mục 4f. |
 
 <!-- vdr: active VDR-REPUTATION@r1 -->
@@ -345,6 +345,27 @@ dừng ở 100k vì ngân sách RAM và thời gian của máy dùng chung.
 `comment` hoặc `principal` đang chờ làm lượt đọc hồ sơ đủ quyền và bảng có độ phủ trả `503` trong cùng khoảng.
 Worker rảnh ghi khoảng 768 byte WAL/phút nên rút nhịp poll tối đa là rẻ. Chưa đổi vì chưa có mục tiêu độ tươi
 được duyệt. Runbook kích hoạt và diễn tập: [activation.md](activation.md).
+
+## 4g. Người nhận là thành viên (#1295)
+
+Migration `20270111000000_reputation_member_recipients` tạo view `reputation_eligible_recipients` gồm các
+principal có `kind = 'member'`. Loại tài khoản cố định từ lúc tạo nên một người nhận không đổi nhóm về sau.
+
+| Đường | Cách áp dụng |
+| --- | --- |
+| Phát điểm | Thấm trên bài bot không ghi event `tham`. Marker của bài bot vẫn được ghi |
+| Worker | Bỏ event Thấm hoặc Ưng có người nhận ngoài view, gồm event do binary cũ để lại trong hàng đợi |
+| Backfill, phục hồi | Chỉ dựng anchor và entitlement cho người nhận trong view. Fact của bài bot vẫn được nạp |
+| Đối soát | Chỉ so và sửa hồ sơ của người nhận trong view |
+| Bảng, hạng và điểm | `reputation_visible_handles` lấy người nhận từ view này. Handle bot trả `403 forbidden` khi cửa đọc đã sẵn sàng |
+
+Dừng worker cũ trước khi migrate. Migration và phục hồi cùng dọn điểm, sổ cái, entitlement, anchor và dòng bảng
+của bot dưới khóa projection. Khi migration xóa dòng bảng, `visibility` tăng để tránh trả thứ hạng bị khuyết.
+Kỳ chưa dựng lại trả `409 incomplete`. Mỗi lượt worker dựng lại tối đa 10 kỳ đã đóng cho mỗi lịch, nên có thể
+cần nhiều lượt. Việc tạo, đổi handle, đình chỉ hay mở lại bot không làm mất hiệu lực bảng của thành viên.
+Khi còn marker chờ xử lý, cửa đọc vẫn áp dụng quy tắc `503 unavailable` chung.
+Lùi schema bằng `20270111000000_reputation_member_recipients.down.sql`, trước các migration Ấn cũ hơn và trước
+`20270110000000_principal_kind`. PostgreSQL từ chối lùi khi đã có bot.
 
 ## 5. Acceptance của epic theo lát
 

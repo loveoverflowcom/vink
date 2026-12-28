@@ -91,27 +91,17 @@ struct BenchAuthorDto {
     href: String,
 }
 
-fn make_author_ref(pen_name: String, handle: String) -> AuthorRef {
-    AuthorRef {
-        href: format!("/@{handle}"),
-        pen_name,
-        handle,
-        avatar: None,
-        is_moderator: None,
-    }
-}
-
 fn make_20_followers() -> (PublicRelationshipList, BenchPageDto) {
     let people: Vec<AuthorRef> = (0..20)
         .map(|i| {
-            make_author_ref(
+            AuthorRef::new(
                 format!("Nguyễn Văn Ánh Trường {i}"),
                 format!("nguyen-van-anh-truong-{i:02}"),
             )
         })
         .collect();
     let list = PublicRelationshipList::Page {
-        author: make_author_ref("An Mây".into(), "an-may-27".into()),
+        author: AuthorRef::new("An Mây".into(), "an-may-27".into()),
         direction: FollowDirection::Followers,
         count: Some(420),
         people: people.clone(),
@@ -170,6 +160,7 @@ fn measure_payload_and_cpu_baseline() {
 
     let conflict_err = ErrorEnvelope {
         error: ErrorBody {
+            retry_at: None,
             issues: Vec::new(),
             code: "version_conflict",
             message: "Trạng thái theo dõi đã thay đổi.".into(),

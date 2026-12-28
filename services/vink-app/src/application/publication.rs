@@ -175,6 +175,10 @@ use crate::domain::taxonomy::MetadataVersion;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AuthorPublicationError {
+    #[error("bot works cannot include images")]
+    BotImagesForbidden,
+    #[error("bot submission limit reached")]
+    BotSubmissionLimited(crate::domain::publication::BotSubmissionLimit),
     #[error("unauthenticated")]
     Unauthenticated,
     #[error("principal suspended")]
@@ -187,6 +191,12 @@ pub enum AuthorPublicationError {
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
     #[error("submissions with images are not open yet")]
     ImagesNotReviewable,
+    #[error("a human review level is required for this account")]
+    ReviewLevelRequired,
+    #[error("this account cannot specify a review level")]
+    ReviewLevelForbidden,
+    #[error("resubmitting an under-level readable revision requires a new revision")]
+    ReviewLevelRequiresNewRevision,
     #[error("revision was rejected")]
     RevisionRejected,
     #[error("unknown revision")]
@@ -267,6 +277,9 @@ where
             CaptureSnapshotOutcome::InvalidSubmission(issues) => {
                 Err(AuthorPublicationError::InvalidSubmission(issues))
             }
+            CaptureSnapshotOutcome::BotImagesForbidden => {
+                Err(AuthorPublicationError::BotImagesForbidden)
+            }
             CaptureSnapshotOutcome::ImagesNotReviewable => {
                 Err(AuthorPublicationError::ImagesNotReviewable)
             }
@@ -290,6 +303,46 @@ where
         revision_id: RevisionId,
         expected_generation: i64,
     ) -> Result<AuthorPublicRequestOutcome, AuthorPublicationError> {
+        self.request_public_inner(
+            actor,
+            work_id,
+            command_key,
+            revision_id,
+            expected_generation,
+            None,
+        )
+        .await
+    }
+
+    pub async fn request_public_with_level(
+        &self,
+        actor: Option<PrincipalId>,
+        work_id: WorkId,
+        command_key: &str,
+        revision_id: RevisionId,
+        expected_generation: i64,
+        requested_level: crate::domain::moderation::ReviewLevel,
+    ) -> Result<AuthorPublicRequestOutcome, AuthorPublicationError> {
+        self.request_public_inner(
+            actor,
+            work_id,
+            command_key,
+            revision_id,
+            expected_generation,
+            Some(requested_level),
+        )
+        .await
+    }
+
+    async fn request_public_inner(
+        &self,
+        actor: Option<PrincipalId>,
+        work_id: WorkId,
+        command_key: &str,
+        revision_id: RevisionId,
+        expected_generation: i64,
+        requested_level: Option<crate::domain::moderation::ReviewLevel>,
+    ) -> Result<AuthorPublicRequestOutcome, AuthorPublicationError> {
         let actor = actor.ok_or(AuthorPublicationError::Unauthenticated)?;
         let key = CommandKey::parse(command_key)?;
         let generation =
@@ -299,7 +352,14 @@ where
 
         match self
             .store
-            .request_public(actor, work_id, key.as_str(), revision_id, generation)
+            .request_public_with_level(
+                actor,
+                work_id,
+                key.as_str(),
+                revision_id,
+                generation,
+                requested_level,
+            )
             .await?
         {
             RequestPublicOutcome::Accepted(outcome) => Ok(outcome),
@@ -311,8 +371,23 @@ where
             RequestPublicOutcome::InvalidSubmission(issues) => {
                 Err(AuthorPublicationError::InvalidSubmission(issues))
             }
+            RequestPublicOutcome::BotImagesForbidden => {
+                Err(AuthorPublicationError::BotImagesForbidden)
+            }
+            RequestPublicOutcome::BotSubmissionLimited(limit) => {
+                Err(AuthorPublicationError::BotSubmissionLimited(limit))
+            }
             RequestPublicOutcome::ImagesNotReviewable => {
                 Err(AuthorPublicationError::ImagesNotReviewable)
+            }
+            RequestPublicOutcome::ReviewLevelRequired => {
+                Err(AuthorPublicationError::ReviewLevelRequired)
+            }
+            RequestPublicOutcome::ReviewLevelForbidden => {
+                Err(AuthorPublicationError::ReviewLevelForbidden)
+            }
+            RequestPublicOutcome::ReviewLevelRequiresNewRevision => {
+                Err(AuthorPublicationError::ReviewLevelRequiresNewRevision)
             }
             RequestPublicOutcome::RevisionRejected => Err(AuthorPublicationError::RevisionRejected),
             RequestPublicOutcome::UnknownRevision => Err(AuthorPublicationError::UnknownRevision),

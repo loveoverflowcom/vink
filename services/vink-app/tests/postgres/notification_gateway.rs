@@ -1011,6 +1011,30 @@ async fn decision_details_are_private_to_the_owner_and_the_writer(pool: PgPool) 
         get_as(&f, &work(999), OWNER, SESSION).await.status,
         StatusCode::NOT_FOUND
     );
+    // #1372: the author learns who decided from `/publication/review` alone. This route keeps its
+    // keys even for a decision whose Moderator has a public profile.
+    sqlx::query(
+        "INSERT INTO work_revision_decision_history
+           (id, work_id, revision_id, decision_version, moderation, policy_version,
+            provenance_kind, actor_id, reason)
+         VALUES ($1, $2, $3, 50, 'rejected', 1, 'moderator', $4, 'Lý do của Moderator')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(dev_seed::SAMPLE_WORK)
+    .bind(R1)
+    .bind(MODERATOR)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let detail = get_as(&f, &work(50), OWNER, SESSION).await;
+    assert_eq!(detail.status, StatusCode::OK, "{}", detail.body);
+    assert_eq!(detail.body["reason"]["message"], "Lý do của Moderator");
+    for (surface, body) in [("work", &detail.body), ("comment", &own.body)] {
+        for key in ["decided_by", "reviewer"] {
+            assert!(body.get(key).is_none(), "{surface} gained {key}: {body}");
+        }
+        assert!(!body.to_string().contains(&MODERATOR.to_string()));
+    }
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

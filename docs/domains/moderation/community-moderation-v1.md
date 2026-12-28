@@ -1,6 +1,6 @@
 # Kiểm duyệt cộng đồng và Vink Admin V1
 
-Chủ sản phẩm chốt Q01–Q14 và các mục I–XII ngày 02/12/2026 trong [#747](https://github.com/loveoverflowcom/vink/issues/747). Trang này ghi hành vi đích và phép kiểm cho từng lát. [#781](https://github.com/loveoverflowcom/vink/issues/781) sở hữu phần tài liệu. [Kho quyết định](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin) ghi hiệu lực revision. [Sổ triển khai](implementation.md) ghi code và bằng chứng runtime.
+Chủ sản phẩm chốt Q01–Q14 và các mục I–XII ngày 02/12/2026 trong [#747](https://github.com/loveoverflowcom/vink/issues/747). Trang này ghi hành vi đích và phép kiểm cho từng lát. [#781](https://github.com/loveoverflowcom/vink/issues/781) sở hữu phần tài liệu. [Kho quyết định](README.md#quyết-định-theo-revision) ghi hiệu lực revision. [Sổ triển khai](implementation.md) ghi code và bằng chứng runtime.
 
 ## Truy vết quyết định
 
@@ -17,7 +17,7 @@ Chủ sản phẩm chốt Q01–Q14 và các mục I–XII ngày 02/12/2026 tron
 | Q09 B | MOD-10, ADM-04, O-15. Admin kết luận cuối. Moderator chỉ phân loại nếu policy cho phép. | 01, 03 / 05 |
 | Q10 A | MOD-13/15, ADM-03, PUB-08. Thu hồi bản công khai hoặc ẩn/khôi phục nhận xét đúng target/version và quyền tác giả. | 02, 03 / 07 |
 | Q11 B | MOD-11/13 và mục Báo cáo nội dung. PR V1 riêng sau lõi Moderator. | 03 / 05, 12 |
-| Q12 | MOD-04/10/15 và mục Lịch sử. Tác giả biết nguồn, lý do và lời nhắn. Admin tra danh tính nội bộ theo ca. | 04 / 10, 11 |
+| Q12 | MOD-04/10/15 và mục Lịch sử. Tác giả biết nguồn, lý do và lời nhắn; từ 26/12/2026 thấy thêm bút danh Moderator ở quyết định tác phẩm. Admin tra danh tính nội bộ theo ca. | 04 / 10, 11 |
 | Q13 B | [Staff Session](../accounts/staff-session.md). Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống (gồm Nhật ký). | 05 / 06 |
 | Q14 A | [Staff Session](../accounts/staff-session.md#7-gate-trước-production-q14). Cloudflare Access, phiên Staff ngắn hơn, MFA, xác thực lại thao tác nhạy cảm. | 05 / 06, 13 |
 | III–IV, XI | MOD-11/13/15, quyền tác giả và các mục Quyền, Giao diện. Huy hiệu theo vai trò hiện hành. Tự né, xác nhận, lý do, chống lạm dụng và audit. | 02, 04 / 02, 04, 07, 10 |
@@ -105,7 +105,9 @@ Hậu kiểm trên bản công khai hoặc nhận xét kiểm đúng target/vers
 
 ## Mức duyệt của bài bot
 
-Quy tắc đích của [MOD-17](README.md#mod-17), `NOT_IMPLEMENTED`. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
+[MOD-17](README.md#mod-17) đã có [lưu mức và phân quyền ca](implementation.md#phân-quyền-ca-theo-mức-duyệt-1283)
+và [tạm dừng duyệt khi bot bị đình chỉ](implementation.md#đình-chỉ-bot-tạm-dừng-duyệt-đăng-1284) ở App.
+Lý do biên tập thuộc lát tiếp theo. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
 [#1269](https://github.com/loveoverflowcom/vink/issues/1269). [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`.
 Theo đề xuất Q2, thành viên không gửi `review_level` thì theo bảng chế độ ở mục trên. Nếu gửi, họ nhận `403`.
 
@@ -148,13 +150,12 @@ Sửa sai chủ động là lệnh Admin riêng theo policy, đúng target/versi
 quyết định cũ với quyết định mới. Nếu có phản đối đang mở, dùng đường kết luận hồ sơ. Quyền sửa
 sai không mở thêm cấp phản đối, không làm sống lại bản riêng tư, đã rút hoặc đã xóa.
 
-User Report V1 có PR riêng sau lõi Moderator. Thành viên gửi báo cáo tác phẩm/nhận xét với lý
-do và thông tin cần thiết. Moderator/Admin xem báo cáo trong hàng chờ theo quyền, đóng hoặc
+User Report V1: API và màn Staff đã có (#800); Product Web chưa có form gửi và hàng chờ báo cáo. Moderator/Admin xem báo cáo trong hàng chờ theo quyền, đóng hoặc
 xử lý nội dung theo policy với các phép kiểm thẩm quyền và version thông thường. Lát đó kiểm
 hạn chế spam, gom/chặn báo cáo trùng và chứng minh số lượng báo cáo tự nó không đổi nội dung.
 Phản hồi kỹ thuật, tài khoản và quyền riêng tư chuyển Admin. Dữ liệu nhạy cảm không đi vào
 queue Moderator. Báo cáo nội dung và phản đối của tác giả là hai luồng riêng.
-Mạnh chọn [OP-05 A](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin) ngày 04/12/2026.
+Mạnh chọn [OP-05 A](README.md#mod-16) ngày 04/12/2026.
 Chỉ thành viên có phiên Product và standing Active được gửi theo [MOD-16](README.md#mod-16).
 Biên nhận gắn với người gửi. Moderator toàn Vink thấy Works và
 Comments trong một hàng chờ sau kiểm tự né, với metadata và mã lý do. Staff đọc lời gửi và lịch sử
@@ -178,7 +179,7 @@ ghi các giới hạn và trạng thái.
 | Actor và nguồn quyền | **Works.** `actor_id`, `provenance_kind`, grant, case và audit thư mục. **Comments.** `moderator_id` và provenance ghế/grant ở schema governance. Dùng principal ổn định, không lấy handle hay grant hiện tại để suy người đã duyệt. |
 | Evaluator, policy/model và nguồn hệ thống | **Works.** policy version, evaluation/job ID, scenario và [provenance bootstrap](implementation.md). `ai_approved` cùng job mock là mock; `legacy_bootstrap` và `policy_rereview` giữ nguồn hệ thống tương ứng. Lát provider thật phải cung cấp nguồn/model version truy được khi biết. |
 | Kết quả, lý do/lời nhắn, quan hệ quyết định | Rows theo thứ tự version trong revision, code lý do, `reason`, `evaluator_message`, case và `appeal_id` khi đã lưu. Đặt các revision của cùng work theo thời gian, nhận biết phiên bản được thay/xét lại từ binding và hồ sơ. Audit nhận/trả/thu hồi riêng với outcome nghiệp vụ. |
-| Dữ liệu cũ | Rows trước khi có audit/job/message hoặc bị purge có thể thiếu actor, model, lý do hay liên kết. Hiển thị nguồn hệ thống khi có dấu xác thực, đánh dấu phần thiếu khi chưa có căn cứ. History API/UI đầy đủ, nhất là projection Comments và xử lý khoảng trống legacy, là việc của lát triển khai. |
+| Dữ liệu cũ | Rows trước khi có audit/job/message hoặc bị purge có thể thiếu actor, model, lý do hay liên kết. Hiển thị nguồn hệ thống khi có dấu xác thực, đánh dấu phần thiếu khi chưa có căn cứ. API và màn lịch sử đã có ở Vink Admin. |
 
 Giả sử r1 được mock duyệt và công khai. R2 bị Moderator từ chối nên r1 vẫn công khai. Một ca
 hậu kiểm thu hồi r1. Tác giả mở phản đối đủ điều kiện trên quyết định của r1 rồi gửi r3. Admin
@@ -214,7 +215,7 @@ build Staff của #746; số đo Product trước/sau giữ ở PR của từng 
 | Ca Works/Comments | [Sổ triển khai](implementation.md) có worker mock, hàng ca, grant, audit và authority của Comments. [#182](https://github.com/loveoverflowcom/vink/issues/182) sở hữu qualification tiếng Việt của AI thật. | Dùng PostgreSQL và worker để kiểm ba chế độ Works, binding và nguồn riêng, claim/release/takeover, race, retry, dừng và callback muộn. Đối chứng Comments không kích hoạt AI. AC-03, 07. |
 | Product Web | #555 bỏ màn Staff và giữ chi tiết tác giả. | Browser thật cho navigation, hàng chờ, menu, huy hiệu và cache theo quyền. [LayoutSpec R2 màn duyệt tác phẩm](product-moderation-layout.md) và màn ở `/moderation` theo [#1298](https://github.com/loveoverflowcom/vink/issues/1298). Hàng chờ nhận xét chưa có màn. So release theo AC-04, 09, 10. |
 | Admin, lịch sử và phản đối | [#732 / PR #757](https://github.com/loveoverflowcom/vink/pull/757) có vòng đời phản đối và thông báo. Kiểm IME hệ điều hành còn mở ở #732. [Vink Admin](../../../apps/vink-admin-web/README.md) có shell bốn nhóm, đăng nhập hai yếu tố, phiên 8 giờ, xác thực lại 5 phút theo [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) (`PENDING`) và điều khiển tự động duyệt MOD-14; [edge](../../../infra/production/admin-edge.md) chưa kích hoạt. | Dùng PostgreSQL, HTTP App và browser Staff để kiểm lịch sử theo version, provenance legacy và đổi handle/thu hồi, privacy và retention, phân loại phản đối và sửa sai. Diễn tập Q14 và ghế cuối ở môi trường cô lập. AC-05, 06, 11, 13. |
-| Báo cáo nội dung | Lõi ReviewCase và policy theo target là nền để lát sau đánh giá tái sử dụng. | PR V1 riêng sau lõi Moderator. Kiểm submit, trùng/spam, quyền hàng chờ, xử lý theo policy và định tuyến phản hồi nhạy cảm. AC-05, 12. |
+| Báo cáo nội dung | API báo cáo và màn Staff đã có (#800). Product Web chưa có form gửi và hàng chờ báo cáo. | PR V1 riêng sau lõi Moderator. Kiểm submit, trùng/spam, quyền hàng chờ, xử lý theo policy và định tuyến phản hồi nhạy cảm. AC-05, 12. |
 
 Bằng chứng đã có giữ SHA và phạm vi của PR gốc. AC-01 và AC-08 theo dõi nguồn, render và đối
 chiếu đặc tả. Mỗi lát runtime ghi lệnh, SHA, kết quả và giới hạn ở nơi sở hữu.

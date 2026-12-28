@@ -43,7 +43,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, Button, ButtonVariant, FieldMode, Heading, HeadingLevel, Icon, IconButton,
-    IconName, IconSize, LoadingVariant, LoadingView, SkeletonShape, TextInput, TypeRole,
+    IconName, IconSize, LinkButton, LoadingVariant, LoadingView, SkeletonShape, TextInput,
+    TypeRole,
 };
 use vink_ui::{Clock, use_loading_gate};
 
@@ -654,7 +655,7 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
                 }
                 view! { <crate::ui::PendingRead label="Đang mở nhận xét…" /> }.into_any()
             }}
-            <a class=ButtonVariant::Tonal.classes() href=show_all>"Xem toàn bộ nhận xét"</a>
+            <LinkButton variant=ButtonVariant::Tonal href=show_all>"Xem toàn bộ nhận xét"</LinkButton>
         </section>
     }
 }
@@ -814,11 +815,11 @@ fn DiscussionLoaded(
         });
     }
     // LVE #73: counts of the server-rendered page before any comment action renders them.
-    let lve = Endorsements::current();
+    let lve = Endorsements::current()
+        .map(|lve| lve.seeded(page_targets(&page), endorsements.as_ref().ok()));
+    #[cfg(feature = "browser")]
     if let Some(lve) = lve {
-        lve.seed(page_targets(&page), endorsements.as_ref().ok());
         // A fixture session refreshes the page after hydration, which reads own states too.
-        #[cfg(feature = "browser")]
         if fixture.is_none() && endorsements.is_err() {
             let targets = page_targets(&page);
             spawn_transport(async move { lve.read(targets, true) });

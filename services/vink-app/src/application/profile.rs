@@ -9,6 +9,7 @@ use super::catalog::PublicTag;
 use super::ports::StoreError;
 use crate::domain::{
     avatar,
+    principal::PrincipalKind,
     profile::{ProfilePolicies, Visibility},
 };
 
@@ -18,7 +19,15 @@ pub struct ModeratorCapabilities {
     pub comments: bool,
 }
 
+pub struct BotSubmissionCounts {
+    pub new_works_remaining_today: u32,
+    pub pending_reviews: u32,
+    pub max_pending_reviews: u32,
+}
+
 pub struct AccountIdentity {
+    /// Present only for bots. A failed count fails the whole read.
+    pub bot_submissions: Option<BotSubmissionCounts>,
     pub display_name: String,
     pub avatar: Option<AvatarRef>,
     pub moderation: Option<ModeratorCapabilities>,
@@ -245,12 +254,15 @@ pub const DELETED_AUTHOR_LABEL: &str = "Tài khoản đã xóa";
 pub enum AuthorAttribution {
     Linked(super::handle::AuthorRef),
     Deleted,
-    Unavailable(String),
+    Unavailable {
+        label: String,
+        account_kind: Option<PrincipalKind>,
+    },
 }
 
 impl AuthorAttribution {
     pub fn project(name: String, handle: Option<String>, retired: bool) -> Self {
-        Self::project_with_avatar(name, handle, retired, None)
+        Self::project_with_avatar_and_kind(name, handle, retired, None, None)
     }
 
     pub(crate) fn project_with_avatar(
@@ -259,14 +271,29 @@ impl AuthorAttribution {
         retired: bool,
         avatar_id: Option<&str>,
     ) -> Self {
+        Self::project_with_avatar_and_kind(name, handle, retired, avatar_id, None)
+    }
+
+    pub(crate) fn project_with_avatar_and_kind(
+        name: String,
+        handle: Option<String>,
+        retired: bool,
+        avatar_id: Option<&str>,
+        account_kind: Option<PrincipalKind>,
+    ) -> Self {
         if retired {
             return Self::Deleted;
         }
         match handle {
-            Some(handle) => {
-                Self::Linked(super::handle::AuthorRef::new(name, handle).with_avatar(avatar_id))
-            }
-            None => Self::Unavailable(name),
+            Some(handle) => Self::Linked(
+                super::handle::AuthorRef::new(name, handle)
+                    .with_avatar(avatar_id)
+                    .with_account_kind(account_kind),
+            ),
+            None => Self::Unavailable {
+                label: name,
+                account_kind: account_kind.filter(|kind| *kind == PrincipalKind::Bot),
+            },
         }
     }
 
@@ -277,23 +304,37 @@ impl AuthorAttribution {
         self
     }
 
+    pub fn account_kind(&self) -> Option<PrincipalKind> {
+        match self {
+            Self::Linked(author) => author.account_kind,
+            Self::Deleted => None,
+            Self::Unavailable { account_kind, .. } => *account_kind,
+        }
+    }
+
     pub fn label(&self) -> &str {
         match self {
             Self::Linked(author) => &author.pen_name,
             Self::Deleted => DELETED_AUTHOR_LABEL,
-            Self::Unavailable(label) => label,
+            Self::Unavailable { label, .. } => label,
         }
     }
 }
 
 impl From<String> for AuthorAttribution {
     fn from(label: String) -> Self {
-        Self::Unavailable(label)
+        Self::Unavailable {
+            label,
+            account_kind: None,
+        }
     }
 }
 
 impl From<&str> for AuthorAttribution {
     fn from(label: &str) -> Self {
-        Self::Unavailable(label.to_owned())
+        Self::Unavailable {
+            label: label.to_owned(),
+            account_kind: None,
+        }
     }
 }

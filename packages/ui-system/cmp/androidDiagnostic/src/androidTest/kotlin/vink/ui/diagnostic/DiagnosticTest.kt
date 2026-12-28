@@ -46,6 +46,20 @@ class DiagnosticTest {
         input.assertTextContains("Đường về – một buổi chiều", substring = true)
     }
 
+    @Test fun unsavedEditorSurvivesBackRecreationAndLargeText() {
+        ui.runOnIdle { ui.activity.model.update("editor") { it.copy(entry = "screen.editor", scenario = "default") } }
+        val text = "Đường về O\u0302\u0303\n\n  Còn nguyên khổ thơ"
+        val editor = ui.onNode(hasSetTextAction())
+        editor.performTextReplacement(text)
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("Ở lại viết").performClick()
+        editor.assertTextContains(text)
+        ui.runOnIdle { ui.activity.model.update("scale") { it.copy(textScale = 2f) } }
+        ui.activityRule.scenario.recreate()
+        editor.assertTextContains(text)
+        ui.onNodeWithContentDescription("Lưu").assertIsEnabled()
+    }
+
     @Test fun hostStopsActivityInBackgroundAndResumes() {
         ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         assertFalse(ui.activity.model.config.hostActive)
@@ -179,8 +193,8 @@ class DiagnosticTest {
         }
         ui.runOnIdle { ui.activity.model.update("empty artwork") { it.copy(entry = "screen.desk", scenario = "empty", textScale = 2f) } }
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("empty-artwork-ready").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Viết bản thảo đầu tiên").performScrollTo().performClick()
-        ui.onNodeWithTag("sample-result").assertTextEquals("Mẫu · Đích #screen.editor/dirty")
+        ui.onNodeWithText("Viết").performScrollTo().performClick()
+        ui.onNodeWithTag("sample-result").assertTextEquals("Mẫu · Đích #screen.editor/default")
         ui.onNodeWithText("Đổi sáng/tối").performScrollTo().performClick()
         ui.onNodeWithTag("empty-artwork-ready").assertExists()
         ui.runOnIdle { ui.activity.model.update("search miss") { it.copy(scenario = "no-results") } }
@@ -218,16 +232,16 @@ class DiagnosticTest {
             }
         }
         val status = ui.onNodeWithTag("empty-artwork-text")
-        val action = ui.onNodeWithText("Viết bản thảo đầu tiên")
+        val action = ui.onNodeWithText("Viết")
         status.performScrollTo().assertIsDisplayed()
-            .assertTextEquals("Một trang dành riêng cho những điều bạn muốn viết.")
+            .assertTextEquals("Chưa có tác phẩm nào")
         ui.onNodeWithTag("empty-artwork-ready").assertDoesNotExist()
         action.performScrollTo().assertIsDisplayed().performClick()
-        ui.onNodeWithTag("sample-result").assertTextEquals("Mẫu · Đích #screen.editor/dirty")
+        ui.onNodeWithTag("sample-result").assertTextEquals("Mẫu · Đích #screen.editor/default")
 
         ui.runOnIdle { ui.activity.model.update("artwork available") { it.copy(hostActive = true) } }
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("empty-artwork-ready").fetchSemanticsNodes().isNotEmpty() }
-        status.assertTextEquals("Một trang dành riêng cho những điều bạn muốn viết.")
+        status.assertTextEquals("Chưa có tác phẩm nào")
         action.assertExists()
     }
 

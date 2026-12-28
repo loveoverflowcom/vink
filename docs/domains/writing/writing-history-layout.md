@@ -37,7 +37,7 @@ phiên bản kỹ thuật như `v17`.
 ## Cây vùng
 
 ```text
-Screen #editor /ban-viet/{id} — bố cục thường hoặc Tập trung
+Screen #editor /desk/{id} — bố cục thường hoặc Tập trung
   Region #editor-toolbar — thanh lưu hiện có
     Region #save-slot — readout, ô hành động lưu
     Region #editor-save-details — disclosure “Chi tiết lưu”, icon thông tin (+ chấm khi thiếu mốc)
@@ -177,7 +177,7 @@ Tên dưới đây là tạm, chốt ở hợp đồng JSON/Protobuf theo [đặ
 | Thành phần | Owner | Hiện trạng |
 | --- | --- | --- |
 | Dialog lớn hai vùng, toàn màn hình dưới 760 CSS px, có bước danh sách → chi tiết | `packages/ui-system/leptos` | `DialogKind::Large` giữ tiêu đề và vùng nội dung co giãn. `WritingHistory` điều khiển hai vùng theo bước mà host cung cấp. |
-| Slot nội dung phụ và chấm cảnh báo của Chi tiết lưu | `EditorToolbar` trong `packages/ui-system/patterns` | Slot `details_action` và tín hiệu `checkpoint_missing` độc lập với trạng thái lưu. |
+| Slot nội dung phụ và chấm cảnh báo của Chi tiết lưu | Trang soạn thảo | Chưa có trong sản phẩm. [Preview Leptos](../../../apps/vink-preview/leptos/src/writing_history.rs) dựng mẫu disclosure với lối vào lịch sử và chấm thiếu mốc, độc lập với trạng thái lưu. |
 | Segmented “Bản trình bày / Nguyên văn” | ui-system | Nhóm nút `aria-pressed` trong vùng đọc của `WritingHistory`. |
 | Icon `History`, `ArrowBack`, `Close`, `MoreVert`, `Warning` | `IconName` | Có sẵn. |
 

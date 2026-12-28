@@ -19,9 +19,9 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 | PRODUCT | `/desk/:id/revisions/:revision` | Bản đã gửi chỉ đọc của tác giả ([PUB-SUBMITTED-READ-01](../domains/publication/submitted-revision.md), #1002; `/ban-viet/:id/ban/:revision` → 301). Đọc trong trình duyệt, không SSR nội dung, `noindex, nofollow`, không lưu storage. Nằm trong nhóm tách `desk` của bản CSR. |
 | PRODUCT | `/notifications`, `/notifications/comments/:id/:version`, `/notifications/works/:id/endorsers/:revision` | Hộp thư thông báo, quyết định nhận xét riêng và danh sách người đã Thấm (`/thong-bao*`, `/tac-pham/:id/tham/:revision` → 301). |
 | PRODUCT | `/moderation`, `/moderation/cases/:id` | Hàng chờ và màn duyệt tác phẩm cho Moderator còn bổ nhiệm ([LayoutSpec](../domains/moderation/product-moderation-layout.md), #1298). Trang vỏ riêng tư, đọc trong trình duyệt, không SSR nội dung, `noindex, nofollow`, không lưu storage. Người không có quyền thấy trang không tìm thấy và không gửi yêu cầu kiểm duyệt. Nằm trong nhóm tách `moderator_review` của bản CSR. |
-| RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tài khoản và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Vink Admin đích dùng bề mặt Staff riêng. |
+| RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tài khoản và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Vink Admin dùng bề mặt Staff riêng. |
 | PRODUCT | `/me`, `/me/saved`, `/me/edit`, `/settings`, `/settings/account`, `/settings/account/delete`, `/settings/privacy` | Account/Profile sở hữu Tài khoản, Đã lưu, hồ sơ, Cài đặt, Quản lý/Xóa tài khoản và Quyền riêng tư (`/toi*` → 301 một bước, gồm `/toi/dia-chi` → `/me/edit#dia-chi-tac-gia`). |
-| PRODUCT | `/privacy`, `/terms` | [Chính sách và điều khoản](../domains/accounts/legal-pages-design.md), dẫn từ Khám phá, Cài đặt và `/me`. SSR, không đọc phiên. Bản nháp nằm sau `VINK_LEGAL_DRAFT`, mặc định tắt. |
+| PRODUCT | `/privacy`, `/terms` | [Chính sách và điều khoản](../domains/accounts/legal-pages-design.md), dẫn từ Khám phá, Cài đặt và `/me`. SSR, không đọc phiên. Bản nháp mở mặc định, `noindex`. Tắt bằng `VINK_LEGAL_DRAFT=disabled` hoặc `VINK_SPA_LEGAL_DRAFT=disabled` khi dựng CSR. |
 | PRODUCT | `/:author` và hai danh sách `followers`, `following` (đọc cả `nguoi-theo-doi`, `dang-theo-doi`) | Public author/follow resolver kiểm tên, quyền danh sách, alias và tombstone. |
 | PRODUCT | `/:author/da-luu` | [Đã lưu](../domains/saved-works/implementation.md#hồ-sơ-web-389) giữ ngoại lệ xác minh chủ và handle hiện hành trước khi replace sang `/me/saved` (không 301 HTTP theo phiên). SSR trả 404 chung kèm `noindex, nofollow, no-store`. |
 | PRODUCT | `vink-app → vink-web/ssr`, `vink-web/hydrate`, shared UI/patterns/Markdown, npm editor, điều hướng Rust, cache và `vink.css` | App và UX thật. Giữ edge và font, empty/brand, snippet có caller trong Web build, OCI và Pages. |
@@ -71,7 +71,7 @@ Leptos sở hữu state và lifecycle. [History/focus](../../apps/vink-web/src/p
 | --- | --- |
 | CodeMirror/Lezer, editor bridge | Document và Comment dùng buffer, IME, undo và incremental decoration của editor. Riêng Document dùng [search.ts](../../apps/vink-web/editor/src/search.ts) để tìm và thay thế cục bộ trong nguồn bằng CodeMirror. Câu tìm và chữ thay không gửi lên mạng hay ghi vào bộ nhớ trình duyệt. Thao tác thay đổi bài đi qua lịch sử và autosave hiện có. Rust sở hữu Markdown/title. Comment tải runtime khi bấm Aa hoặc chọn chữ; textarea đã chỉnh giữ node và áp dụng lệnh Markdown chung qua `document.execCommand('insertText')` để tham gia lịch sử native. Lệnh bị chặn trong composition và không thực hiện mạng hay submit. Khi toolbar mở, adapter đọc trạng thái Đậm/Nghiêng theo selection từ cùng grammar CommonMark; không thay buffer hay history. |
 | Chèn và chuẩn bị ảnh (#1218, #1219) | [images.ts](../../apps/vink-web/editor/src/images.ts) giữ chỗ đứng và khung ảnh trong preset Document, [Worker](../../apps/vink-web/editor/src/images/worker.ts) chuẩn bị tệp, [Rust](../../apps/vink-web/src/pages/desk/images.rs) sở hữu phiên, hàng đợi và API. Worker là file `vink-image-worker.js` cùng origin theo `worker-src 'self'` của Edge, chỉ tải ở ảnh đầu tiên và không gọi mạng. Bàn viết chỉ bật khi App nhận ảnh. Reader và Comment không dùng. [Hợp đồng](../../apps/vink-web/editor/README.md#chèn-ảnh-1219). |
-| Appearance, CSR entry và rail parser-time | Đồng bộ manifest theo OS, khởi phát preflight dùng một lần `no-store` cho `GET /api/v1/auth/session` (hủy ngay khi có tín hiệu `BroadcastChannel("vink-session")`, không đụng `localStorage` hay `data-theme`), khởi động standalone, hoặc chiếu ARIA trước WASM. Rust cung cấp breakpoint và expanded từ WindowClass/NavLayout. |
+| Appearance, CSR entry và rail parser-time | Đồng bộ manifest theo giao diện đang chọn và favicon theo chế độ sáng tối của trình duyệt, khởi phát preflight dùng một lần `no-store` cho `GET /api/v1/auth/session` (hủy ngay khi có tín hiệu `BroadcastChannel("vink-session")`, không đụng `localStorage` hay `data-theme`), khởi động standalone, hoặc chiếu ARIA trước WASM. Rust cung cấp breakpoint và expanded từ WindowClass/NavLayout. |
 | Splitter release (#903, #490) | `cargo xtask build spa --release` và `cargo xtask build web --release` mặc định sinh `__wasm_split.js` cùng core. Loader tải closure theo cùng revision, kiểm SHA-256 bằng SRI trước instantiate, bỏ credentials, timeout 15 giây và chỉ memoize lần thành công. Rust sở hữu UI retry và lifecycle của route. Xtask kiểm manifest và byte Brotli trước publish, kể cả khi bindgen dùng lại receipt. |
 | JSON-LD công khai | [Metadata](../../apps/vink-web/src/pages/metadata.rs) ghi dữ liệu WebSite hoặc CreativeWork vào script kiểu `application/ld+json`. Serializer mã hóa dấu phân cách HTML trong dữ liệu công khai. |
 | Timestamp inline | Adapter trong [timestamp.rs](../../packages/ui-system/patterns/leptos/src/timestamp.rs) gọi Intl/Date để lấy timezone và format theo môi trường của người đọc. |
@@ -82,10 +82,7 @@ Ngoại lệ FFI do owner cho phép tại #903 chỉ áp dụng cho điểm tác
 
 ## App Preview vật lý (#552)
 
-Trước PR này host Leptos nằm lồng trong thư mục thư viện `packages/ui-system/leptos/preview` và
-host CMP Desktop trong `packages/ui-system/cmp/preview`. Guard đã cô lập chúng khỏi normal graph
-và package Web; vấn đề là owner và vị trí, chưa có số đo cho thấy rò rỉ. Inventory tại
-`develop@261ce09` và sau di chuyển:
+Host Preview nằm ở `apps/vink-preview`, tách khỏi normal graph và package Web:
 
 | Hạng mục | Vị trí, caller | Phân loại và cô lập |
 | --- | --- | --- |
@@ -116,12 +113,3 @@ và package Web; vấn đề là owner và vị trí, chưa có số đo cho th�
   [manifest Pages](../../infra/cloudflare/production/artifacts.py). Duyệt route literal cùng
   inventory, đọc normal graph cho SSR, hydrate và App, dọn cây snippet/pilot cũ rồi kiểm output.
   Pages chặn asset Preview trong package mới và đối chiếu archive đã lưu khi rollback.
-
-## Bàn giao kiểm chứng
-
-Build Web release, Preview, Chrome SSR/hydrate, Quint/Kani, Docker OCI và byte raw/gzip/brotli
-trước–sau `NOT_RUN` trong lượt draft. Cần Rust/Cargo với target wasm và wasm-bindgen đúng bản repo,
-Node/npm pin, Chrome, PostgreSQL scratch cho Web và Docker cho OCI.
-Dùng `cargo xtask build web --release`, `cargo xtask build preview`, `cargo xtask verify preview`,
-`cargo xtask verify quick`, `cargo xtask verify expressions`, `cargo xtask verify web --scenario main`.
-Ảnh và số đo #57 giữ ở mốc lịch sử.

@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "bot_daily_submission_limit",
+    "message": "one new work per Vietnam day",
+    "retry_at": "2027-01-01T17:00:00Z"
+  }
+}

@@ -15,6 +15,7 @@ Chủ sản phẩm duyệt đúng revision và SHA-256 tại [PR #961](https://g
 | #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
 | #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
 | [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PENDING` (chủ sản phẩm chọn ngày 02/12/2026, chưa ký đúng revision/SHA-256) |
+| [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) — đăng nhập bằng email + mật khẩu, rồi mã email; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (26/12/2026). Code và [LayoutSpec r4](admin-auth-design.md) còn dùng tên đăng nhập; LayoutSpec đã duyệt theo SHA-256 nên cần revision mới, làm ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359) |
 | O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
 
 ## 1. Ai xác thực, ai quyết định

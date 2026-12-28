@@ -209,36 +209,44 @@ async function searchBarFocus(page) {
 async function draftSearchPill(page, theme) {
   const pill = await page.eval(`(() => {
     const input = document.querySelector('#draft-search');
-    const shell = input.closest('.vk-ui-search__shell'), status = document.querySelector('#draft-status-trigger');
-    const shellStyle = getComputedStyle(shell), statusStyle = getComputedStyle(status);
+    const shell = input.closest('.vk-ui-search__shell'), status = document.querySelector('#draft-status-trigger'), sort = document.querySelector('#draft-sort-trigger');
+    const shellStyle = getComputedStyle(shell), statusStyle = getComputedStyle(status), sortStyle = getComputedStyle(sort);
     const s = shell.getBoundingClientRect(), t = status.getBoundingClientRect();
+    const probe = document.body.appendChild(document.createElement('span'));
+    const surface = level => {
+      probe.style.backgroundColor = 'var(--vk-surface-container-' + level + ')';
+      return getComputedStyle(probe).backgroundColor;
+    };
+    const dark = ${JSON.stringify(theme)} === 'dark';
+    const toolFill = shellStyle.backgroundColor === surface(dark ? 'low' : 'high') &&
+      statusStyle.backgroundColor === surface(dark ? 'high' : 'highest') &&
+      statusStyle.backgroundColor === sortStyle.backgroundColor;
+    probe.remove();
     return {
       focused: document.activeElement === input,
-      sameFill: shellStyle.backgroundColor === statusStyle.backgroundColor && shellStyle.backgroundColor !== 'rgba(0, 0, 0, 0)',
+      toolFill,
       pill: parseFloat(shellStyle.borderTopLeftRadius) >= s.height / 2 && Math.abs(s.height - t.height) <= 1,
       perimeter: shellStyle.outlineStyle !== 'none' && parseFloat(shellStyle.outlineWidth) === 2,
       noUnderline: shellStyle.backgroundImage === 'none' &&
         getComputedStyle(input.closest('.vk-ui-search__query')).boxShadow === 'none',
     };
   })()`);
-  check(pill.focused && pill.sameFill && pill.pill && pill.perimeter && pill.noUnderline,
-    `${theme} Desk search: tonal pill like the status menu, one 2px focus perimeter ${JSON.stringify(pill)}`);
+  check(pill.focused && pill.toolFill && pill.pill && pill.perimeter && pill.noUnderline,
+    `${theme} Desk search: tonal pill distinct from joined status/sort controls, one 2px focus perimeter ${JSON.stringify(pill)}`);
   await textContrast(page, theme, 'desk-search', ['#draft-search']);
 }
 
-async function quietListSurfaces(page, selector, scenario) {
+// VDR-DESK-TABS@r2 (#1371): flat work rows on the page, one hairline between them.
+async function flatDeskRows(page, scenario) {
   check(await page.eval(`(() => {
-    const rows = [...document.querySelectorAll(${JSON.stringify(selector)})];
-    const flat = el => {
+    const rows = [...document.querySelectorAll('.vk-author-work')];
+    return rows.length > 0 && rows.every((el, i) => {
       const s = getComputedStyle(el);
-      return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width'])===0) &&
-        s.boxShadow==='none' && s.backgroundImage==='none';
-    };
-    return rows.length>0 && rows.every(el => flat(el) && flat(el.parentElement) &&
-      el.getBoundingClientRect().height>=48 && el.querySelectorAll('button,input,a').length===0) &&
-      rows.every((el,i) => i===0 || el.getBoundingClientRect().top>rows[i-1].getBoundingClientRect().bottom) &&
-      !document.querySelector('#feed-end');
-  })()`), `${scenario}: full-row links are separated by space and flat tone, without row rules or endpoint chrome`);
+      return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.backgroundImage === 'none' && s.boxShadow === 'none' && s.borderTopLeftRadius === '0px' &&
+        ['Right','Bottom','Left'].every(side => s['border'+side+'Width'] === '0px') && s.borderTopWidth === (i ? '1px' : '0px') &&
+        el.getBoundingClientRect().height >= 48 && el.querySelector('.vk-draft-row__link').querySelectorAll('button,input,a').length === 0;
+    }) && !document.querySelector('#feed-end');
+  })()`), `${scenario}: work rows are text on the page with a 1px hairline between them`);
 }
 
 const publicBottomRoutes = ['/', '/desk', '/me'];
@@ -958,7 +966,7 @@ class Page {
             choices: bounds('#me .vk-appearance-region'),
             group: bounds('#page-theme') };
         })(),
-        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-menu:has(#draft-sort-trigger)') },
+        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools .vk-ui-menu:has(#draft-sort-trigger)') },
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
           toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
@@ -2112,7 +2120,8 @@ async function assertBrand(page, preference) {
   const theme = preference === 'system'
     ? await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`)
     : preference;
-  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/quote-favicon.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/quote-manifest-${theme}.webmanifest'`, `${theme} head icons`);
+  // The favicon sits on the browser's own tab strip, so an in-app theme never changes it.
+  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/quote-mark-' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') + '.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/quote-manifest-${theme}.webmanifest'`, `${theme} head icons`);
   await page.waitFor(BROWSER_BAR, `${theme} browser bar matches the page background`);
   await assertBrandPlacement(page);
   if (await page.eval(`location.pathname === '/'`)) {
@@ -2159,9 +2168,6 @@ async function brandAssets(page) {
   const cssResponse = await fetch(`${args.base}${stylesheet}`);
   const css = await cssResponse.text();
   check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/quote-mark-light.svg') && !css.includes('brand/vpen-r1-') && !css.includes('brand/style6-'), 'versioned CSS resolves the quote artwork without historical asset URLs');
-  const fallbackResponse = await fetch(`${args.base}/pkg/brand/quote-favicon.svg`);
-  check(fallbackResponse.ok && fallbackResponse.headers.get('content-type')?.startsWith('image/svg+xml'), 'favicon is served as SVG');
-  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/quote-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'favicon decodes');
   for (const theme of ['light', 'dark']) {
     const svg = `/pkg/brand/quote-mark-${theme}.svg`;
     const mark = await fetch(`${args.base}${svg}`);
@@ -2216,7 +2222,7 @@ async function brandAssets(page) {
       return marked > 0;
     })()`), `${size}px install tile is opaque to its corners and keeps the mark inside the maskable safe zone`);
   }
-  for (const legacy of ['style6-favicon.svg', 'style6-mark-light.svg', 'style6-mark-light-96.png', 'vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
+  for (const legacy of ['quote-favicon.svg', 'style6-favicon.svg', 'style6-mark-light.svg', 'style6-mark-light-96.png', 'vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
     check((await fetch(`${args.base}/pkg/brand/${legacy}`)).status === 404, `historical ${legacy} is not served`);
   }
   check(await page.eval(`(async () => {
@@ -2230,7 +2236,7 @@ async function brandAssets(page) {
       const mark = await svg('quote-mark-' + theme + '.svg');
       if (!same(paths(mark, 'fill'), fills) || !same(paths(mark, 'd'), paths(mono, 'd'))) return false;
     }
-    for (const name of ['quote-badge.svg', 'quote-tile.svg', 'quote-favicon.svg']) {
+    for (const name of ['quote-badge.svg', 'quote-tile.svg']) {
       const badge = await svg(name);
       if (badge.querySelector('rect')?.getAttribute('fill') !== '#2B1050' || !same(paths(badge, 'fill'), ['#F0E3FF', '#FF6FAE'])) return false;
     }
@@ -2477,13 +2483,14 @@ async function accountAppearance(page) {
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'canonical Tôi route for the appearance matrix');
   await page.waitFor(`[${JSON.stringify(RAIL_ME)}, '#page-account', '#bottom-navigation a[href="/me"]'].every(selector => {
     const badge = document.querySelector(selector + ' [data-kind=account]');
-    return badge?.dataset.initials === 'TT' && !badge.querySelector('[data-icon=person]');
+    return badge?.dataset.initials === 'TT' && !badge.querySelector('[data-icon=person-outline]');
   })`, 'the same current account initials appear on the rail, bottom bar and Tôi');
   check(await page.eval(`fetch('/api/v1/auth/session/account').then(async response => {
     const body = await response.json();
     return response.status === 200 && response.headers.get('cache-control') === 'no-store' &&
       body.display_name === document.querySelector('#me-title').textContent &&
-      Object.keys(body).sort().join(',') === 'display_name,principal_id';
+      body.account_kind === 'member' &&
+      Object.keys(body).sort().join(',') === 'account_kind,display_name,principal_id';
   })`), 'current account is read from the private session endpoint');
   await waitForPageAccount(page);
   check(await page.eval(`!document.querySelector('#profile-trigger, #navigation-expanded-appearance, #profile-menu, .vk-ui-nav-utility') &&
@@ -2688,7 +2695,7 @@ async function accountNavigationGeometry(page, selector, labelVisible, scenario)
   `${scenario}: 32px circular account avatar and expected /me label (${JSON.stringify(account)})`);
 }
 
-/** Navigation keeps its outlined glyph and identifies the selected route with aria-current. */
+/** Only the current route uses the filled glyph. The member avatar replaces the account glyph. */
 async function assertNavIcons(page, scope, activeDestination, { guest = false, label }) {
   const report = await page.eval(`(() => {
     const root = document.querySelector(${JSON.stringify(scope)});
@@ -2708,9 +2715,9 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
     const signInOpen = Boolean(document.querySelector('meta[name=vink-sign-in]'));
     return { present: true, signInOpen, explore: inspect('explore'), desk: inspect('desk'), me: inspect('me') };
   })()`);
-  const wantExplore = 'explore-outline';
-  const wantDesk = 'edit-outline';
-  const wantMe = report.signInOpen ? 'login' : 'person-outline';
+  const wantExplore = activeDestination === 'explore' ? 'explore' : 'explore-outline';
+  const wantDesk = activeDestination === 'desk' ? 'edit' : 'edit-outline';
+  const wantMe = report.signInOpen ? 'login' : activeDestination === 'me' ? 'person' : 'person-outline';
   const meOk = guest === true
     ? report.me?.icon === wantMe && Boolean(report.me?.path)
     : guest === false
@@ -2724,7 +2731,7 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
     report.explore.icon === wantExplore && Boolean(report.explore.path) &&
     report.desk.icon === wantDesk && Boolean(report.desk.path) &&
     meOk,
-  `#427 AC-04 ${label}: outlined current and inactive destinations (${JSON.stringify(report)})`);
+  `#427 AC-04 ${label}: filled current and outlined inactive destinations (${JSON.stringify(report)})`);
   return report;
 }
 
@@ -3067,8 +3074,8 @@ async function adaptiveShell(page) {
   await page.goto(`${args.base}/`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'shell hydration after unknown routes');
   const homeIcons = await assertNavIcons(page, '#navigation', 'explore', { guest: 'auto', label: 'desktop rail /' });
-  check(homeIcons.explore.path === deskIcons.explore.path && homeIcons.desk.path === deskIcons.desk.path,
-    '#809 current and inactive destinations keep their outlined SVG paths');
+  check(homeIcons.explore.path !== deskIcons.explore.path && homeIcons.desk.path !== deskIcons.desk.path,
+    'Explore and Desk switch SVG paths with the current route');
   await page.eval(`(() => { for (const href of ['/desk', '/', '/desk']) document.querySelector('#navigation-primary a[href="' + href + '"]').click(); })()`);
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'rapid navigations settle on the last intent');
   check(await page.eval(`document.querySelector('#navigation-primary a[href="/desk"]').getAttribute('aria-current') === 'page' && [...document.querySelectorAll('[aria-current=page]')].filter(el => el.getClientRects().length).length === 1`), 'rapid navigations leave exactly the final destination active');
@@ -3767,13 +3774,12 @@ async function draftR6Hierarchy(page) {
       const rows=[...document.querySelectorAll('.vk-draft-row__link')], list=document.querySelector('#draft-results');
       return !document.querySelector('#resume, #resume-title-toggle') && document.documentElement.scrollWidth<=innerWidth &&
         getComputedStyle(list).backgroundColor==='rgba(0, 0, 0, 0)' && rows.every((row,i)=>
-          getComputedStyle(row.closest('.vk-author-work')).backgroundColor!=='rgba(0, 0, 0, 0)' &&
-          getComputedStyle(row.closest('.vk-author-work')).borderRadius==='20px' &&
           row.getAttribute('href')==='/desk/'+${JSON.stringify(cards)}[i].work_id+'/read' &&
           row.querySelector('.vk-draft-row__title').textContent===${JSON.stringify(cards)}[i].title &&
           !row.textContent.includes('Phiên bản') && getComputedStyle(row).paddingLeft===getComputedStyle(row).paddingRight &&
           row.querySelectorAll('a,button,input').length===0);
-    })()`), `#213 ${width}/${scale}/${theme}: quiet rounded row surfaces, no resume, full Unicode titles and exact IDs (#614)`);
+    })()`), `#213 ${width}/${scale}/${theme}: no resume, full Unicode titles and exact IDs`);
+    await flatDeskRows(page, `R6 ${width}/${scale}/${theme}`);
     await page.eval(`document.querySelector('#drafts').scrollIntoView({block:'start'})`);
     await page.capture(`r6-list-${width}-${scale}-${theme}`);
     await textContrast(page, theme, 'desk');
@@ -3785,7 +3791,7 @@ async function draftR6Hierarchy(page) {
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), t=row.querySelector('.vk-draft-row__title');
       return document.activeElement===row && row.matches(':focus-visible') && getComputedStyle(t).overflow==='visible' &&
-        t.textContent===${JSON.stringify(title)} && parseFloat(getComputedStyle(row).outlineWidth)>=2;
+        t.textContent===${JSON.stringify(title)} && parseFloat(getComputedStyle(row, '::after').outlineWidth)>=2;
     })()`), '#213 full NFD title expands on keyboard focus, including forced colors');
     await page.capture(`r6-focus-${forced?'forced-colors':'normal'}`);
   }
@@ -3937,21 +3943,23 @@ async function draftDashboard(page) {
       return [searchBox, ctaBox, sortBox, statusBox].every(box => box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= innerWidth) &&
         createBox.left >= 0 && createBox.right <= innerWidth && Math.abs(createBox.left - heading.left) < 1 &&
         searchStyle.boxShadow === 'none' &&
-        [shell, sort, statusFilter].every(el => (!standard || Math.abs(el.getBoundingClientRect().height - 48) <= 1) &&
-          getComputedStyle(el).backgroundColor === fill) &&
+        [shell, sort, statusFilter].every(el => !standard || Math.abs(el.getBoundingClientRect().height - 48) <= 1) &&
+        getComputedStyle(sort).backgroundColor === getComputedStyle(statusFilter).backgroundColor && getComputedStyle(sort).backgroundColor !== fill &&
+        getComputedStyle(statusFilter).borderRadius === '24px 8px 8px 24px' && getComputedStyle(sort).borderRadius === '8px 24px 24px 8px' &&
+        [sort, statusFilter].every(el => getComputedStyle(el).fontWeight === '400' && (!standard || getComputedStyle(el).fontSize === '13px')) &&
         Math.abs(searchBox.left - createBox.left) < 1 &&
         (${width} < 834 || (!standard && ${width} <= 834) || aligned(statusBox) && aligned(sortBox)) &&
         (!narrowTools || Math.abs(searchBox.right - createBox.right) < 1 && statusBox.top >= searchBox.bottom &&
           Math.abs(sortBox.right - createBox.right) < 1 && (!standard || Math.abs(statusBox.top - sortBox.top) < 1)) &&
         create.querySelector('.vk-desk-prompt__cta-label')?.textContent === 'Viết' &&
         create.querySelector('[data-testid=desk-prompt-text]')?.textContent === ${JSON.stringify(deskVisitPrompt)} &&
-        !!cta.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
+        !!cta.querySelector('[data-icon=edit-outline]') && !create.querySelector('[data-icon=add]') &&
         createStyle.borderTopLeftRadius === '20px' && createStyle.borderTopWidth === '0px' && createStyle.boxShadow === 'none' &&
         (!showAvatar || (avatarBox && avatarBox.width >= 39 && avatarBox.height >= 39)) &&
         (${width} > 390 || !avatarBox || avatarBox.width === 0) &&
         [cta, sort, statusFilter].every(control => {
           const style = getComputedStyle(control);
-          return parseFloat(style.borderTopLeftRadius) >= control.getBoundingClientRect().height / 2 &&
+          return (control !== cta || parseFloat(style.borderTopLeftRadius) >= control.getBoundingClientRect().height / 2) &&
             style.borderTopWidth === '0px' && style.boxShadow === 'none';
         }) &&
         searchBox.top >= createBox.bottom + 12 && searchBox.left >= createBox.left - 1 &&
@@ -3964,21 +3972,18 @@ async function draftDashboard(page) {
       const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
       const t=title.getBoundingClientRect(), m=meta.getBoundingClientRect(), r=work.getBoundingClientRect(), h=document.querySelector('#heading').getBoundingClientRect();
       const style = getComputedStyle(title);
-      const narrow = r.width <= 24 * parseFloat(getComputedStyle(document.documentElement).fontSize);
       // Literata can extend past the line box. Check the text against the card and metadata.
       const range = document.createRange();
       range.selectNodeContents(title);
       const text = range.getBoundingClientRect();
-      // Card v3 (VDR-DESK-TABS@r1): the eyebrow (status · time) sits above the title.
-      const titleFits = narrow
-        ? style.webkitLineClamp === 'none' && style.overflow === 'visible' &&
-          text.top >= m.bottom - 1 && text.bottom <= r.bottom && text.left >= r.left && text.right <= r.right
-        : style.webkitLineClamp === '2' && t.height <= 2 * parseFloat(style.lineHeight) + 1;
+      // The eyebrow (status · time) sits above the title, which is never clamped.
+      const titleFits = style.webkitLineClamp === 'none' && style.overflow === 'visible' &&
+        text.top >= m.bottom - 1 && text.bottom <= r.bottom && text.left >= r.left && text.right <= r.right;
       return !document.querySelector('#resume') && document.documentElement.scrollWidth<=innerWidth &&
         title.textContent===${JSON.stringify(cards[0].title)} && titleFits && t.top>=m.bottom-1 && m.top>=r.top &&
         !row.textContent.includes('Phiên bản') && row.getAttribute('href')===${JSON.stringify(firstHref)} && row.querySelectorAll('a,button,input').length===0 &&
         ['#drafts','.vk-draft-controls','#draft-results'].every(s=>Math.abs(document.querySelector(s).getBoundingClientRect().left-h.left)<1);
-    })()`), `#213/#1011 ${theme} ${width}/${scale}: full title up to 24rem, eyebrow above two lines and common list/search axis`);
+    })()`), `#213/#1011 ${theme} ${width}/${scale}: full title under its eyebrow and common list/search axis`);
     await page.eval(`document.querySelector('#draft-search').focus()`);
     await searchBarGeometry(page,'#draft-search',`Desk ${width}/${scale}/${theme}`);
     if (width === 390 && scale === 100) await draftSearchPill(page, theme);
@@ -3989,7 +3994,7 @@ async function draftDashboard(page) {
       });
     }
     await page.eval(`document.activeElement.blur()`);
-    await quietListSurfaces(page,'.vk-draft-row__link',`Desk ${width}/${scale}/${theme}`);
+    await flatDeskRows(page,`Desk ${width}/${scale}/${theme}`);
     await textContrast(page,theme,'desk');
     await page.capture(`desk-list-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
@@ -4007,7 +4012,7 @@ async function draftDashboard(page) {
         picks.every(p=>p.getAttribute('aria-haspopup')==='menu' && p.querySelectorAll('svg[data-icon=expand-more]').length===1) &&
         label?.textContent==='Viết' && !!create.querySelector('.vk-desk-prompt') &&
         getComputedStyle(cta).backgroundColor!=='rgba(0, 0, 0, 0)' &&
-        cta.querySelectorAll('svg[data-icon=edit][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
+        cta.querySelectorAll('svg[data-icon=edit-outline][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
         r.width>=48 && r.height>=48 && r.left>=0 && r.right<=innerWidth &&
         [...range.getClientRects()].every(t=>t.left>=r.left-1 && t.right<=r.right+1 && t.top>=r.top-1 && t.bottom<=r.bottom+1) &&
         !create.querySelector('button,a,input') &&
@@ -4292,7 +4297,12 @@ async function draftDashboard(page) {
     await page.viewport(width,height);
     check(await page.eval(`!document.querySelector(${JSON.stringify(editorLink + ' .vk-draft-row__open')})`), `#410 the editor link has no decorative arrow at ${width}×${height}`);
   }
-  await page.click(editorLink + ' .vk-author-work__status');
+  check(await page.eval(`(() => {
+    const link = document.querySelector(${JSON.stringify(editorLink)}), status = link.closest('.vk-author-work').querySelector('.vk-author-work__status');
+    status.scrollIntoView({block:'center', behavior:'instant'}); const r = status.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === link;
+  })()`), '#1371 the title link covers the whole row');
+  await page.click(editorLink);
   // #1153 AC-04/05: the row reads the real private draft first; Sửa opens the same draft.
   await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content') && document.querySelector('#draft-read-actions-trigger')`, '#1153 row opens the real draft read-only');
   check(await page.eval(`!document.querySelector('.cm-editor, [contenteditable=true], #publication') && !document.querySelector('#work-endorsement, #discussion') && document.activeElement?.closest('#draft-read-content') === null && document.querySelector('meta[name=robots]')?.content.includes('noindex')`), '#1153 the draft view has no editor, public feedback or focused field');
@@ -4338,7 +4348,7 @@ async function draftDashboard(page) {
   await page.click('#draft-read-back');
   await page.waitFor(`document.querySelector(${JSON.stringify(realRow)})`, 'return to the same recent row');
   const point = await page.eval(`(() => {
-    const title = document.querySelector(${JSON.stringify(realRow)} + ' .vk-draft-row__title');
+    const title = document.querySelector(${JSON.stringify(realRow)});
     title.scrollIntoView({block:'center'}); const r = title.getBoundingClientRect();
     return {x:r.left + r.width / 2, y:r.top + r.height / 2};
   })()`);
@@ -5502,7 +5512,6 @@ async function discussionPhase(page) {
 async function appearanceShellPhase(page) {
   await adaptiveShell(page);
   await bottomNavigationRegression(page);
-  await legalClosed(page, { args, check });
   // The nav matrix persists its last page-theme choice; later main steps start from the
   // system preference that adaptiveShell restored, not from a leaked explicit theme.
   await page.viewport(1440, 900);
@@ -6292,7 +6301,7 @@ function chipLabels(page) {
 
 const TOPIC_PICKER_OPEN = "document.querySelector('#work-tags-picker')?.matches(':popover-open')";
 const TOPIC_QUERY_FOCUSED = "document.activeElement?.id === 'work-tags-query'";
-const TOPIC_ROWS = '#work-tags-options button:not(:disabled)';
+const TOPIC_ROWS = '#work-tags-options button:not([aria-disabled])';
 
 async function openTopicPicker(page) {
   await page.click('#work-tags-query-toggle');
@@ -6504,7 +6513,7 @@ async function draftTags(page, workId) {
   await checkTopicPickerLayout(page);
   await openTopicPicker(page);
   await page.key('ArrowDown');
-  check(await page.eval(`document.activeElement.matches('#work-tags-options button:not(:disabled)')`), 'ArrowDown reaches a catalog topic');
+  check(await page.eval(`document.activeElement.matches('#work-tags-options button:not([aria-disabled])')`), 'ArrowDown reaches a catalog topic');
   await page.key('ArrowUp');
   check(await page.eval(TOPIC_QUERY_FOCUSED), 'ArrowUp returns to search');
   await page.key('Escape');
@@ -8142,6 +8151,7 @@ try {
   else if (args.phase === 'comment-lifecycle') await commentLifecycle(page, {args, check});
   else if (args.phase === 'comment-keyboard-viewport') await commentKeyboardViewport(page, {args, check});
   else if (args.phase === 'appearance-shell') await appearanceShellPhase(page);
+  else if (args.phase === 'legal-closed') await legalClosed(page, { args, check });
   else if (args.phase === 'legal-guest') await legalGuest(page, { args, check, textContrast });
   else if (args.phase === 'legal-member') await legalMember(page, { args, check });
   else if (args.phase === 'time-surfaces') {

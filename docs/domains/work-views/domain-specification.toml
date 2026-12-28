@@ -135,8 +135,8 @@ limitations = "Mọi bảng khóa theo `WorkId`; revision chỉ là căn cứ gh
 [[implementation]]
 requirement_id = "VIEW-07"
 implemented_scope = "`persistence-api` (#342) + `web` (#514)"
-issue_ownership = "#342, #514"
-limitations = "Chỉ `GET /api/v1/author/works` của phiên chủ; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. Số công khai trên thẻ Khám phá và hồ sơ theo `VDR-WORK-VIEWS@r5`/`r6`: `NOT_IMPLEMENTED`, chưa có API hay read-model công khai."
+issue_ownership = "#342, #514, #1191"
+limitations = "Bàn viết đọc `GET /api/v1/author/works` của phiên chủ; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. Thẻ Khám phá, Đang theo dõi và hồ sơ hiện số công khai qua trường `stats` (#1191)."
 
 [[implementation]]
 requirement_id = "VIEW-08"

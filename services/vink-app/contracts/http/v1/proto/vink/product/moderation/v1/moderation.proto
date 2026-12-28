@@ -23,6 +23,8 @@ message UnpublishWorkRequest {
   optional string expected_revision_id = 1;
   optional int64 expected_decision_version = 2;
   optional string reason = 3;
+  // Only policy is valid on withdrawal.
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 4;
 }
 
 // Answer of `POST /api/v1/moderation/works/{work_id}/unpublish`.
@@ -74,6 +76,8 @@ message CommentQueueEntry {
   string created_at_rfc3339 = 9;
   int64 version = 10;
   bool can_decide = 11;
+  // Public avatar of the comment writer.
+  optional vink.product.common.v1.AvatarRef avatar = 12;
 }
 
 // Answer of `GET /api/v1/moderation/comments`.
@@ -101,6 +105,14 @@ message CaseSummary {
   optional vink.product.common.v1.AvatarRef avatar = 13;
   // Opening text of the exact submitted revision; absent when it has none to show.
   optional string excerpt = 14;
+  // Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17). Product may
+  // only intervene on the current public revision of an `admin` work to withdraw it.
+  optional string review_level = 15;
+  // Kind of the author account of the submitted revision: `member` or `bot`.
+  optional string author_kind = 16;
+  // Staff API only: `active` or `suspended`. While a `bot` author is suspended its works cannot be
+  // approved (MOD-17). Product omits it, and no surface carries the reason of the suspension.
+  optional string author_standing = 17;
 }
 
 // Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
@@ -151,6 +163,12 @@ message CaseDetail {
   // Ready images bound to this exact revision. Never use the current draft.
   repeated vink.product.writing.v1.DraftImage images = 18;
   optional vink.product.common.v1.AvatarRef avatar = 19;
+  // Review level the case needs: `automatic`, `moderator` or `admin` (MOD-17).
+  optional string review_level = 20;
+  // Kind of the author account of the submitted revision: `member` or `bot`.
+  optional string author_kind = 21;
+  // Staff API only, as in `CaseSummary`. Product omits it.
+  optional string author_standing = 22;
 }
 
 // Request of `POST …/cases/{case_id}/{claim,release,escalate}`.
@@ -169,6 +187,8 @@ message ConcludeCaseRequest {
   optional int64 expected_version = 1;
   optional string verdict = 2;
   optional string reason = 3;
+  // Editorial is only valid when rejecting a pending bot submission.
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 4;
 }
 
 // Answer of `claim`, `release`, `note` and `escalate`.

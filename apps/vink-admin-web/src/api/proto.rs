@@ -3,30 +3,61 @@
 use prost::Message;
 use serde::{Serialize, de::DeserializeOwned};
 
+/// The generated files name each other by package path, so the modules follow the packages.
 #[allow(clippy::all, dead_code)]
-pub(crate) mod analytics {
-    include!("proto/generated/vink.staff.analytics.v1.rs");
+mod vink {
+    pub mod product {
+        pub mod common {
+            pub mod v1 {
+                include!("proto/generated/vink.product.common.v1.rs");
+            }
+        }
+        pub mod moderation {
+            pub mod v1 {
+                include!("proto/generated/vink.product.moderation.v1.rs");
+            }
+        }
+        pub mod writing {
+            pub mod v1 {
+                include!("proto/generated/vink.product.writing.v1.rs");
+            }
+        }
+    }
+    pub mod staff {
+        pub mod analytics {
+            pub mod v1 {
+                include!("proto/generated/vink.staff.analytics.v1.rs");
+            }
+        }
+        pub mod auth {
+            pub mod v1 {
+                include!("proto/generated/vink.staff.auth.v1.rs");
+            }
+        }
+        pub mod common {
+            pub mod v1 {
+                include!("proto/generated/vink.staff.common.v1.rs");
+            }
+        }
+        pub mod moderation {
+            pub mod v1 {
+                include!("proto/generated/vink.staff.moderation.v1.rs");
+            }
+        }
+        pub mod reports {
+            pub mod v1 {
+                include!("proto/generated/vink.staff.reports.v1.rs");
+            }
+        }
+    }
 }
 
-#[allow(clippy::all, dead_code)]
-pub(crate) mod auth {
-    include!("proto/generated/vink.staff.auth.v1.rs");
-}
-
-#[allow(clippy::all, dead_code)]
-pub(super) mod common {
-    include!("proto/generated/vink.staff.common.v1.rs");
-}
-
-#[allow(clippy::all, dead_code)]
-pub(crate) mod moderation {
-    include!("proto/generated/vink.staff.moderation.v1.rs");
-}
-
-#[allow(clippy::all, dead_code)]
-pub(crate) mod reports {
-    include!("proto/generated/vink.staff.reports.v1.rs");
-}
+pub(crate) use vink::product as shared;
+pub(super) use vink::staff::common::v1 as common;
+pub(crate) use vink::staff::{
+    analytics::v1 as analytics, auth::v1 as auth, moderation::v1 as moderation,
+    reports::v1 as reports,
+};
 
 #[allow(dead_code)]
 pub(crate) mod operations {
@@ -67,25 +98,6 @@ impl Decode for () {
     }
 }
 
-#[allow(clippy::all, dead_code)]
-pub(crate) mod shared {
-    pub mod common {
-        pub mod v1 {
-            include!("proto/generated/vink.product.common.v1.rs");
-        }
-    }
-    pub mod moderation {
-        pub mod v1 {
-            include!("proto/generated/vink.product.moderation.v1.rs");
-        }
-    }
-    pub mod writing {
-        pub mod v1 {
-            include!("proto/generated/vink.product.writing.v1.rs");
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
@@ -110,6 +122,11 @@ mod tests {
         let members = fixture::<staff::MemberPage>("staff.members.page");
         assert!(members.items[0].is_moderator);
         assert!(members.items[0].appointment_expires_at.is_none());
+        let member = fixture::<staff::Member>("staff.member");
+        assert_eq!(members.items, [member]);
+        assert!(members.items[0].avatar.is_some());
+        let deleted = fixture::<staff::Member>("staff.member.deleted");
+        assert!(deleted.handle.is_none() && deleted.avatar.is_none());
         let group = fixture::<staff::Group>("staff.moderation.group");
         let groups = fixture::<staff::Groups>("staff.moderation.groups");
         assert_eq!(groups.items, [group]);
@@ -145,7 +162,8 @@ mod tests {
             fixture::<review::PostCommentReviewRequest>(&format!("moderation.{action}.request"));
             fixture::<review::ModerationDecision>(&format!("moderation.{action}.response"));
         }
-        fixture::<review::WorkModerationQueue>("moderation.works.queue");
+        let queue = fixture::<review::WorkModerationQueue>("staff.moderation.works.queue");
+        assert_eq!(queue.items[0].author_standing.as_deref(), Some("suspended"));
         fixture::<review::WorkModerationPage>("moderation.works.page");
         fixture::<review::CaseOpened>("moderation.work_case.opened");
         fixture::<review::CaseDetail>("moderation.work_case.detail");
@@ -172,6 +190,12 @@ mod tests {
         for subject in ["work", "comment"] {
             let history = fixture::<staff::History>(&format!("moderation.history.{subject}"));
             assert!(!history.events.is_empty());
+        }
+        for state in ["hidden", "visible"] {
+            let comment =
+                fixture::<staff::StaffComment>(&format!("staff.moderation.comment.{state}"));
+            assert_eq!(comment.state, state);
+            assert!(comment.author.is_some() && comment.work_author.is_some());
         }
         fixture::<staff::CorrectWork>("moderation.correction.request");
         fixture::<staff::WorkCorrection>("moderation.correction.response");
@@ -208,6 +232,8 @@ mod tests {
             "reauthentication_required",
             "unauthenticated",
             "not_found",
+            "moderator_recused",
+            "author_suspended",
             "report_version_stale",
             "report_decision_mismatch",
             "last_seat_confirmation_required",

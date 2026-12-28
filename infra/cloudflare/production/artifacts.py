@@ -36,7 +36,7 @@ SERVICE_WORKER = "vink-service-worker.js"
 PRECOMPRESS = {"text/javascript", "text/css", "application/wasm", "image/svg+xml",
                "application/manifest+json", "application/json", "text/plain"}
 PRECOMPRESS_MIN = 1024
-BRAND_SVG = "brand/quote-favicon.svg"
+BRAND_SVG = "brand/quote-mark-light.svg"
 SEARCH_ICON = "brand/quote-badge-96.png"
 PREVIOUS_SVG = "brand/style6-favicon.svg"
 PREVIOUS_ICON = "brand/style6-mark-light-96.png"

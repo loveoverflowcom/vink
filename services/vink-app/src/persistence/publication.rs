@@ -15,10 +15,10 @@ use super::moderation_write::{
 };
 use super::notification_reads::{VersionedWorkDecision, author_work_decisions};
 use super::postgres::{PgStore, classify, integrity};
-use super::principal::locked_standing;
+use super::principal::{locked_standing, locked_standing_and_kind};
 use super::taxonomy::{SnapshotCapture, capture_metadata_snapshot};
 use crate::application::moderation::{
-    ModerationPlanError, plan_author_publication, plan_author_publication_under,
+    ModerationPlanError, plan_author_publication, plan_author_publication_with_level,
 };
 use crate::application::ports::{
     AuthorPublicRequestOutcome, AuthorPublicationStateFacts, AuthorPublicationStore,
@@ -28,19 +28,19 @@ use crate::application::ports::{
 use crate::domain::document::{DocumentData, Title};
 use crate::domain::draft::DraftVersion;
 use crate::domain::ids::{EvaluationId, GrantId, PrincipalId, RevisionId, WorkId};
-use crate::domain::moderation::ReviewRequest;
 use crate::domain::moderation::automation::EvaluatorReadiness;
 use crate::domain::moderation::case::CaseOrigin;
 use crate::domain::moderation::{
     AdminVerdict, DecisionProvenance, DecisionReason, DecisionVersion, EvaluationJobFacts,
     EvaluationTarget, JobState, ModerationError, NeedsAdminCause, PolicyReasonCode, PolicyVersion,
-    RevisionDecisionFacts, WorkModeration, WorkModerationFacts,
+    ReviewLevel, RevisionDecisionFacts, WorkModeration, WorkModerationFacts,
 };
-use crate::domain::principal::Standing;
+use crate::domain::moderation::{ReviewRequest, WorkRejectionKind};
+use crate::domain::principal::{PrincipalKind, Standing};
 use crate::domain::publication::{
-    Audience, AuthorCommand, AuthorOutcome, DeletionProvenance, IntentGeneration, Lifecycle,
-    Moderation, PublicEpoch, PublicPointer, Publication, PublicationError, PublicationFacts,
-    PublishIntent, RevisionFacts, Snapshot,
+    Audience, AuthorCommand, AuthorOutcome, BotSubmissionQuota, DeletionProvenance,
+    IntentGeneration, Lifecycle, Moderation, PublicEpoch, PublicPointer, Publication,
+    PublicationError, PublicationFacts, PublishIntent, RevisionFacts, Snapshot,
 };
 use crate::domain::revision::{ContentHash, RevisionContent};
 use crate::domain::taxonomy::MetadataVersion;
@@ -162,6 +162,7 @@ async fn load_paired_facts<C>(
         ever_public: Vec<Uuid>,
         public_epoch: i64,
         policy_version: i64,
+        min_review_level: String,
     }
 
     let pub_row: Option<PubRow> = query_as(
@@ -171,7 +172,7 @@ async fn load_paired_facts<C>(
                 pointer_revision_id, pointer_intent_generation,
                 hidden_revision_id, hidden_intent_generation,
                 review_withdrawn_revision_id, review_withdrawn_intent_generation,
-                ever_public, public_epoch, policy_version
+                ever_public, public_epoch, policy_version, min_review_level
            FROM work_publications
           WHERE work_id = $1",
     )
@@ -198,6 +199,7 @@ async fn load_paired_facts<C>(
         ever_public: vec![],
         public_epoch: 0,
         policy_version: 1,
+        min_review_level: "automatic".to_string(),
     });
 
     let rev_rows: Vec<RevRow> = query_as(revision_sql)
@@ -212,19 +214,21 @@ async fn load_paired_facts<C>(
         decision_version: i64,
         moderation: String,
         policy_version: i64,
+        review_level: String,
         provenance_kind: Option<String>,
         policy_reason_code: Option<String>,
         needs_admin_cause: Option<String>,
         admin_actor: Option<Uuid>,
         admin_verdict: Option<String>,
         admin_reason: Option<String>,
+        reason_kind: Option<String>,
         moderator_grant_id: Option<Uuid>,
     }
 
     let mod_rows: Vec<ModRow> = query_as(
-        "SELECT revision_id, decision_version, moderation, policy_version,
+        "SELECT revision_id, decision_version, moderation, policy_version, review_level,
                 provenance_kind, policy_reason_code, needs_admin_cause,
-                admin_actor, admin_verdict, admin_reason, moderator_grant_id
+                admin_actor, admin_verdict, admin_reason, reason_kind, moderator_grant_id
            FROM work_revision_moderation
           WHERE work_id = $1",
     )
@@ -276,6 +280,14 @@ async fn load_paired_facts<C>(
                     other => return Err(integrity("unknown moderation status", other)),
                 };
 
+                let reason_kind = m
+                    .reason_kind
+                    .as_deref()
+                    .map(|raw| {
+                        WorkRejectionKind::parse(raw)
+                            .ok_or_else(|| integrity("stored rejection kind", raw))
+                    })
+                    .transpose()?;
                 let provenance = match m.provenance_kind.as_deref() {
                     None => None,
                     Some("ai_approved") => Some(DecisionProvenance::AiApproved),
@@ -315,6 +327,7 @@ async fn load_paired_facts<C>(
                         };
                         let reason =
                             DecisionReason::parse(m.admin_reason.as_deref().unwrap_or_default())
+                                .map(|reason| reason.classified(reason_kind))
                                 .map_err(|e| integrity("admin reason invalid", e))?;
                         Some(DecisionProvenance::Admin {
                             actor,
@@ -343,6 +356,7 @@ async fn load_paired_facts<C>(
                         };
                         let reason =
                             DecisionReason::parse(m.admin_reason.as_deref().unwrap_or_default())
+                                .map(|reason| reason.classified(reason_kind))
                                 .map_err(|e| integrity("moderator reason invalid", e))?;
                         Some(DecisionProvenance::Moderator {
                             actor,
@@ -358,6 +372,8 @@ async fn load_paired_facts<C>(
 
                 let dec_version = DecisionVersion::new(m.decision_version)
                     .ok_or_else(|| integrity("decision version invalid", m.decision_version))?;
+                let review_level = ReviewLevel::parse(&m.review_level)
+                    .ok_or_else(|| integrity("revision review level invalid", &m.review_level))?;
 
                 (
                     mod_status,
@@ -368,6 +384,7 @@ async fn load_paired_facts<C>(
                         policy: PolicyVersion::new(m.policy_version).ok_or_else(|| {
                             integrity("moderation policy version invalid", m.policy_version)
                         })?,
+                        review_level,
                         provenance,
                     }),
                 )
@@ -524,10 +541,13 @@ async fn load_paired_facts<C>(
 
     let mod_policy = PolicyVersion::new(pub_row.policy_version)
         .ok_or_else(|| integrity("moderation policy version invalid", pub_row.policy_version))?;
+    let min_review_level = ReviewLevel::parse(&pub_row.min_review_level)
+        .ok_or_else(|| integrity("work min_review_level invalid", &pub_row.min_review_level))?;
 
     let mod_facts = WorkModerationFacts {
         work: work_id,
         policy: mod_policy,
+        min_review_level,
         revisions: mod_revisions,
         jobs: mod_jobs,
     };
@@ -564,24 +584,29 @@ async fn close_withdrawn_moderation(
 
 /// The owner-read fence of the author's private reads (`/publication/state`, `/publication/review`,
 /// a submitted revision): the actor owns the work, the owner's account is not deleted and the
-/// work's lifecycle is active. A missing work and any other case are the same `false`, so a
+/// work's lifecycle is active. A missing work and any other case are the same `None`, so a
 /// refusal never tells which. Read inside the caller's snapshot, with the data it guards.
-async fn owner_reads(
+async fn active_owner_kind(
     conn: &mut PgConnection,
     actor: PrincipalId,
     work_id: WorkId,
-) -> Result<bool, StoreError> {
-    let owner: Option<Uuid> = query_scalar(
-        "SELECT owner_id FROM works WHERE id = $1
+) -> Result<Option<PrincipalKind>, StoreError> {
+    let kind: Option<String> = query_scalar(
+        "SELECT pr.kind FROM works JOIN principals pr ON pr.id = works.owner_id
+         WHERE works.id = $1 AND works.owner_id = $2
          AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = works.owner_id)
          AND NOT EXISTS (SELECT 1 FROM work_publications p
                           WHERE p.work_id = works.id AND p.lifecycle <> 'active')",
     )
     .bind(work_id.as_uuid())
+    .bind(actor.as_uuid())
     .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
-    Ok(owner == Some(actor.as_uuid()))
+    kind.map(|raw| {
+        PrincipalKind::parse(&raw).ok_or_else(|| integrity("stored principal kind", raw))
+    })
+    .transpose()
 }
 
 async fn read_author_state(
@@ -589,9 +614,9 @@ async fn read_author_state(
     actor: PrincipalId,
     work_id: WorkId,
 ) -> Result<Option<AuthorPublicationStateFacts>, StoreError> {
-    if !owner_reads(conn, actor, work_id).await? {
+    let Some(owner_kind) = active_owner_kind(conn, actor, work_id).await? else {
         return Ok(None);
-    }
+    };
 
     let (p, m, revision_metadata) =
         load_paired_facts(conn, actor, work_id, STATE_REVISIONS_SQL, |rev| {
@@ -613,6 +638,7 @@ async fn read_author_state(
     .await
     .map_err(classify)?;
     Ok(Some(AuthorPublicationStateFacts {
+        owner_kind,
         evaluator_messages: messages
             .into_iter()
             .map(|(id, version, text)| ((id, version), text))
@@ -677,7 +703,7 @@ impl PgStore {
         revision_id: RevisionId,
     ) -> Result<Option<SubmittedRevision>, StoreError> {
         let mut tx = read_snapshot(self.pool()).await?;
-        if !owner_reads(&mut tx, actor, work_id).await? {
+        if active_owner_kind(&mut tx, actor, work_id).await?.is_none() {
             tx.commit().await.map_err(classify)?;
             return Ok(None);
         }
@@ -729,6 +755,52 @@ impl PgStore {
             catalog,
         }))
     }
+}
+
+/// One PostgreSQL snapshot and clock for both the account view (no target)
+/// and submission. Writers hold the bot principal lock before this statement.
+/// Never lock another work here: another submitter may be waiting on that principal.
+pub(super) async fn bot_submission_quota(
+    conn: &mut PgConnection,
+    actor: PrincipalId,
+    target: Option<WorkId>,
+) -> Result<BotSubmissionQuota, StoreError> {
+    let (observed_at, resets_at, used_today, pending, previously_submitted, replacing_pending):
+        (OffsetDateTime, OffsetDateTime, bool, i64, bool, bool) = query_as(
+        "WITH clock AS MATERIALIZED (SELECT bot_submission_now() AS at_time),
+              local_day AS (
+                  SELECT at_time, (at_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today FROM clock
+              ),
+              owned AS (
+                  SELECT p.work_id, p.bot_first_submitted_at,
+                         p.lifecycle = 'active' AND p.audience = 'public'
+                         AND m.moderation IN ('pending', 'needs_admin') AS waiting
+                    FROM works w JOIN work_publications p ON p.work_id = w.id
+                    LEFT JOIN work_revision_moderation m
+                      ON m.work_id = w.id AND m.revision_id = p.intent_revision_id
+                   WHERE w.owner_id = $1
+              )
+         SELECT at_time, (today + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',
+                EXISTS (SELECT FROM owned WHERE
+                    (bot_first_submitted_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = today),
+                (SELECT count(*) FROM owned WHERE waiting),
+                EXISTS (SELECT FROM owned WHERE work_id = $2 AND bot_first_submitted_at IS NOT NULL),
+                EXISTS (SELECT FROM owned WHERE work_id = $2 AND waiting)
+         FROM local_day",
+    )
+    .bind(actor.as_uuid())
+    .bind(target.map(|w| w.as_uuid()))
+    .fetch_one(conn)
+    .await
+    .map_err(classify)?;
+    Ok(BotSubmissionQuota {
+        observed_at,
+        resets_at,
+        used_today,
+        pending,
+        previously_submitted,
+        replacing_pending,
+    })
 }
 
 impl AuthorPublicationStore for PgStore {
@@ -794,7 +866,7 @@ impl AuthorPublicationStore for PgStore {
                 return Ok(CaptureSnapshotOutcome::NotFound);
             }
 
-            let standing = locked_standing(&mut tx, actor).await?;
+            let (standing, owner_kind) = locked_standing_and_kind(&mut tx, actor).await?;
             if standing != Standing::Active {
                 return Err(StoreError::PrincipalSuspended);
             }
@@ -882,6 +954,12 @@ impl AuthorPublicationStore for PgStore {
                 });
             }
 
+            let draft_content = super::postgres::editable_content(draft.document, &draft.title)?;
+            let named = ImageReferences::of(draft_content.document());
+            if owner_kind == PrincipalKind::Bot && !named.is_empty() {
+                return Ok(CaptureSnapshotOutcome::BotImagesForbidden);
+            }
+
             // 4. Capture metadata snapshot
             let metadata_capture =
                 capture_metadata_snapshot(&mut tx, work_id, expected_metadata_version).await?;
@@ -899,11 +977,8 @@ impl AuthorPublicationStore for PgStore {
 
             // 5. Create immutable revision
             let rev_id = Uuid::now_v7();
-            // The snapshot's title comes from the same saved version as its source.
-            let draft_content = super::postgres::editable_content(draft.document, &draft.title)?;
             // The draft and metadata are fenced. Lock only ready links of this owner,
             // in the same order as save, until both the revision and receipt commit.
-            let named = ImageReferences::of(draft_content.document());
             let images: Vec<Uuid> = if named.is_empty() || !self.image_review {
                 Vec::new()
             } else {
@@ -1012,13 +1087,40 @@ impl AuthorPublicationStore for PgStore {
         revision_id: RevisionId,
         expected_generation: IntentGeneration,
     ) -> impl Future<Output = Result<RequestPublicOutcome, StoreError>> + Send {
+        self.request_public_with_level(
+            actor,
+            work_id,
+            command_key,
+            revision_id,
+            expected_generation,
+            None,
+        )
+    }
+
+    fn request_public_with_level(
+        &self,
+        actor: PrincipalId,
+        work_id: WorkId,
+        command_key: &str,
+        revision_id: RevisionId,
+        expected_generation: IntentGeneration,
+        requested_level: Option<ReviewLevel>,
+    ) -> impl Future<Output = Result<RequestPublicOutcome, StoreError>> + Send {
         let command_key = command_key.to_string();
         async move {
-            let payload_bytes = format!(
-                "request_public:{}:{}",
-                revision_id.as_uuid(),
-                expected_generation.get()
-            );
+            let payload_bytes = match requested_level {
+                None => format!(
+                    "request_public:{}:{}",
+                    revision_id.as_uuid(),
+                    expected_generation.get()
+                ),
+                Some(level) => format!(
+                    "request_public:{}:{}:{}",
+                    revision_id.as_uuid(),
+                    expected_generation.get(),
+                    level.as_str()
+                ),
+            };
             let digest = Sha256::digest(payload_bytes.as_bytes());
 
             let mut tx = self.pool().begin().await.map_err(classify)?;
@@ -1055,7 +1157,7 @@ impl AuthorPublicationStore for PgStore {
                 return Ok(RequestPublicOutcome::NotFound);
             }
 
-            let standing = locked_standing(&mut tx, actor).await?;
+            let (standing, owner_kind) = locked_standing_and_kind(&mut tx, actor).await?;
             if standing != Standing::Active {
                 return Err(StoreError::PrincipalSuspended);
             }
@@ -1072,10 +1174,11 @@ impl AuthorPublicationStore for PgStore {
                 payload_digest: Vec<u8>,
                 outcome: String,
                 generation: Option<i64>,
+                effective_review_level: Option<String>,
             }
 
             let stored: Option<ReceiptRow> = query_as(
-                "SELECT payload_digest, outcome, generation
+                "SELECT payload_digest, outcome, generation, effective_review_level
                    FROM work_publication_command_receipts
                   WHERE actor_id = $1 AND work_id = $2 AND operation = 'request_public' AND command_key = $3",
             )
@@ -1090,8 +1193,17 @@ impl AuthorPublicationStore for PgStore {
                 if receipt.payload_digest == digest.as_slice() {
                     let outcome = parse_outcome(&receipt.outcome)?;
                     let receipt_gen = receipt_generation(receipt.generation)?;
+                    let review_level = receipt
+                        .effective_review_level
+                        .as_deref()
+                        .map(|raw| {
+                            ReviewLevel::parse(raw)
+                                .ok_or_else(|| integrity("receipt review level", raw))
+                        })
+                        .transpose()?;
                     tx.commit().await.map_err(classify)?;
                     return Ok(RequestPublicOutcome::Accepted(AuthorPublicRequestOutcome {
+                        review_level,
                         outcome,
                         generation: receipt_gen,
                         ticket: None,
@@ -1103,6 +1215,10 @@ impl AuthorPublicationStore for PgStore {
                 }
             }
 
+            // Exact pre-Q2 retries may omit the level. No new bot command can.
+            if owner_kind == PrincipalKind::Bot && requested_level.is_none() {
+                return Ok(RequestPublicOutcome::ReviewLevelRequired);
+            }
             // 3. Load paired state
             let (pub_state, mod_state, _) = load_paired_state(&mut tx, actor, work_id).await?;
 
@@ -1124,6 +1240,9 @@ impl AuthorPublicationStore for PgStore {
             };
             let content = revision.snapshot.content.content();
             let named = ImageReferences::of(content.document());
+            if owner_kind == PrincipalKind::Bot && !named.is_empty() {
+                return Ok(RequestPublicOutcome::BotImagesForbidden);
+            }
             let manual = named.needs_human(content.title().as_str(), content.document().source());
             // Never infer permission from a literal reference in a legacy revision.
             if !named.is_empty() {
@@ -1151,11 +1270,18 @@ impl AuthorPublicationStore for PgStore {
             // MOD-14: the mode is read under a share lock in this commit, after the actor's
             // standing fence (lock order in `moderation_write`).
             let automation = super::moderation::locked_automation(&mut tx).await?;
-            let human_origin = automation
-                .human_queue_origin(self.evaluator)
-                .or_else(|| manual.then_some(CaseOrigin::HumanPolicy));
+            let requires_human_level = owner_kind == PrincipalKind::Bot
+                || mod_state.facts().min_review_level.requires_human()
+                || requested_level.is_some_and(ReviewLevel::requires_human);
+            let human_origin = if requires_human_level {
+                Some(CaseOrigin::HumanPolicy)
+            } else {
+                automation
+                    .human_queue_origin(self.evaluator)
+                    .or_else(|| manual.then_some(CaseOrigin::HumanPolicy))
+            };
             let new_eval_id = EvaluationId::generate();
-            let transition = match plan_author_publication_under(
+            let transition = match plan_author_publication_with_level(
                 Some(BoundPrincipal {
                     principal: actor,
                     standing,
@@ -1168,6 +1294,8 @@ impl AuthorPublicationStore for PgStore {
                 },
                 Some(new_eval_id),
                 human_origin.is_some(),
+                owner_kind,
+                requested_level,
             ) {
                 Ok(t) => t,
                 Err(ModerationPlanError::Rejected(ModerationError::Publication(
@@ -1196,6 +1324,20 @@ impl AuthorPublicationStore for PgStore {
                     tx.rollback().await.map_err(classify)?;
                     return Ok(RequestPublicOutcome::WorkUnavailable);
                 }
+                Err(ModerationPlanError::Rejected(ModerationError::ReviewLevelRequired)) => {
+                    tx.rollback().await.map_err(classify)?;
+                    return Ok(RequestPublicOutcome::ReviewLevelRequired);
+                }
+                Err(ModerationPlanError::Rejected(ModerationError::ReviewLevelForbidden)) => {
+                    tx.rollback().await.map_err(classify)?;
+                    return Ok(RequestPublicOutcome::ReviewLevelForbidden);
+                }
+                Err(ModerationPlanError::Rejected(
+                    ModerationError::ReviewLevelRequiresNewRevision,
+                )) => {
+                    tx.rollback().await.map_err(classify)?;
+                    return Ok(RequestPublicOutcome::ReviewLevelRequiresNewRevision);
+                }
                 Err(e) => {
                     tx.rollback().await.map_err(classify)?;
                     return Err(integrity(
@@ -1206,10 +1348,21 @@ impl AuthorPublicationStore for PgStore {
             };
 
             let next_pub = transition.publication.facts();
+            let next_mod = transition.moderation.facts();
             let pointer_rev = next_pub.pointer.map(|p| p.revision.as_uuid());
             let pointer_gen = next_pub.pointer.map(|p| p.intent_generation.get());
             let ever_public_uuids: Vec<Uuid> =
                 next_pub.ever_public.iter().map(|r| r.as_uuid()).collect();
+
+            let (submitted_at, review_level) = if owner_kind == PrincipalKind::Bot {
+                let quota = bot_submission_quota(&mut tx, actor, Some(work_id)).await?;
+                if let Err(limit) = quota.admit(transition.human_review.is_some()) {
+                    return Ok(RequestPublicOutcome::BotSubmissionLimited(limit));
+                }
+                (Some(quota.observed_at), Some(next_mod.min_review_level))
+            } else {
+                (None, None)
+            };
 
             // 4. Update work_publications
             query(
@@ -1220,9 +1373,9 @@ impl AuthorPublicationStore for PgStore {
                      hidden_revision_id, hidden_intent_generation,
                      review_withdrawn_revision_id, review_withdrawn_intent_generation,
                      ever_public, public_epoch,
-                     policy_version, updated_at
+                     policy_version, min_review_level, bot_first_submitted_at, updated_at
                  )
-                 VALUES ($1, 'public', 'active', $2, $3, $2, $4, $5, $9, $10, $11, $12, $6, $7, $8, now())
+                 VALUES ($1, 'public', 'active', $2, $3, $2, $4, $5, $9, $10, $11, $12, $6, $7, $8, $13, $14, now())
                  ON CONFLICT (work_id) DO UPDATE SET
                      audience = 'public',
                      generation = EXCLUDED.generation,
@@ -1236,6 +1389,12 @@ impl AuthorPublicationStore for PgStore {
                      review_withdrawn_intent_generation = EXCLUDED.review_withdrawn_intent_generation,
                      ever_public = EXCLUDED.ever_public,
                      public_epoch = EXCLUDED.public_epoch,
+                     bot_first_submitted_at = COALESCE(work_publications.bot_first_submitted_at, EXCLUDED.bot_first_submitted_at),
+                     min_review_level = CASE
+                         WHEN review_level_rank(work_publications.min_review_level) < review_level_rank(EXCLUDED.min_review_level)
+                             THEN EXCLUDED.min_review_level
+                         ELSE work_publications.min_review_level
+                     END,
                      updated_at = now()",
             )
             .bind(work_id.as_uuid())
@@ -1252,6 +1411,8 @@ impl AuthorPublicationStore for PgStore {
             .bind(next_pub.hidden.map(|p| p.intent_generation.get()))
             .bind(next_pub.review_withdrawn.map(|p| p.revision.as_uuid()))
             .bind(next_pub.review_withdrawn.map(|p| p.intent_generation.get()))
+            .bind(next_mod.min_review_level.as_str())
+            .bind(submitted_at)
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
@@ -1268,6 +1429,17 @@ impl AuthorPublicationStore for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
+            if next_mod.min_review_level.requires_human() || owner_kind == PrincipalKind::Bot {
+                query(
+                    "UPDATE work_evaluation_jobs SET state = 'rerouted', lease_expires_at = NULL, updated_at = now()
+                      WHERE work_id = $1 AND revision_id = $2 AND state IN ('open', 'leased')",
+                )
+                .bind(work_id.as_uuid())
+                .bind(revision_id.as_uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(classify)?;
+            }
             super::moderation_write::close_stale_work_cases(&mut tx, work_id).await?;
 
             // 6. Decision, history, evaluator job and human case exactly as the core routed the
@@ -1280,7 +1452,7 @@ impl AuthorPublicationStore for PgStore {
                 write_decision(
                     &mut tx,
                     next_pub,
-                    transition.moderation.facts(),
+                    next_mod,
                     revision_id,
                     DecisionSource {
                         evaluation: transition.ticket.as_ref().map(|t| t.id),
@@ -1320,6 +1492,7 @@ impl AuthorPublicationStore for PgStore {
             if let Some(human) = transition.human_review {
                 let origin = match transition.review {
                     ReviewRequest::PolicyRereview => CaseOrigin::PolicyRereview,
+                    ReviewRequest::LevelRereview => human_origin.unwrap_or(CaseOrigin::HumanPolicy),
                     ReviewRequest::Fresh | ReviewRequest::Resubmitted => {
                         human_origin.unwrap_or(CaseOrigin::EvaluatorUncertain)
                     }
@@ -1327,7 +1500,7 @@ impl AuthorPublicationStore for PgStore {
                 };
                 open_work_case(
                     &mut tx,
-                    transition.moderation.facts(),
+                    next_mod,
                     PrincipalId::from_uuid(owner),
                     human,
                     origin,
@@ -1337,8 +1510,8 @@ impl AuthorPublicationStore for PgStore {
 
             // 7. Write receipt
             query(
-                "INSERT INTO work_publication_command_receipts (actor_id, work_id, operation, command_key, payload_digest, outcome, revision_id, generation)
-                 VALUES ($1, $2, 'request_public', $3, $4, $5, $6, $7)",
+                "INSERT INTO work_publication_command_receipts (actor_id, work_id, operation, command_key, payload_digest, outcome, revision_id, generation, effective_review_level)
+                 VALUES ($1, $2, 'request_public', $3, $4, $5, $6, $7, $8)",
             )
             .bind(actor.as_uuid())
             .bind(work_id.as_uuid())
@@ -1347,6 +1520,7 @@ impl AuthorPublicationStore for PgStore {
             .bind(transition.outcome.as_str())
             .bind(revision_id.as_uuid())
             .bind(next_pub.generation.get())
+            .bind(review_level.map(ReviewLevel::as_str))
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
@@ -1354,6 +1528,7 @@ impl AuthorPublicationStore for PgStore {
             tx.commit().await.map_err(classify)?;
 
             Ok(RequestPublicOutcome::Accepted(AuthorPublicRequestOutcome {
+                review_level,
                 outcome: transition.outcome,
                 generation: next_pub.generation,
                 ticket: transition.ticket,

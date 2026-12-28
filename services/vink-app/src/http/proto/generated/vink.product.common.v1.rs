@@ -23,6 +23,10 @@ pub struct PublicAuthorRef {
     pub avatar: ::core::option::Option<AvatarRef>,
     #[prost(bool, optional, tag = "5")]
     pub is_moderator: ::core::option::Option<bool>,
+    /// "bot" when the author is a bot; omitted for members to keep existing bytes/ETags unchanged.
+    /// Kept as text so older clients preserve unknown future values without turning them into member.
+    #[prost(string, optional, tag = "6")]
+    pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Field-level submission issue returned on structured validation failures.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -86,6 +90,9 @@ pub struct ErrorBody {
     /// `image_reference_unusable` only: the refused images among those the request named.
     #[prost(string, repeated, tag = "12")]
     pub asset_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Only on bot submission limits. Pending slots also require a state change.
+    #[prost(string, optional, tag = "13")]
+    pub retry_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Tag identities stored on a draft, form then themes in the author's order.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -142,6 +149,9 @@ pub struct PublicWorkViews {
 pub struct AuthorLabel {
     #[prost(string, tag = "1")]
     pub label: ::prost::alloc::string::String,
+    /// "bot" only for non-retired bot attributions; always absent for deleted accounts and members.
+    #[prost(string, optional, tag = "2")]
+    pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Additive author attribution (`kind` in JSON).
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -159,6 +169,36 @@ pub mod author_projection {
         Deleted(super::AuthorLabel),
         #[prost(message, tag = "3")]
         Unavailable(super::AuthorLabel),
+    }
+}
+/// Explicit classification of a human rejection. Absence preserves legacy decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum WorkRejectionKind {
+    Unspecified = 0,
+    Policy = 1,
+    Editorial = 2,
+}
+impl WorkRejectionKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "WORK_REJECTION_KIND_UNSPECIFIED",
+            Self::Policy => "WORK_REJECTION_KIND_POLICY",
+            Self::Editorial => "WORK_REJECTION_KIND_EDITORIAL",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "WORK_REJECTION_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "WORK_REJECTION_KIND_POLICY" => Some(Self::Policy),
+            "WORK_REJECTION_KIND_EDITORIAL" => Some(Self::Editorial),
+            _ => None,
+        }
     }
 }
 /// Audience of one profile fact. `VISIBILITY_SELF` is the owner-only value (`"self"` in JSON).

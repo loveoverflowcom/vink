@@ -21,7 +21,7 @@ const DESKTOP_FONTS_DIR: &str = "apps/vink-preview/cmp/fonts";
 pub const BRAND_DIR: &str = "apps/vink-web/assets/brand";
 /// Pins the approved artwork: a rehashed `provenance.json` cannot bless replacement files.
 const BRAND_PROVENANCE_SHA256: &str =
-    "7c1e71c59b685a6d8ca96a38662f667ffc0aed0cf8e028f05bb3c00f0957843d";
+    "f7f5e3e63334d40fba554b1b5c31b285573e0c3a455adde66ffc07b9161fed65";
 
 pub fn run(root: &Path) -> Result<(), String> {
     let mut problems = Vec::new();
@@ -612,37 +612,84 @@ fn check_frontend_manifests(root: &Path, problems: &mut Vec<String>) {
     }
 }
 
-/// The UI system renders facts and dispatches intents: its Rust crates name no service, web app,
-/// transport, router or database, read no browser storage and fetch nothing; its Kotlin common
-/// source uses no JVM, Android or Apple platform API, so every target compiles the same code.
-fn ui_system(root: &Path, problems: &mut Vec<String>) {
-    const FORBIDDEN_CRATES: [&str; 11] = [
-        "vink-app",
-        "vink-web",
-        "vink-identity",
-        "vink-media",
-        "vink-store-postgres",
-        "axum",
-        "sqlx",
-        "tokio",
-        "leptos_router",
-        "leptos_axum",
-        "gloo-net",
-    ];
-    for manifest in [
+/// Runtime dependencies each UI crate may declare. A new one is a decision about what the UI layer
+/// may know, so it is added here with the change that needs it; a crate nobody listed (a new
+/// service, a transport, a store) never slips in by having an unknown name.
+const UI_DEPENDENCIES: [(&str, &[&str]); 3] = [
+    (
         "packages/ui-system/leptos/Cargo.toml",
+        &["leptos", "unicode-normalization", "web-sys"],
+    ),
+    (
         "packages/ui-system/patterns/leptos/Cargo.toml",
+        &[
+            "leptos",
+            "send_wrapper",
+            "time",
+            "url",
+            "vink-intl",
+            "vink-markdown-text",
+            "vink-ui",
+            "wasm-bindgen",
+            "web-sys",
+        ],
+    ),
+    (
         "apps/vink-preview/leptos/Cargo.toml",
-    ] {
+        &[
+            "console_error_panic_hook",
+            "js-sys",
+            "leptos",
+            "serde",
+            "serde_json",
+            "unicode-normalization",
+            "vink-expressions",
+            "vink-patterns",
+            "vink-ui",
+            "wasm-bindgen",
+            "wasm-bindgen-futures",
+            "web-sys",
+        ],
+    ),
+];
+
+fn ui_dependencies(root: &Path, problems: &mut Vec<String>) {
+    for (manifest, allowed) in UI_DEPENDENCIES {
         let text = read(&root.join(manifest)).unwrap_or_default();
-        for line in text.lines().map(str::trim_start) {
-            if let Some(name) = FORBIDDEN_CRATES.iter().find(|name| line.starts_with(*name)) {
+        let Ok(manifest_toml) = text.parse::<toml::Table>() else {
+            problems.push(format!("{manifest}: not a readable Cargo manifest"));
+            continue;
+        };
+        let targets = manifest_toml.get("target").and_then(toml::Value::as_table);
+        let tables = std::iter::once(&manifest_toml).chain(
+            targets
+                .into_iter()
+                .flat_map(|t| t.values())
+                .filter_map(toml::Value::as_table),
+        );
+        for (key, dependency) in tables
+            .flat_map(|table| [table.get("dependencies"), table.get("build-dependencies")])
+            .flatten()
+            .filter_map(toml::Value::as_table)
+            .flatten()
+        {
+            // A rename (`x = { package = "vink-app" }`) is judged by what it brings in.
+            let package = dependency.get("package").and_then(toml::Value::as_str);
+            let name = package.unwrap_or(key);
+            if !allowed.contains(&name) {
                 problems.push(format!(
-                    "{manifest}: the UI system must not depend on `{name}`"
+                    "{manifest}: the UI system may not depend on `{name}` (UI_DEPENDENCIES)"
                 ));
             }
         }
     }
+}
+
+/// The UI system renders facts and dispatches intents: its Rust crates name no service, web app,
+/// transport, router or database, read no browser storage and fetch nothing; its Kotlin common
+/// source uses no JVM, Android or Apple platform API, so every target compiles the same code.
+fn ui_system(root: &Path, problems: &mut Vec<String>) {
+    ui_dependencies(root, problems);
     let mut sources = Vec::new();
     rust_files(&root.join("packages/ui-system/leptos/src"), &mut sources);
     rust_files(
@@ -1595,7 +1642,7 @@ mod tests {
         std::fs::create_dir_all(patterns.join("src")).unwrap();
         std::fs::write(
             patterns.join("Cargo.toml"),
-            "[dependencies]\nvink-app = \"0.1\"\n",
+            "[dependencies]\nvink-app = \"0.1\"\ntime = { package = \"tokio\", version = \"1\" }\n\n[target.'cfg(unix)'.dependencies]\nvink-notifications = \"0.1\"\n\n[dev-dependencies]\nserde_json = \"1\"\n",
         )
         .unwrap();
         std::fs::write(patterns.join("src/item.rs"), "fn read() { fetch(); }").unwrap();
@@ -1620,10 +1667,12 @@ mod tests {
         let mut problems = Vec::new();
         ui_system(&root, &mut problems);
         std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(problems.len(), 5, "{problems:?}");
+        assert_eq!(problems.len(), 7, "{problems:?}");
         for expected in [
-            "must not depend on `leptos_router`",
-            "must not depend on `vink-app`",
+            "may not depend on `leptos_router`",
+            "may not depend on `vink-app`",
+            "may not depend on `vink-notifications`",
+            "may not depend on `tokio`",
             "lib.rs:1: `local_storage`",
             "patterns/leptos/src/item.rs:1: `fetch(`",
             "A.kt:2: `java.`",

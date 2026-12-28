@@ -31,7 +31,7 @@ Body lỗi chỉ có trường `state`.
 | HTTP | `state` | Khi nào |
 | --- | --- | --- |
 | 400 | `invalid_query` | Query sai, trang ngoài giới hạn hoặc kỳ tương lai. |
-| 403 | `forbidden` | Hồ sơ bị đình chỉ hoặc handle đã thành alias. |
+| 403 | `forbidden` | Hồ sơ bị đình chỉ, handle đã thành alias hoặc thuộc tài khoản bot. |
 | 404 | `not_found` | Handle chưa được cấp hoặc sai cú pháp. |
 | 409 | `incomplete` | Kỳ một phần, có gap, snapshot stale, visibility đổi hoặc chưa thể chứng minh đủ danh sách. |
 | 409 | `stale_cursor` | Cursor sai scope hoặc generation sau khi các gate của bảng đã đạt. |

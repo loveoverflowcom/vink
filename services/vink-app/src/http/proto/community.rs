@@ -12,6 +12,7 @@ use super::{
 use crate::application::author_discovery::AuthorPage;
 use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry};
 use crate::domain::discussion::body::CommentFormat;
+use crate::domain::moderation::WorkRejectionKind;
 use crate::http::ApiError;
 use crate::http::contract::{
     AddNoteReq, CaseDetailDto, CaseExpectedVersionReq, CaseOpenedDto, CaseStatusDto,
@@ -644,10 +645,31 @@ impl ToProto for CommentPostReviewDto {
     }
 }
 
+impl From<WorkRejectionKind> for super::common_pb::WorkRejectionKind {
+    fn from(value: WorkRejectionKind) -> Self {
+        match value {
+            WorkRejectionKind::Editorial => Self::Editorial,
+            WorkRejectionKind::Policy => Self::Policy,
+        }
+    }
+}
+
+fn rejection_kind(value: Option<i32>) -> Result<Option<WorkRejectionKind>, ApiError> {
+    use super::common_pb::WorkRejectionKind as Wire;
+    value
+        .map(|value| match Wire::try_from(value) {
+            Ok(Wire::Editorial) => Ok(WorkRejectionKind::Editorial),
+            Ok(Wire::Policy) => Ok(WorkRejectionKind::Policy),
+            _ => Err(invalid("reason_kind", "invalid rejection kind")),
+        })
+        .transpose()
+}
+
 impl FromProto for UnpublishRequest {
     type Proto = moderation_pb::UnpublishWorkRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
         Ok(Self {
+            reason_kind: rejection_kind(pb.reason_kind)?,
             expected_revision_id: required(pb.expected_revision_id, "expected_revision_id")?,
             expected_decision_version: required(
                 pb.expected_decision_version,
@@ -722,6 +744,7 @@ impl From<&QueueEntry> for moderation_pb::CommentQueueEntry {
             created_at_rfc3339: rfc3339(entry.created_at),
             version: entry.version,
             can_decide: entry.can_decide,
+            avatar: entry.avatar.as_ref().map(Into::into),
         }
     }
 }
@@ -754,6 +777,9 @@ impl From<&CaseSummaryDto> for moderation_pb::CaseSummary {
             author_name: summary.author_name.clone(),
             avatar: summary.avatar.as_ref().map(Into::into),
             excerpt: summary.excerpt.clone(),
+            review_level: Some(summary.review_level.to_owned()),
+            author_kind: Some(summary.author_kind.to_owned()),
+            author_standing: summary.author_standing.map(str::to_owned),
         }
     }
 }
@@ -827,6 +853,9 @@ impl ToProto for CaseDetailDto {
             claimed_by: self.claimed_by.clone(),
             notes: self.notes.iter().map(Into::into).collect(),
             created_at_rfc3339: rfc3339(self.created_at),
+            review_level: Some(self.review_level.to_owned()),
+            author_kind: Some(self.author_kind.to_owned()),
+            author_standing: self.author_standing.map(str::to_owned),
         }
     }
 }
@@ -854,6 +883,7 @@ impl FromProto for ConcludeReq {
     type Proto = moderation_pb::ConcludeCaseRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
         Ok(Self {
+            reason_kind: rejection_kind(pb.reason_kind)?,
             expected_version: required(pb.expected_version, "expected_version")?,
             verdict: required(pb.verdict, "verdict")?,
             reason: pb.reason,

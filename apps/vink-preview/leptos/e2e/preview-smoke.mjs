@@ -9,6 +9,7 @@
 // Root font size 200% stands in for a user text-size setting. Captures are written for a person
 // to open; this script asserts structure and computed values, not visual quality.
 
+import { checkWindowListeners, windowListeners } from '../../../../packages/ui-system/leptos/e2e/overlay-listeners.mjs';
 import { checkHover } from '../../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
 import { spawn } from 'node:child_process';
@@ -176,6 +177,7 @@ class Page {
       ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
       ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
       ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
+      ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
       Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
       Home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
       End: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
@@ -546,14 +548,15 @@ async function selectChevron(page) {
   await page.eval(`${audience}.scrollIntoView({block:"center"}); ${audience}.focus()`);
   await page.key('Space');
   await page.waitFor(`${audience}.matches(":open")`, 'shared Preview icon picker opens with Space');
-  check(await page.eval(`${audience}.querySelector("option:checked [data-icon=public]") !== null &&
-    ${audience}.querySelector("option[value=self] [data-icon=lock]") !== null`), 'Preview icon options use catalog glyphs');
+  check(await page.eval(`${audience}.querySelector("option:checked [data-icon=public-outline]") !== null &&
+    ${audience}.querySelector("option[value=self] [data-icon=lock-outline]") !== null`), 'Preview icon options use catalog glyphs');
   await page.key('ArrowDown');
   await page.key('Enter');
   await page.waitFor(`${audience}.value === "self" &&
-    ${audience}.parentElement.querySelector(".vk-ui-select__value-icon [data-icon=lock]")`,
+    ${audience}.parentElement.querySelector(".vk-ui-select__value-icon [data-icon=lock-outline]")`,
     'Preview value icon follows the native keyboard choice');
   await page.viewport(390);
+  await page.open('action.link');
   check(await page.eval(`(() => {
     const a = document.querySelector('.vk-ui-back-link'), r = a.getBoundingClientRect();
     const glyph = a.querySelector('svg').getBoundingClientRect();
@@ -707,12 +710,15 @@ async function components(page) {
     await page.setScriptsDisabled(false);
   }
 
+  const beforeUnmount = await windowListeners(page);
   await page.eval(`document.querySelector('#tooltip-back').focus(); history.replaceState(null, '', '#action.link/default'); dispatchEvent(new HashChangeEvent('hashchange'))`);
   await page.waitFor(`document.querySelector('#specimen-scope[data-catalog-id="action.link"]')`, 'unmount tooltip before its queued frame');
   await page.settle();
   check(await page.eval(`!document.querySelector('#tooltip-back-tooltip')`), 'Tooltip: queued placement tolerates immediate owner disposal during navigation');
 
+  await checkWindowListeners(page, check, beforeUnmount, 'closed', 'Tooltip unmounted before placement');
   await menus(page);
+  await touchTooltip(page);
 
   await page.open('action.link');
   const links = await page.eval(`(() => { const ext = document.querySelector('a[target=_blank]'); const bad = document.querySelector('[data-testid=refused-link] [data-invalid-href]'); return [ext?.rel, ext?.textContent.includes('(mở tab mới)'), bad && !bad.hasAttribute('href'), document.querySelectorAll('a[href^="javascript"]').length]; })()`);
@@ -960,6 +966,7 @@ async function components(page) {
   await page.click('.vk-ui-field__control[data-search] .vk-ui-icon-button');
   const cleared = await page.eval(`[document.getElementById('search').value, document.activeElement.id]`);
   check(cleared[0] === '' && cleared[1] === 'search', 'SearchField: clear empties the value and returns focus');
+  check((await page.log()).includes('search → xóa'), 'SearchField: clear tells the host');
 
   await page.open('field.checkbox');
   await page.click('#agree + .vk-ui-choice__label');
@@ -1079,6 +1086,43 @@ async function components(page) {
   await page.choose('theme', 'Hệ thống');
 }
 
+// A real touch sequence includes the synthetic mouse events after touchend.
+// Check the disclosure during the press as well as after that sequence.
+async function touchTooltip(page) {
+  const { width, height } = page.state;
+  await page.viewport(390, 844);
+  await page.open('composition.discovery-reputation', 'profile');
+  const trigger = "document.getElementById('rep-fixture-an-help')";
+  const tip = "document.getElementById('rep-fixture-an-help-tooltip')";
+  await page.eval(`${trigger}.scrollIntoView({block: 'center'})`);
+  await page.settle();
+  const point = await page.eval(`(() => {
+    const r = ${trigger}.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  const press = touch => page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
+  const release = () => page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const visible = `!${tip}.hidden && getComputedStyle(${tip}).visibility === 'visible'`;
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  try {
+    const idle = await windowListeners(page);
+    await press(point);
+    await page.waitFor(visible, 'opening touch survives its own pointerdown');
+    await release();
+    await page.settle();
+    check(await page.eval(visible), 'Tooltip: a complete tap keeps the disclosure open');
+    await checkWindowListeners(page, check, idle, 'tooltip', 'Tooltip after tap');
+    await press({ x: 2, y: 2 });
+    await page.waitFor(`${tip}.hidden`, 'outside touch dismisses before click or blur');
+    await release();
+    await page.settle();
+    await checkWindowListeners(page, check, idle, 'closed', 'Tooltip after outside tap');
+  } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.viewport(width, height);
+  }
+}
+
 async function menus(page) {
   const saved = { width: page.state.width, height: page.state.height };
   const state = (id) => page.eval(`(() => {
@@ -1092,7 +1136,9 @@ async function menus(page) {
       items: [...list.querySelectorAll('[role=menuitem]')].map((i) => i.getBoundingClientRect().height),
       vw: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth };
   })()`);
+  const withoutMenu = await windowListeners(page);
   await page.open('action.menu');
+  await checkWindowListeners(page, check, withoutMenu, 'closed', 'Menu: mounting closed menus adds no listener');
   const closed = await page.eval(`(() => { const t = document.getElementById('menu-second-trigger'); const l = document.getElementById('menu-second');
     return [t.getAttribute('aria-haspopup'), t.getAttribute('aria-expanded'), t.getAttribute('aria-controls'), l.hidden, l.getAttribute('role'), l.getAttribute('aria-labelledby')]; })()`);
   check(JSON.stringify(closed) === JSON.stringify(['menu', 'false', 'menu-second', true, 'menu', 'menu-second-trigger']), `Menu: closed trigger advertises its menu (${closed})`);
@@ -1144,6 +1190,41 @@ async function menus(page) {
   s = await state('menu-second');
   check(!s.open && !(await page.log()).includes('action.menu → Lên'), 'Menu: an outside press closes without an intent');
 
+  // #1368: nothing open keeps no window listener; an inner scroller moves an open layer with its
+  // control, also under a transformed ancestor.
+  const idle = await windowListeners(page);
+  const beside = (layer, control) => page.eval(`(() => {
+    const l = document.getElementById('${layer}').getBoundingClientRect(), c = document.getElementById('${control}').getBoundingClientRect();
+    return Math.min(Math.abs(l.top - c.bottom), Math.abs(c.top - l.bottom));
+  })()`);
+  const scrollInner = async (by) => {
+    await page.eval(`document.getElementById('nested-region').scrollBy(0, ${by})`);
+    await page.settle();
+  };
+  await page.eval(`document.getElementById('nested-region').scrollIntoView({ block: 'center' }); document.getElementById('menu-nested-trigger').focus({ preventScroll: true })`);
+  await page.key('Enter');
+  await page.waitFor(`document.getElementById('menu-nested').hasAttribute('data-placed')`, 'nested menu placed');
+  await checkWindowListeners(page, check, idle, 'menu', 'Menu: one listener per event');
+  await scrollInner(24);
+  check(await beside('menu-nested', 'menu-nested-trigger') <= 5, `Menu: follows its trigger while an inner region scrolls (${await beside('menu-nested', 'menu-nested-trigger')})`);
+  await page.key('Escape');
+  await page.settle();
+  await checkWindowListeners(page, check, idle, 'closed', 'Menu: closing removes every window listener');
+  await page.eval(`document.getElementById('nested-tip').focus({ preventScroll: true })`);
+  await page.waitFor(`getComputedStyle(document.getElementById('nested-tip-tooltip')).visibility === 'visible'`, 'nested tooltip placed');
+  await scrollInner(24);
+  check(await page.eval(`!document.getElementById('nested-tip-tooltip').hidden`) && await beside('nested-tip-tooltip', 'nested-tip') <= 1, 'Tooltip: a keyboard tooltip follows its control while an inner region scrolls');
+  await page.eval(`document.activeElement.blur()`);
+  const tipAt = await page.eval(`(() => { const r = document.getElementById('nested-tip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...tipAt });
+  await page.waitFor(`!document.getElementById('nested-tip-tooltip').hidden`, 'nested tooltip on hover');
+  await scrollInner(4);
+  check(await page.eval(`document.getElementById('nested-tip-tooltip').hidden`), 'Tooltip: a pointer tooltip closes when an inner region scrolls');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  await page.settle();
+  await checkWindowListeners(page, check, idle, 'closed', 'Tooltip: a hidden tooltip keeps no window listener');
+  await page.eval(`document.getElementById('nested-region').scrollTo(0, 0)`);
+
   // Too little room below: the list flips above its trigger and stays inside the viewport.
   const bottom = await page.eval(`(() => { const t = document.getElementById('menu-second-trigger'); t.scrollIntoView({ block: 'end' }); return t.getBoundingClientRect().bottom; })()`);
   await page.viewport(saved.width, Math.ceil(bottom) + 40);
@@ -1164,9 +1245,103 @@ async function menus(page) {
   s = await state('menu-options');
   check(s.list.left >= 0 && s.list.right <= s.vw && s.scroll <= s.vw, `Menu: no horizontal overflow at 320px (${s.list.left}–${s.list.right}/${s.vw})`);
   const danger = await page.eval(`[...document.querySelectorAll('#menu-options [role=menuitem]')].map((i) => [i.textContent.trim(), i.dataset.tone, i.getAttribute('aria-disabled')])`);
-  check(danger[0][2] === 'true' && danger[3][1] === 'danger', 'Menu: options keep a disabled request and a danger delete');
+  check(danger[0][2] === 'true' && danger.at(-1)[1] === 'danger', 'Menu: options keep a disabled request and a danger delete');
+  await page.key('Escape');
+
+  // #1368: an oversized list must scroll within the viewport. Keyboard users
+  // need to see the same item that receives focus, even on the last row.
+  await page.choose('scale', '200%');
+  await page.viewport(320, 240);
+  await page.settle();
+  await page.eval(`document.getElementById('menu-options-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#menu-options[data-placed]')`, 'oversized options menu');
+  check(await page.eval(`(() => {
+    const list = document.getElementById('menu-options'), box = list.getBoundingClientRect();
+    return getComputedStyle(document.documentElement).fontSize === '32px' &&
+      list.scrollHeight > list.clientHeight && box.top >= 0 && box.bottom <= innerHeight &&
+      box.left >= 0 && box.right <= document.documentElement.clientWidth;
+  })()`), 'Menu: a tall list fits the narrow viewport at 200% text');
+  const pageTop = await page.eval('scrollY');
+  for (const [key, item] of [['End', 'delete'], ['Home', 'request']]) {
+    await page.key(key);
+    check(await page.eval(`(() => {
+      const list = document.getElementById('menu-options'), box = list.getBoundingClientRect();
+      const target = list.querySelector('[data-key=${item}]'), row = target.getBoundingClientRect();
+      return document.activeElement === target && row.top >= box.top - 1 && row.bottom <= box.bottom + 1 &&
+        scrollY === ${pageTop};
+    })()`), `Menu: ${key} reveals the focused row at 200% text without scrolling the page`);
+  }
   await page.key('Escape');
   await page.viewport(saved.width, saved.height);
+  await page.choose('scale', '100%');
+
+  // One Escape per layer. The dialog opens from an action whose menu has
+  // already closed, so its return target is the original trigger.
+  await page.eval(`document.getElementById('menu-options-trigger').focus()`);
+  await page.key('Enter');
+  await page.key('End');
+  await page.key('ArrowUp');
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#arrange-dialog[open]')?.contains(document.activeElement) &&
+    document.getElementById('menu-options').hidden`, 'menu selection opens the dialog');
+  const dialogIdle = await windowListeners(page);
+  await page.eval(`document.getElementById('menu-dialog-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#menu-dialog [role=menuitem]:focus')`, 'menu open in dialog');
+  await checkWindowListeners(page, check, dialogIdle, 'menu', 'Menu inside dialog');
+  await page.key('Escape');
+  check(await page.eval(`document.getElementById('arrange-dialog').open &&
+    document.activeElement.id === 'menu-dialog-trigger' && document.activeElement.getAttribute('aria-expanded') === 'false'`),
+    'Menu: first Escape closes only the inner menu and focuses its trigger');
+  await checkWindowListeners(page, check, dialogIdle, 'closed', 'Menu inside dialog closed');
+  await page.key('Escape');
+  check(await page.eval(`!document.getElementById('arrange-dialog').open && document.activeElement.id === 'menu-options-trigger'`),
+    'Dialog: second Escape returns focus to the original menu trigger');
+}
+
+// #1369: Tabs, LinkButton and ConfirmDialog.
+async function sharedChoices(page) {
+  const active = () => page.eval('document.activeElement.id');
+  await page.open('action.tabs');
+  await page.eval(`document.getElementById('sample-tab-works').focus()`);
+  for (const [key, id] of [['ArrowRight', 'comments'], ['ArrowRight', 'appeals'], ['ArrowRight', 'works'],
+    ['ArrowLeft', 'appeals'], ['Home', 'works'], ['End', 'appeals']]) {
+    await page.key(key);
+    check((await active()) === `sample-tab-${id}` && await page.eval(`(() => {
+      const tab = document.activeElement;
+      const open = [...document.querySelectorAll('[role=tabpanel]')].filter((panel) => !panel.hidden);
+      return tab.getAttribute('aria-selected') === 'true' && open.length === 1
+        && open[0].id === tab.getAttribute('aria-controls') && open[0].getAttribute('aria-labelledby') === tab.id
+        && document.querySelectorAll('#sample-tabs [tabindex="0"]').length === 1;
+    })()`), `Tabs: ${key} selects ${id} and shows its panel`);
+  }
+  await page.open('action.tabs', 'counts');
+  await page.eval(`window.tabBefore = document.getElementById('sample-tab-comments')`);
+  await page.click('#sample-count');
+  check(await page.eval(`document.getElementById('sample-tab-comments') === window.tabBefore
+    && window.tabBefore.querySelector('.vk-ui-tab__count').textContent === '13'
+    && !document.querySelector('#sample-tab-appeals .vk-ui-tab__count')`), 'Tabs: a count changes in place and an unknown count is not drawn');
+
+  await page.open('action.link-button');
+  check(await page.eval(`(() => {
+    const refused = document.querySelector('[data-testid=refused-link-button] a');
+    return !refused.hasAttribute('href') && refused.dataset.invalidHref === 'true'
+      && document.querySelector('a.vk-ui-button--tonal').getAttribute('href') === '/ban-viet';
+  })()`), 'LinkButton: a real address, or none when it is refused');
+
+  await page.open('state.confirm-dialog', 'danger');
+  await page.eval(`document.getElementById('confirm-open').focus()`);
+  await page.key('Enter');
+  check((await active()) === 'confirm-sample-cancel', 'ConfirmDialog: the safe choice takes focus');
+  await page.key('Escape');
+  check((await active()) === 'confirm-open' && (await page.log()).includes('state.confirm-dialog → hủy'), 'ConfirmDialog: Escape cancels and returns focus');
+  await page.open('state.confirm-dialog', 'pending');
+  await page.click('#confirm-open');
+  const before = await page.log();
+  await page.click('#confirm-sample-confirm');
+  await page.key('Escape');
+  check(await page.eval(`document.getElementById('confirm-sample').open`) && (await page.log()) === before, 'ConfirmDialog: nothing answers or closes it while sending');
 }
 
 async function mediaHydration(page) {
@@ -1469,8 +1644,8 @@ async function toggles(page) {
         const glyph = b.querySelector('.vk-ui-toggle__glyph svg');
         const kind = b.closest('.vk-endorsement')?.dataset.kind;
         const on = b.dataset.pressed === 'true';
-        const expectedGlyph = kind === 'work' ? (on ? 'pen-flight-filled' : 'pen-flight') : on ? 'heart' : 'heart-outline';
-        if (kind === 'work' && b.querySelector('[data-icon=check]')) return false;
+        const expectedGlyph = kind === 'work' ? 'pen-flight' : 'heart-outline';
+        if (Boolean(b.querySelector('[data-icon=check]')) !== (on && b.getAttribute('aria-busy') !== 'true')) return false;
         const label = kind === 'work' ? 'Thấm' : 'Ưng';
         return (kind === 'work' || kind === 'comment') && glyph?.dataset.icon === expectedGlyph
           && glyph.getAttribute('aria-hidden') === 'true' && b.getAttribute('aria-label') === label
@@ -1547,6 +1722,12 @@ async function states(page, cdp) {
   // Lawful region states render as their layout says.
   await page.open('state.loading');
   check(await page.eval(`[...document.querySelectorAll('.vk-ui-region')].every((r) => r.getAttribute('aria-busy') === 'true' && r.querySelector('.vk-ui-skeleton[aria-hidden=true]'))`), 'initial loading: skeleton is decorative and the region is aria-busy');
+  check(await page.eval(`(() => {
+    const rows = document.querySelectorAll('.vk-ui-skeleton--work-row');
+    return rows.length === 3 && getComputedStyle(rows[0]).borderTopWidth === '0px'
+      && getComputedStyle(rows[1]).borderTopWidth === '1px'
+      && getComputedStyle(rows[0]).backgroundColor === 'rgba(0, 0, 0, 0)';
+  })()`), '#1346 loading includes three flat work rows with dividers');
   check((await running('.vk-ui-skeleton')) >= 1, 'SurfacePulse runs by default');
   await page.open('state.loading', 'slow');
   check((await text('.vk-ui-notice[data-tone=info]'))?.includes('Vẫn đang tải'), 'slow loading is an info notice, not an error');
@@ -1712,6 +1893,19 @@ async function states(page, cdp) {
   await page.settle();
   check(await page.eval(`document.getElementById('delete-dialog').open`), 'an outside click does not close an EscapeOnly dialog');
   await page.click('[data-testid=dialog-keep] button');
+  await page.eval(`document.querySelector('[data-testid=removed-dialog-open] button').focus()`);
+  await page.key('Enter');
+  check(await page.eval(`document.getElementById('removed-dialog').open && document.getElementById('removed-dialog').contains(document.activeElement)`), 'a dialog mounted open takes focus');
+  await page.click('[data-testid=removed-dialog-remove] button');
+  await page.settle();
+  check(await page.eval(`!document.getElementById('removed-dialog') && document.activeElement.textContent === 'Mở rồi gỡ hộp thoại'`), 'removing an open dialog returns focus to the control that opened it');
+  // The browser closed the dialog itself and the person moved on: unmounting must not take focus back.
+  await page.eval(`document.querySelector('[data-testid=removed-dialog-open] button').click()`);
+  await page.waitFor(`document.getElementById('removed-dialog')?.open`, 'the removable dialog opens again');
+  await page.eval(`(() => { document.getElementById('removed-dialog').close(); document.querySelector('[data-testid=dialog-open] button').focus(); })()`);
+  await page.waitFor(`!document.getElementById('removed-dialog')`, 'a dialog the browser closed is dismissed and unmounted');
+  check(await page.eval(`document.activeElement === document.querySelector('[data-testid=dialog-open] button')`), 'unmounting a dialog the browser already closed leaves focus where the person put it');
+  await sharedChoices(page);
   await page.open('state.dialog', 'sheet');
   await page.click('[data-testid=dialog-open] button');
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 4, y: 4, button: 'left', clickCount: 1 });
@@ -1791,7 +1985,9 @@ async function navigation(page) {
   const current = (scope) => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' [aria-current=page]')})].map((a) => a.dataset.destination)`);
   const labels = (scope) => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' .vk-ui-nav-item__label')})].map((s) => s.textContent).join('|')`);
 
+  const glyphs = scope => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' [data-destination] svg[data-icon]')})].map(svg => svg.dataset.icon).join('|')`);
   await page.open('navigation.rail');
+  check(await glyphs('#nav-rail-primary') === 'explore|edit-outline', 'rail initially fills Explore alone');
   check(await page.eval(`document.querySelector('#nav-rail').firstElementChild.id === 'nav-rail-toggle' && !document.querySelector('#nav-rail .vk-ui-rail__brand')`), 'brandless rail begins directly with the toggle');
   check((await labels('#nav-rail-primary')) === 'Khám phá|Bàn viết' && (await labels('#nav-rail-account')) === 'Tôi', 'rail: Khám phá → Bàn viết, Tôi at the foot');
   check((await width('#nav-rail')) === 220 && JSON.stringify(await current('#nav-rail')) === '["explore"]', 'expanded rail is 220px with Khám phá current');
@@ -1799,12 +1995,14 @@ async function navigation(page) {
   await page.click('#nav-rail-primary a[data-destination=desk]');
   await page.settle();
   check((await route()).includes('desk') && JSON.stringify(await current('#nav-rail')) === '["desk"]' && (await page.log()).includes('điều hướng → desk'), 'a plain click dispatches the destination key once; the host moves aria-current');
+  check(await glyphs('#nav-rail-primary') === 'explore-outline|edit', 'rail moves the filled glyph to Desk');
   await page.open('navigation.rail', 'reader');
   check(JSON.stringify(await current('#nav-rail')) === '["explore"]', 'a reader page belongs to Khám phá');
   await page.open('navigation.rail', 'guest');
   check((await labels('#nav-rail-primary')) === 'Khám phá', 'the rail renders only the destinations the host grants');
   await page.open('navigation.bottom-bar');
   check((await labels('#nav-bottom')) === 'Khám phá|Bàn viết|Tôi', 'bottom bar: Khám phá → Bàn viết → Tôi');
+  check(await glyphs('#nav-bottom') === 'explore|edit-outline|person-outline', 'bottom bar initially fills Explore alone');
   const deskLink = '#nav-bottom a[data-destination=desk]';
   // The sticky bar can move as scrolling settles. Check its hit target before clicking.
   await page.eval(`document.querySelector('${deskLink}').scrollIntoView({block:'center', behavior:'instant'})`);
@@ -1815,6 +2013,7 @@ async function navigation(page) {
   })()`, 'gallery bar desk link receives the pointer');
   await page.click(deskLink);
   await page.waitFor(`document.querySelector('${deskLink}[aria-current=page]')`, 'gallery bar selects Bàn viết');
+  check(await glyphs('#nav-bottom') === 'explore-outline|edit|person-outline', 'bottom bar moves the filled glyph to Desk');
   const indicatorSelector = `${deskLink} .vk-ui-nav-item__indicator`;
   await page.waitFor(`(() => {
     const indicator = document.querySelector('${indicatorSelector}');
@@ -2285,9 +2484,18 @@ async function literarySpecimens(page) {
     await page.open('screen.desk', 'long');
     check(await page.eval(`(() => {
       const sample = document.getElementById('specimen-scope');
-      return sample.innerText.includes('Bản mới chờ duyệt') &&
-        sample.innerText.includes('Không nối tìm kiếm/phân trang');
-    })()`), 'screen.desk/long shows sample rows and labels their boundary');
+      const rows = sample.querySelectorAll('.vk-author-work');
+      return rows.length === 4 && sample.innerText.includes('Không nối tìm kiếm/phân trang') &&
+        !rows[3].querySelector('[data-testid="author-work-metrics"]');
+    })()`), 'screen.desk/long labels sample rows and omits metrics on the never-public draft');
+    check(await page.eval(`(() => {
+      const [pending, published] = document.querySelectorAll('#specimen-scope .vk-author-work');
+      const note = pending.querySelector('a[data-testid="author-work-note"]');
+      const shield = 'button[aria-label="Xem kiểm duyệt"]';
+      return note?.getAttribute('href') === '#sample-review' && note.innerText.includes('Bản sửa đang chờ duyệt') &&
+        !pending.querySelector(shield) && published.querySelector(shield)?.checkVisibility() &&
+        !published.querySelector('[data-testid="author-work-note"]');
+    })()`), 'a pending edit has a linked strip and a published row without a strip keeps the shield');
     check(await page.eval(`(() => {
       const sample = document.querySelector('#specimen-scope');
       const value = state => sample.querySelector('[data-views-state=' + state + '] span[aria-hidden=true]')?.textContent;

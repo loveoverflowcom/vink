@@ -7,11 +7,11 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
 (`DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`). Báo cáo preview mô tả fixture riêng của thiết kế.
 [VDR-EDITOR-R4@r1](../../decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) còn `PENDING` trong kho quyết định.
 
-Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tên màn “Chỉnh sửa tác phẩm” cho route có WorkId. Trạng thái xuất bản nằm trong Công khai, trạng thái lưu nằm ở thanh lưu.
+Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tên màn “Chỉnh sửa bài viết” cho route có WorkId. Trạng thái xuất bản nằm trong Công khai, trạng thái lưu nằm ở thanh lưu.
 
 ## Bố cục và nguồn dữ liệu
 
-- Route `/ban-viet/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,
+- Route `/desk/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,
   tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. Trước lần lưu đầu,
   nút “Lưu nháp” dùng biểu tượng lưu. Các lần sửa sau dùng “Lưu”. Khi chờ phản hồi, nút hiện
   “Đang lưu…” nếu tiến trình cần hiển thị. Từ 25/12/2026 (chủ sản phẩm chọn phương án A), nút “Lưu” luôn ở
@@ -43,7 +43,7 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   có chữ hoặc đang lưu, và sự cố lưu. Chỉ tải thẻ và thông tin xuất bản khi máy chủ xác nhận
   đã tạo nháp. Hai tab Đã đăng và Bản nháp trên Bàn viết cách số lượng một khoảng `space-1`.
 - Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
-  trống thay vì divider. Hai select Dạng bài và Định dạng dùng `SelectVariant::Underline` theo
+  trống thay vì divider. Select Dạng bài dùng `SelectVariant::Underline` theo
   [R1-PR2 (#921)](../../../packages/ui-system/shared/components.md#adoption-product-web-r1-pr2--921).
   Chip và nút giữ `radius-full`. Chủ đề trống
   chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
@@ -84,12 +84,12 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   `#save-slot[data-status]` và `#work-info[data-tag-status]` giữ trạng thái thật cho owner và test.
   Focus ở nguyên nút Lưu sau ACK. Khi bấm gửi duyệt, thanh lưu không báo tiến trình của lần lưu đó;
   nút gửi báo thay ([vùng công khai](../publication/author-publication-design.md#states)).
-- Dạng bài dùng select, giữ tối đa ba chủ đề và giữ ô tìm/chip đã chọn khi gập bảng. Định dạng giữ
-  xem trước đích, Hủy và Áp dụng. Công tắc Công khai chỉ đổi ý định; trạng thái áp dụng và tên bản
+- Dạng bài dùng select, giữ tối đa ba chủ đề và giữ ô tìm/chip đã chọn khi gập bảng. Lựa chọn
+  Công khai/Chỉ mình tôi chỉ đổi ý định; trạng thái áp dụng và tên bản
   đang chờ duyệt lấy từ máy chủ, chỉ thay đổi qua hành động riêng hiện có. Bảng gập vẫn báo Chờ duyệt.
 - Tác giả thử lưu lại tại thanh lưu. Xử lý xung đột chữ mở dialog có “Ở lại viết” và “Lưu đè bản
   của tôi”. Guard rời hai bước và các lựa chọn xử lý xung đột thẻ tiếp tục dùng các owner hiện có.
-  Màu và cỡ chữ (100%/125%) chỉnh tại `/toi`; 200% dùng cho kiểm stress.
+  Màu và cỡ chữ (100%/125%) chỉnh tại `/settings`; 200% dùng cho kiểm stress.
 
 ## Viết tập trung trên Web ([#1077](https://github.com/loveoverflowcom/vink/issues/1077))
 
@@ -99,7 +99,7 @@ Khi có cột phụ, nút nằm trên cột này để chừa chỗ cho thao tá
 nút nằm cùng nhóm với Quản lý. Thứ tự Tab đặt nút trước thanh lưu ở cả hai bố cục.
 
 ```text
-Screen /ban-viet/{id} — Markdown
+Screen /desk/{id} — Markdown
   Row thanh đầu — Bàn viết, tên màn dành cho trình đọc màn hình, Thoát tập trung, thanh lưu và Chi tiết lưu
   Column mặt giấy — nội dung và lỗi nhập
 ```
@@ -121,7 +121,7 @@ Screen /ban-viet/{id} — Markdown
 
 CHOICE-04 A của [Epic #1006](https://github.com/loveoverflowcom/vink/issues/1006) (hướng “Theo đề
 xuất” ngày 10/12/2026, chốt sau số đo): người viết thấy dòng chữ dài như người đọc thấy ở
-`/tac-pham/{id}`. Đây là lựa chọn bố cục, không phải signoff của `VDR-EDITOR-R4`.
+`/w/{id}/{slug}`. Đây là lựa chọn bố cục, không phải signoff của `VDR-EDITOR-R4`.
 
 - Thanh công cụ Markdown và nội dung dùng chung một cột chữ, dài tối đa
   `--vk-measure` (42rem), cùng token giới hạn `#reader`. Giấy vẫn rộng tối đa 48rem và thẳng mép
@@ -156,7 +156,7 @@ Số đo measured, Chrome for Testing 158 thật, tác phẩm mẫu `33333333-�
 ## Bộ chọn chủ đề và quản lý tác phẩm (#869)
 
 ```text
-Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
+Screen /desk/{id} — tác giả viết và quản lý tác phẩm
   Region #editor-heading — Bàn viết, tên màn, nút Quản lý tác phẩm
     Overlay #editor-work-actions — Thông tin bài viết (desktop popover ≥ 760 px; mobile sheet < 760 px)
       Region #editor-save-details — hai hàng độc lập Bản nháp và Thẻ, kèm ghi chú/phục hồi tại hàng lỗi
@@ -194,24 +194,18 @@ Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
 
 ## Focus trên mặt viết (#526)
 
-Trong `/ban-viet/{id}`, mặt giấy có một vùng nhập Markdown.
+Trong `/desk/{id}`, mặt giấy có một vùng nhập Markdown.
 
 | Vùng | Khi đặt con trỏ bằng chuột hoặc bàn phím |
 | --- | --- |
 | Markdown · Nội dung | Một EditorView giữ selection và caret. Caret là chỉ báo focus duy nhất của vùng nội dung, không có vạch lề. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
-| Markdown · Nội dung trống ([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) | Runtime EditorView hiện một dòng gợi ý duy nhất “# Tiêu đề bài viết” (bỏ dòng gợi ý viết thứ hai theo góp ý 18/12/2026), bằng chữ đọc màu `on-surface-variant`, bắt đầu tại line box đầu và tự xuống dòng trong khổ giấy. Gợi ý là lớp phủ `aria-hidden` nằm ngoài vùng contenteditable. Widget placeholder của CodeMirror bị Chrome tính vào value của textbox nên không dùng. Tên truy cập vẫn là “Nội dung”, value rỗng. Gợi ý không vào source, không được lưu, không thành tiêu đề và không vượt `MISSING_H1`. Ký tự đầu, kể cả lúc soạn IME, làm gợi ý ẩn mà caret và composition giữ nguyên; xóa hết chữ thì gợi ý trở lại. Bản Mặc định giữ “Chưa đặt tên” ở tiêu đề, nội dung không có gợi ý. Câu gợi ý là đề xuất, chủ sản phẩm chốt trong PR. |
+| Markdown · Nội dung trống ([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) | Runtime EditorView hiện một dòng gợi ý duy nhất “# Tiêu đề bài viết” (bỏ dòng gợi ý viết thứ hai theo góp ý 18/12/2026), bằng chữ đọc màu `on-surface-variant`, bắt đầu tại line box đầu và tự xuống dòng trong khổ giấy. Gợi ý là lớp phủ `aria-hidden` nằm ngoài vùng contenteditable. Widget placeholder của CodeMirror bị Chrome tính vào value của textbox nên không dùng. Tên truy cập vẫn là “Nội dung”, value rỗng. Gợi ý không vào source, không được lưu, không thành tiêu đề và không vượt `MISSING_H1`. Ký tự đầu, kể cả lúc soạn IME, làm gợi ý ẩn mà caret và composition giữ nguyên; xóa hết chữ thì gợi ý trở lại. Câu gợi ý là đề xuất, chủ sản phẩm chốt trong PR. |
 
 Vùng nội dung không có vạch lề: theo góp ý của chủ sản phẩm ngày 20/12/2026, vạch cạnh dòng đầu
 dễ bị nhầm với caret. Caret gốc theo điểm gõ, dùng màu primary của theme và là chỉ báo focus; kích
-thước text giữ nguyên lúc Tab, chạm hoặc click. Tiêu đề lỗi giữ viền lỗi cùng thông báo liên kết
-của textarea. Nội dung thiếu giữ liên kết đến thông báo lỗi. Forced-colors dùng viền focus hệ thống.
+thước text giữ nguyên lúc Tab, chạm hoặc click. Thiếu tiêu đề H1 nêu lỗi tại
+`#editor-body-title-error`. Nội dung thiếu giữ liên kết đến thông báo lỗi. Forced-colors dùng viền focus hệ thống.
 Vạch lề của [#613](https://github.com/loveoverflowcom/vink/issues/613), [#709](https://github.com/loveoverflowcom/vink/issues/709) và [#842](https://github.com/loveoverflowcom/vink/issues/842) đã được bỏ.
-
-Ảnh dưới đây ghi lại delta lịch sử của [#526](https://github.com/loveoverflowcom/vink/issues/526).
-[VDR-EDITOR-R4@r2](../../decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) là đề xuất `PENDING`.
-Ảnh concept có trạng thái `NO_APPROVED_REFERENCE`.
-ghép ba cặp crop cùng tọa độ từ Chrome 158, giao diện tối, viewport 1440 × 900, DPR 1, chữ 100%.
-Cột trái là focus bằng chuột tại `52e8dbd5`, cột phải là focus bằng Shift+Tab với bản sửa `1e90cbdf`.
 
 ## Delta đối với nút con mắt trong r4
 
@@ -220,45 +214,7 @@ EditorView. Reader và màn kiểm duyệt vẫn
 render snapshot đúng quyền. Nháp riêng và snapshot kiểm duyệt giữ quy tắc không tính lượt xem
 ([PUB-01, VIEW-05](../../product/requirements.md)).
 
-## Kiểm kê dọn legacy (#476)
+## Bằng chứng
 
-PR 1 ([#482](https://github.com/loveoverflowcom/vink/pull/482)) xóa phần chỉ phục vụ hộp thoại xem
-trước. PR 2 rà lại caller trên `develop@9e2eac57` (sau #482 và các thay đổi tới #508), gồm cả
-feature `browser`, Preview, bridge JS và oracle browser.
-
-| Ứng viên | Quyết định | Caller trước / hiện tại và lý do |
-| --- | --- | --- |
-| `#draft-preview`, `#preview`, `#preview-close`, `open_preview`, `.vk-preview`, `status_text` (`desk.rs`, `vink.css`) | `REMOVE` (#482) | Chỉ phục vụ modal xem trước bản nháp độc lập đã bỏ theo delta 24/11. Browser smoke giữ oracle vắng `#preview`/`#draft-preview` trong SSR, DOM và AX. |
-| `.vk-editor-recovery .vk-ui-supporting-details*`, `.vk-editor-heading__title`, `.vk-editor-work-info`, `.vk-editor-format`, nút mẫu “Xem trước” của `screen.editor` | `REMOVE` (#482) | Không còn caller sau khi gom vào `#work-options`. |
-| Override `@layer legacy` đấu với `@layer utilities` (`vink.css`, `patterns.css`, `tags.rs`, `work_info.rs`) | `CONSOLIDATE` (#482) | Utility theo prop/owner; `.vk-tag-query` + `[hidden]` cùng `@layer legacy` trong `patterns.css`. |
-| `EditorToolbar`: prop `paper_first`, `compact_details`, `utilities`, `children`; nhánh mặc định (`SupportingDetails`, nền container) và summary “Thêm” | `REMOVE` | Ngoài test, chỉ Editor (`desk.rs`) và specimen `screen.editor` gọi pattern, cả hai đã dùng `paper_first=true compact_details=true`. Pattern còn một anatomy R4: readout, `save_action` và `<details id="editor-save-details">` “Chi tiết lưu”; `status_detail` bắt buộc. Xóa CSS nền/padding `.vk-editor-toolbar`, `--paper-first`, `__actions`, `__status > details`, `.vk-ui-supporting-details__content` và icon xoay của summary. `editor_tools.rs` đổi sang oracle R4. CMP `EditorToolbar` có chữ ký riêng, không đổi. |
-| `BodySource::set_format`, `EditorHandle::set_format`, extern và bridge `setFormat`, `setFormat` trong `editor.ts` (đều `#[allow(dead_code)]` hoặc không caller) | `REMOVE` | #1141 bỏ cả `applyConvertedDocument`. |
-| `document::has_text` | `REMOVE` | Caller duy nhất là `#draft-preview` (gỡ ở #482); Reader và kiểm duyệt không dùng. |
-| `DraftSession::needs_manual_save`, `TagSession::revert` | `RETAIN` dưới `#[cfg(test)]` | Không control nào gọi từ khi tạo (#217, #99). Test dùng chúng làm oracle cho `manual_save_parts` và để replay đổi lựa chọn khi đang lưu; editor gọi `begin_manual_save`. |
-| `stickyAboveId`, `TOOLBAR_ID`, `EditorView.scrollMargins` và khoảng tránh toolbar sticky (`editor.ts`, `editor.rs`) | `REMOVE` | Từ #218 thanh lưu nằm trong luồng tài liệu (`position: static`, browser smoke kiểm). Nhánh chỉ chạy khi toolbar `sticky` nên không còn reachable. `ensureCaretVisible` giữ kiểm theo mép viewport. |
-| `.vk-save-status[data-status="dirty"]`, `[data-status="pending"]` (`vink.css`) | `REMOVE` | Không có producer. App phát `saved/unsaved/saving/failed/conflict/loading`; Preview đổi `dirty → unsaved`, `pending → saving`. |
-| `margin-top` của `.vk-notice__actions`, `.vk-desk--editor .vk-notice__actions`, hai rule `margin: 0` ở recovery thẻ/Công khai | `CONSOLIDATE` | Mọi `.vk-notice__actions` nằm trong `.vk-editor-recovery` của `WorkInfo`/`PublicationPanel`, margin tính ra luôn bằng 0. Giữ một rule flex/gap. |
-| `.vk-editor-paper .vk-editor-body`, `.vk-editor-paper … .cm-content` và padding `@media (max-width: 30rem)` (`web.css`) | `CONSOLIDATE` | `BodyEditor` chỉ có caller trong `.vk-editor-paper`. Rule của giấy luôn thắng nên gộp giá trị vào rule gốc và xóa override chết. |
-| `.vk-editor-topbar .vk-draft-action-icon` 18px, `justify-content` lặp ở summary, `.vk-save-slot`/`.vk-save-slot__readout { min-width: 0 }`, lớp `vk-editor-toolbar__status` | `REMOVE` | Trùng token `--vk-size-draft-action-icon` (18px), rule trong `patterns.css` hoặc utility `min-w-0` trên chính phần tử; lớp trạng thái không còn CSS hay test dùng (`#save-slot`/`.vk-save-slot` là hook). |
-| Chuỗi lớp recovery `vk-editor-recovery [&>.vk-ui-notice]…` (5 nơi) | `CONSOLIDATE` | Hằng `work_info::RECOVERY_CLASS` cho thẻ và Công khai. |
-| Builder `SaveDraftRequest` lặp ở lưu và đổi định dạng, kiểm reconcile sau lỗi, đuôi xử lý ACK chữ/thẻ, `status_detail`/`save_is_uncertain`, ba helper test `draft_status_*`, ba SVG nút Gửi/Lưu, focus `prevent_scroll` (`desk.rs`, `publication.rs`) | `CONSOLIDATE` | Dùng `save_request`, `reconcile_after_failure`, `after_ack`, `text_detail` với `tag_state::uncertain`, `SaveSlotAction::save_or_send`, `DraftActionIcon::paths` và `shell::focus_without_scroll`. Chuỗi hiển thị, payload và thứ tự ACK → focus → rời trang giữ nguyên. Test đơn vị đọc `slot_view`/`text_detail`, đúng chuỗi UI hiển thị. |
-| `TagSelector` non-compact, `SupportingDetails`, `ReadingDocument`, `IconName::Visibility` | `RETAIN` | `TagSelector` mặc định là pattern TAG-PR-05 dùng chung với CMP (`Tags.kt`, `TagSpecimens.kt`) và có oracle `composition.tag-selector` trong `preview-smoke.mjs`; App dùng `compact=true`. `SupportingDetails` còn Preview/CMP, `ReadingDocument` phục vụ Reader và kiểm duyệt, `Visibility` phục vụ `AuthorWorkRow`. |
-| `.vk-editor-heading__back`, `{view! {…}.into_any()}` quanh `WorkInfo`/`PublicationPanel`, `cfg_attr(not(feature = "browser"), allow(dead_code))` của `QUERY_ID`/`TagLoad` | `RETAIN` | Nút Bàn viết là control R4 mang ngữ nghĩa link trong forced colors (`LinkText`) và padding có icon đứng trước. Đổi sang tonal button chung là đổi giao diện, cần qualification riêng. Type erasure giữ độ sâu kiểu dưới giới hạn đệ quy (#482). Hai mục cfg chỉ có caller trong code trình duyệt. |
-
-### Hồi quy tích hợp phát hiện khi kiểm PR 2
-
-- `restore_lost_focus` (`publication.rs`): #482 bỏ heading `#publication-title` vốn là đích focus
-  dự phòng trong vùng. Khi “Gửi lại bản đã chụp” biến mất lúc lệnh còn chạy, công tắc Công khai
-  bị khóa nên focus rơi ra `#work-options-toggle` ngoài vùng; `publication-author` FAIL cả trên
-  `develop@9e2eac57`. Thứ tự mới: `#publication-primary` → `#audience-public` →
-  `#publication-refresh` (IconButton dùng `aria-disabled`, vẫn nhận focus) → `#work-options-toggle`
-  chỉ khi bảng gập.
-- `exactVersion` trong `publication-author-smoke.mjs` đọc bản trên máy chủ ngay khi vùng chuyển
-  `failed`, tức trước khi PUT vừa thả được trả lời, nên đua với lần commit. Kiểm thử giờ chờ editor
-  nhận ACK (`unsaved`) rồi mới đọc; bốn điều kiện của oracle giữ nguyên.
-
-## Kiểm chứng và phần tiếp theo
-
-Ảnh bàn giao thuộc preview. Kết quả PR 1 nằm trong [#482](https://github.com/loveoverflowcom/vink/pull/482).
-Kết quả PR 2 ghi trong PR của #476. `VDR-EDITOR-R4@r1` giữ trạng thái `PENDING` cho tới khi có
-signoff đúng revision.
+Kiểm kê control đã bỏ của #476 và lượt chạy: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/writing/editor-layout.md#kiểm-kê-dọn-legacy-476).
+`VDR-EDITOR-R4@r1` giữ `PENDING` cho tới khi có signoff đúng revision.

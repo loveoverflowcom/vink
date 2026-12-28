@@ -7,13 +7,13 @@ WITH target AS (
 ), decisions AS (
     SELECT h.revision_id, h.decision_version, h.moderation, h.policy_version, h.provenance_kind,
            h.actor_id, h.moderator_grant_id, h.policy_reason_code, h.needs_admin_cause,
-           h.reason, h.evaluator_message, h.evaluation_id, h.case_id, h.appeal_id, h.created_at,
+           h.reason, h.reason_kind, h.evaluator_message, h.evaluation_id, h.case_id, h.appeal_id, h.created_at,
            h.is_correction, h.publicly_withdrawn, h.legacy_evidence, h.evaluator_kind, h.evaluator_model
     FROM work_revision_decision_history h JOIN target t USING (work_id)
     UNION ALL
     SELECT m.revision_id, m.decision_version, m.moderation, m.policy_version, m.provenance_kind,
            m.admin_actor, m.moderator_grant_id, m.policy_reason_code, m.needs_admin_cause,
-           m.admin_reason, NULL, NULL, NULL, NULL, m.updated_at,
+           m.admin_reason, m.reason_kind, NULL, NULL, NULL, NULL, m.updated_at,
            false, false, true, NULL, NULL
     FROM work_revision_moderation m JOIN target t USING (work_id)
     WHERE NOT EXISTS (
@@ -67,19 +67,20 @@ WITH target AS (
                 OR (d.case_id IS NOT NULL AND d.case_version IS NULL)
                 OR (d.appeal_id IS NOT NULL AND d.appeal_state IS NULL)
                 AS missing_legacy_evidence,
-           d.created_at AS occurred_at, 0 AS step
+           d.created_at AS occurred_at, 0 AS step, d.reason_kind
     FROM evidence d CROSS JOIN target t
     UNION ALL
     SELECT a.revision_id, a.decision_version, NULL, NULL, NULL, 'appeal_filed', 'open',
            'human', 'author', a.appellant_id, NULL, NULL, NULL, NULL, a.id, NULL,
-           CASE WHEN t.disclose_text THEN a.author_reason END, NULL, false, false, a.created_at, 1
+           CASE WHEN t.disclose_text THEN a.author_reason END, NULL, false, false, a.created_at, 1, NULL
     FROM work_appeals a JOIN target t USING (work_id)
     UNION ALL
     SELECT a.revision_id, a.decision_version, NULL, NULL, NULL, 'appeal_closed', 'closed',
            'system', NULL, NULL, NULL, NULL, NULL, NULL, a.id, a.close_reason,
-           NULL, NULL, false, false, a.updated_at, 2
+           NULL, NULL, false, false, a.updated_at, 2, NULL
     FROM work_appeals a JOIN target t USING (work_id)
     WHERE a.state = 'closed'
 )
-SELECT e.* FROM events e JOIN revisions r ON r.id = e.revision_id AND r.work_id = $1
+SELECT e.*, t.disclose_text
+FROM events e CROSS JOIN target t JOIN revisions r ON r.id = e.revision_id AND r.work_id = $1
 ORDER BY r.created_at, e.revision_id, e.decision_version, e.step

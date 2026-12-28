@@ -1,0 +1,54 @@
+version = 1
+id = "VDR-AUTH-REGISTRATION-FLOW"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "d5725b0dcadb5b16bff4c6724640aa37ca45f2aef23f5f10e4ade81c2d06bd18"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Đăng ký 3 bước chỉ đặt mật khẩu, phiên đăng ký 30 phút, đăng nhập bằng email và ngoại lệ cho Google"
+resolution = """
+Luồng đăng ký bằng email chia thành 3 bước liên tiếp trên cùng URL (chỉ báo nhỏ `Bước 1/3`, `Bước 2/3`, `Bước 3/3`),
+tách riêng màn hoàn thiện hồ sơ sau khi đã tạo tài khoản:
+1. Tạo tài khoản: nhập Email, phản hồi thống nhất ở Bước 1 (không tiết lộ email đã đăng ký).
+2. Xác minh email: nhập OTP 6 số (hiệu lực 10 phút, tối đa 5 lần thử, hết hiệu lực ngay khi xác minh thành công).
+   Nếu email đã thuộc một tài khoản, chỉ hướng dẫn đăng nhập sau khi đã chứng minh quyền sở hữu hộp thư.
+3. Tạo mật khẩu: nhập Mật khẩu trong phiên đăng ký tạm thời có thời hạn cố định 30 phút
+   (token ngẫu nhiên 256-bit lưu bản băm trên máy chủ, cookie Secure/HttpOnly/SameSite=Strict trên Web, không gia hạn
+   trượt). Tạo tài khoản, lưu thông tin xác thực, tiêu thụ phiên đăng ký và cấp phiên đăng nhập diễn ra trong cùng
+   một giao dịch. Nếu phiên đăng ký hết hạn khi đang ở Bước 3, cho xác minh lại email ngay tại chỗ, giữ nguyên dữ liệu
+   trong bộ nhớ form (không lưu mật khẩu vào storage/URL/log) và đưa người dùng về nút Tạo tài khoản mà không tự gửi.
+4. Hoàn thiện hồ sơ (trạng thái `needs_principal`, không hiển thị stepper đăng ký): nhập Họ tên hoặc bút danh;
+   sinh `@handle` công khai độc lập theo chính sách hồ sơ hiện hành (không lấy email hay tên đăng nhập cũ làm URL công
+   khai).
+
+Luồng đăng nhập giữ 1 màn mặc định (Email + Mật khẩu) và nhánh phụ Dùng mã email (2 màn: Email → OTP). Ô Email vẫn nhận
+tên đăng nhập cũ trong thời gian chuyển của USER-08@r3 nhưng giao diện không gợi ý dùng tên đó. Không nhận `@handle` và
+không cho nhập `@handle` để hiển thị email đã che. Khi đăng nhập bằng mã email với địa chỉ chưa có tài khoản trong
+chế độ native có mật khẩu, hệ thống không tự tạo tài khoản không mật khẩu mà cấp phiên đăng ký 30 phút và chuyển sang
+Bước 3 tạo mật khẩu; tài khoản cũ chỉ dùng OTP vẫn đăng nhập bình thường.
+
+Ngoại lệ duy nhất: người mới đăng ký bằng Google không đặt Mật khẩu. Sau khi chứng minh email theo
+VDR-AUTH-GOOGLE-SIGN-IN, họ đi thẳng tới bước Hoàn thiện hồ sơ. Hệ thống không sinh mật khẩu thay họ
+và không điền sẵn tên lấy từ Google. Lần sau họ đăng nhập bằng Google hoặc mã email. Ngoại lệ không áp dụng cho luồng
+mã email thường.
+"""
+rationale = """
+Giữ các bước, thời hạn và ngoại lệ Google của r2, chỉ bỏ tên đăng nhập theo USER-08@r3. Người đăng ký đã chứng minh email
+ở Bước 2 nên Bước 3 chỉ còn một ô, và tên màn đổi từ “Thiết lập tài khoản” thành “Tạo mật khẩu” cho đúng việc phải làm.
+Vẫn không cho mã email thường tự tạo tài khoản không mật khẩu.
+"""
+requires = [
+    "O-12@r4",
+    "USER-08@r3",
+]
+related_ids = [
+    "ACC-03",
+    "D-05",
+    "SOC-HDL-01",
+    "VDR-AUTH-GOOGLE-SIGN-IN",
+    "VDR-AUTH-PASSWORD-ENROLLMENT",
+]

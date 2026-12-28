@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "review_level_required",
+    "message": "a human review level is required for this account",
+    "field": "review_level"
+  }
+}

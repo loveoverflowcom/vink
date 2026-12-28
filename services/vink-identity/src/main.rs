@@ -185,70 +185,43 @@ enum Failure {
     Runtime(String),
 }
 
+/// Parses the whole command line, then reads only the configuration that command needs. The error
+/// is the complete stderr text of a usage or configuration failure (exit code 2).
+fn load(command: &str, args: &[String]) -> Result<Loaded, String> {
+    let usage = |error: String| format!("vink-identity {command}: {error}\n{USAGE}");
+    match command {
+        "serve" => ServeConfig::from_env().map(Loaded::Serve),
+        "migrate" => MigrateConfig::from_env().map(Loaded::Migrate),
+        "account" => {
+            let operation = parse_account(args).map_err(usage)?;
+            OperatorConfig::from_env().map(|config| Loaded::Account(config, operation))
+        }
+        "automation" => {
+            let operation = parse_automation(args).map_err(|error| usage(error.into()))?;
+            OperatorConfig::from_env().map(|config| Loaded::Automation(config, operation))
+        }
+        "sessions" => {
+            let purpose = parse_sessions(args).map_err(usage)?;
+            OperatorConfig::from_env().map(|config| Loaded::RevokePurpose(config, purpose))
+        }
+        "maintenance" | "mail" => match parse_maintenance(command, args).map_err(usage)? {
+            Maintenance::MailTest(to) => {
+                MailConfig::from_env().map(|config| Loaded::MailTest(config, to))
+            }
+            task => OperatorConfig::from_env().map(|config| Loaded::Maintenance(config, task)),
+        },
+        _ => return Err(USAGE.into()),
+    }
+    .map_err(|error| format!("vink-identity: {error}"))
+}
+
 fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_else(|| "serve".into());
-    let loaded =
-        match command.as_str() {
-            "serve" => ServeConfig::from_env().map(Loaded::Serve),
-            "migrate" => MigrateConfig::from_env().map(Loaded::Migrate),
-            "account" => {
-                let args: Vec<String> = std::env::args().skip(2).collect();
-                match parse_account(&args) {
-                    Ok(operation) => {
-                        OperatorConfig::from_env().map(|config| Loaded::Account(config, operation))
-                    }
-                    Err(error) => {
-                        eprintln!("vink-identity account: {error}\n{USAGE}");
-                        return ExitCode::from(2);
-                    }
-                }
-            }
-            "automation" => {
-                let args: Vec<String> = std::env::args().skip(2).collect();
-                match parse_automation(&args) {
-                    Ok(operation) => OperatorConfig::from_env()
-                        .map(|config| Loaded::Automation(config, operation)),
-                    Err(error) => {
-                        eprintln!("vink-identity automation: {error}\n{USAGE}");
-                        return ExitCode::from(2);
-                    }
-                }
-            }
-            "sessions" => {
-                let args: Vec<String> = std::env::args().skip(2).collect();
-                match parse_sessions(&args) {
-                    Ok(purpose) => OperatorConfig::from_env()
-                        .map(|config| Loaded::RevokePurpose(config, purpose)),
-                    Err(error) => {
-                        eprintln!("vink-identity sessions: {error}\n{USAGE}");
-                        return ExitCode::from(2);
-                    }
-                }
-            }
-            "maintenance" | "mail" => {
-                let args: Vec<String> = std::env::args().skip(2).collect();
-                match parse_maintenance(&command, &args) {
-                    Ok(Maintenance::MailTest(to)) => {
-                        MailConfig::from_env().map(|config| Loaded::MailTest(config, to))
-                    }
-                    Ok(task) => {
-                        OperatorConfig::from_env().map(|config| Loaded::Maintenance(config, task))
-                    }
-                    Err(error) => {
-                        eprintln!("vink-identity {command}: {error}\n{USAGE}");
-                        return ExitCode::from(2);
-                    }
-                }
-            }
-            _ => {
-                eprintln!("{USAGE}");
-                return ExitCode::from(2);
-            }
-        };
-    let loaded = match loaded {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let loaded = match load(&command, &args) {
         Ok(loaded) => loaded,
-        Err(error) => {
-            eprintln!("vink-identity: {error}");
+        Err(message) => {
+            eprintln!("{message}");
             return ExitCode::from(2);
         }
     };
@@ -292,10 +265,14 @@ fn main() -> ExitCode {
     }
 }
 
-async fn migrate(config: &MigrateConfig) -> Result<(), Failure> {
-    let pool = persistence::connect(&config.database_url)
+async fn connect(database_url: &str) -> Result<sqlx::PgPool, Failure> {
+    persistence::connect(database_url)
         .await
-        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
+        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))
+}
+
+async fn migrate(config: &MigrateConfig) -> Result<(), Failure> {
+    let pool = connect(&config.database_url).await?;
     let report = persistence::migrate(&pool)
         .await
         .map_err(|error| Failure::Runtime(format!("migration failed: {error}")))?;
@@ -305,9 +282,7 @@ async fn migrate(config: &MigrateConfig) -> Result<(), Failure> {
 }
 
 async fn account(config: &OperatorConfig, command: AccountCommand) -> Result<(), Failure> {
-    let pool = persistence::connect(&config.database_url)
-        .await
-        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
+    let pool = connect(&config.database_url).await?;
     match command {
         AccountCommand::Disable(id) | AccountCommand::Enable(id) => {
             let result = match command {
@@ -359,9 +334,7 @@ async fn account(config: &OperatorConfig, command: AccountCommand) -> Result<(),
 }
 
 async fn automation(config: &OperatorConfig, command: AutomationCommand) -> Result<(), Failure> {
-    let pool = persistence::connect(&config.database_url)
-        .await
-        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
+    let pool = connect(&config.database_url).await?;
     let result = run_automation(&pool, command).await;
     pool.close().await;
     result
@@ -469,9 +442,7 @@ async fn run_automation(pool: &sqlx::PgPool, command: AutomationCommand) -> Resu
 }
 
 async fn revoke_purpose(config: &OperatorConfig, purpose: SessionPurpose) -> Result<(), Failure> {
-    let pool = persistence::connect(&config.database_url)
-        .await
-        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
+    let pool = connect(&config.database_url).await?;
     let result = accounts::revoke_purpose(&pool, purpose).await;
     pool.close().await;
     let revoked = result.map_err(|_| Failure::Runtime("session revocation failed".into()))?;
@@ -480,9 +451,7 @@ async fn revoke_purpose(config: &OperatorConfig, purpose: SessionPurpose) -> Res
 }
 
 async fn maintenance(config: &OperatorConfig, task: Maintenance) -> Result<(), Failure> {
-    let pool = persistence::connect(&config.database_url)
-        .await
-        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
+    let pool = connect(&config.database_url).await?;
     let result = match task {
         Maintenance::Prune => accounts::prune(&pool, Retention::default())
             .await

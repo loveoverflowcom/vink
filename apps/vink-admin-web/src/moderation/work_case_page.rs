@@ -6,13 +6,13 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, FieldVariant, Heading,
-    HeadingLevel, Icon, IconName, InlineNotice, LoadingIndicator, RadioGroup, Radius, Space, Stack,
+    HeadingLevel, Icon, IconName, InlineNotice, LoadingView, RadioGroup, Radius, Space, Stack,
     Surface, SurfaceTone, TextArea, TextField, TextInput, Tone, TypeRole,
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, LoadErrorView, ReasonDialog, ReasonDialogSpec, ReasonKind,
-    StaleBanner, WorkHistorySection,
+    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner,
+    WorkHistorySection,
 };
 use super::state::{
     CaseConclusionError, InFlightGuard, MAX_DECISION_REASON, MAX_INTERNAL_NOTE, case_conclusion,
@@ -20,6 +20,8 @@ use super::state::{
 };
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, CaseVerdict, Failure};
+use crate::ask::Ask;
+use crate::drafts::Drafts;
 use crate::session::Gate;
 
 fn decision_options(illustrated: bool) -> Vec<ChoiceOption> {
@@ -29,6 +31,10 @@ fn decision_options(illustrated: bool) -> Vec<ChoiceOption> {
         approval,
         ChoiceOption::new("reject", "Không công khai bản gửi này"),
     ]
+}
+
+fn place(case_id: &str) -> String {
+    format!("/moderation/cases/{case_id}")
 }
 
 #[component]
@@ -41,7 +47,7 @@ pub fn WorkCasePage() -> impl IntoView {
     let detail = RwSignal::new(None::<api::CaseDetail>);
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let loading = RwSignal::new(false);
-    let load_error = RwSignal::new(None::<String>);
+    let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
     let in_flight = RwSignal::new(InFlightGuard::default());
@@ -57,7 +63,14 @@ pub fn WorkCasePage() -> impl IntoView {
     let reason_input = RwSignal::new(String::new());
     let reason_error = RwSignal::new(None::<String>);
 
-    let dialog_spec = RwSignal::new(None::<ReasonDialogSpec>);
+    let drafts = Drafts::get();
+    let dialog_spec = RwSignal::new(None::<Ask>);
+    // Unsent text of this case returns after signing in again; the effect below must not clear it.
+    let kept = move |field: &'static str| {
+        Signal::derive(move || Some(format!("{}#{field}", place(&case_id.get()))))
+    };
+    drafts.keep(kept("note"), note_input);
+    drafts.keep(kept("message"), reason_input);
 
     let load_case = move |cid: String, clear_notice: bool| {
         if cid.is_empty() {
@@ -125,7 +138,7 @@ pub fn WorkCasePage() -> impl IntoView {
                     }
                     detail.set(None);
                     history.set(None);
-                    load_error.set(Some(err.message()));
+                    load_error.set(Some(LoadProblem::from(&err)));
                 }
             }
         });
@@ -138,11 +151,9 @@ pub fn WorkCasePage() -> impl IntoView {
         stale.set(false);
         action_notice.set(None);
         load_error.set(None);
-        note_input.set(String::new());
         note_error.set(None);
         choice.set(None);
         choice_error.set(None);
-        reason_input.set(String::new());
         reason_error.set(None);
         dialog_spec.set(None);
         in_flight.update(InFlightGuard::clear);
@@ -162,6 +173,7 @@ pub fn WorkCasePage() -> impl IntoView {
         match result {
             Ok(msg) => {
                 stale.set(false);
+                drafts.forget_dialogs(&place(&cid));
                 action_notice.set(Some(ActionNotice {
                     tone: Tone::Success,
                     message: msg,
@@ -215,12 +227,12 @@ pub fn WorkCasePage() -> impl IntoView {
             in_flight.update(|g| {
                 g.finish(&ticket);
             });
-            let mapped = reply.map(|status| format!("Đã nhận ca ở phiên bản v{}.", status.version));
+            let mapped = reply.map(|_| "Đã nhận duyệt bài này.".to_owned());
             finish_write(cid, mapped, false);
         });
     };
 
-    let run_release = move |_| {
+    let run_release = move || {
         let Some(case) = detail.get_untracked() else {
             return;
         };
@@ -241,10 +253,23 @@ pub fn WorkCasePage() -> impl IntoView {
             in_flight.update(|g| {
                 g.finish(&ticket);
             });
-            let mapped =
-                reply.map(|status| format!("Đã trả ca về hàng chờ (v{}).", status.version));
-            finish_write(cid, mapped, false);
+            if reply.is_ok() {
+                reason_input.set(String::new());
+            }
+            let mapped = reply.map(|_| "Đã trả bài về hàng chờ.".to_owned());
+            finish_write(cid, mapped, true);
         });
+    };
+    // Only a typed message is worth a question; without one the case goes back at once.
+    let ask_release = move |_| {
+        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+            return;
+        }
+        if reason_input.with_untracked(|text| text.trim().is_empty()) {
+            run_release();
+        } else {
+            dialog_spec.set(Some(Ask::Release));
+        }
     };
 
     let run_escalate = move |_| {
@@ -268,8 +293,7 @@ pub fn WorkCasePage() -> impl IntoView {
             in_flight.update(|g| {
                 g.finish(&ticket);
             });
-            let mapped =
-                reply.map(|status| format!("Đã chuyển cấp Admin (ca v{}).", status.version));
+            let mapped = reply.map(|_| "Đã chuyển cho Admin.".to_owned());
             finish_write(cid, mapped, false);
         });
     };
@@ -317,15 +341,58 @@ pub fn WorkCasePage() -> impl IntoView {
                 }
             }
             let mapped = reply.map(|_| match verdict {
-                CaseVerdict::Approved => "Đã ghi quyết định: công khai bản gửi.".to_string(),
-                CaseVerdict::Rejected => "Đã ghi quyết định: không công khai bản gửi.".to_string(),
+                CaseVerdict::Approved => "Đã duyệt bài.".to_string(),
+                CaseVerdict::Rejected => "Đã từ chối bài.".to_string(),
             });
             finish_write(cid, mapped, false);
         });
     };
 
-    // The reason dialog only serves takeover; rejection reasons live on the decision card.
+    // Takeover names who loses the case. The App sends an id, so the name is read when asked.
+    let ask_takeover = move |_| {
+        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+            return;
+        }
+        let Some((cid, holder)) =
+            detail.with_untracked(|d| d.as_ref().map(|c| (c.id.clone(), c.claimed_by.clone())))
+        else {
+            return;
+        };
+        let (Some(holder), Some(scope)) = (holder, store.session.scope()) else {
+            dialog_spec.set(Some(Ask::TakeOver(None)));
+            return;
+        };
+        let mut ticket = None;
+        in_flight.update(|g| ticket = g.begin(&cid));
+        let Some(ticket) = ticket else { return };
+        leptos::task::spawn_local(async move {
+            let reply = api::find_member_by_id(&holder).await;
+            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
+                return;
+            }
+            let mut current = false;
+            in_flight.update(|g| current = g.finish(&ticket));
+            if !current {
+                return;
+            }
+            match reply {
+                Err(err) if err.ends_session() => store.session.refused(&err),
+                reply => {
+                    let name = reply
+                        .ok()
+                        .flatten()
+                        .map_or_else(|| "Người đang duyệt".to_owned(), |m| m.display_name);
+                    dialog_spec.set(Some(Ask::TakeOver(Some(name))));
+                }
+            }
+        });
+    };
+
     let on_dialog_submit = Callback::new(move |reason: String| {
+        if dialog_spec.with_untracked(|ask| matches!(ask, Some(Ask::Release))) {
+            run_release();
+            return;
+        }
         let Some(case) = detail.get_untracked() else {
             return;
         };
@@ -340,7 +407,7 @@ pub fn WorkCasePage() -> impl IntoView {
         leptos::task::spawn_local(async move {
             let mapped = api::takeover_work_case(&cid, ver, reason)
                 .await
-                .map(|s| format!("Đã tiếp quản ca ở phiên bản v{}.", s.version));
+                .map(|_| "Đã tiếp quản bài này.".to_owned());
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                 return;
             }
@@ -382,7 +449,7 @@ pub fn WorkCasePage() -> impl IntoView {
             if reply.is_ok() {
                 note_input.set(String::new());
             }
-            let mapped = reply.map(|s| format!("Đã thêm ghi chú nội bộ (ca v{}).", s.version));
+            let mapped = reply.map(|_| "Đã thêm ghi chú nội bộ.".to_owned());
             finish_write(cid, mapped, false);
         });
     };
@@ -447,15 +514,16 @@ pub fn WorkCasePage() -> impl IntoView {
 
             {move || (loading.get() && detail.with(Option::is_none)).then(|| view! {
                 <div class="vk-admin-loading" role="status">
-                    <LoadingIndicator />
+                    <LoadingView />
                     <span class="vk-ui-visually-hidden">"Đang tải chi tiết ca kiểm duyệt…"</span>
                 </div>
             })}
 
-            {move || load_error.get().map(|message| view! {
+            {move || load_error.get().map(|problem| view! {
                 <LoadErrorView
                     id="work-case-load-error"
-                    message
+                    problem
+                    missing="Không tìm thấy bài đang duyệt này"
                     on_retry=Callback::new(move |_| load_case(case_id.get_untracked(), true))
                     on_back=Callback::new(move |_| go_back())
                 />
@@ -651,7 +719,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                                     id="work-case-release"
                                                                     variant=ButtonVariant::Text
                                                                     state=btn_state
-                                                                    on_press=run_release
+                                                                    on_press=ask_release
                                                                 >"Trả ca"</Button>
                                                                 <Button
                                                                     id="work-case-escalate"
@@ -667,20 +735,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                                     variant=ButtonVariant::Tonal
                                                                     has_popup="dialog"
                                                                     state=btn_state
-                                                                    on_press=move |_| {
-                                                                        if locked.get_untracked() {
-                                                                            return;
-                                                                        }
-                                                                        dialog_spec.set(Some(ReasonDialogSpec {
-                                                                            title: "Tiếp quản ca kiểm duyệt?".into(),
-                                                                            context: format!(
-                                                                                "Chuyển quyền giữ ca ở phiên bản kỳ vọng v{} về bạn. Yêu cầu ghi lý do nội bộ.",
-                                                                                case.version
-                                                                            ),
-                                                                            danger: false,
-                                                                            reason_kind: ReasonKind::Decision,
-                                                                        }));
-                                                                    }
+                                                                    on_press=ask_takeover
                                                                 >"Tiếp quản ca"</Button>
                                                             })}
                                                         </div>
@@ -810,8 +865,9 @@ pub fn WorkCasePage() -> impl IntoView {
                 }
             })}
 
-            <ReasonDialog
-                open_spec=dialog_spec
+            <AskDialog
+                ask=dialog_spec
+                place=Signal::derive(move || place(&case_id.get()))
                 busy=busy
                 on_submit=on_dialog_submit
             />

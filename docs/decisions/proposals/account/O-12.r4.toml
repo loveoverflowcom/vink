@@ -1,0 +1,34 @@
+version = 1
+id = "O-12"
+revision = 4
+
+[base]
+revision = 3
+sha256 = "d410710416b015850d6e1502ff0a20935c51b13a64da07c12cc155c17da0a1cb"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Mật khẩu mới tối thiểu 15 ký tự và bỏ luật tên đăng nhập"
+resolution = """
+Vink không còn luật đặt tên đăng nhập vì không ai đặt tên đăng nhập mới (USER-08@r3). Trong thời gian chuyển, tên cũ vẫn
+được nhận theo đúng luật lúc nó được tạo: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, không phân biệt hoa thường, không hiển
+thị công khai.
+
+Mật khẩu mới (đăng ký và đặt lại mật khẩu) được chuẩn hóa Unicode NFKC trước khi đếm và băm. Độ dài là 15–128 ký tự,
+mỗi Unicode code point sau NFKC tính là một ký tự. Không bắt buộc chữ hoa, chữ số hay ký tự đặc biệt. Hỗ trợ đầy đủ tiếng
+Việt, dán mật khẩu, hiện hoặc ẩn mật khẩu và trình quản lý mật khẩu. Không bắt nhập lại mật khẩu và không bắt đổi định kỳ.
+Từ chối mật khẩu phổ biến hoặc yếu rõ ràng. Băm bằng Argon2id. Dữ liệu nhập vượt 4096 byte bị từ chối trước khi chuẩn hóa.
+
+Tài khoản đã có mật khẩu 10–14 ký tự theo O-12@r2 tiếp tục đăng nhập bình thường, không buộc đổi ngay.
+"""
+rationale = """
+Phần mật khẩu giữ nguyên nghĩa của O-12@r3, vẫn chưa ký: NIST SP 800-63B-4 yêu cầu mật khẩu dùng cho xác thực một yếu tố
+dài tối thiểu 15 ký tự và ưu tiên độ dài hơn luật ký tự. Mã nguồn hiện đã đòi 15 ký tự. Ký revision này cũng chốt mức 15,
+nên không cần ký riêng r3.
+
+Phần tên đăng nhập đổi theo USER-08@r3. Giữ luật cũ trong thời gian chuyển để nhận đúng tên đã tạo mà không mở thêm dạng
+định danh mới.
+"""
+requires = ["USER-08@r3"]
+related_ids = ["ACC-03"]

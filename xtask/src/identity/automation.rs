@@ -28,7 +28,7 @@ impl Run<'_> {
         Ok((output.status.code(), stdout, stderr))
     }
 
-    fn automation_ok(&self, args: &[&str]) -> Result<String, String> {
+    pub(super) fn automation_ok(&self, args: &[&str]) -> Result<String, String> {
         match self.automation_cli(args)? {
             (Some(0), stdout, _) => Ok(stdout),
             // The arguments never hold a token; stdout of a failed command is not printed.
@@ -36,18 +36,25 @@ impl Run<'_> {
         }
     }
 
-    /// `(token id, token)` from the one output that carries it.
-    fn issue_token(&self, subject: &str, label: &str) -> Result<(String, String), String> {
+    /// `(token id, token, expiry)` from the one output that carries it.
+    pub(super) fn issue_token(
+        &self,
+        subject: &str,
+        label: &str,
+    ) -> Result<(String, String, String), String> {
         let stdout = self.automation_ok(&["token", "issue", subject, label])?;
         let id = stdout
             .lines()
             .find_map(|line| line.strip_prefix("token id: "));
         let token = stdout.lines().last();
-        match (id, token) {
-            (Some(id), Some(token))
+        let expiry = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("expires at: "));
+        match (id, token, expiry) {
+            (Some(id), Some(token), Some(expiry))
                 if token.starts_with("vink_a1_") && stdout.matches("vink_a1_").count() == 1 =>
             {
-                Ok((id.to_owned(), token.to_owned()))
+                Ok((id.to_owned(), token.to_owned(), expiry.to_owned()))
             }
             _ => Err("token issue did not print one id and one token".into()),
         }
@@ -73,8 +80,8 @@ impl Run<'_> {
             .next()
             .unwrap_or_default()
             .to_owned();
-        let (first_id, first) = self.issue_token(&subject, "máy A")?;
-        let (second_id, second) = self.issue_token(&subject, "máy B")?;
+        let (first_id, first, _) = self.issue_token(&subject, "máy A")?;
+        let (second_id, second, _) = self.issue_token(&subject, "máy B")?;
         let (code, stdout, stderr) = self.automation_cli(&["token", "issue", &subject, "máy C"])?;
         if code != Some(2) || !stdout.is_empty() || !stderr.contains("active tokens") {
             return Err(format!("a third active token: {code:?}: {stderr}"));
@@ -140,6 +147,12 @@ impl Run<'_> {
         if !served.contains(&first_id) {
             return Err("the serve log does not name the verified token ID".into());
         }
+        self.no_token_in_logs()?;
+        println!("==> identity automation: issued once, purpose-bound, revocable, never logged");
+        Ok(())
+    }
+
+    pub(super) fn no_token_in_logs(&self) -> Result<(), String> {
         for entry in std::fs::read_dir(&self.dir).map_err(|e| e.to_string())? {
             let path = entry.map_err(|e| e.to_string())?.path();
             if path.extension().is_some_and(|ext| ext == "log")
@@ -150,7 +163,6 @@ impl Run<'_> {
                 return Err(format!("{} contains an automation token", path.display()));
             }
         }
-        println!("==> identity automation: issued once, purpose-bound, revocable, never logged");
         Ok(())
     }
 }

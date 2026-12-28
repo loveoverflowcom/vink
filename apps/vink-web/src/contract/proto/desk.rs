@@ -17,7 +17,7 @@ use crate::contract::collections::{
     PublicCollection, ReadingContext, Receipt, Summary,
 };
 use crate::contract::moderation::{
-    Appeal, AuthorWorkDecision, AuthorWorkReview, FileAppealRequest, Filed,
+    Appeal, AuthorWorkDecision, AuthorWorkReview, DecisionReviewer, FileAppealRequest, Filed,
 };
 use crate::contract::publication::{
     AuthorPublicationState, AuthorRevision, CaptureSnapshotRequest, CapturedSnapshot, OpenTicket,
@@ -442,6 +442,7 @@ impl TryFrom<publication_pb::ReaderResponse> for ReaderResponse {
             Status::ReviewWithdrawn(work) => Self::ReviewWithdrawn {
                 work_id: work.work_id,
                 author_name: work.author_name,
+                account_kind: crate::contract::AccountKind::from_wire(work.account_kind.as_deref()),
             },
         })
     }
@@ -488,6 +489,7 @@ impl WireEncode for RequestPublicRequest {
     type Proto = publication_pb::RequestPublicRequest;
     fn to_proto(&self) -> Self::Proto {
         publication_pb::RequestPublicRequest {
+            review_level: None,
             command_key: Some(self.command_key.clone()),
             revision_id: Some(self.revision_id.clone()),
             expected_generation: Some(self.expected_generation),
@@ -542,6 +544,16 @@ impl WireDecode for SetPrivateReceipt {
     type Proto = publication_pb::AudienceCommandReceipt;
 }
 
+fn rejection_kind(raw: i32) -> crate::contract::publication::WorkRejectionKind {
+    use super::common_pb::WorkRejectionKind as Wire;
+    use crate::contract::publication::WorkRejectionKind;
+    match Wire::try_from(raw) {
+        Ok(Wire::Policy) => WorkRejectionKind::Policy,
+        Ok(Wire::Editorial) => WorkRejectionKind::Editorial,
+        _ => WorkRejectionKind::Unknown,
+    }
+}
+
 impl TryFrom<publication_pb::AuthorRevision> for AuthorRevision {
     type Error = Refusal;
     fn try_from(pb: publication_pb::AuthorRevision) -> Result<Self, Refusal> {
@@ -550,6 +562,7 @@ impl TryFrom<publication_pb::AuthorRevision> for AuthorRevision {
             decision_reason: pb.decision_reason,
             reason_message: pb.reason_message,
             reason_code: pb.reason_code,
+            reason_kind: pb.reason_kind.map(rejection_kind),
             revision_id: pb.revision_id,
             title: pb.title,
             content_hash: pb.content_hash,
@@ -632,7 +645,13 @@ impl TryFrom<publication_pb::AuthorWorkReview> for AuthorWorkReview {
                         reason: decision.reason,
                         reason_message: decision.reason_message,
                         reason_code: decision.reason_code,
+                        reason_kind: decision.reason_kind.map(rejection_kind),
                         decided_at: decision.decided_at_rfc3339,
+                        decided_by: decision.decided_by.map(token).transpose()?,
+                        reviewer: decision.reviewer.map(|reviewer| DecisionReviewer {
+                            pen_name: reviewer.pen_name,
+                            avatar: reviewer.avatar.map(Into::into),
+                        }),
                     })
                 })
                 .collect::<Result<_, Refusal>>()?,

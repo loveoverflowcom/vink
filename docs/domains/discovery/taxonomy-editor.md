@@ -10,8 +10,8 @@
 phần của epic [#94](https://github.com/loveoverflowcom/vink/issues/94)), baseline `develop@f23df33` (sau
 #95–#97; không phụ thuộc code discovery #98/PR #119). **Trạng thái:** consumer Web đầu tiên của thẻ nháp,
 composition dùng chung Leptos + CMP, kiểm bằng unit, preview hai renderer và trình duyệt trên PostgreSQL
-thật qua LocalFixture loopback. Production vẫn `401` cho route riêng tư (D-05 Provisional), nên tác giả
-thật chưa dùng được. Bố cục và lựa chọn thiết kế: [LayoutSpec](tag-selection-design.md); hợp đồng:
+thật qua LocalFixture loopback. Tác giả đã đăng nhập dùng được trên
+production. Bố cục và lựa chọn thiết kế: [LayoutSpec](tag-selection-design.md); hợp đồng:
 [HTTP v1 Work tags](../../../services/vink-app/contracts/http/v1/README.md#work-tags-tag-pr-03); lựa chọn API:
 [taxonomy-api](taxonomy-api.md).
 
@@ -120,28 +120,10 @@ thật với LocalFixture loopback có nhãn. Kết quả lần chạy ở mục
 
 ## 6. Còn thiếu
 
-- **Authority production** (D-05): mọi route riêng tư `401`; chỉ LocalFixture loopback ghi thật.
-- **Explore/reader/trang thẻ** (#100): dùng lại `TagChip` cho bộ lọc đang áp dụng và `TagSelector`/gợi ý
-  để chọn bộ lọc; app giữ URL, request generation và `GET /api/v1/works` (#98).
 - **Native**: CMP chỉ có composition + specimen Desktop; không app native, không runtime Android/iOS.
 - **IME thật, screen reader, thiết bị mobile thật**: chưa chạy.
 - **Đọc lại khi xung đột**: nhãn cho ID chưa từng đọc không được tải thêm (xem lựa chọn ở mục 1).
 
-## 7. Bằng chứng phiên
+## 7. Bằng chứng
 
-Chạy ngày 09/11/2026 trên Linux x86_64, Rust 1.99.1, Chrome 157 headless, Node 24, JDK 17, PostgreSQL
-`postgres:17.11-alpine` trong container tạm riêng của phiên (không chạm database dev). Đây là kết quả của
-lần chạy đó, không phải trạng thái xanh vĩnh viễn. Chrome trong sandbox của công cụ cần wrapper
-`--no-sandbox` qua `VINK_CHROME` (môi trường, không phải thay đổi sản phẩm).
-
-| Lệnh | Mã nguồn | Kết quả |
-| --- | --- | --- |
-| `cargo xtask verify quick` | `660507f` (đã rebase lên `develop@8ee18b1`) | PASS — 9 bước: token drift, expressions, fmt, ba clippy (ssr, hydrate wasm32, preview csr), doctest, unit/contract, repository checks |
-| `cargo xtask verify web` | `660507f` | PASS — 8 bước; phase `main` gồm `draftTags`, phase `after-restart` gồm `retiredTagAfterRestart` (catalog seed và retire qua `vink-app tag`), phase `endorsement` |
-| `cargo xtask verify web` | `3af6b24` (trước rebase, base `f23df33`) | PASS — 8 bước |
-| `cargo xtask ui-preview leptos verify` | `3af6b24`; `packages/` giống hệt `660507f` | PASS — 612 kiểm tra, gồm 15 của `TagSelector`; không cuộn ngang ở 320/390/834/1024/1440 px, chữ 100/200 %, mọi kịch bản catalog |
-| `cargo xtask ui-preview cmp verify` | `3af6b24`; `packages/` giống hệt `660507f` | PASS — token drift, test common + desktop (gồm `TagsTest`), ảnh off-screen `composition.tag-selector` |
-
-NOT_RUN: `verify postgres`, `kani`, `discussion`, `expressions` (lát này không đổi `services/vink-app/src`,
-migration, model hay policy biểu cảm); IME hệ điều hành thật, screen reader, thiết bị mobile thật,
-Android/iOS. GitHub Actions không được đọc hay chờ.
+Lượt chạy của #99: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/discovery/taxonomy-editor.md#7-bằng-chứng-phiên).

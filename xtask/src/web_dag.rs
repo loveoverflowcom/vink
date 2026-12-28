@@ -400,6 +400,7 @@ const SPA_INDEX_SPEC: WebArtifactSpec = WebArtifactSpec {
         "VINK_SPA_REVISION",
         "VINK_SPA_SIGN_IN",
         "VINK_SPA_FOLLOWING_FEED",
+        "VINK_SPA_LEGAL_DRAFT",
     ],
     tools: &["git"],
     profile_sensitive: false,

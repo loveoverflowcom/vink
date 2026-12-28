@@ -43,7 +43,7 @@ Không đặt mục tiêu tái tạo toàn bộ profile, notifications, search, 
 
 **Đề xuất:** Vink có principal và session độc lập; khảo sát một auth authority được duy trì, với native auth riêng là phương án thay thế cần so bằng thời gian vận hành và UX thực tế. Từ 03/11/2026 không còn bridge DiscourseConnect hay dùng Discourse làm nguồn auth.
 
-Không dùng chung bảng session/password với Cantos. Liên thông audio chưa đòi hỏi SSO; một handoff có sự đồng ý và tài khoản được xác minh có thể đi trước hệ thống đăng nhập chung. Cantos Identity hiện không phải OIDC provider sẵn có cho Vink. [C6]
+Không dùng chung bảng session/password với Cantos. Liên thông audio chưa đòi hỏi SSO; một handoff có sự đồng ý và tài khoản được xác minh có thể đi trước hệ thống đăng nhập chung. Cantos Identity hiện không phải OIDC provider sẵn có cho Vink. [C6](../references/sources.md)
 
 ## 2. Sổ quyết định
 
@@ -54,8 +54,8 @@ trả record hiện hành. Import chép nguyên văn từ
 [sổ tại `73ab92f`](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#2-sổ-quyết-định)
 và giữ trạng thái nguồn. Cutover không đưa mục nào thành Accepted. Muốn đổi nội dung, viết
 proposal rồi chờ signoff. Mốc code, đường production và bằng chứng đã tách khỏi record. Phần này
-nằm ở owner trong cột cuối. Disposition từng hàng ở
-[bảng kiểm kê](../decisions/registry-coverage.md#lát-cutover-sổ-dadr-11112026).
+nằm ở owner trong cột cuối. D-ID đã thay bằng ID khác ở
+[bảng tra ID cũ](../decisions/registry-coverage.md#tra-id-cũ).
 
 <!-- vdr: active D-02-CONTENT@r1 -->
 <!-- vdr: active D-02-DISCUSSION@r1 -->
@@ -74,13 +74,13 @@ nằm ở owner trong cột cuối. Disposition từng hàng ở
 | D-02 | `D-02-CONTENT@r1` (content), `D-02-DISCUSSION@r1` (thảo luận) | `DESIGN_PROPOSED` (“Content: đề xuất ưu tiên”); `PRODUCT_CONFIRMED` (“Thảo luận: đã chốt 03/11/2026”) | Bố trí module, trách nhiệm tự xây, rollout: [ADR ownership](../domains/discussion/ownership.md) |
 | D-03 | `D-03@r1` | `DESIGN_PROPOSED` (“Đề xuất”) | Skeleton và lane: [development](../engineering/README.md) |
 | D-04 | `D-04@r1` | `DESIGN_PROPOSED` (“Cần spike”) | Spike S-01 ở §6 |
-| D-05 | `D-05@r1` (auth authority); phương thức đăng nhập ở `USER-08@r2` | `PROVISIONAL` (“Đề xuất A cho pilot (Provisional, 07/11/2026); chưa Accepted”) | Mốc code 10/11, backend #152, đường production và blocker: [ADR](../domains/accounts/authentication-authority.md) §9, §11, §12, [runbook](../domains/accounts/authentication-operations.md), [Auth Web](../domains/accounts/web-authentication.md) |
-| D-06 | `USER-02@r1` (`historical_alias`) | `PRODUCT_CONFIRMED` | Runtime chưa có: [đặc tả đích](../domains/moderation/publication-moderation.md) |
+| D-05 | `D-05@r1` (auth authority); phương thức đăng nhập ở `USER-08@r3` | `PROVISIONAL` (“Đề xuất A cho pilot (Provisional, 07/11/2026); chưa Accepted”) | Mốc code 10/11, backend #152, đường production và blocker: [ADR](../domains/accounts/authentication-authority.md) §9, §11, §12, [runbook](../domains/accounts/authentication-operations.md), [Auth Web](../domains/accounts/web-authentication.md) |
+| D-06 | `USER-02@r1` (`historical_alias`) | `PRODUCT_CONFIRMED` | Runtime: [publication](../domains/publication/implementation.md) |
 | D-07 | `USER-03@r1`, `USER-05@r1` (`historical_alias`) | `PRODUCT_CONFIRMED` | MOD-06 cho auto-approval production ở [PRD](../product/requirements.md). Contract và mock: [moderation-core](../domains/moderation/core.md) |
 | D-08 | `D-08@r1` (gate sửa công khai); kiểm duyệt bằng trợ lý AI ở `USER-04@r1`; sửa bình luận ở `USER-15@r1` | `DESIGN_PROPOSED` (“Cần spike”) | `premoderation.v1`, chặn sửa và delta `trusted-cohort.v1` (**PROPOSED**): [admission](../domains/discussion/admission.md) §5, §8, [sửa bình luận](../domains/discussion/comment-editing.md), [discussion-core](../domains/discussion/core.md) |
 | D-09 | `USER-10@r1` (`historical_alias`) | `DEFERRED` | Ví dụ Tạp Chí ở §3 là lịch sử |
 | D-10 | `USER-09@r1` (`historical_alias`) | `PRODUCT_CONFIRMED`; WR-04 `DEFERRED` | Tổ chức bài bằng bộ sưu tập: D-16 |
-| D-11 | `USER-01@r1` (`historical_alias`) | `DEFERRED` | Mốc M2 ở §7 ghi giả định đã gỡ |
+| D-11 | `USER-01@r1` (`historical_alias`), hiện hành `USER-01@r3` | `PRODUCT_CONFIRMED` | Đủ 16 tuổi mới được tạo tài khoản, tự xác nhận. Mốc M2 ở §7 ghi giả định đã gỡ |
 | D-12 | `D-12@r1` (thu hồi đọc, cache/excerpt); bốn trường hợp xóa ở `USER-07@r1`; trang ẩn ở `ADM-07@r1`, `ADM-08@r1` | `DESIGN_PROPOSED` (“Cần chốt policy + spike”) | Retention/purge còn `OPEN` ở `O-08`; mặc định thu hồi ở §5; [đặc tả đích](../domains/moderation/publication-moderation.md#6-xóa-riêng-tư-gỡ-trang-ẩn-và-tombstone) |
 | D-13 | `D-13@r1` | `PRODUCT_CONFIRMED` (“Đã chốt 03/11/2026”) | [ADR §4](../domains/discussion/ownership.md#4-quyền-của-tác-giả-tác-phẩm) |
 | D-14 | `D-14@r1`; lựa chọn `LVE-PR-01-CHOICE-*`, `LVE-PR-02-03-CHOICE-*`, `LVE-WP-04-CHOICE-07/10` | `DESIGN_PROPOSED` (“Lựa chọn pure slice LVE-PR-01”) | Đầu vào xếp hạng ở `USER-12`, `USER-13`, `O-06`, `O-07`. Runtime và bằng chứng: [endorsement-core](../domains/literary-endorsement/core.md), [runtime](../domains/literary-endorsement/implementation.md) |
@@ -139,7 +139,7 @@ stateDiagram-v2
     HumanReview --> Rejected: Người duyệt từ chối
 ```
 
-Sơ đồ mô tả luồng, không phải file Quint đã thực thi. Trong pilot AI chỉ tư vấn, cả kết quả rõ và mơ hồ đều đi HumanReview kèm gợi ý; AI không tự áp quyết định cuối. **10/11/2026:** câu “AI chỉ tư vấn” bị thay bởi D-07/D-19: kết quả hợp lệ của trợ lý AI có thể là quyết định; `HumanReview` nay là “cần quản trị viên xem xét”, không hàm ý có người đang trực. Đặc tả thực thi của luồng đích là [`publication.qnt`](../../services/vink-app/behavior/publication/publication.qnt) (#150 có lõi publication thuần và replay theo phạm vi; evaluator/admin runtime chưa có). Chỉnh nội dung sau submit tạo snapshot mới; không biến một revision bất biến về Draft rồi sửa tại chỗ. Mọi phương án hủy, gửi lại và mở lại quyết định cần audit và version guard khi triển khai.
+Sơ đồ mô tả luồng, không phải file Quint đã thực thi. Trong pilot AI chỉ tư vấn, cả kết quả rõ và mơ hồ đều đi HumanReview kèm gợi ý; AI không tự áp quyết định cuối. **10/11/2026:** câu “AI chỉ tư vấn” bị thay bởi D-07/D-19: kết quả hợp lệ của trợ lý AI có thể là quyết định; `HumanReview` nay là “cần quản trị viên xem xét”, không hàm ý có người đang trực. Đặc tả thực thi của luồng đích là [`publication.qnt`](../../services/vink-app/behavior/publication/publication.qnt) (#150 có lõi publication thuần và replay theo phạm vi; evaluator/admin ở [registry kiểm duyệt](../domains/moderation/implementation.md)). Chỉnh nội dung sau submit tạo snapshot mới; không biến một revision bất biến về Draft rồi sửa tại chỗ. Mọi phương án hủy, gửi lại và mở lại quyết định cần audit và version guard khi triển khai.
 
 ### Guard khi xuất bản
 
@@ -161,7 +161,7 @@ nay tách thành xóa/riêng tư/gỡ theo PUB-04/05.
 | r2 được xuất bản thay r1 | r2 | Mục tuyển chọn tạm ngừng; chờ biên tập chọn r2 |
 | Tác giả rút tác phẩm | Không trả văn bản công khai tại Vink | Không hiển thị tuyển chọn; xử lý các bản sao theo policy thu hồi |
 
-Pilot chưa mở kho phiên bản công khai. Lịch sử revision và quyết định tuyển chọn vẫn được giữ theo quyền/retention đã chốt. Cách tách editing head và publication có điểm tương đồng với ADR 0054 của Cantos, nhưng thiết kế và mức hoàn thiện của Vink được quyết định riêng. [C7]
+Pilot chưa mở kho phiên bản công khai. Lịch sử revision và quyết định tuyển chọn vẫn được giữ theo quyền/retention đã chốt. Cách tách editing head và publication có điểm tương đồng với ADR 0054 của Cantos, nhưng thiết kế và mức hoàn thiện của Vink được quyết định riêng. [C7](../references/sources.md)
 
 ## 4. Các bất biến và giới hạn kiểm chứng
 
@@ -174,7 +174,7 @@ chứng **model**, chưa phải bằng chứng code hay PostgreSQL.
 
 **Tiến triển cần điều kiện vận hành:** PendingAI phải được worker/watchdog đẩy tiếp khi retry/deadline hết; HumanReview phải có người phụ trách và khung xử lý được thông báo. Một queue có dữ liệu không chứng minh rằng người dùng sẽ được giải quyết. Thời gian chờ là chỉ số cần đo trong pilot.
 
-Quint phân biệt safety và liveness; liveness thường cần temporal properties và giả định fairness. Model chỉ có giá trị trong phạm vi đã mô tả và phương pháp chạy được ghi lại. Không dùng câu “đã chứng minh không bao giờ lỗi” cho code hay PostgreSQL chỉ vì simulation PASS. [T8], [C8]
+Quint phân biệt safety và liveness; liveness thường cần temporal properties và giả định fairness. Model chỉ có giá trị trong phạm vi đã mô tả và phương pháp chạy được ghi lại. Không dùng câu “đã chứng minh không bao giờ lỗi” cho code hay PostgreSQL chỉ vì simulation PASS. [T8, C8](../references/sources.md)
 
 ## 5. Quyết định về thu hồi và đồng bộ cần viết rõ
 
@@ -225,12 +225,3 @@ Mỗi spike cần ghi phiên bản, môi trường, kịch bản, kết quả qu
 | M4 — Mở rộng | Nhiều chương nâng cao, margin notes, coach, Cantos handoff theo nhu cầu | Mỗi phần có usage case, owner, quyền dữ liệu và thử nghiệm riêng |
 
 Không ấn định số tuần hoặc ngày ra mắt trước khi biết số người vận hành, phạm vi UI headless và kết quả spike. Với đội nhỏ, giảm phạm vi chức năng trước khi giảm các bảo đảm về bản thảo, quyền và xuất bản đúng phiên bản.
-
-## 8. Những tài liệu nên viết sau bộ này
-
-Sau review/spikes: ADR content ownership và identity; schema tài liệu editor và migration strategy; API contracts/fixtures; publication/moderation transition rules; một hoặc hai model Quint tập trung; runbook moderation/backup/restore. Mỗi tài liệu gắn với quyết định đã chốt, tránh sinh đồng thời một bộ đặc tả lớn chưa có cơ sở.
-
-[C6]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/services/cantos-server/contracts/auth/identity-auth/v1/README.md
-[C7]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/docs/decisions/0054-publication-generation-and-access.md
-[C8]: https://github.com/loveoverflowcom/cantos/blob/a8e2b6f40b58e0e72a2bdab2d4f44240cb6a0330/docs/decisions/0027-quint-executable-behavior.md
-[T8]: https://quint.sh/docs/checking-properties

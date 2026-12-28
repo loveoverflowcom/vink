@@ -1,4 +1,29 @@
 /* R9 is consumed only by Preview until a product adapter exists. */
+/* The “Chi tiết lưu” disclosure that will open the history; the product editor has its own menu. */
+.vk-editor-tools[open] { flex-basis: 100%; }
+.vk-editor-tools > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--vk-space-2);
+  inline-size: fit-content;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  padding: var(--vk-space-2) var(--vk-space-3);
+  border-radius: var(--vk-radius-full);
+  color: var(--vk-primary);
+  font-weight: var(--vk-type-label-weight);
+  list-style: none;
+  cursor: pointer;
+}
+.vk-editor-tools > summary::-webkit-details-marker { display: none; }
+.vk-editor-tools > summary:hover { background: var(--vk-state-hover); }
+.vk-editor-tools > summary:active { background: var(--vk-state-pressed); }
+.vk-editor-tools > summary:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
+.vk-editor-tools__content > p { margin: 0; color: var(--vk-on-surface-variant); overflow-wrap: break-word; }
+@media (forced-colors: active) {
+  .vk-editor-tools > summary:focus-visible { outline-color: Highlight; }
+}
 .vk-editor-tools > summary:has(.vk-editor-tools__dot) { position: relative; }
 .vk-editor-tools__dot {
   position: absolute;

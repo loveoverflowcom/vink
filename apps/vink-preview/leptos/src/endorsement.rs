@@ -606,7 +606,8 @@ mod tests {
         }
         let saved = Owner::new().with(|| save_pair("saved").to_html());
         assert!(
-            saved.contains("aria-pressed=\"true\"") && saved.contains("data-icon=\"bookmark\""),
+            saved.contains("aria-pressed=\"true\"")
+                && saved.contains("data-icon=\"bookmark-border\""),
             "{saved}"
         );
         let refused = Owner::new().with(|| save_pair("refused").to_html());

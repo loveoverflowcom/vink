@@ -1,3 +1,7 @@
+use tracing::instrument::WithSubscriber;
+use tracing_subscriber::layer::SubscriberExt;
+
+use super::super::analytics_search::Statements;
 use super::*;
 
 const AUDIT: &str = "/api/v1/staff/system/audit";
@@ -81,7 +85,29 @@ async fn staff_system_audit_is_authorized_paginated_and_redacted(pool: PgPool) {
         assert_eq!(items[0]["action_kind"], expected);
         assert_eq!(items[0]["actor_id"], STAFF_ACTOR.to_string());
         assert_eq!(items[0]["occurred_at"], "2026-12-04T10:00:00Z");
-        assert_eq!(items[0].as_object().unwrap().len(), 7);
+        let mut fields: Vec<_> = items[0].as_object().unwrap().keys().collect();
+        fields.retain(|field| *field != "target_person");
+        fields.sort();
+        assert_eq!(
+            fields,
+            [
+                "action_kind",
+                "actor",
+                "actor_id",
+                "actor_role",
+                "occurred_at",
+                "related_id",
+                "result",
+                "target_id",
+                "target_type"
+            ]
+        );
+        let acted_on = items[0].get("target_person").map(|p| &p["principal_id"]);
+        let expected_person = json!(author);
+        assert_eq!(
+            acted_on,
+            (expected == "seat_added").then_some(&expected_person)
+        );
         let wire = page.to_string();
         for private in [
             REASON,
@@ -130,6 +156,13 @@ async fn staff_system_audit_is_authorized_paginated_and_redacted(pool: PgPool) {
     ))
     .unwrap();
     fixture["items"][0]["actor_id"] = json!(STAFF_ACTOR);
+    let name: String = sqlx::query_scalar("SELECT display_name FROM principals WHERE id = $1")
+        .bind(STAFF_ACTOR)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    fixture["items"][0]["actor"] =
+        json!({"principal_id":STAFF_ACTOR,"display_name":name,"standing":"active"});
     assert_eq!(page, fixture);
     for suffix in [
         "target_type=draft",
@@ -146,6 +179,55 @@ async fn staff_system_audit_is_authorized_paginated_and_redacted(pool: PgPool) {
     }
     let (_, outside) = get(&app, &format!("{AUDIT}?until=2026-12-04T10:00:00Z")).await;
     assert!(outside["items"].as_array().unwrap().is_empty());
+}
+
+/// #1349 AC-08: naming everyone on a full page costs the same statements as naming one person.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_system_audit_names_a_full_page_in_constant_statements(pool: PgPool) {
+    let app = app(&pool).await;
+    seat(&pool, STAFF_ACTOR).await;
+    for sql in [
+        "INSERT INTO principals(id,display_name) SELECT md5('audit-'||n)::uuid,'Người '||n FROM generate_series(1,200) n",
+        // One Admin acts on themselves a hundred times, then a hundred Admins on a hundred others.
+        "INSERT INTO moderation_admin_audit(id,operator,action,principal_id,admin_id,created_at)
+         SELECT gen_random_uuid(),'test','add',md5('audit-1')::uuid,md5('audit-1')::uuid,'2026-12-05' FROM generate_series(1,100)",
+        "INSERT INTO moderation_admin_audit(id,operator,action,principal_id,admin_id,created_at)
+         SELECT gen_random_uuid(),'test','add',md5('audit-'||n+100)::uuid,md5('audit-'||n)::uuid,'2026-12-06' FROM generate_series(1,100) n",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let statements = Statements::default();
+    let dispatch = tracing::Dispatch::new(tracing_subscriber::registry().with(statements.clone()));
+    let mut sent = Vec::new();
+    for (day, people) in [(5, 1), (6, 200)] {
+        let next = day + 1;
+        let path = format!(
+            "{AUDIT}?from=2026-12-0{day}T00:00:00Z&until=2026-12-0{next}T00:00:00Z&limit=100"
+        );
+        let (status, page) = async {
+            // Warm the connection and sqlx's lazy callsites under this subscriber first.
+            get(&app, &path).await;
+            tracing::callsite::rebuild_interest_cache();
+            *statements.0.lock().unwrap() = 0;
+            get(&app, &path).await
+        }
+        .with_subscriber(dispatch.clone())
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let items = page["items"].as_array().unwrap();
+        assert_eq!(items.len(), 100);
+        let mut named = std::collections::BTreeSet::new();
+        for item in items {
+            for (person, id) in [("actor", "actor_id"), ("target_person", "target_id")] {
+                assert_eq!(item[person]["principal_id"], item[id]);
+                named.insert(item[person]["display_name"].as_str().unwrap());
+            }
+        }
+        assert_eq!(named.len(), people);
+        sent.push(*statements.0.lock().unwrap());
+    }
+    assert!(sent[0] > 0, "the page itself sends statements");
+    assert_eq!(sent[0], sent[1]);
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

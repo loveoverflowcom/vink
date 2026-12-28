@@ -34,6 +34,8 @@ message ReaderWork {
 message ReaderReviewWithdrawn {
   string work_id = 1;
   string author_name = 2;
+  // "bot" only for a non-retired bot author; absent for members and retired accounts.
+  optional string account_kind = 3;
 }
 
 // Answer of `GET /api/v1/works/{work_id}/reader` (`status` in JSON).
@@ -70,6 +72,8 @@ message RequestPublicRequest {
   optional string command_key = 1;
   optional string revision_id = 2;
   optional int64 expected_generation = 3;
+  // Required for bots ("moderator" or "admin"), forbidden for members.
+  optional string review_level = 4;
 }
 
 // Answer of `POST …/publication/request-public`. A replay carries no ticket.
@@ -79,6 +83,8 @@ message RequestPublicReceipt {
   int64 generation = 3;
   optional string ticket_id = 4;
   bool replayed = 5;
+  // Bot only. Effective level at acceptance, including on replay.
+  optional string review_level = 6;
 }
 
 // Request of `POST …/publication/set-private` and `POST /api/v1/works/{work_id}/delete`.
@@ -122,6 +128,7 @@ message AuthorRevision {
   optional int64 decision_version = 9;
   optional string metadata_snapshot_id = 10;
   string created_at_rfc3339 = 11;
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 12;
 }
 
 // An evaluation still open for one revision.
@@ -141,6 +148,15 @@ message AuthorPublicationState {
   optional PublicPointer pointer = 6;
   repeated AuthorRevision revisions = 7;
   optional OpenTicket open_ticket = 8;
+  // Bot only: effective minimum for this work across revisions.
+  optional string review_level = 9;
+}
+
+// The Moderator who made a work decision, as the author of that work may see them: the current
+// public pen name and avatar only. Never an account ID, a handle or a profile link.
+message WorkDecisionReviewer {
+  string pen_name = 1;
+  optional vink.product.common.v1.AvatarRef avatar = 2;
 }
 
 // One concluded decision as its author may see it.
@@ -155,6 +171,12 @@ message AuthorWorkDecision {
   optional string reason_message = 8;
   optional string reason_code = 9;
   string decided_at_rfc3339 = 10;
+  // "bot", "moderator" or "admin". Absent when the source is not recorded (legacy bootstrap):
+  // never read an absent source as a bot.
+  optional string decided_by = 11;
+  // Member authors only, with a current public Moderator profile.
+  optional WorkDecisionReviewer reviewer = 12;
+  optional vink.product.common.v1.WorkRejectionKind reason_kind = 13;
 }
 
 // One appeal of the author.

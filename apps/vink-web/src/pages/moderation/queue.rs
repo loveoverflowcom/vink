@@ -1,5 +1,5 @@
 //! The queue: oldest first, more pages as the reader nears the end, refreshed on return.
-use super::state::{Joined, Queue as Loaded, Stage, stage};
+use super::state::{Joined, Queue as Loaded, Stage, stage, take};
 use super::{Refused, Viewer, author, keep_fresh, title_or_untitled};
 use crate::contract::ApiError;
 use crate::contract::work_cases::WorkCase;
@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use std::cell::RefCell;
 use vink_patterns::{AuthorIdentity, TimeMode, Timestamp};
 use vink_ui::{
-    BackLink, Button, ButtonVariant, HeadingLevel, Icon, IconName, IconSize, LoadingIndicator,
+    BackLink, Button, ButtonVariant, HeadingLevel, Icon, IconName, IconSize, LoadingView,
 };
 
 /// Where the reader left the queue: opaque IDs only, in memory, for the same session scope.
@@ -57,7 +57,7 @@ pub(super) fn Queue(viewer: Viewer, refused: Refused) -> impl IntoView {
         .with_borrow_mut(Option::take)
         .filter(|left| viewer.with_value(|viewer| viewer.scope == left.scope));
 
-    let outcome = viewer.with_value(|viewer| super::outcome::take(&viewer.scope));
+    let outcome = viewer.with_value(|viewer| take(&viewer.scope));
     let finished = outcome.is_some();
 
     let read = move |pages: usize, focus: Option<String>| {
@@ -206,7 +206,7 @@ pub(super) fn Queue(viewer: Viewer, refused: Refused) -> impl IntoView {
                 </ul>
                 <div class="vk-mod-end" node_ref=end>
                     {move || match load.get() {
-                        Load::More => view! { <LoadingIndicator label="Đang tải thêm" /> }.into_any(),
+                        Load::More => view! { <LoadingView label="Đang tải thêm" /> }.into_any(),
                         Load::MoreFailed => view! {
                             <p role="alert">"Chưa tải được phần tiếp theo."</p>
                             <Button id="mod-queue-more-retry" variant=ButtonVariant::Tonal leading=IconName::Refresh

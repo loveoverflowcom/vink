@@ -167,7 +167,7 @@ class ReaderProductPreviewTest {
 
         // 4. ReviewWithdrawn
         onNodeWithTag("reader-scenario:review_withdrawn").performScrollTo().performClick()
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Bản này đã bị gỡ sau khi kiểm duyệt.").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Bản này đã bị gỡ sau kiểm duyệt").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("reader-review-withdrawn").assertExists()
         textUnder("reader-review-withdrawn", "Nhật Ánh")
         onNodeWithTag("reader-paper").assertDoesNotExist()
@@ -252,7 +252,7 @@ class ReaderProductPreviewTest {
         onNodeWithTag("reader-scenario:published_to_review_withdrawn").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Mưa trên phố cũ").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithContentDescription("Làm mới").performClick()
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Bản này đã bị gỡ sau khi kiểm duyệt.").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Bản này đã bị gỡ sau kiểm duyệt").fetchSemanticsNodes().isNotEmpty() }
         textUnder("reader-preview-meta", "reads: 2")
         textUnder("reader-review-withdrawn", "Nhật Ánh")
         onNodeWithTag("reader-paper").assertDoesNotExist()

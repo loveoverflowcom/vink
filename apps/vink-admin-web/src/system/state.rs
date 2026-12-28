@@ -4,9 +4,10 @@
 use serde::Serialize;
 
 use crate::api::{
-    self, Automation, EvaluatorReadiness, SystemAuditEvent, WorkReviewPolicy,
+    self, Automation, EvaluatorReadiness, PersonRef, SystemAuditEvent, WorkReviewPolicy,
     encode_query_component,
 };
+use crate::ask::Ask;
 
 /// Rows per Nhật ký page (the App accepts 1–100, default 50).
 pub const AUDIT_PAGE_SIZE: u8 = 25;
@@ -56,40 +57,30 @@ impl AutomationIntent {
         }
     }
 
-    pub fn confirm_title(self) -> String {
+    /// What the Admin signs in again for.
+    pub fn task(self) -> String {
         match self {
-            Self::Pause => "Dừng khẩn cấp tự động duyệt?".into(),
-            Self::Resume => "Bật lại tự động duyệt?".into(),
-            Self::Policy(policy) => {
-                format!("Chuyển chế độ duyệt Works sang “{}”?", policy_label(policy))
-            }
+            Self::Policy(policy) => format!("{}: {}", self.ask().task(), policy_label(policy)),
+            _ => self.ask().task(),
         }
     }
 
-    pub fn confirm_context(self) -> String {
+    pub const fn ask(self) -> Ask {
         match self {
-            Self::Pause => "Lượt gửi mới và việc tự động đang chờ chuyển sang hàng chờ người duyệt. Kết quả đang chạy mất hiệu lực. Dừng khẩn cấp không cần xác thực lại.".into(),
-            Self::Resume => "Chỉ áp dụng cho lượt gửi mới; việc đã chuyển cho người duyệt vẫn ở hàng chờ. Thao tác này cần xác thực trong 5 phút gần nhất.".into(),
-            Self::Policy(WorkReviewPolicy::Human) => "Mọi lượt gửi Works mới vào hàng chờ người duyệt. Dùng phiên quản trị hiện tại.".into(),
-            Self::Policy(_) => "Áp dụng cho lượt gửi Works mới khi tự động duyệt đang bật. Evaluator chưa sẵn sàng thì lượt gửi vẫn vào hàng chờ người. Thao tác này cần xác thực trong 5 phút gần nhất.".into(),
+            Self::Pause => Ask::PauseAutomation,
+            Self::Resume => Ask::ResumeAutomation,
+            Self::Policy(_) => Ask::ReviewPolicy,
         }
     }
 
     pub fn success_message(self) -> String {
         match self {
-            Self::Pause => "Đã dừng tự động duyệt. Lượt gửi mới chờ người duyệt.".into(),
-            Self::Resume => "Đã bật lại tự động duyệt cho lượt gửi mới.".into(),
+            Self::Pause => "Đã dừng tự động duyệt.".into(),
+            Self::Resume => "Đã chạy lại tự động duyệt.".into(),
             Self::Policy(policy) => {
-                format!(
-                    "Đã chuyển chế độ duyệt Works sang “{}”.",
-                    policy_label(policy)
-                )
+                format!("Đã đổi chế độ duyệt sang “{}”.", policy_label(policy))
             }
         }
-    }
-
-    pub const fn danger(self) -> bool {
-        matches!(self, Self::Pause)
     }
 }
 
@@ -185,9 +176,9 @@ pub const fn policy_label(policy: WorkReviewPolicy) -> &'static str {
 
 pub const fn policy_help(policy: WorkReviewPolicy) -> &'static str {
     match policy {
-        WorkReviewPolicy::Ai => "Evaluator quyết định; kết quả không chắc chắn chuyển người duyệt.",
-        WorkReviewPolicy::Human => "Mọi lượt gửi vào hàng chờ người duyệt.",
-        WorkReviewPolicy::Hybrid => "Evaluator đề xuất, người duyệt xử lý các ca cần xem.",
+        WorkReviewPolicy::Ai => "AI quyết định, trừ bài AI chưa chắc chắn.",
+        WorkReviewPolicy::Human => "Người duyệt xem mọi bài.",
+        WorkReviewPolicy::Hybrid => "AI xét trước, người duyệt xem bài cần xem thêm.",
     }
 }
 
@@ -249,22 +240,6 @@ pub fn routing_reason(automation: &Automation) -> Option<&'static str> {
             "Evaluator chưa sẵn sàng nên lượt gửi mới vào hàng chờ người; lỗi hay hết thời gian của evaluator không bao giờ tự duyệt.",
         ),
         None => None,
-    }
-}
-
-/// Validates the automation reason (`DecisionReason::parse` in `services/vink-app`).
-pub fn reason_error(raw: &str) -> Option<&'static str> {
-    if raw.trim().is_empty() {
-        return Some("Nhập lý do để lưu vào nhật ký quản trị.");
-    }
-    crate::moderation::state::decision_reason_error(raw)
-}
-
-pub fn window_label(seconds: i64) -> String {
-    if seconds > 0 && seconds % 60 == 0 {
-        format!("{} phút", seconds / 60)
-    } else {
-        format!("{seconds} giây")
     }
 }
 
@@ -351,21 +326,71 @@ pub fn result_label(raw: &str) -> String {
     }
 }
 
-/// Where an audit target can be opened in Vink Admin, if it can.
+/// Tone of a result chip; the words carry the meaning.
+pub fn result_tone(raw: &str) -> &'static str {
+    match raw {
+        "approved" | "reversed" | "enabled" | "actioned" => "ok",
+        "rejected" => "danger",
+        "paused" | "escalated" | "needs_admin" => "warn",
+        _ => "neutral",
+    }
+}
+
+/// `0192f9c4…a7be`: enough of an identifier to recognise it.
+pub fn short_id(raw: &str) -> String {
+    let count = raw.chars().count();
+    if count <= 13 {
+        return raw.to_owned();
+    }
+    let head: String = raw.chars().take(8).collect();
+    let tail: String = raw.chars().skip(count - 4).collect();
+    format!("{head}…{tail}")
+}
+
+/// The role the source row recorded for the actor.
+pub fn actor_role_label(raw: &str) -> &str {
+    match raw {
+        "admin" => "Admin",
+        "moderator" => "Moderator",
+        "author" => "Tác giả",
+        other => other,
+    }
+}
+
+/// Where the target of a row opens in Vink Admin, if it can. A work revision opens the page of
+/// its work, which the row names as the related item.
 pub fn target_href(event: &SystemAuditEvent) -> Option<String> {
-    let id = event.target_id.as_deref()?;
-    let encoded = encode_query_component(id);
+    let encoded = |id: &Option<String>| id.as_deref().map(encode_query_component);
     match event.target_type.as_str() {
-        "appeal" => Some(format!("/moderation/appeals/{encoded}")),
-        "comment" => Some(format!("/moderation/comments/{encoded}")),
+        "appeal" => encoded(&event.target_id).map(|id| format!("/moderation/appeals/{id}")),
+        "comment" => encoded(&event.target_id).map(|id| format!("/moderation/comments/{id}")),
+        "work_revision" => encoded(&event.related_id).map(|id| format!("/moderation/works/{id}")),
         _ => None,
     }
 }
 
+/// The evaluator as one word an Admin can act on: the App saying it has none is “Không có”,
+/// an App that did not say is “Chưa đọc được”.
+pub fn evaluator_fact(readiness: Option<EvaluatorReadiness>) -> &'static str {
+    match readiness {
+        Some(EvaluatorReadiness::NotConfigured) => "Không có",
+        Some(EvaluatorReadiness::Mock536) => "Kịch bản mẫu, không phải AI thật",
+        Some(EvaluatorReadiness::OpenAiUnqualified) => "OpenAI, chưa qua bộ đánh giá tiếng Việt",
+        Some(EvaluatorReadiness::Qualified182) => "Đã đủ điều kiện",
+        None => UNREAD,
+    }
+}
+
+/// A value the App did not give. Never “Không có” and never 0.
+pub const UNREAD: &str = "Chưa đọc được";
+
 /// The filter fields as the Admin typed them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AuditFilter {
-    pub actor: String,
+    /// The person chosen from the list; only their ID is sent.
+    pub actor: Option<PersonRef>,
+    /// Typed into the picker and not chosen yet.
+    pub actor_text: String,
     pub action_kind: Option<String>,
     pub target_type: Option<String>,
     /// `YYYY-MM-DD`, inclusive, UTC.
@@ -437,13 +462,10 @@ impl AuditFilter {
     pub fn validate(&self) -> Result<AuditQuery, FilterErrors> {
         let mut errors = FilterErrors::default();
         let mut pairs = Vec::new();
-        let actor = self.actor.trim();
-        if !actor.is_empty() {
-            if is_uuid(actor) {
-                pairs.push(("actor", actor.to_ascii_lowercase()));
-            } else {
-                errors.actor = Some("Nhập mã người thực hiện dạng UUID.");
-            }
+        match &self.actor {
+            Some(person) => pairs.push(("actor", person.principal_id.clone())),
+            None if self.actor_text.trim().is_empty() => {}
+            None => errors.actor = Some("Chọn một người trong danh sách."),
         }
         if let Some(action) = self
             .action_kind
@@ -486,12 +508,12 @@ fn parse_day(raw: &str, error: &mut Option<&'static str>) -> Option<Day> {
     }
     let day = Day::parse(raw);
     if day.is_none() {
-        *error = Some("Nhập ngày dạng YYYY-MM-DD (theo UTC).");
+        *error = Some("Viết theo dạng 2026-12-26.");
     }
     day
 }
 
-fn is_uuid(raw: &str) -> bool {
+pub(super) fn is_uuid(raw: &str) -> bool {
     raw.len() == 36
         && raw.char_indices().all(|(i, c)| match i {
             8 | 13 | 18 | 23 => c == '-',
@@ -682,7 +704,15 @@ mod tests {
     #[test]
     fn audit_filter_builds_the_app_query_with_inclusive_utc_days() {
         let filter = AuditFilter {
-            actor: " 44444444-4444-4444-8444-44444444444A ".into(),
+            actor: Some(PersonRef {
+                principal_id: "44444444-4444-4444-8444-44444444444a".into(),
+                display_name: "Bùi Đăng Khoa".into(),
+                handle: Some("khoa".into()),
+                avatar: None,
+                // An account deleted after it was chosen still filters by its ID.
+                standing: "deleted".into(),
+            }),
+            actor_text: "Bùi".into(),
             action_kind: Some("work_policy_changed".into()),
             target_type: Some("automation".into()),
             from: "2026-11-30".into(),
@@ -716,7 +746,7 @@ mod tests {
     #[test]
     fn audit_filter_refuses_what_the_app_would_refuse() {
         let bad = AuditFilter {
-            actor: "Quản trị viên".into(),
+            actor_text: "Quản trị viên".into(),
             from: "2027-02-29".into(),
             until: "2026-13-01".into(),
             ..AuditFilter::default()
@@ -749,8 +779,12 @@ mod tests {
         assert_eq!(target_label("work_revision"), "Phiên bản tác phẩm");
         assert_eq!(result_label("human"), "Chế độ Thủ công");
         assert_eq!(result_label("weird"), "weird");
-        assert_eq!(window_label(300), "5 phút");
-        assert_eq!(window_label(90), "90 giây");
+        assert_eq!(actor_role_label("author"), "Tác giả");
+        assert_eq!(
+            evaluator_fact(Some(EvaluatorReadiness::NotConfigured)),
+            "Không có"
+        );
+        assert_eq!(evaluator_fact(None), "Chưa đọc được");
         let rows = audit_rows(
             25,
             vec![SystemAuditEvent {
@@ -761,12 +795,24 @@ mod tests {
                 target_id: Some("a/b".into()),
                 related_id: None,
                 result: None,
+                actor: None,
+                actor_role: None,
+                target_person: None,
             }],
         );
         assert_eq!(rows[0].key, "audit-25");
         assert_eq!(
             target_href(&rows[0].event).as_deref(),
             Some("/moderation/appeals/a%2Fb")
+        );
+        let revision = SystemAuditEvent {
+            target_type: "work_revision".into(),
+            related_id: Some("w1".into()),
+            ..rows[0].event.clone()
+        };
+        assert_eq!(
+            target_href(&revision).as_deref(),
+            Some("/moderation/works/w1")
         );
     }
 
@@ -785,6 +831,9 @@ mod tests {
                     target_id: None,
                     related_id: None,
                     result: None,
+                    actor: None,
+                    actor_role: None,
+                    target_person: None,
                 }],
             ),
             next_cursor: cursor.map(str::to_owned),

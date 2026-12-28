@@ -53,7 +53,9 @@ class DiagnosticActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            DiagnosticHost(model)
+            CompositionLocalProvider(LocalEditorBack provides { action ->
+                androidx.activity.compose.BackHandler(onBack = action)
+            }) { DiagnosticHost(model) }
         }
     }
 

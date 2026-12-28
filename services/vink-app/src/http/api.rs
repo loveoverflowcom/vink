@@ -246,7 +246,9 @@ pub fn routes(state: AppState) -> Router<AppState> {
 }
 
 /// CSRF/Origin seam for unsafe methods: browsers always send `Origin` on PUT/POST, so a missing
-/// or foreign origin is refused before any use case runs.
+/// or foreign origin is refused before any use case runs. Only a bot that Identity confirmed for
+/// `automation` in this request may omit `Origin` (#1280): it sends no cookie, so there is no
+/// ambient credential to forge a request with. An `Origin` it does send must still match.
 async fn require_same_origin(
     State(state): State<AppState>,
     request: Request,
@@ -263,7 +265,9 @@ async fn require_same_origin(
     let allowed = origins.next().and_then(|value| value.to_str().ok())
         == Some(&*state.public_origin)
         && origins.next().is_none();
-    if allowed {
+    let program = super::automation::actor(request.extensions()).is_some()
+        && !request.headers().contains_key(header::ORIGIN);
+    if allowed || program {
         next.run(request).await
     } else {
         (
@@ -537,12 +541,16 @@ async fn capture_snapshot(
 
 async fn request_public(
     State(state): State<AppState>,
+    automation: Option<axum::Extension<super::automation::AutomationActor>>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
     body: Result<WireBody<RequestPublicRequest>, WireBodyRejection>,
 ) -> Result<Wired<RequestPublicResponse>, ApiError> {
     let work = work_id(&raw)?;
     let request = wire_body(body)?;
+    if request.review_level.is_some() && automation.is_none() && actor.is_some() {
+        return Err(ApiError::Forbidden);
+    }
     request_public_for(&state, actor, work, request)
         .await
         .map(Wired)
@@ -556,6 +564,9 @@ async fn submit_legacy(
 ) -> Result<Json<RequestPublicResponse>, ApiError> {
     let work = work_id(&raw)?;
     let request = json_body(body)?;
+    if request.review_level.is_some() && actor.is_some() {
+        return Err(ApiError::Forbidden);
+    }
     request_public_for(&state, actor, work, request)
         .await
         .map(Json)
@@ -571,17 +582,36 @@ async fn request_public_for(
         field: "revision_id",
         message: "revision_id must be a valid UUID".into(),
     })?;
-    let outcome = state
-        .vink
-        .request_public(
-            actor,
-            work,
-            &request.command_key,
-            rev,
-            request.expected_generation,
-        )
-        .await?;
+    let level = request
+        .review_level
+        .as_deref()
+        .map(|raw| {
+            crate::domain::moderation::ReviewLevel::parse(raw)
+                .filter(|level| level.requires_human())
+                .ok_or(ApiError::Validation {
+                    field: "review_level",
+                    message: "review_level must be moderator or admin".into(),
+                })
+        })
+        .transpose()?;
+    let key = &request.command_key;
+    let generation = request.expected_generation;
+    let outcome = match level {
+        Some(level) => {
+            state
+                .vink
+                .request_public_with_level(actor, work, key, rev, generation, level)
+                .await?
+        }
+        None => {
+            state
+                .vink
+                .request_public(actor, work, key, rev, generation)
+                .await?
+        }
+    };
     Ok(RequestPublicResponse {
+        review_level: outcome.review_level.map(|level| level.as_str()),
         outcome: outcome.outcome.as_str(),
         revision_id: request.revision_id,
         generation: outcome.generation.get(),
@@ -681,20 +711,26 @@ async fn get_author_work_review(
         decisions: review
             .decisions
             .into_iter()
-            .map(|decision| AuthorWorkDecisionView {
-                revision_id: decision.revision_id,
-                decision_version: decision.decision_version,
-                outcome: decision.detail.outcome,
-                is_current: decision.detail.is_current,
-                action_required: decision.detail.action_required,
-                can_appeal: decision.detail.can_appeal,
-                reason_message: decision.detail.reason_message.clone(),
-                reason_code: decision.detail.reason_code.clone(),
-                reason: decision
-                    .detail
-                    .reason_message
-                    .or(decision.detail.reason_code),
-                decided_at: decision.detail.decided_at,
+            .map(|decision| {
+                let (decided_by, reviewer) = AuthorWorkDecisionView::source(decision.source);
+                AuthorWorkDecisionView {
+                    revision_id: decision.revision_id,
+                    decision_version: decision.decision_version,
+                    outcome: decision.detail.outcome,
+                    is_current: decision.detail.is_current,
+                    action_required: decision.detail.action_required,
+                    can_appeal: decision.detail.can_appeal,
+                    reason_kind: decision.reason_kind,
+                    reason_message: decision.detail.reason_message.clone(),
+                    reason_code: decision.detail.reason_code.clone(),
+                    reason: decision
+                        .detail
+                        .reason_message
+                        .or(decision.detail.reason_code),
+                    decided_at: decision.detail.decided_at,
+                    decided_by,
+                    reviewer,
+                }
             })
             .collect(),
         appeals: review.appeals.into_iter().map(AppealDto::from).collect(),
@@ -796,7 +832,8 @@ fn author_publication_state_view(
             crate::domain::publication::Moderation::NeedsAdmin => "needs_admin",
         };
 
-        let can_appeal = pub_facts.audience == crate::domain::publication::Audience::Public
+        let can_appeal = facts.owner_kind == crate::domain::principal::PrincipalKind::Member
+            && pub_facts.audience == crate::domain::publication::Audience::Public
             && pub_facts.lifecycle.is_active()
             && rev.moderation == crate::domain::publication::Moderation::Rejected
             && mod_decision
@@ -831,6 +868,13 @@ fn author_publication_state_view(
         };
         revisions.push(AuthorRevisionView {
             can_appeal,
+            reason_kind: match provenance {
+                Some(
+                    DecisionProvenance::Moderator { reason, .. }
+                    | DecisionProvenance::Admin { reason, .. },
+                ) => reason.kind(),
+                _ => None,
+            },
             decision_reason: reason_message.clone().or_else(|| reason_code.clone()),
             reason_message,
             reason_code,
@@ -855,6 +899,10 @@ fn author_publication_state_view(
         });
 
     Ok(AuthorPublicationState {
+        review_level: mod_facts
+            .min_review_level
+            .author_review_level(facts.owner_kind)
+            .map(|level| level.as_str()),
         work_id: work.to_string(),
         audience,
         lifecycle,

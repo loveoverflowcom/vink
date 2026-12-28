@@ -16,6 +16,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use sha2::{Digest, Sha256};
 
+use super::ids::PrincipalId;
+
 /// One `address/prefix` range. A bare address is a single host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cidr {
@@ -238,6 +240,31 @@ pub const GOOGLE_CANCEL: RateLimit = RateLimit {
     limit: 30,
     window_seconds: 15 * 60,
 };
+
+/// Bot tokens Identity refused, or that arrived in a refused shape (#1280). Its own bucket: a
+/// broken program never uses up the sign-in attempts of the people on its network.
+pub const AUTOMATION_REJECTED: RateLimit = RateLimit {
+    bucket: "automation.rejected",
+    limit: 30,
+    window_seconds: 15 * 60,
+};
+
+/// Write requests of one bot, all its tokens together (#1280 CHOICE-02 A).
+pub const AUTOMATION_WRITE: RateLimit = RateLimit {
+    bucket: "automation.write",
+    limit: 60,
+    window_seconds: 60,
+};
+
+/// Stored key of a principal in `bucket`, separate from every network key.
+pub fn principal_key(bucket: &str, principal: PrincipalId) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"vink-app/rate-limit/principal/v1\0");
+    hasher.update(bucket.as_bytes());
+    hasher.update([0]);
+    hasher.update(principal.as_uuid().as_bytes());
+    hasher.finalize().into()
+}
 
 /// Decision for one request, given the window's count INCLUDING this request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

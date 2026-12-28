@@ -102,6 +102,8 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
         sqlx::query("INSERT INTO moderation_grants(id,grantee_kind,grantee_id,capability,scope_kind,origin) VALUES($1,$2,$3,$4,'global',$5)")
             .bind(id).bind(kind).bind(grantee).bind(cap).bind(origin).execute(&pool).await.unwrap();
     }
+    sqlx::query("INSERT INTO moderation_directory_audit(id,admin_id,change,grant_id,created_at) SELECT gen_random_uuid(),$1,'granted',g,now() FROM unnest($2::uuid[]) g")
+        .bind(admin).bind([legacy[0], legacy[2]]).execute(&pool).await.unwrap();
     let role = |subject| format!("/members/{subject}/moderator");
     let expiry = (time::OffsetDateTime::now_utc() + time::Duration::days(1))
         .format(&time::format_description::well_known::Rfc3339)
@@ -199,6 +201,31 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
         .bind(Uuid::parse_str(appointment["grant_id"].as_str().unwrap()).unwrap()).bind(admin).fetch_all(&pool).await.unwrap();
     assert_eq!(events, ["appointed", "renewed", "revoked"]);
 
+    // Seats, grants, appointments and group membership name the person acted on; a group has none.
+    let audit = staff_resource(&app, "GET", "/system/audit", admin, None, StatusCode::OK).await;
+    let items = audit["items"].as_array().unwrap();
+    let event = |action: &str| items.iter().find(|e| e["action_kind"] == action).unwrap();
+    let person = |action: &str| event(action)["target_person"]["principal_id"].clone();
+    let grantee = |grant: Uuid| {
+        let created = items
+            .iter()
+            .find(|e| e["action_kind"] == "grant_created" && e["target_id"] == grant.to_string());
+        created.unwrap()["target_person"]["principal_id"].clone()
+    };
+    assert_eq!(grantee(legacy[0]), first.to_string());
+    assert_eq!(grantee(legacy[2]), Value::Null);
+    // The operator seated this Admin: the source names no actor, so no role is claimed.
+    let seated = event("seat_added");
+    assert!(seated["actor_id"].is_null() && seated.get("actor").is_none());
+    assert!(seated.get("actor_role").is_none());
+    assert_eq!(event("moderator_renewed")["actor_role"], "admin");
+    assert_eq!(person("seat_added"), admin.to_string());
+    assert_eq!(person("moderator_renewed"), first.to_string());
+    assert_eq!(person("group_member_added"), first.to_string());
+    assert_eq!(person("group_created"), Value::Null);
+    let seats = staff_resource(&app, "GET", "/admin-seats", admin, None, StatusCode::OK).await;
+    assert_eq!(seats[0]["principal_id"], admin.to_string());
+
     let page1 = staff_resource(&app, "GET", "/members?limit=1", admin, None, StatusCode::OK).await;
     let cursor = page1["next_cursor"].as_str().unwrap();
     let page2 = staff_resource(
@@ -245,6 +272,7 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
     assert_eq!(
         fields,
         [
+            "account_kind",
             "admin_seat",
             "appointment_expires_at",
             "appointment_id",
@@ -494,25 +522,48 @@ async fn no_path_gives_a_bot_a_moderation_role(owner: PgPool) {
     };
     let before = traces().await;
 
-    // Staff API.
-    for (path, body) in [
+    // An approval can hold the bot while waiting for its Admin (bot ID first).
+    // A role change that already holds the Admin must never wait for the bot.
+    let mut approving = owner.begin().await.unwrap();
+    let pid = backend_pid(&mut approving).await;
+    sqlx::query("SELECT id FROM principals WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *approving)
+        .await
+        .unwrap();
+    for (method, path, body, code) in [
         (
+            "POST",
             format!("/members/{id}/moderator"),
-            json!({"reason":"Bổ nhiệm thử"}),
+            Some(json!({"reason":"Bổ nhiệm thử"})),
+            "bot_role_forbidden",
         ),
         (
+            "POST",
             "/admin-seats".to_owned(),
-            json!({"principal_id":id,"reason":"Cấp ghế thử"}),
+            Some(json!({"principal_id":id,"reason":"Cấp ghế thử"})),
+            "bot_role_forbidden",
         ),
         (
+            "POST",
             format!("/moderation/groups/{group}/members"),
-            json!({"principal_id":id}),
+            Some(json!({"principal_id":id})),
+            "bot_role_forbidden",
+        ),
+        (
+            "DELETE",
+            format!("/moderation/groups/{group}/members/{id}"),
+            None,
+            "membership_unchanged",
         ),
     ] {
-        let refused =
-            staff_resource(&app, "POST", &path, admin, Some(body), StatusCode::CONFLICT).await;
-        assert_eq!(refused["error"]["code"], "bot_role_forbidden", "{path}");
+        let refused = tokio::select! {
+            response = staff_resource(&app, method, &path, admin, body, StatusCode::CONFLICT) => response,
+            () = wait_blocked_by(&owner, pid) => panic!("{path} waited for the bot while holding the Admin"),
+        };
+        assert_eq!(refused["error"]["code"], code, "{path}");
     }
+    approving.rollback().await.unwrap();
     // The legacy grant endpoint rejects all direct capability grants in V1.
     let refused = staff_resource(
         &app,

@@ -11,7 +11,7 @@ Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issu
 | Bài ẩn và bài đã xóa có trang thay thế trong Đã lưu (cả hai nơi) | `first_published_at` có nguồn `exact`. Mốc của con trỏ cũ (`legacy`) không chứng minh lần đầu | Giờ:phút, ngày/tháng/năm, không nhãn chữ (mô tả truy cập vẫn gọi “Đăng lần đầu”), bỏ khi không rõ mốc |
 | Đọc gần đây | `opened_at` của lượt đọc | “Đã đọc” + nhãn tương đối, đặt trên nhan đề |
 | Chuông, Inbox | `updated_at` của rollup và `revision_created_at` nếu có | Tương đối cho sự kiện, ngày lịch tạo bản chụp |
-| Chi tiết/lịch sử kiểm duyệt ([R8](../domains/publication/moderation-ux-r8.md)) | `decided_at` dưới kết quả khi có quyết định. `revision.created_at` cạnh link bản đã gửi. | “Quyết định lúc …” và “Tạo lúc …”, giờ:phút, ngày/tháng/năm. Không dùng nhãn “Thời điểm chụp bản / quyết định”. |
+| Chi tiết/lịch sử kiểm duyệt ([R8](../domains/publication/moderation-ux-r8.md)) | `decided_at` dưới tên người phản hồi, và ở mỗi hàng “Các lần trước”. Chưa có quyết định thì không hiện giờ. | “Phản hồi lúc HH:MM · DD/MM/YYYY”. Hàng cũ không có quyết định dùng `created_at`, trình đọc màn hình nghe “Tạo lúc”. Không dùng nhãn “Thời điểm chụp bản / quyết định”. |
 | Bản đã gửi | `revision.created_at` của bản đang đọc | “Tạo lúc …”, giờ:phút, ngày/tháng/năm |
 | Lượt xem | `counted_since` | Ngày báo cáo dd/mm/yyyy tại Asia/Ho_Chi_Minh theo VIEW-09/12 |
 | Auth | `expires_at` của challenge | Hạn giờ:phút địa phương. Timer giây điều khiển resend/hết hạn thuộc form |

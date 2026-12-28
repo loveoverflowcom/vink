@@ -2,6 +2,13 @@ syntax = "proto3";
 
 package vink.product.common.v1;
 
+// Explicit classification of a human rejection. Absence preserves legacy decisions.
+enum WorkRejectionKind {
+  WORK_REJECTION_KIND_UNSPECIFIED = 0;
+  WORK_REJECTION_KIND_POLICY = 1;
+  WORK_REJECTION_KIND_EDITORIAL = 2;
+}
+
 // Public preset avatar metadata resolved by App.
 message AvatarRef {
   string id = 1;
@@ -16,6 +23,9 @@ message PublicAuthorRef {
   string href = 3;
   optional AvatarRef avatar = 4;
   optional bool is_moderator = 5;
+  // "bot" when the author is a bot; omitted for members to keep existing bytes/ETags unchanged.
+  // Kept as text so older clients preserve unknown future values without turning them into member.
+  optional string account_kind = 6;
 }
 
 // Field-level submission issue returned on structured validation failures.
@@ -57,6 +67,8 @@ message ErrorBody {
   optional EndorsementObserved endorsement = 11;
   // `image_reference_unusable` only: the refused images among those the request named.
   repeated string asset_ids = 12;
+  // Only on bot submission limits. Pending slots also require a state change.
+  optional string retry_at_rfc3339 = 13;
 }
 
 // Tag identities stored on a draft, form then themes in the author's order.
@@ -107,6 +119,8 @@ message PublicWorkViews {
 // Author attribution label of a deleted or unavailable account.
 message AuthorLabel {
   string label = 1;
+  // "bot" only for non-retired bot attributions; always absent for deleted accounts and members.
+  optional string account_kind = 2;
 }
 
 // Additive author attribution (`kind` in JSON).

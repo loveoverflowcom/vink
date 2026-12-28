@@ -2,8 +2,7 @@ use std::collections::HashMap;
 
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
-    Link as UiLink,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, Link as UiLink, LinkButton,
 };
 
 use crate::{
@@ -516,7 +515,7 @@ pub(super) fn ActiveFeed(
         <div class="vk-feed-content" aria-busy=move || (phase.get() == Phase::Loading || appending.get() || refreshing.get()).to_string()>
             <crate::ui::RefreshProgress active=refreshing />
             {move || match phase.get() {
-                Phase::Loading => view! { <crate::ui::PendingList label="Đang tải tác phẩm…" shape=vink_ui::SkeletonShape::Card attr:data-feed-state="loading" /> }.into_any(),
+                Phase::Loading => view! { <crate::ui::PendingList label="Đang tải tác phẩm…" shape=vink_ui::SkeletonShape::WorkRow attr:data-feed-state="loading" /> }.into_any(),
                 Phase::Ready { has_following: false } if ids.with(Vec::is_empty) =>
                     view! { <NoFollows /> }.into_any(),
                 Phase::Ready { has_following: true } if ids.with(Vec::is_empty) => view! {
@@ -529,7 +528,7 @@ pub(super) fn ActiveFeed(
                 // A 401 already started a session check; its answer ends this mode for a
                 // guest. Only a session that stays active reaches the ordinary retry.
                 Phase::Expired if session.checking() => view! {
-                    <crate::ui::PendingList label="Đang kiểm tra phiên…" shape=vink_ui::SkeletonShape::Card attr:data-feed-state="checking" />
+                    <crate::ui::PendingList label="Đang kiểm tra phiên…" shape=vink_ui::SkeletonShape::WorkRow attr:data-feed-state="checking" />
                 }.into_any(),
                 Phase::Restricted => view! { <Restricted /> }.into_any(),
                 Phase::Disabled => view! { <FeedOff /> }.into_any(),
@@ -590,10 +589,9 @@ fn NoFollows() -> impl IntoView {
                 "Bạn chưa theo dõi tác giả nào."
             </Heading>
             <p class="vk-empty-state__message" role="status">"Khám phá những cây bút bạn yêu thích."</p>
-            <a class=ButtonVariant::Tonal.classes() href=author_search_href("", None)>
-                <Icon name=IconName::Search size=IconSize::Small />
-                <span class="vk-ui-button__label">"Khám phá tác giả"</span>
-            </a>
+            <LinkButton variant=ButtonVariant::Tonal leading=IconName::Search href=author_search_href("", None)>
+                "Khám phá tác giả"
+            </LinkButton>
         </div>
     }
 }

@@ -38,6 +38,9 @@ pub struct ReaderReviewWithdrawn {
     pub work_id: ::prost::alloc::string::String,
     #[prost(string, tag = "2")]
     pub author_name: ::prost::alloc::string::String,
+    /// "bot" only for a non-retired bot author; absent for members and retired accounts.
+    #[prost(string, optional, tag = "3")]
+    pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/works/{work_id}/reader` (`status` in JSON).
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -97,6 +100,9 @@ pub struct RequestPublicRequest {
     pub revision_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(int64, optional, tag = "3")]
     pub expected_generation: ::core::option::Option<i64>,
+    /// Required for bots ("moderator" or "admin"), forbidden for members.
+    #[prost(string, optional, tag = "4")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `POST …/publication/request-public`. A replay carries no ticket.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -111,6 +117,9 @@ pub struct RequestPublicReceipt {
     pub ticket_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(bool, tag = "5")]
     pub replayed: bool,
+    /// Bot only. Effective level at acceptance, including on replay.
+    #[prost(string, optional, tag = "6")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of `POST …/publication/set-private` and `POST /api/v1/works/{work_id}/delete`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -176,6 +185,12 @@ pub struct AuthorRevision {
     pub metadata_snapshot_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, tag = "11")]
     pub created_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "12"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// An evaluation still open for one revision.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -206,6 +221,18 @@ pub struct AuthorPublicationState {
     pub revisions: ::prost::alloc::vec::Vec<AuthorRevision>,
     #[prost(message, optional, tag = "8")]
     pub open_ticket: ::core::option::Option<OpenTicket>,
+    /// Bot only: effective minimum for this work across revisions.
+    #[prost(string, optional, tag = "9")]
+    pub review_level: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// The Moderator who made a work decision, as the author of that work may see them: the current
+/// public pen name and avatar only. Never an account ID, a handle or a profile link.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WorkDecisionReviewer {
+    #[prost(string, tag = "1")]
+    pub pen_name: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "2")]
+    pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
 }
 /// One concluded decision as its author may see it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -230,6 +257,19 @@ pub struct AuthorWorkDecision {
     pub reason_code: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, tag = "10")]
     pub decided_at_rfc3339: ::prost::alloc::string::String,
+    /// "bot", "moderator" or "admin". Absent when the source is not recorded (legacy bootstrap):
+    /// never read an absent source as a bot.
+    #[prost(string, optional, tag = "11")]
+    pub decided_by: ::core::option::Option<::prost::alloc::string::String>,
+    /// Member authors only, with a current public Moderator profile.
+    #[prost(message, optional, tag = "12")]
+    pub reviewer: ::core::option::Option<WorkDecisionReviewer>,
+    #[prost(
+        enumeration = "super::super::common::v1::WorkRejectionKind",
+        optional,
+        tag = "13"
+    )]
+    pub reason_kind: ::core::option::Option<i32>,
 }
 /// One appeal of the author.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

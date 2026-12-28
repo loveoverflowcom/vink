@@ -263,6 +263,7 @@ async fn test_request_public_and_ticket_creation(pool: PgPool) {
             .header(header::CONTENT_TYPE, MEDIA_TYPE_PROTOBUF)
             .body(Body::from(
                 publication_pb::RequestPublicRequest {
+                    review_level: None,
                     command_key: Some("pub-0000000r2".into()),
                     revision_id: Some(r2_str.clone()),
                     expected_generation: Some(2),
@@ -841,6 +842,7 @@ async fn upgrade_backfills_paired_state_for_old_pointers(pool: PgPool) {
     assert_eq!(private, ("private".into(), 1));
 
     legacy_standing_fixture(&pool).await;
+    legacy_review_level_fixture(&pool).await;
     sqlx::raw_sql(include_str!(
         "../../migrations/20261207000000_work_evaluator_message.sql"
     ))

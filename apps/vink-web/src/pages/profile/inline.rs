@@ -25,6 +25,16 @@ impl Policy {
         Self::FollowersCount,
         Self::Following,
     ];
+    /// What the policy guards.
+    #[cfg(any(test, feature = "browser"))]
+    pub(super) fn subject(self) -> &'static str {
+        match self {
+            Self::Bio => "Giới thiệu",
+            Self::FollowersList => "Danh sách người theo dõi",
+            Self::FollowersCount => "Số người theo dõi",
+            Self::Following => "Đang theo dõi",
+        }
+    }
     pub fn visibility(self, policies: Policies) -> Visibility {
         match self {
             Self::Bio => policies.bio,
@@ -67,17 +77,14 @@ impl Field {
             },
         }
     }
-    #[cfg(feature = "browser")]
+    #[cfg(any(test, feature = "browser"))]
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Name => "Bút danh",
             Self::Bio => "Giới thiệu",
-            Self::Policy(p) => match p {
-                Policy::Bio => "Giới thiệu",
-                Policy::FollowersList => "Danh sách người theo dõi",
-                Policy::FollowersCount => "Số người theo dõi",
-                Policy::Following => "Đang theo dõi",
-            },
+            // The text and its policy save apart, so a status or a retry must tell them apart.
+            Self::Policy(Policy::Bio) => "Quyền xem Giới thiệu",
+            Self::Policy(p) => p.subject(),
         }
     }
     fn stored(self, profile: &OwnProfile) -> Value {
@@ -550,6 +557,16 @@ mod tests {
         )))
         .unwrap()
     }
+    /// Every field saves on its own, so two of them can offer a retry at the same time.
+    #[test]
+    fn every_field_has_its_own_name() {
+        let fields = [Name, Bio]
+            .into_iter()
+            .chain(Policy::ALL.map(Field::Policy));
+        let names: std::collections::BTreeSet<_> = fields.map(Field::label).collect();
+        assert_eq!(names.len(), 2 + Policy::ALL.len());
+    }
+
     fn commit(e: &mut Editor, field: Field, text: &str) {
         e.input(field, text.into());
         e.commit(field);

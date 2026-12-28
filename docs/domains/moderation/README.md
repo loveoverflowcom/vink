@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kiểm duyệt.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -20,43 +20,32 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Admin tổng và moderator](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L172) · `ADM-01@r1` | Sản phẩm | PRODUCT_CONFIRMED | Lịch sử |
-| [Preset Moderator toàn Vink trên Product](../../../docs/decisions/proposals/moderation/ADM-01.r2.toml) · `ADM-01@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Bổ nhiệm Moderator toàn Vink V1 và huy hiệu công khai](../../../docs/decisions/proposals/moderation/ADM-01.r3.toml) · `ADM-01@r3` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/moderation/ADM-01.r3.toml) | Hiệu lực · mới nhất |
-| [Nhận ca](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L173) · `ADM-02@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Can thiệp](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L174) · `ADM-03@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Can thiệp](../../../docs/decisions/proposals/moderation/ADM-03.r2.toml) · `ADM-03@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Phản đối](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L175) · `ADM-04@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Lý do và kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/moderation/ADM-04.r2.toml) · `ADM-04@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Kết luận phản đối V1 và sửa sai chủ động](../../../docs/decisions/proposals/moderation/ADM-04.r3.toml) · `ADM-04@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Dừng tự động](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L176) · `ADM-05@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Điều tra riêng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L180) · `ADM-09@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Phạm vi đọc của kiểm duyệt (bỏ điều tra riêng)](../../../docs/decisions/proposals/moderation/ADM-09.r2.toml) · `ADM-09@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Mặc định và phạm vi](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L181) · `ADM-10@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Mặc định và phạm vi](../../../docs/decisions/proposals/moderation/ADM-10.r2.toml) · `ADM-10@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Ai được phản đối quyết định của admin](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L91) · `O-15@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Ai được phản đối quyết định của admin](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L189) · `O-15@r2` | Sản phẩm | OPEN | Hiệu lực |
-| [Admin là cấp kết luận cuối trong V1](../../../docs/decisions/proposals/moderation/O-15.r3.toml) · `O-15@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Thời hạn mặc định của grant và hồ sơ điều tra](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L191) · `O-18@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Kiểm duyệt bài bằng trợ lý AI, hiện dùng mock](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L36) · `USER-03@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [AI là luồng mặc định, không tự đặt SLA](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L38) · `USER-05@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Chế độ duyệt Works và đường chờ người](../../../docs/decisions/proposals/moderation/USER-05.r2.toml) · `USER-05@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Phản đối AI chuyển về admin, chưa gửi thật](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L39) · `USER-06@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [AI tự duyệt, admin cao hơn](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L47) · `USER-14@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Vink Admin và kiểm duyệt cộng đồng V1](../../../docs/decisions/proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) · `VDR-COMMUNITY-MODERATION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [OP-03 A · Khôi phục nhận xét đã ẩn do hậu kiểm](../../../docs/decisions/proposals/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml) · `VDR-MODERATION-COMMENT-RESTORE@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml) | Hiệu lực · mới nhất |
-| [Trang hữu hạn theo quyền hiện tại cho ca và phản đối](../../../docs/decisions/proposals/moderation/VDR-MODERATION-QUEUE-PAGINATION.r1.toml) · `VDR-MODERATION-QUEUE-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Mức duyệt theo tác phẩm và từ chối vì lý do biên tập cho bài bot](../../../docs/decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) · `VDR-REVIEW-LEVEL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [OP-05 A · Quyền gửi User Report V1](../../../docs/decisions/proposals/moderation/VDR-USER-REPORT-ADMISSION.r1.toml) · `VDR-USER-REPORT-ADMISSION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật](../../../docs/decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r1.toml) · `VDR-WORK-AI-MODERATION-PILOT@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật](../../../docs/decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) · `VDR-WORK-AI-MODERATION-PILOT@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Mock evaluator duyệt mặc định cho tác phẩm ở mọi môi trường, kể cả production (bootstrap)](../../../docs/decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r1.toml) · `VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Mock evaluator duyệt mặc định cho tác phẩm ở mọi môi trường, kể cả production (bootstrap)](../../../docs/decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r2.toml) · `VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Kiểm duyệt tác phẩm bằng OpenAI omni-moderation, bật bằng cấu hình](../../../docs/decisions/proposals/moderation/VDR-WORK-OPENAI-MODERATION.r1.toml) · `VDR-WORK-OPENAI-MODERATION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `ADM-01` | Bổ nhiệm Moderator toàn Vink V1 và huy hiệu công khai | Sản phẩm | [r3](../../decisions/proposals/moderation/ADM-01.r3.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/moderation/ADM-01.r3.toml) | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L172) PRODUCT_CONFIRMED · [r2](../../decisions/proposals/moderation/ADM-01.r2.toml) PENDING |
+| `ADM-02` | Nhận ca | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L173) PRODUCT_CONFIRMED | ≡ |  |
+| `ADM-03` | Can thiệp | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L174) PRODUCT_CONFIRMED | [r2](../../decisions/proposals/moderation/ADM-03.r2.toml) PENDING |  |
+| `ADM-04` | Phản đối | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L175) PRODUCT_CONFIRMED | [r3](../../decisions/proposals/moderation/ADM-04.r3.toml) PENDING · Kết luận phản đối V1 và sửa sai chủ động | [r2](../../decisions/proposals/moderation/ADM-04.r2.toml) PENDING |
+| `ADM-05` | Dừng tự động | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L176) PRODUCT_CONFIRMED | ≡ |  |
+| `ADM-09` | Điều tra riêng | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L180) PRODUCT_CONFIRMED | [r2](../../decisions/proposals/moderation/ADM-09.r2.toml) PENDING · Phạm vi đọc của kiểm duyệt (bỏ điều tra riêng) |  |
+| `ADM-10` | Mặc định và phạm vi | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L181) PRODUCT_CONFIRMED | [r2](../../decisions/proposals/moderation/ADM-10.r2.toml) PENDING |  |
+| `O-15` | Ai được phản đối quyết định của admin | Sản phẩm | [r2](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L189) OPEN | [r3](../../decisions/proposals/moderation/O-15.r3.toml) PENDING · Admin là cấp kết luận cuối trong V1 | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L91) OPEN |
+| `O-18` | Thời hạn mặc định của grant và hồ sơ điều tra | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L191) OPEN | ≡ |  |
+| `USER-03` | Kiểm duyệt bài bằng trợ lý AI, hiện dùng mock | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L36) PRODUCT_CONFIRMED | ≡ |  |
+| `USER-05` | AI là luồng mặc định, không tự đặt SLA | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L38) PRODUCT_CONFIRMED | [r2](../../decisions/proposals/moderation/USER-05.r2.toml) PENDING · Chế độ duyệt Works và đường chờ người |  |
+| `USER-06` | Phản đối AI chuyển về admin, chưa gửi thật | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L39) PRODUCT_CONFIRMED | ≡ |  |
+| `USER-14` | AI tự duyệt, admin cao hơn | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L47) PRODUCT_CONFIRMED | ≡ |  |
+| `VDR-COMMUNITY-MODERATION` | Vink Admin và kiểm duyệt cộng đồng V1 | Sản phẩm | ∅ | [r1](../../decisions/proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) PENDING |  |
+| `VDR-MODERATION-COMMENT-RESTORE` | OP-03 A · Khôi phục nhận xét đã ẩn do hậu kiểm | Sản phẩm | [r1](../../decisions/proposals/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml) | ≡ |  |
+| `VDR-MODERATION-HIDDEN-COMMENT-READ` | Admin đọc nguyên văn nhận xét đang ẩn trước khi khôi phục | Sản phẩm | [r1](../../decisions/proposals/moderation/VDR-MODERATION-HIDDEN-COMMENT-READ.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/moderation/VDR-MODERATION-HIDDEN-COMMENT-READ.r1.toml) | ≡ |  |
+| `VDR-MODERATION-QUEUE-PAGINATION` | Trang hữu hạn theo quyền hiện tại cho ca và phản đối | Kiến trúc | ∅ | [r1](../../decisions/proposals/moderation/VDR-MODERATION-QUEUE-PAGINATION.r1.toml) PENDING |  |
+| `VDR-REVIEW-LEVEL` | Mức duyệt theo tác phẩm và từ chối vì lý do biên tập cho bài bot | Sản phẩm | ∅ | [r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) PENDING |  |
+| `VDR-USER-REPORT-ADMISSION` | OP-05 A · Quyền gửi User Report V1 | Sản phẩm | ∅ | [r1](../../decisions/proposals/moderation/VDR-USER-REPORT-ADMISSION.r1.toml) PENDING |  |
+| `VDR-WORK-AI-MODERATION-PILOT` | Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật | Kiến trúc | ∅ | [r2](../../decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) PENDING | [r1](../../decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r1.toml) PENDING |
+| `VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP` | Mock evaluator duyệt mặc định cho tác phẩm ở mọi môi trường, kể cả production (bootstrap) | Sản phẩm | ∅ | [r2](../../decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r2.toml) PENDING | [r1](../../decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r1.toml) PENDING |
+| `VDR-WORK-OPENAI-MODERATION` | Kiểm duyệt tác phẩm bằng OpenAI omni-moderation, bật bằng cấu hình | Sản phẩm | ∅ | [r1](../../decisions/proposals/moderation/VDR-WORK-OPENAI-MODERATION.r1.toml) PENDING |  |
 
 ## 5. Kiểm duyệt và AI
 
@@ -66,7 +55,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 ### MOD-01 · Tách chính sách cộng đồng khỏi chất lượng văn chương
 
-- **Ngoại lệ và giới hạn** — Quy tắc này bảo vệ mọi thành viên. Riêng bài của tài khoản bot có thể bị từ chối vì lý do biên tập theo [MOD-17](#mod-17) (chốt ngày 24/12/2026, chưa triển khai).
+- **Ngoại lệ và giới hạn** — Quy tắc này bảo vệ mọi thành viên. Riêng bài của tài khoản bot có thể bị từ chối vì lý do biên tập theo [MOD-17](#mod-17) (chốt ngày 24/12/2026, API #1285).
 - **Ưu tiên** — Must — Pilot
 - **Nghiệm thu** — Bài an toàn nhưng viết yếu vẫn có thể đăng ở Xưởng; AI không từ chối vì không đạt điểm nghệ thuật, độ “chân thành” hoặc thiếu khả năng vào Tạp Chí
 
@@ -89,7 +78,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 ### MOD-04 · Giải thích và khiếu nại
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Tác giả xem lý do, lời nhắn và nguồn quyết định; duy nhất Admin có quyền tra danh tính người duyệt theo ca. Một hồ sơ phản đối cho mỗi phiên bản quyết định đủ điều kiện; chỉ Admin kết luận và ghi lịch sử mới theo MOD-10
+- **Nghiệm thu** — Tác giả xem lý do, lời nhắn và nguồn quyết định; duy nhất Admin có quyền tra danh tính người duyệt theo ca. **26/12/2026:** với quyết định tác phẩm do Moderator ra, tác giả của tác phẩm đó thấy thêm bút danh và ảnh đại diện công khai của Moderator; quyết định của Admin và quyết định nhận xét chỉ hiện nguồn. Một hồ sơ phản đối cho mỗi phiên bản quyết định đủ điều kiện; chỉ Admin kết luận và ghi lịch sử mới theo MOD-10
 
 <a name="mod-05"></a>
 
@@ -102,7 +91,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 ### MOD-06 · Có bộ đánh giá tiếng Việt và chế độ thu hồi tự động hóa
 
-- **Ngoại lệ và giới hạn** — Ngoại lệ mock và evaluator thật không áp cho bài của tài khoản bot. Mọi bản bot nộp cần người duyệt theo [MOD-17](#mod-17) (chốt ngày 24/12/2026, chưa triển khai).
+- **Ngoại lệ và giới hạn** — Ngoại lệ mock và evaluator thật không áp cho bài của tài khoản bot. Mọi bản bot nộp cần người duyệt theo [MOD-17](#mod-17) (chốt ngày 24/12/2026).
 - **Ưu tiên** — Must trước tự động duyệt
 - **Nghiệm thu** — Mẫu có thơ, phương ngữ, lời thoại, trào phúng và nội dung mơ hồ; đo sai lệch/false positives theo loại; ngưỡng cho phép được review; có thể tắt auto-approval mà vẫn giữ human queue. **10/11/2026:** hướng sản phẩm là AI tự duyệt (MOD-07/08), nhưng **bật auto-approval production vẫn cần mục này**; lượt tài liệu/model không bật gì. **25/11/2026 ([#536](https://github.com/loveoverflowcom/vink/issues/536)):** chủ sản phẩm cho ngoại lệ bootstrap “Mặc định là bật cho mock đã, tôi sửa sau”, áp cho tác phẩm ở mọi môi trường kể cả VPS/production. Mock kịch bản duyệt mọi lần gửi công khai hợp lệ, không đọc nội dung và không phải AI hay kiểm duyệt nội dung. Operator chuyển `manual` hoặc dừng consumer bằng cấu hình. Admin dừng tự động (MOD-14) thắng cấu hình. Ngoại lệ không áp cho bình luận. Bật auto-approval bằng AI thật vẫn cần mục này. **16/12/2026:** chủ sản phẩm yêu cầu cấu hình để bật API thật bằng OpenAI omni-moderation miễn phí. Runtime có lựa chọn `VINK_EVALUATOR=openai-moderation`, mặc định tắt, báo `openai_moderation_unqualified`. Bài không bị gắn cờ được duyệt, bài bị gắn cờ chờ người. Bộ đánh giá tiếng Việt của mục này chưa chạy
 
@@ -125,7 +114,7 @@ Evaluator trả kết quả **có cấu trúc** gắn target, revision/content d
 
 Hướng V1 theo [#747 Q06–Q07](https://github.com/loveoverflowcom/vink/issues/747): Works có AI, Human và Hybrid; ưu tiên Hybrid sau qualification theo MOD-06. Lỗi/timeout retry trong giới hạn, hết retry hoặc cần xem thêm thì giữ ca chờ người có quyền. Comments thủ công/hậu kiểm. Giữ ngoại lệ mock #536 theo MOD-06. Trạng thái chờ không xác nhận đã có người nhận hoặc cam kết thời hạn
 
-- **Ngoại lệ và giới hạn** — Ba chế độ AI, Human và Hybrid không quyết định đường đi của bài bot. Bài bot vào thẳng ca chờ người, evaluator không nhận job theo [MOD-17](#mod-17) (chốt ngày 24/12/2026, chưa triển khai).
+- **Ngoại lệ và giới hạn** — Ba chế độ AI, Human và Hybrid không quyết định đường đi của bài bot. Bài bot vào thẳng ca chờ người, evaluator không nhận job theo [MOD-17](#mod-17) (chốt ngày 24/12/2026).
 - **Nghiệm thu** — Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh. Human chuyển thẳng ca Works cho người duyệt; AI và Hybrid dùng mock bootstrap khi cấu hình cho phép, hoặc hàng chờ người nếu chưa cấu hình. API báo riêng policy, evaluator và đường xử lý. Evaluator thật chưa đạt #182/MOD-06 chỉ chạy khi operator bật tường minh và phải báo là chưa đạt
 - **Đề xuất UX và dữ liệu** — Chữ trạng thái không nêu thời hạn. Có đếm số lần thử và trần retry (giá trị để PR runtime đo)
 - **Mốc truy vết trong nguồn** — USER-05@r1 ghi AI mặc định. USER-05@r2 ghi delta Q06–Q07, PENDING đến khi có signoff đúng revision và SHA-256.
@@ -156,7 +145,7 @@ Chủ nội dung phản đối quyết định bất lợi đủ điều kiện 
 
 ADM-01@r3 (04/12/2026). Mỗi bổ nhiệm Moderator áp dụng cho một thành viên trên toàn Vink, đồng thời cho Works và Comments. Nhiều thành viên có thể giữ vai trò cùng lúc. Có thể bổ nhiệm có hạn hoặc vô hạn, gia hạn và thu hồi. Ghế Admin riêng lẻ không mở quyền Product.
 
-- **Ngoại lệ và giới hạn** — Bổ nhiệm toàn Vink không gồm ca mức `admin` của bài bot theo [MOD-17](#mod-17) (chốt ngày 24/12/2026, chưa triển khai). Đề xuất trong `VDR-BOT-ACCOUNT@r2`: không bổ nhiệm tài khoản bot.
+- **Ngoại lệ và giới hạn** — Bổ nhiệm toàn Vink không gồm ca mức `admin` của bài bot theo [MOD-17](#mod-17) (chốt ngày 24/12/2026). Đề xuất trong `VDR-BOT-ACCOUNT@r2`: không bổ nhiệm tài khoản bot.
 - **Nghiệm thu** — Một GET session trả cả hai cờ khi bổ nhiệm còn hiệu lực và standing cho phép. Hết hạn hoặc thu hồi làm mất quyền và huy hiệu ở lần đọc kế tiếp. Grant một miền, theo tác phẩm, theo nhóm hoặc kế thừa, kể cả khi kết hợp, không thành bổ nhiệm. Lưu căn cứ cùng reviewer của mỗi quyết định để Staff tra cứu. Các projection công khai chỉ hiện huy hiệu của người viết.
 - **Đề xuất UX và dữ liệu** — Lưu ID bổ nhiệm ổn định, principal, thời hạn và sự kiện bổ nhiệm/gia hạn/thu hồi. Kiểm lại quyền và tự né khi xử lý ca.
 
@@ -175,7 +164,7 @@ ADM-01@r3 (04/12/2026). Mỗi bổ nhiệm Moderator áp dụng cho một thành
 
 **Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI theo bổ nhiệm còn hiệu lực, trên bản tác giả đã gửi duyệt. Moderator và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Thu hồi nhắm đúng bản đang công khai và không phụ thuộc vào bản mới đang chờ: bản chờ giữ nguyên ca và ý định đăng (PUB-02). Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator toàn Vink còn hiệu lực trên Vink Forum hoặc Admin có ghế và phiên Staff hợp lệ được ẩn và khôi phục **đúng bản đã duyệt**, kể cả bản do Moderator khác ẩn; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành
 
-- **Nghiệm thu** — Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. rev1 đang công khai, rev2 đang chờ: thu hồi được rev1, rev2 vẫn chờ ([#1281](https://github.com/loveoverflowcom/vink/issues/1281) sửa code cho khớp). Moderator chỉ có bổ nhiệm Product không vào được Vink Admin hoặc Staff API. Tự né khi là tác giả bài hoặc người viết nhận xét. Hai lệnh khôi phục cùng version chỉ một lệnh thành công. Mỗi lần ẩn hoặc khôi phục thêm một quyết định có người thực hiện, thời điểm và lý do. Từ chối khi bản ẩn đã đổi, người viết đã gỡ hoặc bài không còn công khai
+- **Nghiệm thu** — Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. rev1 đang công khai, rev2 đang chờ: thu hồi được rev1, rev2 vẫn chờ. Moderator chỉ có bổ nhiệm Product không vào được Vink Admin hoặc Staff API. Tự né khi là tác giả bài hoặc người viết nhận xét. Hai lệnh khôi phục cùng version chỉ một lệnh thành công. Mỗi lần ẩn hoặc khôi phục thêm một quyết định có người thực hiện, thời điểm và lý do. Từ chối khi bản ẩn đã đổi, người viết đã gỡ hoặc bài không còn công khai
 - **Đề xuất UX và dữ liệu** — Lý do bắt buộc với từ chối xuất bản, thu hồi xuất bản, ẩn hoặc gỡ bình luận
 - **Mốc truy vết trong nguồn** — OP-03 A: VDR-MODERATION-COMMENT-RESTORE@r1 (#797, 04/12/2026). ADM-03@r1. Luật “chỉ admin gỡ cả bài (kết thúc quyền đọc qua URL cũ)” bị bỏ ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)); delta ở ADM-03@r2 `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
@@ -193,10 +182,10 @@ ADM-01@r3 (04/12/2026). Mỗi bổ nhiệm Moderator áp dụng cho một thành
 
 ### MOD-15 · Phạm vi đọc của kiểm duyệt
 
-Admin, moderator và evaluator không đọc thân bài theo chức vụ. Kiểm duyệt chỉ đọc: bản đang công khai, như mọi người; đúng snapshot tác giả đang chủ động gửi duyệt, trong ca còn mở, khi người đọc còn quyền đúng capability, phạm vi và không tự né; và khi tác giả chủ động phản đối, chỉ admin có quyền kết luận đọc đúng snapshot của quyết định bị phản đối lúc hồ sơ còn mở. Không đọc bản nháp, nội dung “Chỉ mình tôi”, revision đã bị từ chối khi ca đã đóng, bản từng công khai của bài đã riêng tư, nội dung bài đã xóa hay lịch sử revision khác của tác giả. Mỗi lần đọc kiểm lại các điều kiện; lịch sử quyết định giữ ID revision, digest, actor, căn cứ và mã lý do, không kèm thân bài
+Admin, moderator và evaluator không đọc thân bài theo chức vụ. Kiểm duyệt chỉ đọc: bản đang công khai, như mọi người; đúng snapshot tác giả đang chủ động gửi duyệt, trong ca còn mở, khi người đọc còn quyền đúng capability, phạm vi và không tự né; và khi tác giả chủ động phản đối, chỉ admin có quyền kết luận đọc đúng snapshot của quyết định bị phản đối lúc hồ sơ còn mở. Không đọc bản nháp, nội dung “Chỉ mình tôi”, revision đã bị từ chối khi ca đã đóng, bản từng công khai của bài đã riêng tư, nội dung bài đã xóa hay lịch sử revision khác của tác giả. Mỗi lần đọc kiểm lại các điều kiện; lịch sử quyết định giữ ID revision, digest, actor, căn cứ và mã lý do, không kèm thân bài. Theo [VDR-MODERATION-HIDDEN-COMMENT-READ@r1](../../decisions/proposals/moderation/VDR-MODERATION-HIDDEN-COMMENT-READ.r1.toml), Admin có phiên Staff hợp lệ được mở từng nhận xét hoặc trả lời đang ẩn do hậu kiểm để quyết định khôi phục hoặc gỡ. Mỗi lần đọc phải kiểm tra quyết định mới nhất vẫn là ẩn, tác phẩm còn công khai, hai tài khoản tác giả còn tồn tại và Admin không phải người viết nhận xét hay chủ tác phẩm. API đọc thuộc [#1350](https://github.com/loveoverflowcom/vink/issues/1350); Vink Admin hiện nội dung ở [#1351](https://github.com/loveoverflowcom/vink/issues/1351).
 
-- **Ngoại lệ và giới hạn** — Ca mức `admin` của bài bot nằm ngoài phạm vi đọc của Moderator theo [MOD-17](#mod-17) (chốt ngày 24/12/2026, chưa triển khai).
-- **Nghiệm thu** — Qua ca đã kết luận hoặc đã đóng, đọc một bản không đang công khai: từ chối. Đọc bản bị thu hồi khi không có phản đối mở, bản từng công khai của bài đã riêng tư, bản nháp: từ chối. Tác giả chuyển riêng tư lúc ca đang mở: lần đọc kế tiếp bị từ chối. Admin đọc snapshot đang bị phản đối khi hồ sơ mở; moderator, hồ sơ đã đóng hoặc revision khác: từ chối
+- **Ngoại lệ và giới hạn** — Ca mức `admin` của bài bot nằm ngoài phạm vi đọc của Moderator theo [MOD-17](#mod-17) (chốt ngày 24/12/2026).
+- **Nghiệm thu** — Qua ca đã kết luận hoặc đã đóng, đọc một bản không đang công khai: từ chối. Đọc bản bị thu hồi khi không có phản đối mở, bản từng công khai của bài đã riêng tư, bản nháp: từ chối. Tác giả chuyển riêng tư lúc ca đang mở: lần đọc kế tiếp bị từ chối. Admin đọc snapshot đang bị phản đối khi hồ sơ mở; moderator, hồ sơ đã đóng hoặc revision khác: từ chối. Với nhận xét đang ẩn đủ điều kiện, chỉ Admin được đọc nguyên văn trên Vink Admin. Từ chối Moderator, trường hợp tự né, nhận xét bị từ chối, đã gỡ hoặc người viết tự gỡ. Không cho đọc hàng loạt hay đưa nội dung vào danh sách nhận xét ẩn, log, nhật ký quản trị hoặc lịch sử quyết định.
 - **Đề xuất UX và dữ liệu** — Không hồ sơ điều tra, không quyền đọc hàng loạt, không ngoại lệ theo chức vụ. Ma trận ở [PUB-AUTHORITY-01](../publication/author-authority.md#3-phạm-vi-đọc-của-kiểm-duyệt-mod-15)
 - **Bằng chứng cần có** — Mỗi đường đọc của kiểm duyệt (API, CLI, xuất dữ liệu) có negative control cho từng trạng thái bị cấm. Model giữ invariant kiểm quyền đọc theo luật mới; bỏ điều tra riêng không làm giảm độ bao phủ
 - **Mốc truy vết trong nguồn** — Thay điều tra riêng của 11/11/2026 (ADM-09@r1: admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã chuyển riêng tư) theo [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026; registry ADM-09@r2, ADM-10@r2 `PENDING`
@@ -233,7 +222,7 @@ Bot nộp bài kèm mức duyệt theo [ACC-06](../accounts/README.md#acc-06). M
 
 - **Nghiệm thu** — Dưới mock, AI, Hybrid và Human: mỗi bản bot nộp có một ca chờ người, không có job evaluator, không tự đăng, kết quả evaluator muộn không có hiệu lực. A từng yêu cầu `admin` thì nộp lại mức `moderator` vẫn cần Admin, kể cả sau khi bị từ chối, đổi revision hay chuyển riêng tư. Người chỉ có ghế Admin không nhận được ca qua Product. Bản 1 do Admin duyệt đang công khai, bản 2 chờ Admin: Moderator thu hồi được bản 1, không thấy bản 2, bản 2 giữ nguyên ca và ý định đăng theo [MOD-13](#mod-13) và [PUB-02](../publication/README.md#pub-02). Bot bị đình chỉ trước khi kết luận commit: không đăng, ca còn. Từ chối bài thành viên với lý do biên tập: bị từ chối
 - **Đề xuất UX và dữ liệu** — Chờ chủ sản phẩm: chỉ bot dùng `review_level` trong V1, thành viên gửi trường này nhận `403`, bỏ qua thì giữ luồng cũ (Q2). Các đề xuất khác gồm bot không mở phản đối (N7), chuyển cấp hoặc trả ca không đổi mức đã lưu (N12), lý do biên tập không dùng để thu hồi bản đang công khai (N13)
-- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát #1282 đến #1286 và #1292. V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt tác phẩm trên Product Web thuộc #1298
+- **Phạm vi lát triển khai gốc** — `persistence-api`: #1282, #1283, #1284, #1285, #1286 (nhận mức qua HTTP theo mặc định Q2). `NOT_IMPLEMENTED`: #1292. V1 duyệt mức `moderator` qua API Product hoặc trong Vink Admin. Màn duyệt tác phẩm trên Product Web thuộc #1298
 - **Bằng chứng cần có** — PostgreSQL thật cho mọi đường có thể công khai bài, nâng mức khi ca đang được nhận, và đình chỉ cạnh tranh với kết luận ở cả hai thứ tự commit
 - **Mốc truy vết trong nguồn** — H2, Q5–Q8 và N14 của [#1269](https://github.com/loveoverflowcom/vink/issues/1269), chủ sản phẩm chốt ngày 24/12/2026. `VDR-REVIEW-LEVEL@r1` `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

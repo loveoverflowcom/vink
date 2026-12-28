@@ -8,14 +8,32 @@
 | Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật (#1029, [chi tiết](#staff-api-1029)), thêm bảng nhóm chính, chủ đề gốc và khối nội dung (#1031, bảng `analytics_view_group_days`, `analytics_view_atom_days`, `analytics_content_windows`, [chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)); khối phản hồi từ nguồn riêng `responses`: Top Thấm, Top nhận xét công khai và nhận xét còn công khai theo kỳ (#1032, bảng `analytics_comment_days`, `analytics_top_works`, [chi tiết](#top-thấm-và-nhận-xét-1032)); khối thành viên từ nguồn riêng `contributors`: người đóng góp DAU/WAU/MAU và quay lại đóng góp D1/D7/D30 (#1033, bảng `analytics_contributor_days` chỉ cho job, `analytics_contributor_windows`, `analytics_contributor_returns`, [chi tiết](#người-đóng-góp-và-quay-lại-1033)); khối tìm kiếm từ bộ đếm thụ động trong `vink-app serve`: tỷ lệ tìm tác phẩm không có kết quả, mẫu bị mất và nhóm từ 20 mẫu (#1035, bảng `analytics_search_state`, `analytics_search_days`, `analytics_search_group_days`, `analytics_search_gaps`, [chi tiết](#tìm-kiếm-không-có-kết-quả-1035)); tài khoản mới từ `identity_accounts` (#1034); fixture và phép đo của #1026 chỉ ở lane test PostgreSQL; trang Admin Hệ thống → Thống kê `/system/analytics` đọc overview đó (#1030, [chi tiết](#trang-admin-1030)). |
 | Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028); nhóm và cửa sổ nội dung: `analytics_groups` (#1031); nguồn phản hồi: `analytics_responses` (#1032); người đóng góp: `analytics_contributors` (#1033); mẫu tìm kiếm: `analytics_search` và unit `analytics_search::tests` (#1035). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Trang Admin (#1030): unit `api::analytics::tests`, `system::analytics::tests` và Chrome `cargo xtask verify web --scenario admin-analytics` trên App, Identity, worker và PostgreSQL thật. |
 
+## Thống kê cộng đồng (#1294)
+
+[Quy tắc từng chỉ số](../accounts/bot-accounts.md#chỉ-số-trong-thống-kê) áp dụng trong App và Worker.
+[Mỗi thành viên](../../../services/vink-app/migrations/20270116000000_analytics_members.sql)
+phải có `principals.kind = 'member'`. Worker dùng `analytics_members` để lọc chủ bài trước khi
+gom lượt xem theo ngày, nhóm và tổ hợp. `analytics_member_publications` chọn bài đọc được của cùng
+tập thành viên cho cửa sổ nội dung và Top. Hai bảng Top dùng chung tập này trong một câu lệnh.
+M-09 xét người viết nhận xét. M-11 và M-12 xét người đóng góp. Cả ba vẫn tính hoạt động hợp lệ
+của thành viên dưới bài bot. Identity chỉ đếm `accounts`. Tìm kiếm giữ quy tắc hiện hành.
+
+**Nâng cấp.** Dừng Worker cũ trước khi chạy migration App rồi khởi động App và Worker cùng phiên bản.
+Nếu đã có bot, migration thu hồi lease, xóa mốc và dữ liệu dẫn xuất của `views`, `responses` và
+`contributors`. Staff chờ từng nguồn tính lại để tránh lộ nhóm nhỏ từ số cũ. Vòng đầu dựng lại
+tối đa 90 ngày, riêng ngày đóng góp giữ 35 ngày. Không cần chạy bù riêng. Khi chưa có bot, số cũ
+vẫn dùng được. [Quay lui](../../../services/vink-app/migrations-rollback/20270116000000_analytics_members.down.sql)
+chỉ khi chưa có bot, vì bản cũ có thể tính bot vào ngưỡng ẩn. Nếu đã có bot, tắt phục vụ Thống kê và
+sửa tiếp trên schema mới. Giữ nguyên dữ liệu Product, nguồn tài khoản và tìm kiếm.
+
 ## Lát và trạng thái
 
 | Lát | Issue | Owner | Trạng thái |
 | --- | --- | --- | --- |
 | 1 · Từ điển, SSOT | [#1025](https://github.com/loveoverflowcom/vink/issues/1025) | `docs/domains/analytics` | Tài liệu, merge qua [#1037](https://github.com/loveoverflowcom/vink/pull/1037) |
 | 2 · Fixture, EXPLAIN, baseline, CHOICE-01 | [#1026](https://github.com/loveoverflowcom/vink/issues/1026) | Lane test PostgreSQL của App | `IMPLEMENTED` ở lane test: fixture ba cỡ, EXPLAIN, chi phí ghi, baseline Product, CHOICE-01 |
-| 3 · Luật thuần | [#1027](https://github.com/loveoverflowcom/vink/issues/1027) | `services/vink-app/src/domain/analytics` | `IMPLEMENTED`, chưa có caller: kỳ, trạng thái, so sánh, ẩn ô, Top-K |
-| 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `IMPLEMENTED`, chưa có người đọc: lượt xem toàn site theo ngày Việt Nam, giữ 90 ngày |
+| 3 · Luật thuần | [#1027](https://github.com/loveoverflowcom/vink/issues/1027) | `services/vink-app/src/domain/analytics` | `IMPLEMENTED`: kỳ, trạng thái, so sánh, ẩn ô, Top-K |
+| 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `IMPLEMENTED`: lượt xem toàn site theo ngày Việt Nam, giữ 90 ngày |
 | 5 · Staff API | [#1029](https://github.com/loveoverflowcom/vink/issues/1029) | `vink.staff.analytics.v1`, `http/staff_analytics` | `IMPLEMENTED`: overview Protobuf `no-store`, các khối có trạng thái nguồn riêng; caller là trang Admin của #1030 |
 | 6 · Trang Admin | [#1030](https://github.com/loveoverflowcom/vink/issues/1030) | `apps/vink-admin-web/src/system` | `IMPLEMENTED`: `/system/analytics`, lối vào từ Hệ thống; bố cục `DESIGN_PROPOSED` ([LayoutSpec](../moderation/admin-layout-spec.md#layoutspec--hệ-thống--thống-kê-1030)) |
 | 7 · Nhóm, xu hướng nội dung | [#1031](https://github.com/loveoverflowcom/vink/issues/1031) | `analytics_*` nhóm và cửa sổ, `http/staff_analytics` | `IMPLEMENTED`: lượt xem theo nhóm chính và chủ đề gốc, tác phẩm mới, tác giả có tác phẩm mới, tác phẩm cũ còn được đọc ([chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)) |
@@ -343,7 +361,7 @@ Không có cột nào theo tác phẩm, tác giả hay người đọc. Product 
 2. **Tính lại từng chunk.** Cửa sổ giữ lại (≤ 90 ngày, không trước ngày bắt đầu đếm) được tính lại, ngày mới nhất trước, mỗi chunk 15 ngày (30 ngày tới #1031) trong một transaction ngắn:
    - `statement_timeout` 2 s, `lock_timeout` 100 ms, không JIT (#1031);
    - plan riêng cho từng chunk (`force_custom_plan`): plan chung sau năm lần prepare làm lượt `large` chậm từ 1,0 s lên 1,6 s;
-   - mỗi ngày nhận giá trị tuyệt đối đọc qua `readable_work_publications` tại snapshot của câu lệnh, kể cả ngày bằng 0;
+   - mỗi ngày nhận giá trị tuyệt đối từ bài thành viên qua `readable_work_publications` tại snapshot của câu lệnh, kể cả ngày bằng 0;
    - snapshot cũ hơn không ghi đè hàng mới hơn (`computed_at`);
    - giữa các chunk, worker nhường luồng.
 3. **Transaction cuối:**
@@ -466,7 +484,7 @@ qua binding sinh `vink.staff.analytics.v1` (Protobuf, JSON khi rollback codec), 
 | --- | --- |
 | `api::analytics::tests` (unit Admin) | Fixture `.pb` và JSON của provider giải mã như nhau; giá trị cạnh trạng thái không cho số không bao giờ hiện; trạng thái/lý do/so sánh lạ thành `Unknown`; kỳ lạ không phải overview; chỉ liên kết https |
 | `system::analytics::tests` (unit Admin) | Giờ Việt Nam bất kể múi giờ máy; làm tròn phần trăm; mọi trạng thái không có số là chữ, 0 thật là “0 lượt xem”; câu so sánh chỉ cạnh số; ghi chú phủ nửa mở, mốc cập nhật, lý do; fixture đọc như LayoutSpec; vé đọc bỏ response muộn của kỳ hay phiên cũ |
-| `cargo xtask verify web --scenario admin-analytics` (Chrome, opt-in) | Pha `admin-analytics`: App, Identity, `vink-worker` và PostgreSQL scratch thật. Gieo 6 tác phẩm công khai của 3 tác giả, lượt xem từng ngày từ mốc đếm 10 ngày trước. Lượt đầu của worker thất bại vì khóa thật (`unavailable`, `source_lock`); lượt sau dựng rollup. So số trên trang với response và với tổng SQL trên `work_view_days`: 7 ngày `observed` với bảng 7 ngày, 30 ngày `partial` với ngày `not_collected`, hôm nay tạm tính. Response 7 ngày về sau khi đã chọn 30 ngày bị bỏ; bàn phím từ Hệ thống ở 390 px, chữ 200%; không cuộn ngang ở 320/390/834/1440 px; lượt lỗi sau đó giữ số (còn mới nên không kèm lý do); watermark quá 15 phút thì 7 ngày là `stale`, “Số cũ, cập nhật lúc …” kèm lý do `source_lock`, các khối khác không đổi; job tắt (`job_disabled`); storage rỗng; đăng xuất và mất ghế khi đang đọc không để lại số. Pha `admin-analytics-off`: `VINK_STAFF_ANALYTICS=disabled` và một URL traffic https: mọi kỳ “Đang tắt” (`serving_disabled`), liên kết mở tab mới với `rel="noopener noreferrer"` |
+| `cargo xtask verify web --scenario admin-analytics` (Chrome, opt-in) | Pha `admin-analytics`: App, Identity, `vink-worker` và PostgreSQL scratch thật. Gieo 16 tác phẩm của 3 thành viên và một bài bot, lượt xem từng ngày từ mốc đếm 10 ngày trước. Lượt đầu của worker thất bại vì khóa thật (`unavailable`, `source_lock`); lượt sau dựng rollup. So số trên trang với response và với tổng SQL trên `work_view_days`: 7 ngày `observed` với bảng 7 ngày, 30 ngày `partial` với ngày `not_collected`, hôm nay tạm tính. Response 7 ngày về sau khi đã chọn 30 ngày bị bỏ; bàn phím từ Hệ thống ở 390 px, chữ 200%; không cuộn ngang ở 320/390/834/1440 px; lượt lỗi sau đó giữ số (còn mới nên không kèm lý do); watermark quá 15 phút thì 7 ngày là `stale`, “Số cũ, cập nhật lúc …” kèm lý do `source_lock`, các khối khác không đổi; job tắt (`job_disabled`); storage rỗng; đăng xuất và mất ghế khi đang đọc không để lại số. Pha `admin-analytics-off`: `VINK_STAFF_ANALYTICS=disabled` và một URL traffic https: mọi kỳ “Đang tắt” (`serving_disabled`), liên kết mở tab mới với `rel="noopener noreferrer"` |
 
 ## Nhóm và xu hướng nội dung (#1031)
 
@@ -575,7 +593,7 @@ chỉ thêm (rollback: [`.down.sql`](../../../services/vink-app/migrations-rollb
 dữ liệu dẫn xuất):
 - nguồn `responses` trong `analytics_source_state`, với lease, watermark, lỗi và `disabled_at` riêng: lỗi của nguồn này
   không làm số lượt xem cũ đi, và ngược lại;
-- `analytics_comment_days(day, roots, replies)`: nhận xét gốc và phản hồi đang công khai (đã duyệt, không bị gỡ, như
+- `analytics_comment_days(day, roots, replies)`: nhận xét gốc và phản hồi của thành viên đang công khai (đã duyệt, không bị gỡ, như
   `AUTHOR_METRICS_SQL` của trang tác phẩm) trên tác phẩm đọc được, theo ngày Việt Nam tạo; ngày không có nhận xét là hàng 0;
 - `analytics_top_works(board, rank, work_id, revision_id, value, roots, replies)`: tối đa K = 50 ứng viên mỗi bảng.
 
@@ -584,12 +602,12 @@ lượt lượt xem trong cùng nhịp của `vink-worker`:
 1. nhận lease `responses`, đọc đồng hồ database làm watermark;
 2. tính lại mọi ngày giữ lại (90 ngày), ngày mới nhất trước, mỗi transaction 30 ngày;
 3. một transaction thay cả hai bảng ứng viên bằng **một** câu lệnh (một snapshot): Thấm `selected` trên revision mà
-   `readable_work_publications` trỏ tới; nhận xét gốc + phản hồi công khai của thread; xếp giảm dần, hòa theo WorkId;
+   `analytics_member_publications` trỏ tới và nhận xét công khai dưới bài thành viên. Xếp giảm dần, hòa theo WorkId.
 4. transaction cuối dọn ngày quá 90 ngày, ghi `coverage_from` = đầu ngày giữ lại cũ nhất (owner giữ nhận xét không giới hạn
    nên mọi ngày giữ lại đều đủ), đẩy watermark, trả lease.
 
 **Đường đọc.** `read_responses` đọc trạng thái nguồn, các ngày của kỳ và kỳ so sánh, và mọi ứng viên trong một transaction
-`READ ONLY, REPEATABLE READ`. Mỗi ứng viên đi qua `readable_work_publications` (tác phẩm bị ẩn, rút, xóa, hay tác giả đã xóa
+`READ ONLY, REPEATABLE READ`. Mỗi ứng viên đi qua `analytics_member_publications` (bài bot, tác phẩm bị ẩn, rút, xóa, hay tác giả đã xóa
 tài khoản đều rơi ra) và, với Thấm, phải còn đúng revision đã đếm; ứng viên còn lại lấy tiêu đề của revision công khai hiện
 hành. Một câu lệnh trên tối đa 2·K hàng, không N+1, không gom lịch sử. Handler xếp lại bằng `top::rank` và lấy 10.
 
@@ -636,7 +654,7 @@ dữ liệu dẫn xuất; chạy trước rollback của #1032):
 sau hai nguồn kia trong cùng nhịp của `vink-worker`, trong **một** transaction sau khi nhận lease:
 1. xóa mọi hàng S(D) rồi dựng lại 35 ngày tính tới hôm nay từ bảng owner: lần công khai đầu `exact` của tác phẩm còn đọc
    được (`works.owner_id`) và nhận xét gốc, phản hồi đang công khai trên tác phẩm đọc được (`comments.author_id`); bỏ
-   principal có `account_deletions` hoặc `social_retirements`. Một người nhiều hành động trong ngày là một hàng;
+   bot và principal có `account_deletions` hoặc `social_retirements`. Một người nhiều hành động trong ngày là một hàng;
 2. thay sáu cửa sổ (1/7/30 ngày kết thúc hôm qua và hôm nay) và các dải cohort của kỳ 7/30 ngày kết thúc hai ngày đó,
    đều tính từ S(D) vừa dựng;
 3. ghi `coverage_from` = đầu ngày cũ nhất còn giữ, đẩy watermark, trả lease.

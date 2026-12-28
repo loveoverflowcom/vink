@@ -9,6 +9,9 @@ use uuid::Uuid;
 pub enum QueueKind {
     Works = 0,
     Appeals = 1,
+    // Product keeps the v1 keyset. A Staff cursor must not skip newly visible
+    // Admin cases when the same principal switches entrances.
+    StaffWorks = 2,
 }
 #[derive(Clone, Debug)]
 pub struct QueueQuery {

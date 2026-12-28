@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vink GitHub Issue"
+  short_description: "Soạn, cập nhật và nghiệm thu issue Vink theo từng tiêu chí"
+  default_prompt: "Dùng $vink-github-issue để soạn nháp issue Vink, kiểm tra trùng lặp và gắn mỗi tiêu chí với một phép kiểm."

@@ -31,7 +31,7 @@ session hay cookie với Cantos/VOT.
 | [src/accounts.rs](src/accounts.rs) | Giao dịch PostgreSQL: challenge và outbox nguyên tử, giới hạn gửi, tài khoản, phiên, đổi email, thêm credential, xóa tài khoản, disable/enable và retention |
 | [src/external.rs](src/external.rs), [src/accounts/external.rs](src/accounts/external.rs) | Chính sách thuần và giao dịch của đăng nhập Google: lượt OAuth dùng một lần, liên kết, mã xác nhận, hủy, gỡ liên kết ([đặc tả](../../docs/domains/accounts/google-sign-in.md)) |
 | [src/google.rs](src/google.rs) | Client OIDC của Google: URL authorize, đổi code, cache JWKS và kiểm ID token. Endpoint cố định, mặc định tắt |
-| [src/password.rs](src/password.rs) | Chuẩn hóa O-12@r2, Argon2id và tương thích hash cũ khi đăng nhập |
+| [src/password.rs](src/password.rs) | Chuẩn hóa O-12@r5, Argon2id và tương thích hash cũ khi đăng nhập |
 | [src/delivery.rs](src/delivery.rs) | Outbox `mail_deliveries`: chính sách retry thuần, claim `SKIP LOCKED` + lease, worker at-least-once |
 | [src/mail.rs](src/mail.rs) | Transport: Resend HTTPS API (TLS, API key đọc từ file mỗi lần gửi) và outbox cục bộ (file `0600`, chỉ dev) |
 | [src/persistence.rs](src/persistence.rs) | `MIGRATOR` riêng, pool/lifecycle từ `vink-store-postgres` |

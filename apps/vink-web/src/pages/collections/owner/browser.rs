@@ -4,9 +4,10 @@ use leptos_router::{
     hooks::{use_navigate, use_query_map},
 };
 use vink_ui::{
-    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, Clock, Dialog,
-    DialogIconTone, DialogKind, DialogRole, DismissPolicy, FieldMode, FieldVariant, IconButton,
-    IconName, Menu, Snackbar, SnackbarMessage, TextArea, TextField, use_snackbar_timeout,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, Clock,
+    ConfirmDialog, ConfirmTone, Dialog, DialogKind, DismissPolicy, FieldMode, FieldVariant,
+    IconButton, IconName, Menu, Snackbar, SnackbarMessage, TextArea, TextField,
+    use_snackbar_timeout,
 };
 
 use crate::account::Session;
@@ -501,14 +502,10 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                     }}
                 </Show>
             </Dialog>
-            <Dialog id="collection-discard" open=discard title="Bỏ nội dung đang nhập?"
-                role=DialogRole::AlertDialog dismiss=DismissPolicy::EscapeAndOutside
-                on_dismiss=move |_| discard.set(false)
-                actions=move || view! {
-                    <Button variant=ButtonVariant::Text autofocus=true
-                        on_press=move |()| discard.set(false)>"Tiếp tục nhập"</Button>
-                    <Button variant=ButtonVariant::Danger on_press=cancel_create>"Bỏ nội dung"</Button>
-                } />
+            <ConfirmDialog id="collection-discard" open=discard title="Bỏ nội dung đang nhập?"
+                confirm_label="Bỏ nội dung" cancel_label="Tiếp tục nhập" tone=ConfirmTone::Danger
+                dismiss=DismissPolicy::EscapeAndOutside
+                on_cancel=move |()| discard.set(false) on_confirm=cancel_create />
             <section class="vk-collections__workspace" aria-label="Các tuyển tập của bạn">
                 <Suspense fallback=|| view! { <crate::ui::PendingList label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Byline /> }>
                     {move || match list.get() {
@@ -890,18 +887,19 @@ fn DeleteCollection(
                 .unwrap_or_default()
         })
     });
+    let state = Signal::derive(move || {
+        if editor.busy.get() {
+            ActionState::pending("Đang xóa…")
+        } else {
+            action_state(locked.get())
+        }
+    });
     view! {
-        <Dialog id=DELETE_DIALOG open title role=DialogRole::AlertDialog context=scope
-            icon=IconName::DeleteOutline icon_tone=DialogIconTone::Danger
-            block_dismiss=Signal::derive(move || editor.busy.get())
-            on_dismiss=move |_| close()
-            actions=move || view! {
-                <Button id="collection-cancel-delete" variant=ButtonVariant::Text
-                    state=move || action_state(editor.busy.get()) on_press=move |()| close()>"Hủy"</Button>
-                <Button id="collection-confirm-delete" variant=ButtonVariant::Danger
-                    state=move || action_state(locked.get())
-                    on_press=move |()| editor.command(id.get_value(), Command::Delete)>"Xóa tuyển tập"</Button>
-            }>
+        <ConfirmDialog id=DELETE_DIALOG open title consequence=scope tone=ConfirmTone::Danger
+            icon=IconName::DeleteOutline confirm_label="Xóa tuyển tập" cancel_label="Hủy"
+            cancel_id="collection-cancel-delete" confirm_id="collection-confirm-delete" state
+            on_cancel=move |()| close()
+            on_confirm=move |()| editor.command(id.get_value(), Command::Delete)>
             <div class="vk-collections__dialog-feedback" aria-live="polite" data-testid="collection-delete-status">
                 <Show when=move || editor.busy.get()><p>"Đang xóa…"</p></Show>
                 {move || editor.error.get().map(|error| view! { <p role="alert">{error_text(error)}</p> })}
@@ -910,7 +908,7 @@ fn DeleteCollection(
                 <Button id="collection-delete-retry" variant=ButtonVariant::Outlined
                     on_press=move |()| editor.send()>"Thử lại thao tác"</Button>
             </Show>
-        </Dialog>
+        </ConfirmDialog>
     }
 }
 

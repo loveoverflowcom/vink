@@ -14,14 +14,14 @@ ghi component và file nguồn. Không có ảnh chuẩn hồi quy đã duyệt 
 | [Đọc](../../apps/vink-web/src/pages/mod.rs) | `screen.reader` | Quay lại, nhan đề, người viết, ngày và nhãn bản công khai, văn bản. Giữ dòng và khổ. Lỗi đọc có nút thử lại tại chỗ. Mẫu không có lịch sử trình duyệt. |
 | [Nhận xét](../../apps/vink-web/src/pages/discussion.rs) | `composition.feedback`, `screen.reader/feedback` | Một vùng cho cả cuộc trò chuyện. Phản hồi thẳng hàng ở tầng hai. Giữ chữ đang nhập khi bị chặn hoặc chưa rõ kết quả. |
 | [Bàn viết](../../apps/vink-web/src/pages/desk/works.rs) | `screen.desk` | Một hàng cho mỗi bài, mở bằng nhan đề. Không lặp lại bài gần nhất. Phiên bản và thời gian lấy từ mẫu, không suy trạng thái công khai. |
-| [Soạn bài](../../apps/vink-web/src/pages/desk.rs) | `screen.editor` | Nhóm hành động tự xuống dòng rồi đến mặt viết. Hai trường giữ lựa chọn và bộ gõ. Xem trước và lưu chỉ phát ý định, không có CodeMirror. |
+| [Soạn bài](../../apps/vink-web/src/pages/desk.rs) | `screen.editor` | Nhóm hành động tự xuống dòng rồi đến mặt viết. Một trường giữ lựa chọn và bộ gõ, dòng `#` đầu là nhan đề. Lưu và gửi duyệt chốt chữ đang ghép rồi chỉ phát ý định; không có Xem trước hay CodeMirror. |
 | [Tài khoản](../domains/accounts/account-profile-design.md) | `screen.me` | Tách danh tính và giao diện. Chọn màu chỉ trong mẫu. Không giả phiên hay lưu tùy chọn thành viên. |
 | [Shell](../../apps/vink-web/src/shell.rs) | `navigation.*` | Giữ thứ tự đích, nền trang liền với điều hướng, icon nét. Thanh dưới và rail hẹp đặt nhãn bên dưới vùng chọn. Mẫu lớp phủ riêng kiểm đóng và trả focus. |
 | [Thành phần](../../packages/ui-system/shared/components.md) | `foundation.*`, `text.*`, `layout.*`, `identity.*` | Dùng role của token, giữ phân biệt nhan đề văn học và tên trang. Avatar, ảnh và glyph theo registry chung. |
 | [Nhập và phản hồi](state-and-feedback.md) | `action.*`, `field.*`, `state.*`, `composition.nested`, `composition.interaction` | Trạng thái có chữ, focus nhìn được, nhãn không phụ thuộc placeholder. Giữ mô hình trạng thái, vùng chạm và giảm chuyển động của Compose. |
 | [Thấm](reader-and-discussion-actions.md), [chọn thẻ](../domains/discovery/tag-selection-design.md) | `composition.endorsement`, `composition.tag-selector` | Giữ icon và trạng thái xác nhận từ owner. Không thay đổi quyền ghi hay tự chọn khi đang gõ dấu. |
 
-Menu, mã xác minh, cặp Lưu và Thấm, thông báo và mẫu khám phá theo uy tín
+Menu, hàng tab, link dáng nút, hộp xác nhận, mã xác minh, cặp Lưu và Thấm, thông báo và mẫu khám phá theo uy tín
 chỉ có phía Leptos trong catalog. Các route khác ở [router](../../apps/vink-web/src/lib.rs)
 không có màn tương ứng trong CMP. Không ghép các mẫu thành router sản phẩm.
 

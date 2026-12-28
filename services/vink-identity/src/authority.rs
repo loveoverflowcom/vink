@@ -211,10 +211,7 @@ impl Authority {
         expected: CredentialPurpose,
     ) -> Result<VerifyCredentialResponse, AuthorityError> {
         match &self.kind {
-            Kind::NotConfigured => {
-                let _ = (credential, expected);
-                Err(AuthorityError::NotConfigured)
-            }
+            Kind::NotConfigured => Err(AuthorityError::NotConfigured),
             Kind::Native { store, .. } => match expected.session() {
                 Some(purpose) => verify_session(store, credential, purpose).await,
                 None => verify_automation(store, credential).await,

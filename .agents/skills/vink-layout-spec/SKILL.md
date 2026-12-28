@@ -40,6 +40,10 @@ có cử chỉ, motion, focus, IME hay overlay cần trường `Interaction`. T�
 đo cần `References` và `Invariants`; thiếu mốc được duyệt thì ghi đúng như vậy, không tự nâng screenshot hay
 concept thành chuẩn.
 
+Khi vùng có icon, ghi vai trò và biến thể theo [đặc tả biểu tượng](../../../docs/design-system/README.md#biểu-tượng).
+Nút thường giữ nét viền. Với thanh dưới và rail, mô tả cả mục mất chọn và mục mới được chọn
+trong `Interaction`. Phân biệt nền nút với nét biểu tượng.
+
 ## Hoàn tất
 
 Mức chi tiết vừa với phạm vi, phần thu gọn trên màn hẹp có đường mở, trạng thái và hành động giữ nguyên nghĩa.

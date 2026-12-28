@@ -472,6 +472,7 @@ mod tests {
             evaluator_model: None,
             appeal_id: None,
             reason_code: None,
+            reason_kind: None,
             reason: None,
             author_message: None,
             publicly_withdrawn: false,

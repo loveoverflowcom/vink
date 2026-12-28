@@ -719,7 +719,7 @@ fn PasswordFields(
         }))
         .build();
     secret.help =
-        registering.then(|| "Dùng từ 15 đến 128 ký tự, có thể viết tiếng Việt.".to_owned());
+        registering.then(|| "Dùng từ 10 đến 128 ký tự, có thể viết tiếng Việt.".to_owned());
     secret.leading = guest.then_some(IconName::LockOutline);
     view! { {TextField(user)} {TextField(secret)} }
 }
@@ -1053,7 +1053,7 @@ fn validate_registration(username: &str, password: &str) -> Result<(), AuthError
 }
 
 fn validate_new_password_length(password: &str) -> Result<(), AuthError> {
-    if password.len() > 4096 || !(15..=128).contains(&password.nfkc().count()) {
+    if password.len() > 4096 || !(10..=128).contains(&password.nfkc().count()) {
         return Err(AuthError::InvalidPasswordLength);
     }
     Ok(())
@@ -1438,17 +1438,17 @@ mod registration_tests {
             Ok(())
         );
         assert_eq!(
-            validate_registration("a.b", &"e\u{301}".repeat(14)),
+            validate_registration("a.b", &"e\u{301}".repeat(9)),
             Err(AuthError::InvalidPasswordLength)
         );
-        assert_eq!(validate_registration("a.b", &"e\u{301}".repeat(15)), Ok(()));
+        assert_eq!(validate_registration("a.b", &"e\u{301}".repeat(10)), Ok(()));
         assert_eq!(validate_registration("a.b", &"ế".repeat(128)), Ok(()));
         assert_eq!(
             validate_registration("a.b", &"ế".repeat(129)),
             Err(AuthError::InvalidPasswordLength)
         );
         assert_eq!(
-            validate_registration("tên", "mật-khẩu-đủ-dài-15"),
+            validate_registration("tên", "mật-khẩu-đủ-dài"),
             Err(AuthError::InvalidUsername)
         );
     }

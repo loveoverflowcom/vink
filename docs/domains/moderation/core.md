@@ -62,45 +62,25 @@ Source: [`domain/moderation.rs`](../../../services/vink-app/src/domain/moderatio
 | `DuplicateResult` | Gửi lại trên `EvaluationId` đã `Applied` hoặc `Failed` | Từ chối `Duplicate` | Không đổi |
 | `DelayedResult` | Kết quả tới sau `policy_bump`, sau `admin_decide`, sau xóa/gỡ hoặc sau khi bị bản mới thay thế | Từ chối `StalePolicy` / `Overridden` / `TargetGone` / `Superseded` theo đúng thứ tự guard | Không đổi |
 
-## Acceptance và bằng chứng
+## Bằng chứng
 
-| AC | Source / kiểm thử thực tế |
-| --- | --- |
-| AC-01 | `EvaluationTarget`, `EvaluationTicket`, `RawEvaluatorOutput`, `EvaluatorResult`, `WorkModeration::apply_evaluator_result` → `Publication::record_review`; `domain::moderation::tests` |
-| AC-02 | `ScriptedEvaluator`, `ScriptKind::ALL`, `CanonicalEvaluatorVectors`; `application::moderation::tests` + `quint_evaluator_vectors_replay_publication_steps_and_check_comment_contract` |
-| AC-03 | `validate_evaluation_result` + `unknown_duplicate_cross_target_wrong_revision_wrong_digest_stale_policy_and_superseded_refuse_without_mutation` |
-| AC-04 | `EvaluationId`, `DecisionVersion`, `timeout_and_provider_error_consume_the_attempt_without_publishing_and_require_fresh_evaluation_id` |
-| AC-05 | `AdminAuthority` (doctest `compile_fail` + lawful twin), `AdminDecision`, `DecisionReason`, `admin_override_requires_narrow_authority_reason_and_expected_version_and_blocks_late_ai_callbacks`, `the_admin_late_result_counterexample_is_refused_by_the_production_moderation_guard` |
-| AC-06 | `approval_with_withdrawn_intent_or_inactive_lifecycle_never_publishes_and_r1_stays_public_while_r2_fails`, `the_withdrawn_intent_counterexample_is_refused_by_the_production_publication_guard` |
-| AC-07 | `xtask/src/discussion.rs` (`FILTERS` + `REPLAYS`): 46/51 bước M1 chạy qua `Publication` + `WorkModeration`, 21 bước `evaluator-vectors.json` tách rõ 12 bước publication consumer và 9 bước comment contract, giữ đủ 2 negative controls |
-| AC-08 | Giữ nguyên `domain/discussion/admission.rs` và `domain/discussion/post_review.rs` (`#148`); ghi rõ các phần `NOT_IMPLEMENTED` bên dưới |
+`domain::moderation::tests`, `application::moderation::tests` và replay
+`quint_evaluator_vectors_replay_publication_steps_and_check_comment_contract`, chạy bằng
+`cargo xtask verify discussion`. Bảng AC của #151: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/moderation/core.md#acceptance-và-bằng-chứng).
 
-## Phần còn `NOT_IMPLEMENTED` sau `#151`
-
-- **Durable evaluation jobs & apply fencing (`#152+`):** `OutboxEvent` hiện chỉ mang `comment_id`;
-  chưa có bảng PostgreSQL cho evaluation jobs, decision history của tác phẩm hay worker consumer
-  gọi `ModerationEvaluator` ngoài lock rồi commit kèm standing fence.
-- **Admin authority provisioning:** `AdminAuthority` mới là capability hẹp trong bộ nhớ; chưa có
-  bảng grant, lệnh CLI hay route HTTP cấp/kiểm tra quyền admin cho tác phẩm ở commit boundary.
-- **Comment-edit consumer (`#154`):** `EvaluationTarget::CommentRevision` mới kiểm tương thích hợp
-  đồng/script trên 9 bước của `evaluator-vectors.json`; bình luận đang chạy vẫn theo `premoderation.v1`.
-- **Appeal & notification (`#153+`):** core thuần của phản đối có từ `ADMIN-CORE-01` bên dưới; chưa
-  có bảng, receipt lưu bền hay kênh thông báo (MOD-10).
-- **Production AI & MOD-06:** chưa có provider AI thật hay bộ đánh giá tiếng Việt (`/health` và
-  worker tiếp tục báo `ai_moderation: not_implemented`). Từ #536, mock kịch bản `approve` của worker
-  chạy mặc định cả production theo ngoại lệ bootstrap của chủ sản phẩm, với opt-out `manual` hoặc
-  dừng consumer ([runtime](implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)).
+Còn `NOT_IMPLEMENTED`: consumer kiểm duyệt bản sửa bình luận (`#154`) và bộ đánh giá tiếng Việt cho
+MOD-06. Persistence, API, worker và UI ở [implementation](implementation.md).
 
 ## Admin moderation core — ADMIN-CORE-01
 
 **Phạm vi:** `ADMIN-MODERATION-20261111` ([DecisionDelta §7](../../product/product-decision-history.md#7-bổ-sung-11112026--quản-trị-kiểm-duyệt),
 [đặc tả §5–§8](publication-moderation.md#5-quản-trị-viên-moderator-và-phản-đối)):
 admin tổng, grant moderator, nhận ca, can thiệp, phản đối, dừng tự động và điều tra riêng (MOD-09..15,
-PUB-06). Chỉ có **Rust thuần + model M4 + replay**; không migration, store, API/CLI, worker hay UI.
+PUB-06). Phần này mô tả lõi thuần, model M4 và replay; persistence, API và UI ở [implementation](implementation.md).
 Tên kiểu, mã từ chối và baseline kỹ thuật là `DESIGN_PROPOSED`; luật là `PRODUCT_CONFIRMED`.
 
 **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** điều tra riêng và gỡ cả bài
-bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). PR2 bỏ module điều tra riêng và lệnh admin gỡ tác phẩm
+bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). Code đã bỏ module điều tra riêng và lệnh admin gỡ tác phẩm
 ([PUB-AUTHORITY-01](../publication/author-authority.md#7-nguồn-trong-code-và-điểm-lệch-snapshot-develop5ae7f13e)).
 
 ### Module và hợp đồng
@@ -118,9 +98,9 @@ bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). PR2 bỏ
 
 | Lớp | Nguồn |
 | --- | --- |
-| Model M4 | [`governance.qnt`](../../../services/vink-app/behavior/publication/governance.qnt): 4 scenario, 105 bước, 5 negative control (`conclusionNeedsLiveAuthority`, `claimNeverStolen`, `oneAppealPerDecision`, `pausedAiWritesNothing`, `readsAreAuthorized`); thay `target/appeal.qnt` |
-| Replay | `domain::moderation::governance_replay` (2 test, trong `REPLAYS` của `verify discussion`): 105/105 bước qua production, chiếu lại toàn bộ state sau mỗi bước; 5 counterexample bị production từ chối |
-| Unit test | `domain::moderation::governance_tests`: restore lỗi (kể cả `InvalidInheritance`), phạm vi/hạn/thu hồi/nhóm/tạm khóa/tự né, `resolve_preferring`, audit và `Unchanged`/`UnknownGrant`/`UnknownGroup`/`DuplicateGrant`, `AdminSeat` cũ bị kiểm lại; `InternalNote` rỗng/dài/ký tự điều khiển, `ReviewCase::restore`, tranh ca, `take_over` không lý do, `revalidate` (giữ/đổi cơ sở/mất quyền), `conclude` (`WrongSubject`, `StaleDecision`, `AppealOpen`, thiếu lý do), `close` lặp; mọi từ chối của `AppealBook`; `Automation` (`Stale`, `Unchanged`, `ReasonRequired`, `VersionExhausted`); `Investigation` (`NeverPublic`, `Conflict`, `Expired`, `WrongRevision`, `WrongWork`, `NotInvestigator`, `ConditionLapsed` sau khi công khai lại, `close` lặp); `discussion::hide::tests` |
+| Model M4 | [`governance.qnt`](../../../services/vink-app/behavior/publication/governance.qnt): scenario và số bước ở [behavior/publication](../../../services/vink-app/behavior/publication/README.md); negative control (`conclusionNeedsLiveAuthority`, `claimNeverStolen`, `oneAppealPerDecision`, `pausedAiWritesNothing`, `readsAreAuthorized`); thay `target/appeal.qnt` |
+| Replay | `domain::moderation::governance_replay` (2 test, trong `REPLAYS` của `verify discussion`): mọi bước qua production, chiếu lại toàn bộ state sau mỗi bước; mọi counterexample bị production từ chối |
+| Unit test | `domain::moderation::governance_tests`: restore lỗi (kể cả `InvalidInheritance`), phạm vi/hạn/thu hồi/nhóm/tạm khóa/tự né, `resolve_preferring`, audit và `Unchanged`/`UnknownGrant`/`UnknownGroup`/`DuplicateGrant`, `AdminSeat` cũ bị kiểm lại; `InternalNote` rỗng/dài/ký tự điều khiển, `ReviewCase::restore`, tranh ca, `take_over` không lý do, `revalidate` (giữ/đổi cơ sở/mất quyền), `conclude` (`WrongSubject`, `StaleDecision`, `AppealOpen`, thiếu lý do), `close` lặp; mọi từ chối của `AppealBook`; `Automation` (`Stale`, `Unchanged`, `ReasonRequired`, `VersionExhausted`); `discussion::hide::tests` |
 
 ### Runtime hiện tại và phần còn thiếu
 
@@ -128,7 +108,7 @@ bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). PR2 bỏ
 phản đối, chế độ tự động, lịch sử quyết định và consumer evaluation (từ #536 bật mặc định với mock
 kịch bản `approve` ở mọi profile, có opt-out `manual`), cùng Web duyệt tác phẩm/phản đối. `O-17@r2` đã `PRODUCT_CONFIRMED` và có reader.
 
-Còn `NOT_IMPLEMENTED`: ca/ẩn bình luận theo governance mới,
-comment evaluator consumer (`#154`), provider thật, UI grant/nhóm và kênh thông báo. O-18 (hạn
+Còn `NOT_IMPLEMENTED`: `ReviewCase` cho bình luận và comment evaluator consumer (`#154`). OpenAI
+tắt mặc định và chưa đạt MOD-06. O-18 (hạn
 grant mặc định), O-19 (danh sách sự kiện thông báo) vẫn `OPEN`; triển khai không tự chốt chúng.
 Điều tra riêng không được triển khai (MOD-15 từ 30/11/2026).

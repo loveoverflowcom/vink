@@ -12,7 +12,7 @@ tra ra USER/ADM của kho TOML; phần thu hồi của D-12 là `D-12@r1`.
 **Trạng thái:** `TARGET_BEHAVIOR`. Luật ghi “đã chốt” là `PRODUCT_CONFIRMED`; chi tiết ghi “đề
 xuất” là `DESIGN_PROPOSED`. #150 có [lõi publication thuần](../publication/core.md) và
 #151 có [contract evaluator + scripted mock + quyền áp quyết định thuần](core.md);
-chưa có publication/moderation runtime. M1, M3 (`tombstone.qnt`) và M4 quản trị (`governance.qnt`,
+runtime ở [xuất bản](../publication/implementation.md) và [kiểm duyệt](implementation.md). M1, M3 (`tombstone.qnt`) và M4 quản trị (`governance.qnt`,
 thay `appeal.qnt`) canonical ở [`behavior/publication`](../../../services/vink-app/behavior/publication/README.md);
 lõi quản trị ở [ADMIN-CORE-01](core.md#admin-moderation-core--admin-core-01). Tài liệu này không chấp nhận ADR nào và không bật gì ở production.
 
@@ -31,7 +31,7 @@ ma trận liên miền và bàn giao: [PUB-AUTHORITY-01](../publication/author-a
 | Publication | Một hàng `publications(work_id, revision_id, generation, published_at, metadata_snapshot_id)`; “công khai” = có hàng | cùng migration, `20261108000000_work_taxonomy` |
 | Lệnh công khai/rút/xóa | API tác giả chụp snapshot, yêu cầu công khai và chuyển riêng tư; worker/người duyệt cập nhật con trỏ. POST /api/v1/works/{work_id}/delete dùng chung writer với account retirement (#691) | [publication-runtime](../publication/implementation.md), [moderation-runtime](implementation.md) |
 | Audience | Lõi thuần #150 + paired state trong PostgreSQL và API tác giả #158 | `domain/publication.rs`, `persistence/publication.rs` |
-| Evaluator, quyết định cho tác phẩm, admin, appeal | Lõi thuần `domain::moderation` (#151) + runtime #159: bảng quyết định/lịch sử, consumer `vink-worker` (chỉ evaluator kịch bản; từ #536 mock `approve` chạy mặc định cả production, opt-out `manual`), CLI ghế admin và HTTP `/api/v1/moderation/*` ([moderation-runtime](implementation.md)); đã có phản đối tác phẩm và Web duyệt; **chưa có** AI provider thật; `/health` và worker báo `ai_moderation: not_implemented` | `domain/moderation.rs`, `application/moderation.rs`, `http/health.rs` |
+| Evaluator, quyết định cho tác phẩm, admin, appeal | Lõi thuần `domain::moderation` (#151) + runtime #159: bảng quyết định/lịch sử, consumer `vink-worker` (từ #536 mock `approve` chạy mặc định cả production, opt-out `manual`), CLI ghế admin và HTTP `/api/v1/moderation/*` ([moderation-runtime](implementation.md)); đã có phản đối tác phẩm và Web duyệt; OpenAI omni-moderation bật bằng cấu hình, tắt mặc định; khi bật `/health` báo `openai_moderation_unqualified`, còn lại `not_implemented` | `domain/moderation.rs`, `application/moderation.rs`, `http/health.rs` |
 | Thảo luận khi không có publication | Reader hidden/review-withdrawn giữ bình luận đủ điều kiện, chặn ghi mới; các bài không có trang thay thế vẫn `404`; hàng bình luận không bị xóa | `persistence/discussion.rs`, `domain/discussion/submission.rs` |
 
 Mọi mục dưới đây mô tả hành vi **đích**; phạm vi lõi thuần đã có và phần chưa tích hợp được tách trong [publication-core](../publication/core.md).
@@ -152,10 +152,9 @@ trả `Approve`, tự cấp quyền admin, ghi SQL, hay thay logic domain cần 
 [`domain::moderation`](../../../services/vink-app/src/domain/moderation.rs) +
 [`ScriptedEvaluator`](../../../services/vink-app/src/application/moderation.rs) đọc trực tiếp
 [`evaluator-vectors.json`](../../../services/vink-app/behavior/target/evaluator-vectors.json)
-(format `vink-moderation-evaluator-script-v1`, 21 kết quả phủ đủ chín loại trên: 12 bước
-`publication.qnt` chạy qua full consumer `WorkModeration` + `Publication`, 9 bước `comment_edit.qnt`
-kiểm tương thích hợp đồng/script). Chưa dựng queue/worker/provider runtime; chi tiết ở
-[moderation-core](core.md). Seam `AdmissionFacts.classifier` của bình luận
+(format `vink-moderation-evaluator-script-v1`): bước `publication.qnt` chạy qua `WorkModeration` +
+`Publication`, bước `comment_edit.qnt` kiểm tương thích hợp đồng/script. Hàng đợi, worker và provider ở
+[implementation](implementation.md); lõi ở [moderation-core](core.md). Seam `AdmissionFacts.classifier` của bình luận
 **không** phù hợp: nó là tín hiệu “chỉ được giữ lại, không bao giờ làm sạch” của policy ứng viên cũ,
 khác ngữ nghĩa evaluator quyết định. Phương án thiết kế cho pilot AI đối chiếu song song bằng bài gửi
 thật trên môi trường cô lập xem tại [đặc tả pilot AI kiểm duyệt tác phẩm](evaluator-pilot.md)
@@ -219,13 +218,15 @@ moderator tranh ca hay kết luận đồng thời thì chỉ một được áp
 
 ### 5.4. Phản đối (MOD-10)
 
-| Bước | Có trong đặc tả | Có thật hiện nay |
-| --- | --- | --- |
-| Mở dialog | Không ghi gì | Không có UI |
-| Tạo hồ sơ | Gắn đúng phiên bản quyết định bất lợi; lưu bền; trả “đã ghi nhận, **chưa gửi**” | Core thuần |
-| Gửi thông báo cho admin | **Không có trong giai đoạn này**: không trạng thái nào được ghi “đã gửi” | Không |
-| Admin nhận | Suy ra từ hành động của admin trên hồ sơ | Core thuần |
-| Admin kết luận | Giữ nguyên hoặc đảo, lý do bắt buộc; tạo phiên bản quyết định mới `by admin` | Core thuần |
+| Bước | Luật |
+| --- | --- |
+| Mở dialog | Không ghi gì |
+| Tạo hồ sơ | Gắn đúng phiên bản quyết định bất lợi; lưu bền; trả “đã ghi nhận, **chưa gửi**” |
+| Gửi thông báo cho admin | **Không có trong giai đoạn này**: không trạng thái nào được ghi “đã gửi” |
+| Admin nhận | Suy ra từ hành động của admin trên hồ sơ |
+| Admin kết luận | Giữ nguyên hoặc đảo, lý do bắt buộc; tạo phiên bản quyết định mới `by admin` |
+
+Hiện trạng: [mục 6](implementation.md#6-phản-đối-quyết-định-tác-phẩm-mod-10). Phản đối bình luận chưa có.
 
 - Chỉ chủ nội dung tạo được (người khác: `not_found`). Phản đối được quyết định bất lợi
   (`rejected`, ẩn bình luận) của **AI hoặc moderator**; quyết định của admin là cấp cuối
@@ -237,10 +238,6 @@ moderator tranh ca hay kết luận đồng thời thì chỉ một được áp
   giả có ca riêng; kết luận đảo cho bản cũ chỉ công khai bản đó nếu ý định công khai **hiện hành**
   vẫn trỏ đúng bản (guard §3), nếu không là `approved_unpublished`.
 - Tác giả chuyển riêng tư đóng hồ sơ phản đối của tác phẩm (`withdrawn`); kết luận sau đó bị từ chối.
-
-Copy đề xuất khi chưa có delivery (chưa dựng UI):
-
-> Cần quản trị viên xem xét. Kênh gửi yêu cầu chưa được kết nối; chưa có thông báo được gửi.
 
 ### 5.5. Dừng và bật chế độ tự động (MOD-14)
 

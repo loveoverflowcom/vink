@@ -6,7 +6,7 @@
 
 ```text
 Bàn viết · trống hoặc có bài
-  #create-draft · Viết bài → Đang tạo… → mặt viết
+  #create-draft · Viết → mặt viết
   Tìm và sắp xếp khi có bài
 Mặt viết
   #editor-markdown-toolbar · đề mục, đậm, nghiêng, liên kết

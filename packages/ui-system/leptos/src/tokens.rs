@@ -5,8 +5,8 @@
 //! and checks; components style through `css_var()` so themes, scopes and overrides apply.
 
 use crate::values::{
-    ContrastPair, Dimension, Duration, Easing, FontFace, FontFamily, NativeFamily, Rgba, TextRole,
-    TextSize, WebUnit,
+    Dimension, Duration, Easing, FontFace, FontFamily, NativeFamily, Rgba, TextRole, TextSize,
+    WebUnit,
 };
 
 pub const VERSION: &str = "0.10.0";
@@ -705,6 +705,15 @@ impl ColorRole {
             ColorRole::FocusRing => Some(ColorRole::Focus),
         }
     }
+}
+
+/// A foreground and background role that must keep `min` contrast in both themes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ContrastPair {
+    pub fg: ColorRole,
+    pub bg: ColorRole,
+    pub min: f64,
+    pub usage: &'static str,
 }
 
 /// Declared contrast pairs; the generator rejects a source where one falls below `min`.

@@ -81,6 +81,7 @@ CMP; route/overlay focus của Web tiếp tục thuộc NavigationGuard/shell. K
 Web Dialog hoặc parity OS IME. Leptos preview vẫn kiểm mọi entry khác và hiển thị lý do tại entry
 native này. Đây khác với native test chưa chạy (`NOT_RUN`).
 
+Pin hiện hành ở `packages/ui-system/cmp/gradle/libs.versions.toml`; số phiên bản dưới đây là của ngày đối chiếu.
 Đã đối chiếu [Android Material3](https://developer.android.com/develop/ui/compose/designsystems/material3)
 và [JetBrains versioning](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html)
 ngày 12/11/2026, cùng JAR `org.jetbrains.compose.material3:material3-desktop:1.8.2` thực tế:

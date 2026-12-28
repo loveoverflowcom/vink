@@ -176,6 +176,7 @@ impl From<&AuthorRef> for common_pb::PublicAuthorRef {
             href: author.href.clone(),
             avatar: author.avatar.as_deref().map(Into::into),
             is_moderator: author.is_moderator,
+            account_kind: author.account_kind.map(|kind| kind.as_str().to_owned()),
         }
     }
 }
@@ -293,6 +294,7 @@ impl From<&ErrorEnvelope> for common_pb::ErrorEnvelope {
         let b = &env.error;
         Self {
             error: Some(common_pb::ErrorBody {
+                retry_at_rfc3339: b.retry_at.clone(),
                 code: b.code.to_owned(),
                 message: b.message.clone(),
                 current_version: b.current_version,

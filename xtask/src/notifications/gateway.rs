@@ -5,10 +5,10 @@
 //! set private); the recovery gate of #347 must surface as `503`/`stale`, never `0` or an empty
 //! list.
 //!
-//! Each principal is its own `vink-app serve-api` process in the `local` profile with
+//! Each inbox reader is its own `vink-app serve-api` process in the `local` profile with
 //! `VINK_DEV_PRINCIPAL` (loopback identity fixture, not authentication); a presented session
-//! cookie is still required by the Gateway, which binds its tokens to it. Authentication through
-//! Identity is covered by the identity checks of this lane.
+//! cookie is still required by the Gateway, which binds its tokens to it. Bot writes use a
+//! separate App and the scratch Identity service, with an automation token and no cookies.
 
 use std::cell::Cell;
 use std::io::{Read, Write};
@@ -30,6 +30,7 @@ const MODERATOR: &str = "a3480000-0000-4000-8000-0000000000aa";
 const BODY_A: &str = "Câu thơ thứ hai làm tôi nhớ bến sông quê, kiểm thử Gateway hai process.";
 const BODY_AFTER_REPUBLISH: &str = "Nhận xét kiểm thử trong lượt công khai mới.";
 const BODY_B: &str = "Đoạn kết lặng mà ấm; bình luận này sẽ bị gỡ trong bài kiểm.";
+const BODY_ON_BOT_WORK: &str = "Tôi nhớ cơn mưa ấy.";
 const SETTLE: Duration = Duration::from_secs(60);
 
 /// One `vink-app serve-api` acting as one principal, with its own session cookie.
@@ -281,6 +282,7 @@ fn of_type<'a>(page: &'a [Value], kind: &str) -> Vec<&'a Value> {
 
 struct Drill<'r, 'a> {
     run: &'r Run<'a>,
+    identity: &'r crate::identity::Scratch<'r>,
     uid: u32,
     keys: Cell<u64>,
 }
@@ -427,9 +429,13 @@ impl Drill<'_, '_> {
 }
 
 impl Run<'_> {
-    pub(super) fn gateway_end_to_end(&self) -> Result<(), String> {
+    pub(super) fn gateway_end_to_end(
+        &self,
+        identity: &crate::identity::Scratch<'_>,
+    ) -> Result<(), String> {
         let drill = Drill {
             run: self,
+            identity,
             uid: self.uid()?,
             keys: Cell::new(0),
         };
@@ -827,6 +833,11 @@ impl Run<'_> {
         }
         drill.settle(author, 0, "the deleted work leaves the fresh badge")?;
 
+        // Check the bot before suspending a reader. Its account exists only on this scratch DB.
+        crate::identity::with_gateway_bot(drill.identity, |author| {
+            self.bot_recipients(drill, reader_a, reader_b, moderator, author)
+        })?;
+
         // AC-01: a suspended principal's commands are fenced before reaching the service.
         drill.app_cli(&["principal", "suspend", READER_B, "Kiểm thử đình chỉ #348"])?;
         let suspended = reader_b.send(
@@ -856,7 +867,181 @@ impl Run<'_> {
         })
         .map_err(|e| format!("{e} (last {backlog})"))?;
         println!(
-            "==> Gateway over real processes: badge/list/Seen/Read/MarkAllRead; Ưng to the writer; recovering → 503 and stale 1 (never 0) in JSON and Protobuf; removed comments and private or deleted works filtered; suspended Seen → 403; deliveries {backlog} succeeded"
+            "==> Gateway over real processes: badge/list/Seen/Read/MarkAllRead; Ưng to the writer; recovering → 503 and stale 1 (never 0) in JSON and Protobuf; removed comments and private or deleted works filtered; suspended Seen → 403; unsuccessful deliveries {backlog}"
+        );
+        Ok(())
+    }
+
+    /// MOD-17 / N6: exercise the producer and actual inbox together. Only the local
+    /// reader fixture may inspect the inbox. Automation has no such operation.
+    fn bot_recipients(
+        &self,
+        drill: &Drill<'_, '_>,
+        reader: &App,
+        peer: &App,
+        moderator: &App,
+        author: crate::identity::GatewayBot<'_>,
+    ) -> Result<(), String> {
+        let subject = author.subject;
+        let post = |path: &str, body: &Value| {
+            exchange(
+                author.port,
+                "POST",
+                path,
+                &[("Authorization", author.authorization)],
+                Some(&body.to_string()),
+            )
+        };
+        drill.app_cli(&["bot", "create", subject, "Bot thử thông báo"])?;
+        let db = &self.scratch.admin_app;
+        let owner = query_text(
+            db,
+            &format!(
+                "SELECT principal_id::text FROM principal_bindings WHERE authority='vink-automation' AND subject_id='{subject}'"
+            ),
+        )?;
+        let mut bot = drill.app("gateway-bot", &owner)?;
+        let work = drill.key();
+        let base = format!("/api/v1/works/{work}");
+        expect(
+            "bot draft",
+            post(
+                "/api/v1/drafts",
+                &json!({
+                    "work_id": work,
+                    "document": {"format": "markdown", "source": "# Mưa đầu mùa\n\nMưa rơi trên lá."}
+                }),
+            )?,
+            201,
+        )?;
+        let snapshot = expect(
+            "bot snapshot",
+            post(
+                &format!("{base}/snapshots"),
+                &json!({
+                    "command_key": drill.key(), "expected_draft_version": 1, "expected_metadata_version": 1
+                }),
+            )?,
+            201,
+        )?;
+        let path = format!("{base}/publication/request-public");
+        let mut command = json!({
+            "command_key": drill.key(), "revision_id": snapshot["revision_id"], "expected_generation": 1
+        });
+        let missing = expect("missing bot review level", post(&path, &command)?, 422)?;
+        if error_code(&missing) != "review_level_required" {
+            return Err(format!("unexpected refusal for missing level: {missing}"));
+        }
+        command["review_level"] = json!("moderator");
+        expect(
+            "inbox cookie cannot request a level",
+            bot.send("POST", &path, &command)?,
+            403,
+        )?;
+        let submitted = expect("bot submission", post(&path, &command)?, 200)?;
+        if submitted["review_level"] != "moderator" || submitted["replayed"] != false {
+            return Err(format!("unexpected bot submission receipt: {submitted}"));
+        }
+        let case = query_text(
+            db,
+            &format!(
+                "SELECT id::text FROM moderation_cases WHERE work_id='{work}' AND state='queued'"
+            ),
+        )?;
+        let path = format!("/api/v1/moderation/works/cases/{case}");
+        let claim = expect(
+            "claim bot case",
+            moderator.send(
+                "POST",
+                &format!("{path}/claim"),
+                &json!({"expected_version":1}),
+            )?,
+            200,
+        )?;
+        expect(
+            "approve bot case",
+            moderator.send(
+                "POST",
+                &format!("{path}/conclude"),
+                &json!({
+                    "expected_version":claim["version"],"verdict":"approved","reason":"Đã đọc"
+                }),
+            )?,
+            200,
+        )?;
+        expect(
+            "Thấm on bot work",
+            reader.send(
+                "PUT",
+                &format!("{base}/endorsement/me"),
+                &json!({
+                    "command_key": drill.key(), "expected_order": 1,
+                    "endorsed": true, "revision_id": snapshot["revision_id"]
+                }),
+            )?,
+            200,
+        )?;
+        let approved = |writer: &App, target: Value| -> Result<String, String> {
+            let result = expect(
+                "comment on bot work",
+                writer.send(
+                    "POST",
+                    &format!("{base}/discussion/comments"),
+                    &json!({
+                        "target_id": target, "command_key": drill.key(), "body": BODY_ON_BOT_WORK
+                    }),
+                )?,
+                201,
+            )?;
+            let id = result["comment_id"].as_str().ok_or("missing comment")?;
+            drill.moderate(moderator, id, 1, "approve")?;
+            Ok(id.to_owned())
+        };
+        let root = approved(reader, Value::Null)?;
+        approved(peer, json!(root))?;
+        drill.settle(reader, 1, "a human receives a reply under bot work")?;
+        if of_type(&items(&drill.list(reader)?), "comment.reply.approved").len() != 1
+            || query_text(
+                db,
+                &format!(
+                    "SELECT count(*)::text FROM notification_events WHERE envelope::jsonb -> 'recipients' ? '{owner}'"
+                ),
+            )? != "0"
+            || drill.count(&bot)? != ("fresh".into(), 0)
+            || !items(&drill.list(&bot)?).is_empty()
+        {
+            return Err("bad recipients for bot work".into());
+        }
+        expect(
+            "hide bot work",
+            post(
+                &format!("{base}/publication/set-private"),
+                &json!({
+                    "command_key":drill.key(),"expected_generation":submitted["generation"]
+                }),
+            )?,
+            200,
+        )?;
+        if query_text(
+            db,
+            &format!(
+                "SELECT count(*)::text FROM notification_events WHERE event_type='notification.invalidation'
+                 AND envelope::jsonb -> 'target' ->> 'work_id'='{work}'"
+            ),
+        )? != "1"
+        {
+            return Err("missing bot work invalidation".into());
+        }
+        drill.settle(reader, 0, "bot work invalidation clears the reader badge")?;
+        if !bot
+            .guard
+            .terminate(Duration::from_secs(15))
+            .is_ok_and(|status| status.success())
+        {
+            return Err("bot fixture did not stop cleanly".into());
+        }
+        println!(
+            "==> bot inbox and badge empty after decision, Thấm and root approval, human reply badge 1 then 0 after invalidation"
         );
         Ok(())
     }
@@ -865,6 +1050,7 @@ impl Run<'_> {
     fn gateway_logs_are_private(&self) -> Result<(), String> {
         for name in [
             "gateway-author",
+            "gateway-bot",
             "gateway-reader-a",
             "gateway-reader-b",
             "gateway-moderator",
@@ -872,7 +1058,14 @@ impl Run<'_> {
             "gateway-worker",
         ] {
             let log = std::fs::read_to_string(self.log(name)).map_err(|e| e.to_string())?;
-            for needle in [BODY_A, BODY_B, BODY_AFTER_REPUBLISH, READER_A, READER_B] {
+            for needle in [
+                BODY_A,
+                BODY_B,
+                BODY_AFTER_REPUBLISH,
+                BODY_ON_BOT_WORK,
+                READER_A,
+                READER_B,
+            ] {
                 if log.contains(needle) {
                     return Err(format!(
                         "{name}.log contains a comment body or principal ID"

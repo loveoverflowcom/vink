@@ -6,7 +6,9 @@ import { chooseAudience } from './editor-panel.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
-import { ageStaffSessions } from './staff-session.mjs';
+import { ageStaffSessions, shortenStaffSessions } from './staff-session.mjs';
+import { dialogFits, dialogSays, escapeReturnsFocus } from './admin-dialog.mjs';
+import { overtakenAuthority } from './admin-members-smoke.mjs';
 import { Wire, call, post, enter, enterAdmin, newDraft, pickFormTag, returnedToDesk } from './publication-author-smoke.mjs';
 
 export async function setInput(page, selector, value) {
@@ -58,15 +60,16 @@ async function adminReauthDialog(page, staffAccount, ctx) {
   await page.waitFor("!document.querySelector('#reauth-dialog')?.open", 'reauth dialog closes after MFA');
 }
 
-async function submitReasonDialog(page, reasonText) {
-  await page.waitFor("Boolean(document.querySelector('#mod-action-dialog')?.open)", 'reason dialog opens');
-  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+const says = (page, expected, check) => dialogSays(page, 'mod-action-dialog', expected, check);
+
+async function submitReasonDialog(page, reasonText, expected, check) {
+  await says(page, expected, check);
   await setInput(page, '#mod-action-reason', reasonText);
   await page.click('#mod-action-confirm');
 }
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [320, 390, 834, 1440]) {
+  for (const width of [320, 390, 834, 1280, 1440]) {
     await page.viewport(width, 844);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
@@ -211,6 +214,17 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     "Boolean(document.querySelector('#automation-mode')) && Boolean(document.querySelector('#mod-tab-works')) && Boolean(document.querySelector('#mod-tab-comments')) && Boolean(document.querySelector('#mod-tab-appeals'))",
     'hub mounts with MOD-14 panel and three source tabs',
   );
+  // #1369: one tab stop, arrows wrap, Home and End, and a panel named by the selected tab.
+  await staff.eval("document.getElementById('mod-tab-works').focus()");
+  for (const [key, tab] of [['ArrowRight', 'comments'], ['ArrowRight', 'appeals'], ['ArrowRight', 'works'],
+    ['ArrowLeft', 'appeals'], ['Home', 'works'], ['End', 'appeals'], ['Home', 'works']]) {
+    await staff.key(key);
+    check(await staff.eval(`document.activeElement?.id === 'mod-tab-${tab}'
+      && document.activeElement.getAttribute('aria-selected') === 'true'
+      && document.querySelectorAll('#mod-tabs [role=tab][tabindex="0"]').length === 1
+      && document.getElementById(document.activeElement.getAttribute('aria-controls'))?.getAttribute('aria-labelledby') === 'mod-tab-${tab}'`),
+      `#1369 ${key} moves focus and selection to ${tab}`);
+  }
   await checkNoOverflow(staff, '/moderation', check);
   await captureR2(staff, 'hang-cho', [[1440, 920], [390, 1400]]);
 
@@ -288,7 +302,9 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
 
   // staff2 takes over (v2 -> v3), adds internal note (v3 -> v4), releases (v4 -> v5)
   await staff2.click('#work-case-takeover');
-  await submitReasonDialog(staff2, 'Tiếp quản để rà lại đoạn kết bản gửi duyệt.');
+  await submitReasonDialog(staff2, 'Tiếp quản để rà lại đoạn kết bản gửi duyệt.', {
+    title: 'Tiếp quản bài này?', consequence: 'Quản trị Một 880 [Mẫu] sẽ mất lượt duyệt.', label: 'Lý do nội bộ', max: 240,
+  }, check);
   await staff2.waitFor(
     `document.querySelector('#work-case-version')?.textContent.trim() === 'v3' && Boolean(document.querySelector('#work-case-release'))`,
     'staff2 took over caseA (v3)',
@@ -392,8 +408,18 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   );
   await checkNoOverflow(staff, '/moderation/appeals/:appeal_id', check);
 
+  // The message to the author is written on the page; a verdict without it opens no dialog.
   await staff.click('#appeal-reverse');
-  await submitReasonDialog(staff, 'Admin đảo quyết định: cho phép công khai bản gửi.');
+  await staff.waitFor("document.querySelector('#appeal-message')?.getAttribute('aria-invalid') === 'true'", 'a verdict needs the message first');
+  check(!(await staff.eval("Boolean(document.querySelector('#mod-action-dialog')?.open)")), '#1353 AC-05: no confirmation before the message to the author');
+  await setInput(staff, '#appeal-message', 'Admin đảo quyết định: cho phép công khai bản gửi.');
+  await staff.click('#appeal-uphold');
+  await says(staff, { title: 'Giữ nguyên quyết định?', consequence: 'Tác giả không phản đối tiếp được.' }, check);
+  await dialogFits(staff, 'mod-action-dialog', check);
+  await escapeReturnsFocus(staff, 'mod-action-dialog', 'appeal-uphold', check);
+  await staff.click('#appeal-reverse');
+  await says(staff, { title: 'Đảo quyết định?', consequence: 'Bài công khai ngay nếu tác giả vẫn muốn đăng.' }, check);
+  await staff.click('#mod-action-confirm');
   await adminReauthDialog(staff, admin1Account, ctx);
   await staff.waitFor(
     `document.querySelector('#appeal-status')?.textContent.includes('Đã đảo quyết định') && !document.querySelector('#appeal-reverse') && document.querySelector('#appeal-history')?.textContent.includes('appeal_reversed')`,
@@ -411,10 +437,12 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   );
   await checkNoOverflow(staff, '/moderation/works/:work_id', check);
   await staff.click(`#work-correct-reject-${revB}`);
-  await submitReasonDialog(staff, 'Sửa sai chủ động #880: rút lại quyết định duyệt ở revision này.');
+  await submitReasonDialog(staff, 'Sửa sai chủ động #880: rút lại quyết định duyệt ở revision này.', {
+    title: 'Đổi quyết định thành từ chối?', consequence: 'Bản đang công khai sẽ bị rút.', label: 'Lời nhắn gửi tác giả', max: 240,
+  }, check);
   await adminReauthDialog(staff, admin1Account, ctx);
   await staff.waitFor(
-    `document.querySelector('#work-history-list')?.textContent.includes('correct') && document.querySelector('#work-action-notice')?.textContent.includes('Đã ghi sửa sai chủ động')`,
+    `document.querySelector('#work-history-list')?.textContent.includes('correct') && document.querySelector('#work-action-notice')?.textContent.includes('Đã đổi quyết định thành từ chối.')`,
     'proactive correction completes after step-up and updates revision history',
   );
   check(
@@ -428,7 +456,9 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await staff.goto(origin + `/moderation/works/${workA}`);
   await staff.waitFor("Boolean(document.querySelector('#work-unpublish-btn'))", 'workA offers post-review unpublish');
   await staff.click('#work-unpublish-btn');
-  await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.');
+  await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.', {
+    title: 'Thu hồi bản đang công khai?', consequence: 'Tác giả vẫn giữ bài và bản nháp.', label: 'Lời nhắn gửi tác giả', max: 240,
+  }, check);
   await staff.waitFor(
     `document.querySelector('#work-action-notice')?.textContent.includes('Đã thu hồi bản công khai') && document.querySelector('#work-history-list')?.textContent.includes('Đã rút khỏi hiển thị công khai')`,
     'workA post-review unpublish recorded in work history',
@@ -508,14 +538,45 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     'A-12 deep-link reload resolves approved comment post-review',
   );
   await checkNoOverflow(staff, '/moderation/comments/:comment_id', check);
+  // #1353 AC-08: the session ends while the message is being written. The same account finds the
+  // text again after signing in, and nothing was sent in between.
+  const hideCopy = { title: 'Ẩn nhận xét này?', consequence: 'Có thể khôi phục sau.', label: 'Lời nhắn gửi người viết', max: 500 };
+  const unsent = 'Lời nhắn đang viết dở khi phiên hết hạn.';
   await staff.click('#comment-hide');
-  await submitReasonDialog(staff, 'Ẩn hậu kiểm thử OP-03 A.');
+  await says(staff, hideCopy, check);
+  await escapeReturnsFocus(staff, 'mod-action-dialog', 'comment-hide', check);
+  const expiryWire = new Wire(staff);
+  try {
+    check(shortenStaffSessions(admin1Account.username) >= 1, 'scratch Identity set a near-term Staff deadline');
+    const readsBefore = await staff.eval("Number(document.querySelector('#admin-session').dataset.reads)");
+    await staff.eval("dispatchEvent(new Event('online'))");
+    await staff.waitFor(`Number(document.querySelector('#admin-session').dataset.reads) > ${readsBefore}`, 'the shortened deadline is read');
+    await staff.click('#comment-hide');
+    await says(staff, hideCopy, check);
+    await setInput(staff, '#mod-action-reason', unsent);
+    await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'expired' && document.querySelector('#staff-expired-unsent')?.textContent.trim() === 'Chữ đang viết chưa được gửi.'",
+      'the ended session says that the text was not sent');
+    check(await staff.eval("document.querySelector('#staff-expired-title')?.textContent.trim() === 'Phiên quản trị đã hết' && !document.querySelector('#comment-body-text')"),
+      '#1353 AC-07: an ended session names itself and shows no comment');
+    await staff.click('#staff-sign-in-again');
+    await staffSignInFull(staff, admin1Account, ctx, 'same account after expiry');
+    await staff.waitFor(`location.pathname === '/moderation/comments/${c1Id}' && Boolean(document.querySelector('#comment-hide'))`, 'the same comment after signing in again');
+    await staff.click('#comment-hide');
+    await staff.waitFor(`document.querySelector('#mod-action-reason')?.value === ${JSON.stringify(unsent)}`, 'the unsent text is back');
+    check(expiryWire.count('POST', '/hide') === 0 && !expiryWire.requests.some((r) => r.method === 'POST' && r.path.includes('/comments/')),
+      '#1353 AC-08: the unsent text survives the sign-in and is not sent by itself');
+  } finally {
+    await expiryWire.close();
+  }
+  await submitReasonDialog(staff, 'Ẩn hậu kiểm thử OP-03 A.', hideCopy, check);
   await staff.waitFor(
     `document.querySelector('#comment-status')?.textContent.includes('Đã ẩn') && Boolean(document.querySelector('#comment-restore'))`,
     'c1 hidden at post-review; OP-03 A restore offered',
   );
   await staff.click('#comment-restore');
-  await submitReasonDialog(staff, 'Khôi phục lại nhận xét theo VDR-MODERATION-COMMENT-RESTORE@r1.');
+  await submitReasonDialog(staff, 'Khôi phục lại nhận xét theo VDR-MODERATION-COMMENT-RESTORE@r1.', {
+    title: 'Khôi phục nhận xét này?', label: 'Lý do nội bộ', max: 500,
+  }, check);
   await staff.waitFor(
     `document.querySelector('#comment-status')?.textContent.includes('Đã duyệt') && document.querySelector('#comment-history-list')?.textContent.includes('hide') && document.querySelector('#comment-history-list')?.textContent.includes('restore')`,
     'OP-03 A restore restores c1 and preserves append-only hide + restore history',
@@ -572,4 +633,9 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     'staff2 self-recusal notice shown and actions blocked on own comment (MOD-12)',
   );
   check(true, '#880 AC-04: MOD-12 self-recusal enforced in comment UI');
+
+  await overtakenAuthority(staff, {
+    Wire, origin, account: admin1Account, adminName: 'Quản trị Một 880 [Mẫu]',
+    principal: principalAuthor, name: 'Tác giả 880 [Mẫu]', ctx, check,
+  });
 }

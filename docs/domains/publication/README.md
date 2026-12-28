@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xuất bản.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -19,34 +19,27 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Gửi duyệt theo phiên bản](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L177) · `ADM-06@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Trang “Nội dung đã được ẩn”](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L178) · `ADM-07@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Bình luận qua URL cũ](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L179) · `ADM-08@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Rút bài và thu hồi discussion/excerpt](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L54) · `D-12@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Quyền ghi trên tombstone (bình luận/phản hồi mới, “Hữu ích” mới)](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L79) · `O-03@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Quyền ghi trên tombstone (bình luận/phản hồi mới, “Hữu ích” mới)](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L187) · `O-03@r2` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Bình luận đang chờ khi bài bị tác giả xóa có được duyệt rồi hiện trên tombstone?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L80) · `O-04@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Xóa bài khi đang “Chỉ mình tôi” (từng công khai) có để lại tombstone?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L81) · `O-05@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Xóa bài khi đang “Chỉ mình tôi” (từng công khai) có để lại tombstone?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L188) · `O-05@r2` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Retention/purge vật lý sau khi tác giả xóa](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L84) · `O-08@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Retention/purge vật lý sau khi tác giả xóa](../../../docs/decisions/proposals/publication/O-08.r2.toml) · `O-08@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Tombstone hiển thị gì ngoài câu thông báo](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L85) · `O-09@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Khôi phục bài đã xóa / bài bị kiểm duyệt gỡ](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L86) · `O-10@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Khôi phục bài đã xóa / bài bị kiểm duyệt gỡ](../../../docs/decisions/proposals/publication/O-10.r2.toml) · `O-10@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Trang ở URL cũ sau khi moderator bác bản đang đăng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L190) · `O-17@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Trang ở URL cũ sau khi moderator hoặc admin bác bản đang đăng](../../../docs/decisions/proposals/publication/O-17.r2.toml) · `O-17@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/publication/O-17.r2.toml) | Hiệu lực |
-| [Trang ở URL cũ sau khi moderator hoặc admin bác bản đang đăng](../../../docs/decisions/proposals/publication/O-17.r3.toml) · `O-17@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Danh mục sự kiện thông báo cho tác giả](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L192) · `O-19@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Hai mức riêng tư](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L35) · `USER-02@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Tác giả xóa bài: trang thay thế + bình luận qua link cũ](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L40) · `USER-07@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [Kiểm duyệt R8: kết quả trước, bỏ mã bản và màn Bản đã gửi cho tác giả](../../../docs/decisions/proposals/publication/VDR-AUTHOR-REVIEW-R8.r1.toml) · `VDR-AUTHOR-REVIEW-R8@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Read-model tác giả và số liệu theo bản đang công khai](../../../docs/decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r1.toml) · `VDR-AUTHOR-WORK-FEEDBACK@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Read-model tác giả, số liệu công khai và lối vào kiểm duyệt](../../../docs/decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r2.toml) · `VDR-AUTHOR-WORK-FEEDBACK@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Giai đoạn 2 của điều kiện gửi bài duyệt](../../../docs/decisions/proposals/publication/VDR-SUBMISSION-POLICY.r1.toml) · `VDR-SUBMISSION-POLICY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `ADM-06` | Gửi duyệt theo phiên bản | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L177) PRODUCT_CONFIRMED | ≡ |  |
+| `ADM-07` | Trang “Nội dung đã được ẩn” | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L178) PRODUCT_CONFIRMED | ≡ |  |
+| `ADM-08` | Bình luận qua URL cũ | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L179) PRODUCT_CONFIRMED | ≡ |  |
+| `D-12` | Rút bài và thu hồi discussion/excerpt | Kiến trúc | [r1](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L54) DESIGN_PROPOSED | ≡ |  |
+| `O-03` | Quyền ghi trên tombstone (bình luận/phản hồi mới, “Hữu ích” mới) | Sản phẩm | [r2](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L187) PRODUCT_CONFIRMED | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L79) OPEN |
+| `O-04` | Bình luận đang chờ khi bài bị tác giả xóa có được duyệt rồi hiện trên tombstone? | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L80) OPEN | ≡ |  |
+| `O-05` | Xóa bài khi đang “Chỉ mình tôi” (từng công khai) có để lại tombstone? | Sản phẩm | [r2](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L188) PRODUCT_CONFIRMED | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L81) OPEN |
+| `O-08` | Retention/purge vật lý sau khi tác giả xóa | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L84) OPEN | [r2](../../decisions/proposals/publication/O-08.r2.toml) PENDING |  |
+| `O-09` | Tombstone hiển thị gì ngoài câu thông báo | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L85) OPEN | ≡ |  |
+| `O-10` | Khôi phục bài đã xóa / bài bị kiểm duyệt gỡ | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L86) OPEN | [r2](../../decisions/proposals/publication/O-10.r2.toml) PENDING |  |
+| `O-17` | Trang ở URL cũ sau khi moderator hoặc admin bác bản đang đăng | Sản phẩm | [r2](../../decisions/proposals/publication/O-17.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/publication/O-17.r2.toml) | [r3](../../decisions/proposals/publication/O-17.r3.toml) PENDING | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L190) OPEN |
+| `O-19` | Danh mục sự kiện thông báo cho tác giả | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L192) OPEN | ≡ |  |
+| `USER-02` | Hai mức riêng tư | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L35) PRODUCT_CONFIRMED | ≡ |  |
+| `USER-07` | Tác giả xóa bài: trang thay thế + bình luận qua link cũ | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L40) PRODUCT_CONFIRMED | ≡ |  |
+| `VDR-AUTHOR-REVIEW-R8` | Kiểm duyệt R8: kết quả trước, bỏ mã bản và màn Bản đã gửi cho tác giả | Sản phẩm | ∅ | [r1](../../decisions/proposals/publication/VDR-AUTHOR-REVIEW-R8.r1.toml) PENDING |  |
+| `VDR-AUTHOR-WORK-FEEDBACK` | Read-model tác giả, số liệu công khai và lối vào kiểm duyệt | Kiến trúc | ∅ | [r2](../../decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r2.toml) PENDING | [r1](../../decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r1.toml) PENDING |
+| `VDR-SUBMISSION-POLICY` | Giai đoạn 2 của điều kiện gửi bài duyệt | Sản phẩm | ∅ | [r1](../../decisions/proposals/publication/VDR-SUBMISSION-POLICY.r1.toml) PENDING |  |
 
 ## 4. Xuất bản và rút bài
 

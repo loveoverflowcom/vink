@@ -1,7 +1,9 @@
 //! R9 fixture. Fixed local times and plain text only, no service, persistence or editor bridge.
 use leptos::prelude::*;
-use vink_patterns::{EditorToolbar, writing_history::*};
-use vink_ui::{Button, ButtonVariant, ChoiceOption, IconName, Select, TextArea, TextInput};
+use vink_patterns::{SaveSlot, SaveSlotState, writing_history::*};
+use vink_ui::{
+    Button, ButtonVariant, ChoiceOption, Icon, IconName, IconSize, Select, TextArea, TextInput,
+};
 
 const TITLE: &str = "Sân ga tháng Mười";
 const POEM: &str = "Chuyến tàu đêm đi qua miền gió bấc
@@ -377,22 +379,37 @@ pub fn HistorySample() -> impl IntoView {
                 <Button id="history-focus" variant=ButtonVariant::Text on_press=move |_| focused.update(|v| *v = !*v)>
                     {move || if focused.get() { "Thoát tập trung" } else { "Tập trung" }}
                 </Button>
-            <EditorToolbar status="" status_token=Signal::derive(move || match gate.get() {
-                Gate::Dirty => "unsaved",
-                Gate::Saving => "saving",
-                Gate::Conflict | Gate::RestoreConflict => "conflict",
-                _ => "saved",
-            }.to_string())
-                status_detail=Signal::derive(move || match gate.get() {
-                    Gate::Dirty => "Chưa lưu.",
-                    Gate::Saving => "Đang lưu…",
-                    Gate::Conflict | Gate::RestoreConflict => "Có xung đột.",
-                    _ => "Đã lưu.",
-                }.to_string()) checkpoint_missing=missing
-                details_action=move || view! {
+            <SaveSlot status="" state=Signal::derive(move || match gate.get() {
+                Gate::Dirty => SaveSlotState::Unsaved,
+                Gate::Saving => SaveSlotState::Saving,
+                Gate::Conflict | Gate::RestoreConflict => SaveSlotState::Conflict,
+                _ => SaveSlotState::Saved,
+            }) />
+            // Entry proposed in writing-history-layout.md; the product editor has no history yet.
+            <details id="editor-save-details" class="vk-editor-tools [min-inline-size:0]">
+                <summary aria-label="Chi tiết lưu" title="Chi tiết lưu">
+                    <Icon name=IconName::InfoOutline />
+                    <Show when=move || missing.get()>
+                        <span class="vk-editor-tools__dot" aria-hidden="true"></span>
+                    </Show>
+                </summary>
+                <div class="vk-editor-tools__content p-vk-3">
+                    <p id="save-details-status"><strong>"Trạng thái lưu. "</strong>{move || match gate.get() {
+                        Gate::Dirty => "Chưa lưu.",
+                        Gate::Saving => "Đang lưu…",
+                        Gate::Conflict | Gate::RestoreConflict => "Có xung đột.",
+                        _ => "Đã lưu.",
+                    }}</p>
+                    <Show when=move || missing.get()>
+                        <p id="save-details-checkpoint-note">
+                            <Icon name=IconName::Warning size=IconSize::Small />
+                            "Đã lưu bản nháp, nhưng chưa tạo được mốc lịch sử."
+                        </p>
+                    </Show>
                     <Button id="writing-history-entry" variant=ButtonVariant::Text leading=IconName::History has_popup="dialog"
                         on_press=move |_| show()>"Lịch sử sáng tác"</Button>
-                } />
+                </div>
+            </details>
             </div>
             <TextArea id="sample-body" label="Bản nháp" variant=vink_ui::FieldVariant::Underline rows=6 value=draft on_input=move |input: TextInput| {
                 draft.set(input.value);

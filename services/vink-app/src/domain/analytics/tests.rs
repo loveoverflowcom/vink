@@ -471,6 +471,24 @@ fn views(views: u64, works: u64, authors: u64) -> ViewsCell {
     }
 }
 
+// The caller has already removed bot works. A group that would pass only
+// with those works must also be protected from subtraction.
+#[test]
+fn member_only_cells_keep_complementary_suppression_at_both_boundaries() {
+    for small in [views(28, 4, 3), views(35, 5, 2)] {
+        let groups = [(1, small), (2, views(40, 5, 3)), (3, views(60, 5, 3))];
+        let total = views(small.views + 100, small.works + 10, 3);
+        let disclosed = disclose_views(total, &groups).unwrap();
+        assert!(disclosed.total_visible() && disclosed.group_visible(&3));
+        let visible: u64 = groups
+            .iter()
+            .filter(|(key, _)| disclosed.group_visible(key))
+            .map(|(_, cell)| cell.views)
+            .sum();
+        assert_eq!(total.views - visible, small.views + 40);
+    }
+}
+
 #[test]
 fn thresholds_match_the_dictionary() {
     let dictionary = include_str!("../../../../../docs/domains/analytics/metric-dictionary.md");

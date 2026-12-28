@@ -382,19 +382,15 @@ fn collect_pictures<'a>(
     }
 }
 
-/// Only authored navigation links are allowed. Reject ambiguous paths before URL normalization.
+/// Only authored navigation links are allowed. The shared rule refuses ambiguous characters and
+/// other schemes before URL normalization; authored source is not trimmed into something else.
 /// Image destinations are never passed here, and no authored URL is used as a resource source:
 /// a drawn picture takes its address from the list the App linked to the draft.
 fn safe_href(href: &str) -> Option<String> {
-    if href
-        .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
-    {
+    if vink_ui::safe_href(href) != Some(href) {
         return None;
     }
-    if (href.starts_with('#') && href.len() > 1)
-        || (href.starts_with('/') && !href.starts_with("//"))
-    {
+    if (href.starts_with('#') && href.len() > 1) || vink_ui::internal_path(href).is_some() {
         return Some(href.to_owned());
     }
     let (scheme, rest) = href.split_once("://")?;
@@ -481,35 +477,29 @@ impl Element {
                     None => children.into_any(),
                 }
             }
-            element => {
-                let children = render_nodes(nodes, title);
-                match element {
-                    Self::CompactHeading => view! { <p><strong>{children}</strong></p> }.into_any(),
-                    Self::Paragraph => view! { <p>{children}</p> }.into_any(),
-                    Self::Heading(level, index) => heading(level, index, children),
-                    Self::Quote => view! { <blockquote>{children}</blockquote> }.into_any(),
-                    Self::CodeBlock => {
-                        view! { <pre tabindex="0"><code>{children}</code></pre> }.into_any()
-                    }
-                    Self::HtmlBlock => {
-                        view! { <div class="vk-markdown__literal">{children}</div> }.into_any()
-                    }
-                    Self::BulletList => view! { <ul>{children}</ul> }.into_any(),
-                    Self::OrderedList(start) => {
-                        view! { <ol start=start>{children}</ol> }.into_any()
-                    }
-                    Self::Item => view! { <li>{children}</li> }.into_any(),
-                    Self::Emphasis => view! { <em>{children}</em> }.into_any(),
-                    Self::Strong => view! { <strong>{children}</strong> }.into_any(),
-                    Self::Title(_)
-                    | Self::Image(_)
-                    | Self::Picture(_)
-                    | Self::Review(..)
-                    | Self::Link(_) => {
-                        unreachable!()
-                    }
-                }
+            Self::CompactHeading => {
+                view! { <p><strong>{render_nodes(nodes, title)}</strong></p> }.into_any()
             }
+            Self::Paragraph => view! { <p>{render_nodes(nodes, title)}</p> }.into_any(),
+            Self::Heading(level, index) => heading(level, index, render_nodes(nodes, title)),
+            Self::Quote => {
+                view! { <blockquote>{render_nodes(nodes, title)}</blockquote> }.into_any()
+            }
+            Self::CodeBlock => {
+                view! { <pre tabindex="0"><code>{render_nodes(nodes, title)}</code></pre> }
+                    .into_any()
+            }
+            Self::HtmlBlock => {
+                view! { <div class="vk-markdown__literal">{render_nodes(nodes, title)}</div> }
+                    .into_any()
+            }
+            Self::BulletList => view! { <ul>{render_nodes(nodes, title)}</ul> }.into_any(),
+            Self::OrderedList(start) => {
+                view! { <ol start=start>{render_nodes(nodes, title)}</ol> }.into_any()
+            }
+            Self::Item => view! { <li>{render_nodes(nodes, title)}</li> }.into_any(),
+            Self::Emphasis => view! { <em>{render_nodes(nodes, title)}</em> }.into_any(),
+            Self::Strong => view! { <strong>{render_nodes(nodes, title)}</strong> }.into_any(),
         }
     }
 }
@@ -590,5 +580,31 @@ fn heading(level: HeadingLevel, index: usize, children: Vec<AnyView>) -> AnyView
         HeadingLevel::H4 => view! { <h4 id=id>{children}</h4> }.into_any(),
         HeadingLevel::H5 => view! { <h5 id=id>{children}</h5> }.into_any(),
         HeadingLevel::H6 => view! { <h6 id=id>{children}</h6> }.into_any(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authored_links_follow_the_shared_address_rule_and_stay_stricter() {
+        for bad in include!("../../../shared/fixtures/refused-addresses.rs") {
+            assert_eq!(safe_href(bad), None, "{bad:?}");
+        }
+        for ok in ["/tac-pham/1", "/a?tag=tho", "#muc-1", "https://vink.vn/a"] {
+            assert_eq!(safe_href(ok).as_deref(), Some(ok), "{ok}");
+        }
+        for stricter in [
+            "#",
+            " /toi",
+            "tac-pham/1",
+            "?tag=tho",
+            "mailto:a@b.vn",
+            "https:///a",
+            "https://ai@vink.vn/",
+        ] {
+            assert_eq!(safe_href(stricter), None, "{stricter:?}");
+        }
     }
 }

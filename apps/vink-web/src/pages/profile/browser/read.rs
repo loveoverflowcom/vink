@@ -206,7 +206,7 @@ pub(in super::super) fn OwnProfileLink() -> impl IntoView {
         <div id="account-profile-address" class="contents" aria-busy=move || read.pending().to_string()>
             <Show when=move || href.with(Option::is_some)>
                 <Link attr:id="view-profile-link" attr:data-profile-return="true"
-                    attr:class="vk-account-handle"
+                    class:vk-account-handle=true
                     variant=LinkVariant::Standalone href=Signal::derive(move || href.get().unwrap_or_default())>
                     {move || href.get().map(|address| address.trim_start_matches('/').to_owned())}
                     <span class="vk-ui-visually-hidden">" · Xem hồ sơ"</span>

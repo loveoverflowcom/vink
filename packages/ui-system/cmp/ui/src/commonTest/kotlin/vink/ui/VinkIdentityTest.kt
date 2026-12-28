@@ -56,6 +56,28 @@ class VinkIdentityTest {
     }
 
     @Test
+    fun onlySelectedDestinationsUseFilledVectors() {
+        for ((outline, filled) in listOf(
+            IconName.EditOutline to IconName.Edit,
+            IconName.PersonOutline to IconName.Person,
+            IconName.ExploreOutline to IconName.Explore,
+            IconName.NotificationsNone to IconName.Notifications,
+            IconName.VerifiedUserOutline to IconName.VerifiedUser,
+            IconName.ChatBubbleOutline to IconName.ChatBubble,
+        )) {
+            for (input in listOf(outline, filled)) {
+                assertEquals(outline, input.glyph(), input.id)
+                assertEquals(filled, input.glyph(selectedNavigation = true), input.id)
+                assertTrue(outline.path != filled.path)
+            }
+        }
+        assertEquals(IconName.Login, IconName.Login.glyph(selectedNavigation = true))
+        assertEquals(IconName.BookmarkBorder, IconName.Bookmark.glyph())
+        assertEquals(IconName.HeartOutline, IconName.Heart.glyph())
+        assertEquals(IconName.PenFlight, IconName.PenFlightFilled.glyph())
+    }
+
+    @Test
     fun everyRegistryIconHasPathData() {
         for (icon in IconName.entries) assertTrue(icon.path.startsWith("M"), icon.id)
         assertEquals("0 0 24 24", VinkIconSource.VIEW_BOX)

@@ -83,9 +83,14 @@ impl From<&AuthorProjection> for common_pb::AuthorProjection {
             AuthorProjection::Linked(author) => Kind::Linked(author.into()),
             AuthorProjection::Deleted { label } => Kind::Deleted(common_pb::AuthorLabel {
                 label: (*label).to_owned(),
+                account_kind: None,
             }),
-            AuthorProjection::Unavailable { label } => Kind::Unavailable(common_pb::AuthorLabel {
+            AuthorProjection::Unavailable {
+                label,
+                account_kind,
+            } => Kind::Unavailable(common_pb::AuthorLabel {
                 label: label.clone(),
+                account_kind: account_kind.map(|kind| kind.as_str().to_owned()),
             }),
         };
         Self { kind: Some(kind) }

@@ -6,7 +6,7 @@ Axum lắp Product tại `/api/v1` và Staff tại `/api/v1/staff` trong
 composition. Origin và cookie Staff theo [hợp đồng #744](../accounts/staff-session.md).
 Q02–Q05 và Q14 đã được chốt trong [#747](https://github.com/loveoverflowcom/vink/issues/747). Xem
 [đặc tả V1](community-moderation-v1.md) cho preset Product, phạm vi Staff và gate còn cần kiểm.
-Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current và proposal chờ ký](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
+Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current và proposal chờ ký](README.md#quyết-định-theo-revision).
 
 ## Cửa vào và lỗi
 
@@ -29,7 +29,7 @@ Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current v
   commit. Lệnh của Moderator khóa bổ nhiệm, kiểm hạn và tự né ở đúng tác phẩm hoặc
   nhận xét. Quyền Product của cùng principal không dùng được ca họ đã giữ bằng ghế Admin.
   Grant vẫn có thể tồn tại song song với ghế. Thu hồi phiên ở Identity có hiệu lực tại lần
-  xác minh sau, gồm phép xác minh lại trước commit của metadata tuyển tập.
+  xác minh sau.
 - **Đường cũ** của thao tác chỉ dành cho Staff trả `404` khi gửi method và Origin Product
   hợp lệ. Đường cộng đồng giữ URL cũ và kiểm grant. `/kiem-duyet` đã retire theo #555.
   Không có redirect hoặc alias sang Staff. Khi chưa đặt `VINK_STAFF_ORIGIN`, Staff không mount.
@@ -75,6 +75,7 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | GET | `/system/audit` | Staff Admin | Nhật ký cấu trúc, cursor theo phiên bản hợp đồng và bộ lọc, chỉ đọc. |
 | GET | `/system/status` | Staff Admin | Automation, trạng thái cấu hình evaluator, tổng số delivery dead và trạng thái mở đăng nhập Staff. |
 | GET | `/moderation/history/works/{work_id}` | Staff Admin | Lịch sử quyết định theo revision/version. `404` nếu thiếu lịch sử kiểm duyệt. |
+| GET | `/moderation/comments/{comment_id}` | Staff Admin, tự né | Nguyên văn một nhận xét đang hiển thị hoặc đang ẩn do hậu kiểm, kèm phiên bản để quyết định (`VDR-MODERATION-HIDDEN-COMMENT-READ@r1`). Không có ở Product. |
 | GET | `/moderation/history/comments/{comment_id}` | Staff Admin | Lịch sử admission và quyết định theo version, áp dụng che lý do khi tác giả đã gỡ. |
 | POST | `/moderation/works/{work_id}/revisions/{revision_id}/corrections` | Staff Admin, xác thực lại trong 5 phút | Lý do và CAS quyết định bắt buộc. Tự né và kiểm hồ sơ phản đối đang mở. Sửa bản cũ giữ con trỏ công khai trên revision khác. |
 | GET | `/moderation/appeals` | Staff Admin. E2E review | `200` array hồ sơ mở, tự né và phân trang Link cùng bề mặt. |

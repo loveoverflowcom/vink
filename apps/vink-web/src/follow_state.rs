@@ -553,25 +553,9 @@ pub(crate) fn safe_profile_return_for_owner(
     raw: &str,
     owner_handle: Option<&str>,
 ) -> Option<String> {
-    use crate::contract::follow::valid_canonical_handle;
-    let trimmed = raw.trim();
-    let rest = trimmed.strip_prefix("/@")?;
-    if rest.contains('\\') || rest.contains('?') || rest.contains('#') {
-        return None;
-    }
-    match rest.split_once('/') {
-        None => valid_canonical_handle(rest).then(|| format!("/@{rest}")),
-        Some((handle, segment)) => {
-            if segment.contains('/') {
-                return None;
-            }
-            let valid_seg = matches!(
-                segment,
-                "followers" | "following" | "nguoi-theo-doi" | "dang-theo-doi"
-            ) || (segment == "da-luu" && owner_handle == Some(handle));
-            (valid_seg && valid_canonical_handle(handle)).then(|| format!("/@{handle}/{segment}"))
-        }
-    }
+    vink_public_url::safe_profile_return_with(raw, |handle, segment| {
+        segment == "da-luu" && owner_handle == Some(handle)
+    })
 }
 
 #[cfg(test)]
@@ -721,6 +705,7 @@ mod tests {
         use crate::contract::{PublicAuthorRef, follow::OwnRelationshipList};
         let author = PublicAuthorRef {
             is_moderator: None,
+            account_kind: None,
             avatar: None,
             pen_name: "Bút danh A".into(),
             handle: "an-may".into(),

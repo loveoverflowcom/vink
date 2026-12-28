@@ -740,6 +740,29 @@ async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: Pg
     let site = &body["views"]["site"];
     assert_eq!(site["change"]["comparison"], "provisional", "{site}");
     assert_ne!(site["status"]["state"], "not_implemented");
+
+    // Simulate retained candidates from a pre-upgrade worker. Even with the
+    // worker stopped, neither board may expose a bot title or link.
+    let bot = crate::analytics_fixture::bot(&pool).await;
+    let old: Vec<String> = sqlx::query_scalar(
+        "UPDATE works SET owner_id = $1 WHERE id IN (
+             SELECT work_id FROM analytics_top_works WHERE rank <= 10
+         ) RETURNING id::text",
+    )
+    .bind(bot)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(old.len() >= 10);
+    let body = week(&app).await;
+    for table in ["top_endorsed", "top_commented"] {
+        let rows = body["responses"][table]["top"].as_array().unwrap();
+        assert_eq!(rows.len(), 10);
+        assert!(
+            rows.iter()
+                .all(|row| old.iter().all(|id| row["work_id"] != *id))
+        );
+    }
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

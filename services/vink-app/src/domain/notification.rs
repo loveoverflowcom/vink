@@ -383,6 +383,18 @@ impl Notice {
         self.recipients.as_slice()
     }
 
+    /// Keep original invalidations. A recipient event emptied by account policy is not one.
+    pub(crate) fn for_members(
+        mut self,
+        mut is_member: impl FnMut(PrincipalId) -> bool,
+    ) -> Option<Self> {
+        if self.recipients.is_empty() {
+            return Some(self);
+        }
+        self.recipients.0.retain(|id| is_member(*id));
+        (!self.recipients.is_empty()).then_some(self)
+    }
+
     pub const fn target(&self) -> Target {
         self.target
     }

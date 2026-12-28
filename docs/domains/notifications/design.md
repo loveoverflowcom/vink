@@ -59,7 +59,7 @@ Screen #shell — ≥ 760: rail + main; < 760: main + bottom bar
     Region #rail (NavigationRail 220 | 96; nền bg-nav = bg-page)
       Action #nav-toggle
       Link #nav-explore (Khám phá) · Link #nav-desk (Bàn viết)
-      NavUtility #bell          — mới, ngay dưới Bàn viết; icon notifications-none cả khi đang mở, badge
+      NavUtility #bell          — ngay dưới Bàn viết, notifications-none khi nghỉ, notifications khi mở hoặc đang ở hộp thư, giữ badge
       Region #account (chân rail)
         Link #nav-me (Tôi)      — như hiện hành
     Region #noi-dung (main; không remount khi đổi khung)
@@ -71,12 +71,12 @@ Hierarchy: bốn ô bằng nhau cho phiên có notification_scope; ba ô công k
   Badge số trên mobile giới hạn chữ ở 16 CSS px để 99+ chừa tâm glyph ở 320 px, chữ 200%.
 Sizing: vùng chạm ≥ 44 × 44 CSS px; thanh dưới chừa safe area, chiều cao đo theo nội dung.
 Responsive: 760–1099 rail 96 nhãn dưới icon và badge ở góc icon; ≥ 1100 theo preference, rail 220
-  đặt badge cuối hàng. Chữ ≥ 150% trên rail dùng link /thong-bao.
-Themes: nền rail = bg-page; rail ở popover mở hoặc /thong-bao dùng primary-container.
+  đặt badge cuối hàng. Chữ ≥ 150% trên rail dùng link /notifications.
+Themes: nền rail = bg-page; rail ở popover mở hoặc /notifications dùng primary-container.
 States: fresh/stale dương hiện cùng kiểu số (tối đa 99+); fresh/stale bằng 0 hoặc unavailable ẩn badge.
 Interaction: mobile dùng link native (tap, click hoặc Enter); rail giữ Enter/Space cho popover và
   fallback link. Khi resize popover xuống mobile, đóng dialog và focus #noi-dung.
-Accessibility: tên theo §9; aria-current=page ở /thong-bao. Chỉ nút rail mở dialog có
+Accessibility: tên theo §9; aria-current=page ở /notifications. Chỉ nút rail mở dialog có
   aria-haspopup=dialog, aria-expanded và aria-controls.
 Invariants: không đưa dữ liệu của phiên cũ sang phiên mới. Dùng cùng tập đích ở mọi nơi thanh dưới
   hiện, kể cả Reader. Editor tiếp tục ẩn thanh này. Tên, glyph và vùng focus không đổi vì badge.
@@ -92,8 +92,8 @@ HTML là concept được chọn cho vùng này. App dùng glyph và token của
 ```text
 Overlay #notif-popover — dialog modal (OverlayLayer), neo #bell (đỉnh thẳng đỉnh chuông), nền surface, bo 32
   Column
-    Row #pop-head — padding 16/8/8/22
-      Heading #pt "Thông báo" (Literata 30; tabindex=-1; focus khi mở)
+    Row #pop-head — padding 12/8/4/20; tiêu đề, nhãn ngày và biểu tượng đầu dòng thẳng một lề (#1154)
+      Heading #pt "Thông báo" (Literata 22; tabindex=-1; focus khi mở)
       IconButton #read-all Double Check (Standard; chỉ khi có dòng chưa đọc)
       IconButton #pop-close "Đóng thông báo" (48)
     Region #pop-body — cuộn riêng, đệm 6/8/8
@@ -104,7 +104,8 @@ Overlay #notif-popover — dialog modal (OverlayLayer), neo #bell (đỉnh thẳ
       Region #state — Skeleton | StatePanel(empty) | thông báo lỗi trên nền chung + Button “Thử lại”
       Region #load-more — Xem thêm | Chưa tải thêm được + Thử lại
     Link #pop-more "Mở trang Thông báo →" (khi còn next_cursor)
-Hierarchy: tiêu đề → dòng chưa đọc → đọc/đã đọc
+Hierarchy: tiêu đề → dòng chưa đọc → đọc/đã đọc; trong dòng, tên tác phẩm (18) nổi hơn câu thông báo (14) và giờ (13).
+  Nhãn ngày 14/600
 Sizing: rộng 400 (tối đa 100% − 24); cao tối đa viewport − 24 − đáy neo; chỉ #pop-body cuộn
 Responsive: không dùng < 760 hoặc chữ ≥ 150% (chuyển sang §4)
 Scroll: #pop-body cuộn; header + footer cố định; vòng focus không bị cắt nhờ đệm ≥ 6 px
@@ -124,7 +125,7 @@ Invariants: một modal tại một lúc; popover không nằm trong cây AX khi
 Compare: d-x-light/dark, d-c-light, d-c-dark(stale), comp-states-*, comp-inter, cmp-pop
 ```
 
-## 4. Trang `/thong-bao`
+## 4. Trang `/notifications`
 
 ```text
 Screen #thong-bao — mặc định < 760 và deep link; desktop dùng cùng nội dung trong #noi-dung
@@ -179,7 +180,7 @@ Compare: comp-row, comp-lead, comp-anatomy
 ```text
 Screen #decision-work — vùng Kết quả kiểm duyệt của Bàn viết (#477)
   Column (≤ 768; panel bg-content bo 20, không card lồng)
-  Link #back "← Bàn viết" (nhãn nói đích `/ban-viet`, #975 XB-05)
+  Link #back "← Bàn viết" (nhãn nói đích `/desk`, #975 XB-05)
   Panel #panel
     Heading h1 nhan đề · Text #sub "Bản N · giờ quyết định" (+ "Quyết định cũ")
     Region #verdict "Kết quả kiểm duyệt" — icon + nhãn ngắn (Từ chối | Đã duyệt | Chờ duyệt | Giữ nguyên),
@@ -193,7 +194,7 @@ Overlay/Screen #tham-list — số lượt ở chân bài mở Dialog 480 (deskt
     Mỗi hàng có avatar, bút danh, handle nhỏ hơn. Chỉ liên kết khi có hồ sơ.
   Trang: tiêu đề “Người đã Thấm” → tổng → danh sách → Xem thêm
 Screen #gone — StatePanel: icon shape + h1 "Nội dung này không còn khả dụng." + CTA Về Khám phá
-Invariants: không tên/ID người duyệt; không chữ nhận xét đã gỡ; "Đã được duyệt" ≠ "Đang công khai";
+Invariants: không tên/ID người duyệt, trừ bút danh Moderator ở quyết định tác phẩm (MOD-04); không chữ nhận xét đã gỡ; "Đã được duyệt" ≠ "Đang công khai";
   trạng thái lỗi danh sách Thấm không bao giờ giống trống
 Compare: r-dw-light/mob/var, r-dc-desk/mob, r-tham-d/states/mob, r-gone-d/m
 ```

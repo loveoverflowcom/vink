@@ -1,6 +1,7 @@
 use leptos::prelude::*;
 
-use crate::{Icon, IconName, IconSize};
+use crate::icons::IconName;
+use crate::media::{Icon, IconSize};
 
 /// A non-interactive progress indicator for a two-step flow. The caller owns navigation.
 #[component]

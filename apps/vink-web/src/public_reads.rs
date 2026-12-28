@@ -51,8 +51,13 @@ impl Snapshot {
                 publication.author_display_name.clear();
                 publication.author = Some(AuthorProjection::Unsupported);
             }
-            Self::Control(ReaderResponse::ReviewWithdrawn { author_name, .. }) => {
+            Self::Control(ReaderResponse::ReviewWithdrawn {
+                author_name,
+                account_kind,
+                ..
+            }) => {
                 *author_name = "Chưa xác nhận được tác giả".into();
+                *account_kind = None;
             }
             Self::Control(_) => {}
         }
@@ -102,7 +107,7 @@ pub fn snapshot_weight_bytes(snapshot: &Snapshot) -> usize {
                 .len()
                 .saturating_add(author.handle.len())
                 .saturating_add(author.href.len()),
-            AuthorProjection::Deleted { label } | AuthorProjection::Unavailable { label } => {
+            AuthorProjection::Deleted { label } | AuthorProjection::Unavailable { label, .. } => {
                 label.len()
             }
             AuthorProjection::Unsupported => 0,
@@ -1548,6 +1553,7 @@ mod tests {
         };
         list.works[0].author = Some(AuthorProjection::Unavailable {
             label: "Bút danh cũ".into(),
+            account_kind: None,
         });
         assert!(!unavailable.carries_linked_attribution());
         let Snapshot::Works(list) = &mut stale else {
@@ -1555,6 +1561,7 @@ mod tests {
         };
         let author = PublicAuthorRef {
             is_moderator: None,
+            account_kind: None,
             avatar: None,
             pen_name: "Tên tác giả".into(),
             handle: "ten".into(),
@@ -1597,6 +1604,7 @@ mod tests {
         };
         list.works[0].author = Some(AuthorProjection::Linked(Box::new(PublicAuthorRef {
             is_moderator: None,
+            account_kind: None,
             avatar: None,
             pen_name: "Tên tác giả".into(),
             handle: "ten".into(),
@@ -1616,6 +1624,24 @@ mod tests {
     }
 
     #[test]
+    fn clear_attribution_clears_review_withdrawn_account_kind() {
+        let mut snap = Snapshot::Control(crate::contract::ReaderResponse::ReviewWithdrawn {
+            work_id: "w1".into(),
+            author_name: "Bot Gợi".into(),
+            account_kind: Some(crate::contract::AccountKind::Bot),
+        });
+        snap.clear_attribution();
+        assert_eq!(
+            snap,
+            Snapshot::Control(crate::contract::ReaderResponse::ReviewWithdrawn {
+                work_id: "w1".into(),
+                author_name: "Chưa xác nhận được tác giả".into(),
+                account_kind: None,
+            })
+        );
+    }
+
+    #[test]
     fn author_contract_history_restore_fences_even_fresh_observed_attribution() {
         use crate::contract::{AuthorProjection, PublicAuthorRef};
         let key = PublicKey::Reader("work".into());
@@ -1625,6 +1651,7 @@ mod tests {
         };
         publication.author = Some(AuthorProjection::Linked(Box::new(PublicAuthorRef {
             is_moderator: None,
+            account_kind: None,
             avatar: None,
             pen_name: "Bút danh trước đó".into(),
             handle: "ten-cu".into(),
@@ -2239,6 +2266,7 @@ mod tests {
             crate::contract::ReaderResponse::ReviewWithdrawn {
                 work_id: "w1".into(),
                 author_name: "Tác giả".into(),
+                account_kind: None,
             },
         ] {
             let ticket = c.check(&key, Trigger::Manual, 130_000.0, true).fetches[0].1;
@@ -2829,6 +2857,7 @@ mod tests {
                 crate::contract::ReaderResponse::ReviewWithdrawn {
                     work_id: "w-control".into(),
                     author_name: "Tác giả".into(),
+                    account_kind: None,
                 },
             )),
             25.0,

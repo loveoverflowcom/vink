@@ -15,23 +15,23 @@ Screen #ban-viet (/desk — DeskIndex)
   Region #heading (.vk-desk-heading)
     Heading #desk-title ("Bàn viết")
     [Khi đã có tác phẩm hoặc đang tìm] Row .vk-desk-create
-      Button #create-draft ("Viết bài")
+      Button #create-draft ("Viết")
   [Kết quả không lọc có 0 tác phẩm] EmptyState tạo bản thảo đầu tiên
     Row .vk-desk-create
-      Button #create-draft ("Viết bài")
+      Button #create-draft ("Viết")
 
 Screen #ban-viet-editor (/desk/:id — DraftEditor)
   Column .vk-desk--editor[data-format=markdown]
     Header .vk-editor-heading
       Link .vk-editor-heading__back[href="/desk"] (Tonal pill + ArrowBack + "Bàn viết")
       Heading #editor-heading ("Chỉnh sửa bài viết")
-    Region #editor-toolbar (EditorToolbar, paper_first=true)
+    Region #editor-toolbar (EditorToolbar)
       Slot #save-slot[data-status=saved|unsaved|saving|failed|conflict|loading][data-quiet]
         Readout [data-testid="save-status"] (rỗng khi clean hoặc autosave bình thường, #593; trạng thái chưa lưu/lỗi/xung đột khi cần xử lý)
         Action #save (ButtonVariant::Filled khi bẩn, Tonal khi Retry):
           - Chưa có phiên bản được xác nhận: SVG Save (Lucide 18×18 stroke, cách chữ 8px) + "Lưu nháp" | khi pending: Spinner 18×18 + "Đang lưu…"
           - Đã xác nhận phiên bản >= 1: SVG Save (Lucide 18×18 stroke, cách chữ 8px) + "Lưu" | khi pending: Spinner 18×18 + "Đang lưu…"
-      Actions: Native <details id="editor-save-details"> ("Thêm")
+      Actions: Native <details id="editor-save-details"> ("Chi tiết lưu")
     Region .vk-editor-recovery (chỉ hiện khi failed hoặc conflict)
     Region #editor-markdown-toolbar (role="group", aria-label="Công cụ Markdown")
       Group .vk-editor-format-tools

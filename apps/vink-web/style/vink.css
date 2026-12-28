@@ -444,35 +444,35 @@ a {
 /* Cài đặt: one icon column at the inset and one text column after it. Section headings sit
  * below the page title (UI section role), primary labels read at body size and supporting
  * text at label size, so help never outweighs the setting it explains. */
-#page-account .vk-account-settings {
-  --vk-account-setting-inset: var(--vk-space-4);
-  --vk-account-setting-text: calc(var(--vk-space-4) + var(--vk-size-icon) + var(--vk-space-3));
+#me[aria-labelledby="account-settings-title"] {
+  & .vk-ui-heading.vk-account-setting-row {
+    gap: var(--vk-space-3);
+    padding: var(--vk-space-1) var(--vk-account-setting-inset);
+    border: 0 solid transparent;
+    font: var(--vk-type-section-weight) var(--vk-type-section-size)/var(--vk-type-section-line-height) var(--vk-type-section-font);
+  }
+  & .vk-account-settings__list > .vk-account-setting-row,
+  & .vk-account-setting-action > .vk-ui-button {
+    font: var(--vk-type-body-weight) var(--vk-type-body-size)/1.5 var(--vk-type-body-font);
+  }
+  & .vk-account-setting-action > .vk-ui-button {
+    gap: var(--vk-space-3);
+    padding-inline: var(--vk-account-setting-inset);
+    border: 0 solid transparent;
+  }
+  & .vk-appearance-row h4 {
+    color: var(--vk-on-surface);
+    font: var(--vk-type-body-weight) var(--vk-type-body-size)/1.5 var(--vk-type-body-font);
+  }
+  & :is(.vk-notif-device__status, .vk-notif-device__guide) {
+    font-size: var(--vk-type-label-size);
+  }
 }
-#page-account .vk-account-settings .vk-ui-heading.vk-account-setting-row {
-  gap: var(--vk-space-3);
-  padding: var(--vk-space-1) var(--vk-account-setting-inset);
-  border: 0;
-  font: var(--vk-type-section-weight) var(--vk-type-section-size)/var(--vk-type-section-line-height) var(--vk-type-section-font);
-}
-#page-account .vk-account-settings__list > .vk-account-setting-row,
-#page-account .vk-account-setting-action > .vk-ui-button {
-  font: var(--vk-type-body-weight) var(--vk-type-body-size)/1.5 var(--vk-type-body-font);
-}
-#page-account .vk-account-setting-action > .vk-ui-button {
-  gap: var(--vk-space-3);
-  padding-inline: var(--vk-account-setting-inset);
-  border: 0;
-}
-#page-account .vk-appearance-region,
-#page-account .vk-notif-device {
-  padding-inline: var(--vk-account-setting-text) var(--vk-account-setting-inset);
-}
-#page-account .vk-appearance-row h4 {
-  color: var(--vk-on-surface);
-  font: var(--vk-type-body-weight) var(--vk-type-body-size)/1.5 var(--vk-type-body-font);
-}
-#page-account :is(.vk-notif-device__status, .vk-notif-device__guide) {
-  font-size: var(--vk-type-label-size);
+/* Only indent controls to the text column while labels and choices share a row. */
+@container vk-account-settings (min-width: 35rem) {
+  #me[aria-labelledby="account-settings-title"] :is(.vk-appearance-region, .vk-notif-device) {
+    padding-inline-start: calc(var(--vk-account-setting-inset) + var(--vk-size-icon) + var(--vk-space-3));
+  }
 }
 
 .vk-account-setting { min-inline-size: 0; }
@@ -739,12 +739,6 @@ a {
   display: flex;
   justify-content: center;
 }
-.vk-auth-consent {
-  margin: 12px 0 0;
-  text-align: center;
-  font-size: var(--vk-text-rail-label);
-  color: var(--vk-on-surface-variant);
-}
 /* Give the form one more spacing step after its heading (or the Reader lead).
  * Other siblings, including status and retry actions, keep their own rhythm. */
 .vk-auth-entry :is(.vk-auth-heading, .vk-auth-title, .vk-reader-auth-lead) + :is(form, div, section) {
@@ -954,10 +948,13 @@ a {
 }
 
 /* /privacy and /terms (#1238, R3.3 part C): one centred column, no card around prose. */
+html:has(.vk-legal) { scrollbar-gutter: stable; }
 .vk-legal {
+  container: vk-legal / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 48px;
-  inline-size: min(100%, 48rem);
+  inline-size: min(100%, var(--vk-size-page-column));
   min-inline-size: 0;
   margin-inline: auto;
   padding-block-end: var(--vk-space-4);
@@ -991,6 +988,7 @@ a {
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-label-size);
 }
+.vk-legal__header strong { font-weight: var(--vk-type-page-title-weight); }
 .vk-legal__header p .vk-ui-icon { flex: none; inline-size: 18px; block-size: 18px; }
 .vk-legal__section {
   display: grid;
@@ -1005,8 +1003,7 @@ a {
   font: var(--vk-type-page-title-weight) var(--vk-type-title-size)/1.35 var(--vk-font-ui);
 }
 .vk-legal__section h2 > .vk-ui-icon { flex: none; color: var(--vk-on-surface-variant); }
-.vk-legal__section h2 > .vk-brand__lockup,
-.vk-settings-about__title > .vk-brand__lockup { inline-size: 1.75rem; block-size: 1.75rem; }
+.vk-legal__section h2 > .vk-brand__lockup { inline-size: 1.75rem; block-size: 1.75rem; }
 .vk-legal__text { max-inline-size: 40rem; }
 .vk-legal__summary {
   display: grid;
@@ -1077,6 +1074,8 @@ a {
 /* The end of Khám phá says what Vink is; wide shows two pills, narrow two segmented rows. */
 .vk-about {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 20px;
   min-inline-size: 0;
   margin-block-start: 40px;
@@ -1086,7 +1085,7 @@ a {
 }
 .vk-about :is(h2, p) { margin: 0; }
 .vk-about__intro { display: grid; gap: var(--vk-space-2); min-inline-size: 0; }
-.vk-about h2, .vk-settings-about__title {
+.vk-about h2 {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1103,19 +1102,31 @@ a {
 .vk-about__links { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); min-inline-size: 0; }
 .vk-about__links .vk-ui-icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--vk-on-surface-variant); }
 .vk-about__chevron { display: none; }
-.vk-settings-about__title { padding: var(--vk-space-1) var(--vk-account-setting-inset); }
+/* Use the same icon and text columns as Giao diện and Thông báo. */
+.vk-settings-about__title > .vk-brand__lockup {
+  inline-size: var(--vk-size-icon);
+  block-size: var(--vk-size-icon);
+}
 
 .vk-auth-legal {
+  container: vk-auth-legal / inline-size;
   display: flex;
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-text-rail-label);
 }
+.vk-auth-legal > p { flex-basis: 100%; }
 .vk-auth-legal > a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
   min-block-size: 48px;
   padding-inline: var(--vk-space-2);
   border-radius: var(--vk-radius-sm);
@@ -1130,12 +1141,17 @@ a {
   .vk-legal__home { font-size: var(--vk-type-title-size); }
   .vk-legal__header h1 { font-size: var(--vk-text-legal-title-narrow); }
   .vk-legal__section h2 { font-size: var(--vk-text-profile-name); }
+}
+/* The rail and enlarged type can leave a narrow reading column on a wide viewport. */
+@container vk-legal (max-width: 45.5rem) {
   .vk-legal__summary { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .vk-legal__summary li { padding: var(--vk-space-4); border-radius: 6px; }
   .vk-legal__summary > :first-child { border-start-start-radius: 24px; border-start-end-radius: 24px; }
   .vk-legal__summary > :last-child { border-end-start-radius: 24px; border-end-end-radius: 24px; }
   .vk-legal__facts > div { grid-template-columns: minmax(0, 1fr); padding: 14px 20px; }
-  .vk-legal__next { display: grid; }
+  .vk-legal__next { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+@container vk-explore (max-width: 45.5rem) {
   .vk-about { padding: 20px 8px 8px; }
   .vk-about__intro { padding-inline: var(--vk-space-3); }
   .vk-about__intro:last-child { padding-block-end: var(--vk-space-3); }
@@ -1146,10 +1162,15 @@ a {
   .vk-about__links > :last-child { border-end-start-radius: 20px; border-end-end-radius: 20px; }
   .vk-about__chevron { display: grid; transform: rotate(-90deg); }
   .vk-about__links .vk-ui-icon { inline-size: 24px; block-size: 24px; }
+}
+@media (max-width: 759px) {
   /* The form keeps its place; the links rest above the bottom bar. */
   .vk-me .vk-account-session:has(.vk-auth-entry) > .vk-auth-legal { margin-block-start: auto; }
-  .vk-me .vk-account-session:has(.vk-auth-consent) > .vk-auth-legal { margin-block-start: 0; }
   .vk-me .vk-auth-exit:has(~ .vk-auth-legal) { margin-block-end: 0; }
+}
+@container vk-auth-legal (max-width: 17rem) {
+  .vk-auth-legal > a { flex-basis: 100%; }
+  .vk-auth-legal > [aria-hidden] { display: none; }
 }
 @media (forced-colors: active) {
   .vk-about, .vk-legal__summary li, .vk-legal__facts > div, :is(.vk-legal__next, .vk-about__links) > a { border: 1px solid CanvasText; }
@@ -1734,7 +1755,7 @@ a {
   block-size: 8px;
   border-radius: 50%;
   background: var(--vk-primary);
-  box-shadow: 0 0 0 2px var(--vk-bg-content);
+  box-shadow: 0 0 0 2px var(--vk-bg-page);
 }
 .vk-author-work[data-review="rejected"] .vk-desk-review-action .vk-ui-button::after { background: var(--vk-tertiary); }
 @media (forced-colors: active) {
@@ -1744,6 +1765,7 @@ a {
 /* VDR-DESK-TABS@r1: Đã đăng / Bản nháp. Underline indicator as on the profile, left-aligned. */
 .vk-desk-tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: var(--vk-space-6);
   margin-block: var(--vk-space-4) 0;
   box-shadow: inset 0 -1px var(--vk-outline-variant);
@@ -1771,7 +1793,7 @@ a {
 }
 .vk-desk-tabs [aria-selected="true"] { color: var(--vk-on-surface); }
 .vk-desk-tabs [aria-selected="true"]::before { transform: scaleX(1); }
-.vk-desk-tabs__count {
+.vk-desk-tabs .vk-ui-tab__count {
   margin-inline-start: var(--vk-space-1);
   min-inline-size: 1.5rem;
   padding: 0 var(--vk-space-2);
@@ -1781,7 +1803,7 @@ a {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.vk-desk-tabs [aria-selected="true"] .vk-desk-tabs__count {
+.vk-desk-tabs [aria-selected="true"] .vk-ui-tab__count {
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
@@ -1792,7 +1814,8 @@ a {
   .vk-desk-tabs [role="tab"]::before { transition: none; }
 }
 #desk-review-content :is(p, ol) { margin-block: 0; }
-#desk-review-feedback:empty { margin-block-end: calc(-1 * var(--vk-space-3)); }
+/* A status with nothing to say takes no row, so the result starts at the top edge. */
+#desk-review-feedback:empty { position: absolute; }
 
 .vk-desk-heading [hidden], .vk-draft-controls [hidden] { display: none; }
 .vk-draft-tools:not([hidden]) { display: flex; }
@@ -1968,19 +1991,54 @@ a {
 .vk-draft-tools > .vk-draft-search { flex: 1 1 min(12rem, 216px); margin: 0; }
 @container vk-desk-index (max-width: 480px) {
   .vk-draft-tools > .vk-draft-search { flex-basis: 100%; }
+  .vk-draft-tools__pair[data-joined="true"] { flex: 1 1 100%; }
+  .vk-draft-tools__pair > .vk-ui-menu { flex: 1 1 8rem; }
+  .vk-draft-tools__pair .vk-ui-menu__trigger--text { inline-size: 100%; justify-content: center; }
 }
 @container vk-desk-index (max-width: 300px) {
   .vk-draft-tools .vk-ui-menu__trigger--text { gap: var(--vk-space-1); padding-inline: var(--vk-space-3) var(--vk-space-2); }
   .vk-draft-tools .vk-ui-menu__leading { display: none; }
 }
 .vk-draft-search > .vk-ui-field { margin: 0; }
-/* The name search shares the pill surface of the Trạng thái and Sắp xếp menus. The shared shell keeps its
- * full-perimeter focus outline, so the stroke never stops short of the search icon. */
+/* VDR-DESK-TABS@r2 (#1371): the search is a sunken pill of its own; Trạng thái and Sắp xếp are one
+ * connected pair a step above it. The shared shell keeps its full-perimeter focus outline. */
+.vk-draft-tools {
+  --vk-draft-search-fill: var(--vk-surface-container-high);
+  --vk-draft-pair-fill: var(--vk-surface-container-highest);
+}
+:root[data-theme="dark"] .vk-draft-tools {
+  --vk-draft-search-fill: var(--vk-surface-container-low);
+  --vk-draft-pair-fill: var(--vk-surface-container-high);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vk-draft-tools {
+    --vk-draft-search-fill: var(--vk-surface-container-low);
+    --vk-draft-pair-fill: var(--vk-surface-container-high);
+  }
+}
 .vk-draft-search .vk-ui-search__shell {
   min-block-size: 48px;
   padding-block: 0;
-  background: var(--vk-surface-container-low);
+  border-radius: 24px;
+  background: var(--vk-draft-search-fill);
 }
+.vk-draft-search .vk-ui-search__shell .vk-ui-icon { inline-size: 22px; block-size: 22px; }
+.vk-draft-tools__pair { display: flex; flex-wrap: wrap; gap: 2px; min-inline-size: 0; max-inline-size: 100%; }
+.vk-draft-tools__pair .vk-ui-menu__trigger--text {
+  font-size: var(--vk-type-caption-size);
+  font-weight: var(--vk-type-caption-weight);
+}
+.vk-draft-tools__pair .vk-ui-icon { inline-size: 18px; block-size: 18px; }
+/* An open trigger keeps the shared Menu look (squared, secondary container). */
+.vk-draft-tools__pair .vk-ui-menu__trigger--text:not([aria-expanded="true"]) {
+  border-radius: 24px 8px 8px 24px;
+  background: var(--vk-draft-pair-fill);
+}
+.vk-draft-tools__pair .vk-ui-menu ~ .vk-ui-menu .vk-ui-menu__trigger--text:not([aria-expanded="true"]) { border-radius: 8px 24px 24px 8px; }
+.vk-draft-tools__pair[data-joined="false"] .vk-ui-menu__trigger--text:not([aria-expanded="true"]) { border-radius: 24px; }
+.vk-draft-tools__pair .vk-ui-menu__trigger--text:not([aria-expanded="true"]) .vk-ui-icon { color: var(--vk-on-surface-variant); }
+.vk-draft-tools__pair #draft-status-trigger:not([data-value="all"], [aria-expanded="true"]) { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
+.vk-draft-tools__pair #draft-status-trigger:not([data-value="all"], [aria-expanded="true"]) .vk-ui-icon { color: inherit; }
 .vk-draft-search .vk-ui-input { block-size: 48px; min-block-size: 48px; padding-block: 0; }
 #draft-scope { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 #draft-scope[data-refreshing="true"] { opacity: 0; }
@@ -2692,6 +2750,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 .vk-editor-tabs {
   min-inline-size: 0;
   display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
   padding: 3px;
   border-radius: var(--vk-radius-full);
@@ -3165,75 +3224,6 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   background: var(--vk-surface-container-low);
 }
 
-.vk-save-slot__icon {
-  color: var(--vk-on-surface-variant);
-}
-
-.vk-save-slot[data-status="failed"] .vk-save-slot__icon {
-  color: var(--vk-error);
-}
-
-.vk-save-slot[data-status="failed"][data-problem="uncertain"] .vk-save-slot__icon,
-.vk-save-slot[data-status="conflict"] .vk-save-slot__icon {
-  color: var(--vk-warning);
-}
-
-.vk-save-slot__readout:has(.vk-save-status[data-status="failed"][data-problem="uncertain"]),
-.vk-save-slot__readout:has(.vk-save-status[data-status="conflict"]) {
-  padding: var(--vk-space-1) var(--vk-space-2);
-  border-radius: var(--vk-radius-sm);
-  background: var(--vk-warning-container);
-}
-
-.vk-save-slot__readout:has(.vk-save-status[data-status="failed"][data-problem="uncertain"]) .vk-save-slot__icon,
-.vk-save-slot__readout:has(.vk-save-status[data-status="conflict"]) .vk-save-slot__icon {
-  color: var(--vk-on-warning-container);
-}
-
-.vk-save-status {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--vk-space-2);
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-label-size);
-  line-height: var(--vk-type-label-line-height);
-}
-
-.vk-save-status[data-status="unsaved"]::before,
-.vk-save-status[data-status="saving"]::before {
-  content: "";
-  flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 50%;
-  background: var(--vk-tertiary);
-}
-
-.vk-save-status[data-status="saving"]::before {
-  background: var(--vk-primary);
-}
-
-.vk-save-status[data-quiet]::before {
-  content: none;
-}
-
-.vk-save-status[data-status="unsaved"] {
-  color: var(--vk-on-surface);
-  font-weight: var(--vk-type-label-weight);
-}
-
-.vk-save-status[data-status="failed"] {
-  color: var(--vk-error);
-  font-weight: var(--vk-type-label-weight);
-}
-
-.vk-save-status[data-status="failed"][data-problem="uncertain"],
-.vk-save-status[data-status="conflict"] {
-  color: var(--vk-on-warning-container);
-  font-weight: var(--vk-type-label-weight);
-}
-
 /* Draft save action: 18px stroke icon + 8px gap. */
 #save:has(.vk-draft-action-content) :is(.vk-ui-button__balance, .vk-ui-button__status) {
   display: none;
@@ -3484,8 +3474,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 /* R4.2 AppliedRow (#404): the count follows the chips and “Xóa lọc”, aligned to the start. */
 .vk-discovery #public-results > .vk-public-scope { text-align: start; }
 .vk-discovery #public-results > .vk-public-list { margin-top: 0; }
-/* R4.2 (#405): separate bg-content cards, equal 20px corners and an 8px gap of page background. */
-.vk-discovery .vk-public-list { gap: var(--vk-space-card-gap); margin: 0; }
+/* VDR-DESK-TABS@r2 (#1346): flat list directly on bg-page, separated by 1px hairlines. */
+.vk-discovery .vk-public-list { gap: 0; margin: 0; }
 /* Only the pill removes a public filter. Keep explanatory copy outside its hit area. */
 .vk-applied-filter {
   --vk-filter-icon: var(--vk-size-icon-sm);
@@ -3734,9 +3724,14 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 #me:has(.vk-account-hero), #page-account:has(.vk-account-hero) { max-inline-size: none; }
 .vk-account-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .vk-account-status { flex: 1 1 16rem; }
+/* The address stays close under the name; the 44 px target reaches past the line instead.
+ * Inline flow keeps the chevron right after the last word when a long address wraps. */
 .vk-account-handle.vk-ui-link {
-  display: inline-flex; align-items: center; max-inline-size: 100%;
-  color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); overflow-wrap: anywhere;
+  position: relative; display: inline-block; min-block-size: 0; max-inline-size: 100%;
+}
+.vk-account-handle::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block-start: 50%;
+  block-size: max(100%, var(--vk-size-hit-target)); transform: translateY(-50%);
 }
 #account-session[data-standing="active"] { justify-items: stretch; }
 /* White space alone separates the two sections: the gap between them stays well above the 12 px
@@ -3784,7 +3779,10 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 #saved-profile-link { display: inline-flex; align-items: center; gap: var(--vk-space-1); min-block-size: var(--vk-size-hit-target); }
 #recent-prev svg { transform: rotate(90deg); }
 #recent-next svg, #saved-profile-link svg, .vk-account-handle svg { transform: rotate(-90deg); }
-#saved-profile-link svg, .vk-account-handle svg { inline-size: 1.1em; flex: none; }
+#saved-profile-link svg { inline-size: 1.1em; flex: none; }
+.vk-account-handle.vk-ui-link .vk-ui-icon {
+  inline-size: 1.25em; block-size: 1.25em; margin-inline-start: 0.125em; vertical-align: -0.3em;
+}
 .vk-library-head > span:not([hidden]) { display: flex; gap: var(--vk-space-2); }
 .vk-library-head button {
   min-inline-size: var(--vk-size-hit-target); min-block-size: var(--vk-size-hit-target);
@@ -4079,34 +4077,42 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   font-weight: var(--vk-type-caption-weight);
 }
 
-/* R4.2 (#405): separate bg-content cards, equal 20px corners, 8px gap, no divider lines. */
+/* VDR-DESK-TABS@r2 (#1346): flat rows directly on bg-page, separated by 1px outline-variant
+   hairlines (no divider before the first row), no card surface or corners. */
 .vk-discovery .vk-public-row {
-  position: relative;
-  border-bottom: 0;
-  border-radius: var(--vk-radius-card);
-  background: var(--vk-bg-content);
-  scroll-margin-block-start: 5.5rem;
-}
-/* The title link covers the card. The byline sits above it and opens the author profile. */
-.vk-discovery .vk-public-row__card {
   container: discovery-card / inline-size;
   position: relative;
-  padding: min(var(--vk-space-4), 16px) clamp(16px, 4vw, 20px);
+  border-bottom: 0;
+  border-radius: 0;
+  background: none;
+  scroll-margin-block-start: 5.5rem;
+}
+.vk-discovery .vk-public-row + .vk-public-row {
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
+/* The title link covers the row. The byline and stats sit above it at the row foot. */
+.vk-discovery .vk-public-row__card {
+  position: relative;
+  padding: 1.25rem 0;
   color: var(--vk-on-surface);
+}
+.vk-discovery .vk-public-row:first-child .vk-public-row__card {
+  padding-block-start: var(--vk-space-2);
 }
 .vk-discovery .vk-public-row__link {
   color: inherit;
   text-decoration: none;
   scroll-margin-block-start: 5.5rem;
 }
-/* Cover the rounded card itself without bleeding into the 8px gap between cards. */
+/* Cover the flat row without expanding scrollWidth. On keyboard focus, outline-offset draws the
+   12px-radius ring (4px + 8px) 8px outside the text edges while clearing eyebrow and hairlines. */
 .vk-discovery .vk-public-row__link::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--vk-radius-card);
+  border-radius: var(--vk-radius-md);
 }
-/* The title's overlay spans the card; as a scroll anchor it would let a late title font in a
+/* The title's overlay spans the row; as a scroll anchor it would let a late title font in a
    row above push the restored row. Anchoring uses the byline, excerpt or row instead. */
 .vk-discovery .vk-public-row__title { overflow-anchor: none; }
 .vk-discovery .vk-public-row__link:hover {
@@ -4116,14 +4122,24 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-discovery .vk-public-row__link:focus-visible { outline: none; }
 .vk-discovery .vk-public-row__link:focus-visible::after {
+  inset: 12px 0;
+  border-radius: 4px;
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
-  outline-offset: var(--vk-size-focus-offset);
+  outline-offset: 8px;
 }
-.vk-public-row__main { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
-.vk-public-row__main > .vk-public-row__excerpt { margin-block-start: var(--vk-space-2); }
-.vk-public-row__main > .vk-public-row__eyebrow {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-1) var(--vk-space-2);
-  margin: 0;
+.vk-discovery .vk-public-row:first-child .vk-public-row__link:focus-visible::after {
+  inset-block-start: 4px;
+}
+@media (forced-colors: active) {
+  .vk-discovery .vk-public-row__link:focus-visible::after { outline-color: Highlight; }
+}
+/* VDR-DESK-TABS@r2 (#1346): heading stays first in DOM (heading nav, Tab: work → author);
+   plain form · date eyebrow draws above it, excerpt keeps up to 4 lines, and foot wraps
+   author (left, unclamped) with quiet stats (right, or left below 20rem). */
+.vk-discovery .vk-public-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 .vk-public-row__eyebrow {
   color: var(--vk-tertiary);
@@ -4131,42 +4147,90 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   font-weight: var(--vk-type-section-weight);
   line-height: var(--vk-type-caption-line-height);
 }
-.vk-public-row__main .vk-public-row__tag {
-  background: var(--vk-surface-container); padding: 2px var(--vk-space-2);
-  border-radius: var(--vk-radius-sm);
+.vk-discovery .vk-public-row__main > .vk-public-row__eyebrow {
+  font-weight: var(--vk-type-label-weight);
+  order: -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  margin: 0;
 }
-.vk-public-row__main .vk-feed-date { color: var(--vk-on-surface-variant); }
-/* Shared card parts (VDR-DESK-TABS@r1 WorkShared, DISC-CARD-01): tag · date above the title,
-   the title and a two-line excerpt in the Bàn viết card's type, then Thấm → Nhận xét → Lượt
-   xem and the author. The heading stays first in the DOM (heading navigation; Tab: work →
-   author); the meta line is only drawn above it. */
-.vk-public-row__main > .vk-public-row__eyebrow { order: -1; margin-block-end: var(--vk-space-2); }
-.vk-public-row__main > .vk-public-row__title {
+.vk-discovery .vk-public-row__main .vk-public-row__tag {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+.vk-discovery .vk-public-row__tag + .vk-feed-date::before {
+  content: "·";
+  content: "·" / "";
+  margin-inline: var(--vk-space-1);
+}
+.vk-discovery .vk-public-row__main .vk-feed-date {
+  color: var(--vk-on-surface-variant);
+  font-weight: var(--vk-type-caption-weight);
+}
+.vk-discovery .vk-public-row__main > .vk-public-row__title {
   font-family: var(--vk-type-card-title-font);
   font-size: var(--vk-type-card-title-size);
   font-weight: var(--vk-type-card-title-weight);
   line-height: var(--vk-type-card-title-line-height);
   letter-spacing: normal;
+  text-wrap: pretty;
 }
-.vk-public-row__main > .vk-public-row__excerpt {
+.vk-discovery .vk-public-row__main > .vk-public-row__excerpt {
+  margin: 0;
+  max-inline-size: var(--vk-measure);
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   font-family: var(--vk-type-card-excerpt-font);
   font-size: var(--vk-type-card-excerpt-size);
   font-weight: var(--vk-type-card-excerpt-weight);
   line-height: var(--vk-type-card-excerpt-line-height);
 }
-.vk-public-row__main > .vk-work-stats { margin-block-start: var(--vk-space-3); }
-.vk-public-row__main > .vk-public-row__byline { margin-block-start: var(--vk-space-3); }
+.vk-discovery .vk-public-row__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2) var(--vk-space-4);
+  margin-block-start: var(--vk-space-1);
+  min-inline-size: 0;
+}
+.vk-discovery .vk-public-row__foot > .vk-public-row__byline {
+  margin: 0;
+  max-inline-size: 100%;
+}
+/* Never clamp a long pen name to make room for stats: stats wrap to the next line instead. */
+.vk-discovery .vk-public-row__byline .vk-ui-identity-name {
+  display: block;
+  overflow: visible;
+}
+/* Keep a moderator byline sized to its content so stats share the same foot row when space allows. */
+.vk-discovery .vk-public-row__byline .vk-ui-byline[data-moderator] {
+  container-type: normal;
+  inline-size: auto;
+}
+.vk-discovery .vk-public-row__byline .vk-ui-byline__person {
+  inline-size: auto;
+  align-items: center;
+}
+.vk-discovery .vk-public-row__foot > .vk-work-stats {
+  margin: 0 0 0 auto;
+}
 @container discovery-card (width >= 32rem) {
-  .vk-public-row__main { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: var(--vk-space-3); }
-  .vk-public-row__main > :is(.vk-public-row__title, .vk-public-row__excerpt, .vk-public-row__eyebrow) { grid-column: 1 / -1; }
-  .vk-public-row__main > .vk-work-stats { grid-column: 1; }
-  .vk-public-row__main > .vk-public-row__byline { grid-column: 2; justify-self: end; max-inline-size: 100%; }
-  .vk-public-row__main > .vk-work-stats + .vk-public-row__byline { margin-block-start: var(--vk-space-3); }
-  .vk-public-row__main:not(:has(> .vk-work-stats)) > .vk-public-row__byline { grid-column: 1 / -1; }
+  .vk-discovery .vk-public-row__card { padding-block: var(--vk-space-6); }
+  .vk-discovery .vk-public-row:first-child .vk-public-row__card { padding-block-start: var(--vk-space-2); }
+  .vk-discovery .vk-public-row__main { gap: var(--vk-space-2); }
+  .vk-discovery .vk-public-row__main > .vk-public-row__excerpt {
+    font-size: var(--vk-type-excerpt-size);
+    line-height: var(--vk-type-excerpt-line-height);
+  }
+}
+@container discovery-card (width < 20rem) {
+  .vk-discovery .vk-public-row__foot > .vk-work-stats { margin-inline-start: 0; }
 }
 /* Above the title link's overlay, which covers the flat row. */
 .vk-public-row__byline a.vk-ui-byline__identity {
@@ -4275,8 +4339,8 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
     scroll-margin-block-start: 8.5rem;
     scroll-margin-block-end: 1rem;
   }
-  /* R4.2 (#405): separate cards keep the 8px gap on phones too. */
-  .vk-discovery .vk-public-list { gap: var(--vk-space-card-gap); }
+  /* VDR-DESK-TABS@r2 (#1346): flat rows stay separated by 1px hairlines on phones too. */
+  .vk-discovery .vk-public-list { gap: 0; }
 }
 @media (max-width: 359px) {
   .vk-main:has(> .vk-reader-page) { padding-inline: 12px; }
@@ -4354,6 +4418,9 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   justify-items: stretch;
   inline-size: 100%;
 }
+/* A page whose code is still loading has nothing to hold its place yet: wait in the middle of the
+ * window, clear of the navigation bar, instead of at its top edge. */
+.vk-opening-page { display: grid; place-content: center; min-block-size: min(70svh, 40rem); }
 .vk-discovery #community-stream > :is([data-testid="public-invalid"], [data-testid="public-not-found"], [data-testid="public-unavailable"]) { margin-block: auto; }
 .vk-feed-content, .vk-discovery #public-collection { position: relative; }
 .vk-refresh-progress { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; }
@@ -4726,6 +4793,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-profile-tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: var(--vk-space-8);
   margin-block: var(--vk-space-6) 1.25rem;
   box-shadow: inset 0 -1px var(--vk-outline-variant);
@@ -4781,6 +4849,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
  * follows the heading in the DOM and is drawn above it. Profile sizes keep the tabs distinct from the titles. */
 .vk-author-works { margin: 0 0 var(--vk-space-4); padding: 0; list-style: none; }
 .vk-profile-work {
+  container: profile-work / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -4837,7 +4906,17 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   overflow-wrap: anywhere;
 }
 .vk-profile-work__excerpt--lines { -webkit-line-clamp: 4; }
-.vk-profile-work > .vk-work-stats { margin-block-start: var(--vk-space-2); }
+.vk-profile-work > .vk-work-stats {
+  align-self: flex-end;
+  justify-content: flex-end;
+  margin-block-start: var(--vk-space-2);
+}
+@container profile-work (width < 20rem) {
+  .vk-profile-work > .vk-work-stats {
+    align-self: flex-start;
+    justify-content: flex-start;
+  }
+}
 @container (min-width: 40rem) {
   .vk-author-public .vk-author-identity__name h1 { font-size: var(--vk-text-profile-name-wide); }
 }
@@ -5123,8 +5202,17 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   align-items: center;
   gap: var(--vk-space-1);
 }
+/* Takes the room of the longest label with the Button's type, border and the padding above. */
 .vk-author-search__follow-sizer {
   visibility: hidden;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: 4px var(--vk-space-3);
+  border: 1px solid transparent;
+  font: var(--vk-type-label-weight) var(--vk-type-label-size) / var(--vk-type-label-line-height) var(--vk-type-label-font);
   pointer-events: none;
 }
 .vk-author-search__follow > .vk-ui-action { align-items: stretch; }
@@ -5205,7 +5293,10 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 
 .vk-notif-header-row .vk-notif-title { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .vk-notif-header-row > :is(.vk-ui-action, .vk-ui-plain-tooltip) { flex: none; align-self: center; }
-.vk-notif-popover__head { padding: 16px 8px 8px 22px; }
+/* The title and the day labels start where the row content does: the scroll inset plus the row's own. */
+.vk-notif-popover__head { padding: 12px 8px 4px calc(8px + var(--vk-space-3)); }
+.vk-notif-popover__head .vk-notif-title { font-size: var(--vk-type-title-size); line-height: var(--vk-type-title-line-height); }
+.vk-notif-popover .vk-notif-group__heading { margin-inline: var(--vk-space-3); }
 #notification-read-all { min-inline-size: 48px; min-block-size: 48px; }
 #notification-read-all-note {
   position: absolute;
@@ -5306,6 +5397,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-read-failure p { margin: 0; }
 .vk-notif-more > .vk-read-failure { flex: 1 1 100%; }
 .vk-notif-decision { max-inline-size: min(100%, 48rem); }
+/* The arrow's touch area reaches past the card edge, as on the account pages. */
+.vk-notif-decision > .vk-ui-back-link { margin-inline-start: calc(-1 * var(--vk-space-2)); }
 .vk-notif-decision__panel,
 .vk-notif-decision__reason { border-radius: var(--vk-radius-lg); }
 .vk-notif-decision__panel {
@@ -5970,15 +6063,28 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   }
 }
 
-/* Kiểm duyệt R8 (#1003, LayoutSpec moderation-ux-r8): the result is the only large text, then one
- * work card, the moderation message, the actions and a collapsed history row. No tonal block or icon
- * tile. The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */
-#desk-review .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+/* Kiểm duyệt (#1003, #1372, LayoutSpec moderation-ux-r8, Bản gọn): the result chip beside the public
+ * state, the work title, then the response (who, when, why) with Xem thêm inside it, and the actions.
+ * The same article serves the Desk dialog, on the dialog's surface, and the exact decision page
+ * opened from Thông báo, on a card. */
+#desk-review { background-color: var(--vk-surface); }
+#desk-review .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; }
+/* The content starts on the row of the close control. The title is only a name and the first focus
+ * stop there: it takes no visible text, and a keyboard opening still draws its ring round that row. */
 #desk-review .vk-ui-dialog__title {
-  font-family: var(--vk-font-ui); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight);
-  line-height: var(--vk-type-label-line-height); color: var(--vk-on-surface-variant);
+  grid-area: 1 / 1; align-self: start; block-size: 2.5rem; overflow: hidden; text-indent: 200%; white-space: nowrap;
 }
-#desk-review .vk-ui-dialog__content { grid-column: 1 / -1; min-inline-size: 0; }
+#desk-review .vk-ui-dialog__content { grid-area: 1 / 1 / 2 / -1; min-inline-size: 0; }
+/* The close glyph, not its touch area, sits near the content edge. */
+#desk-review .vk-ui-dialog__header-action {
+  grid-area: 1 / 2; align-self: start; position: relative; z-index: 1;
+  margin-block-start: calc((2.125rem - var(--vk-density-control-height)) / 2); margin-inline-end: calc(-1 * var(--vk-space-2));
+}
+/* Whatever stands first beside the close control leaves it room: the chip row, the step's heading, or
+ * the line of a dialog that is loading, empty or refused. */
+#desk-review :is(.vk-review-verdict, .vk-review-step__heading, #desk-review-content > :not(article), .vk-ui-dialog__content > [role="alert"]) {
+  padding-inline-end: calc(var(--vk-size-hit-target) + var(--vk-space-1));
+}
 @media (max-width: 759.98px) {
   #desk-review.vk-ui-dialog--sheet {
     max-block-size: 85%;
@@ -5986,125 +6092,120 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   }
   #desk-review .vk-ui-dialog__panel {
     padding: var(--vk-space-4) var(--vk-space-4) max(var(--vk-space-4), env(safe-area-inset-bottom));
-    gap: var(--vk-space-4);
   }
 }
 @media (min-width: 760px) {
-  #desk-review.vk-ui-dialog { inline-size: min(34rem, calc(100% - 2 * var(--vk-overlay-margin))); }
-  #desk-review .vk-ui-dialog__panel { padding: var(--vk-space-6); gap: var(--vk-space-4); }
+  #desk-review.vk-ui-dialog { inline-size: min(30rem, calc(100% - 2 * var(--vk-overlay-margin))); }
+  #desk-review .vk-ui-dialog__panel { padding: var(--vk-space-6); }
 }
 .vk-review { container: vk-review / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; overflow-wrap: anywhere; }
 .vk-review p { margin: 0; }
 .vk-review [hidden] { display: none; }
-.vk-review__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; }
-.vk-review__heading { display: flex; flex-direction: column; align-items: flex-start; gap: var(--vk-space-2); max-inline-size: 100%; margin: 0; min-inline-size: 0; font-family: var(--vk-font-ui); }
-.vk-review__eyebrow { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-label-line-height); }
-.vk-review-status[data-tone="success"] > .vk-ui-icon { color: var(--vk-success); }
-.vk-review-status[data-tone="error"] > .vk-ui-icon { color: var(--vk-error); }
-.vk-review-status[data-tone="attention"] > .vk-ui-icon { color: var(--vk-tertiary); }
-.vk-review-badges { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--vk-space-2); min-inline-size: 0; }
+.vk-review__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; min-inline-size: 0; }
+.vk-notif-decision .vk-review { padding: clamp(16px, 4vw, 28px); border-radius: var(--vk-radius-xl); background: var(--vk-bg-content); }
+.vk-review-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-3); min-inline-size: 0; }
+.vk-review-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-1) 0.625rem; min-inline-size: 0; }
+.vk-review__heading { margin: 0; min-inline-size: 0; font: inherit; }
+/* The result chip, here and on Bản đã gửi. It always has its word; colour only repeats it. */
 .vk-review-badge {
-  display: inline-flex; align-items: center; gap: var(--vk-space-1); max-inline-size: 100%; min-inline-size: 0;
-  padding: var(--vk-space-1) var(--vk-space-3); border: 1px solid transparent; border-radius: var(--vk-radius-full);
-  background: var(--vk-surface-container); color: var(--vk-on-surface);
-  font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-label-line-height);
+  display: inline-flex; align-items: center; gap: var(--vk-space-2); box-sizing: border-box; max-inline-size: 100%; min-inline-size: 0;
+  min-block-size: 2.125rem; padding: var(--vk-space-1) var(--vk-space-3); border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high); color: var(--vk-on-surface);
+  font-family: var(--vk-font-ui); font-size: 0.9375rem; font-weight: var(--vk-type-section-weight); line-height: 1.3;
 }
-.vk-review-badge > .vk-ui-icon { flex: none; inline-size: 1.125rem; block-size: 1.125rem; color: inherit; }
+.vk-review-badge > .vk-ui-icon { flex: none; inline-size: 1.125rem; block-size: 1.125rem; }
 .vk-review-badge[data-tone="success"] { background: var(--vk-success-container); color: var(--vk-on-success-container); }
 .vk-review-badge[data-tone="error"] { background: var(--vk-error-container); color: var(--vk-on-error-container); }
 .vk-review-badge[data-tone="attention"] { background: var(--vk-warning-container); color: var(--vk-on-warning-container); }
-.vk-review-badge[data-tone="neutral"], .vk-review-badge--publication { border-color: var(--vk-outline-variant); }
-.vk-review-badge--publication[data-publication="current"] { border-color: transparent; background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
-.vk-review-badge--publication[data-publication="other"] { border-color: transparent; background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
 @media (forced-colors: active) {
-  .vk-review-badge { border-color: CanvasText; }
+  .vk-review-badge { border: 1px solid CanvasText; }
 }
-.vk-review-chip {
-  display: inline-flex; align-items: center; max-inline-size: 100%; padding: 2px var(--vk-space-2);
-  border: 1px solid var(--vk-outline); border-radius: var(--vk-radius-sm);
-  color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-caption-line-height);
-}
+.vk-review-aside, .vk-review-work__current { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); line-height: var(--vk-type-label-line-height); }
 .vk-review-work { display: grid; gap: var(--vk-space-2); min-inline-size: 0; }
-.vk-review-work__title { margin: 0; font-family: var(--vk-font-ui); font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-page-title-weight); line-height: var(--vk-type-page-title-line-height); color: var(--vk-on-surface); }
-.vk-review-time { display: grid; gap: var(--vk-space-2); justify-items: start; min-inline-size: 0; }
-/* Optical alignment with the title. On the wrapper: a negative margin on the button itself shrinks
-   the wrapper's fit-content width and forces the time onto two lines. */
-.vk-review-time > .vk-ui-action { margin-inline-start: calc(-1 * var(--vk-space-1)); }
-#review-time-toggle {
-  min-block-size: var(--vk-size-hit-target); padding: 0 var(--vk-space-1);
-  border-radius: var(--vk-radius-sm); color: var(--vk-on-surface-variant); text-align: start;
-  font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-label-line-height);
+/* Literata is taller than this line height; the inset keeps the last line's marks inside the heading. */
+.vk-review-work__title { margin: 0; padding-block-end: 0.125em; font-family: var(--vk-font-reading); font-size: 1.625rem; font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-page-title-line-height); color: var(--vk-on-surface); }
+.vk-review-message {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-3); min-inline-size: 0;
+  padding: var(--vk-space-4) var(--vk-space-4); border-radius: var(--vk-radius-lg); background: var(--vk-surface-container);
 }
-#review-time-toggle .vk-ui-button__label { display: inline-flex; align-items: center; gap: var(--vk-space-1); }
-#review-time-toggle:hover { background: var(--vk-state-hover); color: var(--vk-on-surface); }
-.vk-review-time__details {
-  display: grid; gap: var(--vk-space-1); inline-size: 100%; box-sizing: border-box;
-  padding: var(--vk-space-2) var(--vk-space-3); border-radius: var(--vk-radius-md);
-  background: var(--vk-surface-container); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size);
+@container vk-review (min-width: 24rem) {
+  .vk-review-message { padding: 1.125rem 1.25rem; }
 }
-.vk-review-time__row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--vk-space-1) var(--vk-space-3); }
-.vk-review-time__row > .vk-review-time__label { font-weight: var(--vk-type-section-weight); color: var(--vk-on-surface); }
-.vk-review-time__single {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0; min-inline-size: 0;
-  color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); line-height: var(--vk-type-label-line-height);
-}
-.vk-review-time__single .vk-time-disclosure { position: relative; min-block-size: 0; }
-.vk-review-time__single .vk-time-disclosure::after { content: ""; position: absolute; inset-inline: 0; inset-block: calc((100% - 44px) / 2); }
-.vk-review-history__link > .vk-ui-link { display: inline-flex; align-items: center; min-block-size: var(--vk-size-hit-target); font-weight: var(--vk-type-label-weight); }
-.vk-review-work__current { color: var(--vk-on-surface); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight); }
-.vk-review-message { display: grid; gap: var(--vk-space-1); min-inline-size: 0; padding: var(--vk-space-3) var(--vk-space-4); border-radius: var(--vk-radius-lg); background: var(--vk-surface-container); }
-.vk-review-message__label { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); }
-.vk-review-message__text { color: var(--vk-on-surface); }
+.vk-review-message__text { color: var(--vk-on-surface); font-size: var(--vk-type-section-size); font-weight: var(--vk-type-label-weight); line-height: 1.55; }
 .vk-review-message__text[data-muted] { color: var(--vk-on-surface-variant); }
+/* The name and time drop below the picture when large text leaves them too little room beside it. */
+.vk-review-responder { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2) var(--vk-space-3); min-inline-size: 0; }
+.vk-review-responder > :first-child:not(:last-child) { flex: none; }
+.vk-review-responder__text { flex: 1 1 10rem; display: grid; gap: 2px; min-inline-size: 0; }
+.vk-review-responder__name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--vk-space-2); color: var(--vk-on-surface); font-size: var(--vk-type-body-size); font-weight: var(--vk-type-section-weight); line-height: 1.4; }
+.vk-review-responder__name > span { min-inline-size: 0; }
+.vk-review-responder__time { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
+/* A role without a person: the shield stands where a picture would. */
+.vk-review-responder__shield {
+  display: inline-grid; place-items: center; box-sizing: border-box; inline-size: var(--vk-size-avatar-reader); block-size: var(--vk-size-avatar-reader);
+  border-radius: var(--vk-radius-full); background: var(--vk-secondary-container); color: var(--vk-on-secondary-container);
+}
+.vk-review-responder[data-source="admin"] > .vk-review-responder__shield { background: var(--vk-primary); color: var(--vk-on-primary); }
+@media (forced-colors: active) {
+  .vk-review-responder__shield { border: 1px solid CanvasText; }
+}
 .vk-review-appeal { display: flex; align-items: center; gap: var(--vk-space-2); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
 .vk-review__appeal { display: grid; gap: var(--vk-space-2); }
 .vk-review__appeal .vk-review-appeal { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
 .vk-review-field { min-inline-size: 0; }
 .vk-review-field__count { margin: 0; text-align: end; color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
+/* Xem thêm is a word and an arrow at the text edge, with a full touch height and no frame. */
+.vk-review-more { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; margin-block: calc(-1 * var(--vk-space-2)); }
+#review-more-toggle {
+  justify-self: start; min-block-size: var(--vk-size-hit-target); padding: 0 var(--vk-space-1); margin-inline-start: calc(-1 * var(--vk-space-1));
+  border-radius: var(--vk-radius-sm); color: var(--vk-primary); font-size: 0.9375rem; font-weight: var(--vk-type-section-weight);
+}
+#review-more-toggle:hover { background: transparent; text-decoration: underline; text-underline-offset: 0.2em; }
+#review-more-toggle .vk-ui-button__label { display: inline-flex; align-items: center; gap: var(--vk-space-1); }
+.vk-review-more__panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; padding-block: var(--vk-space-1) var(--vk-space-2); }
+.vk-review-more__links { --vk-review-link-fill: var(--vk-surface); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-2); min-inline-size: 0; }
+:root[data-theme="dark"] .vk-review-more__links { --vk-review-link-fill: var(--vk-secondary-container); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vk-review-more__links { --vk-review-link-fill: var(--vk-secondary-container); }
+}
+/* Every action of the review is a pill, 48 px high, that wraps rather than cuts its words. */
+.vk-review :is(.vk-review-actions, .vk-review-more__links) :is(a, button) {
+  --vk-ui-control-radius: var(--vk-radius-full); min-inline-size: 0; max-inline-size: 100%; min-block-size: 3rem; border-radius: var(--vk-radius-full);
+  text-decoration: none; white-space: normal; overflow-wrap: anywhere;
+}
+.vk-review :is(.vk-review-actions, .vk-review-more__links) .vk-ui-button__label { white-space: normal; overflow-wrap: anywhere; }
+.vk-review-more__links > a { background: var(--vk-review-link-fill); color: var(--vk-primary); font-weight: var(--vk-type-section-weight); }
 /* Actions are as wide as their labels, on one row, the main action first; they stack full width
    only when the review is narrow, which a 200% text size also reaches (rem scales with it). */
-.vk-review-actions, .vk-review-links { --vk-ui-control-radius: var(--vk-radius-control-48); display: flex; flex-wrap: wrap; gap: var(--vk-space-3); min-inline-size: 0; }
-.vk-review-links { gap: var(--vk-space-2); }
+.vk-review-actions { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); min-inline-size: 0; }
 .vk-review-actions:not(:has(a, button)) { display: none; }
-:is(.vk-review-actions, .vk-review-links) > *, .vk-review-actions .vk-ui-button { max-inline-size: 100%; min-inline-size: 0; }
-:is(.vk-review-actions, .vk-review-links) :is(a, button, .vk-ui-button__label) { white-space: normal; overflow-wrap: anywhere; }
-:is(.vk-review-actions, .vk-review-links) a { text-decoration: none; }
+.vk-review-actions > * { max-inline-size: 100%; min-inline-size: 0; }
 .vk-review--overlay .vk-review-actions { flex-direction: row-reverse; justify-content: flex-start; }
 @media (max-width: 759.98px) {
-  .vk-review--overlay :is(.vk-review-actions, .vk-review-links) { flex-direction: column; gap: var(--vk-space-2); }
-  .vk-review--overlay :is(.vk-review-actions, .vk-review-links) > *, .vk-review--overlay .vk-review-actions .vk-ui-button { inline-size: 100%; }
-}
-@container vk-review (max-width: 26rem) {
-  .vk-review--overlay :is(.vk-review-actions, .vk-review-links) { flex-direction: column; gap: var(--vk-space-2); }
-  .vk-review--overlay :is(.vk-review-actions, .vk-review-links) > *, .vk-review--overlay .vk-review-actions .vk-ui-button { inline-size: 100%; }
-}
-/* The submitted and public links need more room together than the edit/appeal pair.
-   Stack the whole row before the second link wraps at its intrinsic width. */
-@container vk-review (max-width: 30rem) {
-  :is(.vk-review-actions, .vk-review-links):has(> a ~ a) { flex-direction: column; }
-  :is(.vk-review-actions, .vk-review-links):has(> a ~ a) > * { inline-size: 100%; }
+  .vk-review--overlay .vk-review-actions { flex-direction: column; }
+  .vk-review--overlay .vk-review-actions :is(a, button, .vk-ui-action) { inline-size: 100%; }
 }
 @container vk-review (max-width: 22rem) {
-  .vk-review-actions, .vk-review-links { flex-direction: column; }
-  :is(.vk-review-actions, .vk-review-links) > *, .vk-review-actions .vk-ui-button { inline-size: 100%; }
+  .vk-review .vk-review-actions { flex-direction: column; }
+  .vk-review .vk-review-actions :is(a, button, .vk-ui-action) { inline-size: 100%; }
 }
-.vk-review-history { display: grid; min-inline-size: 0; border-block-start: 1px solid var(--vk-outline-variant); }
-.vk-review-history > .vk-ui-action { display: grid; }
-#desk-review-history-toggle { inline-size: 100%; min-block-size: var(--vk-size-hit-target); justify-content: flex-start; padding-inline: var(--vk-space-2); }
-#desk-review-history-toggle .vk-ui-button__label { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: var(--vk-space-2); }
-.vk-review-history__count { margin-inline-start: auto; color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
-.vk-review-history__entries { display: grid; gap: var(--vk-space-1); margin: 0; padding: 0; list-style: none; }
-.vk-review-history__entry { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--vk-space-3); row-gap: 2px; padding-block: var(--vk-space-2); min-inline-size: 0; }
-.vk-review-history__entry > :not(.vk-review-history__icon) { grid-column: 2; }
-.vk-review-history__icon { grid-row: 1; display: inline-flex; align-items: center; justify-content: center; inline-size: 24px; block-size: 24px; color: var(--vk-on-surface-variant); }
+.vk-review-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-1); min-inline-size: 0; }
+.vk-review-history__title { color: var(--vk-on-surface); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); }
+.vk-review-history__entries { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.vk-review-history__entry { min-inline-size: 0; }
+.vk-review-history__row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--vk-space-2); min-block-size: var(--vk-size-hit-target); min-inline-size: 0;
+  border-radius: var(--vk-radius-sm); color: var(--vk-on-surface); font-size: var(--vk-type-label-size); text-decoration: none;
+}
+a.vk-review-history__row:hover .vk-review-history__label { text-decoration: underline; text-underline-offset: 0.2em; }
+.vk-review-history__label { font-weight: var(--vk-type-label-weight); }
+.vk-review-history__icon { display: inline-flex; flex: none; color: var(--vk-on-surface-variant); }
+.vk-review-history__icon > .vk-ui-icon { inline-size: 1.25rem; block-size: 1.25rem; }
 .vk-review-history__icon[data-tone="success"] { color: var(--vk-success); }
 .vk-review-history__icon[data-tone="error"] { color: var(--vk-error); }
 .vk-review-history__icon[data-tone="attention"] { color: var(--vk-tertiary); }
-.vk-review-history__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-1) var(--vk-space-2); min-block-size: 24px; }
-.vk-review-history__time { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
-.vk-review-history__link { font-size: var(--vk-type-label-size); }
-.vk-review-tag { display: inline-flex; align-items: center; padding: 2px var(--vk-space-2); border-radius: var(--vk-radius-sm); background: var(--vk-success-container); color: var(--vk-on-success-container); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-section-weight); }
-.vk-review-history__appeal { display: grid; gap: var(--vk-space-2); justify-items: start; }
+.vk-review-history__time { margin-inline-start: auto; }
+.vk-review-history__go { display: inline-flex; flex: none; transform: rotate(-90deg); }
 .vk-review__chevron { display: inline-flex; vertical-align: middle; transition: transform var(--vk-duration-short) var(--vk-ease-emphasized); }
 [aria-expanded="true"] .vk-review__chevron { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .vk-review__chevron { transition: none; } }
@@ -6174,17 +6275,30 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-profile-avatar-hero__entry:has(#avatar-entry) .vk-profile-avatar-hero__image { cursor: pointer; }
 .vk-profile-avatar-hero__entry > .vk-ui-action {
   position: absolute;
-  inset-inline-end: -4px;
-  inset-block-end: -4px;
+  inset-inline-end: -8px;
+  inset-block-end: -8px;
 }
+/* A 40px badge on the edge of the circle; the 48px target around it stays invisible. */
 #avatar-entry {
+  isolation: isolate;
   inline-size: 48px;
   block-size: 48px;
-  border-radius: var(--vk-radius-control-48);
-  background: var(--vk-primary);
+  background: none;
   color: var(--vk-on-primary);
-  border: 2px solid var(--vk-surface-container-low);
 }
+#avatar-entry .vk-ui-icon { inline-size: 22px; block-size: 22px; }
+#avatar-entry::before, #avatar-entry::after { inset: 3px; border-radius: var(--vk-radius-control-40); }
+#avatar-entry::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  box-sizing: border-box;
+  border: 2px solid var(--vk-surface-container-low);
+  background: var(--vk-primary);
+  background-clip: padding-box;
+}
+#avatar-entry:focus-visible { outline: none; }
+#avatar-entry:focus-visible::before { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
 .vk-profile-avatar-hero__meta { min-inline-size: 0; overflow-wrap: anywhere; }
 .vk-profile-avatar-hero__meta p { margin: 0; white-space: normal; }
 .vk-profile-avatar-hero__meta .vk-ui-identity-name {

@@ -34,10 +34,10 @@ Tất cả ví dụ chạy ở repo root. Dùng `cargo xtask --help` để xem c
 | Preview Leptos | `cargo xtask dev preview` | wasm target/bindgen, Node/npm (Tailwind v4 CLI) | Static host của preview (`vink-preview.css`), không App/Identity/DB |
 | Kiểm preview | `cargo xtask verify preview` | wasm target/bindgen, Node/npm, Chrome | Giữ toàn bộ assertion preview hiện hữu trên `vink-preview.css` |
 | Một Web scenario | `cargo xtask verify web --scenario password` | Web tools + Chrome, test PG credential | App + Identity và scratch của scenario; không worker |
-| Web regression đầy đủ | `cargo xtask verify web` | Web tools + Chrome, test PG credential | 18 suite mặc định, gồm storage đúng một lần và capture đầy đủ |
+| Web regression đầy đủ | `cargo xtask verify web` | Web tools + Chrome, test PG credential | 19 suite mặc định, gồm storage đúng một lần và capture đầy đủ |
 | Regression hiện hữu | `cargo xtask verify all` | Theo từng lane | Vẫn quick → discussion → expressions → postgres → web; Kani riêng |
 
-`build` nhận `api|spa|web|worker|identity|preview`; `--release` áp dụng cho mọi target trừ
+`build` nhận `api|spa|web|worker|identity|preview|admin`; `--release` áp dụng cho mọi target trừ
 preview. `build web` tạo browser bundle và App.
 
 Để kiểm ảnh Reader #1222 qua cả CSR và proxy cục bộ, chạy `cargo xtask build spa` rồi
@@ -70,7 +70,7 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   HTML chạy được cả khi chỉ chọn riêng `vink-web`.
 - `verify postgres store|app|identity|notifications [--filter NAME]` chọn đúng
   `--test postgres`. App giữ feature SSR mặc định vì test target có các ca SSR. Identity thêm
-  `--features google-fixture` để test trỏ client OIDC vào issuer giả.
+  `--features google-fixture,recovery-fixture` để test trỏ client OIDC vào issuer giả và mở RPC đặt lại mật khẩu.
   Một số integration test còn yêu cầu Cargo build binary cùng package. Lượt `lifecycle`
   cần binary ba service hiện hữu để kiểm config, provision, migration/role và backup/recovery
   mà không chạy bốn test target. `verify postgres` không selector chạy cả bốn owner rồi lifecycle.
@@ -78,7 +78,7 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   `verify api pg --domain <d> [--filter NAME]`, `verify api live --scenario <s|all>` kiểm API
   không build WASM và không chạy Chrome. Miền hợp lệ: `all`, `auth`, `staff`, `publication`,
   `moderation`, `discussion`, `drafts`, `endorsement`, `discovery`, `notifications`, `collections`,
-  `social`. Kịch bản live: `identity-rpc`, `staff-session`, `password-cutover`,
+  `social`, `reports`. Kịch bản live: `identity-rpc`, `staff-session`, `password-cutover`,
   `google-sign-in`, `notifications-gateway`, `notifications-web-push`, `all` (tái dùng harness hai/nhiều binary thật với `vink-app serve-api`
   không SSR). `google-sign-in` build thêm `vink-identity` với `google-fixture` và issuer giả
   [google-fixture-issuer](../../services/vink-identity/examples/google_fixture_issuer.rs), rồi build lại
@@ -200,7 +200,8 @@ nhãn hoặc chuyển ready không hủy lượt đang chạy trên cùng commit
 PR hoặc khi push liên tiếp lên `develop`, và bỏ lịch chạy đêm cố định. `ci-gate` hiển thị
 kết quả từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. Lane được chọn
 luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không chứng minh
-phép kiểm đã chạy.
+phép kiểm đã chạy. Lane bị hủy của một push lên `develop` cũng không được chọn lại ở push sau,
+vì mỗi lượt chỉ so với `before` của nó. Cần bằng chứng cho đầu nhánh thì chạy `workflow_dispatch`.
 
 [Planner](../../xtask/src/changed/rules.rs) chọn `ui-preview cmp verify` (job `ui-cmp`)
 cho `apps/vink-mobile/**`, `packages/ui-system/cmp/**`, `apps/vink-preview/cmp/**` và
@@ -232,7 +233,7 @@ hoặc `--only` sai. Exit 3 dành cho `PARTIAL` (`--only`, `UNSUPPORTED`) và `N
 selector đã nằm trong lane rộng hơn đều bị từ chối. Nghĩa vụ thủ công luôn `NOT_RUN` trong summary.
 
 `verify unit OWNER --test TARGET` chạy một integration target ngoài `postgres`, ví dụ
-`ssr_boundary`, `document_budget` của App, `scoped_cli` của xtask hay `editor_tools` của
+`ssr_boundary`, `document_budget` của App, `scoped_cli` của xtask hay `reader_actions` của
 patterns. Owner `intl` chạy parser/formatter Rust thuần. Owner `work-views` là `vink-work-view-policy`; owner `read-lifecycle` là `vink-read-lifecycle` và kéo thêm `verify discussion` cho replay. Hậu tố cũ
 `--from-diff BASE_SHA HEAD_SHA committed|worktree` vẫn kiểm một selector với diff hiện tại.
 
@@ -365,7 +366,7 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 | `collections` | App publication scratch, Identity/local outbox, ghế admin thật và proxy CSR | CRUD, thứ tự, đổi quyền trực tiếp và lọc quyền đọc từng tác phẩm qua Product Web SSR/hydration/CSR. Kiểm duyệt thật chỉ áp cho tác phẩm trong fixture. **Opt-in** |
 | `moderator-review` | Như `collections`, evaluator tạm dừng, hai Moderator do lệnh vận hành bổ nhiệm | Hàng chờ và màn duyệt tại `/moderation` qua SSR/hydration và CSR tách nhóm: quyền, phân trang, nhận, thôi duyệt, duyệt, từ chối, chuyển Admin, ghi chú, ảnh lỗi, mất câu trả lời, rút bài và thu hồi quyền giữa chừng. **Opt-in** |
 | `notifications` | Sample App scratch với loopback author; CDP mô phỏng Auth và các API Thông báo | `notifications` (tab đủ quyền, badge, popover, hộp thư, quyết định, reflow và fence ở client) |
-| `perf-baseline` | App scratch + catalog + 200 public works/1.000 comments tổng hợp, phiên khách | 10 cold SSR/hydration + 10 warm Reader/Back, ledger CDP, history và secondary; **opt-in** |
+| `perf-baseline` | App scratch + catalog + 200 public works/1.000 comments tổng hợp, phiên khách | 10 cold SSR/hydration + 10 warm Reader/Back, ledger CDP, history và secondary. Khi gói hydrate tách theo route (#1330), mở thẳng từng nhóm, đối chiếu mã tải với `vink-split.json`, rồi thử điều hướng và thiếu mã; **opt-in** |
 | `return-position` | Cùng fixture công khai của `perf-baseline` | Back/Forward, liên kết quay về, scope/filter/cursor, 50 vòng và các ca focus; **opt-in** |
 
 `verify web … --release` build/chạy binary release và bundle `wasm-release` trên cùng setup
@@ -380,9 +381,9 @@ trong nhóm `account-deletion`, `admin-analytics`, `collections`, `evaluator-mes
 chuẩn bị artifact một lần, giữ khóa tới cuối và tạo lại DB, role, tiến trình,
 state và thư mục bằng chứng cho từng ca. Lỗi chạy hoặc dọn dẹp chặn các ca sau.
 Lane mặc định có `storage` dùng perf-probe, `standalone` dùng App API và hai
-phép đo release vẫn chạy riêng theo phạm vi đã chọn. Diff CSS chạy đủ 25
-scenario qua ba lệnh Web. Đọc [phân tích chi phí](web-ci-audit.md) để xem
-cách đối chiếu với phiên bản trước.
+phép đo release vẫn chạy riêng theo phạm vi đã chọn. Diff CSS chạy lane mặc
+định, nhóm opt-in nói trên và `standalone` qua ba lệnh Web. Đọc
+[phân tích chi phí](web-ci-audit.md) để xem cách đối chiếu với phiên bản trước.
 
 Lặp `--scenario` để ghép suite. Thứ tự canonical giữ sample Reader trước corpus discovery và
 mỗi scenario chạy được từ scratch mới. Chọn `restart` chỉ chạy setup browser được ghi trong

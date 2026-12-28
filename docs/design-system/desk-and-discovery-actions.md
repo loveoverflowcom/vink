@@ -21,34 +21,6 @@ Cây vùng và invariants dưới đây giữ nguyên; r2 chỉ đổi presentat
 trong scope issue, không phải signoff sản phẩm hoặc approved visual reference. Kiểm cùng fixture
 320/390/834/1440 × light/dark × text100/200; tối đa hai vòng sửa có tái render.
 
-## Trạng thái sau rebase để review PR #240
-
-Đối chiếu `develop@2c55c2678729b4db39fadd9ce1bcfedfb4175770` ngày 16/11/2026:
-PR #228 đã merge; `ActionSurface::{Standard,Tonal}` và prop `surface` của
-`TooltipIconButton` đã có trong shared owner. Registry vẫn có 23 glyph và chưa có glyph lọc/thẻ.
-Phạm vi PR #240 vẫn là spec/tests độc lập; chưa đổi các consumer hoặc hoàn thành #225.
-Khi tiếp tục, dùng API shared hiện hành và xử lý glyph ở shared owner; không cần chờ lại #228.
-Các lựa chọn presentation bên dưới vẫn dự kiến. Baseline và evidence cũ giữ nguyên SHA lúc chạy.
-
-## Baseline và dependency tại lượt chuẩn bị `69f71f0`
-
-- Branch `codex/action-surfaces-desk-discovery`, base `origin/develop` =
-  `69f71f0cb61228dbe5ceea775b3c34c237705922`. Issue #225 và #224 chưa có comment khi đọc.
-- [#228](https://github.com/loveoverflowcom/vink/pull/228) là draft/open tại head
-  `64d732aef1b0be6a5f72271eebdfe80a2bc636c0`; không dùng làm base hoặc cherry-pick.
-  Trạng thái PR không phải bằng chứng contract vắng: đã kiểm source `origin/develop` trực tiếp.
-- `packages/ui-system/leptos/src/action.rs` có `ButtonVariant::{Filled,Tonal,Text,…}` và
-  `IconButton`, nhưng chưa có `ActionSurface`. `src/support.rs::TooltipIconButton` chưa nhận
-  hoặc chuyển tiếp surface. Cần contract opt-in có nền độc lập `pressed`, giữ state/name/focus
-  và default. API `ActionSurface::Tonal` trong draft #228 chỉ là **interface ứng viên**, phải đọc
-  lại API thật trên develop trước khi viết caller.
-- `shared/icons.json` / `leptos/src/icons.rs` có 23 glyph, gồm Add và Refresh; chưa có glyph
-  lọc/thẻ. Cần shared owner đăng ký glyph có nghĩa + provenance, generate Web/CMP và kiểm contract.
-  Không dùng Explore (điểm đến), Search (tìm chữ), Check (đang chọn) thay nghĩa bộ lọc; không nhúng SVG
-  hoặc CSS riêng tại page. #228 chưa tự giải quyết seam glyph này.
-- Không sửa Editor trong `desk.rs`, Dialog, Appearance, row metrics, Thấm hoặc API/DB/cache.
-  #229 / draft #232 không là base; không bắt đầu #226. Không thay trạng thái issue phụ thuộc.
-
 ## Bố cục r2
 
 ```text

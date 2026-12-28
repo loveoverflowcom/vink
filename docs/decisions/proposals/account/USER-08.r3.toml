@@ -1,0 +1,48 @@
+version = 1
+id = "USER-08"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "10674fe86aafe761f3cc08c28a7a2a195ee23de819aed1d1e03d83f2ad962a6a"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Đăng nhập chính bằng email và mật khẩu, bỏ tên đăng nhập"
+resolution = """
+Đăng nhập chính của Vink Web và Vink Admin là email đã xác minh và mật khẩu. Mã email là phương thức dự phòng của
+Product. Google là phương thức bổ sung của Product. Vink Admin vẫn cần mã email sau mật khẩu và không nhận Google.
+
+Vink không còn tên đăng nhập. Mỗi người có một địa chỉ công khai `@handle` và một bút danh. Không dùng `@handle` để
+đăng nhập. Không cho biết `@handle` thuộc email nào. Lỗi đăng nhập không cho biết email có tài khoản hay không.
+
+Người đang có phiên không phải nhập lại email: xóa tài khoản và xác thực lại trong Vink Admin lấy tài khoản từ phiên.
+
+Thời gian chuyển: tài khoản tạo trước quyết định này vẫn đăng nhập được bằng tên đăng nhập cũ trong 30 ngày, tính từ
+ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật
+nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận tên cũ và xóa tên đăng
+nhập đã lưu. Tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản.
+"""
+rationale = """
+Chủ sản phẩm nêu ngày 26/12/2026: “cái tên đăng nhập ít có ích quá, nó nên làm địa chỉ luôn, hoặc nếu thiết lập địa chỉ
+rồi thì không cần tên đăng nhập nữa”, rồi trả lời “Đồng ý dùng email, soạn bản quyết định cho tôi ký”. Hai lời này chọn
+hướng, chưa phải chữ ký cho revision này. Thời hạn 30 ngày là đề xuất.
+
+Người dùng đang phải nhớ tên đăng nhập, địa chỉ và bút danh, trong khi tên đăng nhập chỉ dùng ở ô đăng nhập. Mỗi tài
+khoản đang hoạt động đã có một email đã xác minh, cũng là đường khôi phục mật khẩu.
+
+Không đăng nhập bằng `@handle` vì địa chỉ là công khai. Vink tạm chặn sau 10 lần sai mật khẩu trong 15 phút, nên ai biết
+địa chỉ cũng chặn được người khác. Địa chỉ còn đổi được, thuộc App thay vì Identity, và người mới chưa có địa chỉ lúc đặt
+mật khẩu.
+
+Đánh đổi: người đổi email phải đăng nhập bằng email mới. Người biết email của ai đó có thể gây tạm chặn mật khẩu
+15 phút, khi đó mã email và Google vẫn dùng được trên Product. Đặc tả: https://github.com/loveoverflowcom/vink/issues/1355.
+"""
+related_ids = [
+    "ACC-03",
+    "D-05",
+    "DEL-03",
+    "SOC-HDL-01",
+    "SOC-ID-02",
+]

@@ -54,6 +54,30 @@ pub(crate) fn assert_pair<T: Serialize + ToProto>(json: &str, pb: &str, value: &
     assert_pb(pb, value);
 }
 
+pub(crate) fn avatar() -> crate::application::profile::AvatarRef {
+    crate::application::profile::AvatarRef {
+        id: "mau".into(),
+        url_128: "/_h/0123456789abcdef/avatars/mau-128.webp".into(),
+        url_256: "/_h/0123456789abcdef/avatars/mau-256.webp".into(),
+    }
+}
+
+/// Someone a Staff fixture names, active and with an address.
+pub(crate) fn person(
+    id: &str,
+    name: &str,
+    handle: &str,
+    avatar: Option<crate::application::profile::AvatarRef>,
+) -> crate::application::moderation::StaffPerson {
+    crate::application::moderation::StaffPerson::new(
+        uuid::Uuid::parse_str(id).unwrap(),
+        name.into(),
+        Some(handle.into()),
+        avatar,
+        "active".into(),
+    )
+}
+
 /// A typed refusal in Protobuf, the same envelope the JSON fixture carries.
 pub(crate) fn assert_error(name: &str, error: ApiError) {
     let envelope = error.envelope();
@@ -856,17 +880,22 @@ mod desk {
                 expected_metadata_version: Some(json.expected_metadata_version),
             },
         );
-        let json: RequestPublicRequest =
-            serde_json::from_value(json_fixture("publication.request_public.request.json"))
-                .unwrap();
-        request_twin::<RequestPublicRequest>(
+        for name in [
             "publication.request_public.request.pb",
-            publication_pb::RequestPublicRequest {
-                command_key: Some(json.command_key.clone()),
-                revision_id: Some(json.revision_id.clone()),
-                expected_generation: Some(json.expected_generation),
-            },
-        );
+            "publication.request_public.bot.request.pb",
+        ] {
+            let json: RequestPublicRequest =
+                serde_json::from_value(json_fixture(&name.replace(".pb", ".json"))).unwrap();
+            request_twin::<RequestPublicRequest>(
+                name,
+                publication_pb::RequestPublicRequest {
+                    review_level: json.review_level.clone(),
+                    command_key: Some(json.command_key.clone()),
+                    revision_id: Some(json.revision_id.clone()),
+                    expected_generation: Some(json.expected_generation),
+                },
+            );
+        }
         for name in [
             "publication.set_private.request.pb",
             "publication.delete.request.pb",
@@ -926,6 +955,7 @@ mod desk {
             author_display_name: "Nhật Ánh".into(),
             author: AuthorProjection::Unavailable {
                 label: "Nhật Ánh".into(),
+                account_kind: None,
             },
             published_at: datetime!(2026-10-30 08:00 UTC),
             document: DocumentData {
@@ -990,6 +1020,7 @@ mod desk {
             &ReaderResponse::ReviewWithdrawn {
                 work_id: WORK.into(),
                 author_name: "Nhật Ánh".into(),
+                account_kind: None,
             },
         );
         assert_pb(
@@ -1209,7 +1240,6 @@ mod community {
     use super::*;
     use crate::application::author_discovery::AuthorPage;
     use crate::application::handle::AuthorRef;
-    use crate::application::profile::AvatarRef;
     use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry, RatingRank};
     use crate::domain::discussion::body::CommentFormat;
     use crate::domain::document::DocumentData;
@@ -1251,6 +1281,7 @@ mod community {
     fn unavailable(label: &str) -> AuthorProjection {
         AuthorProjection::Unavailable {
             label: label.into(),
+            account_kind: None,
         }
     }
 
@@ -2148,11 +2179,14 @@ mod community {
         let unpublish_pb: UnpublishRequest = request(
             "moderation.unpublish.request.pb",
             moderation_pb::UnpublishWorkRequest {
+                reason_kind: None,
                 expected_revision_id: Some(unpublish_json.expected_revision_id.clone()),
                 expected_decision_version: Some(unpublish_json.expected_decision_version),
                 reason: unpublish_json.reason.clone(),
             },
         );
+        assert_eq!(unpublish_pb.reason_kind, None);
+        assert_eq!(unpublish_json.reason_kind, None);
         assert_eq!(
             (
                 unpublish_pb.expected_revision_id,
@@ -2238,6 +2272,9 @@ mod community {
             author_name: "Nhật Ánh".into(),
             avatar: None,
             excerpt: Some("Phố cũ mưa giăng sợi mỏng.".into()),
+            review_level: "moderator",
+            author_kind: "bot",
+            author_standing: None,
         };
         assert_pb(
             "moderation.works.queue.pb",
@@ -2259,7 +2296,25 @@ mod community {
             "moderation.works.end.pb",
             &QueuePage {
                 authority_key: authority_key.clone(),
-                items: vec![case_summary],
+                items: vec![case_summary.clone()],
+                next_cursor: None,
+            },
+        );
+        // Only the Staff entrance carries the author's standing, including the array route.
+        let staff_summary = CaseSummaryDto {
+            author_standing: Some("suspended"),
+            ..case_summary
+        };
+        assert_pb(
+            "staff.moderation.works.queue.pb",
+            &WorkModerationQueue(vec![staff_summary.clone()]),
+        );
+        assert_pair(
+            "staff.moderation.works.page.json",
+            "staff.moderation.works.page.pb",
+            &QueuePage {
+                authority_key: authority_key.clone(),
+                items: vec![staff_summary],
                 next_cursor: None,
             },
         );
@@ -2279,40 +2334,50 @@ mod community {
                 version: 1,
             },
         );
-        assert_pb(
+        let case_detail = CaseDetailDto {
+            review_level: "moderator",
+            author_kind: "bot",
+            author_standing: None,
+            images: vec![],
+            viewer_is_admin: false,
+            id: "00000000-0000-4000-8000-000000000001".into(),
+            subject_kind: "work_revision".into(),
+            work_id: WORK.into(),
+            revision_id: Some(REVISION.into()),
+            content_digest: Some("sha256:abcd".into()),
+            title: Some("Mưa trên phố cũ".into()),
+            document: Some(DocumentData {
+                format: "default".into(),
+                source: "Phố cũ mưa giăng sợi mỏng.".into(),
+            }),
+            author_id: VIEWER.into(),
+            author_name: "Nhật Ánh".into(),
+            avatar: Some(super::avatar()),
+            decision_version: 1,
+            origin: "automation_paused".into(),
+            version: 2,
+            state: "claimed".into(),
+            claimed_by: Some("22222222-2222-4222-8222-222222222222".into()),
+            notes: vec![NoteRecordDto {
+                id: "00000000-0000-4000-8000-000000000099".into(),
+                author_id: "22222222-2222-4222-8222-222222222222".into(),
+                note: "Đã đọc qua bản nộp.".into(),
+                created_at: datetime!(2026-11-16 00:05 UTC),
+            }],
+            created_at: datetime!(2026-11-16 00:00 UTC),
+        };
+        assert_pair(
+            "moderation.work_case.detail.json",
             "moderation.work_case.detail.pb",
+            &case_detail,
+        );
+        assert_pair(
+            "staff.moderation.work_case.detail.json",
+            "staff.moderation.work_case.detail.pb",
             &CaseDetailDto {
-                images: vec![],
-                viewer_is_admin: false,
-                id: "00000000-0000-4000-8000-000000000001".into(),
-                subject_kind: "work_revision".into(),
-                work_id: WORK.into(),
-                revision_id: Some(REVISION.into()),
-                content_digest: Some("sha256:abcd".into()),
-                title: Some("Mưa trên phố cũ".into()),
-                document: Some(DocumentData {
-                    format: "default".into(),
-                    source: "Phố cũ mưa giăng sợi mỏng.".into(),
-                }),
-                author_id: VIEWER.into(),
-                author_name: "Nhật Ánh".into(),
-                avatar: Some(AvatarRef {
-                    id: "mau".into(),
-                    url_128: "/_h/0123456789abcdef/avatars/mau-128.webp".into(),
-                    url_256: "/_h/0123456789abcdef/avatars/mau-256.webp".into(),
-                }),
-                decision_version: 1,
-                origin: "automation_paused".into(),
-                version: 2,
-                state: "claimed".into(),
-                claimed_by: Some("22222222-2222-4222-8222-222222222222".into()),
-                notes: vec![NoteRecordDto {
-                    id: "00000000-0000-4000-8000-000000000099".into(),
-                    author_id: "22222222-2222-4222-8222-222222222222".into(),
-                    note: "Đã đọc qua bản nộp.".into(),
-                    created_at: datetime!(2026-11-16 00:05 UTC),
-                }],
-                created_at: datetime!(2026-11-16 00:00 UTC),
+                author_standing: Some("suspended"),
+                viewer_is_admin: true,
+                ..case_detail
             },
         );
         let expected_v: CaseExpectedVersionReq = request(
@@ -2340,12 +2405,14 @@ mod community {
         let conclude_req: ConcludeReq = request(
             "moderation.work_case.conclude.request.pb",
             moderation_pb::ConcludeCaseRequest {
+                reason_kind: None,
                 expected_version: Some(2),
                 verdict: Some("rejected".into()),
                 reason: Some("Cần xem lại chính sách".into()),
             },
         );
         assert_eq!(conclude_req.verdict, "rejected");
+        assert_eq!(conclude_req.reason_kind, None);
         assert_pb(
             "moderation.work_case.conclude.response.pb",
             &ConcludeOutcomeDto {
@@ -2368,6 +2435,7 @@ mod community {
                         body_format: CommentFormat::Plain,
                         body_text: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
                         body: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
+                        avatar: Some(super::avatar()),
                         created_at: datetime!(2026-11-03 08:00 UTC),
                         version: 1,
                         can_decide: true,
@@ -2381,6 +2449,7 @@ mod community {
                         body_format: CommentFormat::Plain,
                         body_text: "Mình cũng thấy vậy.".into(),
                         body: "Mình cũng thấy vậy.".into(),
+                        avatar: None,
                         created_at: datetime!(2026-11-03 08:00 UTC),
                         version: 1,
                         can_decide: true,
@@ -2534,6 +2603,10 @@ mod community {
             (
                 "error.moderation_conflict.pb",
                 ApiError::ModerationConflict { current_version: 2 },
+            ),
+            (
+                "error.author_suspended.pb",
+                ApiError::CaseConflict("author_suspended"),
             ),
             ("error.comment_removed.pb", ApiError::CommentRemoved),
             (

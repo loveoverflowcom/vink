@@ -1,0 +1,42 @@
+version = 1
+id = "O-12"
+revision = 5
+
+[base]
+revision = 4
+sha256 = "7f2e2e75ca2b05e5d7e6c5adeb6fd2bb0a38726e07d85114bb861fff34fe8b9c"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Mật khẩu mới tối thiểu 10 ký tự và bỏ luật tên đăng nhập"
+resolution = """
+Vink không còn luật đặt tên đăng nhập vì không ai đặt tên đăng nhập mới (USER-08@r3). Trong thời gian chuyển, tên cũ vẫn
+được nhận theo đúng luật lúc nó được tạo: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, không phân biệt hoa thường, không hiển
+thị công khai.
+
+Mật khẩu mới (đăng ký và đặt lại mật khẩu) được chuẩn hóa Unicode NFKC trước khi đếm và băm. Độ dài là 10–128 ký tự,
+mỗi Unicode code point sau NFKC tính là một ký tự. Không bắt buộc chữ hoa, chữ số hay ký tự đặc biệt. Hỗ trợ đầy đủ tiếng
+Việt, dán mật khẩu, hiện hoặc ẩn mật khẩu và trình quản lý mật khẩu. Không bắt nhập lại mật khẩu và không bắt đổi định kỳ.
+Từ chối mật khẩu phổ biến hoặc yếu rõ ràng, gồm cả các mật khẩu dài 10–14 ký tự. Băm bằng Argon2id. Dữ liệu nhập vượt
+4096 byte bị từ chối trước khi chuẩn hóa.
+
+Mật khẩu đã đặt trước đó vẫn dùng bình thường, không buộc đổi. VDR-AUTH-REGISTRATION-FLOW@r3 ghim O-12@r4 nhưng không quy
+định độ dài mật khẩu; độ dài áp dụng cho luồng đó là mức 10–128 ở đây.
+"""
+rationale = """
+Khi được hỏi ký O-12@r4 (mức 15) ngày 26/12/2026, chủ sản phẩm trả lời: “Cho 10 cũng được cho tiện, chốt 10 ký tự”. Lời này
+chọn mức 10, chưa phải chữ ký cho revision này. Mức 10 giữ nguyên O-12@r2 đang có hiệu lực. So với O-12@r4, chỉ phần độ dài
+và các câu phụ thuộc vào nó thay đổi.
+
+Đánh đổi: mật khẩu ngắn hơn dễ đặt và dễ nhớ hơn, nhưng dễ đoán hơn và thấp hơn mức 15 ký tự mà NIST SP 800-63B-4 yêu cầu cho
+xác thực một yếu tố. Giới hạn 10 lần sai trong 15 phút, Argon2id và danh sách mật khẩu phổ biến giảm bớt rủi ro này.
+
+Mã nguồn tại b7c7ff50 đang đòi 15 ký tự và danh sách mật khẩu phổ biến chỉ có mục từ 15 ký tự trở lên. Khi hạ mức, phải bổ
+sung các mật khẩu phổ biến dài 10–14 ký tự trong cùng thay đổi.
+"""
+requires = ["USER-08@r3"]
+related_ids = [
+    "ACC-03",
+    "VDR-AUTH-REGISTRATION-FLOW",
+]

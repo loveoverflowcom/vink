@@ -2,9 +2,8 @@ import { pagedWake } from './paged-wake.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 // #201. Draft pagination uses real HTTP/PostgreSQL. DraftGate supplies published-tab
 // summaries and delayed/error responses. No private text is persisted by the UI.
-// for explicit delayed/error transport cases. No private text is persisted by the UI.
-// VDR-DESK-TABS@r1: the never-public corpus pages under “Bản nháp”, newest first.
-// Search, sort and the status filter belong to “Đã đăng”: their browser query
+// VDR-DESK-TABS@r2: the never-public corpus pages under “Bản nháp”, newest first by default.
+// Search and the status filter belong to “Đã đăng”: their browser query
 // scopes run there on a transport fixture of the same summaries.
 export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   console.log('private draft pagination: real corpus, bounded pages, search and delayed intents:');
@@ -47,8 +46,9 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'first real page is bounded');
   await settled();
   check(await page.eval(`document.querySelector('#desk-tab-drafts')?.getAttribute('aria-selected')==='true' &&
-    !document.querySelector('#draft-search, #draft-status-trigger, #draft-sort-trigger')`),
-    '“Bản nháp” has no search, status filter or sort menu (newest first)');
+    Boolean(document.querySelector('#draft-sort-trigger')) &&
+    !document.querySelector('#draft-search, #draft-status-trigger')`),
+    '“Bản nháp” keeps only the sort menu (no search or status filter)');
   for (const width of [390,1440]) for (const scale of [100,200]) {
     await page.viewport(width);
     await page.eval(`document.documentElement.style.fontSize='${scale}%'; document.querySelector('#load-more-drafts').scrollIntoView({block:'center'})`);
@@ -85,7 +85,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   try {
     // Real tabs: the corpus fills more than one page of “Bản nháp”.
     await page.click('#desk-tab-published'); await settled();
-    // LIST-WAIT: a tab without rows of its own waits with cards, after the shared 300 ms delay.
+    // LIST-WAIT: a tab without rows of its own waits with flat work rows, after the shared 300 ms delay.
     await page.eval(`(() => {
       window.__listWait = {};
       window.__listWaitObserver = new MutationObserver(() => {
@@ -99,21 +99,34 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     gate.holdGets = true;
     await page.click('#desk-tab-drafts');
     const tabRead = await gate.next('gets');
-    await page.waitFor('window.__listWait.shown', 'the new tab shows its waiting cards');
+    await page.waitFor('window.__listWait.shown', 'the new tab shows its waiting rows');
     const waiting = await page.eval(`(() => {
       __listWaitObserver.disconnect();
-      const card = document.querySelector('[data-testid=draft-scope-loading] .vk-ui-skeleton--card').getBoundingClientRect();
+      const card = document.querySelector('[data-testid=draft-scope-loading] .vk-ui-skeleton--work-row').getBoundingClientRect();
       return { delay: __listWait.shown - __listWait.mounted, box: [card.x, card.y, card.width],
-        cards: document.querySelectorAll('[data-testid=draft-scope-loading] .vk-ui-skeleton--card').length,
+        cards: document.querySelectorAll('[data-testid=draft-scope-loading] .vk-ui-skeleton--work-row').length,
         bar: !!document.querySelector('[data-testid=draft-content] .vk-ui-edge'), rows: document.querySelectorAll('[data-testid=draft-row]').length };
     })()`);
     check(waiting.delay >= 250 && waiting.cards === 3 && !waiting.bar && waiting.rows === 0,
-      'a new tab waits with three cards and no thin bar ' + JSON.stringify(waiting));
+      'a new tab waits with three flat row placeholders and no thin bar ' + JSON.stringify(waiting));
     gate.holdGets = false;
     await gate.answerGet(tabRead);
     await settled();
     const landed = await page.eval(`(() => { const {x, y, width} = document.querySelector('[data-testid=draft-row]').getBoundingClientRect(); return [x, y, width]; })()`);
     check(waiting.box.every((value, i) => Math.abs(value - landed[i]) <= 1), 'the first work lands on its placeholder ' + JSON.stringify({ waiting: waiting.box, landed }));
+    // Use the real provider to distinguish changing the selection from sorting the actual list.
+    const byTitle = await (await fetch(args.base + '/api/v1/author/works?tab=drafts&sort=title&limit=24')).json();
+    const recent = await rows();
+    for (const [key, ids] of [['title', byTitle.works.map(work => work.work_id)], ['recent', recent]]) {
+      await page.click('#draft-sort-trigger');
+      await page.waitFor(`document.querySelector('#draft-sort [data-key="${key}"]')?.checkVisibility()`, 'draft sort menu opens');
+      await page.click(`#draft-sort [data-key="${key}"]`);
+      await settled();
+      const params = new URL(gate.requests.at(-1)).searchParams;
+      check(params.get('tab') === 'drafts' && params.get('sort') === key && !params.get('q') &&
+        !params.has('status') && JSON.stringify(await rows()) === JSON.stringify(ids),
+        'AC-05 draft order matches the provider without published filters: ' + key);
+    }
     gate.list = fixture;
     await page.click('#desk-tab-published'); await settled();
     await page.waitFor(`location.search === '' && document.querySelectorAll('[data-testid=draft-row]').length === 24 &&
@@ -416,10 +429,10 @@ export async function deskReturn(page, { args, check, DraftGate }) {
     gate.list = { body: { drafts: narrowed.body.drafts.map(d => d.work_id === noted ? { ...d, publication: pending } : d) } };
     await page.goto(args.base + '/desk');
     await settled();
-    await page.click(`#draft-row-${noted} .vk-author-work__note-link`);
-    await page.waitFor(`document.querySelector('#desk-review')?.open`, 'the note link opens the review dialog');
+    await page.click(`#desk-review-note-${noted}`);
+    await page.waitFor(`document.querySelector('#desk-review')?.open`, 'the note strip opens the review dialog');
     await page.key('Escape');
-    await page.waitFor(`!document.querySelector('#desk-review')?.open && !location.search`, 'the review dialog closes');
+    await page.waitFor(`!document.querySelector('#desk-review')?.open && !location.search && document.activeElement?.id === 'desk-review-note-${noted}'`, 'the review dialog closes and restores focus to the strip');
     await page.click('#navigation-primary a[href="/"]');
     await page.waitFor(`location.pathname === '/' && !document.querySelector('#desk')`, 'the author goes elsewhere');
     await page.eval('history.back()');

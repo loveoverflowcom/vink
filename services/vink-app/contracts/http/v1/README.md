@@ -94,7 +94,12 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
   content field. [Complete error fixture](fixtures/error.submission_validation_failed.json).
 - Unknown request fields are rejected.
 - Unsafe methods (`POST`, `PUT`, `DELETE`) require an `Origin` header equal to the server's
-  `VINK_PUBLIC_ORIGIN`; otherwise `403 forbidden` before any use case runs.
+  `VINK_PUBLIC_ORIGIN`; otherwise `403 forbidden` before any use case runs. Only a bot token that
+  Identity confirmed for `automation` in the same request may omit it.
+- **Bot tokens (#1280):** `Authorization: Bearer vink_a1_…`, without any `Cookie`, on twelve
+  operations while `VINK_AUTOMATION=enabled` (default `disabled`). Everywhere else, public routes
+  included, a request carrying one is refused before its handler. The operations and answers are in
+  [bot accounts](../../../../../docs/domains/accounts/bot-accounts.md#app-xử-lý-token-bot).
 - Draft endpoints act for the principal resolved **by the server**. No authority is
   configured in production yet (D-05), so they answer `401` there. Nothing in the request
   body or a header such as `x-user-id` selects the actor. Draft responses carry
@@ -127,10 +132,10 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
 | `PUT /api/v1/drafts/{work_id}/images/{asset_id}/content` | `200` biên nhận của ảnh đã chuẩn hóa. Body là byte thô đúng lệnh đã giữ chỗ | `401`, `403`, `404`, `408`, `409`, `413`, `415`, `422`, `503` | [Biên nhận](fixtures/draft.image.ready.json) |
 | `GET /api/v1/drafts/{work_id}/images/{asset_id}/content` | `200` byte `image/webp` của ảnh đang gắn vào nháp, `304` khi khớp `If-None-Match` | `401`, `404`, `500`, `503` | — |
 | `GET /api/v1/works/{work_id}/publication/state` | `200` the author's own state, `no-store`: `audience`, `lifecycle`, `generation`, `intent`, `pointer`, `revisions` (oldest first, each with `moderation`, `decision_version`, `decision_reason`, `can_appeal`), `open_ticket` | `401`, `403`, `404`, `503` | [public r1 + pending r2](fixtures/publication.state.public_r1_pending_r2.json), [rejected](fixtures/publication.state.public_rejected.json), [private](fixtures/publication.state.private.json) |
-| `GET /api/v1/works/{work_id}/publication/review` | `200` owner-only `{state, decisions, appeals}` from one snapshot, `no-store`. `state` has the shape of `/publication/state` and `appeals` has the shape of `/works/{work_id}/appeals`. Concluded `decisions` are sorted by revision ID then descending decision version and carry `revision_id`, `decision_version`, `outcome` (`approved` or `rejected`), `is_current`, `action_required`, `can_appeal`, author-visible `reason` (nullable), and `decided_at` (RFC 3339) | `401`, `404`, `503` | [review](fixtures/publication.review.json) |
+| `GET /api/v1/works/{work_id}/publication/review` | `200` owner-only `{state, decisions, appeals}` from one snapshot, `no-store`. `state` has the shape of `/publication/state` and `appeals` has the shape of `/works/{work_id}/appeals`. Concluded `decisions` are sorted by revision ID then descending decision version and carry `revision_id`, `decision_version`, `outcome` (`approved` or `rejected`), `is_current`, `action_required`, `can_appeal`, author-visible `reason` (nullable), `decided_at` (RFC 3339) and the source `decided_by` + `reviewer` ([Nguồn của quyết định tác phẩm](#nguồn-của-quyết-định-tác-phẩm)) | `401`, `404`, `503` | [review](fixtures/publication.review.json) |
 | `GET /api/v1/works/{work_id}/revisions/{revision_id}` | `200` owner-only, `no-store`: the immutable content of a revision the author submitted for review (PUB-SUBMITTED-READ-01), exactly `work_id`, `revision_id`, `title`, `document {format, source}` (same stored-content reader as `/publication`), `tags` (the bound metadata snapshot's public tags, as `/publication` projects them) and `created_at` (RFC 3339). Any decision, pointer or status: never; read `/publication/review` for those | `401`; `404` for a malformed id, not the owner, deleted account, inactive lifecycle, another work's revision or an unsubmitted snapshot (one indistinguishable body); `503` | [submitted revision](fixtures/publication.submitted_revision.json) |
-| `POST /api/v1/works/{work_id}/snapshots` | `201` (`200` on replay) a revision frozen at exactly `expected_draft_version` + `expected_metadata_version`; a replay with the same `command_key` and versions returns the first revision even after the draft moved on | `401`, `403`, `404`, `409` `version_conflict` (`field`: `expected_draft_version` or `expected_metadata_version`, with `current_version`), `422` (`idempotency_key_reused`, `submission_validation_failed` for an untitled draft, or `images_not_reviewable`), `503` | [request](fixtures/snapshot.capture.request.json), [response](fixtures/snapshot.capture.response.json), [draft moved](fixtures/error.snapshot_draft_conflict.json), [tags moved](fixtures/error.snapshot_metadata_conflict.json), [names images](fixtures/error.images_not_reviewable.json) |
-| `POST /api/v1/works/{work_id}/publication/request-public` | `200` `submitted`/`waiting`/`published`/`reaffirmed` with the new `generation`; a replay (`replayed: true`) may omit `ticket_id`: read the state | `401`, `403`, `404` (`unknown_revision`), `409` (`version_conflict` with `field: expected_generation`, `revision_rejected`, `work_unavailable`), `422`, `503` | [request](fixtures/publication.request_public.request.json), [response](fixtures/publication.request_public.response.json), [replayed](fixtures/publication.request_public.response.replayed.json), [stale](fixtures/error.generation_conflict.json), [rejected](fixtures/error.revision_rejected.json), [unknown](fixtures/error.unknown_revision.json), [inactive](fixtures/error.work_unavailable.json), [key reused](fixtures/error.publication_key_reused.json), [names images](fixtures/error.images_not_reviewable.json) |
+| `POST /api/v1/works/{work_id}/snapshots` | `201` (`200` on replay) a revision frozen at exactly `expected_draft_version` + `expected_metadata_version`; a replay with the same `command_key` and versions returns the first revision even after the draft moved on | `401`, `403`, `404`, `409` `version_conflict` (`field`: `expected_draft_version` or `expected_metadata_version`, with `current_version`), `422` (`idempotency_key_reused`, `submission_validation_failed` for an untitled draft, `images_not_reviewable`, or `bot_images_forbidden`), `503` | [request](fixtures/snapshot.capture.request.json), [response](fixtures/snapshot.capture.response.json), [draft moved](fixtures/error.snapshot_draft_conflict.json), [tags moved](fixtures/error.snapshot_metadata_conflict.json), [names images](fixtures/error.images_not_reviewable.json) |
+| `POST /api/v1/works/{work_id}/publication/request-public` | `200` `submitted`/`waiting`/`published`/`reaffirmed` with the new `generation`; a replay (`replayed: true`) may omit `ticket_id`: read the state | `401`, `403`, `404` (`unknown_revision`), `409` (`version_conflict` with `field: expected_generation`, `revision_rejected`, `work_unavailable`, `review_level_requires_new_revision` when the public revision was approved below the level now required: create a new revision), `422`, `429`, `503` · [Bot nộp bài](#bot-nộp-bài) | [request](fixtures/publication.request_public.request.json), [response](fixtures/publication.request_public.response.json), [replayed](fixtures/publication.request_public.response.replayed.json), [stale](fixtures/error.generation_conflict.json), [rejected](fixtures/error.revision_rejected.json), [level raised](fixtures/error.review_level_requires_new_revision.json), [unknown](fixtures/error.unknown_revision.json), [inactive](fixtures/error.work_unavailable.json), [key reused](fixtures/error.publication_key_reused.json), [names images](fixtures/error.images_not_reviewable.json) |
 | `POST /api/v1/works/{work_id}/publication/set-private` | `200` `made_private` with the new `generation` | as above | [request](fixtures/publication.set_private.request.json), [response](fixtures/publication.set_private.response.json) |
 | POST /api/v1/works/{work_id}/delete | 200 with outcome deleted, the committed generation and replayed. The work owner submits command_key and expected_generation. | 401 unauthenticated, 403 suspended/Origin, 404 unknown or non-owned work, 409 version_conflict or work_unavailable, 422 idempotency_key_reused or invalid request, 503 dependency_unavailable | [request](fixtures/publication.delete.request.json), [response](fixtures/publication.delete.response.json), [retry](fixtures/publication.delete.response.replayed.json) |
 
@@ -317,8 +322,56 @@ Nguồn gọi ảnh bằng `![Mô tả](vink-media:<asset_id>)`. Luật đọc c
 - **Đọc byte.** Phiên của chính tác giả, `private, no-store`, `ETag` là ID ảnh. Quyền được kiểm trước cả
   `304`. Gỡ ảnh khỏi nháp, xóa bài hoặc đổi phiên thì cùng địa chỉ trả `404` hoặc `401`. `Accept` chỉ chọn
   JSON hay Protobuf cho phản hồi lỗi. Trả `404` khi máy chủ chưa đặt `VINK_MEDIA_ROOT`.
-- **Gửi duyệt.** `snapshots`, `request-public` và `submit` trả `422 images_not_reviewable` khi nguồn nhắc
-  tới ảnh nội bộ. Gỡ ảnh rồi lưu thì gửi lại được.
+- **Gửi duyệt.** Với thành viên, khi chưa mở duyệt ảnh hoặc ảnh không khớp liên kết của bản,
+  `snapshots`, `request-public` và `submit` trả `422 images_not_reviewable`. Bản có ảnh hợp lệ
+  khi mở duyệt ảnh đi vào hàng chờ người.
+
+### Ngữ cảnh tài khoản
+
+`GET /api/v1/auth/session/account` trả `Cache-Control: no-store`. [Thành viên](fixtures/auth.session.account.json)
+nhận thêm `account_kind=member`, kể cả trong `account` của phiên. Trường 1–6 của Protobuf giữ nguyên.
+[Bot](fixtures/auth.session.account.bot.json) nhận `account_kind=bot` và `automation`. Bot không có
+`moderation`, `notification_scope` hay `web_push_available`. Không có token, mã token hoặc mã phiên trong thân.
+
+| Trường trong `automation` | Ý nghĩa |
+| --- | --- |
+| `token_expires_at` (`token_expires_at_rfc3339` trong Protobuf) | Hạn chính xác của token vừa được Identity xác minh. Đọc không gia hạn |
+| `new_works_remaining_today` | Số tác phẩm còn được nộp lần đầu trong ngày theo `Asia/Ho_Chi_Minh`. Rút bài không hoàn suất |
+| `pending_reviews` | Số tác phẩm của bot đang chờ duyệt |
+| `max_pending_reviews` | Trần tác phẩm chờ duyệt của bot |
+
+Ba số dùng chung cho mọi token của bot. Phản hồi thành công luôn có cả ba, kể cả khi giá trị bằng 0.
+Trường đếm Protobuf có `optional` để client nhận ra dữ liệu thiếu. Không đọc được số thì trả
+`503 dependency_unavailable`. Bot bị đình chỉ nhận `403 principal_suspended`. Kết quả chỉ đúng lúc đọc.
+Lệnh nộp kiểm lại trong giao dịch. Client cũ bỏ qua trường mới. Khi đọc từ App cũ, thiếu loại tài khoản
+hoặc số đếm có nghĩa là chưa biết.
+
+Với tác phẩm của bot, `GET …/publication/state` trả `review_level`, còn `GET /api/v1/author/works`
+trả `works[].publication.review_level`. Đây là mức thấp nhất cho lần nộp tiếp theo của cùng tác phẩm.
+Tác phẩm mới có mức `moderator`. Sau khi nâng lên `admin`, đổi bản hoặc rút bài vẫn giữ mức đó.
+Phản hồi tác phẩm thành viên không có trường này.
+
+### Bot nộp bài
+
+Theo mặc định [Q2](../../../../../docs/domains/accounts/bot-accounts.md#4-hạn-mức),
+`POST …/publication/request-public` yêu cầu bot gửi [`review_level`](fixtures/publication.request_public.bot.request.json)
+là `moderator` hoặc `admin`. Thiếu mức trả [`422 review_level_required`](fixtures/error.review_level_required.json),
+giá trị khác trả `422`. Thành viên gửi trường này nhận `403`, bỏ trường thì giữ hợp đồng cũ.
+Bot có tham chiếu ảnh nội bộ, kể cả tham chiếu sai, nhận [`422 bot_images_forbidden`](fixtures/error.bot_images_forbidden.json)
+ở cả `snapshots` và `request-public`.
+
+[Biên nhận](fixtures/publication.request_public.bot.response.json) của bot trả `review_level` có hiệu lực
+khi nhận lệnh. Mức này không thấp hơn mức đã lưu theo tác phẩm. Khi mất phản hồi, gửi lại cùng khóa,
+revision, generation và mức yêu cầu. App trả kết quả đã lưu với `replayed=true` kể cả khi hết suất.
+Biên nhận cũ không có mức vẫn giữ nguyên. Đổi payload cùng khóa nhận `422 idempotency_key_reused`.
+
+| Lỗi | Khi thử lại |
+| --- | --- |
+| [`429 bot_daily_submission_limit`](fixtures/error.bot_daily_submission_limit.json) | Từ nửa đêm tiếp theo ở Việt Nam. `Retry-After` tính bằng giây, làm tròn lên |
+| [`409 bot_pending_submission_limit`](fixtures/error.bot_pending_submission_limit.json) | Cần một bản được xử lý hoặc rút. Có thể kiểm tra lại sau một phút, không bảo đảm đã có chỗ |
+
+Cả hai lỗi có `error.retry_at` theo RFC 3339 (`retry_at_rfc3339` trong Protobuf). Đây là các
+giới hạn theo bot, độc lập với `429 rate_limited` của giới hạn tần suất ghi.
 
 ### Conditional public reads (READ-01)
 
@@ -458,6 +511,26 @@ Historical groups and single-domain grants remain available for Staff audit. Eve
 response is `no-store`. A reviewer never reads or takes a case on their own work (`403` code
 `recused`). Details and lock order: [moderation runtime](../../../../../docs/domains/moderation/implementation.md).
 
+Theo [MOD-17](../../../../../docs/domains/moderation/README.md#mod-17), ca chờ mức `admin` chỉ
+hiện trên Staff với ghế Admin hợp lệ. Product lọc trước khi phân trang. Đọc trực tiếp, đọc ảnh,
+ghi lệnh và mở can thiệp vào bản chờ này đều trả cùng `404` như ID không tồn tại.
+Moderator vẫn có thể mở can thiệp để thu hồi đúng bản đang công khai. Nếu mức có hiệu lực
+là `admin`, kết luận duy nhất Moderator được phép ghi là `rejected` có lý do.
+Product trả `review_level` của bản đang công khai theo mức riêng của bản đó, không theo mức mà
+một bản nộp sau đã nâng. Staff luôn nhận mức có hiệu lực của tác phẩm.
+
+Tóm tắt và [chi tiết ca](fixtures/moderation.work_case.detail.json) ở cả hai cửa có thêm
+`review_level` (`automatic`, `moderator`, `admin`) và `author_kind` (`member`, `bot`).
+Máy khách cũ bỏ qua hai trường này. Máy khách mới coi trường thiếu là chưa biết và luôn
+để máy chủ kiểm quyền.
+
+Riêng Staff có thêm `author_standing` (`active`, `suspended`) trong
+[tóm tắt](fixtures/staff.moderation.works.page.json) và
+[chi tiết ca](fixtures/staff.moderation.work_case.detail.json). Product không có trường này, và không cửa nào
+trả lý do đình chỉ. Khi tác giả là bot đang bị đình chỉ, `verdict: approved` nhận
+[`409 author_suspended`](fixtures/error.author_suspended.json) ở cả hai cửa và không ghi gì. Sửa quyết định sang
+Duyệt và kết luận phản đối theo hướng công khai cũng vậy. Từ chối và thu hồi vẫn chạy.
+
 | Method and path | Who | Success | Errors |
 | --- | --- | --- | --- |
 | `GET /api/v1/moderation/works/queue` | Product Moderator or Staff admin | `200` open cases the caller may review | `401`, `403` |
@@ -466,7 +539,7 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
 | `POST …/cases/{case_id}/claim` · `release` · `escalate` `{expected_version}` | claimant rules of `ReviewCase` | `200` `{status, version}` | `401`, `403` (`not_claimant`, `escalated_to_admin`, authority codes), `404`, `409` (`case_version_stale`, `already_claimed`, `case_closed`) |
 | `POST …/cases/{case_id}/note` `{expected_version, note}` | claimant or admin | `200`; the note is stored only with the version change | same |
 | `POST /api/v1/staff/moderation/works/cases/{case_id}/takeover` `{expected_version, reason}` | admin | `200` | same, `422` |
-| `POST …/cases/{case_id}/conclude` `{expected_version, verdict: approved\|rejected, reason}` | claimant | `200` `{status, verdict}`; decision, history, pointer and jobs in one commit | same, `409` `stale_decision`; a claimant who lost every basis gets `403` and the case returns to the queue |
+| `POST …/cases/{case_id}/conclude` `{expected_version, verdict: approved\|rejected, reason}` | claimant | `200` `{status, verdict}`; decision, history, pointer and jobs in one commit | same, `403` `insufficient_review_level` when a Moderator approves at level `admin`, `409` `stale_decision`; a claimant who lost every basis gets `403` and the case returns to the queue |
 | `GET /api/v1/staff/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · single-domain creation returns `422` | `401`, `403`, `409`, `422` |
 | `POST /api/v1/staff/moderation/grants/{grant_id}/revoke` | admin | `204`; claims resting on it are revalidated in the same commit | `401`, `403`, `404`, `409` |
 | `POST /api/v1/staff/moderation/groups` `{name}` · `POST …/groups/{group_id}/members` `{principal_id}` · `DELETE …/members/{principal_id}` | admin | `201` `{group_id}` · `204` · `204` (removed member's claims revalidated) | `401`, `403`, `404`, `409`, `422` |
@@ -529,6 +602,9 @@ Cả hai route đọc cùng bề mặt Staff có `Cache-Control: no-store`.
 - `GET /api/v1/moderation/works/queue/page`, bản Staff `GET /api/v1/staff/moderation/works/queue/page` và `GET /api/v1/staff/moderation/appeals/page`
   trả `{items, next_cursor, authority_key}`. Query duy nhất: `limit` (mặc định 50, 1–100) và `cursor`.
   `next_cursor: null` chỉ có nghĩa hết trang sau response 200. Không có total.
+- Từ #1283, hàng chờ tác phẩm của Staff có phạm vi cursor và `authority_key` riêng. Staff
+  nhận `422` cho cursor cũ và cần tải lại từ đầu. Product vẫn nhận cursor v1 kể cả khi ca
+  đánh dấu vị trí vừa lên mức Admin.
 - Cursor v1 hex chính tắc, ràng buộc actor + loại queue + limit + thứ tự cố định
   `created_at ASC, id ASC`; chỉ chứa vị trí của mục cuối được phép trả về. Không chứa lookahead
   bị từ chối. Không phải chữ ký hay quyền; sửa vị trí không bỏ được bất kỳ kiểm tra quyền nào.
@@ -802,7 +878,7 @@ standing, hạn và thu hồi trước khi so ETag. Danh tính người xử lý
 - Registration is for guests. An active session supplied as a cookie or Bearer receives
   `409 already_signed_in`. The refusal creates no account and sends no `Set-Cookie`.
 - Auth request bodies are bounded at 32 KiB. Password fields may contain at most 4096 bytes before NFKC normalization.
-- Registration separates email verification (Stage 2: `POST /api/v1/auth/password/register/verify`) from account setup (Stage 3: `POST /api/v1/auth/password/register`). Stage 1 always returns a uniform `202` to prevent email enumeration. Stage 2 verifies and immediately consumes the 10-minute OTP, returning `409 email_already_registered` only after mailbox ownership is proved, or setting the fixed 30-minute `__Host-vink_reg_session` cookie (`Path=/; Secure; HttpOnly; SameSite=Strict`). Stage 3 requires a live registration session (or legacy challenge proof), validates username and password (15–128 NFKC code points under proposed `O-12@r3`), and atomically creates the subject, credential, consumes the registration session and mints the login session. Web sends the displayed email for comparison with the verified address. A mismatch across tabs returns `409 registration_session_expired` without spending the other proof. Requests with a code always use the legacy challenge. A taken username (`409 username_taken`) preserves the live registration session for retry; an expired registration session returns `409 registration_session_expired` so the UI can re-verify email in place without discarding typed credentials. `DELETE /api/v1/auth/password/register/session` revokes the registration session when changing email. A verified address owned by another subject never transfers.
+- Registration separates email verification (Stage 2: `POST /api/v1/auth/password/register/verify`) from account setup (Stage 3: `POST /api/v1/auth/password/register`). Stage 1 always returns a uniform `202` to prevent email enumeration. Stage 2 verifies and immediately consumes the 10-minute OTP, returning `409 email_already_registered` only after mailbox ownership is proved, or setting the fixed 30-minute `__Host-vink_reg_session` cookie (`Path=/; Secure; HttpOnly; SameSite=Strict`). Stage 3 requires a live registration session (or legacy challenge proof), validates username and password (10–128 NFKC code points under `O-12@r5`), and atomically creates the subject, credential, consumes the registration session and mints the login session. Web sends the displayed email for comparison with the verified address. A mismatch across tabs returns `409 registration_session_expired` without spending the other proof. Requests with a code always use the legacy challenge. A taken username (`409 username_taken`) preserves the live registration session for retry; an expired registration session returns `409 registration_session_expired` so the UI can re-verify email in place without discarding typed credentials. `DELETE /api/v1/auth/password/register/session` revokes the registration session when changing email. A verified address owned by another subject never transfers.
 - The private email read requires an active App principal and browser session. The address comes from Identity. The response carries `Cache-Control: no-store`.
 - End-user email change remains in the Identity contract. Profile and pen-name edits use the
   [App Profile routes](social-graph.md#hồ-sơ-và-bút-danh-292293).
@@ -1088,6 +1164,31 @@ Receipt plain giữ encoding submit.v1, Markdown dùng submit.markdown.v1. Phát
 ### Lời nhắn kiểm duyệt riêng tư cho tác phẩm
 
 `publication/state` và `publication/review` cung cấp `reason_message` và `reason_code` trên revision hoặc decision tương ứng. Giá trị thiếu là null hoặc trường vắng. Hai alias cũ `decision_reason` (state) và `reason` (history) ưu tiên message rồi tới code. Client mới giữ code riêng khi diễn giải việc thiếu lời nhắn. Quyết định do người kiểm duyệt giữ nguyên lý do đã ghi. Cả hai API giữ owner fence và `no-store`.
+
+### Lý do từ chối bài bot
+
+Cả Product và Staff nhận `reason_kind` tùy chọn khi kết luận ca tác phẩm với `verdict=rejected`.
+`policy` chỉ lý do chính sách. `editorial` chỉ lý do biên tập và chỉ hợp lệ với bản bot đang chờ.
+Thu hồi qua `unpublish` hoặc qua ca can thiệp chỉ nhận `policy` nếu gửi loại. Loại sai, không rõ hoặc
+kèm quyết định duyệt trả `422`. Lời nhắn `reason` khi bác vẫn bắt buộc và dài tối đa 240 ký tự.
+
+`publication/state`, `publication/review` và lịch sử tác phẩm Staff trả `reason_kind` khi đã ghi.
+Protobuf dùng `optional WorkRejectionKind`. Không gửi trường này giữ nguyên hành vi cũ, không phân loại
+lại dữ liệu. Lý do biên tập không có `reason_code`. Tác giả bot không nhận `reviewer`, nhận
+`can_appeal=false` ở cả hai nơi và không được tạo phản đối (`403 bot_cannot_appeal` tại lệnh
+ghi, cổng automation chặn từ trước theo danh sách thao tác). Bot có thể sửa và nộp revision mới.
+
+### Nguồn của quyết định tác phẩm
+
+Mỗi mục `decisions` của `publication/review` có thêm hai trường tùy chọn (MOD-04, #1372). Client cũ bỏ qua cả hai.
+
+| Trường | Giá trị | Khi vắng |
+| --- | --- | --- |
+| `decided_by` | `bot`, `moderator` hoặc `admin` | Quyết định `legacy_bootstrap` không ghi nguồn. Client không đoán là bot; giá trị lạ cũng đọc là không rõ |
+| `reviewer` | `{pen_name, avatar?}` của Moderator, đọc từ hồ sơ công khai hiện tại mỗi lần gọi | Tác giả là bot, không phải quyết định của Moderator, tài khoản đã xóa hoặc không còn hồ sơ công khai |
+
+`reviewer` không có ID tài khoản, @handle hay liên kết hồ sơ. Quyết định của Admin chỉ có nguồn. `publication/state`, chi tiết
+quyết định nhận xét và các API Thông báo không có hai trường này.
 
 ### Hợp đồng fixture đặt lại mật khẩu (#329)
 

@@ -71,7 +71,9 @@ async fn run(
     let claimed: Option<OffsetDateTime> = sqlx::query_scalar(
         "UPDATE analytics_source_state
             SET lease_holder = $1, lease_until = now() + $2, attempted_at = now(), disabled_at = NULL
-          WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+          WHERE source = (SELECT source FROM analytics_source_state
+                           WHERE source = $3 AND (lease_until IS NULL OR lease_until < now())
+                             FOR UPDATE SKIP LOCKED)
          RETURNING coalesce($4, now())",
     )
     .bind(holder)
@@ -185,9 +187,9 @@ pub fn windows(today: Date) -> Vec<Window> {
 /// S(D) for the kept days (`$1`, `$2` their instants; `$3` the Vietnam offset in seconds), one
 /// row per person and day. A contribution is an `exact` first publication of a work of theirs
 /// that is still readable (ANL-10), or a root comment or reply still public (approved, not
-/// removed) on a readable work, as the work page shows it. A principal whose account is deleted
-/// or socially retired contributes nothing (ANL-11). Reading, Thấm, saving, autosave, login and
-/// Staff operations are none of these (Q06).
+/// removed) on any readable work, including a bot's. Only the contributor's kind matters.
+/// A deleted or socially retired account contributes nothing (ANL-11). Reading, Thấm, saving,
+/// autosave, login and Staff operations are none of these (Q06).
 pub const CONTRIBUTOR_DAYS_SQL: &str = "
 INSERT INTO analytics_contributor_days (day, principal_id)
 SELECT DISTINCT ((s.at AT TIME ZONE 'UTC') + $3 * interval '1 second')::date, s.principal_id
@@ -205,6 +207,7 @@ SELECT DISTINCT ((s.at AT TIME ZONE 'UTC') + $3 * interval '1 second')::date, s.
        WHERE c.review = 'approved' AND c.removal IS NULL
          AND c.created_at >= $1 AND c.created_at < $2
   ) AS s
+  JOIN analytics_members m ON m.id = s.principal_id
  WHERE NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = s.principal_id)
    AND NOT EXISTS (SELECT 1 FROM social_retirements r WHERE r.principal_id = s.principal_id)";
 

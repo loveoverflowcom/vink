@@ -414,7 +414,7 @@ class ReaderRouteTest {
             targetParagraph.assertIsDisplayed()
             onNodeWithText("Bản một").assertIsNotDisplayed()
 
-            // Retry after 503 delivers rev-2: rev-1 and scroll stay until "Xem bản mới" is tapped.
+            // Retry after 503 delivers rev-2: rev-1 and scroll stay until "Có bản mới" is tapped.
             onNode(hasText("Thử lại") and hasClickAction()).performClick()
             dispatcher.scheduler.runCurrent()
             trace.assertRequestCount(4, "Retry after refresh 503 starts 4th request")
@@ -439,8 +439,8 @@ class ReaderRouteTest {
             targetParagraph.assertIsDisplayed()
             onNodeWithText("Bản hai").assertDoesNotExist()
 
-            // Only "Xem bản mới" applies rev-2, resets scroll to top, and focuses the heading.
-            onNode(hasText("Xem bản mới") and hasClickAction()).performClick()
+            // Only "Có bản mới" applies rev-2, resets scroll to top, and focuses the heading.
+            onNode(hasText("Có bản mới") and hasClickAction()).performClick()
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             withReaderUiDiagnostics(
@@ -620,7 +620,7 @@ class ReaderRouteTest {
             onNodeWithTag("reader-update").assertExists()
 
             val removedText = listOf(
-                "Bài A", "Thân bài A", "Thân mới", "Thơ", "Mưa", "Xem bản mới", "Tác phẩm vừa có bản cập nhật.",
+                "Bài A", "Thân bài A", "Thân mới", "Thơ", "Mưa", "Có bản mới", "Xem bản mới của tác phẩm",
             )
             val removedArticle = removedText + "Nhật Ánh"
             // Current Hidden removes prior title, body, author, tags and pending update notice.
@@ -952,7 +952,7 @@ class ReaderRouteTest {
             waitForIdle()
 
             onNodeWithTag("reader-review-withdrawn").assertExists()
-            onNodeWithText("Gỡ sau kiểm duyệt").assertIsDisplayed()
+            onNodeWithText("Gỡ sau kiểm duyệt").assertDoesNotExist()
             onNodeWithTag("reader-replacement-title").assertIsDisplayed().assertIsFocused()
             onNodeWithText("Bài dài").assertDoesNotExist()
             onAllNodes(hasText("Bài dài", substring = true), useUnmergedTree = true).fetchSemanticsNodes().let {

@@ -668,6 +668,7 @@ pub fn error_message(error: &ApiError) -> &'static str {
         | ApiError::GenerationConflict { .. }
         | ApiError::RevisionRejected
         | ApiError::UnknownRevision
+        | ApiError::AuthorSuspended
         | ApiError::WorkUnavailable
         | ApiError::SelfFollow
         | ApiError::RelationshipListPrivate

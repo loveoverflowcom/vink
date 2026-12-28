@@ -455,7 +455,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     check(retiredList.status === 410 && !retiredList.headers.has('location') &&
       retiredList.headers.get('cache-control') === 'no-store' && !html.includes(formerName) &&
       !html.includes('id="relationship-count"') && !html.includes('id="relationship-empty"') &&
-      html.includes('data-icon="explore"') && html.includes('Về Khám phá'),
+      html.includes('data-icon="explore-outline"') && html.includes('Về Khám phá'),
       segment + ' retired list returns Gone with Explore and omits relationship data');
   }
   await guest.eval('history.back()');

@@ -2,7 +2,7 @@ use crate::contract::{AuthorResolution, ProfileWork, ProfileWorks};
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
-use vink_ui::{Button, ButtonVariant, HiddenField, Link as UiLink};
+use vink_ui::{HiddenField, Link as UiLink, TabItem, Tabs};
 
 use crate::ui::empty_state::{EmptyArtwork, EmptyState, NotFoundContent};
 
@@ -328,38 +328,27 @@ fn ProfileTabs(
             .or_else(|| q.get(super::collections::CURSOR))
             .is_some()
     }));
-    let navigate = move |event: leptos::ev::KeyboardEvent| {
-        let next = match event.key().as_str() {
-            "ArrowLeft" | "ArrowRight" => !collections.get_untracked(),
-            "Home" => false,
-            "End" => true,
-            _ => return,
-        };
-        event.prevent_default();
-        collections.set(next);
-        #[cfg(feature = "browser")]
-        crate::shell::focus_without_scroll(document().get_element_by_id(if next {
-            "author-collections-tab"
-        } else {
-            "author-works-tab"
-        }));
-    };
+    // The key says whether the collections panel shows.
+    let items = vec![
+        TabItem::new(
+            false,
+            "author-works-tab",
+            "author-works-panel",
+            format!("Tác phẩm{works_count}"),
+        ),
+        TabItem::new(
+            true,
+            "author-collections-tab",
+            "author-collections-panel",
+            Signal::derive(move || format!("Tuyển tập{}", collections_count.get())),
+        ),
+    ];
     // Keep the concrete tab controls out of the parent SSR future. In debug
     // builds the nested async view otherwise exceeds the default thread stack.
     let tabs = view! {
-        <div data-nosnippet="" class="vk-profile-tabs" role="tablist" aria-label="Nội dung công khai" on:keydown=navigate>
-            <Button id="author-works-tab" variant=ButtonVariant::Text role="tab"
-                selected=Signal::derive(move || !collections.get()) controls="author-works-panel".to_owned()
-                tab_index=Signal::derive(move || if collections.get() { -1 } else { 0 })
-                on_press=Callback::new(move |()| collections.set(false))>
-                "Tác phẩm"{works_count}
-            </Button>
-            <Button id="author-collections-tab" variant=ButtonVariant::Text role="tab"
-                selected=Signal::derive(move || collections.get()) controls="author-collections-panel".to_owned()
-                tab_index=Signal::derive(move || if collections.get() { 0 } else { -1 })
-                on_press=Callback::new(move |()| collections.set(true))>
-                "Tuyển tập"{collections_count}
-            </Button>
+        <div data-nosnippet="">
+            <Tabs class="vk-profile-tabs" label="Nội dung công khai" items=items selected=collections
+                on_select=move |next| collections.set(next) />
         </div>
     }.into_any();
     view! {
@@ -453,10 +442,14 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
     let stats =
         crate::ui::adapters::card_stats(stats.as_ref(), false).map(|(tham, comments, views)| {
             match views {
-                Some(views) => {
-                    view! { <vink_patterns::PublicWorkStats tham comments views /> }.into_any()
+                Some(views) => view! {
+                    <vink_patterns::PublicWorkStats tham comments views variant=vink_patterns::WorkStatsVariant::Quiet />
                 }
-                None => view! { <vink_patterns::PublicWorkStats tham comments /> }.into_any(),
+                .into_any(),
+                None => view! {
+                    <vink_patterns::PublicWorkStats tham comments variant=vink_patterns::WorkStatsVariant::Quiet />
+                }
+                .into_any(),
             }
         });
     let primary_tag = tags.into_iter().next().map(|tag| tag.label);
@@ -920,6 +913,25 @@ mod tests {
             !broken.contains("vk-profile-work__meta")
                 && !broken.contains("vk-profile-work__excerpt"),
             "{broken}"
+        );
+
+        let mut counted = work("w-7", "Có số liệu");
+        counted.stats = Some(crate::contract::PublicWorkStatsDto {
+            tham: 0,
+            comments: 1200,
+            views: Some(crate::contract::PublicWorkViewsDto {
+                count: 45,
+                counted_since: None,
+            }),
+        });
+        let counted_out = region(page(vec![counted], None), true, false);
+        assert!(
+            counted_out.contains("vk-work-stats--quiet")
+                && counted_out.contains("data-variant=\"quiet\"")
+                && counted_out.contains("title=\"Chưa có Thấm\"")
+                && counted_out.contains("title=\"1.200 nhận xét\"")
+                && counted_out.contains("title=\"45 lượt xem\""),
+            "{counted_out}"
         );
     }
 }

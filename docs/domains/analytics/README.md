@@ -3,7 +3,7 @@
 
 Yêu cầu, từ điển metric, bất biến và phạm vi áp dụng của trang Thống kê trong Vink Admin (Analytics R1).
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -12,12 +12,11 @@ Yêu cầu, từ điển metric, bất biến và phạm vi áp dụng của tra
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Thống kê quản trị R1: số liệu tổng hợp cho Staff, không thêm chi phí cho Product](../../../docs/decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `VDR-ADMIN-ANALYTICS@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Thống kê quản trị R1 · phân biệt số trên thẻ công khai với quyền của Staff](../../../docs/decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) · `VDR-ADMIN-ANALYTICS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-ADMIN-ANALYTICS` | Thống kê quản trị R1 · phân biệt số trên thẻ công khai với quyền của Staff | Sản phẩm | ∅ | [r2](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) PENDING | [r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) PENDING |
 
 ## 20. Thống kê quản trị (Analytics R1)
 
@@ -133,9 +132,9 @@ R1 chỉ đưa liên kết tùy chọn sang dashboard của nhà cung cấp khi 
 
 Chỉ tác phẩm có publication đọc công khai và tác giả còn đủ điều kiện vào kết quả có thể nhận diện. Nháp, riêng tư, ẩn, bị rút, đã xóa, tombstone và nhận xét không còn công khai bị loại. Khi thu hồi/xóa, dòng định danh và liên kết bị chặn trước lần đọc Staff tiếp theo, kể cả khi bản tổng hợp cũ hay worker dừng. Tổng gộp tính lại trong lô và ghi mốc. Chạy lại job trước/sau xóa không làm dữ liệu đã xóa xuất hiện lại. Quy tắc tác giả xem số lịch sử ở Bàn viết giữ nguyên.
 
-- **Ngoại lệ và giới hạn** — Loại bài bot và lượt xem của các bài đó ở M-01 đến M-08. Loại tài khoản bot ở M-10 đến M-12. Giữ nhận xét và phản hồi công khai hợp lệ của người thật dưới bài bot ở M-09, M-11 và M-12. Hướng đã chốt ngày 24/12/2026, xác nhận thêm M-06 ngày 25/12/2026. Chưa triển khai. Phạm vi từng chỉ số ở [bảng quy tắc](../accounts/bot-accounts.md#chỉ-số-trong-thống-kê).
+- **Ngoại lệ và giới hạn** — Loại bài bot và lượt xem của các bài đó ở M-01 đến M-08. Loại tài khoản bot ở M-10 đến M-12. Giữ nhận xét và phản hồi công khai hợp lệ của người thật dưới bài bot ở M-09, M-11 và M-12. Hướng đã chốt ngày 24/12/2026, xác nhận thêm M-06 ngày 25/12/2026. Phạm vi từng chỉ số ở [bảng quy tắc](../accounts/bot-accounts.md#chỉ-số-trong-thống-kê).
 - **Nghiệm thu** — Ẩn/rút/xóa tác phẩm hoặc xóa tài khoản rồi replay job cũ không phục hồi số liệu định danh; thu hồi giữa lúc đang đọc không lọt vào lần đọc mới.
-- **Phạm vi lát triển khai gốc** — #1028, #1031, #1032, #1033
+- **Phạm vi lát triển khai gốc** — #1028, #1031, #1032, #1033, #1294
 - **Bằng chứng cần có** — PostgreSQL thật với hai kết nối cạnh tranh
 - **Mốc truy vết trong nguồn** — Q10 · Epic #971
 

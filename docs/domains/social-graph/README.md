@@ -3,7 +3,7 @@
 
 Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Hồ sơ và Theo dõi.
 
-[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../../docs/README.md)
+[Dữ liệu có cấu trúc](domain-specification.toml) · [Bản đồ tài liệu](../../README.md)
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
@@ -16,18 +16,13 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 
 ## Quyết định theo revision
 
-“Hiệu lực” là revision đang được registry dùng. “Mới nhất” chỉ vị trí trong lịch sử của cùng ID. Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
+Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision mới nhất, `∅` là chưa có revision hiệu lực, `≡` là head trùng cur. [Ký hiệu](../../README.md#ký-hiệu). Trạng thái duyệt trong brief của một yêu cầu được ghi riêng bên dưới.
 
-| Quyết định và nguồn | Loại | Trạng thái | Vị trí |
-| --- | --- | --- | --- |
-| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Ranh giới đọc, ghi và bàn giao Social Graph](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) · `VDR-SOCIAL-CONTRACT@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) · `VDR-SOCIAL-GRAPH@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) · `VDR-SOCIAL-GRAPH@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) · `VDR-SOCIAL-GRAPH@r3` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) · `VDR-SOCIAL-GRAPH@r4` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) · `VDR-SOCIAL-GRAPH@r5` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| ID | Quyết định | Loại | cur | head | Trước đó |
+| --- | --- | --- | --- | --- | --- |
+| `VDR-DISCOVERY-FOLLOWING-VISIBILITY` | Hiển thị chế độ Đang theo dõi trong Khám phá Web | Sản phẩm | ∅ | [r2](../../decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) PENDING | [r1](../../decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml) PENDING |
+| `VDR-SOCIAL-CONTRACT` | Ranh giới đọc, ghi và bàn giao Social Graph | Kiến trúc | ∅ | [r1](../../decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) PENDING |  |
+| `VDR-SOCIAL-GRAPH` | Danh tính tác giả, quyền từng trường và quan hệ Theo dõi | Sản phẩm | ∅ | [r5](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) PENDING | [r1](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) PENDING · [r2](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) PENDING · [r3](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) PENDING · [r4](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) PENDING |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
@@ -55,11 +50,11 @@ Mỗi tài khoản có một PrincipalId ổn định. Ownership và cạnh Theo
 
 <a name="soc-id-02"></a>
 
-### SOC-ID-02 · Phân biệt tên đăng nhập và tên công khai
+### SOC-ID-02 · Phân biệt cách đăng nhập và tên công khai
 
-Giữ Identity hiện hành. Username đăng nhập, bút danh và Handle độc lập với nhau.
+Giữ Identity hiện hành. Mỗi người có hai tên công khai là bút danh và Handle, độc lập với nhau và với email đăng nhập. Không dùng Handle để đăng nhập.
 
-- **Mốc truy vết trong nguồn** — §2.1, R9, ACC-03
+- **Mốc truy vết trong nguồn** — §2.1, R9, ACC-03. Bỏ tên đăng nhập theo [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), 26/12/2026
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="soc-id-03"></a>
@@ -102,7 +97,7 @@ Hoàn tất provisioning với binding và bút danh hợp lệ thì có đúng 
 
 ### SOC-HDL-01 · Định dạng địa chỉ tác giả
 
-Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh chuyển ASCII, từ ngẫu nhiên chọn lọc và hậu tố ngẫu nhiên. Nguồn sinh loại trừ email, hash email và username. Setup một lần miễn lượt, sau đó tối đa hai lần đổi suốt đời. Retry, no-op, collision và lỗi không mất thêm lượt. Mọi tên từng dùng chỉ thuộc người ấy. Alias trả 301 thẳng đến tên hiện tại. Sau khi xóa tài khoản, tên thành tombstone. **24/11/2026 (#480):** trên Web, chính chủ thiết lập và đổi tại Tôi → Chỉnh hồ sơ, xác nhận tại hàng Địa chỉ tác giả. URL riêng cũ chuyển hướng về hàng này.
+Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh chuyển ASCII, từ ngẫu nhiên chọn lọc và hậu tố ngẫu nhiên. Nguồn sinh loại trừ email, hash email và tên đăng nhập cũ. Setup một lần miễn lượt, sau đó tối đa hai lần đổi suốt đời. Retry, no-op, collision và lỗi không mất thêm lượt. Mọi tên từng dùng chỉ thuộc người ấy. Alias trả 301 thẳng đến tên hiện tại. Sau khi xóa tài khoản, tên thành tombstone. **24/11/2026 (#480):** trên Web, chính chủ thiết lập và đổi tại Tôi → Chỉnh hồ sơ, xác nhận tại hàng Địa chỉ tác giả. URL riêng cũ chuyển hướng về hàng này.
 
 - **Mốc truy vết trong nguồn** — §2.2, R9
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

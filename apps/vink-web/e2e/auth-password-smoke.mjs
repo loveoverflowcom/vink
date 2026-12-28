@@ -35,7 +35,9 @@ const REGISTER = '#password-register';
 const sessionCookie = '__Host-vink_session';
 const regSessionCookie = '__Host-vink_reg_session';
 const SECRET_A = '  Mùa hạ bên hiên 𐐷  ';
-const SECRET_B = 'Những con đường qua phố 𐐷';
+// Nine code points after NFKC despite combining marks. The astral letter adds exactly one.
+const SHORT_PASSWORD = 'Hạ ven hồ'.normalize('NFD');
+const SECRET_B = SHORT_PASSWORD + '𐐷';
 const DRAFT_TEXT = 'Dòng đầu có dấu: ỹ ỷ ữ ợ Đ đ.\n\nDòng sau để đọc lại.';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const contains = (text) => `${q(PANEL)}?.innerText.includes(${JSON.stringify(text)})`;
@@ -1188,12 +1190,16 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   } finally {
     await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = ''`);
   }
+  check(await page.eval(contains('Dùng từ 10 đến 128 ký tự')), 'registration shows the new password range');
   const localPosts = captureRequest(page, 'POST', API + '/register');
   await credentials(page, REGISTER, userA, SECRET_A);
-  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', 'muoi-bon-ky-tu', SECRET_A]]) {
+  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', SHORT_PASSWORD, SECRET_A]]) {
     await fill(page, REGISTER + suffix, bad);
     await page.click(REGISTER + '-submit');
     await page.waitFor(`document.activeElement === ${q(REGISTER + suffix)} && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'local ' + suffix);
+    if (suffix === '-password') {
+      check(await page.eval(contains('Hãy nhập mật khẩu từ 10 đến 128 ký tự.')), 'nine normalized characters show the length error');
+    }
     await fill(page, REGISTER + suffix, good);
   }
   check(localPosts.count() === 0, 'no registration POST for local credential errors');
@@ -1223,7 +1229,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.key('Space');
   check(registration.count() === 0 && await page.eval(`
     ${q(REGISTER + '-password')}.type === 'password' && document.activeElement?.id === 'password-register-password-reveal' &&
-    ${q(REGISTER + '-password-reveal [data-icon="visibility"]')} &&
+    ${q(REGISTER + '-password-reveal [data-icon="visibility-outline"]')} &&
     ${q(REGISTER + '-password-reveal')}.getAttribute('aria-pressed') === 'false'
   `), 'keyboard conceal keeps focus on the toggle and sends no mutation');
   await page.eval(`(() => {
@@ -1411,7 +1417,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const revoked = await notificationGateway(page, beforeLogout.notification_scope);
   check(revoked.current.status === 401 && revoked.current.noStore, '#608 the real Gateway fences the scope after logout');
   await page.goto(base + '/notifications');
-  await page.waitFor(`${openInbox} && ${guestTabs} && ${q('main a[href="/"] > svg[data-icon=explore]')}`,
+  await page.waitFor(`${openInbox} && ${guestTabs} && ${q('main a[href="/"] > svg[data-icon=explore-outline]')}`,
     '#608 anonymous direct Inbox uses the shared NotFound link with leading Explore');
   await page.viewport(desktop.width, desktop.height);
   await openAccount(page, base, 'anonymous');
@@ -1829,7 +1835,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
   check(await page.eval(`${q('#registration-from-sign-in')}?.innerText.includes('chưa có tài khoản') &&
     ${q(REGISTER + ' strong')}.textContent === ${JSON.stringify(email)}`),
     'setup explains the new mailbox and retains its address for re-verification');
-  await credentials(page, REGISTER, 'tacgia.email.xoa', 'passwordpassword');
+  await credentials(page, REGISTER, 'tacgia.email.xoa', 'password123');
   await page.click(REGISTER + '-submit');
   await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true' &&
     ${contains('quá phổ biến hoặc dễ đoán')}`, 'blocked password has specific guidance after length validation');
@@ -2003,7 +2009,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.goto(base + '/desk');
   await page.waitFor(q('.vk-desk-access--guest'), '#612 standalone resolves the guest Desk');
   check(await page.eval(`Boolean(document.querySelector('#desk-sign-in.vk-ui-button--filled')) &&
-    Boolean(document.querySelector('.vk-desk-access--guest a.vk-ui-button--tonal > svg[data-icon=explore]:first-child')) &&
+    Boolean(document.querySelector('.vk-desk-access--guest a.vk-ui-button--tonal > svg[data-icon=explore-outline]:first-child')) &&
     !performance.getEntriesByType('resource').some(e =>
       ['/api/v1/author/works', '/api/v1/drafts'].includes(new URL(e.name).pathname))`),
     '#612 standalone guest actions render without any private list request');
@@ -2160,7 +2166,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.key('ArrowUp');
   await page.waitFor("document.activeElement?.id==='profile-following-visibility-cancel'", 'CSR Cancel receives focus');
   const ax=await page.send('Accessibility.getFullAXTree');
-  check(ax.nodes.some(node=>node.role?.value==='dialog' &&
+  check(ax.nodes.some(node=>node.role?.value==='alertdialog' &&
     node.description?.value?.includes('cả số lượng và danh sách')), 'AX exposes both facts in the dialog');
   await page.key('Escape');
   check((await read(page,'/api/v1/me/profile')).data.profile_version===author.data.profile_version,
@@ -2220,7 +2226,10 @@ export async function standalone(page, {args, check, openPage}) {
   await page.key('ArrowUp');
   await page.waitFor(q('#profile-bio-policy-dialog[open]'), 'CSR confirms only the public direction');
   await page.click('#profile-bio-policy-confirm');
-  await page.waitFor(q('#profile-bio-policy-everyone:checked:enabled'), 'CSR publishes the bio after confirmation');
+  // The radio is already checked behind the dialog. Focus returns to the row one frame after the
+  // confirmation, and would take the next key from a field filled before that.
+  await page.waitFor(`document.activeElement?.id === 'profile-bio-policy-row' && ${q('#profile-bio-policy-everyone:checked:enabled')}`,
+    'CSR publishes the bio after confirmation and returns focus to the row');
   await fill(page,'#profile-pen-name',author.data.pen_name);
   await page.key('Enter');
   await page.waitFor(`${q('#profile-pen-name-feedback')}?.textContent.includes('Đã lưu')`,

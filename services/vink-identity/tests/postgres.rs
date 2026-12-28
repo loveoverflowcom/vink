@@ -187,6 +187,20 @@ async fn accounts_created_by_vietnam_day(pool: PgPool) {
         (gen_random_uuid(), '2026-12-02 16:59Z', NULL),
         (gen_random_uuid(), '2026-12-03 17:00Z', NULL) RETURNING *) INSERT INTO account_emails SELECT id, id::text || '@example.test', created_at FROM created")
         .execute(&pool).await.unwrap();
+    // An automation subject and token in the measured period must not change
+    // either wire fixture. The placeholder digest has no issued credential.
+    sqlx::query(
+        "WITH bot AS (
+             INSERT INTO automation_subjects (id, label, created_at)
+             VALUES (gen_random_uuid(), 'Fixture', '2026-12-02 17:00Z') RETURNING id, created_at
+         )
+         INSERT INTO automation_tokens (id, subject_id, label, token_hash, created_at, expires_at)
+         SELECT gen_random_uuid(), id, 'Fixture', decode(repeat('00', 32), 'hex'),
+                created_at, created_at + interval '1 day' FROM bot",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let get = |uid, until: &str, accept: &'static str| {
         let uri = format!("/identity/v1/statistics/accounts-created?from=2026-12-01&until={until}");
         app(pool.clone(), Some(uid)).oneshot(

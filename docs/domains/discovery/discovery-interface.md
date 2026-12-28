@@ -24,7 +24,7 @@ Assertion tạo tên tag từ danh sách hai phần tử, vẫn kiểm đủ hai
 của #225/#260/#308/#404/#406. Chọn một link trong catalog thay toàn bộ điều kiện thẻ. Escape,
 Back và Đóng trả focus về nút mở. Hàng chip lấy nhãn từ kết quả cùng query. Cache, API và URL
 cũ vẫn giữ đủ tập AND. Catalog lỗi cho phép thử lại, catalog rỗng vẫn giữ lối gỡ thẻ đang áp dụng.
-Trang thẻ xếp BackLink tới Khám phá, H1, SearchField “Tìm trong thẻ” rồi kết quả. Ở trang đầu
+Trang thẻ xếp BackLink tới Khám phá, H1, SearchBar “Tìm trong thẻ” rồi kết quả. Ở trang đầu
 của thẻ hợp lệ rỗng và q rỗng, người đọc có một lối lên Khám phá. Khi có q, xóa thẻ giữ q
 và xóa q giữ thẻ. Alias, thẻ không tồn tại, thẻ ngừng dùng và trang phân trang rỗng dùng
 recovery riêng của owner dữ liệu.
@@ -39,7 +39,7 @@ draft-vs-applied selection và Filled-khi-đổi/Tonal-khi-chưa-đổi của Ap
 **Checkbox-chip #260:** recipe chỉ dành cho `.vk-discovery-option` dùng ba track đối xứng
 cho mark/nhãn/end-slot, giữ nhãn đúng tâm và hình học ổn định khi chọn. Hai cột và native
 Checkbox/GET được giữ; không đổi primitive Checkbox hay command FilterChip.
-[LayoutSpec và lựa chọn](filter-chip-design.md) giữ anatomy/CHOICE.
+LayoutSpec và lựa chọn: [bản tại `97c59f88`](https://github.com/loveoverflowcom/vink/blob/97c59f884ef8eb1590143c6845d38bbd83d5aba1/docs/domains/discovery/filter-chip-design.md).
 
 **Redesign r1 [#308](https://github.com/loveoverflowcom/vink/issues/308):** từ 760 CSS px, hàng công cụ ghim gồm Lọc thẻ, ô tìm và logo Vink. Trên điện thoại, kính lúp mở màn tìm toàn màn hình. Enter áp dụng từ khóa sau khi kết thúc composition. Xóa từ khóa giữ thẻ đang lọc. Khi quay về danh sách, focus trở về kính lúp và vị trí cuộn được phục hồi. Trước hydration, trang vẫn có form GET.
 Danh sách một cột hiển thị tác giả, thẻ đầu tiên nếu có, nhan đề và trích đoạn từ revision đang công khai. Chỉ nhan đề và tên tác giả có đánh dấu từ khóa khớp. Trích đoạn giữ ngắt dòng thơ. Dialog
@@ -63,7 +63,7 @@ landmark; list refresh không lấy lại focus. Chạy `verify web --scenario r
 ## HOW / WHY / TEACH
 
 Native GET ghi q, các tag lặp và cursor opaque vào URL. App giữ riêng buffer đang gõ và URL
-đã áp dụng. Chọn thẻ điều hướng ngay tới URL một thẻ. Trang dùng TagChip, SearchField Bar và Dialog. Thẻ tác phẩm lấy nhan đề làm tên truy cập của liên kết. Từ [#293](https://github.com/loveoverflowcom/vink/issues/293), thẻ có hai đích ngang cấp, không lồng nhau: liên kết nhan đề phủ cả thẻ để mở Reader, và bút danh có Handle do App cấp mở `/@handle`. DOM đặt heading trước dòng tác giả nên Tab đi nhan đề → bút danh, còn CSS hiển thị dòng tác giả phía trên như r1. Bút danh chưa đối chiếu trong cache hiện nhãn trung tính, không có link. Catalog gọi public read no-store.
+đã áp dụng. Chọn thẻ điều hướng ngay tới URL một thẻ. Trang dùng TagChip, SearchBar và Dialog. Thẻ tác phẩm lấy nhan đề làm tên truy cập của liên kết. Từ [#293](https://github.com/loveoverflowcom/vink/issues/293), thẻ có hai đích ngang cấp, không lồng nhau: liên kết nhan đề phủ cả thẻ để mở Reader, và bút danh có Handle do App cấp mở `/@handle`. DOM đặt heading trước dòng tác giả nên Tab đi nhan đề → bút danh, còn CSS hiển thị dòng tác giả phía trên như r1. Bút danh chưa đối chiếu trong cache hiện nhãn trung tính, không có link. Catalog gọi public read no-store.
 
 SSR gọi PublicReadsAdapter → Vink::discover_works/catalog_tags trong tiến trình, cùng DTO API,
 không HTTP tới chính mình hoặc Identity. Trình duyệt gọi /api/v1/works; READ-02 cache key mang

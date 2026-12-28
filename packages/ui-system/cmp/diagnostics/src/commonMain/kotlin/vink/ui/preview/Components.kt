@@ -37,6 +37,7 @@ import vink.ui.FieldVariant
 import vink.ui.GridMin
 import vink.ui.HeadingLevel
 import vink.ui.IconName
+import vink.ui.outlined
 import vink.ui.ImageState
 import vink.ui.LinkVariant
 import vink.ui.LocalVink
@@ -528,7 +529,7 @@ private fun FieldForm(startInvalid: Boolean) {
 private fun IdentityIcon() {
     Note("Nguồn: ${VinkIconSource.SOURCE}")
     VinkGrid(min = GridMin.Small, gap = Space.S2) {
-        IconName.entries.forEach { icon ->
+        IconName.entries.filter { it.outlined() == it }.forEach { icon ->
             VinkStack(Modifier.testTag("icon-cell:${icon.id}"), Direction.Row, Space.S2) {
                 VinkIcon(icon, label = icon.id)
                 Caption(icon.id)

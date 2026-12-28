@@ -1,0 +1,12 @@
+version = 1
+id = "USER-08"
+revision = 3
+sha256 = "3ae26304f77b2359c3c4a3ebf1c5cb2eaf309a2e310fa24f12b78269a12ea0d7"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-26"
+source = """
+Chủ sản phẩm trả lời “1. Duyệt” trong phiên làm việc ngày 26/12/2026, mục 1 là USER-08@r3 trong câu hỏi ký bốn quyết định.
+Câu hỏi ký ghi đúng revision và SHA-256 của từng bản, link ghim tại https://github.com/loveoverflowcom/vink/pull/1370
+(b7c7ff50), và nêu ngoài phạm vi: bật đăng nhập trên production, bộ ảnh thiết kế, VDR-AUTH-VERIFIED-EMAIL@r1 và
+VDR-STAFF-SECURITY@r1.
+"""

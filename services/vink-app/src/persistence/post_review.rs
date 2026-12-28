@@ -2,7 +2,7 @@
 //! request key advisory -> comment -> NEW ticket/event/delivery; result key advisory ->
 //! delivery -> ticket -> result; worker delivery -> ticket -> comment -> receipt. Existing
 //! human/remove paths never lock a delivery or ticket; result never locks a comment.
-use sqlx::{PgConnection, PgPool, Row};
+use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -65,69 +65,8 @@ impl PostReviewStore for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
-        command_lock(&mut tx, request.key).await.map_err(classify)?;
-        let existing: Option<(Uuid, Uuid, i64, String)> = sqlx::query_as("SELECT id, comment_id, expected_version, note FROM comment_post_reviews WHERE request_key = $1")
-            .bind(request.key).fetch_optional(&mut *tx).await.map_err(classify)?;
-        if let Some((id, comment, version, note)) = existing {
-            return Ok(
-                if comment == request.comment.as_uuid()
-                    && version == request.expected.get()
-                    && note == request.note.as_str()
-                {
-                    ReviewWrite::Replayed(id)
-                } else {
-                    ReviewWrite::Conflict
-                },
-            );
-        }
-        if !enabled {
-            return Ok(ReviewWrite::Disabled);
-        }
-        let row: Option<(String, Option<String>, i64, Option<String>)> = sqlx::query_as("SELECT review, removal, moderation_version, body FROM comments WHERE id = $1 FOR UPDATE")
-            .bind(request.comment.as_uuid()).fetch_optional(&mut *tx).await.map_err(classify)?;
-        let Some((review, removal, version, body)) = row else {
-            return Ok(ReviewWrite::NotFound);
-        };
-        let current = state(&review, removal.as_deref(), version)?;
-        if !current.is_public() || current.version() != request.expected {
-            return Ok(ReviewWrite::Refused);
-        }
-        let occupied: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM comment_post_reviews WHERE comment_id = $1 AND expected_version = $2)")
-            .bind(request.comment.as_uuid()).bind(version).fetch_one(&mut *tx).await.map_err(classify)?;
-        if occupied {
-            return Ok(ReviewWrite::Conflict);
-        }
-        let body =
-            body.ok_or_else(|| StoreError::Integrity("public comment without text".into()))?;
-        let id = Uuid::now_v7();
-        sqlx::query(
-            "WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS at)
-            INSERT INTO comment_post_reviews (id, request_key, comment_id, expected_version,
-                payload_digest, origin, policy, note, created_at, deadline_at)
-            SELECT $1,$2,$3,$4,$5,'operator_rereview',$6,$7,at,at + make_interval(secs => $8)
-            FROM moment",
-        )
-        .bind(id)
-        .bind(request.key)
-        .bind(request.comment.as_uuid())
-        .bind(version)
-        .bind(payload_digest(&body).as_bytes().as_slice())
-        .bind(POLICY)
-        .bind(request.note.as_str())
-        .bind(post_review::DEADLINE_SECONDS as f64)
-        .execute(&mut *tx)
-        .await
-        .map_err(classify)?;
-        sqlx::query("INSERT INTO discussion_events (id, event_type, schema_version, comment_id, source_version) VALUES ($1,$2,1,$3,$4)")
-            .bind(id).bind(EVENT).bind(request.comment.as_uuid()).bind(version).execute(&mut *tx).await.map_err(classify)?;
-        sqlx::query("INSERT INTO discussion_deliveries (event_id, consumer) VALUES ($1,$2)")
-            .bind(id)
-            .bind(CONSUMER)
-            .execute(&mut *tx)
-            .await
-            .map_err(classify)?;
-        tx.commit().await.map_err(classify)?;
-        Ok(ReviewWrite::Accepted(id))
+        let written = write_request(&mut tx, enabled, request).await?;
+        settle(tx, written).await
     }
 
     async fn record_review_result(
@@ -144,42 +83,147 @@ impl PostReviewStore for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
-        command_lock(&mut tx, result.key).await.map_err(classify)?;
-        let old: Option<(Uuid, String, String)> = sqlx::query_as("SELECT ticket_id, finding, note FROM comment_post_review_results WHERE command_key = $1")
-            .bind(result.key).fetch_optional(&mut *tx).await.map_err(classify)?;
-        if let Some((ticket, found, note)) = old {
-            return Ok(
-                if ticket == result.ticket
-                    && found == finding_code(result.finding)
-                    && note == result.note.as_str()
-                {
-                    ReviewWrite::Replayed(ticket)
-                } else {
-                    ReviewWrite::Conflict
-                },
-            );
-        }
-        // Same lock order as complete/requeue. Result submission never steals an active lease.
-        let delivery: Option<String> = sqlx::query_scalar("SELECT state FROM discussion_deliveries WHERE event_id = $1 AND consumer = $2 FOR UPDATE")
-            .bind(result.ticket).bind(CONSUMER).fetch_optional(&mut *tx).await.map_err(classify)?;
-        let Some(delivery) = delivery else {
-            return Ok(ReviewWrite::NotFound);
-        };
-        let valid: Option<bool> = sqlx::query_scalar("SELECT deadline_at > clock_timestamp() AND NOT EXISTS (SELECT 1 FROM comment_post_review_receipts WHERE ticket_id = $1) AND NOT EXISTS (SELECT 1 FROM comment_post_review_quarantines WHERE event_id = $1) FROM comment_post_reviews WHERE id = $1 FOR UPDATE")
-            .bind(result.ticket).fetch_optional(&mut *tx).await.map_err(classify)?;
-        if valid != Some(true) || !matches!(delivery.as_str(), "ready" | "leased") {
-            return Ok(ReviewWrite::Refused);
-        }
-        let inserted = sqlx::query("INSERT INTO comment_post_review_results (ticket_id, command_key, comment_id, expected_version, payload_digest, origin, policy, finding, note) SELECT id,$2,comment_id,expected_version,payload_digest,origin,policy,$3,$4 FROM comment_post_reviews WHERE id = $1 ON CONFLICT (ticket_id) DO NOTHING")
-            .bind(result.ticket).bind(result.key).bind(finding_code(result.finding)).bind(result.note.as_str()).execute(&mut *tx).await.map_err(classify)?;
-        if inserted.rows_affected() != 1 {
-            return Ok(ReviewWrite::Conflict);
-        }
-        sqlx::query("UPDATE discussion_deliveries SET available_at = now() WHERE event_id = $1 AND consumer = $2 AND state = 'ready'")
-            .bind(result.ticket).bind(CONSUMER).execute(&mut *tx).await.map_err(classify)?;
-        tx.commit().await.map_err(classify)?;
-        Ok(ReviewWrite::Accepted(result.ticket))
+        let written = write_result(&mut tx, result).await?;
+        settle(tx, written).await
     }
+}
+
+/// Ends a command before it answers. Dropping `tx` would leave its row locks to SQLx's background
+/// rollback, and the worker's `SKIP LOCKED` claim could then miss a due delivery.
+async fn settle(
+    tx: Transaction<'_, Postgres>,
+    written: ReviewWrite,
+) -> Result<ReviewWrite, StoreError> {
+    match written {
+        ReviewWrite::Accepted(_) => tx.commit().await,
+        _ => tx.rollback().await,
+    }
+    .map_err(classify)?;
+    Ok(written)
+}
+
+async fn write_request(
+    tx: &mut PgConnection,
+    enabled: bool,
+    request: &RequestReview,
+) -> Result<ReviewWrite, StoreError> {
+    command_lock(tx, request.key).await.map_err(classify)?;
+    let existing: Option<(Uuid, Uuid, i64, String)> = sqlx::query_as("SELECT id, comment_id, expected_version, note FROM comment_post_reviews WHERE request_key = $1")
+        .bind(request.key).fetch_optional(&mut *tx).await.map_err(classify)?;
+    if let Some((id, comment, version, note)) = existing {
+        return Ok(
+            if comment == request.comment.as_uuid()
+                && version == request.expected.get()
+                && note == request.note.as_str()
+            {
+                ReviewWrite::Replayed(id)
+            } else {
+                ReviewWrite::Conflict
+            },
+        );
+    }
+    if !enabled {
+        return Ok(ReviewWrite::Disabled);
+    }
+    let row: Option<(String, Option<String>, i64, Option<String>)> = sqlx::query_as(
+        "SELECT review, removal, moderation_version, body FROM comments WHERE id = $1 FOR UPDATE",
+    )
+    .bind(request.comment.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(classify)?;
+    let Some((review, removal, version, body)) = row else {
+        return Ok(ReviewWrite::NotFound);
+    };
+    let current = state(&review, removal.as_deref(), version)?;
+    if !current.is_public() || current.version() != request.expected {
+        return Ok(ReviewWrite::Refused);
+    }
+    let occupied: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM comment_post_reviews WHERE comment_id = $1 AND expected_version = $2)")
+        .bind(request.comment.as_uuid()).bind(version).fetch_one(&mut *tx).await.map_err(classify)?;
+    if occupied {
+        return Ok(ReviewWrite::Conflict);
+    }
+    let body = body.ok_or_else(|| StoreError::Integrity("public comment without text".into()))?;
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS at)
+        INSERT INTO comment_post_reviews (id, request_key, comment_id, expected_version,
+            payload_digest, origin, policy, note, created_at, deadline_at)
+        SELECT $1,$2,$3,$4,$5,'operator_rereview',$6,$7,at,at + make_interval(secs => $8)
+        FROM moment",
+    )
+    .bind(id)
+    .bind(request.key)
+    .bind(request.comment.as_uuid())
+    .bind(version)
+    .bind(payload_digest(&body).as_bytes().as_slice())
+    .bind(POLICY)
+    .bind(request.note.as_str())
+    .bind(post_review::DEADLINE_SECONDS as f64)
+    .execute(&mut *tx)
+    .await
+    .map_err(classify)?;
+    sqlx::query("INSERT INTO discussion_events (id, event_type, schema_version, comment_id, source_version) VALUES ($1,$2,1,$3,$4)")
+        .bind(id).bind(EVENT).bind(request.comment.as_uuid()).bind(version).execute(&mut *tx).await.map_err(classify)?;
+    sqlx::query("INSERT INTO discussion_deliveries (event_id, consumer) VALUES ($1,$2)")
+        .bind(id)
+        .bind(CONSUMER)
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
+    Ok(ReviewWrite::Accepted(id))
+}
+
+async fn write_result(
+    tx: &mut PgConnection,
+    result: &ReviewResult,
+) -> Result<ReviewWrite, StoreError> {
+    command_lock(tx, result.key).await.map_err(classify)?;
+    let old: Option<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT ticket_id, finding, note FROM comment_post_review_results WHERE command_key = $1",
+    )
+    .bind(result.key)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(classify)?;
+    if let Some((ticket, found, note)) = old {
+        return Ok(
+            if ticket == result.ticket
+                && found == finding_code(result.finding)
+                && note == result.note.as_str()
+            {
+                ReviewWrite::Replayed(ticket)
+            } else {
+                ReviewWrite::Conflict
+            },
+        );
+    }
+    // Same lock order as complete/requeue. Result submission never steals an active lease.
+    let delivery: Option<String> = sqlx::query_scalar(
+        "SELECT state FROM discussion_deliveries WHERE event_id = $1 AND consumer = $2 FOR UPDATE",
+    )
+    .bind(result.ticket)
+    .bind(CONSUMER)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(classify)?;
+    let Some(delivery) = delivery else {
+        return Ok(ReviewWrite::NotFound);
+    };
+    let valid: Option<bool> = sqlx::query_scalar("SELECT deadline_at > clock_timestamp() AND NOT EXISTS (SELECT 1 FROM comment_post_review_receipts WHERE ticket_id = $1) AND NOT EXISTS (SELECT 1 FROM comment_post_review_quarantines WHERE event_id = $1) FROM comment_post_reviews WHERE id = $1 FOR UPDATE")
+        .bind(result.ticket).fetch_optional(&mut *tx).await.map_err(classify)?;
+    if valid != Some(true) || !matches!(delivery.as_str(), "ready" | "leased") {
+        return Ok(ReviewWrite::Refused);
+    }
+    let inserted = sqlx::query("INSERT INTO comment_post_review_results (ticket_id, command_key, comment_id, expected_version, payload_digest, origin, policy, finding, note) SELECT id,$2,comment_id,expected_version,payload_digest,origin,policy,$3,$4 FROM comment_post_reviews WHERE id = $1 ON CONFLICT (ticket_id) DO NOTHING")
+        .bind(result.ticket).bind(result.key).bind(finding_code(result.finding)).bind(result.note.as_str()).execute(&mut *tx).await.map_err(classify)?;
+    if inserted.rows_affected() != 1 {
+        return Ok(ReviewWrite::Conflict);
+    }
+    sqlx::query("UPDATE discussion_deliveries SET available_at = now() WHERE event_id = $1 AND consumer = $2 AND state = 'ready'")
+        .bind(result.ticket).bind(CONSUMER).execute(&mut *tx).await.map_err(classify)?;
+    Ok(ReviewWrite::Accepted(result.ticket))
 }
 
 async fn quarantine(

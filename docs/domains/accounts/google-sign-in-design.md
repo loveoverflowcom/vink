@@ -4,7 +4,8 @@
 
 **References.**
 - Chủ sản phẩm duyệt R3.3 ngày 22/12/2026: [đặc tả đầy đủ phần A và D–H](https://github.com/loveoverflowcom/vink/issues/1240#issuecomment-7949313193), [thư mục thiết kế](https://drive.google.com/drive/folders/1VzYzQQ16R02lt-J5jbqsGm-I6A8fchhh).
-- Quyết định sản phẩm đã ký: [VDR-AUTH-GOOGLE-SIGN-IN@r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) và [VDR-AUTH-REGISTRATION-FLOW@r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) (`PRODUCT_CONFIRMED`).
+- Quyết định sản phẩm đã ký: [VDR-AUTH-GOOGLE-SIGN-IN@r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) (`PRODUCT_CONFIRMED`).
+- **Còn chờ code:** bản vẽ R3.3 dưới đây còn ô Tên đăng nhập và màn “Thiết lập tài khoản”, đúng với code hiện tại. Theo quyết định trên, ô đầu thành Email và bước 3 thành “Tạo mật khẩu” chỉ có mật khẩu; [#1358](https://github.com/loveoverflowcom/vink/issues/1358) đổi bản vẽ cùng code.
 - Đặc tả luồng và hợp đồng: [google-sign-in.md](google-sign-in.md) (mục 2, 6, 7), [password-authentication-design.md](password-authentication-design.md).
 - Trang `/privacy`, `/terms` và khối Về Vink: [legal-pages-design.md](legal-pages-design.md) (#1238, đã có sau `VINK_LEGAL_DRAFT`).
 
@@ -90,15 +91,15 @@ Dùng cùng thẻ, kích thước, màu và bốn tầng ở phần D. Mép trê
 | --- | --- | --- |
 | 1/3 Tạo tài khoản | Email · Nút chính · ("hoặc" + Tiếp tục với Google khi `/me` và `google_available=true`) · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Gửi mã xác minh |
 | 2/3 Xác minh email | Email kèm nút Đổi (`aria-label="Đổi email"`, icon bút) · Mã 6 chữ số (`OtpField`) · Giờ hết hạn kèm Gửi lại (…s) · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Xác minh |
-| 3/3 Thiết lập tài khoản | Email kèm nút Đổi email · Tên đăng nhập · Mật khẩu (trợ giúp 15–128 ký tự) · [khối `#registration-reverify` khi phiên 30 phút hết hạn] · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Tạo tài khoản |
+| 3/3 Thiết lập tài khoản | Email kèm nút Đổi email · Tên đăng nhập · Mật khẩu (trợ giúp 10–128 ký tự) · [khối `#registration-reverify` khi phiên 30 phút hết hạn] · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Tạo tài khoản |
 | Bút danh (`needs_principal`) | Họ tên hoặc bút danh (`autocomplete="nickname"`) + trợ giúp · Nút chính · Không có vạch tiến độ | Tiếp tục |
 
 - **Tiến độ:** ba vạch 40 × 6px dưới tiêu đề, cách nhau 6px (`outline-variant` cho bước chưa tới, `primary` cho bước hiện tại và đã qua), thay dòng chữ `Bước 1/3`. Tên đọc cho trình đọc màn hình là `"Bước 1 trên 3"`, `"Bước 2 trên 3"`, `"Bước 3 trên 3"`. Màn bút danh và `#google-confirm` không có vạch tiến độ.
-- **Câu đồng ý ở bước 1:** `"Khi tạo tài khoản, bạn đồng ý với"` chỉ hiển thị khi `legal_pages_open()` đang bật (ngay trên `#auth-legal`), tránh trỏ tới liên kết pháp lý chưa phát hành.
+- **Bản nháp ở bước 1.** Khi mở bản nháp (mặc định), `#auth-legal` mời đọc cả hai văn bản. Không hiển thị câu đồng ý trong form.
 - **Nút Đổi và Gửi lại:** nền nhạt (`surface-container-high`), cao tối thiểu 44px vùng bấm (bề mặt 28px mở rộng hit area bằng `::before` 44px, hoặc cao trực tiếp 44px), chữ 14/600, có icon. Thiếu chỗ thì xuống dòng.
 - **Ô mã (`OtpField`):** sáu vị trí gạch chân cao 56px, chữ 26/600, một `<input autocomplete="one-time-code" inputmode="numeric">` thật bên dưới.
 - Người vào bằng Google bỏ qua bước 2 và 3 rồi tới màn bút danh, **không điền sẵn tên** từ Google.
-- Mức tối thiểu 15 ký tự đi theo giao diện hiện hành (`O-12@r3` vẫn `PENDING`).
+- Mật khẩu mới dài 10–128 ký tự sau NFKC theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`).
 
 ---
 
@@ -185,4 +186,4 @@ Thứ tự Tab trùng thứ tự DOM trên từng màn, viền focus `3px` màu 
 5. Vùng bấm cao tối thiểu 44px (48px cho link pháp lý và dòng chuyển).
 6. Khi bật hoặc tắt Google, ô nhập và nút Đăng nhập không đổi vị trí.
 7. Reader và Staff không có nút Google.
-8. `/privacy` và `/terms` trả 200 khi không có cookie (khi bật cờ bản nháp / sau khi duyệt nội dung).
+8. `/privacy` và `/terms` trả 200 khi không có cookie (mặc định mở bản nháp, trừ khi tắt tường minh).

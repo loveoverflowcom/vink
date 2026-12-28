@@ -106,6 +106,7 @@ impl ApiDomain {
                 (U::App, Some("http::contract::")),
                 (U::App, Some("http::reports::tests::")),
                 (U::App, Some("http::auth::tests::")),
+                (U::App, Some("http::automation::tests::")),
                 (U::App, Some("http::auth::google::tests::")),
                 (U::App, Some("http::identity_tests::google_")),
                 (U::App, Some("http::auth::staff::tests::")),
@@ -123,6 +124,7 @@ impl ApiDomain {
             ],
             Self::Auth => &[
                 (U::App, Some("http::auth::tests::")),
+                (U::App, Some("http::automation::tests::")),
                 (U::App, Some("http::auth::google::tests::")),
                 (U::App, Some("http::identity_tests::google_")),
                 (U::App, Some("identity::client::")),
@@ -278,6 +280,7 @@ impl ApiDomain {
             Self::Auth => &[
                 (U::App, Some("principal::")),
                 (U::App, Some("abuse::")),
+                (U::App, Some("automation::")),
                 (U::App, Some("account_deletion::")),
                 (U::Identity, None),
             ],
@@ -419,7 +422,7 @@ impl ApiLiveScenario {
         match self {
             Self::All => "every headless multi-binary API live scenario",
             Self::IdentityRpc => {
-                "real vink-identity Unix socket contract, peer-UID refusal, deadline, automation tokens and Google sign-in up to a refusing proxy"
+                "real vink-identity Unix socket contract, peer-UID refusal, deadline, automation tokens (also through vink-app serve-api) and Google sign-in up to a refusing proxy"
             }
             Self::StaffSession => {
                 "real vink-app serve-api + vink-identity: Staff closed/locked, 2FA, 8h TTL, 5m reauth, isolation, seat/revoke/disable; Guest, Member, Author, editorial mock and in-flight Moderator revocation"
@@ -434,25 +437,19 @@ impl ApiLiveScenario {
                 "real Product sign-in and Web Push Gateway with native Identity, PostgreSQL and a local fake worker"
             }
             Self::NotificationsGateway => {
-                "real vink-app serve-api + vink-worker + vink-notifications: Unix sockets, relay, Gateway badge/list/Seen/Read and recovery gate"
+                "real vink-app serve-api + vink-identity + vink-worker + vink-notifications: authenticated bot submission, Unix sockets, relay, Gateway badge/list/Seen/Read and recovery gate"
             }
         }
     }
 
+    /// Every scenario reaches `serve-api`, `identity-rpc` through its bot token step (#1280).
     pub fn needs_app(self) -> bool {
-        !matches!(self, Self::IdentityRpc)
+        true
     }
 
     pub fn needs_identity(self) -> bool {
-        matches!(
-            self,
-            Self::All
-                | Self::IdentityRpc
-                | Self::StaffSession
-                | Self::PasswordCutover
-                | Self::GoogleSignIn
-                | Self::NotificationsWebPush
-        )
+        // The Notifications Gateway also submits a bot work via Identity.
+        true
     }
 
     /// Also builds the opt-in `google-fixture` Identity and its issuer.
@@ -713,7 +710,7 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                 id: format!("live:{}", concrete.name()),
                 kind: "live",
                 owner: match concrete {
-                    ApiLiveScenario::IdentityRpc => "vink-identity".into(),
+                    ApiLiveScenario::IdentityRpc => "vink-app (serve-api) + vink-identity".into(),
                     ApiLiveScenario::StaffSession => "vink-app (serve-api) + vink-identity + vink-worker".into(),
                     ApiLiveScenario::PasswordCutover => {
                         "vink-app (serve-api) + vink-identity".into()
@@ -722,7 +719,7 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                         "vink-app (serve-api) + vink-identity (google-fixture)".into()
                     }
                     ApiLiveScenario::NotificationsGateway => {
-                        "vink-app (serve-api) + vink-worker + vink-notifications".into()
+                        "vink-app (serve-api) + vink-identity + vink-worker + vink-notifications".into()
                     }
                     ApiLiveScenario::NotificationsWebPush => "vink-app (serve-api) + vink-identity + vink-notifications".into(),
                     ApiLiveScenario::All => unreachable!(),
@@ -1535,7 +1532,7 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
             | ApiLiveScenario::PasswordCutover
             | ApiLiveScenario::GoogleSignIn => identity::verify_live(&id_scratch, item.name()),
             ApiLiveScenario::NotificationsGateway => {
-                notifications::verify_live_gateway(&notif_scratch)
+                notifications::verify_live_gateway(&notif_scratch, &id_scratch)
             }
             ApiLiveScenario::NotificationsWebPush => {
                 identity::verify_live_push(&id_scratch, &notif_scratch)
@@ -2136,6 +2133,14 @@ mod tests {
         assert_eq!(ApiLiveScenario::All.expand(), ApiLiveScenario::CONCRETE);
         assert!(ApiLiveScenario::parse("").is_err());
         assert!(ApiLiveScenario::parse("chrome").is_err());
+    }
+
+    #[test]
+    fn gateway_bot_requires_identity_in_the_live_plan() {
+        let gateway = ApiVerifyScope::Live(ApiLiveScenario::NotificationsGateway);
+        assert!(gateway.artifacts().contains(&Artifact::Identity));
+        assert!(gateway.services().contains(&Service::Identity));
+        assert!(gateway.migrations().contains(&"Identity scratch"));
     }
 
     #[test]

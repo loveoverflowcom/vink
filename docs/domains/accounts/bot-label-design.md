@@ -141,7 +141,7 @@ Screen #author-profile
 ## D3 · Ma trận bề mặt Web
 
 Đường dẫn Web tính từ `apps/vink-web/src`. W01–W04, W07 và W09 dùng
-[AuthorIdentity](../../../packages/ui-system/patterns/leptos/src/lib.rs) →
+[AuthorIdentity](../../../packages/ui-system/patterns/leptos/src/author.rs) →
 [AuthorByline](../../../packages/ui-system/leptos/src/media.rs). Chỉ gắn nhãn theo điều kiện D1.
 Hai dòng ★ là phương án chờ duyệt riêng. Cột cuối nêu nơi dự kiến triển khai.
 

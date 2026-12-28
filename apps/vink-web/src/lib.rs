@@ -146,7 +146,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {api::legal_pages_open().then(|| view! { <meta name="vink-legal-draft" content="enabled" /> })}
                 {api::work_images_enabled().then(|| view! { <meta name="vink-work-images" content="enabled" /> })}
                 <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/quote-badge-96.png" />
-                <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-favicon.svg") />
+                <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-mark-light.svg") />
                 <link rel="apple-touch-icon" sizes="180x180" href=asset_url("/pkg/brand/quote-tile-180.png") />
                 <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/quote-manifest-light.webmanifest") />
                 <script inner_html=appearance::BOOTSTRAP></script>
@@ -365,8 +365,8 @@ mod asset_url_tests {
             "/_h/cc/fonts/literata-variable.woff2"
         );
         assert_eq!(
-            content_url(prefix, digests, "/pkg/brand/quote-favicon.svg"),
-            "/_h/aa/brand/quote-favicon.svg"
+            content_url(prefix, digests, "/pkg/brand/quote-mark-light.svg"),
+            "/_h/aa/brand/quote-mark-light.svg"
         );
         // Release-bound outputs and unknown groups keep the release namespace.
         assert_eq!(
@@ -382,5 +382,62 @@ mod asset_url_tests {
             content_url("", "", "/pkg/empty/a.webp"),
             "/pkg/empty/a.webp"
         );
+    }
+}
+
+/// Unit tests build with `ssr` only (`cargo xtask verify unit web`). A test in a module that exists
+/// only in the browser compiles nowhere, and the lane still passes.
+#[cfg(test)]
+mod browser_only_modules {
+    use std::path::{Path, PathBuf};
+
+    fn sources(path: &Path, found: &mut Vec<PathBuf>) {
+        if path.is_dir() {
+            for entry in std::fs::read_dir(path).unwrap() {
+                sources(&entry.unwrap().path(), found);
+            }
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path.to_owned());
+        }
+    }
+
+    /// The names declared right under a `cfg` for one of the browser features.
+    fn declared(source: &str) -> impl Iterator<Item = &str> {
+        const ONLY: [&str; 3] = ["browser", "csr", "hydrate"];
+        let lines = || source.lines().map(str::trim);
+        lines().zip(lines().skip(1)).filter_map(|(cfg, item)| {
+            let feature = cfg
+                .strip_prefix("#[cfg(feature = \"")?
+                .strip_suffix("\")]")?;
+            let (_, name) = item.strip_suffix(';')?.rsplit_once("mod ")?;
+            ONLY.contains(&feature).then_some(name)
+        })
+    }
+
+    #[test]
+    fn hold_no_unit_test() {
+        let mut all = Vec::new();
+        sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+        let (mut modules, mut unseen) = (0, Vec::new());
+        for file in &all {
+            let children = match file.file_name().unwrap().to_str().unwrap() {
+                "lib.rs" | "mod.rs" => file.parent().unwrap().to_owned(),
+                _ => file.with_extension(""),
+            };
+            for name in declared(&std::fs::read_to_string(file).unwrap()) {
+                modules += 1;
+                let mut owned = Vec::new();
+                for path in [children.join(name), children.join(format!("{name}.rs"))] {
+                    if path.exists() {
+                        sources(&path, &mut owned);
+                    }
+                }
+                assert!(!owned.is_empty(), "{name} declared in {}", file.display());
+                owned.retain(|path| std::fs::read_to_string(path).unwrap().contains("#[test]"));
+                unseen.extend(owned);
+            }
+        }
+        assert!(modules > 0, "the scan finds the browser-only modules");
+        assert!(unseen.is_empty(), "these tests never run: {unseen:#?}");
     }
 }

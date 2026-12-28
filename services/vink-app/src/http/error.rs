@@ -14,10 +14,14 @@ use crate::application::work_view::WorkViewError;
 use crate::application::{DraftError, InvalidInput, ReadError};
 use crate::domain::endorsement::EndorsementState;
 use crate::domain::ids::{RevisionId, TagId};
+use crate::domain::publication::BotSubmissionLimit;
 
 /// Outcome classes of HTTP API v1. Messages are for developers; clients branch on `code`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApiError {
+    BotImagesForbidden,
+    ReviewLevelRequired,
+    BotSubmissionLimited(BotSubmissionLimit),
     HandleRefused(&'static str),
     InvalidSubmission(vink_markdown_text::submission::SubmissionIssues),
     Validation {
@@ -164,6 +168,8 @@ pub enum ApiError {
     },
     /// The submission names stored images, which nobody can review yet.
     ImagesNotReviewable,
+    /// Resubmitting an under-level readable revision requires a new revision (CHOICE-04 A).
+    ReviewLevelRequiresNewRevision,
 }
 
 impl From<crate::application::follow::FollowError> for ApiError {
@@ -195,6 +201,10 @@ impl ApiError {
                 retry_after_seconds,
             } => *retry_after_seconds,
             Self::ReportRateLimited(seconds) => Some(*seconds),
+            Self::BotSubmissionLimited(BotSubmissionLimit::Daily {
+                retry_after_seconds,
+                ..
+            }) => Some(*retry_after_seconds),
             Self::Image(refusal) => refusal.retry_after_seconds(),
             _ => None,
         }
@@ -202,6 +212,13 @@ impl ApiError {
 
     pub fn status(&self) -> StatusCode {
         match self {
+            Self::BotSubmissionLimited(BotSubmissionLimit::Daily { .. }) => {
+                StatusCode::TOO_MANY_REQUESTS
+            }
+            Self::BotSubmissionLimited(BotSubmissionLimit::Pending { .. }) => StatusCode::CONFLICT,
+            Self::BotImagesForbidden | Self::ReviewLevelRequired => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
             Self::HandleRefused(_) => StatusCode::CONFLICT,
             Self::Validation { .. }
             | Self::InvalidSubmission(_)
@@ -227,6 +244,7 @@ impl ApiError {
             | Self::DiscussionConflict { .. }
             | Self::PublicationConflict { .. }
             | Self::RevisionRejected
+            | Self::ReviewLevelRequiresNewRevision
             | Self::WorkUnavailable
             | Self::SnapshotConflict { .. }
             | Self::HiddenReadOnly
@@ -536,6 +554,12 @@ impl ApiError {
                 None,
                 Some("revision_id"),
             ),
+            Self::ReviewLevelRequiresNewRevision => (
+                "review_level_requires_new_revision",
+                "the readable revision does not satisfy the required review level; submit a new revision".to_string(),
+                None,
+                Some("revision_id"),
+            ),
             Self::UnknownRevision => (
                 "unknown_revision",
                 "the revision was not found on this work".to_string(),
@@ -646,6 +670,30 @@ impl ApiError {
                 None,
                 Some("document"),
             ),
+            Self::BotImagesForbidden => (
+                "bot_images_forbidden",
+                "bot works cannot include images".into(),
+                None,
+                Some("document"),
+            ),
+            Self::ReviewLevelRequired => (
+                "review_level_required",
+                "a human review level is required for this account".into(),
+                None,
+                Some("review_level"),
+            ),
+            Self::BotSubmissionLimited(BotSubmissionLimit::Daily { .. }) => (
+                "bot_daily_submission_limit",
+                "one new work per Vietnam day".into(),
+                None,
+                None,
+            ),
+            Self::BotSubmissionLimited(BotSubmissionLimit::Pending { .. }) => (
+                "bot_pending_submission_limit",
+                "two works await review; a slot must open before submission".into(),
+                None,
+                None,
+            ),
             Self::ImagesNotReviewable => (
                 "images_not_reviewable",
                 "works with images cannot be submitted yet; nothing was written".to_string(),
@@ -656,6 +704,13 @@ impl ApiError {
         };
         ErrorEnvelope {
             error: ErrorBody {
+                retry_at: match self {
+                    Self::BotSubmissionLimited(
+                        BotSubmissionLimit::Daily { retry_at, .. }
+                        | BotSubmissionLimit::Pending { retry_at },
+                    ) => Some(super::proto::rfc3339(*retry_at)),
+                    _ => None,
+                },
                 issues: if let Self::InvalidSubmission(issues) = self {
                     [
                         (issues.title_missing, "title", "missing_title"),
@@ -946,6 +1001,15 @@ impl From<AuthorPublicationError> for ApiError {
             }
             AuthorPublicationError::InvalidSubmission(issues) => Self::InvalidSubmission(issues),
             AuthorPublicationError::ImagesNotReviewable => Self::ImagesNotReviewable,
+            AuthorPublicationError::ReviewLevelRequired => Self::ReviewLevelRequired,
+            AuthorPublicationError::BotImagesForbidden => Self::BotImagesForbidden,
+            AuthorPublicationError::BotSubmissionLimited(limit) => {
+                Self::BotSubmissionLimited(limit)
+            }
+            AuthorPublicationError::ReviewLevelForbidden => Self::Forbidden,
+            AuthorPublicationError::ReviewLevelRequiresNewRevision => {
+                Self::ReviewLevelRequiresNewRevision
+            }
             AuthorPublicationError::RevisionRejected => Self::RevisionRejected,
             AuthorPublicationError::UnknownRevision => Self::UnknownRevision,
             AuthorPublicationError::WorkUnavailable => Self::WorkUnavailable,

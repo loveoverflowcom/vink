@@ -63,7 +63,7 @@ chính/phụ `--vk-space-4`, **không divider**):
   offline" từ trình duyệt. 401 đơn lẻ không thành "phiên đã hết hạn".
 - Mã chẩn đoán chỉ dạng ổn định (`works.list.network`), chữ nhỏ cuối panel; không stack trace,
   token, phản hồi thô.
-- Giới hạn tần suất (429) mới là fixture: API hiện chưa trả 429.
+- API trả 429 khi vượt giới hạn; giữ chữ và nêu lúc thử lại.
 
 ## Chuyển động
 
@@ -93,7 +93,8 @@ PendingList — role=status, một nhãn ẩn, thay chỗ danh sách
 
 | Hình (`SkeletonShape`) | Dùng cho | Số hàng mặc định |
 | --- | --- | --- |
-| `Card` | Tác phẩm: Khám phá, thẻ, Đang theo dõi, Bàn viết, Đã lưu | 3 |
+| `WorkRow` | Tác phẩm ở hàng phẳng: Khám phá, thẻ, Đang theo dõi | 3 |
+| `Card` | Tác phẩm dạng thẻ: Bàn viết, Đã lưu, hàng chờ duyệt | 3 |
 | `Byline` | Hàng người hoặc mục ngắn: tìm tác giả, quan hệ, tuyển tập, thông báo, danh sách Admin | 6 |
 | `Ranked` | Bảng xếp hạng: thứ hạng, tác giả, giá trị | 6 |
 

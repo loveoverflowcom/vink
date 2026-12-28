@@ -5,6 +5,8 @@
 
 use std::fmt;
 
+use crate::icons::IconName;
+
 /// What a region holds right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Content {
@@ -214,48 +216,24 @@ impl ProblemKind {
     /// for `Unknown`/`Uncertain`.
     pub const fn fallback_copy(self) -> (&'static str, &'static str) {
         match self {
-            Self::Validation => (
-                "Cần sửa vài chỗ",
-                "Kiểm tra các ô được đánh dấu; chữ bạn đã nhập vẫn còn.",
-            ),
+            Self::Validation => ("Cần sửa vài chỗ", "Kiểm tra các ô được đánh dấu."),
             Self::Conflict => (
                 "Bản trên máy chủ đã thay đổi",
-                "Chữ của bạn vẫn còn ở đây. Đối chiếu trước khi lưu để không ghi đè.",
+                "Đối chiếu trước khi lưu để tránh ghi đè.",
             ),
-            Self::RateLimited => ("Thao tác quá nhanh", "Vui lòng đợi một chút rồi thử lại."),
-            Self::Timeout => (
-                "Máy chủ chưa trả lời kịp",
-                "Có thể thử lại; nội dung đang có không bị xóa.",
-            ),
-            Self::Network => (
-                "Chưa kết nối được",
-                "Không gửi hoặc nhận được dữ liệu. Kiểm tra kết nối rồi thử lại.",
-            ),
-            Self::Unavailable => (
-                "Dịch vụ tạm thời không sẵn sàng",
-                "Có thể thử lại sau ít phút.",
-            ),
+            Self::RateLimited => ("Thao tác quá nhanh", ""),
+            Self::Timeout => ("Máy chủ chưa trả lời kịp", ""),
+            Self::Network => ("Chưa kết nối được", ""),
+            Self::Unavailable => ("Dịch vụ tạm thời không sẵn sàng", ""),
             Self::Uncertain => (
                 "Chưa rõ thao tác đã hoàn tất hay chưa",
-                "Kiểm tra lại trước khi gửi lần nữa để không tạo bản trùng.",
+                "Kiểm tra trước khi gửi lại để tránh tạo bản trùng.",
             ),
-            Self::Unknown => ("Chưa tải được", "Chưa rõ nguyên nhân. Có thể thử lại."),
-            Self::AuthRequired => (
-                "Cần đăng nhập để xem phần này",
-                "Nội dung công khai vẫn đọc được mà không cần đăng nhập.",
-            ),
-            Self::SessionExpired => (
-                "Phiên đăng nhập đã hết hạn",
-                "Chữ bạn đang viết vẫn còn trên trang này.",
-            ),
-            Self::Forbidden => (
-                "Không có quyền xem nội dung này",
-                "Nội dung này không dành cho tài khoản hiện tại.",
-            ),
-            Self::NotFound => (
-                "Không tìm thấy nội dung",
-                "Có thể nội dung đã được gỡ hoặc đường dẫn không đúng.",
-            ),
+            Self::Unknown => ("Chưa tải được", ""),
+            Self::AuthRequired => ("Cần đăng nhập để xem phần này", ""),
+            Self::SessionExpired => ("Phiên đăng nhập đã hết hạn", ""),
+            Self::Forbidden => ("Không có quyền xem nội dung này", ""),
+            Self::NotFound => ("Không tìm thấy nội dung", ""),
         }
     }
 }
@@ -447,6 +425,21 @@ impl PanelContent {
         })
     }
 
+    /// Neutral copy without actions, for a region whose caller supplied none.
+    pub(crate) fn empty_fallback(kind: EmptyKind) -> Self {
+        let (title, message) = match kind {
+            EmptyKind::FirstUse => ("Chưa có gì ở đây", "Nội dung sẽ xuất hiện khi có."),
+            EmptyKind::NoResults => ("Không có kết quả phù hợp", "Thử từ khóa hoặc bộ lọc khác."),
+        };
+        Self {
+            kind: PanelKind::Empty(kind),
+            title: title.into(),
+            message: message.into(),
+            actions: Vec::new(),
+            code: None,
+        }
+    }
+
     /// A stopped load is neutral, never red; reloading is the caller's `Retry`.
     pub fn cancelled(
         title: impl Into<String>,
@@ -475,8 +468,8 @@ impl PanelContent {
         }
     }
 
-    pub const fn icon(&self) -> crate::IconName {
-        use crate::IconName as I;
+    pub const fn icon(&self) -> IconName {
+        use IconName as I;
         match self.kind {
             PanelKind::Empty(EmptyKind::FirstUse) => I::Edit,
             PanelKind::Empty(EmptyKind::NoResults) => I::Search,
@@ -492,8 +485,8 @@ pub enum PanelError {
 }
 
 impl ProblemKind {
-    pub const fn icon(self) -> crate::IconName {
-        use crate::IconName as I;
+    pub const fn icon(self) -> IconName {
+        use IconName as I;
         match self {
             Self::Validation | Self::Unavailable | Self::Network | Self::Timeout => I::Error,
             Self::Conflict | Self::RateLimited => I::Warning,
@@ -506,8 +499,8 @@ impl ProblemKind {
 }
 
 impl Tone {
-    pub const fn icon(self) -> crate::IconName {
-        use crate::IconName as I;
+    pub const fn icon(self) -> IconName {
+        use IconName as I;
         match self {
             Self::Neutral | Self::Info => I::Info,
             Self::Success => I::Check,
@@ -534,7 +527,7 @@ impl Default for RegionCopy {
     fn default() -> Self {
         Self {
             loading: "Đang tải…".into(),
-            slow: "Vẫn đang tải, lâu hơn thường lệ. Nội dung sẽ hiện khi xong.".into(),
+            slow: "Vẫn đang tải…".into(),
             partial: "Một phần chưa tải được; phần còn lại vẫn dùng được.".into(),
             low_content: "Chưa có nhiều nội dung ở đây.".into(),
             cancelled_title: "Đã dừng tải".into(),
@@ -553,6 +546,9 @@ pub enum SkeletonShape {
     },
     /// A work card: meta, title, two lines of excerpt, then facts and author.
     Card,
+    /// A flat work row (VDR-DESK-TABS@r2): no card surface, 1px hairline between rows,
+    /// meta, title, excerpt lines, then author on the left and quiet stats on the right.
+    WorkRow,
     /// A list row: avatar or mark and two short lines.
     Byline,
     /// A [`Self::Byline`] row between its position and its value.
@@ -567,6 +563,7 @@ impl SkeletonShape {
         match self {
             Self::Text { .. } => "text",
             Self::Card => "card",
+            Self::WorkRow => "work-row",
             Self::Byline => "byline",
             Self::Ranked => "ranked",
             Self::Rectangle => "rectangle",
@@ -579,19 +576,10 @@ impl SkeletonShape {
     /// fading out, so it does not promise how many items will come.
     pub const fn list_rows(self) -> u8 {
         match self {
-            Self::Card => 3,
+            Self::Card | Self::WorkRow => 3,
             _ => 6,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum IndicatorSize {
-    /// 20px, inside a button's status slot.
-    #[default]
-    Small,
-    /// 24px, beside a status label.
-    Medium,
 }
 
 /// One short message that needs no decision, with at most one action.
@@ -1135,10 +1123,6 @@ impl LoadingGate {
         }
     }
 
-    pub const fn running(&self) -> bool {
-        matches!(self.state, GateState::Running { .. })
-    }
-
     pub fn visible(&self, now: u64) -> bool {
         match self.state {
             GateState::Idle => false,
@@ -1186,6 +1170,7 @@ mod tests {
 
     #[test]
     fn region_layouts_match_the_shared_vectors() {
+        assert_eq!(v::VERSION, "state-contract-v1");
         assert_eq!(v::REGIONS.len(), 7 * 16);
         for (content, phase, expected) in v::REGIONS {
             let state = RegionState::new(

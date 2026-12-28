@@ -117,12 +117,37 @@ impl Endorsements {
         use_context::<Self>()
     }
 
-    /// Seeds counts from a server-rendered read before anything renders them, identically on
-    /// the server and during hydration (untracked: nothing already rendered depends on them).
-    pub(crate) fn seed(&self, targets: Vec<TargetKey>, summaries: Option<&EndorsementSummaries>) {
-        // A streamed SSR read may complete after its Reader owner was cleaned up.
-        self.controller
-            .try_update_untracked(|c| c.seed(targets, summaries));
+    /// The state one Suspense half renders, with counts from that half's server-rendered read:
+    /// identical on the server and during hydration, before anything renders them.
+    ///
+    /// On the server each half gets its own controller. Leptos polls the halves of one Reader
+    /// on several threads, and a signal read that meets a write panics as "disposed", so the
+    /// page's shared state is only read there. The browser seeds the shared state.
+    pub(crate) fn seeded(
+        self,
+        targets: Vec<TargetKey>,
+        summaries: Option<&EndorsementSummaries>,
+    ) -> Self {
+        #[cfg(feature = "browser")]
+        {
+            // Untracked: nothing already rendered depends on these counts.
+            self.controller
+                .try_update_untracked(|c| c.seed(targets, summaries));
+            self
+        }
+        #[cfg(not(feature = "browser"))]
+        {
+            // A streamed read may complete after its Reader owner was cleaned up.
+            let Some(scope) = self.controller.try_with_untracked(|c| c.scope().clone()) else {
+                return self;
+            };
+            let mut half = EndorsementController::new(scope);
+            half.seed(targets, summaries);
+            Self {
+                controller: RwSignal::new(half),
+                ..self
+            }
+        }
     }
 
     fn facts(&self, target: &TargetKey) -> Option<vink_patterns::EndorsementFacts> {
@@ -346,6 +371,10 @@ pub(crate) fn WorkEndorsement(
     let Some(endorsements) = Endorsements::current() else {
         return ().into_any();
     };
+    let target = TargetKey::Work {
+        revision_id: revision_id.clone(),
+    };
+    let endorsements = endorsements.seeded(vec![target.clone()], summaries.as_ref());
     let Some(work_id) = endorsements
         .controller
         .try_with_untracked(|owner| owner.scope().work_id.clone())
@@ -357,10 +386,6 @@ pub(crate) fn WorkEndorsement(
     let session = use_context::<crate::account::Session>();
     let auth_available = authentication_available(auth.is_some(), session, endorsements.controller);
     let auth_pending = authentication_pending(auth.is_some(), session);
-    let target = TargetKey::Work {
-        revision_id: revision_id.clone(),
-    };
-    endorsements.seed(vec![target.clone()], summaries.as_ref());
     #[cfg(feature = "browser")]
     {
         // After hydration: the viewer's own state (fixture only), and counts if SSR had none
@@ -477,9 +502,9 @@ mod tests {
             revision_id: "r1".into(),
         };
         request.child().with(|| {
-            let current = Endorsements::provide("w".into(), Callback::new(|()| {}));
-            current.seed(vec![target.clone()], Some(&summaries("r1", 3)));
-            stale.seed(vec![target.clone()], Some(&summaries("r1", 99)));
+            let current = Endorsements::provide("w".into(), Callback::new(|()| {}))
+                .seeded(vec![target.clone()], Some(&summaries("r1", 3)));
+            let stale = stale.seeded(vec![target.clone()], Some(&summaries("r1", 99)));
             assert!(stale.facts(&target).is_none());
             assert_eq!(
                 current.facts(&target).unwrap().count,
@@ -491,6 +516,28 @@ mod tests {
             let html =
                 view! { <WorkEndorsement revision_id="r1".to_string() summaries=None /> }.to_html();
             assert!(!html.contains("id=\"endorse-work\""), "{html}");
+        });
+    }
+
+    /// #1381: Leptos renders the work and discussion halves of one Reader on two server threads.
+    /// A half that writes the state they share makes the other half's read panic as "disposed".
+    #[cfg(not(feature = "browser"))]
+    #[test]
+    fn two_server_threads_render_the_halves_of_one_reader() {
+        let reader = Owner::new();
+        reader.with(|| Endorsements::provide("w".into(), Callback::new(|()| {})));
+        std::thread::scope(|threads| {
+            for _ in 0..2 {
+                threads.spawn(|| {
+                    for _ in 0..500 {
+                        let html = reader.child().with(|| {
+                            view! { <WorkEndorsement revision_id="r1".to_string() summaries=Some(summaries("r1", 12)) /> }
+                                .to_html()
+                        });
+                        assert!(html.contains(">12<"), "{html}");
+                    }
+                });
+            }
         });
     }
 
