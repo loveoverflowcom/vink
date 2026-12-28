@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.autoSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,7 +126,8 @@ private fun ExploreSearch(
     var term by rememberSaveable { mutableStateOf(seed) }
     var scope by rememberSaveable { mutableStateOf(SearchScope.All) }
     val field = remember { FocusRequester() }
-    var typing by rememberSaveable { mutableStateOf(!miss) }
+    // The saver copies the value, so the focus lost while the screen is removed cannot change what was saved.
+    var typing by rememberSaveable(stateSaver = autoSaver()) { mutableStateOf(!miss) }
     val focusOnEntry = remember { typing }
     LaunchedEffect(Unit) { if (focusOnEntry) field.requestFocus() }
     LocalEditorBack.current(onBack)
