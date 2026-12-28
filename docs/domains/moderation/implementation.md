@@ -545,8 +545,8 @@ tách cursor Staff và Product kể cả khi cùng một người dùng hai phi�
   áp dụng cho ca can thiệp đang mở trên đúng bản công khai. Moderator được từ chối có lý do,
   không được duyệt lại bản đó. Lịch sử ca Admin đã kết luận vẫn ẩn khi tác phẩm công khai.
 - Sau khi mức tác phẩm lên `admin`, Moderator duyệt lại bản công khai vốn ở mức `moderator` cũng nhận
-  `403 insufficient_review_level`. Lời từ chối này vẫn cho biết mức đã tăng. Bỏ dấu vết đó cần chủ sản phẩm
-  chốt quy tắc duyệt lại bản đang công khai.
+  `403 insufficient_review_level`. Lời từ chối này cho biết mức đã tăng. Chủ sản phẩm
+  [chấp nhận dấu vết đó](https://github.com/loveoverflowcom/vink/issues/1283#issuecomment-8136608385) ngày 28/12/2026.
 - [Kiểm thử hai cửa](../../../services/vink-app/tests/postgres/work_moderation/admin_cases.rs)
   đối chiếu phản hồi, trạng thái bền vững và mất ghế. [Kiểm thử cạnh tranh](../../../services/vink-app/tests/postgres/work_moderation/review_level.rs)
   giữ khóa tác phẩm để kiểm cả hai thứ tự giữa nâng mức và Duyệt.
