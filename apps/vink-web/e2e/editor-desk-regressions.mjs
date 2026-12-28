@@ -1,3 +1,4 @@
+import { Wire } from './page-wire.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { chooseAudience, openPanel } from './editor-panel.mjs';
 import { deepStrictEqual } from 'node:assert';
@@ -20,6 +21,17 @@ async function checkLeaveTone(page, check, destructive, stacked) {
     return matches;
   })()`);
   check(colors, `leave action tone matches destructive=${destructive}, stacked=${stacked}`);
+}
+
+async function pickLocalForm(page, index = 1) {
+  await openPanel(page);
+  await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 1", 'local catalog');
+  return page.eval(`(() => {
+    const select = document.querySelector('#work-tags-form-select');
+    select.selectedIndex = ${index};
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return select.value;
+  })()`);
 }
 
 export async function firstDraftFormat(page, { args, check }) {
@@ -112,16 +124,53 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.click('#create-draft');
   await page.waitFor(CM, 'new local buffer');
   await page.eval("delete document.documentElement.dataset.text");
+  page.cdp.listeners.push(watchEmpty);
   await openPanel(page);
-  check(await page.eval(`[...document.querySelectorAll('.vk-options-preview li')].map(el => el.textContent).join('|') === 'Dạng bài|Chủ đề|Công khai' &&
-    !document.querySelector('.vk-options-preview :is(button,input,select,a), #work-info, #publication, #save') &&
-    document.querySelector('.vk-options-preview p').textContent.includes('Viết tiêu đề')`), 'empty draft previews three unavailable options without actions');
-  await page.capture('draft-options-empty-' + theme, {requiredTargets: ['.vk-options-preview']});
+  await page.waitFor("document.querySelector('#work-tags-query-toggle')", 'local tag controls');
+  check(await page.eval(`!document.querySelector('#publication, #save:not(.vk-ui-button--tonal)') &&
+    document.querySelector('.vk-options-preview strong').textContent === 'Chỉ mình bạn thấy'`),
+    'classification is available before publication controls');
+  await page.capture('draft-options-empty-' + theme, {requiredTargets: ['.vk-options-preview', '#work-tags-form-select']});
+  await pickLocalForm(page);
+  await pickLocalForm(page, 0);
+  check(await page.eval("!document.querySelector('.vk-local-tags') && window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"),
+    'clearing the only local classification releases the leave guard');
+  await pickLocalForm(page);
+  await page.typeInBody('  \n   ');
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('#leave-editor[open] #leave-discard')?.textContent.trim() === 'Bỏ lựa chọn và rời đi'", 'whitespace leaves only local choices');
+  await page.click('#leave-discard');
+  await page.waitFor("document.querySelector('[data-testid=draft-empty]')", 'discard choices returns to the empty desk');
+  await page.click('#create-draft');
+  await page.waitFor(CM, 'fresh draft after discard');
+  await openPanel(page);
+  await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 1", 'new local catalog');
+  check(emptyWrites === 0 && await page.body() === '' && await page.eval("document.querySelector('#work-tags-form-select').value === ''"),
+    'no local tag, text or write survives discard');
+  const form = await pickLocalForm(page);
+  await page.click('#work-tags-query-toggle');
+  await page.waitFor("document.activeElement.id === 'work-tags-query'", 'focus in topic picker');
+  await page.send('Input.insertText', {text:'Ký ức'});
+  await page.waitFor(`[...document.querySelectorAll('#work-tags-options button:not([aria-disabled])')]
+    .some(row => row.innerText.trim() === 'Ký ức')`, 'real topic result');
+  await page.key('ArrowDown');
+  await page.key('Enter');
+  await page.waitFor("document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'", 'local topic');
+  await page.key('Escape');
+  await page.key('s', page.mod);
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('#leave-editor[open] #leave-stay')", 'local tags hold leave');
+  check(await page.eval("!document.querySelector('#leave-save:enabled')"), 'no save and leave for tags alone');
+  await page.click('#leave-stay');
+  await page.waitFor("document.querySelector('.vk-local-tags') && !document.querySelector('#leave-editor[open]')", 'stay with tags');
+  check(emptyWrites === 0 && await page.eval("fetch('/api/v1/drafts').then(r=>r.json()).then(d=>d.drafts.length===0)"),
+    'local classification, save and back produced no draft or tag writes');
+  page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== watchEmpty);
   await holdEditorDebounce(page);
   await page.typeInBody('# Mưa đầu mùa');
   await page.waitStatus('unsaved');
   check(await page.eval(`document.querySelector('#save')?.textContent === 'Lưu nháp' &&
-    document.querySelector('.vk-options-preview p').textContent.includes('khi bản nháp được lưu')`), 'typing changes the hint and offers a private save');
+    document.querySelector('.vk-local-tags') && !document.querySelector('#publication')`), 'typing changes the hint and offers a private save');
   await page.capture('draft-options-dirty-' + theme, {requiredTargets: ['.vk-options-preview', '#save']});
   await page.eval("window.__restoreEditorClock(); document.documentElement.dataset.text = '200'");
   await page.click('.vk-editor-heading__back');
@@ -136,11 +185,14 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves');
   const id = await page.eval("location.pathname.split('/').pop()");
   check(await page.eval("!document.querySelector('.vk-options-preview') && document.querySelector('#work-info')"), 'confirmed draft replaces unavailable options');
+  await page.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'title and local tags acknowledged');
   const created = await page.draft(id);
   check(created.version === 1 && created.title === 'Mưa đầu mùa' && created.document.source === '# Mưa đầu mùa',
     '#1189 version one already has the authored title');
   await page.reload();
   await page.waitFor(CM, 'first draft reloads from PostgreSQL');
+  await page.waitFor(`document.querySelector('#work-tags-form-select')?.value === ${JSON.stringify(form)} &&
+    document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'`, 'title-only form and topic persisted');
   check(await page.eval(`document.querySelector('.vk-editor').dataset.format === '${format}' &&
     !document.querySelector('#draft-title,#editor-format-region,#format-convert-dialog') &&
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
@@ -694,8 +746,239 @@ async function outlineOffsets(page, { args, check }) {
   });
 }
 
+async function touchChoice(page, selector) {
+  const point = await page.eval(`(async () => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    el.scrollIntoView({block: 'center', behavior:'instant'});
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const rect = el.getBoundingClientRect();
+    return { x: rect.x + rect.width/2, y: rect.y + rect.height/2, id:1 };
+  })()`);
+  await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+  await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+}
+
+async function dragBefore(page, from, to) {
+  await twoFrames(page);
+  const [start, end] = await page.eval(`[${from}, ${to}].map((id,i) => {
+    const r = document.getElementById('outline-jump-' + id).closest('.outline-row').getBoundingClientRect();
+    return {x:r.left + r.width / 2, y:r.top + r.height * (i ? 0.25 : 0.5)};
+  })`);
+  // Drive Chrome's actual mouse dragstart. Native headless window managers need
+  // not deliver the last dragover before mouseup, so explicitly relay the drag
+  // Chrome started and wait for the application to mark its insertion boundary.
+  const mouse = (type, point, buttons) => page.send('Input.dispatchMouseEvent',
+    {type, ...point, button:buttons || type === 'mouseReleased' ? 'left' : 'none', buttons, clickCount:type === 'mouseMoved' ? 0 : 1});
+  let data;
+  const intercept = message => {
+    if (message.sessionId === page.sessionId && message.method === 'Input.dragIntercepted') {
+      data = message.params.data;
+    }
+  };
+  await page.send('Input.setInterceptDrags', {enabled:true});
+  page.cdp.listeners.push(intercept);
+  try {
+    await mouse('mouseMoved', start, 0);
+    await mouse('mousePressed', start, 1);
+    await mouse('mouseMoved', {x:start.x + 12, y:start.y}, 1);
+    await mouse('mouseMoved', end, 1);
+    const deadline = Date.now() + 5000;
+    while (!data && Date.now() < deadline) await new Promise(r => setTimeout(r, 16));
+    if (!data) throw new Error('Chrome did not start the mouse drag for the selected chapter');
+    for (const type of ['dragEnter', 'dragOver']) {
+      await page.send('Input.dispatchDragEvent', {type, ...end, data});
+    }
+    await page.waitFor(`document.getElementById('outline-jump-${to}')?.closest('.outline-row').classList.contains('before')`,
+      'the real dragover marks the boundary before the target chapter', 5000);
+    await page.send('Input.dispatchDragEvent', {type:'drop', ...end, data});
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(fn => fn !== intercept);
+    await mouse('mouseReleased', end, 0);
+    await page.send('Input.setInterceptDrags', {enabled:false});
+  }
+}
+
+async function localStructure(page, { args, check }) {
+  await page.viewport(1440, 900);
+  await page.goto(args.base + '/desk/new');
+  await page.waitFor(CM, 'new body-only draft');
+  await holdEditorDebounce(page);
+  const initial = await pickLocalForm(page);
+  const wire = new Wire(page);
+  wire.holdResponse = {method:'POST', suffix:'/drafts'};
+  wire.failBefore = {method:'PUT', suffix:'/tags'};
+  await wire.enable(['*/api/v1/drafts*']);
+  const intro = 'Mở đầu chưa đặt tên.';
+  let form;
+  try {
+    await page.typeInBody(intro);
+    await page.click(SAVE);
+    await wire.heldAnswer();
+    form = await pickLocalForm(page, 2);
+    check(initial && form && initial !== form && wire.count('PUT','/tags') === 0,
+      'a newer choice while waiting for create stays local');
+    await wire.releaseAnswer();
+    await page.waitFor("document.querySelector('#tags-retry')", 'only metadata failed');
+    const id = await page.eval("location.pathname.split('/').pop()");
+    check((await page.draft(id)).document.source === intro && await page.body() === intro &&
+      await page.eval(`document.querySelector('#work-tags-form-select').value === ${JSON.stringify(form)}`),
+      'failed tag save keeps persisted body and selection');
+    wire.holdResponse = {method:'PUT',suffix:'/tags'};
+    await page.click('#tags-retry');
+    await wire.heldAnswer();
+    await pickLocalForm(page, 0);
+    await wire.releaseAnswer();
+    await page.waitFor("document.querySelector('#work-info[data-tag-status=unsaved]') && document.querySelector('#work-tags-form-select').value === ''",
+      'older tag ACK cannot overwrite a newer removal');
+    await pickLocalForm(page, 2);
+    await page.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'confirmed form matches the retry');
+    check(wire.count('POST','/drafts') === 1 && wire.count('PUT','/tags') === 2 &&
+      (await page.draft(id)).version === 1, 'tag retry neither recreates nor rewrites text');
+  } finally {
+    await wire.close();
+  }
+  await page.reload();
+  await page.waitFor(`${CM} && document.querySelector('#work-tags-form-select')?.value === ${JSON.stringify(form)}`, 'body-only form persisted');
+  await holdEditorDebounce(page);
+  await openPanel(page, 'outline');
+  await page.click('#outline-append');
+  await page.waitFor("document.activeElement.id === 'outline-name'", 'append field focused');
+  await page.send('Input.insertText', {text:'Bến cũ'});
+  await page.key('Enter');
+  await page.waitFor("document.activeElement.id === 'outline-name' && document.activeElement.value === ''", 'ready for next chapter');
+  await page.key('Escape');
+  check(await page.body() === intro + '\n\n## Bến cũ', 'append then cancel retains exactly one new heading');
+  const first = '## Bến cũ\n\n[Mây](/)\n\n### Thơ\n\nNước lên  \nđầy bến.';
+  const second = '## Sáng\n\nGió mới.';
+  const prefix = '# Dòng sông\n\n';
+  const original = prefix + first + '\n\n' + second;
+  const moved = prefix + second + '\n\n' + first;
+  await replaceSource(page, original);
+  const item = '#outline-jump-' + prefix.length;
+  await page.waitFor(`document.querySelector('${item}')?.textContent === 'Bến cũ'`, 'chapter row');
+  await page.click('#editor-panel-outline .outline-fold button');
+  check(await page.eval(`!document.querySelector('#outline-jump-${original.indexOf('### Thơ')}').checkVisibility()`),
+    'collapse hides only descendants');
+  await page.click('#editor-panel-outline .outline-fold button');
+  await page.eval(`document.querySelector('${item}').focus()`);
+  await page.send('Input.dispatchKeyEvent', {type:'rawKeyDown', key:'F2', code:'F2', windowsVirtualKeyCode:113});
+  await page.send('Input.dispatchKeyEvent', {type:'keyUp', key:'F2', code:'F2', windowsVirtualKeyCode:113});
+  await page.waitFor("document.activeElement.id === 'outline-name'", 'rename field focused');
+  await page.send('Input.insertText', {text:'Không giữ'});
+  await page.key('Escape');
+  check(await page.body() === original, 'cancel rename is byte-preserving');
+  await page.waitFor(`document.activeElement.id === '${item.slice(1)}'`, 'cancel returns to chapter');
+  await page.key('ArrowDown', 1);
+  check(await page.body() === moved, 'Alt+Down moves the full subtree, preserving link, poem and blanks');
+  await selectSource(page, 0);
+  await twoFrames(page);
+  await page.key('z', page.mod);
+  check(await page.body() === original, 'one Undo restores original chapter order and bytes');
+  // A physical Shift+Z reports uppercase KeyboardEvent.key, including on Linux.
+  await page.key('Z', page.mod | 8);
+  check(await page.body() === moved, 'one Redo restores the move');
+  // A laptop can report a coarse primary pointer and still have a mouse.
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  await twoFrames(page);
+  const dragMode = await page.eval(`(() => {
+    const row = document.querySelector('#outline-jump-${moved.indexOf('## Bến cũ')}').closest('.outline-row');
+    const r = row.getBoundingClientRect();
+    return {
+      noHover: matchMedia('(hover:none)').matches, coarse: matchMedia('(pointer:coarse)').matches,
+      drag: getComputedStyle(row).webkitUserDrag, draggable: row.draggable,
+      hit: row.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),
+    };
+  })()`);
+  check(dragMode.draggable && dragMode.hit && dragMode.drag === 'element',
+    'chapter accepts mouse drag independently of the primary pointer ' + JSON.stringify(dragMode));
+  await dragBefore(page, moved.indexOf('## Bến cũ'), prefix.length);
+  check(await page.body() === original, 'mouse drag reorders whole chapters without changing the nested poem');
+  await selectSource(page, 0);
+  await page.key('z', page.mod);
+  check(await page.body() === moved, 'one Undo after drag');
+  await touchChoice(page, '#outline-more-' + moved.indexOf('## Bến cũ'));
+  await page.waitFor("document.querySelector('.outline-actions')", 'touch opens the chapter actions');
+  await touchChoice(page, '.outline-actions > .vk-ui-action:nth-last-child(2) button');
+  await page.waitFor(`${SOURCE} === ${JSON.stringify(original)}`, 'touch move up preserves the subtree');
+  await touchChoice(page, '#outline-more-' + prefix.length);
+  await page.waitFor("document.querySelector('.outline-actions')", 'touch opens rename');
+  await touchChoice(page, '.outline-actions > .vk-ui-action:first-child button');
+  await page.waitFor("document.activeElement.id === 'outline-name'", 'rename ready');
+  await page.send('Input.insertText', {text:'Bến mới'});
+  await page.key('Enter');
+  check(await page.body() === original.replace('Bến cũ','Bến mới'), 'outline rename updates only the heading');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  await twoFrames(page);
+  await selectSource(page, 0);
+  await page.key('z', page.mod);
+  check(await page.body() === original, 'one Undo after rename');
+  await page.key('z', page.mod);
+  check(await page.body() === moved, 'one Undo after touch move');
+  await selectSource(page, 3);
+  await page.click('#md-heading-tool');
+  await page.waitFor("document.activeElement?.matches('#md-choice-1[role=menuitemradio][aria-checked=true]')", 'first H1 focused as title');
+  await page.key('ArrowDown');
+  await page.waitFor("document.activeElement?.matches('#md-choice-2[role=menuitemradio][aria-checked=false]')", 'keyboard focuses the next style without applying it');
+  await page.key('Enter');
+  await page.waitFor("document.querySelector('.vk-title-loss button')", 'author can restore a demoted title');
+  check(await page.body() === '#' + moved, 'changing the first H1 keeps its text');
+  await page.click('.vk-title-loss button');
+  check(await page.body() === moved, 'restore title is the same single history step');
+  await selectSource(page, moved.indexOf('## Sáng'), moved.indexOf('Gió mới') + 2);
+  await page.waitFor("document.querySelector('#md-heading-tool')?.textContent.includes('Nhiều kiểu')", 'mixed selection');
+  await page.click('#md-heading-tool');
+  await page.waitFor("document.querySelector('#md-choice-3')", 'style menu');
+  await page.capture('writing-outline-mixed-1440');
+  await page.click('#md-choice-3');
+  check(await page.body() === moved.replace('## Sáng\n\nGió mới.', '### Sáng\n\n### Gió mới.'), 'applies style to nonblank lines');
+  await page.key('z', page.mod);
+  check(await page.body() === moved, 'one Undo restores mixed styles');
+  await page.eval('window.__restoreEditorClock()');
+  await page.click(SAVE);
+  await page.waitStatus('saved');
+  const path = await page.eval('location.pathname');
+  await page.goto(args.base + path + '/read');
+  await page.waitFor("document.querySelector('#draft-read-content') && document.querySelector('.vk-read-rail a')?.checkVisibility()", 'desktop reading outline on private version');
+  check(await page.eval(`[...document.querySelectorAll('.vk-read-rail a')].map(a => a.innerText).join('|') === 'Đầu bài|Sáng|Bến cũ|Thơ' &&
+    getComputedStyle(document.querySelector('#draft-read-content h2')).fontSize === '24px' &&
+    getComputedStyle(document.querySelector('#draft-read-content h3')).fontSize === '20px'`), 'private order and heading sizes follow the saved revision');
+  await page.capture('draft-read-outline-1440');
+  const width = await page.eval("document.querySelector('#draft-read-content').getBoundingClientRect().width");
+  check(await page.eval(`(() => {
+    const rail = document.querySelector('.vk-read-rail').getBoundingClientRect();
+    const article = document.querySelector('#draft-read-content').getBoundingClientRect();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return rail.width === 15 * rem && article.left - rail.right === 40 && article.width === 42 * rem;
+  })()`), 'desktop rail and gap sit outside the full reading measure');
+  await page.click('.vk-read-rail button');
+  check(await page.eval(`!document.querySelector('.vk-read-rail a').checkVisibility() &&
+    document.querySelector('#draft-read-content').getBoundingClientRect().width === ${width}`), 'folding keeps the reading measure');
+  await page.click('.vk-read-rail button');
+  await page.click('.vk-read-rail a[href="#muc-2"]');
+  await page.waitFor("location.hash === '#muc-2' && document.activeElement.id === 'muc-2'", 'jump into the first chapter');
+  await page.click('.vk-read-rail a[href="#muc-3"]');
+  await page.waitFor("location.hash === '#muc-3' && document.activeElement.id === 'muc-3'", 'jump again');
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === '${path}/read' && location.hash === '' && scrollY < 2`,'Back restores the reading position in one step');
+  await page.viewport(320,900);
+  await page.eval("document.documentElement.dataset.theme = 'dark'; document.documentElement.style.fontSize = '200%'");
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await touchChoice(page, '#read-toc-open');
+  await page.waitFor("document.querySelector('#read-toc-sheet:modal')", 'mobile reading sheet');
+  check(await page.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#read-toc-sheet').scrollWidth <= innerWidth"), 'no scroll across at 320/200%');
+  check(await page.eval(`matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    !document.querySelector('#read-toc-sheet').getAnimations().length`), 'no sheet animation in reduced motion');
+  await page.capture('draft-read-outline-dark-320-200');
+  await touchChoice(page, '#read-toc-sheet a[href="#muc-4"]');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
+  await page.waitFor("!document.querySelector('#read-toc-sheet[open]') && document.activeElement.id === 'muc-4'", 'touch choice closes and focuses section');
+}
+
 export async function editorDeskRegressions(page, options) {
   await markdownLinks(page, options);
   await titleValidation(page, options);
   await outlineOffsets(page, options);
+  await localStructure(page, options);
 }

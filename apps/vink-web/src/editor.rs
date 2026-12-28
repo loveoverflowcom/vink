@@ -66,6 +66,8 @@ pub struct OutlineItem {
     pub title: String,
     pub from: usize,
     pub is_title: bool,
+    pub root: bool,
+    pub words: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -84,6 +86,10 @@ pub struct OutlineSnapshot {
     pub items: Vec<OutlineItem>,
     pub title: String,
     pub active_from: Option<usize>,
+    pub words: usize,
+    pub safe: bool,
+    pub line_level: u8,
+    pub title_position: bool,
 }
 
 /// An image the App linked to the opened draft, at its private address.
@@ -332,6 +338,22 @@ impl BodySource {
         }
     }
 
+    pub fn edit_outline(&self, generation: u64, action: &str, from: usize, value: &str) -> bool {
+        #[cfg(feature = "browser")]
+        return self
+            .view
+            .try_with_value(|view| {
+                view.as_ref()
+                    .is_some_and(|v| v.edit_outline(generation, action, from, value))
+            })
+            .unwrap_or(false);
+        #[cfg(not(feature = "browser"))]
+        {
+            let _ = (generation, action, from, value);
+            false
+        }
+    }
+
     pub fn jump_to_heading(&self, from: usize, generation: u64) -> bool {
         #[cfg(feature = "browser")]
         {
@@ -509,6 +531,14 @@ pub mod bridge {
         fn get_comment_format_state(handle: &JsValue) -> u8;
         #[wasm_bindgen(js_name = getNativeCommentFormatState)]
         fn get_native_comment_format_state(field: &web_sys::HtmlTextAreaElement) -> u8;
+        #[wasm_bindgen(js_name = editOutline)]
+        fn edit_outline(
+            handle: &JsValue,
+            generation: f64,
+            action: &str,
+            from: f64,
+            value: &str,
+        ) -> bool;
         #[wasm_bindgen(js_name = jumpToHeading)]
         fn jump_to_heading(handle: &JsValue, from: f64, generation: f64) -> bool;
     }
@@ -719,6 +749,16 @@ pub mod bridge {
 
         pub fn apply_inline_format(&self, kind: &str) -> bool {
             apply_inline_format(&self.handle, kind)
+        }
+
+        pub fn edit_outline(
+            &self,
+            generation: u64,
+            action: &str,
+            from: usize,
+            value: &str,
+        ) -> bool {
+            edit_outline(&self.handle, generation as f64, action, from as f64, value)
         }
 
         pub fn jump_to_heading(&self, from: usize, generation: u64) -> bool {

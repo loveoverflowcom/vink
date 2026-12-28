@@ -1,3 +1,4 @@
+import { Wire } from './page-wire.mjs';
 import { collectElementAccessibility } from './visual-evidence.mjs';
 import { reviewImages } from './review-images-smoke.mjs';
 import { replacedPictures } from './image-acceptance-smoke.mjs';
@@ -37,9 +38,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TITLE_1 = '[Mẫu] Mưa tháng Mười — bản một';
 const LINE_1A = 'Dòng đầu của bản một, ỹ ỷ ữ ợ Đ đ, chu\u031b\u0303.';
 const LINE_1B = 'Khổ thứ hai của bản một.';
-const BODY_1 = `${LINE_1A}\n\n${LINE_1B}`;
+const BODY_1 = `## Bến cũ\n\n${LINE_1A}\n\n## Mưa đêm\n\n${LINE_1B}`;
 const TITLE_2 = '[Mẫu] Mưa tháng Mười — bản hai';
-const LINE_2 = 'Dòng thêm của bản hai.';
+const PRIVATE_SECTION = 'Riêng trong bản nháp';
+const LINE_2 = `### ${PRIVATE_SECTION}\n\nDòng thêm của bản hai.`;
 const FORM_TAG = 'Tản văn';
 const PUBLICATION = '#publication';
 
@@ -87,110 +89,8 @@ const publicRead = async (base, work) => {
   return { status: response.status, etag: response.headers.get('etag'), body: response.status === 200 ? await response.json() : null };
 };
 
-/** Counts and optionally drops/holds real traffic of one page. */
-export class Wire {
-  constructor(page) {
-    this.page = page;
-    this.requests = [];
-    this.responses = [];
-    this.drop = null; // { method, suffix }: fail the next matching response after the server answered
-    this.hold = null; // { method, suffix }: hold the next matching request before it reaches the server
-    this.holdResponse = null; // { method, suffix }: hold the next matching response after the server answered
-    this.failBefore = null; // { method, suffix }: fail the next matching request before it reaches the server
-    this.held = null;
-    this.heldResponse = null;
-    this.dropped = 0;
-    this.listener = (message) => {
-      if (message.sessionId !== page.sessionId) return;
-      if (message.method === 'Network.requestWillBeSent') {
-        const { request } = message.params;
-        const path = new URL(request.url).pathname;
-        if (path.startsWith('/api/v1/')) {
-          const contentType = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1];
-          this.requests.push({ method: request.method, path, contentType });
-        }
-      }
-      if (message.method === 'Network.responseReceived') {
-        const { response } = message.params;
-        const path = new URL(response.url).pathname;
-        if (path.startsWith('/api/v1/staff/')) {
-          const header = (key) => Object.entries(response.headers).find(([name]) => name.toLowerCase() === key)?.[1];
-          this.responses.push({ path, status: response.status, contentType: header('content-type'), cache: header('cache-control') });
-        }
-      }
-      if (message.method === 'Fetch.requestPaused') this.paused(message.params).catch(() => {});
-    };
-    page.cdp.listeners.push(this.listener);
-  }
-
-  async paused({ requestId, request, responseStatusCode }) {
-    const path = new URL(request.url).pathname;
-    const matches = (rule) => rule && request.method === rule.method && path.endsWith(rule.suffix);
-    if (responseStatusCode !== undefined) {
-      if (matches(this.drop)) {
-        this.drop = null;
-        this.dropped += 1;
-        await this.page.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' });
-      } else if (matches(this.holdResponse) && !this.heldResponse) {
-        this.heldResponse = requestId;
-      } else await this.page.send('Fetch.continueRequest', { requestId });
-    } else if (matches(this.failBefore)) {
-      this.failBefore = null;
-      await this.page.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' });
-    } else if (matches(this.hold) && !this.held) {
-      this.held = requestId;
-    } else await this.page.send('Fetch.continueRequest', { requestId });
-  }
-
-  enable(urlPatterns = ['*/api/v1/works/*', '*/api/v1/drafts/*']) {
-    const patterns = [];
-    for (const urlPattern of urlPatterns) {
-      patterns.push({ urlPattern, requestStage: 'Request' }, { urlPattern, requestStage: 'Response' });
-    }
-    return this.page.send('Fetch.enable', { patterns });
-  }
-
-  async close() {
-    this.page.cdp.listeners = this.page.cdp.listeners.filter((l) => l !== this.listener);
-    await this.page.send('Fetch.disable').catch(() => {});
-  }
-
-  count(method, suffix) {
-    return this.requests.filter((r) => r.method === method && r.path.endsWith(suffix)).length;
-  }
-
-  async heldRequest() {
-    const deadline = Date.now() + 10000;
-    while (!this.held) {
-      if (Date.now() > deadline) throw new Error('timed out waiting for the held request');
-      await sleep(50);
-    }
-    return this.held;
-  }
-
-  async release() {
-    const id = this.held;
-    this.held = null;
-    this.hold = null;
-    await this.page.send('Fetch.continueRequest', { requestId: id });
-  }
-
-  async heldAnswer() {
-    const deadline = Date.now() + 10000;
-    while (!this.heldResponse) {
-      if (Date.now() > deadline) throw new Error('timed out waiting for the held response');
-      await sleep(50);
-    }
-    return this.heldResponse;
-  }
-
-  async releaseAnswer() {
-    const id = this.heldResponse;
-    this.heldResponse = null;
-    this.holdResponse = null;
-    await this.page.send('Fetch.continueRequest', { requestId: id });
-  }
-}
+// Preserve the existing fixture API for the other publication consumers.
+export { Wire };
 
 export async function enter(page, ctx, address, penName) {
   await openAccount(page, ctx.base, 'anonymous');
@@ -223,11 +123,12 @@ export async function enterAdmin(page, ctx, address, penName) {
   return { principal, staff: { username, password, email: address } };
 }
 
-export async function newDraft(page, base, title, body) {
+export async function newDraft(page, base, title, body, beforeWriting) {
   await page.goto(`${base}/desk`);
   await page.waitFor(`${HYDRATED} && ${q('#create-draft')}`, 'the desk');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'local editor');
+  if (beforeWriting) await beforeWriting(page);
   await page.typeInBody('# ' + title + '\n\n' + body);
   await page.waitFor(`location.pathname !== '/desk/new' && document.querySelector('${PUBLICATION}')`, 'publication region after first draft');
   const work = await page.eval(`location.pathname.split('/').pop()`);
@@ -935,7 +836,31 @@ export async function publicationAuthor(page, { args, check, openPage }) {
 
   // ---- AC-01: write, tag, submit, approve, read ------------------------------------------------
   console.log('  author writes, tags and submits from Bàn viết:');
-  const work = await newDraft(author, base, TITLE_1, '');
+  await author.viewport(1440,900);
+  const outline = `## Bến cũ\n\n${LINE_1A}\n\n## Mưa đêm`;
+  const work = await newDraft(author, base, TITLE_1, outline, async (page) => {
+    await openPanel(page);
+    await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 2", 'local forms before typing');
+    await page.eval(`(() => {
+      const select = document.querySelector('#work-tags-form-select');
+      select.value = [...select.options].find(o => o.value && o.textContent !== 'Tản văn').value;
+      select.dispatchEvent(new Event('change', {bubbles:true}));
+    })()`);
+    await page.waitFor("document.querySelector('.vk-local-tags')", 'local draft classification');
+  });
+  await author.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'initial form saved');
+  const firstForm = await author.eval("document.querySelector('#work-tags-form-select').value");
+  await author.goto(`${base}/desk/${work}/read`);
+  await author.waitFor(`${HYDRATED} && document.querySelector('#draft-read-content h2') &&
+    document.querySelector('.vk-read-rail a')?.checkVisibility()`, 'private preview before submission');
+  check(await author.eval(`[...document.querySelectorAll('.vk-read-rail a')].map(a => a.innerText).join('|') === 'Đầu bài|Bến cũ|Mưa đêm'`),
+    'the private preview lists both chapters from this draft');
+  await author.click('#draft-read-actions-trigger');
+  await author.waitFor("document.querySelector('#draft-read-actions [data-key=edit]')?.checkVisibility()", 'edit from the draft menu');
+  await author.click('#draft-read-actions [data-key=edit]');
+  await author.waitFor(`${EDITOR_READY} && document.querySelector('#work-tags-form-select')?.value === ${JSON.stringify(firstForm)}`,
+    'the same form reopens after reading the draft');
+  check(firstForm && await author.body() === `# ${TITLE_1}\n\n${outline}`, 'reopening preserves every line before submission');
   await reauthenticate(staff, adminAccount, ctx, check);
   execFileSync(process.env.VINK_E2E_APP_BIN,
     ['moderator', 'appoint', principalM, 'never', 'Publication author fixture'],
@@ -952,6 +877,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
 
   const textBefore = await author.draft(work);
   const tagsBefore = (await call(author, `/api/v1/drafts/${work}/tags`)).body;
+  check(tagsBefore.form && tagsBefore.form.label !== FORM_TAG, 'initial selection saved before its replacement');
   const wire = new Wire(author);
   const writes = () => ({
     text: wire.count('PUT', `/drafts/${work}`),
@@ -968,7 +894,18 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   // This case submits both dirty fields. Hold only the text debounce until
   // the press. editorAutosave separately verifies the real 1.5 s timer.
   await holdEditorDebounce(author);
-  await author.typeInBody(BODY_1);
+  await author.typeInBody(`\n\n${LINE_1B}`);
+  const original = await author.body();
+  const row = '#outline-jump-' + original.indexOf('## Bến cũ');
+  await openPanel(author, 'outline');
+  await author.waitFor(`document.querySelector('${row}')`, 'unsaved public candidate outline');
+  await author.eval(`document.querySelector('${row}').focus()`);
+  await author.key('ArrowDown', 1);
+  check(await author.body() === `# ${TITLE_1}\n\n## Mưa đêm\n\n${LINE_1B}\n\n## Bến cũ\n\n${LINE_1A}`,
+    'chapter moves with Vietnamese text before submission');
+  await author.eval("document.querySelector('.cm-content').cmTile.root.view.focus()");
+  await author.key('z', author.mod);
+  check(await author.body() === original, 'one Undo restores the exact manuscript before submission');
   await choose(author, 'public');
   await author.waitFor(`document.querySelector('#publication-primary')?.innerText === 'Lưu và gửi duyệt'`, 'unsaved text and tags: the action says it saves first');
   check(await author.status() === 'unsaved' && await primary(author) === 'Lưu và gửi duyệt', 'the save state and action identify the unsaved revision');
@@ -1017,7 +954,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   const approved = await stateOf(author, work);
   check(approved.pointer?.revision_id === r1 && approved.revisions[0].moderation === 'approved', 'the server pointer is the captured revision and it is approved');
   const publication = await publicRead(base, work);
-  check(publication.body.title === TITLE_1 && JSON.stringify(paragraphs(publication.body.document).map((b) => b.lines)) === JSON.stringify([['# ' + TITLE_1], [LINE_1A], [LINE_1B]]) && publication.body.revision_id === r1, 'the public read is the captured revision, text for text');
+  check(publication.body.title === TITLE_1 && JSON.stringify(paragraphs(publication.body.document).map((b) => b.lines)) === JSON.stringify([['# ' + TITLE_1], ['## Bến cũ'], [LINE_1A], ['## Mưa đêm'], [LINE_1B]]) && publication.body.revision_id === r1, 'the public read is the captured revision, text for text');
   check(publication.body.tags.some((t) => t.label === FORM_TAG), `the public metadata carries the chosen tag (${FORM_TAG})`);
   const list = await (await fetch(`${base}/api/v1/works`)).json();
   const card = list.works.find((w) => w.work_id === work);
@@ -1074,7 +1011,7 @@ async function readsAfterSession({ author, base, editorPath, check }) {
 }
 
 // #1256: a confirmed draft and the revision readers see have separate lifetimes.
-async function sendRevision({ author, work, base, r1, check }, reopen) {
+async function sendRevision({ author, work, base, r1, check, openPage }, reopen) {
   const shortcut = '#editor-submit-revision';
   const position = () => author.eval(`(() => {
     const button = document.querySelector('#editor-toolbar ${shortcut}');
@@ -1121,6 +1058,32 @@ async function sendRevision({ author, work, base, r1, check }, reopen) {
     check(head === saved.document.source.length && await caret() === head, '#1256 ACK leaves the caret at the end of the committed text');
     check(await author.eval("document.activeElement.matches('.cm-content') && !document.querySelector('#editor-panel-content[open]')") &&
       (await publicRead(base, work)).body.revision_id === r1, '#1256 ACK preserves typing focus, folded panel and public r1');
+    // r2 is private. The public route must never project its outline, including on hydration.
+    const route = `${base}/tac-pham/${work}`;
+    const publicPage = await fetch(route);
+    check(publicPage.ok && new URL(publicPage.url).pathname.startsWith(`/w/${work}/`),
+      'legacy Reader path resolves to the canonical public work');
+    const html = await publicPage.text();
+    check(html.includes('vk-read-rail') && html.includes('Bến cũ') && html.includes('Mưa đêm') &&
+      !html.includes(PRIVATE_SECTION) && !html.includes(TITLE_2), 'SSR contains only public chapters');
+    const reader = await openPage();
+    await reader.viewport(1440, 960);
+    await reader.goto(route, publicPage.url);
+    await reader.waitFor(`${HYDRATED} && document.querySelector('.vk-read-rail a')?.checkVisibility()`, 'public outline hydrated');
+    check(await reader.eval(`[...document.querySelectorAll('.vk-read-rail a')].map(a => a.innerText).join('|') === 'Đầu bài|Bến cũ|Mưa đêm' &&
+      !document.documentElement.innerHTML.includes(${JSON.stringify(PRIVATE_SECTION)}) &&
+      !document.documentElement.innerHTML.includes(${JSON.stringify(TITLE_2)})`),
+      'public document and TOC after hydration exclude private text');
+    check(await reader.eval(`document.querySelector('#reader-paper').dataset.revision === '${r1}'`),
+      'the visible reading buffer still has the approved revision id');
+    check(await reader.eval(`document.querySelector('#reader-paper').getBoundingClientRect().width ===
+      42 * parseFloat(getComputedStyle(document.documentElement).fontSize)`),
+      'the public contents also leave the full 42rem for the text');
+    await reader.capture('public-r1-private-r2-outline');
+    await reader.click('.vk-read-rail a[href="#muc-3"]');
+    await reader.waitFor("location.hash === '#muc-3' && document.activeElement.id === 'muc-3' && document.activeElement.innerText === 'Mưa đêm'",
+      'the public chapter link focuses the correct approved heading');
+    await author.send('Page.bringToFront');
     await author.eval('document.activeElement.blur(); scrollTo(0, 0)');
     for (const [width, theme, scale] of [[360, 'dark', 100], [390, 'light', 100], [360, 'light', 200], [1280, 'dark', 100], [1280, 'light', 200]]) {
       await author.viewport(width, width < 700 ? 844 : 960);

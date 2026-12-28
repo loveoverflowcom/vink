@@ -20,6 +20,7 @@ try {
     stdin: {
       contents: `
         export * from './src/markdown.ts';
+        export * from './src/structure.ts';
         export { literalQuery } from './src/search.ts';
         export { syntaxTree } from '@codemirror/language';
         export { EditorState, EditorSelection } from '@codemirror/state';
@@ -50,7 +51,10 @@ try {
     });
     const outline = md.extractOutline(state, 1, 200);
     assert.equal(outline.status, 'ready', `full parse ready for ${c.id}`);
-    assert.equal(outline.title, c.expected_projection, `outline title mismatch for ${c.id}`);
+    // The historical first-H1 witness above includes nested and late headings. r4 excludes them.
+    const notLeading = ['after-deleting-first', 'indent-four-code', 'nested-quote-first', 'nested-list-first',
+      'fenced-backticks', 'fenced-tildes', 'html-block'];
+    assert.equal(outline.title, notLeading.includes(c.id) ? '' : c.expected_projection, `outline title mismatch for ${c.id}`);
   }
 
   for (const [source, title] of [
@@ -289,6 +293,80 @@ try {
     assert.equal(md.documentFormatState(fmtState(18)), 0);
   }
 
+  function manuscript(doc, anchor = 0, head = anchor) {
+    return {
+      state: EditorState.create({doc, selection: {anchor, head}, extensions: [md.markdownExtension[0], md.history()]}),
+      dispatch(tr) { this.state = tr.state ?? this.state.update(tr).state; },
+      focus() {},
+    };
+  }
+  function roundtrip(view, op, expected) {
+    const source = view.state.doc.toString();
+    assert.equal(op(), true);
+    assert.equal(view.state.doc.toString(), expected);
+    const target = {state: view.state, dispatch: tr => { view.state = tr.state; }};
+    assert.ok(md.undo(target));
+    assert.equal(view.state.doc.toString(), source);
+    assert.ok(md.redo({...target, state: view.state}));
+    assert.equal(view.state.doc.toString(), expected);
+  }
+  {
+    const a = '## Sông\nDòng một  \nDòng hai\n\n### Con\n![ảnh](vink:123) [bến](/x)';
+    const b = '## Núi\nBốn từ ở đây';
+    const doc = '# Tên\n\n' + a + '\n\n' + b;
+    const view = manuscript(doc);
+    const snap = md.extractOutline(view.state, 9);
+    assert.equal(snap.items[1].words, 6);
+    assert.equal(snap.words, 10);
+    assert.equal(md.planStructure(view.state, 'before', 7, String(doc.indexOf('###'))), null);
+    assert.equal(md.planStructure(view.state, 'down', 0, ''), null);
+    roundtrip(view, () => md.changeStructure(view, 'down', 7, ''), '# Tên\n\n' + b + '\n\n' + a);
+    const empty = manuscript('');
+    roundtrip(empty, () => md.changeStructure(empty, 'append', 0, 'Bến'), '## Bến');
+    assert.equal(md.planStructure(empty.state, 'rename', 0, '   '), null);
+    roundtrip(empty, () => md.changeStructure(empty, 'child', 0, 'Sóng'), '## Bến\n\n### Sóng');
+    roundtrip(empty, () => md.changeStructure(empty, 'rename', 0, 'Bờ'), '## Bờ\n\n### Sóng');
+    assert.equal(md.planStructure(manuscript('~~~\nchưa đóng').state, 'append', 0, 'Hết'), null);
+    const mixed = manuscript('Tên\n===\n\n## Bến\nDòng', 0, 19);
+    assert.equal(md.extractOutline(mixed.state, 1).lineLevel, 7);
+    roundtrip(mixed, () => md.applyHeading(mixed, 3), '### Tên\n\n### Bến\n### Dòng');
+    const ime = manuscript('gõ');
+    ime.composing = true;
+    assert.equal(md.applyHeading(ime, 2), false);
+    assert.equal(md.changeStructure(ime, 'append', 0, 'A'), false);
+  }
+
+  {
+    const image = '![Bờ sông](vink-media:019b8000-0000-7000-8000-00000000dead)';
+    const first = '## Bến\n\nDẫn';
+    const branch = '### Trùng\n\n' + image + '\n\n#### Sâu\n\nHai  \ndòng.';
+    const next = '## Bến\n\nCâu mở.';
+    const last = '### Trùng\n\n[Cuối](/tac-pham/1)';
+    const join = (...parts) => parts.join('\n\n');
+    const source = join(first,branch,next,last);
+    const from = source.indexOf('### Trùng');
+    const destination = source.lastIndexOf('### Trùng');
+    const moved = join(first,next,branch,last);
+    for (const [action, value] of [['down',''], ['before',String(destination)]]) {
+      const doc = manuscript(source);
+      roundtrip(doc, () => md.changeStructure(doc,action,from,value), moved);
+    }
+    const doc = manuscript(source);
+    roundtrip(doc, () => md.changeStructure(doc,'after',0,String(source.indexOf(next))),
+      join(next,last,first,branch));
+    assert.equal(md.planStructure(manuscript(source).state,'before',0,String(destination)),null);
+    const quote = manuscript('> # Trong trích dẫn\n\n# Chỉ là đề mục');
+    const snap = md.extractOutline(quote.state,7);
+    assert.equal(snap.title,'');
+    assert.ok(snap.items.every(item => !item.isTitle));
+    assert.equal(md.planStructure(quote.state,'down',snap.items[0].from,''),null);
+    const late = manuscript('## A\n\n# Muộn');
+    assert.equal(md.planStructure(late.state, 'up', 6, ''), null, 'move cannot turn a late H1 into the work title');
+    const named = manuscript('## Mở');
+    roundtrip(named, () => md.changeStructure(named,'title',0,'Gió *nhẹ*'), '# Gió \\*nhẹ\\*\n\n## Mở');
+    assert.equal(md.extractOutline(named.state,2).title,'Gió *nhẹ*');
+  }
+
   // 200,000-character document remains bounded and preserves first H1.
   const start = '# Tiêu đề đầu dài\n\n';
   const end = '\n\n## Kết thúc\n';
@@ -305,6 +383,11 @@ try {
   assert.equal(hugeOutline.status, 'ready');
   assert.equal(hugeOutline.items.at(-1)?.title, 'Kết thúc');
 
+  const long = manuscript('## Bắt đầu\n' + huge.slice(start.length));
+  const before = performance.now();
+  const plan = md.planStructure(long.state, 'down', 0, '');
+  assert.ok(plan && plan.changes.insert.startsWith('## Kết thúc\n'));
+  console.log('200k move (ms)', Math.round(performance.now() - before));
   console.log(`vink-editor markdown checks: ok (${cases.length} title + ${renderCases.length} render corpus + outline + 200k doc)`);
 } finally {
   rmSync(tempDir, { recursive: true, force: true });

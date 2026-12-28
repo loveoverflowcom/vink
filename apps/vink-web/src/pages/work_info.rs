@@ -89,7 +89,9 @@ pub fn WorkInfo(
     };
     #[cfg(not(feature = "browser"))]
     let _ = work_id;
-    load_tags();
+    if session.with_untracked(|s| s.tags.is_none()) {
+        load_tags();
+    }
     load_catalog();
 
     let on_query = Callback::new(move |input: TextInput| {
@@ -148,6 +150,7 @@ pub fn WorkInfo(
     });
     let options = Signal::derive(move || query.with(|q| adapters::tag_options(q.phase())));
     let raw = Signal::derive(move || query.with(|q| q.raw().to_string()));
+    let local = Memo::new(move |_| session.with(|s| s.text.acknowledged_version() == 0));
     let status = Memo::new(move |_| session.with(DraftSession::tag_status));
     let loaded = move || session.with(|s| s.tags.is_some());
     let notice = move || {
@@ -208,7 +211,7 @@ pub fn WorkInfo(
             data-tag-status=move || status.get().map(|status| status.token())
         >
             // Confirmed tags are silent (#593 AC-12); unsaved, pending and problems stay visible.
-            {move || status.get().and_then(|status| {
+            {move || status.get().filter(|_| !local.get()).and_then(|status| {
                 super::desk::tag_status_label(&status).map(|label| view! {
                     <p
                         class="vk-work-info__status m-0 text-[length:var(--vk-type-label-size)] [font-weight:var(--vk-type-label-weight)]"
@@ -244,6 +247,9 @@ pub fn WorkInfo(
                     on_remove_theme=Callback::new(move |id: String| edit(&|t| t.remove_theme(&id)))
                     on_replace_theme=Callback::new(move |(old, new): (String, String)| edit(&|t| t.replace_theme(&old, &new)))
                     on_query />
+                <Show when=move || local.get() && status.get() == Some(TagStatus::Unsaved)>
+                    <p class="vk-local-tags" role="status">"Đang giữ lựa chọn trên trang này. Vink lưu cùng bản nháp khi bài có chữ."</p>
+                </Show>
                 {notice}
             </Show>
         </section>

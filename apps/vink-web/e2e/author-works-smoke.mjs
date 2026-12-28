@@ -386,7 +386,11 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         views.querySelector('[data-icon=visibility-outline]').getBoundingClientRect().width===20 &&
         // VDR-DESK-TABS@r1: the waiting revision of a published work is the note strip, not a third
         // label; the “Đã đăng” tab already names a live work, so its status is words for AT only.
-        labels.length===1 && labels[0].dataset.tone==='quiet' &&
+        // #1421 / #1430 replaced “Có bản sửa” with the edit date after the first
+        // publication. Check the restored row too, after all three review refreshes.
+        labels.length===0 && !first.textContent.includes('Có bản sửa') &&
+        first.querySelector('.vk-author-work__time-lead time')?.dateTime.startsWith('2026-11-02') &&
+        first.querySelector('.vk-author-work__time-edit time')?.dateTime.startsWith('2026-11-15') &&
         first.querySelector('.vk-author-work__eyebrow > .vk-ui-visually-hidden[data-tone=ok]')?.textContent==='Đã đăng';
     })()`), '#1371 AC-01/AC-02 Desk rows: text on the page, 1px hairlines, Sửa under the title edge, right-aligned 14px metrics with 20px icons in D-01 order, no visible “Đã đăng” chip');
 

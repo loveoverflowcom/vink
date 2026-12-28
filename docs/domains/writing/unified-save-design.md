@@ -14,6 +14,14 @@
 
 Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) **PENDING** ghi projection và guard thủ công đã triển khai; không chốt autosave, không thay D-04. `@r2` (**PENDING**) thay riêng quy ước hiển thị clean.
 
+## Lần lưu đầu trên Product Web (#1425)
+
+[Lựa chọn trước khi gõ](writing-outline-layout.md#a-tùy-chọn-trước-khi-gõ-w32) được giữ trong `DraftSession`.
+Không tạo nháp nếu chỉ còn lựa chọn hoặc nguồn trắng. Có tên hoặc thân bài thì lần lưu đầu dùng
+cùng đường ghi cho nút Lưu nháp và tự lưu. Khi đã có ID, ghi thẻ riêng với phiên bản kỳ vọng.
+Nếu thẻ lỗi, giữ chữ đã xác nhận và lựa chọn tại chỗ để thử lại. Trạng thái chung chưa báo đã lưu
+hết. Gửi duyệt vẫn cần bản hợp lệ đã xác nhận và hành động riêng của tác giả.
+
 ## Trạng thái trên bốn trục độc lập
 
 - **Phạm vi sản phẩm:** [issue #217](https://github.com/loveoverflowcom/vink/issues/217) yêu cầu hợp nhất trạng thái và thao tác lưu thủ công. Đối chiếu `WR-01`, `WR-02`, `WR-05`, `UX-01` ([PRD](../../product/requirements.md)) và [`INV-08`](../../architecture/decision-log.md). Autosave chữ đã chạy; khôi phục chữ chưa gửi trên máy chưa có; thay đổi UI không tạo quyết định `PRODUCT_CONFIRMED` mới.

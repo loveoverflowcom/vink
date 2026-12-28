@@ -1,5 +1,6 @@
 // Shared CodeMirror 6 runtime. A mounted surface owns one view and its pending UI work.
-import { history, defaultKeymap, historyKeymap, insertNewline } from '@codemirror/commands';
+import { changeStructure } from "./structure";
+import { undo, history, defaultKeymap, historyKeymap, insertNewline } from '@codemirror/commands';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import {
@@ -469,6 +470,17 @@ export function applyInlineFormat(handle: EditorHandle, kind: string): boolean {
   if (ok) {
     handle.syncProgrammaticSelection();
     handle.outline?.refresh();
+  }
+  return ok;
+}
+
+export function editOutline(handle: EditorHandle, generation: number, action: string, from: number, value: string): boolean {
+  if (handle.destroyed || !handle.outline || handle.format !== 'markdown' || handle.view.state.readOnly ||
+      handle.generation !== generation || isComposing(handle)) return false;
+  const ok = action === 'undo' ? undo(handle.view) : changeStructure(handle.view, action, from, value);
+  if (ok) {
+    handle.syncProgrammaticSelection();
+    handle.outline.refresh();
   }
   return ok;
 }

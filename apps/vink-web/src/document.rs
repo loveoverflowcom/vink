@@ -292,6 +292,26 @@ impl<'a> ReadingDocument<'a> {
         Self { body }
     }
 
+    pub(crate) fn sections(&self) -> Vec<vink_patterns::markdown::Section> {
+        match &self.body {
+            ReadingBody::Default(_) => Vec::new(),
+            ReadingBody::Markdown(markdown) => markdown.sections(),
+        }
+    }
+
+    pub(crate) fn working_draft(document: &'a DocumentDto) -> Self {
+        if document.format == DocumentFormatDto::Markdown
+            && vink_markdown_text::leading_h1_projection(&document.source)
+                .trim()
+                .is_empty()
+        {
+            return Self {
+                body: ReadingBody::Markdown(markdown::Markdown::parse_untitled(&document.source)),
+            };
+        }
+        Self::new(document)
+    }
+
     /// Let the Reader place a leading H1 above the byline, keeping its `muc-N` anchor.
     /// A title after an opening passage stays at its source position (`title_in_body`).
     pub(crate) fn take_leading_title(&mut self) -> Option<String> {

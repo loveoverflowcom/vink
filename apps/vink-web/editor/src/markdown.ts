@@ -1,3 +1,4 @@
+import { isolateHistory } from '@codemirror/commands';
 import { decodeHTMLStrict } from 'entities';
 import { commonmarkLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
@@ -10,6 +11,9 @@ export interface OutlineItem {
   title: string;
   from: number;
   isTitle: boolean;
+  root: boolean;
+  to: number;
+  words: number;
 }
 
 export interface OutlineSnapshot {
@@ -18,6 +22,10 @@ export interface OutlineSnapshot {
   items: OutlineItem[];
   title: string;
   activeFrom: number | null;
+  words: number;
+  lineLevel: number;
+  titlePosition: boolean;
+  safe: boolean;
 }
 
 const HEADING_RE = /^(?:ATX|Setext)Heading([1-6])$/;
@@ -124,36 +132,62 @@ export function outlineFromTree(
   status: OutlineSnapshot['status'],
 ): OutlineSnapshot {
   const items: OutlineItem[] = [];
-  let firstH1Seen = false;
   let title = '';
-
+  let words = 0;
+  let previous = 0;
+  let safe = status === 'ready';
+  const branches: OutlineItem[] = [];
+  function count(to: number) {
+    const block = state.doc.sliceString(previous, to);
+    const n = block.match(/\S+/gu)?.length ?? 0;
+    words += n;
+    for (const chapter of branches) chapter.words += n;
+  }
   tree.iterate({
-    enter(nodeRef) {
-      const level = headingLevel(nodeRef.name);
+    enter(ref) {
+      if (ref.name === 'FencedCode' && ref.node.getChildren('CodeMark').length < 2) safe = false;
+      const level = headingLevel(ref.name);
       if (!level) return;
-      const rawTitle = flattenHeadingText(state.doc, nodeRef.node);
-      const isTitle = level === 1 && !firstH1Seen;
-      if (level === 1 && !firstH1Seen) {
-        firstH1Seen = true;
-        title = rawTitle.normalize('NFC');
+      const node = ref.node;
+      const root = !!node.parent?.type.isTop;
+      const label = flattenHeadingText(state.doc, node);
+      const isTitle = root && level === 1 && ref.from === tree.topNode.firstChild?.from && !!label;
+      if (isTitle) title = label.normalize('NFC');
+      const item = { level, title: label, from: ref.from, to: ref.to, root, isTitle, words: 0 };
+      count(state.doc.lineAt(ref.from).from);
+      previous = ref.to;
+      if (root) {
+        while (branches.length && branches[branches.length - 1].level >= level) branches.pop();
+        branches.push(item);
       }
-      items.push({
-        level,
-        title: rawTitle,
-        from: nodeRef.from,
-        isTitle,
-      });
+      items.push(item);
       return false;
     },
   });
+  count(state.doc.length);
+  return {status, generation, items, title, words, safe, ...outlineSelection(state, items, tree)};
+}
 
-  return {
-    status,
-    generation,
-    items,
-    title,
-    activeFrom: activeHeadingFrom(items, state.selection.main.head),
-  };
+// A caret in a paragraph under H2 still has paragraph style. Do not infer style from activeFrom.
+export function outlineSelection(state: EditorState, items: OutlineItem[], tree = syntaxTree(state)) {
+  const {from, to, head} = state.selection.main;
+  const {doc} = state;
+  const first = doc.lineAt(from);
+  const last = doc.lineAt(Math.max(from, to - 1));
+  const block = tree.topNode.firstChild;
+  const titlePosition = !block || (first.from <= block.from && !/List|Blockquote|Code|HTML/.test(block.name));
+  let lineLevel = -1;
+  let index = 0;
+  for (let n = first.number; n <= last.number; ++n) {
+    const line = doc.line(n);
+    if (!line.text.trim() && from !== to) continue;
+    while (index < items.length && items[index].to < line.from) index++;
+    const heading = items[index];
+    const level = heading && heading.from <= line.to ? heading.level : 0;
+    if (lineLevel !== -1 && lineLevel !== level) { lineLevel = 7; break; }
+    lineLevel = level;
+  }
+  return {lineLevel: Math.max(lineLevel, 0), titlePosition, activeFrom: activeHeadingFrom(items, head)};
 }
 
 export function activeHeadingFrom(items: OutlineItem[], head: number): number | null {
@@ -446,16 +480,46 @@ export function applyHeading(view: EditorView, level: number): boolean {
   if (view.composing || view.compositionStarted || view.state.readOnly) {
     return false;
   }
-  const head = view.state.selection.main.head;
-  const line = view.state.doc.lineAt(head);
-  const existing = line.text.match(/^[ \t]{0,3}#{1,6}(?:[ \t]+|$)/)?.[0].length ?? 0;
-  const prefix = level >= 1 && level <= 6 ? `${'#'.repeat(level)} ` : '';
-  const nextAnchor = Math.max(line.from + prefix.length, head - existing + prefix.length);
-  view.dispatch({
-    changes: { from: line.from, to: line.from + existing, insert: prefix },
-    selection: EditorSelection.cursor(Math.min(nextAnchor, line.from + prefix.length + (line.length - existing))),
-    userEvent: 'input.format',
-  });
+  const {state} = view;
+  const {from, to} = state.selection.main;
+  const {doc} = state;
+  const tree = ensureSyntaxTree(state, doc.length, 80);
+  if (!tree || !Number.isInteger(level) || level < 0 || level > 6) return false;
+  const prefix = level ? '#'.repeat(level) + ' ' : '';
+  const changes = [];
+  let start = doc.lineAt(from).number;
+  let end = doc.lineAt(Math.max(from, to - 1)).number;
+  const underlines = new Set<number>();
+  // Setext is one block, even with the caret on the underline.
+  for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
+    if (node.from > doc.line(end).to) break;
+    if (node.to < doc.line(start).from) continue;
+    if (node.name.startsWith('SetextHeading')) {
+      start = Math.min(start, doc.lineAt(node.from).number);
+      const underline = doc.lineAt(node.to).number;
+      underlines.add(underline);
+      end = Math.max(end, underline);
+    } else if (node.name !== 'Paragraph' && !headingLevel(node.name)) return false;
+  }
+  for (let n = start; n <= end; ++n) {
+    const line = doc.line(n);
+    if (underlines.has(n)) {
+      changes.push({from: line.from - 1, to: line.to, insert: ''});
+      continue;
+    }
+    if (from !== to && !line.text.trim()) continue;
+    const existing = line.text.match(/^ {0,3}#{1,6}(?:[ \t]+|$)/)?.[0] ?? '';
+    if (existing !== prefix) changes.push({from: line.from, to: line.from + existing.length, insert: prefix});
+    if (!level && existing) {
+      const closing = line.text.slice(existing.length).match(/(?:^|[ \t]+)#+[ \t]*$/)?.[0];
+      if (closing) changes.push({from: line.to - closing.length, to: line.to, insert: ''});
+    }
+  }
+  if (changes.length) {
+    const set = state.changes(changes);
+    view.dispatch({changes: set, selection: state.selection.map(set, 1),
+      annotations: isolateHistory.of('full'), userEvent: 'input.format'});
+  }
   view.focus();
   return true;
 }
