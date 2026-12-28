@@ -48,20 +48,6 @@ pub(super) fn check(root: &Path, problems: &mut Vec<String>) -> Result<(), Strin
         );
         for (path, sheet) in paths.iter().zip(&sheets) {
             sheet.report_missing(path, &defined, problems);
-            if path == Path::new(crate::ui_tokens::MASKS_OUT) {
-                for mask in &sheet.definitions {
-                    if !sheets
-                        .iter()
-                        .flat_map(|s| &s.required)
-                        .any(|(_, name)| name == mask)
-                    {
-                        eprintln!(
-                            "warning: {}: no Web CSS reference to {mask}",
-                            path.display()
-                        );
-                    }
-                }
-            }
         }
     }
     Ok(())
@@ -156,13 +142,11 @@ impl Stylesheet {
     }
 
     fn report_missing(&self, path: &Path, defined: &BTreeSet<&str>, problems: &mut Vec<String>) {
-        if path != Path::new(crate::ui_tokens::MASKS_OUT) {
-            for line in &self.inline_svg {
-                problems.push(format!(
-                    "{}:{line}: inline SVG belongs in icons.json",
-                    path.display()
-                ));
-            }
+        for line in &self.inline_svg {
+            problems.push(format!(
+                "{}:{line}: inline SVG belongs in icons.json",
+                path.display()
+            ));
         }
         for (line, name) in &self.required {
             if !defined.contains(name.as_str()) {
@@ -201,11 +185,11 @@ mod tests {
     }
 
     #[test]
-    fn only_generated_masks_can_embed_svg() {
+    fn stylesheets_cannot_embed_svg() {
         let css = r#".a { mask: url("DATA:image/svg+xml,%3Csvg%3E"); }
             .b { background: url(data:image/svg+xml;base64,AAAA); }
             /* url(data:image/svg+xml,comment) */"#;
-        let errors = fixture(&[(UI_CSS, css), (crate::ui_tokens::MASKS_OUT, css)]);
+        let errors = fixture(&[(UI_CSS, css)]);
         assert_eq!(errors.len(), 2);
         assert!(
             errors

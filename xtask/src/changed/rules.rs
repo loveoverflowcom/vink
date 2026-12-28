@@ -293,6 +293,8 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
     &[
         // standaloneDiscussionReply calls captureRequest directly. Other uses map via importers.
         ("apps/vink-preview/leptos/e2e/taxonomy-playground.mjs", &[S::TaxonomyPlayground], &[]),
+        // The dispatcher chooses a theme or text size itself in these two. Other uses map via importers.
+        ("apps/vink-web/e2e/appearance-menu.mjs", &[S::Appearance, S::EditorFormat], &[]),
         ("apps/vink-web/e2e/auth-browser-network.mjs", &[S::Standalone], &[]),
         ("apps/vink-web/e2e/avatar-picker-smoke.mjs", &[S::Password, S::Standalone], &[]),
         ("apps/vink-web/e2e/auth-password-smoke.mjs", &[S::Auth, S::Password, S::Standalone, S::AccountDeletion], &[]),

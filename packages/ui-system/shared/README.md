@@ -15,7 +15,7 @@ bằng `cargo xtask ui-tokens`.
 | [fixtures/refused-addresses.rs](fixtures/refused-addresses.rs) | Bảng địa chỉ mọi bộ lọc liên kết và ảnh phải từ chối; test của `vink-ui` và `vink-patterns` cùng `include!` file này |
 | [assets.md](assets.md) | Chọn định dạng, truy nguồn, xác định nơi sử dụng và kiểm tra asset |
 | [content-images.md](content-images.md) | Quy ước Web/CMP cho raster nội dung tĩnh, nguồn và phép kiểm fixture |
-| [icons.json](icons.json) | Icon Material, glyph Vink và mask Web. Bộ sinh kiểm SHA-256 của SVG nguồn. [license](icons/LICENSE-material-design-icons.txt) |
+| [icons.json](icons.json) | Icon Material và glyph Vink. Bộ sinh kiểm SHA-256 của SVG nguồn. [license](icons/LICENSE-material-design-icons.txt) |
 | [components.md](components.md) | Contract component UIS-02: LayoutSpec/anatomy, props, sự kiện, owner, trạng thái không hỗ trợ, quy tắc identity |
 | [states.md](states.md) | Contract UIS-03: trục trạng thái và tổ hợp hợp lệ, `Problem`/intent phục hồi, chính sách vị trí/announce, motion/`LoadingGate`, LayoutSpec, recipe playground |
 | [fixtures/states.json](fixtures/states.json) | Vectors chung: 112 tổ hợp vùng, intent theo `ProblemKind`, 48 placement, 20 notice, 7 ca `LoadingGate`; sinh vào `state_vectors.rs`/`VinkStateVectors.kt` |
