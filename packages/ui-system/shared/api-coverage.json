@@ -1065,7 +1065,7 @@
       {
         "owner": "apps/vink-web/src/pages/legal.rs",
         "reason": "Trang chính sách, khối Về Vink và liên kết pháp lý: hàng ghép, bảng nhãn–giá trị và bố cục theo khổ màn.",
-        "families": ".vk-about .vk-about__chevron .vk-about__intro .vk-about__links .vk-auth-legal .vk-legal .vk-legal__facts .vk-legal__header .vk-legal__home .vk-legal__next .vk-legal__pending .vk-legal__section .vk-legal__summary .vk-legal__text .vk-legal__top .vk-settings-about__title"
+        "families": ".vk-about .vk-about__intro .vk-about__links .vk-auth-legal .vk-legal .vk-legal__facts .vk-legal__header .vk-legal__home .vk-legal__next .vk-legal__pending .vk-legal__section .vk-legal__summary .vk-legal__text .vk-legal__top .vk-settings-about__title"
       },
       {
         "owner": "apps/vink-web/src/account.rs",
