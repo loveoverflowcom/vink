@@ -3092,7 +3092,6 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   .vk-editor-outline { --row-height: 44px; --fold: 32px; }
   .vk-editor-outline__nav .outline-more { inline-size: 44px; }
   .outline-count { margin-inline-end: 0; }
-  .outline-row[draggable=true] { -webkit-user-drag: none; cursor: auto; }
 }
 #outline-append {
   margin-block-start: 6px;

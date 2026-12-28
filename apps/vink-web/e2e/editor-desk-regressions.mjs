@@ -877,12 +877,25 @@ async function localStructure(page, { args, check }) {
   // A physical Shift+Z reports uppercase KeyboardEvent.key, including on Linux.
   await page.key('Z', page.mod | 8);
   check(await page.body() === moved, 'one Redo restores the move');
+  // A laptop can report a coarse primary pointer and still have a mouse.
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  await twoFrames(page);
+  const dragMode = await page.eval(`(() => {
+    const row = document.querySelector('#outline-jump-${moved.indexOf('## Bến cũ')}').closest('.outline-row');
+    const r = row.getBoundingClientRect();
+    return {
+      noHover: matchMedia('(hover:none)').matches, coarse: matchMedia('(pointer:coarse)').matches,
+      drag: getComputedStyle(row).webkitUserDrag, draggable: row.draggable,
+      hit: row.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),
+    };
+  })()`);
+  check(dragMode.draggable && dragMode.hit && dragMode.drag === 'element',
+    'chapter accepts mouse drag independently of the primary pointer ' + JSON.stringify(dragMode));
   await dragBefore(page, moved.indexOf('## Bến cũ'), prefix.length);
   check(await page.body() === original, 'mouse drag reorders whole chapters without changing the nested poem');
   await selectSource(page, 0);
   await page.key('z', page.mod);
   check(await page.body() === moved, 'one Undo after drag');
-  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
   await touchChoice(page, '#outline-more-' + moved.indexOf('## Bến cũ'));
   await page.waitFor("document.querySelector('.outline-actions')", 'touch opens the chapter actions');
   await touchChoice(page, '.outline-actions > .vk-ui-action:nth-last-child(2) button');
