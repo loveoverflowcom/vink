@@ -101,10 +101,14 @@ fun DiagnosticHost(model: PreviewModel) {
                     bar = { VinkBottomNavigation(sampleDestinations, current?.key, navigate) },
                 ) {
                     // Give the paper, work lists and account form the remaining viewport above the bar.
-                    val bounded = !controls && maxHeight >= 480.dp && (
-                        entry.id == "screen.editor" || entry.id == "screen.me" ||
-                            (entry.id in listOf("screen.explore", "screen.desk") && config.scenario in listOf("default", "long"))
-                    )
+                    // The editor keeps its actions and format bar in view over a touch keyboard on a short
+                    // phone too, as long as two lines of the paper still fit between them.
+                    val bounded = !controls && when (entry.id) {
+                        "screen.editor" -> maxHeight >= (240 + 80 * LocalDensity.current.fontScale).dp
+                        "screen.me" -> maxHeight >= 480.dp
+                        "screen.explore", "screen.desk" -> maxHeight >= 480.dp && config.scenario in listOf("default", "long")
+                        else -> false
+                    }
                     // A child screen scrolls on its own, so leaving it finds the page where it was.
                     val page = rememberScrollState()
                     val child = key(childScreen) { rememberScrollState() }

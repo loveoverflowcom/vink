@@ -17,6 +17,7 @@ import vink.ui.*
  * The same sample consumer without the workbench around it. Host widths are real specimen dp,
  * density 1, fontScale 1/2, 16dp padding, no OS safe-area/keyboard insets. JVM off-screen only.
  * Gallery captures remain separate; these do not crop or transform the gallery's images.
+ * The four mobile screens are drawn over the whole [MobileMatrix].
  */
 class ScreenCaptureTest {
     @Test
@@ -33,11 +34,8 @@ class ScreenCaptureTest {
                 for (theme in listOf(ThemePreference.Light, ThemePreference.Dark)) {
                     for (scale in listOf(1f, 2f)) {
                         val scenarios = when {
-                            entry.id == "screen.editor" && width in listOf(320, 390, 834) -> listOf("default", "dirty", "error", "long")
+                            entry.id in MobileMatrix.states && width in MobileMatrix.widths -> MobileMatrix.states.getValue(entry.id)
                             entry.id == "screen.explore" && width in listOf(320, 390, 834) -> listOf("default", "long", "loading", "error")
-                            entry.id == "screen.desk" && width in listOf(320, 390, 834) -> listOf("default", "long")
-                            width in listOf(320, 390) && entry.id == "screen.me" -> listOf("default", "auth-required", "long")
-                            width in listOf(320, 390) && entry.id == "screen.reader" -> listOf("feedback")
                             width in listOf(320, 390) && discussion -> listOf("default", "pending", "error", "uncertain", "sharing-open", "sharing-closed", "discussion-flat", "discussion-anchor")
                             discussion -> listOf("default", "sharing-open", "sharing-closed", "discussion-flat", "discussion-anchor")
                             scale == 2f && entry.scenarios.any { it.id == "long" } -> listOf("long")
@@ -48,6 +46,7 @@ class ScreenCaptureTest {
                             // Capture the complete four-comment specimen at its actual width.
                             // These off-screen content heights do not represent a native viewport.
                             val height = when {
+                                entry.id == "screen.editor" -> 844 // fills its screen and scrolls inside
                                 scenario.startsWith("discussion-") -> if (scale == 2f) 10000 else 5000
                                 scale == 2f -> 5200
                                 else -> 2400

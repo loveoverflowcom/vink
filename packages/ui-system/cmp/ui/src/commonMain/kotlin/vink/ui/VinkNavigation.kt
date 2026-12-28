@@ -310,7 +310,8 @@ fun VinkNavigationRail(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = maxHeight)
-                .padding(vertical = 24.dp, horizontal = 12.dp),
+                // The narrow rail keeps its width, so its inset gives way: “Tài khoản” must stay whole at 200% text.
+                .padding(vertical = 24.dp, horizontal = if (expanded) 12.dp else VinkDimens.Space1),
             horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {

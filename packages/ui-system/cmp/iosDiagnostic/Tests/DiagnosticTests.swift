@@ -21,6 +21,8 @@ final class DiagnosticTests: XCTestCase {
     private func assertResult(_ text: String, in app: XCUIApplication) {
         let result = app.descendants(matching: .any).matching(identifier: "sample-result").firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 5))
+        // The line is there before the action; wait for the action to reach it.
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: result)], timeout: 5)
         XCTAssertEqual(result.label, text)
     }
 
@@ -90,6 +92,115 @@ final class DiagnosticTests: XCTestCase {
         waitForStationary(submit)
         submit.tap()
         assertResult("Mẫu · Chưa gửi nhận xét.", in: app)
+    }
+
+    /// Presses the keys of the system keyboard one by one, as a person does; `typeText` would skip the input method.
+    private func press(_ keys: String, in app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        for key in keys {
+            switch key {
+            case " ": keyboard.keys["space"].tap()
+            case "\n": keyboard.buttons.matching(NSPredicate(format: "label IN {'return', 'Return', 'Nhập'}")).firstMatch.tap()
+            // The first key of a sentence is shown, and named, in upper case.
+            default: keyboard.keys.matching(NSPredicate(format: "label ==[c] %@", String(key))).firstMatch.tap()
+            }
+        }
+    }
+
+    /// Finds an input method among the keyboards the simulator has by typing with it: the probe gives “â” in that one only.
+    private func switchTo(_ name: String, probe: String, _ field: XCUIElement, in app: XCUIApplication) throws {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        for attempt in 1...5 {
+            // A new simulator first shows a tip about sliding between letters, then one about this very switch.
+            let tip = app.buttons.matching(NSPredicate(format: "label IN {'Continue', 'Tiếp tục'}")).firstMatch
+            if tip.waitForExistence(timeout: 2) { tip.tap() }
+            let keys = Set(probe).map { app.keyboards.keys.matching(NSPredicate(format: "label ==[c] %@", String($0))).firstMatch }
+            if keys.allSatisfy({ $0.waitForExistence(timeout: 2) }) {
+                press(probe, in: app)
+                let found = (field.value as? String)?.lowercased() == "â"
+                // “â” goes back in two steps: the mark first, then the letter.
+                let delete = app.keyboards.keys.matching(NSPredicate(format: "label IN {'delete', 'Xóa'}")).firstMatch
+                for _ in 0..<2 { delete.tap() }
+                if found { return }
+            }
+            let next = app.buttons["Next keyboard"]
+            guard next.exists else { break }
+            // One slow press only swaps the last two keyboards; quick ones walk further down the list.
+            next.tap(withNumberOfTaps: attempt, numberOfTouches: 1)
+        }
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "No \(name) keyboard"
+        capture.lifetime = .keepAlways
+        add(capture)
+        throw XCTSkip("Add “Vietnamese – \(name)” in Settings › General › Keyboard › Keyboards on this simulator")
+    }
+
+    func testTelexKeepsTheAuthorsWordsThroughEveryEditorAction() throws {
+        try writeThroughEveryEditorAction(
+            "Telex", probe: "aa",
+            keys: (body: "dduwowngf veef tiee", rest: "ngs", title: "muaf hef", after: " khoor", titleEnd: " veef")
+        )
+    }
+
+    func testVniKeepsTheAuthorsWordsThroughEveryEditorAction() throws {
+        try writeThroughEveryEditorAction(
+            "VNI", probe: "a6",
+            keys: (body: "d9u7o7ng2 ve62 tie6", rest: "ng1", title: "mua2 he2", after: " kho63", titleEnd: " ve62")
+        )
+    }
+
+    /// #1348 AC-04 on the iOS Vietnamese keyboards. They edit plain text and set no composition, so a pending
+    /// suggestion is the only trace of an unfinished word; no button may turn that word into another one.
+    private func writeThroughEveryEditorAction(
+        _ name: String, probe: String,
+        keys: (body: String, rest: String, title: String, after: String, titleEnd: String)
+    ) throws {
+        let app = launch("screen.editor")
+        let paper = app.textViews.firstMatch
+        XCTAssertTrue(paper.waitForExistence(timeout: 15))
+        paper.tap()
+        try switchTo(name, probe: probe, paper, in: app)
+
+        press(keys.body, in: app)
+        XCTAssertEqual(paper.value as? String, "Đường về tiê")
+        app.buttons["Lưu"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Mẫu · Đã lưu"].waitForExistence(timeout: 5))
+        app.buttons["Tùy chọn"].tap()
+        app.buttons["Hủy"].tap()
+        XCTAssertTrue(app.buttons["Hủy"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(paper.value as? String, "Đường về tiê")
+        XCTAssertFalse(app.buttons["Lưu"].isEnabled, "nothing changed after the save")
+
+        // The word goes on where it stopped, then a format mark lands at the caret.
+        press(keys.rest, in: app)
+        XCTAssertEqual(paper.value as? String, "Đường về tiếng")
+        press(" tho", in: app)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Đậm'")).firstMatch.tap()
+        XCTAssertEqual(paper.value as? String, "Đường về tiếng tho****")
+
+        // Without a title, “Thêm” opens a line for it and leaves the body alone.
+        app.buttons["Gửi duyệt"].tap()
+        let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thêm tiêu đề'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        press(keys.title, in: app)
+        XCTAssertEqual(paper.value as? String, "# mùa hè\nĐường về tiếng tho****")
+
+        // The marker is hidden while the caret is in the body. A tap after the last word of the title still
+        // has to land there, not two characters early inside it.
+        paper.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
+        press(keys.after, in: app)
+        XCTAssertEqual(paper.value as? String, "# mùa hè\nĐường về tiếng tho**** khổ")
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "\(name) – title marker hidden while writing the body"
+        capture.lifetime = .keepAlways
+        add(capture)
+        app.buttons["Về Bàn viết"].tap()
+        app.buttons["Ở lại viết"].tap()
+        XCTAssertTrue(app.buttons["Bỏ thay đổi"].waitForNonExistence(timeout: 5))
+        paper.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.03)).tap()
+        press(keys.titleEnd, in: app)
+        XCTAssertEqual(paper.value as? String, "# mùa hè về\nĐường về tiếng tho**** khổ")
     }
 
     func testDisabledButtonHasNoDispatch() {

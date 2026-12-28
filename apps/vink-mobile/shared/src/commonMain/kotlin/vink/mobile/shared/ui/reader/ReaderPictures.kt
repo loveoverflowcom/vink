@@ -58,6 +58,7 @@ import vink.mobile.core.reader.ReaderImageAnswer
 import vink.mobile.core.reader.ReaderImageTicket
 import vink.ui.ButtonVariant
 import vink.ui.ColorRole
+import vink.ui.IconName
 import vink.ui.LocalVink
 import vink.ui.VinkButton
 import vink.ui.VinkDimens
@@ -329,6 +330,7 @@ private fun PictureProblem(block: ReaderBlock.Picture, copy: ReaderCopy, onRetry
                 onClick { onRetry(); true }
             },
             variant = ButtonVariant.Tonal,
+            leading = IconName.Refresh,
         )
     }
 }
