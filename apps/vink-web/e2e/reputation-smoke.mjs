@@ -757,51 +757,71 @@ async function shortBoards(page, base, check) {
   }
 }
 
+// Record the first state of the new keyed board in Chrome, before CDP polling can miss it.
+function watchBoard(metric) {
+  const link = document.querySelector('#ranking-metric-' + metric);
+  const trace = window.__board = {};
+  link.addEventListener('click', () => { trace.click = Math.floor(performance.now()); }, { capture: true, once: true });
+  window.__boardReady = new Promise(resolve => {
+    const observer = new MutationObserver(() => {
+      const board = document.querySelector('.vk-rep-board');
+      if (!board || !link.matches('[aria-current=page]') || (board.dataset.growth === 'true') !== (metric === 'growth')) return;
+      const now = Math.floor(performance.now());
+      const pending = board.querySelector('.vk-pending-list__rows');
+      if (pending) {
+        trace.mount ??= now;
+        if (pending.dataset.shown === 'true') trace.shown ??= now;
+        else trace.blank ??= now;
+      } else if (board.querySelector('ol > li')) {
+        observer.disconnect();
+        trace.ready = now;
+        trace.responseEnd = performance.getEntriesByType('resource').findLast(entry =>
+          new URL(entry.name).pathname === '/api/v1/reputation/boards/' + metric + '/week')?.responseEnd;
+        resolve(trace);
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-shown'] });
+  });
+}
+
 // Leaving a board that is still waiting keeps waiting rows on screen instead of blanking for
 // another 300 ms; a board opened after a settled one starts its own delay.
 async function pendingHandoff(page, args, check) {
-  const watch = `(() => {
-    window.__boards = { lists: new Set(), blank: 0 };
-    const first = document.querySelector('.vk-pending-list');
-    window.__boardsObserver = new MutationObserver(() => {
-      const list = document.querySelector('.vk-pending-list');
-      if (!list || list === first) return;
-      __boards.lists.add(list);
-      if (list.querySelector('.vk-pending-list__rows').dataset.shown !== 'true') __boards.blank++;
-    });
-    __boardsObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-shown'] });
-  })()`;
-  const seen = () => page.eval('(__boardsObserver.disconnect(), { lists: __boards.lists.size, blank: __boards.blank })');
-  const held = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week');
+  const path = '/api/v1/reputation/boards/rating/week';
+  const held = await holdAnswer(page, 'GET', path);
   try {
     await page.goto(args.base + ranking);
     check(await held.held() === 200, 'held the board being left');
     await page.waitFor(HYDRATED, 'ranking hydrated');
     await page.waitFor("document.querySelector('.vk-rep-board [data-shown=true]')", 'the first board is waiting');
-    await page.eval(watch);
+    await page.eval(`(${watchBoard})('growth')`);
     await page.click('#ranking-metric-growth');
-    await page.waitFor("document.querySelector('#ranking-metric-growth[aria-current=page]') && __boards.lists.size > 0", 'the next board waits');
-    const next = await seen();
-    check(next.lists >= 1 && next.blank === 0, 'the next board continues the same wait ' + JSON.stringify(next));
+    const growth = await page.eval('__boardReady');
+    check(growth.mount != null && growth.shown === growth.mount && growth.blank == null,
+      'the next board continues the same wait ' + JSON.stringify(growth));
   } finally {
-    // The board being left may already have cancelled its read.
-    await held.finish(true).catch(() => {});
+    // Release the old answer if the board has not already cancelled its read.
+    await held.finish(false, true);
   }
-  await page.waitFor(rows + ' > 0 && !document.querySelector(".vk-pending-list")', 'growth settled');
-  // PendingList counts a list opened within 100 ms (HANDOFF_MS) of the last one leaving as the same
-  // wait. This board is a new wait, so open it after that window.
-  await page.eval('new Promise(resolve => setTimeout(resolve, 150))');
-  const fresh = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week');
+  check(await page.eval(`${rows} > 0 && document.querySelectorAll('.vk-rep-board li .vk-rep-growth').length === ${rows}`),
+    'only Growth rows after leaving Rating');
+
+  const fresh = await holdAnswer(page, 'GET', path);
   try {
-    await page.eval(watch);
+    await page.eval(`(${watchBoard})('rating')`);
     await page.click('#ranking-metric-rating');
     check(await fresh.held() === 200, 'held the board being opened');
     await page.waitFor("document.querySelector('.vk-rep-board [data-shown=true]')", 'the delay elapsed');
-    const next = await seen();
-    check(next.lists >= 1 && next.blank > 0, 'a board opened after a settled one starts its own delay ' + JSON.stringify(next));
+    const rating = await page.eval(`({...__board, beforeRelease: performance.now(), rows: ${rows}})`);
+    check(rating.rows === 0 && rating.mount != null && rating.blank === rating.mount && rating.shown - rating.mount >= 300,
+      'a board opened after a settled one starts its own delay ' + JSON.stringify(rating));
   } finally {
     await fresh.finish(false, true);
   }
+  const ready = await page.eval('__boardReady');
+  check(await page.eval(`${rows} > 0 && !document.querySelector('.vk-rep-growth') &&
+    document.querySelector('.vk-rep-board li a').pathname === '/@rep-3'`),
+    'only Rating rows after delivery ' + JSON.stringify(ready));
 }
 
 async function pendingBoards(page, args, check) {
