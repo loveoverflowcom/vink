@@ -322,7 +322,8 @@ List #draft-results — chữ thẳng trên bg-page, không thẻ, không khe gi
   `primary-container` / `on-primary-container`. Khi vùng danh sách
   rộng tối đa 480 px, ô tìm chiếm hàng trên và cặp nút chia đều hàng dưới. Từ 300 px trở xuống, ẩn icon đầu nút.
 - **Dòng đầu:** giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip (“Đã đăng” chỉ cho
-  trình đọc màn hình). Ở “Bản nháp”, nháp riêng thông thường chỉ hiện ngày. “Bản nháp” và “Cập nhật” dành cho trình đọc màn hình.
+  trình đọc màn hình). Ở “Bản nháp”, nháp riêng thông thường chỉ hiện thời gian. “Bản nháp” dành cho trình đọc màn hình.
+  Thời gian ở cả hai tab có động từ: “Vừa sửa”, “Sửa hôm qua”, hoặc “Tạo …” khi không còn bản nháp ([quy ước](time-formatting.md)).
   Trong tab này bỏ cả biểu tượng và nhãn “Chưa có bản công khai”. Vẫn hiện trạng thái duyệt và lối xem kiểm duyệt khi có.
 - **Số liệu:** đặt ngoài liên kết chính ở mép phải hàng cuối. Cả ba icon (`pen-flight`, `chat-bubble-outline`,
   `visibility-outline`) 20 px, số 14/400 chữ số đều cột, `on-surface-variant`, icon cách số 5 px, các số cách nhau
@@ -331,7 +332,7 @@ List #draft-results — chữ thẳng trên bg-page, không thẻ, không khe gi
   ` · đang đăng “…”` khi tên công khai khác tên nháp) hoặc “Đang ẩn khỏi Khám phá và hồ sơ”; phần giải thích
   (ví dụ “Người đọc vẫn thấy bản đang đăng.”) giữ cho trình đọc màn hình. Khi có ngữ cảnh kiểm duyệt và dải dẫn
   tới `/desk?review=…`, cả dải là liên kết có mũi tên cuối và **bỏ khiên**. Khi có ngữ cảnh nhưng không có dải
-  liên kết, giữ khiên 48 × 48 (icon 20 px `primary`, chấm báo viền `bg-page`). Đóng hộp kiểm duyệt trả tiêu điểm
+  liên kết, giữ khiên 48 × 48 (icon 20 px `primary` ở chính giữa, không nền và không chấm báo; chip hoặc dải đã nói trạng thái). Đóng hộp kiểm duyệt trả tiêu điểm
   về dải hoặc khiên còn lại của cùng bài. Nếu cả hai biến mất thì về `#desk-title`. Khi danh sách tự tải lại ngoài hộp,
   tiêu điểm chuyển theo dải hoặc khiên thay thế, nếu mất cả hai thì về `#draft-list-title`.
 - **Hành động Sửa:** nút chữ màu `primary`, cao 48 px, icon 20 px, chữ “Sửa” hiện ở cả “Đã đăng” và “Bản nháp”,

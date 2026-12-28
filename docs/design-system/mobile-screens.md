@@ -119,7 +119,7 @@ Screen #desk
   Row #top — Bàn viết (H1), Tìm (chỉ ở Đã đăng)
   Row #tabs — Đã đăng, Bản nháp kèm số; Lọc và sắp xếp chỉ ở Đã đăng
   List #works — hàng phẳng trên bg-page, cách nhau bằng nét mảnh
-    Item — dạng bài · ngày / nhan đề / trích đoạn
+    Item — dạng bài · thời gian có động từ / nhan đề / trích đoạn
     Row #review — trạng thái duyệt, cả dải mở chi tiết
     Row foot — Sửa ở trái, số liệu khi đã đăng ở phải
   Fab #write — Viết
@@ -127,6 +127,7 @@ Screen #desk
 
 “Bản nháp” luôn hiển thị bài mới cập nhật trước, kể cả khi “Đã đăng” đang xếp theo tên.
 Không lặp nhãn “Chưa có bản công khai” trên hàng nháp. Giữ dải báo kiểm duyệt khi có.
+Thời gian ghi như Web: “Vừa sửa”, “Sửa hôm qua”, “Tạo 22/12” ([quy ước](time-formatting.md)). App không có nút khiên; dải báo mở kiểm duyệt.
 
 Hai tab, lọc và tìm theo [VDR-DESK-TABS@r1](../decisions/proposals/writing/VDR-DESK-TABS.r1.toml). Hàng tác phẩm theo
 [LayoutSpec hàng bài](../domains/discovery/work-list-design.md#bàn-viết), đã duyệt trong [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml).

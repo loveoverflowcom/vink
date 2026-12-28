@@ -5,7 +5,7 @@ Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issu
 | Vị trí | Dữ kiện | Nhãn thường |
 | --- | --- | --- |
 | Reader, Nhận xét | `published_at` của bản đang đọc, `created_at` của nhận xét | Tương đối rồi ngày lịch |
-| Bàn viết | `updated_at` của tác phẩm/nháp | Cập nhật + nhãn tương đối |
+| Bàn viết | `updated_at`: lần lưu bản nháp gần nhất, hoặc ngày tạo tác phẩm khi không còn bản nháp | “Sửa” hoặc “Tạo” + nhãn tương đối viết thường; dưới 60 giây là “Vừa sửa” hoặc “Vừa tạo”. Nhãn có giờ ghi “Sửa lúc …”. Mốc lỗi giữ “Thời gian không hợp lệ”, không kèm động từ ([#1421](https://github.com/loveoverflowcom/vink/issues/1421), chưa triển khai) |
 | Khám phá, Đang theo dõi, tác phẩm trên hồ sơ | `first_published_at` từ projection, kể cả legacy có mốc | Ngày/tháng/năm để so các lần công khai đầu qua nhiều năm |
 | Bài đọc được trong Đã lưu (danh sách và xem trước trong Tài khoản) | `published_at` của bản đang phục vụ, như Reader | Tương đối rồi ngày lịch, không kèm nhãn “Đã lưu” |
 | Bài ẩn và bài đã xóa có trang thay thế trong Đã lưu (cả hai nơi) | `first_published_at` có nguồn `exact`. Mốc của con trỏ cũ (`legacy`) không chứng minh lần đầu | Giờ:phút, ngày/tháng/năm, không nhãn chữ (mô tả truy cập vẫn gọi “Đăng lần đầu”), bỏ khi không rõ mốc |
