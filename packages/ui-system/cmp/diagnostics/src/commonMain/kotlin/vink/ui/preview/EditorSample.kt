@@ -109,10 +109,16 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
             { save() }, { prompt = Prompt.Options },
         )
         when {
-            missing -> EditorAlert("Cần tiêu đề để gửi", "Thêm", IconName.Add, !composing) {
+            missing -> EditorAlert("Cần tiêu đề để gửi", "Thêm", IconName.Add, !blocked) {
+                if (!missing || blocked) return@EditorAlert
                 val title = openingTitle(paper.text)
-                if (title == null) change(TextFieldValue("# \n" + paper.text, TextRange(2)))
-                else change(paper.copy(selection = TextRange(title.textStart)))
+                if (title == null) {
+                    change(TextFieldValue("# \n" + paper.text, TextRange(2)))
+                } else {
+                    // Finish the body word even when the empty heading only needs a caret move.
+                    val atTitle = paper.copy(selection = TextRange(title.textStart), composition = null)
+                    change(if (title.textStart == title.start + 1) atTitle.insertMarkup(" ") else atTitle)
+                }
                 missing = false
                 field.requestFocus()
             }

@@ -78,7 +78,8 @@ internal fun TextFieldValue.insertMarkup(before: String, after: String = ""): Te
     val start = selection.min
     val end = selection.max
     val marked = before + text.substring(start, end) + after
-    return TextFieldValue(text.replaceRange(start, end, marked), TextRange(start + before.length, end + before.length))
+    val shifted = TextRange(selection.start + before.length, selection.end + before.length)
+    return TextFieldValue(text.replaceRange(start, end, marked), shifted)
 }
 
 @Composable

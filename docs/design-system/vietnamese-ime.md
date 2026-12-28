@@ -81,7 +81,7 @@ Các dòng “PASS trong trình viết” gõ từng phím của bàn phím th�
 - **Con trỏ cuối tiêu đề vẽ thấp một dòng** khi bài đã có thân, trên cả hai nền. Chữ gõ vẫn vào tiêu đề. Gộp dấu
   xuống dòng vào đoạn tiêu đề sửa được chỗ vẽ, nhưng trên iOS chạm cuối tiêu đề lại rơi vào thân bài.
 - **Samsung giữ vùng soạn tới dấu cách.** Bấm thanh định dạng, như bấm Lưu, chốt từ đang gõ rồi chèn ký hiệu tại
-  con trỏ. Trên máy thật, gõ dở `Tiếng` rồi bấm Đậm cho `Tiếng****`, gõ tiếp vào giữa hai cặp dấu.
+  con trỏ. Trên Galaxy Tab ở `8e49037f`, gõ dở `Tiếng` rồi bấm Đậm cho `Tiếng****`, gõ tiếp vào giữa hai cặp dấu.
 
 ## AC-02 · Composition và commit
 
@@ -105,6 +105,8 @@ field và giá trị request trả cho IME trùng nhau, và không có lần kh�
 | Bộ gõ dời con trỏ | `setSelection(4,4)` rồi gõ `mới` | `khổ mới thơ`, con trỏ 8 | PASS |
 | Dán NFC rồi NFD | `commitText` hai dòng | Hai dòng giữ đúng dạng, con trỏ 47 | PASS |
 | Xuống dòng, cách khổ | `finish`, `commitText("\n\n")`, gõ tiếp | `khổ\n\nthơ\n` | PASS |
+| Sáu nút định dạng của `screen.editor` | Bấm từng nút khi đang soạn `mưa` giữa bài rồi gõ `to` | Chốt `mưa`, chèn đúng một lần, giữ phần sau con trỏ. Chữ tiếp theo vào giữa cặp dấu hoặc sau tiền tố | PASS |
+| “Thêm” ở dải “Cần tiêu đề để gửi” | Gõ tiếp `mưa` trong thân bài rồi bấm khi còn vùng soạn | Giữ `Đêm mưa`, tạo hoặc dùng lại dòng `# `, con trỏ 2, gõ `Gió` thành `# Gió`. Chỉ mở bảng gửi khi đã có tên | PASS |
 | Enter giữa composition | Phím Enter khi đang soạn `tiên` | Field chốt `tiên` trước rồi mới xuống dòng | PASS |
 | Đóng bàn phím giữa từ, mở lại | `finish` ở `tiê`, rồi `setComposingRegion(0,3)` và gõ tiếp | `tiếng` | PASS |
 | Overlay lấy focus khi đang soạn | Mở dialog khi `khi` đang soạn, đóng dialog | Field tự chốt `khi` (IME không được hỏi), focus về vùng gõ, phiên nhập mới, gắn lại vùng soạn thành `khiến` | PASS |
@@ -139,16 +141,16 @@ field và giá trị request trả cho IME trùng nhau, và không có lần kh�
 6. **Theme và host utility không động tới phiên nhập.** Giữ một call site cho vùng gõ.
 
 Giới hạn: replay không mô phỏng bàn phím nào và không thay quan sát thật. Undo chỉ đo bằng phím
-cứng trên Desktop. Bộ gõ thật chỉ đo trong [trình viết](#bàn-phím-thật-trong-trình-viết-1348), chưa đo theo recipe. Lát này không sửa
-Editor và không đổi `VinkFields.kt`.
+cứng trên Desktop. Bộ gõ thật chỉ đo trong [trình viết](#bàn-phím-thật-trong-trình-viết-1348), chưa đo theo recipe.
+Các ca `screen.editor` dùng mẫu CMP, không thực hiện lưu hoặc gửi bài thật.
 
 ## Phép kiểm
 
 | Lệnh | Kết quả |
 | --- | --- |
-| `gradlew :preview:desktopTest --tests vink.ui.preview.VietnameseImeReplayTest` | PASS 13/13 |
+| `gradlew :preview:desktopTest --tests vink.ui.preview.VietnameseImeReplayTest` | PASS 14/14 |
 | `gradlew :diagnostics:desktopTest` (`ImeReplayTest`, `ReplayTest`…) | PASS |
-| Android · `adb shell am instrument` với lớp `vink.ui.diagnostic.ImeReplayTest` | PASS 2/2 trong 3 lượt liên tiếp trên Pixel 7 AVD, macOS arm64, JDK 17 |
+| Android · `vink.ui.diagnostic.ImeReplayTest` qua `InputConnection` | PASS 3/3 trên Pixel 7 AVD Android 15, macOS arm64, JDK 21. Ca “Thêm” dùng dòng `# ` có sẵn và giữ nguyên `Đêm mưa` sau khi gõ tên bài |
 | `cargo xtask ui-preview ios verify` | PASS trên simulator iPhone SE, gồm hai ca Telex và VNI (#1348) |
 
 [Xem kết quả lần đầu tại #1074](https://github.com/loveoverflowcom/vink/blob/6787cb9897c4fa5def403435d48c7f63ba08740a/docs/design-system/vietnamese-ime.md)
