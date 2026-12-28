@@ -24,16 +24,22 @@ thread_local! {
 impl Painted {
     /// Watches the document rather than the component: a `Suspense` fallback outlives its time on
     /// screen, and a keyed parent removes its nodes before their cleanup runs.
-    fn watch(rows: web_sys::Element) {
+    fn watch(rows: web_sys::Element, pending: Option<Memo<bool>>) {
         use wasm_bindgen::JsCast as _;
-        let seen = wasm_bindgen::closure::Closure::<dyn Fn()>::new(|| {
-            PAINTED.with_borrow_mut(|last| {
-                if let Some(last) = last
+        let seen = wasm_bindgen::closure::Closure::<dyn Fn()>::new(move || {
+            PAINTED.with_borrow_mut(|slot| {
+                if let Some(last) = slot
                     && last.left.is_none()
                     && !last.rows.is_connected()
                 {
-                    last.left = Some(Clock::Browser.now());
                     last.stop();
+                    // A settled owner ends the wait even if the next list opens immediately.
+                    // A disposed keyed owner can still hand its painted rows to its successor.
+                    if pending.is_some_and(|p| p.try_get_untracked() == Some(false)) {
+                        *slot = None;
+                    } else {
+                        last.left = Some(Clock::Browser.now());
+                    }
                 }
             });
         });
@@ -74,7 +80,11 @@ impl Painted {
 
 /// Keeps the rows on screen when one waiting list replaces another (session check → first read,
 /// one tab → the next) instead of starting a second delay with an empty page.
-fn continued_wait(rows: NodeRef<leptos::html::Div>, visible: Signal<bool>) -> bool {
+fn continued_wait(
+    rows: NodeRef<leptos::html::Div>,
+    visible: Signal<bool>,
+    pending: Option<Memo<bool>>,
+) -> bool {
     #[cfg(feature = "browser")]
     {
         let continued = Painted::just_now();
@@ -83,14 +93,14 @@ fn continued_wait(rows: NodeRef<leptos::html::Div>, visible: Signal<bool>) -> bo
                 && let Some(rows) = rows.get()
                 && rows.is_connected()
             {
-                Painted::watch(rows.into());
+                Painted::watch(rows.into(), pending);
             }
         });
         continued
     }
     #[cfg(not(feature = "browser"))]
     {
-        let _ = (rows, visible);
+        let _ = (rows, visible, pending);
         false
     }
 }
@@ -103,10 +113,13 @@ pub(crate) fn PendingList(
     #[prop(optional, into)] slow_label: Option<TextProp>,
     shape: SkeletonShape,
     #[prop(optional)] rows: Option<u8>,
+    /// The owner's condition for displaying this list, when it can distinguish completion from teardown.
+    #[prop(optional)]
+    pending: Option<Memo<bool>>,
 ) -> impl IntoView {
     let gate = use_loading_gate(Signal::stored(true), Clock::Browser);
     let painted = NodeRef::<leptos::html::Div>::new();
-    let continued = continued_wait(painted, gate.visible);
+    let continued = continued_wait(painted, gate.visible, pending);
     let slow_label = slow_label.unwrap_or_else(|| "Vẫn đang tải…".into());
     let slow_label = Signal::derive(move || slow_label.get());
     view! {
