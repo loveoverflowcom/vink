@@ -25,7 +25,7 @@ import { execFileSync } from 'node:child_process';
 import { rename } from 'node:fs/promises';
 import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { createContrastMeasure } from './auth-r3-smoke.mjs';
-import { ageStaffSessions, shortenStaffSessions } from './staff-session.mjs';
+import { ageStaffSessions, shortenStaffSessions, checkStaffLayout } from './staff-session.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './literary-review-smoke.mjs';
@@ -399,8 +399,9 @@ async function setNativeValues(page, prefix, values) {
 
 // Both factors through the real Vink Admin form (including the reauth dialog).
 async function adminSignIn(page, prefix, account, ctx) {
-  await page.waitFor(q('#' + prefix + '-username'), 'Vink Admin password step (' + prefix + ')');
-  await setNativeValues(page, prefix, { username: account.username, password: account.password });
+  await page.waitFor(q('#' + prefix + '-password'), 'Vink Admin password step (' + prefix + ')');
+  await setNativeValues(page, prefix, prefix === 'reauth'
+    ? { password: account.password } : { email: account.email, password: account.password });
   await page.click('#' + prefix + '-submit');
   await page.waitFor(q('#' + prefix + '-code'), 'Vink Admin code step (' + prefix + ')');
   await setNativeValues(page, prefix, { code: await mailedCode(ctx.args.outbox, account.email, ctx.seen) });
@@ -492,7 +493,7 @@ async function adminAuthLayout(page, check, step) {
           if (!contrast) failures.push(`${width}/${theme}/contrast`);
           await page.capture(`admin-d0-${step}-${width}-${theme}`, {
             state: step,
-            target: step === 'password' ? '#staff-sign-in-username' : '#staff-sign-in-code',
+            target: step === 'password' ? '#staff-sign-in-email' : '#staff-sign-in-code',
             boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
           });
         }
@@ -590,27 +591,28 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   check(await first.eval(String.raw`!performance.getEntriesByType('resource').some(entry =>
       /\/pkg\/|vink_bg\.wasm|vink-editor|vink\.css/.test(new URL(entry.name).pathname))`),
     'Vink Admin loads none of the Product artifacts');
-  await first.waitFor(q('#staff-sign-in-username'), 'Vink Admin sign-in form');
+  await first.waitFor(q('#staff-sign-in-email'), 'Vink Admin sign-in form');
+  await checkStaffLayout(first, 'staff-sign-in', check);
   await adminAuthLayout(first, check, 'password');
   const loginRequests = () => staffWire.requests.filter(entry => entry.path === '/api/v1/staff/auth/login').length;
   const completionRequests = () => staffWire.requests.filter(entry => entry.path === '/api/v1/staff/auth/sign-in/complete').length;
   await first.click('#staff-sign-in-submit');
-  await first.waitFor(`document.activeElement?.id === 'staff-sign-in-username' &&
+  await first.waitFor(`document.activeElement?.id === 'staff-sign-in-email' &&
     document.activeElement.getAttribute('aria-invalid') === 'true' &&
-    document.getElementById(document.activeElement.getAttribute('aria-describedby')) !== null`, 'missing username receives focus and an inline error');
+    document.getElementById(document.activeElement.getAttribute('aria-describedby')) !== null`, 'missing email receives focus and an inline error');
   check(loginRequests() === 0, 'empty credentials are reported locally');
 
-  await setNativeValues(first, 'staff-sign-in', { username: account.username, password: account.password });
+  await setNativeValues(first, 'staff-sign-in', { email: account.email, password: account.password });
   await first.click('#staff-sign-in-password-reveal');
   check(await first.eval(`document.querySelector('#staff-sign-in-password')?.type === 'text'`), 'password reveal keeps the native input');
   await first.click('#staff-sign-in-password-reveal');
   await first.eval(`(() => {
-    const name = document.querySelector('#staff-sign-in-username');
+    const name = document.querySelector('#staff-sign-in-email');
     name.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
     name.form.requestSubmit();
   })()`);
   check(loginRequests() === 0, 'native values alone and a submit during composition send no request');
-  await first.eval(`document.querySelector('#staff-sign-in-username')
+  await first.eval(`document.querySelector('#staff-sign-in-email')
     .dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))`);
   await first.eval(`(() => {
     const password = document.querySelector('#staff-sign-in-password');
@@ -719,7 +721,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   try {
     const prior = (await call(second, automationPath)).body.version;
     await confirmMode('#automation-resume', 'resume');
-    await first.waitFor("document.querySelector('#reauth-dialog')?.open && " + q('#reauth-username'),
+    await first.waitFor("document.querySelector('#reauth-dialog')?.open && " + q('#reauth-password'),
       'the reauthentication dialog after the refusal');
     check(await mode() === 'paused', 'a refused resume changed nothing');
     await adminSignIn(first, 'reauth', account, ctx);
@@ -938,7 +940,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   const staffEntry = await openPage(contexts[1]);
   await staffEntry.goto(process.env.VINK_STAFF_ORIGIN + '/moderation');
   await adminState(staffEntry, 'anonymous');
-  check(await staffEntry.eval("location.pathname === '/moderation' && !!document.querySelector('#staff-sign-in-username') && !document.querySelector('#admin-rail')"),
+  check(await staffEntry.eval("location.pathname === '/moderation' && !!document.querySelector('#staff-sign-in-email') && !document.querySelector('#admin-rail')"),
     'a Moderator signed in on Product sees sign-in at the Staff deep link');
   const gatedSession = await call(staffEntry, '/api/v1/staff/auth/session');
   check(gatedSession.status === 200 && gatedSession.body.state === 'anonymous' &&

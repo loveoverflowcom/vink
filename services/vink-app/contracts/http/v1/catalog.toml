@@ -828,8 +828,8 @@ owner = "services/vink-app/src/http/auth/staff.rs"
 surface = "staff"
 method = "POST"
 path = "/api/v1/staff/auth/login"
-admission = "Cửa đăng nhập Staff mở, tài khoản hiện có và mật khẩu"
-fixtures = ["auth.login.request.json", "staff.login.second_factor.json", "error.invalid_credentials.json"]
+admission = "Email hoặc tên cũ và mật khẩu, chưa cấp phiên"
+fixtures = ["auth.login.request.json", "auth.login.request.email.json", "staff.login.second_factor.json", "error.invalid_credentials.json"]
 test_selector = "staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver"
 disposition = "KEEP"
 mount = "staff_origin"
@@ -842,7 +842,31 @@ proto_request = "vink.staff.auth.v1.LoginRequest"
 proto_response = "vink.staff.auth.v1.ChallengeSent"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["staff.auth.login.request.pb", "staff.auth.challenge.pb", "staff.error.invalid_credentials.pb"]
+proto_fixtures = ["staff.auth.login.request.pb", "auth.login.request.email.pb", "staff.auth.challenge.pb", "staff.error.invalid_credentials.pb"]
+max_request_bytes = 32768
+
+[[operation]]
+operation_id = "staff.auth.reauthentication"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/staff.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/auth/reauthentication"
+admission = "Phiên Staff đang có ghế Admin và mật khẩu của chính phiên đó"
+fixtures = ["staff.auth.reauthentication.json", "staff.login.second_factor.json", "error.invalid_credentials.json", "error.unauthenticated.json"]
+test_selector = "staff_auth_protobuf_matches_the_provider_contract"
+disposition = "NEW"
+mount = "staff_origin"
+provider = "vink-app"
+callers = ["vink-admin-web"]
+migration_pr = "PR-06"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/auth/v1/auth.proto"
+proto_request = "vink.staff.auth.v1.ReauthenticationRequest"
+proto_response = "vink.staff.auth.v1.ChallengeSent"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.auth.reauthentication.pb", "staff.auth.challenge.pb", "staff.error.invalid_credentials.pb", "staff.error.unauthenticated.pb"]
 max_request_bytes = 32768
 
 [[operation]]
@@ -4265,6 +4289,29 @@ max_request_bytes = 32768
 cacheable = false
 
 [[operation]]
+operation_id = "identity-rpc.identity.staff_reauthentication"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/staff-reauthentication"
+admission = "Unix socket, UID App, phiên Staff còn hiệu lực và mật khẩu, no-store"
+fixtures = ["password.staff_reauthentication.json", "password.sign_in.second_factor.staff.json", "password.sign_in.rejected.invalid_credentials.json", "error.credential_rejected.json"]
+test_selector = "http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.StaffReauthenticationRequest"
+proto_response = "vink.identity.rpc.v1.SignInPasswordResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["password.staff_reauthentication.pb", "password.sign_in.second_factor.staff.pb", "password.sign_in.rejected.invalid_credentials.pb", "error.credential_rejected.pb"]
+max_request_bytes = 32768
+cacheable = false
+
+[[operation]]
 operation_id = "identity-rpc.identity.account_deletion_challenges"
 domain = "identity"
 owner = "services/vink-identity/src/http.rs"
@@ -5029,7 +5076,7 @@ surface = "staff"
 method = "POST"
 path = "/api/v1/staff/admin-seats/{principal_id}/reauth"
 admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối"
-fixtures = ["staff.login.second_factor.json"]
+fixtures = ["staff.auth.last_seat.json", "auth.login.request.json", "auth.login.request.email.json", "staff.login.second_factor.json", "error.invalid_credentials.json"]
 test_selector = "staff_session::"
 disposition = "NEW"
 mount = "staff_origin"
@@ -5041,7 +5088,7 @@ proto_schema = "vink/staff/auth/v1/auth.proto"
 proto_response = "vink.staff.auth.v1.ChallengeSent"
 proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
-proto_fixtures = ["staff.auth.login.request.pb", "staff.auth.challenge.pb", "staff.error.invalid_credentials.pb", "staff.error.reauthentication_required.pb"]
+proto_fixtures = ["staff.auth.last_seat.pb", "staff.auth.login.request.pb", "auth.login.request.email.pb", "staff.auth.challenge.pb", "staff.error.invalid_credentials.pb", "staff.error.reauthentication_required.pb"]
 proto_request = "vink.staff.auth.v1.LoginRequest"
 
 [[operation]]

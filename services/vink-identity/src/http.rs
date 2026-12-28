@@ -195,6 +195,10 @@ pub fn router(state: IdentityState) -> Router {
         .route("/identity/v1/password/register", post(register_password))
         .route("/identity/v1/password/sign-in", post(sign_in_password))
         .route(
+            "/identity/v1/password/staff-reauthentication",
+            post(staff_reauthentication),
+        )
+        .route(
             "/identity/v1/account-deletion/challenges",
             post(deletion::start),
         )
@@ -429,7 +433,12 @@ async fn sign_in_complete(
         let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
         let answer = if let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) {
             match authority
-                .complete_sign_in(&handle, &code, request.purpose)
+                .complete_sign_in(
+                    &handle,
+                    &code,
+                    request.purpose,
+                    request.staff_credential.as_ref().map(|c| c.expose()),
+                )
                 .await?
             {
                 SignInOutcome::Authenticated(session) => {
@@ -958,7 +967,11 @@ async fn sign_in_password(
         let identifier = identifier(request.email.as_ref(), request.username.as_ref())?
             .ok_or(ContractError::InvalidIdentifier)?;
         let answer = if request.purpose == SessionPurpose::Staff {
-            staff_first_factor(authority, identifier, request.password.expose()).await?
+            staff_first_factor(
+                authority
+                    .start_staff_sign_in(identifier, request.password.expose())
+                    .await?,
+            )?
         } else {
             match authority
                 .sign_in_password(identifier, request.password.expose())
@@ -1010,16 +1023,48 @@ fn identifier<'a>(
         .map_err(|_| ContractError::InvalidIdentifier)
 }
 
-/// `password/sign-in` with `purpose: staff` (#747 Q14): only the first factor. A verified
-/// password mails a code and answers with its handle; it never issues a session.
-async fn staff_first_factor(
-    authority: &Authority,
-    identifier: RawIdentifier<'_>,
-    password: &str,
-) -> Result<SignInPasswordResponse, ContractError> {
-    match authority.start_staff_sign_in(identifier, password).await? {
+async fn staff_reauthentication(
+    State(state): State<IdentityState>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: crate::contract::StaffReauthenticationRequest =
+            wire::read_body_with_limit::<
+                crate::contract::StaffReauthenticationRequest,
+                rpc_pb::StaffReauthenticationRequest,
+                _,
+            >(&headers, body, MAX_PASSWORD_BODY_BYTES, TryInto::try_into)
+            .await?;
+        let identifier = identifier(request.email.as_ref(), request.username.as_ref())?;
+        let answer = staff_first_factor(
+            state
+                .inner
+                .authority
+                .start_staff_reauthentication(
+                    request.credential.expose(),
+                    identifier,
+                    request.password.expose(),
+                )
+                .await?,
+        )?;
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::SignInPasswordResponse::from,
+        ))
+    })
+    .await
+}
+
+fn staff_first_factor(start: StaffSignInStart) -> Result<SignInPasswordResponse, ContractError> {
+    match start {
+        StaffSignInStart::Rejected(StaffSignInRejection::CredentialRejected) => {
+            Err(ContractError::CredentialRejected)
+        }
         StaffSignInStart::SecondFactor { handle, expires_at } => {
-            tracing::info!(challenge = %handle.id, identifier = identifier.kind(), "staff password verified; second factor mailed");
+            tracing::info!(challenge = %handle.id, "staff password verified; second factor mailed");
             Ok(SignInPasswordResponse::SecondFactorRequired {
                 challenge: handle.encode(),
                 expires_at,
@@ -2350,6 +2395,7 @@ mod tests {
         );
         assert!(
             SignInCompleteRequest::try_from(rpc_pb::SignInCompleteRequest {
+                staff_credential: None,
                 challenge: Some("c".into()),
                 code: Some("000000".into()),
                 purpose: automation,
@@ -2468,6 +2514,7 @@ mod tests {
             check(
                 &format!("{name}.pb"),
                 &rpc_pb::SignInCompleteRequest {
+                    staff_credential: None,
                     challenge: Some(v["challenge"].as_str().unwrap().to_owned()),
                     code: Some(v["code"].as_str().unwrap().to_owned()),
                     purpose,
@@ -2591,6 +2638,16 @@ mod tests {
                 &rpc_pb::RegisterPasswordResponse::from(&v),
             );
         }
+        let proof: crate::contract::StaffReauthenticationRequest =
+            serde_json::from_value(fixture("password.staff_reauthentication.json")).unwrap();
+        check(
+            "password.staff_reauthentication.pb",
+            &rpc_pb::StaffReauthenticationRequest {
+                credential: Some(proof.credential.expose().into()),
+                password: Some(proof.password.expose().into()),
+                ..Default::default()
+            },
+        );
         for (name, purpose) in [
             ("password.sign_in.request", None),
             ("password.sign_in.request.email", None),
@@ -3132,6 +3189,7 @@ mod tests {
             pb_post(
                 "/identity/v1/sign-in/complete",
                 &rpc_pb::SignInCompleteRequest {
+                    staff_credential: None,
                     challenge: Some("fixture-challenge".into()),
                     code: Some("123456".into()),
                     purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
@@ -3222,6 +3280,15 @@ mod tests {
                     username: Some("writer_01".into()),
                     password: Some("fixture-password-value".into()),
                     registration_token: Some("vink_r1_fixture".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/staff-reauthentication",
+                &rpc_pb::StaffReauthenticationRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    password: Some("fixture-password-value".into()),
+                    ..Default::default()
                 },
                 "application/protobuf",
             ),

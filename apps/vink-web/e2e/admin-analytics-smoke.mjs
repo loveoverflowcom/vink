@@ -1015,7 +1015,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     await staff.click('#staff-logout');
     await waitOn(staff, "document.querySelector('#admin-session')?.dataset.state !== 'active'", 'signed out');
     await staff.goto(process.env.VINK_STAFF_ORIGIN + '/system/analytics');
-    await waitOn(staff, "Boolean(document.getElementById('staff-sign-in-username'))", 'sign-in gate on Thống kê');
+    await waitOn(staff, "Boolean(document.getElementById('staff-sign-in-email'))", 'sign-in gate on Thống kê');
     check(await staff.eval("!document.getElementById('analytics-page') && !document.getElementById('analytics-blocks')"),
       '#1030 AC-04: after signing out, Thống kê shows the sign-in gate and no number');
     await staffSignInFull(staff, account, ctx, 'staff mot again');

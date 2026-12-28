@@ -56,11 +56,24 @@ impl OwnProfile {
             // Without an answer the name and initials stay; no address is invented.
             if self.session.principal().as_deref() == Some(principal.as_str())
                 && let Ok(Some(member)) = reply
+                && member.principal_id == principal
             {
                 self.member.set(Some(member));
             }
         });
     }
+}
+
+/// A password-manager hint only: no name, no serialization and no private email read.
+#[component]
+pub fn PasswordHint() -> impl IntoView {
+    let own = OwnProfile::get();
+    let handle = move || {
+        own.member
+            .with(|m| m.as_ref()?.handle.as_ref().map(|h| format!("@{h}")))
+            .unwrap_or_default()
+    };
+    view! { <input type="hidden" autocomplete="username" prop:value=handle /> }
 }
 
 /// The signed-in Admin: avatar, name and, once read, `@địa chỉ`.

@@ -22,6 +22,7 @@ mod editorial;
 const STAFF_ORIGIN: &str = "http://staff.localhost";
 const STAFF_COOKIE: &str = "__Host-vink_staff_session";
 const STAFF_CHALLENGE: &str = "__Host-vink_staff_sign_in";
+const REAUTH: &str = "/api/v1/staff/auth/reauthentication";
 const SESSION: &str = "/api/v1/staff/auth/session";
 const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
 const PASSWORD: &str = "mat-khau-thu-744";
@@ -163,15 +164,43 @@ impl Flow<'_> {
     /// #747 Q14 two-factor sign-in at the Staff entrance: the password, then the code mailed
     /// for it. A refused first step is returned as is; otherwise the second step's reply and,
     /// when delivered, the session.
-    fn staff_login(&mut self, username: &str) -> Result<(Reply, Option<Staff>), String> {
+    fn staff_login(&mut self, identifier: &str) -> Result<(Reply, Option<Staff>), String> {
+        let field = if identifier.contains('@') {
+            "email"
+        } else {
+            "username"
+        };
+        self.staff_factors(
+            "/api/v1/staff/auth/login",
+            None,
+            &format!(r#"{{"{field}":"{identifier}","password":"{PASSWORD}"}}"#),
+        )
+    }
+
+    fn staff_factors(
+        &mut self,
+        path: &str,
+        staff: Option<&Staff>,
+        password_body: &str,
+    ) -> Result<(Reply, Option<Staff>), String> {
+        self.staff_factors_between(path, staff, password_body, || Ok(()))
+    }
+
+    fn staff_factors_between(
+        &mut self,
+        path: &str,
+        staff: Option<&Staff>,
+        password_body: &str,
+        between: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(Reply, Option<Staff>), String> {
         self.next_client();
+        let cookie = staff.map(Staff::cookie).unwrap_or_default();
+        let headers = [("Cookie", cookie.as_str())];
         let reply = self.staff_call(
             "POST",
-            "/api/v1/staff/auth/login",
-            &[],
-            Some(&format!(
-                r#"{{"username":"{username}","password":"{PASSWORD}"}}"#
-            )),
+            path,
+            if staff.is_some() { &headers } else { &[] },
+            Some(password_body),
         )?;
         if reply.status != 202 {
             return Ok((reply, None));
@@ -191,7 +220,12 @@ impl Flow<'_> {
             .to_string();
         self.secrets.push(handle.clone());
         let code = self.code(&handle)?;
-        let challenge = format!("{STAFF_CHALLENGE}={handle}");
+        between()?;
+        let mut challenge = format!("{STAFF_CHALLENGE}={handle}");
+        if staff.is_some() {
+            challenge.push_str("; ");
+            challenge.push_str(&cookie);
+        }
         let reply = self.staff_call(
             "POST",
             "/api/v1/staff/auth/sign-in/complete",
@@ -477,6 +511,25 @@ impl Flow<'_> {
             403,
             "reauthentication_required",
         )?;
+        for name in [
+            r#""username":"kiem_duyet_744""#,
+            r#""email":"kiem.duyet@vi-du.vn""#,
+        ] {
+            call(
+                "POST",
+                &format!("{path}/reauth"),
+                &format!(r#"{{{name},"password":"{PASSWORD}"}}"#),
+            )?
+            .expect("wrong last-seat identifier", 401, "invalid_credentials")?;
+            if sql(
+                &self.run.scratch.admin_app,
+                "SELECT count(*) FROM moderation_admin_seats",
+            )? != 1
+                || files()? != before
+            {
+                return Err("wrong Admin changed the seat or sent a code".into());
+            }
+        }
         let start = call(
             "POST",
             &format!("{path}/reauth"),
@@ -517,6 +570,90 @@ impl Flow<'_> {
             )? != 0
         {
             return Err("last-seat revocation left an admin seat or issued a session".into());
+        }
+        Ok(())
+    }
+
+    fn refused_reauthentication(&self, cookie: &str) -> Result<(), String> {
+        let mail = || {
+            sql(
+                &self.run.scratch.admin_identity,
+                "SELECT count(*) FROM mail_deliveries WHERE purpose='staff_sign_in'",
+            )
+        };
+        let before = mail()?;
+        self.staff_call(
+            "POST",
+            REAUTH,
+            &[("Cookie", cookie)],
+            Some(&format!(r#"{{"password":"{PASSWORD}"}}"#)),
+        )?
+        .expect("rejected Staff cookie", 401, "unauthenticated")?;
+        if mail()? != before {
+            return Err("invalid session sent Staff mail".into());
+        }
+        Ok(())
+    }
+
+    fn staff_password_budget(&mut self, staff: &Staff) -> Result<(), String> {
+        let cookie = staff.cookie();
+        let db = &self.run.scratch.admin_identity;
+        let before = sql(
+            db,
+            "SELECT count(*) FROM mail_deliveries WHERE purpose='staff_sign_in'",
+        )?;
+        for claim in ["username", "email", "account_id"] {
+            self.next_client();
+            self.staff_call(
+                "POST",
+                REAUTH,
+                &[("Cookie", &cookie)],
+                Some(&format!(r#"{{"{claim}":"other","password":"{PASSWORD}"}}"#)),
+            )?
+            .expect(
+                "no selector at Staff reauthentication",
+                422,
+                "validation_failed",
+            )?;
+        }
+        for attempt in 0..12 {
+            self.next_client();
+            let reply = if attempt % 2 == 0 {
+                self.staff_call(
+                    "POST",
+                    REAUTH,
+                    &[("Cookie", &cookie)],
+                    Some(r#"{"password":"not-the-password"}"#),
+                )?
+            } else {
+                self.staff_call(
+                    "POST",
+                    "/api/v1/staff/auth/login",
+                    &[],
+                    Some(r#"{"email":"quan.tri@vi-du.vn","password":"not-the-password"}"#),
+                )?
+            };
+            if attempt < 10 {
+                reply.expect("one shared password budget", 401, "invalid_credentials")?;
+            } else {
+                reply.expect("eleventh and twelfth attempts", 429, "rate_limited")?;
+            }
+            if !reply.cookies.is_empty() {
+                return Err("a refusal altered the Staff cookies".into());
+            }
+        }
+        if sql(
+            db,
+            "SELECT count(*) FROM mail_deliveries WHERE purpose='staff_sign_in'",
+        )? != before
+        {
+            return Err("invalid credentials sent Staff mail".into());
+        }
+        self.staff_state(staff)?
+            .expect("session after wrong passwords", 200, "active")?;
+        if sql(db, "UPDATE password_login_attempts SET created_at = clock_timestamp() - interval '901 seconds'
+               WHERE account_id = (SELECT account_id FROM account_emails WHERE address='quan.tri@vi-du.vn')")? != 10 {
+            return Err("password budget did not count exactly ten checks".into());
         }
         Ok(())
     }
@@ -705,7 +842,7 @@ impl Flow<'_> {
         if staff.is_some() || self.active_staff_rows()? != 0 {
             return Err("an email code alone opened a staff session".into());
         }
-        let (reply, staff) = self.staff_login("quan_tri_744")?;
+        let (reply, staff) = self.staff_login("quan.tri@vi-du.vn")?;
         reply.expect(
             "admin staff sign-in (password + email code)",
             200,
@@ -784,7 +921,21 @@ impl Flow<'_> {
             )),
         )?
         .expect("stale session pauses automation (MOD-14)", 200, "paused")?;
-        let (reply, fresh) = self.staff_login("quan_tri_744")?;
+        let (legacy, renewed) = self.staff_factors(
+            "/api/v1/staff/auth/login",
+            Some(&staff),
+            &format!(r#"{{"username":"quan_tri_744","password":"{PASSWORD}"}}"#),
+        )?;
+        legacy.expect("legacy Admin step-up via login", 200, "recent_until")?;
+        self.refused_reauthentication(&staff.cookie())?;
+        let staff = renewed.ok_or("legacy Admin reauthentication issued no session")?;
+        self.staff_password_budget(&staff)?;
+        let (reply, fresh) = self.staff_factors(
+            REAUTH,
+            Some(&staff),
+            &format!(r#"{{"password":"{PASSWORD}"}}"#),
+        )?;
+        self.refused_reauthentication(&staff.cookie())?;
         reply.expect("reauthentication", 200, "recent_until")?;
         let fresh = fresh.ok_or("no staff session after reauthentication")?;
         self.staff_call(
@@ -851,6 +1002,8 @@ impl Flow<'_> {
             "unauthenticated",
         )?;
         let product_as_staff = format!("{STAFF_COOKIE}={}", product.session);
+        self.refused_reauthentication(&product_as_staff)?;
+        self.refused_reauthentication(&product.cookie())?;
         exchange(
             self.port,
             "GET",
@@ -986,6 +1139,24 @@ impl Flow<'_> {
         println!("Staff HTTP removed last seat; zero confirmed; operator CLI restored one seat.");
         self.staff_state(&staff)?
             .expect("seat re-added", 200, "active")?;
+        // Eligibility at step one cannot grant a new session after losing the seat.
+        let active_before = self.active_staff_rows()?;
+        let (reply, issued) = self.staff_factors_between(
+            REAUTH,
+            Some(&staff),
+            &format!(r#"{{"password":"{PASSWORD}"}}"#),
+            || app_cli(&["admin", "remove", &admin, "Mất ghế giữa hai bước"]).map(|_| ()),
+        )?;
+        reply.expect("seat removed between factors", 403, "staff_ineligible")?;
+        if issued.is_some()
+            || self.active_staff_rows()? != active_before
+            || sql(&s.admin_app, "SELECT count(*) FROM moderation_admin_seats")? != 0
+        {
+            return Err(
+                "a removed seat received a session or changed while entering the code".into(),
+            );
+        }
+        app_cli(&["admin", "add", &admin, "Khôi phục sau khi kiểm bước hai"])?;
         app_cli(&["principal", "suspend", &admin, "#744", "E2E"])?;
         self.staff_state(&staff)?
             .expect("suspended admin", 200, "ineligible")?;
@@ -1085,6 +1256,7 @@ impl Flow<'_> {
             401,
             "unauthenticated",
         )?;
+        self.refused_reauthentication(&staff.cookie())?;
         Ok(())
     }
 }

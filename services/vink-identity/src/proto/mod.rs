@@ -304,6 +304,10 @@ impl TryFrom<rpc_pb::SignInCompleteRequest> for SignInCompleteRequest {
 
     fn try_from(req: rpc_pb::SignInCompleteRequest) -> Result<Self, Self::Error> {
         Ok(Self {
+            staff_credential: req
+                .staff_credential
+                .map(|c| req_credential(Some(c)))
+                .transpose()?,
             challenge: req_bounded(req.challenge)?,
             code: req_bounded(req.code)?,
             purpose: parse_purpose(req.purpose)?,
@@ -530,6 +534,21 @@ impl From<&RegisterPasswordResponse> for rpc_pb::RegisterPasswordResponse {
         Self {
             outcome: Some(outcome),
         }
+    }
+}
+
+impl TryFrom<rpc_pb::StaffReauthenticationRequest>
+    for crate::contract::StaffReauthenticationRequest
+{
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::StaffReauthenticationRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            credential: req_credential(req.credential)?,
+            password: req_bounded(req.password)?,
+            email: opt_bounded(req.email)?,
+            username: opt_bounded(req.username)?,
+        })
     }
 }
 

@@ -25,16 +25,16 @@ export async function setInput(page, selector, value) {
 }
 
 export async function staffSignInFull(page, staffAccount, ctx, label = 'staff') {
-  await page.waitFor(q('#staff-sign-in-username'), `${label} sign-in password step`);
+  await page.waitFor(q('#staff-sign-in-email'), `${label} sign-in password step`);
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await fill(page, '#staff-sign-in-username', staffAccount.username);
+  await fill(page, '#staff-sign-in-email', staffAccount.email);
   await fill(page, '#staff-sign-in-password', staffAccount.password);
   const ok = await page.eval(
-    `document.querySelector('#staff-sign-in-username')?.value === ${JSON.stringify(staffAccount.username)} && ` +
+    `document.querySelector('#staff-sign-in-email')?.value === ${JSON.stringify(staffAccount.email)} && ` +
     `document.querySelector('#staff-sign-in-password')?.value === ${JSON.stringify(staffAccount.password)}`
   );
   if (!ok) {
-    await fill(page, '#staff-sign-in-username', staffAccount.username);
+    await fill(page, '#staff-sign-in-email', staffAccount.email);
     await fill(page, '#staff-sign-in-password', staffAccount.password);
   }
   await page.click('#staff-sign-in-submit');
@@ -45,15 +45,9 @@ export async function staffSignInFull(page, staffAccount, ctx, label = 'staff') 
 }
 
 async function adminReauthDialog(page, staffAccount, ctx) {
-  await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-username'), 'reauth dialog password step');
+  await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-password'), 'reauth dialog password step');
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await fill(page, '#reauth-username', staffAccount.username);
   await fill(page, '#reauth-password', staffAccount.password);
-  const usernameOk = await page.eval(`document.querySelector('#reauth-username')?.value === ${JSON.stringify(staffAccount.username)}`);
-  if (!usernameOk) {
-    await fill(page, '#reauth-username', staffAccount.username);
-    await fill(page, '#reauth-password', staffAccount.password);
-  }
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth dialog OTP step');
   await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, staffAccount.email, ctx.seen));

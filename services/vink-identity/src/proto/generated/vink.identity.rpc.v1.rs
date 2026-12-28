@@ -136,6 +136,9 @@ pub struct SignInCompleteRequest {
     pub code: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(enumeration = "SessionPurpose", optional, tag = "3")]
     pub purpose: ::core::option::Option<i32>,
+    /// Required to redeem a session-bound Staff challenge.
+    #[prost(string, optional, tag = "4")]
+    pub staff_credential: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SignInAuthenticated {
@@ -370,6 +373,19 @@ pub struct SignInPasswordRequest {
     #[prost(enumeration = "SessionPurpose", optional, tag = "3")]
     pub purpose: ::core::option::Option<i32>,
     /// Verified email address, at most 254 bytes.
+    #[prost(string, optional, tag = "4")]
+    pub email: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Request payload for POST /identity/v1/password/staff-reauthentication.
+/// A legacy identifier is an additional match condition, never an account selector.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct StaffReauthenticationRequest {
+    #[prost(string, optional, tag = "1")]
+    pub credential: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "2")]
+    pub password: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "4")]
     pub email: ::core::option::Option<::prost::alloc::string::String>,
 }

@@ -3469,10 +3469,18 @@ mod identity_tests {
             assert_eq!(got, status, "{username}");
             assert!(set_cookies(&headers).is_empty(), "{username}");
         }
-        // The Staff entrance takes an email only from #1359 on.
+        // A named email and a legacy username both start exactly one challenge.
         let by_email = r#"{"email":"admin@vi-du.vn","password":"long enough password"}"#;
         let (got, _, _) = call(&router, "POST", login, &[STAFF], Some(by_email)).await;
-        assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(got, StatusCode::ACCEPTED);
+        for body in [
+            r#"{"password":"long enough password"}"#,
+            r#"{"password":"long enough password","username":"admin","email":"admin@vi-du.vn"}"#,
+        ] {
+            let (status, headers, _) = call(&router, "POST", login, &[STAFF], Some(body)).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(set_cookies(&headers).is_empty());
+        }
         // An Identity that predates Staff MFA issues a session for the password alone: the App
         // revokes it, delivers nothing and answers a dependency error.
         let (got, headers, _) = call(

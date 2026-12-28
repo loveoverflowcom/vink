@@ -477,7 +477,12 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261222000000, 20261223000000, 20261228000000]
+        [
+            20261222000000,
+            20261223000000,
+            20261228000000,
+            20261228010000
+        ]
     );
     let relink = rig.start_and_consume().await;
     assert!(matches!(

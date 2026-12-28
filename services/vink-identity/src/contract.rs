@@ -345,6 +345,7 @@ pub struct ChallengeIssued {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignInCompleteRequest {
+    pub staff_credential: Option<Credential>,
     pub challenge: Bounded<256>,
     pub code: Bounded<16>,
     #[serde(default)]
@@ -542,6 +543,16 @@ pub enum RegisterPasswordRejection {
     UsernameTaken,
     RegistrationSessionExpired,
     EmailAlreadyRegistered,
+}
+
+/// POST /identity/v1/password/staff-reauthentication. Optional names only constrain a legacy proof.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StaffReauthenticationRequest {
+    pub credential: Credential,
+    pub password: Bounded<MAX_PASSWORD_FIELD_BYTES>,
+    pub email: Option<Bounded<MAX_EMAIL_FIELD_BYTES>>,
+    pub username: Option<Bounded<64>>,
 }
 
 /// Body of `POST /identity/v1/password/sign-in`. `purpose` as in [`SignInCompleteRequest`]:

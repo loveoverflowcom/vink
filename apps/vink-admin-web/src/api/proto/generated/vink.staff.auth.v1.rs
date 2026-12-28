@@ -3,9 +3,18 @@
 /// Credentials travel in the request only; the host-only cookie carries the challenge.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct LoginRequest {
+    /// Deprecated bridge. Login needs exactly one identifier. Last-seat may omit both.
     #[prost(string, optional, tag = "1")]
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "2")]
+    pub password: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub email: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// POST /api/v1/staff/auth/reauthentication. The Staff cookie selects the account.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReauthenticationRequest {
+    #[prost(string, optional, tag = "1")]
     pub password: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// RFC 3339 UTC. The challenge is never part of the response body.

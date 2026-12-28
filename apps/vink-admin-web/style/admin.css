@@ -116,6 +116,28 @@ body {
 }
 
 .vk-admin-sign-in > .vk-ui-compact-stepper { flex-wrap: wrap; margin-block-end: var(--vk-space-2); }
+.vk-admin-seat-proof {
+  box-sizing: border-box;
+  inline-size: min(100%, 26.25rem);
+  margin-inline: auto;
+  background: var(--vk-surface-container-high);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border-radius: var(--vk-radius-xl);
+  overflow-wrap: anywhere;
+}
+.vk-admin-seat-task {
+  margin: 0;
+  padding: var(--vk-space-4);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-surface-container);
+}
+.vk-admin-seat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--vk-space-2);
+}
+.vk-admin-seat-actions button { min-inline-size: 0; white-space: normal; }
 .vk-admin-person + .vk-admin-sign-in { margin-block-start: var(--vk-space-4); }
 
 .vk-admin-auth-heading {

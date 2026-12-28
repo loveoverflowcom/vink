@@ -5,8 +5,7 @@ dùng hợp đồng này. [#747](https://github.com/loveoverflowcom/vink/issues/
 phiên và các gate sản phẩm. Ứng dụng [Vink Admin](../../../apps/vink-admin-web/README.md) thay consumer
 kiểm thử của #746, đăng nhập hai yếu tố, phiên 8 giờ và xác thực lại thao tác nhạy cảm (mục 3).
 Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục 7.
-[LayoutSpec xác thực Admin D0 r4](admin-auth-design.md) mô tả các bước nhập, cổng phiên và xác thực lại.
-Chủ sản phẩm duyệt đúng revision và SHA-256 tại [PR #961](https://github.com/loveoverflowcom/vink/pull/961).
+[LayoutSpec xác thực Admin](admin-auth-design.md) ghi duyệt D0 r4 và cập nhật R3 cho #1359.
 
 | Quyết định hiện hành | Trạng thái |
 | --- | --- |
@@ -15,7 +14,7 @@ Chủ sản phẩm duyệt đúng revision và SHA-256 tại [PR #961](https://g
 | #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
 | #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
 | [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PENDING` (chủ sản phẩm chọn ngày 02/12/2026, chưa ký đúng revision/SHA-256) |
-| [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) — đăng nhập bằng email + mật khẩu, rồi mã email; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (26/12/2026). Code và [LayoutSpec r4](admin-auth-design.md) còn dùng tên đăng nhập; LayoutSpec đã duyệt theo SHA-256 nên cần revision mới, làm ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359) |
+| [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) — đăng nhập bằng email + mật khẩu, rồi mã email; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (26/12/2026). Đã áp dụng ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359) |
 | O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
 
 ## 1. Ai xác thực, ai quyết định
@@ -68,7 +67,8 @@ từ DEFAULT, đúng hợp đồng "chỉ phiên cũ từ migration tin cậy ti
 - Cửa Staff chỉ có khi đặt `VINK_STAFF_ORIGIN` (host khác `VINK_PUBLIC_ORIGIN`, cần Identity,
   cấm cùng `VINK_DEV_PRINCIPAL`). Route tạo phiên mới còn cần `VINK_STAFF_SIGN_IN`
   (mặc định `enabled` ở local, `disabled` ở production).
-- Route: `POST /api/v1/staff/auth/login` (yếu tố 1), `POST /api/v1/staff/auth/sign-in/complete`
+- Route: `POST /api/v1/staff/auth/login` (đăng nhập) hoặc
+  `POST /api/v1/staff/auth/reauthentication` (xác thực lại), `POST /api/v1/staff/auth/sign-in/complete`
   (yếu tố 2), `GET|DELETE /api/v1/staff/auth/session`
   ([hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#staff-entrance-744)).
   Không còn đăng nhập Staff chỉ bằng mã email.
@@ -106,6 +106,27 @@ Thứ tự ở mỗi request Staff: carrier → Identity `verify(staff)` → bin
 (`admin_seat_now`, đọc dòng của actor). Identity từ chối là `anonymous`; App từ chối là
 `ineligible`/`403`; Identity, directory hoặc DB không trả lời là `503`.
 
+### Đường xác thực lại (#1359, CHOICE-01 A)
+
+| Đường | Thiếu cookie Staff | Có cookie Staff hợp lệ |
+| --- | --- | --- |
+| A · `login` | Cần một trong `email` và `username`, kèm mật khẩu | Cùng quy tắc, thay phiên cũ khi hoàn tất. Client cũ vẫn dùng đường này để đăng nhập lại |
+| A · `reauthentication` | `401 unauthenticated`, kể cả khi chỉ có phiên Product | Kiểm quyền Admin hiện tại rồi gửi mật khẩu và credential đến RPC `password/staff-reauthentication` |
+| B · dùng chung `login`, có định danh | Đăng nhập | Đăng nhập |
+| B · dùng chung `login`, thiếu định danh | Thiếu trường | Đổi thành xác thực lại |
+
+Chọn A để mỗi request thiếu định danh tại `login` luôn là lỗi. Ở đường mới, JSON thêm trường bị
+từ chối, Protobuf bỏ qua trường chưa biết. Identity lấy tài khoản từ phiên Staff còn hiệu lực.
+Đường ghế cuối giữ URL cũ, kiểm thêm đúng ghế và đúng phiên. Định danh cũ nếu có phải khớp
+chủ phiên ngay ở bước một. Sai trả `401 invalid_credentials`, giữ phiên, không gửi mã.
+Các đường dùng chung ngân sách theo tài khoản của Identity, tối đa 10 lần kiểm tra mật khẩu
+trong 15 phút. Đúng mật khẩu đặt lại bộ đếm. App còn có giới hạn riêng theo mạng.
+
+Mã xác thực lại gắn với `staff_session_id`. Yêu cầu mới cùng phiên đóng mã trước. Khi đổi mã lấy
+phiên, App trình lại credential cho Identity. Identity kiểm phiên, mật khẩu và email dưới khóa.
+Phiên hết hạn hoặc bị thu hồi không thể hoàn tất. App kiểm tư cách Admin lần nữa trước khi giao
+cookie. Hết phiên cần đăng nhập đầy đủ. Việc đã xác nhận chỉ tiếp tục một lần cho cùng principal.
+
 ## 4. Ma trận chấp nhận
 
 | Bề mặt | Purpose | Vai trò hiện hành | Capability | Target | Kết quả |
@@ -129,7 +150,13 @@ cũ để cho phép.
 
 ## 5. Nâng cấp, dừng phát hành, rollback
 
-**Nâng cấp** (mọi bước giữ Product chạy):
+**#1359**. Chạy migration `20261228010000_staff_reauthentication` trước, thay mọi Identity rồi
+App rồi Admin. Duy trì `username` đến hết 30 ngày sau khi cả Web và Admin mới cùng chạy trên
+production. Không dùng ngày merge làm mốc. Để lùi, dừng nhận yêu cầu Staff, lùi Admin và App,
+đóng toàn bộ challenge gắn phiên bằng [migration ngược](../../../services/vink-identity/migrations-rollback/20261228010000_staff_reauthentication.down.sql)
+khi Identity đã dừng, rồi mới chạy verifier cũ. Verifier cũ không kiểm được ràng buộc phiên.
+
+**Nâng cấp ban đầu #744** (mọi bước giữ Product chạy):
 
 1. Sao lưu Identity theo [owner PostgreSQL](../../../services/postgres/README.md).
 2. Chạy `vink-identity migrate` (migration `20261210000000_session_purpose`). Phiên cũ thành

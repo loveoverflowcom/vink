@@ -45,6 +45,28 @@ pub use automation::{
 pub use deletion::{LegacyReviewError, review_legacy_email_accounts};
 pub use external::unlink_external_identity;
 
+// Lock after the account / challenge. Evaluate expiry after any wait for a revoker.
+async fn lock_live_staff_session(
+    tx: &mut Transaction<'_, Postgres>,
+    account: Uuid,
+    id: Uuid,
+) -> Result<bool, StoreError> {
+    let expires: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT expires_at FROM sessions WHERE id = $1 AND account_id = $2
+           AND purpose = 'staff' AND revoked_at IS NULL FOR UPDATE",
+    )
+    .bind(id)
+    .bind(account)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(
+        sqlx::query_scalar("SELECT COALESCE($1::timestamptz > clock_timestamp(), false)")
+            .bind(expires)
+            .fetch_one(&mut **tx)
+            .await?,
+    )
+}
+
 enum ChallengeScope {
     SignIn,
     DeleteAccount(Option<Uuid>),
@@ -644,9 +666,43 @@ impl AccountStore {
         identifier: &SignInIdentifier,
         raw_password: &str,
     ) -> Result<StaffSignInStart, StoreError> {
+        self.staff_password(
+            &PasswordSubject::Named(identifier.clone()),
+            raw_password,
+            None,
+        )
+        .await
+    }
+
+    /// Resolve the subject before spending its budget. An old client's identifier is only
+    /// a constraint on that same account, including under the final password lock.
+    pub async fn start_staff_reauthentication(
+        &self,
+        credential: &str,
+        identifier: Option<SignInIdentifier>,
+        password: &str,
+    ) -> Result<StaffSignInStart, StoreError> {
+        let Ok(session) = self.verify_for(credential, SessionPurpose::Staff).await? else {
+            return Ok(StaffSignInStart::Rejected(
+                StaffSignInRejection::CredentialRejected,
+            ));
+        };
+        let subject = PasswordSubject::Session {
+            account: session.account_id,
+            identifier,
+        };
+        self.staff_password(&subject, password, Some(session.session_id))
+            .await
+    }
+
+    async fn staff_password(
+        &self,
+        subject: &PasswordSubject,
+        raw_password: &str,
+        session_id: Option<Uuid>,
+    ) -> Result<StaffSignInStart, StoreError> {
         let reject = |reason| Ok(StaffSignInStart::Rejected(reason));
-        let subject = PasswordSubject::Named(identifier.clone());
-        let proof = match self.verify_password(&subject, raw_password).await? {
+        let proof = match self.verify_password(subject, raw_password).await? {
             Ok(proof) => proof,
             Err(PasswordSignInRejection::InvalidCredentials) => {
                 return reject(StaffSignInRejection::InvalidCredentials);
@@ -664,7 +720,8 @@ impl AccountStore {
         }
         let account_id = proof.account_id;
         let mut tx = self.pool.begin().await?;
-        let Some(disabled) = lock_proven_account(&mut tx, &proof, Some(identifier)).await? else {
+        let Some(disabled) = lock_proven_account(&mut tx, &proof, subject.identifier()).await?
+        else {
             tx.rollback().await?;
             return reject(StaffSignInRejection::InvalidCredentials);
         };
@@ -701,6 +758,28 @@ impl AccountStore {
                 true,
             )
             .await?;
+        if let (Some(id), ChallengeOutcome::Issued { handle, .. }) = (session_id, &outcome) {
+            // Account lock serializes two tabs. A throttled send never invalidates a usable
+            // challenge. The outbox entry and both updates roll back if revocation won.
+            sqlx::query(
+                "UPDATE email_challenges SET consumed_at = clock_timestamp()
+                          WHERE account_id = $1 AND staff_session_id = $2 AND consumed_at IS NULL",
+            )
+            .bind(account_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query("UPDATE email_challenges SET staff_session_id = $1 WHERE id = $2")
+                .bind(id)
+                .bind(handle.id)
+                .execute(&mut *tx)
+                .await?;
+            if !lock_live_staff_session(&mut tx, account_id, id).await? {
+                tx.rollback().await?;
+                self.release_attempt(proof.attempt).await;
+                return reject(StaffSignInRejection::CredentialRejected);
+            }
+        }
         tx.commit().await?;
         self.issued(&outcome);
         Ok(match outcome {
@@ -722,6 +801,16 @@ impl AccountStore {
         handle: &ChallengeHandle,
         code: &Code,
     ) -> Result<SignInOutcome, StoreError> {
+        self.complete_staff_challenge(handle, code, None).await
+    }
+
+    /// A session-bound OTP cannot be transferred, even to another session of the same Admin.
+    pub async fn complete_staff_challenge(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+        credential: Option<&str>,
+    ) -> Result<SignInOutcome, StoreError> {
         let closed = Ok(SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed));
         let mut tx = self.pool.begin().await?;
         let account: Option<Uuid> = sqlx::query_scalar(
@@ -740,7 +829,7 @@ impl AccountStore {
         let row = sqlx::query(
             "SELECT c.code_hash, c.failed_attempts, c.consumed_at IS NOT NULL AS consumed,
                     c.expires_at <= clock_timestamp() AS expired,
-                    c.staff_password_version, c.staff_email_generation,
+                    c.staff_password_version, c.staff_email_generation, c.staff_session_id,
                     (e.address = c.address AND e.generation = c.staff_email_generation)
                         IS TRUE AS same_address
                FROM email_challenges c
@@ -755,6 +844,26 @@ impl AccountStore {
         let Some(row) = row else {
             return closed;
         };
+        // Reject a missing or replaced session before consuming any of the code attempts.
+        if let Some(id) = row.try_get::<Option<Uuid>, _>("staff_session_id")? {
+            let Some(credential) = credential
+                .and_then(SessionCredential::parse)
+                .filter(|value| value.purpose() == SessionPurpose::Staff)
+            else {
+                return closed;
+            };
+            let matches: bool = sqlx::query_scalar(
+                "SELECT EXISTS(
+                SELECT 1 FROM sessions WHERE id = $1 AND token_hash = $2)",
+            )
+            .bind(id)
+            .bind(credential.hash().as_slice())
+            .fetch_one(&mut *tx)
+            .await?;
+            if !matches || !lock_live_staff_session(&mut tx, account_id, id).await? {
+                return closed;
+            }
+        }
         if let Some(rejection) = self.attempt(&mut tx, handle, code, &row).await? {
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(rejection));
