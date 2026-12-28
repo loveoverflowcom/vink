@@ -540,7 +540,7 @@ tách cursor Staff và Product kể cả khi cùng một người dùng hai phi�
 
 - Khi mở lại ca trên bản đang chờ ở mức Admin, `open_work_case` trả ca do Moderator giữ về
   hàng chờ, xóa thông tin nhận và tăng phiên bản ngay trong giao dịch nộp bài. Trả ca và
-  chuyển cấp giữ nguyên mức theo mặc định N12. Lệnh cũ kiểm lại sau khi lấy khóa tác phẩm.
+  chuyển cấp giữ nguyên mức theo N12. Lệnh cũ kiểm lại sau khi lấy khóa tác phẩm.
 - Product nhận `404` cho ca chờ Admin, kể cả khi mở can thiệp hoặc đọc ảnh. Ngoại lệ Q5 chỉ
   áp dụng cho ca can thiệp đang mở trên đúng bản công khai. Moderator được từ chối có lý do,
   không được duyệt lại bản đó. Lịch sử ca Admin đã kết luận vẫn ẩn khi tác phẩm công khai.
@@ -553,8 +553,8 @@ tách cursor Staff và Product kể cả khi cùng một người dùng hai phi�
 
 ### Từ chối bài bot vì lý do biên tập (#1285)
 
-[MOD-17](README.md#mod-17) và Q8 tách biên tập khỏi chính sách. App áp dụng mặc định
-[N6, N7, N13](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) trong khi
+[MOD-17](README.md#mod-17) và Q8 tách biên tập khỏi chính sách. App áp dụng N13 đã chốt và mặc định
+[N6, N7](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) trong khi
 hai đề xuất `VDR-BOT-ACCOUNT@r2` và `VDR-REVIEW-LEVEL@r1` còn `PENDING`.
 
 - Khi kết luận, App kiểm loại tài khoản của chủ bài và trạng thái đúng revision trong giao dịch.

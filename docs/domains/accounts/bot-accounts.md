@@ -9,7 +9,7 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App nhận token bot ở đúng 12 thao tác khi `VINK_AUTOMATION=enabled`, mặc định tắt ([#1280](https://github.com/loveoverflowcom/vink/issues/1280), [mục 3](#app-xử-lý-token-bot)). Ấn loại bot khỏi người nhận ở mọi đường dựng điểm và đường đọc ([#1295](https://github.com/loveoverflowcom/vink/issues/1295), [mục 5](#ấn)). `persistence-api` + worker cho mức duyệt tối thiểu đơn điệu theo tác phẩm (`min_review_level`/`review_level`), đưa bài bot vào hàng chờ người, cô lập evaluator và chặn con trỏ `publications` thiếu cấp ([#1282](https://github.com/loveoverflowcom/vink/issues/1282)). Ca mức `admin` ẩn khỏi Product và được trả về hàng chờ khi nâng mức ([#1283](https://github.com/loveoverflowcom/vink/issues/1283)). Đình chỉ bot tạm dừng mọi lần duyệt đăng ([#1284](https://github.com/loveoverflowcom/vink/issues/1284)). App ghi lý do biên tập, chặn phản đối và lọc thông báo cho bot ([#1285](https://github.com/loveoverflowcom/vink/issues/1285), mặc định N6, N7, N13 còn chờ ký). App áp dụng mặc định Q2 và hạn mức Q4 khi nộp bài ([#1286](https://github.com/loveoverflowcom/vink/issues/1286), [mục 4](#4-hạn-mức)). Hạn mức trong ngữ cảnh, nhãn và bộ lọc Thống kê vẫn `NOT_IMPLEMENTED` |
+| Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App nhận token bot ở đúng 12 thao tác khi `VINK_AUTOMATION=enabled`, mặc định tắt ([#1280](https://github.com/loveoverflowcom/vink/issues/1280), [mục 3](#app-xử-lý-token-bot)). Ấn loại bot khỏi người nhận ở mọi đường dựng điểm và đường đọc ([#1295](https://github.com/loveoverflowcom/vink/issues/1295), [mục 5](#ấn)). `persistence-api` + worker cho mức duyệt tối thiểu đơn điệu theo tác phẩm (`min_review_level`/`review_level`), đưa bài bot vào hàng chờ người, cô lập evaluator và chặn con trỏ `publications` thiếu cấp ([#1282](https://github.com/loveoverflowcom/vink/issues/1282)). Ca mức `admin` ẩn khỏi Product và được trả về hàng chờ khi nâng mức ([#1283](https://github.com/loveoverflowcom/vink/issues/1283)). Đình chỉ bot tạm dừng mọi lần duyệt đăng ([#1284](https://github.com/loveoverflowcom/vink/issues/1284)). App ghi lý do biên tập, chặn phản đối và lọc thông báo cho bot ([#1285](https://github.com/loveoverflowcom/vink/issues/1285), N13 đã chốt, mặc định N6 và N7 còn chờ). App áp dụng mặc định Q2 và hạn mức Q4 khi nộp bài ([#1286](https://github.com/loveoverflowcom/vink/issues/1286), [mục 4](#4-hạn-mức)). Hạn mức trong ngữ cảnh, nhãn và bộ lọc Thống kê vẫn `NOT_IMPLEMENTED` |
 | Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API. [PR #1332](https://github.com/loveoverflowcom/vink/pull/1332) và [#1279](https://github.com/loveoverflowcom/vink/issues/1279) ghi kết quả kiểm token ở Identity và client App |
 
 **Loại tài khoản trong API.** [#1288](https://github.com/loveoverflowcom/vink/issues/1288) đã có dữ liệu
@@ -52,9 +52,14 @@ khác của chủ sản phẩm thắng mặc định.
 | N9 | Người vận hành cấp, giữ, đổi và thu hồi token. Chương trình bên ngoài dựa vào hạn trả về để nhắc trước 7 ngày. Token không tự gia hạn |
 | N11 | Thử một bot trước. Hệ thống hỗ trợ nhiều bot, mỗi bot có hạn mức riêng |
 
+| Mã | Đã chốt riêng ngày 28/12/2026 khi duyệt [LayoutSpec phần bot của Vink Admin](../moderation/admin-layout-spec.md#trạng-thái-duyệt-phần-bot) |
+| --- | --- |
+| Q1 | Nhãn dùng chữ “Bot”, khác huy hiệu Moderator |
+| N12 | Chuyển cấp hoặc trả ca chỉ thay đổi điều phối. Không hạ hay tự nâng mức đã lưu của tác phẩm |
+| N13 | Lý do biên tập chỉ dùng để từ chối bản đang chờ. Thu hồi bản đang công khai vẫn cần lý do chính sách |
+
 | Mã | Đề xuất, chờ chủ sản phẩm |
 | --- | --- |
-| Q1 | Nhãn “Bot” khác huy hiệu Moderator. Nếu độc giả khó hiểu nhãn ngắn, phương án thay thế là “Tài khoản tự động” |
 | Q2 | V1 chỉ bot dùng `review_level`. Thành viên không gửi trường này thì giữ luồng cũ, gửi trường này thì nhận `403` |
 | N1 | Người vận hành đặt bút danh, giới thiệu và ảnh qua lệnh dùng chung luồng hồ sơ. Handle sinh tự động kèm hậu tố ngẫu nhiên |
 | N2 | Hồ sơ ghi ai vận hành, mức hỗ trợ thực tế của AI và việc có người duyệt |
@@ -65,8 +70,6 @@ khác của chủ sản phẩm thắng mặc định.
 | N7 | Bot sửa và nộp bản mới, không mở phản đối. Cả trạng thái xuất bản và lịch sử quyết định trả `can_appeal=false` cho bot. Quyền của thành viên theo [MOD-10](../moderation/README.md#mod-10) giữ nguyên |
 | N8 | Bot chỉ chuyển bài về riêng tư, không xóa vĩnh viễn |
 | N10 | Tách đánh giá pháp lý về tin tức, thông báo AI và điều khoản khỏi phần tài khoản chung. Chờ đánh giá chuyên môn trước khi vận hành bot tin tức |
-| N12 | Chuyển cấp hoặc trả ca chỉ thay đổi điều phối. Không hạ hay tự nâng mức đã lưu của tác phẩm |
-| N13 | Lý do biên tập chỉ dùng để từ chối bản đang chờ. Thu hồi bản đang công khai vẫn cần lý do chính sách |
 | N16 | Bài và hồ sơ bot vẫn vào sitemap. Dữ liệu có cấu trúc không khai bot là `Person` |
 
 **Ảnh mặc định đã chốt riêng ngày 25/12/2026.** Theo [bổ sung cho N1](https://github.com/loveoverflowcom/vink/issues/1269#issuecomment-8030591600),

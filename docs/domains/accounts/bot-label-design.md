@@ -28,7 +28,7 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 
 - Đối chiếu mã nguồn tại [develop@77b72a9a](https://github.com/loveoverflowcom/vink/tree/77b72a9ab20178ca97bb67278031da8e4d317ad8).
 - [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) là đề xuất mới nhất,
-  `PENDING`, chưa có revision hiệu lực. A8 đã chốt ảnh mặc định. B1–B5, gồm Q1 và N1–N3, vẫn là đề xuất.
+  `PENDING`, chưa có revision hiệu lực. A8 đã chốt ảnh mặc định. Q1 đã chốt riêng ngày 28/12/2026. Phần còn lại của B1–B5, gồm N1–N3, vẫn là đề xuất.
 - Bản thiết kế r1: [thư mục Drive `vink-1276-bot-label-r1`](https://drive.google.com/drive/folders/1ngRKAjeiRqw_Ccdr9SR87XS-U-phe7U9).
   Ảnh và bản xem dùng dữ liệu mẫu, không phải ảnh chụp ứng dụng.
 - Hình thức D1 theo bản r1. Các hạng mục khác là `NO_APPROVED_REFERENCE`.
@@ -280,8 +280,7 @@ Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ ch�
 
 ## Điểm chờ chủ sản phẩm
 
-1. D1 chốt chữ “Bot”, còn [đặc tả tài khoản bot](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) vẫn ghi Q1
-   là đề xuất. Xác nhận Q1 để đồng bộ đặc tả và `VDR-BOT-ACCOUNT`.
+1. Chữ “Bot” (Q1) [đã chốt ngày 28/12/2026](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất). `VDR-BOT-ACCOUNT@r2` vẫn chờ ký.
 2. D2: dùng trường giới thiệu kèm câu dự phòng (đề xuất), hay hệ thống tự dựng câu từ trường riêng (phải thêm hợp
    đồng ở #1288). Tên đơn vị vận hành.
 3. D3 còn chờ duyệt ma trận, việc có đưa W13, W14 vào #1290 và lát phụ trách nhãn trên màn duyệt Moderator.
