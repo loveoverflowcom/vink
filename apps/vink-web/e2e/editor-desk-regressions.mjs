@@ -848,9 +848,11 @@ async function localStructure(page, { args, check }) {
   await page.key('ArrowDown', 1);
   check(await page.body() === moved, 'Alt+Down moves the full subtree, preserving link, poem and blanks');
   await selectSource(page, 0);
-  await page.key('z',page.mod);
+  await twoFrames(page);
+  await page.key('z', page.mod);
   check(await page.body() === original, 'one Undo restores original chapter order and bytes');
-  await page.key('z',page.mod | 8);
+  // A physical Shift+Z reports uppercase KeyboardEvent.key, including on Linux.
+  await page.key('Z', page.mod | 8);
   check(await page.body() === moved, 'one Redo restores the move');
   await dragBefore(page, moved.indexOf('## Bến cũ'), prefix.length);
   check(await page.body() === original, 'mouse drag reorders whole chapters without changing the nested poem');
