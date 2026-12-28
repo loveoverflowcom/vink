@@ -99,15 +99,19 @@ fun DiagnosticHost(model: PreviewModel) {
                     },
                     bar = { VinkBottomNavigation(sampleDestinations, current?.key, navigate) },
                 ) {
-                    // The paper and list own their scroll, so the toolbar and FAB stay in reach.
+                    // Give the paper, desk list and account form the remaining viewport above the bar.
                     val bounded = !controls && maxHeight >= 480.dp && (
-                        entry.id == "screen.editor" ||
+                        entry.id == "screen.editor" || entry.id == "screen.me" ||
                             (entry.id == "screen.desk" && config.scenario in listOf("default", "long"))
                     )
                     val scroll = rememberScrollState()
                     Column(
                         Modifier.fillMaxSize().then(if (bounded) Modifier else Modifier.verticalScroll(scroll))
-                            .padding(VinkDimens.Space4).testTag("diagnostic-root"),
+                            .padding(
+                                start = VinkDimens.Space4, top = VinkDimens.Space4, end = VinkDimens.Space4,
+                                bottom = if (bounded && entry.id == "screen.me") 0.dp else VinkDimens.Space4,
+                            )
+                            .testTag("diagnostic-root"),
                         verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
