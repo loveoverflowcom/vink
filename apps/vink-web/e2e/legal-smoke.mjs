@@ -30,7 +30,8 @@ export async function legalClosed(page, { args, check }) {
   await page.goto(`${args.base}/`);
   await page.waitFor(HYDRATED, 'Explore without the drafts');
   check(await page.eval(`document.querySelector('#about-vink').innerText.includes(${JSON.stringify(DESCRIBE)}) &&
-    !document.querySelector(${JSON.stringify(LINKS)})`), '#1238 Khám phá describes Vink and links no unapproved page');
+    document.querySelector('#about-vink .vk-brand__lockup') &&
+    !document.querySelector('.vk-about__links') && !document.querySelector(${JSON.stringify(LINKS)})`), '#1238 Khám phá describes Vink and links no unapproved page');
   await page.goto(`${args.base}/settings`);
   await page.waitFor(`${HYDRATED} && document.querySelector('#page-appearance')`, 'settings without the drafts');
   check(await page.eval(`!document.querySelector('#settings-about')`), '#1238 Cài đặt has no empty Về Vink group');
@@ -101,10 +102,56 @@ async function documents(page, { args, check, textContrast }) {
     '#1238 /privacy#google opens at the Google section');
 }
 
+// The rail changes the column independently of the viewport. Measure both groups in that column.
+async function footerLayout(page, check, prefix = '') {
+  for (const width of [320, 390, 768, 1440]) {
+    await page.viewport(width, 844);
+    for (const scale of [100, 150, 200]) for (const theme of ['light', 'dark']) {
+      const result = await page.eval(`(async () => {
+        const root = document.documentElement;
+        root.style.fontSize = '${scale}%';
+        root.dataset.theme = '${theme}';
+        await document.fonts.ready;
+        const footer = document.querySelector('#about-vink[data-nosnippet]');
+        const rect = selector => footer.querySelector(selector).getBoundingClientRect();
+        const box = footer.getBoundingClientRect(), intro = rect('.vk-about__intro'), group = rect('.vk-about__links');
+        const links = [...footer.querySelectorAll('a')], [terms, privacy] = links.map(a => a.getBoundingClientRect());
+        const style = getComputedStyle(footer), stacked = group.top >= intro.bottom;
+        const rem = parseFloat(getComputedStyle(root).fontSize);
+        const near = (a, b) => Math.abs(a - b) <= 1;
+        const transparent = el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)';
+        return {
+          flat: transparent(footer) && style.borderTopWidth === '1px' && style.borderRadius === '0px' &&
+            style.marginTop === '0px' && style.boxShadow === 'none' && links.every(a => transparent(a) && !a.children.length),
+          title: footer.querySelector('h2').textContent === 'Về Vink' && rect('h2').width <= 1 &&
+            footer.getAttribute('aria-labelledby') === footer.querySelector('h2').id,
+          text: near(rect('.vk-brand__lockup').width, 1.75 * rem) && style.fontWeight === '400' &&
+            parseFloat(style.fontSize) === 0.875 * rem && links.every(a => getComputedStyle(a).fontWeight === '500'),
+          fit: root.scrollWidth <= root.clientWidth && links.every(a => a.scrollWidth <= a.clientWidth + 1 &&
+            a.getBoundingClientRect().height >= 48 && a.getBoundingClientRect().right <= box.right + 1),
+          groups: stacked ? near(group.left, box.left) : intro.right <= group.left && near(group.right, box.right),
+          layout: stacked === (box.width < 44 * rem),
+          padding: near(parseFloat(style.paddingTop), (box.width < 44 * rem ? 1.25 : 1.5) * rem) &&
+            near(parseFloat(style.paddingBottom), (box.width < 44 * rem ? 0.5 : 1) * rem),
+          links: privacy.top >= terms.bottom ? near(privacy.left, terms.left) : near(privacy.left - terms.right, 1.25 * rem),
+          targets: links.map(a => a.getAttribute('href') + '=' + a.textContent).join() ===
+            '/terms=Điều khoản sử dụng,/privacy=Chính sách quyền riêng tư',
+        };
+      })()`);
+      check(Object.values(result).every(Boolean), `#1406 footer ${width}px ${scale}% ${theme} ${JSON.stringify(result)}`);
+      if (width === 390 && scale === 100 && theme === 'light') {
+        await page.eval(`document.querySelector('#about-vink').scrollIntoView({ block: 'center' })`);
+        await page.capture(prefix + 'about-vink-390');
+      }
+    }
+  }
+  await page.eval(`document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme`);
+}
+
 async function about(page, { args, check, textContrast }) {
   const answer = await html(args.base, '/');
-  const block = answer.text.slice(answer.text.indexOf('id="about-vink"'));
-  check(answer.status === 200 && block.includes(DESCRIBE) && PAGES.every(({ path }) => block.includes(`href="${path}"`)),
+  const block = answer.text.match(/<section id="about-vink"[^>]*data-nosnippet[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+  check(answer.status === 200 && block.includes(DESCRIBE) && block.includes('Về Vink</h2>') && PAGES.every(({ path }) => block.includes(`href="${path}"`)),
     '#1238 the server HTML of Khám phá describes Vink and links both pages');
   await page.viewport(1280, 900);
   await page.goto(`${args.base}/`);
@@ -113,38 +160,40 @@ async function about(page, { args, check, textContrast }) {
     const snippet = await page.eval(`(${inspectSnippet})(${doc}, [])`);
     check(snippet.leaks.length === 0, `#1238 ${stage} Về Vink and its links stay out of the search snippet ${JSON.stringify(snippet)}`);
   }
-  const links = () => page.eval(`[...document.querySelectorAll('.vk-about__links a')].map(a => { const r = a.getBoundingClientRect(); return { y: Math.round(r.y), bottom: r.bottom, height: r.height }; })`);
-  const wide = await links();
-  check(wide.length === 2 && wide[0].y === wide[1].y && wide.every(r => r.height === 48), `#1238 Về Vink shows two pills side by side ${JSON.stringify(wide)}`);
   await page.eval(`document.querySelector('#about-vink').scrollIntoView({ block: 'center' })`);
-  await readable(page, args, textContrast, 'about-vink', ['.vk-about h2', '.vk-about p', '.vk-about__links a']);
+  await readable(page, args, textContrast, 'about-vink', ['.vk-about p', '.vk-about__links a']);
   await page.eval(`delete document.documentElement.dataset.theme`);
-  await page.viewport(390, 844);
-  const narrow = await links();
-  check(narrow[1].y > narrow[0].y && Math.abs(narrow[1].y - narrow[0].bottom - 2) <= 1 && narrow.every(r => r.height >= 60),
-    `#1238 Về Vink stacks two rows on a phone ${JSON.stringify(narrow)}`);
-  await page.eval(`document.querySelector('#about-vink').scrollIntoView({ block: 'center' })`);
-  await page.capture('about-vink-390');
-  await page.viewport(320, 800);
-  await page.eval(`document.documentElement.style.fontSize = '200%'`);
-  check(await fits(page), '#1238 Về Vink does not scroll sideways at 320px with 200% text');
-  await page.eval(`document.documentElement.style.fontSize = ''`);
+  const { nodes } = await page.send('Accessibility.getFullAXTree');
+  check(nodes.some(node => node.role?.value === 'heading' && node.name?.value === 'Về Vink' &&
+    node.properties.some(prop => prop.name === 'level' && prop.value.value === 2)), '#1406 the invisible title remains an H2');
+  await footerLayout(page, check);
+  await page.eval(`document.querySelector('#about-vink a').focus()`);
+  await page.key('Tab');
+  check(await page.eval(`(() => {
+    const link = document.activeElement, style = getComputedStyle(link);
+    return link.matches('#about-vink a[href="/privacy"]:focus-visible') && style.outlineStyle === 'solid' &&
+      parseFloat(style.outlineWidth) >= 2;
+  })()`), '#1406 Tab reaches the privacy link with a visible focus ring');
   await page.click('.vk-about__links a[href="/terms"]');
   await page.waitFor(`location.pathname === '/terms' && document.querySelector('#legal-title')`, 'Khám phá to the terms');
+}
+
+async function poetryPath(base) {
+  const catalog = await (await fetch(base + '/api/v1/tags')).json();
+  return '/tags/' + catalog.tags.find(tag => tag.slug === 'thơ').tag_id + '/tho';
 }
 
 /** A guest of an App that shows the drafts: pages, Khám phá and the links under the form of /me. */
 export async function legalGuest(page, { args, check, textContrast }) {
   await documents(page, { args, check, textContrast });
   await about(page, { args, check, textContrast });
-  const catalog = await (await fetch(args.base + '/api/v1/tags')).json();
-  const poetry = catalog.tags.find(tag => tag.slug === 'thơ');
-  const tagPath = '/tags/' + poetry.tag_id + '/tho';
+  const tagPath = await poetryPath(args.base);
   const tag = await html(args.base, tagPath);
   check(tag.status === 200 && tag.text.includes('id="about-vink"') && tag.text.includes('href="/terms"') &&
     tag.text.includes('href="/privacy"'), '#1238 tag detail carries both entry points in server HTML');
   await page.goto(args.base + tagPath);
   await page.waitFor(`${HYDRATED} && document.querySelectorAll('#about-vink[data-nosnippet] a').length === 2`, 'tag links after hydration');
+  await footerLayout(page, check, 'tag-');
   await page.click('#about-vink a[href="/terms"]');
   await page.waitFor(`location.pathname === '/terms' && document.querySelector('#legal-title')`, 'tag to the terms');
   await page.viewport(390, 844);
@@ -167,6 +216,11 @@ export async function legalGuest(page, { args, check, textContrast }) {
 /** A member finds the same two pages in Cài đặt; the privacy setting keeps its own address.
  * The fixture principal has no sign-out row to compare with. */
 export async function legalMember(page, { args, check }) {
+  for (const path of ['/', await poetryPath(args.base)]) {
+    await page.goto(args.base + path);
+    await page.waitFor(`${HYDRATED} && document.querySelectorAll('#about-vink[data-nosnippet] a').length === 2`, 'member footer');
+    await footerLayout(page, check, path === '/' ? 'member-' : 'member-tag-');
+  }
   await page.viewport(1280, 900);
   await page.goto(`${args.base}/settings`);
   await page.waitFor(`${HYDRATED} && document.querySelector('#settings-about')`, 'Về Vink in settings');
@@ -245,6 +299,9 @@ export async function legalStandalone(parent, { args, check, openPage }) {
     await page.goto(`${args.base}/privacy`);
     await page.waitFor(`document.querySelector('#noi-dung')?.innerText.trim() && document.querySelector('h1')`, 'CSR disabled');
     check(await page.eval(`!document.querySelector('#legal, meta[name="vink-legal-draft"]')`), '#1238 disabled CSR shell hides the policy');
+    await page.goto(`${args.base}/`);
+    await page.waitFor(`document.querySelector('#about-vink .vk-brand__lockup')`, 'CSR introduction with drafts disabled');
+    check(await page.eval(`!document.querySelector('.vk-about__links')`), '#1406 disabled CSR leaves no link container');
     await page.goto(`${args.base}/me`);
     await page.waitFor(`document.querySelector('#password-login')`, 'sign-in without legal links');
     check(await page.eval(`!document.querySelector('#auth-legal')`), '#1238 no legal navigation in the disabled shell');

@@ -395,18 +395,15 @@ const LINKS: [(IconName, &str, &str); 2] = [
 pub(crate) fn AboutVink() -> impl IntoView {
     view! {
         <section id="about-vink" data-nosnippet="" class="vk-about" aria-labelledby="about-vink-title">
+            <h2 id="about-vink-title" class="vk-ui-visually-hidden">"Về Vink"</h2>
             <div class="vk-about__intro">
-                <h2 id="about-vink-title">{mark()}<span>"Về Vink"</span></h2>
+                {mark()}
                 <p>"Nơi người Việt viết, đọc và góp ý cho thơ, tản văn và truyện ngắn."</p>
             </div>
             {legal_pages_open().then(|| view! {
                 <div class="vk-about__links">
-                    {LINKS.map(|(icon, label, href)| view! {
-                        <a href=href>
-                            <Icon name=icon />
-                            <span>{label}</span>
-                            <span class="vk-about__chevron"><Icon name=IconName::ExpandMore /></span>
-                        </a>
+                    {LINKS.map(|(_, label, href)| view! {
+                        <a href=href>{label}</a>
                     }).collect_view()}
                 </div>
             })}
@@ -470,6 +467,10 @@ mod tests {
             assert!(html.contains("Nơi người Việt viết, đọc và góp ý"));
             // Google honours the attribute on div, span and section only.
             assert!(html.starts_with(r#"<section id="about-vink" data-nosnippet="""#));
+            assert!(html.contains(
+                r#"<h2 id="about-vink-title" class="vk-ui-visually-hidden">Về Vink</h2>"#
+            ));
+            assert_eq!(html.contains("vk-about__links"), open);
             for (_, _, href) in LINKS {
                 assert_eq!(html.contains(&format!("href=\"{href}\"")), open, "{href}");
             }
