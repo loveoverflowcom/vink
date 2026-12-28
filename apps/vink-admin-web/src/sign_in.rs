@@ -220,11 +220,13 @@ pub fn TwoStepSignIn(
             session.refused(&failure);
             return;
         }
-        if dialog && failure == Failure::InvalidCredentials {
+        if failure == Failure::InvalidCredentials {
             password.clear();
-            wrong_password.set(true);
             password.focus();
-            return;
+            if dialog {
+                wrong_password.set(true);
+                return;
+            }
         }
         error.set(Some(failure.sign_in_message()));
         #[cfg(target_arch = "wasm32")]
@@ -244,7 +246,7 @@ pub fn TwoStepSignIn(
             retry_timeout.set_value(Some(handle));
         }
     };
-    // The dialog of the approved R3 set fills its fields; the page keeps the Auth recipe.
+    // The dialog uses filled controls. The sign-in page keeps the Auth underline.
     let field_variant = if dialog {
         FieldVariant::ExternalLabel
     } else {
@@ -476,17 +478,17 @@ pub fn TwoStepSignIn(
                         <Stack gap=Space::S4>
                             {dialog.then(|| view! { <PasswordHint /> })}
                             {(!dialog).then(|| view! {
-                            <TextField id=format!("{id}-email") label="Email" inputmode="email"
-                                variant=field_variant input_ref=username.node value=last_name
-                                name="email" autocomplete="username" required=true mode leading=IconName::Mail
-                                error=Signal::derive(move || username.ime_error().or_else(|| missing_name.get().then_some("Nhập email.")))
-                                on_input=move |input: TextInput| {
-                                    username.record_edit(input.composing);
-                                    if !input.composing {
-                                        missing_name.set(false);
-                                        if !retry_wait.get_untracked() { error.set(None); }
-                                    }
-                                } />
+                                <TextField id=format!("{id}-email") label="Email" inputmode="email"
+                                    variant=field_variant input_ref=username.node value=last_name
+                                    name="email" autocomplete="username" required=true mode leading=IconName::Mail
+                                    error=Signal::derive(move || username.ime_error().or_else(|| missing_name.get().then_some("Nhập email.")))
+                                    on_input=move |input: TextInput| {
+                                        username.record_edit(input.composing);
+                                        if !input.composing {
+                                            missing_name.set(false);
+                                            if !retry_wait.get_untracked() { error.set(None); }
+                                        }
+                                    } />
                             })}
                             <TextField id=format!("{id}-password") label="Mật khẩu"
                                 variant=field_variant input_ref=password.node

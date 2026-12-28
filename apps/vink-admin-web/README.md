@@ -26,7 +26,7 @@ Không có gì trình duyệt gửi (host, đường dẫn, scope, vai trò) c�
 | --- | --- |
 | `session.rs` | Một `SessionOwner` (#733) cho tài liệu, scope `vink-admin`, kênh tab `vink-admin-session`; trạng thái `checking/anonymous/expired/ineligible/active/unavailable`. Dữ liệu Staff bị gỡ khi hết phiên, mất ghế hoặc khi có tín hiệu đổi phiên và đang chờ xác minh. |
 | `api.rs` | Client cùng origin, `no-store`, giới hạn thời gian, chỉ `/api/v1/staff/`; phân loại lỗi và câu chữ tiếng Việt. |
-| `sign_in.rs` | Đăng nhập hai bước: mật khẩu, rồi mã email; xóa mật khẩu khỏi bộ nhớ form khi sang bước mã. |
+| `sign_in.rs` | Đăng nhập bằng email (tạm nhận tên cũ) và mật khẩu, rồi mã email. Xác thực lại chỉ gửi mật khẩu theo phiên. Xóa mật khẩu khi sang bước mã. |
 | `ask.rs` | Chữ của mọi hộp xác nhận: tiêu đề, câu hậu quả, nhãn theo người sẽ đọc và giới hạn ký tự ([bảng R3](../../docs/domains/moderation/admin-layout-spec.md#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353)). |
 | `drafts.rs` | Chữ đang viết khi hết phiên, chỉ trong bộ nhớ trang và theo tài khoản; cùng tài khoản mở lại thì còn, không tự gửi; đăng xuất, mất ghế hoặc đổi tài khoản thì xóa. |
 | `identity.rs` | Ảnh, tên và `@địa chỉ`. Ảnh chỉ lấy từ catalogue `/_h/<sha>/avatars/` đóng trong gói Admin. |

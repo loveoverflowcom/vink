@@ -116,7 +116,7 @@ export async function checkStaffLayout(page, prefix, check) {
     const hint = field.form.querySelector('input[autocomplete=username]');
     return field.autocomplete === 'current-password' && field.type === 'password' &&
       !field.form.innerText.toLowerCase().includes('tên đăng nhập') &&
-      (${login} ? hint?.inputMode === 'email' && hint.name === 'email'
+      (${login} ? hint?.inputMode === 'email' && hint.name === 'email' && hint.type === 'text'
         : hint?.type === 'hidden' && !hint.name && field.form.querySelectorAll('input:not([type=hidden])').length === 1);
   })()`), prefix + ' exposes the expected password-manager fields');
   try {
@@ -125,6 +125,7 @@ export async function checkStaffLayout(page, prefix, check) {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       for (const scale of [100, 200]) {
         await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+        await page.eval(`document.querySelector('${password}').scrollIntoView({ block: 'center', behavior: 'instant' })`);
         await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
         await page.eval('Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => null)))');
         check(await page.eval(`(() => {
@@ -132,6 +133,7 @@ export async function checkStaffLayout(page, prefix, check) {
           const bounds = input.getBoundingClientRect();
           const frame = input.closest('dialog') || input.form;
           return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth + 1 &&
+            bounds.top >= 0 && bounds.bottom <= innerHeight + 1 &&
             frame.scrollWidth <= frame.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
         })()`), `${prefix} fits ${width}px at ${scale}% in ${theme}`);
         await page.capture(`admin-1359-${prefix}-${width}-${theme}-${scale}`, {

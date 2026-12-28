@@ -116,11 +116,24 @@ body {
 }
 
 .vk-admin-sign-in > .vk-ui-compact-stepper { flex-wrap: wrap; margin-block-end: var(--vk-space-2); }
+.vk-admin-sign-in:not([data-dialog]) > .vk-ui-compact-stepper {
+  margin-inline-start: 0;
+  justify-content: flex-start;
+}
+.vk-admin-auth-heading { text-align: start; }
+.vk-admin-last-seat-layout[data-proof] { grid-template-columns: minmax(0, 1fr); }
+.vk-admin-last-seat-layout[data-proof] > .vk-admin-binding { display: none; }
+.vk-admin-page .vk-admin-seat-proof h2.vk-ui-heading {
+  font-family: var(--vk-type-title-font);
+  font-size: var(--vk-type-title-size);
+  line-height: var(--vk-type-title-line-height);
+}
 .vk-admin-seat-proof {
   box-sizing: border-box;
   inline-size: min(100%, 26.25rem);
   margin-inline: auto;
   background: var(--vk-surface-container-high);
+  box-shadow: var(--vk-shadow);
   padding: clamp(1rem, 4vw, 1.5rem);
   border-radius: var(--vk-radius-xl);
   overflow-wrap: anywhere;

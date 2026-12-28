@@ -43,7 +43,7 @@ sở hữu áp dụng recipe Underline ở Product Web.
 - **D0.A · Cổng Staff** — main trên nền phẳng, cột giữa tối đa 26rem (gồm padding desktop). Thương hiệu Vink Admin
   ở trên, không có điều hướng nghiệp vụ. Các trạng thái cổng căn giữa trong cùng cột.
   Khung rộng dùng panel không viền, khung hẹp dùng nền phẳng.
-  - **D0.A.1 · Đăng nhập hoặc hết phiên** — chỉ báo hai bước căn giữa trước tiêu đề và thông
+  - **D0.A.1 · Đăng nhập hoặc hết phiên** — chỉ báo hai bước căn trái trước tiêu đề và thông
     báo. Trường nhập và nhãn căn trái. CTA bước 1 phủ hàng. Bước 2 có hai nút ngang nhau.
   - **D0.A.2 · Đang kiểm tra** — loading + thông báo trạng thái, không hiển thị form.
   - **D0.A.3 · Mất quyền** — lý do ngắn và Đăng xuất. Giữ thông báo riêng khi đã thu hồi
@@ -65,7 +65,7 @@ sở hữu áp dụng recipe Underline ở Product Web.
 
 ## Kích thước và đối chiếu
 
-- Artboard 1440/390, sáng và tối. Cột giữ padding ngang tối thiểu 16px. Ở 320/390,
+- Artboard 1440/390, sáng và tối. Ở bước mật khẩu, chỉ báo và tiêu đề căn trái theo 07-07. Cột giữ padding ngang tối thiểu 16px. Ở 320/390,
   dùng vùng cuộn tự nhiên và căn đầu theo block để bàn phím không đẩy đầu form ra khỏi
   vùng nhìn. Ở 834/1440, căn giữa khi chiều cao đủ.
 - Stepper dùng đường nối 32px và khoảng icon–chữ 8px ở kích thước thường. Giữ thứ tự

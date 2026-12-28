@@ -517,7 +517,10 @@ async function reauthenticate(page, account, ctx, check) {
   await adminState(page, 'active');
   await page.waitFor(q('#staff-reauthenticate'), 'Hệ thống session panel');
   await page.click('#staff-reauthenticate');
-  await page.waitFor("document.querySelector('#reauth-dialog')?.open", 'reauthentication dialog');
+  await page.waitFor("document.querySelector('#reauth-dialog')?.open && document.activeElement?.id === 'reauth-password'", 'reauthentication dialog');
+  await page.key('Escape');
+  await page.waitFor("document.activeElement?.id === 'staff-reauthenticate'", 'Escape restores focus to the launcher');
+  await page.key('Enter');
   await adminSignIn(page, 'reauth', account, ctx);
   await page.waitFor("document.querySelector('#staff-session-facts') && document.body.innerText.includes('Đã xác thực lại')",
     'reauthentication renewed the Staff session');

@@ -619,7 +619,8 @@ pub fn LastSeatPage() -> impl IntoView {
                 >"Hủy, giữ ghế"</Button>
             </div>
 
-            <header class="vk-admin-page__header">
+            <header class="vk-admin-page__header"
+                class:vk-admin-sr-only=move || current_step.get() == Step::Credentials>
                 <div id="last-seat-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">
                         // Only the sole seat holder reaches this page for their own seat (R2 03).
@@ -675,7 +676,8 @@ pub fn LastSeatPage() -> impl IntoView {
                     </Show>
                 }
             >
-                <div class="vk-admin-last-seat-layout">
+                <div class="vk-admin-last-seat-layout"
+                    data-proof=move || (current_step.get() == Step::Credentials).then_some("true")>
                 <div id="last-seat-panel">
                     {move || match current_step.get() {
                         Step::Consequence => {
