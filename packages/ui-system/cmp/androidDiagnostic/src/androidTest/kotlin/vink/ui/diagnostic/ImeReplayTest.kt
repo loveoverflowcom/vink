@@ -81,6 +81,28 @@ class ImeReplayTest {
         }
     }
 
+    @Test fun addingTitleCommitsTheBodyBeforeTypingInTheEmptyHeading() {
+        ui.runOnIdle {
+            ui.activity.window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            ui.activity.model.update("editor") { it.copy(entry = "screen.editor", scenario = "default") }
+        }
+        val field = ui.onNode(hasSetTextAction())
+        field.performClick().performTextReplacement("# \nĐêm ")
+        field.performTextInputSelection(TextRange(7))
+        ui.onNode(hasText("Gửi duyệt") or hasContentDescription("Gửi duyệt")).performClick()
+        val ic = connection()
+        for (frame in listOf("m", "mư", "mưa")) {
+            ui.runOnUiThread { ic.setComposingText(frame, 1) }
+            ui.waitForIdle()
+        }
+        field.holds(TextFieldValue("# \nĐêm mưa", TextRange(10)))
+        ui.onNodeWithContentDescription("Thêm tiêu đề").assertIsEnabled().performClick()
+        field.assertIsFocused().holds(TextFieldValue("# \nĐêm mưa", TextRange(2)))
+        val title = connection()
+        ui.runOnUiThread { title.setComposingText("Gió", 1) }
+        field.holds(TextFieldValue("# Gió\nĐêm mưa", TextRange(5)))
+    }
+
     @Test fun compositionSurvivesThemeAndRecreationKeepsTheCommittedStanza() {
         open()
         val area = ui.onNodeWithTag("ime-area")

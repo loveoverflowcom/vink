@@ -34,10 +34,12 @@ class EditorPaperTest {
         assertEquals(listOf(0 to 2), hidden(unnamed))
     }
 
-    @Test fun formattingPreservesSelectedTextAndNeverReplacesAComposition() {
+    @Test fun formattingPreservesSelectedTextAndEndsAComposition() {
         val source = TextFieldValue("Tiếng\n\n  mưa", TextRange(0, 5))
         assertEquals(TextFieldValue("**Tiếng**\n\n  mưa", TextRange(2, 7)), source.insertMarkup("**", "**"))
-        val composing = source.copy(composition = TextRange(0, 5))
-        assertSame(composing, composing.insertMarkup("**", "**"))
+        val backwards = source.copy(selection = TextRange(5, 0), composition = TextRange(0, 5))
+        assertEquals(TextFieldValue("**Tiếng**\n\n  mưa", TextRange(7, 2)), backwards.insertMarkup("**", "**"))
+        val composing = TextFieldValue("Tiếng mưa", TextRange(9), TextRange(6, 9))
+        assertEquals(TextFieldValue("Tiếng mưa****", TextRange(11)), composing.insertMarkup("**", "**"))
     }
 }

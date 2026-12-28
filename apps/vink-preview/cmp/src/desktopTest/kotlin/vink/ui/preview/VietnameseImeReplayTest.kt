@@ -1,5 +1,7 @@
 package vink.ui.preview
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import java.io.File
 import java.text.Normalizer
 import kotlin.test.*
@@ -105,7 +108,6 @@ class VietnameseImeReplayTest {
         val composing = TextFieldValue(prefix + word, TextRange(prefix.length + word.length), TextRange(prefix.length, prefix.length + word.length))
         assertEquals(composing, checkNotNull(session.request).value())
         record("editor-heading", "body composing", composing)
-        onNodeWithContentDescription("Đậm").assertIsNotEnabled()
         send(session, listOf(ImeOp.Finish, ImeOp.Select(2, 2)))
         onNode(hasSetTextAction()).assertTextContains(prefix + word)
         send(session, listOf(ImeOp.Region(2, title.length), ImeOp.Compose("Mưa")))
@@ -134,6 +136,78 @@ class VietnameseImeReplayTest {
         onNodeWithText("Mẫu · Đã lưu").assertExists()
         onNode(hasSetTextAction()).holds(TextFieldValue("# Mùa mưa", TextRange(9)))
         onNodeWithContentDescription("Đậm").assertIsEnabled()
+    }
+
+    private fun ComposeUiTest.editor(): Session {
+        val session = Session()
+        setContent {
+            InterceptPlatformTextInput(session.interceptor) {
+                VinkTheme(VinkPreferences()) {
+                    Box(Modifier.width(320.dp)) { ScreenRecipe("screen.editor", "default") }
+                }
+            }
+        }
+        onNode(hasSetTextAction()).performClick()
+        waitForIdle()
+        return session
+    }
+
+    private fun ComposeUiTest.checkEditor(session: Session, expected: TextFieldValue) {
+        waitForIdle()
+        onNode(hasSetTextAction()).assertIsFocused().holds(expected)
+        assertEquals(expected, checkNotNull(session.request).value(), "the keyboard sees the same edit")
+        assertEquals(1, session.starts)
+    }
+
+    @Test fun formattingEndsTheCompositionAndKeepsTheLastWord() {
+        for ((label, before, after) in listOf(
+            Triple("Tiêu đề mục", "## ", ""),
+            Triple("Đậm", "**", "**"),
+            Triple("Nghiêng", "*", "*"),
+            Triple("Trích dẫn", "> ", ""),
+            Triple("Liên kết", "[", "]()"),
+            Triple("Ảnh", "![", "]()"),
+        )) runComposeUiTest {
+            val session = editor()
+            send(session, listOf(ImeOp.Commit("# Mùa\n\n sau"), ImeOp.Select(7, 7)))
+            send(session, listOf(ImeOp.Compose("mưa")))
+            checkEditor(session, TextFieldValue("# Mùa\n\nmưa sau", TextRange(10), TextRange(7, 10)))
+            onNodeWithContentDescription(label).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+            val caret = 10 + before.length
+            checkEditor(session, TextFieldValue("# Mùa\n\nmưa$before$after sau", TextRange(caret)))
+            send(session, listOf(ImeOp.Compose("to")))
+            val next = TextFieldValue("# Mùa\n\nmưa${before}to$after sau", TextRange(caret + 2), TextRange(caret, caret + 2))
+            checkEditor(session, next)
+        }
+    }
+
+    @Test fun addingATitleWhileComposingKeepsTheBodyAndMovesTypingIntoTheHeading() {
+        for (prefix in listOf("", "# \n", "#\n")) runComposeUiTest {
+            val session = editor()
+            val submit = onNodeWithContentDescription("Gửi duyệt")
+            val add = onNodeWithContentDescription("Thêm tiêu đề")
+            val start = prefix + "Đêm "
+            send(session, listOf(ImeOp.Commit(start)))
+            submit.performSemanticsAction(SemanticsActions.OnClick)
+            onNodeWithText("Cần tiêu đề để gửi").assertExists()
+            for (frame in listOf("m", "mư", "mưa")) send(session, listOf(ImeOp.Compose(frame)))
+            val end = start.length + 3
+            checkEditor(session, TextFieldValue(start + "mưa", TextRange(end), TextRange(start.length, end)))
+            add.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+            checkEditor(session, TextFieldValue("# \nĐêm mưa", TextRange(2)))
+            add.assertDoesNotExist()
+            // An empty marker is still not a title. Retrying must not insert another line.
+            submit.performSemanticsAction(SemanticsActions.OnClick)
+            add.assertIsEnabled()
+            onNodeWithText("Dạng bài").assertDoesNotExist()
+            send(session, listOf(ImeOp.Compose("Gió")))
+            checkEditor(session, TextFieldValue("# Gió\nĐêm mưa", TextRange(5), TextRange(2, 5)))
+            send(session, listOf(ImeOp.Commit("Gió")))
+            checkEditor(session, TextFieldValue("# Gió\nĐêm mưa", TextRange(5)))
+            submit.performSemanticsAction(SemanticsActions.OnClick)
+            onNodeWithText("Dạng bài").assertExists()
+            add.assertDoesNotExist()
+        }
     }
 
     @Test fun sendingDuringCompositionEndsItAndSubmitsTheWholeTextOnce() = runComposeUiTest {

@@ -73,12 +73,13 @@ internal class PaperPresentation(
     }
 }
 
+/** Ends a pending composition like Save does: a touch keyboard may hold the last word until a space. */
 internal fun TextFieldValue.insertMarkup(before: String, after: String = ""): TextFieldValue {
-    if (composition != null) return this
     val start = selection.min
     val end = selection.max
     val marked = before + text.substring(start, end) + after
-    return TextFieldValue(text.replaceRange(start, end, marked), TextRange(start + before.length, end + before.length))
+    val shifted = TextRange(selection.start + before.length, selection.end + before.length)
+    return TextFieldValue(text.replaceRange(start, end, marked), shifted)
 }
 
 @Composable
@@ -111,13 +112,12 @@ internal fun EditorPaper(value: TextFieldValue, focus: FocusRequester, modifier:
 @Composable
 internal fun FormatBar(value: TextFieldValue, apply: (TextFieldValue) -> Unit) {
     VinkDivider(decorative = true)
-    val enabled = value.composition == null
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         fun wrap(prefix: String, suffix: String = "") = apply(value.insertMarkup(prefix, suffix))
         @Composable fun mark(label: String, glyph: String, onClick: () -> Unit) {
             TextButton(onClick, Modifier.width(48.dp).heightIn(min = 48.dp)
-                .semantics { contentDescription = label }, enabled = enabled,
+                .semantics { contentDescription = label },
                 contentPadding = PaddingValues(4.dp)) {
                 Text(glyph, style = LocalVink.current.text(VinkTextRoles.Section),
                     fontStyle = if (glyph == "I") FontStyle.Italic else FontStyle.Normal,
@@ -128,8 +128,7 @@ internal fun FormatBar(value: TextFieldValue, apply: (TextFieldValue) -> Unit) {
         mark("Đậm", "B") { wrap("**", "**") }
         mark("Nghiêng", "I") { wrap("*", "*") }
         mark("Trích dẫn", "”") { wrap("> ") }
-        val state = if (enabled) ActionState.Enabled else ActionState.Disabled(null)
-        VinkIconButton(IconName.OpenInNew, "Liên kết", { wrap("[", "]()") }, state = state)
-        VinkIconButton(IconName.Image, "Ảnh", { wrap("![", "]()") }, state = state)
+        VinkIconButton(IconName.OpenInNew, "Liên kết", { wrap("[", "]()") })
+        VinkIconButton(IconName.Image, "Ảnh", { wrap("![", "]()") })
     }
 }
