@@ -66,7 +66,7 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
     val works = if (draft) drafts else published.filter {
         (filter == Status.All || it.status == filter) && fold(it.title).contains(fold(activeTerm))
     }
-    val items = if (alphabetical) works.sortedBy { fold(it.title) } else works
+    val items = if (!draft && alphabetical) works.sortedBy { fold(it.title) } else works
     val write = { navigate("#screen.editor/default") }
     val clear = {
         term = ""
@@ -125,7 +125,7 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
                     if (selected) Spacer(Modifier.height(3.dp).fillMaxWidth(.8f).background(LocalVink.current.colors[ColorRole.Primary]))
                 }
             }
-            VinkIconButton(IconName.FilterList, if (draft) "Sắp xếp" else "Lọc và sắp xếp",
+            if (!draft) VinkIconButton(IconName.FilterList, "Lọc và sắp xếp",
                 { sheet = true }, Modifier.focusRequester(toolsFocus))
         }
         VinkDivider(decorative = true)
@@ -150,15 +150,13 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
             }
         }
     }
-    VinkDialog(sheet, if (draft) "Sắp xếp" else "Trạng thái", { sheet = false },
+    if (!draft) VinkDialog(sheet, "Trạng thái", { sheet = false },
         kind = DialogKind.Sheet, dismiss = DismissPolicy.EscapeAndOutside, returnFocus = toolsFocus,
         content = {
-            if (!draft) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Status.entries.forEach { s -> VinkFilterChip(s.label, s == filter, { filter = s }) }
-                }
-                VinkHeading("Sắp xếp", HeadingLevel.H2, role = TypeRole.Section)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Status.entries.forEach { s -> VinkFilterChip(s.label, s == filter, { filter = s }) }
             }
+            VinkHeading("Sắp xếp", HeadingLevel.H2, role = TypeRole.Section)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VinkFilterChip("Mới nhất", !alphabetical, { alphabetical = false })
                 VinkFilterChip("Tên A–Z", alphabetical, { alphabetical = true })

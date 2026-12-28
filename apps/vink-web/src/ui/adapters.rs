@@ -576,12 +576,15 @@ pub fn author_work_summary(
                 AuthorWorkLabelTone::Quiet,
             )
             .private(),
-            Lifecycle::Active => label(
-                "Chưa có bản công khai",
-                "Chưa có bản công khai",
-                IconName::VisibilityOff,
-                AuthorWorkLabelTone::Quiet,
-            ),
+            Lifecycle::Active => AuthorWorkLabel {
+                kind: vink_patterns::AuthorWorkLabelKind::Unpublished,
+                ..label(
+                    "Chưa có bản công khai",
+                    "Chưa có bản công khai",
+                    IconName::VisibilityOff,
+                    AuthorWorkLabelTone::Quiet,
+                )
+            },
             Lifecycle::Unknown => unreachable!(),
         };
         if p.lifecycle == Lifecycle::Active {

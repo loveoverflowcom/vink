@@ -8,11 +8,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.test.*
 import vink.ui.*
 
@@ -81,15 +86,41 @@ class MobileScreenTest {
         onNodeWithText("1.200.000", useUnmergedTree = true).assertExists()
         onNodeWithText("Bản sửa đang chờ duyệt").assertHeightIsAtLeast(48.dp).performClick()
         assertTrue(events.last().contains("#review/street"))
+        onNodeWithContentDescription("Lọc và sắp xếp").performClick()
+        onNodeWithText("Tên A–Z").performClick()
+        onNodeWithText("Xong").performClick()
         onNodeWithText("Bản nháp 3").performClick().assertIsSelected()
         onNodeWithContentDescription("Tìm").assertDoesNotExist()
         onNodeWithContentDescription("Lọc và sắp xếp").assertDoesNotExist()
-        onNodeWithContentDescription("Sắp xếp").assertExists()
+        onNodeWithContentDescription("Sắp xếp").assertDoesNotExist()
+        onNodeWithText("Chưa có bản công khai").assertDoesNotExist()
+        val latest = onNodeWithText("Chợ Đồng Xuân lúc bốn giờ").fetchSemanticsNode()
+        val oldest = onNodeWithText("Bản nháp mới").fetchSemanticsNode()
+        assertTrue(latest.positionInRoot.y < oldest.positionInRoot.y)
         onNodeWithContentDescription("0 Thấm").assertDoesNotExist()
         onNodeWithText("Không được duyệt").performClick()
         assertTrue(events.last().contains("#review/letter"))
         onNodeWithText("Viết").performClick()
         assertTrue(events.last().contains("#screen.editor/default"))
+    }
+
+    @Test fun draftTabOpensWithoutToolsInTheMobileHost() {
+        val out = File(System.getProperty("vink.captures") ?: "build/captures", "desk").apply { mkdirs() }
+        for (theme in MobileMatrix.themes) for (scale in MobileMatrix.scales) {
+            runDesktopComposeUiTest(390, 844) {
+                val model = PreviewModel(PreviewConfig(entry = "screen.desk", theme = theme,
+                    textScale = scale, motion = MotionPreference.Reduce))
+                setContent { DiagnosticHost(model) }
+                onNodeWithText("Bản nháp 3").performClick().assertIsSelected()
+                onNodeWithContentDescription("Sắp xếp").assertDoesNotExist()
+                onNodeWithContentDescription("Lọc và sắp xếp").assertDoesNotExist()
+                onNodeWithText("Chợ Đồng Xuân lúc bốn giờ").assertIsDisplayed()
+                onRoot().performMouseInput { moveTo(Offset(1f, 1f)) }
+                waitForIdle()
+                val name = "drafts--${theme.value}--390--text${(scale * 100).toInt()}.png"
+                ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(out, name))
+            }
+        }
     }
 
     @Test fun publishedSearchRestoresTheSubmittedQueryOnlyInsideSearch() = runComposeUiTest {
