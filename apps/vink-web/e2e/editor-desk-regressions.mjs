@@ -764,15 +764,38 @@ async function dragBefore(page, from, to) {
     const r = document.getElementById('outline-jump-' + id).closest('.outline-row').getBoundingClientRect();
     return {x:r.left + r.width / 2, y:r.top + r.height * (i ? 0.25 : 0.5)};
   })`);
+  // Drive Chrome's actual mouse dragstart. Native headless window managers need
+  // not deliver the last dragover before mouseup, so explicitly relay the drag
+  // Chrome started and wait for the application to mark its insertion boundary.
   const mouse = (type, point, buttons) => page.send('Input.dispatchMouseEvent',
-    {type, ...point, button:'left', buttons, clickCount:1});
-  await mouse('mouseMoved', start, 0);
-  await mouse('mousePressed', start, 1);
-  for (let i = 1; i <= 8; i++) {
-    await mouse('mouseMoved', {x:end.x, y:start.y + (end.y-start.y)*i/8}, 1);
+    {type, ...point, button:buttons || type === 'mouseReleased' ? 'left' : 'none', buttons, clickCount:type === 'mouseMoved' ? 0 : 1});
+  let data;
+  const intercept = message => {
+    if (message.sessionId === page.sessionId && message.method === 'Input.dragIntercepted') {
+      data = message.params.data;
+    }
+  };
+  await page.send('Input.setInterceptDrags', {enabled:true});
+  page.cdp.listeners.push(intercept);
+  try {
+    await mouse('mouseMoved', start, 0);
+    await mouse('mousePressed', start, 1);
+    await mouse('mouseMoved', {x:start.x + 12, y:start.y}, 1);
+    await mouse('mouseMoved', end, 1);
+    const deadline = Date.now() + 5000;
+    while (!data && Date.now() < deadline) await new Promise(r => setTimeout(r, 16));
+    if (!data) throw new Error('Chrome did not start the mouse drag for the selected chapter');
+    for (const type of ['dragEnter', 'dragOver']) {
+      await page.send('Input.dispatchDragEvent', {type, ...end, data});
+    }
+    await page.waitFor(`document.getElementById('outline-jump-${to}')?.closest('.outline-row').classList.contains('before')`,
+      'the real dragover marks the boundary before the target chapter', 5000);
+    await page.send('Input.dispatchDragEvent', {type:'drop', ...end, data});
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(fn => fn !== intercept);
+    await mouse('mouseReleased', end, 0);
+    await page.send('Input.setInterceptDrags', {enabled:false});
   }
-  await mouse('mouseMoved', end, 1);
-  await mouse('mouseReleased', end, 0);
 }
 
 async function localStructure(page, { args, check }) {

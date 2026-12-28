@@ -459,6 +459,9 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
         #[cfg(feature = "browser")]
         {
             use wasm_bindgen::JsCast;
+            if let Some(transfer) = ev.data_transfer() {
+                transfer.set_drop_effect("move");
+            }
             if let Some(target) = ev
                 .current_target()
                 .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
@@ -481,6 +484,14 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
                 on:pointerdown=move |ev|mouse.set_value(ev.pointer_type()=="mouse")
                 on:dragstart=move |ev| {
                     if !editable || !mouse.get_value(){ev.prevent_default();return;}
+                    // Negotiate a move even on platforms which require a payload.
+                    // The chapter and its source positions stay inside this editor.
+                    #[cfg(feature="browser")]
+                    if let Some(transfer) = ev.data_transfer() {
+                        transfer.set_effect_allowed("move");
+                        let _ = transfer.set_data("application/x-vink-outline", "move");
+                    }
+                    c.target.set(None);
                     c.drag.set(Some((generation,from)));c.menu.set(None);
                 }
                 on:dragover=drag
