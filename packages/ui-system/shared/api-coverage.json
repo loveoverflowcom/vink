@@ -1208,6 +1208,11 @@
         "families": "#desk-review #desk-review-content #desk-review-feedback #review-more-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review--overlay .vk-review-actions .vk-review-appeal .vk-review-aside .vk-review-badge .vk-review-field .vk-review-field__count .vk-review-head .vk-review-history .vk-review-history__entries .vk-review-history__entry .vk-review-history__go .vk-review-history__icon .vk-review-history__label .vk-review-history__row .vk-review-history__time .vk-review-history__title .vk-review-message .vk-review-message__text .vk-review-more .vk-review-more__links .vk-review-more__panel .vk-review-responder .vk-review-responder__name .vk-review-responder__shield .vk-review-responder__text .vk-review-responder__time .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-verdict .vk-review-work .vk-review-work__current .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__heading"
       },
       {
+        "owner": "apps/vink-web/src/pages/discovery/search.rs",
+        "reason": "Giữ và khóa từng nhóm kết quả khi chờ từ khóa mới.",
+        "families": "#search-results .vk-search-source"
+      },
+      {
         "owner": "apps/vink-web/src/pages/discovery.rs",
         "reason": "Lưới kết quả và trạng thái tìm kiếm theo breakpoint.",
         "families": "#community-stream #discovery-search-dock #open-public-search #public-collection #public-results #ranking-growth-help-dialog #tag-picker .vk-applied-filter .vk-applied-filters__clear .vk-applied-tag .vk-applied-tag__context .vk-applied-tag__label .vk-applied-tag__note .vk-applied-tag__placeholder .vk-discovery .vk-discovery--following .vk-discovery--tag .vk-discovery-branch .vk-discovery-branch__clear .vk-discovery-branch__head .vk-discovery-branch__label .vk-discovery-catalog-error .vk-discovery-clear .vk-discovery-filter-form .vk-discovery-legacy .vk-discovery-limit .vk-discovery-mode-row .vk-discovery-option .vk-discovery-query-miss .vk-discovery-search-navigation .vk-discovery-sheet-footer .vk-discovery-toolbar .vk-discovery-tools .vk-explore .vk-explore-modes .vk-explore__heading .vk-explore__top .vk-public-list .vk-public-pagination .vk-public-row__byline .vk-public-row__card .vk-public-row__foot .vk-public-row__link .vk-public-row__main .vk-public-scope .vk-public-search .vk-ranking-context .vk-ranking-context__all .vk-ranking-context__summary .vk-ranking-controls .vk-reader-tag .vk-search-group-heading .vk-search-more .vk-search-scopes .vk-tag-dock .vk-tag-launcher .vk-tag-loading-card .vk-tag-recovery"
@@ -1465,7 +1470,7 @@
       {
         "owner": "packages/ui-system/leptos/src/loading.rs",
         "reason": "Vòng quay, thanh tiến trình và khung chờ.",
-        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__track .vk-ui-skeleton"
+        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__label .vk-ui-edge__track .vk-ui-skeleton"
       },
       {
         "owner": "packages/ui-system/patterns/leptos/src/save.rs",

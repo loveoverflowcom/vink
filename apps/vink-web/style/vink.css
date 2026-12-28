@@ -3323,7 +3323,18 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
    group above, also when that row centres a 44px avatar in 68px. */
 .vk-search-group-heading { margin-block: 0 var(--vk-space-2); }
 .vk-author-search__results > .vk-search-group-heading { margin-block: 0; }
-#community-stream + .vk-author-search__results { margin-block-start: var(--vk-space-6); }
+#search-results { position: relative; }
+#search-results > .vk-refresh-progress :is(.vk-ui-edge__label, [role="status"]) {
+  justify-self: center;
+  background: var(--vk-surface);
+}
+.vk-search-source + .vk-search-source .vk-author-search__results { margin-block-start: var(--vk-space-6); }
+.vk-search-source[inert] { opacity: .72; pointer-events: none; }
+#search-results[aria-busy="true"] #public-collection > .vk-refresh-progress { display: none; }
+@media (forced-colors: active) {
+  .vk-search-source[inert] { opacity: 1; }
+  #search-results > .vk-refresh-progress .vk-ui-edge__bar { background: Highlight; forced-color-adjust: none; }
+}
 .vk-search-more {
   display: inline-flex;
   align-items: center;
@@ -4206,7 +4217,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 /* Own comment bodies preserve authored lines at every text size. */
 .vk-discussion-own-body { justify-self: stretch; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.vk-discovery #community-stream:focus-visible {
+.vk-discovery :is(#community-stream, #search-results):focus-visible {
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: var(--vk-size-focus-offset);
 }
@@ -4222,13 +4233,13 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
  * #587) stay in normal flow. */
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region)),
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region)) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
-  .vk-discovery, #community-stream, #public-collection, #public-results,
+  .vk-discovery, #search-results, .vk-search-source:has(.vk-empty-state), #community-stream, #public-collection, #public-results,
   .vk-rel-wrapper:has(> .vk-state-page), .vk-state-page, .vk-state-page > .vk-state-slot) {
   display: flex;
   flex-direction: column;
 }
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region)) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
-  .vk-discovery, #community-stream, #public-collection, #public-results,
+  .vk-discovery, #search-results, .vk-search-source:has(.vk-empty-state), #community-stream, #public-collection, #public-results,
   .vk-rel-wrapper:has(> .vk-state-page), .vk-state-page, .vk-state-page > .vk-state-slot) {
   flex: 1 0 auto;
 }

@@ -149,7 +149,7 @@ ghi riêng với SSR/CSR thật, request count và số đo build, hydration ho�
 
 ## Delta #1250 (25/12/2026) — Ấn để tìm
 
-[#1250](https://github.com/loveoverflowcom/vink/issues/1250), phần A. Giữ cách ấn Enter mới tìm. Layout `DESIGN_PROPOSED`.
+[#1250](https://github.com/loveoverflowcom/vink/issues/1250), phần A và B. Giữ cách ấn Enter mới tìm. Layout `DESIGN_PROPOSED`.
 
 - **Một từ khóa cho mọi cách tìm.** Enter, nút kính lúp và ba chip phạm vi (kể cả chip đang chọn) đều tìm
   theo chữ đang có trong ô. Ô đã xóa trống thì chip tìm với từ khóa trống. Link của chip mang sẵn chữ đó nên
@@ -165,6 +165,15 @@ ghi riêng với SSR/CSR thật, request count và số đo build, hydration ho�
   Forced colors giữ viền và màu hệ thống của mục chọn.
 - **Khoảng cách nhóm.** Ở Tất cả, nhóm Tác giả cách nhóm Tác phẩm 24 CSS px (`space-6`). Tiêu đề cách hàng đầu
   của nhóm 8 CSS px (`space-2`), nhỏ hơn khoảng giữa hai nhóm cả khi đo tới nội dung đầu tiên của hàng. Giữ avatar 44 và hàng tối thiểu 68 CSS px.
+- **Đổi từ khóa trong cùng phạm vi (phần B).** Khi thay một từ khóa đã gửi bằng từ khóa khác, từng nhóm
+  còn hàng giữ nguyên danh sách và dấu khớp cũ trong lúc chờ. Làm mờ nhẹ, đặt `aria-busy` và `inert` cho nhóm
+  đó, loại hàng cũ khỏi cây trợ năng. Một thanh `RefreshProgress` ở đầu vùng kết quả dùng chung ngưỡng
+  300 ms. Focus khi gửi đến vùng kết quả nếu đích thường lệ đang bị khóa. Phản hồi không lấy lại focus từ ô nhập.
+- **Mỗi nguồn trả lời riêng.** Nhóm đã xong thay bằng kết quả mới hoặc lỗi kèm “Thử lại” khi có thể thử lại.
+  Không để phản hồi cũ thay thế kết quả mới. Chỉ báo rỗng chung khi cả hai nguồn của cùng truy vấn xác nhận rỗng.
+- **Giới hạn giữ hàng.** Lần tìm đầu, đổi loại kết quả, đổi bộ lọc, điều hướng cursor hoặc nhóm chưa có hàng
+  vẫn dùng khung chờ hiện có sau 300 ms. Không giữ hàng cũ qua thay đổi phiên, quyền hoặc phạm vi dữ liệu công khai.
+  Xóa từ khóa trở về nội dung tương ứng của phạm vi. Tải thêm và làm mới cùng truy vấn giữ quy tắc riêng.
 
 ## Delta #804 (03/12/2026) — Search pagination & Ranking R2 (`PRODUCT_DIRECTION_CONFIRMED`)
 

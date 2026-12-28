@@ -29,6 +29,7 @@ use vink_ui::{
 };
 
 mod feed;
+mod search;
 
 const EXPLORE_TOP_CLASS: &str = "vk-explore__top flex-wrap items-center gap-x-vk-3 gap-y-vk-2";
 const EXPLORE_WORK_LIST_CLASS: &str = "vk-public-list grid p-0 [list-style:none]";
@@ -85,9 +86,13 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData, scope: SearchScope)
                 && !moved_focus
                 && !moved_caret
                 && let Some(target) = document().get_element_by_id(target_id)
-                && let Ok(target) = target.dyn_into::<web_sys::HtmlElement>()
             {
-                let _ = target.focus();
+                if target.closest("[inert]").ok().flatten().is_some() {
+                    // Focusing a long list normally scrolls the dock out of view.
+                    focus_no_scroll("search-results");
+                } else if let Ok(target) = target.dyn_into::<web_sys::HtmlElement>() {
+                    let _ = target.focus();
+                }
             }
         });
     }
@@ -600,10 +605,8 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                     </div>
                 </div>
             </Show>
-            // Each URL owns its independent reads. A result from a dropped URL
-            // has no mounted panel or focus intent to update.
-            <For each=move || [content.get()] key=|context| context.href(None)
-                children=move |context| view! { <DiscoveryContent context author_refresh ranking_stuck /> } />
+            <For each=move || [content.get()] key=search::panel_key
+                children=move |context| view! { <DiscoveryContent context content author_refresh ranking_stuck /> } />
             <super::legal::AboutVink />
         </div>
     }
@@ -612,47 +615,36 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
 #[component]
 fn DiscoveryContent(
     context: ExploreContext,
+    content: Memo<ExploreContext>,
     author_refresh: RwSignal<u64>,
     ranking_stuck: RwSignal<bool>,
 ) -> AnyView {
-    let combined = context.scope == Some(SearchScope::All);
-    let query_empty = context.query.q.trim().is_empty();
     if context.scope.is_none() {
         match context.mode {
-            ExploreMode::Following => {
-                return view! { <feed::FollowingFeed context /> }.into_any();
-            }
+            ExploreMode::Following => return view! { <feed::FollowingFeed context /> }.into_any(),
             ExploreMode::Ranking => {
                 return view! { <RankingNavigation ranking_stuck /> }.into_any();
+            }
+            ExploreMode::Works if context.query.q.trim().is_empty() => {
+                let works = works_for(&context);
+                let heading = work_header(context.clone(), works);
+                return view! {
+                    <Suspense fallback=|| ()>{heading}</Suspense>
+                    <WorkResults context works />
+                }
+                .into_any();
             }
             ExploreMode::Works => (),
         }
     }
-    let works =
-        matches!(context.scope, None | Some(SearchScope::Works)) || combined && !query_empty;
-    let authors = context.scope == Some(SearchScope::Authors) || combined && !query_empty;
-    let author_read = authors.then(|| AuthorSearchRead::new(&context));
-    let combined_author_read = author_read.filter(|_| combined);
-    let author_context = context.clone();
-    view! {
-        {combined.then(|| view! {
+    if context.scope == Some(SearchScope::All) && context.query.q.trim().is_empty() {
+        return view! {
             <Title text="Tìm kiếm · Vink" />
             <super::PublicHead title="Tìm kiếm".to_string() description="Tìm tác phẩm và tác giả trên Vink.".to_string()
                 canonical=crate::canonical_url(&context.href(None)) />
-        })}
-        {works.then(|| {
-            let works = works_for(&context);
-            let header = (!combined).then(|| work_header(context.clone(), works));
-            view! {
-                {header.map(|heading| view! { <Suspense fallback=|| ()>{heading}</Suspense> })}
-                <WorkResults context works combined_author_read />
-            }
-        })}
-        {author_read.map(|read| view! {
-            <AuthorSearch context=author_context read refresh=author_refresh />
-        })}
+        }.into_any();
     }
-    .into_any()
+    view! { <search::SearchResults content author_refresh /> }.into_any()
 }
 
 #[component]

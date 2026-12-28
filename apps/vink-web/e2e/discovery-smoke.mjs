@@ -1340,6 +1340,8 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     check(await heldAuthor.held() === 200, '#677 authors reaches the scratch provider');
     await page.waitFor("document.querySelector('#public-results .vk-public-row') && document.querySelector('#author-search-loading')",
       'Works renders while authors remains pending');
+    await page.waitFor("document.querySelector('#author-search-loading [data-shown=true] .vk-ui-skeleton')",
+      '#1250 AC-08 first All search keeps the gated author skeleton');
     await heldAuthor.finish(true, true);
     await page.waitFor("document.querySelector('#author-search-error') && document.querySelector('#public-results .vk-public-row')",
       'Author network failure leaves work results usable');
@@ -1424,12 +1426,12 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     await page.send('Input.insertText', {text: missing});
     await page.key('Enter');
     check(await heldMiss.held() === 200, '#713 empty author response reaches the real provider');
-    await page.waitFor("document.querySelector('#public-results') && document.querySelector('#author-search-loading')",
-      '#713 only works ready during delayed author miss');
+    await page.waitFor("document.querySelector('#public-results') && !document.querySelector('.vk-public-row') && document.querySelector('[inert][aria-busy=true] #author-search-list li') && document.querySelector('#search-results > .vk-refresh-progress')",
+      '#713 #1250 All switches Works independently while the old Authors stay inert');
     check(await page.eval("!document.querySelector('[data-testid=search-all-no-results]')"),
       '#713 works miss alone cannot announce a combined miss');
     await heldMiss.finish(true, true);
-    await page.waitFor("document.querySelector('#author-search-error')", '#713 failed author response has recovery');
+    await page.waitFor("document.querySelector('#author-search-error') && !document.querySelector('#author-search-list li, #search-results [inert]')", '#713 failed author response drops old rows and has recovery');
     check(await page.eval("!document.querySelector('[data-testid=search-all-no-results]')"),
       '#713 works miss plus author failure is still a failure');
     await page.click('#author-search-error a');
@@ -1679,7 +1681,102 @@ async function taxonomyBranches(page, { args, check }) {
   }
 }
 
+// #1250 B. Hold actual App responses. No sleeps to guess when a provider is still in flight.
+async function searchRefresh(page, { args, check }) {
+  const ready = "document.documentElement.dataset.hydrated === 'true'";
+  const link = "document.querySelector('.vk-public-row__link')";
+  const progress = "document.querySelector('#search-results > .vk-refresh-progress .vk-ui-edge__track')";
+  const submit = async (text, measure = false) => {
+    await page.eval(`document.querySelector('#public-query').focus(); document.querySelector('#public-query').select()`);
+    await page.send('Input.insertText', { text });
+    if (measure) await page.eval(`window.searchStarted = performance.now(); window.searchPainted = null;
+      const watch = new MutationObserver(() => {
+        if (document.querySelector("#search-results > .vk-refresh-progress, #search-results [data-shown=true]")) {
+          window.searchPainted = performance.now(); watch.disconnect();
+        }
+      }); watch.observe(document.body, { subtree: true, attributes: true, childList: true })`);
+    await page.key('Enter');
+  };
+  await page.viewport(390, 844);
+  await page.goto(args.base + '/?search=works&q=kiem%20thu');
+  await page.waitFor(`${ready} && ${link} && document.querySelector('#public-query')`, 'Search refresh starts with rows');
+  await page.eval(`document.documentElement.dataset.theme = 'light';
+    document.documentElement.dataset.text = '100'; window.oldLink = ${link}`);
+  const held = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.get('q') === 'mua');
+  try {
+    await submit('mua', true);
+    check(await held.held() === 200, '#1250 works search reached App');
+    await page.waitFor(`${progress} || document.querySelector('[data-testid=discovery-loading] [data-shown=true]')`, 'Search loading gate');
+    await page.capture('1250-works-wait-390-light', {boundary: 'App + scratch PostgreSQL, held response', scenario: 'search-refresh'});
+    check(await page.eval(`window.oldLink.isConnected && window.oldLink.closest('[inert]')
+      && window.oldLink.closest('[aria-busy=true]') && !document.querySelector('[data-testid=discovery-loading]')`),
+      '#1250 AC-06/07 the previous work stays mounted, busy and inert');
+    check(await page.eval(`window.searchPainted - window.searchStarted >= 300 &&
+      getComputedStyle(document.documentElement).getPropertyValue('--vk-duration-loading-delay').trim() === '300ms'
+      && document.activeElement.id === 'search-results' && ${progress}.clientHeight === 3
+      && document.querySelector('#public-query').getBoundingClientRect().top >= 0`),
+      '#1250 AC-08 shared delay and focus outside the retained list');
+    const point = await page.eval(`(() => {
+      const a = window.oldLink; a.focus();
+      const r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return { x, y, blocked: y > 0 && y < innerHeight && !a.contains(document.elementFromPoint(x, y)) && document.activeElement !== a };
+    })()`);
+    check(point.blocked, '#1250 AC-07 the old link rejects hit testing and focus');
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', {type, button: 'left', clickCount: 1, x: point.x, y: point.y});
+    }
+    await page.eval("document.querySelector('#search-results').focus()");
+    await page.key('Tab');
+    check(await page.eval(`location.pathname === '/' && !document.activeElement.closest('[inert]') && window.oldLink.isConnected`),
+      '#1250 AC-07 clicking and tabbing cannot enter stale Works');
+    const reduce = {name: 'prefers-reduced-motion', value: 'reduce'};
+    await page.send('Emulation.setEmulatedMedia', {features: [reduce]});
+    for (const [width, height] of [[320, 800], [390, 844], [760, 900], [1440, 900]]) {
+      await page.viewport(width, height);
+      for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+        check(await page.eval(`(async () => {
+          const root = document.documentElement;
+          root.dataset.theme = '${theme}'; root.dataset.text = '${scale}'; scrollTo(0, 0);
+          await document.fonts.ready;
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const track = ${progress}, rows = window.oldLink.closest('[inert]');
+          return root.scrollWidth <= innerWidth + 1 && rows && Number(getComputedStyle(rows).opacity) < 1
+            && track.clientWidth > 0 && track.clientHeight === 3
+            && !track.getAnimations({subtree: true}).some(a => a.playState === 'running');
+        })()`), `#1250 AC-06 retained Works at ${width}/${theme}/${scale}, reduced motion`);
+      }
+    }
+    await page.send('Emulation.setEmulatedMedia', {features: [reduce, {name: 'forced-colors', value: 'active'}]});
+    check(await page.eval(`matchMedia('(forced-colors:active)').matches && ${progress}.clientHeight === 3 &&
+      getComputedStyle(${progress}.firstElementChild).backgroundColor !== getComputedStyle(${progress}).backgroundColor`),
+      '#1250 AC-06 forced colours distinguish the bar and its track');
+    await page.eval("document.querySelector('#public-query').focus(); document.querySelector('#public-query').select()");
+    await page.send('Input.insertText', {text: 'gõ tiếp'});
+  } finally {
+    await held.finish(false, true);
+    await page.send('Emulation.setEmulatedMedia', {features: []});
+  }
+  await page.waitFor(`!window.oldLink.isConnected && ${link} && !document.querySelector('#search-results [inert]') && !${progress}`, 'Works commits and unlocks');
+  check(await page.eval(`document.activeElement.id === 'public-query' && document.activeElement.value === 'gõ tiếp'
+    && new URL(location.href).searchParams.get('q') === 'mua'`), '#1250 new data leaves the unsent draft and focus in place');
+  await page.eval("delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme");
+  const failed = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.get('q') === 'mưa');
+  await submit('mưa');
+  check(await failed.held() === 200, '#1250 Works error fixture starts from a real answer');
+  await failed.finish(true, true);
+  await page.waitFor(`document.querySelector('#retry-public') && !${link} && !document.querySelector('#search-results [inert]')`, 'Works error drops stale results');
+  await page.click('#retry-public');
+  await page.waitFor(`${link} && !document.querySelector('#retry-public') && new URL(location.href).searchParams.get('q') === 'mưa'`, 'Retry recovers the new keyword');
+  const switched = await holdAnswer(page, 'GET', '/api/v1/authors', url => url.searchParams.get('q') === 'mưa');
+  await page.click('#search-scope-authors');
+  check(await switched.held() === 200, '#1250 switch reaches author search');
+  await page.waitFor("document.querySelector('#author-search-loading [data-shown=true] .vk-ui-skeleton')", 'scope switch uses the Byline skeleton');
+  check(await page.eval(`!${link} && !${progress} && !document.querySelector('#search-results [inert]')`), '#1250 AC-08 switch does not retain Works');
+  await switched.finish(false, true);
+}
+
 export async function discoveryCorpus(page, { args, check, textContrast }) {
+  await searchRefresh(page, {args, check});
   await unifiedSearch(page, { args, check, textContrast });
   await typedSearch(page, { args, check });
   for (const width of [390, 1440]) {
