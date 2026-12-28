@@ -26,6 +26,14 @@ pub struct AuthorWorkCard {
     pub draft_version: Option<i64>,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    /// Absent = never public or unknown history (#1421).
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub first_published_at: Option<OffsetDateTime>,
     pub publication: Option<PublicationSummary>,
     pub views: WorkViews,
     /// The working draft's excerpt, for its author only. Absent = no draft or no visible text.
@@ -103,6 +111,8 @@ impl From<app::AuthorWorkPage> for AuthorWorkList {
                         .map(|label| label.as_str().into()),
                     draft_version: w.draft_version.map(|v| v.get()),
                     updated_at: w.updated_at,
+                    created_at: w.created_at,
+                    first_published_at: w.first_published_at,
                     publication: w.publication.map(|p| PublicationSummary {
                         review_level: p.review_level.map(|level| level.as_str()),
                         audience: p.audience,
@@ -150,6 +160,8 @@ mod tests {
                 label: Some(Label::parse_stored("Mưa trên phố cũ.").unwrap()),
                 draft_version: DraftVersion::new(3),
                 updated_at: time::OffsetDateTime::from_unix_timestamp(1794744000).unwrap(),
+                created_at: time::OffsetDateTime::from_unix_timestamp(1793534400).unwrap(),
+                first_published_at: time::OffsetDateTime::from_unix_timestamp(1793620800).ok(),
                 publication: Some(app::PublicationSummary {
                     review_level: None,
                     audience: "public".into(),
@@ -268,6 +280,9 @@ mod tests {
                 &time::format_description::well_known::Rfc3339,
             )
             .unwrap(),
+            created_at: time::macros::datetime!(2026-11-01 03:00 UTC),
+            first_published_at: (shape != "draft")
+                .then_some(time::macros::datetime!(2026-11-02 03:00 UTC)),
             publication: Some(publication),
             views,
             excerpt: None,

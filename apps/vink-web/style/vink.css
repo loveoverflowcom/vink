@@ -1617,9 +1617,9 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   max-inline-size: 100%;
 }
 
-/* VDR-DESK-TABS@r1: an icon-only shield; its surface and dot say what waits. */
+/* VDR-DESK-TABS@r1, #1421: a bare icon like “Sửa”, the same in every review state; the row's
+ * chip or strip says what waits. */
 .vk-desk-review-action .vk-ui-button {
-  position: relative;
   inline-size: 48px;
   min-inline-size: 48px;
   block-size: 48px;
@@ -1627,29 +1627,16 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   justify-content: center;
   border-radius: var(--vk-radius-full);
 }
-.vk-desk-review-action .vk-ui-button > .vk-ui-icon { margin: 0; }
-.vk-author-work[data-review="waiting"] .vk-desk-review-action .vk-ui-button {
-  background: var(--vk-primary-container);
-  color: var(--vk-on-primary-container);
+.vk-desk-review-action .vk-ui-button > .vk-ui-icon {
+  inline-size: var(--vk-size-icon-sm);
+  block-size: var(--vk-size-icon-sm);
+  margin: 0;
 }
-.vk-author-work[data-review="rejected"] .vk-desk-review-action .vk-ui-button {
-  background: var(--vk-tertiary-container);
-  color: var(--vk-on-tertiary-container);
-}
-.vk-author-work:is([data-review="waiting"], [data-review="rejected"]) .vk-desk-review-action .vk-ui-button::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 9px;
-  inset-inline-end: 9px;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: var(--vk-primary);
-  box-shadow: 0 0 0 2px var(--vk-bg-page);
-}
-.vk-author-work[data-review="rejected"] .vk-desk-review-action .vk-ui-button::after { background: var(--vk-tertiary); }
-@media (forced-colors: active) {
-  .vk-author-work:is([data-review="waiting"], [data-review="rejected"]) .vk-desk-review-action .vk-ui-button::after { background: Highlight; }
+/* Out of the flex line, the hidden label's gap cannot push the icon off centre. */
+.vk-desk-review-action .vk-ui-button__label { position: absolute; }
+/* First in its row means no “Sửa” before it: the centred icon still lines up with the title. */
+.vk-desk-review-action:first-child {
+  margin-inline-start: calc((var(--vk-size-icon-sm) - 48px) / 2);
 }
 
 /* VDR-DESK-TABS@r1: Đã đăng / Bản nháp. Underline indicator as on the profile, left-aligned. */

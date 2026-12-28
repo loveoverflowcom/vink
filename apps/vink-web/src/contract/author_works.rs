@@ -24,6 +24,12 @@ pub struct AuthorWorkCard {
     pub label: Option<String>,
     pub draft_version: Option<i64>,
     pub updated_at: String,
+    /// `None` only from a provider older than #1421; no date is invented for it.
+    #[serde(default)]
+    pub created_at: Option<String>,
+    /// `None` = never public or unknown history.
+    #[serde(default)]
+    pub first_published_at: Option<String>,
     #[serde(default)]
     pub publication: Option<PublicationSummary>,
     #[serde(default, deserialize_with = "read_views")]
@@ -140,6 +146,38 @@ mod tests {
             crate::ui::adapters::author_work_summary(&card).views,
             AuthorWorkViews::NeverPublic
         );
+    }
+
+    #[test]
+    fn author_work_dates_come_from_the_facts_and_an_older_provider_invents_none() {
+        // #1421
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/author.works.views.json"
+        ))
+        .unwrap();
+        let card = |index: usize| -> AuthorWorkCard {
+            serde_json::from_value(fixture["works"][index].clone()).unwrap()
+        };
+        let dates = |card: &AuthorWorkCard| crate::ui::adapters::author_work_summary(card).dates;
+
+        let published = card(0);
+        let facts = dates(&published);
+        assert_eq!(facts.first_published_at, published.first_published_at);
+        assert_eq!(facts.created_at, published.created_at);
+        assert!(facts.first_published_at.is_some() && facts.created_at.is_some());
+        assert_eq!(facts.draft_saved_at.as_ref(), Some(&published.updated_at));
+        assert_eq!(dates(&card(4)).first_published_at, None, "never public");
+
+        let mut older = published.clone();
+        (older.created_at, older.first_published_at) = (None, None);
+        let facts = dates(&older);
+        assert_eq!((facts.first_published_at, facts.created_at), (None, None));
+        assert_eq!(facts.draft_saved_at.as_ref(), Some(&older.updated_at));
+        // Without a draft the old `updated_at` is the creation time by contract.
+        older.draft_version = None;
+        let facts = dates(&older);
+        assert_eq!(facts.created_at.as_ref(), Some(&older.updated_at));
+        assert_eq!(facts.draft_saved_at, None);
     }
 
     #[test]
@@ -273,7 +311,7 @@ mod tests {
         let facts = crate::ui::adapters::author_work_summary(&page.works[0]);
         // VDR-DESK-TABS@r2: the pending edit of a published work reads in the strip, not as a
         // third badge; the strip names the readers' version.
-        assert_eq!(labels(&facts), ["Đã đăng", "Có bản sửa"]);
+        assert_eq!(labels(&facts), ["Đã đăng"]);
         assert_eq!(facts.review, crate::ui::patterns::AuthorWorkReview::Waiting);
         let note = facts.note.clone().expect("pending edit strip");
         assert_eq!(note.tone, crate::ui::patterns::AuthorWorkNoteTone::Waiting);

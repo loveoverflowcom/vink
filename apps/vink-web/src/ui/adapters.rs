@@ -589,14 +589,6 @@ pub fn author_work_summary(
         };
         if p.lifecycle == Lifecycle::Active {
             if let Some(revision) = current_public {
-                if p.has_draft_changes == Some(true) {
-                    status.push(label(
-                        "Có bản sửa",
-                        "Đã đăng · Có bản sửa",
-                        IconName::Edit,
-                        AuthorWorkLabelTone::Quiet,
-                    ));
-                }
                 public = Some(AuthorWorkPublic {
                     title: (revision.title != work.title)
                         .then(|| crate::draft_list::display_title(&revision.title)),
@@ -725,10 +717,18 @@ pub fn author_work_summary(
         },
         None => AuthorWorkViews::Unavailable,
     };
-    let editor_href = work
-        .draft_version
-        .filter(|v| *v >= 1)
-        .map(|_| crate::routes::desk_draft_href(&work.work_id));
+    let has_draft = work.draft_version.is_some_and(|v| v >= 1);
+    let editor_href = has_draft.then(|| crate::routes::desk_draft_href(&work.work_id));
+    // Without a draft `updated_at` is the work's creation by contract, so an older provider
+    // still gives that date; with one, nothing stands in for it.
+    let dates = vink_patterns::AuthorWorkDates {
+        first_published_at: work.first_published_at.clone(),
+        created_at: work
+            .created_at
+            .clone()
+            .or_else(|| (!has_draft).then(|| work.updated_at.clone())),
+        draft_saved_at: has_draft.then(|| work.updated_at.clone()),
+    };
     let title = crate::draft_list::display_name(&work.title, work.label.as_deref());
     let excerpt = work
         .excerpt
@@ -746,7 +746,7 @@ pub fn author_work_summary(
     super::patterns::AuthorWorkSummary {
         title,
         untitled: work.title.is_empty(),
-        updated_at: work.updated_at.clone(),
+        dates,
         view_href: author_work_view_href(work, public.is_some()),
         editor_href,
         status,

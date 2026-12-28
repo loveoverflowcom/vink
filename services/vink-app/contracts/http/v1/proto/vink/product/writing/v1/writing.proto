@@ -123,6 +123,10 @@ message AuthorWorkCard {
   // The working draft's excerpt for its author (VDR-DESK-TABS@r1). Absent = no draft, no
   // visible text or an unreadable stored draft.
   optional string excerpt = 8;
+  // When the work was created (#1421). Absent only from an older provider.
+  optional string created_at_rfc3339 = 9;
+  // The first time the work was public (#1421). Absent = never public or unknown history.
+  optional string first_published_at_rfc3339 = 10;
 }
 
 // Active works per Bàn viết tab (VDR-DESK-TABS@r1), independent of name and status filters.

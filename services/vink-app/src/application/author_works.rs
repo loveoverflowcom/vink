@@ -18,6 +18,10 @@ pub struct AuthorWorkSummary {
     pub label: Option<Label>,
     pub draft_version: Option<DraftVersion>,
     pub updated_at: OffsetDateTime,
+    pub created_at: OffsetDateTime,
+    /// The first time the work was public, the instant Khám phá dates it by. None means never
+    /// public or no exact record of it; it is never taken from a later revision.
+    pub first_published_at: Option<OffsetDateTime>,
     /// None means inconsistent/unknown state, never a guessed private/public state.
     pub publication: Option<PublicationSummary>,
     /// Work views (#342, VIEW-07): per `WorkId`, independent of `publication` and of

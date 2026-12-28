@@ -33,7 +33,7 @@ namespace cursor riêng ngăn dùng nhầm cursor `/drafts` sang corpus tác ph�
 Web dùng lại `AuthorWorkPages`/`ReadOwner`, 24/page, 240/part, không cache/coordinator thứ hai.
 Khi lọc theo trạng thái, cursor và lượt đọc của Web gắn thêm điều kiện này.
 Chỉ truy vấn “Có bản sửa” cần so sánh nội dung và thẻ trước khi cắt trang. Việc đối chiếu
-dùng cùng biểu thức với nhãn trên thẻ tác phẩm. Xem [LayoutSpec](desk-pagination-design.md).
+dùng cùng biểu thức với `has_draft_changes` của tác phẩm. Xem [LayoutSpec](desk-pagination-design.md).
 
 CHOICE-02 B: tối đa hai SELECT (aggregate chỉ khi có public anchor) trong cùng transaction `REPEATABLE READ, READ ONLY`:
 

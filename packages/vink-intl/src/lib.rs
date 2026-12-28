@@ -89,6 +89,43 @@ pub fn social(at: OffsetDateTime, now_ms: i64, today: time::Date) -> String {
     }
 }
 
+/// What happened at the instant on a Bàn viết row (#1421). The verb keeps the time from reading
+/// as the moment of another event, such as sending the work for review.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Published,
+    Edited,
+    Created,
+}
+
+impl Deed {
+    const fn verbs(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Published => ("Đăng", "đăng"),
+            Self::Edited => ("Sửa", "sửa"),
+            Self::Created => ("Tạo", "tạo"),
+        }
+    }
+
+    /// For a label that names a time of day: “Sửa lúc 09:00, 28/11/2026”.
+    pub fn at(self, time: &str) -> String {
+        format!("{} lúc {time}", self.verbs().0)
+    }
+
+    /// [`social`] with the verb: “Vừa sửa”, “Sửa hôm qua”, “Tạo 22/12”.
+    pub fn social(self, at: OffsetDateTime, now_ms: i64, today: time::Date) -> String {
+        let elapsed = i128::from(now_ms) * 1_000_000 - at.unix_timestamp_nanos();
+        if elapsed < 0 {
+            return self.at(&absolute(at));
+        }
+        let (verb, lower) = self.verbs();
+        if elapsed < 60_000_000_000 {
+            return format!("Vừa {lower}");
+        }
+        format!("{verb} {}", social(at, now_ms, today).to_lowercase())
+    }
+}
+
 pub fn exact_utc_label(instant: OffsetDateTime) -> String {
     let Some(at) = instant.checked_to_offset(UtcOffset::UTC) else {
         return INVALID.into();
@@ -239,6 +276,54 @@ mod tests {
             date_at_offset("2026-11-27T18:30:00Z", 7 * 3600).as_deref(),
             Some("28/11/2026")
         );
+    }
+
+    #[test]
+    fn a_deed_reads_as_a_verb_and_a_time() {
+        let parse = |s| OffsetDateTime::parse(s, &Rfc3339).unwrap();
+        let now = "2026-12-28T12:00:00+07:00";
+        for (event, edited, created) in [
+            ("2026-12-28T11:59:01+07:00", "Vừa sửa", "Vừa tạo"),
+            (
+                "2026-12-28T11:48:00+07:00",
+                "Sửa 12 phút trước",
+                "Tạo 12 phút trước",
+            ),
+            (
+                "2026-12-28T09:00:00+07:00",
+                "Sửa 3 giờ trước",
+                "Tạo 3 giờ trước",
+            ),
+            ("2026-12-27T08:00:00+07:00", "Sửa hôm qua", "Tạo hôm qua"),
+            (
+                "2026-12-25T08:00:00+07:00",
+                "Sửa 3 ngày trước",
+                "Tạo 3 ngày trước",
+            ),
+            ("2026-12-14T08:00:00+07:00", "Sửa 14/12", "Tạo 14/12"),
+            (
+                "2025-12-14T08:00:00+07:00",
+                "Sửa 14/12/2025",
+                "Tạo 14/12/2025",
+            ),
+            (
+                "2026-12-28T12:00:01+07:00",
+                "Sửa lúc 12:00, 28/12/2026",
+                "Tạo lúc 12:00, 28/12/2026",
+            ),
+        ] {
+            let said = |deed: Deed| {
+                deed.social(
+                    parse(event),
+                    timestamp_millis(now).unwrap(),
+                    parse(now).date(),
+                )
+            };
+            assert_eq!(said(Deed::Edited), edited, "{event}");
+            assert_eq!(said(Deed::Created), created, "{event}");
+            let published = edited.replace("Sửa", "Đăng").replace("sửa", "đăng");
+            assert_eq!(said(Deed::Published), published, "{event}");
+        }
     }
 
     #[test]

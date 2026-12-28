@@ -68,7 +68,7 @@ statement = "Khi bài bị ẩn hoặc chuyển “Chỉ mình tôi” (trang �
 id = "VIEW-09"
 title = "Mốc bắt đầu thống kê"
 source_note = "P-09 A"
-statement = "Đếm bắt đầu từ ngày bật tính năng. Với bài đã công khai trước mốc (`counted_since != null`), Bàn viết hiện nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Trên thẻ công khai áp dụng VIEW-07. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét. Trước mốc, Web trình bày trạng thái `not_started` theo VIEW-12, không gán mốc thời gian."
+statement = "Đếm bắt đầu từ ngày bật tính năng. Với bài đã công khai trước mốc (`counted_since != null`), tooltip và tên trợ năng ở Bàn viết nói “tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`, không có nhãn nhìn thấy (`VDR-WORK-VIEWS@r7`, PENDING; #1421). Trên thẻ công khai áp dụng VIEW-07. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét. Trước mốc, Web trình bày trạng thái `not_started` theo VIEW-12, không gán mốc thời gian."
 
 [[section.requirement]]
 id = "VIEW-10"
@@ -86,7 +86,7 @@ statement = "Chỉ lưu tổng theo tác phẩm, tổng theo ngày theo tác ph�
 id = "VIEW-12"
 title = "Hiển thị và giải thích số lượt tại Bàn viết"
 source_note = "UX-01..10 + D-01/D-02 + delta 07/12/2026 (#894)"
-statement = "Icon mắt và “0” hiện cho `not_started` và `counted = 0`. DOM và trình đọc màn hình vẫn phân biệt chưa bắt đầu thống kê và số 0 đã xác nhận. `unavailable`, trạng thái lạ, thiếu hoặc sai dữ liệu số lượt xem hiện “—” với lý do trợ năng. `never_public` giữ ẩn metric theo D-03. Trong khi tải, chỉ giữ số cũ trong phạm vi phiên tác giả và WorkId còn hợp lệ. Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
+statement = "Icon mắt và “0” hiện cho `not_started` và `counted = 0`. DOM và trình đọc màn hình vẫn phân biệt chưa bắt đầu thống kê và số 0 đã xác nhận. `unavailable`, trạng thái lạ, thiếu hoặc sai dữ liệu số lượt xem hiện “—” với lý do trợ năng. `never_public` giữ ẩn metric theo D-03. Trong khi tải, chỉ giữ số cũ trong phạm vi phiên tác giả và WorkId còn hợp lệ. Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; “tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh` chỉ có trong tooltip và tên trợ năng (`VDR-WORK-VIEWS@r7`, PENDING; #1421). Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
 
 [[section.requirement]]
 id = "VIEW-13"
@@ -146,9 +146,9 @@ limitations = "Tổng không bao giờ giảm khi ẩn/rút (`OQ-1 = A`, kiểm 
 
 [[implementation]]
 requirement_id = "VIEW-09"
-implemented_scope = "Mốc lưu ở `work_view_counting` (#341). Dữ liệu nhãn: `persistence-api` (`counted_since`, #342). Nhãn hiển thị: `web` (#514)"
-issue_ownership = "#342, #514"
-limitations = "Không backfill; mốc là lần quyết định sự kiện đầu tiên; hiển thị “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`."
+implemented_scope = "Mốc lưu ở `work_view_counting` (#341). Dữ liệu nhãn: `persistence-api` (`counted_since`, #342). Tooltip và tên trợ năng: `web` (#514, #1421)"
+issue_ownership = "#342, #514, #1421"
+limitations = "Không backfill; mốc là lần quyết định sự kiện đầu tiên; ngày theo `Asia/Ho_Chi_Minh`, không có nhãn nhìn thấy ở Bàn viết."
 
 [[implementation]]
 requirement_id = "VIEW-10"
@@ -209,3 +209,15 @@ revision = "VDR-WORK-VIEWS@r6"
 payload_sha256 = "133ed35f080fdb762fdcf2ef8f70a5f526d5281b1ef8359ba015a37de074674d"
 requirement_id = "VIEW-07"
 explanation = "Signoff 18/12/2026 chốt cách hiện số công khai: rút gọn kiểu Việt làm tròn xuống, số 0 chỉ còn icon, “tính từ” trong tooltip, thêm thẻ hồ sơ, trễ tối đa khoảng 5 phút."
+
+[[decision_reading]]
+revision = "VDR-WORK-VIEWS@r7"
+payload_sha256 = "473fd2c5ee2927755f8bd68670495a97787a15d567af68683f085d4450503233"
+requirement_id = "VIEW-09"
+explanation = "Delta #1421 bỏ nhãn ngày nhìn thấy được ở Bàn viết, giữ trong tooltip và tên trợ năng. Proposal PENDING."
+
+[[decision_reading]]
+revision = "VDR-WORK-VIEWS@r7"
+payload_sha256 = "473fd2c5ee2927755f8bd68670495a97787a15d567af68683f085d4450503233"
+requirement_id = "VIEW-12"
+explanation = "Delta #1421 đưa “tính từ” ở Bàn viết vào tooltip và tên trợ năng; số, số 0 và dấu — không đổi. Proposal PENDING."

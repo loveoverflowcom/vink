@@ -60,7 +60,7 @@ Row #draft-tools — chỉ ở Đã đăng
   Group — cặp nút nối: Trạng thái · Sắp xếp
 List #draft-results — chữ thẳng trên bg-page
   Item
-    Row meta — [Chỉ mình tôi | Đã ẩn | …] · thể loại (khi có) · Cập nhật + ngày; nháp riêng thông thường chỉ hiện ngày
+    Row meta — [Chỉ mình tôi | Đã ẩn | …] · thể loại (khi có) · Đăng hoặc Tạo … · Sửa … (khi muộn hơn)
     Link — khi có đích đọc, tên truy cập lấy từ nhan đề
       H3 title
       Text excerpt — tối đa 2 dòng, cho phép bôi đen
@@ -71,14 +71,21 @@ List #draft-results — chữ thẳng trên bg-page
 ```
 
 Ở “Bản nháp”, danh sách bắt đầu ngay dưới hai tab, mới cập nhật trước. Bỏ nhãn “Chưa có bản công khai”
-và biểu tượng đi kèm. Giữ ngày, trạng thái duyệt và thao tác tương ứng.
+và biểu tượng đi kèm. Giữ thời gian, trạng thái duyệt và thao tác tương ứng.
+
+Hàng không gắn nhãn “Có bản sửa”, chủ sản phẩm yêu cầu bỏ ngày 28/12/2026. Bản sửa đang chờ hoặc không
+được duyệt vẫn đọc ở dải báo.
+
+Khiên và nhãn thời gian có động từ dưới đây được chủ sản phẩm duyệt ngày 28/12/2026 ([#1421](https://github.com/loveoverflowcom/vink/issues/1421)).
+Cùng ngày, chủ sản phẩm yêu cầu dòng ngày dẫn bằng ngày đăng hoặc ngày tạo, lần sửa là phụ, và bỏ nhãn “Tính từ” nhìn thấy được.
 
 | Phần | Giá trị |
 | --- | --- |
 | Đệm hàng | trên 20 (hàng đầu 8), dưới 12; hàng cuối kéo lên 4 vì vùng chạm 48 đã có khoảng trống |
 | Trích đoạn | `type.card-excerpt` 15/1,55 ở mọi bề rộng, dài nhất 42rem |
 | Sửa | nút chữ, icon 20, `primary`, cao 48; lùi trái 12 để icon thẳng mép với nhan đề |
-| Khiên | 48 × 48, icon 20, `primary` |
+| Khiên | 48 × 48, icon 20 ở chính giữa, `primary`; không nền, viền hay chấm báo ở mọi trạng thái duyệt; vẫn có nền khi rê, nhấn và vòng focus; sát nút Sửa (khoảng cách 0). Không có Sửa thì icon thẳng mép với nhan đề |
+| Dòng ngày | `type.caption` 13; ngày đăng đầu hoặc ngày tạo màu `on-surface`, “· Sửa …” màu `on-surface-variant`; ở cả hai tab, theo [nhãn của Bàn viết](../../design-system/time-formatting.md) |
 | Dải báo | cao từ 48, bo 12, icon 20, chữ 14/500, mũi tên ở cuối; nền chờ `secondary-container`, từ chối `tertiary-container`, ẩn `surface-container-high`; dải không có đích thì không có mũi tên |
 | Ô tìm (Web) | cao 48, bo 24, icon 22, chữ 15; nền `surface-container-high` khi sáng, `surface-container-low` khi tối |
 | Nút trạng thái (Web) | cao 48, góc 24/8/8/24; nền `surface-container-highest` khi sáng, `surface-container-high` khi tối; đang lọc: `primary-container` |

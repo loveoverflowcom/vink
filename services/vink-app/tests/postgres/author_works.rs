@@ -954,14 +954,36 @@ async fn desk_tabs_partition_by_public_lineage_with_counts_and_draft_excerpt(poo
         excerpt.as_deref(),
         Some("Mưa tháng Chạp không to, chỉ dai dẳng.")
     );
+    // #1421: creation for every work, first publication only where it is exactly known.
+    let first = super::work_view_reads::first_published_at(&pool, sample_work()).await;
+    let row = |page: &vink_app::application::author_works::AuthorWorkPage, work: WorkId| {
+        let w = page.works.iter().find(|w| w.work_id == work).unwrap();
+        (w.created_at, w.first_published_at)
+    };
+    assert_eq!(row(&published, sample_work()).1, Some(first));
+    assert_eq!(
+        row(&drafts, draft),
+        (time::macros::datetime!(2026-12-01 00:00 UTC), None)
+    );
     // Leaving the public (no pointer) keeps the work where its history is.
     sqlx::query("DELETE FROM publications WHERE work_id=$1")
         .bind(sample_work().as_uuid())
         .execute(&pool)
         .await
         .unwrap();
-    assert!(ids(&read(Some("published")).await).contains(&sample_work()));
+    let withdrawn = read(Some("published")).await;
+    assert!(ids(&withdrawn).contains(&sample_work()));
     assert!(!ids(&read(Some("drafts")).await).contains(&sample_work()));
+    assert_eq!(row(&withdrawn, sample_work()).1, Some(first), "kept");
+    // A pointer older than the history proves no first time.
+    for statement in [
+        "ALTER TABLE work_first_publications DISABLE TRIGGER guard_first_publication",
+        "UPDATE work_first_publications SET provenance='legacy', source='existing_pointer',
+                first_published_at=NULL, legacy_published_at=now()",
+    ] {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    assert_eq!(row(&read(None).await, sample_work()).1, None);
     // A later page never reports totals: only the head read does.
     let head = vink
         .search_author_works(

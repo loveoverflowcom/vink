@@ -1092,6 +1092,9 @@ Response `works` + `next_cursor` (null ở cuối); [fixture](fixtures/author.wo
 Mỗi work có title, `label` nullable (#1106, cùng nghĩa với `/drafts`; null khi đã có tên,
 không có nháp hoặc chưa biết nhãn), draft_version nullable, updated_at và publication summary nullable (unknown). Tìm,
 sắp xếp và cursor dùng tên hiển thị của `/drafts`.
+`created_at` là ngày tạo tác phẩm. `first_published_at` là lần công khai đầu được ghi chính xác, cùng mốc Khám phá dùng;
+vắng khi chưa từng công khai hoặc không còn mốc chính xác (#1421). Provider cũ không gửi cả hai, consumer không tự đoán.
+Sắp xếp `recent` và cursor vẫn theo `updated_at`.
 Summary giữ audience/lifecycle/generation, intent/latest revision + moderation,
 `review_withdrawn`, `has_draft_changes` nullable và `current_public` nullable.
 `has_review_context` cho biết có ý định gửi duyệt, pointer, revision bị rút hoặc một lần gửi duyệt

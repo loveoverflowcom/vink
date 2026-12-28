@@ -170,6 +170,14 @@ pub struct AuthorWorkCard {
     /// visible text or an unreadable stored draft.
     #[prost(string, optional, tag = "8")]
     pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
+    /// When the work was created (#1421). Absent only from an older provider.
+    #[prost(string, optional, tag = "9")]
+    pub created_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    /// The first time the work was public (#1421). Absent = never public or unknown history.
+    #[prost(string, optional, tag = "10")]
+    pub first_published_at_rfc3339: ::core::option::Option<
+        ::prost::alloc::string::String,
+    >,
 }
 /// Active works per Bàn viết tab (VDR-DESK-TABS@r1), independent of name and status filters.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]

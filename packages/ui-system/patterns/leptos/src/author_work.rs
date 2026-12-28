@@ -1,10 +1,10 @@
 //! The author's own work row on Bàn viết: status, private numbers, excerpt and the way to edit.
 
 use leptos::prelude::*;
-use vink_intl::format_vi_count;
+use vink_intl::{Deed, format_vi_count, utc_instant};
 use vink_ui::{ButtonVariant, Icon, IconName, IconSize, LinkButton};
 
-use crate::timestamp::Timestamp;
+use crate::timestamp::{TimeMode, Timestamp};
 
 const DRAFT_ROW_TITLE_CLASS: &str = "vk-draft-row__title wrap-anywhere";
 
@@ -13,7 +13,7 @@ const DRAFT_ROW_TITLE_CLASS: &str = "vk-draft-row__title wrap-anywhere";
 pub struct AuthorWorkSummary {
     pub title: String,
     pub untitled: bool,
-    pub updated_at: String,
+    pub dates: AuthorWorkDates,
     /// The card's main link (#1153): where the author reads the work first. `None` leaves the
     /// card without a link; editing is never the main link.
     pub view_href: Option<String>,
@@ -27,12 +27,42 @@ pub struct AuthorWorkSummary {
     /// The moderation strip above the row's foot (pending or rejected edit, hidden work,
     /// public title that differs from the draft).
     pub note: Option<AuthorWorkNote>,
-    /// Tone of the host's review action (the shield), carried on the row as `data-review`.
+    /// What waits for review, carried on the row as `data-review`.
     pub review: AuthorWorkReview,
 }
 
-/// What the review shield signals (VDR-DESK-TABS@r1). Not a moderation authority: the host
-/// derives it from the same facts as the status labels.
+/// The facts behind the row's date line (#1421), as RFC 3339 instants. `None` is unknown or not
+/// applicable; the row never derives one from another.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AuthorWorkDates {
+    /// The first time the work was public. Publishing a later revision does not move it.
+    pub first_published_at: Option<String>,
+    pub created_at: Option<String>,
+    /// The draft's last save; `None` without a draft.
+    pub draft_saved_at: Option<String>,
+}
+
+impl AuthorWorkDates {
+    /// The date the row leads with, and the last save when it came after that date. Without a
+    /// leading date the save stands alone.
+    fn line(&self) -> (Option<(Deed, &str)>, Option<&str>) {
+        let lead = self
+            .first_published_at
+            .as_deref()
+            .map(|at| (Deed::Published, at))
+            .or_else(|| self.created_at.as_deref().map(|at| (Deed::Created, at)));
+        let edit = self.draft_saved_at.as_deref().filter(|saved| {
+            lead.is_none_or(|(_, led)| {
+                matches!((utc_instant(saved), utc_instant(led)), (Some(s), Some(l)) if s > l)
+            })
+        });
+        (lead, edit)
+    }
+}
+
+/// What the review shield names (VDR-DESK-TABS@r1); since #1421 it looks the same in every
+/// state. Not a moderation authority: the host derives it from the same facts as the status
+/// labels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum AuthorWorkReview {
     #[default]
@@ -252,10 +282,12 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
             counted_since,
         } => {
             let formatted = format_vi_count(count);
-            let title = match &counted_since {
-                Some(date) => format!("{formatted} lượt xem, tính từ {date}"),
-                None => format!("{formatted} lượt xem"),
+            // #1421: the counting start reads in the tooltip and to assistive technology only.
+            let spoken = match &counted_since {
+                Some(date) => format!(" lượt xem, tính từ {date}"),
+                None => " lượt xem".into(),
             };
+            let title = format!("{formatted}{spoken}");
             view! {
                 <span
                     class="vk-author-work__count vk-author-work__views inline-flex flex-wrap items-center gap-y-vk-1 [column-gap:8px] [max-inline-size:100%]"
@@ -268,12 +300,9 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
                         <Icon name=IconName::VisibilityOutline />
                         <span class="wrap-anywhere whitespace-normal">
                             {formatted}
-                            <span class="vk-ui-visually-hidden">" lượt xem"</span>
+                            <span class="vk-ui-visually-hidden">{spoken}</span>
                         </span>
                     </span>
-                    {counted_since.map(|date| view! {
-                        <span class="vk-author-work__views-since">{format!("Tính từ {date}")}</span>
-                    })}
                 </span>
             }
             .into_any()
@@ -348,10 +377,25 @@ pub fn AuthorWorkRow(
                         </span>
                     }.into_any()
                 }).collect_view()}
-                // The draft tab shows just the date. Keep “Cập nhật” for assistive technology.
+                // #1421: publication (else creation) leads; a later save follows it.
                 <span class="vk-author-work__time">
-                    <span class:vk-ui-visually-hidden=move || draft.get()>"Cập nhật "</span>
-                    {move || view! { <Timestamp instant=work.get().updated_at /> }}
+                    {move || {
+                        let dates = work.with(|w| w.dates.clone());
+                        let (lead, edit) = dates.line();
+                        view! {
+                            {lead.map(|(deed, at)| view! {
+                                <span class="vk-author-work__time-lead">
+                                    <Timestamp instant=at.to_owned() mode=TimeMode::Deed(deed) />
+                                </span>
+                            })}
+                            {edit.map(|at| view! {
+                                <span class="vk-author-work__time-edit">
+                                    {lead.map(|_| view! { <span aria-hidden="true">"·"</span> })}
+                                    <Timestamp instant=at.to_owned() mode=TimeMode::Deed(Deed::Edited) />
+                                </span>
+                            })}
+                        }
+                    }}
                 </span>
             </div>
             <Show when=move || work.with(|w| w.view_href.is_some()) fallback=content>
@@ -443,7 +487,7 @@ mod tests {
         let summary = |view: Option<&str>, edit: Option<&str>| AuthorWorkSummary {
             title: "Mưa".into(),
             untitled: false,
-            updated_at: "2026-12-17T10:00:00Z".into(),
+            dates: saved("2026-12-17T10:00:00Z"),
             view_href: view.map(Into::into),
             editor_href: edit.map(Into::into),
             status: vec![],
@@ -481,13 +525,92 @@ mod tests {
         );
     }
 
+    fn saved(at: &str) -> AuthorWorkDates {
+        AuthorWorkDates {
+            draft_saved_at: Some(at.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn author_work_date_line_leads_with_publication_or_creation_then_a_later_edit() {
+        // #1421: both tabs, visible and spoken alike.
+        const CREATED: &str = "2026-11-10T10:00:00Z";
+        const PUBLISHED: &str = "2026-11-12T10:00:00Z";
+        const SAVED: &str = "2026-11-15T10:00:00Z";
+        let render =
+            |draft: bool, first: Option<&str>, created: Option<&str>, save: Option<&str>| {
+                let work = AuthorWorkSummary {
+                    title: "Mưa".into(),
+                    untitled: false,
+                    dates: AuthorWorkDates {
+                        first_published_at: first.map(Into::into),
+                        created_at: created.map(Into::into),
+                        draft_saved_at: save.map(Into::into),
+                    },
+                    view_href: None,
+                    editor_href: None,
+                    status: vec![],
+                    public: None,
+                    views: AuthorWorkViews::NeverPublic,
+                    excerpt: None,
+                    note: None,
+                    review: AuthorWorkReview::Quiet,
+                };
+                Owner::new()
+                    .with(|| view! { <AuthorWorkRow work=Signal::stored(work) draft /> }.to_html())
+            };
+        let said = |day: &str| format!("lúc {day}/11/2026, 10:00 UTC");
+        for draft in [false, true] {
+            let html = render(draft, Some(PUBLISHED), Some(CREATED), Some(SAVED));
+            let lead = html
+                .find(&format!("Đăng {}", said("12")))
+                .expect("publication leads");
+            let edit = html
+                .find(&format!("Sửa {}", said("15")))
+                .expect("later edit");
+            assert!(lead < edit && !html.contains("Tạo "), "{html}");
+
+            let html = render(draft, None, Some(CREATED), Some(SAVED));
+            let lead = html
+                .find(&format!("Tạo {}", said("10")))
+                .expect("creation leads");
+            let edit = html
+                .find(&format!("Sửa {}", said("15")))
+                .expect("later edit");
+            assert!(lead < edit && !html.contains("Đăng "), "{html}");
+
+            // No draft, a save that is not later, or an unreadable save: the lead stands alone.
+            for save in [None, Some(CREATED), Some("2026-02-30T10:00:00Z")] {
+                let html = render(draft, None, Some(CREATED), save);
+                assert!(
+                    html.contains("Tạo lúc ") && !html.contains("Sửa lúc ") && !html.contains("·"),
+                    "{save:?}: {html}"
+                );
+            }
+            // Saved before it was first published.
+            let html = render(draft, Some(SAVED), Some(CREATED), Some(PUBLISHED));
+            assert!(
+                html.contains("Đăng lúc ") && !html.contains("Sửa lúc "),
+                "{html}"
+            );
+
+            // A provider without the dates: the save is all that is known.
+            let html = render(draft, None, None, Some(SAVED));
+            assert!(
+                html.contains("Sửa lúc ") && !html.contains("Tạo ") && !html.contains("·"),
+                "{html}"
+            );
+        }
+    }
+
     #[test]
     fn drafts_omit_redundant_visibility_labels_by_meaning_not_by_icon() {
         let render = |draft: bool, label: AuthorWorkLabel| {
             let work = AuthorWorkSummary {
                 title: "Mưa".into(),
                 untitled: false,
-                updated_at: "2026-12-17T10:00:00Z".into(),
+                dates: saved("2026-12-17T10:00:00Z"),
                 view_href: Some("/w/w1".into()),
                 editor_href: None,
                 status: vec![label],
@@ -531,7 +654,7 @@ mod tests {
         let summary = AuthorWorkSummary {
             title: "Chiều ga cũ".into(),
             untitled: false,
-            updated_at: "2026-12-17T10:00:00Z".into(),
+            dates: saved("2026-12-17T10:00:00Z"),
             view_href: Some("/w/w1".into()),
             editor_href: Some("/desk/w1".into()),
             status: vec![],
@@ -604,7 +727,7 @@ mod tests {
         let base = |public: Option<AuthorWorkPublic>, views: AuthorWorkViews| AuthorWorkSummary {
             title: "Mưa trên phố cũ".into(),
             untitled: false,
-            updated_at: "2026-11-25T10:00:00Z".into(),
+            dates: saved("2026-11-25T10:00:00Z"),
             view_href: Some("/w/w1".into()),
             editor_href: Some("/desk/w1".into()),
             status: vec![
@@ -621,9 +744,9 @@ mod tests {
                     AuthorWorkLabelTone::Attn,
                 ),
                 AuthorWorkLabel::new(
-                    "Có bản sửa",
-                    "Đã đăng · Có bản sửa",
-                    IconName::Edit,
+                    "Chưa rõ bản mới",
+                    "Chưa rõ trạng thái bản mới",
+                    IconName::Help,
                     AuthorWorkLabelTone::Quiet,
                 ),
             ],
@@ -667,7 +790,9 @@ mod tests {
         assert!(
             public_counted.contains("1.004")
                 && public_counted.contains("12.345")
-                && public_counted.contains("Tính từ 01/12/2026")
+                && public_counted.contains("title=\"12.345 lượt xem, tính từ 01/12/2026\"")
+                && public_counted.contains(" lượt xem, tính từ 01/12/2026</span>")
+                && !public_counted.contains("Tính từ")
                 && public_counted.contains("data-views-state=\"counted\"")
                 && public_counted.contains("data-tone=\"ok\"")
                 && public_counted.contains("data-tone=\"attn\"")

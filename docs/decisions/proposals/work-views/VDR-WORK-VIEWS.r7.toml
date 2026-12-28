@@ -1,0 +1,32 @@
+version = 1
+id = "VDR-WORK-VIEWS"
+revision = 7
+
+[base]
+revision = 6
+sha256 = "133ed35f080fdb762fdcf2ef8f70a5f526d5281b1ef8359ba015a37de074674d"
+
+[content]
+kind = "product"
+domain = "work-views"
+title = "Lượt xem tác phẩm: bỏ nhãn “Tính từ” nhìn thấy được ở Bàn viết"
+resolution = """
+Delta ngày 28/12/2026 trên VDR-WORK-VIEWS@r6, áp dụng cho phần hiển thị ở Bàn viết của VIEW-09 và VIEW-12. Mọi luật khác giữ như r6.
+- Hàng tác phẩm ở Bàn viết không còn nhãn nhìn thấy được “Tính từ dd/mm/yyyy”; ô Lượt xem chỉ còn biểu tượng và số.
+- Tooltip và tên cho trình đọc màn hình vẫn nói “tính từ dd/mm/yyyy” theo Asia/Ho_Chi_Minh khi counted_since có giá trị, kể cả khi số bằng 0, giống thẻ công khai theo VIEW-07.
+- Số đầy đủ, số 0, dấu “—” và việc ẩn số của tác phẩm chưa từng công khai không đổi. Cách đếm không đổi.
+"""
+rationale = "Chủ sản phẩm yêu cầu trong phiên thiết kế dòng ngày của Bàn viết ngày 28/12/2026: “Thiết kế lại để bỏ cái tính từ đi, và hiển thị ngày tạo / đăng còn lúc sửa thì phụ , chứ đừng primary đã sửa như hiện tại”, rồi chọn “Gộp vào #1421”. Đây là lựa chọn hướng, chưa phải signoff cho revision và SHA-256 cụ thể; revision giữ PENDING tới khi chủ sản phẩm duyệt đúng revision."
+requires = [
+    "LVE-PR-01-CHOICE-02@r1",
+    "O-17@r2",
+    "USER-02@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "UX-01",
+    "VIEW-07",
+    "VIEW-08",
+    "VIEW-09",
+    "VIEW-12",
+]

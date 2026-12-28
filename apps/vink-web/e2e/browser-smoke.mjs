@@ -3611,17 +3611,19 @@ async function checkTimestampPresentation(page) {
         }
       }
       const gate = new DraftGate(page);
-      gate.list = {body:{drafts:stamps.map((updated_at,i)=>({work_id:`88888888-8888-4888-8888-${String(i).padStart(12,'0')}`,title:'[Time] '+i,version:i+1,updated_at}))}};
+      // #1421: the last two rows have no draft, so their instant is the work's creation.
+      gate.list = {body:{drafts:[...stamps,event,stamps[1]].map((updated_at,i)=>({work_id:`88888888-8888-4888-8888-${String(i).padStart(12,'0')}`,title:'[Time] '+i,version:i<stamps.length?i+1:null,updated_at}))}};
       await gate.enable();
       try {
         await page.goto(`${args.base}/desk`);
         const row = i => `document.querySelectorAll('.vk-draft-row')[${i}]`;
         const time = i => `${row(i)}?.querySelector('time')`;
-        await page.waitFor(`${time(0)}?.textContent===${JSON.stringify(expected)} && ${time(1)}?.textContent==='Vừa xong'`, 'viewer calendar fixture');
-        check(await page.eval(`${time(0)}.dateTime===${JSON.stringify(event)} && ${time(2)}.textContent===${JSON.stringify(future)} && [3,4].every(i=>{const r=document.querySelectorAll('.vk-draft-row')[i];return !r.querySelector('time[datetime]') && r.textContent.includes('Thời gian không hợp lệ')})`), `${zone}: preserved source, future absolute time, invalid and naive input`);
+        const said = (verb, label) => JSON.stringify(verb + ' ' + label.toLowerCase());
+        await page.waitFor(`${time(0)}?.textContent===${said('Sửa', expected)} && ${time(1)}?.textContent==='Vừa sửa' && ${time(5)}?.textContent===${said('Tạo', expected)} && ${time(6)}?.textContent==='Vừa tạo'`, 'viewer calendar fixture');
+        check(await page.eval(`${time(0)}.dateTime===${JSON.stringify(event)} && ${time(2)}.textContent===${JSON.stringify('Sửa lúc ' + future)} && [3,4].every(i=>{const r=document.querySelectorAll('.vk-draft-row')[i];return !r.querySelector('time[datetime]') && r.querySelector('.vk-author-work__time').textContent==='Thời gian không hợp lệ'}) && !document.querySelector('.vk-author-work-list, #draft-results').textContent.includes('Cập nhật')`), `#1421 ${zone}: preserved source, future absolute time, invalid and naive input`);
         const requests = gate.requests.length;
         await page.eval(`${row(0)}.querySelector('a').focus(); window.originalRow=${row(0)}; window.testNow+=61000; for (const tick of minuteTimers.values()) tick()`);
-        await page.waitFor(`${time(1)}.textContent==='2 phút trước'`, 'one shared minute tick updates the label');
+        await page.waitFor(`${time(1)}.textContent==='Sửa 2 phút trước' && ${time(6)}.textContent==='Tạo 2 phút trước'`, 'one shared minute tick updates the label');
         check(await page.eval(`minuteTimers.size===1 && originalRow===${row(0)} && originalRow.contains(document.activeElement)`) && gate.requests.length === requests,'idle tick retains row, focus and data without another GET');
         const offset = zone === 'Asia/Ho_Chi_Minh' ? 'GMT+07:00' : 'GMT-08:00';
         check(await page.eval(`(() => {
@@ -3636,7 +3638,7 @@ async function checkTimestampPresentation(page) {
         await page.send('Emulation.setTimezoneOverride',{timezoneId:zone==='America/Los_Angeles'?'Asia/Ho_Chi_Minh':'America/Los_Angeles'});
         await page.eval("delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'))");
         const resumed = expected==='Hôm qua'?'13 giờ trước':'Hôm qua';
-        await page.waitFor(`minuteTimers.size===1 && ${time(0)}.textContent===${JSON.stringify(resumed)}`, 'resume observes a new device zone');
+        await page.waitFor(`minuteTimers.size===1 && ${time(0)}.textContent===${said('Sửa', resumed)}`, 'resume observes a new device zone');
       } finally { await gate.disable(); }
     }
     // 10:30Z is already January 1 in Kiritimati. Tokyo and New York still show December 31.
@@ -3647,7 +3649,7 @@ async function checkTimestampPresentation(page) {
       await gate.enable();
       try {
         await page.goto(args.base+'/desk');
-        await page.waitFor(`document.querySelector('.vk-draft-row time')?.textContent===${JSON.stringify(expected)}`, 'same future instant in '+zone);
+        await page.waitFor(`document.querySelector('.vk-draft-row time')?.textContent===${JSON.stringify('Sửa lúc ' + expected)}`, 'same future instant in '+zone);
       } finally { await gate.disable(); }
     }
     await page.send('Emulation.setTimezoneOverride',{timezoneId:'Europe/Paris'});
@@ -3656,7 +3658,7 @@ async function checkTimestampPresentation(page) {
     await historical.enable();
     try {
       await page.goto(args.base+'/desk');
-      await page.waitFor("document.querySelector('.vk-draft-row time')?.textContent==='2/1/1890'", 'historical 00:09:21 offset crosses midnight');
+      await page.waitFor("document.querySelector('.vk-draft-row time')?.textContent==='Sửa 2/1/1890'", 'historical 00:09:21 offset crosses midnight');
     } finally { await historical.disable(); }
     const unavailable = await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`{
       const format = Intl.DateTimeFormat;
