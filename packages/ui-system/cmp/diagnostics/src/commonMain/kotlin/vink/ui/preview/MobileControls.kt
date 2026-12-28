@@ -25,7 +25,7 @@ internal fun SampleStatus(text: String) {
 internal fun UnderlineField(
     label: String, value: TextFieldValue, change: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier, icon: IconName? = null, password: Boolean = false,
-    errorText: String? = null, search: (() -> Unit)? = null,
+    errorText: String? = null, search: (() -> Unit)? = null, placeholder: String = label,
 ) {
     var focused by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
@@ -59,7 +59,7 @@ internal fun UnderlineField(
             keyboardActions = KeyboardActions(onSearch = { if (value.composition == null) search?.invoke() }),
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (search != null && value.text.isEmpty()) VinkText(label, tone = TextTone.Muted)
+                    if (search != null && value.text.isEmpty()) VinkText(placeholder, tone = TextTone.Muted)
                     field()
                 }
             },

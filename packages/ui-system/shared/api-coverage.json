@@ -763,8 +763,8 @@
     },
     {
       "renderer": "cmp",
-      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
-      "symbol": "WorkCard",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/WorkRow.kt",
+      "symbol": "WorkRow",
       "entry": "screen.explore"
     },
     {

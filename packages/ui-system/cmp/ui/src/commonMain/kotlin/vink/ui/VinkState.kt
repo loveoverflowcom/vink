@@ -599,6 +599,11 @@ sealed interface SkeletonShape {
         override val id get() = "card"
     }
 
+    /** Works on the page background: form and date, title, two lines of excerpt, author and totals. */
+    data class WorkRow(val rows: Int = 3) : SkeletonShape {
+        override val id get() = "work-row"
+    }
+
     /** Avatar and two short lines. */
     data object Byline : SkeletonShape {
         override val id get() = "byline"
