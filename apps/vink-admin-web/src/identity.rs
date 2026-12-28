@@ -2,7 +2,7 @@
 //! avatar comes from Vink's own catalogue, packaged with this app; anything else is not loaded.
 
 use leptos::prelude::*;
-use vink_ui::{Avatar, AvatarKind, AvatarSize, ImageState};
+use vink_ui::{Avatar, AvatarKind, AvatarSize, Icon, IconName, ImageState};
 
 use crate::api::{self, AvatarRef};
 use crate::session::{AdminSession, Gate};
@@ -12,6 +12,18 @@ pub fn avatar_image(avatar: Option<&AvatarRef>) -> ImageState {
         None => ImageState::Absent,
         Some(Some(path)) => ImageState::ready(path),
         Some(None) => ImageState::Failed,
+    }
+}
+
+/// The account is a bot (D1 of `bot-label-design.md`): static text right after the name, with a
+/// decorative robot. Rendered only for a declared bot; `profile` is the size beside an H1.
+#[component]
+pub fn BotLabel(#[prop(optional)] profile: bool) -> impl IntoView {
+    view! {
+        <span class="vk-admin-bot-label" data-profile=profile.then_some("true") id=profile.then_some("profile-bot-label")>
+            <Icon name=IconName::SmartToy />
+            <span>"Bot"</span>
+        </span>
     }
 }
 

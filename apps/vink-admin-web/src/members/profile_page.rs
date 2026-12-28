@@ -18,9 +18,9 @@ use super::state::{
 };
 use super::{MembersStore, browser_back};
 use crate::api::{self, Failure};
-use crate::ask::Ask;
+use crate::ask::{Ask, BOT_HOLDS_NO_ROLE};
 use crate::drafts::{Drafts, dialog_key};
-use crate::identity::avatar_image;
+use crate::identity::{BotLabel, avatar_image};
 use crate::moderation::shared::{AskField, OptionCard, OptionCards};
 use crate::pages::PageState;
 use crate::reauth::Reauth;
@@ -301,9 +301,18 @@ impl ProfileDesk {
         let Some((action, ask)) = self.dialog.get_untracked() else {
             return;
         };
-        let Some(seen) = self.profile.with_untracked(|p| p.as_ref().map(Seen::of)) else {
+        let Some((seen, bot)) = self
+            .profile
+            .with_untracked(|p| p.as_ref().map(|m| (Seen::of(m), m.is_bot())))
+        else {
             return;
         };
+        // The dialog may have opened on a row read before the App named the account's kind.
+        if bot {
+            self.dialog.set(None);
+            self.overtaken.set(ask.refused_for_bot());
+            return;
+        }
         let term = self.term.get_untracked().filter(|_| action.has_term());
         let write = PendingWrite {
             target_id: self.principal_id.get_untracked(),
@@ -346,11 +355,16 @@ impl ProfileDesk {
                 match (member, seats) {
                     (Ok(Some(member)), Ok(seats)) => {
                         let valid = intent_still_valid(write.action, &write.seen, &member, &seats);
+                        let bot = member.is_bot();
                         store.seats.set(Some(seats));
                         self.commit(member);
                         if !valid {
                             if self.finish(&ticket) {
-                                self.overtaken.set(write.ask.overtaken());
+                                self.overtaken.set(if bot {
+                                    write.ask.refused_for_bot()
+                                } else {
+                                    write.ask.overtaken()
+                                });
                             }
                             return;
                         }
@@ -432,6 +446,11 @@ impl ProfileDesk {
                     "Chưa rõ thay đổi đã được lưu chưa.".into(),
                     true,
                 );
+            }
+            Err(Failure::BotRoleForbidden) => {
+                self.dialog.set(None);
+                self.overtaken.set(write.ask.refused_for_bot());
+                self.reload();
             }
             Err(err) if err.is_state_conflict() => {
                 self.dialog.set(None);
@@ -570,6 +589,8 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
     let name = member.display_name.clone();
     let is_self = store.session.principal().as_deref() == Some(member.principal_id.as_str());
     let moderation = moderation_status(&member, now_unix_seconds());
+    // A bot holds no role, so none of the three role cards is drawn, not even locked (#1293 D7).
+    let bot = member.is_bot();
     let groups = member.group_ids.clone();
     // A deleted account has no seat to give; one it still held would stay visible.
     let seat_card = member.standing != "deleted" || member.admin_seat;
@@ -619,11 +640,20 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                 />
             </span>
             <div class="vk-admin-profile-head__text">
-                <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                <div
+                    id="profile-heading"
+                    class="vk-admin-focus-anchor"
+                    class:vk-admin-profile-head__name=bot
+                    tabindex="-1"
+                    role=bot.then_some("group")
+                    aria-labelledby=bot.then_some("admin-page-title profile-bot-label")
+                    aria-describedby=bot.then_some("profile-bot-notice")
+                >
                     <Heading level=HeadingLevel::H1 id="admin-page-title">
                         {name}
                         {is_self.then_some(" (Bạn)")}
                     </Heading>
+                    {bot.then(|| view! { " "<BotLabel profile=true /> })}
                 </div>
                 <p id="profile-handle" class="vk-admin-person__handle">
                     {member.handle.as_ref().map_or_else(|| "Chưa có địa chỉ".to_owned(), |h| format!("@{h}"))}
@@ -636,6 +666,12 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                 <Stack gap=Space::S3>
                     <Heading level=HeadingLevel::H2 id="profile-account-title">"Tài khoản"</Heading>
                     <dl id="profile-facts" class="vk-admin-pairs">
+                        {bot.then(|| view! {
+                            <div>
+                                <dt>"Loại tài khoản"</dt>
+                                <dd id="profile-kind">"Bot"</dd>
+                            </div>
+                        })}
                         <div>
                             <dt>"Trạng thái"</dt>
                             <dd id="profile-standing" data-standing=member.standing.clone()>{standing_label(&member.standing)}</dd>
@@ -645,71 +681,76 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                             <dd><code class="vk-admin-code">{member.principal_id.clone()}</code></dd>
                         </div>
                     </dl>
+                    {bot.then(|| view! {
+                        <Text role=TypeRole::Body id="profile-bot-notice">{BOT_HOLDS_NO_ROLE}</Text>
+                    })}
                 </Stack>
             </section>
         </Surface>
 
-        <div class="vk-admin-profile-grid">
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
-                <section id="profile-moderator" aria-labelledby="profile-moderator-title">
-                    <Stack gap=Space::S3>
-                        <div class="vk-admin-card-title">
-                            <Heading level=HeadingLevel::H2 id="profile-moderator-title">"Quyền Moderator"</Heading>
-                            <StatusChip id="moderator-status" state=moderation.key() chip=moderation.chip()
-                                line=moderation.line(viewer_calendar_day) />
-                        </div>
-                        <NoticeSlot id="moderator-notice" notice=desk.mod_notice desk />
-                        <div class="vk-admin-actions">
-                            {moderation.offers().iter().map(|o| offer(*o)).collect_view()}
-                        </div>
-                    </Stack>
-                </section>
-            </Surface>
-
-            {seat_card.then(|| view! {
+        {(!bot).then(|| view! {
+            <div class="vk-admin-profile-grid">
                 <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
-                    <section id="profile-seat" aria-labelledby="profile-seat-title">
+                    <section id="profile-moderator" aria-labelledby="profile-moderator-title">
                         <Stack gap=Space::S3>
                             <div class="vk-admin-card-title">
-                                <Heading level=HeadingLevel::H2 id="profile-seat-title">"Ghế Admin"</Heading>
-                                {move || {
-                                    let seat = seat.get();
-                                    view! { <StatusChip id="seat-status" state=seat.key() chip=seat.chip() line=seat.line().to_owned() /> }
-                                }}
+                                <Heading level=HeadingLevel::H2 id="profile-moderator-title">"Quyền Moderator"</Heading>
+                                <StatusChip id="moderator-status" state=moderation.key() chip=moderation.chip()
+                                    line=moderation.line(viewer_calendar_day) />
                             </div>
-                            <NoticeSlot id="seat-notice" notice=desk.seat_notice desk />
+                            <NoticeSlot id="moderator-notice" notice=desk.mod_notice desk />
                             <div class="vk-admin-actions">
-                                {move || match seat.get() {
-                                    SeatStatus::None if deleted => ().into_any(),
-                                    SeatStatus::None => view! {
-                                        <Button id="action-add-seat" variant=ButtonVariant::Tonal has_popup="dialog" state
-                                            on_press=move |_| desk.ask(Action::AddSeat, Ask::AddSeat(seat_name.get_value()))
-                                        >"Cấp ghế Admin"</Button>
-                                    }.into_any(),
-                                    SeatStatus::Held => view! {
-                                        <Button id="action-remove-seat" variant=ButtonVariant::Tonal has_popup="dialog" state
-                                            on_press=move |_| desk.ask(Action::RemoveSeat, Ask::RemoveSeat {
-                                                name: seat_name.get_value(),
-                                                own: is_self,
-                                            })
-                                        >"Thu hồi ghế"</Button>
-                                    }.into_any(),
-                                    // Only its holder can give up the last seat, in its own flow.
-                                    SeatStatus::Only if is_self => view! {
-                                        <Button id="action-last-seat" variant=ButtonVariant::Tonal state
-                                            on_press=move |_| open_last_seat.run(())
-                                        >"Thu hồi ghế cuối"</Button>
-                                    }.into_any(),
-                                    SeatStatus::Only => ().into_any(),
-                                }}
+                                {moderation.offers().iter().map(|o| offer(*o)).collect_view()}
                             </div>
                         </Stack>
                     </section>
                 </Surface>
-            })}
-        </div>
 
-        {(!groups.is_empty()).then(|| view! {
+                {seat_card.then(|| view! {
+                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                        <section id="profile-seat" aria-labelledby="profile-seat-title">
+                            <Stack gap=Space::S3>
+                                <div class="vk-admin-card-title">
+                                    <Heading level=HeadingLevel::H2 id="profile-seat-title">"Ghế Admin"</Heading>
+                                    {move || {
+                                        let seat = seat.get();
+                                        view! { <StatusChip id="seat-status" state=seat.key() chip=seat.chip() line=seat.line().to_owned() /> }
+                                    }}
+                                </div>
+                                <NoticeSlot id="seat-notice" notice=desk.seat_notice desk />
+                                <div class="vk-admin-actions">
+                                    {move || match seat.get() {
+                                        SeatStatus::None if deleted => ().into_any(),
+                                        SeatStatus::None => view! {
+                                            <Button id="action-add-seat" variant=ButtonVariant::Tonal has_popup="dialog" state
+                                                on_press=move |_| desk.ask(Action::AddSeat, Ask::AddSeat(seat_name.get_value()))
+                                            >"Cấp ghế Admin"</Button>
+                                        }.into_any(),
+                                        SeatStatus::Held => view! {
+                                            <Button id="action-remove-seat" variant=ButtonVariant::Tonal has_popup="dialog" state
+                                                on_press=move |_| desk.ask(Action::RemoveSeat, Ask::RemoveSeat {
+                                                    name: seat_name.get_value(),
+                                                    own: is_self,
+                                                })
+                                            >"Thu hồi ghế"</Button>
+                                        }.into_any(),
+                                        // Only its holder can give up the last seat, in its own flow.
+                                        SeatStatus::Only if is_self => view! {
+                                            <Button id="action-last-seat" variant=ButtonVariant::Tonal state
+                                                on_press=move |_| open_last_seat.run(())
+                                            >"Thu hồi ghế cuối"</Button>
+                                        }.into_any(),
+                                        SeatStatus::Only => ().into_any(),
+                                    }}
+                                </div>
+                            </Stack>
+                        </section>
+                    </Surface>
+                })}
+            </div>
+        })}
+
+        {(!bot && !groups.is_empty()).then(|| view! {
             <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
                 <section id="moderator-groups" aria-labelledby="profile-groups-title">
                     <Stack gap=Space::S3>
