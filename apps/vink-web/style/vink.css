@@ -1574,7 +1574,8 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
 @container reader (min-width: calc(57rem + 40px)) {
   .vk-reader-page:has(.vk-read-rail) {
     box-sizing: border-box;
-    max-inline-size: calc(57rem + 40px);
+    /* Expand the outer frame, preserving the normal 42rem measure inside it. */
+    --reader-width: calc(15rem + 40px + var(--vk-measure));
     padding-inline-start: calc(15rem + 40px);
   }
   .vk-read-mobile { display: none; }

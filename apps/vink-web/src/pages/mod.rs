@@ -52,7 +52,7 @@ use vink_ui::{
     RecoveryAction, RecoveryIntent, StatePanel, Text, TextTone, Tone, TypeRole,
 };
 
-const READER_PAGE_CLASS: &str = "vk-reader-page mx-auto mb-0 [max-inline-size:var(--vk-measure)] [margin-block-start:var(--vk-space-4)] [@media(max-width:759px)]:[margin-block-start:min(var(--vk-space-4),16px)]";
+const READER_PAGE_CLASS: &str = "vk-reader-page mx-auto mb-0 [max-inline-size:var(--reader-width,var(--vk-measure))] [margin-block-start:var(--vk-space-4)] [@media(max-width:759px)]:[margin-block-start:min(var(--vk-space-4),16px)]";
 
 /// End-of-work boundary: a hairline divider (the design system's allowed separator), not a card.
 const READER_FOOTER_CLASS: &str = "vk-reader-footer grid min-w-0 gap-vk-4 [margin-block-start:var(--vk-space-8)] [padding-block-start:var(--vk-space-4)] [border-block-start:1px_solid_var(--vk-outline-variant)] [@media(max-width:759px)]:[margin-block-start:min(var(--vk-space-6),24px)]";

@@ -1,3 +1,4 @@
+import { Wire } from './page-wire.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { chooseAudience, openPanel } from './editor-panel.mjs';
 import { deepStrictEqual } from 'node:assert';
@@ -775,7 +776,6 @@ async function dragBefore(page, from, to) {
 }
 
 async function localStructure(page, { args, check }) {
-  const { Wire } = await import('./publication-author-smoke.mjs');
   await page.viewport(1440, 900);
   await page.goto(args.base + '/desk/new');
   await page.waitFor(CM, 'new body-only draft');
@@ -904,6 +904,12 @@ async function localStructure(page, { args, check }) {
     getComputedStyle(document.querySelector('#draft-read-content h3')).fontSize === '20px'`), 'private order and heading sizes follow the saved revision');
   await page.capture('draft-read-outline-1440');
   const width = await page.eval("document.querySelector('#draft-read-content').getBoundingClientRect().width");
+  check(await page.eval(`(() => {
+    const rail = document.querySelector('.vk-read-rail').getBoundingClientRect();
+    const article = document.querySelector('#draft-read-content').getBoundingClientRect();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return rail.width === 15 * rem && article.left - rail.right === 40 && article.width === 42 * rem;
+  })()`), 'desktop rail and gap sit outside the full reading measure');
   await page.click('.vk-read-rail button');
   check(await page.eval(`!document.querySelector('.vk-read-rail a').checkVisibility() &&
     document.querySelector('#draft-read-content').getBoundingClientRect().width === ${width}`), 'folding keeps the reading measure');
