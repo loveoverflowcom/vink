@@ -11,7 +11,7 @@
 | --- | --- |
 | Giao diện | R3.3 đã duyệt. Ngày 28/12/2026 chủ sản phẩm duyệt [lối vào gọn](#lối-vào-gọn) thay khối Về Vink ở Khám phá và thêm lối vào trên CMP. |
 | Nội dung pháp lý | **Chưa duyệt.** Ngay dưới H1 ghi “Bản nháp · Chưa có hiệu lực”. Nền vàng đánh dấu thông tin chưa xác nhận bằng lời dành cho người đọc |
-| Triển khai | Có trong [`pages/legal.rs`](../../../apps/vink-web/src/pages/legal.rs), mặc định mở bản nháp trên cả App và CSR. [Lối vào gọn](#lối-vào-gọn) chưa có mã: Khám phá vẫn dùng thẻ và hai nút, CMP chưa có lối vào |
+| Triển khai | Có trong [`pages/legal.rs`](../../../apps/vink-web/src/pages/legal.rs), mặc định mở bản nháp trên cả App và CSR. [Lối vào gọn](#lối-vào-gọn) chưa có mã, theo dõi ở [#1406](https://github.com/loveoverflowcom/vink/issues/1406): Khám phá vẫn dùng thẻ và hai nút, CMP chưa có lối vào |
 
 ## Cờ bản nháp
 
