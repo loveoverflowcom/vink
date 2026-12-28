@@ -70,7 +70,7 @@ packages/ui-system/cmp/gradlew -p packages/ui-system/cmp -Pvink.ui.nativeTargets
   :core:iosSimulatorArm64Test :core:compileKotlinIosArm64 :shared:iosSimulatorArm64Test
 # Android SDK và toolchain tương thích (#1053)
 packages/ui-system/cmp/gradlew -p packages/ui-system/cmp -Pvink.ui.nativeTargets=true \
-  :shared:compileDebugKotlinAndroid :shared:testDebugUnitTest
+  :shared:compileAndroidMain :shared:testAndroidHostTest
 ```
 
 PR 05 kiểm thêm codegen từ build sạch, decode trên JVM và compile iOS. PR 07 tách server test

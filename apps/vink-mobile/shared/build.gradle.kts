@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import java.util.zip.ZipFile
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -18,7 +19,7 @@ plugins {
 
 // Same opt-in as `:ui`: a JVM-only machine builds and tests without an Android SDK or Xcode.
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
-if (nativeTargets) apply(plugin = "com.android.library")
+if (nativeTargets) apply(plugin = "com.android.kotlin.multiplatform.library")
 
 // Use the compiler only at build time. Limit generation to Reader and its transitive types.
 val wireCompiler by configurations.creating { isCanBeConsumed = false }
@@ -55,7 +56,17 @@ kotlin {
         }
     }
     if (nativeTargets) {
-        androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+        targets.named<KotlinMultiplatformAndroidLibraryTarget>("android") {
+            namespace = "vink.mobile.shared"
+            compileSdk {
+                version = release(libs.versions.android.compile.get().toInt()) {
+                    minorApiLevel = libs.versions.android.minor.get().toInt()
+                }
+            }
+            minSdk = libs.versions.android.min.get().toInt()
+            withHostTest {}
+            compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        }
         iosArm64()
         iosSimulatorArm64()
     }
@@ -94,18 +105,6 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(compose.desktop.uiTestJUnit4)
             }
-        }
-    }
-}
-
-if (nativeTargets) {
-    extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-        namespace = "vink.mobile.shared"
-        compileSdk = 36
-        defaultConfig { minSdk = 24 }
-        compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
         }
     }
 }

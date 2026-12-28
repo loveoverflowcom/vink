@@ -29,8 +29,8 @@ trình người dùng tới source và test. Quyết định D-02–D-19 giữ t
 | `psql` 15+ | `provision.sh`, `verify postgres` | `brew install libpq` hoặc `postgresql-client` |
 | Node.js 22+ và npm | `build`, `dev`, `verify quick/web/expressions/discussion` | Dependency khóa theo lockfile; [editor runtime](../../apps/vink-web/editor/README.md) |
 | Chrome/Chromium | `verify web`, `ui-preview leptos verify` | Đặt `VINK_CHROME` nếu không nằm trong `PATH` |
-| JDK 17+ | `ui-preview cmp …` | Gradle wrapper 8.14.3 |
-| Android SDK, Xcode | chỉ `VINK_UI_NATIVE_TARGETS=1` và host chẩn đoán | `ANDROID_HOME` (platform 36); Xcode + Kotlin/Native 2.4.21 |
+| JDK 17+ | `ui-preview cmp …` | Gradle wrapper 9.5.0 |
+| Android SDK, Xcode | chỉ `VINK_UI_NATIVE_TARGETS=1` và host chẩn đoán | `ANDROID_HOME` (platform 37.1); Xcode + Kotlin/Native 2.4.21 |
 
 Thiết lập lần đầu (chi tiết ở [services/postgres](../../services/postgres/README.md)):
 

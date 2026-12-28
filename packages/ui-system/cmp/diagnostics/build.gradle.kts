@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
@@ -69,11 +70,22 @@ val generateEmptyArtwork by tasks.registering {
 }
 
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
-if (nativeTargets) apply(plugin = "com.android.library")
+if (nativeTargets) apply(plugin = "com.android.kotlin.multiplatform.library")
 kotlin {
     jvm("desktop") { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
     if (nativeTargets) {
-        androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+        targets.named<KotlinMultiplatformAndroidLibraryTarget>("android") {
+            namespace = "vink.ui.diagnostics"
+            compileSdk {
+                version = release(libs.versions.android.compile.get().toInt()) {
+                    minorApiLevel = libs.versions.android.minor.get().toInt()
+                }
+            }
+            minSdk = libs.versions.android.min.get().toInt()
+            withHostTest {}
+            androidResources.enable = true
+            compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        }
         listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
             target.binaries.framework {
                 baseName = "VinkDiagnostics"
@@ -85,7 +97,7 @@ kotlin {
     sourceSets {
         commonMain { kotlin.srcDir(files(emptySourceDir).builtBy(generateEmptyArtwork)) }
         commonMain.dependencies {
-            implementation(compose.components.resources)
+            implementation(libs.compose.resources)
             api(project(":ui"))
             api(project(":patterns"))
             implementation(libs.coroutines.core)
@@ -96,17 +108,6 @@ kotlin {
         val desktopMain by getting {
             dependsOn(skiaMain)
             dependencies { implementation(compose.desktop.currentOs) }
-        }
-    }
-}
-if (nativeTargets) {
-    extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-        namespace = "vink.ui.diagnostics"
-        compileSdk = 36
-        defaultConfig { minSdk = 24 }
-        compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
         }
     }
 }

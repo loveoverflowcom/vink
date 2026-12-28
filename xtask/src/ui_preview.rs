@@ -337,15 +337,16 @@ fn cmp_build_tasks(env: &Env) -> Vec<&'static str> {
         tasks.extend([
             ":ui:compileKotlinIosSimulatorArm64",
             ":ui:compileKotlinIosArm64",
-            ":ui:compileDebugKotlinAndroid",
+            ":ui:compileAndroidMain",
             ":patterns:compileKotlinIosSimulatorArm64",
             ":patterns:compileKotlinIosArm64",
-            ":patterns:compileDebugKotlinAndroid",
+            ":patterns:compileAndroidMain",
+            ":diagnostics:compileAndroidMain",
             ":core:compileKotlinIosArm64",
             ":core:compileKotlinIosSimulatorArm64",
             ":shared:compileKotlinIosArm64",
             ":shared:compileKotlinIosSimulatorArm64",
-            ":shared:compileDebugKotlinAndroid",
+            ":shared:compileAndroidMain",
         ]);
     }
     tasks
@@ -365,17 +366,18 @@ fn cmp_verify_tasks(env: &Env) -> Vec<&'static str> {
     if native_targets(env) {
         tasks.extend([
             ":ui:iosSimulatorArm64Test",
-            ":ui:compileDebugKotlinAndroid",
+            ":ui:compileAndroidMain",
             ":patterns:iosSimulatorArm64Test",
             ":patterns:compileKotlinIosArm64",
-            ":patterns:compileDebugKotlinAndroid",
+            ":patterns:compileAndroidMain",
+            ":diagnostics:compileAndroidMain",
             ":diagnostics:iosSimulatorArm64Test",
             ":core:iosSimulatorArm64Test",
             ":core:compileKotlinIosArm64",
             ":shared:iosSimulatorArm64Test",
             ":shared:compileKotlinIosArm64",
-            ":shared:compileDebugKotlinAndroid",
-            ":shared:testDebugUnitTest",
+            ":shared:compileAndroidMain",
+            ":shared:testAndroidHostTest",
         ]);
     }
     tasks
