@@ -387,6 +387,24 @@ fn focus_quietly(element: &web_sys::HtmlElement) {
     }
 }
 
+/// Keep the focused row visible without scrolling the page or an enclosing dialog.
+#[cfg(target_arch = "wasm32")]
+fn focus_item(list: &web_sys::HtmlElement, item: &web_sys::HtmlElement) {
+    focus_quietly(item);
+    if list.scroll_height() <= list.client_height() {
+        return;
+    }
+    let viewport = list.get_bounding_client_rect();
+    let row = item.get_bounding_client_rect();
+    let above = row.top() - viewport.top();
+    let below = row.bottom() - viewport.bottom();
+    if above < 0.0 || below > 0.0 {
+        // Prefer the start of a row that is taller than the list itself.
+        let delta = if above < 0.0 { above } else { below.min(above) };
+        list.scroll_by_with_x_and_y(0.0, delta);
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 fn move_focus(list: NodeRef<leptos::html::Div>, step: Step) {
     use leptos::wasm_bindgen::JsCast;
@@ -408,7 +426,7 @@ fn move_focus(list: NodeRef<leptos::html::Div>, step: Step) {
         .target(items.len(), current)
         .and_then(|at| items.get(at))
     {
-        focus_quietly(target);
+        focus_item(&list, target);
     }
 }
 
@@ -416,12 +434,15 @@ fn move_focus(list: NodeRef<leptos::html::Div>, step: Step) {
 #[cfg(target_arch = "wasm32")]
 fn focus_checked(list: NodeRef<leptos::html::Div>) -> bool {
     use leptos::wasm_bindgen::JsCast;
+    let Some(list) = list.try_get_untracked().flatten() else {
+        return false;
+    };
     let checked = list
-        .try_get_untracked()
+        .query_selector("[aria-checked=true]")
+        .ok()
         .flatten()
-        .and_then(|list| list.query_selector("[aria-checked=true]").ok().flatten())
         .and_then(|item| item.dyn_into::<web_sys::HtmlElement>().ok());
-    checked.map(|item| focus_quietly(&item)).is_some()
+    checked.map(|item| focus_item(&list, &item)).is_some()
 }
 
 #[cfg(target_arch = "wasm32")]

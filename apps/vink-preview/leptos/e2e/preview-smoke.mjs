@@ -9,6 +9,7 @@
 // Root font size 200% stands in for a user text-size setting. Captures are written for a person
 // to open; this script asserts structure and computed values, not visual quality.
 
+import { checkWindowListeners, windowListeners } from '../../../../packages/ui-system/leptos/e2e/overlay-listeners.mjs';
 import { checkHover } from '../../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
 import { spawn } from 'node:child_process';
@@ -709,12 +710,15 @@ async function components(page) {
     await page.setScriptsDisabled(false);
   }
 
+  const beforeUnmount = await windowListeners(page);
   await page.eval(`document.querySelector('#tooltip-back').focus(); history.replaceState(null, '', '#action.link/default'); dispatchEvent(new HashChangeEvent('hashchange'))`);
   await page.waitFor(`document.querySelector('#specimen-scope[data-catalog-id="action.link"]')`, 'unmount tooltip before its queued frame');
   await page.settle();
   check(await page.eval(`!document.querySelector('#tooltip-back-tooltip')`), 'Tooltip: queued placement tolerates immediate owner disposal during navigation');
 
+  await checkWindowListeners(page, check, beforeUnmount, 'closed', 'Tooltip unmounted before placement');
   await menus(page);
+  await touchTooltip(page);
 
   await page.open('action.link');
   const links = await page.eval(`(() => { const ext = document.querySelector('a[target=_blank]'); const bad = document.querySelector('[data-testid=refused-link] [data-invalid-href]'); return [ext?.rel, ext?.textContent.includes('(mở tab mới)'), bad && !bad.hasAttribute('href'), document.querySelectorAll('a[href^="javascript"]').length]; })()`);
@@ -1082,6 +1086,43 @@ async function components(page) {
   await page.choose('theme', 'Hệ thống');
 }
 
+// A real touch sequence includes the synthetic mouse events after touchend.
+// Check the disclosure during the press as well as after that sequence.
+async function touchTooltip(page) {
+  const { width, height } = page.state;
+  await page.viewport(390, 844);
+  await page.open('composition.discovery-reputation', 'profile');
+  const trigger = "document.getElementById('rep-fixture-an-help')";
+  const tip = "document.getElementById('rep-fixture-an-help-tooltip')";
+  await page.eval(`${trigger}.scrollIntoView({block: 'center'})`);
+  await page.settle();
+  const point = await page.eval(`(() => {
+    const r = ${trigger}.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  const press = touch => page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
+  const release = () => page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const visible = `!${tip}.hidden && getComputedStyle(${tip}).visibility === 'visible'`;
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  try {
+    const idle = await windowListeners(page);
+    await press(point);
+    await page.waitFor(visible, 'opening touch survives its own pointerdown');
+    await release();
+    await page.settle();
+    check(await page.eval(visible), 'Tooltip: a complete tap keeps the disclosure open');
+    await checkWindowListeners(page, check, idle, 'tooltip', 'Tooltip after tap');
+    await press({ x: 2, y: 2 });
+    await page.waitFor(`${tip}.hidden`, 'outside touch dismisses before click or blur');
+    await release();
+    await page.settle();
+    await checkWindowListeners(page, check, idle, 'closed', 'Tooltip after outside tap');
+  } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.viewport(width, height);
+  }
+}
+
 async function menus(page) {
   const saved = { width: page.state.width, height: page.state.height };
   const state = (id) => page.eval(`(() => {
@@ -1095,7 +1136,9 @@ async function menus(page) {
       items: [...list.querySelectorAll('[role=menuitem]')].map((i) => i.getBoundingClientRect().height),
       vw: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth };
   })()`);
+  const withoutMenu = await windowListeners(page);
   await page.open('action.menu');
+  await checkWindowListeners(page, check, withoutMenu, 'closed', 'Menu: mounting closed menus adds no listener');
   const closed = await page.eval(`(() => { const t = document.getElementById('menu-second-trigger'); const l = document.getElementById('menu-second');
     return [t.getAttribute('aria-haspopup'), t.getAttribute('aria-expanded'), t.getAttribute('aria-controls'), l.hidden, l.getAttribute('role'), l.getAttribute('aria-labelledby')]; })()`);
   check(JSON.stringify(closed) === JSON.stringify(['menu', 'false', 'menu-second', true, 'menu', 'menu-second-trigger']), `Menu: closed trigger advertises its menu (${closed})`);
@@ -1149,12 +1192,7 @@ async function menus(page) {
 
   // #1368: nothing open keeps no window listener; an inner scroller moves an open layer with its
   // control, also under a transformed ancestor.
-  const listeners = async () => {
-    const { result } = await page.send('Runtime.evaluate', { expression: 'window' });
-    const { listeners: all } = await page.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
-    return all.filter((l) => ['pointerdown', 'resize', 'scroll'].includes(l.type)).length;
-  };
-  const idle = await listeners();
+  const idle = await windowListeners(page);
   const beside = (layer, control) => page.eval(`(() => {
     const l = document.getElementById('${layer}').getBoundingClientRect(), c = document.getElementById('${control}').getBoundingClientRect();
     return Math.min(Math.abs(l.top - c.bottom), Math.abs(c.top - l.bottom));
@@ -1166,12 +1204,12 @@ async function menus(page) {
   await page.eval(`document.getElementById('nested-region').scrollIntoView({ block: 'center' }); document.getElementById('menu-nested-trigger').focus({ preventScroll: true })`);
   await page.key('Enter');
   await page.waitFor(`document.getElementById('menu-nested').hasAttribute('data-placed')`, 'nested menu placed');
-  check(await listeners() === idle + 3, `Menu: an open menu adds its three window listeners (${idle} → ${await listeners()})`);
+  await checkWindowListeners(page, check, idle, 'menu', 'Menu: one listener per event');
   await scrollInner(24);
   check(await beside('menu-nested', 'menu-nested-trigger') <= 5, `Menu: follows its trigger while an inner region scrolls (${await beside('menu-nested', 'menu-nested-trigger')})`);
   await page.key('Escape');
   await page.settle();
-  check(await listeners() === idle, 'Menu: closing removes every window listener');
+  await checkWindowListeners(page, check, idle, 'closed', 'Menu: closing removes every window listener');
   await page.eval(`document.getElementById('nested-tip').focus({ preventScroll: true })`);
   await page.waitFor(`getComputedStyle(document.getElementById('nested-tip-tooltip')).visibility === 'visible'`, 'nested tooltip placed');
   await scrollInner(24);
@@ -1184,7 +1222,7 @@ async function menus(page) {
   check(await page.eval(`document.getElementById('nested-tip-tooltip').hidden`), 'Tooltip: a pointer tooltip closes when an inner region scrolls');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   await page.settle();
-  check(await listeners() === idle, 'Tooltip: a hidden tooltip keeps no window listener');
+  await checkWindowListeners(page, check, idle, 'closed', 'Tooltip: a hidden tooltip keeps no window listener');
   await page.eval(`document.getElementById('nested-region').scrollTo(0, 0)`);
 
   // Too little room below: the list flips above its trigger and stays inside the viewport.
@@ -1207,9 +1245,59 @@ async function menus(page) {
   s = await state('menu-options');
   check(s.list.left >= 0 && s.list.right <= s.vw && s.scroll <= s.vw, `Menu: no horizontal overflow at 320px (${s.list.left}–${s.list.right}/${s.vw})`);
   const danger = await page.eval(`[...document.querySelectorAll('#menu-options [role=menuitem]')].map((i) => [i.textContent.trim(), i.dataset.tone, i.getAttribute('aria-disabled')])`);
-  check(danger[0][2] === 'true' && danger[3][1] === 'danger', 'Menu: options keep a disabled request and a danger delete');
+  check(danger[0][2] === 'true' && danger.at(-1)[1] === 'danger', 'Menu: options keep a disabled request and a danger delete');
+  await page.key('Escape');
+
+  // #1368: an oversized list must scroll within the viewport. Keyboard users
+  // need to see the same item that receives focus, even on the last row.
+  await page.choose('scale', '200%');
+  await page.viewport(320, 240);
+  await page.settle();
+  await page.eval(`document.getElementById('menu-options-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#menu-options[data-placed]')`, 'oversized options menu');
+  check(await page.eval(`(() => {
+    const list = document.getElementById('menu-options'), box = list.getBoundingClientRect();
+    return getComputedStyle(document.documentElement).fontSize === '32px' &&
+      list.scrollHeight > list.clientHeight && box.top >= 0 && box.bottom <= innerHeight &&
+      box.left >= 0 && box.right <= document.documentElement.clientWidth;
+  })()`), 'Menu: a tall list fits the narrow viewport at 200% text');
+  const pageTop = await page.eval('scrollY');
+  for (const [key, item] of [['End', 'delete'], ['Home', 'request']]) {
+    await page.key(key);
+    check(await page.eval(`(() => {
+      const list = document.getElementById('menu-options'), box = list.getBoundingClientRect();
+      const target = list.querySelector('[data-key=${item}]'), row = target.getBoundingClientRect();
+      return document.activeElement === target && row.top >= box.top - 1 && row.bottom <= box.bottom + 1 &&
+        scrollY === ${pageTop};
+    })()`), `Menu: ${key} reveals the focused row at 200% text without scrolling the page`);
+  }
   await page.key('Escape');
   await page.viewport(saved.width, saved.height);
+  await page.choose('scale', '100%');
+
+  // One Escape per layer. The dialog opens from an action whose menu has
+  // already closed, so its return target is the original trigger.
+  await page.eval(`document.getElementById('menu-options-trigger').focus()`);
+  await page.key('Enter');
+  await page.key('End');
+  await page.key('ArrowUp');
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#arrange-dialog[open]')?.contains(document.activeElement) &&
+    document.getElementById('menu-options').hidden`, 'menu selection opens the dialog');
+  const dialogIdle = await windowListeners(page);
+  await page.eval(`document.getElementById('menu-dialog-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('#menu-dialog [role=menuitem]:focus')`, 'menu open in dialog');
+  await checkWindowListeners(page, check, dialogIdle, 'menu', 'Menu inside dialog');
+  await page.key('Escape');
+  check(await page.eval(`document.getElementById('arrange-dialog').open &&
+    document.activeElement.id === 'menu-dialog-trigger' && document.activeElement.getAttribute('aria-expanded') === 'false'`),
+    'Menu: first Escape closes only the inner menu and focuses its trigger');
+  await checkWindowListeners(page, check, dialogIdle, 'closed', 'Menu inside dialog closed');
+  await page.key('Escape');
+  check(await page.eval(`!document.getElementById('arrange-dialog').open && document.activeElement.id === 'menu-options-trigger'`),
+    'Dialog: second Escape returns focus to the original menu trigger');
 }
 
 // #1369: Tabs, LinkButton and ConfirmDialog.

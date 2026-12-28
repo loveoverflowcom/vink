@@ -630,27 +630,6 @@ fn text_logger(
 
 fn action_menu(options: bool) -> AnyView {
     let select = |intent: &'static str| log(format!("action.menu → {intent}"));
-    if options {
-        let items = vec![
-            MenuItem::new("request", "Gửi duyệt để công khai", "Gửi duyệt").disabled(true),
-            MenuItem::new(
-                "private",
-                "Chuyển về Chỉ mình tôi",
-                "Chuyển về Chỉ mình tôi",
-            ),
-            MenuItem::new("reload", "Tải lại trạng thái", "Tải lại trạng thái"),
-            MenuItem::new("delete", "Xóa tuyển tập…", "Xóa tuyển tập")
-                .danger()
-                .separated(),
-        ];
-        return view! {
-            <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
-                <Text>"Những ngã rẽ có mưa"</Text>
-                <Menu id="menu-options" label="Tùy chọn tuyển tập" items on_select=select />
-            </Stack>
-        }
-        .into_any();
-    }
     let row = move |key: &'static str, title: &'static str, first: bool| {
         let items = vec![
             MenuItem::new("up", "Lên", "Lên")
@@ -669,6 +648,39 @@ fn action_menu(options: bool) -> AnyView {
             </Stack>
         }
     };
+    if options {
+        let managing = RwSignal::new(false);
+        let items = vec![
+            MenuItem::new("request", "Gửi duyệt để công khai", "Gửi duyệt").disabled(true),
+            MenuItem::new(
+                "private",
+                "Chuyển về Chỉ mình tôi",
+                "Chuyển về Chỉ mình tôi",
+            ),
+            MenuItem::new("reload", "Tải lại trạng thái", "Tải lại trạng thái"),
+            MenuItem::new("manage", "Sắp xếp tác phẩm…", "Sắp xếp tác phẩm"),
+            MenuItem::new("delete", "Xóa tuyển tập…", "Xóa tuyển tập")
+                .danger()
+                .separated(),
+        ];
+        return view! {
+            <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
+                <Text>"Những ngã rẽ có mưa"</Text>
+                <Menu id="menu-options" label="Tùy chọn tuyển tập" items on_select=move |intent| {
+                    select(intent);
+                    if intent == "Sắp xếp tác phẩm" {
+                        managing.set(true);
+                    }
+                } />
+            </Stack>
+            <vink_ui::Dialog id="arrange-dialog" open=managing title="Sắp xếp tác phẩm [Mẫu]"
+                on_dismiss=move |_| managing.set(false)
+                actions=move || view! { <Button on_press=move |_| managing.set(false)>"Đóng"</Button> }>
+                {row("dialog", "Tháng Chạp", false)}
+            </vink_ui::Dialog>
+        }
+        .into_any();
+    }
     view! {
         <Stack gap=Space::S2>
             {row("first", "Ngã tư Kim Mã lúc sáu giờ chiều", true)}
