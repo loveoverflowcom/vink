@@ -555,7 +555,20 @@ fn disclosure(policy: Policy) -> (&'static str, &'static str) {
 #[component]
 fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     let field = Field::Policy(policy);
-    let proposed = RwSignal::new(None::<i64>);
+    #[derive(Clone, Copy)]
+    enum Disclosure {
+        Ask(i64),
+        Sending,
+    }
+    let proposed = RwSignal::new(None::<Disclosure>);
+    let sending = move || matches!(proposed.get(), Some(Disclosure::Sending));
+    Effect::new(move |_| {
+        if sending() && form.read(|e| e.status(field) != Status::Saving) {
+            // A stale version or a failed read-back must leave recovery controls reachable.
+            proposed.set(None);
+            super::super::focus_recovery(format!("{}-row", field.id()));
+        }
+    });
     let committed = Memo::new(move |_| form.read(|e| policy.visibility(e.acked.policies)));
     let outstanding = Memo::new(move |_| {
         form.read(|e| {
@@ -572,7 +585,9 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     let submit = move |visibility, version| {
         form.change(|e| e.set_policy(policy, visibility, version));
         form.pump();
-        super::super::focus_recovery(format!("{}-row", field.id()));
+        if visibility == Visibility::Owner {
+            super::super::focus_recovery(format!("{}-row", field.id()));
+        }
     };
     let (label, help) = row_copy(policy);
     let (title, context) = disclosure(policy);
@@ -586,20 +601,25 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
                         let version = form.read(|e| e.acked.profile_version);
                         match visibility {
                             Visibility::Owner => submit(visibility, version),
-                            Visibility::Everyone => proposed.set(Some(version)),
+                            Visibility::Everyone => proposed.set(Some(Disclosure::Ask(version))),
                         }
                     }
                 } />
             <ConfirmDialog id=format!("{}-dialog", field.id())
                 open=Signal::derive(move || proposed.get().is_some())
+                state=Signal::derive(move || if sending() {
+                    ActionState::pending(feedback(Status::Saving, field))
+                } else {
+                    ActionState::Enabled
+                })
                 title consequence=context confirm_label="Công khai" cancel_label="Hủy"
                 cancel_variant=ButtonVariant::Tonal
                 dismiss=DismissPolicy::EscapeAndOutside
                 cancel_id=format!("{}-cancel", field.id()) confirm_id=format!("{}-confirm", field.id())
                 on_cancel=move |()| cancel()
                 on_confirm=move |()| {
-                    if let Some(version) = proposed.get_untracked() {
-                        proposed.set(None);
+                    if let Some(Disclosure::Ask(version)) = proposed.get_untracked() {
+                        proposed.set(Some(Disclosure::Sending));
                         submit(Visibility::Everyone, version);
                     }
                 } />

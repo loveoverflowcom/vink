@@ -1300,6 +1300,47 @@ async function menus(page) {
     'Dialog: second Escape returns focus to the original menu trigger');
 }
 
+async function sharedChoiceLayouts(page) {
+  for (const [theme, label, surface] of [['light', 'Sáng', LIGHT], ['dark', 'Tối', DARK]]) {
+    await page.choose('theme', label);
+    await page.choose('scale', '200%');
+    for (const width of [320, 390, 1280]) {
+      await page.viewport(width, 1200);
+      for (const [entry, scenario, selector] of [
+        ['action.tabs', 'counts', '#sample-tabs'],
+        ['action.link-button', 'long-label', '#specimen-scope a.vk-ui-button'],
+        ['state.confirm-dialog', 'danger', '#confirm-sample'],
+      ]) {
+        await page.open(entry, scenario);
+        const modal = entry === 'state.confirm-dialog';
+        if (modal) {
+          await page.click('#confirm-open');
+          await page.waitFor("document.getElementById('confirm-sample').matches(':modal')", 'open dialog');
+        } else {
+          await page.eval(`document.querySelector('${selector}').scrollIntoView({block:'center'})`);
+        }
+        await page.eval('document.fonts.ready');
+        await page.settle();
+        const name = `shared--${entry}--${scenario}--${theme}--${width}--text200`;
+        check(await page.css('#specimen-scope', '--vk-surface') === surface && await page.eval(`(() => {
+          const root = document.documentElement, el = document.querySelector('${selector}');
+          if (innerWidth !== ${width} || getComputedStyle(root).fontSize !== '32px' ||
+              root.scrollWidth > root.clientWidth + 1 || !el?.checkVisibility()) return false;
+          return [el, ...el.querySelectorAll('button, .vk-ui-dialog__panel, .vk-ui-dialog__actions')].every(item => {
+            const r = item.getBoundingClientRect();
+            return r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1 && item.scrollWidth <= item.clientWidth + 1;
+          });
+        })()`), name + ' fits the viewport without horizontal scrolling');
+        await page.capture(name, { fullPage: false });
+        if (modal) await page.key('Escape');
+      }
+    }
+  }
+  await page.choose('theme', 'Sáng');
+  await page.choose('scale', '100%');
+  await page.viewport(1440);
+}
+
 // #1369: Tabs, LinkButton and ConfirmDialog.
 async function sharedChoices(page) {
   const active = () => page.eval('document.activeElement.id');
@@ -1317,9 +1358,10 @@ async function sharedChoices(page) {
     })()`), `Tabs: ${key} selects ${id} and shows its panel`);
   }
   await page.open('action.tabs', 'counts');
-  await page.eval(`window.tabBefore = document.getElementById('sample-tab-comments')`);
-  await page.click('#sample-count');
+  await page.click('#sample-tab-comments');
+  await page.eval(`window.tabBefore = document.activeElement; document.getElementById('sample-count').click()`);
   check(await page.eval(`document.getElementById('sample-tab-comments') === window.tabBefore
+    && window.tabBefore === document.activeElement && window.tabBefore.ariaSelected === 'true'
     && window.tabBefore.querySelector('.vk-ui-tab__count').textContent === '13'
     && !document.querySelector('#sample-tab-appeals .vk-ui-tab__count')`), 'Tabs: a count changes in place and an unknown count is not drawn');
 
@@ -1330,16 +1372,35 @@ async function sharedChoices(page) {
       && document.querySelector('a.vk-ui-button--tonal').getAttribute('href') === '/ban-viet';
   })()`), 'LinkButton: a real address, or none when it is refused');
 
+  await page.open('action.link-button', 'icons');
+  check(await page.eval(`(() => {
+    const link = document.querySelector('#specimen-scope a[target="_blank"]');
+    return link?.href === 'https://github.com/google/material-design-icons' &&
+      link.rel === 'noopener noreferrer' && link.textContent.includes('(mở tab mới)');
+  })()`), 'LinkButton announces a new tab and isolates its opener');
+
   await page.open('state.confirm-dialog', 'danger');
   await page.eval(`document.getElementById('confirm-open').focus()`);
   await page.key('Enter');
   check((await active()) === 'confirm-sample-cancel', 'ConfirmDialog: the safe choice takes focus');
   await page.key('Escape');
   check((await active()) === 'confirm-open' && (await page.log()).includes('state.confirm-dialog → hủy'), 'ConfirmDialog: Escape cancels and returns focus');
+  await page.click('#confirm-open');
+  const confirmations = async () => (await page.log()).split('state.confirm-dialog → xác nhận').length - 1;
+  const answered = await confirmations();
+  await page.eval(`(() => { const confirm = document.getElementById('confirm-sample-confirm');
+    confirm.click(); confirm.click(); })()`);
+  await page.settle();
+  check(await confirmations() === answered + 1 && await active() === 'confirm-open',
+    'ConfirmDialog: two immediate clicks answer once and restore focus');
   await page.open('state.confirm-dialog', 'pending');
   await page.click('#confirm-open');
   const before = await page.log();
   await page.click('#confirm-sample-confirm');
+  await page.click('#confirm-sample-cancel');
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', {type, button: 'left', clickCount: 1, x: 2, y: 2});
+  }
   await page.key('Escape');
   check(await page.eval(`document.getElementById('confirm-sample').open`) && (await page.log()) === before, 'ConfirmDialog: nothing answers or closes it while sending');
 }
@@ -1905,6 +1966,7 @@ async function states(page, cdp) {
   await page.eval(`(() => { document.getElementById('removed-dialog').close(); document.querySelector('[data-testid=dialog-open] button').focus(); })()`);
   await page.waitFor(`!document.getElementById('removed-dialog')`, 'a dialog the browser closed is dismissed and unmounted');
   check(await page.eval(`document.activeElement === document.querySelector('[data-testid=dialog-open] button')`), 'unmounting a dialog the browser already closed leaves focus where the person put it');
+  await sharedChoiceLayouts(page);
   await sharedChoices(page);
   await page.open('state.dialog', 'sheet');
   await page.click('[data-testid=dialog-open] button');

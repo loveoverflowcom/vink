@@ -327,6 +327,12 @@ impl FollowController {
         }
     }
 
+    /// Only Unfollow has a confirmation. A receipt check is a separate recovery action.
+    #[cfg(any(feature = "browser", test))]
+    pub(crate) fn unfollow_pending(&self) -> bool {
+        matches!(self.phase(), FollowPhase::Pending { command, .. } if !command.following)
+    }
+
     pub fn is_latest_command(&self, command_id: &str) -> bool {
         self.latest_command.as_deref() == Some(command_id)
     }
@@ -599,6 +605,7 @@ mod tests {
             .expect("starts cmd-1");
         assert_eq!(req1.expected_order, 0);
         assert!(req1.following);
+        assert!(!ctrl.unfollow_pending());
         assert!(ctrl.begin_intent("cmd-dup".into(), None).is_none());
 
         // Simulate lost ACK on cmd-1 -> enters Reconciling with zero invalidation yet.
@@ -644,6 +651,8 @@ mod tests {
             .expect("starts cmd-2");
         assert_eq!(req2.expected_order, 1);
         assert!(!req2.following);
+        assert!(ctrl.unfollow_pending());
+        assert!(ctrl.begin_intent("duplicate".into(), Some(false)).is_none());
         let eff2 = ctrl.finish_write(
             &s,
             "cmd-2",
@@ -662,6 +671,7 @@ mod tests {
                 },
             }),
         );
+        assert!(!ctrl.unfollow_pending());
         assert_eq!(
             eff2.invalidation.as_ref().map(|i| i.accepted_order),
             Some(2)
