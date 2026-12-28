@@ -1,6 +1,6 @@
 # Nguồn Markdown duy nhất · #1141
 
-[Đề xuất r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) đang `PENDING`. r2 vẫn là revision đã ký.
+[r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) là revision hiện hành, [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) ngày 28/12/2026.
 Mọi lần ghi dùng Markdown UTF-8. JSONB và Protobuf chỉ bọc chuỗi nguồn và mã cố định `markdown`.
 Không lưu cây cú pháp. Giữ cách đặt tên của #1106 và [đọc tương thích](document-format-implementation.md).
 Phần dưới ghi hợp đồng lịch sử r2, gồm cả lựa chọn đã được #1141 thay thế.
@@ -25,7 +25,7 @@ hash, migration). Title authority thuộc [#263](title-authority.md). Base thay 
 | Chiều | Trạng thái | Ghi chú |
 | --- | --- | --- |
 | Quyết định sản phẩm | `PRODUCT_CONFIRMED` (17/11/2026: thay hoàn toàn, một document; 16/11/2026: Mặc định có tên riêng, Markdown lấy H1 đầu tiên) · `DEFERRED` (AsciiDoc) | Lời chốt trích ở đầu tài liệu và ở [#263](title-authority.md). |
-| Quyết định kiến trúc | `ACCEPTED` | `VDR-DOCUMENT-SOURCE-FORMAT@r2` thay r1; `VDR-CONTENT-STORAGE@r1` (JSONB nguyên khối) giữ `PENDING`, không đổi. |
+| Quyết định kiến trúc | `ACCEPTED` | `VDR-DOCUMENT-SOURCE-FORMAT@r4` thay r2; `VDR-CONTENT-STORAGE@r1` (JSONB nguyên khối) giữ `PENDING`, không đổi. |
 | Mức triển khai | `persistence-api` + `web` | Ghi mới chỉ nhận Markdown; Mặc định chỉ còn đường đọc dữ liệu cũ (#1141). Một shape đi qua Bàn viết, snapshot kiểm duyệt và Reader. Markdown được gửi duyệt qua cùng lệnh xuất bản sau #264. |
 | Kiểm chứng | Xem [registry](document-format-implementation.md) | `unit`, `postgres` (scratch), `web`; mục `NOT_RUN` ghi riêng. |
 

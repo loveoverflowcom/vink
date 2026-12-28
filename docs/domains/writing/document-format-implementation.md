@@ -2,7 +2,7 @@
 
 ## 1. Mức triển khai
 
-Hướng sản phẩm `PRODUCT_DIRECTION_CONFIRMED`. [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) và r3 `PENDING`, r2 `ACCEPTED`.
+Hướng sản phẩm `PRODUCT_DIRECTION_CONFIRMED`. [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) ngày 28/12/2026, giữ quy tắc tên của r3 và thay r2.
 [Quy tắc tên](title-authority.md) và [LayoutSpec](format-picker-design.md).
 
 - App (`core`, `persistence-api`) tạo phiên bản 1 có chữ cùng tác phẩm trong một giao dịch (#1189), chỉ lưu Markdown qua CAS. H1 mở đầu, nhãn và phiên bản cập nhật cùng nguồn. Không đổi hàm băm.

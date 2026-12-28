@@ -9,6 +9,10 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
 
 Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tên màn “Chỉnh sửa bài viết” cho route có WorkId. Trạng thái xuất bản nằm trong Công khai, trạng thái lưu nằm ở thanh lưu.
 
+Ngày 28/12/2026, chủ sản phẩm duyệt [LayoutSpec r5 · Dàn ý khi viết và đọc](writing-outline-layout.md)
+([#1425](https://github.com/loveoverflowcom/vink/issues/1425)): chọn thẻ trước khi gõ, nút kiểu dòng thay nút H và mục lục chỉnh được.
+Thiết kế này **chưa triển khai**. Các mục dưới đây vẫn mô tả hành vi đang chạy.
+
 ## Bố cục và nguồn dữ liệu
 
 - Route `/desk/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,

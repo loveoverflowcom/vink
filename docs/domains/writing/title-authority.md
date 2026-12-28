@@ -1,15 +1,14 @@
 # Tên tác phẩm theo định dạng — #263, #1106
 
-**#1141** chỉ ghi Markdown theo [r4 đang chờ ký](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml). Tên riêng của nháp cũ trở thành H1 đã escape. Default chỉ còn là nhân chứng lịch sử.
+**#1141** chỉ ghi Markdown theo [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml), [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) ngày 28/12/2026. Tên riêng của nháp cũ trở thành H1 đã escape. Default chỉ còn là nhân chứng lịch sử.
 
 [Issue #263](https://github.com/loveoverflowcom/vink/issues/263) sở hữu extraction/metadata của
 title; [#255](https://github.com/loveoverflowcom/vink/issues/255) sở hữu document canonical
 `{format, source}` và hash ([kiến trúc](document-source-format.md)). Title authority nối domain → application → PostgreSQL → HTTP API v1. Web Bàn viết soạn cả
 hai format (#256) và Reader đọc bản Markdown đã duyệt ([#264](document-format-implementation.md#2-pipeline-đọc-web)).
-Kiến trúc `VDR-DOCUMENT-SOURCE-FORMAT@r2` có trạng thái `ACCEPTED`. EPIC
-[#1106](https://github.com/loveoverflowcom/vink/issues/1106) đề xuất `@r3` (`PENDING`, chờ chủ sản
-phẩm ký đúng revision/digest) cho quy tắc tên Markdown và nhãn tự suy dưới đây; App,
-Bàn viết và Reader đã theo quy tắc này.
+Kiến trúc `VDR-DOCUMENT-SOURCE-FORMAT@r4` có trạng thái `ACCEPTED`, giữ quy tắc tên Markdown và nhãn
+tự suy của `@r3` (EPIC [#1106](https://github.com/loveoverflowcom/vink/issues/1106)) dưới đây. App,
+Bàn viết và Reader theo quy tắc này.
 
 ## Tên tác phẩm và nhãn tự suy (#1106)
 
@@ -53,7 +52,7 @@ bằng chứng đã đặt tên.
   `from_stored` nhận tên đã lưu nếu khớp quy tắc mới hoặc nhân chứng r2 (`first_h1_projection`).
   Hai quy tắc chỉ khác nhau khi tên lưu khớp đúng một bên, nên không có hàng mơ hồ; hash, URL và
   snapshot giữ nguyên. Lần lưu kế tiếp của nháp áp quy tắc mới mà không sửa nguồn: nháp có H1 muộn
-  hoặc lồng trở thành chưa đặt tên và hiện nhãn. Đây là điểm cần chủ sản phẩm xác nhận trong `@r3`.
+  hoặc lồng trở thành chưa đặt tên và hiện nhãn. Chủ sản phẩm đã xác nhận hệ quả này khi ký `@r4`.
 - **Gửi bài không tên:** chưa mở. `RevisionContent::new` và CHECK `revisions.title` vẫn đòi tên;
   kiểm thân bài đã coi mọi heading của bài chưa có tên là nội dung để PR 3 mở luồng sau khi các
   consumer đọc được snapshot không tên.

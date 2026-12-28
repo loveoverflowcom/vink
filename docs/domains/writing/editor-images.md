@@ -17,7 +17,7 @@ văn mà người xem có quyền đọc. [Yêu cầu WR-08](README.md#wr-08) ·
 album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại ảnh hoặc quyền chuyển thể.
 [Định dạng đang ghi](document-format-implementation.md) là Markdown UTF-8. Trong kho,
 [VDR-DOCUMENT-SOURCE-FORMAT@r2](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml)
-vẫn `ACCEPTED` và [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) `PENDING`.
+được thay bằng [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml), [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) ngày 28/12/2026.
 
 ## Ranh giới trách nhiệm
 
