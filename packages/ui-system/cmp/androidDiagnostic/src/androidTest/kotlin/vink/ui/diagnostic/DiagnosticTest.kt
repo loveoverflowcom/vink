@@ -102,12 +102,17 @@ class DiagnosticTest {
         ui.onNodeWithTag("interaction-trigger").performScrollTo().performSemanticsAction(
             androidx.compose.ui.semantics.SemanticsActions.OnClick,
         ) { it() }
+        // Opening the dialog can show the IME again before focus reaches the close button.
+        // Back must reach the dialog window for both dismissal policies.
         ui.onNodeWithTag("interaction-close").assertExists().assertIsFocused()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         androidx.test.espresso.Espresso.pressBack()
         ui.onNodeWithTag("interaction-close").assertDoesNotExist()
         ui.onNodeWithTag("interaction-trigger").assertIsFocused()
         ui.runOnIdle { ui.activity.model.update("explicit") { it.copy(scenario = "explicit") } }
         ui.onNodeWithTag("interaction-trigger").performScrollTo().performClick()
+        ui.onNodeWithTag("interaction-close").assertExists()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         androidx.test.espresso.Espresso.pressBack()
         ui.onNodeWithTag("interaction-close").assertExists().performScrollTo().performClick()
         ui.onNodeWithTag("interaction-close").assertDoesNotExist()
