@@ -760,10 +760,11 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await enter(page);
   const oldRequest = await Promise.race([old, new Promise((_, reject) =>
     setTimeout(() => reject(new Error('old query was not intercepted')), 5000))]);
-  await page.waitFor(q(LOADING), 'delayed author query exposes a pending state');
-  const loading = await page.eval(textOf(LOADING));
-  presentation(loading === COPY.loading,
-    `S4 delayed query says Đang tìm tác giả… (found ${JSON.stringify(loading)})`);
+  await page.waitFor(`${q('[inert][aria-busy=true] #author-search-list li')} && ${q('#search-results > .vk-refresh-progress')}`,
+    '#1250 delayed query retains the previous authors');
+  check(await page.eval(`${HAS_ROWS} === 12 && !${q(LOADING)} && ${textOf(HEADING)} === ${JSON.stringify(heading)}
+    && ${q(HEADING)}.closest('[aria-hidden=true]') && document.activeElement.id === 'search-results'`),
+    '#1250 AC-07 the retained group keeps its own heading outside the accessibility tree and focus');
   await fill(page, INPUT, '@' + currentAuthor);
   await enter(page);
   await page.waitFor(`${q(row(currentAuthor))} && ${HAS_ROWS} === 1`, 'new query resolves while old transport waits');
@@ -954,7 +955,19 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       new URL(entry.name).pathname === ${JSON.stringify(ENDPOINTS.ownProfile)}).length === 1`,
     'S7 owner sees Bạn outside the profile link, has no Follow button and uses one own-profile read', presentation);
 
+  const pending = await holdAnswer(page, 'GET', SEARCH, url => url.searchParams.get('q') === pen);
+  await fill(page, INPUT, pen);
+  await enter(page);
+  check(await pending.held() === 200, '#1250 held another real author search');
+  await page.waitFor(`${selfInRow} && ${ownLink}.closest('[inert]')`, 'own row is retained before sign-out');
   check((await fetchInPage(page, ENDPOINTS.session, { method: 'DELETE' })).status === 204, 'first session signs out');
+  await page.eval("const channel = new BroadcastChannel('vink-session'); channel.postMessage('changed'); channel.close()");
+  await page.waitFor(`!${ownLink} && !${q(SELF)} && !${q('#search-results [inert]')} && ${q(LOADING)}`,
+    '#1250 the cross-tab cookie change clears the retained identity before the held response');
+  check(await page.eval(`${textOf(LOADING)} === ${JSON.stringify(COPY.loading)}`),
+    'S4 search after the session change says Đang tìm tác giả…');
+  await pending.finish(false, true);
+  await page.waitFor(`${HAS_ROWS} === 12 && !${q(SELF)}`, 'the new public page has no signed-out identity');
   await page.goto(own.url);
   await page.waitFor(`${HYDRATED} && ${ownLink}`, 'guest opens the same exact Handle result');
   const guestFollow = q('#search-follow-' + own.handle);

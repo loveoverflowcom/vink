@@ -39,6 +39,19 @@ impl AuthorSearchRead {
         }
     }
 
+    pub(super) fn has_rows(self) -> Option<bool> {
+        self.resource.with(|result| {
+            result.as_ref().map(|(stamp, answer)| {
+                *stamp == self.generation.get()
+                    && answer.as_ref().is_ok_and(|page| {
+                        page.authors
+                            .iter()
+                            .any(|author| author.valid_href().is_some())
+                    })
+            })
+        })
+    }
+
     pub(super) fn confirmed_empty(self) -> bool {
         self.active_cursor.with(Option::is_none)
             && self.resource.with(|result| {

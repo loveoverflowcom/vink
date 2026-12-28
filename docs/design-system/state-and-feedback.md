@@ -99,7 +99,8 @@ PendingList — role=status, một nhãn ẩn, thay chỗ danh sách
 | `Ranked` | Bảng xếp hạng: thứ hạng, tác giả, giá trị | 6 |
 
 - Đổi tab, bộ lọc hoặc từ khóa mà phạm vi mới chưa có hàng thì hiện khung chờ. Edge chỉ hiện khi
-  các hàng của đúng phạm vi đó vẫn còn trên màn.
+  các hàng của đúng phạm vi đó vẫn còn trên màn. Riêng [Tìm kiếm Web khi đổi từ khóa](../domains/discovery/search-reputation-r1.md#delta-1250-25122026--ấn-để-tìm)
+  giữ các hàng cũ đã khóa trong cùng nhóm và bộ lọc, dùng Edge chung ở đầu vùng kết quả.
 - Hai khung chờ nối nhau (kiểm phiên rồi đọc danh sách, tab này sang tab khác) giữ nguyên hàng đang
   hiện, không chờ lại 300 ms.
 - Popover và hộp thoại hẹp truyền số hàng nhỏ hơn. Nhận xét cạnh bài đọc dùng cùng hình nhưng đứng yên.
