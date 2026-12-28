@@ -52,10 +52,10 @@ Ghi lại dòng đo và nhật ký cho từng ca AC-02, kèm ảnh nếu lệch.
 | --- | --- | --- | --- | --- | --- |
 | Desktop JVM (skiko) | Linux, JDK 21, Compose 1.13.0 offscreen | Replay | PASS | PASS | — |
 | Android | Pixel 7 AVD · Android 17 (API 37.1) | Replay `ImeReplayTest` | Khung chung | Khung chung | PASS 2/2 qua `InputConnection` · `cargo xtask ui-preview android verify` |
-| Android | — | Gboard | NOT_RUN | NOT_RUN | Thiết bị hoặc emulator có Play Store; bật tiếng Việt, chọn Telex/VNI trong cài đặt Gboard |
+| Android | Pixel 7 AVD · Android 17 | Gboard 18.6.5 | PASS trong trình viết | UNSUPPORTED | Bản này không ghép VNI, kể cả ở ô tìm của Cài đặt Android; cần bản hoặc chế độ có VNI |
 | Android | — | Laban Key | NOT_RUN | NOT_RUN | Cài từ Play Store, đặt làm bàn phím mặc định |
-| Android | — | Samsung Keyboard | NOT_RUN | NOT_RUN | Thiết bị Galaxy (One UI), thêm ngôn ngữ tiếng Việt |
-| iOS | — | Bàn phím tiếng Việt hệ thống | NOT_RUN | NOT_RUN | macOS + Xcode, simulator iOS 16+; thêm Vietnamese trong Settings › General › Keyboard; `cargo xtask ui-preview ios run` |
+| Android | Galaxy Tab SM-X133 · Android 16, One UI 8 (máy thật) | Samsung Keyboard 5.9.20 | PASS trong trình viết | NOT_RUN | Đổi kiểu gõ sang VNI trong cài đặt bàn phím Samsung |
+| iOS | Simulator iPhone SE · iOS 26.5 | Bàn phím tiếng Việt hệ thống | PASS trong trình viết | PASS trong trình viết | Thêm Vietnamese Telex và VNI trong Settings › General › Keyboard rồi chạy `cargo xtask ui-preview ios verify`; thiếu bàn phím thì ca tự bỏ qua |
 | iOS | — | Replay Kotlin/Native | UNSUPPORTED ở lát này | UNSUPPORTED | Chưa có `iosTest` dùng `runComposeUiTest`; Desktop đã đi qua cùng request skiko |
 
 Ghi mỗi lượt gõ tay: tên máy, phiên bản OS, tên và phiên bản bàn phím, chế độ, SHA, ca, dòng đo
@@ -66,6 +66,21 @@ Trên Android, [ImeReplayTest](../../packages/ui-system/cmp/androidDiagnostic/sr
 cũng kết nối, Android có thể gửi `finishComposingText()` giữa hai phím mô phỏng. Khi đó khung
 sau nối vào chữ vừa chốt, ví dụ `t` rồi `ti` thành `tti`. Khi gõ tay, mở host như trên để dùng
 bàn phím hệ thống bình thường.
+
+### Bàn phím thật trong trình viết (#1348)
+
+Các dòng “PASS trong trình viết” gõ từng phím của bàn phím thật trong mẫu `screen.editor`, không phải recipe
+`ime`: gõ dở một từ, Lưu, mở và đóng Tùy chọn, gõ tiếp, bấm Đậm, thêm tiêu đề, đổi sáng/tối giữa từ
+(Android), rời rồi ở lại viết. Chữ không mất hoặc đổi ở bước nào. Trên iOS kịch bản nằm trong
+[DiagnosticTests](../../packages/ui-system/cmp/iosDiagnostic/Tests/DiagnosticTests.swift); trên Android gõ qua `adb`.
+
+- **iOS không có vùng soạn.** Telex và VNI của hệ thống sửa thẳng văn bản, `composition` luôn là `null`. Gợi ý
+  tự sửa còn treo bị chèn khi bấm nút, ví dụ `tiê` thành `tiêu`, nên trình viết tắt tự sửa như Web.
+- **iOS đặt con trỏ theo chữ đang vẽ.** Nếu `VisualTransformation` bỏ bớt ký tự, chạm cuối tiêu đề sẽ rơi vào
+  giữa từ. Dấu `#` vì vậy được giữ trong chữ và chỉ vẽ ẩn.
+- **Con trỏ cuối tiêu đề vẽ thấp một dòng** khi bài đã có thân, trên cả hai nền. Chữ gõ vẫn vào tiêu đề. Gộp dấu
+  xuống dòng vào đoạn tiêu đề sửa được chỗ vẽ, nhưng trên iOS chạm cuối tiêu đề lại rơi vào thân bài.
+- **Samsung giữ vùng soạn tới dấu cách.** Thanh định dạng mờ trong lúc đó và lần bấm không chèn gì.
 
 ## AC-02 · Composition và commit
 
@@ -123,7 +138,7 @@ field và giá trị request trả cho IME trùng nhau, và không có lần kh�
 6. **Theme và host utility không động tới phiên nhập.** Giữ một call site cho vùng gõ.
 
 Giới hạn: replay không mô phỏng bàn phím nào và không thay quan sát thật. Undo chỉ đo bằng phím
-cứng trên Desktop. Chưa đo bộ gõ thật trên Android hay iOS. Lát này không sửa
+cứng trên Desktop. Bộ gõ thật chỉ đo trong [trình viết](#bàn-phím-thật-trong-trình-viết-1348), chưa đo theo recipe. Lát này không sửa
 Editor và không đổi `VinkFields.kt`.
 
 ## Phép kiểm
@@ -133,7 +148,7 @@ Editor và không đổi `VinkFields.kt`.
 | `gradlew :preview:desktopTest --tests vink.ui.preview.VietnameseImeReplayTest` | PASS 9/9 |
 | `gradlew :diagnostics:desktopTest` (`ImeReplayTest`, `ReplayTest`…) | PASS |
 | Android · `adb shell am instrument` với lớp `vink.ui.diagnostic.ImeReplayTest` | PASS 2/2 trong 3 lượt liên tiếp trên Pixel 7 AVD, macOS arm64, JDK 17 |
-| `cargo xtask ui-preview ios verify`, gõ tay | NOT_RUN trong phép đo IME này |
+| `cargo xtask ui-preview ios verify` | PASS trên simulator iPhone SE, gồm hai ca Telex và VNI (#1348) |
 
 [Xem kết quả lần đầu tại #1074](https://github.com/loveoverflowcom/vink/blob/6787cb9897c4fa5def403435d48c7f63ba08740a/docs/design-system/vietnamese-ime.md)
 trước khi [#1412](https://github.com/loveoverflowcom/vink/pull/1412) sửa lỗi dựng APK của #1053.
