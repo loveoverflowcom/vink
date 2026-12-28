@@ -519,7 +519,7 @@ Region #main — cuộn chính, trong shell bốn nhóm
 
 ### D4 · Hàng chờ có bài bot
 
-- **Nhãn Bot** theo hình thức [D1](../accounts/bot-label-design.md#d1--viên-nhãn), là chữ tĩnh trong liên kết của thẻ. Tên đọc của thẻ gồm bút danh rồi “Bot”.
+- **Nhãn Bot** theo hình thức [D1](../accounts/bot-label-design.md#d1--viên-nhãn), là chữ tĩnh trong liên kết của thẻ. Icon là `smart_toy` của Material, khác nét robot trong ảnh 03. Tên đọc của thẻ gồm bút danh rồi “Bot”.
   Chỉ hiện khi `author_kind = "bot"`; thiếu trường hoặc giá trị lạ thì không hiện. Bút danh trùng một thành viên vẫn phân biệt bằng nhãn này.
 - **Mức duyệt** đọc từ `review_level`, chỉ hiện ở bài bot: `admin` là “Cần Admin duyệt”, nền cảnh báo và khiên; `moderator` là “Moderator duyệt được”, nền trung tính †.
   Giá trị khác hoặc vắng thì không ghi mức, không suy ra mức thấp hơn †.
