@@ -170,6 +170,12 @@ là một lần chuyển trang. Nó giữ quy tắc địa chỉ và báo mở t
 pending. Nơi gọi đặt `id`, `aria-*` và `data-*` bằng `attr:`. App và patterns không mượn class
 `vk-ui-button` cho thẻ khác: guard trong `verify static repo` chặn.
 
+Web `ConfirmDialog` (#1369) ghép `Dialog` và hai `Button` thành một `alertdialog`. Nút hủy nhận focus
+trước. Với thao tác cục bộ, nơi gọi đóng hộp ngay trong callback. Với lệnh gửi đi, nơi gọi chuyển
+`state` sang pending, giữ hộp mở và khóa cả hai nút, Escape và bấm ngoài đến khi có kết quả.
+Xem [props, focus và chính sách đóng](states.md#confirmdialog) và mẫu `state.confirm-dialog`.
+CMP ghép `VinkDialog` và hai nút của host.
+
 Cây floating Web: `Field → Control [Input + Label] → Help/Error`. `TextField` và
 `VinkTextField` nhận `leading` tùy chọn từ icon catalog. Icon trang trí nằm trong control,
 để lại đủ chỗ cho chữ và giữ nhãn native làm tên truy cập. Input và label dùng hai hàng

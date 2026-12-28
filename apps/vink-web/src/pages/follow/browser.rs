@@ -493,6 +493,20 @@ pub(super) fn ActiveFollowRegion(
             ActionState::Enabled
         }
     });
+    let unfollow_pending =
+        Signal::derive(move || controller.with(FollowController::unfollow_pending));
+    // During a slow Unfollow the rest of the document is inert. Keep receipt recovery
+    // reachable in the modal, without enabling either confirmation action.
+    let reconcile_button = move || {
+        view! {
+            <Button id="follow-reconcile" variant=ButtonVariant::Tonal state=reconcile_state
+                on_press=Callback::new(move |()| {
+                    if let Some(cmd) = reconcile_cmd_id.get_untracked() { run_reconcile(cmd); }
+                })>
+                "Đối chiếu trạng thái"
+            </Button>
+        }
+    };
     let cycle_confirm_focus = move |event: leptos::ev::KeyboardEvent| {
         if event.key() != "Tab" || event.is_composing() || !confirm_open.get_untracked() {
             return;
@@ -552,7 +566,8 @@ pub(super) fn ActiveFollowRegion(
                 </Button>
             </Show>
           </div>
-          <ConfirmDialog id="follow-confirm" open=Signal::derive(move || confirm_open.get() && show_action.get())
+          <ConfirmDialog id="follow-confirm" state=action_state
+              open=Signal::derive(move || show_action.get() && (confirm_open.get() || unfollow_pending.get()))
               title=format!("Bỏ theo dõi {pen_name}?")
               confirm_label="Bỏ theo dõi" cancel_label="Hủy" dismiss=DismissPolicy::EscapeAndOutside
               cancel_id="follow-cancel" confirm_id="follow-confirm-unfollow"
@@ -561,7 +576,11 @@ pub(super) fn ActiveFollowRegion(
                   confirm_open.set(false);
                   submit_follow(false);
               }
-          />
+          >
+              <Show when=move || unfollow_pending.get() && show_reconcile.get()>
+                  {reconcile_button}
+              </Show>
+          </ConfirmDialog>
           <Show when=move || !is_owner.get() && controller.with(|c| matches!(c.phase(), FollowPhase::Loading))>
               <crate::ui::PendingRead label="Đang kiểm tra trạng thái theo dõi…" />
           </Show>
@@ -575,13 +594,8 @@ pub(super) fn ActiveFollowRegion(
               </Show>
               {move || status_info.get().1}
           </p>
-          <Show when=move || show_reconcile.get()>
-              <Button id="follow-reconcile" variant=ButtonVariant::Tonal state=reconcile_state
-                  on_press=Callback::new(move |()| {
-                      if let Some(cmd) = reconcile_cmd_id.get_untracked() { run_reconcile(cmd); }
-                  })>
-                  "Đối chiếu trạng thái"
-              </Button>
+          <Show when=move || !unfollow_pending.get() && show_reconcile.get()>
+              {reconcile_button}
           </Show>
         </div>
     }

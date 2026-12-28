@@ -711,6 +711,44 @@ async function readElementAX(page, selector) {
   return null;
 }
 
+// Compare both AX relationships by backing DOM node, not just role or matching text.
+// Never export the raw AX nodes (they can contain account-scoped labels).
+export async function checkTabs(page, check, list, pairs) {
+  const tabs = pairs.map(([tab]) => tab);
+  const root = await readElementAX(page, list);
+  check(!root?.ignored && root?.role?.value === 'tablist' && !!root.name?.value,
+    list + ' is a named AX tablist');
+  const related = (source, relation, target) => {
+    const refs = source.properties?.find(p => p.name === relation)?.value?.relatedNodes;
+    return refs?.length === 1 && !!target.backendDOMNodeId && refs[0].backendDOMNodeId === target.backendDOMNodeId;
+  };
+  const last = tabs.length - 1;
+  // Visit every panel while visible. Chrome omits hidden panels from the AX tree.
+  await page.eval(`document.getElementById('${tabs[0]}').focus()`);
+  for (const [key, index] of [
+    ...tabs.slice(1).map((_, i) => ['ArrowRight', i + 1]),
+    ['Home', 0], ['ArrowLeft', last], ['ArrowRight', 0], ['End', last], ['Home', 0],
+  ]) {
+    await page.key(key);
+    const [tab, panel] = pairs[index];
+    check(await page.eval(`(() => {
+      const items = [...document.querySelectorAll('${list} [role=tab]')];
+      return items.length === ${tabs.length} && items.every((item, i) =>
+        item.id === ${JSON.stringify(tabs)}[i] && item.tabIndex === (i === ${index} ? 0 : -1) &&
+        item.ariaSelected === String(i === ${index})) && document.activeElement === items[${index}]
+        && document.activeElement.getAttribute('aria-controls') === '${panel}'
+        && document.getElementById('${panel}')?.getAttribute('aria-labelledby') === '${tab}';
+    })()`), list + ' ' + key + ' moves the only tab stop and selection to ' + tab);
+    const control = await readElementAX(page, '#' + tab);
+    const region = await readElementAX(page, '#' + panel);
+    check(control?.role?.value === 'tab' && !control.ignored && !!control.name?.value &&
+      control.properties.some(p => p.name === 'selected' && p.value.value === true) &&
+      region?.role?.value === 'tabpanel' && !region.ignored && region.name?.value === control.name.value &&
+      related(control, 'controls', region) && related(region, 'labelledby', control),
+      tab + ' controls and names its AX panel ' + panel);
+  }
+}
+
 // Compare one control in memory. Return only a boolean even for a wrong accessible
 // name, which can contain private user text. Omitted expanded expects no such state.
 export async function matchesAXButton(page, selector, { name, expanded }) {

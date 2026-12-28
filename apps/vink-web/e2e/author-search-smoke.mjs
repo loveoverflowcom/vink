@@ -1,3 +1,4 @@
+import { confirmTwice, checkPending } from './confirm-dialog.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { ledger, burst } from './profile-wake.mjs';
 // #295, #354, #566, #621, #622 and #704: real SSR, Chrome and native Identity against disposable PostgreSQL databases.
@@ -911,8 +912,13 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       check(writes.count() === 0, 'opening and canceling Unfollow sends no mutation');
       await enter(mirror);
       await mirror.waitFor(dialog, 'reopen Unfollow confirmation');
-      await mirror.eval(`${dialog}.querySelector('.vk-ui-button--filled').focus()`);
-      await enter(mirror);
+      const id = 'search-unfollow-' + currentAuthor;
+      const ack = await holdAnswer(mirror, 'PUT', SEARCH + '/' + currentAuthor + '/relationship/me');
+      await confirmTwice(mirror, id, check);
+      check(await ack.held() === 200, 'the App commits the search Unfollow');
+      await checkPending(mirror, id, check);
+      await ack.finish();
+      await mirror.waitFor(`!${dialog} && document.activeElement === ${action}`, 'Unfollow returns focus to the search row');
     }
     await page.waitFor(`${action}?.textContent.trim() === '${label}'`, 'other tab updates this edge to ' + label);
   };
