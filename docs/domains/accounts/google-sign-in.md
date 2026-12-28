@@ -2,7 +2,7 @@
 
 Google là phương thức đăng nhập bổ sung cho Product, đặt trong `vink-identity` như một credential nữa của tài khoản
 Vink. Email và mật khẩu là phương thức chính, mã email là phương thức dự phòng. Người mới vào bằng Google
-không đặt mật khẩu, chỉ chọn họ tên hoặc bút danh. Code hiện còn dùng tên đăng nhập cho tới [#1357](https://github.com/loveoverflowcom/vink/issues/1357) và [#1358](https://github.com/loveoverflowcom/vink/issues/1358).
+không đặt mật khẩu, chỉ chọn họ tên hoặc bút danh. App đã nhận đăng nhập bằng email ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)); form Web còn hỏi tên đăng nhập cho tới [#1358](https://github.com/loveoverflowcom/vink/issues/1358).
 
 | Chiều | Trạng thái |
 | --- | --- |

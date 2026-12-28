@@ -44,9 +44,10 @@ use crate::domain::abuse::{
 use crate::domain::ids::PrincipalId;
 use crate::domain::principal::{PrincipalKind, Standing, SubjectKey};
 use crate::identity::client::{
-    CallError, ChallengeRefusal, IssuedSession, MAX_CREDENTIAL_BYTES, PasswordLoginError,
-    PasswordLoginOutcome, PasswordRegisterError, PasswordRegisterOutcome, SignIn, StartError,
-    Verification, VerifiedEmail, VerifiedEmailError, VerifyRegistration, challenge_handle_id,
+    CallError, ChallengeRefusal, IssuedSession, LoginIdentifier, MAX_CREDENTIAL_BYTES,
+    PasswordLoginError, PasswordLoginOutcome, PasswordRegisterError, PasswordRegisterOutcome,
+    SignIn, StartError, Verification, VerifiedEmail, VerifiedEmailError, VerifyRegistration,
+    challenge_handle_id,
 };
 use crate::identity::{IdentityClient, Resolution, SESSION_COOKIE, bind, presented_credential};
 
@@ -169,29 +170,37 @@ pub struct RegisterRequest {
     pub email: Option<String>,
     #[serde(default)]
     pub code: Option<String>,
-    pub username: String,
+    /// Only a Web from before #1357 sends one.
+    #[serde(default)]
+    pub username: Option<String>,
     pub password: String,
 }
 
 impl std::fmt::Debug for RegisterRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RegisterRequest")
+            .field("email", &"<redacted>")
             .field("username", &"<redacted>")
             .field("password", &"<redacted>")
             .finish()
     }
 }
 
+/// Exactly one of `email` and the deprecated `username`; [`one_identifier`] decides.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoginRequest {
-    pub username: String,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub username: Option<String>,
     pub password: String,
 }
 
 impl std::fmt::Debug for LoginRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LoginRequest")
+            .field("email", &"<redacted>")
             .field("username", &"<redacted>")
             .field("password", &"<redacted>")
             .finish()
@@ -701,9 +710,9 @@ async fn revoke_registration_session(
     Ok(response)
 }
 
-/// `POST /auth/register` (and `/auth/password/register`): native username/password registration.
+/// `POST /auth/register` (and `/auth/password/register`): native password registration.
 /// Stage 3 uses the `__Host-vink_reg_session` cookie (30-minute fixed registration session);
-/// legacy `{email, code, username, password}` with `__Host-vink_register` stays supported during
+/// legacy `{email, code, password}` with `__Host-vink_register` stays supported during
 /// rolling rollout and always uses its own challenge.
 async fn register(
     State(state): State<AppState>,
@@ -730,7 +739,7 @@ async fn register(
             .complete_registration_with_token(
                 &token,
                 request.email.as_deref(),
-                request.username.trim(),
+                request.username.as_deref().map(str::trim),
                 &request.password,
             )
             .await
@@ -756,7 +765,7 @@ async fn register(
                 &email,
                 &handle,
                 &code,
-                request.username.trim(),
+                request.username.as_deref().map(str::trim),
                 &request.password,
             )
             .await
@@ -858,7 +867,31 @@ async fn require_registration_guest(
     Ok(())
 }
 
-/// `POST /auth/login`: native username/password sign-in.
+/// At most one identifier from a password proof, trimmed as typed. Both at once is refused before
+/// Identity is called, so it never spends a sign-in attempt.
+fn one_identifier(
+    email: Option<String>,
+    username: Option<String>,
+) -> Result<Option<LoginIdentifier>, ApiError> {
+    match (email, username) {
+        (Some(_), Some(_)) => Err(ApiError::Validation {
+            field: "email",
+            message: "send either email or username, not both".into(),
+        }),
+        (Some(email), None) => Ok(Some(LoginIdentifier::Email(email.trim().into()))),
+        (None, Some(username)) => Ok(Some(LoginIdentifier::Username(username.trim().into()))),
+        (None, None) => Ok(None),
+    }
+}
+
+fn identifier_required() -> ApiError {
+    ApiError::Validation {
+        field: "email",
+        message: "email is required".into(),
+    }
+}
+
+/// `POST /auth/login`: native sign-in with an email (or an old username) and a password.
 async fn login(
     State(state): State<AppState>,
     request: axum::extract::Request,
@@ -869,14 +902,13 @@ async fn login(
     let previous = single_cookie(&parts.headers, SESSION_COOKIE).map(str::to_string);
     let headers = parts.headers.clone();
     let request: LoginRequest = wire_json(parts, body).await?;
-    let session = match client
-        .login_password(request.username.trim(), &request.password)
-        .await
-    {
+    let identifier =
+        one_identifier(request.email, request.username)?.ok_or_else(identifier_required)?;
+    let session = match client.login_password(&identifier, &request.password).await {
         Ok(PasswordLoginOutcome::Authenticated(session)) => session,
         Ok(PasswordLoginOutcome::InvalidCredentials) => return Err(ApiError::InvalidCredentials),
         Ok(PasswordLoginOutcome::AccountDisabled) => return Err(ApiError::AccountDisabled),
-        Err(PasswordLoginError::InvalidUsername | PasswordLoginError::InvalidPassword) => {
+        Err(PasswordLoginError::InvalidIdentifier | PasswordLoginError::InvalidPassword) => {
             return Err(ApiError::InvalidCredentials);
         }
         Err(PasswordLoginError::RateLimited) => {
@@ -1305,7 +1337,7 @@ impl FromProto for RegisterRequest {
         Ok(Self {
             email: pb.email,
             code: pb.code,
-            username: required(pb.username, "username")?,
+            username: pb.username,
             password: required(pb.password, "password")?,
         })
     }
@@ -1315,7 +1347,8 @@ impl FromProto for LoginRequest {
     type Proto = auth_pb::LoginRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
         Ok(Self {
-            username: required(pb.username, "username")?,
+            email: pb.email,
+            username: pb.username,
             password: required(pb.password, "password")?,
         })
     }
@@ -1888,19 +1921,30 @@ mod tests {
                 .as_str()
                 .unwrap()
         );
-        let login: LoginRequest = request(
-            "auth.login.request.pb",
-            auth_pb::LoginRequest {
-                username: Some("trieu_nguyen".into()),
-                password: Some("correct-horse-battery-staple".into()),
-            },
-        );
-        let json: LoginRequest =
-            serde_json::from_value(fixture("auth.login.request.json")).unwrap();
-        assert_eq!(
-            (login.username, login.password),
-            (json.username, json.password)
-        );
+        for (name, username, email) in [
+            ("auth.login.request", Some("trieu_nguyen"), None),
+            (
+                "auth.login.request.email",
+                None,
+                Some("trieu.nguyen@vi-du.vn"),
+            ),
+        ] {
+            let login: LoginRequest = request(
+                &format!("{name}.pb"),
+                auth_pb::LoginRequest {
+                    username: username.map(str::to_owned),
+                    password: Some("correct-horse-battery-staple".into()),
+                    email: email.map(str::to_owned),
+                },
+            );
+            let json: LoginRequest =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            assert_eq!(
+                (login.email, login.username, login.password),
+                (json.email, json.username, json.password),
+                "{name}"
+            );
+        }
         let register: RegisterRequest = request(
             "auth.register.request.pb",
             auth_pb::RegisterRequest {
@@ -1921,6 +1965,21 @@ mod tests {
             ),
             (json.email, json.code, json.username, json.password)
         );
+        let password_only: RegisterRequest = request(
+            "auth.register.request.password_only.pb",
+            auth_pb::RegisterRequest {
+                password: Some("correct-horse-battery-staple".into()),
+                ..Default::default()
+            },
+        );
+        let json: RegisterRequest =
+            serde_json::from_value(fixture("auth.register.request.password_only.json")).unwrap();
+        assert_eq!(password_only.password, json.password);
+        for request in [password_only, json] {
+            assert!(
+                request.email.is_none() && request.code.is_none() && request.username.is_none()
+            );
+        }
         let principal_request: ProvisionPrincipalRequest = request(
             "auth.principal.request.pb",
             auth_pb::ProvisionPrincipalRequest {
@@ -1932,20 +1991,66 @@ mod tests {
         assert_eq!(principal_request.pen_name, json.pen_name);
 
         // Proto3 defaults never stand in for a missing credential field.
-        for missing in [
-            auth_pb::LoginRequest {
-                username: None,
-                password: Some("x".repeat(12)),
-            },
-            auth_pb::LoginRequest {
+        assert!(matches!(
+            LoginRequest::from_proto(auth_pb::LoginRequest {
                 username: Some("trieu_nguyen".into()),
                 password: None,
-            },
-        ] {
+                email: None,
+            }),
+            Err(ApiError::Validation {
+                field: "password",
+                ..
+            })
+        ));
+    }
+
+    /// #1357 AC-02: the four combinations of the two identifier fields.
+    #[test]
+    fn a_password_proof_names_exactly_one_identifier() {
+        let value = |raw: &str| Some(raw.to_owned());
+        assert_eq!(
+            one_identifier(value(" a@vi-du.vn "), None).unwrap(),
+            Some(LoginIdentifier::Email("a@vi-du.vn".into()))
+        );
+        assert_eq!(
+            one_identifier(None, value(" tac_gia ")).unwrap(),
+            Some(LoginIdentifier::Username("tac_gia".into()))
+        );
+        assert_eq!(one_identifier(None, None).unwrap(), None);
+        for (email, username) in [("a@vi-du.vn", "tac_gia"), ("", "")] {
             assert!(matches!(
-                LoginRequest::from_proto(missing),
-                Err(ApiError::Validation { .. })
+                one_identifier(value(email), value(username)),
+                Err(ApiError::Validation { field: "email", .. })
             ));
+        }
+    }
+
+    /// #1357 AC-07: a request that reaches a log line shows nothing a person typed.
+    #[test]
+    fn credential_requests_never_print_their_fields() {
+        let login: LoginRequest = serde_json::from_value(serde_json::json!({
+            "email": "dau-vet@vi-du.vn", "username": "dau-vet-ten", "password": "dau-vet-mat-khau"
+        }))
+        .unwrap();
+        let register: RegisterRequest = serde_json::from_value(serde_json::json!({
+            "email": "dau-vet@vi-du.vn", "code": "123456",
+            "username": "dau-vet-ten", "password": "dau-vet-mat-khau"
+        }))
+        .unwrap();
+        let proof = crate::identity::client::AccountDeletionProof::Password {
+            operation_id: Uuid::nil(),
+            expected: None,
+            identifier: Some(LoginIdentifier::Email("dau-vet@vi-du.vn".into())),
+            password: "dau-vet-mat-khau".into(),
+        };
+        for printed in [
+            format!("{login:?}"),
+            format!("{register:?}"),
+            format!("{proof:?}"),
+            format!("{:?}", LoginIdentifier::Username("dau-vet-ten".into())),
+        ] {
+            assert!(printed.contains("<redacted>"), "{printed}");
+            assert!(!printed.contains("dau-vet"), "{printed}");
         }
     }
 
@@ -1957,7 +2062,7 @@ mod tests {
     }
 
     #[test]
-    fn stage3_register_request_accepts_username_and_password_without_email_or_code() {
+    fn stage3_register_request_of_an_older_web_still_carries_a_username() {
         let json: RegisterRequest = serde_json::from_value(serde_json::json!({
             "username": "minhan_92",
             "password": "một-mật-khẩu-đủ-dài-15",
@@ -1965,7 +2070,7 @@ mod tests {
         .unwrap();
         assert_eq!(json.email, None);
         assert_eq!(json.code, None);
-        assert_eq!(json.username, "minhan_92");
+        assert_eq!(json.username.as_deref(), Some("minhan_92"));
         let pb = RegisterRequest::from_proto(auth_pb::RegisterRequest {
             email: None,
             code: None,
@@ -1975,6 +2080,6 @@ mod tests {
         .unwrap();
         assert_eq!(pb.email, None);
         assert_eq!(pb.code, None);
-        assert_eq!(pb.username, "minhan_92");
+        assert_eq!(pb.username.as_deref(), Some("minhan_92"));
     }
 }

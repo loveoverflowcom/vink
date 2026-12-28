@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid_identifier",
+    "message": "send exactly one of email and username"
+  }
+}

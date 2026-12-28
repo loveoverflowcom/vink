@@ -12,6 +12,7 @@ use vink_identity::accounts::{
 use vink_identity::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
 use vink_identity::email_code::{ChallengeHandle, Code, EmailAddress};
 use vink_identity::external::{ExternalProvider, ExternalSignInHandle, ProviderSubject};
+use vink_identity::identifier::PasswordSubject;
 use vink_identity::outcome::{
     ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, ExternalIdentityUnlink,
     ExternalLinkOutcome, ExternalLinkRejection, ExternalSignInCancel, ExternalSignInOutcome,
@@ -209,7 +210,7 @@ async fn closing_a_proof_cancels_its_unsent_mail_on_every_path(pool: PgPool) {
         .complete_registration_with_token(
             &registration.token,
             Some(&address),
-            &Username::parse("dang_ky_g").unwrap(),
+            Some(&Username::parse("dang_ky_g").unwrap()),
             &Password::parse(PASSWORD).unwrap(),
         )
         .await
@@ -225,7 +226,7 @@ async fn closing_a_proof_cancels_its_unsent_mail_on_every_path(pool: PgPool) {
             &address,
             &challenge,
             &code,
-            &Username::parse("mot_buoc_g").unwrap(),
+            Some(&Username::parse("mot_buoc_g").unwrap()),
             &Password::parse(PASSWORD).unwrap(),
         )
         .await
@@ -254,9 +255,11 @@ async fn closing_a_proof_cancels_its_unsent_mail_on_every_path(pool: PgPool) {
     let (_, challenge) = rig.confirmation("sub-xoa", "xoa@vi-du.vn").await;
     rig.store
         .complete_deletion_password(
-            &Username::parse("xoa_g").unwrap(),
+            &PasswordSubject::Session {
+                account: leaving.account_id,
+                identifier: Some(Username::parse("xoa_g").unwrap().into()),
+            },
             PASSWORD,
-            Some(leaving.account_id),
             Uuid::now_v7(),
         )
         .await
@@ -349,7 +352,7 @@ async fn claiming_an_address_during_google_sign_up_never_deadlocks(pool: PgPool)
                 &address,
                 &registration,
                 &registration_code,
-                &Username::parse("tranh_g").unwrap(),
+                Some(&Username::parse("tranh_g").unwrap()),
                 &Password::parse(PASSWORD).unwrap(),
             )
             .await
@@ -387,7 +390,7 @@ async fn claiming_an_address_during_google_sign_up_never_deadlocks(pool: PgPool)
             .complete_registration_with_token(
                 &winner.token,
                 Some(&address),
-                &Username::parse("ba_ben_g").unwrap(),
+                Some(&Username::parse("ba_ben_g").unwrap()),
                 &Password::parse(PASSWORD).unwrap(),
             )
             .await
@@ -583,7 +586,7 @@ async fn rule_4_losing_its_address_retries_into_a_confirmation(pool: PgPool) {
             .complete_registration_with_token(
                 &token,
                 Some(&email),
-                &Username::parse("chen_g").unwrap(),
+                Some(&Username::parse("chen_g").unwrap()),
                 &Password::parse(PASSWORD).unwrap(),
             )
             .await

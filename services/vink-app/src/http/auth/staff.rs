@@ -32,7 +32,7 @@ use super::*;
 use crate::domain::moderation::authority::AdminSeat;
 use crate::http::proto::{rfc3339, vink::staff::auth::v1 as pb};
 use crate::http::wire::{FromProto, ToProto, Wired, negotiate_staff, required};
-use crate::identity::client::StaffFirstFactor;
+use crate::identity::client::{LoginIdentifier, StaffFirstFactor};
 use crate::identity::{
     STAFF_SESSION_COOKIE, SessionPurpose, StaffCredential, StaffPresented, StaffSessionFacts,
     presented_staff_credential,
@@ -346,18 +346,22 @@ pub struct StaffAccount {
     pub display_name: String,
 }
 
+/// The Staff entrance keeps its own shape: it accepts only `username` until #1359.
 #[derive(Deserialize)]
-#[serde(transparent)]
-struct StaffLogin(LoginRequest);
+#[serde(deny_unknown_fields)]
+struct StaffLogin {
+    username: String,
+    password: String,
+}
 
 impl FromProto for StaffLogin {
     type Proto = pb::LoginRequest;
 
     fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
-        Ok(Self(LoginRequest {
+        Ok(Self {
             username: required(value.username, "username")?,
             password: required(value.password, "password")?,
-        }))
+        })
     }
 }
 
@@ -492,7 +496,7 @@ async fn login(
     let (parts, body) = request.into_parts();
     previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
-    let StaffLogin(request) = wire_json(parts, body).await?;
+    let request: StaffLogin = wire_json(parts, body).await?;
     let challenge = start_second_factor(client, request).await?;
     let set = cookie(
         STAFF_CHALLENGE_COOKIE,
@@ -513,16 +517,17 @@ async fn login(
 
 async fn start_second_factor(
     client: &IdentityClient,
-    request: LoginRequest,
+    request: StaffLogin,
 ) -> Result<crate::identity::client::IssuedChallenge, ApiError> {
+    let identifier = LoginIdentifier::Username(request.username.trim().into());
     match client
-        .start_staff_sign_in(request.username.trim(), &request.password)
+        .start_staff_sign_in(&identifier, &request.password)
         .await
     {
         Ok(StaffFirstFactor::SecondFactor(challenge)) => Ok(challenge),
         Ok(StaffFirstFactor::InvalidCredentials) => Err(ApiError::InvalidCredentials),
         Ok(StaffFirstFactor::AccountDisabled) => Err(ApiError::AccountDisabled),
-        Err(PasswordLoginError::InvalidUsername | PasswordLoginError::InvalidPassword) => {
+        Err(PasswordLoginError::InvalidIdentifier | PasswordLoginError::InvalidPassword) => {
             Err(ApiError::InvalidCredentials)
         }
         Err(PasswordLoginError::RateLimited) => Err(ApiError::RateLimited {
@@ -549,7 +554,7 @@ pub(in crate::http) async fn start_last_seat(
     let (parts, body) = request.into_parts();
     let session = staff_digest(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
-    let StaffLogin(request) = wire_json(parts, body).await?;
+    let request: StaffLogin = wire_json(parts, body).await?;
     if !moderation_store::staff::is_only_seat(state.vink.store().pool(), admin.principal).await? {
         return Err(ApiError::CaseConflict("not_last_seat"));
     }
@@ -861,11 +866,16 @@ mod tests {
             .unwrap(),
             fixture("staff.login.second_factor.json")
         );
-        // Staff sign-in takes the Product request bodies, which reject any extra claim.
-        let _: LoginRequest = serde_json::from_value(fixture("auth.login.request.json")).unwrap();
-        let mut raw = fixture("auth.login.request.json");
-        raw["purpose"] = "staff".into();
-        assert!(serde_json::from_value::<LoginRequest>(raw).is_err());
+        // The Staff body rejects any extra claim, and an email until #1359 opens that entrance.
+        let _: StaffLogin = serde_json::from_value(fixture("auth.login.request.json")).unwrap();
+        for (field, value) in [("purpose", "staff"), ("email", "admin@vi-du.vn")] {
+            let mut raw = fixture("auth.login.request.json");
+            raw[field] = value.into();
+            assert!(
+                serde_json::from_value::<StaffLogin>(raw).is_err(),
+                "{field}"
+            );
+        }
     }
 
     #[test]
@@ -888,10 +898,10 @@ mod tests {
         }
         let login: StaffLogin =
             crate::http::wire::decode_proto(&bytes("staff.auth.login.request.pb")).unwrap();
-        let expected: LoginRequest =
+        let expected: StaffLogin =
             serde_json::from_value(fixture("auth.login.request.json")).unwrap();
-        assert_eq!(login.0.username, expected.username);
-        assert!(login.0.password == expected.password);
+        assert_eq!(login.username, expected.username);
+        assert!(login.password == expected.password);
         let complete: StaffComplete =
             crate::http::wire::decode_proto(&bytes("staff.auth.complete.request.pb")).unwrap();
         let expected: CompleteSignInRequest =

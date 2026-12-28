@@ -15,7 +15,7 @@ use vink_identity::accounts::{
 };
 use vink_identity::contract::{CredentialRejection, SessionPurpose};
 use vink_identity::delivery::{DeliveryPolicy, Worker};
-use vink_identity::email_code::{ChallengeHandle, Code, EmailAddress, Policy};
+use vink_identity::email_code::{ChallengeHandle, Code, EmailAddress, Policy, SessionCredential};
 use vink_identity::external::{
     ExternalProvider, ExternalSignInHandle, ProviderSubject, VerifiedExternalClaims,
 };
@@ -120,7 +120,7 @@ impl GoogleRig {
             .complete_registration_with_token(
                 &reg.token,
                 Some(&address),
-                &Username::parse(username).unwrap(),
+                Some(&Username::parse(username).unwrap()),
                 &Password::parse(PASSWORD).unwrap(),
             )
             .await
@@ -131,7 +131,7 @@ impl GoogleRig {
     async fn sign_in_staff(&self, username: &str) -> NewSession {
         let StaffSignInStart::SecondFactor { handle, .. } = self
             .store
-            .start_staff_sign_in(&Username::parse(username).unwrap(), PASSWORD)
+            .start_staff_sign_in(&Username::parse(username).unwrap().into(), PASSWORD)
             .await
             .unwrap()
         else {
@@ -223,7 +223,18 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
     let pw_product = rig
         .register_password_account("quan.tri@gmail.com", "quan_tri_g")
         .await;
-    let pw_staff = rig.sign_in_staff("quan_tri_g").await;
+    // A Staff row as this schema's binary wrote it, for the same reason.
+    let staff_credential = SessionCredential::generate(SessionPurpose::Staff).unwrap();
+    sqlx::query(
+        "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
+         VALUES ($1, $2, $3, now() + interval '8 hours', 'staff')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(pw_product.account_id)
+    .bind(staff_credential.hash().as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let otp_email = EmailAddress::parse("chi.otp@gmail.com").unwrap();
     let ChallengeOutcome::Issued {
@@ -252,10 +263,21 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
     let retired_session = rig
         .register_password_account("da.xoa@gmail.com", "da_xoa_g")
         .await;
+    // By mailbox proof: password checks need 20261228000000_email_password_sign_in.
+    let retired_email = EmailAddress::parse("da.xoa@gmail.com").unwrap();
+    let ChallengeOutcome::Issued { handle, .. } = rig
+        .store
+        .start_deletion(&retired_email, Some(retired_session.account_id))
+        .await
+        .unwrap()
+    else {
+        panic!("deletion start");
+    };
+    let (code, _) = rig.read_mail(&handle).await;
     rig.store
-        .complete_deletion_password(
-            &Username::parse("da_xoa_g").unwrap(),
-            PASSWORD,
+        .complete_deletion_code(
+            &handle,
+            &code,
             Some(retired_session.account_id),
             Uuid::now_v7(),
         )
@@ -294,12 +316,12 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
     );
     assert_eq!(
         rig.store
-            .verify_for(&pw_staff.credential.encode(), SessionPurpose::Staff)
+            .verify_for(&staff_credential.encode(), SessionPurpose::Staff)
             .await
             .unwrap()
             .unwrap()
             .account_id,
-        pw_staff.account_id
+        pw_product.account_id
     );
     assert_eq!(
         rig.store
@@ -408,12 +430,12 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
     // Existing accounts, sessions (including Google-created account), Staff and pending non-Google challenge survive!
     assert_eq!(
         rig.store
-            .verify_for(&pw_staff.credential.encode(), SessionPurpose::Staff)
+            .verify_for(&staff_credential.encode(), SessionPurpose::Staff)
             .await
             .unwrap()
             .unwrap()
             .account_id,
-        pw_staff.account_id
+        pw_product.account_id
     );
     assert_eq!(
         rig.store
@@ -455,7 +477,7 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261222000000, 20261223000000]
+        [20261222000000, 20261223000000, 20261228000000]
     );
     let relink = rig.start_and_consume().await;
     assert!(matches!(

@@ -1,10 +1,15 @@
-//! Retired App and Identity operations over the real TCP and Unix sockets with both databases.
+//! Retired App and Identity operations, and sign-in by email instead of username (#1357), over the
+//! real TCP and Unix sockets with both databases.
 
-use super::{Client, Flow, OsStr, PermissionsExt, Reply, Run, exchange, sql};
+use super::{Client, Flow, OsStr, PermissionsExt, Reply, Run, Value, exchange, sql};
 
 const ENROLL: &str = "/api/v1/auth/password/enroll";
 const CHALLENGES: &str = "/api/v1/auth/password/enroll/challenges";
 const MAIL: &str = "enroll.tac.gia@vi-du.vn";
+const USERNAME: &str = "cutover_writer";
+const PASSWORD: &str = "enrollment-cutover-fixture";
+const LOGIN: &str = "/api/v1/auth/login";
+const DELETE: &str = "/api/v1/auth/account-deletion/confirm";
 
 impl Run<'_> {
     pub(in crate::identity) fn password_cutover_end_to_end(&self) -> Result<(), String> {
@@ -40,7 +45,9 @@ impl Run<'_> {
             client: "198.51.100.210".into(),
             secrets: Vec::new(),
         };
-        let checked = flow.check_enrollment();
+        let checked = flow
+            .check_enrollment()
+            .and_then(|()| flow.check_email_password());
         self.stop(app)?;
         self.stop(identity)?;
         let _ = std::fs::remove_dir_all(&outbox);
@@ -67,15 +74,15 @@ impl Flow<'_> {
             return Err("email verification issued a login session or exposed its proof".into());
         }
         self.secrets.push(proof.to_string());
-        let password = "enrollment-cutover-fixture";
-        self.secrets.push(password.to_owned());
+        self.secrets
+            .extend([MAIL, "Enroll.Tac.Gia@VI-DU.vn", USERNAME, PASSWORD].map(str::to_owned));
         let register = |email: &str| {
             self.call(
                 "POST",
                 "/api/v1/auth/password/register",
                 Some(&format!("__Host-vink_reg_session={proof}")),
                 Some(&format!(
-                    r#"{{"email":"{email}","username":"cutover_writer","password":"{password}"}}"#
+                    r#"{{"email":"{email}","username":"{USERNAME}","password":"{PASSWORD}"}}"#
                 )),
             )
         };
@@ -168,6 +175,237 @@ impl Flow<'_> {
         }
         Ok(())
     }
+
+    /// #1357 on both binaries and both databases: `cutover_writer` was registered the way the old
+    /// Web does it, and everything here is what the next Web sends.
+    fn check_email_password(&mut self) -> Result<(), String> {
+        let db = self.run.scratch.admin_identity.clone();
+        let attempts = || sql(&db, "SELECT count(*) FROM password_login_attempts");
+
+        // One account and one kind of session, whichever identifier was typed.
+        let by_email = self.password_login(r#""email":"  Enroll.Tac.Gia@VI-DU.vn ""#)?;
+        let by_username = self.password_login(&format!(r#""username":"{USERNAME}""#))?;
+        let owner = self.subject_of(&by_email)?;
+        let kinds = format!(
+            "SELECT count(DISTINCT (purpose, expires_at - created_at)) FROM sessions \
+             WHERE account_id = '{owner}' AND purpose = 'product'"
+        );
+        if self.subject_of(&by_username)? != owner || sql(&db, &kinds)? != 1 {
+            return Err("email and username must open the same kind of session".into());
+        }
+
+        // A request naming nobody or two people is refused at both doors and counts nothing.
+        let before = attempts()?;
+        for named in [
+            String::new(),
+            format!(r#""email":"{MAIL}","username":"{USERNAME}","#),
+        ] {
+            let body = format!(r#"{{{named}"password":"{PASSWORD}"}}"#);
+            self.next_client();
+            self.call("POST", LOGIN, None, Some(&body))?.expect(
+                "one identifier at the App",
+                422,
+                r#""field":"email""#,
+            )?;
+            let (status, answer) = self.identity_rpc("/identity/v1/password/sign-in", &body)?;
+            if status != 422 || !answer.contains("invalid_identifier") {
+                return Err(format!("one identifier at Identity: {status} {answer}"));
+            }
+        }
+        if attempts()? != before {
+            return Err("a request without one identifier used up an attempt".into());
+        }
+
+        // The App from before this change sends only a username.
+        let (status, answer) = self.identity_rpc(
+            "/identity/v1/password/sign-in",
+            &format!(r#"{{"username":"{USERNAME}","password":"{PASSWORD}"}}"#),
+        )?;
+        let old_app: Value = serde_json::from_str(&answer).map_err(|e| e.to_string())?;
+        let issued = old_app["session"]["credential"].as_str();
+        if status != 200 || old_app["subject"]["id"] != owner.as_str() || issued.is_none() {
+            return Err(format!("a username from the previous App: {status}"));
+        }
+        self.secrets.extend(issued.map(str::to_owned));
+
+        // Accounts made with a password alone have no username, and there can be many.
+        let reader =
+            self.register_password_only("doc.gia.moi@vi-du.vn", "reader-only-fixture-1")?;
+        self.register_password_only("doc.gia.hai@vi-du.vn", "reader-only-fixture-2")?;
+        let unnamed = "SELECT count(*) FROM account_passwords WHERE username IS NULL";
+        if sql(&db, unnamed)? != 2 {
+            return Err("password-only registration stored a username".into());
+        }
+
+        // No answer tells whether an address has an account.
+        let mut refusals = Vec::new();
+        for (named, password) in [
+            (format!(r#""email":"{MAIL}""#), "wrong-password-fixture"),
+            (r#""email":"nobody.here@vi-du.vn""#.into(), PASSWORD),
+            (r#""email":"not-an-address""#.into(), PASSWORD),
+            (r#""username":"nobody_here""#.into(), PASSWORD),
+        ] {
+            self.next_client();
+            let body = format!(r#"{{{named},"password":"{password}"}}"#);
+            let refused = self.call("POST", LOGIN, None, Some(&body))?;
+            no_store(&refused)?.expect("refused sign-in", 401, "invalid_credentials")?;
+            let error = refused.json()["error"].clone();
+            refusals.push((error["code"].clone(), error["message"].clone()));
+        }
+        if refusals.iter().any(|refusal| *refusal != refusals[0]) {
+            return Err(format!("refusals differ: {refusals:?}"));
+        }
+        self.secrets.extend(
+            [
+                "wrong-password-fixture",
+                "nobody.here@vi-du.vn",
+                "not-an-address",
+                "nobody_here",
+            ]
+            .map(str::to_owned),
+        );
+
+        self.check_password_deletion(&reader, &owner)?;
+
+        // Ten checks per account, shared by its email and its old username.
+        self.password_login(&format!(r#""email":"{MAIL}""#))?;
+        for attempt in 0..11 {
+            self.next_client();
+            let named = if attempt % 2 == 0 {
+                format!(r#""email":"{MAIL}""#)
+            } else {
+                format!(r#""username":"{USERNAME}""#)
+            };
+            let body = format!(r#"{{{named},"password":"wrong-password-fixture"}}"#);
+            let (status, code) = if attempt < 10 {
+                (401, "invalid_credentials")
+            } else {
+                (429, "rate_limited")
+            };
+            self.call("POST", LOGIN, None, Some(&body))?.expect(
+                &format!("shared budget, attempt {attempt}"),
+                status,
+                code,
+            )?;
+        }
+        println!("PASS #1357 email or retired username, password-only accounts, one budget");
+        Ok(())
+    }
+
+    /// The session names the account to delete; nobody else can be named through it.
+    fn check_password_deletion(&mut self, reader: &Client, owner: &str) -> Result<(), String> {
+        let db = self.run.scratch.admin_identity.clone();
+        let subject = self.subject_of(reader)?;
+        let deleted = || {
+            sql(
+                &db,
+                &format!(
+                    "SELECT count(*) FROM account_deletions \
+                     WHERE account_id IN ('{subject}', '{owner}')"
+                ),
+            )
+        };
+        let cookie = reader.cookie();
+        let password = "reader-only-fixture-1";
+        for (what, cookie, named, password, status, code) in [
+            (
+                "another email through a session",
+                Some(cookie.as_str()),
+                format!(r#""email":"{MAIL}","#),
+                PASSWORD,
+                401,
+                "invalid_credentials",
+            ),
+            (
+                "another password through a session",
+                Some(cookie.as_str()),
+                String::new(),
+                PASSWORD,
+                401,
+                "invalid_credentials",
+            ),
+            (
+                "a guest naming nobody",
+                None,
+                String::new(),
+                password,
+                422,
+                r#""field":"email""#,
+            ),
+            (
+                "a guest with another account's password",
+                None,
+                format!(r#""email":"{MAIL}","#),
+                password,
+                401,
+                "invalid_credentials",
+            ),
+        ] {
+            self.next_client();
+            self.call("POST", DELETE, cookie, Some(&deletion(&named, password)))?
+                .expect(what, status, code)?;
+        }
+        if deleted()? != 0 || self.subject_of(reader)? != subject {
+            return Err("a refused deletion changed an account".into());
+        }
+        self.next_client();
+        let accepted = self.call("POST", DELETE, Some(&cookie), Some(&deletion("", password)))?;
+        if !matches!(accepted.status, 200 | 202) || deleted()? != 1 {
+            return Err(format!(
+                "deletion by session and password: {} {}",
+                accepted.status, accepted.body
+            ));
+        }
+        if self.subject_of(reader).is_ok() {
+            return Err("the session outlived its account".into());
+        }
+        println!("PASS #1357 a session and its password delete only that account");
+        Ok(())
+    }
+
+    fn password_login(&mut self, named: &str) -> Result<Client, String> {
+        self.next_client();
+        let body = format!(r#"{{{named},"password":"{PASSWORD}"}}"#);
+        let reply = self.call("POST", LOGIN, None, Some(&body))?;
+        no_store(&reply)?.expect("password sign-in", 200, "needs_principal")?;
+        self.issued(&reply)
+    }
+
+    fn register_password_only(&mut self, email: &str, password: &str) -> Result<Client, String> {
+        self.secrets.extend([email, password].map(str::to_owned));
+        let (reply, _) = self.sign_in(email)?;
+        let proof = reply
+            .cookie("__Host-vink_reg_session")
+            .filter(|value| !value.is_empty())
+            .ok_or("missing registration proof")?
+            .to_owned();
+        self.secrets.push(proof.clone());
+        let reply = self.call(
+            "POST",
+            "/api/v1/auth/password/register",
+            Some(&format!("__Host-vink_reg_session={proof}")),
+            Some(&format!(r#"{{"password":"{password}"}}"#)),
+        )?;
+        no_store(&reply)?.expect("password-only registration", 200, "needs_principal")?;
+        self.issued(&reply)
+    }
+
+    fn issued(&mut self, reply: &Reply) -> Result<Client, String> {
+        let session = reply
+            .cookie("__Host-vink_session")
+            .filter(|value| !value.is_empty())
+            .ok_or("no Product session was issued")?
+            .to_owned();
+        self.secrets.push(session.clone());
+        Ok(Client { session })
+    }
+}
+
+fn deletion(named: &str, password: &str) -> String {
+    let operation = "018f3c2e-0000-7000-8000-000000001357";
+    format!(
+        r#"{{"method":"password","operation_id":"{operation}",{named}"password":"{password}"}}"#
+    )
 }
 
 fn no_store(reply: &Reply) -> Result<&Reply, String> {

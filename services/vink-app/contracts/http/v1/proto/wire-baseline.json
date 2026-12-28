@@ -101,6 +101,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "4": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -314,6 +321,13 @@
             },
             "2": {
               "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "email",
               "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,

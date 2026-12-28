@@ -501,7 +501,7 @@ impl TryFrom<rpc_pb::RegisterPasswordRequest> for RegisterPasswordRequest {
             email: opt_bounded(req.email)?,
             challenge: opt_bounded(req.challenge)?,
             code: opt_bounded(req.code)?,
-            username: req_bounded(req.username)?,
+            username: opt_bounded(req.username)?,
             password: req_bounded(req.password)?,
             registration_token: opt_bounded(req.registration_token)?,
         })
@@ -538,7 +538,8 @@ impl TryFrom<rpc_pb::SignInPasswordRequest> for SignInPasswordRequest {
 
     fn try_from(req: rpc_pb::SignInPasswordRequest) -> Result<Self, Self::Error> {
         Ok(Self {
-            username: req_bounded(req.username)?,
+            email: opt_bounded(req.email)?,
+            username: opt_bounded(req.username)?,
             password: req_bounded(req.password)?,
             purpose: parse_purpose(req.purpose)?,
         })
