@@ -95,7 +95,7 @@ Dùng cùng thẻ, kích thước, màu và bốn tầng ở phần D. Mép trê
 | Bút danh (`needs_principal`) | Họ tên hoặc bút danh (`autocomplete="nickname"`) + trợ giúp · Nút chính · Không có vạch tiến độ | Tiếp tục |
 
 - **Tiến độ:** ba vạch 40 × 6px dưới tiêu đề, cách nhau 6px (`outline-variant` cho bước chưa tới, `primary` cho bước hiện tại và đã qua), thay dòng chữ `Bước 1/3`. Tên đọc cho trình đọc màn hình là `"Bước 1 trên 3"`, `"Bước 2 trên 3"`, `"Bước 3 trên 3"`. Màn bút danh và `#google-confirm` không có vạch tiến độ.
-- **Câu đồng ý ở bước 1:** `"Khi tạo tài khoản, bạn đồng ý với"` chỉ hiển thị khi `legal_pages_open()` đang bật (ngay trên `#auth-legal`), tránh trỏ tới liên kết pháp lý chưa phát hành.
+- **Bản nháp ở bước 1.** Khi mở bản nháp (mặc định), `#auth-legal` mời đọc cả hai văn bản. Không hiển thị câu đồng ý trong form.
 - **Nút Đổi và Gửi lại:** nền nhạt (`surface-container-high`), cao tối thiểu 44px vùng bấm (bề mặt 28px mở rộng hit area bằng `::before` 44px, hoặc cao trực tiếp 44px), chữ 14/600, có icon. Thiếu chỗ thì xuống dòng.
 - **Ô mã (`OtpField`):** sáu vị trí gạch chân cao 56px, chữ 26/600, một `<input autocomplete="one-time-code" inputmode="numeric">` thật bên dưới.
 - Người vào bằng Google bỏ qua bước 2 và 3 rồi tới màn bút danh, **không điền sẵn tên** từ Google.
@@ -186,4 +186,4 @@ Thứ tự Tab trùng thứ tự DOM trên từng màn, viền focus `3px` màu 
 5. Vùng bấm cao tối thiểu 44px (48px cho link pháp lý và dòng chuyển).
 6. Khi bật hoặc tắt Google, ô nhập và nút Đăng nhập không đổi vị trí.
 7. Reader và Staff không có nút Google.
-8. `/privacy` và `/terms` trả 200 khi không có cookie (khi bật cờ bản nháp / sau khi duyệt nội dung).
+8. `/privacy` và `/terms` trả 200 khi không có cookie (mặc định mở bản nháp, trừ khi tắt tường minh).

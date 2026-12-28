@@ -195,9 +195,10 @@ impl Server {
         Ok(self)
     }
 
-    /// The same server showing the unapproved drafts of `/privacy` and `/terms` (#1238).
-    fn with_legal_draft(mut self) -> Self {
-        self.env.push(("VINK_LEGAL_DRAFT".into(), "enabled".into()));
+    /// Explicit opt-out. The other phases exercise the default, including SSR and hydration.
+    fn without_legal_draft(mut self) -> Self {
+        self.env
+            .push(("VINK_LEGAL_DRAFT".into(), "disabled".into()));
         self
     }
 
@@ -2065,10 +2066,15 @@ fn run_web_checks(
             {
                 return false;
             }
-            // The shared server hides the drafts, so the phase above saw the pages of production.
             if *scenario == Scenario::Appearance
                 && !report.step("policy and terms drafts, guest then member (#1238)", || {
                     for (phase, app) in [
+                        (
+                            "legal-closed",
+                            server
+                                .with_principal(SAMPLE_AUTHOR, free_port()?)
+                                .without_legal_draft(),
+                        ),
                         ("legal-guest", server.as_guest_on(free_port()?)),
                         (
                             "legal-member",
@@ -2077,7 +2083,7 @@ fn run_web_checks(
                     ] {
                         fixture_phase(
                             root,
-                            app.with_legal_draft(),
+                            app,
                             chrome,
                             &scenario_state(state, phase),
                             &["--phase", phase],

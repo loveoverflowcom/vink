@@ -215,7 +215,7 @@ impl AppState {
             recovery_fixture: false,
             taxonomy_playground: false,
             following_feed_enabled: true,
-            legal_draft: false,
+            legal_draft: true,
             reputation_reads: false,
             trusted_proxies: Arc::default(),
             identity_probe: None,

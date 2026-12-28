@@ -53,7 +53,7 @@ pub struct Config {
     pub automation_enabled: bool,
     /// Kill switch for the personalized Explore mode and its private reads.
     pub following_feed_enabled: bool,
-    /// Shows the unapproved drafts of `/privacy` and `/terms` (#1238). Off everywhere by default.
+    /// Shows the unapproved drafts of `/privacy` and `/terms` (#1238). Visible unless explicitly disabled.
     pub legal_draft: bool,
     pub reputation_reads: bool,
     /// `VINK_TRUSTED_PROXIES`: proxies whose `X-Forwarded-For` attributes a request to a client
@@ -395,8 +395,8 @@ impl Config {
             }
         };
         let legal_draft = match value("VINK_LEGAL_DRAFT").as_deref().map(str::trim) {
-            None | Some("disabled") => false,
-            Some("enabled") => true,
+            None | Some("enabled") => true,
+            Some("disabled") => false,
             Some(_) => {
                 problems.push("VINK_LEGAL_DRAFT: expected `enabled` or `disabled`".into());
                 false
@@ -1077,15 +1077,21 @@ mod tests {
         assert!(error.to_string().contains("VINK_MEDIA_UPLOADS: expected"));
     }
 
-    /// #1238: unapproved legal text never appears because a deployment forgot a variable.
     #[test]
-    fn legal_drafts_stay_hidden_until_enabled_by_name() {
+    fn legal_drafts_are_visible_by_default_in_both_profiles() {
         let with = |extra: &[(&str, &str)]| {
             let mut pairs = vec![("DATABASE_URL", URL), ("VINK_PROFILE", "local")];
             pairs.extend_from_slice(extra);
             load(&pairs)
         };
-        assert!(!with(&[]).unwrap().legal_draft);
+        assert!(with(&[]).unwrap().legal_draft);
+        let production = load(&[
+            ("DATABASE_URL", URL),
+            ("VINK_PUBLIC_ORIGIN", "https://vink.example"),
+        ])
+        .unwrap();
+        assert_eq!(production.profile, Profile::Production);
+        assert!(production.legal_draft);
         assert!(
             !with(&[("VINK_LEGAL_DRAFT", "disabled")])
                 .unwrap()

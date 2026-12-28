@@ -852,6 +852,7 @@ fn TagDiscovery(context: ExploreContext) -> impl IntoView {
                 <div data-nosnippet="" class=DISCOVERY_TOOLBAR_CLASS><DiscoverySearch context=route /></div>
             </div>
             <WorkResults context works />
+            <super::legal::AboutVink />
         </div>
     }
 }

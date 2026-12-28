@@ -159,6 +159,18 @@ pub(crate) fn spa_reference() -> Result<(), String> {
     spa_at(SPA_REFERENCE_SITE, true, true, false)
 }
 
+fn spa_feature_enabled(
+    key: &str,
+    value: Result<String, std::env::VarError>,
+) -> Result<bool, String> {
+    match value.as_deref() {
+        Ok("enabled") => Ok(true),
+        Ok("disabled") => Ok(false),
+        Err(std::env::VarError::NotPresent) => Ok(key == "VINK_SPA_LEGAL_DRAFT"),
+        _ => Err(format!("{key} must be enabled or disabled")),
+    }
+}
+
 fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), String> {
     let root = root();
     let site = root.join(site);
@@ -194,19 +206,14 @@ fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), S
         ("VINK_SPA_LEGAL_DRAFT", "vink-legal-draft"),
         ("VINK_SPA_REPUTATION_READS", "vink-reputation-reads"),
     ] {
-        // Scratch opens what production offers; unapproved drafts keep their own default (#1238).
-        let closed = ["VINK_SPA_REPUTATION_READS", "VINK_SPA_LEGAL_DRAFT"].contains(&key);
-        let value = if scratch && !closed {
+        // Only the sign-in and feed fixtures require forced availability.
+        let value = if scratch && matches!(key, "VINK_SPA_SIGN_IN" | "VINK_SPA_FOLLOWING_FEED") {
             Ok("enabled".to_owned())
         } else {
             std::env::var(key)
         };
-        match value.as_deref() {
-            Ok("enabled") => {
-                features.push_str(&format!(r#"<meta name="{name}" content="enabled">"#))
-            }
-            Ok("disabled") | Err(std::env::VarError::NotPresent) => (),
-            _ => return Err(format!("{key} must be enabled or disabled")),
+        if spa_feature_enabled(key, value)? {
+            features.push_str(&format!(r#"<meta name="{name}" content="enabled">"#));
         }
     }
     let digests = static_digests(&root)?;
@@ -686,6 +693,23 @@ pub(crate) fn check_empty_artwork(root: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_legal_drafts_default_to_enabled_in_the_spa() {
+        use std::env::VarError::NotPresent;
+        let key = "VINK_SPA_LEGAL_DRAFT";
+        assert!(spa_feature_enabled(key, Err(NotPresent)).unwrap());
+        assert!(spa_feature_enabled(key, Ok("enabled".into())).unwrap());
+        assert!(!spa_feature_enabled(key, Ok("disabled".into())).unwrap());
+        assert!(spa_feature_enabled(key, Ok("true".into())).is_err());
+        for other in [
+            "VINK_SPA_SIGN_IN",
+            "VINK_SPA_FOLLOWING_FEED",
+            "VINK_SPA_REPUTATION_READS",
+        ] {
+            assert!(!spa_feature_enabled(other, Err(NotPresent)).unwrap());
+        }
+    }
+
     #[test]
     fn avatar_inventory_checks_provenance_and_actual_webp_even_after_rehash() {
         use std::fs;
