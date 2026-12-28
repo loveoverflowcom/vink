@@ -529,13 +529,16 @@ impl Seen {
 }
 
 /// Whether a confirmed write may be sent once after the person signed in again: only while the
-/// authority it changes is still the one they confirmed against.
+/// authority it changes is still the one they confirmed against, and never for a bot.
 pub fn intent_still_valid(
     action: Action,
     seen: &Seen,
     latest: &api::Member,
     seats: &[api::AdminSeat],
 ) -> bool {
+    if latest.is_bot() {
+        return false;
+    }
     match action {
         Action::Appoint => latest.appointment_id.is_none() && latest.standing != "deleted",
         Action::Renew | Action::RevokeModerator => {
@@ -1040,6 +1043,40 @@ mod tests {
             !intent_still_valid(Action::RemoveSeat, &seen, &m, &one_seat),
             "must not replay regular RemoveSeat when it became the last seat"
         );
+    }
+
+    /// #1293 AC-03: the replay follows the App's rule. Only a declared bot is held back; an App
+    /// that names no kind, or one this page does not know, still decides for itself.
+    #[test]
+    fn reauth_replay_never_sends_a_role_change_for_a_bot() {
+        let seats = [sample_seat("p2"), sample_seat("p3")];
+        let with = |kind, appointed: bool, seated| {
+            let mut m = sample_member("p1");
+            m.account_kind = kind;
+            m.appointment_id = appointed.then(|| "g1".into());
+            m.admin_seat = seated;
+            m
+        };
+        for (action, appointed, seated) in [
+            (Action::Appoint, false, false),
+            (Action::Renew, true, false),
+            (Action::RevokeModerator, true, false),
+            (Action::AddSeat, false, false),
+            (Action::RemoveSeat, false, true),
+        ] {
+            let valid = |kind| {
+                let latest = with(kind, appointed, seated);
+                intent_still_valid(action, &Seen::of(&latest), &latest, &seats)
+            };
+            assert!(!valid(Some(api::AccountKind::Bot)), "{action:?}");
+            for kind in [
+                None,
+                Some(api::AccountKind::Member),
+                Some(api::AccountKind::Unknown),
+            ] {
+                assert!(valid(kind), "{action:?} {kind:?}");
+            }
+        }
     }
 
     #[test]

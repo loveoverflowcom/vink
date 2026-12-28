@@ -4,6 +4,7 @@
 // the real stack without mock backends.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
 import { ageStaffSessions, expireStaffSessions, checkStaffLayout } from './staff-session.mjs';
 import { dialogFits, dialogSays, escapeReturnsFocus } from './admin-dialog.mjs';
@@ -125,9 +126,280 @@ async function adminReauthDialog(page, account, ctx) {
   await page.click('#reauth-code-submit');
 }
 
+const BOT_RULE = 'Bot không thể làm Moderator hoặc giữ ghế Admin.';
+/** The three role cards and every role button of a profile. */
+const ROLE_PARTS = '#profile-moderator, #profile-seat, #moderator-groups, [id^="action-"]';
+
+/** The operator CLI is the only way to make a bot; the App then declares its kind by itself. */
+function createBot(name) {
+  const said = execFileSync(process.env.VINK_E2E_APP_BIN, ['bot', 'create', randomUUID(), name],
+    { env: process.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const id = /^created bot ([0-9a-f-]{36}) /m.exec(said)?.[1];
+  assert.ok(id, 'vink-app bot create names the new principal');
+  return id;
+}
+
+/** The same member reads as an App of another version would answer them. `account_kind` is field
+ *  12 of `Member`: moved to an unused number it reads as absent, with another value as unknown.
+ *  Both edits keep the length, so the framing of the real Protobuf answer stays valid. */
+class OtherAppVersion {
+  static BOT = Buffer.from('\x62\x03bot', 'latin1');
+  static AS = {
+    absent: Buffer.from('\x7a\x03bot', 'latin1'),
+    unknown: Buffer.from('\x62\x03xyz', 'latin1'),
+  };
+
+  constructor(page, kind) {
+    this.page = page;
+    this.kind = kind; // 'absent', 'unknown', or null for the answer as it is
+    this.hold = false; // keep the next member read until release()
+    this.held = null;
+    this.edited = 0;
+    this.requests = [];
+    this.responses = [];
+    this.listener = (message) => {
+      if (message.sessionId !== page.sessionId) return;
+      const { method, params } = message;
+      if (method === 'Network.requestWillBeSent') {
+        this.requests.push(`${params.request.method} ${new URL(params.request.url).pathname}`);
+      }
+      if (method === 'Network.responseReceived') {
+        this.responses.push(`${params.response.status} ${new URL(params.response.url).pathname}`);
+      }
+      if (method === 'Fetch.requestPaused') this.answer(params).catch((error) => { this.failed = error; });
+    };
+    page.cdp.listeners.push(this.listener);
+  }
+
+  open() {
+    return this.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/staff/members*', requestStage: 'Response' }] });
+  }
+
+  async answer(paused) {
+    const { requestId, request, responseStatusCode, responseHeaders } = paused;
+    if (this.hold && request.method === 'GET') {
+      this.hold = false;
+      this.held = paused;
+      return;
+    }
+    if (!this.kind || request.method !== 'GET' || responseStatusCode !== 200) {
+      await this.page.send('Fetch.continueRequest', { requestId });
+      return;
+    }
+    const { body, base64Encoded } = await this.page.send('Fetch.getResponseBody', { requestId });
+    const bytes = Buffer.from(body, base64Encoded ? 'base64' : 'utf8');
+    for (let at = bytes.indexOf(OtherAppVersion.BOT); at >= 0; at = bytes.indexOf(OtherAppVersion.BOT, at + 1)) {
+      OtherAppVersion.AS[this.kind].copy(bytes, at);
+      this.edited += 1;
+    }
+    await this.page.send('Fetch.fulfillRequest', {
+      requestId, responseCode: 200, body: bytes.toString('base64'),
+      responseHeaders: responseHeaders.filter(({ name }) => !/^content-(length|encoding)$/i.test(name)),
+    });
+  }
+
+  async release() {
+    const paused = this.held;
+    assert.ok(paused, 'a member read is held');
+    this.held = null;
+    await this.answer(paused);
+  }
+
+  count(method, path) {
+    return this.requests.filter((request) => request === `${method} ${path}`).length;
+  }
+
+  async close() {
+    this.page.cdp.listeners = this.page.cdp.listeners.filter((listener) => listener !== this.listener);
+    await this.page.send('Fetch.disable').catch(() => {});
+    assert.equal(this.failed, undefined, 'every edited member read was answered');
+  }
+}
+
+/** The refused role change: its title, the rule, and that closing it leads to the profile. */
+async function refusedForBot(staff, title, check) {
+  await staff.waitFor("Boolean(document.querySelector('#member-overtaken')?.open)", `“${title}” is reported`);
+  const said = await staff.eval(`(() => {
+    const dialog = document.querySelector('#member-overtaken');
+    return { title: document.getElementById(dialog.getAttribute('aria-labelledby'))?.textContent.trim(), text: dialog.innerText };
+  })()`);
+  check(said.title === title && said.text.includes(BOT_RULE) && !said.text.includes('vừa thay đổi') &&
+    !(await staff.eval("Boolean(document.querySelector('#member-action-dialog')?.open)")),
+  `#1293 AC-04: “${title}” gives the rule for bots (${JSON.stringify(said)})`);
+  await staff.click('#member-overtaken-view');
+  await staff.waitFor("!document.querySelector('#member-overtaken')?.open && document.activeElement?.id === 'profile-heading'",
+    '“Xem hồ sơ” moves focus to the profile heading');
+}
+
+const BOT_PROFILE = `document.querySelector('#profile-bot-notice')?.textContent.trim() === ${JSON.stringify(BOT_RULE)} &&
+  document.querySelector('#profile-kind')?.textContent.trim() === 'Bot' && !document.querySelector('${ROLE_PARTS}')`;
+
+async function confirmRole(staff, action, reason) {
+  await staff.click(action);
+  await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", `${action} dialog opens`);
+  await setInput(staff, '#member-action-reason', reason);
+  await staff.click('#member-action-confirm');
+}
+
+/** Every Bot label is whole and nothing reaches past the page, at the review widths, both text
+ *  sizes and both themes. 320 px is the narrowest width D1 promises. */
+async function botLayout(staff, scene, target, shown, check) {
+  const failures = [];
+  try {
+    for (const width of [320, 390, 768, 1280]) for (const scale of [100, 200]) for (const theme of ['light', 'dark']) {
+      await staff.viewport(width, 900);
+      await staff.send('Emulation.setEmulatedMedia', { features: [
+        { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await staff.eval(`document.documentElement.style.fontSize = '${scale}%'; window.scrollTo(0, 0)`);
+      await staff.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+      const wrong = await staff.eval(`(() => {
+        const labels = [...document.querySelectorAll('#main .vk-admin-bot-label')];
+        const cut = labels.filter(label => {
+          const box = label.getBoundingClientRect(), word = label.lastElementChild.getBoundingClientRect();
+          return label.innerText.trim() !== 'Bot' || word.right > box.right || word.height > box.height ||
+            label.scrollWidth > label.clientWidth;
+        });
+        const page = document.documentElement.clientWidth;
+        const wide = [...document.querySelectorAll('#main *')].filter(el => {
+          const box = el.getBoundingClientRect();
+          return box.width > 1 && (box.left < -1 || box.right > page + 1);
+        });
+        return { labels: labels.length, cut: cut.length, scrolls: document.documentElement.scrollWidth > innerWidth,
+          wide: wide.slice(0, 3).map(el => el.id || el.className.toString()) };
+      })()`);
+      if (!wrong.labels || wrong.cut || wrong.scrolls || wrong.wide.length) failures.push(`${width}/${scale}/${theme} ${JSON.stringify(wrong)}`);
+      if (shown) await staff.eval(`document.querySelector('${shown}').scrollIntoView({ block: 'center', behavior: 'instant' })`);
+      await staff.capture(`admin-1293-${scene}-${width}x900-${scale}-${theme}`, {
+        scenario: '#1293-admin-bot-members', state: scene, target,
+        requestedScene: { width, height: 900, scale, theme: 'system' }, emulatedColorScheme: theme,
+        boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+      });
+    }
+  } finally {
+    await staff.eval("document.documentElement.style.removeProperty('font-size')");
+    await staff.send('Emulation.setEmulatedMedia', { features: [] });
+    await staff.viewport(1440, 900);
+  }
+  check(failures.length === 0, `#1293 AC-06: ${scene} fits 320/390/768/1280 px, 100% and 200% text, light and dark ${failures.join('; ')}`);
+}
+
+/** #1293: a bot is told apart in the list and on its profile, and no role is offered or sent for
+ *  it. Needs a sign-in younger than five minutes, so a role change is not stopped earlier. */
+async function botMembers(staff, { origin, check }) {
+  const name = 'Bản tin Sách mới';
+  const longName = 'Người Kể Chuyện Đêm Khuya Ở Những Thị Trấn Miền Thượng';
+  const bot = createBot(name);
+  const suspended = createBot(longName);
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['principal', 'suspend', suspended, 'verify #1293'], { env: process.env, stdio: 'pipe' });
+  const memberPath = `/api/v1/staff/members/${bot}`;
+  const row = (id) => `document.querySelector('#member-link-${id}')`;
+  const axNames = async (role) => (await staff.send('Accessibility.getFullAXTree')).nodes
+    .filter((node) => !node.ignored && node.role?.value === role).map((node) => node.name?.value ?? '');
+
+  // ---- AC-01, AC-06: the list --------------------------------------------------------------------
+  await staff.goto(origin + '/members');
+  await staff.waitFor(`Boolean(${row(bot)}) && Boolean(${row(suspended)})`, 'both bots are on the first page');
+  const list = await staff.eval(`(() => {
+    const bots = ['${bot}', '${suspended}'];
+    const rows = [...document.querySelectorAll('#members-list .vk-admin-list__item')];
+    const labelled = rows.filter(row => row.querySelector('.vk-admin-bot-label')).map(row => row.dataset.member);
+    return {
+      others: rows.length - bots.length,
+      onlyBots: labelled.length === 2 && bots.every(id => labelled.includes(id)),
+      afterName: bots.every(id => document.querySelector('#member-link-' + id + ' .vk-admin-row__name').lastElementChild.matches('.vk-admin-bot-label')),
+      pills: document.querySelector('#member-link-${suspended} .vk-admin-row__badges').innerText.trim(),
+    };
+  })()`);
+  check(list.others > 20 && list.onlyBots && list.afterName,
+    `#1293 AC-01: only the two bots carry the label, right after the name (${JSON.stringify(list)})`);
+  check(list.pills === 'Đang đình chỉ', '#1293 AC-01: a suspended bot shows its label and its suspension together');
+  const links = await axNames('link');
+  check(links.some((link) => link.startsWith(`${name} Bot @`)) && links.some((link) => link.startsWith(`${longName} Bot @`)) &&
+    !links.some((link) => link.startsWith('Thành viên mẫu') && link.includes('Bot')),
+  '#1293 AC-06: a bot row is announced as its name, then “Bot”; a member row is not');
+  await botLayout(staff, 'danh-sach-bot', '#members-list', `#member-link-${bot}`, check);
+
+  // ---- AC-02, AC-06: the profile -----------------------------------------------------------------
+  await staff.eval(`${row(bot)}.focus()`);
+  await staff.key('Enter');
+  await staff.waitFor(`location.pathname === '/members/${bot}' && ${BOT_PROFILE}`, 'Enter opens the profile of the bot');
+  await staff.waitFor("document.activeElement?.id === 'profile-heading'", 'focus is on the profile heading');
+  check(await staff.eval(`(() => {
+    const heading = document.querySelector('#profile-heading');
+    const last = [...document.querySelectorAll('#profile-account > .vk-ui-stack > *')].at(-1);
+    return heading.querySelector('h1').textContent.trim() === ${JSON.stringify(name)} &&
+      heading.lastElementChild.matches('.vk-admin-bot-label[data-profile]') && last.id === 'profile-bot-notice' &&
+      document.querySelector('#profile-facts').innerText.startsWith('Loại tài khoản');
+  })()`), '#1293 AC-02: label beside the name, “Loại tài khoản” first, the rule at the end of the account card');
+  await staff.key('Tab');
+  check(await staff.eval("!document.querySelector('.vk-admin-profile-head, #profile-account').contains(document.activeElement) && !document.querySelector('#profile-account').contains(document.activeElement)"),
+    '#1293 AC-06: the label and the rule add no focus stop');
+  check((await axNames('StaticText')).includes(BOT_RULE) && (await axNames('heading')).includes(name),
+    '#1293 AC-06: the rule is text in the accessibility tree and the heading is the name alone');
+  await botLayout(staff, 'ho-so-bot', '#profile-account', null, check);
+  await staff.goto(`${origin}/members/${suspended}`);
+  await staff.waitFor(`${BOT_PROFILE} && document.querySelector('#profile-standing')?.textContent.trim() === 'Đang bị đình chỉ'`,
+    'a direct link to a suspended bot shows its kind and its suspension');
+  await botLayout(staff, 'ho-so-bot-ten-dai', '#profile-account', '#profile-bot-notice', check);
+
+  // ---- AC-01: an App that names no kind, or one this page does not know ---------------------------
+  const other = new OtherAppVersion(staff, 'unknown');
+  const MEMBER_PROFILE = "Boolean(document.querySelector('#action-appoint')) && Boolean(document.querySelector('#action-add-seat')) && " +
+    "!document.querySelector('.vk-admin-bot-label, #profile-kind, #profile-bot-notice')";
+  try {
+    await other.open();
+    for (const kind of ['unknown', 'absent']) {
+      other.kind = kind;
+      await staff.goto(origin + '/members');
+      await staff.waitFor(`Boolean(${row(bot)})`, `the list with an ${kind} kind`);
+      check(await staff.eval("!document.querySelector('.vk-admin-bot-label')"), `#1293 AC-01: an ${kind} kind adds no label to the list`);
+      await staff.goto(`${origin}/members/${bot}`);
+      await staff.waitFor(MEMBER_PROFILE, `the profile with an ${kind} kind`);
+    }
+    check(other.edited >= 6, '#1293 AC-01: the profile stays as it is when the App names no known kind');
+
+    // ---- AC-04: the App refuses, the page says why and reads the profile again ---------------------
+    let reads = other.count('GET', memberPath);
+    await confirmRole(staff, '#action-appoint', 'verify #1293 appoint a bot');
+    await refusedForBot(staff, 'Chưa bổ nhiệm được', check);
+    check(other.responses.includes(`409 ${memberPath}/moderator`) && other.count('POST', `${memberPath}/moderator`) === 1 &&
+      other.count('GET', memberPath) === reads + 1,
+    '#1293 AC-04: 409 bot_role_forbidden is sent once and the profile is read again');
+    await staff.waitFor(MEMBER_PROFILE, 'the profile is read again from the same App');
+    reads = other.count('GET', memberPath);
+    other.kind = null;
+    await confirmRole(staff, '#action-add-seat', 'verify #1293 seat a bot');
+    await refusedForBot(staff, 'Chưa cấp ghế được', check);
+    await staff.waitFor(BOT_PROFILE, 'the profile read after the refusal is the bot profile');
+    check(other.responses.includes('409 /api/v1/staff/admin-seats') && other.count('POST', '/api/v1/staff/admin-seats') === 1 &&
+      other.count('GET', memberPath) === reads + 1,
+    '#1293 AC-04: a refused seat is not sent again and the profile now shows the bot');
+
+    // A dialog opened on a row without a kind, then the profile answers that this is a bot.
+    other.kind = 'absent';
+    await staff.goto(origin + '/members');
+    await staff.waitFor(`Boolean(${row(bot)})`, 'the list before the late profile');
+    other.hold = true;
+    const sent = other.count('POST', `${memberPath}/moderator`);
+    await staff.click(`#member-link-${bot}`);
+    await staff.waitFor(MEMBER_PROFILE, 'the profile of the loaded row');
+    await staff.click('#action-appoint');
+    await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'the dialog opens before the profile answers');
+    await setInput(staff, '#member-action-reason', 'verify #1293 late kind');
+    other.kind = null;
+    await other.release();
+    await staff.waitFor(BOT_PROFILE, 'the late profile says this is a bot');
+    await staff.click('#member-action-confirm');
+    await refusedForBot(staff, 'Chưa bổ nhiệm được', check);
+    check(other.count('POST', `${memberPath}/moderator`) === sent, '#1293 AC-03: a confirmation for a known bot sends nothing');
+  } finally {
+    await other.close();
+  }
+}
+
 /** #1353 AC-06: the authority changes while this Admin signs in again. The waiting action is
- *  checked against the current record and is not sent. Two sign-ins: the caller's phase must have
- *  that much left of the App's ceiling (10 per network in 15 minutes). */
+ *  checked against the current record and is not sent. Three sign-ins with the bot of #1293: the
+ *  caller's phase must have that much left of the App's ceiling (10 per network in 15 minutes). */
 export async function overtakenAuthority(staff, { Wire, origin, account, adminName, principal, name, ctx, check }) {
   const modPath = `/api/v1/staff/members/${principal}/moderator`;
   const cli = (...argv) => execFileSync(process.env.VINK_E2E_APP_BIN, argv, { env: process.env, stdio: 'pipe' });
@@ -176,6 +448,25 @@ export async function overtakenAuthority(staff, { Wire, origin, account, adminNa
     await staff.waitFor("document.querySelector('#moderator-status')?.innerText.trim() === 'Vô hạn'", 'the profile shows the appointment made elsewhere');
   } finally {
     await appointWire.close();
+  }
+  // #1293 AC-03: the App stops the appointment for its second sign-in, then names the account a bot.
+  const bot = createBot('Mỗi ngày một câu thơ');
+  const other = new OtherAppVersion(staff, 'absent');
+  try {
+    await other.open();
+    await staff.goto(`${origin}/members/${bot}`);
+    await staff.waitFor("Boolean(document.querySelector('#action-appoint'))", 'the profile without a kind');
+    check(ageStaffSessions(10) >= 1, 'aged Staff session before appointing the bot');
+    await confirmRole(staff, '#action-appoint', 'verify #1293 replay for a bot');
+    await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'the appointment of the bot asks for a second sign-in');
+    other.kind = null;
+    await adminReauthDialog(staff, account, ctx);
+    await refusedForBot(staff, 'Chưa bổ nhiệm được', check);
+    const post = `/api/v1/staff/members/${bot}/moderator`;
+    check(other.count('POST', post) === 1 && other.responses.includes(`403 ${post}`) && await staff.eval(BOT_PROFILE),
+      '#1293 AC-03: after the second sign-in the waiting appointment of a bot is not sent');
+  } finally {
+    await other.close();
   }
 }
 
@@ -575,5 +866,6 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await adminSignInFull(staff, account, ctx);
   await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active'",
     'restored admin signs back in cleanly for publication suite');
+  await botMembers(staff, { origin, check });
   check(true, '#879 AC-01..AC-04 all passed on live stack');
 }

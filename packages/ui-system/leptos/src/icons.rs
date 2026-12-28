@@ -152,6 +152,8 @@ pub enum IconName {
     Settings,
     /// Mục tóm tắt
     ShortText,
+    /// Tài khoản bot, trong nhãn Bot
+    SmartToy,
     /// Sắp xếp danh sách
     Sort,
     /// Bảng Đang lên và điểm tăng trưởng
@@ -171,7 +173,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 79] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FormatSize, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 80] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FormatSize, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::SmartToy, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -246,6 +248,7 @@ impl IconName {
             Self::Send => "send",
             Self::Settings => "settings",
             Self::ShortText => "short-text",
+            Self::SmartToy => "smart-toy",
             Self::Sort => "sort",
             Self::TrendingUp => "trending-up",
             Self::VerifiedUser => "verified-user",
@@ -330,6 +333,7 @@ impl IconName {
             Self::Send => "M4.01 6.03l7.51 3.22-7.52-1 .01-2.22m7.5 8.72L4 17.97v-2.22l7.51-1M2.01 3L2 10l15 2-15 2 .01 7L23 12 2.01 3z",
             Self::Settings => "M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.09-.16-.26-.25-.44-.25-.06 0-.12.01-.17.03l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.06-.02-.12-.03-.18-.03-.17 0-.34.09-.43.25l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98 0 .33.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.09.16.26.25.44.25.06 0 .12-.01.17-.03l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.06.02.12.03.18.03.17 0 .34-.09.43-.25l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zm-1.98-1.71c.04.31.05.52.05.73 0 .21-.02.43-.05.73l-.14 1.13.89.7 1.08.84-.7 1.21-1.27-.51-1.04-.42-.9.68c-.43.32-.84.56-1.25.73l-1.06.43-.16 1.13-.2 1.35h-1.4l-.19-1.35-.16-1.13-1.06-.43c-.43-.18-.83-.41-1.23-.71l-.91-.7-1.06.43-1.27.51-.7-1.21 1.08-.84.89-.7-.14-1.13c-.03-.31-.05-.54-.05-.74s.02-.43.05-.73l.14-1.13-.89-.7-1.08-.84.7-1.21 1.27.51 1.04.42.9-.68c.43-.32.84-.56 1.25-.73l1.06-.43.16-1.13.2-1.35h1.39l.19 1.35.16 1.13 1.06.43c.43.18.83.41 1.23.71l.91.7 1.06-.43 1.27-.51.7 1.21-1.07.85-.89.7.14 1.13zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z",
             Self::ShortText => "M4 9h16v2H4V9zm0 4h10v2H4v-2z",
+            Self::SmartToy => "M20,9V7c0-1.1-0.9-2-2-2h-3c0-1.66-1.34-3-3-3S9,3.34,9,5H6C4.9,5,4,5.9,4,7v2c-1.66,0-3,1.34-3,3s1.34,3,3,3v4 c0,1.1,0.9,2,2,2h12c1.1,0,2-0.9,2-2v-4c1.66,0,3-1.34,3-3S21.66,9,20,9z M18,19L6,19V7h12V19z M9,13c-0.83,0-1.5-0.67-1.5-1.5 S8.17,10,9,10s1.5,0.67,1.5,1.5S9.83,13,9,13z M16.5,11.5c0,0.83-0.67,1.5-1.5,1.5s-1.5-0.67-1.5-1.5S14.17,10,15,10 S16.5,10.67,16.5,11.5z M8,15h8v2H8V15z",
             Self::Sort => "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z",
             Self::TrendingUp => "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z",
             Self::VerifiedUser => "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z",
@@ -414,6 +418,7 @@ impl IconName {
             Self::Send => "src/content/send/materialiconsoutlined/24px.svg",
             Self::Settings => "src/action/settings/materialiconsoutlined/24px.svg",
             Self::ShortText => "src/editor/short_text/materialiconsoutlined/24px.svg",
+            Self::SmartToy => "src/hardware/smart_toy/materialiconsoutlined/24px.svg",
             Self::Sort => "src/content/sort/materialicons/24px.svg",
             Self::TrendingUp => "src/action/trending_up/materialicons/24px.svg",
             Self::VerifiedUser => "src/action/verified_user/materialicons/24px.svg",

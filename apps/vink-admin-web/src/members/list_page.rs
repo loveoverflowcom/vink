@@ -10,7 +10,7 @@ use vink_ui::{
 use super::MembersStore;
 use super::state::{ListState, ModerationStatus, moderation_status, now_unix_seconds};
 use crate::api;
-use crate::identity::avatar_image;
+use crate::identity::{BotLabel, avatar_image};
 
 fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     let mut pills = Vec::new();
@@ -214,6 +214,7 @@ pub fn MembersPage() -> impl IntoView {
                                            <a
                                                id=link_id
                                                class="vk-admin-row vk-admin-row--member"
+                                               class:vk-admin-row--bot=move || row.with(api::Member::is_bot)
                                                href=href
                                                on:click=move |_| {
                                                    let member = row.get_untracked();
@@ -237,6 +238,8 @@ pub fn MembersPage() -> impl IntoView {
                                                        {is_viewer.then(|| view! {
                                                            <span class="vk-admin-self">" · Bạn"</span>
                                                        })}
+                                                       // The space keeps the name and “Bot” apart in the link's name.
+                                                       {move || row.with(api::Member::is_bot).then(|| view! { " "<BotLabel /> })}
                                                    </span>
                                                    <span class="vk-admin-row__handle">
                                                        {move || row.with(|m| {

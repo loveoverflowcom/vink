@@ -258,6 +258,15 @@ pub struct Member {
     pub grant_ids: Vec<String>,
     pub group_ids: Vec<String>,
 }
+
+impl Member {
+    /// Only a declared bot. An absent or unknown kind is neither a bot nor a confirmed member:
+    /// the page stays as it is and the App decides.
+    pub fn is_bot(&self) -> bool {
+        self.account_kind == Some(AccountKind::Bot)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModerationGroup {
     pub group_id: String,
@@ -349,6 +358,8 @@ pub enum Failure {
     AlreadySeated,
     /// `409 not_last_seat`: the target is not the sole Admin seat holder.
     NotLastSeat,
+    /// `409 bot_role_forbidden`: a bot never holds a moderation role; nothing was written.
+    BotRoleForbidden,
     /// `409 comment_removed`: comment was removed by its author (OP-03 A blocks restore).
     CommentRemoved,
     /// `409 author_suspended`: the approval is on hold, the case has not moved.
@@ -407,6 +418,7 @@ impl Failure {
             (409, Some("appointment_not_renewable")) => Self::AppointmentNotRenewable,
             (409, Some("already_seated")) => Self::AlreadySeated,
             (409, Some("not_last_seat")) => Self::NotLastSeat,
+            (409, Some("bot_role_forbidden")) => Self::BotRoleForbidden,
             (409, Some("comment_removed")) => Self::CommentRemoved,
             (409, Some("author_suspended")) => Self::AuthorSuspended,
             (409, Some("case_closed")) => Self::CaseClosed,
@@ -522,6 +534,7 @@ impl Failure {
                 "Danh sách ghế Admin đã thay đổi; đây không còn là ghế Admin cuối cùng của chính bạn."
                     .into()
             }
+            Self::BotRoleForbidden => crate::ask::BOT_HOLDS_NO_ROLE.into(),
             Self::CommentRemoved => {
                 "Nhận xét này đã bị tác giả tự gỡ. Theo OP-03 A, Admin không khôi phục nhận xét do tác giả tự gỡ."
                     .into()
@@ -2717,6 +2730,14 @@ mod tests {
             Failure::from_response(409, Some("not_last_seat"), None),
             Failure::NotLastSeat
         );
+        // The App refused the role before writing anything, so nothing is left to reconcile.
+        let bot = Failure::from_response(409, Some("bot_role_forbidden"), None);
+        assert_eq!(bot, Failure::BotRoleForbidden);
+        assert_eq!(
+            bot.message(),
+            "Bot không thể làm Moderator hoặc giữ ghế Admin."
+        );
+        assert!(!bot.write_outcome_uncertain() && !bot.is_state_conflict());
         assert!(Failure::DuplicateGrant.is_state_conflict());
         assert!(Failure::NotFound.is_state_conflict());
         assert!(!Failure::Reauthenticate.is_state_conflict());
@@ -2868,6 +2889,7 @@ mod tests {
             let from_json: Member = serde_json::from_value(json.clone()).unwrap();
             let from_pb = <Member as proto::Decode>::decode(200, &pb.encode_to_vec()).unwrap();
             assert_eq!(from_json.account_kind, expected, "{raw:?}");
+            assert_eq!(from_json.is_bot(), raw == Some("bot"), "{raw:?}");
             assert_eq!(from_json, from_pb, "{raw:?}");
         }
     }

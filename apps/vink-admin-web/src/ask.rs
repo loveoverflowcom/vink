@@ -9,6 +9,9 @@ use crate::moderation::state::{MAX_COMMENT_REASON, MAX_DECISION_REASON};
 /// Longest note of a member or seat change (`GrantNote` in `services/vink-app`).
 pub const MAX_GRANT_NOTE: usize = 200;
 
+/// Why a bot's profile has no Moderator or seat card, and why the App refuses to give it one.
+pub const BOT_HOLDS_NO_ROLE: &str = "Bot không thể làm Moderator hoặc giữ ghế Admin.";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
     RejectComment,
@@ -274,6 +277,17 @@ impl Ask {
         let what = if seat { "Ghế Admin" } else { "Quyền" };
         Some((title, format!("{what} của {name} vừa thay đổi.")))
     }
+
+    /// The same dialog when the account turned out to be a bot (#1293 D7): asking again cannot
+    /// help, so it gives the rule instead of a change of authority.
+    pub fn refused_for_bot(&self) -> Option<(&'static str, String)> {
+        let (title, _) = self.overtaken()?;
+        let title = match self {
+            Self::AddSeat(_) => "Chưa cấp ghế được",
+            _ => title,
+        };
+        Some((title, BOT_HOLDS_NO_ROLE.to_owned()))
+    }
 }
 
 #[cfg(test)]
@@ -407,6 +421,16 @@ mod tests {
             ))
         );
         assert_eq!(Ask::HideComment.overtaken(), None);
+        let rule = "Bot không thể làm Moderator hoặc giữ ghế Admin.".to_owned();
+        assert_eq!(
+            Ask::Appoint("Bản tin Sách mới".into()).refused_for_bot(),
+            Some(("Chưa bổ nhiệm được", rule.clone()))
+        );
+        assert_eq!(
+            Ask::AddSeat("Bản tin Sách mới".into()).refused_for_bot(),
+            Some(("Chưa cấp ghế được", rule))
+        );
+        assert_eq!(Ask::HideComment.refused_for_bot(), None);
         assert_eq!(
             Ask::Appoint("Bùi Đăng Khoa".into()).task(),
             "Bổ nhiệm Bùi Đăng Khoa làm Moderator"
