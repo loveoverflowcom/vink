@@ -95,7 +95,7 @@ pub enum ApiError {
     GoogleAlreadyLinked,
     /// The mailbox was proven but its Identity account is disabled.
     AccountDisabled,
-    /// Wrong username or password on native password sign-in.
+    /// Wrong email, username or password on native password sign-in.
     InvalidCredentials,
     /// Username already registered on native password sign-in.
     UsernameTaken,
@@ -443,7 +443,7 @@ impl ApiError {
             ),
             Self::InvalidCredentials => (
                 "invalid_credentials",
-                "invalid username or password".to_string(),
+                "invalid email or password".to_string(),
                 None,
                 None,
             ),

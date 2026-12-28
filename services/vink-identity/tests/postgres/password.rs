@@ -18,6 +18,7 @@ use vink_identity::authority::Authority;
 use vink_identity::contract::CredentialRejection;
 use vink_identity::email_code::Policy;
 use vink_identity::http::{IdentityState, Peer, router};
+use vink_identity::identifier::PasswordSubject;
 use vink_identity::outcome::{PasswordRegistrationError, PasswordSignInRejection};
 use vink_identity::password::{Password, Username};
 
@@ -36,14 +37,18 @@ async fn account_deletion_password_proof_revokes_every_session_and_rejects_opera
         .unwrap()
         .unwrap();
     let second = store
-        .sign_in_password(&username, password.expose())
+        .sign_in_password(&username.clone().into(), password.expose())
         .await
         .unwrap()
         .unwrap();
     let op = Uuid::now_v7();
     assert!(matches!(
         store
-            .complete_deletion_password(&username, "wrong password", None, op)
+            .complete_deletion_password(
+                &PasswordSubject::Named(username.clone().into()),
+                "wrong password",
+                op
+            )
             .await,
         Ok(Err(DeletionRejection::InvalidCredentials))
     ));
@@ -56,9 +61,13 @@ async fn account_deletion_password_proof_revokes_every_session_and_rejects_opera
             .is_ok()
     );
 
+    let own = PasswordSubject::Session {
+        account: first.account_id,
+        identifier: Some(username.clone().into()),
+    };
     let (one, two) = tokio::join!(
-        store.complete_deletion_password(&username, password.expose(), Some(first.account_id), op),
-        store.complete_deletion_password(&username, password.expose(), Some(first.account_id), op),
+        store.complete_deletion_password(&own, password.expose(), op),
+        store.complete_deletion_password(&own, password.expose(), op),
     );
     let accepted = match (one, two) {
         (Ok(Ok(accepted)), Ok(Err(_))) | (Ok(Err(_)), Ok(Ok(accepted))) => accepted,
@@ -77,7 +86,7 @@ async fn account_deletion_password_proof_revokes_every_session_and_rejects_opera
     }
     assert!(matches!(
         store
-            .sign_in_password(&username, password.expose())
+            .sign_in_password(&username.clone().into(), password.expose())
             .await
             .unwrap(),
         Err(PasswordSignInRejection::InvalidCredentials)
@@ -89,7 +98,11 @@ async fn account_deletion_password_proof_revokes_every_session_and_rejects_opera
     assert_ne!(new.account_id, accepted.account_id);
     assert!(matches!(
         store
-            .complete_deletion_password(&username, password.expose(), None, op)
+            .complete_deletion_password(
+                &PasswordSubject::Named(username.clone().into()),
+                password.expose(),
+                op
+            )
             .await,
         Ok(Err(DeletionRejection::ChallengeClosed))
     ));
@@ -156,7 +169,7 @@ async fn registration_and_sign_in_round_trip(pool: PgPool) {
 
     // Sign in with the right password produces a working session for the same account.
     let signed_in = store
-        .sign_in_password(&username, password.expose())
+        .sign_in_password(&username.clone().into(), password.expose())
         .await
         .unwrap()
         .expect("unexpected rejection");
@@ -207,14 +220,14 @@ async fn old_raw_hashes_can_still_sign_in_to_the_same_account(pool: PgPool) {
         tx.commit().await.unwrap();
         let username = Username::parse(name).unwrap();
         let session = store
-            .sign_in_password(&username, raw)
+            .sign_in_password(&username.clone().into(), raw)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(session.account_id, account_id);
         assert!(matches!(
             store
-                .sign_in_password(&username, "sai-mat-khau")
+                .sign_in_password(&username.clone().into(), "sai-mat-khau")
                 .await
                 .unwrap(),
             Err(PasswordSignInRejection::InvalidCredentials)
@@ -265,7 +278,7 @@ async fn wrong_password_and_unknown_username_are_rejected(pool: PgPool) {
 
     let wrong_pass = Password::parse("mat-khau-sai-hoan-toan").unwrap();
     let outcome = store
-        .sign_in_password(&username, wrong_pass.expose())
+        .sign_in_password(&username.clone().into(), wrong_pass.expose())
         .await
         .unwrap();
     assert!(matches!(
@@ -275,7 +288,7 @@ async fn wrong_password_and_unknown_username_are_rejected(pool: PgPool) {
 
     let unknown_user = Username::parse("chua_tung_co").unwrap();
     let outcome2 = store
-        .sign_in_password(&unknown_user, password.expose())
+        .sign_in_password(&unknown_user.clone().into(), password.expose())
         .await
         .unwrap();
     assert!(matches!(
@@ -297,7 +310,7 @@ async fn password_sign_in_throttling_after_repeated_failures(pool: PgPool) {
     let wrong_pass = Password::parse("mat-khau-doan-sai").unwrap();
     for _ in 0..10 {
         let outcome = store
-            .sign_in_password(&username, wrong_pass.expose())
+            .sign_in_password(&username.clone().into(), wrong_pass.expose())
             .await
             .unwrap();
         assert!(matches!(
@@ -308,7 +321,7 @@ async fn password_sign_in_throttling_after_repeated_failures(pool: PgPool) {
 
     // 11th attempt is throttled.
     let outcome11 = store
-        .sign_in_password(&username, wrong_pass.expose())
+        .sign_in_password(&username.clone().into(), wrong_pass.expose())
         .await
         .unwrap();
     assert!(matches!(
@@ -318,7 +331,7 @@ async fn password_sign_in_throttling_after_repeated_failures(pool: PgPool) {
 
     // Even with correct password, sign in is throttled until window clears.
     let outcome_correct = store
-        .sign_in_password(&username, password.expose())
+        .sign_in_password(&username.clone().into(), password.expose())
         .await
         .unwrap();
     assert!(matches!(
@@ -346,7 +359,7 @@ async fn disabled_account_cannot_sign_in_with_password_and_active_session_is_rev
 
     // Sign in attempt returns AccountDisabled.
     let outcome = store
-        .sign_in_password(&username, password.expose())
+        .sign_in_password(&username.clone().into(), password.expose())
         .await
         .unwrap();
     assert!(matches!(
@@ -355,7 +368,7 @@ async fn disabled_account_cannot_sign_in_with_password_and_active_session_is_rev
     ));
     assert!(matches!(
         store
-            .sign_in_password(&username, "sai-mat-khau")
+            .sign_in_password(&username.clone().into(), "sai-mat-khau")
             .await
             .unwrap(),
         Err(PasswordSignInRejection::InvalidCredentials)

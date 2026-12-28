@@ -26,6 +26,9 @@ pub const MAX_CREDENTIAL_BYTES: usize = 4096;
 /// ([`crate::password::MAX_PASSWORD_INPUT_BYTES`]). New password policy is decided
 /// by `Password::parse`, never by this transport bound.
 pub const MAX_PASSWORD_FIELD_BYTES: usize = crate::password::MAX_PASSWORD_INPUT_BYTES;
+/// Email identifier of a password proof: the longest address [`crate::email_code::EmailAddress`]
+/// accepts.
+pub const MAX_EMAIL_FIELD_BYTES: usize = 254;
 /// Allow six JSON bytes per raw password byte (e.g. a control character), plus credential,
 /// challenge and envelope. Keep the smaller existing body limit on the other RPCs.
 pub const MAX_PASSWORD_BODY_BYTES: usize = 32 * 1024;
@@ -226,6 +229,8 @@ pub enum ContractError {
     InvalidCode,
     ChallengeClosed,
     AccountDisabled,
+    /// Added within v1 for sign-in by email (#1357): both an email and a username, or neither.
+    InvalidIdentifier,
     /// Added for dual JSON/Protobuf RPC content negotiation (Epic #884).
     UnsupportedMediaType,
     NotAcceptable,
@@ -254,6 +259,7 @@ impl ContractError {
             Self::InvalidCode => "invalid_code",
             Self::ChallengeClosed => "challenge_closed",
             Self::AccountDisabled => "account_disabled",
+            Self::InvalidIdentifier => "invalid_identifier",
             Self::UnsupportedMediaType => "unsupported_media_type",
             Self::NotAcceptable => "not_acceptable",
         }
@@ -289,6 +295,7 @@ impl ContractError {
             Self::InvalidCode => "the code did not verify",
             Self::ChallengeClosed => "the challenge is no longer usable",
             Self::AccountDisabled => "the account is disabled; nothing was changed",
+            Self::InvalidIdentifier => "send exactly one of email and username",
             Self::UnsupportedMediaType => "the request content type is not supported",
             Self::NotAcceptable => "the requested response media type is not supported",
         }
@@ -496,8 +503,9 @@ pub struct RevokeRegistrationResponse {
 
 /// Body of `POST /identity/v1/password/register`.
 /// Either `registration_token` (3-stage flow, Stage 3) or legacy `(email, challenge, code)`
-/// must be supplied together with `username` and `password`. In Stage 3 an optional
+/// must be supplied together with `password`. In Stage 3 an optional
 /// `email` asserts the mailbox expected by the form. Only the token can prove it.
+/// `username` is deprecated (#1357): an account created without one stores none.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegisterPasswordRequest {
@@ -507,7 +515,8 @@ pub struct RegisterPasswordRequest {
     pub challenge: Option<Bounded<256>>,
     #[serde(default)]
     pub code: Option<Bounded<16>>,
-    pub username: Bounded<64>,
+    #[serde(default)]
+    pub username: Option<Bounded<64>>,
     pub password: Bounded<MAX_PASSWORD_FIELD_BYTES>,
     #[serde(default)]
     pub registration_token: Option<Bounded<256>>,
@@ -537,10 +546,14 @@ pub enum RegisterPasswordRejection {
 
 /// Body of `POST /identity/v1/password/sign-in`. `purpose` as in [`SignInCompleteRequest`]:
 /// `staff` (#747 Q14) is only the first factor and answers `second_factor_required`.
+/// Exactly one of `email` and the deprecated `username` names the account (#1357).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignInPasswordRequest {
-    pub username: Bounded<64>,
+    #[serde(default)]
+    pub email: Option<Bounded<MAX_EMAIL_FIELD_BYTES>>,
+    #[serde(default)]
+    pub username: Option<Bounded<64>>,
     pub password: Bounded<MAX_PASSWORD_FIELD_BYTES>,
     #[serde(default)]
     pub purpose: SessionPurpose,

@@ -107,7 +107,7 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         "D-05 email-code authority, two real binaries: activation lock, sign-in through the outbox worker, network limit behind a trusted proxy, binding, isolation, logout, email change, suspension, disable, outage, local-outbox outage and recovery, Google unlink",
         || run.email_code_end_to_end(),
     ) && report.step(
-        "ACC-03 retired password routes, unchanged state and protected registration",
+        "ACC-03 retired password routes, protected registration, sign-in by email or old username, password-only accounts, deletion by session",
         || run.password_cutover_end_to_end(),
     ) && report.step(
         "#744 Product/Staff sessions, two real binaries: closed by default and locked in production, two sessions per account, cross-use and ambiguous carriers refused, independent logout, admin seat, grant-only Moderator, suspension, Identity outage, release stop and disable",

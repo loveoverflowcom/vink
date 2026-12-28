@@ -320,6 +320,7 @@ pub struct RegisterPasswordRequest {
     pub challenge: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "3")]
     pub code: ::core::option::Option<::prost::alloc::string::String>,
+    /// Deprecated (#1357): an account created without a username stores none. Removed by #1360.
     #[prost(string, optional, tag = "4")]
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "5")]
@@ -357,15 +358,20 @@ pub mod register_password_response {
         Rejected(super::RegisterPasswordRejected),
     }
 }
-/// Request payload for POST /identity/v1/password/sign-in.
+/// Request payload for POST /identity/v1/password/sign-in. Exactly one of email and username;
+/// both or neither is refused with 422 invalid_identifier.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SignInPasswordRequest {
+    /// Deprecated (#1357): use email. Removed by #1360.
     #[prost(string, optional, tag = "1")]
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "2")]
     pub password: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(enumeration = "SessionPurpose", optional, tag = "3")]
     pub purpose: ::core::option::Option<i32>,
+    /// Verified email address, at most 254 bytes.
+    #[prost(string, optional, tag = "4")]
+    pub email: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SignInPasswordAuthenticated {
@@ -448,8 +454,11 @@ pub struct AccountDeletionChallengeRequest {
     #[prost(string, optional, tag = "2")]
     pub expected: ::core::option::Option<::prost::alloc::string::String>,
 }
+/// With expected (the account of the caller's session) the identifier may be left out, and one
+/// that is sent must belong to that account. Without expected, exactly one of email and username.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AccountDeletionPasswordProof {
+    /// Deprecated (#1357): use email. Removed by #1360.
     #[prost(string, optional, tag = "1")]
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "2")]
@@ -458,6 +467,9 @@ pub struct AccountDeletionPasswordProof {
     pub expected: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "4")]
     pub operation_id: ::core::option::Option<::prost::alloc::string::String>,
+    /// Verified email address, at most 254 bytes.
+    #[prost(string, optional, tag = "5")]
+    pub email: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AccountDeletionEmailCodeProof {

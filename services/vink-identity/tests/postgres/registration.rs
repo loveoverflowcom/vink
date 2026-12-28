@@ -31,7 +31,7 @@ const CALLER: u32 = 501;
 pub(super) struct Rig {
     pub(super) store: AccountStore,
     pub(super) pool: PgPool,
-    http: Router,
+    pub(super) http: Router,
     worker: Worker,
     outbox: PathBuf,
 }
@@ -157,7 +157,7 @@ pub(super) async fn register(
     let email = EmailAddress::parse(&format!("{}@example.test", Uuid::now_v7())).unwrap();
     let (handle, code) = proof(pool, store, &email).await;
     store
-        .register_password(&email, &handle, &code, user, password)
+        .register_password(&email, &handle, &code, Some(user), password)
         .await
 }
 
@@ -578,7 +578,7 @@ async fn recovery_issues_only_bound_mail_and_supersedes_only_the_presented_handl
     let (registration, otp) = proof(&pool, &rig.store, &address).await;
     let session = rig
         .store
-        .register_password(&address, &registration, &otp, &username, &password)
+        .register_password(&address, &registration, &otp, Some(&username), &password)
         .await
         .unwrap()
         .unwrap();
@@ -651,13 +651,13 @@ async fn recovery_has_one_commit_revokes_sessions_and_reconciles_without_replayi
     let (proof, otp) = proof(&pool, &rig.store, &address).await;
     let session = rig
         .store
-        .register_password(&address, &proof, &otp, &username, &original)
+        .register_password(&address, &proof, &otp, Some(&username), &original)
         .await
         .unwrap()
         .unwrap();
     let second = rig
         .store
-        .sign_in_password(&username, PASSWORD)
+        .sign_in_password(&username.clone().into(), PASSWORD)
         .await
         .unwrap()
         .unwrap();
@@ -729,14 +729,14 @@ async fn recovery_has_one_commit_revokes_sessions_and_reconciles_without_replayi
     ));
     assert!(
         rig.store
-            .sign_in_password(&username, PASSWORD)
+            .sign_in_password(&username.clone().into(), PASSWORD)
             .await
             .unwrap()
             .is_err()
     );
     assert_eq!(
         rig.store
-            .sign_in_password(&username, new_password.expose())
+            .sign_in_password(&username.clone().into(), new_password.expose())
             .await
             .unwrap()
             .unwrap()
@@ -756,7 +756,7 @@ async fn recovery_expiry_and_failed_commit_preserve_credentials_and_sessions(poo
             &address,
             &registration,
             &otp,
-            &Username::parse("fixture").unwrap(),
+            Some(&Username::parse("fixture").unwrap()),
             &Password::parse(PASSWORD).unwrap(),
         )
         .await
@@ -840,7 +840,7 @@ async fn recovery_rejects_an_earlier_mailbox_generation_and_other_challenges_aft
     let (registration, otp) = proof(&pool, &rig.store, &address).await;
     let session = rig
         .store
-        .register_password(&address, &registration, &otp, &username, &password)
+        .register_password(&address, &registration, &otp, Some(&username), &password)
         .await
         .unwrap()
         .unwrap();
@@ -938,7 +938,7 @@ async fn recovery_rpc_requires_explicit_fixture_and_returns_no_session(pool: PgP
             &address,
             &registration,
             &otp,
-            &username,
+            Some(&username),
             &Password::parse(PASSWORD).unwrap(),
         )
         .await
@@ -1262,7 +1262,7 @@ async fn registration_session_expiry_and_revocation_refuse_completion_and_stage2
             &EmailAddress::parse(occupied).unwrap(),
             &h,
             &c,
-            &Username::parse("owner_one").unwrap(),
+            Some(&Username::parse("owner_one").unwrap()),
             &Password::parse(PASSWORD).unwrap(),
         )
         .await

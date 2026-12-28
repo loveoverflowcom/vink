@@ -50,7 +50,7 @@ message AutomationContext {
 }
 
 // Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode
-// must finish Stage 3 account setup (username + password) with a 30-minute registration session.
+// must finish Stage 3 account setup (password) with a 30-minute registration session.
 message RegistrationRequired {
   string expires_at_rfc3339 = 1;
   string masked_email = 2;
@@ -92,10 +92,14 @@ message CompleteSignInRequest {
   optional string code = 1;
 }
 
-// Request of POST /auth/login (and the /auth/password/login alias).
+// Request of POST /auth/login (and the /auth/password/login alias). Exactly one of email and
+// username; both or neither is refused with 422 validation_failed.
 message LoginRequest {
+  // Deprecated (#1357): use email. Removed by #1360.
   optional string username = 1;
   optional string password = 2;
+  // Verified email address, at most 254 bytes.
+  optional string email = 3;
 }
 
 // Request of POST /auth/password/register/verify (Stage 2).
@@ -113,6 +117,7 @@ message RegistrationVerified {
 message RegisterRequest {
   optional string email = 1;
   optional string code = 2;
+  // Deprecated (#1357): Stage 3 only needs password. Removed by #1360.
   optional string username = 3;
   optional string password = 4;
 }
@@ -166,11 +171,16 @@ message AccountDeletionChallenge {
   string expires_at_rfc3339 = 2;
 }
 
-// Password proof of an account deletion.
+// Password proof of an account deletion. A signed-in browser sends only password: the account is
+// the one of its session, and an identifier sent along must belong to it. A guest sends exactly
+// one of email and username.
 message AccountDeletionPasswordProof {
   optional string operation_id = 1;
+  // Deprecated (#1357): use email. Removed by #1360.
   optional string username = 2;
   optional string password = 3;
+  // Verified email address, at most 254 bytes.
+  optional string email = 4;
 }
 
 // Email code proof of an account deletion.

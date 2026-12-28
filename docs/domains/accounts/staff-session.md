@@ -204,7 +204,7 @@ Access và origin cho `admin.vink.forum`, chưa kích hoạt. Còn mở trước
 - Ngưỡng mã Staff (đề xuất, cần review): mã yếu tố 2 đếm riêng theo tài khoản, 10 mã/15 phút, và
   không chiếm ngưỡng 3 mã/15 phút theo địa chỉ của các purpose khác. Lý do: mã chỉ gửi sau khi mật
   khẩu đúng, còn cửa sổ 5 phút khiến 3 mã/15 phút chặn một phiên làm việc bình thường. Throttle mật
-  khẩu theo username, giới hạn theo mạng của App và trần toàn cục giữ nguyên.
+  khẩu theo tài khoản (dùng chung với Product), giới hạn theo mạng của App và trần toàn cục giữ nguyên.
 
 Tại baseline không có `VINK_STAFF_ORIGIN` thì không mount Staff; production mặc định không cho
 đăng nhập Staff. Moderator dùng xác nhận, lý do theo policy, rate limit và audit trên Product.

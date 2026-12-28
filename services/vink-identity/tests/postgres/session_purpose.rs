@@ -65,7 +65,7 @@ pub(super) async fn sign_in_with(
     match purpose {
         SessionPurpose::Product => rig
             .store
-            .sign_in_password(&user(name), password)
+            .sign_in_password(&user(name).into(), password)
             .await
             .unwrap()
             .unwrap(),
@@ -73,7 +73,7 @@ pub(super) async fn sign_in_with(
             forget_recent_codes(rig).await;
             let StaffSignInStart::SecondFactor { handle, .. } = rig
                 .store
-                .start_staff_sign_in(&user(name), password)
+                .start_staff_sign_in(&user(name).into(), password)
                 .await
                 .unwrap()
             else {
@@ -353,7 +353,7 @@ async fn staff_sessions_need_both_factors_and_never_provision_an_account(pool: P
     };
     assert!(matches!(
         rig.store
-            .start_staff_sign_in(&user("hai_buoc"), "sai-mat-khau-2026")
+            .start_staff_sign_in(&user("hai_buoc").into(), "sai-mat-khau-2026")
             .await
             .unwrap(),
         StaffSignInStart::Rejected(StaffSignInRejection::InvalidCredentials)
@@ -364,7 +364,7 @@ async fn staff_sessions_need_both_factors_and_never_provision_an_account(pool: P
     // challenge open until the attempt bound.
     let StaffSignInStart::SecondFactor { handle, expires_at } = rig
         .store
-        .start_staff_sign_in(&user("hai_buoc"), PASSWORD)
+        .start_staff_sign_in(&user("hai_buoc").into(), PASSWORD)
         .await
         .unwrap()
     else {
@@ -437,7 +437,7 @@ async fn a_credential_change_between_the_factors_closes_the_staff_sign_in(pool: 
         forget_recent_codes(&rig).await;
         let StaffSignInStart::SecondFactor { handle, .. } = rig
             .store
-            .start_staff_sign_in(&user("giua_hai_buoc"), PASSWORD)
+            .start_staff_sign_in(&user("giua_hai_buoc").into(), PASSWORD)
             .await
             .unwrap()
         else {
@@ -578,14 +578,14 @@ async fn account_wide_revocations_close_product_and_staff_sessions(pool: PgPool)
     );
     assert!(matches!(
         rig.store
-            .start_staff_sign_in(&user("dat_lai"), "mat-khau-moi-sau-reset")
+            .start_staff_sign_in(&user("dat_lai").into(), "mat-khau-moi-sau-reset")
             .await
             .unwrap(),
         StaffSignInStart::Rejected(StaffSignInRejection::AccountDisabled)
     ));
     assert_eq!(
         rig.store
-            .sign_in_password(&user("dat_lai"), "mat-khau-moi-sau-reset")
+            .sign_in_password(&user("dat_lai").into(), "mat-khau-moi-sau-reset")
             .await
             .unwrap()
             .unwrap_err(),
@@ -623,7 +623,7 @@ async fn staff_sign_in_waits_for_a_concurrent_disable(pool: PgPool) {
     let store = rig.store.clone();
     let racing = tokio::spawn(async move {
         store
-            .start_staff_sign_in(&user("dua_lenh"), PASSWORD)
+            .start_staff_sign_in(&user("dua_lenh").into(), PASSWORD)
             .await
             .unwrap()
     });
@@ -687,7 +687,8 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
             20261211000000,
             20261214000000,
             20261222000000,
-            20261223000000
+            20261223000000,
+            20261228000000
         ],
         "only the purpose, second-factor, registration-session, google-sign-in and automation migrations were pending"
     );
@@ -807,7 +808,8 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
             20261211000000,
             20261214000000,
             20261222000000,
-            20261223000000
+            20261223000000,
+            20261228000000
         ]
     );
     assert_eq!(
@@ -829,7 +831,7 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
     let staff = sign_in(&rig, "truoc_mfa", Staff).await;
     let StaffSignInStart::SecondFactor { handle, .. } = rig
         .store
-        .start_staff_sign_in(&user("truoc_mfa"), PASSWORD)
+        .start_staff_sign_in(&user("truoc_mfa").into(), PASSWORD)
         .await
         .unwrap()
     else {
@@ -870,7 +872,7 @@ async fn staff_codes_have_their_own_per_account_ceiling(pool: PgPool) {
     for _ in 0..10 {
         assert!(matches!(
             rig.store
-                .start_staff_sign_in(&user("tran_ma"), PASSWORD)
+                .start_staff_sign_in(&user("tran_ma").into(), PASSWORD)
                 .await
                 .unwrap(),
             StaffSignInStart::SecondFactor { .. }
@@ -888,7 +890,7 @@ async fn staff_codes_have_their_own_per_account_ceiling(pool: PgPool) {
     assert_eq!(mailed().await, 10);
     assert!(matches!(
         rig.store
-            .start_staff_sign_in(&user("tran_ma"), PASSWORD)
+            .start_staff_sign_in(&user("tran_ma").into(), PASSWORD)
             .await
             .unwrap(),
         StaffSignInStart::Rejected(StaffSignInRejection::CodeRateLimited(_))
@@ -973,6 +975,7 @@ async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool:
             username: Some("pb_socket_user".into()),
             password: Some(PASSWORD.into()),
             purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+            email: None,
         }
         .encode_to_vec(),
     )
@@ -1054,10 +1057,12 @@ async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool:
         rpc_pb::AccountDeletionConfirmRequest {
             method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
                 rpc_pb::AccountDeletionPasswordProof {
-                    username: Some("pb_socket_user".into()),
+                    // A signed-in browser names nobody: the account is the session's (#1357).
+                    username: None,
                     password: Some(PASSWORD.into()),
                     expected: Some(acct.account_id.to_string()),
                     operation_id: Some(op_id.to_string()),
+                    email: None,
                 },
             )),
         }

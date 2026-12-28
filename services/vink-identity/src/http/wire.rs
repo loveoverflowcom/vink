@@ -282,6 +282,7 @@ pub fn error_status(error: ContractError) -> StatusCode {
         }
         ContractError::InvalidEmail
         | ContractError::InvalidUsername
+        | ContractError::InvalidIdentifier
         | ContractError::InvalidPassword
         | ContractError::InvalidCredentials
         | ContractError::InvalidCode => StatusCode::UNPROCESSABLE_ENTITY,

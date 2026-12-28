@@ -37,9 +37,13 @@ struct Sent {
 #[derive(Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Confirm {
+    /// A browser with a session sends only `password`; a guest also names the account.
     Password {
         operation_id: Uuid,
-        username: String,
+        #[serde(default)]
+        email: Option<String>,
+        #[serde(default)]
+        username: Option<String>,
         password: String,
     },
     EmailCode {
@@ -106,7 +110,8 @@ impl FromProto for Confirm {
         Ok(match required(pb.method, "method")? {
             Method::Password(proof) => Self::Password {
                 operation_id: required_uuid(proof.operation_id, "operation_id")?,
-                username: required(proof.username, "username")?,
+                email: proof.email,
+                username: proof.username,
                 password: required(proof.password, "password")?,
             },
             Method::EmailCode(proof) => Self::EmailCode {
@@ -214,23 +219,30 @@ pub(super) async fn confirm(
     let (limit, proof) = match request {
         Confirm::Password {
             operation_id,
+            email,
             username,
             password,
-        } if !operation_id.is_nil()
-            && username.len() <= 64
-            && password.len() <= MAX_CREDENTIAL_BYTES =>
-        {
+        } => {
+            let identifier = one_identifier(email, username)?;
+            if identifier.is_none() && expected.is_none() {
+                return Err(identifier_required());
+            }
+            if operation_id.is_nil()
+                || !identifier.as_ref().is_none_or(LoginIdentifier::fits_wire)
+                || !(1..=MAX_CREDENTIAL_BYTES).contains(&password.len())
+            {
+                return Err(ApiError::InvalidCredentials);
+            }
             (
                 &PASSWORD_LIMIT,
                 AccountDeletionProof::Password {
                     operation_id,
                     expected,
-                    username,
+                    identifier,
                     password,
                 },
             )
         }
-        Confirm::Password { .. } => return Err(ApiError::InvalidCredentials),
         Confirm::EmailCode {
             operation_id,
             challenge_id,
@@ -353,20 +365,40 @@ mod tests {
             serde_json::json!({ "state": "accepted" })
         );
         use auth_pb::account_deletion_confirm_request::Method;
-        let password: Confirm = request(
-            "auth.deletion.confirm.password.request.pb",
-            auth_pb::AccountDeletionConfirmRequest {
-                method: Some(Method::Password(auth_pb::AccountDeletionPasswordProof {
-                    operation_id: Some(OPERATION.into()),
-                    username: Some("trieu_nguyen".into()),
-                    password: Some("correct-horse-battery-staple".into()),
-                })),
-            },
-        );
-        assert!(matches!(
-            password,
-            Confirm::Password { operation_id, .. } if operation_id.to_string() == OPERATION
-        ));
+        for (name, email, username) in [
+            ("password.request", None, Some("trieu_nguyen")),
+            ("password.request.session", None, None),
+            (
+                "password.request.email",
+                Some("trieu.nguyen@vi-du.vn"),
+                None,
+            ),
+        ] {
+            let password: Confirm = request(
+                &format!("auth.deletion.confirm.{name}.pb"),
+                auth_pb::AccountDeletionConfirmRequest {
+                    method: Some(Method::Password(auth_pb::AccountDeletionPasswordProof {
+                        operation_id: Some(OPERATION.into()),
+                        username: username.map(str::to_owned),
+                        password: Some("correct-horse-battery-staple".into()),
+                        email: email.map(str::to_owned),
+                    })),
+                },
+            );
+            let Confirm::Password {
+                operation_id,
+                email: decoded_email,
+                username: decoded_username,
+                password,
+            } = password
+            else {
+                panic!("{name}");
+            };
+            assert_eq!(operation_id.to_string(), OPERATION);
+            assert_eq!(decoded_email.as_deref(), email, "{name}");
+            assert_eq!(decoded_username.as_deref(), username, "{name}");
+            assert_eq!(password, "correct-horse-battery-staple");
+        }
         let code: Confirm = request(
             "auth.deletion.confirm.email_code.request.pb",
             auth_pb::AccountDeletionConfirmRequest {
