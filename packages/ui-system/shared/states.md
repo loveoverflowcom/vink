@@ -201,7 +201,7 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 | `ContentRegion` | `state: RegionState`, `label` (vd. "Danh sách tác phẩm"), `panel: PanelContent?`, `notices: RegionNotices` (copy), `skeleton: SkeletonShape`, `content` slot; Web: `rows?` khi vùng là danh sách; CMP: `pending: PendingRecovery?`, `resultFocus: FocusRequester?` | `on_recover(intent)` | Fetch, cache, scroll restore khi đổi route. Web chưa có `pending`: trang giữ thẻ lỗi/nút thử lại (#860) |
 | `StatePanel` | `content: PanelContent` (`from_problem`, `empty`, `cancelled`), `heading: HeadingLevel`; optional caller action slot (`children` Web / `actions` CMP); CMP `pending: PendingRecovery?` | `on_recover(intent)` ×1; slot giữ callback/link của caller | Phân loại lỗi |
 | `InlineNotice` / `Banner` | `tone: Tone`, `title?`, `message`, `action: RecoveryAction?`, `announce: Announce`; dismiss tùy chọn | `on_recover`, `on_dismiss` | Tự ẩn |
-| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`; Web thêm `WorkRow`, `Ranked` và `LoadingView.rows`) | — | Nhãn (ở `ContentRegion`) |
+| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `WorkRow`, `Byline`; số hàng do Web `LoadingView.rows` hoặc CMP `WorkRow(rows)` giữ; Web thêm `Ranked`) | — | Nhãn (ở `ContentRegion`) |
 | `LoadingView` (Web) / `VinkLoadingIndicator` (CMP) | `label?` (rỗng = trang trí), `size`; Web: `variant` (Arc, Shimmer, Edge), `tone` | — | Tiến độ giả |
 | `EdgeProgress` | `progress: Progress` (`Indeterminate` / `Determinate(0..=1)`), `label` | — | Ước lượng phần trăm |
 | `StatusBadge` | `phase: ActionPhase`, `label` | — | Tự đổi phase |
@@ -292,7 +292,7 @@ closeReason; Web navigation giữ owner cũ. [Contract và giới hạn](../../.
 
 ## Empty artwork CMP diagnostic #261
 
-`screen.explore` và `screen.desk` dùng lại catalog `empty`/`no-results`, có heading,
+`screen.explore` và `screen.desk` dùng lại catalog `empty`/`no-results` (Khám phá mở `no-results` trong màn Tìm), có
 controlled search và composition private của diagnostic host. Artwork chỉ thuộc hai scenario
 fresh-empty đó; loading/error/auth/forbidden/pending/retained không đổi thành empty. CTA chỉ
 clear query hoặc ghi sample editor intent. `state.empty` và state policy chung giữ nguyên.

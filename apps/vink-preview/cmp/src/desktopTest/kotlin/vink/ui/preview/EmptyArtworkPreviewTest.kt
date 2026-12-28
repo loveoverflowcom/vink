@@ -40,13 +40,14 @@ class EmptyArtworkPreviewTest {
                 runOnIdle { scenario = sample; dark = !dark; scale = if (scale == 1f) 2f else 1f }
                 input.assertTextContains("Đường về Ỗ").assertIsFocused()
                 assertEquals(TextRange(2, 5), input.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
-                if (sample in listOf("empty", "no-results")) {
+                // Khám phá keeps its field in search, where a keyword without a match is empty in any loaded state.
+                if (if (screen == "screen.explore") sample !in listOf("loading", "error") else sample in listOf("empty", "no-results")) {
                     waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("empty-artwork-ready").fetchSemanticsNodes().isNotEmpty() }
                     val slot = onNodeWithTag("empty-artwork-slot").performScrollTo().getUnclippedBoundsInRoot()
                     assertTrue(abs((slot.right - slot.left).value - 176f) < 1)
                     assertTrue(abs((slot.right - slot.left).value / (slot.bottom - slot.top).value - 512f / 427f) < 0.02f)
                     onNodeWithTag("empty-artwork-ready").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-                    val label = if (sample == "no-results") "Xóa tìm kiếm" else if (screen == "screen.desk") "Viết" else "Bắt đầu viết"
+                    val label = if (screen == "screen.desk" && sample == "empty") "Viết" else "Xóa tìm kiếm"
                     onNodeWithText(label).performScrollTo().assertIsDisplayed()
                 } else onNodeWithTag("empty-artwork-panel").assertDoesNotExist()
             }
@@ -54,6 +55,7 @@ class EmptyArtworkPreviewTest {
             input.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
             onNodeWithTag("sample-result").assertTextEquals("Mẫu · Đã xóa tìm kiếm; không gọi dịch vụ.")
             runOnIdle { scenario = "empty" }
+            if (screen == "screen.explore") onNodeWithContentDescription("Quay lại").performScrollTo().performClick()
             onNodeWithText(if (screen == "screen.desk") "Viết" else "Bắt đầu viết")
                 .performScrollTo().performClick()
             onNodeWithTag("sample-result").assertTextEquals(if (screen == "screen.desk") "Mẫu · Đích #screen.editor/default" else "Mẫu · Đích #screen.editor/dirty")

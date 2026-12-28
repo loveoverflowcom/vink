@@ -10,7 +10,7 @@ ghi component và file nguồn. Không có ảnh chuẩn hồi quy đã duyệt 
 
 | Web hiện hành | Mẫu CMP | Điểm cần khớp và giới hạn |
 | --- | --- | --- |
-| [Khám phá](../../apps/vink-web/src/pages/discovery.rs) | `screen.explore` | Đưa nhan đề lên trước tác giả. Cả thẻ mở bài. Không dựng link hồ sơ, thẻ phân loại hoặc số liệu khi chưa có dữ kiện. |
+| [Khám phá](../../apps/vink-web/src/pages/discovery.rs) | `screen.explore` | Hàng phẳng theo [LayoutSpec chung](../domains/discovery/work-list-design.md). Cả hàng mở bài, tên tác giả mở hồ sơ. Dạng bài, ngày hoặc số liệu chưa có dữ kiện thì bỏ. Tìm và lọc thẻ nằm trong một màn riêng. |
 | [Đọc](../../apps/vink-web/src/pages/mod.rs) | `screen.reader` | Quay lại, nhan đề, người viết, ngày và nhãn bản công khai, văn bản. Giữ dòng và khổ. Lỗi đọc có nút thử lại tại chỗ. Mẫu không có lịch sử trình duyệt. |
 | [Nhận xét](../../apps/vink-web/src/pages/discussion.rs) | `composition.feedback`, `screen.reader/feedback` | Một vùng cho cả cuộc trò chuyện. Phản hồi thẳng hàng ở tầng hai. Giữ chữ đang nhập khi bị chặn hoặc chưa rõ kết quả. |
 | [Bàn viết](../../apps/vink-web/src/pages/desk/works.rs) | `screen.desk` | Một hàng cho mỗi bài, mở bằng nhan đề. Không lặp lại bài gần nhất. Phiên bản và thời gian lấy từ mẫu, không suy trạng thái công khai. |
@@ -38,11 +38,11 @@ Screen #sample
 ```
 
 Hai theme dùng cùng cấu trúc. Nền trang và điều hướng dùng bg-page và bg-nav.
-Mẫu dùng nhan đề trang 30 sp theo tỷ lệ headline với mặt chữ UI. Thẻ bài
-dùng bg-content bo 28 dp. Màu primary-container dành cho bản nháp gần đây,
-tertiary-container đánh dấu gợi ý viết. Ô tìm và nhóm lệnh dùng nền cao hơn.
+Khám phá và Bàn viết dùng tên trang 24 sp với mặt chữ UI. Hàng bài nằm thẳng trên nền trang,
+ngăn bằng nét mảnh. Màu primary-container dành cho bản nháp gần đây. Ô tìm chỉ có gạch chân,
+nhóm lệnh dùng nền cao hơn.
 Chữ trên giấy giữ Literata. Ba lựa chọn giao diện nối liền, cách nhau 2 dp,
-có dấu kiểm và ngữ nghĩa chọn một. Mẫu Tài khoản dùng dữ liệu khách giả lập. Cột trang tối đa 768 dp, chữ đọc tối đa
+có dấu kiểm và ngữ nghĩa chọn một. Mẫu Tài khoản dùng dữ liệu khách giả lập. Cột trang và chữ đọc tối đa
 672 dp. Không kéo dài câu để lấp màn rộng. [Khung](../../packages/ui-system/shared/navigation.md)
 dùng thanh dưới khi dưới 600 dp, rail từ 600 dp và mặc định mở rộng từ 840 dp
 theo ngữ cảnh và lựa chọn người dùng. Host chẩn đoán giữ cuộn, vùng an toàn

@@ -18,7 +18,8 @@ Bản Leptos chia theo chủ đề trong `leptos/src`: `author`, `work_card`, `a
 
 | Composition | Trách nhiệm |
 | --- | --- |
-| `WorkCard`, `ReaderHeader` | Tiêu đề, tác giả được cấp, thời gian tuyệt đối (Web: device zone sau hydrate, fallback UTC), đích đọc do host cấp |
+| `WorkRow` (CMP) | Hàng bài phẳng `VDR-DESK-TABS@r2`, nhận `WorkSummary`: dữ kiện vắng thì bỏ dòng, số 0 chỉ còn icon, tên đọc giữ số đầy đủ. Nhan đề là liên kết phủ cả hàng, tên tác giả mở hồ sơ. Host định dạng ngày, tính đoạn khớp từ khóa và giữ điều hướng. Web dùng `WorkCardRow` trong app |
+| `WorkCard` (Web), `ReaderHeader` | Tiêu đề, tác giả được cấp, thời gian tuyệt đối (Web: device zone sau hydrate, fallback UTC), đích đọc do host cấp |
 | `AuthorWorkRow` (Web) | Status/counters/title/scope và href do host cấp; không DTO/fetch/mutation; recipe `screen.desk` có specimen mẫu (#214) |
 | `DraftResume`, `DraftMetadata` (CMP) | Mẫu native cũ; bản Web đã bỏ ở #1366 vì không màn nào vẽ |
 | `SaveSlot` (Web) | Readout duy nhất của trạng thái lưu, `#save-slot`; nhận `SaveSlotState` và câu hiển thị, im lặng khi câu rỗng nhưng giữ live region. Trang soạn thảo giữ nút lưu, chi tiết và quyền lưu ([#217](../../../docs/domains/writing/unified-save-design.md), [Editor R4](../../../docs/domains/writing/editor-layout.md)). CMP còn `EditorToolbar` mẫu |

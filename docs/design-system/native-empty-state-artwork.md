@@ -10,7 +10,7 @@ Artwork là **design candidate**; `fidelity: NO_APPROVED_REFERENCE`.
 screen (Mẫu, dữ liệu cố định)
   sample-notice
   heading — Khám phá / Bàn viết
-  search — một controlled TextFieldValue, cùng call site qua các state/theme
+  search — một controlled TextFieldValue, cùng call site qua các state/theme; ở Khám phá chỉ có trong màn Tìm
   content
     decorative-artwork — Fit, 512:427, không contentDescription
     status — một câu tiếng Việt
@@ -21,7 +21,7 @@ screen (Mẫu, dữ liệu cố định)
 | Screen/state | Artwork | Câu trạng thái | Action |
 | --- | --- | --- | --- |
 | Explore/empty | no-public-works | Chưa có tác phẩm công khai. | Bắt đầu viết → sample editor intent |
-| Explore/no-results | no-results | Chưa có tác phẩm phù hợp. | Xóa tìm kiếm → clear controlled query |
+| Explore/no-results, trong màn Tìm | no-results | Không tìm thấy kết quả | Xóa tìm kiếm → clear controlled query |
 | Desk/empty | first-draft | Một trang dành riêng cho những điều bạn muốn viết. | Viết bản thảo đầu tiên → sample editor intent |
 | Desk/no-results | no-results | Chưa có tác phẩm trong kết quả này. | Xóa tìm kiếm → clear controlled query |
 
@@ -39,7 +39,7 @@ Slot 176dp khi content width <400dp, 240dp khi rộng hơn, tự co nếu hẹp 
 tỷ lệ 512:427 với sai số làm tròn 1px; không crop. Font multiplier 2 không phóng ảnh.
 Khoảng cách dùng `VinkDimens.Space3/4`; không thêm token/font/theme.
 
-Interaction: không auto-focus; query/selection/composition giữ owner qua region/theme.
+Interaction: mở kịch bản không auto-focus (người đọc bấm Tìm kiếm thì con trỏ vào ô); query/selection/composition giữ owner qua region/theme.
 CTA click/Enter/Space dùng VinkButton hiện hữu; clear là hành động có chủ ý, không gửi server.
 Ảnh không có tên accessibility; ảnh loading/failed vẫn giữ câu và nút. Không animation mới.
 Cuộn và safe drawing/IME inset do DiagnosticHost sở hữu, không thêm inset bên trong.

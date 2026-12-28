@@ -16,8 +16,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.*
-import vink.patterns.Author
-import vink.patterns.WorkCard
 import vink.ui.*
 
 @OptIn(ExperimentalTestApi::class)
@@ -34,7 +32,7 @@ class ParityTest {
                 }
             }
         }
-        for ((id, route) in listOf("screen.explore" to "#screen.reader/default", "screen.desk" to "#screen.reader/street")) {
+        for ((id, route) in listOf("screen.explore" to "#screen.reader/street", "screen.desk" to "#screen.reader/street")) {
             runOnIdle { entry = id; events.clear() }
             onAllNodesWithText(VinkFixture.TITLE.removePrefix("[Mẫu] ")).assertCountEquals(1)
             onNode(hasText(VinkFixture.TITLE.removePrefix("[Mẫu] ")) and hasClickAction())
@@ -43,16 +41,6 @@ class ParityTest {
                 .performKeyInput { pressKey(Key.Enter) }
             runOnIdle { assertEquals(listOf("screen → $route (sample)"), events) }
         }
-    }
-
-    @Test fun unsafeWorkLinkKeepsTheHeadingWithoutAnAction() = runComposeUiTest {
-        setContent {
-            VinkTheme(VinkPreferences()) {
-                WorkCard("Nhan đề", Author("Tác giả", null, ""), "javascript:bad", { fail() }, true)
-            }
-        }
-        onNodeWithText("Nhan đề").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        onAllNodes(hasClickAction()).assertCountEquals(0)
     }
 
     @Test fun resizeKeepsEditorFocusSelectionAndLineBreaks() = runComposeUiTest {

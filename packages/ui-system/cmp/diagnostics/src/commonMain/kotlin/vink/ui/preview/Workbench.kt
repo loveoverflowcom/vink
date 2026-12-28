@@ -141,15 +141,17 @@ class PreviewModel(initial: PreviewConfig = PreviewConfig()) {
     }
 }
 
-/** Case- and diacritic-insensitive key: "Màu" matches "mau", Đ matches D. */
-fun fold(text: String): String = buildString {
-    val groups = listOf("àáảãạăằắẳẵặâầấẩẫậ", "èéẻẽẹêềếểễệ", "ìíỉĩị", "òóỏõọôồốổỗộơờớởỡợ", "ùúủũụưừứửữự", "ỳýỷỹỵ", "đ")
-    for (c in nfc(text).lowercase()) {
-        if (c in '\u0300'..'\u036f') continue
-        val group = groups.indexOfFirst { c in it }
-        append(if (group >= 0) "aeiouyd"[group] else c)
-    }
+private val markedLetters = listOf("àáảãạăằắẳẵặâầấẩẫậ", "èéẻẽẹêềếểễệ", "ìíỉĩị", "òóỏõọôồốổỗộơờớởỡợ", "ùúủũụưừứửữự", "ỳýỷỹỵ", "đ")
+
+/** The plain letter behind a lowercase one; null for a combining mark. */
+internal fun foldLetter(c: Char): Char? {
+    if (c in '\u0300'..'\u036f') return null
+    val group = markedLetters.indexOfFirst { c in it }
+    return if (group >= 0) "aeiouyd"[group] else c
 }
+
+/** Case- and diacritic-insensitive key: "Màu" matches "mau", Đ matches D. */
+fun fold(text: String): String = buildString { for (c in nfc(text).lowercase()) foldLetter(c)?.let(::append) }
 
 /** Host reports its actual font boundary rather than claiming desktop fonts on mobile. */
 data class LoadedFonts(val fonts: vink.ui.VinkFonts, val status: String, val loaded: List<String>)

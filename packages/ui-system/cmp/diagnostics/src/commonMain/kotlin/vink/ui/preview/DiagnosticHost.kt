@@ -85,10 +85,11 @@ fun DiagnosticHost(model: PreviewModel) {
                 }
             }
             var rail by remember { mutableStateOf<RailPreference?>(null) }
+            var childScreen by remember { mutableStateOf(false) }
             BoxWithConstraints(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.BgPage])
                 .safeDrawingPadding().imePadding()) {
                 val window = WindowClass.fromDp(maxWidth.value.toDouble())
-                val layout = if (current == null) NavLayout.BarHidden else NavLayout.resolve(window, NavContext(), rail)
+                val layout = if (current == null) NavLayout.BarHidden else NavLayout.resolve(window, NavContext(hideBar = childScreen), rail)
                 VinkAdaptiveScaffold(
                     layout = layout,
                     rail = {
@@ -99,12 +100,15 @@ fun DiagnosticHost(model: PreviewModel) {
                     },
                     bar = { VinkBottomNavigation(sampleDestinations, current?.key, navigate) },
                 ) {
-                    // Give the paper, desk list and account form the remaining viewport above the bar.
+                    // Give the paper, work lists and account form the remaining viewport above the bar.
                     val bounded = !controls && maxHeight >= 480.dp && (
                         entry.id == "screen.editor" || entry.id == "screen.me" ||
-                            (entry.id == "screen.desk" && config.scenario in listOf("default", "long"))
+                            (entry.id in listOf("screen.explore", "screen.desk") && config.scenario in listOf("default", "long"))
                     )
-                    val scroll = rememberScrollState()
+                    // A child screen scrolls on its own, so leaving it finds the page where it was.
+                    val page = rememberScrollState()
+                    val child = key(childScreen) { rememberScrollState() }
+                    val scroll = if (childScreen) child else page
                     Column(
                         Modifier.fillMaxSize().then(if (bounded) Modifier else Modifier.verticalScroll(scroll))
                             .padding(
@@ -137,7 +141,9 @@ fun DiagnosticHost(model: PreviewModel) {
                             })
                         }
                         // One call site across size, appearance and inspector changes.
-                        Specimen(entry.id, config.scenario, accountChoice)
+                        CompositionLocalProvider(LocalChildScreen provides { childScreen = it }) {
+                            Specimen(entry.id, config.scenario, accountChoice)
+                        }
                         if (controls) {
                             VinkText("Hoạt động: ${config.hostActive} · Giảm chuyển động hệ thống: ${config.systemReducedMotion}", role = TypeRole.Caption, modifier = Modifier.testTag("host-activity"))
                             VinkText("Đồng hồ ${VinkFixture.CLOCK} · seed ${VinkFixture.SEED}", role = TypeRole.Caption)

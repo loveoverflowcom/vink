@@ -71,19 +71,6 @@ private fun LiteraryRow(
 }
 
 @Composable
-fun WorkCard(
-    title: String, author: Author, href: String, onNavigate: (String) -> Unit, narrow: Boolean,
-    excerpt: String? = null,
-) {
-    LiteraryRow(title, href, "Đọc tác phẩm", onNavigate) {
-        if (!excerpt.isNullOrBlank()) VinkText(excerpt, role = TypeRole.Excerpt)
-        Box(Modifier.padding(top = VinkDimens.Space2)) {
-            WorkByline(author, narrow, AvatarSize.List)
-        }
-    }
-}
-
-@Composable
 fun ReaderHeader(title: String, author: Author, narrow: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
         VinkHeading(title, HeadingLevel.H1, role = if (narrow) TypeRole.Headline else TypeRole.Display)

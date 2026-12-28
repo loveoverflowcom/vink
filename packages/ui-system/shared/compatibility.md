@@ -5,6 +5,10 @@ Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giớ
 Token source hiện hành 0.10.0, catalog 0.14.0, API admission map 0.7.0. Package nội bộ chưa phát
 hành registry.
 
+Hàng bài phẳng CMP (#1347): `:patterns` bỏ `WorkCard`, thêm `WorkRow` với `WorkSummary`, `WorkStats` và `markMatches`; `:ui`
+thêm `SkeletonShape.WorkRow(rows)`. `VinkAvatar` giữ chữ tắt ở giữa khi cỡ chữ hệ thống lớn, hình ở 100% không đổi. Chỉ mẫu và
+kiểm thử trong repo gọi `WorkCard`, đã chuyển. Leptos, token và catalog không đổi.
+
 Component dùng chung (#1369, catalog 0.14.0): Web thêm `Tabs`/`TabItem`, `LinkButton` và `ConfirmDialog`;
 ba entry `action.tabs`, `action.link-button`, `state.confirm-dialog` có CMP `unsupported`. Đổi phá vỡ, chỉ
 ở Leptos và mọi nơi gọi trong repo đã chuyển: `Button` bỏ `role`, `selected`, `tab_index` (dùng `Tabs`);
