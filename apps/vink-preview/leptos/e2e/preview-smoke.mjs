@@ -962,6 +962,7 @@ async function components(page) {
   await page.click('.vk-ui-field__control[data-search] .vk-ui-icon-button');
   const cleared = await page.eval(`[document.getElementById('search').value, document.activeElement.id]`);
   check(cleared[0] === '' && cleared[1] === 'search', 'SearchField: clear empties the value and returns focus');
+  check((await page.log()).includes('search → xóa'), 'SearchField: clear tells the host');
 
   await page.open('field.checkbox');
   await page.click('#agree + .vk-ui-choice__label');

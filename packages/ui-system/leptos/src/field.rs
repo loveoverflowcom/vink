@@ -1655,7 +1655,7 @@ mod tests {
     }
 
     /// #1367 AC-02: a prop the component ignores would still compile at the call site.
-    /// `submit_at_end` only moves the button (see above); callbacks need a browser.
+    /// `submit_at_end` only moves the button (see above); browser checks cover the callbacks.
     #[test]
     fn every_search_prop_reaches_the_markup() {
         macro_rules! shows {
