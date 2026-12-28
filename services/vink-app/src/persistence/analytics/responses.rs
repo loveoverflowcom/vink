@@ -193,7 +193,7 @@ async fn comment_days(
 /// The public comments of one day range (`$1`..`$2`; `$3`, `$4` its instants; `$5` the Vietnam
 /// offset in seconds), one row per day, zeros included. Public is the discussion's actor-free rule
 /// (approved and not removed: `AUTHOR_METRICS_SQL`), on works readable now (ANL-10). A reply
-/// counts even when its root is gone, as the work page counts it. An older snapshot never
+/// by a member counts even under a bot work or when its root is gone. An older snapshot never
 /// replaces a newer row.
 pub const COMMENT_DAYS_SQL: &str = "
 INSERT INTO analytics_comment_days (day, roots, replies, computed_at)
@@ -204,6 +204,7 @@ SELECT g.day::date, coalesce(c.roots, 0), coalesce(c.replies, 0), statement_time
              count(*) FILTER (WHERE c.kind = 'root')::bigint AS roots,
              count(*) FILTER (WHERE c.kind = 'reply')::bigint AS replies
         FROM comments c
+        JOIN analytics_members m ON m.id = c.author_id
         JOIN discussion_threads t ON t.id = c.thread_id
         JOIN readable_work_publications p ON p.work_id = t.work_id
        WHERE c.review = 'approved' AND c.removal IS NULL
@@ -215,13 +216,16 @@ ON CONFLICT (day) DO UPDATE
  WHERE analytics_comment_days.computed_at <= EXCLUDED.computed_at";
 
 /// Both candidate tables at one snapshot (`$1` = K), after the caller cleared them; returns the
-/// rows stored per table. Thấm: selected rows on the revision the readable publication points
-/// at, as the work page counts them. Comments: the public roots and replies of the work's thread.
+/// rows stored per table. Filter once before both limits. Thấm counts selected rows on the
+/// current public revision. Comments count public roots and replies of the work's thread.
 /// Ties rank by work id ascending, the order of [`crate::domain::analytics::top::rank`].
 pub const TOP_SQL: &str = "
-WITH endorsed AS (
+WITH eligible AS MATERIALIZED (
+    SELECT work_id, revision_id FROM analytics_member_publications
+),
+endorsed AS (
     SELECT p.work_id, p.revision_id, count(*)::bigint AS value
-      FROM readable_work_publications p
+      FROM eligible p
       JOIN work_endorsements e
         ON e.work_id = p.work_id AND e.revision_id = p.revision_id AND e.selected
      GROUP BY p.work_id, p.revision_id
@@ -233,7 +237,7 @@ commented AS (
            count(*) FILTER (WHERE c.kind = 'root')::bigint AS roots,
            count(*) FILTER (WHERE c.kind = 'reply')::bigint AS replies,
            count(*)::bigint AS value
-      FROM readable_work_publications p
+      FROM eligible p
       JOIN discussion_threads t ON t.work_id = p.work_id
       JOIN comments c ON c.thread_id = t.id AND c.review = 'approved' AND c.removal IS NULL
      GROUP BY t.work_id
@@ -296,13 +300,13 @@ pub struct ResponsesRead {
     pub candidates: Vec<TopCandidate>,
 }
 
-/// Every candidate with its title when still eligible: readable now (the owner's predicate covers
-/// a hidden, withdrawn or deleted work and a deleted account), and for Thấm on the same public
-/// revision. One statement over at most 2·K rows; no saved work, no view count.
+/// A title is visible only for a readable work by a member and, for Thấm, on the same
+/// public revision. Retain ineligible slots for top::exact, even for pre-upgrade candidates.
+/// One statement over at most 2·K rows; no saved work, no view count.
 pub const TOP_READ_SQL: &str = "
 SELECT t.board, t.rank, t.work_id, t.value, t.roots, t.replies, r.title
   FROM analytics_top_works t
-  LEFT JOIN readable_work_publications p
+  LEFT JOIN analytics_member_publications p
          ON p.work_id = t.work_id
         AND (t.revision_id IS NULL OR p.revision_id = t.revision_id)
   LEFT JOIN revisions r ON r.id = p.revision_id

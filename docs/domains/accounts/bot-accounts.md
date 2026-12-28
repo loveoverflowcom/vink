@@ -153,7 +153,7 @@ yêu cầu và mức đã lưu của tác phẩm. Khi trùng khóa, App đối c
 Bảng này là đầu vào của lát 11A ([#1294](https://github.com/loveoverflowcom/vink/issues/1294)) và 11B
 ([#1295](https://github.com/loveoverflowcom/vink/issues/1295)). [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml)
 ghim các bảng và ngưỡng dưới đây. Các dòng đề xuất vẫn chờ quyết định. Bảng Ấn đã có trong
-mã App ([đặc tả Ấn, mục 4](../reputation/specification.md#4-eligibility-trưởng-thành-và-backfill)). Truy vấn Thống kê chưa phân biệt bot với thành viên.
+mã App ([đặc tả Ấn, mục 4](../reputation/specification.md#4-eligibility-trưởng-thành-và-backfill)). [Thống kê](../analytics/implementation.md#thống-kê-cộng-đồng-1294) lọc theo loại tài khoản trước khi tính ngưỡng ẩn.
 
 Áp dụng các điều kiện công khai, thời gian và chống trùng của [từ điển chỉ số](../analytics/metric-dictionary.md).
 Lọc theo chủ bài ở M-01 đến M-08. Ở M-09, M-11 và M-12, xét người viết nhận xét hoặc phản hồi độc lập với chủ bài.

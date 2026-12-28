@@ -613,3 +613,109 @@ async fn the_groups_migration_rolls_back_and_reapplies_over_populated_data(pool:
     pass_at(&pool, NOW).await;
     assert_eq!(assert_converged(&pool).await, before);
 }
+
+/// Even hundreds of published bot works with views cannot help a cell pass ANL-03.
+/// Compare every retained group, atom and window with the same corpus minus those pointers.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn bot_works_do_not_open_cells_or_change_windows_even_after_republication(pool: PgPool) {
+    use vink_app::domain::analytics::disclosure::{ViewsCell, disclose_views};
+    load(&pool, SMALL).await;
+    let bot = super::analytics_fixture::bot(&pool).await;
+    sqlx::query("UPDATE works SET owner_id = $1 WHERE id::text < '8'")
+        .bind(bot)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Three new days beyond the fixture anchor. Pick five works by two members
+    // and a sixth by a third member, then add every bot work to every day.
+    sqlx::query(
+        "WITH authors AS (
+             SELECT owner_id, array_agg(work_id ORDER BY work_id) AS ids
+               FROM readable_work_publications JOIN works ON id = work_id
+              WHERE owner_id <> $1 GROUP BY owner_id HAVING count(*) >= 3
+              ORDER BY owner_id LIMIT 3
+         ), numbered AS (
+             SELECT row_number() OVER (ORDER BY owner_id)::int AS n, ids FROM authors
+         ), samples(d, per_author) AS (
+             VALUES (1, ARRAY[2,1,1]), (2, ARRAY[3,2,0]), (3, ARRAY[2,2,1])
+         )
+         INSERT INTO work_view_days (work_id, day, views)
+         SELECT w.id, date '2026-12-10' + d, 7
+           FROM works w JOIN readable_work_publications p ON p.work_id = w.id
+          CROSS JOIN samples
+          WHERE w.owner_id = $1 OR EXISTS (
+             SELECT FROM numbered WHERE w.id = ANY(ids[1:per_author[n]]))",
+    )
+    .bind(bot)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let end = NOW + time::Duration::days(3);
+    let snapshot = async || {
+        pass_at(&pool, end).await;
+        let windows = analytics::read_content(&pool, &windows(period::day_of(end)), 2000)
+            .await
+            .unwrap()
+            .windows;
+        (rollup(&pool).await, windows)
+    };
+    let mixed = snapshot().await;
+    for (offset, works, authors, visible) in [(1, 4, 3, false), (2, 5, 2, false), (3, 5, 3, true)] {
+        let day = period::day_of(NOW) + time::Duration::days(offset);
+        assert_eq!(mixed.0.site[&day], (7 * works, works, authors));
+        let cell = |(v, w, a): Sums| ViewsCell {
+            views: v as u64,
+            works: w as u64,
+            authors: a as u64,
+        };
+        let groups: Vec<_> = mixed
+            .0
+            .forms
+            .iter()
+            .filter(|((d, _), _)| *d == day)
+            .map(|((_, key), value)| (*key, cell(*value)))
+            .collect();
+        assert_eq!(
+            disclose_views(cell(mixed.0.site[&day]), &groups)
+                .unwrap()
+                .total_visible(),
+            visible
+        );
+    }
+    let removed = sqlx::query(
+        "DELETE FROM publications p USING works w WHERE p.work_id = w.id AND w.owner_id = $1",
+    )
+    .bind(bot)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert!(removed > 100);
+    assert_eq!(mixed, snapshot().await);
+    // Restore the pointers through the normal human-approval guard.
+    sqlx::query(
+        "INSERT INTO work_revision_moderation
+             (work_id, revision_id, decision_version, moderation, provenance_kind, admin_actor,
+              admin_verdict, admin_reason, review_level)
+         SELECT w.id, wp.pointer_revision_id, 2, 'approved', 'admin',
+                (SELECT id FROM principals WHERE kind = 'member' ORDER BY id LIMIT 1),
+                'approve', 'Duyệt mẫu', 'moderator'
+           FROM works w JOIN work_publications wp ON wp.work_id = w.id
+          WHERE w.owner_id = $1 AND wp.pointer_revision_id IS NOT NULL",
+    )
+    .bind(bot)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let restored = sqlx::query(
+        "INSERT INTO publications (work_id, revision_id, generation, published_at, metadata_snapshot_id)
+         SELECT w.id, wp.pointer_revision_id, 3, now(), m.id
+           FROM works w JOIN work_publications wp ON wp.work_id = w.id
+           LEFT JOIN work_metadata_snapshots m ON m.work_id = w.id
+          WHERE w.owner_id = $1 AND wp.pointer_revision_id IS NOT NULL",
+    ).bind(bot).execute(&pool).await.unwrap().rows_affected();
+    assert_eq!(restored, removed);
+    assert_eq!(mixed, snapshot().await);
+}

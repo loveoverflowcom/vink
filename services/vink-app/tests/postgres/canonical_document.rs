@@ -413,6 +413,7 @@ async fn cutover_converts_retired_drafts_exactly_once(pool: PgPool) {
             PUBLIC_AUTHOR_ACCOUNT_KIND_MIGRATION,
             WORK_REJECTION_KIND_MIGRATION,
             BOT_SUBMISSION_MIGRATION,
+            ANALYTICS_MEMBERS_MIGRATION,
         ]
     );
     let (title, document, version) = stored(&pool, WorkId::from_uuid(work)).await;
