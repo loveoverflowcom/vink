@@ -215,9 +215,6 @@ pub(super) fn RegistrationForm(
                         </div>
                     </Show>
                     <AuthAccountSwitch to_login=true switch />
-                    {(!is_reader && crate::api::legal_pages_open()).then(|| view! {
-                        <p class="vk-auth-consent">"Khi tạo tài khoản, bạn đồng ý với"</p>
-                    })}
                 </form>
             }
             .into_any()

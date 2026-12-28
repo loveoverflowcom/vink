@@ -86,8 +86,8 @@ pub(crate) fn password_recovery_open() -> bool {
     }
 }
 
-/// Whether this deployment shows the drafts of the terms and the privacy policy (#1238). Their
-/// text waits for approval, so the pages answer 404 and no link names them until it is on.
+/// The App and CSR builder emit the same marker unless drafts are disabled (#1238).
+/// An older shell without the marker must keep its original visibility during hydration.
 pub(crate) fn legal_pages_open() -> bool {
     #[cfg(feature = "ssr")]
     {
@@ -96,7 +96,7 @@ pub(crate) fn legal_pages_open() -> bool {
     #[cfg(all(feature = "browser", not(feature = "ssr")))]
     {
         document()
-            .query_selector("meta[name='vink-legal-draft']")
+            .query_selector("meta[name='vink-legal-draft'][content='enabled']")
             .ok()
             .flatten()
             .is_some()

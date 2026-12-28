@@ -1085,7 +1085,7 @@
       {
         "owner": "apps/vink-web/src/account/forms/email.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#account-email #password-register #password-register-submit #registration-resend-note #registration-verify #registration-verify-submit .vk-account-email-value .vk-account-setting-badge--verified .vk-account-setting-value .vk-auth-consent .vk-code-row .vk-registration-reverify .vk-registration-reverify__email .vk-registration-reverify__lead .vk-registration-reverify__title"
+        "families": "#account-email #password-register #password-register-submit #registration-resend-note #registration-verify #registration-verify-submit .vk-account-email-value .vk-account-setting-badge--verified .vk-account-setting-value .vk-code-row .vk-registration-reverify .vk-registration-reverify__email .vk-registration-reverify__lead .vk-registration-reverify__title"
       },
       {
         "owner": "apps/vink-web/src/appearance.rs",

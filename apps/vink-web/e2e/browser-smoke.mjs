@@ -5512,7 +5512,6 @@ async function discussionPhase(page) {
 async function appearanceShellPhase(page) {
   await adaptiveShell(page);
   await bottomNavigationRegression(page);
-  await legalClosed(page, { args, check });
   // The nav matrix persists its last page-theme choice; later main steps start from the
   // system preference that adaptiveShell restored, not from a leaked explicit theme.
   await page.viewport(1440, 900);
@@ -8152,6 +8151,7 @@ try {
   else if (args.phase === 'comment-lifecycle') await commentLifecycle(page, {args, check});
   else if (args.phase === 'comment-keyboard-viewport') await commentKeyboardViewport(page, {args, check});
   else if (args.phase === 'appearance-shell') await appearanceShellPhase(page);
+  else if (args.phase === 'legal-closed') await legalClosed(page, { args, check });
   else if (args.phase === 'legal-guest') await legalGuest(page, { args, check, textContrast });
   else if (args.phase === 'legal-member') await legalMember(page, { args, check });
   else if (args.phase === 'time-surfaces') {
