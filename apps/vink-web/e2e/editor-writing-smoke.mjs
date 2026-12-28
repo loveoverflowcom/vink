@@ -1,4 +1,34 @@
+import { checkWindowListeners, windowListeners } from '../../../packages/ui-system/leptos/e2e/overlay-listeners.mjs';
 import { focusMarkerRect } from './editor-paper-first-smoke.mjs';
+
+// #1368: measure the idle editor too. A leak on mount would be invisible to a
+// before/after comparison around a single hover.
+async function editorOverlayListeners(page, check) {
+  const move = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await move(1, 1);
+  await page.eval('document.activeElement.blur()');
+  const closed = `!document.querySelector('[role=tooltip]:not([hidden]), [role=menu]:not([hidden]), dialog[open]')`;
+  await page.waitFor(closed, 'editor with all overlays closed');
+  const idle = await windowListeners(page);
+  const tips = await page.eval(`document.querySelectorAll('.vk-editor [role=tooltip]').length`);
+  // The shell and the editor layout each own a resize listener. CodeMirror
+  // observes both resize and scroll for its viewport.
+  check(tips >= 4 && idle.pointerdown === 0 && idle.resize === 3 && idle.scroll === 1,
+    `#1368 ${tips} editor tooltips mounted, no overlay listeners at rest: ${JSON.stringify(idle)}`);
+
+  const points = await page.eval(`['md-bold', 'md-italic', 'md-link', 'md-find'].map(id => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return { id, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })`);
+  for (const { id, x, y } of points) {
+    await move(x, y);
+    check(await page.eval(`!document.getElementById('${id}-tooltip').hidden`), `#1368 hover reached ${id}`);
+  }
+  await checkWindowListeners(page, check, idle, 'tooltip', '#1368 only the last hovered control listens');
+  await move(1, 1);
+  await page.waitFor(closed, 'editor tips closed after rapid hover');
+  await checkWindowListeners(page, check, idle, 'closed', '#1368 no listeners left after rapid hover');
+}
 
 // #1141: one editor for the H1 and body. Real App/PostgreSQL, synthetic input via CDP.
 export async function editorWriting(page, { args, check, setEditorScene, captureEditorScene }) {
@@ -13,6 +43,7 @@ export async function editorWriting(page, { args, check, setEditorScene, capture
   await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'writing desk');
   await page.click('#create-draft'); await page.waitFor(ready, 'writing editor');
+  await editorOverlayListeners(page, check);
   const source = '# ' + title + '\n\n' + body;
   await page.typeInBody(source);
   await page.click('#save'); await page.waitStatus('saved');
