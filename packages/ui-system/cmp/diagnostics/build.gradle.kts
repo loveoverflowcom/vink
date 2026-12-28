@@ -82,7 +82,10 @@ kotlin {
                 }
             }
             minSdk = libs.versions.android.min.get().toInt()
-            withHostTest {}
+            // commonTest decodes real WebP pixels with ImageDecoder or BitmapFactory.
+            withDeviceTestBuilder { sourceSetTreeName = "test" }.configure {
+                instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            }
             androidResources.enable = true
             compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
         }
@@ -104,7 +107,12 @@ kotlin {
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         val skiaMain by creating { dependsOn(commonMain.get()) }
-        if (nativeTargets) named("iosMain") { dependsOn(skiaMain) }
+        if (nativeTargets) {
+            named("iosMain") { dependsOn(skiaMain) }
+            named("androidDeviceTest") {
+                dependencies { implementation(libs.androidx.test.runner) }
+            }
+        }
         val desktopMain by getting {
             dependsOn(skiaMain)
             dependencies { implementation(compose.desktop.currentOs) }

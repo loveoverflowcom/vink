@@ -41,3 +41,4 @@ wire-compiler = { module = "com.squareup.wire:wire-compiler", version.ref = "wir
 wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }

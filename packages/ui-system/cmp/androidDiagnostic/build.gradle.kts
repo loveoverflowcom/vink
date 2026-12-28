@@ -38,6 +38,6 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
