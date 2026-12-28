@@ -20,12 +20,9 @@ plugins {
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
 if (nativeTargets) apply(plugin = "com.android.library")
 
-val ktorVersion = "3.6.2"
-
 // Use the compiler only at build time. Limit generation to Reader and its transitive types.
-val wireVersion = "7.2.2"
 val wireCompiler by configurations.creating { isCanBeConsumed = false }
-dependencies { wireCompiler("com.squareup.wire:wire-compiler:$wireVersion") }
+dependencies { wireCompiler(libs.wire.compiler) }
 
 val contract = layout.projectDirectory.dir("../../../services/vink-app/contracts/http/v1")
 val generateReaderProtos by tasks.registering(JavaExec::class) {
@@ -65,21 +62,21 @@ kotlin {
     sourceSets {
         commonMain { kotlin.srcDir(generateReaderProtos) }
         commonMain.dependencies {
-            implementation("com.squareup.wire:wire-runtime:$wireVersion")
-            implementation("io.ktor:ktor-client-core:$ktorVersion")
-            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation(libs.wire.runtime)
+            implementation(libs.ktor.client.core)
+            api(libs.coroutines.core)
             api(project(":core"))
             implementation(project(":ui"))
             implementation(libs.jetbrains.markdown)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+            implementation(libs.coroutines.test)
         }
         for (target in listOfNotNull("desktopMain", if (nativeTargets) "androidMain" else null)) {
             getByName(target).apply {
                 kotlin.srcDir("src/okHttpMain/kotlin")
-                dependencies { implementation("io.ktor:ktor-client-okhttp:$ktorVersion") }
+                dependencies { implementation(libs.ktor.client.okhttp) }
             }
         }
         // Desktop and iOS decode pictures with the Skia codec Compose already ships there.
@@ -88,7 +85,7 @@ kotlin {
         if (nativeTargets) {
             iosMain {
                 kotlin.srcDir("src/skiaMain/kotlin")
-                dependencies { implementation("io.ktor:ktor-client-darwin:$ktorVersion") }
+                dependencies { implementation(libs.ktor.client.darwin) }
             }
             iosTest { kotlin.srcDir("src/skiaTest/kotlin") }
         }

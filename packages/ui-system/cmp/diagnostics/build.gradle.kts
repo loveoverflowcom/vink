@@ -88,7 +88,7 @@ kotlin {
             implementation(compose.components.resources)
             api(project(":ui"))
             api(project(":patterns"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation(libs.coroutines.core)
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         val skiaMain by creating { dependsOn(commonMain.get()) }
