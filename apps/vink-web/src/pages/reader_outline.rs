@@ -2,6 +2,7 @@
 //! Only the renderer knows which source headings became anchors.
 use leptos::prelude::*;
 use vink_patterns::markdown::Section;
+use vink_ui::{Button, ButtonVariant};
 
 #[derive(Clone, Copy)]
 pub(super) struct Contents {
@@ -78,8 +79,8 @@ impl Contents {
             view! {
                 <aside data-nosnippet="" class="vk-read-rail">
                     <div>
-                        <button type="button" aria-expanded=move || (!self.folded.get()).to_string()
-                            on:click=move |_|self.folded.update(|v|*v = !*v)>"Mục lục"</button>
+                        <Button variant=ButtonVariant::Text expanded=Signal::derive(move || !self.folded.get())
+                            on_press=move |_|self.folded.update(|v|*v = !*v)>"Mục lục"</Button>
                         <div hidden=move || self.folded.get()>{self.links()}</div>
                     </div>
                 </aside>
@@ -95,18 +96,19 @@ impl Contents {
         };
         (self.count()>0).then(||view!{
             <div data-nosnippet="" class="vk-read-mobile">
-                <button id="read-toc-open" type="button" aria-haspopup="dialog"
-                    on:click=open>"Mục lục"<span>{format!("{} mục",self.count())}</span></button>
-                <button type="button" class="read-floating" hidden=move || !self.floating.get()
-                    aria-haspopup="dialog" on:click=open>
+                <Button id="read-toc-open" variant=ButtonVariant::Text has_popup="dialog"
+                    on_press=open>"Mục lục"<span>{format!("{} mục",self.count())}</span></Button>
+                <div class="read-floating" hidden=move || !self.floating.get()>
+                    <Button variant=ButtonVariant::Text has_popup="dialog" on_press=open>
                     <span class="vk-ui-visually-hidden">"Mục lục, "</span>
                     {move || self.sections.with_value(|s|s[self.active.get()].label.clone())}
-                </button>
+                    </Button>
+                </div>
                 <dialog node_ref=self.sheet id="read-toc-sheet" aria-label="Mục lục">
                     <div><strong>"Mục lục"</strong>
-                        <button type="button" aria-label="Đóng mục lục" on:click=move |_| {
+                        <Button variant=ButtonVariant::Text accessible_label=Signal::stored("Đóng mục lục".to_owned()) on_press=move |_| {
                             if let Some(sheet)=self.sheet.get_untracked(){sheet.close();}
-                        }>"×"</button>
+                        }>"×"</Button>
                     </div>
                     {self.links()}
                 </dialog>

@@ -202,6 +202,10 @@ pub fn Button(
     /// Confirmed state for a toggle action.
     #[prop(optional, into)]
     pressed: Option<Signal<bool>>,
+    /// The surrounding menu owns roving focus. A pressed choice is a radio item,
+    /// while a disclosure is an ordinary menu item.
+    #[prop(optional)]
+    menu_item: bool,
     /// Initial focus when this is the caller's preferred dialog action.
     #[prop(optional)]
     autofocus: bool,
@@ -255,7 +259,10 @@ pub fn Button(
                 aria-expanded=move || expanded.and_then(|value| value.try_get()).map(|value| value.to_string())
                 {..custom_attribute("popovertarget", popover_target.clone())}
                 aria-controls=controls.or(popover_target)
-                aria-pressed=move || pressed.and_then(|value| value.try_get()).map(|value| value.to_string())
+                role=menu_item.then_some(if pressed.is_some() { "menuitemradio" } else { "menuitem" })
+                tabindex=menu_item.then_some("-1")
+                aria-checked=move || pressed.filter(|_|menu_item).and_then(|v|v.try_get()).map(|v|v.to_string())
+                aria-pressed=move || pressed.filter(|_|!menu_item).and_then(|value| value.try_get()).map(|value| value.to_string())
                 autofocus=autofocus
                 aria-haspopup=move || has_popup.or_else(|| dialog_popup.filter(|show| show.get()).map(|_| "dialog"))
                 aria-label=move || accessible_label.and_then(|label| label.try_get())
@@ -580,6 +587,36 @@ mod tests {
             assert!(html.contains(needle), "{needle} in {html}");
             assert!(button.contains(needle), "{needle} in {button}");
         }
+    }
+
+    #[test]
+    fn menu_roles_apply_only_to_the_interactive_control() {
+        let choice = render(|| {
+            view! {
+                <Button menu_item=true pressed=Signal::stored(false)>"Mục"</Button>
+            }
+            .into_any()
+        });
+        let target = choice
+            .split("<button")
+            .nth(1)
+            .unwrap_or_default()
+            .split('>')
+            .next()
+            .unwrap_or_default();
+        for part in [
+            "role=\"menuitemradio\"",
+            "tabindex=\"-1\"",
+            "aria-checked=\"false\"",
+        ] {
+            assert!(target.contains(part), "{choice}");
+        }
+        assert!(!choice.contains("aria-pressed"));
+        let item = render(|| view! {<Button menu_item=true>"Thêm"</Button>}.into_any());
+        assert!(item.contains("role=\"menuitem\"") && !item.contains("aria-checked"));
+        let ordinary =
+            render(|| view! {<Button pressed=Signal::stored(true)>"B"</Button>}.into_any());
+        assert!(ordinary.contains("aria-pressed=\"true\"") && !ordinary.contains("menuitem"));
     }
 
     #[test]

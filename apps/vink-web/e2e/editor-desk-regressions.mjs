@@ -833,10 +833,10 @@ async function localStructure(page, { args, check }) {
   await replaceSource(page, original);
   const item = '#outline-jump-' + prefix.length;
   await page.waitFor(`document.querySelector('${item}')?.textContent === 'Bến cũ'`, 'chapter row');
-  await page.click('#editor-panel-outline .outline-fold');
+  await page.click('#editor-panel-outline .outline-fold button');
   check(await page.eval(`!document.querySelector('#outline-jump-${original.indexOf('### Thơ')}').checkVisibility()`),
     'collapse hides only descendants');
-  await page.click('#editor-panel-outline .outline-fold');
+  await page.click('#editor-panel-outline .outline-fold button');
   await page.eval(`document.querySelector('${item}').focus()`);
   await page.send('Input.dispatchKeyEvent', {type:'rawKeyDown', key:'F2', code:'F2', windowsVirtualKeyCode:113});
   await page.send('Input.dispatchKeyEvent', {type:'keyUp', key:'F2', code:'F2', windowsVirtualKeyCode:113});
@@ -860,11 +860,11 @@ async function localStructure(page, { args, check }) {
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
   await touchChoice(page, '#outline-more-' + moved.indexOf('## Bến cũ'));
   await page.waitFor("document.querySelector('.outline-actions')", 'touch opens the chapter actions');
-  await touchChoice(page, '.outline-actions button:nth-last-child(2)');
+  await touchChoice(page, '.outline-actions > .vk-ui-action:nth-last-child(2) button');
   await page.waitFor(`${SOURCE} === ${JSON.stringify(original)}`, 'touch move up preserves the subtree');
   await touchChoice(page, '#outline-more-' + prefix.length);
   await page.waitFor("document.querySelector('.outline-actions')", 'touch opens rename');
-  await touchChoice(page, '.outline-actions button:first-child');
+  await touchChoice(page, '.outline-actions > .vk-ui-action:first-child button');
   await page.waitFor("document.activeElement.id === 'outline-name'", 'rename ready');
   await page.send('Input.insertText', {text:'Bến mới'});
   await page.key('Enter');
@@ -878,8 +878,10 @@ async function localStructure(page, { args, check }) {
   check(await page.body() === moved, 'one Undo after touch move');
   await selectSource(page, 3);
   await page.click('#md-heading-tool');
-  await page.waitFor("document.querySelector('#md-choice-1[aria-checked=true]')", 'first H1 selected as title');
-  await page.click('#md-choice-2');
+  await page.waitFor("document.activeElement?.matches('#md-choice-1[role=menuitemradio][aria-checked=true]')", 'first H1 focused as title');
+  await page.key('ArrowDown');
+  await page.waitFor("document.activeElement?.matches('#md-choice-2[role=menuitemradio][aria-checked=false]')", 'keyboard focuses the next style without applying it');
+  await page.key('Enter');
   await page.waitFor("document.querySelector('.vk-title-loss button')", 'author can restore a demoted title');
   check(await page.body() === '#' + moved, 'changing the first H1 keeps its text');
   await page.click('.vk-title-loss button');

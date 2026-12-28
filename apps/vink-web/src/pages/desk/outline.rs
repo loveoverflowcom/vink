@@ -135,12 +135,12 @@ pub(super) fn LineStyle(
         let name = move || line_label(level, current.get().1).0;
         let checked = move || current.get().0 == level;
         view! {
-            <button type="button" id=format!("md-choice-{level}") role="menuitemradio"
-                aria-checked=move || checked().to_string() tabindex="-1"
-                class:active=move || active.get() == level
+            <Button variant=ButtonVariant::Text id=format!("md-choice-{level}") menu_item=true
+                pressed=Signal::derive(checked)
+                attr:data-active=move || (active.get()==level).then_some("true")
                 on:mousemove=move |_| active.set(level)
-                on:focus=move |_| active.set(level)
-                on:click=move |_| choose(level)>
+                on:focusin=move |_| active.set(level)
+                on_press=move |_| choose(level)>
                 <span class="vk-md-heading-menu__item" data-heading-level=level.to_string()>
                     {name}
                     {(level == 1).then(|| view! {<small>{move || if current.get().1 {
@@ -149,7 +149,7 @@ pub(super) fn LineStyle(
                 </span>
                 <code aria-hidden="true">{"#".repeat(level.into())}</code>
                 <span aria-hidden="true">{move || if checked() { "✓" } else { "" }}</span>
-            </button>
+            </Button>
         }
     };
     view! {
@@ -180,11 +180,11 @@ pub(super) fn LineStyle(
                     {entry(0)}
                     <Show when=move || current.get().1>{entry(1)}</Show>
                     {entry(2)}{entry(3)}{entry(4)}
-                    <button type="button" id="md-choice-8" role="menuitem" tabindex="-1"
-                        aria-expanded=move || expanded.get().to_string()
-                        class:active=move || active.get()==8 on:mousemove=move |_| active.set(8)
-                        on:focus=move |_| active.set(8)
-                        on:click=move |_| expanded.update(|v| *v = !*v)>"Cấp khác"<Icon name=IconName::ExpandMore /></button>
+                    <Button variant=ButtonVariant::Text id="md-choice-8" menu_item=true
+                        expanded=Signal::derive(move || expanded.get())
+                        attr:data-active=move || (active.get()==8).then_some("true")
+                        on:mousemove=move |_| active.set(8) on:focusin=move |_| active.set(8)
+                        on_press=move |_| expanded.update(|v| *v = !*v)>"Cấp khác"<Icon name=IconName::ExpandMore /></Button>
                     <Show when=move || expanded.get()>
                         <Show when=move || !current.get().1>{entry(1)}</Show>
                         {entry(5)}{entry(6)}
@@ -194,12 +194,12 @@ pub(super) fn LineStyle(
             {move || previous_title(body,former_title).map(|name| view!{
                 <div class="vk-title-loss" role="status">
                     {format!("“{name}” không còn là tên tác phẩm. Bài chưa có tên.")}
-                    <button type="button" on:click=move |_| {
+                    <Button variant=ButtonVariant::Text on_press=move |_| {
                         if let Some((generation,_)) = former_title.get_untracked() {
                             body.edit_outline(generation,"undo",0,"");
                             body.focus();
                         }
-                    }>"Hoàn tác"</button>
+                    }>"Hoàn tác"</Button>
                 </div>
             })}
         </div>
@@ -262,6 +262,7 @@ impl Controls {
 fn NameField(controls: Controls, current: String, hint: &'static str) -> impl IntoView {
     let initial = StoredValue::new(current.clone());
     let composition = StoredValue::new(false);
+    let draft = RwSignal::new(current);
     let finish = move |value: String, again: bool| {
         let Some((generation, from, action)) = controls.form.try_get_untracked().flatten() else {
             return;
@@ -284,11 +285,11 @@ fn NameField(controls: Controls, current: String, hint: &'static str) -> impl In
         }
     };
     view! {
-        <input id="outline-name" type="text" aria-label=hint placeholder=hint value=current
+        <div
             on:compositionstart=move |_|composition.set_value(true)
             on:compositionend=move |_|composition.set_value(false)
             // Closing the form can dispose its owner before the browser dispatches blur.
-            on:blur=move |ev| if composition.try_get_value()==Some(false){finish(event_target_value(&ev),false)}
+            on:focusout=move |ev| if composition.try_get_value()==Some(false){finish(event_target_value(&ev),false)}
             on:keydown=move |ev| {
                 if ev.is_composing() || composition.get_value() {return;}
                 match ev.key().as_str() {
@@ -311,7 +312,11 @@ fn NameField(controls: Controls, current: String, hint: &'static str) -> impl In
                     }
                     _=>()
                 }
-            }/>
+            }>
+            <vink_ui::TextField id="outline-name" label=hint value=Signal::derive(move || draft.get())
+                variant=vink_ui::FieldVariant::FloatingTonal
+                on_input=move |edit:vink_ui::TextInput| draft.set(edit.value) />
+        </div>
     }
 }
 
@@ -348,11 +353,11 @@ pub(super) fn OutlinePanel(
                 <div class="outline-title">
                     <small>"Bài chưa có tên"</small>
                     <Show when=move || c.form.get().is_some_and(|(_,_,a)|a=="title") fallback=move || view!{
-                        <button type="button" id="outline-title" on:click=move |_| c.begin(generation(),0,"title")>"Đặt tên tác phẩm"</button>
+                        <Button variant=ButtonVariant::Text id="outline-title" on_press=move |_| c.begin(generation(),0,"title")>"Đặt tên tác phẩm"</Button>
                         {move || previous_title(body,former_title).map(|name| view!{
-                            <button type="button" on:click=move |_| {
+                            <Button variant=ButtonVariant::Text on_press=move |_| {
                                 if let Some((g,_))=former_title.get_untracked() {c.apply(g,0,"undo","");}
-                            }>{format!("Dùng lại “{name}” làm tên")}</button>
+                            }>{format!("Dùng lại “{name}” làm tên")}</Button>
                         })}
                     }>
                         <NameField controls=c current=String::new() hint="Tên tác phẩm" />
@@ -380,7 +385,7 @@ pub(super) fn OutlinePanel(
                 }.into_any()
             }}
             <Show when=adding fallback=move || view!{
-                <button type="button" id="outline-append" on:click=move |_| c.begin(generation(),0,"append")>"+ Thêm chương"</button>
+                <Button variant=ButtonVariant::Text id="outline-append" on_press=move |_| c.begin(generation(),0,"append")>"+ Thêm chương"</Button>
             }>
                 <NameField controls=c current=String::new() hint="Tên chương" />
                 <small>"Enter để thêm tiếp, Esc để dừng"</small>
@@ -471,8 +476,8 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
         <div class="vk-editor-outline__entry" class:outline-title=is_title style=format!("--outline-indent:{indent}")>
             {is_title.then(|| view!{<small>"Tên tác phẩm"</small>})}
             <div class="outline-row" draggable=editable.to_string()
-                class:before=move || c.target.get()==Some((from,false))
-                class:after=move || c.target.get()==Some((from,true))
+                class=("before",move || c.target.get()==Some((from,false)))
+                class=("after",move || c.target.get()==Some((from,true)))
                 on:pointerdown=move |ev|mouse.set_value(ev.pointer_type()=="mouse")
                 on:dragstart=move |ev| {
                     if !editable || !mouse.get_value(){ev.prevent_default();return;}
@@ -501,10 +506,13 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
                     ev.prevent_default();ev.stop_propagation();
                 }>
                 {has_children.then(||view!{
-                    <button type="button" class="outline-fold" aria-expanded=move || (!folded.get()).to_string()
-                        aria-label=format!("Thu hoặc mở {text}") on:click=move |_|folded.update(|f|*f = !*f)>
-                        <Icon name=IconName::ExpandMore size=IconSize::Small />
-                    </button>
+                    <span class="outline-fold">
+                        <Button variant=ButtonVariant::Text expanded=Signal::derive(move || !folded.get())
+                            accessible_label=Signal::stored(format!("Thu hoặc mở {text}"))
+                            on_press=move |_| folded.update(|f| *f = !*f)>
+                            <Icon name=IconName::ExpandMore size=IconSize::Small />
+                        </Button>
+                    </span>
                 })}
                 <Button variant=ButtonVariant::Text id=format!("outline-jump-{from}")
                     attr:aria-current=move || c.body.outline.with(|s|(s.active_from==Some(from)).then_some("location"))
@@ -516,22 +524,26 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
                 </Button>
                 {(level==2 && root).then(||view!{<small class="outline-count" aria-label=format!("{words} từ")>{words}</small>})}
                 {root.then(||view!{
-                    <button type="button" class="outline-more" id=format!("outline-more-{from}")
-                        aria-label=more
-                        aria-expanded=move || editable.then(||menu().to_string())
-                        on:click=move |_|{
-                            if is_title {c.begin(generation,from,"rename");}
-                            else {c.menu.update(|m|*m=(*m!=Some(from)).then_some(from));}
-                        }>{if is_title {"✎"} else {"…"}}</button>
+                    <span class="outline-more">
+                        {if is_title {
+                            view! { <Button variant=ButtonVariant::Text id=format!("outline-more-{from}")
+                                accessible_label=Signal::stored(more)
+                                on_press=move |_| c.begin(generation,from,"rename")>"✎"</Button> }
+                        } else {
+                            view! { <Button variant=ButtonVariant::Text id=format!("outline-more-{from}")
+                                accessible_label=Signal::stored(more) expanded=Signal::derive(menu)
+                                on_press=move |_| c.menu.update(|m|*m=(*m!=Some(from)).then_some(from))>"…"</Button> }
+                        }}
+                    </span>
                 })}
             </div>
             <Show when=menu>
                 <div class="outline-actions" role="group" aria-label="Thao tác đề mục">
-                    <button type="button" on:click=move |_| c.begin(generation,from,"rename")>"Đổi tên"<kbd>"F2"</kbd></button>
-                    {(level<6).then(||view!{<button type="button" on:click=move |_| c.begin(generation,from,"child")>"Thêm mục con"</button>})}
-                    <button type="button" on:click=move |_| c.begin(generation,from,"sibling")>"Thêm ngay sau mục này"</button>
-                    <button type="button" on:click=move |_| move_row("up")>"Chuyển lên"<kbd>"Alt+↑"</kbd></button>
-                    <button type="button" on:click=move |_| move_row("down")>"Chuyển xuống"<kbd>"Alt+↓"</kbd></button>
+                    <Button variant=ButtonVariant::Text on_press=move |_| c.begin(generation,from,"rename")>"Đổi tên"<kbd>"F2"</kbd></Button>
+                    {(level<6).then(||view!{<Button variant=ButtonVariant::Text on_press=move |_| c.begin(generation,from,"child")>"Thêm mục con"</Button>})}
+                    <Button variant=ButtonVariant::Text on_press=move |_| c.begin(generation,from,"sibling")>"Thêm ngay sau mục này"</Button>
+                    <Button variant=ButtonVariant::Text on_press=move |_| move_row("up")>"Chuyển lên"<kbd>"Alt+↑"</kbd></Button>
+                    <Button variant=ButtonVariant::Text on_press=move |_| move_row("down")>"Chuyển xuống"<kbd>"Alt+↓"</kbd></Button>
                 </div>
             </Show>
             {move ||input().map(|(_,_,a)|view!{

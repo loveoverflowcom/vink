@@ -16,6 +16,8 @@ UIS-05 bổ sung seam cho consumer thật, không đổi owner dữ liệu: Web 
 SSR và editor dùng cùng primitive mà giữ focus/giới hạn 200. `Button.button_ref` là điểm trả
 focus của host; vẫn một target và chặn activation khi disabled/pending.
 
+Trên Web, `Button.menu_item` dùng trong menu đã quản lý focus bằng phím mũi tên. Nút mang `tabindex="-1"` và `role="menuitem"`. Khi có `pressed`, nút nhận `role="menuitemradio"` và `aria-checked`. Nút bên ngoài menu giữ `aria-pressed` và thứ tự Tab thông thường.
+
 Biểu tượng mặc định dùng nét viền, kể cả trong nút có nền màu và sau khi xác nhận
 Lưu, Thấm, Ưng hoặc Theo dõi. Chỉ mục đang chọn trên thanh điều hướng dưới hoặc bên
 dùng bản tô đặc khi có cặp tương ứng trong [danh mục](icons.json). Trạng thái hiện hành
