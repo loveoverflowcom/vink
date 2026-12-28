@@ -17,6 +17,7 @@ pub(crate) mod moderation;
 pub(crate) mod profile;
 pub(crate) mod publication;
 mod reader_images;
+mod reader_outline;
 mod reputation;
 pub(crate) mod saved_profile;
 mod saved_work;
@@ -371,6 +372,7 @@ fn PublicationContent(
     // The opening H1 leads the header; a later H1 keeps its place in the author's text.
     let title_id = document.take_leading_title();
     let title_in_body = document.title_in_body();
+    let outline = reader_outline::Contents::new(document.sections(), "reader-header");
     reader_images::place(&mut document, &publication, &live);
     let body = document.render(&publication.title);
     let canonical = canonical_url(
@@ -426,6 +428,7 @@ fn PublicationContent(
     view! {
         {metadata}
         <div id="reader" class=READER_PAGE_CLASS>
+        {outline.rail()}
         <vink_ui::Link attr:id="reader-return" attr:lang=move || ui_lang.get() variant=vink_ui::LinkVariant::Standalone href=return_href>
             <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || {
                 let key = if context.get().query.q.is_empty() { CopyKey::NavExplore } else { CopyKey::NavResults };
@@ -460,6 +463,7 @@ fn PublicationContent(
         </div>
         <article id="reader-paper" class="vk-reader min-w-0" lang="vi" data-revision=publication.revision_id>
             <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body byline_action=Some(author_menu) />
+            {outline.mobile()}
             {body}
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
             // header leads straight into the text and Nhận xét starts as a separate surface.

@@ -90,6 +90,14 @@ pub struct Markdown {
     pub has_h1: bool,
 }
 
+/// A heading that will actually be rendered, with its original anchor even after title extraction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Section {
+    pub id: String,
+    pub level: u8,
+    pub label: String,
+}
+
 enum Node {
     Text(String),
     RawHtml(String),
@@ -170,6 +178,56 @@ impl Markdown {
             nodes,
             has_h1: heading.is_some(),
         }
+    }
+
+    /// The first H1 of a historical publication can be its title anywhere. In a working
+    /// draft lacking a leading title, render that H1 with its own children, never the desk label.
+    pub fn no_work_title(&mut self) {
+        fn restore(nodes: &mut [Node]) {
+            for node in nodes {
+                if let Node::Group(element, children) = node {
+                    if let Element::Title(index) = element {
+                        *element = Element::Heading(HeadingLevel::H1, *index);
+                    } else {
+                        restore(children);
+                    }
+                }
+            }
+        }
+        restore(&mut self.nodes);
+        self.has_h1 = false;
+    }
+
+    pub fn sections(&self) -> Vec<Section> {
+        fn visit(nodes: &[Node], out: &mut Vec<Section>) {
+            for node in nodes {
+                match node {
+                    Node::Group(Element::Heading(level, index), children) => {
+                        let mut text = String::new();
+                        plain_text(children, &mut text);
+                        let label = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                        if !label.is_empty() {
+                            out.push(Section {
+                                id: heading_id(*index),
+                                level: *level as u8,
+                                label,
+                            });
+                        }
+                    }
+                    Node::Group(
+                        Element::Quote
+                        | Element::Item
+                        | Element::BulletList
+                        | Element::OrderedList(_),
+                        children,
+                    ) => visit(children, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut sections = Vec::new();
+        visit(&self.nodes, &mut sections);
+        sections
     }
 
     /// Remove the work's title when it is the opening block and return its stable anchor.
@@ -586,6 +644,31 @@ fn heading(level: HeadingLevel, index: usize, children: Vec<AnyView>) -> AnyView
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sections_follow_rendered_anchors_and_exclude_the_work_title() {
+        let mut doc = Markdown::parse(
+            "# Tên\n\nBến *cũ*\n---\n\n~~~\n# Ẩn\n~~~\n\n#### Bến cũ\n\n#\n\n### [Sông](/x)",
+        );
+        assert_eq!(doc.take_leading_title().as_deref(), Some("muc-1"));
+        let sections = doc.sections();
+        assert_eq!(
+            sections
+                .iter()
+                .map(|s| (s.id.as_str(), s.level, s.label.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("muc-2", 2, "Bến cũ"),
+                ("muc-3", 4, "Bến cũ"),
+                ("muc-5", 3, "Sông")
+            ]
+        );
+        let mut draft = Markdown::parse("Mở bài\n\n# Muộn\n\n## Bến");
+        assert_eq!(draft.sections().len(), 1);
+        draft.no_work_title();
+        assert_eq!(draft.sections()[0].label, "Muộn");
+        assert!(!draft.has_h1);
+    }
 
     #[test]
     fn authored_links_follow_the_shared_address_rule_and_stay_stricter() {

@@ -3,7 +3,12 @@
 **Thị giác hiện hành:** [LayoutSpec R4.3](../../design-system/application-layout.md).
 Các mục r1/r2 bên dưới giữ lịch sử và hợp đồng đọc/search/return còn hiệu lực.
 Mục lục khi đọc và cỡ chữ đề mục mới theo [LayoutSpec r5](../writing/writing-outline-layout.md#d-mục-lục-khi-đọc-r1r3)
-([#1425](https://github.com/loveoverflowcom/vink/issues/1425)), duyệt ngày 28/12/2026, **chưa triển khai**.
+([#1425](https://github.com/loveoverflowcom/vink/issues/1425)), duyệt ngày 28/12/2026, áp dụng cho Product Web.
+Trình đọc lấy nhãn và neo `muc-N` từ chính cây Markdown của bản đang hiển thị. Trang công khai
+chỉ đọc projection công khai, giữ cách đặt tên của bản lịch sử. Trang Xem nháp dùng bản riêng
+đã lưu và quy tắc H1 mở đầu của r4. Khi có ít nhất hai đề mục ngoài tên, cột trái hoặc bảng
+dưới cho phép chuyển mục. Lần nhảy đầu ghi một bước lịch sử, các lần tiếp theo thay neo tại chỗ.
+Mọi trang đọc Markdown dùng cỡ H2, H3, H4 lần lượt 1.5rem, 1.25rem, 1.0625rem.
 
 **Ngày:** 01/11/2026 · **Nền:** `develop@c6a8a29` · **Phạm vi:** ED-01/UX-01 một phần;
 giữ WR-03, INV-02/INV-08. Không nghiệm thu toàn bộ các yêu cầu hoặc S-01–S-05.

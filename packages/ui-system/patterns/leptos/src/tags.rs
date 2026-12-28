@@ -325,7 +325,7 @@ pub fn TagSelector(
                     .collect::<Vec<_>>();
                 view! {
                     <Select id=format!("{id}-form-select") label="Dạng bài" placeholder="Chưa chọn"
-                        variant=SelectVariant::Underline
+                        variant=SelectVariant::Standard
                         options
                         value=Signal::derive(move || form.get().map(|tag| tag.id))
                         on_change=on_form />
@@ -550,7 +550,17 @@ pub fn TagSelector(
                 return;
             }
             let key = ev.key();
-            if !matches!(key.as_str(), "ArrowDown" | "ArrowUp") && (compact || key != "Escape") {
+            let initial = compact
+                && !ev.ctrl_key()
+                && !ev.alt_key()
+                && !ev.meta_key()
+                && key.chars().count() == 1
+                && key.chars().any(char::is_alphanumeric);
+            if !matches!(key.as_str(), "ArrowDown" | "ArrowUp")
+                && (compact || key != "Escape")
+                && !(compact && matches!(key.as_str(), "Home" | "End"))
+                && !initial
+            {
                 return;
             }
             let target = event_target::<leptos::web_sys::Element>(&ev).id();
@@ -564,6 +574,25 @@ pub fn TagSelector(
             });
             let current = stops.iter().position(|id| *id == target);
             let next = match (key.as_str(), current) {
+                ("Home", Some(_)) if compact => stops.first(),
+                ("End", Some(_)) if compact => stops.last(),
+                (_, Some(i)) if initial => {
+                    // Search from the next available row so repeated initials cycle.
+                    let prefix = key.to_lowercase();
+                    current_options.with_untracked(|items| {
+                        stops
+                            .iter()
+                            .cycle()
+                            .skip(i + 1)
+                            .take(stops.len())
+                            .find(|id| {
+                                items.iter().enumerate().any(|(index, item)| {
+                                    option_id(index) == **id
+                                        && item.tag.label.to_lowercase().starts_with(&prefix)
+                                })
+                            })
+                    })
+                }
                 ("ArrowDown", None) if target == query_id => stops.first(),
                 ("ArrowDown", Some(i)) => stops.get(i + 1),
                 ("ArrowUp", Some(0)) => Some(&query_id),
@@ -645,9 +674,15 @@ pub fn TagSelector(
                 <div class="vk-tag-themes__controls" class:contents=!compact>
                     {theme_chips}
                     {compact.then(|| view! {
-                        <Button id=query_toggle_id variant=ButtonVariant::Tonal leading=IconName::Add
+                        <Button id=query_toggle_id variant=ButtonVariant::Tonal
+                            on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                                if ev.key() == "ArrowDown" && !ev.is_composing() && !search_open.get_untracked() {
+                                    ev.prevent_default();
+                                    event_target::<leptos::web_sys::HtmlElement>(&ev).click();
+                                }
+                            }
                             popover_target=picker_id.clone() expanded=Signal::derive(move || search_open.get())>
-                            "Chọn chủ đề"
+                            "Chọn chủ đề"<vink_ui::Icon name=IconName::ExpandMore />
                         </Button>
                     })}
                 </div>
@@ -884,9 +919,10 @@ mod tests {
         });
         assert!(html.contains("id=\"work-tags-form-select\""), "{html}");
         assert!(
-            html.contains("data-select-variant=\"underline\"")
-                && html.contains("vk-ui-select--underline")
-                && html.matches("vk-ui-field--underline").count() == 2,
+            html.contains("<select id=\"work-tags-form-select\"")
+                && html.contains("<option value=\"\">Chưa chọn</option>")
+                && !html.contains("vk-ui-select--underline")
+                && html.matches("vk-ui-field--underline").count() == 1,
             "{html}"
         );
         assert!(html.contains("id=\"work-tags-query-toggle\""), "{html}");

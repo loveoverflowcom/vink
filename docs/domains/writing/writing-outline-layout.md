@@ -9,10 +9,10 @@ ngày 28/12/2026 sau khi xem bản thử r5. [Lời duyệt, ảnh và SHA-256](
 | --- | --- |
 | Thiết kế | Đã duyệt r5 |
 | Quy tắc tên tác phẩm mà nhóm B, C dùng | [VDR-DOCUMENT-SOURCE-FORMAT@r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) |
-| Triển khai | Chưa có. Hành vi đang chạy theo [Editor R4](editor-layout.md) và [trang đọc](../public-reading/design.md) |
-| Kiểm chứng | Chỉ trên bản thử, xem [mục cuối](#mức-kiểm-chứng-của-bản-mẫu) |
+| Triển khai | Product Web trong [#1425](https://github.com/loveoverflowcom/vink/issues/1425), cùng [Editor R4](editor-layout.md) và [trang đọc](../public-reading/design.md) |
+| Kiểm chứng | Bằng chứng Product theo SHA trong PR. [Bản thử](#mức-kiểm-chứng-của-bản-mẫu) chỉ minh họa thiết kế |
 
-Đối chiếu code tại `develop@44129e4ad226d9c0661f4f45a08d350642da3944`. Lời duyệt chốt thiết kế giao diện, không đổi quy tắc
+Bản thiết kế đối chiếu code trước thay đổi tại `develop@44129e4ad226d9c0661f4f45a08d350642da3944`. Lời duyệt chốt thiết kế giao diện, không đổi quy tắc
 công khai, duyệt bài hay quyền.
 
 ## Phạm vi
@@ -155,11 +155,12 @@ Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 th�
 - Thanh đen trên cùng và nút “Giả lập: duyệt và đăng” chỉ là điều khiển của bản thử.
 - Truyện, tác giả và ngày tháng là dữ liệu mẫu.
 
-## Tài liệu cần cập nhật khi triển khai
+## Đối chiếu Product Web
 
-- [Editor R4](editor-layout.md): ba dòng chỉ đọc có khóa trước lần lưu đầu, Dạng bài kiểu gạch chân, nút H.
-- [Trang đọc](../public-reading/design.md): mục lục đọc và cỡ chữ đề mục.
-- [Kiểm thử Bàn viết](../../../apps/vink-web/e2e/editor-desk-regressions.mjs): kỳ vọng “không có nút chọn” ở bài mới. Giữ phần kiểm không ghi nháp trắng.
+- [Editor R4](editor-layout.md) và [lưu nháp](unified-save-design.md) mô tả lựa chọn trong phiên soạn và lần ghi đầu.
+- [Trang đọc](../public-reading/design.md) mô tả mục lục theo bản đang xem và cỡ chữ đề mục.
+- [Kiểm thử Bàn viết](../../../apps/vink-web/e2e/editor-desk-regressions.mjs) kiểm không ghi nháp trắng, thử lại thẻ và hoàn tác chuyển chương.
+- [Kiểm thử xuất bản](../../../apps/vink-web/e2e/publication-author-smoke.mjs) kiểm cả SSR và hydration sau khi nháp riêng thay đổi.
 
 ## Lệch thấy trong code tại `44129e4a`
 

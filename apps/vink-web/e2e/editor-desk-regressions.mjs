@@ -22,6 +22,17 @@ async function checkLeaveTone(page, check, destructive, stacked) {
   check(colors, `leave action tone matches destructive=${destructive}, stacked=${stacked}`);
 }
 
+async function pickLocalForm(page) {
+  await openPanel(page);
+  await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 1", 'local catalog');
+  return page.eval(`(() => {
+    const select = document.querySelector('#work-tags-form-select');
+    select.selectedIndex = 1;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return select.value;
+  })()`);
+}
+
 export async function firstDraftFormat(page, { args, check }) {
   const format = 'markdown';
   const theme = args['first-theme'];
@@ -112,16 +123,37 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.click('#create-draft');
   await page.waitFor(CM, 'new local buffer');
   await page.eval("delete document.documentElement.dataset.text");
+  page.cdp.listeners.push(watchEmpty);
   await openPanel(page);
-  check(await page.eval(`[...document.querySelectorAll('.vk-options-preview li')].map(el => el.textContent).join('|') === 'Dạng bài|Chủ đề|Công khai' &&
-    !document.querySelector('.vk-options-preview :is(button,input,select,a), #work-info, #publication, #save') &&
-    document.querySelector('.vk-options-preview p').textContent.includes('Viết tiêu đề')`), 'empty draft previews three unavailable options without actions');
-  await page.capture('draft-options-empty-' + theme, {requiredTargets: ['.vk-options-preview']});
+  await page.waitFor("document.querySelector('#work-tags-query-toggle')", 'local tag controls');
+  check(await page.eval(`!document.querySelector('#publication, #save:not(.vk-ui-button--tonal)') &&
+    document.querySelector('.vk-options-preview strong').textContent === 'Chỉ mình bạn thấy'`),
+    'classification is available before publication controls');
+  await page.capture('draft-options-empty-' + theme, {requiredTargets: ['.vk-options-preview', '#work-tags-form-select']});
+  const form = await pickLocalForm(page);
+  await page.click('#work-tags-query-toggle');
+  await page.waitFor("document.activeElement.id === 'work-tags-query'", 'focus in topic picker');
+  await page.send('Input.insertText', {text:'Ký ức'});
+  await page.waitFor(`[...document.querySelectorAll('#work-tags-options button:not([aria-disabled])')]
+    .some(row => row.innerText.trim() === 'Ký ức')`, 'real topic result');
+  await page.key('ArrowDown');
+  await page.key('Enter');
+  await page.waitFor("document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'", 'local topic');
+  await page.key('Escape');
+  await page.key('s', page.mod);
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('#leave-editor[open] #leave-stay')", 'local tags hold leave');
+  check(await page.eval("!document.querySelector('#leave-save:enabled')"), 'no save and leave for tags alone');
+  await page.click('#leave-stay');
+  await page.waitFor("document.querySelector('.vk-local-tags') && !document.querySelector('#leave-editor[open]')", 'stay with tags');
+  check(emptyWrites === 0 && await page.eval("fetch('/api/v1/drafts').then(r=>r.json()).then(d=>d.drafts.length===0)"),
+    'local classification, save and back produced no draft or tag writes');
+  page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== watchEmpty);
   await holdEditorDebounce(page);
   await page.typeInBody('# Mưa đầu mùa');
   await page.waitStatus('unsaved');
   check(await page.eval(`document.querySelector('#save')?.textContent === 'Lưu nháp' &&
-    document.querySelector('.vk-options-preview p').textContent.includes('khi bản nháp được lưu')`), 'typing changes the hint and offers a private save');
+    document.querySelector('.vk-local-tags') && !document.querySelector('#publication')`), 'typing changes the hint and offers a private save');
   await page.capture('draft-options-dirty-' + theme, {requiredTargets: ['.vk-options-preview', '#save']});
   await page.eval("window.__restoreEditorClock(); document.documentElement.dataset.text = '200'");
   await page.click('.vk-editor-heading__back');
@@ -136,11 +168,14 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves');
   const id = await page.eval("location.pathname.split('/').pop()");
   check(await page.eval("!document.querySelector('.vk-options-preview') && document.querySelector('#work-info')"), 'confirmed draft replaces unavailable options');
+  await page.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'title and local tags acknowledged');
   const created = await page.draft(id);
   check(created.version === 1 && created.title === 'Mưa đầu mùa' && created.document.source === '# Mưa đầu mùa',
     '#1189 version one already has the authored title');
   await page.reload();
   await page.waitFor(CM, 'first draft reloads from PostgreSQL');
+  await page.waitFor(`document.querySelector('#work-tags-form-select')?.value === ${JSON.stringify(form)} &&
+    document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'`, 'title-only form and topic persisted');
   check(await page.eval(`document.querySelector('.vk-editor').dataset.format === '${format}' &&
     !document.querySelector('#draft-title,#editor-format-region,#format-convert-dialog') &&
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
@@ -694,8 +729,97 @@ async function outlineOffsets(page, { args, check }) {
   });
 }
 
+async function localStructure(page, { args, check }) {
+  const { Wire } = await import('./publication-author-smoke.mjs');
+  await page.viewport(1440, 900);
+  await page.goto(args.base + '/desk/new');
+  await page.waitFor(CM, 'new body-only draft');
+  await holdEditorDebounce(page);
+  const form = await pickLocalForm(page);
+  const wire = new Wire(page);
+  wire.failBefore = {method:'PUT', suffix:'/tags'};
+  await wire.enable(['*/api/v1/drafts*']);
+  const intro = 'Mở đầu chưa đặt tên.';
+  try {
+    await page.typeInBody(intro);
+    await page.click(SAVE);
+    await page.waitFor("document.querySelector('#tags-retry')", 'only metadata failed');
+    const id = await page.eval("location.pathname.split('/').pop()");
+    check((await page.draft(id)).document.source === intro && await page.body() === intro &&
+      await page.eval(`document.querySelector('#work-tags-form-select').value === ${JSON.stringify(form)}`),
+      'failed tag save keeps persisted body and selection');
+    await page.click('#tags-retry');
+    await page.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'tag retry');
+    check(wire.count('POST','/drafts') === 1 && wire.count('PUT','/tags') === 2 &&
+      (await page.draft(id)).version === 1, 'tag retry neither recreates nor rewrites text');
+  } finally {
+    await wire.close();
+  }
+  await page.reload();
+  await page.waitFor(`${CM} && document.querySelector('#work-tags-form-select')?.value === ${JSON.stringify(form)}`, 'body-only form persisted');
+  await holdEditorDebounce(page);
+  await openPanel(page, 'outline');
+  await page.click('#outline-append');
+  await page.waitFor("document.activeElement.id === 'outline-name'", 'append field focused');
+  await page.send('Input.insertText', {text:'Bến cũ'});
+  await page.key('Enter');
+  await page.waitFor("document.activeElement.id === 'outline-name' && document.activeElement.value === ''", 'ready for next chapter');
+  await page.key('Escape');
+  check(await page.body() === intro + '\n\n## Bến cũ', 'append then cancel retains exactly one new heading');
+  const first = '## Bến cũ\n\n[Mây](/)\n\n### Thơ\n\nNước lên  \nđầy bến.';
+  const second = '## Sáng\n\nGió mới.';
+  const prefix = '# Dòng sông\n\n';
+  const original = prefix + first + '\n\n' + second;
+  const moved = prefix + second + '\n\n' + first;
+  await replaceSource(page, original);
+  const item = '#outline-jump-' + prefix.length;
+  await page.waitFor(`document.querySelector('${item}')?.textContent === 'Bến cũ'`, 'chapter row');
+  await page.eval(`document.querySelector('${item}').focus()`);
+  await page.key('ArrowDown', 1);
+  check(await page.body() === moved, 'Alt+Down moves the full subtree, preserving link, poem and blanks');
+  await selectSource(page, 0);
+  await page.key('z',page.mod);
+  check(await page.body() === original, 'one Undo restores original chapter order and bytes');
+  await page.key('z',page.mod | 8);
+  check(await page.body() === moved, 'one Redo restores the move');
+  await selectSource(page, moved.indexOf('## Sáng'), moved.indexOf('Gió mới') + 2);
+  await page.waitFor("document.querySelector('#md-heading-tool')?.textContent.includes('Nhiều kiểu')", 'mixed selection');
+  await page.click('#md-heading-tool');
+  await page.waitFor("document.querySelector('#md-choice-3')", 'style menu');
+  await page.capture('writing-outline-mixed-1440');
+  await page.click('#md-choice-3');
+  check(await page.body() === moved.replace('## Sáng\n\nGió mới.', '### Sáng\n\n### Gió mới.'), 'applies style to nonblank lines');
+  await page.key('z', page.mod);
+  check(await page.body() === moved, 'one Undo restores mixed styles');
+  await page.eval('window.__restoreEditorClock()');
+  await page.click(SAVE);
+  await page.waitStatus('saved');
+  const path = await page.eval('location.pathname');
+  await page.goto(args.base + path + '/read');
+  await page.waitFor("document.querySelector('#draft-read-content') && document.querySelector('.vk-read-rail a')?.checkVisibility()", 'desktop reading outline on private version');
+  check(await page.eval(`[...document.querySelectorAll('.vk-read-rail a')].map(a => a.innerText).join('|') === 'Đầu bài|Sáng|Bến cũ|Thơ' &&
+    getComputedStyle(document.querySelector('#draft-read-content h2')).fontSize === '24px' &&
+    getComputedStyle(document.querySelector('#draft-read-content h3')).fontSize === '20px'`), 'private order and heading sizes follow the saved revision');
+  await page.capture('draft-read-outline-1440');
+  await page.click('.vk-read-rail a[href="#muc-2"]');
+  await page.waitFor("location.hash === '#muc-2' && document.activeElement.id === 'muc-2'", 'jump into the first chapter');
+  await page.click('.vk-read-rail a[href="#muc-3"]');
+  await page.waitFor("location.hash === '#muc-3' && document.activeElement.id === 'muc-3'", 'jump again');
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === '${path}/read' && location.hash === '' && scrollY < 2`,'Back restores the reading position in one step');
+  await page.viewport(320,900);
+  await page.eval("document.documentElement.dataset.theme = 'dark'; document.documentElement.style.fontSize = '200%'");
+  await page.click('#read-toc-open');
+  await page.waitFor("document.querySelector('#read-toc-sheet:modal')", 'mobile reading sheet');
+  check(await page.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#read-toc-sheet').scrollWidth <= innerWidth"), 'no scroll across at 320/200%');
+  await page.capture('draft-read-outline-dark-320-200');
+  await page.click('#read-toc-sheet a[href="#muc-4"]');
+  await page.waitFor("!document.querySelector('#read-toc-sheet[open]') && document.activeElement.id === 'muc-4'", 'touch choice closes and focuses section');
+}
+
 export async function editorDeskRegressions(page, options) {
   await markdownLinks(page, options);
   await titleValidation(page, options);
   await outlineOffsets(page, options);
+  await localStructure(page, options);
 }

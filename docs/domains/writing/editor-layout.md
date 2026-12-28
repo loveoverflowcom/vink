@@ -11,7 +11,9 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
 
 Ngày 28/12/2026, chủ sản phẩm duyệt [LayoutSpec r5 · Dàn ý khi viết và đọc](writing-outline-layout.md)
 ([#1425](https://github.com/loveoverflowcom/vink/issues/1425)): chọn thẻ trước khi gõ, nút kiểu dòng thay nút H và mục lục chỉnh được.
-Thiết kế này **chưa triển khai**. Các mục dưới đây vẫn mô tả hành vi đang chạy.
+Trên Product Web, thanh Markdown đọc kiểu dòng và vùng chọn trực tiếp từ CodeMirror.
+Mỗi lệnh cấu trúc áp dụng trên đúng thế hệ nguồn đã mở thao tác, trong một giao dịch hoàn tác được.
+Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao diện. Máy chủ vẫn nhận Markdown nguyên văn.
 
 ## Bố cục và nguồn dữ liệu
 
@@ -42,13 +44,12 @@ Thiết kế này **chưa triển khai**. Các mục dưới đây vẫn mô t�
   chỗ: đo ở 1440 px, cột bên vẫn rộng 300 px và giấy vẫn 768 px, chỉ chiều cao bảng giảm còn 48 px.
   Đổi bố cục khi gập là việc riêng, cần spec.
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
-- Trước lần lưu đầu, Tùy chọn liệt kê Dạng bài, Chủ đề và Công khai với biểu tượng khóa cùng
-  một cột bên phải. Ba dòng chỉ để đọc. Lời nhắc dưới danh sách đổi theo trạng thái trống,
-  có chữ hoặc đang lưu, và sự cố lưu. Chỉ tải thẻ và thông tin xuất bản khi máy chủ xác nhận
-  đã tạo nháp. Hai tab Đã đăng và Bản nháp trên Bàn viết cách số lượng một khoảng `space-1`.
-- Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
-  trống thay vì divider. Select Dạng bài dùng `SelectVariant::Underline` theo
-  [R1-PR2 (#921)](../../../packages/ui-system/shared/components.md#adoption-product-web-r1-pr2--921).
+- Trước lần lưu đầu, Tùy chọn dùng danh mục thật. Dạng bài và Chủ đề ở trong phiên soạn.
+  Chỉ chọn thẻ thì khi rời có “Ở lại viết” hoặc “Bỏ lựa chọn và rời đi”. Chưa có lệnh gửi duyệt.
+  Phản hồi tạo nháp xác nhận chữ trước khi ghi lựa chọn hiện tại theo phiên bản thẻ.
+  Hai tab Đã đăng và Bản nháp trên Bàn viết cách số lượng một khoảng `space-1`.
+- Bảng Tùy chọn bài viết (#593, #1425) dùng tiêu đề theo type role `section` và khoảng trống giữa nhóm.
+  Select Dạng bài dùng `SelectVariant::Standard`. Hai ô chọn cao ít nhất 44 px.
   Chip và nút giữ `radius-full`. Chủ đề trống
   chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
   từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
@@ -202,7 +203,7 @@ Trong `/desk/{id}`, mặt giấy có một vùng nhập Markdown.
 
 | Vùng | Khi đặt con trỏ bằng chuột hoặc bàn phím |
 | --- | --- |
-| Markdown · Nội dung | Một EditorView giữ selection và caret. Caret là chỉ báo focus duy nhất của vùng nội dung, không có vạch lề. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
+| Markdown · Nội dung | Một EditorView giữ selection và caret. Caret là chỉ báo focus duy nhất của vùng nội dung, không có vạch lề. Chỉ H1 cấp gốc có chữ ở khối đầu tiên làm tên tác phẩm theo VDR-DOCUMENT-SOURCE-FORMAT@r4. |
 | Markdown · Nội dung trống ([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) | Runtime EditorView hiện một dòng gợi ý duy nhất “# Tiêu đề bài viết” (bỏ dòng gợi ý viết thứ hai theo góp ý 18/12/2026), bằng chữ đọc màu `on-surface-variant`, bắt đầu tại line box đầu và tự xuống dòng trong khổ giấy. Gợi ý là lớp phủ `aria-hidden` nằm ngoài vùng contenteditable. Widget placeholder của CodeMirror bị Chrome tính vào value của textbox nên không dùng. Tên truy cập vẫn là “Nội dung”, value rỗng. Gợi ý không vào source, không được lưu, không thành tiêu đề và không vượt `MISSING_H1`. Ký tự đầu, kể cả lúc soạn IME, làm gợi ý ẩn mà caret và composition giữ nguyên; xóa hết chữ thì gợi ý trở lại. Câu gợi ý là đề xuất, chủ sản phẩm chốt trong PR. |
 
 Vùng nội dung không có vạch lề: theo góp ý của chủ sản phẩm ngày 20/12/2026, vạch cạnh dòng đầu

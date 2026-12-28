@@ -37,9 +37,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TITLE_1 = '[Mẫu] Mưa tháng Mười — bản một';
 const LINE_1A = 'Dòng đầu của bản một, ỹ ỷ ữ ợ Đ đ, chu\u031b\u0303.';
 const LINE_1B = 'Khổ thứ hai của bản một.';
-const BODY_1 = `${LINE_1A}\n\n${LINE_1B}`;
+const BODY_1 = `## Bến cũ\n\n${LINE_1A}\n\n## Mưa đêm\n\n${LINE_1B}`;
 const TITLE_2 = '[Mẫu] Mưa tháng Mười — bản hai';
-const LINE_2 = 'Dòng thêm của bản hai.';
+const PRIVATE_SECTION = 'Riêng trong bản nháp';
+const LINE_2 = `### ${PRIVATE_SECTION}\n\nDòng thêm của bản hai.`;
 const FORM_TAG = 'Tản văn';
 const PUBLICATION = '#publication';
 
@@ -223,11 +224,12 @@ export async function enterAdmin(page, ctx, address, penName) {
   return { principal, staff: { username, password, email: address } };
 }
 
-export async function newDraft(page, base, title, body) {
+export async function newDraft(page, base, title, body, beforeWriting) {
   await page.goto(`${base}/desk`);
   await page.waitFor(`${HYDRATED} && ${q('#create-draft')}`, 'the desk');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'local editor');
+  if (beforeWriting) await beforeWriting(page);
   await page.typeInBody('# ' + title + '\n\n' + body);
   await page.waitFor(`location.pathname !== '/desk/new' && document.querySelector('${PUBLICATION}')`, 'publication region after first draft');
   const work = await page.eval(`location.pathname.split('/').pop()`);
@@ -935,7 +937,17 @@ export async function publicationAuthor(page, { args, check, openPage }) {
 
   // ---- AC-01: write, tag, submit, approve, read ------------------------------------------------
   console.log('  author writes, tags and submits from Bàn viết:');
-  const work = await newDraft(author, base, TITLE_1, '');
+  const work = await newDraft(author, base, TITLE_1, '', async (page) => {
+    await openPanel(page);
+    await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 2", 'local forms before typing');
+    await page.eval(`(() => {
+      const select = document.querySelector('#work-tags-form-select');
+      select.value = [...select.options].find(o => o.value && o.textContent !== 'Tản văn').value;
+      select.dispatchEvent(new Event('change', {bubbles:true}));
+    })()`);
+    await page.waitFor("document.querySelector('.vk-local-tags')", 'local draft classification');
+  });
+  await author.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'initial form saved');
   await reauthenticate(staff, adminAccount, ctx, check);
   execFileSync(process.env.VINK_E2E_APP_BIN,
     ['moderator', 'appoint', principalM, 'never', 'Publication author fixture'],
@@ -952,6 +964,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
 
   const textBefore = await author.draft(work);
   const tagsBefore = (await call(author, `/api/v1/drafts/${work}/tags`)).body;
+  check(tagsBefore.form && tagsBefore.form.label !== FORM_TAG, 'initial selection saved before its replacement');
   const wire = new Wire(author);
   const writes = () => ({
     text: wire.count('PUT', `/drafts/${work}`),
@@ -969,6 +982,17 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   // the press. editorAutosave separately verifies the real 1.5 s timer.
   await holdEditorDebounce(author);
   await author.typeInBody(BODY_1);
+  const original = await author.body();
+  const row = '#outline-jump-' + original.indexOf('## Bến cũ');
+  await openPanel(author, 'outline');
+  await author.waitFor(`document.querySelector('${row}')`, 'unsaved public candidate outline');
+  await author.eval(`document.querySelector('${row}').focus()`);
+  await author.key('ArrowDown', 1);
+  check(await author.body() === `# ${TITLE_1}\n\n## Mưa đêm\n\n${LINE_1B}\n\n## Bến cũ\n\n${LINE_1A}`,
+    'chapter moves with Vietnamese text before submission');
+  await author.eval("document.querySelector('.cm-content').cmTile.root.view.focus()");
+  await author.key('z', author.mod);
+  check(await author.body() === original, 'one Undo restores the exact manuscript before submission');
   await choose(author, 'public');
   await author.waitFor(`document.querySelector('#publication-primary')?.innerText === 'Lưu và gửi duyệt'`, 'unsaved text and tags: the action says it saves first');
   check(await author.status() === 'unsaved' && await primary(author) === 'Lưu và gửi duyệt', 'the save state and action identify the unsaved revision');
@@ -1017,7 +1041,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   const approved = await stateOf(author, work);
   check(approved.pointer?.revision_id === r1 && approved.revisions[0].moderation === 'approved', 'the server pointer is the captured revision and it is approved');
   const publication = await publicRead(base, work);
-  check(publication.body.title === TITLE_1 && JSON.stringify(paragraphs(publication.body.document).map((b) => b.lines)) === JSON.stringify([['# ' + TITLE_1], [LINE_1A], [LINE_1B]]) && publication.body.revision_id === r1, 'the public read is the captured revision, text for text');
+  check(publication.body.title === TITLE_1 && JSON.stringify(paragraphs(publication.body.document).map((b) => b.lines)) === JSON.stringify([['# ' + TITLE_1], ['## Bến cũ'], [LINE_1A], ['## Mưa đêm'], [LINE_1B]]) && publication.body.revision_id === r1, 'the public read is the captured revision, text for text');
   check(publication.body.tags.some((t) => t.label === FORM_TAG), `the public metadata carries the chosen tag (${FORM_TAG})`);
   const list = await (await fetch(`${base}/api/v1/works`)).json();
   const card = list.works.find((w) => w.work_id === work);
@@ -1074,7 +1098,7 @@ async function readsAfterSession({ author, base, editorPath, check }) {
 }
 
 // #1256: a confirmed draft and the revision readers see have separate lifetimes.
-async function sendRevision({ author, work, base, r1, check }, reopen) {
+async function sendRevision({ author, work, base, r1, check, openPage }, reopen) {
   const shortcut = '#editor-submit-revision';
   const position = () => author.eval(`(() => {
     const button = document.querySelector('#editor-toolbar ${shortcut}');
@@ -1121,6 +1145,21 @@ async function sendRevision({ author, work, base, r1, check }, reopen) {
     check(head === saved.document.source.length && await caret() === head, '#1256 ACK leaves the caret at the end of the committed text');
     check(await author.eval("document.activeElement.matches('.cm-content') && !document.querySelector('#editor-panel-content[open]')") &&
       (await publicRead(base, work)).body.revision_id === r1, '#1256 ACK preserves typing focus, folded panel and public r1');
+    // r2 is private. The public route must never project its outline, including on hydration.
+    const route = `${base}/tac-pham/${work}`;
+    const html = await (await fetch(route)).text();
+    check(html.includes('vk-read-rail') && html.includes('Bến cũ') && html.includes('Mưa đêm') &&
+      !html.includes(PRIVATE_SECTION) && !html.includes(TITLE_2), 'SSR contains only public chapters');
+    const reader = await openPage();
+    await reader.viewport(1440, 960);
+    await reader.goto(route);
+    await reader.waitFor(`${HYDRATED} && document.querySelector('.vk-read-rail a')?.checkVisibility()`, 'public outline hydrated');
+    check(await reader.eval(`[...document.querySelectorAll('.vk-read-rail a')].map(a => a.innerText).join('|') === 'Đầu bài|Bến cũ|Mưa đêm' &&
+      !document.documentElement.innerHTML.includes(${JSON.stringify(PRIVATE_SECTION)}) &&
+      !document.documentElement.innerHTML.includes(${JSON.stringify(TITLE_2)})`),
+      'public document and TOC after hydration exclude private text');
+    await reader.capture('public-r1-private-r2-outline');
+    await author.send('Page.bringToFront');
     await author.eval('document.activeElement.blur(); scrollTo(0, 0)');
     for (const [width, theme, scale] of [[360, 'dark', 100], [390, 'light', 100], [360, 'light', 200], [1280, 'dark', 100], [1280, 'light', 200]]) {
       await author.viewport(width, width < 700 ? 844 : 960);

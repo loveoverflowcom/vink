@@ -1,5 +1,5 @@
 import type { EditorHandle } from './editor';
-import { activeHeadingFrom, extractOutline, type OutlineSnapshot } from './markdown';
+import { outlineSelection, extractOutline, type OutlineSnapshot } from './markdown';
 
 /** Owned only by a document view with an outline subscriber. */
 export class DocumentOutline {
@@ -24,7 +24,7 @@ export class DocumentOutline {
     if (destroyed) return;
     const snapshot: OutlineSnapshot = format === 'markdown'
       ? extractOutline(view.state, generation, 8)
-      : { status: 'ready', generation, items: [], title: '', activeFrom: null };
+      : { status: 'ready', generation, items: [], title: '', activeFrom: null, words: 0, lineLevel: 0, titlePosition: false, safe: false };
     this.emit(snapshot);
     if (snapshot.status === 'partial') this.schedule();
   }
@@ -40,8 +40,9 @@ export class DocumentOutline {
       this.refresh();
       return;
     }
-    const activeFrom = activeHeadingFrom(this.last.items, this.handle.view.state.selection.main.head);
-    if (activeFrom !== this.last.activeFrom) this.emit({ ...this.last, activeFrom });
+    const selection = outlineSelection(this.handle.view.state, this.last.items);
+    if (selection.activeFrom !== this.last.activeFrom || selection.lineLevel !== this.last.lineLevel ||
+        selection.titlePosition !== this.last.titlePosition) this.emit({ ...this.last, ...selection });
   }
 
   cancelFrame() {

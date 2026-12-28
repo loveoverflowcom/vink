@@ -40,6 +40,8 @@ export const revealImage = (handle) => ready().revealImage(handle);
 export const openDocumentSearch = (handle) => ready().openDocumentSearch(handle);
 export const applyHeading = (handle, level) => ready().applyHeading(handle, level);
 export const applyInlineFormat = (handle, kind) => ready().applyInlineFormat(handle, kind);
+export const editOutline = (handle, generation, action, from, value) =>
+  ready().editOutline(handle, generation, action, from, value);
 export const jumpToHeading = (handle, from, generation) =>
   ready().jumpToHeading(handle, from, generation);
 

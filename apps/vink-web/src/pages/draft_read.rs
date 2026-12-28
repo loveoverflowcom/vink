@@ -200,8 +200,9 @@ fn DraftContent(draft: Draft) -> impl IntoView {
             super::focus_recovery("desk-title");
         }
     });
-    let mut reading = crate::document::ReadingDocument::new(&draft.document);
+    let mut reading = crate::document::ReadingDocument::working_draft(&draft.document);
     let title_id = reading.take_leading_title();
+    let outline = super::reader_outline::Contents::new(reading.sections(), "draft-read-header");
     reading.show_pictures(&crate::editor::StoredPicture::linked(
         &draft.work_id,
         &draft.images,
@@ -210,6 +211,7 @@ fn DraftContent(draft: Draft) -> impl IntoView {
     let title_in_body = reading.title_in_body();
     let body = reading.render(&title);
     view! {
+        {outline.rail()}
         <div id="draft-read-bar">
             <DraftBack />
             <Menu id="draft-read-actions" label="Thao tác bản nháp" icon=IconName::MoreHoriz items on_select />
@@ -225,6 +227,7 @@ fn DraftContent(draft: Draft) -> impl IntoView {
                 </span>
             </p>
         </header>
+        {outline.mobile()}
         <article id="draft-read-content" class="vk-reader min-w-0" data-version=draft.version>
             {if empty {
                 view! {

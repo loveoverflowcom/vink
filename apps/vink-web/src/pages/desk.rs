@@ -35,6 +35,7 @@ use vink_markdown_text::submission::{SubmissionBody, SubmissionIssues, check_sub
 use vink_patterns::{SaveSlot, SaveSlotProblem, SaveSlotState};
 
 mod images;
+mod outline;
 mod prompts;
 mod works;
 
@@ -1569,6 +1570,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         on_cleanup(move || resize_listener.remove());
     }
     let heading_menu_open = RwSignal::new(false);
+    let former_title = RwSignal::new(None::<(u64, String)>);
     // Normal text autosave stays quiet (#593 AC-12). An edit the timer will send hides the
     // readout for a grace period; a send the timer started shows progress only once slow.
     let quiet_autosave = RwSignal::new(false);
@@ -1604,6 +1606,78 @@ fn Editor(draft: Draft) -> impl IntoView {
     let after_ack = move |was_save_focused: bool| {
         sync_save_slot_focus(was_save_focused, session, tag_load);
         settle_leave();
+    };
+    let send_tags = move |ticket: TagTicket| {
+        let Some(request) = session.with_untracked(|s| {
+            let selection = s.tags.as_ref()?.submitted(ticket)?;
+            Some(crate::contract::SaveDraftTagsRequest {
+                expected_version: ticket.expected_version,
+                form: selection.form.clone(),
+                themes: selection.themes.clone(),
+            })
+        }) else {
+            return;
+        };
+        #[cfg(feature = "browser")]
+        {
+            let id = work_id.get_value();
+            let scope = tab.profile_scope.get_untracked();
+            leptos::task::spawn_local(async move {
+                use crate::tag_state::{Selection, TagRejection};
+                let current = || {
+                    scope.is_some() && tab.profile_scope.try_get_untracked() == Some(scope.clone())
+                };
+                if leave.try_with_untracked(LeaveGuard::released) != Some(false)
+                    || session.try_with_untracked(|s| s.in_flight().tags) != Some(Some(ticket))
+                {
+                    return;
+                }
+                let outcome = if current() {
+                    crate::api::save_draft_tags(&id, &request).await
+                } else {
+                    Err(ApiError::Unauthenticated)
+                };
+                let outcome = if current() {
+                    outcome
+                } else {
+                    Err(ApiError::Unauthenticated)
+                };
+                let was_save_focused = active_element_id_is("save");
+                let applied = session.try_update(|s| {
+                    let Some(tags) = s.tags.as_mut() else {
+                        return;
+                    };
+                    match outcome {
+                        Ok(saved) => tags.save_succeeded(
+                            ticket,
+                            saved.version,
+                            Selection::new(saved.form, saved.themes),
+                        ),
+                        Err(ApiError::TagConflict {
+                            current_version,
+                            stored,
+                        }) => tags.save_rejected(
+                            ticket,
+                            TagRejection::Conflict {
+                                current_version,
+                                stored: Selection::new(stored.form, stored.themes),
+                            },
+                        ),
+                        Err(ApiError::TagRefused(refusal)) => {
+                            tags.save_rejected(ticket, TagRejection::Refused(refusal))
+                        }
+                        Err(error) => {
+                            tags.save_rejected(ticket, TagRejection::Failed(failure(&error)))
+                        }
+                    }
+                });
+                if applied.is_some() {
+                    after_ack(was_save_focused);
+                }
+            });
+        }
+        #[cfg(not(feature = "browser"))]
+        let _ = (request, settle_leave);
     };
     // Sends the text as it is now. The ticket was taken in the same turn, so it covers exactly
     // this text. The outcome settles the session first; only then may the leave intent go.
@@ -1737,6 +1811,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                     Err(ApiError::ImagesUnusable { asset_ids }) => asset_ids.clone(),
                     _ => Vec::new(),
                 };
+                let created = ticket.expected_version == 0 && outcome.is_ok();
                 let applied = session.try_update(|s| match outcome {
                     Ok(saved) if s.text.in_flight() == Some(ticket) => {
                         let newer = s.text.has_pending_newer_edits();
@@ -1768,6 +1843,13 @@ fn Editor(draft: Draft) -> impl IntoView {
                     }
                 });
                 if applied.is_some() {
+                    if created
+                        && same_scope()
+                        && leave.try_with_untracked(LeaveGuard::released) == Some(false)
+                        && let Some(tags) = session.try_update(DraftSession::start_tags).flatten()
+                    {
+                        send_tags(tags);
+                    }
                     if !refused.is_empty() {
                         body.refuse_images(&refused);
                     }
@@ -1780,60 +1862,6 @@ fn Editor(draft: Draft) -> impl IntoView {
     };
     // Sends exactly the selection the ticket recorded. A lost answer is reconciled by the next
     // explicit save with the same expected version (TAG-PR-03 CHOICE-03), never resent here.
-    let send_tags = move |ticket: TagTicket| {
-        let Some(request) = session.with_untracked(|s| {
-            let selection = s.tags.as_ref()?.submitted(ticket)?;
-            Some(crate::contract::SaveDraftTagsRequest {
-                expected_version: ticket.expected_version,
-                form: selection.form.clone(),
-                themes: selection.themes.clone(),
-            })
-        }) else {
-            return;
-        };
-        #[cfg(feature = "browser")]
-        {
-            let id = work_id.get_value();
-            leptos::task::spawn_local(async move {
-                use crate::tag_state::{Selection, TagRejection};
-                let outcome = crate::api::save_draft_tags(&id, &request).await;
-                let was_save_focused = active_element_id_is("save");
-                let applied = session.try_update(|s| {
-                    let Some(tags) = s.tags.as_mut() else {
-                        return;
-                    };
-                    match outcome {
-                        Ok(saved) => tags.save_succeeded(
-                            ticket,
-                            saved.version,
-                            Selection::new(saved.form, saved.themes),
-                        ),
-                        Err(ApiError::TagConflict {
-                            current_version,
-                            stored,
-                        }) => tags.save_rejected(
-                            ticket,
-                            TagRejection::Conflict {
-                                current_version,
-                                stored: Selection::new(stored.form, stored.themes),
-                            },
-                        ),
-                        Err(ApiError::TagRefused(refusal)) => {
-                            tags.save_rejected(ticket, TagRejection::Refused(refusal))
-                        }
-                        Err(error) => {
-                            tags.save_rejected(ticket, TagRejection::Failed(failure(&error)))
-                        }
-                    }
-                });
-                if applied.is_some() {
-                    after_ack(was_save_focused);
-                }
-            });
-        }
-        #[cfg(not(feature = "browser"))]
-        let _ = (request, settle_leave);
-    };
     let send = move |ticket: DraftTicket, reconcile: bool| {
         if let Some(text) = ticket.text {
             send_text(text, reconcile);
@@ -1856,8 +1884,11 @@ fn Editor(draft: Draft) -> impl IntoView {
         if composing.get_untracked() || body.is_composing() {
             return;
         }
-        if session.with_untracked(|s| s.text.is_empty() && !s.text.has_unsaved_text()) {
+        if session.with_untracked(|s| {
+            s.text.acknowledged_version() == 0 && s.text.is_empty() && !s.text.has_unsaved_text()
+        }) {
             empty_hint.set(true);
+            return;
         }
         end_quiet_autosave();
         let reconcile = reconcile_after_failure();
@@ -1866,7 +1897,10 @@ fn Editor(draft: Draft) -> impl IntoView {
             .flatten()
         {
             send(ticket, reconcile);
-        } else {
+        } else if session.with_untracked(|s| {
+            matches!(s.text.status(), SaveStatus::Saved { version } if version > 0)
+                && matches!(s.tag_status(), Some(TagStatus::Saved { .. }))
+        }) {
             confirm_saved();
         }
     };
@@ -2494,68 +2528,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 aria-label="Công cụ định dạng"
                                 on:mousedown=move |ev| ev.prevent_default()
                             >
-                                <div
-                                    class="vk-md-heading-wrap relative"
-                                    on:keydown=move |ev| {
-                                        if ev.key() == "Escape" && heading_menu_open.get_untracked() {
-                                            ev.prevent_default();
-                                            ev.stop_propagation();
-                                            heading_menu_open.set(false);
-                                            focus_element_by_id("md-heading-tool");
-                                        }
-                                    }
-                                >
-                                    <PlainTooltip prefer_above=true id="md-heading-tooltip" text=Signal::stored("Chọn cấp tiêu đề cho dòng này".to_owned())>
-                                        <Button
-                                            id="md-heading-tool"
-                                            variant=ButtonVariant::Text
-                                            pressed=Signal::derive(move || body.is_heading())
-                                            expanded=Signal::derive(move || heading_menu_open.get())
-                                            described_by="md-heading-tooltip"
-                                            accessible_label=Signal::stored("Tiêu đề mục".to_owned())
-                                            state=Signal::derive(move || blocked(md_tools_disabled()))
-                                            on_press=move |_| heading_menu_open.update(|open| *open = !*open)
-                                        >
-                                            "H"
-                                        </Button>
-                                    </PlainTooltip>
-                                    <Show when=move || heading_menu_open.get()>
-                                        <div
-                                            id="md-heading-menu"
-                                            class="vk-md-heading-menu"
-                                            role="menu"
-                                            aria-label="Chọn cấp tiêu đề"
-                                        >
-                                            {(0..=6_u8)
-                                                .map(|level| {
-                                                    let label = if level == 0 {
-                                                        "Đoạn văn".to_string()
-                                                    } else {
-                                                        format!("Tiêu đề {level}")
-                                                    };
-                                                    view! {
-                                                        <div class="vk-md-heading-menu__entry" role="none">
-                                                            <Button
-                                                                variant=ButtonVariant::Text
-                                                                on_press=move |_| {
-                                                                    heading_menu_open.set(false);
-                                                                    body.apply_heading(level);
-                                                                }
-                                                            >
-                                                                <span
-                                                                    class="vk-md-heading-menu__item"
-                                                                    data-heading-level=level.to_string()
-                                                                >
-                                                                    {label}
-                                                                </span>
-                                                            </Button>
-                                                        </div>
-                                                    }
-                                                })
-                                                .collect_view()}
-                                        </div>
-                                    </Show>
-                                </div>
+                                <outline::LineStyle body open=heading_menu_open former_title />
                                 <PlainTooltip prefer_above=true id="md-bold-tooltip" text=Signal::derive(move || {
                                     if is_mac.get() { "In đậm (⌘+B)".to_owned() } else { "In đậm (Ctrl+B)".to_owned() }
                                 })>
@@ -2797,25 +2770,18 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 aria-labelledby="editor-tab-options"
                                 hidden=move || panel_tab.get() != EditorPanelTab::Options
                             >
-                                <Show when=move || persisted.get() fallback=move || view! {
-                                    <div class="vk-options-preview">
-                                        <ul class="m-0 p-0 list-none" aria-label="Tùy chọn chưa khả dụng">
-                                            {["Dạng bài", "Chủ đề", "Công khai"].map(|label| view! {
-                                                <li>
-                                                    <span>{label}</span>
-                                                    <Icon name=IconName::LockOutline size=IconSize::Small />
-                                                </li>
-                                            })}
-                                        </ul>
-                                        <p class="m-0 vk-muted">{move || new_draft_hint(status())}</p>
-                                    </div>
-                                }>
                                 <div on:focusin=move |_| last_field.set_value(Field::Tags)>
                                     {view! {
                                         <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels
                                             on_save=Callback::new(move |()| save()) tag_load=tag_load />
                                     }.into_any()}
                                 </div>
+                                <Show when=move || persisted.get() fallback=move || view! {
+                                    <div class="vk-options-preview">
+                                        <strong>"Chỉ mình bạn thấy"</strong>
+                                        <p class="m-0 vk-muted">"Muốn công khai, hãy lưu bản nháp có tên và nội dung rồi gửi duyệt."</p>
+                                    </div>
+                                }>
                                 {view! {
                                     <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session revision_focus submission_saving issues validate show_issues
                                         on_save=Callback::new(move |()| save())
@@ -2831,41 +2797,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 aria-labelledby="editor-tab-outline"
                                 hidden=move || panel_tab.get() != EditorPanelTab::Outline
                             >
-                                {move || {
-                                    let snapshot = body.outline.get();
-                                    if body.state.get() == BodyState::Failed {
-                                        view! { <p class="vk-editor-outline__empty">"Không mở được mục lục. Hãy tải lại trang."</p> }.into_any()
-                                    } else if body.state.get() != BodyState::Ready || (snapshot.items.is_empty() && snapshot.status == OutlineStatus::Partial) {
-                                        view! {
-                                            <crate::ui::PendingRead label="Đang đọc mục lục…" shape=vink_ui::SkeletonShape::Text { lines: 3 } />
-                                        }
-                                        .into_any()
-                                    } else if snapshot.items.is_empty() {
-                                        view! {
-                                            <p class="vk-editor-outline__empty">
-                                                "Thêm tiêu đề bằng H hoặc # để tạo mục lục"
-                                            </p>
-                                        }
-                                        .into_any()
-                                    } else {
-                                        let partial = snapshot.status == OutlineStatus::Partial;
-                                        view! {
-                                            <nav class="vk-editor-outline__nav" aria-label="Mục lục bài viết">
-                                                {render_outline_items(
-                                                    snapshot.items,
-                                                    snapshot.generation,
-                                                    snapshot.active_from,
-                                                    body,
-                                                    on_outline_jump,
-                                                )}
-                                                <Show when=move || partial>
-                                                    <p class="vk-editor-outline__empty">"Đang cập nhật phần còn lại…"</p>
-                                                </Show>
-                                            </nav>
-                                        }
-                                        .into_any()
-                                    }
-                                }}
+                                <outline::OutlinePanel body on_jump=on_outline_jump former_title />
                             </div>
                         </div>
                     </dialog>
@@ -2881,7 +2813,8 @@ fn Editor(draft: Draft) -> impl IntoView {
             // Saving cannot help when only pictures are unsaved, so it is not offered.
             let only_pictures = Memo::new(move |_| session.with(<DraftSession as crate::desk_state::Guarded>::held_by_pictures));
             let waiting = move || session.with(|s| s.pictures.waiting());
-            let stay_to_fix = move || empty_edit.get() || only_pictures.get()
+            let tags_only = move || session.with(DraftSession::only_local_tags);
+            let stay_to_fix = move || tags_only() || empty_edit.get() || only_pictures.get()
                 || status() == SaveStatus::Failed(Failure::ImageUnusable);
             let keeps_saved = move || {
                 empty_edit.get()
@@ -2892,6 +2825,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                     })
             };
             let leave_context = Signal::derive(move || {
+                if tags_only() {
+                    return "Bài chưa có chữ nên chưa tạo bản nháp. Rời đi sẽ mất lựa chọn trên trang này.".to_owned();
+                }
                 if only_pictures.get() {
                     let count = session.with(|s| s.pictures.waiting() + s.pictures.unlinked());
                     let saved = matches!(
@@ -2941,7 +2877,9 @@ fn Editor(draft: Draft) -> impl IntoView {
             // Save or discard; the tonal close button (and Escape) keeps the author writing.
             view! {
                 <vink_ui::Dialog id="leave-editor" open=leave_open
-                    title=Signal::derive(move || if only_pictures.get() {
+                    title=Signal::derive(move || if tags_only() {
+                        "Bỏ lựa chọn chưa lưu?".to_string()
+                    } else if only_pictures.get() {
                         "Còn ảnh chưa lưu".to_string()
                     } else if empty_edit.get() {
                         "Bản nháp đang trống".to_string()
@@ -2969,7 +2907,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                             })
                             on_press=move |_| discard_and_leave()
                         >
-                            {move || if only_pictures.get() {
+                            {move || if tags_only() {
+                                "Bỏ lựa chọn và rời đi"
+                            } else if only_pictures.get() {
                                 "Bỏ ảnh và rời đi"
                             } else if keeps_saved() {
                                 "Giữ bản cũ và rời đi"
@@ -3039,61 +2979,6 @@ fn focus_element_by_id(id: &str) {
     crate::shell::focus_without_scroll(document().get_element_by_id(id));
     #[cfg(not(feature = "browser"))]
     let _ = id;
-}
-
-fn render_outline_items(
-    items: Vec<OutlineItem>,
-    generation: u64,
-    active_from: Option<usize>,
-    body: BodySource,
-    on_jump: Callback<()>,
-) -> AnyView {
-    render_outline_level(
-        &mut items.into_iter().peekable(),
-        0,
-        generation,
-        active_from,
-        body,
-        on_jump,
-    )
-}
-
-fn render_outline_level(
-    items: &mut std::iter::Peekable<std::vec::IntoIter<OutlineItem>>,
-    parent_level: u8,
-    generation: u64,
-    active_from: Option<usize>,
-    body: BodySource,
-    on_jump: Callback<()>,
-) -> AnyView {
-    let mut rows = Vec::new();
-    while items.peek().is_some_and(|i| i.level > parent_level) {
-        let item = items.next().expect("peeked heading");
-        let (tier_class, indent) = outline_item_tier(item.level, item.is_title);
-        let from = item.from;
-        let children = items
-            .peek()
-            .is_some_and(|next| next.level > item.level)
-            .then(|| {
-                render_outline_level(items, item.level, generation, active_from, body, on_jump)
-            });
-        rows.push(view! {
-            <li class="vk-editor-outline__entry" style=format!("--outline-indent: {indent}")>
-                <Button variant=ButtonVariant::Text attr:aria-current=(active_from == Some(from)).then_some("location")
-                    on_press=move |_| {
-                        if body.jump_to_heading(from, generation) {
-                            on_jump.run(());
-                        }
-                    }>
-                    <span class=tier_class data-heading-level=item.level.to_string() data-heading-from=from.to_string()>
-                        {if item.title.is_empty() { "Chưa đặt tên".to_owned() } else { item.title }}
-                    </span>
-                </Button>
-                {children}
-            </li>
-        });
-    }
-    view! { <ul class="vk-editor-outline__list" role="list">{rows}</ul> }.into_any()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3427,18 +3312,6 @@ impl SaveSlotAction {
     }
 }
 
-fn new_draft_hint(status: SaveStatus) -> &'static str {
-    match status {
-        SaveStatus::Saved { .. } => {
-            "Viết tiêu đề hoặc nội dung. Vink sẽ tự lưu nháp và mở các tùy chọn này."
-        }
-        SaveStatus::Unsaved | SaveStatus::Saving => "Các tùy chọn sẽ mở khi bản nháp được lưu.",
-        SaveStatus::Failed(_) | SaveStatus::Conflict { .. } => {
-            "Xem trạng thái lưu ở thanh trên để tiếp tục."
-        }
-    }
-}
-
 /// How long after the last edit the autosave timer (1.5 s) owns an unsaved change silently.
 #[cfg(feature = "browser")]
 const QUIET_AUTOSAVE_GRACE: std::time::Duration = std::time::Duration::from_millis(5000);
@@ -3601,6 +3474,11 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         && !facts.first_send
         && matches!(facts.tags, Some(TagStatus::Saved { .. }));
     let (status_text, state, action) = match (&facts.text, &facts.tags) {
+        (SaveStatus::Saved { version: 0 }, Some(TagStatus::Unsaved)) => (
+            "Chưa có nội dung để lưu.",
+            SaveSlotState::Unsaved,
+            SaveSlotAction::None,
+        ),
         (SaveStatus::Saving, Some(TagStatus::Saved { .. })) if quiet => {
             ("", SaveSlotState::Saving, SaveSlotAction::Idle)
         }
@@ -3688,7 +3566,9 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         (SaveStatus::Unsaved, _) | (_, Some(TagStatus::Unsaved)) => {
             ("Chưa lưu", SaveSlotState::Unsaved, save)
         }
-        (SaveStatus::Saved { version: 0 }, None) => ("", SaveSlotState::New, SaveSlotAction::None),
+        (SaveStatus::Saved { version: 0 }, None | Some(TagStatus::Saved { .. })) => {
+            ("", SaveSlotState::New, SaveSlotAction::None)
+        }
         // The words are saved and an image in them is not: that is not a success to stay silent on.
         (SaveStatus::Saved { .. }, _) if facts.unlinked_picture => (
             UNLINKED_PICTURE,

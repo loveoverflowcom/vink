@@ -347,8 +347,7 @@ impl Guarded for EditorSession {
     }
 }
 
-/// The editor's two resources. `tags` is `None` until the draft tags are loaded (nothing to
-/// protect or save before that).
+/// Local buffers own a selection immediately. Existing drafts wait for the metadata read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftSession {
     pub text: EditorSession,
@@ -373,7 +372,8 @@ impl DraftSession {
     pub fn loaded(version: i64) -> Self {
         Self {
             text: EditorSession::loaded(version),
-            tags: None,
+            // Absent work_draft_metadata is empty at version one.
+            tags: (version == 0).then(|| TagSession::loaded(1, Default::default())),
             pictures: Pictures::default(),
         }
     }
@@ -390,14 +390,27 @@ impl DraftSession {
         self.tags.as_ref().is_some_and(TagSession::has_unsaved)
     }
 
+    pub fn only_local_tags(&self) -> bool {
+        self.text.acknowledged_version() == 0
+            && self.text.is_empty()
+            && !self.text.has_unsaved_text()
+            && self.tags_unsaved()
+            && !self.pictures.has_unsaved()
+    }
+
+    /// Take the latest selection after the create ACK, even if the author changed it during POST.
+    pub fn start_tags(&mut self) -> Option<TagTicket> {
+        if self.text.acknowledged_version() == 0 {
+            return None;
+        }
+        self.tags.as_mut().filter(|t| t.has_unsaved())?.begin_save()
+    }
+
     /// "Lưu": starts a save of every part that has unsaved changes and can be saved. With no
     /// unsaved tags the text is saved as before, even when unchanged. Returns only the newly
     /// started saves (a part already in flight is not sent twice).
     pub fn begin_save(&mut self) -> DraftTicket {
-        let tags = match self.tags.as_mut() {
-            Some(tags) if tags.has_unsaved() => tags.begin_save(),
-            _ => None,
-        };
+        let tags = self.start_tags();
         let tags_pending =
             tags.is_some() || self.tags.as_ref().and_then(TagSession::in_flight).is_some();
         let text = if self.text.has_unsaved_text() || !(tags_pending || self.tags_unsaved()) {
@@ -417,10 +430,10 @@ impl DraftSession {
         let text_needs = (self.text.has_unsaved_text()
             || matches!(self.text.status(), SaveStatus::Failed(_)))
             && self.text.can_save();
-        let tags_needs = self
-            .tags
-            .as_ref()
-            .is_some_and(|tags| matches!(tags.status(), TagStatus::Unsaved | TagStatus::Failed(_)));
+        let tags_needs = self.text.acknowledged_version() > 0
+            && self.tags.as_ref().is_some_and(|tags| {
+                matches!(tags.status(), TagStatus::Unsaved | TagStatus::Failed(_))
+            });
         (text_needs, tags_needs)
     }
 
@@ -457,10 +470,11 @@ impl DraftSession {
 
     /// Whether "Lưu" can start anything now.
     pub fn can_save(&self) -> bool {
-        let tags = self
-            .tags
-            .as_ref()
-            .is_some_and(|tags| tags.has_unsaved() && tags.can_save());
+        let tags = self.text.acknowledged_version() > 0
+            && self
+                .tags
+                .as_ref()
+                .is_some_and(|tags| tags.has_unsaved() && tags.can_save());
         tags || self.text.can_save()
     }
 
@@ -494,14 +508,15 @@ impl Guarded for DraftSession {
         let tags_blocked = self.tags.as_ref().is_some_and(|tags| {
             tags.has_unsaved() && !tags.can_save() && tags.in_flight().is_none()
         });
-        if text_blocked || tags_blocked {
+        if text_blocked || tags_blocked || self.only_local_tags() {
             return None;
         }
         let mut started = DraftTicket::default();
         if self.text.has_unsaved_text() && self.text.in_flight().is_none() {
             started.text = self.text.begin_save();
         }
-        if let Some(tags) = self.tags.as_mut()
+        if self.text.acknowledged_version() > 0
+            && let Some(tags) = self.tags.as_mut()
             && tags.has_unsaved()
             && tags.in_flight().is_none()
         {
@@ -515,7 +530,9 @@ impl Guarded for DraftSession {
 
     fn awaiting(&self, ticket: DraftTicket) -> bool {
         let now = self.in_flight();
-        (ticket.text.is_some() && now.text == ticket.text)
+        // A save-and-leave waiting for creation must also await its dependent PUT.
+        (ticket.text.is_some_and(|t| t.expected_version == 0) && now.tags.is_some())
+            || (ticket.text.is_some() && now.text == ticket.text)
             || (ticket.tags.is_some() && now.tags == ticket.tags)
     }
 
@@ -994,6 +1011,40 @@ mod tests {
         s.save_succeeded(ticket, 2);
         assert_eq!(guard.save_settled(&s), None, "no second navigation");
     }
+    #[test]
+    fn local_tags_wait_for_creation_and_leave_waits_for_their_ack() {
+        let mut d = DraftSession::loaded(0);
+        d.tags.as_mut().unwrap().choose_form(Some("tho".into()));
+        assert!(d.only_local_tags());
+        assert!(d.begin_manual_save().is_none());
+        assert!(d.begin_save().is_empty());
+        assert!(d.begin_leave_save().is_none());
+        let mut guard = LeaveGuard::default();
+        assert!(guard.request(&d, "/desk"));
+        guard.stay();
+        d.text.edited();
+        d.text.observe_source("# Bến", "");
+        assert!(guard.request(&d, "/desk"));
+        let start = guard.save_and_leave(&mut d).unwrap();
+        assert!(start.tags.is_none());
+        d.tags.as_mut().unwrap().add_theme("mua").unwrap();
+        d.text.save_succeeded(start.text.unwrap(), 1);
+        let tags = d.start_tags().unwrap();
+        assert_eq!(tags.expected_version, 1);
+        assert_eq!(guard.save_settled(&d), None);
+        let t = d.tags.as_mut().unwrap();
+        let saved = t.submitted(tags).unwrap().clone();
+        assert_eq!(saved.themes, ["mua"]);
+        t.choose_form(None);
+        t.save_succeeded(tags, 2, saved);
+        assert_eq!(guard.save_settled(&d), None);
+        assert_eq!(d.tag_status(), Some(TagStatus::Unsaved));
+        let retry = d.begin_manual_save().unwrap();
+        assert!(retry.text.is_none());
+        tags_ok(&mut d, retry, 3);
+        assert!(!d.has_unsaved());
+    }
+
     fn draft(text_dirty: bool, tags_dirty: bool) -> DraftSession {
         let mut d = DraftSession::loaded(1);
         let mut tags = TagSession::loaded(1, Selection::default());

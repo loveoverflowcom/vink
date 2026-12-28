@@ -494,7 +494,8 @@ impl Scenario {
     pub fn tag_catalog(self) -> bool {
         matches!(
             self,
-            Self::Reader
+            Self::EditorFirstDraft
+                | Self::Reader
                 | Self::Review
                 | Self::Appearance
                 | Self::Editor
@@ -528,7 +529,7 @@ impl Scenario {
         match self {
             Self::Main => "aggregate alias; expands to named suites, including storage",
             Self::EditorFirstDraft => {
-                "migrated App scratch; two fresh fixture authors, default and Markdown"
+                "migrated App scratch; tag catalog, fresh Markdown authors for light, dark and images"
             }
             Self::Reader => {
                 "migrated App scratch, sample public work/private draft and catalog; loopback author"

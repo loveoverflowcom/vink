@@ -6094,8 +6094,8 @@ async function markdownLivePreview(page) {
     && outlineItems[0].font.includes('Literata')
     && outlineItems[1].text === 'Hiên nhà'
     && outlineItems[1].cls.includes('--h2')
-    && outlineItems[1].weight === '600',
-    `Mục lục Cách 1 renders Literata title + semibold H2 and skips code-fence # (${JSON.stringify(outlineItems)})`);
+    && outlineItems[1].weight === '500',
+    `Mục lục Cách 1 renders Literata title + medium H2 and skips code-fence # (${JSON.stringify(outlineItems)})`);
 
   await page.click('#editor-panel-outline button:has(.vk-editor-outline__item--h2)');
   await page.waitFor(`(() => {
