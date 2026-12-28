@@ -283,7 +283,7 @@ Region #drafts — Tác phẩm của bạn
     Tab #desk-tab-drafts — “Bản nháp” + số
   Tabpanel #desk-panel (aria-labelledby = tab đang chọn; display: contents trong lưới danh sách)
     Row #draft-tools — Đã đăng: #draft-search (ô luôn hiện, §5.1) · #draft-status · #draft-sort
-                       Bản nháp: chỉ #draft-sort
+                       Bản nháp: không có hàng công cụ
     Row trạng thái lọc — “Đang lọc theo …” · Bỏ lọc tên (chỉ Đã đăng) · số kết quả
     Region [data-testid=desk-tab-empty] — tab trống trong khi tab kia có bài: câu ngắn + “Xem N …”
     List #draft-results — các hàng tác phẩm phẳng
@@ -294,9 +294,9 @@ Region #drafts — Tác phẩm của bạn
 hoạt động khác, kể cả bài chưa từng công khai đang chờ duyệt hoặc không được duyệt. Bản sửa chờ duyệt
 hay bị từ chối không đưa bài đã đăng sang tab khác. Không có tab thứ ba.
 
-**Lọc và tìm chỉ ở “Đã đăng”.** Lựa chọn lọc: Mọi trạng thái, Chỉ mình tôi, Chờ duyệt, Không được duyệt,
-Đã ẩn. Sang “Bản nháp” không mang theo từ khoá hay lọc; quay lại “Đã đăng” khôi phục chúng trong cùng
-phiên. Tab dùng mẫu WAI tablist: mũi tên trái/phải đổi tab và chọn luôn, Home/End về đầu/cuối, mỗi
+**Tìm, lọc và sắp xếp chỉ ở “Đã đăng”.** Lựa chọn lọc: Mọi trạng thái, Chỉ mình tôi, Chờ duyệt, Không được duyệt,
+Đã ẩn. “Bản nháp” luôn xếp theo lần cập nhật mới nhất trước, kể cả khi tải thêm. Quay lại
+“Đã đăng” khôi phục từ khoá, bộ lọc và thứ tự đã chọn trong cùng phiên. Tab dùng mẫu WAI tablist: mũi tên trái/phải đổi tab và chọn luôn, Home/End về đầu/cuối, mỗi
 tabpanel có `aria-labelledby`. Đổi tab không đổi focus khỏi tablist.
 
 **Hàng phẳng Bàn viết (`VDR-DESK-TABS@r2`, #1371).** Chữ thẳng trên nền `bg-page`, không thẻ, không bo góc,
@@ -304,7 +304,7 @@ không bóng; các hàng cách nhau bằng nét 1 px `outline-variant` (hàng đ
 liệu đối chiếu ở [work-list-design.md](../domains/discovery/work-list-design.md#bàn-viết).
 
 ```text
-Row #draft-tools — Đã đăng: viên tìm + cặp nút nối (Trạng thái · Sắp xếp); Bản nháp: chỉ Sắp xếp
+Row #draft-tools — chỉ ở Đã đăng, gồm viên tìm + cặp nút nối (Trạng thái · Sắp xếp)
 List #draft-results — chữ thẳng trên bg-page, không thẻ, không khe giữa các hàng
   Item .vk-draft-row > .vk-author-work[data-review]
     Row .vk-author-work__eyebrow — trạng thái và ngày
@@ -319,11 +319,11 @@ List #draft-results — chữ thẳng trên bg-page, không thẻ, không khe gi
   khi sáng / `surface-container-low` khi tối). Cặp nút nối `#draft-status` (góc 24/8/8/24) và `#draft-sort`
   (góc 8/24/24/8, cách nhau 2 px, icon `sort`) dùng nền `surface-container-highest` khi sáng / `surface-container-high` khi tối,
   chữ 13/400 `on-surface`, icon 18 px `on-surface-variant`. Khi lọc trạng thái, `#draft-status` chuyển sang
-  `primary-container` / `on-primary-container`. Tab “Bản nháp” chỉ hiện `#draft-sort` bo 24 px. Khi vùng danh sách
+  `primary-container` / `on-primary-container`. Khi vùng danh sách
   rộng tối đa 480 px, ô tìm chiếm hàng trên và cặp nút chia đều hàng dưới. Từ 300 px trở xuống, ẩn icon đầu nút.
 - **Dòng đầu:** giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip (“Đã đăng” chỉ cho
   trình đọc màn hình). Ở “Bản nháp”, nháp riêng thông thường chỉ hiện ngày. “Bản nháp” và “Cập nhật” dành cho trình đọc màn hình.
-  Các trạng thái cần chú ý như chờ duyệt vẫn hiện.
+  Trong tab này bỏ cả biểu tượng và nhãn “Chưa có bản công khai”. Vẫn hiện trạng thái duyệt và lối xem kiểm duyệt khi có.
 - **Số liệu:** đặt ngoài liên kết chính ở mép phải hàng cuối. Cả ba icon (`pen-flight`, `chat-bubble-outline`,
   `visibility-outline`) 20 px, số 14/400 chữ số đều cột, `on-surface-variant`, icon cách số 5 px, các số cách nhau
   14 px. Thiếu chỗ thì xuống dưới và vẫn căn phải. Bàn viết giữ số đầy đủ và “0” (VIEW-12).

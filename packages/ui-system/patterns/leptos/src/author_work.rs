@@ -159,6 +159,8 @@ pub enum AuthorWorkLabelKind {
     Status,
     /// Only the author can read the work. The draft list already says so and leaves it out.
     Private,
+    /// No public revision yet. In the draft tab this is implicit, even during review.
+    Unpublished,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -326,7 +328,7 @@ pub fn AuthorWorkRow(
                 <Show when=move || draft.get()>
                     <span class="vk-ui-visually-hidden">"Bản nháp"</span>
                 </Show>
-                {move || work.get().status.into_iter().filter(|label| !draft.get() || label.kind != AuthorWorkLabelKind::Private).map(|label| {
+                {move || work.get().status.into_iter().filter(|label| !draft.get() || !matches!(label.kind, AuthorWorkLabelKind::Private | AuthorWorkLabelKind::Unpublished)).map(|label| {
                     // The “Đã đăng” tab already says it: a live public work shows no chip and
                     // keeps the words for assistive technology only.
                     if label.tone == AuthorWorkLabelTone::Ok {
@@ -480,7 +482,7 @@ mod tests {
     }
 
     #[test]
-    fn the_draft_list_drops_the_private_label_by_meaning_not_by_icon() {
+    fn drafts_omit_redundant_visibility_labels_by_meaning_not_by_icon() {
         let render = |draft: bool, label: AuthorWorkLabel| {
             let work = AuthorWorkSummary {
                 title: "Mưa".into(),
@@ -507,6 +509,17 @@ mod tests {
             );
             assert!(render(false, label.private()).contains("Chỉ mình tôi"));
             assert!(!render(true, label.private()).contains("Chỉ mình tôi"));
+            let unpublished = AuthorWorkLabel {
+                kind: AuthorWorkLabelKind::Unpublished,
+                ..AuthorWorkLabel::new(
+                    "Chưa có bản công khai",
+                    "Chưa có bản công khai",
+                    icon,
+                    AuthorWorkLabelTone::Quiet,
+                )
+            };
+            assert!(render(false, unpublished).contains("Chưa có bản công khai"));
+            assert!(!render(true, unpublished).contains("Chưa có bản công khai"));
             assert!(render(true, label).contains("Chỉ mình tôi"), "{icon:?}");
         }
     }

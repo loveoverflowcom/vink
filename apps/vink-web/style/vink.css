@@ -1881,7 +1881,7 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
 .vk-draft-tools > .vk-draft-search { flex: 1 1 min(12rem, 216px); margin: 0; }
 @container vk-desk-index (max-width: 480px) {
   .vk-draft-tools > .vk-draft-search { flex-basis: 100%; }
-  .vk-draft-tools__pair[data-joined="true"] { flex: 1 1 100%; }
+  .vk-draft-tools__pair { flex: 1 1 100%; }
   .vk-draft-tools__pair > .vk-ui-menu { flex: 1 1 8rem; }
   .vk-draft-tools__pair .vk-ui-menu__trigger--text { inline-size: 100%; justify-content: center; }
 }
@@ -1925,7 +1925,6 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   background: var(--vk-draft-pair-fill);
 }
 .vk-draft-tools__pair .vk-ui-menu ~ .vk-ui-menu .vk-ui-menu__trigger--text:not([aria-expanded="true"]) { border-radius: 8px 24px 24px 8px; }
-.vk-draft-tools__pair[data-joined="false"] .vk-ui-menu__trigger--text:not([aria-expanded="true"]) { border-radius: 24px; }
 .vk-draft-tools__pair .vk-ui-menu__trigger--text:not([aria-expanded="true"]) .vk-ui-icon { color: var(--vk-on-surface-variant); }
 .vk-draft-tools__pair #draft-status-trigger:not([data-value="all"], [aria-expanded="true"]) { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
 .vk-draft-tools__pair #draft-status-trigger:not([data-value="all"], [aria-expanded="true"]) .vk-ui-icon { color: inherit; }
@@ -4296,8 +4295,11 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-main :is(#public-results, .vk-draft-list, .vk-desk-panel) > :has(> .vk-empty-state) { margin-block: auto; }
 .vk-main :is(.vk-state-page, .vk-state-page > .vk-state-slot) > .vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region) { margin-block: auto; }
 .vk-desk--index > .vk-desk-access { margin-block: auto; }
-/* The tab panel lays its children out in the list's own grid (VDR-DESK-TABS@r1). */
+/* Keep the live result count without reserving an empty toolbar row in the draft list. */
 .vk-desk-panel { display: contents; }
+.vk-desk-panel[aria-labelledby="desk-tab-drafts"] > .vk-draft-controls:has(#draft-scope.vk-ui-visually-hidden) {
+  position: absolute;
+}
 .vk-desk-access--guest {
   inline-size: min(100%, 28rem, 480px);
   align-self: center;
