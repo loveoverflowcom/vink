@@ -592,7 +592,7 @@ Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ
 
 | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- |
-| Đang tải lần đầu, đổi kỳ | Chưa có khối; `#analytics-period-facts` báo “Đang đọc số liệu {kỳ}…” kèm LoadingIndicator; “Đọc lại” pending | Tự hoàn tất |
+| Đang tải lần đầu, đổi kỳ | Chưa có khối; `#analytics-period-facts` báo “Đang đọc số liệu {kỳ}…” kèm `LoadingView`; “Đọc lại” pending | Tự hoàn tất |
 | Đọc lại cùng kỳ | Giữ số đang hiện, “Đọc lại” pending | — |
 | `observed` | Số + đơn vị; so sánh; “Cập nhật lúc …” | — |
 | 0 thật | “0 {đơn vị}”, chỉ khi `observed`, `partial` hay `stale` có `value` 0. Lượt xem toàn site bằng 0 luôn dưới ngưỡng ANL-03, nên hiện “Ẩn vì mẫu nhỏ” | — |
