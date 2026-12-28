@@ -73,7 +73,7 @@ pub fn PasswordHint() -> impl IntoView {
             .with(|m| m.as_ref()?.handle.as_ref().map(|h| format!("@{h}")))
             .unwrap_or_default()
     };
-    view! { <input type="hidden" autocomplete="username" prop:value=handle /> }
+    view! { <vink_ui::HiddenField autocomplete="username" value=Signal::derive(handle) /> }
 }
 
 /// The signed-in Admin: avatar, name and, once read, `@địa chỉ`.

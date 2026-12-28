@@ -2115,10 +2115,13 @@ mod tests {
 /// Its value is never a trusted identity or authority; the receiving application validates it.
 #[component]
 pub fn HiddenField(
-    #[prop(into)] name: String,
+    /// Omit the name for an autocomplete hint that must not participate in form submission.
+    #[prop(optional, into)]
+    name: Option<String>,
     #[prop(into)] value: Signal<String>,
+    #[prop(optional, into)] autocomplete: Option<String>,
 ) -> impl IntoView {
-    view! { <input type="hidden" name=name value=move || value.get() /> }
+    view! { <input type="hidden" name=name value=move || value.get() autocomplete=autocomplete /> }
 }
 
 #[cfg(test)]
@@ -2216,6 +2219,18 @@ mod segmented_tests {
 mod native_form_tests {
     use super::*;
     use crate::tests::render;
+    #[test]
+    fn an_autocomplete_hint_has_no_submission_name() {
+        let html = render(|| {
+            view! {
+                <HiddenField autocomplete="username" value=Signal::stored("@minh".to_string()) />
+            }
+            .into_any()
+        });
+        assert!(html.contains(r#"autocomplete="username""#) && html.contains(r#"value="@minh""#));
+        assert!(!html.contains(" name="));
+    }
+
     #[test]
     fn native_get_fields_preserve_names_values_and_selected_state() {
         let html = render(|| {
