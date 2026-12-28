@@ -27,6 +27,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [HOW · Bàn viết tìm, đọc và khôi phục danh sách](writing-desk-design.md)
 - [LayoutSpec R9 · Lịch sử sáng tác trong Editor](writing-history-layout.md)
 - [R9 · Lịch sử sáng tác](writing-history.md)
+- [LayoutSpec r5 · Dàn ý khi viết và đọc](writing-outline-layout.md)
 
 ## Quyết định theo revision
 
@@ -36,7 +37,7 @@ Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision m
 | --- | --- | --- | --- | --- | --- |
 | `VDR-CONTENT-STORAGE` | Giữ JSONB nguyên khối cho document v1 sau thử nghiệm #231 | Kiến trúc | ∅ | [r1](../../decisions/proposals/content/VDR-CONTENT-STORAGE.r1.toml) PENDING |  |
 | `VDR-DESK-TABS` | Bàn viết chia hai tab; Bàn viết, Khám phá và hồ sơ dùng danh sách phẳng, số liệu ở cuối hàng bên phải | Sản phẩm | [r2](../../decisions/proposals/writing/VDR-DESK-TABS.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml) | ≡ | [r1](../../decisions/proposals/writing/VDR-DESK-TABS.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) |
-| `VDR-DOCUMENT-SOURCE-FORMAT` | Một document canonical không version, title theo định dạng | Kiến trúc | [r2](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) PENDING · Một nguồn Markdown UTF-8 cho tác phẩm, đọc tương thích lịch sử | [r1](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r1.toml) PENDING · [r3](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) PENDING |
+| `VDR-DOCUMENT-SOURCE-FORMAT` | Một nguồn Markdown UTF-8 cho tác phẩm, đọc tương thích lịch sử | Kiến trúc | [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) | ≡ | [r1](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r1.toml) PENDING · [r2](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) · [r3](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) PENDING |
 | `VDR-EDITOR-IMAGES` | Ảnh minh họa xen giữa các đoạn trong Bàn viết, Web trước CMP Mobile | Sản phẩm | ∅ | [r1](../../decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) PENDING |  |
 | `VDR-EDITOR-R4` | Editor R4: mặt viết liền mạch và xem trước trong Markdown | Sản phẩm | ∅ | [r2](../../decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) PENDING | [r1](../../decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) PENDING |
 | `VDR-EDITOR-SAVE-PROJECTION` | Projection lưu thống nhất chữ và thẻ, nút Lưu luôn có mặt, lỗi nêu rõ loại sự cố | Kiến trúc | ∅ | [r4](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r4.toml) PENDING | [r1](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) PENDING · [r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) PENDING · [r3](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml) PENDING |

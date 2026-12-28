@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-DOCUMENT-SOURCE-FORMAT"
+revision = 4
+sha256 = "a29599759faafd045d2ffd713c268bff0d4d21f23aaf3169d4d611a4c47eb04c"
+status = "ACCEPTED"
+decided_on = "2026-12-28"
+source = """
+Trong phiên Claude Code ngày 28/12/2026, khi được hỏi có ký VDR-DOCUMENT-SOURCE-FORMAT@r4 (SHA-256 a29599759faafd045d2ffd713c268bff0d4d21f23aaf3169d4d611a4c47eb04c) không, chủ sản phẩm chọn “Ký r4”. Sau khi phiếu trình ký được đăng ở #1425, chủ sản phẩm trả lời “Ký bằng lời, ghi vào github issue là được”. Bản ghi: https://github.com/loveoverflowcom/vink/issues/1425#issuecomment-8153949628. Phạm vi là quy tắc tên H1 ở khối đầu bài, chỉ ghi Markdown, và hệ quả với nháp cũ có H1 giữa bài. Không gồm sửa dữ liệu hàng loạt.
+"""
