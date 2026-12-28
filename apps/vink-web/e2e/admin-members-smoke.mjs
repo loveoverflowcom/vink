@@ -325,9 +325,10 @@ async function botMembers(staff, { origin, check }) {
   await staff.waitFor(`location.pathname === '/members/${bot}' && ${BOT_PROFILE}`, 'Enter opens the profile of the bot');
   await staff.waitFor("document.activeElement?.id === 'profile-heading'", 'focus is on the profile heading');
   const { nodes } = await staff.send('Accessibility.getFullAXTree');
-  check(nodes.some(node => !node.ignored && node.role?.value === 'group' && node.description?.value === BOT_RULE) &&
+  check(nodes.some(node => !node.ignored && node.role?.value === 'group' &&
+    node.name?.value === `${name} Bot` && node.description?.value === BOT_RULE) &&
     await staff.eval("document.activeElement.getAttribute('aria-describedby') === 'profile-bot-notice'"),
-    '#1293 AC-06: the focused profile header describes why the bot cannot hold a role');
+    '#1293 AC-06: the focused profile header names the bot and describes why it cannot hold a role');
   check(await staff.eval(`(() => {
     const heading = document.querySelector('#profile-heading');
     const last = [...document.querySelectorAll('#profile-account > .vk-ui-stack > *')].at(-1);

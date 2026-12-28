@@ -646,6 +646,7 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                     class:vk-admin-profile-head__name=bot
                     tabindex="-1"
                     role=bot.then_some("group")
+                    aria-labelledby=bot.then_some("admin-page-title profile-bot-label")
                     aria-describedby=bot.then_some("profile-bot-notice")
                 >
                     <Heading level=HeadingLevel::H1 id="admin-page-title">

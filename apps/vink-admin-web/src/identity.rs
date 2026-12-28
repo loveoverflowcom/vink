@@ -20,7 +20,7 @@ pub fn avatar_image(avatar: Option<&AvatarRef>) -> ImageState {
 #[component]
 pub fn BotLabel(#[prop(optional)] profile: bool) -> impl IntoView {
     view! {
-        <span class="vk-admin-bot-label" data-profile=profile.then_some("true")>
+        <span class="vk-admin-bot-label" data-profile=profile.then_some("true") id=profile.then_some("profile-bot-label")>
             <Icon name=IconName::SmartToy />
             <span>"Bot"</span>
         </span>
