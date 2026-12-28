@@ -105,7 +105,6 @@ class VietnameseImeReplayTest {
         val composing = TextFieldValue(prefix + word, TextRange(prefix.length + word.length), TextRange(prefix.length, prefix.length + word.length))
         assertEquals(composing, checkNotNull(session.request).value())
         record("editor-heading", "body composing", composing)
-        onNodeWithContentDescription("Đậm").assertIsNotEnabled()
         send(session, listOf(ImeOp.Finish, ImeOp.Select(2, 2)))
         onNode(hasSetTextAction()).assertTextContains(prefix + word)
         send(session, listOf(ImeOp.Region(2, title.length), ImeOp.Compose("Mưa")))
@@ -134,6 +133,30 @@ class VietnameseImeReplayTest {
         onNodeWithText("Mẫu · Đã lưu").assertExists()
         onNode(hasSetTextAction()).holds(TextFieldValue("# Mùa mưa", TextRange(9)))
         onNodeWithContentDescription("Đậm").assertIsEnabled()
+    }
+
+    @Test fun formattingEndsTheCompositionAndKeepsTheLastWord() = runComposeUiTest {
+        val session = Session()
+        setContent {
+            InterceptPlatformTextInput(session.interceptor) {
+                VinkTheme(VinkPreferences()) { ScreenRecipe("screen.editor", "default") }
+            }
+        }
+        onNode(hasSetTextAction()).performClick()
+        waitForIdle()
+        send(session, listOf(ImeOp.Commit("# Mùa\n\n")))
+        send(session, listOf(ImeOp.Compose("mưa")))
+        assertEquals(TextRange(7, 10), checkNotNull(session.request).value().composition)
+        for (label in listOf("Tiêu đề mục", "Đậm", "Nghiêng", "Trích dẫn", "Liên kết", "Ảnh")) {
+            onNodeWithContentDescription(label).assertIsEnabled()
+        }
+        onNodeWithContentDescription("Đậm").performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        val marked = TextFieldValue("# Mùa\n\nmưa****", TextRange(12))
+        onNode(hasSetTextAction()).holds(marked)
+        assertEquals(marked, checkNotNull(session.request).value(), "the keyboard sees no composition left")
+        send(session, listOf(ImeOp.Compose("to")))
+        onNode(hasSetTextAction()).assertTextContains("# Mùa\n\nmưa**to**")
     }
 
     @Test fun sendingDuringCompositionEndsItAndSubmitsTheWholeTextOnce() = runComposeUiTest {

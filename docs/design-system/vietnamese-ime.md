@@ -80,7 +80,8 @@ Các dòng “PASS trong trình viết” gõ từng phím của bàn phím th�
   giữa từ. Dấu `#` vì vậy được giữ trong chữ và chỉ vẽ ẩn.
 - **Con trỏ cuối tiêu đề vẽ thấp một dòng** khi bài đã có thân, trên cả hai nền. Chữ gõ vẫn vào tiêu đề. Gộp dấu
   xuống dòng vào đoạn tiêu đề sửa được chỗ vẽ, nhưng trên iOS chạm cuối tiêu đề lại rơi vào thân bài.
-- **Samsung giữ vùng soạn tới dấu cách.** Thanh định dạng mờ trong lúc đó và lần bấm không chèn gì.
+- **Samsung giữ vùng soạn tới dấu cách.** Bấm thanh định dạng, như bấm Lưu, chốt từ đang gõ rồi chèn ký hiệu tại
+  con trỏ. Trên máy thật, gõ dở `Tiếng` rồi bấm Đậm cho `Tiếng****`, gõ tiếp vào giữa hai cặp dấu.
 
 ## AC-02 · Composition và commit
 
@@ -145,7 +146,7 @@ Editor và không đổi `VinkFields.kt`.
 
 | Lệnh | Kết quả |
 | --- | --- |
-| `gradlew :preview:desktopTest --tests vink.ui.preview.VietnameseImeReplayTest` | PASS 9/9 |
+| `gradlew :preview:desktopTest --tests vink.ui.preview.VietnameseImeReplayTest` | PASS 13/13 |
 | `gradlew :diagnostics:desktopTest` (`ImeReplayTest`, `ReplayTest`…) | PASS |
 | Android · `adb shell am instrument` với lớp `vink.ui.diagnostic.ImeReplayTest` | PASS 2/2 trong 3 lượt liên tiếp trên Pixel 7 AVD, macOS arm64, JDK 17 |
 | `cargo xtask ui-preview ios verify` | PASS trên simulator iPhone SE, gồm hai ca Telex và VNI (#1348) |
