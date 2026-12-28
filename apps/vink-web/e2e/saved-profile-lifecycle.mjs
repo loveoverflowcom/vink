@@ -59,7 +59,7 @@ function seed(principal) {
 
 async function libraryPages(page, { base, check, principal, records }) {
   const recent = records.slice(-16).reverse();
-  // A lone recent read fills its row and keeps the excerpt, also below the two-card breakpoint.
+  // A lone recent read fills its row and keeps the excerpt at every width.
   sql(`BEGIN;
     DELETE FROM recent_reads WHERE principal_id='${principal}';
     INSERT INTO recent_reads(principal_id,work_id,opened_at) VALUES ('${principal}', '${recent[0].id}', now());
@@ -78,7 +78,7 @@ async function libraryPages(page, { base, check, principal, records }) {
         still: row.scrollWidth <= row.clientWidth + 1 && document.querySelector('#recent-next').getClientRects().length === 0,
         excerpt: getComputedStyle(card.querySelector('.vk-library-excerpt')).display !== 'none', gap: Math.round(gap) };
     })()`);
-    check(lone.fills && lone.still && lone.excerpt && lone.gap === (width >= 760 ? 48 : 32),
+    check(lone.fills && lone.still && lone.excerpt && lone.gap === (width >= 760 ? 24 : 16),
       `a lone recent read fills the row and the sections stay apart at ${width}px ` + JSON.stringify(lone));
     if (width === 1440 || width === 390) await page.capture(`account-library-lone-${width}`, {
       boundary:'real-reader-library', requiredTargets:['#recent-works','#saved-preview'] });
@@ -93,75 +93,80 @@ async function libraryPages(page, { base, check, principal, records }) {
     COMMIT;`);
   const row = q('#recent-works');
   await page.goto(base + '/me');
-  await page.waitFor(`document.querySelectorAll('#recent-works li').length === 15 &&
+  await page.waitFor(`document.querySelectorAll('#recent-works li').length === 8 &&
     document.querySelectorAll('#saved-preview li').length === 3 && ${q('#view-profile-link')}`,
     '#1117 complete previews and confirmed account');
   check(await page.eval(`fetch('/api/v1/me/recent-reads', {
     headers:{'X-Vink-Expected-Principal':'${principal}'}, cache:'no-store'
   }).then(r => r.ok ? r.json() : null).then(data =>
     data?.items?.length === 16 && data.items.every(({work_id}, i) =>
-      (i === 15 ? !document.getElementById('recent-open-' + work_id) :
+      (i >= 8 ? !document.getElementById('recent-open-' + work_id) :
       ${row}.children[i].firstElementChild.id === 'recent-open-' + work_id)))`),
-    '#1117 API retains 16 and the account previews only the 15 newest in order');
+    '#1117 API retains 16 and the account previews only the 8 newest in order');
   check(await page.eval(`!${q('section[aria-labelledby=recent-heading] .vk-library-head a')} &&
     ${q('#saved-profile-link')}.textContent.includes('Xem tất cả') &&
     [${q('#recent-prev')}, ${q('#recent-next')}].every(b => getComputedStyle(b).borderTopWidth === '0px')`),
     '#1117 borderless controls and only Saved has the full list link');
-  const at = (first, visible) => `(() => {
-    const row = ${row}, bounds = row.getBoundingClientRect();
-    const hits = [...row.children].filter(li => {
-      const r = li.getBoundingClientRect();
-      return r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
-    });
-    return hits.length === ${visible} && hits[0] === row.children[${first}] &&
-      Math.abs(hits[0].getBoundingClientRect().left - bounds.left) <= 1;
-  })()`;
-  for (const [width, height, theme, size] of [[1440,960,'light',3], [834,960,'dark',3], [390,844,'light',2]]) {
+  // Card n rests at the leading edge; at the start the next one peeks past the trailing edge.
+  const at = first => `Math.abs(${row}.children[${first}].getBoundingClientRect().left - ${row}.getBoundingClientRect().left) <= 1`;
+  for (const [width, height, theme] of [[1440,960,'light'], [834,960,'dark'], [390,844,'light'], [320,844,'dark']]) {
     await page.viewport(width, height);
     await page.eval(`document.documentElement.dataset.theme = '${theme}';
       scrollTo(0,0); document.fonts.ready`);
-    await page.waitFor(at(0, size) + " && " + q('#recent-prev') + ".getAttribute('aria-disabled') === 'true'",
-      '#1117 first page at ' + width);
+    await page.waitFor(at(0) + " && " + q('#recent-prev') + ".getAttribute('aria-disabled') === 'true'",
+      '#1117 first card at ' + width);
+    const peek = await page.eval(`(() => {
+      const page = document.documentElement.clientWidth, row = ${row}, edge = Math.min(row.getBoundingClientRect().right, page), first = row.children[0].getBoundingClientRect();
+      const cut = [...row.children].map(li => li.getBoundingClientRect()).find(r => r.left < edge && r.right > edge + 1);
+      const heading = document.querySelector('#recent-heading').getBoundingClientRect();
+      return { page, shown: cut ? Math.round(edge - cut.left) : 0, card: Math.round(first.width), whole: first.right <= edge,
+        aligned: Math.abs(first.left - heading.left) <= 1, bleeds: innerWidth >= 760 || Math.abs(edge - page) <= 1 };
+    })()`);
+    check(peek.whole && peek.aligned && peek.bleeds && peek.shown >= 24 && (width >= 760 || Math.abs(peek.card - (peek.page - 64)) <= 1) && (width !== 1440 || peek.card === 340),
+      '#1117 one whole card starts on the heading axis and the next one peeks at ' + width + ' ' + JSON.stringify(peek));
+    check(await page.eval(`['#edit-profile-link', '#settings-link'].every(id => {
+      const link = document.querySelector(id), face = link.getBoundingClientRect(), range = document.createRange();
+      range.selectNodeContents(link);
+      const label = range.getBoundingClientRect();
+      return label.left >= face.left + 4 && label.right <= face.right - 4;
+    })`), 'Chỉnh hồ sơ and Cài đặt keep their labels inside the buttons at ' + width);
     check(await page.eval(`document.scrollingElement.scrollWidth <= innerWidth + 1 &&
-      [...${row}.querySelectorAll('.vk-library-byline')].every(el =>
+      [...${row}.querySelectorAll('.vk-library-meta')].every(el =>
         el.clientHeight < 32 && el.scrollWidth <= el.clientWidth + 1)`),
-      '#1117 compact author lines fit at ' + width);
-    check(await page.eval(`[...document.querySelectorAll('.vk-library a.vk-library-card')].every(card => {
+      '#1117 author and time stay on one line at ' + width);
+    check(await page.eval(`[...document.querySelectorAll('#recent-works a.vk-library-card')].every(card => {
       const box = selector => card.querySelector(selector).getBoundingClientRect();
-      const title = box('strong'), author = box('.vk-library-byline'), time = box('time');
-      const saved = !!card.closest('#saved-preview');
-      // Direction B: the public excerpt sits between title and author, except on the two-card
-      // pages of Đọc gần đây; Đã lưu keeps its bookmark at the card's trailing edge.
-      const excerpt = card.querySelector('.vk-library-excerpt');
-      const shown = !!excerpt && getComputedStyle(excerpt).display !== 'none';
-      const above = shown ? excerpt.getBoundingClientRect() : title;
-      const excerptLayout = shown === (saved || ${size} > 2)
-        && (!shown || (excerpt.textContent === 'Mưa bên bậc cửa rồi lặng.' && above.top >= title.bottom - 1));
-      const trailing = !saved || card.getBoundingClientRect().right - box('.vk-ui-icon').right <= 25;
-      // Đọc gần đây opens with “Đã đọc …” above the title; Đã lưu ends its author line with
-      // the publication time.
-      const layout = saved ? time.left > author.right && time.top < author.bottom
-        : time.bottom <= title.top + 1 && card.querySelector('.vk-library-eyebrow')?.textContent.startsWith('Đã đọc');
-      const nameStyle = getComputedStyle(card.querySelector('.vk-library-byline'));
-      const titleStyle = getComputedStyle(card.querySelector('strong'));
-      return layout && excerptLayout && trailing && author.top >= above.bottom + 3
-        && nameStyle.color === titleStyle.color && nameStyle.fontFamily !== titleStyle.fontFamily
-        && nameStyle.color !== getComputedStyle(card.querySelector('time')).color
-        && time.right <= card.getBoundingClientRect().right + 1
-        && (!saved || time.right < box('.vk-ui-icon').left);
-    })`), 'Library keeps the title, excerpt and timestamps clear at ' + width);
+      const title = box('strong'), excerpt = box('.vk-library-excerpt'), author = box('.vk-library-byline'), time = box('.vk-library-time');
+      return card.querySelector('.vk-library-excerpt').textContent === 'Mưa bên bậc cửa rồi lặng.' && excerpt.top >= title.bottom - 1
+        && author.top >= excerpt.bottom && time.left >= author.right && time.right <= card.getBoundingClientRect().right + 1
+        && card.querySelector('.vk-library-time').textContent.startsWith('·Đọc ')
+        && getComputedStyle(card.querySelector('.vk-library-byline')).color === getComputedStyle(card).color
+        && getComputedStyle(card.querySelector('time')).color !== getComputedStyle(card).color;
+    })`), 'Recent cards show title, excerpt, then author and reading time at ' + width);
+    check(await page.eval(`(() => {
+      const rows = [...document.querySelectorAll('#saved-preview > .vk-saved-row')], heading = document.querySelector('#saved-preview-heading').getBoundingClientRect();
+      return rows.length === 3 && rows.every((row, index) => {
+        const box = selector => row.querySelector(selector).getBoundingClientRect(), edge = row.getBoundingClientRect();
+        const title = box('h3'), excerpt = box('.vk-library-excerpt'), foot = box('.vk-saved-row__meta'), mark = box('.vk-saved-row__action svg');
+        const style = getComputedStyle(row), face = getComputedStyle(row.querySelector('.vk-saved-card'));
+        return Math.abs(title.left - heading.left) <= 1 && excerpt.top >= title.bottom - 1 && foot.top >= excerpt.bottom - 1
+          && Math.abs(foot.width - edge.width) <= 1 && title.right <= mark.left && Math.abs(mark.right - edge.right) <= 1
+          && face.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === (index ? '1px' : '0px')
+          && box('.vk-saved-row__action button').height >= 48;
+      });
+    })()`), 'Saved preview uses flat rows on the heading axis, parted by a hairline, at ' + width);
     const capture = suffix => page.capture(`account-pages-${width}-${theme}-${suffix}`, {
       boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
     });
     const inspect = buildOverflowInspectionScript();
     const overflow = evaluateOverflowReport(await page.eval(inspect));
-    check(overflow.ok && await page.eval(at(0, size)),
-      'Recent cards fit on their own pages and inspection restores the first page at ' + width + ': ' + overflow.reasons.join('; '));
-    // Negative control: move the last visible card across the right edge.
+    check(overflow.ok && await page.eval(at(0)),
+      'Each Recent card fits once scrolled to and inspection restores the first card at ' + width + ': ' + overflow.reasons.join('; '));
+    // Negative control: push the resting card across the leading edge.
     check(await page.eval(`(() => {
-      const card = ${row}.children[${size - 1}].firstElementChild;
+      const card = ${row}.children[0].firstElementChild;
       try {
-        card.style.translate = '8px';
+        card.style.translate = '-8px';
         return ${inspect}.clippedTargets.some(target => target.selector === '#' + card.id);
       } finally { card.style.removeProperty('translate'); }
     })()`), 'Partial clipping of a Recent card is still rejected at ' + width);
@@ -176,25 +181,28 @@ async function libraryPages(page, { base, check, principal, records }) {
         await touch('touchStart', 336);
         for (const x of [306, 260, 205, 150, 108, 60]) await touch('touchMove', x);
         await touch('touchEnd');
-        await page.waitFor(at(2, 2), '#1117 swipe snaps to the next pair');
+        await page.waitFor(at(1), '#1117 swipe snaps to the next card');
         await capture('swipe');
       } finally {
         await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
       }
     } else {
-      for (let offset = size; offset < 15; offset += size) {
+      const last = `${q('#recent-next')}.getAttribute('aria-disabled') === 'true'`;
+      const whole = n => `(() => { const r = ${row}.children[${n}].getBoundingClientRect(), b = ${row}.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; })()`;
+      for (let card = 1; !await page.eval(last); card++) {
         await page.click('#recent-next');
-        await page.waitFor(at(offset, Math.min(size, 15 - offset)), '#1117 page starts at ' + offset);
+        await page.waitFor(`${at(card)} || (${last} && ${whole(7)})`, '#1117 Bài sau moves one card to ' + card);
       }
-      check(await page.eval(`${q('#recent-next')}.getAttribute('aria-disabled') === 'true'`),
-        '#1117 last page has no forward action at ' + width);
-      // Return by the real controls before changing breakpoints. Resizing mid-list
-      // keeps the current snap target and is not a request to go to page one.
-      for (let offset = Math.floor(14 / size) * size - size; offset >= 0; offset -= size) {
-        await page.click('#recent-prev');
-        await page.waitFor(at(offset, size), '#1117 previous page starts at ' + offset);
-      }
+      check(await page.eval(whole(7)), '#1117 the eighth card is whole at the last stop at ' + width);
     }
+    // Return by the real controls before changing breakpoints.
+    for (let step = 0; step < 8 && !await page.eval(at(0)); step++) {
+      const from = await page.eval(`${row}.scrollLeft`);
+      await page.click('#recent-prev');
+      await page.waitFor(`${row}.scrollLeft < ${from} - 2 && [...${row}.children].some(li =>
+        Math.abs(li.getBoundingClientRect().left - ${row}.getBoundingClientRect().left) <= 1)`, '#1117 Bài trước moves back one card');
+    }
+    await page.waitFor(at(0) + " && " + q('#recent-prev') + ".getAttribute('aria-disabled') === 'true'", '#1117 back at the first card');
   }
   await page.viewport(1024, 900);
 }
@@ -255,10 +263,10 @@ async function checkNeutralLayout(page, check, selector) {
     return deleted.querySelector('.vk-saved-byline__name').textContent === 'Minh An'
       && hidden.querySelector('.vk-saved-byline__name').textContent === 'Trịnh Uyên Khiết'
       && deleted.querySelector('.vk-saved-neutral__mark').innerHTML === hidden.querySelector('.vk-saved-neutral__mark').innerHTML
-      && [deleted, hidden].every(el => el.querySelector('.vk-ui-avatar').getBoundingClientRect().width === 24
-        && !!el.querySelector('time[datetime]') && !el.querySelector('a,strong,.vk-saved-row__excerpt,.vk-library-form')
+      && [deleted, hidden].every(el => el.querySelector('.vk-ui-avatar').getBoundingClientRect().width === 20
+        && !!el.querySelector('time[datetime]') && !el.querySelector('a,strong,.vk-saved-row__excerpt')
         && !el.textContent.includes('Mưa bên bậc cửa rồi lặng.') && !el.textContent.includes('Đăng lần đầu'));
-  })()`), 'deleted then hidden, same icon, 24px avatar, author and date in ' + selector);
+  })()`), 'deleted then hidden, same icon, 20px avatar, author and date in ' + selector);
   await captureNeutralRows(page, check, selector, selector.startsWith('#saved-preview') ? 'account-saved' : 'saved-list');
 }
 
@@ -335,15 +343,18 @@ async function captureNeutralRows(page, check, selector, prefix) {
         gap: rect('.vk-saved-neutral__detail')?.top - rect('.vk-saved-neutral__title')?.bottom,
         overflow: [...li.querySelectorAll('.vk-saved-neutral__title,.vk-saved-byline,time,button')].filter(el => {
           const r = el.getBoundingClientRect();
-          return r.left < box.left - 1 || r.right > box.right + 1 || r.bottom > box.bottom + 1
+          // The bookmark's glyph ends at the row edge, so its 48px target reaches 12px into the gutter.
+          const edge = el.matches('.vk-ui-icon-button') ? el.querySelector('svg').getBoundingClientRect() : r;
+          return r.left < box.left - 1 || edge.right > box.right + 1 || r.bottom > box.bottom + 1
+            || r.right > document.documentElement.clientWidth
             || el.scrollWidth > el.clientWidth + 1;
         }).map(el => el.className) };
     })`);
     const neutral = metrics.slice(0, 2);
     check(neutral.every(row => !row.overflow.length && row.scroll <= width + 1
       && row.action >= 48 && row.targetWidth >= 48
-      && (scale === 200 || (row.padding === '8px' && row.gap >= 7 && row.gap <= 9))
-      && (width !== 1280 || (row.h >= 60 && row.h <= 76))),
+      && (scale === 200 || (row.padding === '16px' && row.gap >= 5 && row.gap <= 7))
+      && (width !== 1280 || (row.h >= 76 && row.h <= 88))),
       name + ' ' + JSON.stringify(metrics));
     await page.capture(name, {boundary: 'real-reader-library', requiredTargets: [selector]});
   }
@@ -418,7 +429,7 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
     check(await page.eval(`(() => {
       const cards = [...document.querySelectorAll('#saved-preview li > *')];
       const neutral = cards.filter(card => card.matches('.vk-saved-card[data-neutral]'));
-      const readable = cards.filter(card => card.matches('a'));
+      const readable = cards.filter(card => card.matches('.vk-saved-card:not([data-neutral])') && card.querySelector('h3 a'));
       return neutral.length === 2 && readable.length === 1
         && neutral.some(card => card.textContent.includes('Nội dung đã được tác giả xoá'))
         && neutral.some(card => card.textContent.includes('Nội dung đã được ẩn'))
@@ -426,8 +437,7 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
           && card.querySelector('button[aria-haspopup=dialog]')
           && card.querySelector('.vk-ui-icon-button [data-icon=bookmark-border]')
           && card.querySelector('.vk-ui-icon-button').getAttribute('aria-label')?.startsWith('Bỏ lưu nội dung')
-          && card.getBoundingClientRect().height <= readable[0].getBoundingClientRect().height * 1.25
-          && card.getBoundingClientRect().height >= 60 && card.getBoundingClientRect().height <= 76
+          && card.getBoundingClientRect().height < readable[0].getBoundingClientRect().height
           && Math.abs(card.getBoundingClientRect().width - readable[0].getBoundingClientRect().width) <= 1)
         && neutral.filter(card => card.querySelector('.vk-saved-byline') && card.querySelector('time')).length === 2;
     })()`), 'ACC-04 unreadable cards keep the same width and fit two compact lines');

@@ -115,6 +115,11 @@ impl ListOwner {
         self.path == crate::routes::ME_PATH
     }
 
+    /// Leads the ids of the reading links, which focus return looks up.
+    fn return_key(self) -> &'static str {
+        if self.preview() { "preview" } else { "saved" }
+    }
+
     fn heading(self) -> &'static str {
         if self.preview() {
             PREVIEW_HEADING
@@ -402,16 +407,11 @@ impl ListOwner {
                     .get(index)
                     .or_else(|| index.checked_sub(1).and_then(|n| list.rows.get(n)));
                 let target = target.map(|row| {
-                    let prefix = if matches!(row, SavedWorkRow::Readable { .. }) {
-                        if self.preview() {
-                            "preview-open"
-                        } else {
-                            "saved-open"
-                        }
+                    if matches!(row, SavedWorkRow::Readable { .. }) {
+                        format!("{}-open-{}", self.return_key(), row.work_id())
                     } else {
-                        "saved-remove"
-                    };
-                    format!("{prefix}-{}", row.work_id())
+                        format!("saved-remove-{}", row.work_id())
+                    }
                 });
                 list.notice_revision += 1;
                 list.notice = Some("Đã bỏ lưu.".into());
@@ -517,17 +517,9 @@ pub(super) fn SavedPreview(
                 </Show>
             </div>
             <Show when=move || populated.get()>
-                <ul id="saved-preview" class="vk-library-list">
-                    <For each=move || state.with(|s| s.rows.iter().map(|row|
-                        (row.work_id().to_owned(), matches!(row, SavedWorkRow::Readable {..}))
-                    ).collect::<Vec<_>>()) key=Clone::clone children=move |(work, readable)| {
-                        if readable {
-                            let row = row_signal(state, StoredValue::new(work));
-                            view! { <li>{move || row.get().map(|r| super::preview::saved_card(owner, r))}</li> }.into_any()
-                        } else {
-                            view! { <Row list work /> }.into_any()
-                        }
-                    } />
+                <ul id="saved-preview" class="vk-saved-list">
+                    <For each=move || state.with(|s| s.rows.iter().map(|row| row.work_id().to_owned()).collect::<Vec<_>>())
+                        key=Clone::clone children=move |work| view! { <Row list work /> } />
                 </ul>
             </Show>
             <Show when=failed>
@@ -579,7 +571,7 @@ pub(in crate::pages::saved_profile) fn SavedList(
                     }.into_any()
                 } else {
                     view! {
-                        <crate::ui::PendingList label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Card />
+                        <crate::ui::PendingList label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::WorkRow />
                     }.into_any()
                 }}
             </div>
@@ -744,13 +736,14 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                             let neutral = crate::ui::adapters::neutral_label(Some(&author), false);
                             view! {
                                 <h3 class="vk-public-row__title m-0 wrap-anywhere">
-                                    <a id=format!("saved-open-{work}") class="vk-public-row__link"
+                                    <a id=format!("{}-open-{work}", list.return_key()) class="vk-public-row__link"
                                         href=crate::routes::Page::Work.href(&work,Some(&title)) on:click=move |event| {
                                             if super::super::super::is_primary_link_click(&event)
                                                 && let Some(actor) = list.scope()
                                             {
                                                 let pages = state.with_untracked(|list| list.chain.pages);
-                                                remember_return(list.path, &actor.scope, &work, pages);
+                                                let path = if list.preview() { list.return_key() } else { list.path };
+                                                remember_return(path, &actor.scope, &work, pages);
                                             }
                                         }>{title.clone()}</a>
                                 </h3>

@@ -50,7 +50,7 @@ Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision m
 | `VDR-AUTH-VERIFIED-EMAIL` | Tạo tài khoản với đúng một email đã xác minh | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) PENDING |  |
 | `VDR-BOT-ACCOUNT` | Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r1.toml) PENDING |
 | `VDR-BOT-TOKEN` | Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot | Kiến trúc | ∅ | [r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) PENDING |  |
-| `VDR-PERSONAL-LIBRARY` | Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) PENDING |
+| `VDR-PERSONAL-LIBRARY` | Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng | Sản phẩm | ∅ | [r3](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r3.toml) PENDING | [r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) PENDING · [r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) PENDING |
 | `VDR-STAFF-SECURITY` | Tham số bảo mật của phiên Vink Admin (Staff) | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) PENDING |  |
 
 ## 8. Xác thực, dữ liệu và vận hành
@@ -111,7 +111,7 @@ Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã l
 
 Mỗi tài khoản có danh sách riêng tối đa 16 tác phẩm gần nhất trên các thiết bị. Chưa cung cấp nút xóa lịch sử.
 
-- **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 17 loại bài cũ nhất. Xem trước tối đa 15 bài, mỗi trang 2–4 thẻ. Bấm nút không viền hoặc vuốt để chuyển trang. Chỉ Đã lưu có Xem tất cả. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
+- **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 17 loại bài cũ nhất. Xem trước tối đa 8 bài, mỗi thẻ một bài. Bấm nút không viền hoặc vuốt để sang thẻ kế tiếp. Chỉ Đã lưu có Xem tất cả. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
 - **Đề xuất UX và dữ liệu** — Ghi khi chủ động mở và thân bài công khai đã hiện ở tab hoạt động. Chỉ chiếu bài còn đọc được. Dọn theo DEL-08. Tách khỏi Lượt xem, Lưu bài và xếp hạng.
 - **Mốc truy vết trong nguồn** — [Vòng đời và kiểm chứng](personal-library.md) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md).
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

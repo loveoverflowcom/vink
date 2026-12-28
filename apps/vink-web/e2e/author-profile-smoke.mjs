@@ -1,4 +1,5 @@
 import { confirmTwice, checkPending } from './confirm-dialog.mjs';
+import { appearanceValue, chooseAppearance } from './appearance-menu.mjs';
 import { openSettings } from './auth-smoke.mjs';
 // #292/#293. Real Chrome, password sessions, App and scratch PostgreSQL.
 // The works/comments and retirement are controlled fixtures, not account deletion.
@@ -185,12 +186,8 @@ async function accountR5Layouts(page, check) {
     await page.waitFor(q('#edit-profile-link'), 'return to account');
   };
   await openSettings(page);
-  const choose = async (group, value) => {
-    const selected = `${q('#page-' + group + ' input:checked')}?.value === ${JSON.stringify(value)}`;
-    if (!await page.eval(selected)) await page.click(`#page-${group} label:has(input[value="${value}"])`);
-    await page.waitFor(selected, 'account appearance choice applied');
-  };
-  const previous = await page.eval("['theme','text'].map(group => document.querySelector('#page-' + group + ' input:checked').value)");
+  const choose = (group, value) => chooseAppearance(page, group, value);
+  const previous = await page.eval(`[${appearanceValue('theme')}, ${appearanceValue('text')}]`);
   for (const width of [390, 1440]) {
     await page.viewport(width);
     for (const theme of ['light', 'dark']) {

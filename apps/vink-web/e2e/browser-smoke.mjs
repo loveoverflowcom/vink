@@ -10,6 +10,7 @@
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
 import { openPanel } from './editor-panel.mjs';
+import { appearanceRows, appearanceValue, chooseAppearance } from './appearance-menu.mjs';
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
 import { DIRECT_WRITE, wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
@@ -426,7 +427,7 @@ async function bottomNavigationSafeArea(page, routes = publicBottomRoutes) {
     await bottomNavigationAlignment(page, '390px with emulated safe area', 'Tài khoản', routes);
     check(await page.eval(`(() => {
       const bar = ${bar}, links = bar.querySelectorAll('a');
-      const lastChoice = document.querySelector('#page-rail input:checked');
+      const lastChoice = document.querySelector('.vk-account-settings a[href="/privacy"], #sign-out') ?? document.querySelector('#page-text-trigger');
       lastChoice.focus();
       scrollTo(0, document.documentElement.scrollHeight);
       const r = bar.getBoundingClientRect();
@@ -434,7 +435,7 @@ async function bottomNavigationSafeArea(page, routes = publicBottomRoutes) {
         links[links.length - 1].getBoundingClientRect().right <= r.right - 20 &&
         links[links.length - 1].getBoundingClientRect().bottom <= r.bottom - 24 &&
         document.activeElement === lastChoice &&
-        lastChoice.closest('label').getBoundingClientRect().bottom <= r.top;
+        lastChoice.getBoundingClientRect().bottom <= r.top;
     })()`), 'safe-area padding and measured clearance leave the last focused control reachable');
   } finally {
     await page.send('Emulation.setSafeAreaInsetsOverride', clearInsets);
@@ -466,7 +467,7 @@ async function bottomNavigationRegression(page) {
   for (const theme of ['dark', 'light']) {
     await page.viewport(320);
     await page.goto(`${args.base}/me`);
-    await chooseTheme(page, theme, 'page-theme');
+    await chooseTheme(page, theme);
     for (const width of [320, 360, 390, 480, 759]) {
       await page.viewport(width);
       for (const scale of [100, 200]) {
@@ -884,7 +885,7 @@ class Page {
           overflowY: ownerStyle.overflowY,
         },
         userAgent: navigator.userAgent,
-        appearance: { effectiveTheme: root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), osTheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', hydrated: root.dataset.hydrated === 'true', rail: geometry('.vk-ui-rail'), railScrollWidth: document.querySelector('.vk-ui-rail')?.scrollWidth, railClientWidth: document.querySelector('.vk-ui-rail')?.clientWidth, pageChoice: document.querySelector('#page-theme input:checked')?.value, account: geometry('#page-account'), themeGroup: geometry('#page-theme') },
+        appearance: { effectiveTheme: root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), osTheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', hydrated: root.dataset.hydrated === 'true', rail: geometry('.vk-ui-rail'), railScrollWidth: document.querySelector('.vk-ui-rail')?.scrollWidth, railClientWidth: document.querySelector('.vk-ui-rail')?.clientWidth, pageChoice: document.querySelector('#page-theme-trigger')?.dataset.value, account: geometry('#page-account'), themeGroup: geometry('#page-theme-trigger') },
         mePanel: (() => {
           if (!document.querySelector('#me')) return null;
           const prefix = 'page';
@@ -900,7 +901,7 @@ class Page {
               paddingLeft: s.paddingLeft, paddingRight: s.paddingRight,
               textLines: new Set([...range.getClientRects()].filter(r => r.width > 0).map(r => Math.round(r.top))).size };
           };
-          const preferenceSurface = '.vk-appearance-card';
+          const preferenceSurface = '#page-appearance .vk-account-settings__list';
           const surface = document.querySelector(preferenceSurface);
           if (!surface) return {
             prefix: 'hub', surface: bounds('#me'), main: bounds('.vk-main'),
@@ -910,40 +911,17 @@ class Page {
             accountLabel: bounds('#page-account .vk-account-status h1'),
             hasIllustration: Boolean(document.querySelector('#page-account .vk-account-illustration')),
           };
-          const surfaceStyle = getComputedStyle(surface);
-          const region = surface.querySelector('.vk-appearance-region');
-          const rows = [...region.querySelectorAll('.vk-appearance-row')];
+          const rows = [...surface.querySelectorAll('.vk-appearance-row')].filter(row => row.checkVisibility());
           return { prefix, surface: bounds('#me'), main: bounds('.vk-main'),
-            accountMeasure: getComputedStyle(root).getPropertyValue('--vk-measure').trim(),
+            pageColumn: getComputedStyle(root).getPropertyValue('--vk-size-page-column').trim(),
             preferences: {
               surface: bounds(preferenceSurface),
-              padding: ['Top', 'Right', 'Bottom', 'Left'].map(side => parseFloat(surfaceStyle['padding' + side])),
-              background: surfaceStyle.backgroundColor,
-              radius: parseFloat(surfaceStyle.borderRadius),
-              scroll: { top: surface.scrollTop, height: surface.scrollHeight, clientHeight: surface.clientHeight },
-              rowGap: parseFloat(getComputedStyle(region).rowGap),
-              rows: rows.map((row, index) => {
-                const fieldset = row.querySelector('fieldset');
-                const selector = '#' + fieldset.id;
-                const heading = bounds(selector + '-title');
-                const group = bounds(selector);
-                const selected = fieldset.querySelector('label:has(:checked)');
-                const inline = group.x >= heading.x + heading.width;
-                return {
-                  heading, group, inline,
-                  gap: inline ? group.x - heading.x - heading.width : group.y - heading.y - heading.height,
-                  before: index ? row.getBoundingClientRect().top - rows[index - 1].getBoundingClientRect().bottom : null,
-                  inset: parseFloat(getComputedStyle(row).paddingBlockStart),
-                  divider: parseFloat(getComputedStyle(row).borderBlockStartWidth),
-                  choiceGap: parseFloat(getComputedStyle(fieldset).columnGap),
-                  targets: [...fieldset.querySelectorAll('label')].map((_, i) => bounds(selector + ' label:nth-of-type(' + (i + 1) + ')')),
-                  selected: selected && getComputedStyle(selected).backgroundColor,
-                };
-              }),
-            },
-            appearanceHeading: bounds('#page-appearance-title'),
-            choices: bounds('#me .vk-appearance-region'),
-            group: bounds('#page-theme') };
+              rows: rows.map((row, index) => ({
+                row: bounds('.vk-appearance-row[data-preference="' + row.dataset.preference + '"]'),
+                before: index ? row.getBoundingClientRect().top - rows[index - 1].getBoundingClientRect().bottom : null,
+                divider: parseFloat(getComputedStyle(row).borderBlockStartWidth),
+              })),
+            } };
         })(),
         desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools .vk-ui-menu:has(#draft-sort-trigger)') },
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
@@ -2096,23 +2074,10 @@ async function waitForPageAccount(page) {
   await page.eval('document.fonts.ready');
 }
 
-async function chooseTheme(page, value, group = 'page-theme') {
-  if (group === 'page-theme') await waitForPageAccount(page);
-  const selector = `label:has(input[name="${group}"][value="${value}"])`;
-  try {
-    await page.click(selector);
-    await page.waitFor(value === 'system' ? `!document.documentElement.hasAttribute('data-theme')` : `document.documentElement.dataset.theme === '${value}'`, `${value} appearance`);
-  } catch (error) {
-    const target = await page.eval(`(() => {
-      const label = document.querySelector(${JSON.stringify(selector)});
-      const rect = label?.getBoundingClientRect();
-      const hit = rect && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      const choice = hit?.closest('label')?.querySelector('input');
-      return { viewport: [innerWidth, innerHeight], scroll: [scrollX, scrollY], rect: rect?.toJSON(),
-        hit: hit && { tag: hit.localName, id: hit.id, group: choice?.name, value: choice?.value } };
-    })()`).catch(() => null);
-    throw new Error(`${error.message}; ${selector} current hit test ${JSON.stringify(target)}`, { cause: error });
-  }
+async function chooseTheme(page, value) {
+  await waitForPageAccount(page);
+  await chooseAppearance(page, 'theme', value);
+  await page.waitFor(value === 'system' ? `!document.documentElement.hasAttribute('data-theme')` : `document.documentElement.dataset.theme === '${value}'`, `${value} appearance`);
   await page.waitFor(APPEARANCE_SETTLED, `${value} appearance transitions`);
   await assertBrand(page, value);
 }
@@ -2305,7 +2270,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
     'desk-empty': ['.vk-empty-state__message', '#create-draft .vk-desk-prompt__cta-label'],
     reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-ui-byline__name', '#reader-header .vk-work-byline__date', '.vk-reader .vk-document[data-format="markdown"] p'],
-    me: ['#account-settings-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
+    me: ['#account-settings-title', '#profile-privacy-link', '.vk-appearance-row .vk-account-setting-label', '#page-theme-trigger', '#page-text-trigger', '#page-rail-trigger'],
   }[surface] ?? ['#navigation-toggle', '#navigation-primary a', RAIL_ME]);
   const pairs = await page.eval(`(() => {
     const rgb = value => value.match(/[\\d.]+/g).map(Number);
@@ -2341,112 +2306,63 @@ async function textContrast(page, theme, surface = 'shell', targets) {
 function accountLayoutGeometry(context, hub, scenario) {
   const m = context.mePanel, near = (a, b) => Math.abs(a - b) <= 1;
   check(Boolean(m), `${scenario}: appearance geometry is present`);
-  if (m.prefix === 'page') {
-    const measure = parseFloat(m.accountMeasure) * parseFloat(context.fontSize);
-    const width = Math.min(m.surface.contentWidth, measure);
-    check(near(m.preferences.surface.width, width), `${scenario}: Settings respects the column measure`);
-    const identity = hub.mePanel;
-    check([identity.account, identity.identity].every(r => r && near(r.x, identity.surface.contentLeft) && near(r.width, identity.surface.contentWidth)),
-      `${scenario}: account and identity share the surface axis and column measure`);
-    const inline = m.preferences.surface.width >= 35 * parseFloat(context.fontSize);
-    check(m.preferences.rows.every(row => row.inline === inline),
-      `${scenario}: preference labels reflow for the column and text size`);
-    check(identity.heading && identity.accountLabel && near(identity.heading.x, identity.accountLabel.x) && near(identity.heading.y, identity.accountLabel.y) &&
-      near(identity.identity.y, identity.account.y) && near(identity.account.y, identity.surface.contentTop),
-      `${scenario}: the title is inside the first account card`);
-    check(identity.accountLabel.scrollWidth <= identity.accountLabel.clientWidth + 1 &&
-      identity.avatar?.width === 64 && identity.avatar?.height === 64 && !identity.hasIllustration,
-      `${scenario}: the account name fits beside the prominent avatar without reserved artwork`);
-    if (context.width < 760) {
-      check([m, identity].every(({main, surface}) => near(main.x, 0) && near(surface.x, 16) && near(surface.width, main.width - 32)),
-        `${scenario}: narrow Tôi keeps one 16px gutter on both sides`);
-    }
-  } else {
-    const body = m.preferences.surface;
-    check(body.paddingLeft === body.paddingRight && near(m.appearanceHeading.x, body.contentLeft) &&
-      near(m.choices.x, body.contentLeft) && near(m.choices.width, body.contentWidth),
-      `${scenario}: the pinned title shares the scrolling body's content axis`);
+  const column = parseFloat(m.pageColumn) * parseFloat(context.fontSize);
+  const identity = hub.mePanel;
+  check(near(m.surface.width, Math.min(m.main.contentWidth, column)) && near(m.surface.x, identity.surface.x) &&
+    near(m.surface.width, identity.surface.width),
+    `${scenario}: Tài khoản and Cài đặt share one page column and both edges`);
+  check(near(m.surface.x - m.main.contentLeft, (m.main.contentWidth - m.surface.width) / 2),
+    `${scenario}: the account column is centred`);
+  check([identity.account, identity.identity].every(r => r && near(r.x, identity.surface.contentLeft) && near(r.width, identity.surface.contentWidth)),
+    `${scenario}: account and identity share the surface axis and column measure`);
+  check(identity.heading && identity.accountLabel && near(identity.heading.x, identity.accountLabel.x) && near(identity.heading.y, identity.accountLabel.y) &&
+    near(identity.identity.y, identity.account.y) && near(identity.account.y, identity.surface.contentTop),
+    `${scenario}: the title is inside the first account card`);
+  check(identity.accountLabel.scrollWidth <= identity.accountLabel.clientWidth + 1 &&
+    identity.avatar?.width === 64 && identity.avatar?.height === 64 && !identity.hasIllustration,
+    `${scenario}: the account name fits beside the prominent avatar without reserved artwork`);
+  if (context.width < 760) {
+    check([m, identity].every(({main, surface}) => near(main.x, 0) && near(surface.x, 16) && near(surface.width, main.width - 32)),
+      `${scenario}: narrow Tôi keeps one 16px gutter on both sides`);
   }
   const { preferences: p } = m;
-  const inside = r => r && r.x >= p.surface.contentLeft - 1 &&
-    r.x + r.width <= p.surface.contentLeft + p.surface.contentWidth + 1;
-  check(p.rows.every(row => [row.heading, row.group, ...row.targets].every(inside) &&
-    row.inset === 0 && row.divider === 0),
-    `${scenario}: all preference controls fit the inner rect (1px tolerance) without row dividers`);
+  check(near(p.surface.width, m.surface.width) && p.rows.length === (context.width < 760 ? 2 : 3) &&
+    p.rows.every(({ row, before, divider }) => near(row.x, p.surface.x) && near(row.width, p.surface.width) &&
+      divider === 0 && (before === null || near(before, 2))),
+    `${scenario}: preference rows fill the group, 2px apart and without dividers`);
   if (context.fontSize === '16px') {
-    check(near(p.rowGap, 16) &&
-      p.rows.every(row => near(row.gap, row.inline ? 12 : 4) && near(row.choiceGap, 4) &&
-        (row.before === null || near(row.before, 16))),
-      `${scenario}: group, label and segment gaps fit the active layout at 100%`);
+    check(p.rows.every(({ row }) => near(row.height, 52)), `${scenario}: a preference takes one 52px row at 100%`);
   }
 }
 
-function appearanceRows(page, prefix = 'page') {
-  return page.eval(`(() => {
-    const scope = document.querySelector('#me');
-    const rows = [...scope.querySelectorAll('.vk-appearance-row')];
-    const colors = document.createElement('canvas').getContext('2d');
-    const root = getComputedStyle(document.documentElement);
-    const asColor = value => { colors.fillStyle = value.trim(); return colors.fillStyle; };
-    const selectedColors = ['--vk-primary-container', '--vk-on-primary-container'].map(name => asColor(root.getPropertyValue(name)));
-    const choices = [['Hệ thống', 'Sáng', 'Tối'], ['Mặc định', 'Lớn'], ['Tự động', 'Mở rộng', 'Thu gọn']];
-    return rows.length === choices.length && rows.every((row, index) => {
-      const heading = row.querySelector('h4'), group = row.querySelector('fieldset');
-      const labels = [...group.querySelectorAll('label')];
-      const widths = labels.map(label => label.getBoundingClientRect().width);
-      return heading.textContent === group.querySelector('legend').textContent &&
-        Math.max(...widths) - Math.min(...widths) <= 1 &&
-        labels.map(el => el.textContent).join('|') === choices[index].join('|') &&
-        labels.filter(el => el.querySelector(':checked')).length === 1 && labels.every(el => {
-          const style = getComputedStyle(el), label = el.querySelector('.vk-ui-choice__label');
-          const rect = el.getBoundingClientRect(), selected = Boolean(el.querySelector(':checked'));
-          return rect.width >= 48 && rect.height >= 48 &&
-            (selected ? asColor(style.backgroundColor) === selectedColors[0] && asColor(style.color) === selectedColors[1]
-              : asColor(style.backgroundColor) !== selectedColors[0]) &&
-            el.scrollWidth <= el.clientWidth + 1 &&
-            getComputedStyle(el, '::after').maskImage.startsWith('url(') &&
-            getComputedStyle(el, '::after').opacity === (el.querySelector(':checked') ? '1' : '0') &&
-            [...label.textContent.matchAll(/\\S+/g)].every(word => {
-              const range = document.createRange();
-              range.setStart(label.firstChild, word.index);
-              range.setEnd(label.firstChild, word.index + word[0].length);
-              return range.getClientRects().length === 1;
-            });
-        });
-    });
-  })()`);
-}
-
-async function chooseTextSize(page, scale, group = 'page-text') {
-  if (!await page.eval(`document.querySelector('#${group} input:checked')?.value === '${scale}'`)) {
-    await page.click(`#${group} label:has([value="${scale}"])`);
-  }
-  const expectedPx = `${16 * scale / 100}px`;
-  await page.waitFor(`getComputedStyle(document.documentElement).fontSize === '${expectedPx}' &&
-    document.querySelector('#${group} input:checked')?.value === '${scale}' && ${APPEARANCE_SETTLED}`, `${group} applies ${scale}% text`);
+async function chooseTextSize(page, scale) {
+  await chooseAppearance(page, 'text', scale);
+  await page.waitFor(`getComputedStyle(document.documentElement).fontSize === '${16 * scale / 100}px' && ${APPEARANCE_SETTLED}`,
+    `applies ${scale}% text`);
 }
 
 async function appearanceFocusContrast(page, scenario) {
   await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
   const contrast = await page.eval(`(() => {
-    const input=document.activeElement, face=input.closest('label'), s=getComputedStyle(face);
+    const button=document.activeElement, s=getComputedStyle(button,'::after'), row=getComputedStyle(button.closest('.vk-appearance-row'));
     const luminance=color=>color.match(/[\\d.]+/g).slice(0,3).map(n=>{const v=Number(n)/255; return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
-    const a=luminance(s.outlineColor), b=luminance(s.backgroundColor);
-    return {ratio:(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05), visible:input.checked && input.matches(':focus-visible') && s.outlineStyle==='solid' && parseFloat(s.outlineWidth)>=2};
+    const a=luminance(s.outlineColor), b=luminance(row.backgroundColor);
+    return {ratio:(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05), visible:button.id==='page-theme-trigger' && button.matches(':focus-visible') &&
+      s.opacity==='1' && s.outlineStyle==='solid' && parseFloat(s.outlineWidth)>=2};
   })()`);
-  check(contrast.visible && contrast.ratio>=3, `${scenario}: selected keyboard perimeter contrasts with the filled face >=3:1 (${contrast.ratio.toFixed(2)})`);
+  check(contrast.visible && contrast.ratio>=3, `${scenario}: the focus ring around the whole row contrasts >=3:1 (${contrast.ratio.toFixed(2)})`);
 }
 
 async function preferenceSurfaces(page) {
   console.log('shared appearance surfaces and native build disclosure:');
   for (const theme of ['light', 'dark']) {
     await page.viewport(390, 844);
-    await chooseTheme(page, theme, 'page-theme');
-    await page.eval(`document.querySelector('#page-theme input:checked').focus()`);
-    await page.key('Space');
+    await chooseTheme(page, theme);
+    await page.eval(`document.querySelector('#page-text-trigger').focus()`);
+    await page.key('Tab', 8);
     await appearanceFocusContrast(page, theme);
     await page.capture(`r22-me-${theme}-selected-focus`);
-    check(await appearanceRows(page, 'page'), `${theme}: page uses three compact native segmented groups with selection checks`);
+    check(await appearanceRows(page), `${theme}: each preference is one row with its current value`);
     await page.click('#library-back');
     await page.waitFor(`document.querySelector('#account-session')?.dataset.standing === 'active' &&
       document.querySelector('#page-account .vk-account-hero [data-kind=account]')?.dataset.initials === 'TT'`,
@@ -2503,73 +2419,87 @@ async function accountAppearance(page) {
   await waitForPageAccount(page);
   check(await page.eval(`!document.querySelector('#profile-trigger, #navigation-expanded-appearance, #profile-menu, .vk-ui-nav-utility') &&
     document.querySelector('#page-appearance-title')?.textContent === 'Giao diện' &&
-    document.querySelector('#page-appearance-title [aria-hidden=true] [data-appearance-icon=palette]')`),
+    [...document.querySelectorAll('.vk-appearance-row > svg')].map(icon => icon.dataset.icon).join() === 'light-mode-outline,format-size,menu-open'`),
     '/me owns Giao diện while rail/overlays carry no appearance button or modal');
   await railR4Surfaces(page, await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`));
   const { nodes } = await page.send('Accessibility.getFullAXTree');
   const visible = nodes.filter(node => !node.ignored);
-  const hasName = (role, name) => visible.some(node => node.role.value === role && node.name?.value === name);
-  const checked = visible.filter(node => node.role.value === 'radio' &&
-    node.properties?.some(prop => prop.name === 'checked' && String(prop.value.value) === 'true'));
-  check(['Chế độ màu', 'Cỡ chữ', 'Thanh điều hướng'].every(name => hasName('radiogroup', name)) &&
-    ['Hệ thống', 'Sáng', 'Tối', 'Mặc định', 'Lớn', 'Tự động', 'Mở rộng', 'Thu gọn'].every(name => hasName('radio', name)) &&
-    checked.length === 3 && ['Hệ thống', 'Mặc định', 'Tự động'].every(name => checked.some(node => node.name?.value === name)),
-    'Chrome AX exposes the three /me native radio groups with Mặc định / Lớn and checked state');
+  check(['Chế độ màu: Hệ thống', 'Cỡ chữ: Mặc định', 'Thanh điều hướng: Tự động'].every(name =>
+    visible.some(node => node.role.value === 'button' && node.name?.value === name &&
+      node.properties?.some(prop => prop.name === 'hasPopup' && prop.value.value === 'menu'))),
+    'Chrome AX names each preference with its current value and exposes its menu');
 
-  await page.click('#page-text label:has([value="125"])');
-  await page.click('#page-rail label:has([value="compact"])');
-  await page.waitFor(`document.querySelector('#page-text input:checked')?.value === '125' &&
-    document.querySelector('#page-rail input:checked')?.value === 'compact' &&
+  await chooseAppearance(page, 'text', 125);
+  await chooseAppearance(page, 'rail', 'compact');
+  await page.waitFor(`${appearanceValue('text')} === '125' &&
+    ${appearanceValue('rail')} === 'compact' &&
     getComputedStyle(document.documentElement).fontSize === '20px' &&
     ${RAIL_WIDTH} === 96`, '/me updates text size (1.25x -> 20px) and rail immediately');
   await page.reload();
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
-    document.querySelector('#page-text input:checked')?.value === '125' &&
-    document.querySelector('#page-rail input:checked')?.value === 'compact' &&
+    ${appearanceValue('text')} === '125' &&
+    ${appearanceValue('rail')} === 'compact' &&
     getComputedStyle(document.documentElement).fontSize === '20px'`, 'Lớn (125%) and rail choices survive reload');
   await waitForPageAccount(page);
-  await page.click('#page-text label:has([value="100"])');
+  await chooseAppearance(page, 'text', 100);
   await page.waitFor(`!document.documentElement.dataset.text && getComputedStyle(document.documentElement).fontSize === '16px' &&
-    document.querySelector('#page-rail input:checked')?.value === 'compact' && ${RAIL_WIDTH} === 96`,
+    ${appearanceValue('rail')} === 'compact' && ${RAIL_WIDTH} === 96`,
     'Mặc định restores 16px baseline without resetting rail or theme');
-  await page.click('#page-rail label:has([value="auto"])');
+  await chooseAppearance(page, 'rail', 'auto');
   await page.waitFor(`!document.documentElement.dataset.text && !document.documentElement.dataset.rail &&
     Object.keys(localStorage).every(key => !/^vink[.]ui[.]member[.].+[.](text|rail)$/.test(key)) &&
     ${RAIL_WIDTH} === 220`, 'Mặc định and Tự động clear overrides');
-  await chooseTheme(page, 'system', 'page-theme');
-  const choicePositions = () => page.eval(`[...document.querySelectorAll('#page-theme .vk-ui-choice__label')].map(el => {
-    const { x, y, width, height } = el.getBoundingClientRect();
-    return [x, y, width, height];
-  })`);
-  const beforeArrow = await choicePositions();
-  await page.eval(`document.querySelector('#page-theme input:checked').focus()`);
-  await page.key('ArrowRight');
-  await page.waitFor(`document.querySelector('#page-theme input:checked')?.value === 'light' && document.documentElement.dataset.theme === 'light'`, 'native Arrow updates page preference');
-  check(JSON.stringify(await choicePositions()) === JSON.stringify(beforeArrow), 'selection keeps each theme label in place');
-  check(await page.eval(`(() => { const input = document.activeElement, face = input.closest('label'), style = getComputedStyle(face); return input.checked && input.matches(':focus-visible') && style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) === 2 && style.outlineOffset === '-2px' && style.boxShadow === 'none' && getComputedStyle(face, '::after').opacity === '1'; })()`), 'native keyboard focus paints one flush 2px perimeter independently of the selected check');
-  await page.key('ArrowLeft');
-  await page.waitFor(`document.querySelector('#page-theme input:checked')?.value === 'system'`, 'native ArrowLeft returns to Hệ thống');
-  await page.eval(`document.querySelector('#page-theme input[value=dark]').focus()`);
-  await page.key('Space');
-  await page.waitFor(`document.querySelector('#page-theme input:checked')?.value === 'dark'`, 'native Space selects the focused choice');
-  await page.eval(`(() => { for (const value of ['light', 'system', 'dark']) document.querySelector('#page-theme input[value="' + value + '"]').click(); })()`);
-  await page.waitFor(`document.querySelector('#page-theme input:checked')?.value === 'dark' && document.documentElement.dataset.theme === 'dark'`, 'rapid theme intents settle on the final preference');
+  await chooseTheme(page, 'system');
+  const itemFocused = value => `document.activeElement?.matches('#page-theme [data-key="${value}"]')`;
+  const closedOnTrigger = `document.querySelector('#page-theme').hidden && document.activeElement?.id === 'page-theme-trigger'`;
+  await page.eval(`document.querySelector('#page-theme-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(itemFocused('system'), 'Enter opens the theme menu on the current value');
+  const menu = (await page.send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored && node.role.value === 'menuitemradio');
+  check(menu.map(node => node.name?.value).join('|') === 'Hệ thống|Sáng|Tối' && menu.map(node =>
+    String(node.properties?.find(prop => prop.name === 'checked')?.value.value)).join('|') === 'true|false|false',
+    'Chrome AX exposes the three theme choices and only the current one as checked');
+  check(await page.eval(`(() => {
+    const list = document.querySelector('#page-theme').getBoundingClientRect(), row = document.querySelector('#page-theme-trigger').getBoundingClientRect();
+    return Math.abs(list.right - row.right) <= 1 && (list.top >= row.bottom || list.bottom <= row.top) &&
+      list.top >= 0 && list.bottom <= innerHeight && list.left >= 0;
+  })()`), 'the theme menu opens next to its value and inside the viewport');
+  await page.key('ArrowDown');
+  await page.waitFor(itemFocused('light'), 'Arrow moves inside the menu');
+  check(await page.eval(`${appearanceValue('theme')} === 'system' && !document.documentElement.dataset.theme`), 'moving through the menu changes nothing yet');
+  await page.key('Enter');
+  await page.waitFor(`${appearanceValue('theme')} === 'light' && document.documentElement.dataset.theme === 'light' && ${closedOnTrigger}`,
+    'Enter applies the choice and returns focus to the row');
+  await page.key('Enter');
+  await page.waitFor(itemFocused('light'), 'the menu reopens on the new value');
+  await page.key('Escape');
+  await page.waitFor(`${closedOnTrigger} && ${appearanceValue('theme')} === 'light'`, 'Escape closes the menu without a change');
+  for (const value of ['system', 'light', 'dark']) await chooseAppearance(page, 'theme', value);
+  check(await page.eval(`document.documentElement.dataset.theme === 'dark' &&
+    document.querySelector('.vk-appearance-row[data-preference=theme] > svg').dataset.icon === 'dark-mode-outline'`),
+    'successive theme intents settle on the final preference and its icon');
 
   await page.send('Emulation.setEmulatedMedia', { features: [LIGHT_SYSTEM, { name: 'forced-colors', value: 'active' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
-  await page.eval(`document.querySelector('#page-theme input:checked').focus()`);
-  await page.key('ArrowRight');
+  await page.eval(`document.querySelector('#page-text-trigger').focus()`);
+  await page.key('Tab', 8);
   // CDP media/key acknowledgments do not guarantee style recalculation has settled.
-  // Keep every focus/check/motion condition, with a bounded wait and a second-frame check.
-  const forcedColorsReady = `(() => { const input = document.activeElement, face = input.closest('label'), style = getComputedStyle(face); return input.checked && input.matches(':focus-visible') && style.forcedColorAdjust === 'none' && style.outlineStyle === 'solid' && style.outlineWidth === '2px' && parseFloat(style.transitionDuration) <= 0.001 && getComputedStyle(face, '::after').opacity === '1' && [...document.querySelectorAll('#page-theme label')].every(el => getComputedStyle(el, '::after').forcedColorAdjust === 'none'); })()`;
-  await page.waitFor(forcedColorsReady, 'forced-colors retains selected check and keyboard focus; reduced-motion reduces transitions below 1ms', 2000);
+  await page.waitFor(`document.activeElement?.id === 'page-theme-trigger' && document.activeElement.matches(':focus-visible') &&
+    parseFloat(getComputedStyle(document.activeElement, '::after').transitionDuration) <= 0.001`,
+    'reduced-motion reduces transitions below 1ms', 2000);
   await editorLayoutReady(page);
-  check(await page.eval(forcedColorsReady), 'forced-colors retains selected check and keyboard focus; reduced-motion reduces transitions below 1ms');
   await appearanceFocusContrast(page, 'forced-colors');
   await page.capture('appearance-forced-colors-reduced-motion');
+  await page.key('Enter');
+  await page.waitFor(itemFocused('dark'), 'forced-colors menu opens on the current value');
+  check(await page.eval(`(() => {
+    const on = document.querySelector('#page-theme [aria-checked=true]'), off = document.querySelector('#page-theme [aria-checked=false]');
+    return Boolean(on.querySelector('[data-icon=check]')) && !off.querySelector('[data-icon=check]');
+  })()`), 'forced-colors keeps a check on the current value');
+  await page.key('Escape');
   await page.send('Emulation.setEmulatedMedia', { features: [LIGHT_SYSTEM] });
 
-  await chooseTheme(page, 'light', 'page-theme');
-  await page.click('#page-text label:has([value="125"])');
+  await chooseTheme(page, 'light');
+  await chooseAppearance(page, 'text', 125);
   await page.waitFor(`document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px' && Object.entries(localStorage).some(([key, value]) => /^vink[.]ui[.]member[.].+[.]text$/.test(key) && value === '125')`, 'real Lớn (125%) control applies root font scale 1.25x on /me');
   const meOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript()));
   check(meOverflow.ok, `AC-03 real-control 125% /me has no unintended overflow (${meOverflow.reasons.join('; ')})`);
@@ -2608,27 +2538,23 @@ async function accountAppearance(page) {
   await page.click(RAIL_ME);
   await page.waitFor(`location.pathname === '/me' && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, 'returning to /me preserves Lớn (125%)');
   await waitForPageAccount(page);
-  check(await page.eval(`(() => {
-    const checked = document.querySelector('#page-text input:checked');
-    const face = checked?.closest('label');
-    return checked?.value === '125' && Boolean(face) && getComputedStyle(face, '::after').opacity === '1';
-  })()`), '/me preserves selected Lớn control and visible ::after check after multi-route persistence and reload');
+  check(await page.eval(`${appearanceValue('text')} === '125' && document.querySelector('#page-text-trigger').textContent.includes('Lớn')`),
+    '/me preserves the Lớn value after multi-route persistence and reload');
   const meAx = await page.send('Accessibility.getFullAXTree');
-  check(meAx.nodes.some(node => !node.ignored && node.role?.value === 'radio' && node.name?.value === 'Lớn' &&
-    node.properties?.some(prop => prop.name === 'checked' && String(prop.value?.value) === 'true')),
-    'Chrome AX exposes checked=true on Lớn radio after multi-route persistence and reload');
+  check(meAx.nodes.some(node => !node.ignored && node.role?.value === 'button' && node.name?.value === 'Cỡ chữ: Lớn'),
+    'Chrome AX exposes Lớn as the current text size after multi-route persistence and reload');
   await page.capture('appearance-control-125-me', {
     scenario: 'AC-03-app-appearance-control',
     state: 'text-125-route-persisted',
     textScaleLane: 'app-appearance-control',
     requestedScene: { width: 1440, height: 900, scale: 125, theme: 'light' },
-    requiredTargets: ['#account-settings-title', '#page-text'],
+    requiredTargets: ['#account-settings-title', '#page-text-trigger'],
     boundary: 'real-local-postgresql-with-fixture-identity',
   });
-  await page.click('#page-text label:has([value="100"])');
+  await chooseAppearance(page, 'text', 100);
   await page.waitFor(`!document.documentElement.dataset.text && getComputedStyle(document.documentElement).fontSize === '16px' &&
     Object.keys(localStorage).every(key => !/^vink[.]ui[.]member[.].+[.]text$/.test(key)) && document.documentElement.dataset.theme === 'light'`, 'restoring Mặc định via /me clears text scale while keeping theme');
-  await chooseTheme(page, 'system', 'page-theme');
+  await chooseTheme(page, 'system');
   EVIDENCE_STATE.lanes.appAppearanceControl = 'PASS';
   await page.viewport(1440);
   await page.goto(`${args.base}/me`);
@@ -3098,7 +3024,7 @@ async function adaptiveShell(page) {
   await waitForPageAccount(page);
   await assertNavIcons(page, '#navigation', 'me', { guest: false, label: 'desktop rail /me signed-in' });
   await railR4Surfaces(page, await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`));
-  await chooseTheme(page, 'dark', 'page-theme');
+  await chooseTheme(page, 'dark');
   await textContrast(page, 'dark', 'me');
   await railR4Surfaces(page, 'dark');
   await page.capture('1440-toi-dark');
@@ -3143,27 +3069,27 @@ async function adaptiveShell(page) {
   await page.waitFor(`location.pathname === '/me' && document.querySelector('#settings-link')`, 'compact Tôi goes to canonical route');
 
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-  await chooseTheme(page, 'system', 'page-theme');
+  await chooseTheme(page, 'system');
   const darkSurface = await page.eval(`getComputedStyle(document.body).backgroundColor`);
   await assertBrand(page, 'dark');
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await page.waitFor(`getComputedStyle(document.body).backgroundColor !== ${JSON.stringify(darkSurface)}`, 'system appearance follows OS changes');
   await assertBrand(page, 'light');
-  await chooseTheme(page, 'dark', 'page-theme');
+  await chooseTheme(page, 'dark');
   check((await page.eval(`getComputedStyle(document.body).backgroundColor`)) === darkSurface, 'explicit dark overrides a light system');
-  await chooseTheme(page, 'light', 'page-theme');
+  await chooseTheme(page, 'light');
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   check((await page.eval(`getComputedStyle(document.body).backgroundColor`)) !== darkSurface, 'explicit light overrides a dark system');
   await page.send('Emulation.setEmulatedMedia', { features: [LIGHT_SYSTEM] });
-  await chooseTheme(page, 'system', 'page-theme');
+  await chooseTheme(page, 'system');
 
   // Bootstrap and interactive writes must both tolerate browser privacy/storage denial.
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const method of ['getItem','setItem','removeItem']) Storage.prototype[method] = () => { throw new DOMException('Storage denied', 'SecurityError'); };` });
   await page.reload();
-  await chooseTheme(page, 'dark', 'page-theme');
-  await chooseTextSize(page, 125, 'page-text');
+  await chooseTheme(page, 'dark');
+  await chooseTextSize(page, 125);
   await page.viewport(1440);
-  await page.click('#page-rail label:has([value="compact"])');
+  await chooseAppearance(page, 'rail', 'compact');
   await page.waitFor(`document.documentElement.dataset.theme === 'dark' &&
     document.documentElement.dataset.rail === 'compact' &&
     document.documentElement.dataset.text === '125' &&
@@ -3174,19 +3100,19 @@ async function adaptiveShell(page) {
   await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '125' && getComputedStyle(document.documentElement).fontSize === '20px'`, 'storage-denied host keeps session text scale');
   await page.click(RAIL_ME);
   await waitForPageAccount(page);
-  await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-theme input:checked')?.value === 'dark' &&
-    document.querySelector('#page-text input:checked')?.value === '125' &&
-    document.querySelector('#page-rail input:checked')?.value === 'compact'`, 'storage-denied dark, 125% and compact rail survive client navigation');
+  await page.waitFor(`location.pathname === '/settings' && ${appearanceValue('theme')} === 'dark' &&
+    ${appearanceValue('text')} === '125' &&
+    ${appearanceValue('rail')} === 'compact'`, 'storage-denied dark, 125% and compact rail survive client navigation');
   await page.capture('appearance-storage-denied-page-dark');
-  await chooseTheme(page, 'system', 'page-theme');
-  await chooseTextSize(page, 100, 'page-text');
-  await page.click('#page-rail label:has([value="auto"])');
-  await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-theme input:checked')?.value === 'system' &&
-    document.querySelector('#page-text input:checked')?.value === '100'`, 'storage-denied System and Mặc định update cleanly');
+  await chooseTheme(page, 'system');
+  await chooseTextSize(page, 100);
+  await chooseAppearance(page, 'rail', 'auto');
+  await page.waitFor(`location.pathname === '/settings' && ${appearanceValue('theme')} === 'system' &&
+    ${appearanceValue('text')} === '100'`, 'storage-denied System and Mặc định update cleanly');
   await page.capture('appearance-storage-denied-page-system');
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   await page.reload();
-  await chooseTheme(page, 'system', 'page-theme');
+  await chooseTheme(page, 'system');
 
   await accountAppearance(page);
   await preferenceSurfaces(page);
@@ -3195,10 +3121,10 @@ async function adaptiveShell(page) {
     const height = width <= 360 ? 800 : width === 390 ? 844 : 900;
     await page.viewport(width, height);
     for (const theme of ['system', 'light', 'dark']) {
-      await chooseTheme(page, theme, 'page-theme');
+      await chooseTheme(page, theme);
       if (width === 1440 && theme !== 'system') await textContrast(page, theme, 'me');
       for (const scale of [100, 125]) {
-        await chooseTextSize(page, scale, 'page-text');
+        await chooseTextSize(page, scale);
         await page.eval(`scrollTo(0, 0)`);
         await bottomNavigationAlignment(page, `shell ${width}px/${scale}%/${theme}`);
         if (width >= 760) {
@@ -3212,7 +3138,7 @@ async function adaptiveShell(page) {
           state: `${theme}-text${scale}`,
           requestedScene: { width, height, scale, theme },
           textScaleLane: 'app-appearance-control',
-          requiredTargets: ['#account-settings-title', '#page-appearance', '.vk-appearance-card'],
+          requiredTargets: ['#account-settings-title', '#page-appearance'],
           boundary: 'real-local-postgresql-with-fixture-identity',
         };
         const settings = await page.capture(`${width}-me-${theme}-text${scale}`, meMeta);
@@ -3229,17 +3155,17 @@ async function adaptiveShell(page) {
         check(hubOverflow.ok, `Account fits (${hubOverflow.reasons.join('; ')})`);
         await waitForPageAccount(page);
         const meOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({
-          containers: ['.vk-me', '.vk-account-settings', '.vk-appearance-card'],
+          containers: ['.vk-me', '.vk-account-settings', '#page-appearance'],
         })));
         check(meOverflow.ok, `${width}px/${scale}% ${theme}: /me has no unintended or hidden overflow (${meOverflow.reasons.join('; ')})`);
         check(await page.eval(`document.documentElement.scrollWidth <= innerWidth`), `${width}px/${scale}% ${theme}: no horizontal overflow`);
-        check(await appearanceRows(page, 'page'), `${width}px/${scale}% ${theme}: appearance choices keep whole labels and touch targets`);
+        check(await appearanceRows(page), `${width}px/${scale}% ${theme}: appearance choices keep whole labels and touch targets`);
         if (width < 760 && scale === 125) {
-          await page.eval(`document.querySelector('#page-theme-title').scrollIntoView({ block: 'start' })`);
+          await page.eval(`document.querySelector('#page-appearance').scrollIntoView({ block: 'start' })`);
           await page.capture(`${width}-me-${theme}-text${scale}-appearance`, {
             ...meMeta,
             state: `${theme}-text${scale}-appearance`,
-            requiredTargets: ['#page-theme-title', '#page-theme'],
+            requiredTargets: ['#page-theme-trigger'],
           });
           await page.eval(`scrollTo(0, document.documentElement.scrollHeight)`);
           check(await page.eval(`(() => {
@@ -3250,16 +3176,16 @@ async function adaptiveShell(page) {
           await page.capture(`${width}-me-${theme}-text${scale}-end`, {
             ...meMeta,
             state: `${theme}-text${scale}-end`,
-            requiredTargets: ['#page-text'],
+            requiredTargets: ['#page-text-trigger'],
           });
           await page.eval(`scrollTo(0, 0)`);
         }
       }
-      await chooseTextSize(page, 100, 'page-text');
+      await chooseTextSize(page, 100);
     }
   }
   await page.viewport(1024);
-  await chooseTheme(page, 'dark', 'page-theme');
+  await chooseTheme(page, 'dark');
   await page.eval(`document.documentElement.style.fontSize = '200%'; scrollTo(0, 0)`);
   const compactWords = await page.eval(`(() => {
     const labels = [...document.querySelectorAll('#navigation .vk-ui-nav-item__label')].filter((el) => el.textContent === 'Khám phá');
@@ -3280,14 +3206,14 @@ async function adaptiveShell(page) {
     scenario: 'shell-me-stress-200',
     requestedScene: { width: 320, height: 900, scale: 200, theme: 'dark' },
     textScaleLane: 'dom-override-geometry-only',
-    requiredTargets: ['#account-settings-title', '.vk-appearance-card'],
+    requiredTargets: ['#account-settings-title', '#page-appearance'],
   });
   check(await page.eval(`document.documentElement.scrollWidth <= innerWidth`), '320px / 200% stress text reflows without horizontal overflow');
   const stressOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({
-    containers: ['.vk-me', '.vk-account-settings', '.vk-appearance-card'],
+    containers: ['.vk-me', '.vk-account-settings', '#page-appearance'],
   })));
   check(stressOverflow.ok, `320px / 200% stress: /me has no clipped controls (${stressOverflow.reasons.join('; ')})`);
-  check(await appearanceRows(page, 'page'), '320px / 200% stress: appearance controls keep whole Vietnamese labels and 48px targets');
+  check(await appearanceRows(page), '320px / 200% stress: appearance controls keep whole Vietnamese labels and 48px targets');
   await page.waitFor(`parseFloat(getComputedStyle(document.querySelector('.vk-ui-scaffold')).getPropertyValue('--vk-ui-bar-height')) === document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect().height`, 'measured bottom clearance');
   await page.eval(`scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'})`);
   check(await page.eval(`document.querySelector('.vk-me').getBoundingClientRect().bottom <= document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect().top`), 'bottom bar clears the end of page content at 320px / 200% stress text');
@@ -3295,7 +3221,7 @@ async function adaptiveShell(page) {
     scenario: 'shell-me-stress-200-bottom',
     requestedScene: { width: 320, height: 900, scale: 200, theme: 'dark' },
     textScaleLane: 'dom-override-geometry-only',
-    requiredTargets: ['.vk-ui-bottom-nav', '#page-text'],
+    requiredTargets: ['.vk-ui-bottom-nav', '#page-text-trigger'],
   });
   await page.click('.vk-ui-bottom-nav a[href="/desk"]');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'mobile desk destination');
@@ -3309,7 +3235,7 @@ async function adaptiveShell(page) {
   await page.click('.vk-ui-bottom-nav a[href="/me"]');
   await page.waitFor(`location.pathname === '/me'`, 'mobile Tôi to set Lớn 125%');
   await waitForPageAccount(page);
-  await chooseTextSize(page, 125, 'page-text');
+  await chooseTextSize(page, 125);
   await page.click('.vk-ui-bottom-nav a[href="/"]');
   await page.waitFor(`location.pathname === '/' && document.querySelector('#discovery-tools .vk-brand') && document.querySelector('#open-tag-filters')`, 'mobile discovery destination');
   await assertBrandPlacement(page);
@@ -3323,8 +3249,8 @@ async function adaptiveShell(page) {
   check(await page.eval(`document.activeElement.matches('#open-tag-filters:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the filter after the final mode');
   await page.click('.vk-ui-bottom-nav a[href="/me"]');
   await page.waitFor(`location.pathname === '/me'`, 'mobile Tôi screen');
-  await chooseTheme(page, 'system', 'page-theme');
-  await chooseTextSize(page, 100, 'page-text');
+  await chooseTheme(page, 'system');
+  await chooseTextSize(page, 100);
   await page.eval(`scrollTo(0, 0)`);
   await page.viewport(1280);
   await appearanceFirstPaint(page);
@@ -3375,7 +3301,7 @@ async function appearanceFirstPaint(page) {
   }
   await page.reload();
   await waitForPageAccount(page);
-  check(await page.eval(`document.querySelector('#page-text input:checked')?.value === '100' &&
+  check(await page.eval(`${appearanceValue('text')} === '100' &&
     !document.documentElement.dataset.text && localStorage.getItem('vink.ui.text') === '200'`),
   'confirmed member skips the unowned legacy choice and leaves that value intact');
   await page.eval(`['theme', 'rail', 'text'].forEach(name => localStorage.removeItem('vink.ui.' + name))`);
@@ -5531,7 +5457,7 @@ async function appearanceShellPhase(page) {
   // system preference that adaptiveShell restored, not from a leaked explicit theme.
   await page.viewport(1440, 900);
   await page.goto(args.base + '/me');
-  await chooseTheme(page, 'system', 'page-theme');
+  await chooseTheme(page, 'system');
   await page.eval(`document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
 }
 
@@ -6250,7 +6176,7 @@ async function markdownLivePreview(page) {
   await page.viewport(1440);
   await page.click(RAIL_ME);
   await waitForPageAccount(page);
-  await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-text input:checked')`, 'Cài đặt opens from the saved editor');
+  await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-text-trigger')`, 'Cài đặt opens from the saved editor');
   try {
     for (const scale of [100, 125]) {
       await chooseTextSize(page, scale);
@@ -6281,7 +6207,7 @@ async function markdownLivePreview(page) {
       await page.viewport(1440);
       await page.click(RAIL_ME);
       await waitForPageAccount(page);
-      await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-text input:checked')`, 'return to Cài đặt from the saved Markdown draft');
+      await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-text-trigger')`, 'return to Cài đặt from the saved Markdown draft');
     }
   } finally {
     if (await page.eval("location.pathname !== '/settings' && location.pathname !== '/me'")) {

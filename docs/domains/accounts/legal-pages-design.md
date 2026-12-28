@@ -9,7 +9,7 @@
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Giao diện | R3.3 đã duyệt. Ngày 28/12/2026 chủ sản phẩm duyệt [lối vào gọn](#lối-vào-gọn) thay khối Về Vink ở Khám phá và thêm lối vào trên CMP. |
+| Giao diện | R3.3 đã duyệt. Ngày 28/12/2026 chủ sản phẩm duyệt [lối vào gọn](#lối-vào-gọn) thay khối Về Vink ở Khám phá và thêm lối vào trên CMP, rồi duyệt [hai lối vào của Tài khoản](#lối-vào-trong-tài-khoản) theo [R5](personal-library.md). |
 | Nội dung pháp lý | **Chưa duyệt.** Ngay dưới H1 ghi “Bản nháp · Chưa có hiệu lực”. Nền vàng đánh dấu thông tin chưa xác nhận bằng lời dành cho người đọc |
 | Triển khai | Có trong [`pages/legal.rs`](../../../apps/vink-web/src/pages/legal.rs), mặc định mở bản nháp trên cả App và CSR. [Lối vào gọn](#lối-vào-gọn) có ở cuối Khám phá, trang thẻ và [mẫu Tài khoản CMP](../../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview/AccountSample.kt) ([#1406](https://github.com/loveoverflowcom/vink/issues/1406)). |
 
@@ -38,10 +38,10 @@ Screen #explore (/, /tags/:tagId/:slug)
     Heading h2 "Về Vink" chỉ ở ngữ nghĩa · logo và câu giới thiệu · hai liên kết khi mở bản nháp
 
 Screen #settings (/settings)
-  Region #settings-about    sau Thông báo, trước Đăng xuất · cùng trục icon và chữ với Giao diện, hai hàng có mũi tên
+  Region #settings-about    sau Thông báo, trước Đăng xuất · hai hàng có mũi tên, h2 "Về Vink" chỉ ở ngữ nghĩa
 
 Screen #page-account (/me), khách và người chưa đặt bút danh
-  Nav #auth-legal "Thông tin pháp lý"    Điều khoản · Quyền riêng tư, dưới form
+  Nav #auth-legal "Thông tin pháp lý"    Điều khoản sử dụng, Chính sách quyền riêng tư, dưới form
 ```
 
 | Phần | Màn rộng | Dưới 760px |
@@ -50,15 +50,27 @@ Screen #page-account (/me), khách và người chưa đặt bút danh
 | Tóm tắt | Lưới 2 × 2 | Danh sách dọc, hàng cách nhau 2px |
 | Bảng nhãn–giá trị | Cột nhãn 152px | Nhãn nằm trên giá trị |
 | Về Vink ở Khám phá | [Chân trang phẳng](#lối-vào-gọn), liên kết bên phải nếu đủ chỗ | Liên kết xuống dưới theo bề rộng thực của cột |
-| Liên kết ở `/me` | Lời mời đọc bản nháp và hai link cùng nhóm dưới form, chữ phụ 12px, vùng bấm 48px | Neo xuống đáy, trên thanh dưới |
+| Liên kết ở `/me` | [Hai liên kết gạch chân](#lối-vào-trong-tài-khoản) dưới form | Neo xuống đáy, trên thanh dưới |
 
 Tóm tắt và bảng thông tin chuyển sang cách xếp hẹp khi cột nội dung còn tối đa
 45,5rem, kể cả khi thanh điều hướng chiếm chỗ trên máy tính bảng hoặc người đọc phóng chữ.
-Khi vùng liên kết ở `/me` chỉ còn 17rem trở xuống, hai liên kết xếp dọc và bỏ dấu chấm phân cách.
+Khi vùng liên kết ở `/me` chỉ còn 17rem trở xuống, hai liên kết xếp dọc.
+
+## Lối vào trong Tài khoản
+
+Đã duyệt ngày 28/12/2026 trên [canvas Cá nhân R5](https://claude.ai/artifact/BCyE3oHwhTNihTxSwXNewH) (riêng tư).
+Bản trước không gạch chân nên hai nhãn dưới form trông như chữ thường. Hai lối vào và chân Khám phá nay dùng
+cùng tên đầy đủ của trang đích.
+
+- **Dưới form `/me`:** chữ 13px, `on-surface-variant`, luôn gạch chân nét 1px cách chữ 3px. Vùng bấm cao từ 48px,
+  hai liên kết cách nhau 20px, căn giữa và xuống dòng khi thiếu chỗ. Không còn câu “Đọc trước bản nháp”
+  và dấu chấm: trạng thái bản nháp nằm ngay dưới H1 của trang đích.
+- **Cài đặt:** hai hàng cùng khuôn với [các hàng khác](personal-library.md#cài-đặt), cả hai dùng `description-outline`
+  để không lẫn với khiên của “Quyền riêng tư”.
 
 ## Lối vào gọn
 
-Đã duyệt ngày 28/12/2026. Cài đặt và `/me` trên Web giữ nguyên. Hình ở trang Web và trang Tài khoản của
+Đã duyệt ngày 28/12/2026. Hình ở trang Web và trang Tài khoản của
 [canvas Vink Mobile](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws) (riêng tư), ảnh và bản xem trên
 [Drive r2](https://drive.google.com/drive/folders/1LaDci6-XaPD411aF-PjSuPuBU6RsP3Xh). Mốc thị giác: `NO_APPROVED_REFERENCE`.
 
@@ -104,7 +116,7 @@ Trên CMP:
   từng trang ([#1210](https://github.com/loveoverflowcom/vink/pull/1210)). Trình thu thập vẫn đọc được khối trong HTML.
 - Dialog đăng nhập trong Reader không có liên kết pháp lý, để người đang viết nhận xét không rời bài.
 - `/settings/privacy` vẫn là cài đặt quyền riêng tư của thành viên, không dẫn tới `/privacy`.
-- Lối vào dưới form chỉ mời đọc bản nháp. Không coi đăng ký là đồng ý với văn bản chưa có hiệu lực.
+- Lối vào dưới form chỉ dẫn tới bản nháp. Không coi đăng ký là đồng ý với văn bản chưa có hiệu lực.
 - [USER-01@r3](../../decisions/proposals/audience-age/USER-01.r3.toml) quy định người tạo tài khoản thành viên tự
   xác nhận đủ 16 tuổi, kể cả qua Google. Đọc công khai không hỏi tuổi. Nội dung bản nháp không triển khai
   bước xác nhận khi đăng ký. Vẫn hoãn thu thập ngày sinh.

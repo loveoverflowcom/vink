@@ -695,10 +695,12 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
 #[component]
 fn AccountAppearance() -> impl IntoView {
     view! {
-        <section id="page-appearance" class="vk-appearance-card grid min-w-0 gap-vk-3" aria-labelledby="page-appearance-title">
-            <crate::appearance::AppearanceTitle id="page-appearance-title" />
-            <crate::appearance::AppearanceChoices prefix="page" />
-            {crate::shell::language_trigger("language-settings")}
+        <section id="page-appearance" class="min-w-0" aria-labelledby="page-appearance-title">
+            <h2 id="page-appearance-title" class="vk-ui-visually-hidden">"Giao diện"</h2>
+            <div class="vk-account-settings__list">
+                <crate::appearance::AppearanceChoices prefix="page" />
+                {crate::shell::language_trigger("language-settings")}
+            </div>
         </section>
     }
 }
