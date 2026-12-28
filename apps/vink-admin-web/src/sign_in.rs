@@ -371,6 +371,7 @@ pub fn TwoStepSignIn(
                     reset_step();
                     error.set(Some(Failure::Ineligible.message()));
                 }
+                Err(Failure::Ineligible) if dialog => session.refused(&Failure::Ineligible),
                 Err(Failure::ChallengeClosed) if dialog => {
                     reset_step();
                     step.set(Step::Expired);
