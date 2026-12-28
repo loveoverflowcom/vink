@@ -946,6 +946,7 @@ fn field_search(scenario: &str) -> AnyView {
             value=query
             on_input=text_logger("search", query)
             on_submit=move |q: String| log(format!("search → gửi {q:?}"))
+            on_clear=move |()| log("search → xóa")
             placeholder="Ví dụ: mùa thu"
             help="Enter để tìm; không gửi khi đang gõ dấu."
         />

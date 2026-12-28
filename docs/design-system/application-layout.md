@@ -149,7 +149,7 @@ của hàng (cơ sở 12rem, tối đa 216 px cho phần cơ sở). Ở 834 và 
 tách dòng khi phóng chữ.
 Dưới hàng công cụ là dòng trạng thái: “Đang lọc theo …” kèm “Bỏ lọc tên”, rồi số kết quả.
 Ô tìm cao 48 px, bo 24 px và dùng nền riêng theo §5.5.
-Focus vẽ viền 2 px quanh cả pill (shell dùng chung của SearchField), viền hệ thống khi forced colors.
+Focus vẽ viền 2 px quanh cả pill (shell dùng chung của SearchBar), viền hệ thống khi forced colors.
 Áp dụng cho 320/390/834/1440 px, sáng/tối, cỡ chữ 100%/150% và stress 200%.
 
 | Trạng thái | Nội dung và thao tác |

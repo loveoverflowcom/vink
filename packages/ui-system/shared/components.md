@@ -12,7 +12,7 @@ Trên Leptos Web, truy từ các contract này đến caller, tên/trạng thái
 
 UIS-05 bổ sung seam cho consumer thật, không đổi owner dữ liệu: Web `Link.href` nhận
 `Signal<String>` (chuỗi tĩnh vẫn dùng được), URL không hợp lệ thành anchor không có href;
-`TextField` có `name`, `max_length`, `TextKind::Search`, `input_ref` và `on_focus` để form GET
+`TextField` có `name`, `max_length`, `TextKind::Search` và `input_ref` để form GET
 SSR và editor dùng cùng primitive mà giữ focus/giới hạn 200. `Button.button_ref` là điểm trả
 focus của host; vẫn một target và chặn activation khi disabled/pending.
 
@@ -514,9 +514,9 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
 | Chỉnh hồ sơ — Quyền riêng tư & lọc avatar | [profile/privacy.rs](../../../apps/vink-web/src/pages/profile/privacy.rs), [avatar.rs](../../../apps/vink-web/src/pages/profile/browser/avatar.rs) | **Keep** | Giữ `RadioGroup` segmented hai giá trị có icon (`Public`/`Lock`) + xác nhận/khóa và `FilterChip` avatar |
 | Tuyển tập — Tạo & Sửa metadata | [collections/owner/browser.rs](../../../apps/vink-web/src/pages/collections/owner/browser.rs) (`#new-collection-*`, `#edit-collection-*`) | **Migrate** → `FieldVariant::Underline` | Giữ IME guard, `ReadOnly`, giới hạn byte, `dirty` và leave guard |
 | Tuyển tập — Thêm tác phẩm | [collections/owner/browser.rs](../../../apps/vink-web/src/pages/collections/owner/browser.rs) (`#collection-picker-title`) | **Keep** | Danh sách chọn tác phẩm của tác giả, không có ô tìm riêng |
-| Bàn viết — Tìm tác phẩm | [works.rs](../../../apps/vink-web/src/pages/desk/works.rs) (`#draft-search`), [vink.css](../../../apps/vink-web/style/vink.css) | **Restyle shell** (giữ `SearchVariant::Bar`, pill tonal `surface-container-low` cao 48 px như hai Menu `#draft-tools`) | Hướng B (18/12/2026): ô tìm ở hàng công cụ, không còn dock. Giữ form submit, clear, viền focus 2 px quanh cả shell và `searchBarGeometry` (`box-shadow: none` trên shell); bỏ hộp pill lavender |
+| Bàn viết — Tìm tác phẩm | [works.rs](../../../apps/vink-web/src/pages/desk/works.rs) (`#draft-search`), [vink.css](../../../apps/vink-web/style/vink.css) | **Restyle shell** (giữ `SearchBar`, pill tonal `surface-container-low` cao 48 px như hai Menu `#draft-tools`) | Hướng B (18/12/2026): ô tìm ở hàng công cụ, không còn dock. Giữ form submit, clear, viền focus 2 px quanh cả shell và `searchBarGeometry` (`box-shadow: none` trên shell); bỏ hộp pill lavender |
 | Bàn viết — Trạng thái & Sắp xếp | [works.rs](../../../apps/vink-web/src/pages/desk/works.rs) (`#draft-status`, `#draft-sort`) | **Migrate** → `Menu` chọn đơn (`text` + `selected`, `role="menuitemradio"`) | Thay hai `<Select>` gốc bằng dropdown pill chung trong `vink-ui`, đồng bộ bề mặt sáng/tối, phím mũi tên và trả focus về trigger. |
-| Khám phá — Tìm kiếm toàn trang & Lọc thẻ | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs) (`#public-query`, `#tag-picker`, `vk-applied-tag`) | **Keep** `SearchVariant::Bar` & chip lọc | Giữ dock 56px, 3 phạm vi, GET/no-JS, link xóa, inset `#851` và chip lọc |
+| Khám phá — Tìm kiếm toàn trang & Lọc thẻ | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs) (`#public-query`, `#tag-picker`, `vk-applied-tag`) | **Keep** `SearchBar` & chip lọc | Giữ dock 56px, 3 phạm vi, GET/no-JS, link xóa, inset `#851` và chip lọc |
 | Khám phá — Tìm tác giả | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs), [author_discovery.rs](../../../apps/vink-web/src/pages/author_discovery.rs) | **Keep** | Phạm vi tác giả dùng chung `#public-query`. Giữ Back, focus, phân trang và kết quả theo phiên |
 | Editor chính & Comment composer | [desk.rs](../../../apps/vink-web/src/pages/desk.rs) (`#draft-title`), [editor.rs](../../../apps/vink-web/src/editor.rs), [compact.rs](../../../apps/vink-web/src/pages/discussion/compact.rs) | **Excluded** | Ngoại lệ bắt buộc bảo vệ mặt viết, CodeMirror 6 và ô soạn nhận xét |
 | Product Auth | [Form Tài khoản và Reader](../../../apps/vink-web/src/account/forms.rs) | **Underline (#952)** | Đăng nhập, đăng ký, mã email, khôi phục và bút danh dùng nhãn cố định và đường đáy chung. |

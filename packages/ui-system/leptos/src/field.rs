@@ -1654,6 +1654,75 @@ mod tests {
         }
     }
 
+    /// #1367 AC-02: a prop the component ignores would still compile at the call site.
+    /// `submit_at_end` only moves the button (see above); browser checks cover the callbacks.
+    #[test]
+    fn every_search_prop_reaches_the_markup() {
+        macro_rules! shows {
+            ($component:ident, $text:literal, $needle:literal, $($prop:tt)*) => {{
+                let value = || Signal::stored($text.to_owned());
+                let without = render(move || {
+                    view! { <$component id="q" label="Tìm" value=value() on_input=|_| {} /> }
+                        .into_any()
+                });
+                let with = render(move || {
+                    view! { <$component id="q" label="Tìm" value=value() on_input=|_| {} $($prop)* /> }
+                        .into_any()
+                });
+                assert!(!without.contains($needle), "{} in {without}", $needle);
+                assert!(with.contains($needle), "{} in {with}", $needle);
+            }};
+        }
+
+        shows!(SearchField, "", "id=\"q-help\"", help = "Theo tên");
+        shows!(SearchField, "", " readonly", mode = FieldMode::ReadOnly);
+        shows!(SearchField, "", "placeholder=\"Tên\"", placeholder = "Tên");
+        shows!(
+            SearchField,
+            "",
+            "vk-ui-field--underline",
+            variant = SearchVariant::Underline
+        );
+        shows!(SearchField, "", "name=\"q\"", name = "q");
+        shows!(
+            SearchField,
+            "",
+            "id=\"q-clear\"",
+            clear_available = Signal::stored(true)
+        );
+        shows!(SearchField, "mưa", "id=\"wipe\"", clear_id = "wipe");
+
+        shows!(SearchBar, "", "id=\"q-help\"", help = "Theo tên");
+        shows!(SearchBar, "", " readonly", mode = FieldMode::ReadOnly);
+        shows!(SearchBar, "", "placeholder=\"Tên\"", placeholder = "Tên");
+        shows!(
+            SearchBar,
+            "",
+            ">Tên ngắn</span>",
+            compact_placeholder = "Tên ngắn"
+        );
+        shows!(SearchBar, "", "name=\"q\"", name = "q");
+        shows!(
+            SearchBar,
+            "",
+            "id=\"q-clear\"",
+            clear_available = Signal::stored(true)
+        );
+        shows!(SearchBar, "mưa", "id=\"wipe\"", clear_id = "wipe");
+        shows!(
+            SearchBar,
+            "mưa",
+            "href=\"/tim\"",
+            clear_href = Signal::stored("/tim".to_owned())
+        );
+        shows!(
+            SearchBar,
+            "",
+            "id=\"back\"",
+            leading = || view! { <span id="back"></span> }
+        );
+    }
+
     #[test]
     fn every_search_field_asks_for_a_search_key_and_no_spelling_marks() {
         let empty = || Signal::stored(String::new());

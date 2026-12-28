@@ -53,7 +53,7 @@ Screen #admin — Vink Admin (constraint bố cục r1; vùng fixture Preview `#
       Region #adm-banner — Banner phiên (hết hạn, đọc lại phiên lỗi)
       Column #members-page
         Region #members-heading — H1 “Thành viên” + một câu mô tả
-        Region #members-search — SearchField (q) + dòng trạng thái #members-summary (aria-live=polite)
+        Region #members-search — SearchBar (q) + dòng trạng thái #members-summary (aria-live=polite)
         Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại
           List #members-list → ListItem [data-member=principal_id] → liên kết tên + @handle + nhãn Moderator/Ghế Admin/Standing
           Region #members-more — “Tải thêm” (khi có next_cursor) | ListEnd
@@ -81,7 +81,7 @@ Themes: sáng/tối cùng cấu trúc, màu theo role (surface, container, error
 States: xem [Trạng thái](#trạng-thái-theo-màn).
 Interaction: bấm hàng/liên kết → đổi trang và focus H1 trang đích (chỉ khi người dùng khởi phát); Back → khôi phục truy vấn,
   các trang đã tải, vị trí cuộn và focus vào liên kết của người vừa mở (nếu còn). Nhập tìm kiếm không đóng băng IME: giá trị
-  điều khiển bằng SearchField; tìm khi bấm Enter hoặc sau khi ngừng gõ, không tìm giữa phiên soạn IME.
+  điều khiển bằng SearchBar; tìm khi bấm Enter hoặc sau khi ngừng gõ, không tìm giữa phiên soạn IME.
   Reduced motion: không có chuyển động bắt buộc, mọi thao tác hoàn tất không phụ thuộc animation.
 Accessibility: landmark `nav` (tên “Nhóm quản trị”), `main`; một H1 mỗi trang; danh sách là `ul`; mỗi nút hành động có tên
   gồm tên người; trạng thái đang gửi và kết quả qua vùng polite cạnh nút; thứ tự focus: bỏ qua điều hướng → rail → trang.
@@ -130,7 +130,7 @@ Screen #admin — trong vùng cuộn #adm-main
       InlineNotice #mod-automation-notice — kết quả, xung đột version (nút Đọc lại cấu hình), hoặc chưa rõ khi ghi
       (Vùng #mod-sim-controls của Preview đã gỡ ở #882)
     Column #mod-queue-section — Hàng chờ và đối tượng kiểm duyệt
-      Region #mod-filters — nhóm nút lọc loại (FilterChip: Tất cả · Ca tác phẩm · Nhận xét · Phản đối) + SearchField #mod-q
+      Region #mod-filters — nhóm nút lọc loại (FilterChip: Tất cả · Ca tác phẩm · Nhận xét · Phản đối) + SearchBar #mod-q
       Region #mod-summary (role=status, aria-live=polite) — tổng số mục đã tải và trạng thái đọc
       Region #mod-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại
         List #mod-list → ListItem [data-mod-item=kind:id] → liên kết mở trang chi tiết riêng (#mod-item-{id})
@@ -592,7 +592,7 @@ Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ
 
 | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- |
-| Đang tải lần đầu, đổi kỳ | Chưa có khối; `#analytics-period-facts` báo “Đang đọc số liệu {kỳ}…” kèm LoadingIndicator; “Đọc lại” pending | Tự hoàn tất |
+| Đang tải lần đầu, đổi kỳ | Chưa có khối; `#analytics-period-facts` báo “Đang đọc số liệu {kỳ}…” kèm `LoadingView`; “Đọc lại” pending | Tự hoàn tất |
 | Đọc lại cùng kỳ | Giữ số đang hiện, “Đọc lại” pending | — |
 | `observed` | Số + đơn vị; so sánh; “Cập nhật lúc …” | — |
 | 0 thật | “0 {đơn vị}”, chỉ khi `observed`, `partial` hay `stale` có `value` 0. Lượt xem toàn site bằng 0 luôn dưới ngưỡng ANL-03, nên hiện “Ẩn vì mẫu nhỏ” | — |
@@ -710,7 +710,7 @@ Mọi thay đổi Thành viên (và các thao tác nhạy cảm Kiểm duyệt g
 
 | Nhu cầu | Thành phần có sẵn | Phần ghép riêng cho Admin |
 | --- | --- | --- |
-| Ô tìm | `SearchField` (có IME) | Quy tắc đổi `q` bỏ cursor; không tìm giữa lúc soạn |
+| Ô tìm | `SearchBar` (có IME) | Quy tắc đổi `q` bỏ cursor; không tìm giữa lúc soạn |
 | Lọc loại / hạn | `FilterChip`, `Select` | Chip lọc loại mục hàng chờ; hai nhóm chip loại/trạng thái có nhãn (trong r1; `#881` đổi sang hai tab theo luồng); lựa chọn hạn Moderator |
 | Chọn chế độ Works | `RadioGroup` (`Segmented`) | Chọn `AI · Thủ công · Kết hợp` độc lập công tắc MOD-14 |
 | Trạng thái thao tác & nguồn | `StatusBadge` + `ActionState::Pending` | Nối với phiếu chống gửi lặp; nhãn nguồn `AI thật` / `Mock #536` / `Người` / `Hệ thống` / `Thiếu bằng chứng cũ` |
