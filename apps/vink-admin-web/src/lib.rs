@@ -136,6 +136,10 @@ pub fn App() -> impl IntoView {
     let gate_key = Memo::new(move |_| {
         session.gate.with(|gate| match gate {
             Gate::Active { staff, .. } => (gate.id(), Some(staff.principal_id.clone())),
+            Gate::Expired => match session.waiting.get() {
+                Some(owner) => ("active", Some(owner)),
+                None => (gate.id(), None),
+            },
             _ => (gate.id(), None),
         })
     });
@@ -290,9 +294,13 @@ fn focus_target_or_main(id: &str) {
 }
 
 #[component]
-fn Centered(#[prop(optional)] sign_in: bool, children: Children) -> impl IntoView {
+fn Centered(
+    #[prop(optional)] sign_in: bool,
+    #[prop(optional)] recovery: bool,
+    children: Children,
+) -> impl IntoView {
     view! {
-        <main id="main" class="vk-admin-centered" data-sign-in=sign_in.then_some("true") tabindex="-1">
+        <main id=if recovery { "staff-recovery" } else { "main" } class="vk-admin-centered" data-sign-in=sign_in.then_some("true") tabindex="-1">
             <div class="vk-admin-auth-panel">
                 <Stack gap=vink_ui::Space::S6>
                     <div class="vk-admin-auth-brand">
@@ -352,7 +360,7 @@ fn SessionEnded() -> impl IntoView {
                     <Button id="staff-sign-in-again" variant=ButtonVariant::Filled
                         on_press=move |_| {
                             signing_in.set(true);
-                            focus_target("staff-sign-in-username");
+                            focus_target("staff-sign-in-email");
                         }>"Đăng nhập lại"</Button>
                     </pages::PageState>
                 </Centered>
@@ -412,6 +420,10 @@ fn Unavailable() -> impl IntoView {
 fn Shell() -> impl IntoView {
     let session = AdminSession::get();
     let reauth = Reauth::provide();
+    let interrupted = Memo::new(move |_| session.expired());
+    on_cleanup(move || {
+        let _ = session.waiting.try_set(None);
+    });
     identity::OwnProfile::provide();
     let store = members::MembersStore::provide();
     let mod_store = moderation::ModerationStore::provide();
@@ -544,6 +556,7 @@ fn Shell() -> impl IntoView {
         _ => String::new(),
     };
     view! {
+        <div hidden=move || interrupted.get() inert=move || interrupted.get().then_some("")>
         <AdaptiveScaffold
             id="admin-shell"
             main_id="main"
@@ -612,6 +625,15 @@ fn Shell() -> impl IntoView {
                 </Routes>
             </main>
         </AdaptiveScaffold>
+        </div>
+        {move || interrupted.get().then(|| {
+            focus_target("staff-sign-in-email");
+            view! {
+                <Centered sign_in=true recovery=true>
+                    <TwoStepSignIn id="staff-sign-in" on_signed_in=move |_| reauth.finish() />
+                </Centered>
+            }
+        })}
     }
 }
 

@@ -341,6 +341,7 @@ pub enum PasswordLoginOutcome {
 /// handle of the code Identity mailed to the account's verified address; no session exists yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StaffFirstFactor {
+    CredentialRejected,
     SecondFactor(IssuedChallenge),
     InvalidCredentials,
     AccountDisabled,
@@ -717,7 +718,7 @@ impl IdentityClient {
     /// `POST /identity/v1/sign-in/complete` for a Product session. A refusal is an answer, not
     /// an outage.
     pub async fn complete_sign_in(&self, handle: &str, code: &str) -> Result<SignIn, CallError> {
-        self.complete_sign_in_for(handle, code, SessionPurpose::Product)
+        self.complete_sign_in_for(handle, code, SessionPurpose::Product, None)
             .await
     }
 
@@ -729,7 +730,17 @@ impl IdentityClient {
         handle: &str,
         code: &str,
     ) -> Result<SignIn, CallError> {
-        self.complete_sign_in_for(handle, code, SessionPurpose::Staff)
+        self.complete_sign_in_for(handle, code, SessionPurpose::Staff, None)
+            .await
+    }
+
+    pub(crate) async fn complete_staff_challenge(
+        &self,
+        handle: &str,
+        code: &str,
+        credential: Option<&str>,
+    ) -> Result<SignIn, CallError> {
+        self.complete_sign_in_for(handle, code, SessionPurpose::Staff, credential)
             .await
     }
 
@@ -738,11 +749,17 @@ impl IdentityClient {
         handle: &str,
         code: &str,
         purpose: SessionPurpose,
+        credential: Option<&str>,
     ) -> Result<SignIn, CallError> {
         purpose.require_session()?;
+        let mut json = purpose.body(serde_json::json!({ "challenge": handle, "code": code }));
+        if let Some(token) = credential {
+            json["staff_credential"] = token.into();
+        }
         let body = self.encode_body(
-            purpose.body(serde_json::json!({ "challenge": handle, "code": code })),
+            json,
             rpc_pb::SignInCompleteRequest {
+                staff_credential: credential.map(str::to_owned),
                 challenge: Some(handle.to_owned()),
                 code: Some(code.to_owned()),
                 purpose: purpose.proto_opt(),
@@ -1077,6 +1094,62 @@ impl IdentityClient {
         let (media, bytes) = self
             .password_sign_in(identifier, password, SessionPurpose::Staff)
             .await?;
+        self.staff_factor(media, bytes).await
+    }
+
+    pub(crate) async fn start_staff_reauthentication(
+        &self,
+        credential: &str,
+        identifier: Option<&LoginIdentifier>,
+        password: &str,
+    ) -> Result<StaffFirstFactor, PasswordLoginError> {
+        if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
+            return Err(PasswordLoginError::InvalidPassword);
+        }
+        let mut json = serde_json::json!({"credential":credential,"password":password});
+        if let Some(name) = identifier {
+            if !name.fits_wire() {
+                return Err(PasswordLoginError::InvalidIdentifier);
+            }
+            name.name_in(&mut json);
+        }
+        let body = self
+            .encode_body(
+                json,
+                rpc_pb::StaffReauthenticationRequest {
+                    credential: Some(credential.to_owned()),
+                    password: Some(password.to_owned()),
+                    email: identifier
+                        .and_then(LoginIdentifier::email)
+                        .map(str::to_owned),
+                    username: identifier
+                        .and_then(LoginIdentifier::username)
+                        .map(str::to_owned),
+                },
+            )
+            .map_err(PasswordLoginError::Call)?;
+        let (status, media, bytes) = self
+            .call_within(
+                self.write_timeout,
+                Method::POST,
+                "/identity/v1/password/staff-reauthentication",
+                body,
+            )
+            .await
+            .map_err(PasswordLoginError::Call)?;
+        match (status.as_u16(), error_code(media, &bytes).as_str()) {
+            (200, _) => self.staff_factor(media, bytes).await,
+            (403, "credential_rejected") => Ok(StaffFirstFactor::CredentialRejected),
+            (429, "rate_limited") => Err(PasswordLoginError::RateLimited),
+            _ => Err(PasswordLoginError::Call(error_for(status, media, &bytes))),
+        }
+    }
+
+    async fn staff_factor(
+        &self,
+        media: Option<RpcCodec>,
+        bytes: Bytes,
+    ) -> Result<StaffFirstFactor, PasswordLoginError> {
         let malformed =
             PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
         match decode_password_sign_in(media, bytes).ok_or(malformed)? {
@@ -2307,7 +2380,7 @@ mod tests {
             assert_eq!(client.revoke_for("opaque", Automation).await, Err(refused));
             assert_eq!(
                 client
-                    .complete_sign_in_for("handle", "000000", Automation)
+                    .complete_sign_in_for("handle", "000000", Automation, None)
                     .await
                     .unwrap_err(),
                 refused

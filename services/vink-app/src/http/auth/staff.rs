@@ -32,7 +32,7 @@ use super::*;
 use crate::domain::moderation::authority::AdminSeat;
 use crate::http::proto::{rfc3339, vink::staff::auth::v1 as pb};
 use crate::http::wire::{FromProto, ToProto, Wired, negotiate_staff, required};
-use crate::identity::client::{LoginIdentifier, StaffFirstFactor};
+use crate::identity::client::StaffFirstFactor;
 use crate::identity::{
     STAFF_SESSION_COOKIE, SessionPurpose, StaffCredential, StaffPresented, StaffSessionFacts,
     presented_staff_credential,
@@ -135,6 +135,7 @@ impl SensitiveOperation {
 pub(in super::super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/auth/login", post(login))
+        .route("/auth/reauthentication", post(reauthenticate))
         .route("/auth/sign-in/complete", post(complete_sign_in))
         .route("/auth/session", get(session).delete(sign_out))
         .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
@@ -346,11 +347,12 @@ pub struct StaffAccount {
     pub display_name: String,
 }
 
-/// The Staff entrance keeps its own shape: it accepts only `username` until #1359.
+/// Login needs one name. A legacy name only constrains a last-seat proof.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StaffLogin {
-    username: String,
+    email: Option<String>,
+    username: Option<String>,
     password: String,
 }
 
@@ -359,7 +361,24 @@ impl FromProto for StaffLogin {
 
     fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
         Ok(Self {
-            username: required(value.username, "username")?,
+            email: value.email,
+            username: value.username,
+            password: required(value.password, "password")?,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StaffReauthentication {
+    password: String,
+}
+
+impl FromProto for StaffReauthentication {
+    type Proto = pb::ReauthenticationRequest;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
             password: required(value.password, "password")?,
         })
     }
@@ -497,7 +516,38 @@ async fn login(
     previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
     let request: StaffLogin = wire_json(parts, body).await?;
-    let challenge = start_second_factor(client, request).await?;
+    let identifier =
+        one_identifier(request.email, request.username)?.ok_or_else(identifier_required)?;
+    challenge_response(
+        client
+            .start_staff_sign_in(&identifier, &request.password)
+            .await,
+    )
+}
+
+// Authenticate the cookie and current seat independently of the request body. The RPC
+// verifies the very same credential again under the lock that commits the mail intent.
+async fn reauthenticate(
+    State(state): State<AppState>,
+    _admin: StaffAdmin,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let client = staff_client(&state)?;
+    let (parts, body) = request.into_parts();
+    let credential = previous_credential(&parts)?.ok_or(ApiError::Unauthenticated)?;
+    admit(&state, &parts, &STAFF_LOGIN).await?;
+    let request: StaffReauthentication = wire_json(parts, body).await?;
+    challenge_response(
+        client
+            .start_staff_reauthentication(&credential, None, &request.password)
+            .await,
+    )
+}
+
+fn challenge_response(
+    result: Result<StaffFirstFactor, PasswordLoginError>,
+) -> Result<Response, ApiError> {
+    let challenge = second_factor(result)?;
     let set = cookie(
         STAFF_CHALLENGE_COOKIE,
         &challenge.handle,
@@ -515,15 +565,11 @@ async fn login(
         .into_response())
 }
 
-async fn start_second_factor(
-    client: &IdentityClient,
-    request: StaffLogin,
+fn second_factor(
+    result: Result<StaffFirstFactor, PasswordLoginError>,
 ) -> Result<crate::identity::client::IssuedChallenge, ApiError> {
-    let identifier = LoginIdentifier::Username(request.username.trim().into());
-    match client
-        .start_staff_sign_in(&identifier, &request.password)
-        .await
-    {
+    match result {
+        Ok(StaffFirstFactor::CredentialRejected) => Err(ApiError::Unauthenticated),
         Ok(StaffFirstFactor::SecondFactor(challenge)) => Ok(challenge),
         Ok(StaffFirstFactor::InvalidCredentials) => Err(ApiError::InvalidCredentials),
         Ok(StaffFirstFactor::AccountDisabled) => Err(ApiError::AccountDisabled),
@@ -552,13 +598,19 @@ pub(in crate::http) async fn start_last_seat(
         OffsetDateTime::now_utc(),
     )?;
     let (parts, body) = request.into_parts();
+    let credential = previous_credential(&parts)?.ok_or(ApiError::Unauthenticated)?;
     let session = staff_digest(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
     let request: StaffLogin = wire_json(parts, body).await?;
     if !moderation_store::staff::is_only_seat(state.vink.store().pool(), admin.principal).await? {
         return Err(ApiError::CaseConflict("not_last_seat"));
     }
-    let challenge = start_second_factor(staff_client(&state)?, request).await?;
+    let identifier = one_identifier(request.email, request.username)?;
+    let challenge = second_factor(
+        staff_client(&state)?
+            .start_staff_reauthentication(&credential, identifier.as_ref(), &request.password)
+            .await,
+    )?;
     let expires_at = challenge
         .expires_at
         .min(OffsetDateTime::now_utc() + REAUTHENTICATION_WINDOW);
@@ -605,7 +657,7 @@ pub(in crate::http) async fn last_seat_proof(
     .ok_or(ApiError::ReauthenticationRequired)?;
     let client = staff_client(state)?;
     let issued = match client
-        .complete_staff_sign_in(&handle, code)
+        .complete_staff_challenge(&handle, code, previous_credential(parts)?.as_deref())
         .await
         .map_err(unavailable)?
     {
@@ -665,7 +717,10 @@ async fn complete_sign_in(
     let Some(handle) = handle else {
         return Ok(cleared(ApiError::ChallengeClosed));
     };
-    let session = match client.complete_staff_sign_in(&handle, &code).await {
+    let session = match client
+        .complete_staff_challenge(&handle, &code, previous.as_deref())
+        .await
+    {
         Ok(SignIn::Authenticated(session)) => session,
         Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
         Ok(
@@ -866,9 +921,9 @@ mod tests {
             .unwrap(),
             fixture("staff.login.second_factor.json")
         );
-        // The Staff body rejects any extra claim, and an email until #1359 opens that entrance.
+        // The dedicated route never accepts an account selector.
         let _: StaffLogin = serde_json::from_value(fixture("auth.login.request.json")).unwrap();
-        for (field, value) in [("purpose", "staff"), ("email", "admin@vi-du.vn")] {
+        for (field, value) in [("purpose", "staff"), ("account_id", "other")] {
             let mut raw = fixture("auth.login.request.json");
             raw[field] = value.into();
             assert!(
@@ -900,7 +955,42 @@ mod tests {
             crate::http::wire::decode_proto(&bytes("staff.auth.login.request.pb")).unwrap();
         let expected: StaffLogin =
             serde_json::from_value(fixture("auth.login.request.json")).unwrap();
+        assert_eq!(login.email, expected.email);
         assert_eq!(login.username, expected.username);
+        let email: StaffLogin =
+            crate::http::wire::decode_proto(&bytes("auth.login.request.email.pb")).unwrap();
+        let named: StaffLogin =
+            serde_json::from_value(fixture("auth.login.request.email.json")).unwrap();
+        assert!(
+            email.email == named.email
+                && email.username.is_none()
+                && email.password == named.password
+        );
+        let seat: StaffLogin =
+            crate::http::wire::decode_proto(&bytes("staff.auth.last_seat.pb")).unwrap();
+        assert!(
+            seat.username.is_none()
+                && seat.email.is_none()
+                && seat.password == fixture("staff.auth.last_seat.json")["password"]
+        );
+        let proof: StaffReauthentication =
+            crate::http::wire::decode_proto(&bytes("staff.auth.reauthentication.pb")).unwrap();
+        // Unknown fields must not select a subject. Only the credential from the
+        // Staff extractor can do so, even when an old/new peer adds a name.
+        let mut extended = bytes("staff.auth.reauthentication.pb");
+        for key in [0x12, 0x1a, 0x22] {
+            extended.extend_from_slice(&[key, 5]);
+            extended.extend_from_slice(b"other");
+        }
+        let decoded: StaffReauthentication = crate::http::wire::decode_proto(&extended).unwrap();
+        assert!(decoded.password == proof.password);
+        let mut raw = fixture("staff.auth.reauthentication.json");
+        assert!(proof.password == raw["password"]);
+        for field in ["email", "username", "account_id"] {
+            raw[field] = "other".into();
+            assert!(serde_json::from_value::<StaffReauthentication>(raw.clone()).is_err());
+            raw.as_object_mut().unwrap().remove(field);
+        }
         assert!(login.password == expected.password);
         let complete: StaffComplete =
             crate::http::wire::decode_proto(&bytes("staff.auth.complete.request.pb")).unwrap();

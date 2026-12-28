@@ -11,7 +11,7 @@ delete process.env.VINK_STAFF_IDENTITY_SCRATCH;
 export async function openStaffSession(account, { args, seen }) {
   const base = process.env.VINK_STAFF_ORIGIN;
   assert.ok(base, 'Staff scratch origin must be configured');
-  assert.ok(account?.username && account?.password && account?.email, 'Staff needs a password account');
+  assert.ok(account?.password && account?.email, 'Staff needs a password account');
   const cookie = (response, name) => {
     const value = response.headers.getSetCookie().find(item => item.startsWith(name + '='));
     assert.ok(value, 'expected host-only Staff cookie ' + name);
@@ -33,8 +33,9 @@ export async function openStaffSession(account, { args, seen }) {
   }, credential);
   let session;
   const authenticate = async () => {
-    const started = await post('/api/v1/staff/auth/login',
-      { username: account.username, password: account.password }, session);
+    const started = session
+      ? await post('/api/v1/staff/auth/reauthentication', { password: account.password }, session)
+      : await post('/api/v1/staff/auth/login', { email: account.email, password: account.password });
     assert.equal(started.status, 202, 'the password is only the first factor');
     assert.equal(started.headers.getSetCookie().some(item => item.startsWith('__Host-vink_staff_session=')), false,
       'a password alone issues no Staff session');
@@ -78,6 +79,12 @@ export function shortenStaffSessions(username) {
     username && `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
 }
 
+export function expireStaffSessions(username) {
+  assert.match(username, /^[a-z0-9]+$/);
+  return updateStaffSessions("created_at = now() - interval '9 hours', expires_at = now() - interval '1 second'",
+    `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
+}
+
 function updateStaffSessions(update, owner = '') {
   const db = identityScratch && new URL(identityScratch);
   if (!db || db.pathname !== '/vink_verify_web_identity' ||
@@ -96,4 +103,49 @@ function updateStaffSessions(update, owner = '') {
              WHERE purpose = 'staff' AND revoked_at IS NULL ${owner} RETURNING 1;`,
     encoding: 'utf8',
   }).trim().split('\n').filter(Boolean).length;
+}
+
+// Check real Admin screens before typing secrets and restore the caller's viewport and scale.
+export async function checkStaffLayout(page, prefix, check) {
+  const password = '#' + prefix + '-password';
+  const login = prefix === 'staff-sign-in';
+  const [w, h, font] = await page.eval('[innerWidth, innerHeight, document.documentElement.style.fontSize]');
+  if (!login) await page.waitFor(`document.activeElement?.id === '${prefix}-password'`, 'password receives focus');
+  check(await page.eval(`(() => {
+    const field = document.querySelector('${password}');
+    const hint = field.form.querySelector('input[autocomplete=username]');
+    return field.autocomplete === 'current-password' && field.type === 'password' &&
+      !field.form.innerText.toLowerCase().includes('tên đăng nhập') &&
+      (${login} ? hint?.inputMode === 'email' && hint.name === 'email' && hint.type === 'text'
+        : hint?.type === 'hidden' && !hint.name && field.form.querySelectorAll('input:not([type=hidden])').length === 1);
+  })()`), prefix + ' exposes the expected password-manager fields');
+  try {
+    for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {
+      await page.viewport(width, 900);
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      for (const scale of [100, 200]) {
+        await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+        await page.eval(`document.querySelector('${password}').scrollIntoView({ block: 'center', behavior: 'instant' })`);
+        await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+        await page.eval('Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => null)))');
+        check(await page.eval(`(() => {
+          const input = document.querySelector('${password}');
+          const bounds = input.getBoundingClientRect();
+          const frame = input.closest('dialog') || input.form;
+          return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth + 1 &&
+            bounds.top >= 0 && bounds.bottom <= innerHeight + 1 &&
+            frame.scrollWidth <= frame.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+        })()`), `${prefix} fits ${width}px at ${scale}% in ${theme}`);
+        await page.capture(`admin-1359-${prefix}-${width}-${theme}-${scale}`, {
+          scenario: '#1359-admin-auth', state: prefix, target: password,
+          requestedScene: { width, height: 900, scale, theme: 'system' }, emulatedColorScheme: theme,
+          boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+        });
+      }
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(font)}`);
+    await page.viewport(w, h);
+  }
 }

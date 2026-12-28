@@ -153,6 +153,7 @@ pub enum StaffSignInStart {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StaffSignInRejection {
+    CredentialRejected,
     InvalidCredentials,
     AccountDisabled,
     /// Too many wrong passwords for this username.

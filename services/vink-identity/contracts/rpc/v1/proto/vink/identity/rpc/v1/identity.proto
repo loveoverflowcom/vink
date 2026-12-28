@@ -153,6 +153,8 @@ message SignInCompleteRequest {
   optional string challenge = 1;
   optional string code = 2;
   optional SessionPurpose purpose = 3;
+  // Required to redeem a session-bound Staff challenge.
+  optional string staff_credential = 4;
 }
 
 message SignInAuthenticated {
@@ -310,6 +312,15 @@ message SignInPasswordRequest {
   optional string password = 2;
   optional SessionPurpose purpose = 3;
   // Verified email address, at most 254 bytes.
+  optional string email = 4;
+}
+
+// Request payload for POST /identity/v1/password/staff-reauthentication.
+// A legacy identifier is an additional match condition, never an account selector.
+message StaffReauthenticationRequest {
+  optional string credential = 1;
+  optional string password = 2;
+  optional string username = 3;
   optional string email = 4;
 }
 

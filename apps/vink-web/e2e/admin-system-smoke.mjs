@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
-import { ageStaffSessions } from './staff-session.mjs';
+import { ageStaffSessions, expireStaffSessions } from './staff-session.mjs';
 import { Wire, call, post, enter, enterAdmin } from './publication-author-smoke.mjs';
 import { setInput, staffSignInFull } from './admin-moderation-smoke.mjs';
 import { dialogFits, dialogSays } from './admin-dialog.mjs';
@@ -106,7 +106,7 @@ async function choosePolicy(page, policy) {
 }
 
 async function reauthenticate(page, account, ctx, check, { task, act }) {
-  await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-username'), 'reauth password step');
+  await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-password'), 'reauth password step');
   const [width, height, fontSize] = await page.eval('[innerWidth, innerHeight, document.documentElement.style.fontSize]');
   try {
     await page.viewport(320, 900);
@@ -139,7 +139,6 @@ async function reauthenticate(page, account, ctx, check, { task, act }) {
     task: document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim(), button: document.querySelector('#reauth-submit').innerText.trim() })`);
   check(shown.title === 'Xác thực lại' && shown.task === task && shown.button === 'Gửi mã email',
     '#1353 AC-06: the second sign-in names the waiting operation ' + JSON.stringify(shown));
-  await fill(page, '#reauth-username', account.username);
   await fill(page, '#reauth-password', account.password);
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth code step');
@@ -154,8 +153,7 @@ async function reauthenticate(page, account, ctx, check, { task, act }) {
 /** Wrong codes until Identity closes the challenge: the dialog says so, keeps naming the operation
  *  and starts again from the password. */
 async function exhaustCode(page, account, ctx, check, task) {
-  await page.waitFor(q('#reauth-username'), 'reauth password step before wrong codes');
-  await fill(page, '#reauth-username', account.username);
+  await page.waitFor(q('#reauth-password'), 'reauth password step before wrong codes');
   await fill(page, '#reauth-password', account.password);
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth code step before wrong codes');
@@ -174,7 +172,7 @@ async function exhaustCode(page, account, ctx, check, task) {
     `#1353 AC-06: a closed code (${tries} wrong) still names the operation and offers a new one`);
   await captureState(page, 'ma-het-han');
   await page.click('#reauth-new-code');
-  await page.waitFor(q('#reauth-password') + " && document.activeElement?.id === 'reauth-username'", 'a new code starts from the password');
+  await page.waitFor(q('#reauth-password') + " && document.activeElement?.id === 'reauth-password'", 'a new code starts from the password');
 }
 
 async function allAudit(page, query) {
@@ -413,7 +411,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   // Product session must still see the separate Staff sign-in surface.
   const productQueue = await call(reporter, '/api/v1/moderation/works/queue');
   await reporter.goto(origin + '/moderation');
-  await reporter.waitFor(q('#staff-sign-in-username'), 'Product Moderator sees the Staff sign-in gate');
+  await reporter.waitFor(q('#staff-sign-in-email'), 'Product Moderator sees the Staff sign-in gate');
   check(productQueue.status === 200 && !(await reporter.eval(q('#admin-shell'))),
     '#883 an appointed Product Moderator has a Product queue but no Staff shell');
 
@@ -841,4 +839,27 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await late.close();
     cli('admin', 'add', admin1, `${REASON} restore`);
   }
+
+  // Recovery on the same browser with a different Admin must discard the confirmed command.
+  check(ageStaffSessions(10) >= 1, 'age the session before switching Admin');
+  await staff.goto(origin + '/moderation');
+  await staff.waitFor(settled, 'automation before switching Admin');
+  if ((await panel(staff)).mode === 'enabled') {
+    await confirmIntent(staff, '#automation-pause', 'prepare switch', false, check);
+    await staff.waitFor(settled + " && document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'paused before switch');
+  }
+  const switched = new Wire(staff);
+  try {
+    await confirmIntent(staff, '#automation-resume', 'discard on switch', true, check);
+    await staff.waitFor(q('#reauth-password'), 'step-up for the first Admin');
+    check(expireStaffSessions(account1.username) > 0, 'expire the first Admin only');
+    await fill(staff, '#reauth-password', account1.password);
+    await staff.click('#reauth-submit');
+    await staffSignInFull(staff, account2, ctx, 'switch Admin');
+    await staff.waitFor(settled, 'second Admin reads automation');
+    check(switched.count('POST', MODE) === 1 && (await call(staff2, AUTOMATION)).body.mode === 'paused' &&
+      (await call(staff, '/api/v1/staff/auth/session')).body.staff.principal_id === admin2 &&
+      await staff.eval("!document.body.textContent.includes('discard on switch')"),
+      '#1359 AC-06: switching Admin discards the command and the previous reason');
+  } finally { await switched.close(); }
 }

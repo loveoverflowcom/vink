@@ -913,7 +913,8 @@ session reads and logout never depend on it.
 
 | Method and path | Success | Errors | Fixture |
 | --- | --- | --- | --- |
-| `POST /api/v1/staff/auth/login` `{username, password}` | `202 {expires_at}` + `Set-Cookie: __Host-vink_staff_sign_in=…; SameSite=Strict` (the code went to the account's verified address; no session yet) | `401 invalid_credentials`, `403`, `403 account_disabled`, `422`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [response](fixtures/staff.login.second_factor.json) |
+| `POST /api/v1/staff/auth/login` `{email, password}` or legacy `{username, password}` | `202 {expires_at}` + `Set-Cookie: __Host-vink_staff_sign_in=…; SameSite=Strict` (the code went to the account's verified address; no session yet) | `401 invalid_credentials`, `403`, `403 account_disabled`, `422`, `429 rate_limited`, `501`, `503` | [email](fixtures/auth.login.request.email.json), [legacy](fixtures/auth.login.request.json), [response](fixtures/staff.login.second_factor.json) |
+| `POST /api/v1/staff/auth/reauthentication` `{password}` + active Staff cookie | `202` same challenge cookie, bound to that session | `401 invalid_credentials` (keep session), `401 unauthenticated`, `403`, `422`, `429`, `501`, `503` | [request](fixtures/staff.auth.reauthentication.json), [response](fixtures/staff.login.second_factor.json) |
 | `POST /api/v1/staff/auth/sign-in/complete` `{code}` + Staff challenge cookie | `200` active projection + Staff session cookie, challenge cookie cleared | `403`, `403 account_disabled`, `403 staff_ineligible` (not an active admin now), `409 challenge_closed` (also for a Product email-code challenge), `422`, `422 code_rejected`, `429`, `501`, `503` | [request](fixtures/auth.complete.request.json), [ineligible](fixtures/error.staff_ineligible.json) |
 | `GET /api/v1/staff/auth/session` | `200 {state, staff?, session?}`: `anonymous`, `ineligible` or `active` with `staff: {principal_id, display_name}` and `session: {authenticated_at, recent_until, expires_at}` | `403`, `422`, `503` | [anonymous](fixtures/staff.session.anonymous.json), [ineligible](fixtures/staff.session.ineligible.json), [active](fixtures/staff.session.active.json) |
 | `DELETE /api/v1/staff/auth/session` | `204`, Staff cookie cleared (the Product session is untouched) | `403`, `422`, `503` (cookie kept, retry) | — |
@@ -948,7 +949,7 @@ Ghế Admin và bổ nhiệm Moderator có vòng đời riêng.
 | `DELETE /members/{principal_id}/moderator` | `{reason}`, thu hồi bổ nhiệm hiện hành (204). Các dòng grant lịch sử còn tra được qua `GET /moderation/grants`. |
 | `GET /admin-seats`, `POST /admin-seats` | GET trả danh sách ghế. POST nhận `{principal_id,reason}` và trả 201 khi cấp ghế mới. |
 | `DELETE /admin-seats/{principal_id}` | Ghế thường nhận `{reason}` và trả 204. Ghế cuối trả 409 `last_seat_confirmation_required` nếu thiếu xác nhận và 403 `reauthentication_required` nếu thiếu xác thực riêng. |
-| `POST /admin-seats/{principal_id}/reauth` | Với ghế cuối, cùng phiên Staff gửi `{username,password}`, nhận 202 và `expires_at`. Sau khi nhận mã email, gửi DELETE với `{reason,confirm_last_seat_revocation:true,code}`. Hai yếu tố này chỉ xác nhận thao tác trên đúng ghế. |
+| `POST /admin-seats/{principal_id}/reauth` | Với ghế cuối, cùng phiên Staff gửi `{password}` (client cũ có thể thêm `username` hoặc `email` của chính mình, sai nhận `401 invalid_credentials`), nhận 202 và `expires_at`. Sau khi nhận mã email, gửi DELETE với `{reason,confirm_last_seat_revocation:true,code}`. Hai yếu tố này chỉ xác nhận thao tác trên đúng ghế. |
 
 Khi đã thu hồi ghế cuối, lần gọi Staff nghiệp vụ tiếp theo trả 403 `staff_ineligible`. Operator
 khôi phục qua `vink-app admin list` và `vink-app admin add <principal> <reason>` trên DB App.

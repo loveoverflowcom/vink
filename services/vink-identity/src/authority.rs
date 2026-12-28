@@ -298,6 +298,7 @@ impl Authority {
         handle: &ChallengeHandle,
         code: &Code,
         purpose: SessionPurpose,
+        staff_credential: Option<&str>,
     ) -> Result<SignInOutcome, AuthorityError> {
         let method = match purpose {
             SessionPurpose::Product => Method::EmailCode,
@@ -311,6 +312,11 @@ impl Authority {
             } if serves(*methods, method, google.is_some()) => (store, !methods.password),
             _ => return Err(AuthorityError::NotConfigured),
         };
+        if purpose == SessionPurpose::Staff {
+            return Ok(store
+                .complete_staff_challenge(handle, code, staff_credential)
+                .await?);
+        }
         Ok(store
             .complete_sign_in_for_policy(handle, code, purpose, allow_passwordless_provision)
             .await?)
@@ -370,6 +376,29 @@ impl Authority {
             ));
         };
         Ok(store.start_staff_sign_in(&identifier, password).await?)
+    }
+
+    pub(crate) async fn start_staff_reauthentication(
+        &self,
+        credential: &str,
+        identifier: Option<RawIdentifier<'_>>,
+        password: &str,
+    ) -> Result<StaffSignInStart, AuthorityError> {
+        let store = self.native(Method::EmailCodeAndPassword)?;
+        let identifier = match identifier {
+            Some(raw) => match parse_identifier(raw, password).await? {
+                Some(parsed) => Some(parsed),
+                None => {
+                    return Ok(StaffSignInStart::Rejected(
+                        StaffSignInRejection::InvalidCredentials,
+                    ));
+                }
+            },
+            None => None,
+        };
+        Ok(store
+            .start_staff_reauthentication(credential, identifier, password)
+            .await?)
     }
 
     // --- Registration (both native methods) ---

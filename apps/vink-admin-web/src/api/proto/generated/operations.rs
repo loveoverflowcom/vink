@@ -72,6 +72,20 @@ pub const STAFF_AUTH_LOGOUT: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const STAFF_AUTH_REAUTHENTICATION: OperationMeta = OperationMeta {
+    operation_id: "staff.auth.reauthentication",
+    domain: "auth",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/auth/reauthentication",
+    proto_schema: "vink/staff/auth/v1/auth.proto",
+    proto_request: Some("vink.staff.auth.v1.ReauthenticationRequest"),
+    proto_response: "vink.staff.auth.v1.ChallengeSent",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
 pub const STAFF_AUTH_SESSION: OperationMeta = OperationMeta {
     operation_id: "staff.auth.session",
     domain: "auth",
