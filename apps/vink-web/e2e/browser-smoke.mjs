@@ -78,6 +78,7 @@ import {
   buildTargetGeometryScript,
   APPEARANCE_SETTLED,
   classifyTextScaleLane,
+  checkTabs,
   collectElementAccessibility,
   collectSourceIdentity,
   matchesAXButton,
@@ -454,29 +455,7 @@ async function bottomNavigationLinks(page) {
   await selected('/desk');
   await page.eval('history.forward()');
   await selected('/me');
-  const point = await page.eval(`(() => {
-    const r = document.querySelector('${link('/')}').getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  })()`);
-  for (const button of ['modifier', 'middle']) {
-    const prior = (await page.cdp.send('Target.getTargets')).targetInfos.map(target => target.targetId);
-    if (button === 'modifier') {
-      await page.click(link('/'), page.mod);
-    } else {
-      for (const type of ['mousePressed', 'mouseReleased']) {
-        await page.send('Input.dispatchMouseEvent', { type, ...point, button, clickCount: 1 });
-      }
-    }
-    let opened;
-    for (let attempt = 0; attempt < 50 && !opened; attempt++) {
-      const { targetInfos } = await page.cdp.send('Target.getTargets');
-      opened = targetInfos.find(target => target.type === 'page' && target.url === `${args.base}/` && !prior.includes(target.targetId));
-      if (!opened) await sleep(100);
-    }
-    check(opened && await page.eval("location.pathname === '/me'"), `${button} click opens a native new tab while keeping the current route`);
-    await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
-    await page.send('Page.bringToFront');
-  }
+  await page.checkNewTabs(link('/'), args.base + '/');
 }
 
 async function bottomNavigationRegression(page) {
@@ -1070,6 +1049,35 @@ class Page {
     if (!point) throw new Error(`click target stayed outside the pointer hit area: ${selector}`);
     for (const type of ['mousePressed', 'mouseReleased']) {
       await this.send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1, modifiers });
+    }
+  }
+
+  async checkNewTabs(selector, destination) {
+    const page = this;
+    const origin = await page.eval('location.href');
+    await page.eval(`document.querySelector('${selector}').scrollIntoView({block:'center'})`);
+    const point = await page.eval(`(() => {
+      const r = document.querySelector('${selector}').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    for (const button of ['modifier', 'middle']) {
+      const prior = (await page.cdp.send('Target.getTargets')).targetInfos.map(target => target.targetId);
+      if (button === 'modifier') {
+        await page.click(selector, page.mod);
+      } else {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await page.send('Input.dispatchMouseEvent', { type, ...point, button, clickCount: 1 });
+        }
+      }
+      let opened;
+      for (let attempt = 0; attempt < 50 && !opened; attempt++) {
+        const { targetInfos } = await page.cdp.send('Target.getTargets');
+        opened = targetInfos.find(target => target.type === 'page' && target.url === destination && !prior.includes(target.targetId));
+        if (!opened) await sleep(100);
+      }
+      check(opened && await page.eval('location.href') === origin, `${button} click opens a native new tab while keeping the current route`);
+      await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
+      await page.send('Page.bringToFront');
     }
   }
 
@@ -4758,6 +4766,13 @@ async function editorChrome(page) {
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'desk for editor chrome');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'chrome draft');
+  const wasExpanded = await page.eval("document.querySelector('#editor-panel-content').open");
+  await openPanel(page);
+  await checkTabs(page, check, '.vk-editor-tabs', [
+    ['editor-tab-options', 'editor-panel-options'], ['editor-tab-outline', 'editor-panel-outline'],
+  ]);
+  if (!wasExpanded) await page.click('#work-options-toggle');
+  await page.eval("document.querySelector('.cm-content').focus()");
 
   const title = 'Những ngày mưa ở khuỷu đường cũ — '.repeat(6).slice(0, 200);
   const poem = Array.from({ length: 8 }, (_, i) => `Khổ ${i + 1} — Sáng nay trời đổ mưa rào,\n  ngõ nhỏ ướt mềm từng viên gạch cũ.\nNgười về còn nhớ tiếng Việt không?`).join('\n\n');

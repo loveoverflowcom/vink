@@ -1,3 +1,4 @@
+import { confirmTwice, checkPending } from './confirm-dialog.mjs';
 import { pagedWake } from './paged-wake.mjs';
 import { collectElementAccessibility } from './visual-evidence.mjs';
 import { profileWake } from './profile-wake.mjs';
@@ -1071,14 +1072,18 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.waitFor(q(confirm), 'retry opens a new confirmation after the refused request');
   const unfollowWrites = captureRequest(page, 'PUT', actionPath);
   const heldUnfollow = await holdAnswer(page, 'PUT', actionPath);
-  await page.click('#follow-confirm-unfollow');
+  await confirmTwice(page, 'follow-confirm', check);
   check(await heldUnfollow.held() === 200, 'server committed the confirmed Unfollow');
+  await checkPending(page, 'follow-confirm', check);
+  await page.waitFor("document.querySelector('#follow-confirm:modal #follow-reconcile')?.checkVisibility()",
+    'the slow Unfollow still offers receipt recovery inside the modal');
   await page.waitFor(`${followButton}.getAttribute('aria-busy') === 'true' &&
-    ${followButton}.getAttribute('aria-pressed') === 'true' && document.activeElement?.id === 'follow-action'`,
-    'Unfollow pending preserves the confirmed state and returns focus');
+    ${followButton}.getAttribute('aria-pressed') === 'true'`,
+    'Unfollow pending preserves the confirmed state');
   await page.key('Space');
-  check(unfollowWrites.count() === 1 && await page.eval(`!${q(confirm)}`), 'pending rejects duplicate confirmation');
+  check(unfollowWrites.count() === 1 && await page.eval(q(confirm)), 'pending rejects duplicate confirmation');
   await heldUnfollow.finish();
+  await page.waitFor(`!${q(confirm)} && document.activeElement?.id === 'follow-action'`, 'Unfollow restores focus after the response');
   unfollowWrites.close();
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'false' && !${q('#follow-mutual')}`, 'A unfollows B cleanly');
   await other.click('#follow-action');

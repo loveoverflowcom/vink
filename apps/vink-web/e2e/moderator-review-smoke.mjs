@@ -1,3 +1,4 @@
+import { confirmTwice, checkPending } from './confirm-dialog.mjs';
 // #1298: an appointed Moderator reviews works on Product Web, against the real App, Identity and
 // PostgreSQL. LayoutSpec: docs/domains/moderation/product-moderation-layout.md.
 //
@@ -246,10 +247,16 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   await focused(mod, 'mod-confirm-cancel');
   await mod.key('Escape');
   await mod.waitFor(`!document.querySelector('#mod-confirm').open`, 'the question closes');
+  await focused(mod, 'mod-release');
   check(wire.count('POST', '/release') === 0, 'closing the question releases nothing');
   await mod.click('#mod-release');
   await mod.waitFor(`document.querySelector('#mod-confirm')?.open`, 'release asks again');
-  await mod.click('#mod-confirm-go');
+  await wire.enable(['*/api/v1/moderation/*']);
+  wire.holdResponse = { method: 'POST', suffix: '/release' };
+  await confirmTwice(mod, 'mod-confirm', check);
+  await wire.heldAnswer();
+  await checkPending(mod, 'mod-confirm', check);
+  await wire.releaseAnswer();
   await heading(mod, 'Chưa ai duyệt');
   check(wire.count('POST', '/release') === 1, 'the confirmed release is sent once');
 
@@ -268,7 +275,6 @@ export async function moderatorReview(author, { args, check, openPage, textContr
     }
     await mod.eval(`delete document.documentElement.dataset.theme`);
   }
-  await wire.enable(['*/api/v1/moderation/*']);
   wire.drop = { method: 'POST', suffix: '/conclude' };
   await mod.click('#mod-decide');
   await heading(mod, 'Đã duyệt và công khai');

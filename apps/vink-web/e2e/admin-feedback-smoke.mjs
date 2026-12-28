@@ -1,6 +1,7 @@
 // Real-stack Chromium verification for Issue #881 (Vink Admin Phản hồi: Staff feedback lane and
 // Moderator-escalated content reports) against live `vink-app`, `vink-identity`, the loopback
 // `admin-host` and a dedicated scratch PostgreSQL (`vink_admin_feedback_scratch_web`).
+import { checkTabs } from './visual-evidence.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -270,7 +271,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     !(await staff.eval(`Boolean(document.getElementById('fb-item-${workReport}'))`)),
     '#881 AC-01: the feedback lane does not list escalated content reports',
   );
-  await staff.eval("document.getElementById('fb-tab-feedback').focus()");
+  await checkTabs(staff, check, '#fb-tabs', [
+    ['fb-tab-feedback', 'fb-panel'], ['fb-tab-escalated', 'fb-panel'],
+  ]);
   await staff.key('ArrowRight');
   check(await staff.eval("document.activeElement?.id === 'fb-tab-escalated' && document.activeElement?.getAttribute('aria-selected') === 'true' && document.querySelector('#fb-tab-feedback').tabIndex === -1"),
     '#928 AC-05: arrow key moves focus and selection within the tablist');
