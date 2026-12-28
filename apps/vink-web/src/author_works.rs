@@ -24,8 +24,8 @@ impl StatusFilter {
 
     pub const ALL: Self = Self::new("all", "Mọi trạng thái");
     /// The author's view of review: “chờ duyệt” also covers a revision handed to a reviewer.
-    /// “Có bản sửa” and “Chưa có bản công khai” stay row labels, not filters. The tab already
-    /// says “Đã đăng”, so the filter only narrows inside it (VDR-DESK-TABS@r1).
+    /// “Chưa có bản công khai” stays a row label, not a filter. The tab already says “Đã đăng”,
+    /// so the filter only narrows inside it (VDR-DESK-TABS@r1).
     pub const OPTIONS: [Self; 5] = [
         Self::ALL,
         Self::new("private", "Chỉ mình tôi"),

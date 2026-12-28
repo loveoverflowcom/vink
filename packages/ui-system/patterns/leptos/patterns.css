@@ -703,7 +703,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--vk-space-2);
+  /* #1421: “Sửa” and the review action are one pair; their touch targets meet. */
+  gap: 0;
   position: relative;
   z-index: 1;
   max-inline-size: calc(100% + 12px);
@@ -721,6 +722,9 @@
   display: inline-flex; flex-wrap: wrap; align-items: baseline;
   gap: var(--vk-space-1) var(--vk-space-2);
 }
+/* #1421: the publication or creation date reads in the text colour; the edit stays muted. */
+.vk-author-work__time-lead { color: var(--vk-on-surface); }
+.vk-author-work__time-edit { display: inline-flex; flex-wrap: wrap; column-gap: var(--vk-space-2); }
 .vk-author-work__untitled { color: var(--vk-on-surface-variant); font-style: italic; }
 .vk-author-work__label {
   font-weight: var(--vk-type-label-weight);
@@ -750,12 +754,6 @@
 .vk-author-work__views--historical,
 .vk-author-work__views--off {
   color: var(--vk-on-surface-variant);
-}
-.vk-author-work__views-since {
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-caption-size);
-  font-weight: var(--vk-type-caption-weight);
-  line-height: var(--vk-type-caption-line-height);
 }
 .vk-author-work__context { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
 .vk-author-work .vk-draft-row__title {

@@ -184,12 +184,15 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         <AuthorWorkRow work=AuthorWorkSummary {
                             title: "[Dữ liệu mẫu] Bản đã đăng có bản sửa".into(),
                             untitled: false,
-                            updated_at: "2026-11-15T12:00:00Z".into(),
+                            dates: AuthorWorkDates {
+                                first_published_at: Some("2026-11-02T12:00:00Z".into()),
+                                created_at: Some("2026-11-01T12:00:00Z".into()),
+                                draft_saved_at: Some("2026-11-15T12:00:00Z".into()),
+                            },
                             view_href: Some("#sample-reader".into()),
                             editor_href: Some("#sample-editor".into()),
                             status: vec![
                                 AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
-                                AuthorWorkLabel::new("Có bản sửa", "Đã đăng · Có bản sửa", IconName::Edit, AuthorWorkLabelTone::Quiet),
                             ],
                             public: Some(AuthorWorkPublic {
                                 title: Some("[Dữ liệu mẫu] Bản đang công khai".into()),
@@ -219,7 +222,11 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                             work=AuthorWorkSummary {
                                 title: "[Dữ liệu mẫu] Chưa bắt đầu thống kê".into(),
                                 untitled: false,
-                                updated_at: "2026-11-14T12:00:00Z".into(),
+                                dates: AuthorWorkDates {
+                                    first_published_at: Some("2026-11-14T12:00:00Z".into()),
+                                    created_at: Some("2026-11-10T12:00:00Z".into()),
+                                    draft_saved_at: Some("2026-11-14T12:00:00Z".into()),
+                                },
                                 view_href: Some("#sample-reader".into()),
                                 editor_href: Some("#sample-editor".into()),
                                 status: vec![
@@ -244,7 +251,11 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         <AuthorWorkRow work=AuthorWorkSummary {
                             title: "[Dữ liệu mẫu] Chưa đọc được lượt xem".into(),
                             untitled: false,
-                            updated_at: "2026-11-13T18:00:00Z".into(),
+                            dates: AuthorWorkDates {
+                                first_published_at: Some("2026-11-05T18:00:00Z".into()),
+                                created_at: Some("2026-11-04T18:00:00Z".into()),
+                                draft_saved_at: Some("2026-11-13T18:00:00Z".into()),
+                            },
                             view_href: Some("#sample-reader".into()),
                             editor_href: Some("#sample-editor".into()),
                             status: vec![
@@ -265,7 +276,11 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         <AuthorWorkRow draft=true work=AuthorWorkSummary {
                             title: "[Dữ liệu mẫu] Bản nháp đang viết".into(),
                             untitled: false,
-                            updated_at: "2026-11-13T12:00:00Z".into(),
+                            dates: AuthorWorkDates {
+                                first_published_at: None,
+                                created_at: Some("2026-11-10T12:00:00Z".into()),
+                                draft_saved_at: Some("2026-11-13T12:00:00Z".into()),
+                            },
                             view_href: Some("#sample-reader".into()),
                             editor_href: Some("#sample-editor".into()),
                             status: vec![
@@ -273,7 +288,7 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                             ],
                             public: None,
                             views: AuthorWorkViews::NeverPublic,
-                            excerpt: Some("[Dữ liệu mẫu] Bản nháp chỉ hiện ngày, giữ Sửa ở mép trái.".into()),
+                            excerpt: Some("[Dữ liệu mẫu] Bản nháp chỉ hiện thời gian, giữ Sửa ở mép trái.".into()),
                             note: None,
                             review: AuthorWorkReview::Quiet,
                         } />

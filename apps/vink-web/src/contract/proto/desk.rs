@@ -248,6 +248,8 @@ impl TryFrom<writing_pb::AuthorWorkList> for AuthorWorkList {
                         label: card.label,
                         draft_version: card.draft_version,
                         updated_at: card.updated_at_rfc3339,
+                        created_at: card.created_at_rfc3339,
+                        first_published_at: card.first_published_at_rfc3339,
                         publication: card.publication.map(TryInto::try_into).transpose()?,
                         views: card.views.and_then(views),
                         excerpt: card.excerpt.filter(|text| !text.is_empty()),

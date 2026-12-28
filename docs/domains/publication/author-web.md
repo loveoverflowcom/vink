@@ -15,8 +15,8 @@ Liên kết đi qua cùng leave guard của Editor. Bảng bằng chứng bên d
 đúng SHA đã chạy.
 
 [Publication UX R7](publication-ux-r7.md) đặt heading theo chức năng trên WorkId.
-PublicationPanel tiếp tục đọc trạng thái công khai và đích gửi duyệt. Nhãn Có bản sửa
-trên Desk lấy từ phép chiếu tác giả; số lần lưu nháp không xác định trạng thái công khai.
+PublicationPanel tiếp tục đọc trạng thái công khai và đích gửi duyệt. Hàng Bàn viết không có
+nhãn “Có bản sửa”; số lần lưu nháp không xác định trạng thái công khai.
 
 ## Bốn chiều trạng thái
 

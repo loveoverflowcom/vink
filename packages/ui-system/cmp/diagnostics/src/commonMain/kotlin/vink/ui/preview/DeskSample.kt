@@ -28,23 +28,26 @@ private enum class Status(val label: String) {
 
 internal data class Counts(val endorsements: Int?, val comments: Int?, val views: Int)
 
+// #1421: `made` is the first publication, or the creation of work never made public; `edited`
+// is a later save.
 private data class DeskWork(
-    val id: String, val title: String, val meta: String, val excerpt: String,
+    val id: String, val title: String, val made: String, val excerpt: String,
     val status: Status? = null, val counts: Counts? = null,
+    val edited: String? = null, val genre: String? = null,
 )
 
 // Tab membership is a fixture fact about publication history, independent of today's visibility.
 private val published = listOf(
-    DeskWork("street", VinkFixture.TITLE.removePrefix("[Mẫu] "), "Tản văn · Cập nhật 18/12", VinkFixture.READING, Status.Waiting, Counts(17, 3, 1204)),
-    DeskWork("morning", "Buổi sáng có tiếng chổi tre", "Tản văn · Cập nhật 02/12", "Tiếng chổi đi trước ánh sáng một quãng. Ai dậy muộn chỉ còn thấy mặt đường sạch.", counts = Counts(8, 1, 73)),
-    DeskWork("kettle", "Cái ấm sứt vòi", "Truyện ngắn · Cập nhật 20/11", "Ông bảo ấm sứt vòi thì rót chậm, mà rót chậm thì khách ngồi lâu.", Status.Private, Counts(null, null, 402)),
-    DeskWork("alley", "Ngõ chiều mưa", "Thơ · Cập nhật 18/11", "Mưa khẽ chạm vào ô cửa nhỏ\nMột dòng còn đợi nét mực khô", counts = Counts(0, 0, 2)),
-    DeskWork("water", "Người đàn bà đi qua ba mùa nước nổi", "Truyện ngắn · Cập nhật 02/11", "Nước lên từ đêm. Sáng ra, chiếc xuồng đã nằm ngang bậu cửa.", Status.Hidden, Counts(1234, 12500, 1200000)),
+    DeskWork("street", VinkFixture.TITLE.removePrefix("[Mẫu] "), "Đăng 05/12", VinkFixture.READING, Status.Waiting, Counts(17, 3, 1204), edited = "Sửa 18/12", genre = "Tản văn"),
+    DeskWork("morning", "Buổi sáng có tiếng chổi tre", "Đăng 02/12", "Tiếng chổi đi trước ánh sáng một quãng. Ai dậy muộn chỉ còn thấy mặt đường sạch.", counts = Counts(8, 1, 73), genre = "Tản văn"),
+    DeskWork("kettle", "Cái ấm sứt vòi", "Đăng 12/11", "Ông bảo ấm sứt vòi thì rót chậm, mà rót chậm thì khách ngồi lâu.", Status.Private, Counts(null, null, 402), edited = "Sửa 20/11", genre = "Truyện ngắn"),
+    DeskWork("alley", "Ngõ chiều mưa", "Đăng 18/11", "Mưa khẽ chạm vào ô cửa nhỏ\nMột dòng còn đợi nét mực khô", counts = Counts(0, 0, 2), genre = "Thơ"),
+    DeskWork("water", "Người đàn bà đi qua ba mùa nước nổi", "Đăng 28/10", "Nước lên từ đêm. Sáng ra, chiếc xuồng đã nằm ngang bậu cửa.", Status.Hidden, Counts(1234, 12500, 1200000), edited = "Sửa 02/11", genre = "Truyện ngắn"),
 )
 private val drafts = listOf(
-    DeskWork("market", "Chợ Đồng Xuân lúc bốn giờ", "Hôm qua", "Đèn vàng treo thấp. Người khuân hàng đi ngang nhau mà không chạm, như đã tập từ nhiều năm."),
-    DeskWork("letter", "Thư gửi con đường cũ", "3 ngày trước", "Đường còn nhớ dấu chân tôi\nhay chỉ nhớ những ngày mưa", Status.Rejected),
-    DeskWork("untitled", "Bản nháp mới", "12/12", ""),
+    DeskWork("market", "Chợ Đồng Xuân lúc bốn giờ", "Tạo 16/12", "Đèn vàng treo thấp. Người khuân hàng đi ngang nhau mà không chạm, như đã tập từ nhiều năm.", edited = "Sửa hôm qua"),
+    DeskWork("letter", "Thư gửi con đường cũ", "Tạo 10/12", "Đường còn nhớ dấu chân tôi\nhay chỉ nhớ những ngày mưa", Status.Rejected, edited = "Sửa 3 ngày trước"),
+    DeskWork("untitled", "Bản nháp mới", "Tạo 12/12", ""),
 )
 
 @Composable
@@ -173,9 +176,13 @@ private fun DeskRow(work: DeskWork, draft: Boolean, first: Boolean, term: String
         .padding(top = if (first) 8.dp else 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (work.status == Status.Private) VinkIcon(IconName.LockOutline, Modifier.padding(end = 4.dp), size = IconSize.Small)
-            val prefix = if (work.status == Status.Private || work.status == Status.Hidden) "${work.status.label} · " else ""
-            val date = if (draft) Modifier.clearAndSetSemantics { contentDescription = "Cập nhật ${work.meta}" } else Modifier
-            VinkText(prefix + work.meta, date, TypeRole.Caption, TextTone.Muted)
+            val main = theme.colors[ColorRole.OnSurface]
+            Text(buildAnnotatedString {
+                if (work.status == Status.Private || work.status == Status.Hidden) append("${work.status.label} · ")
+                work.genre?.let { append("$it · ") }
+                withStyle(SpanStyle(color = main)) { append(work.made) }
+                work.edited?.let { append(" · $it") }
+            }, style = theme.text(TypeRole.Caption.role), color = theme.colors[ColorRole.OnSurfaceVariant])
         }
         // Fixture titles are NFC. Use the same accent-insensitive match as the search.
         val needle = fold(term)

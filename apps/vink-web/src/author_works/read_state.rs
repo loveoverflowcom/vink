@@ -247,6 +247,8 @@ mod tests {
                     publication: None,
                     views: None,
                     updated_at: "2026-12-09T00:00:00Z".into(),
+                    created_at: None,
+                    first_published_at: None,
                     excerpt: None,
                 })
                 .collect(),

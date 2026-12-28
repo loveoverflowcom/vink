@@ -95,7 +95,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
   const title='Những ngày mưa ở khuỷu đường cũ, nơi người trở về vẫn nhớ tiếng Việt và những khổ thơ chưa kịp đặt tên'.normalize('NFD');
   const state={audience:'public',lifecycle:'active',generation:3,intent_revision_id:'r2',intent_moderation:'pending',latest_revision_id:'r2',latest_moderation:'pending',review_withdrawn:false,has_review_context:true,has_draft_changes:true,current_public:{revision_id:'r1',title:'Tên của bản đang công khai',tham:0,comments:123456789}};
   const countedViews=(count,counted_since=null)=>({state:'counted',count,counted_since});
-  const card=(i,publication=state,views=countedViews(1234,'2026-12-01T01:00:00Z'))=>({work_id:`88888888-8888-4888-8888-${String(i).padStart(12,'0')}`,title:i===0?title:`[214] Tác phẩm ${i}`,draft_version:3,updated_at:'2026-11-15T12:00:00Z',publication,views});
+  const card=(i,publication=state,views=countedViews(1234,'2026-12-01T01:00:00Z'))=>({work_id:`88888888-8888-4888-8888-${String(i).padStart(12,'0')}`,title:i===0?title:`[214] Tác phẩm ${i}`,draft_version:3,updated_at:'2026-11-15T12:00:00Z',created_at:'2026-11-01T12:00:00Z',
+    ...((publication?.current_public || publication === withdrawnPub) && {first_published_at:'2026-11-02T12:00:00Z'}),publication,views});
   const privatePub={...state,audience:'private',current_public:null,intent_revision_id:null,intent_moderation:null,latest_revision_id:null,latest_moderation:null,has_review_context:false,generation:1};
   const withdrawnPub={...state,audience:'public',current_public:null,review_withdrawn:true,intent_revision_id:null,intent_moderation:null,latest_moderation:'rejected'};
   const works=[
@@ -191,18 +192,30 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         histPriv.querySelector('[data-testid=author-work-views]')?.dataset.viewsState==='counted' &&
         histPriv.querySelector('[data-testid=author-work-views]')?.classList.contains('vk-author-work__views--historical') &&
         !histPriv.querySelector('[data-icon=pen-flight], [data-icon=chat-bubble-outline]') &&
-        histWithdrawn.querySelector('[data-testid=author-work-views]')?.textContent.includes('Tính từ 21/11/2026') &&
+        histWithdrawn.querySelector('[data-testid=author-work-views]')?.textContent.includes('tính từ 21/11/2026') &&
+        !histWithdrawn.querySelector('.vk-author-work__views-since') &&
         compact('${works[3].work_id}', 'not_started', '0', '0 lượt xem, chưa bắt đầu thống kê') &&
         compact('${works[4].work_id}', 'unavailable', '—', 'Lượt xem: chưa tải được');
     })()`), '#514 all 4 view states (counted + since, zero, not_started, never_public, unavailable) and OQ-1=A historical views render distinctly');
     check(await page.eval(`(() => {
       const row=document.querySelector('#draft-row-${works[1].work_id}');
-      const title=row.querySelector('.vk-draft-row__title'), time=row.querySelector('time');
+      const title=row.querySelector('.vk-draft-row__title'), time=row.querySelector('.vk-author-work__time-edit time');
       return title.textContent==='Bản nháp mới' && getComputedStyle(title).fontStyle==='italic' &&
         time.dateTime==='2026-11-15T12:00:00Z' && time.title.includes(new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(time.dateTime))) && !/GMT|UTC/.test(time.textContent);
     })()`), '#410 untitled works use an italic placeholder and retain the authoritative timestamp');
+    const lines = await page.eval(`(() => ['${works[0].work_id}','${works[1].work_id}','${works[5].work_id}','${works[6].work_id}'].map(id => {
+      const line = document.querySelector('#draft-row-' + id + ' .vk-author-work__time');
+      const times = [...line.querySelectorAll('time')];
+      const paint = el => el && getComputedStyle(el).color;
+      return { said: times.map(t => t.textContent.split(' ')[0]).join('+'), instants: times.map(t => t.dateTime.slice(5, 10)).join('+'),
+        lead: paint(line.querySelector('.vk-author-work__time-lead time')), edit: paint(line.querySelector('.vk-author-work__time-edit time')),
+        title: paint(line.closest('article, li, [data-testid=draft-row]').querySelector('.vk-draft-row__title')) };
+    }))()`);
+    check(lines.map(l => `${l.said} ${l.instants}`).join('|') === 'Đăng+Sửa 11-02+11-15|Tạo+Sửa 11-01+11-15|Tạo 11-01|Đăng+Sửa 11-02+11-15' &&
+      lines.every(l => l.lead === lines[0].title && l.edit !== l.lead),
+      '#1421 the row leads with publication, else creation, and keeps a later edit secondary ' + JSON.stringify(lines));
     check(await page.eval(`document.querySelector('#draft-row-${works[5].work_id} .vk-author-work__status').querySelector('[title="Chỉ mình tôi"]') && document.querySelector('#draft-row-${works[5].work_id}').textContent.includes('Không có bản nháp để sửa') && !document.querySelector('#draft-row-${works[5].work_id} a')`), 'a private work without a draft has truthful status and no fabricated editor target');
-    check(await page.eval(`document.querySelector('#draft-row-${works[0].work_id}').textContent.includes('Đã đăng · Có bản sửa') && document.querySelector('#draft-row-${works[2].work_id}').textContent.includes('Không được duyệt') && document.querySelector('#draft-row-${works[6].work_id}').textContent.includes('Đã ẩn')`), 'public pointer coexists with pending/rejected newer revisions and withdrawn status');
+    check(await page.eval(`!document.querySelector('#draft-results').textContent.includes('Có bản sửa') && document.querySelector('#draft-row-${works[2].work_id}').textContent.includes('Không được duyệt') && document.querySelector('#draft-row-${works[6].work_id}').textContent.includes('Đã ẩn')`), 'rejected edit and withdrawn status stay readable without an edit label, even with draft changes');
     check(await page.eval(`document.querySelector('#draft-row-${works[4].work_id}').querySelector('[title="Chưa tải được số Thấm"]') && document.querySelector('#draft-row-${works[4].work_id} .vk-draft-row__link')?.getAttribute('href')==='/w/${works[4].work_id}' && document.querySelector('#draft-row-${works[4].work_id} [data-testid=author-work-edit]')?.getAttribute('href')==='/desk/${works[4].work_id}'`), 'unavailable metrics keep the read link and Sửa usable');
     check(await page.eval(`(() => {
       const list = document.querySelector('#draft-results');
@@ -267,6 +280,31 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       await page.key('Tab');
       check(await page.eval(`document.activeElement?.matches('#draft-row-${works[index].work_id} ${control}')`), `#1371 AC-07 Tab row ${index}: ${label}`);
     }
+    // #1421 AC-03: the focus ring hugs the shield's circle, also in forced colors.
+    const focusRing = () => page.eval(`(() => {
+      const button = document.activeElement, style = getComputedStyle(button), icon = button.querySelector('svg');
+      return {visible:button.matches(':focus-visible'), style:style.outlineStyle, width:style.outlineWidth,
+        offset:style.outlineOffset, icon:icon.getBoundingClientRect().width, ink:getComputedStyle(icon).color,
+        page:getComputedStyle(document.body).backgroundColor};
+    })()`);
+    const ringed = ring => ring.visible && ring.style === 'solid' && parseFloat(ring.width) >= 2 &&
+      ring.offset === '0px' && ring.icon === 20 && ring.ink !== ring.page;
+    for (const theme of ['light', 'dark']) {
+      await page.eval(`document.documentElement.dataset.theme='${theme}'`);
+      const ring = await focusRing();
+      check(ringed(ring), `#1421 AC-03 ${theme}: focused shield ${JSON.stringify(ring)}`);
+      await page.capture(`desk-shield-focus-${theme}`, {boundary:'fabricated-author-summary-real-hydration', scenario:'#1421-shield-focus'});
+    }
+    await page.eval(`delete document.documentElement.dataset.theme`);
+    await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:'light'}, {name:'forced-colors', value:'active'}]});
+    try {
+      const ring = await focusRing();
+      check(ringed(ring), `#1421 AC-03 forced colors keep the icon and the ring ${JSON.stringify(ring)}`);
+      await page.capture('desk-shield-focus-forced-colors', {boundary:'fabricated-author-summary-real-hydration', scenario:'#1421-shield-focus'});
+    } finally {
+      await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:'light'}]});
+    }
+    await checkHover(page, check, ['#draft-row-' + works[3].work_id + ' .vk-desk-review-action button'], {press:true});
     check(await page.eval(`[...document.querySelectorAll('#draft-results .vk-draft-row__link')].every(link =>
       link.getAttribute('aria-label') === link.querySelector('.vk-draft-row__title')?.textContent && !link.querySelector('svg') &&
       !link.closest('.vk-author-work__foot'))`), '#1371 AC-07 the title alone names the main link');
@@ -444,6 +482,38 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       })()`);
       check(layout.right && layout.apart && layout.stacked && layout.fills, `#1371 AC-02/AC-05 ${width}/${theme}/text${scale}: metrics end at the right edge, search and the pair keep their places ${JSON.stringify(layout)}`);
       check(overflow.length === 0, `author rows reflow ${width}/${theme}/text${scale} ${JSON.stringify(overflow)}`);
+      // #1421: works[3] pairs “Sửa” with the shield, works[5] has the shield alone.
+      const shields = await page.eval(`(() => {
+        const read = (id, review) => {
+          const row = document.querySelector('#draft-row-' + id), work = row.querySelector('.vk-author-work');
+          const button = row.querySelector('.vk-desk-review-action button'), icon = button.querySelector('svg');
+          const edit = row.querySelector('[data-testid=author-work-edit]');
+          const was = work.dataset.review;
+          work.dataset.review = review;
+          const style = getComputedStyle(button), b = button.getBoundingClientRect(), i = icon.getBoundingClientRect();
+          const out = {
+            bare: style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopColor === 'rgba(0, 0, 0, 0)' &&
+              getComputedStyle(button, '::after').opacity === '0',
+            target: [b.width, b.height], icon: [i.width, i.height],
+            off: [i.x + i.width / 2 - b.x - b.width / 2, i.y + i.height / 2 - b.y - b.height / 2],
+          };
+          if (edit) {
+            const e = edit.getBoundingClientRect();
+            out.ink = style.color === getComputedStyle(edit).color;
+            out.gap = Math.abs(e.top - b.top) < 1 ? b.left - e.right : null;
+          } else {
+            out.edge = i.left - row.querySelector('.vk-draft-row__title').getBoundingClientRect().left;
+          }
+          work.dataset.review = was;
+          return out;
+        };
+        return ['quiet', 'waiting', 'rejected'].flatMap(review =>
+          [read('${works[3].work_id}', review), read('${works[5].work_id}', review)]);
+      })()`);
+      check(shields.every(s => s.bare && s.target.every(v => Math.abs(v - 48) < 0.5) && s.icon.every(v => Math.abs(v - 20) < 0.5) &&
+          s.off.every(v => Math.abs(v) <= 1) &&
+          ('edge' in s ? Math.abs(s.edge) <= 1 : s.ink && (s.gap === null || Math.abs(s.gap) < 0.5))),
+        `#1421 AC-01/AC-02 ${width}/${theme}/text${scale}: bare centred shield beside Sửa or on the title edge ${JSON.stringify(shields)}`);
       if (width <= 390) {
         check(await page.eval(`(() => {
           const title=document.querySelector('#draft-row-${works[0].work_id} .vk-draft-row__title');

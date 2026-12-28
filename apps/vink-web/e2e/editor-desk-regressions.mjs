@@ -192,11 +192,13 @@ export async function firstDraftFormat(page, { args, check }) {
         pen.title === 'Sửa ' + ${JSON.stringify(label)} && pen.title === pen.ariaLabel;
     })()`), '#1189 the draft has an accessible pen and no lock or metrics ' + stage);
     const stamp = await page.eval(`(() => {
-      const time = document.querySelector('${row} time');
-      return { visible: document.visibilityState, label: time.textContent, instant: time.dateTime,
-        title: time.title, accessible: time.getAttribute('aria-description') === time.title };
+      const times = [...document.querySelectorAll('${row} time')];
+      return { visible: document.visibilityState, label: times.map(t => t.textContent).join(' · '),
+        instant: times.map(t => t.dateTime), title: times.map(t => t.title),
+        accessible: times.every(t => t.title.includes('GMT') && t.getAttribute('aria-description') === t.title) };
     })()`);
-    check(stamp.visible === 'visible' && stamp.label === 'Vừa xong' && stamp.title.includes('GMT') && stamp.accessible,
+    // #1421: a new work was only created; a later save is named beside that.
+    check(stamp.visible === 'visible' && stamp.label === (version === 1 ? 'Vừa tạo' : 'Vừa tạo · Vừa sửa') && stamp.accessible,
       `#1015 ${format} ${stage}: fresh work has a short label and exact local description ${JSON.stringify(stamp)}`);
     await page.capture(`private-draft-${format}-${stage}`, {
       scenario: 'first-draft-private', requiredTargets: [link],

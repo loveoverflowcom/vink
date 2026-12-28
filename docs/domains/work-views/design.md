@@ -23,11 +23,11 @@ Screen #desk — Bàn viết (/desk, phiên tác giả đã xác nhận)
       Card (.vk-author-work, bg-content, radius.card 20px, hover tonal color-mix 7% primary trên bg-content)
         Link #title (.vk-draft-row__link, padding 16px 20px, gap 8px) — mở /desk/{WorkId} (khi không có draft: khối tĩnh, không tạo link giả)
           Text #title — Literata 22/500, wrap-anywhere (untitled: italic on-surface-variant)
-          Row #state (.vk-author-work__status, gap 8px 10px) — tối đa 3 nhãn trạng thái (tonal chọn lọc + icon 18px) · thời gian cập nhật
+          Row #state (.vk-author-work__status, gap 8px 10px) — tối đa 3 nhãn trạng thái (tonal chọn lọc + icon 18px) · ngày đăng đầu hoặc ngày tạo (chính) · lần sửa sau đó (phụ, #1421)
           Row #metrics (.vk-author-work__metrics, cách #state 12px, gap 4px 20px, borderless, non-interactive)
             [Thấm: pen-flight 22px + số Việt] (chỉ khi current_public)
             [Nhận xét: chat-bubble-outline 20px + số Việt] (chỉ khi current_public)
-            [Item #views: visibility-outline 20px + số Việt hoặc “—” + “Tính từ dd/mm/yyyy” hoặc lý do] (Lượt xem luôn đứng cuối)
+            [Item #views: visibility-outline 20px + số Việt hoặc “—” kèm lý do trợ năng] (Lượt xem luôn đứng cuối)
           Row #context — “Bản công khai: …” (nếu khác tên nháp) / “Không có bản nháp để sửa”
         Region #review-action (.vk-desk-review-action) — “Xem kiểm duyệt” (ButtonVariant::Tonal, icon verified-user, 48px, radius.control-48)
     Region #continuation & ghi chú cuối trang (.vk-desk-privacy)
@@ -43,7 +43,7 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 | Thành phần | Quy ước r3 triển khai |
 | --- | --- |
 | Thẻ hàng | `bg-content`, `radius.card` (20px), khe giữa thẻ 8px; padding 16px trên/dưới, 20px hai bên (`space.4`, `space.4 + space.1`); gap tiêu đề → trạng thái 8px, trạng thái → số liệu 12px; hover tonal `color-mix(in srgb, var(--vk-bg-content), var(--vk-primary) 7%)`; không viền/bóng/gradient |
-| Nhãn trạng thái | Icon 18px + chữ `13/500`, `radius.sm` (8px), padding `3px 10px 3px 8px`. Tone chọn lọc: **ok** (“Đã đăng”) `success-container`/`on-success-container`; **attn** (“Bản mới chờ duyệt”, “Bản mới cần người duyệt”) `secondary-container`/`on-secondary-container`; **bad** (“Bản mới không được duyệt”, “Đã ẩn”, “Đã gỡ”, “Đã xóa”) `error-container`/`on-error-container`; **quiet** (“Nháp”, “Chỉ mình tôi”, “Chưa có bản công khai”, “Có bản sửa”, “Chưa rõ”, “Chưa rõ bản mới”) không nền, `on-surface-variant`. Luôn có icon + chữ |
+| Nhãn trạng thái | Icon 18px + chữ `13/500`, `radius.sm` (8px), padding `3px 10px 3px 8px`. Tone chọn lọc: **ok** (“Đã đăng”) `success-container`/`on-success-container`; **attn** (“Bản mới chờ duyệt”, “Bản mới cần người duyệt”) `secondary-container`/`on-secondary-container`; **bad** (“Bản mới không được duyệt”, “Đã ẩn”, “Đã gỡ”, “Đã xóa”) `error-container`/`on-error-container`; **quiet** (“Nháp”, “Chỉ mình tôi”, “Chưa có bản công khai”, “Chưa rõ”, “Chưa rõ bản mới”) không nền, `on-surface-variant`. Luôn có icon + chữ |
 | Số liệu | `type.label` 14/500 + `tabular-nums`, định dạng dấu chấm hàng nghìn kiểu Việt (`1.234`, `12.345`, `1.234.567`), icon `on-surface-variant` (20px cho nhận xét & `visibility-outline`, 22px cho `pen-flight`), gap icon–số 6px, giữa mục 20px |
 | Xem kiểm duyệt | `ButtonVariant::Text`, `radius.control-48`, icon `verified-user-outline` (#810), giữ đích và quyền R4.4/#477 |
 | Giải thích (`UX-07`, #706) | Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách, nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có trigger hay sheet riêng. |
@@ -52,7 +52,7 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 
 | `views.state` | `current_public` | Hiển thị trong `#views` | Tên truy cập / ghi chú |
 | --- | --- | --- | --- |
-| `counted` (`count ≥ 0`) | có | `visibility-outline` + số Việt (`0` thật khi `count = 0`); kèm `Tính từ dd/mm/yyyy` (`Asia/Ho_Chi_Minh`) khi `counted_since != null` | `{n} lượt xem` (thêm ngày khi có `counted_since`) |
+| `counted` (`count ≥ 0`) | có | `visibility-outline` + số Việt (`0` thật khi `count = 0`); không có nhãn ngày nhìn thấy | `{n} lượt xem`, thêm “tính từ dd/mm/yyyy” (`Asia/Ho_Chi_Minh`) ở tooltip và tên trợ năng khi có `counted_since` (#1421) |
 | `counted` (`count ≥ 0`) | không (`Chỉ mình tôi`, `Đã ẩn`, `Đã gỡ`) | Số cũ màu `on-surface-variant`; không hiện Thấm/Nhận xét (`OQ-1 = A`, `D-06`) | `{n} lượt xem` (số cũ không tăng) |
 | `never_public` | — | Ẩn ô khỏi hàng số liệu (`D-03`), không hiện `0` | Chữ ẩn thị giác trong hàng: “Lượt xem: chưa có số vì tác phẩm chưa từng công khai” |
 | `not_started` | — | `visibility-outline` + `0` (delta 07/12/2026 #894) | “0 lượt xem, chưa bắt đầu thống kê”; `data-views-state="not_started"` |
@@ -62,7 +62,7 @@ Delta [Publication UX R7](../publication/publication-ux-r7.md) giữ số đã x
 
 ## 5. Quyết định còn `OPEN` (không tự chốt trong PR này)
 
-- **`DQ-05` (định dạng giờ trên hàng, `OPEN` trong #410).** Bàn viết áp dụng [chính sách hiển thị Web #619](../../design-system/time-formatting.md) cho `updated_at`. Mốc báo cáo `counted_since` tiếp tục dùng ngày Hồ Chí Minh theo VIEW-09/12.
+- **`DQ-05` (định dạng giờ trên hàng, `OPEN` trong #410).** Bàn viết áp dụng [chính sách hiển thị Web #619](../../design-system/time-formatting.md) cho ngày đăng đầu, ngày tạo và lần lưu nháp. Mốc báo cáo `counted_since` tiếp tục dùng ngày Hồ Chí Minh theo VIEW-09/12.
 - **`DQ-10` (màu tertiary cho “Chờ duyệt” — `OPEN`):** tuân thủ r3 dùng `secondary-container`/`on-secondary-container`, không dùng `tertiary`.
 - **`D-03..D-08`:** giữ trạng thái `DESIGN_PROPOSED`. CHOICE-UI-01 về sheet được thay bằng delta semantics #706 ngày 30/11; proposal r3 PENDING.
 - **`VDR-WORK-VIEWS@r2`:** giữ trạng thái `PENDING` theo `VDR-DECISION-SIGNOFF@r1` cho tới khi có signoff trích đúng payload/SHA-256.

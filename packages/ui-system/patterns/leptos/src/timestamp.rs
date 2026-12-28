@@ -4,8 +4,8 @@ use time::OffsetDateTime;
 #[cfg(target_arch = "wasm32")]
 use time::UtcOffset;
 use vink_intl::{
-    INVALID, absolute, absolute_dot, calendar_date, exact_utc_label, social, timestamp_millis,
-    utc_instant, utc_label,
+    Deed, INVALID, absolute, absolute_dot, calendar_date, exact_utc_label, social,
+    timestamp_millis, utc_instant, utc_label,
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -17,6 +17,9 @@ pub enum TimeMode {
     CompactDot,
     /// `14:12 hôm nay`; a day further away than yesterday or tomorrow is written out.
     Day,
+    /// [`Social`](Self::Social) led by what happened: `Sửa hôm qua`, `Tạo 22/12`. The UTC
+    /// fallback says it too: `Sửa lúc …`.
+    Deed(Deed),
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -66,16 +69,20 @@ fn now_ms() -> i64 {
 }
 
 impl DisplayClock {
-    fn social_label(self, at: OffsetDateTime) -> Option<String> {
+    fn social_label(self, at: OffsetDateTime, deed: Option<Deed>) -> Option<String> {
+        let say = |now, today| match deed {
+            Some(deed) => deed.social(at, now, today),
+            None => social(at, now, today),
+        };
         let now = self.now.get()?;
         // A new row can arrive between minute ticks. Recheck the device clock
         // before treating a just-saved work as a future event.
         #[cfg(target_arch = "wasm32")]
         if at.unix_timestamp_nanos() > i128::from(now) * 1_000_000 {
             let current = now_ms();
-            return Some(social(at, current, local_instant(current)?.date()));
+            return Some(say(current, local_instant(current)?.date()));
         }
-        Some(social(at, now, self.day.get()?))
+        Some(say(now, self.day.get()?))
     }
 }
 
@@ -191,7 +198,14 @@ pub fn Timestamp(
     let Some(at) = utc_instant(&instant) else {
         return view! { <span class=class id=(!description_id.is_empty()).then_some(description_id)>{INVALID}</span> }.into_any();
     };
-    let fallback = utc_label(at);
+    let deed = match mode {
+        TimeMode::Deed(deed) => Some(deed),
+        _ => None,
+    };
+    let fallback = match deed {
+        Some(deed) => deed.at(&utc_label(at)),
+        None => utc_label(at),
+    };
     let exact_utc = exact_utc_label(at);
     let clock = use_context::<DisplayClock>();
     let local = Memo::new(move |_| {
@@ -226,8 +240,8 @@ pub fn Timestamp(
                 return fallback.clone();
             };
             match mode {
-                TimeMode::Social => clock
-                    .social_label(value.at)
+                TimeMode::Social | TimeMode::Deed(_) => clock
+                    .social_label(value.at, deed)
                     .unwrap_or_else(|| fallback.clone()),
                 TimeMode::Absolute => absolute(value.at),
                 TimeMode::CompactDot => absolute_dot(value.at),
@@ -310,5 +324,27 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("01/11/2026, 17:30 UTC"), "{html}");
+    }
+
+    #[test]
+    fn ssr_leads_a_deed_with_its_verb_and_leaves_an_invalid_instant_alone() {
+        let render = |instant: &str| {
+            let instant = instant.to_owned();
+            Owner::new().with(|| {
+                view! { <Timestamp instant mode=TimeMode::Deed(Deed::Created) /> }.to_html()
+            })
+        };
+        let html = render("2026-11-02T00:30:00+07:00");
+        assert!(
+            html.contains("datetime=\"2026-11-02T00:30:00+07:00\"")
+                && html.contains("Tạo lúc 01/11/2026, 17:30 UTC")
+                && html.contains("title=\"17:30:00 UTC, 01/11/2026\""),
+            "{html}"
+        );
+        let invalid = render("2026-02-30T08:30:00Z");
+        assert!(
+            invalid.contains(INVALID) && !invalid.contains("Tạo"),
+            "{invalid}"
+        );
     }
 }

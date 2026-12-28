@@ -114,7 +114,7 @@ pub fn author_page_sql(
         r#"
 WITH candidates AS NOT MATERIALIZED (
     SELECT w.id AS work_id, d.version, coalesce(d.title, fallback.title, '') AS title, d.label,
-           coalesce(d.updated_at, w.created_at) AS updated_at,
+           coalesce(d.updated_at, w.created_at) AS updated_at, w.created_at,
            coalesce(d.desk_title_key, vink_desk_key(coalesce(fallback.title, 'Bản nháp mới'))) AS title_key
       FROM works w LEFT JOIN working_drafts d ON d.work_id = w.id
       LEFT JOIN LATERAL (SELECT r.title FROM revisions r WHERE r.work_id = w.id AND d.work_id IS NULL
@@ -128,7 +128,11 @@ WITH candidates AS NOT MATERIALIZED (
     SELECT * FROM candidates WHERE ($2 = '' OR strpos(title_key, $2) > 0) AND {after}
      ORDER BY {order} LIMIT $5
 )
-SELECT page.work_id, page.version, page.title, page.label, page.updated_at,
+SELECT page.work_id, page.version, page.title, page.label, page.updated_at, page.created_at,
+       -- #1421: the recorded first publication, the instant Khám phá dates the work by (`exact`
+       -- only). Unknown and legacy history stays NULL: no later revision or edit stands in.
+       (SELECT f.first_published_at FROM work_first_publications f
+         WHERE f.work_id = page.work_id AND f.provenance = 'exact') AS first_published_at,
        owner.kind AS owner_kind, wp.min_review_level,
        wp.audience, wp.lifecycle, wp.generation, wp.pointer_revision_id,
        wp.intent_revision_id, im.moderation AS intent_moderation,
@@ -223,6 +227,8 @@ struct Row {
     title: String,
     label: Option<String>,
     updated_at: OffsetDateTime,
+    created_at: OffsetDateTime,
+    first_published_at: Option<OffsetDateTime>,
     audience: Option<String>,
     owner_kind: String,
     min_review_level: Option<String>,
@@ -291,6 +297,8 @@ impl Row {
                 .map(|v| DraftVersion::new(v).ok_or_else(|| integrity("stored draft version", v)))
                 .transpose()?,
             updated_at: self.updated_at,
+            created_at: self.created_at,
+            first_published_at: self.first_published_at,
             publication,
             views: None,
             excerpt,

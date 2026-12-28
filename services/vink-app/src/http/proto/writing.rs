@@ -177,6 +177,8 @@ impl From<&AuthorWorkCard> for writing_pb::AuthorWorkCard {
             label: card.label.clone(),
             draft_version: card.draft_version,
             updated_at_rfc3339: rfc3339(card.updated_at),
+            created_at_rfc3339: Some(rfc3339(card.created_at)),
+            first_published_at_rfc3339: card.first_published_at.map(rfc3339),
             publication: card.publication.as_ref().map(Into::into),
             views: Some((&card.views).into()),
             excerpt: card.excerpt.clone(),

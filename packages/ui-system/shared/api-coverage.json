@@ -1478,11 +1478,6 @@
         "families": ".vk-action-pair .vk-action-pair__placeholder .vk-save"
       },
       {
-        "owner": "packages/ui-system/patterns/leptos/src/author_work.rs",
-        "reason": "Hàng tác phẩm trong Bàn viết.",
-        "families": ".vk-author-work"
-      },
-      {
         "owner": "packages/ui-system/patterns/leptos/src/discussion.rs",
         "reason": "Ô soạn nhận xét và luồng trả lời.",
         "families": ".vk-discussion-reply-lane .vk-feedback-composer__compact .vk-feedback-composer__footer"

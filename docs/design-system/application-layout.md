@@ -323,7 +323,8 @@ List #draft-results — chữ thẳng trên bg-page, không thẻ, không khe gi
   rộng tối đa 480 px, ô tìm chiếm hàng trên và cặp nút chia đều hàng dưới. Từ 300 px trở xuống, ẩn icon đầu nút.
 - **Dòng đầu:** giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip (“Đã đăng” chỉ cho
   trình đọc màn hình). Ở “Bản nháp”, nháp riêng thông thường chỉ hiện thời gian. “Bản nháp” dành cho trình đọc màn hình.
-  Thời gian ở cả hai tab có động từ: “Vừa sửa”, “Sửa hôm qua”, hoặc “Tạo …” khi không còn bản nháp ([quy ước](time-formatting.md)).
+  Dòng ngày ở cả hai tab: ngày đăng đầu (“Đăng …”), hoặc ngày tạo (“Tạo …”) khi không có ngày đó, màu chữ chính;
+  lần sửa sau mốc ấy (“· Sửa hôm qua”) màu phụ ([quy ước](time-formatting.md)).
   Trong tab này bỏ cả biểu tượng và nhãn “Chưa có bản công khai”. Vẫn hiện trạng thái duyệt và lối xem kiểm duyệt khi có.
 - **Số liệu:** đặt ngoài liên kết chính ở mép phải hàng cuối. Cả ba icon (`pen-flight`, `chat-bubble-outline`,
   `visibility-outline`) 20 px, số 14/400 chữ số đều cột, `on-surface-variant`, icon cách số 5 px, các số cách nhau
