@@ -312,7 +312,7 @@ async function botMembers(staff, { origin, check }) {
   })()`);
   check(list.others > 20 && list.onlyBots && list.afterName,
     `#1293 AC-01: only the two bots carry the label, right after the name (${JSON.stringify(list)})`);
-  check(list.pills === 'Đang đình chỉ', '#1293 AC-01: a suspended bot shows its label and its suspension together');
+  check(list.pills === 'Đang bị đình chỉ', '#1293 AC-01: a suspended bot shows its label and its suspension together');
   const links = await axNames('link');
   check(links.some((link) => link.startsWith(`${name} Bot @`)) && links.some((link) => link.startsWith(`${longName} Bot @`)) &&
     !links.some((link) => link.startsWith('Thành viên mẫu') && link.includes('Bot')),

@@ -25,6 +25,7 @@ fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     }
     match member.standing.as_str() {
         "active" => {}
+        "suspended" if member.is_bot() => pills.push(("warn", "Đang bị đình chỉ")),
         "suspended" => pills.push(("warn", "Đang đình chỉ")),
         "deleted" => pills.push(("muted", "Đã xóa")),
         _ => {}
