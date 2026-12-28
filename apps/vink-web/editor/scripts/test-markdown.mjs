@@ -336,6 +336,37 @@ try {
     assert.equal(md.changeStructure(ime, 'append', 0, 'A'), false);
   }
 
+  {
+    const image = '![Bờ sông](vink-media:019b8000-0000-7000-8000-00000000dead)';
+    const first = '## Bến\n\nDẫn';
+    const branch = '### Trùng\n\n' + image + '\n\n#### Sâu\n\nHai  \ndòng.';
+    const next = '## Bến\n\nCâu mở.';
+    const last = '### Trùng\n\n[Cuối](/tac-pham/1)';
+    const join = (...parts) => parts.join('\n\n');
+    const source = join(first,branch,next,last);
+    const from = source.indexOf('### Trùng');
+    const destination = source.lastIndexOf('### Trùng');
+    const moved = join(first,next,branch,last);
+    for (const [action, value] of [['down',''], ['before',String(destination)]]) {
+      const doc = manuscript(source);
+      roundtrip(doc, () => md.changeStructure(doc,action,from,value), moved);
+    }
+    const doc = manuscript(source);
+    roundtrip(doc, () => md.changeStructure(doc,'after',0,String(source.indexOf(next))),
+      join(next,last,first,branch));
+    assert.equal(md.planStructure(manuscript(source).state,'before',0,String(destination)),null);
+    const quote = manuscript('> # Trong trích dẫn\n\n# Chỉ là đề mục');
+    const snap = md.extractOutline(quote.state,7);
+    assert.equal(snap.title,'');
+    assert.ok(snap.items.every(item => !item.isTitle));
+    assert.equal(md.planStructure(quote.state,'down',snap.items[0].from,''),null);
+    const late = manuscript('## A\n\n# Muộn');
+    assert.equal(md.planStructure(late.state, 'up', 6, ''), null, 'move cannot turn a late H1 into the work title');
+    const named = manuscript('## Mở');
+    roundtrip(named, () => md.changeStructure(named,'title',0,'Gió *nhẹ*'), '# Gió \\*nhẹ\\*\n\n## Mở');
+    assert.equal(md.extractOutline(named.state,2).title,'Gió *nhẹ*');
+  }
+
   // 200,000-character document remains bounded and preserves first H1.
   const start = '# Tiêu đề đầu dài\n\n';
   const end = '\n\n## Kết thúc\n';

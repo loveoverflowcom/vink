@@ -290,7 +290,12 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       && document.querySelector('#reader-paper').dataset.revision === ${JSON.stringify(r1.data.revision_id)}`),
     'SSR and hydration expose the title, plain description, canonical URL and the approved revision');
     geometry.reader = await matrix(page, check, textContrast, 'reader', '#reader-paper');
-    const sectionLink = '#reader-paper a[href="#muc-2"]';
+    // The mobile contents also has a #muc-2 link, named after the target heading.
+    // Assert it independently from the author's own "về mục" link.
+    const sectionLink = '#reader-paper .vk-markdown a[href="#muc-2"]';
+    check(await page.eval(`['.vk-read-rail', '#read-toc-sheet'].every(root =>
+      document.querySelector(root + ' a[href="#muc-2"]')?.textContent === document.getElementById('muc-2').textContent)`),
+      'both contents name the same public anchor as the document link');
     const ax = await collectElementAccessibility(page, sectionLink);
     const accessible = evaluateAccessibleElement(ax, { role: 'link', name: 'về mục' });
     check(accessible.ok, `a safe Markdown link has the expected Chrome AX role and name ${accessible.reasons.join('; ')}`);

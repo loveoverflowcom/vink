@@ -141,8 +141,18 @@ struct PicturePlace {
 
 impl Markdown {
     pub fn parse(source: &str) -> Self {
+        Self::parse_document(source, true)
+    }
+
+    /// Untitled drafts keep every H1 as part of the body. In particular the literal
+    /// fallback must not cut out a late H1 and lose its text on deeply nested documents.
+    pub fn parse_untitled(source: &str) -> Self {
+        Self::parse_document(source, false)
+    }
+
+    fn parse_document(source: &str, use_first_h1: bool) -> Self {
         let mut heading_count = 0;
-        let mut has_h1 = false;
+        let mut has_h1 = !use_first_h1;
         match parse_nodes(
             &mut commonmark(source),
             0,
@@ -150,8 +160,18 @@ impl Markdown {
             &mut heading_count,
             &mut has_h1,
         ) {
-            Some(nodes) => Self { nodes, has_h1 },
-            None => Self::literal_fallback(source),
+            Some(nodes) => Self {
+                nodes,
+                has_h1: use_first_h1 && has_h1,
+            },
+            None if use_first_h1 => Self::literal_fallback(source),
+            None => Self {
+                nodes: vec![Node::Group(
+                    Element::HtmlBlock,
+                    vec![Node::Text(source.to_owned())],
+                )],
+                has_h1: false,
+            },
         }
     }
 
@@ -180,24 +200,7 @@ impl Markdown {
         }
     }
 
-    /// The first H1 of a historical publication can be its title anywhere. In a working
-    /// draft lacking a leading title, render that H1 with its own children, never the desk label.
-    pub fn no_work_title(&mut self) {
-        fn restore(nodes: &mut [Node]) {
-            for node in nodes {
-                if let Node::Group(element, children) = node {
-                    if let Element::Title(index) = element {
-                        *element = Element::Heading(HeadingLevel::H1, *index);
-                    } else {
-                        restore(children);
-                    }
-                }
-            }
-        }
-        restore(&mut self.nodes);
-        self.has_h1 = false;
-    }
-
+    /// Use exactly the rendered anchors, excluding the title and empty entries.
     pub fn sections(&self) -> Vec<Section> {
         fn visit(nodes: &[Node], out: &mut Vec<Section>) {
             for node in nodes {
@@ -663,11 +666,17 @@ mod tests {
                 ("muc-5", 3, "Sông")
             ]
         );
-        let mut draft = Markdown::parse("Mở bài\n\n# Muộn\n\n## Bến");
-        assert_eq!(draft.sections().len(), 1);
-        draft.no_work_title();
+        let source = "Mở bài\n\n# Muộn\n\n## Bến";
+        assert_eq!(Markdown::parse(source).sections().len(), 1);
+        let draft = Markdown::parse_untitled(source);
         assert_eq!(draft.sections()[0].label, "Muộn");
         assert!(!draft.has_h1);
+        let deep = format!("Lời dẫn\n\n# Muộn\n\n{}Sâu", "> ".repeat(MAX_NESTING + 2));
+        let fallback = Markdown::parse_untitled(&deep);
+        assert!(fallback.sections().is_empty());
+        assert!(matches!(&fallback.nodes[..],
+            [Node::Group(Element::HtmlBlock, children)]
+            if matches!(&children[..], [Node::Text(text)] if text == &deep)));
     }
 
     #[test]

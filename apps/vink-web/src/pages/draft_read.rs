@@ -161,7 +161,10 @@ fn DraftBack() -> impl IntoView {
 /// The Reader's read-only renderer without Thấm, Nhận xét or view counting.
 #[component]
 fn DraftContent(draft: Draft) -> impl IntoView {
-    let title = crate::draft_list::display_name(&draft.title, draft.label.as_deref());
+    // A private list label can be the first sentence or a chapter. Keep it for identifying
+    // the deletion target, but never promote it to a second heading above the article.
+    let list_name = crate::draft_list::display_name(&draft.title, draft.label.as_deref());
+    let title = crate::draft_list::display_title(&draft.title);
     let edit_href = crate::routes::desk_draft_href(&draft.work_id);
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Action {
@@ -171,7 +174,7 @@ fn DraftContent(draft: Draft) -> impl IntoView {
     let navigation = use_context::<crate::navigation::NavigationGuard>();
     let deletion =
         super::work_deletion::WorkDeletion::new(Session::current(), "draft-read-actions-trigger");
-    let target = (draft.work_id.clone(), title.clone(), draft.version);
+    let target = (draft.work_id.clone(), list_name, draft.version);
     let items = Signal::stored(vec![
         MenuItem::new("edit", "Sửa", Action::Edit).icon(IconName::Edit),
         MenuItem::new("delete", "Xóa", Action::Delete)
@@ -316,7 +319,8 @@ mod tests {
             ("# Mưa\n\n  ", true, true),
             ("# Mưa\n\n## Gió", false, true),
             ("# Mưa\n\nLời thơ", false, true),
-            ("Mở đầu.\n\n# Mưa", false, false),
+            ("Mở đầu.\n\n# Mưa", false, true),
+            ("> # Mưa\n\n## Bến", false, true),
         ] {
             let mut draft = draft("w1");
             draft.document.source = source.into();
@@ -326,9 +330,21 @@ mod tests {
             });
             assert_eq!(html.contains("draft-read-empty"), empty, "{source:?}");
             assert_eq!(html.contains("Viết tiếp"), empty, "{source:?}");
-            let (header, _) = html.split_once("</header>").unwrap();
+            let (_, section) = html.split_once("<header").unwrap();
+            let (header, _) = section.split_once("</header>").unwrap();
             assert_eq!(header.contains("<h1"), separate_heading, "{source:?}");
             assert!(header.contains("draft-read-meta"));
+            if source.contains("# Mưa") && !source.starts_with("# Mưa") {
+                assert!(
+                    header.contains("Chưa đặt tên") && !header.contains("Mưa"),
+                    "{header}"
+                );
+                assert!(
+                    html.replace("<!>", "")
+                        .contains("<h1 id=\"muc-1\">Mưa</h1>"),
+                    "{html}"
+                );
+            }
             assert!(html.contains("Thao tác bản nháp"));
         }
     }

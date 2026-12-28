@@ -937,7 +937,9 @@ export async function publicationAuthor(page, { args, check, openPage }) {
 
   // ---- AC-01: write, tag, submit, approve, read ------------------------------------------------
   console.log('  author writes, tags and submits from Bàn viết:');
-  const work = await newDraft(author, base, TITLE_1, '', async (page) => {
+  await author.viewport(1440,900);
+  const outline = `## Bến cũ\n\n${LINE_1A}\n\n## Mưa đêm`;
+  const work = await newDraft(author, base, TITLE_1, outline, async (page) => {
     await openPanel(page);
     await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 2", 'local forms before typing');
     await page.eval(`(() => {
@@ -948,6 +950,18 @@ export async function publicationAuthor(page, { args, check, openPage }) {
     await page.waitFor("document.querySelector('.vk-local-tags')", 'local draft classification');
   });
   await author.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'initial form saved');
+  const firstForm = await author.eval("document.querySelector('#work-tags-form-select').value");
+  await author.goto(`${base}/desk/${work}/read`);
+  await author.waitFor(`${HYDRATED} && document.querySelector('#draft-read-content h2') &&
+    document.querySelector('.vk-read-rail a')?.checkVisibility()`, 'private preview before submission');
+  check(await author.eval(`[...document.querySelectorAll('.vk-read-rail a')].map(a => a.innerText).join('|') === 'Đầu bài|Bến cũ|Mưa đêm'`),
+    'the private preview lists both chapters from this draft');
+  await author.click('#draft-read-actions-trigger');
+  await author.waitFor("document.querySelector('#draft-read-actions [data-key=edit]')?.checkVisibility()", 'edit from the draft menu');
+  await author.click('#draft-read-actions [data-key=edit]');
+  await author.waitFor(`${EDITOR_READY} && document.querySelector('#work-tags-form-select')?.value === ${JSON.stringify(firstForm)}`,
+    'the same form reopens after reading the draft');
+  check(firstForm && await author.body() === `# ${TITLE_1}\n\n${outline}`, 'reopening preserves every line before submission');
   await reauthenticate(staff, adminAccount, ctx, check);
   execFileSync(process.env.VINK_E2E_APP_BIN,
     ['moderator', 'appoint', principalM, 'never', 'Publication author fixture'],
@@ -981,7 +995,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   // This case submits both dirty fields. Hold only the text debounce until
   // the press. editorAutosave separately verifies the real 1.5 s timer.
   await holdEditorDebounce(author);
-  await author.typeInBody(BODY_1);
+  await author.typeInBody(`\n\n${LINE_1B}`);
   const original = await author.body();
   const row = '#outline-jump-' + original.indexOf('## Bến cũ');
   await openPanel(author, 'outline');
@@ -1158,7 +1172,12 @@ async function sendRevision({ author, work, base, r1, check, openPage }, reopen)
       !document.documentElement.innerHTML.includes(${JSON.stringify(PRIVATE_SECTION)}) &&
       !document.documentElement.innerHTML.includes(${JSON.stringify(TITLE_2)})`),
       'public document and TOC after hydration exclude private text');
+    check(await reader.eval(`document.querySelector('#reader-paper').dataset.revision === '${r1}'`),
+      'the visible reading buffer still has the approved revision id');
     await reader.capture('public-r1-private-r2-outline');
+    await reader.click('.vk-read-rail a[href="#muc-3"]');
+    await reader.waitFor("location.hash === '#muc-3' && document.activeElement.id === 'muc-3' && document.activeElement.innerText === 'Mưa đêm'",
+      'the public chapter link focuses the correct approved heading');
     await author.send('Page.bringToFront');
     await author.eval('document.activeElement.blur(); scrollTo(0, 0)');
     for (const [width, theme, scale] of [[360, 'dark', 100], [390, 'light', 100], [360, 'light', 200], [1280, 'dark', 100], [1280, 'light', 200]]) {

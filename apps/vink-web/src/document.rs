@@ -300,13 +300,16 @@ impl<'a> ReadingDocument<'a> {
     }
 
     pub(crate) fn working_draft(document: &'a DocumentDto) -> Self {
-        let mut reading = Self::new(document);
-        if let ReadingBody::Markdown(markdown) = &mut reading.body
-            && vink_markdown_text::leading_h1_projection(&document.source).is_empty()
+        if document.format == DocumentFormatDto::Markdown
+            && vink_markdown_text::leading_h1_projection(&document.source)
+                .trim()
+                .is_empty()
         {
-            markdown.no_work_title();
+            return Self {
+                body: ReadingBody::Markdown(markdown::Markdown::parse_untitled(&document.source)),
+            };
         }
-        reading
+        Self::new(document)
     }
 
     /// Let the Reader place a leading H1 above the byline, keeping its `muc-N` anchor.

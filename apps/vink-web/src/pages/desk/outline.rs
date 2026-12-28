@@ -3,6 +3,23 @@ use super::*;
 
 type FormerTitle = RwSignal<Option<(u64, String)>>;
 
+// Menu entries and chapter fields can be in a scrolled container. Native focus
+// reveals the new target, including at 200% text and after moving a long chapter.
+fn reveal_control(id: &str) {
+    #[cfg(feature = "browser")]
+    {
+        use wasm_bindgen::JsCast;
+        if let Some(control) = document()
+            .get_element_by_id(id)
+            .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+        {
+            let _ = control.focus();
+        }
+    }
+    #[cfg(not(feature = "browser"))]
+    let _ = id;
+}
+
 fn line_label(level: u8, first: bool) -> (&'static str, &'static str) {
     match level {
         0 => ("Đoạn văn", "Đoạn"),
@@ -46,7 +63,7 @@ pub(super) fn LineStyle(
     };
     let highlight = move |level| {
         active.set(level);
-        request_animation_frame(move || focus_element_by_id(&format!("md-choice-{level}")));
+        request_animation_frame(move || reveal_control(&format!("md-choice-{level}")));
     };
     let show = move || {
         let (level, first) = current.get_untracked();
@@ -86,7 +103,16 @@ pub(super) fn LineStyle(
         let next = match key.as_str() {
             "Escape" => {
                 open.set(false);
-                focus_element_by_id("md-heading-tool");
+                reveal_control("md-heading-tool");
+                None
+            }
+            "Enter" | " " => {
+                let level = levels[index];
+                if level == 8 {
+                    expanded.update(|v| *v = !*v);
+                } else {
+                    choose(level);
+                }
                 None
             }
             "Home" => Some(0),
@@ -158,7 +184,7 @@ pub(super) fn LineStyle(
                         aria-expanded=move || expanded.get().to_string()
                         class:active=move || active.get()==8 on:mousemove=move |_| active.set(8)
                         on:focus=move |_| active.set(8)
-                        on:click=move |_| expanded.update(|v| *v=!*v)>"Cấp khác"<Icon name=IconName::ExpandMore /></button>
+                        on:click=move |_| expanded.update(|v| *v = !*v)>"Cấp khác"<Icon name=IconName::ExpandMore /></button>
                     <Show when=move || expanded.get()>
                         <Show when=move || !current.get().1>{entry(1)}</Show>
                         {entry(5)}{entry(6)}
@@ -197,7 +223,7 @@ impl Controls {
         self.message.set("");
         self.form.set(Some((generation, from, action)));
         request_animation_frame(|| {
-            focus_element_by_id("outline-name");
+            reveal_control("outline-name");
             #[cfg(feature = "browser")]
             {
                 use wasm_bindgen::JsCast;
@@ -228,7 +254,7 @@ impl Controls {
             .outline
             .with_untracked(|s| s.active_from)
             .unwrap_or(fallback);
-        request_animation_frame(move || focus_element_by_id(&format!("outline-jump-{pos}")));
+        request_animation_frame(move || reveal_control(&format!("outline-jump-{pos}")));
     }
 }
 
@@ -261,7 +287,8 @@ fn NameField(controls: Controls, current: String, hint: &'static str) -> impl In
         <input id="outline-name" type="text" aria-label=hint placeholder=hint value=current
             on:compositionstart=move |_|composition.set_value(true)
             on:compositionend=move |_|composition.set_value(false)
-            on:blur=move |ev| if !composition.get_value(){finish(event_target_value(&ev),false)}
+            // Closing the form can dispose its owner before the browser dispatches blur.
+            on:blur=move |ev| if composition.try_get_value()==Some(false){finish(event_target_value(&ev),false)}
             on:keydown=move |ev| {
                 if ev.is_composing() || composition.get_value() {return;}
                 match ev.key().as_str() {
@@ -279,7 +306,7 @@ fn NameField(controls: Controls, current: String, hint: &'static str) -> impl In
                                 "title" => "outline-title".to_owned(),
                                 _=>format!("outline-jump-{from}")
                             };
-                            request_animation_frame(move || focus_element_by_id(&id));
+                            request_animation_frame(move || reveal_control(&id));
                         }
                     }
                     _=>()
@@ -315,7 +342,7 @@ pub(super) fn OutlinePanel(
         <nav class="vk-editor-outline__nav" aria-label="Mục lục bài viết"
             on:keydown=move |ev| if ev.key()=="Escape" && let Some(from)=c.menu.get_untracked() {
                 ev.stop_propagation(); ev.prevent_default(); c.menu.set(None);
-                request_animation_frame(move || focus_element_by_id(&format!("outline-more-{from}")));
+                request_animation_frame(move || reveal_control(&format!("outline-more-{from}")));
             }>
             <Show when=empty_title>
                 <div class="outline-title">
@@ -340,9 +367,15 @@ pub(super) fn OutlinePanel(
                 let mut rows=items.into_iter().peekable();
                 let title=rows.next_if(|i|i.is_title).map(|item|row(c,g,item,None));
                 let list=level_view(c,g,&mut rows,0);
+                let content = if let Some(title) = title {
+                    // Keep the manuscript hierarchy for assistive technology even though
+                    // the title has a distinct visual treatment and cannot be moved.
+                    view!{<ul class="vk-editor-outline__list" role="list"><li>{title}{list}</li></ul>}.into_any()
+                } else {
+                    list
+                };
                 view!{
-                    {title}
-                    {list}
+                    {content}
                     {(status==OutlineStatus::Partial).then(||view!{<p class="vk-editor-outline__empty">"Đang cập nhật phần còn lại…"</p>})}
                 }.into_any()
             }}
@@ -469,7 +502,7 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
                 }>
                 {has_children.then(||view!{
                     <button type="button" class="outline-fold" aria-expanded=move || (!folded.get()).to_string()
-                        aria-label=format!("Thu hoặc mở {text}") on:click=move |_|folded.update(|f|*f=!*f)>
+                        aria-label=format!("Thu hoặc mở {text}") on:click=move |_|folded.update(|f|*f = !*f)>
                         <Icon name=IconName::ExpandMore size=IconSize::Small />
                     </button>
                 })}

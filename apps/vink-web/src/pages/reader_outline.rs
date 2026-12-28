@@ -12,6 +12,8 @@ pub(super) struct Contents {
     sheet: NodeRef<leptos::html::Dialog>,
     #[cfg(feature = "browser")]
     origin: StoredValue<Option<(String, f64)>>,
+    #[cfg(feature = "browser")]
+    pinned: StoredValue<Option<(usize, f64)>>,
 }
 
 fn branches(items: &[Section]) -> Vec<(usize, usize)> {
@@ -57,6 +59,8 @@ impl Contents {
             sheet: NodeRef::new(),
             #[cfg(feature = "browser")]
             origin: StoredValue::new(None),
+            #[cfg(feature = "browser")]
+            pinned: StoredValue::new(None),
         };
         if enabled {
             #[cfg(feature = "browser")]
@@ -75,7 +79,7 @@ impl Contents {
                 <aside data-nosnippet="" class="vk-read-rail">
                     <div>
                         <button type="button" aria-expanded=move || (!self.folded.get()).to_string()
-                            on:click=move |_|self.folded.update(|v|*v=!*v)>"Mục lục"</button>
+                            on:click=move |_|self.folded.update(|v|*v = !*v)>"Mục lục"</button>
                         <div hidden=move || self.folded.get()>{self.links()}</div>
                     </div>
                 </aside>
@@ -157,10 +161,18 @@ impl Contents {
                 let _ = history.replace_state_with_url(&state, "", Some(&hash));
             }
         }
-        self.active.set(index);
         let _ = node.set_attribute("tabindex", "-1");
         crate::shell::focus_without_scroll(Some(node.clone()));
+        self.align(index, &node);
+    }
+
+    #[cfg(feature = "browser")]
+    fn align(self, index: usize, node: &web_sys::Element) {
         node.scroll_into_view();
+        self.pinned
+            .set_value(Some((index, window().scroll_y().unwrap_or_default())));
+        self.active.set(index);
+        self.floating.set(false);
     }
 
     #[cfg(feature = "browser")]
@@ -170,6 +182,14 @@ impl Contents {
             let y = window().scroll_y().unwrap_or_default();
             let last = previous.get_value();
             previous.set_value(y);
+            // Close to the end there may not be enough text to bring the chosen
+            // heading up to the margin. Keep that choice until the reader scrolls.
+            if let Some((_, position)) = self.pinned.get_value() {
+                if (y - position).abs() < 1.0 {
+                    return;
+                }
+                self.pinned.set_value(None);
+            }
             let above = document()
                 .get_element_by_id("read-toc-open")
                 .is_some_and(|e| e.get_bounding_client_rect().bottom() < 0.0);
@@ -196,16 +216,41 @@ impl Contents {
                 self.active.set(index);
             }
         };
+        let observer = StoredValue::new_local(None);
         Effect::new(move |_| {
+            use wasm_bindgen::{JsCast, closure::Closure};
             update();
+            // Fonts, image decoding and text enlargement can move an anchor without
+            // window resize. Real manual scrolling always releases the pin.
+            if let Some(body) = document()
+                .query_selector(".vk-reader-page .vk-markdown")
+                .ok()
+                .flatten()
+            {
+                let measure = Closure::<dyn FnMut()>::new(move || {
+                    if let Some((index, y)) = self.pinned.get_value()
+                        && (window().scroll_y().unwrap_or_default() - y).abs() < 1.0
+                        && let Some(target) = self
+                            .sections
+                            .with_value(|s| document().get_element_by_id(&s[index].id))
+                    {
+                        self.align(index, &target);
+                    } else {
+                        update();
+                    }
+                });
+                if let Ok(resize) = web_sys::ResizeObserver::new(measure.as_ref().unchecked_ref()) {
+                    resize.observe(&body);
+                    observer.set_value(Some((resize, measure)));
+                }
+            }
             let hash = window().location().hash().unwrap_or_default();
             if let Some(index) = self.sections.with_value(|s| {
                 s.iter()
                     .position(|item| item.id == hash.trim_start_matches('#'))
             }) && let Some(target) = document().get_element_by_id(hash.trim_start_matches('#'))
             {
-                target.scroll_into_view();
-                self.active.set(index);
+                self.align(index, &target);
             }
         });
         let scroll = window_event_listener(leptos::ev::scroll, move |_| update());
@@ -221,12 +266,16 @@ impl Contents {
             }
         });
         let pop = window_event_listener(leptos::ev::popstate, move |_| {
+            self.pinned.set_value(None);
             let Some((url, y)) = self.origin.try_update_value(Option::take).flatten() else {
                 return;
             };
             request_animation_frame(move || {
                 if window().location().href().ok().as_ref() == Some(&url) {
                     window().scroll_to_with_x_and_y(0.0, y);
+                    if self.active.try_get_untracked().is_some() {
+                        update();
+                    }
                 }
             });
         });
@@ -244,6 +293,11 @@ impl Contents {
             on_cleanup(move || guard.clear_overlay(overlay));
         }
         on_cleanup(move || {
+            observer.try_update_value(|v| {
+                if let Some((resize, _)) = v.take() {
+                    resize.disconnect();
+                }
+            });
             scroll.remove();
             resize.remove();
             pop.remove();

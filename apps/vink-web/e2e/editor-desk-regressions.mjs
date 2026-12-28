@@ -22,12 +22,12 @@ async function checkLeaveTone(page, check, destructive, stacked) {
   check(colors, `leave action tone matches destructive=${destructive}, stacked=${stacked}`);
 }
 
-async function pickLocalForm(page) {
+async function pickLocalForm(page, index = 1) {
   await openPanel(page);
   await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 1", 'local catalog');
   return page.eval(`(() => {
     const select = document.querySelector('#work-tags-form-select');
-    select.selectedIndex = 1;
+    select.selectedIndex = ${index};
     select.dispatchEvent(new Event('change', {bubbles: true}));
     return select.value;
   })()`);
@@ -130,6 +130,22 @@ export async function firstDraftFormat(page, { args, check }) {
     document.querySelector('.vk-options-preview strong').textContent === 'Chỉ mình bạn thấy'`),
     'classification is available before publication controls');
   await page.capture('draft-options-empty-' + theme, {requiredTargets: ['.vk-options-preview', '#work-tags-form-select']});
+  await pickLocalForm(page);
+  await pickLocalForm(page, 0);
+  check(await page.eval("!document.querySelector('.vk-local-tags') && window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"),
+    'clearing the only local classification releases the leave guard');
+  await pickLocalForm(page);
+  await page.typeInBody('  \n   ');
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('#leave-editor[open] #leave-discard')?.textContent.trim() === 'Bỏ lựa chọn và rời đi'", 'whitespace leaves only local choices');
+  await page.click('#leave-discard');
+  await page.waitFor("document.querySelector('[data-testid=draft-empty]')", 'discard choices returns to the empty desk');
+  await page.click('#create-draft');
+  await page.waitFor(CM, 'fresh draft after discard');
+  await openPanel(page);
+  await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 1", 'new local catalog');
+  check(emptyWrites === 0 && await page.body() === '' && await page.eval("document.querySelector('#work-tags-form-select').value === ''"),
+    'no local tag, text or write survives discard');
   const form = await pickLocalForm(page);
   await page.click('#work-tags-query-toggle');
   await page.waitFor("document.activeElement.id === 'work-tags-query'", 'focus in topic picker');
@@ -729,27 +745,70 @@ async function outlineOffsets(page, { args, check }) {
   });
 }
 
+async function touchChoice(page, selector) {
+  const point = await page.eval(`(async () => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    el.scrollIntoView({block: 'center', behavior:'instant'});
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const rect = el.getBoundingClientRect();
+    return { x: rect.x + rect.width/2, y: rect.y + rect.height/2, id:1 };
+  })()`);
+  await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+  await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+}
+
+async function dragBefore(page, from, to) {
+  await twoFrames(page);
+  const [start, end] = await page.eval(`[${from}, ${to}].map((id,i) => {
+    const r = document.getElementById('outline-jump-' + id).closest('.outline-row').getBoundingClientRect();
+    return {x:r.left + r.width / 2, y:r.top + r.height * (i ? 0.25 : 0.5)};
+  })`);
+  const mouse = (type, point, buttons) => page.send('Input.dispatchMouseEvent',
+    {type, ...point, button:'left', buttons, clickCount:1});
+  await mouse('mouseMoved', start, 0);
+  await mouse('mousePressed', start, 1);
+  for (let i = 1; i <= 8; i++) {
+    await mouse('mouseMoved', {x:end.x, y:start.y + (end.y-start.y)*i/8}, 1);
+  }
+  await mouse('mouseMoved', end, 1);
+  await mouse('mouseReleased', end, 0);
+}
+
 async function localStructure(page, { args, check }) {
   const { Wire } = await import('./publication-author-smoke.mjs');
   await page.viewport(1440, 900);
   await page.goto(args.base + '/desk/new');
   await page.waitFor(CM, 'new body-only draft');
   await holdEditorDebounce(page);
-  const form = await pickLocalForm(page);
+  const initial = await pickLocalForm(page);
   const wire = new Wire(page);
+  wire.holdResponse = {method:'POST', suffix:'/drafts'};
   wire.failBefore = {method:'PUT', suffix:'/tags'};
   await wire.enable(['*/api/v1/drafts*']);
   const intro = 'Mở đầu chưa đặt tên.';
+  let form;
   try {
     await page.typeInBody(intro);
     await page.click(SAVE);
+    await wire.heldAnswer();
+    form = await pickLocalForm(page, 2);
+    check(initial && form && initial !== form && wire.count('PUT','/tags') === 0,
+      'a newer choice while waiting for create stays local');
+    await wire.releaseAnswer();
     await page.waitFor("document.querySelector('#tags-retry')", 'only metadata failed');
     const id = await page.eval("location.pathname.split('/').pop()");
     check((await page.draft(id)).document.source === intro && await page.body() === intro &&
       await page.eval(`document.querySelector('#work-tags-form-select').value === ${JSON.stringify(form)}`),
       'failed tag save keeps persisted body and selection');
+    wire.holdResponse = {method:'PUT',suffix:'/tags'};
     await page.click('#tags-retry');
-    await page.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'tag retry');
+    await wire.heldAnswer();
+    await pickLocalForm(page, 0);
+    await wire.releaseAnswer();
+    await page.waitFor("document.querySelector('#work-info[data-tag-status=unsaved]') && document.querySelector('#work-tags-form-select').value === ''",
+      'older tag ACK cannot overwrite a newer removal');
+    await pickLocalForm(page, 2);
+    await page.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'confirmed form matches the retry');
     check(wire.count('POST','/drafts') === 1 && wire.count('PUT','/tags') === 2 &&
       (await page.draft(id)).version === 1, 'tag retry neither recreates nor rewrites text');
   } finally {
@@ -774,7 +833,18 @@ async function localStructure(page, { args, check }) {
   await replaceSource(page, original);
   const item = '#outline-jump-' + prefix.length;
   await page.waitFor(`document.querySelector('${item}')?.textContent === 'Bến cũ'`, 'chapter row');
+  await page.click('#editor-panel-outline .outline-fold');
+  check(await page.eval(`!document.querySelector('#outline-jump-${original.indexOf('### Thơ')}').checkVisibility()`),
+    'collapse hides only descendants');
+  await page.click('#editor-panel-outline .outline-fold');
   await page.eval(`document.querySelector('${item}').focus()`);
+  await page.send('Input.dispatchKeyEvent', {type:'rawKeyDown', key:'F2', code:'F2', windowsVirtualKeyCode:113});
+  await page.send('Input.dispatchKeyEvent', {type:'keyUp', key:'F2', code:'F2', windowsVirtualKeyCode:113});
+  await page.waitFor("document.activeElement.id === 'outline-name'", 'rename field focused');
+  await page.send('Input.insertText', {text:'Không giữ'});
+  await page.key('Escape');
+  check(await page.body() === original, 'cancel rename is byte-preserving');
+  await page.waitFor(`document.activeElement.id === '${item.slice(1)}'`, 'cancel returns to chapter');
   await page.key('ArrowDown', 1);
   check(await page.body() === moved, 'Alt+Down moves the full subtree, preserving link, poem and blanks');
   await selectSource(page, 0);
@@ -782,6 +852,38 @@ async function localStructure(page, { args, check }) {
   check(await page.body() === original, 'one Undo restores original chapter order and bytes');
   await page.key('z',page.mod | 8);
   check(await page.body() === moved, 'one Redo restores the move');
+  await dragBefore(page, moved.indexOf('## Bến cũ'), prefix.length);
+  check(await page.body() === original, 'mouse drag reorders whole chapters without changing the nested poem');
+  await selectSource(page, 0);
+  await page.key('z', page.mod);
+  check(await page.body() === moved, 'one Undo after drag');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  await touchChoice(page, '#outline-more-' + moved.indexOf('## Bến cũ'));
+  await page.waitFor("document.querySelector('.outline-actions')", 'touch opens the chapter actions');
+  await touchChoice(page, '.outline-actions button:nth-last-child(2)');
+  await page.waitFor(`${SOURCE} === ${JSON.stringify(original)}`, 'touch move up preserves the subtree');
+  await touchChoice(page, '#outline-more-' + prefix.length);
+  await page.waitFor("document.querySelector('.outline-actions')", 'touch opens rename');
+  await touchChoice(page, '.outline-actions button:first-child');
+  await page.waitFor("document.activeElement.id === 'outline-name'", 'rename ready');
+  await page.send('Input.insertText', {text:'Bến mới'});
+  await page.key('Enter');
+  check(await page.body() === original.replace('Bến cũ','Bến mới'), 'outline rename updates only the heading');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  await twoFrames(page);
+  await selectSource(page, 0);
+  await page.key('z', page.mod);
+  check(await page.body() === original, 'one Undo after rename');
+  await page.key('z', page.mod);
+  check(await page.body() === moved, 'one Undo after touch move');
+  await selectSource(page, 3);
+  await page.click('#md-heading-tool');
+  await page.waitFor("document.querySelector('#md-choice-1[aria-checked=true]')", 'first H1 selected as title');
+  await page.click('#md-choice-2');
+  await page.waitFor("document.querySelector('.vk-title-loss button')", 'author can restore a demoted title');
+  check(await page.body() === '#' + moved, 'changing the first H1 keeps its text');
+  await page.click('.vk-title-loss button');
+  check(await page.body() === moved, 'restore title is the same single history step');
   await selectSource(page, moved.indexOf('## Sáng'), moved.indexOf('Gió mới') + 2);
   await page.waitFor("document.querySelector('#md-heading-tool')?.textContent.includes('Nhiều kiểu')", 'mixed selection');
   await page.click('#md-heading-tool');
@@ -801,6 +903,11 @@ async function localStructure(page, { args, check }) {
     getComputedStyle(document.querySelector('#draft-read-content h2')).fontSize === '24px' &&
     getComputedStyle(document.querySelector('#draft-read-content h3')).fontSize === '20px'`), 'private order and heading sizes follow the saved revision');
   await page.capture('draft-read-outline-1440');
+  const width = await page.eval("document.querySelector('#draft-read-content').getBoundingClientRect().width");
+  await page.click('.vk-read-rail button');
+  check(await page.eval(`!document.querySelector('.vk-read-rail a').checkVisibility() &&
+    document.querySelector('#draft-read-content').getBoundingClientRect().width === ${width}`), 'folding keeps the reading measure');
+  await page.click('.vk-read-rail button');
   await page.click('.vk-read-rail a[href="#muc-2"]');
   await page.waitFor("location.hash === '#muc-2' && document.activeElement.id === 'muc-2'", 'jump into the first chapter');
   await page.click('.vk-read-rail a[href="#muc-3"]');
@@ -809,11 +916,17 @@ async function localStructure(page, { args, check }) {
   await page.waitFor(`location.pathname === '${path}/read' && location.hash === '' && scrollY < 2`,'Back restores the reading position in one step');
   await page.viewport(320,900);
   await page.eval("document.documentElement.dataset.theme = 'dark'; document.documentElement.style.fontSize = '200%'");
-  await page.click('#read-toc-open');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await touchChoice(page, '#read-toc-open');
   await page.waitFor("document.querySelector('#read-toc-sheet:modal')", 'mobile reading sheet');
   check(await page.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#read-toc-sheet').scrollWidth <= innerWidth"), 'no scroll across at 320/200%');
+  check(await page.eval(`matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    !document.querySelector('#read-toc-sheet').getAnimations().length`), 'no sheet animation in reduced motion');
   await page.capture('draft-read-outline-dark-320-200');
-  await page.click('#read-toc-sheet a[href="#muc-4"]');
+  await touchChoice(page, '#read-toc-sheet a[href="#muc-4"]');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
   await page.waitFor("!document.querySelector('#read-toc-sheet[open]') && document.activeElement.id === 'muc-4'", 'touch choice closes and focuses section');
 }
 

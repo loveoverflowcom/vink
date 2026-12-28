@@ -2562,9 +2562,18 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 /* Six full targets still share one row on a 320px screen. */
 @media (max-width: 22.5rem) {
   .vk-md-toolbar:has(#image-entry) {
+    /* Borrow the paper inset, including with a non-overlay scrollbar. */
+    inline-size: max-content;
+    max-inline-size: calc(100% + 24px);
+    margin-inline: -12px;
     gap: 0;
-    padding-inline: 4px;
+    padding-inline: 2px;
   }
+  .vk-md-toolbar:has(#image-entry) .vk-md-heading-wrap #md-heading-tool {
+    padding-inline: 0;
+    font-size: 0.8125rem;
+  }
+  .vk-md-toolbar:has(#image-entry) #md-heading-tool .vk-ui-icon { inline-size: 14px; }
 }
 
 .vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find, #image-entry) {
@@ -2620,6 +2629,15 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   #md-heading-tool .style-short { display: inline; }
   #md-heading-tool .style-long { display: none; }
   .vk-md-toolbar .vk-md-heading-wrap #md-heading-tool { padding-inline: 2px; }
+}
+:where(.vk-md-heading-menu,.vk-title-loss,.vk-editor-outline__nav,.vk-read-rail,.vk-read-mobile) button:not(.vk-ui-button) {
+  appearance: none;
+  font: inherit;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 .vk-md-heading-menu, .outline-actions {
   display: grid;
@@ -3037,11 +3055,20 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 .outline-title .vk-ui-button { font: 600 1.375rem/1.35 var(--vk-font-reading); color: var(--vk-on-surface); }
 .outline-title > button { display: block; color: var(--vk-primary); }
 .outline-fold { display: grid; place-items: center; flex: 0 0 var(--fold); }
-.outline-fold[aria-expanded=false] { rotate: -90deg; }
+.outline-fold[aria-expanded=false] .vk-ui-icon { rotate: -90deg; }
 .vk-editor-outline__nav small, .outline-total { font-size: 0.75rem; color: var(--vk-on-surface-variant); }
 .outline-total, .outline-actions button { display: flex; justify-content: space-between; }
 .outline-total { margin-block: 8px; }
-.outline-more { inline-size: 34px; text-align: center; flex-shrink: 0; }
+.vk-editor-outline__nav .outline-more { display: grid; place-items: center; inline-size: 34px; flex-shrink: 0; }
+.vk-editor-outline__nav :is(.outline-more,#outline-append,.outline-title > button):hover {
+  background: var(--vk-surface-container-high);
+}
+.vk-editor-outline__nav #outline-append {
+  padding: 6px 8px;
+  color: var(--vk-primary);
+  font-weight: 500;
+  min-block-size: 44px;
+}
 .outline-count { inline-size: 34px; margin-inline-end: -34px; text-align: center; }
 @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
   .outline-row[draggable=true]:not(:hover,:focus-within) .outline-more { opacity: 0; }
@@ -3049,7 +3076,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 @media (hover: none), (pointer: coarse), (max-width: 1023px) {
   .vk-editor-outline { --row-height: 44px; --fold: 32px; }
-  .outline-more { inline-size: 44px; }
+  .vk-editor-outline__nav .outline-more { inline-size: 44px; }
   .outline-count { margin-inline-end: 0; }
   .outline-row[draggable=true] { -webkit-user-drag: none; cursor: auto; }
 }
