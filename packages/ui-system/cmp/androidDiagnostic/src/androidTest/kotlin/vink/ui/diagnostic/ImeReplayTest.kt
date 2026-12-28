@@ -1,5 +1,6 @@
 package vink.ui.diagnostic
 
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -50,7 +51,12 @@ class ImeReplayTest {
     ).assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, value.selection))
 
     private fun open() {
-        ui.runOnIdle { ui.activity.model.update("ime") { it.copy(entry = "composition.interaction", scenario = "ime") } }
+        ui.runOnIdle {
+            // Keep the focused view's InputConnection for replay, but prevent a second IME
+            // from sending finishComposingText between our synthetic keystrokes.
+            ui.activity.window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            ui.activity.model.update("ime") { it.copy(entry = "composition.interaction", scenario = "ime") }
+        }
     }
 
     @Test fun everyCaseReachesItsHandWrittenResultThroughTheInputConnection() {
@@ -78,18 +84,20 @@ class ImeReplayTest {
     @Test fun compositionSurvivesThemeAndRecreationKeepsTheCommittedStanza() {
         open()
         val area = ui.onNodeWithTag("ime-area")
-        area.performScrollTo().performClick()
+        area.performScrollTo().performClick().assertIsFocused()
         area.performTextInputSelection(TextRange(IME_SEED.length))
         ui.waitForIdle()
         val ic = connection()
         ui.runOnUiThread { ic.commitText("\n\n", 1) }
-        for (frame in listOf("t", "th", "tho", "thơ")) ui.runOnUiThread { ic.setComposingText(frame, 1) }
-        ui.waitForIdle()
-        val end = IME_SEED.length + 5
-        ui.onNodeWithTag("ime-probe").assertTextContains("đang soạn ${end - 3}–$end «thơ»", substring = true)
+        val start = IME_SEED.length + 2
+        for (frame in listOf("t", "th", "tho", "thơ")) {
+            ui.runOnUiThread { ic.setComposingText(frame, 1) }
+            ui.onNodeWithTag("ime-probe").assertTextContains("đang soạn $start–${start + frame.length} «$frame»", substring = true)
+        }
+        val end = start + "thơ".length
         // Theme is a host utility: the area keeps its owner, so the composition is still there.
         ui.onNodeWithText("Đổi sáng/tối").performScrollTo().performClick()
-        ui.onNodeWithTag("ime-probe").assertTextContains("đang soạn ${end - 3}–$end «thơ»", substring = true)
+        ui.onNodeWithTag("ime-probe").assertTextContains("đang soạn $start–$end «thơ»", substring = true)
         // TextFieldValue.Saver keeps text and selection, not composition: “thơ” stays as committed text.
         ui.activityRule.scenario.recreate()
         area.holds(TextFieldValue("$IME_SEED\n\nthơ", TextRange(end)))
