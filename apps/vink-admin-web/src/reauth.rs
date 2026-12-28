@@ -55,6 +55,7 @@ impl Reauth {
         if self.open.get_untracked() {
             return;
         }
+        self.session.waiting.set(self.session.principal());
         self.retry
             .set_value(self.session.principal().map(|principal| (principal, retry)));
         self.task.set(task.to_owned());
@@ -64,9 +65,20 @@ impl Reauth {
     }
 
     pub(crate) fn close(self) {
+        self.session.waiting.set(None);
         self.retry.set_value(None);
         self.in_flight.set(false);
         self.open.set(false);
+    }
+
+    pub(crate) fn finish(self) {
+        let retry = self.retry.write_value().take();
+        self.close();
+        if let Some((principal, retry)) = retry
+            && self.session.principal().as_deref() == Some(&principal)
+        {
+            retry.run(());
+        }
     }
 }
 
@@ -74,20 +86,13 @@ impl Reauth {
 #[component]
 pub fn ReauthDialog() -> impl IntoView {
     let reauth = Reauth::get();
-    let session = AdminSession::get();
-    let done = move |_| {
-        let retry = reauth.retry.write_value().take();
-        reauth.close();
-        if let Some((principal, retry)) = retry
-            && session.principal().as_deref() == Some(&principal)
-        {
-            retry.run(());
-        }
-    };
+    // Unmount the secret inputs on expiry but keep the confirmed action and its owner.
+    let visible = Memo::new(move |_| reauth.open.get() && !reauth.session.expired());
+    let done = move |_| reauth.finish();
     view! {
         <Dialog
             id="reauth-dialog"
-            open=reauth.open
+            open=visible
             role=DialogRole::Dialog
             title=Signal::derive(move || match reauth.step.get() {
                 Step::Password => "Xác thực lại",
@@ -99,7 +104,7 @@ pub fn ReauthDialog() -> impl IntoView {
             block_dismiss=reauth.in_flight
             on_dismiss=move |_: DismissReason| reauth.close()
         >
-            {move || reauth.open.get().then(|| view! {
+            {move || visible.get().then(|| view! {
                 <TwoStepSignIn id="reauth" in_flight=reauth.in_flight on_signed_in=done
                     dialog=InDialog {
                         on_cancel: Callback::new(move |_| reauth.close()),

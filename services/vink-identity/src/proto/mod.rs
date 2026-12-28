@@ -304,6 +304,10 @@ impl TryFrom<rpc_pb::SignInCompleteRequest> for SignInCompleteRequest {
 
     fn try_from(req: rpc_pb::SignInCompleteRequest) -> Result<Self, Self::Error> {
         Ok(Self {
+            staff_credential: req
+                .staff_credential
+                .map(|c| req_credential(Some(c)))
+                .transpose()?,
             challenge: req_bounded(req.challenge)?,
             code: req_bounded(req.code)?,
             purpose: parse_purpose(req.purpose)?,
@@ -501,7 +505,7 @@ impl TryFrom<rpc_pb::RegisterPasswordRequest> for RegisterPasswordRequest {
             email: opt_bounded(req.email)?,
             challenge: opt_bounded(req.challenge)?,
             code: opt_bounded(req.code)?,
-            username: req_bounded(req.username)?,
+            username: opt_bounded(req.username)?,
             password: req_bounded(req.password)?,
             registration_token: opt_bounded(req.registration_token)?,
         })
@@ -533,12 +537,28 @@ impl From<&RegisterPasswordResponse> for rpc_pb::RegisterPasswordResponse {
     }
 }
 
+impl TryFrom<rpc_pb::StaffReauthenticationRequest>
+    for crate::contract::StaffReauthenticationRequest
+{
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::StaffReauthenticationRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            credential: req_credential(req.credential)?,
+            password: req_bounded(req.password)?,
+            email: opt_bounded(req.email)?,
+            username: opt_bounded(req.username)?,
+        })
+    }
+}
+
 impl TryFrom<rpc_pb::SignInPasswordRequest> for SignInPasswordRequest {
     type Error = ContractError;
 
     fn try_from(req: rpc_pb::SignInPasswordRequest) -> Result<Self, Self::Error> {
         Ok(Self {
-            username: req_bounded(req.username)?,
+            email: opt_bounded(req.email)?,
+            username: opt_bounded(req.username)?,
             password: req_bounded(req.password)?,
             purpose: parse_purpose(req.purpose)?,
         })

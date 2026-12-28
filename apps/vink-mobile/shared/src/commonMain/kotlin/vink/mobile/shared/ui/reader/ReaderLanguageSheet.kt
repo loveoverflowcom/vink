@@ -25,6 +25,7 @@ import vink.ui.ButtonVariant
 import vink.ui.ChoiceOption
 import vink.ui.DialogKind
 import vink.ui.DismissPolicy
+import vink.ui.IconName
 import vink.ui.RadioVariant
 import vink.ui.TextTone
 import vink.ui.VinkButton
@@ -129,6 +130,7 @@ internal fun ReaderLanguageSheet(
                         onPress = onRetrySave,
                         variant = ButtonVariant.Text,
                         state = if (state.isSaving) ActionState.Disabled() else ActionState.Enabled,
+                        leading = IconName.Refresh,
                     )
                 }
             }

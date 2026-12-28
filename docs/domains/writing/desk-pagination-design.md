@@ -10,8 +10,8 @@ Quiet Lavender và shared primitives. `fidelity: NO_APPROVED_REFERENCE`; không 
 Screen #desk — tìm lại và viết tiếp
   Region #heading — Bàn viết, Tạo bản thảo
   Region #drafts
-    Region #draft-controls — tìm tiêu đề, Recent/Title, Tải lại
-      Row #draft-tools — Trạng thái, Sắp xếp
+    Region #draft-controls — tìm tiêu đề và chọn thứ tự chỉ ở Đã đăng
+      Row #draft-tools — chỉ ở Đã đăng. Bản nháp luôn dùng recent
     Region #draft-scope — phạm vi toàn bộ bản thảo; số mục đang hiển thị
     Region #draft-results — các hàng theo thứ tự server, key=work_id
     Region #draft-continuation — Tải thêm / thử lại / hết / xem phần tiếp

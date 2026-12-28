@@ -171,6 +171,7 @@ enum TextControl {
     Field {
         kind: TextKind,
         native_required: bool,
+        inputmode: Option<&'static str>,
     },
     Area {
         rows: u16,
@@ -343,6 +344,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                 TextControl::Field {
                     kind,
                     native_required,
+                    ..
                 } => (kind.value(), p.required && native_required),
                 TextControl::Otp => ("text", false),
                 _ => ("search", false),
@@ -356,7 +358,11 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                         if is_password && revealed.get() { "text" } else { kind }
                     }
                     name=p.name
-                    inputmode=(control == TextControl::Otp).then_some("numeric")
+                    inputmode=match control {
+                        TextControl::Otp => Some("numeric"),
+                        TextControl::Field { inputmode, .. } => inputmode,
+                        _ => None,
+                    }
                     enterkeyhint=(control == TextControl::Search).then_some("search")
                     spellcheck=(control == TextControl::Search).then_some("false")
                     maxlength=p.max_length
@@ -697,6 +703,9 @@ pub fn TextField(
     native_required: bool,
     #[prop(optional, into)] mode: Signal<FieldMode>,
     #[prop(optional)] kind: TextKind,
+    /// Virtual keyboard hint independent of HTML type and its validation.
+    #[prop(optional)]
+    inputmode: Option<&'static str>,
     #[prop(optional)] variant: FieldVariant,
     #[prop(optional, into)] placeholder: Option<String>,
     #[prop(optional, into)] autocomplete: Option<String>,
@@ -719,6 +728,7 @@ pub fn TextField(
 ) -> impl IntoView {
     let control = TextControl::Field {
         kind,
+        inputmode,
         native_required,
     };
     text_field(TextParts {
@@ -2105,10 +2115,13 @@ mod tests {
 /// Its value is never a trusted identity or authority; the receiving application validates it.
 #[component]
 pub fn HiddenField(
-    #[prop(into)] name: String,
+    /// Omit the name for an autocomplete hint that must not participate in form submission.
+    #[prop(optional, into)]
+    name: Option<String>,
     #[prop(into)] value: Signal<String>,
+    #[prop(optional, into)] autocomplete: Option<String>,
 ) -> impl IntoView {
-    view! { <input type="hidden" name=name value=move || value.get() /> }
+    view! { <input type="hidden" name=name value=move || value.get() autocomplete=autocomplete /> }
 }
 
 #[cfg(test)]
@@ -2206,6 +2219,18 @@ mod segmented_tests {
 mod native_form_tests {
     use super::*;
     use crate::tests::render;
+    #[test]
+    fn an_autocomplete_hint_has_no_submission_name() {
+        let html = render(|| {
+            view! {
+                <HiddenField autocomplete="username" value=Signal::stored("@minh".to_string()) />
+            }
+            .into_any()
+        });
+        assert!(html.contains(r#"autocomplete="username""#) && html.contains(r#"value="@minh""#));
+        assert!(!html.contains(" name="));
+    }
+
     #[test]
     fn native_get_fields_preserve_names_values_and_selected_state() {
         let html = render(|| {

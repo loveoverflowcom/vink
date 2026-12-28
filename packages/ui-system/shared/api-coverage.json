@@ -229,7 +229,7 @@
       "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "RadioGroup",
       "entry": "field.radio",
-      "consumer": "apps/vink-web/src/appearance.rs"
+      "consumer": "apps/vink-web/src/pages/publication.rs"
     },
     {
       "renderer": "leptos",
@@ -763,8 +763,8 @@
     },
     {
       "renderer": "cmp",
-      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
-      "symbol": "WorkCard",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/WorkRow.kt",
+      "symbol": "WorkRow",
       "entry": "screen.explore"
     },
     {
@@ -1060,22 +1060,22 @@
       {
         "owner": "apps/vink-web/src/shell/language.rs",
         "reason": "Vị trí nút theo rail và khổ màn, trạng thái radio, cuộn trong hộp thoại ngôn ngữ.",
-        "families": ".vk-language-trigger .vk-language-settings .vk-language-dialog .vk-language-choice .vk-language-mark"
+        "families": ".ms-auto .vk-language-choice .vk-language-dialog .vk-language-mark .vk-language-settings .vk-language-trigger"
       },
       {
         "owner": "apps/vink-web/src/pages/legal.rs",
         "reason": "Trang chính sách, khối Về Vink và liên kết pháp lý: hàng ghép, bảng nhãn–giá trị và bố cục theo khổ màn.",
-        "families": ".vk-about .vk-about__chevron .vk-about__intro .vk-about__links .vk-auth-legal .vk-legal .vk-legal__facts .vk-legal__header .vk-legal__home .vk-legal__next .vk-legal__pending .vk-legal__section .vk-legal__summary .vk-legal__text .vk-legal__top .vk-settings-about__title"
+        "families": ".vk-about .vk-about__intro .vk-about__links .vk-auth-legal .vk-legal .vk-legal__facts .vk-legal__header .vk-legal__home .vk-legal__next .vk-legal__pending .vk-legal__section .vk-legal__summary .vk-legal__text .vk-legal__top"
       },
       {
         "owner": "apps/vink-web/src/account.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#account-session #auth-card #language-mobile #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-appearance-card .vk-auth-entry .vk-auth-exit .vk-mod-entry .vk-muted"
+        "families": "#account-session #auth-card #language-mobile #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-auth-entry .vk-auth-exit .vk-mod-entry .vk-muted"
       },
       {
         "owner": "apps/vink-web/src/account/forms.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#google-confirm-form #google-sign-in #pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-alternatives .vk-auth-brand .vk-auth-divider .vk-auth-forgot .vk-auth-heading .vk-auth-lead .vk-auth-note .vk-auth-note__body .vk-auth-stepper .vk-auth-stepper__bar .vk-auth-title .vk-auth-title-row .vk-code-context .vk-code-expiry .vk-google-confirm .vk-google-confirm__exit .vk-google-mark .vk-reader-auth-lead"
+        "families": "#google-confirm-form #google-sign-in #pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings--groups .vk-auth-account-switch .vk-auth-alternatives .vk-auth-brand .vk-auth-divider .vk-auth-forgot .vk-auth-heading .vk-auth-lead .vk-auth-note .vk-auth-note__body .vk-auth-stepper .vk-auth-stepper__bar .vk-auth-title .vk-auth-title-row .vk-code-context .vk-code-expiry .vk-google-confirm .vk-google-confirm__exit .vk-google-mark .vk-reader-auth-lead"
       },
       {
         "owner": "apps/vink-web/src/account/forms/deletion.rs",
@@ -1090,7 +1090,7 @@
       {
         "owner": "apps/vink-web/src/appearance.rs",
         "reason": "Cỡ chữ gốc và icon theo thiết lập giao diện.",
-        "families": ".vk-account-avatar .vk-appearance-region .vk-appearance-row .vk-nav-account-avatar"
+        "families": ".vk-account-avatar .vk-appearance-row .vk-nav-account-avatar"
       },
       {
         "owner": "apps/vink-web/src/document.rs",
@@ -1150,7 +1150,7 @@
       {
         "owner": "apps/vink-web/src/notifications/device.rs",
         "reason": "Trạng thái đọc và bố cục mục thông báo.",
-        "families": "#device-push-recheck #device-push-switch .vk-notif-device .vk-notif-device__guide .vk-notif-device__status .vk-notif-settings"
+        "families": "#device-push-recheck #device-push-switch .vk-notif-device .vk-notif-device__guide .vk-notif-device__status"
       },
       {
         "owner": "apps/vink-web/src/notifications/inbox.rs",
@@ -1200,7 +1200,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk/works.rs",
         "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
-        "families": "#draft-results #draft-scope #draft-search-help #draft-status-trigger .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-panel .vk-desk-tabs .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-tools .vk-draft-tools__pair .vk-drafts-region"
+        "families": "#draft-results #draft-scope #draft-search-help #draft-status-trigger .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-panel .vk-desk-tabs .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-tools .vk-draft-tools__pair .vk-drafts-region .vk-ui-visually-hidden"
       },
       {
         "owner": "apps/vink-web/src/pages/desk_review.rs",
@@ -1268,9 +1268,14 @@
         "families": "#reader-return .vk-public-row .vk-reader-endorsement .vk-reader-page .vk-reader__header"
       },
       {
+        "owner": "apps/vink-web/src/pages/profile/browser/handle.rs",
+        "reason": "Canh biểu tượng với chữ trong liên kết địa chỉ tác giả.",
+        "families": ".vk-handle-link"
+      },
+      {
         "owner": "apps/vink-web/src/pages/profile.rs",
         "reason": "Nhãn trường, vùng nhập và trạng thái hiển thị hồ sơ.",
-        "families": "#settings-link .vk-account-link"
+        "families": ".vk-account-hero__actions .vk-account-link"
       },
       {
         "owner": "apps/vink-web/src/pages/profile/browser.rs",
@@ -1310,12 +1315,12 @@
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/list.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#saved-explanation #saved-initial #saved-preview #saved-profile-link #saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta"
+        "families": "#saved-explanation #saved-initial #saved-list #saved-profile-link #saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__excerpt .vk-saved-row__fact .vk-saved-row__meta"
       },
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#recent-next #recent-prev #recent-works .vk-library .vk-library-body .vk-library-byline .vk-library-card .vk-library-empty .vk-library-excerpt .vk-library-eyebrow .vk-library-form .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
+        "families": "#recent-next #recent-prev #recent-works .vk-library .vk-library-byline .vk-library-card .vk-library-empty .vk-library-excerpt .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/draft_read.rs",
@@ -1380,7 +1385,7 @@
       {
         "owner": "packages/ui-system/leptos/src/field.rs",
         "reason": "Control native, placeholder, nhãn và trạng thái validation.",
-        "families": ".vk-ui-choice__input .vk-ui-choice__label .vk-ui-choice__target .vk-ui-field .vk-ui-field--underline .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-group .vk-ui-group--segmented .vk-ui-input .vk-ui-input--area .vk-ui-link .vk-ui-radio-tile .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__target"
+        "families": ".vk-ui-choice--switch .vk-ui-choice__input .vk-ui-choice__target .vk-ui-field .vk-ui-field--underline .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-group--segmented .vk-ui-input .vk-ui-input--area .vk-ui-link .vk-ui-radio-tile .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__target"
       },
       {
         "owner": "packages/ui-system/leptos/src/layout.rs",
@@ -1429,8 +1434,8 @@
       },
       {
         "owner": "apps/vink-web/src/appearance.rs",
-        "reason": "Cỡ chữ gốc và icon theo thiết lập giao diện.",
-        "families": ":root[data-text=\"125\"] :root[data-text=\"200\"] [data-appearance-icon=\"palette\"]"
+        "reason": "Cỡ chữ gốc theo thiết lập giao diện.",
+        "families": ":root[data-text=\"125\"] :root[data-text=\"200\"]"
       },
       {
         "owner": "apps/vink-web/src/account.rs",

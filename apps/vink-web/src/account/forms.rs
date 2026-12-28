@@ -1314,7 +1314,7 @@ fn EmailSignIn(
 pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
     let session = Session::current();
     view! {
-        <section class="vk-account-settings grid w-full min-w-0 gap-vk-2" aria-labelledby="account-settings-title">
+        <section class="vk-account-settings vk-account-settings--groups grid w-full min-w-0" aria-labelledby="account-settings-title">
             <div class="vk-account-settings__list">
             <Show when=move || session.profile_scope.with(Option::is_some)>
                 <Link attr:id="profile-privacy-link" attr:data-profile-return="true" attr:class="vk-account-setting-row vk-account-setting-link"
@@ -1342,9 +1342,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
             <crate::notifications::NotificationSettings />
             <crate::pages::legal::AboutSettings />
             {(!fixture).then(|| view! {
-                <div class="vk-account-settings__session">
-                    <SignOut epoch in_settings=true />
-                </div>
+                <SignOut epoch in_settings=true />
             })}
         </section>
     }
@@ -1396,7 +1394,7 @@ pub(super) fn SignOut(epoch: u64, #[prop(optional)] in_settings: bool) -> impl I
     let now = use_clock();
     let state = session.action(Operation::SignOut, now);
     view! {
-        <div class="vk-account-actions">
+        <div class=if in_settings { "vk-account-settings__list" } else { "vk-account-actions" }>
             <Button id="sign-out"
                 variant=if in_settings { ButtonVariant::Text } else { ButtonVariant::Tonal }
                 attr:class=in_settings.then_some("vk-account-setting-action")

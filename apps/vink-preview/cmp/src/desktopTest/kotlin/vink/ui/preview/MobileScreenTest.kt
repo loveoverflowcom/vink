@@ -5,12 +5,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.test.*
 import vink.ui.*
 
@@ -79,15 +86,41 @@ class MobileScreenTest {
         onNodeWithText("1.200.000", useUnmergedTree = true).assertExists()
         onNodeWithText("Bản sửa đang chờ duyệt").assertHeightIsAtLeast(48.dp).performClick()
         assertTrue(events.last().contains("#review/street"))
+        onNodeWithContentDescription("Lọc và sắp xếp").performClick()
+        onNodeWithText("Tên A–Z").performClick()
+        onNodeWithText("Xong").performClick()
         onNodeWithText("Bản nháp 3").performClick().assertIsSelected()
         onNodeWithContentDescription("Tìm").assertDoesNotExist()
         onNodeWithContentDescription("Lọc và sắp xếp").assertDoesNotExist()
-        onNodeWithContentDescription("Sắp xếp").assertExists()
+        onNodeWithContentDescription("Sắp xếp").assertDoesNotExist()
+        onNodeWithText("Chưa có bản công khai").assertDoesNotExist()
+        val latest = onNodeWithText("Chợ Đồng Xuân lúc bốn giờ").fetchSemanticsNode()
+        val oldest = onNodeWithText("Bản nháp mới").fetchSemanticsNode()
+        assertTrue(latest.positionInRoot.y < oldest.positionInRoot.y)
         onNodeWithContentDescription("0 Thấm").assertDoesNotExist()
         onNodeWithText("Không được duyệt").performClick()
         assertTrue(events.last().contains("#review/letter"))
         onNodeWithText("Viết").performClick()
         assertTrue(events.last().contains("#screen.editor/default"))
+    }
+
+    @Test fun draftTabOpensWithoutToolsInTheMobileHost() {
+        val out = File(System.getProperty("vink.captures") ?: "build/captures", "desk").apply { mkdirs() }
+        for (theme in MobileMatrix.themes) for (scale in MobileMatrix.scales) {
+            runDesktopComposeUiTest(390, 844) {
+                val model = PreviewModel(PreviewConfig(entry = "screen.desk", theme = theme,
+                    textScale = scale, motion = MotionPreference.Reduce))
+                setContent { DiagnosticHost(model) }
+                onNodeWithText("Bản nháp 3").performClick().assertIsSelected()
+                onNodeWithContentDescription("Sắp xếp").assertDoesNotExist()
+                onNodeWithContentDescription("Lọc và sắp xếp").assertDoesNotExist()
+                onNodeWithText("Chợ Đồng Xuân lúc bốn giờ").assertIsDisplayed()
+                onRoot().performMouseInput { moveTo(Offset(1f, 1f)) }
+                waitForIdle()
+                val name = "drafts--${theme.value}--390--text${(scale * 100).toInt()}.png"
+                ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(out, name))
+            }
+        }
     }
 
     @Test fun publishedSearchRestoresTheSubmittedQueryOnlyInsideSearch() = runComposeUiTest {
@@ -104,6 +137,50 @@ class MobileScreenTest {
         onNodeWithText("Cái ấm sứt vòi").assertDoesNotExist()
         onNodeWithContentDescription("Xóa chữ").performClick()
         onNodeWithText("Cái ấm sứt vòi").assertExists()
+    }
+
+    @Test fun deskSearchTakesFocusOnlyWhenTheReaderOpensIt() = runComposeUiTest {
+        // A focused field raises the touch keyboard, which covers the only action at large text.
+        mount("desk", "no-results")
+        val field = onNode(hasSetTextAction())
+        field.assertIsNotFocused()
+        onNodeWithText("Xóa tìm kiếm").performScrollTo().performClick()
+        field.assertIsNotFocused()
+        onNodeWithContentDescription("Về Bàn viết").performScrollTo().performClick()
+        onNodeWithContentDescription("Tìm").performClick()
+        field.assertIsFocused()
+        onNodeWithContentDescription("Về Bàn viết").performClick()
+        onNodeWithContentDescription("Tìm").performClick()
+        field.assertIsFocused()
+    }
+
+    @Test fun deskSearchKeepsTheTypingStateWhenTheHostIsRebuilt() = rebuildKeepsTyping("screen.desk")
+
+    @Test fun exploreSearchKeepsTheTypingStateWhenTheHostIsRebuilt() = rebuildKeepsTyping("screen.explore")
+
+    private fun rebuildKeepsTyping(screen: String) = runComposeUiTest {
+        val registry = mutableStateOf<SaveableStateRegistry?>(SaveableStateRegistry(null) { true })
+        setContent {
+            VinkTheme(VinkPreferences(motion = MotionPreference.Reduce)) {
+                registry.value?.let {
+                    CompositionLocalProvider(LocalSaveableStateRegistry provides it) {
+                        Column(Modifier.width(390.dp)) { ScreenRecipe(screen, "no-results") }
+                    }
+                }
+            }
+        }
+        // A system host saves first and removes the screen after, while the field still has focus.
+        fun rebuild() {
+            val saved = runOnIdle { registry.value!!.performSave().also { registry.value = null } }
+            runOnIdle { registry.value = SaveableStateRegistry(saved) { true } }
+            waitForIdle()
+        }
+        val field = onNode(hasSetTextAction())
+        rebuild()
+        field.assertIsNotFocused().performClick()
+        field.performTextReplacement("Mưa")
+        rebuild()
+        field.assertTextContains("Mưa").assertIsFocused()
     }
 
     @Test fun missingTitleOffersAnInsertionWithoutTouchingTheBody() = runComposeUiTest {

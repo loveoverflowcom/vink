@@ -19,9 +19,9 @@ use sqlx::PgPool;
 
 use crate::authority::{Authority, AuthorityError, Method, subject};
 use crate::contract::{
-    AuthenticationFactor, CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection,
+    AuthenticationFactor, Bounded, CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection,
     ContractError, CredentialPurpose, EmailChangeChallengeRequest, EmailChangeCompleteRequest,
-    EmailChangeResponse, IssuedSession, MAX_PASSWORD_BODY_BYTES, Operations,
+    EmailChangeResponse, IssuedSession, MAX_EMAIL_FIELD_BYTES, MAX_PASSWORD_BODY_BYTES, Operations,
     RegisterPasswordRejection, RegisterPasswordRequest, RegisterPasswordResponse,
     RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
     RevokeSessionResponse, SessionPurpose, SignInChallengeRequest, SignInCompleteRequest,
@@ -31,6 +31,7 @@ use crate::contract::{
 };
 use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress, RegistrationToken};
+use crate::identifier::RawIdentifier;
 use crate::outcome::{
     ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewSession, PasswordRegistrationError,
     PasswordSignInRejection, SignInOutcome, StaffSignInRejection, StaffSignInStart,
@@ -193,6 +194,10 @@ pub fn router(state: IdentityState) -> Router {
         .route("/identity/v1/password/reset/status", post(recovery::status))
         .route("/identity/v1/password/register", post(register_password))
         .route("/identity/v1/password/sign-in", post(sign_in_password))
+        .route(
+            "/identity/v1/password/staff-reauthentication",
+            post(staff_reauthentication),
+        )
         .route(
             "/identity/v1/account-deletion/challenges",
             post(deletion::start),
@@ -428,7 +433,12 @@ async fn sign_in_complete(
         let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
         let answer = if let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) {
             match authority
-                .complete_sign_in(&handle, &code, request.purpose)
+                .complete_sign_in(
+                    &handle,
+                    &code,
+                    request.purpose,
+                    request.staff_credential.as_ref().map(|c| c.expose()),
+                )
                 .await?
             {
                 SignInOutcome::Authenticated(session) => {
@@ -818,8 +828,11 @@ async fn register_password(
         .await?;
         let authority = &state.inner.authority;
         authority.require(Method::EmailCodeAndPassword)?;
-        let username = Username::parse(request.username.expose())
-            .map_err(|_| ContractError::InvalidUsername)?;
+        let username = request
+            .username
+            .as_ref()
+            .map(|raw| Username::parse(raw.expose()).map_err(|_| ContractError::InvalidUsername))
+            .transpose()?;
         let password = Password::parse(request.password.expose())
             .map_err(|_| ContractError::InvalidPassword)?;
 
@@ -833,7 +846,12 @@ async fn register_password(
                     })
                     .transpose()?;
                 match authority
-                    .complete_registration(&token, expected_email.as_ref(), &username, &password)
+                    .complete_registration(
+                        &token,
+                        expected_email.as_ref(),
+                        username.as_ref(),
+                        &password,
+                    )
                     .await?
                 {
                     Ok(session) => {
@@ -892,7 +910,7 @@ async fn register_password(
             let code = Code::parse(raw_code.expose()).ok_or(ContractError::InvalidCode)?;
 
             match authority
-                .register_password(&address, &handle, &code, &username, &password)
+                .register_password(&address, &handle, &code, username.as_ref(), &password)
                 .await?
             {
                 Ok(session) => {
@@ -945,16 +963,24 @@ async fn sign_in_password(
             )
             .await?;
         let authority = &state.inner.authority;
+        authority.require(Method::Password)?;
+        let identifier = identifier(request.email.as_ref(), request.username.as_ref())?
+            .ok_or(ContractError::InvalidIdentifier)?;
         let answer = if request.purpose == SessionPurpose::Staff {
-            staff_first_factor(authority, &request).await?
+            staff_first_factor(
+                authority
+                    .start_staff_sign_in(identifier, request.password.expose())
+                    .await?,
+            )?
         } else {
             match authority
-                .sign_in_password(request.username.expose(), request.password.expose())
+                .sign_in_password(identifier, request.password.expose())
                 .await?
             {
                 Ok(session) => {
                     tracing::info!(
                         purpose = session.credential.purpose().as_str(),
+                        identifier = identifier.kind(),
                         "password sign-in authenticated and session issued"
                     );
                     SignInPasswordResponse::Authenticated {
@@ -987,16 +1013,56 @@ async fn sign_in_password(
     .await
 }
 
-/// `password/sign-in` with `purpose: staff` (#747 Q14): only the first factor. A verified
-/// password mails a code and answers with its handle; it never issues a session.
-async fn staff_first_factor(
-    authority: &Authority,
-    request: &SignInPasswordRequest,
-) -> Result<SignInPasswordResponse, ContractError> {
-    match authority
-        .start_staff_sign_in(request.username.expose(), request.password.expose())
-        .await?
-    {
+/// The identifier of a password proof. Naming two is refused before anything is looked up, so it
+/// never spends an attempt.
+fn identifier<'a>(
+    email: Option<&'a Bounded<MAX_EMAIL_FIELD_BYTES>>,
+    username: Option<&'a Bounded<64>>,
+) -> Result<Option<RawIdentifier<'a>>, ContractError> {
+    RawIdentifier::at_most_one(email.map(Bounded::expose), username.map(Bounded::expose))
+        .map_err(|_| ContractError::InvalidIdentifier)
+}
+
+async fn staff_reauthentication(
+    State(state): State<IdentityState>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: crate::contract::StaffReauthenticationRequest =
+            wire::read_body_with_limit::<
+                crate::contract::StaffReauthenticationRequest,
+                rpc_pb::StaffReauthenticationRequest,
+                _,
+            >(&headers, body, MAX_PASSWORD_BODY_BYTES, TryInto::try_into)
+            .await?;
+        let identifier = identifier(request.email.as_ref(), request.username.as_ref())?;
+        let answer = staff_first_factor(
+            state
+                .inner
+                .authority
+                .start_staff_reauthentication(
+                    request.credential.expose(),
+                    identifier,
+                    request.password.expose(),
+                )
+                .await?,
+        )?;
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::SignInPasswordResponse::from,
+        ))
+    })
+    .await
+}
+
+fn staff_first_factor(start: StaffSignInStart) -> Result<SignInPasswordResponse, ContractError> {
+    match start {
+        StaffSignInStart::Rejected(StaffSignInRejection::CredentialRejected) => {
+            Err(ContractError::CredentialRejected)
+        }
         StaffSignInStart::SecondFactor { handle, expires_at } => {
             tracing::info!(challenge = %handle.id, "staff password verified; second factor mailed");
             Ok(SignInPasswordResponse::SecondFactorRequired {
@@ -1475,6 +1541,7 @@ mod tests {
             ContractError::InvalidUsername,
             ContractError::InvalidPassword,
             ContractError::UsernameTaken,
+            ContractError::InvalidIdentifier,
             ContractError::AccountDisabled,
         ] {
             let name = format!("error.{}.json", error.code());
@@ -2047,13 +2114,116 @@ mod tests {
 
         let reg_req: RegisterPasswordRequest =
             serde_json::from_value(fixture("password.register.request.json")).unwrap();
-        assert_eq!(reg_req.username.expose(), "author_01");
-        assert!(!format!("{reg_req:?}").contains("valid_password_123"));
+        assert_eq!(reg_req.username.as_ref().unwrap().expose(), "author_01");
+        let password_only: RegisterPasswordRequest =
+            serde_json::from_value(fixture("password.register.request.password_only.json"))
+                .unwrap();
+        assert!(password_only.username.is_none() && password_only.email.is_none());
+        for printed in [format!("{reg_req:?}"), format!("{password_only:?}")] {
+            for secret in ["valid_password_123", "author", "fixture-registration"] {
+                assert!(!printed.contains(secret), "{printed}");
+            }
+        }
 
         let sign_in_req: SignInPasswordRequest =
             serde_json::from_value(fixture("password.sign_in.request.json")).unwrap();
-        assert_eq!(sign_in_req.username.expose(), "author_01");
-        assert!(!format!("{sign_in_req:?}").contains("valid_password_123"));
+        assert_eq!(sign_in_req.username.as_ref().unwrap().expose(), "author_01");
+        let by_email: SignInPasswordRequest =
+            serde_json::from_value(fixture("password.sign_in.request.email.json")).unwrap();
+        assert_eq!(
+            by_email.email.as_ref().unwrap().expose(),
+            "author@example.test"
+        );
+        for printed in [format!("{sign_in_req:?}"), format!("{by_email:?}")] {
+            for secret in ["valid_password_123", "author"] {
+                assert!(!printed.contains(secret), "{printed}");
+            }
+        }
+    }
+
+    /// #1357 AC-02 and AC-05 without storage: which requests are refused before anything is
+    /// looked up, and that a malformed identifier still costs one Argon2 check.
+    #[tokio::test]
+    async fn password_identifiers_are_decided_before_storage() {
+        let store = crate::accounts::AccountStore::new(
+            outage_pool(),
+            crate::email_code::Policy::default(),
+            Default::default(),
+        );
+        let methods = crate::authority::MethodCapabilities {
+            email_code: true,
+            password: true,
+        };
+        // Longer than the usual test deadline: an unoptimized Argon2 check takes about 250 ms.
+        let state = IdentityState::with_deadline(
+            outage_pool(),
+            Authority::new_native(store, methods),
+            Some(CALLER),
+            WRITE_DEADLINE,
+        );
+        let router = router(state).layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })));
+        const SIGN_IN: &str = "/identity/v1/password/sign-in";
+        const DELETE: &str = "/identity/v1/account-deletion/confirm";
+        let operation = "018f3c2e-0000-7000-8000-00000000d001";
+        let deletion = |mut body: Value| {
+            body["method"] = "password".into();
+            body["operation_id"] = operation.into();
+            body
+        };
+        let staff = |mut body: Value| {
+            body["purpose"] = "staff".into();
+            body
+        };
+        let neither = json!({"password": "khong-tinh-luot-2026"});
+        let both = json!({
+            "email": "a@vi-du.vn", "username": "tac_gia", "password": "khong-tinh-luot-2026"
+        });
+        for (path, body) in [
+            (SIGN_IN, neither.clone()),
+            (SIGN_IN, both.clone()),
+            (SIGN_IN, staff(neither.clone())),
+            (SIGN_IN, staff(both.clone())),
+            (DELETE, deletion(neither)),
+            (DELETE, deletion(both)),
+        ] {
+            let (status, answer) = send(&router, post(path, &body.to_string())).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{path} {body}");
+            assert_eq!(answer, fixture("error.invalid_identifier.json"));
+        }
+        assert_eq!(crate::password::argon2_runs("khong-tinh-luot-2026"), 0);
+
+        for (index, field, value) in [
+            (0, "email", "khong-phai-email"),
+            (1, "email", "@"),
+            (2, "username", "có dấu"),
+        ] {
+            for (kind, path) in [("product", SIGN_IN), ("staff", SIGN_IN), ("delete", DELETE)] {
+                let password = format!("mat-khau-{kind}-{index}-2026");
+                let mut body = json!({ field: value, "password": password });
+                match kind {
+                    "staff" => body = staff(body),
+                    "delete" => body = deletion(body),
+                    _ => {}
+                }
+                let (status, answer) = send(&router, post(path, &body.to_string())).await;
+                if kind == "delete" {
+                    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+                    assert_eq!(code(&answer), "invalid_credentials");
+                } else {
+                    assert_eq!(status, StatusCode::OK);
+                    assert_eq!(
+                        answer,
+                        fixture("password.sign_in.rejected.invalid_credentials.json")
+                    );
+                }
+                assert_eq!(crate::password::argon2_runs(&password), 1, "{kind} {field}");
+            }
+        }
+        // One byte over the longest address never reaches the policy.
+        let long = json!({"email": "a".repeat(255), "password": "mat-khau-qua-dai-2026"});
+        let (status, answer) = send(&router, post(SIGN_IN, &long.to_string())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(code(&answer), "malformed_request");
     }
 
     #[tokio::test]
@@ -2225,6 +2395,7 @@ mod tests {
         );
         assert!(
             SignInCompleteRequest::try_from(rpc_pb::SignInCompleteRequest {
+                staff_credential: None,
                 challenge: Some("c".into()),
                 code: Some("000000".into()),
                 purpose: automation,
@@ -2236,6 +2407,7 @@ mod tests {
                 username: Some("author_01".into()),
                 password: Some("p".into()),
                 purpose: automation,
+                email: None,
             })
             .is_err()
         );
@@ -2342,6 +2514,7 @@ mod tests {
             check(
                 &format!("{name}.pb"),
                 &rpc_pb::SignInCompleteRequest {
+                    staff_credential: None,
                     challenge: Some(v["challenge"].as_str().unwrap().to_owned()),
                     code: Some(v["code"].as_str().unwrap().to_owned()),
                     purpose,
@@ -2443,6 +2616,17 @@ mod tests {
                 registration_token: None,
             },
         );
+        let password_only = fixture("password.register.request.password_only.json");
+        check(
+            "password.register.request.password_only.pb",
+            &rpc_pb::RegisterPasswordRequest {
+                password: password_only["password"].as_str().map(str::to_owned),
+                registration_token: password_only["registration_token"]
+                    .as_str()
+                    .map(str::to_owned),
+                ..Default::default()
+            },
+        );
         for name in [
             "password.register.authenticated",
             "password.register.rejected.username_taken",
@@ -2454,8 +2638,19 @@ mod tests {
                 &rpc_pb::RegisterPasswordResponse::from(&v),
             );
         }
+        let proof: crate::contract::StaffReauthenticationRequest =
+            serde_json::from_value(fixture("password.staff_reauthentication.json")).unwrap();
+        check(
+            "password.staff_reauthentication.pb",
+            &rpc_pb::StaffReauthenticationRequest {
+                credential: Some(proof.credential.expose().into()),
+                password: Some(proof.password.expose().into()),
+                ..Default::default()
+            },
+        );
         for (name, purpose) in [
             ("password.sign_in.request", None),
+            ("password.sign_in.request.email", None),
             (
                 "password.sign_in.request.staff",
                 Some(rpc_pb::SessionPurpose::Staff as i32),
@@ -2465,9 +2660,10 @@ mod tests {
             check(
                 &format!("{name}.pb"),
                 &rpc_pb::SignInPasswordRequest {
-                    username: Some(v["username"].as_str().unwrap().to_owned()),
+                    username: v["username"].as_str().map(str::to_owned),
                     password: Some(v["password"].as_str().unwrap().to_owned()),
                     purpose,
+                    email: v["email"].as_str().map(str::to_owned),
                 },
             );
         }
@@ -2499,19 +2695,27 @@ mod tests {
                 expected: Some(acct_id.to_string()),
             },
         );
-        check(
-            "account_deletion.confirm.request.pb",
-            &rpc_pb::AccountDeletionConfirmRequest {
-                method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
-                    rpc_pb::AccountDeletionPasswordProof {
-                        username: Some("writer_01".into()),
-                        password: Some("fixture-password-value".into()),
-                        expected: Some(acct_id.to_string()),
-                        operation_id: Some(op_id.to_string()),
-                    },
-                )),
-            },
-        );
+        // The App from before #1357, a signed-in browser and a guest.
+        for (name, username, email, expected) in [
+            ("request", Some("writer_01"), None, true),
+            ("request.session", None, None, true),
+            ("request.email", None, Some("writer@example.test"), false),
+        ] {
+            check(
+                &format!("account_deletion.confirm.{name}.pb"),
+                &rpc_pb::AccountDeletionConfirmRequest {
+                    method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
+                        rpc_pb::AccountDeletionPasswordProof {
+                            username: username.map(str::to_owned),
+                            password: Some("fixture-password-value".into()),
+                            expected: expected.then(|| acct_id.to_string()),
+                            operation_id: Some(op_id.to_string()),
+                            email: email.map(str::to_owned),
+                        },
+                    )),
+                },
+            );
+        }
         check(
             "account_deletion.receipt.pb",
             &rpc_pb::AccountDeletionReceipt::from(&deletion_receipt),
@@ -2646,6 +2850,7 @@ mod tests {
             "error.deadline_exceeded",
             "error.dependency_unavailable",
             "error.invalid_email",
+            "error.invalid_identifier",
             "error.invalid_password",
             "error.invalid_username",
             "error.malformed_request",
@@ -2984,6 +3189,7 @@ mod tests {
             pb_post(
                 "/identity/v1/sign-in/complete",
                 &rpc_pb::SignInCompleteRequest {
+                    staff_credential: None,
                     challenge: Some("fixture-challenge".into()),
                     code: Some("123456".into()),
                     purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
@@ -3078,11 +3284,21 @@ mod tests {
                 "application/protobuf",
             ),
             pb_post(
+                "/identity/v1/password/staff-reauthentication",
+                &rpc_pb::StaffReauthenticationRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    password: Some("fixture-password-value".into()),
+                    ..Default::default()
+                },
+                "application/protobuf",
+            ),
+            pb_post(
                 "/identity/v1/password/sign-in",
                 &rpc_pb::SignInPasswordRequest {
-                    username: Some("writer_01".into()),
+                    username: None,
                     password: Some("fixture-password-value".into()),
                     purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+                    email: Some("writer@example.test".into()),
                 },
                 "application/protobuf",
             ),
@@ -3099,10 +3315,11 @@ mod tests {
                 &rpc_pb::AccountDeletionConfirmRequest {
                     method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
                         rpc_pb::AccountDeletionPasswordProof {
-                            username: Some("writer_01".into()),
+                            username: None,
                             password: Some("fixture-password-value".into()),
                             expected: Some(acct_id),
                             operation_id: Some(op_id.clone()),
+                            email: None,
                         },
                     )),
                 },

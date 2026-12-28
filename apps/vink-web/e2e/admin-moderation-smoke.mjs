@@ -2,6 +2,7 @@
 // case decisions, post-review unpublish/hide/OP-03 A restore, proactive corrections, appeals
 // & revision/comment history) against live `vink-app`, `vink-identity`, loopback `admin-host`,
 // and dedicated scratch PostgreSQL (`vink_admin_moderation_scratch_web`).
+import { checkTabs } from './visual-evidence.mjs';
 import { chooseAudience } from './editor-panel.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -24,16 +25,16 @@ export async function setInput(page, selector, value) {
 }
 
 export async function staffSignInFull(page, staffAccount, ctx, label = 'staff') {
-  await page.waitFor(q('#staff-sign-in-username'), `${label} sign-in password step`);
+  await page.waitFor(q('#staff-sign-in-email'), `${label} sign-in password step`);
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await fill(page, '#staff-sign-in-username', staffAccount.username);
+  await fill(page, '#staff-sign-in-email', staffAccount.email);
   await fill(page, '#staff-sign-in-password', staffAccount.password);
   const ok = await page.eval(
-    `document.querySelector('#staff-sign-in-username')?.value === ${JSON.stringify(staffAccount.username)} && ` +
+    `document.querySelector('#staff-sign-in-email')?.value === ${JSON.stringify(staffAccount.email)} && ` +
     `document.querySelector('#staff-sign-in-password')?.value === ${JSON.stringify(staffAccount.password)}`
   );
   if (!ok) {
-    await fill(page, '#staff-sign-in-username', staffAccount.username);
+    await fill(page, '#staff-sign-in-email', staffAccount.email);
     await fill(page, '#staff-sign-in-password', staffAccount.password);
   }
   await page.click('#staff-sign-in-submit');
@@ -44,15 +45,9 @@ export async function staffSignInFull(page, staffAccount, ctx, label = 'staff') 
 }
 
 async function adminReauthDialog(page, staffAccount, ctx) {
-  await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-username'), 'reauth dialog password step');
+  await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-password'), 'reauth dialog password step');
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await fill(page, '#reauth-username', staffAccount.username);
   await fill(page, '#reauth-password', staffAccount.password);
-  const usernameOk = await page.eval(`document.querySelector('#reauth-username')?.value === ${JSON.stringify(staffAccount.username)}`);
-  if (!usernameOk) {
-    await fill(page, '#reauth-username', staffAccount.username);
-    await fill(page, '#reauth-password', staffAccount.password);
-  }
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth dialog OTP step');
   await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, staffAccount.email, ctx.seen));
@@ -214,17 +209,9 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     "Boolean(document.querySelector('#automation-mode')) && Boolean(document.querySelector('#mod-tab-works')) && Boolean(document.querySelector('#mod-tab-comments')) && Boolean(document.querySelector('#mod-tab-appeals'))",
     'hub mounts with MOD-14 panel and three source tabs',
   );
-  // #1369: one tab stop, arrows wrap, Home and End, and a panel named by the selected tab.
-  await staff.eval("document.getElementById('mod-tab-works').focus()");
-  for (const [key, tab] of [['ArrowRight', 'comments'], ['ArrowRight', 'appeals'], ['ArrowRight', 'works'],
-    ['ArrowLeft', 'appeals'], ['Home', 'works'], ['End', 'appeals'], ['Home', 'works']]) {
-    await staff.key(key);
-    check(await staff.eval(`document.activeElement?.id === 'mod-tab-${tab}'
-      && document.activeElement.getAttribute('aria-selected') === 'true'
-      && document.querySelectorAll('#mod-tabs [role=tab][tabindex="0"]').length === 1
-      && document.getElementById(document.activeElement.getAttribute('aria-controls'))?.getAttribute('aria-labelledby') === 'mod-tab-${tab}'`),
-      `#1369 ${key} moves focus and selection to ${tab}`);
-  }
+  await checkTabs(staff, check, '#mod-tabs', [
+    ['mod-tab-works', 'mod-panel'], ['mod-tab-comments', 'mod-panel'], ['mod-tab-appeals', 'mod-panel'],
+  ]);
   await checkNoOverflow(staff, '/moderation', check);
   await captureR2(staff, 'hang-cho', [[1440, 920], [390, 1400]]);
 

@@ -13,8 +13,8 @@ Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp.
 Từ 26/12/2026, [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), [O-12@r5](../../decisions/proposals/account/O-12.r5.toml)
 và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
 đã `PRODUCT_CONFIRMED`: đăng nhập bằng email + mật khẩu, bước 3 chỉ đặt mật khẩu 10–128 ký tự. [Ngoại lệ Google](google-sign-in.md)
-giữ nguyên, đã có code và mặc định tắt. **Trang này mô tả code hiện tại**, còn dùng `username` cho tới
-[#1357](https://github.com/loveoverflowcom/vink/issues/1357) và [#1358](https://github.com/loveoverflowcom/vink/issues/1358). Bảng dưới giữ trạng thái lịch sử.
+giữ nguyên, đã có code và mặc định tắt. **Trang này mô tả code hiện tại**, còn gửi `username` cho tới
+[#1358](https://github.com/loveoverflowcom/vink/issues/1358). App đã nhận email, và nhận bước 3 chỉ có mật khẩu ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)). Bảng dưới giữ trạng thái lịch sử.
 
 Đối soát tại base `7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`; snapshot registry SHA-256
 `70a6a63ebbf19622599853050ca0910a3dbd99fdca9b4ceab4f87bfede908107`:
@@ -232,7 +232,7 @@ và kiểm proof tại giao dịch. Việc đọc lại phiên dưới đây là
 | Phiên đăng ký 30 phút hết hạn trước khi gửi Bước 3 | Cookie `__Host-vink_reg_session` thiếu hoặc hết hạn/đã dùng ở Identity → App trả `409 registration_session_expired` → `RegistrationSessionExpired` | Giữ nguyên tên đăng nhập và mật khẩu trong bộ nhớ form (không lưu storage), mở khối *Xác minh lại email* ngay tại Bước 3; xác minh lại xong đưa focus về *Tạo tài khoản* và không tự gửi. |
 | Tên đăng nhập trùng với email mới | `username_taken` từ Identity, giao dịch rollback (phiên đăng ký không bị tiêu thụ) → `409 username_taken` → `UsernameTaken` | Lỗi ở ô tên, giữ mật khẩu và phiên đăng ký còn hạn để sửa riêng tên. |
 | Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` (10–128 ký tự sau NFKC, từ chối mật khẩu phổ biến) → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Web kiểm tra độ dài trước khi gửi và hướng dẫn chọn cụm từ khác nếu máy chủ từ chối mật khẩu đủ dài. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
-| Đăng nhập mật khẩu sai hoặc tên không tồn tại | Cùng refusal từ Identity → `401 invalid_credentials` → `InvalidCredentials` | Một lỗi chung ở form; người dùng sửa và tự gửi lại. |
+| Đăng nhập mật khẩu sai, hoặc email hay tên không khớp tài khoản có mật khẩu | Cùng refusal từ Identity → `401 invalid_credentials` → `InvalidCredentials` | Một lỗi chung ở form; người dùng sửa và tự gửi lại. |
 | Mã đăng nhập sai, proof đóng, hoặc email mới cần đặt mật khẩu | `invalid_code` / `challenge_closed` → `422 code_rejected` / `409 challenge_closed`; email mới trên deployment bật mật khẩu → `200 {state: "anonymous", registration_required}` + `__Host-vink_reg_session` | Báo ở ô mã khi còn lượt. Proof đóng quay lại bước xin mã. Tài khoản cũ đăng nhập bình thường; email mới chuyển thẳng sang Bước 3 (*Thiết lập tài khoản*). |
 | Đã có phiên hợp lệ, hoặc phiên cần xác minh lại | App trả `409 already_signed_in` ở đăng ký, hoặc `401 unauthenticated` khi thao tác cần phiên → `AlreadySignedIn` / `Unauthenticated` | Kiểm tra cookie thật. Khách có cookie cũ vẫn được xác minh lại theo guard hiện hành. |
 | Tài khoản bị khóa, principal đình chỉ hoặc quy tắc thao tác từ chối | `403 account_disabled`, `principal_suspended` hoặc `forbidden` giữ nghĩa riêng | Giải thích ở form. Đường kiểm tra/xóa trong trạng thái đình chỉ giữ thẩm quyền riêng. |

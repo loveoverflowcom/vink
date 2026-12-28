@@ -1,9 +1,9 @@
 //! Fresh proof for deletion, including disabled accounts. It never issues a session.
-use super::{AccountStore, ChallengeOutcome, ChallengeScope, StoreError};
+use super::{AccountStore, ChallengeOutcome, ChallengeScope, StoreError, lock_proven_account};
 use crate::contract::ChallengeRejection;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress};
+use crate::identifier::PasswordSubject;
 use crate::outcome::{DeletionReceipt, DeletionRejection, PasswordSignInRejection};
-use crate::password::Username;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -92,38 +92,36 @@ impl AccountStore {
         Ok(Ok(operation))
     }
 
+    /// Retires the account whose password `subject` proves. With a session it can only be that
+    /// session's account, whatever identifier or password was sent.
     pub async fn complete_deletion_password(
         &self,
-        username: &Username,
+        subject: &PasswordSubject,
         password: &str,
-        expected: Option<Uuid>,
         operation_id: Uuid,
     ) -> Result<Result<DeletionReceipt, DeletionRejection>, StoreError> {
-        let (account, version, _) = match self.verify_password(username, password).await? {
+        let proof = match self.verify_password(subject, password).await? {
             Ok(proof) => proof,
             Err(PasswordSignInRejection::RateLimited) => {
                 return Ok(Err(DeletionRejection::RateLimited));
             }
             Err(_) => return Ok(Err(DeletionRejection::InvalidCredentials)),
         };
-        if expected.is_some_and(|expected| expected != account) {
-            return Ok(Err(DeletionRejection::InvalidCredentials));
-        }
         let mut tx = self.pool.begin().await?;
-        lock_account(&mut tx, account).await?;
-        let current: Option<i32> = sqlx::query_scalar(
-            "SELECT version FROM account_passwords WHERE account_id = $1 AND username = $2",
-        )
-        .bind(account)
-        .bind(username.as_str())
-        .fetch_optional(&mut *tx)
-        .await?;
-        if current != Some(version) {
+        // A disabled account may still be deleted by its owner.
+        if lock_proven_account(&mut tx, &proof, subject.identifier())
+            .await?
+            .is_none()
+        {
             return Ok(Err(DeletionRejection::InvalidCredentials));
         }
-        let operation = match retire(&mut tx, account, operation_id).await? {
+        let operation = match retire(&mut tx, proof.account_id, operation_id).await? {
             Ok(operation) => operation,
-            Err(rejection) => return Ok(Err(rejection)),
+            Err(rejection) => {
+                tx.rollback().await?;
+                self.release_attempt(proof.attempt).await;
+                return Ok(Err(rejection));
+            }
         };
         tx.commit().await?;
         Ok(Ok(operation))
@@ -246,6 +244,17 @@ async fn retire(
         .await?;
     }
     super::external::retire_external_links(tx, account).await?;
+    // The offline legacy review also runs on schemas that only count by username.
+    if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT FROM pg_attribute
+          WHERE attrelid = to_regclass('password_login_attempts') AND attname = 'account_id'
+            AND NOT attisdropped)",
+    )
+    .fetch_one(&mut **tx)
+    .await?
+    {
+        super::clear_attempts(tx, account).await?;
+    }
     for statement in [
         "DELETE FROM email_challenges WHERE account_id = $1 OR address IN
            (SELECT address FROM account_emails WHERE account_id = $1)",

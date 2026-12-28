@@ -114,7 +114,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     await resumeRecent();
     await page.click('#recent-retry');
     await page.waitFor(q('#recent-open-' + WORK), '#1117 retry loads the real foreground visit');
-    check(await page.eval(`document.querySelectorAll('#recent-works li').length <= 15 &&
+    check(await page.eval(`document.querySelectorAll('#recent-works li').length <= 8 &&
       document.querySelectorAll('#saved-preview li').length <= 3 &&
       document.querySelectorAll('#recent-open-${WORK}').length === 1 &&
       ${q('#recent-open-' + WORK)}.getAttribute('href') === '${READER}'`),
@@ -226,7 +226,7 @@ const sectionState = key => `(() => {
   return section && {
     pending: !!section.querySelector('.vk-pending-read') && !section.querySelector('ul, [role=alert]'),
     error: !!section.querySelector('[role=alert]') && !!section.querySelector('#${key === 'recent' ? 'recent-retry' : 'preview-retry'}'),
-    list: !!section.querySelector('ul.vk-library-list'),
+    list: !!section.querySelector('#recent-works, #saved-preview'),
     empty: !!empty && empty.matches('${EMPTY[key][0]}'),
     svg: !!svg && svg.getAttribute('aria-hidden') === 'true' && svg.dataset.illustration === '${EMPTY[key][2]}'
       && box.width >= 52 && box.width <= 60 && Math.abs(box.width - box.height) < 1

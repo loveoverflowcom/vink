@@ -16,7 +16,7 @@ pub(crate) const LEGACY_PRIVACY_HREF: &str = ME_EDIT_LEGACY_PRIVACY_HREF;
 #[component]
 pub(crate) fn ProfileActions() -> impl IntoView {
     view! {
-        <div class="flex flex-wrap items-center gap-vk-2 min-w-0">
+        <div class="vk-account-hero__actions flex flex-wrap items-center gap-vk-2 min-w-0">
             <Link attr:id="edit-profile-link" attr:data-profile-return="true"
                 attr:class="vk-account-link" variant=vink_ui::LinkVariant::Standalone href=EDIT_PATH>
                 <vink_ui::Icon name=vink_ui::IconName::EditOutline />
@@ -24,7 +24,8 @@ pub(crate) fn ProfileActions() -> impl IntoView {
             </Link>
             <Link attr:id="settings-link" attr:data-profile-return="true"
                 attr:class="vk-account-link" variant=vink_ui::LinkVariant::Standalone href=crate::account::SETTINGS_HREF>
-                <span aria-hidden="true">"⚙︎"</span>"Cài đặt"
+                <vink_ui::Icon name=vink_ui::IconName::Settings />
+                "Cài đặt"
             </Link>
         </div>
     }

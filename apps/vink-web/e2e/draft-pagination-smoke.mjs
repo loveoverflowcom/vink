@@ -46,9 +46,8 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'first real page is bounded');
   await settled();
   check(await page.eval(`document.querySelector('#desk-tab-drafts')?.getAttribute('aria-selected')==='true' &&
-    Boolean(document.querySelector('#draft-sort-trigger')) &&
-    !document.querySelector('#draft-search, #draft-status-trigger')`),
-    '“Bản nháp” keeps only the sort menu (no search or status filter)');
+    !document.querySelector('#draft-tools, #draft-sort-trigger, #draft-search, #draft-status-trigger')`),
+    '“Bản nháp” has no toolbar, search, status or sort control');
   for (const width of [390,1440]) for (const scale of [100,200]) {
     await page.viewport(width);
     await page.eval(`document.documentElement.style.fontSize='${scale}%'; document.querySelector('#load-more-drafts').scrollIntoView({block:'center'})`);
@@ -114,19 +113,6 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await settled();
     const landed = await page.eval(`(() => { const {x, y, width} = document.querySelector('[data-testid=draft-row]').getBoundingClientRect(); return [x, y, width]; })()`);
     check(waiting.box.every((value, i) => Math.abs(value - landed[i]) <= 1), 'the first work lands on its placeholder ' + JSON.stringify({ waiting: waiting.box, landed }));
-    // Use the real provider to distinguish changing the selection from sorting the actual list.
-    const byTitle = await (await fetch(args.base + '/api/v1/author/works?tab=drafts&sort=title&limit=24')).json();
-    const recent = await rows();
-    for (const [key, ids] of [['title', byTitle.works.map(work => work.work_id)], ['recent', recent]]) {
-      await page.click('#draft-sort-trigger');
-      await page.waitFor(`document.querySelector('#draft-sort [data-key="${key}"]')?.checkVisibility()`, 'draft sort menu opens');
-      await page.click(`#draft-sort [data-key="${key}"]`);
-      await settled();
-      const params = new URL(gate.requests.at(-1)).searchParams;
-      check(params.get('tab') === 'drafts' && params.get('sort') === key && !params.get('q') &&
-        !params.has('status') && JSON.stringify(await rows()) === JSON.stringify(ids),
-        'AC-05 draft order matches the provider without published filters: ' + key);
-    }
     gate.list = fixture;
     await page.click('#desk-tab-published'); await settled();
     await page.waitFor(`location.search === '' && document.querySelectorAll('[data-testid=draft-row]').length === 24 &&
@@ -135,6 +121,23 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
     await page.click('#draft-sort [data-key="title"]');
     await settled();
+    gate.list = { raw: true, body: { works: [], next_cursor: null, tab_counts: { published: corpus.length, drafts: 0 } } };
+    await page.click('#desk-tab-drafts'); await settled();
+    check(await page.eval(`document.querySelector('[data-testid=desk-tab-empty] #desk-tab-elsewhere')?.checkVisibility() &&
+      !document.querySelector('#draft-tools, #draft-sort-trigger')`), 'empty drafts link back to published without tools');
+    gate.list = fixture;
+    await page.click('#desk-tab-elsewhere'); await settled();
+    gate.list = null;
+    await page.click('#desk-tab-drafts'); await settled();
+    const draftParams = new URL(gate.requests.at(-1)).searchParams;
+    const recent = await (await fetch(args.base + '/api/v1/author/works?tab=drafts&sort=recent&limit=24')).json();
+    check(draftParams.get('tab') === 'drafts' && draftParams.get('sort') === 'recent' && !draftParams.get('q') &&
+      !draftParams.has('status') && JSON.stringify(await rows()) === JSON.stringify(recent.works.map(work => work.work_id)),
+      'drafts always use the real recent order after sorting published works by title');
+    gate.list = fixture;
+    await page.click('#desk-tab-published'); await settled();
+    check(await page.eval(`document.querySelector('#draft-sort-trigger')?.dataset.value==='title'`),
+      'returning to published restores its own sort');
     await traverse('title', corpus.length);
     await page.click('#first-draft-page'); await settled();
     // A status-only miss must leave the filter usable, even before a title search.

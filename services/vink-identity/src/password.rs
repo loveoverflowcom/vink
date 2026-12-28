@@ -13,7 +13,7 @@
 //!   verifies pre-O-12@r2 (10–128 raw UTF-8 bytes) credentials, so existing accounts are not
 //!   locked out.
 //! - **Hashing:** Argon2id with random salt and PHC-formatted output.
-//!   Dummy verification on missing usernames to mitigate timing side-channels.
+//!   Dummy verification on unknown identifiers to mitigate timing side-channels.
 //!
 //! Secrets and usernames are never printed in clear: [`fmt::Debug`] prints `<redacted>`.
 
@@ -463,20 +463,33 @@ fn verify_raw(stored_hash: &str, password: &str) -> bool {
     let Ok(parsed) = PasswordHash::new(stored_hash) else {
         return false;
     };
+    #[cfg(test)]
+    ARGON2_RUNS.lock().unwrap().push(password.to_owned());
     Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok()
 }
 
+/// Every password checked by this test process. Tests run side by side, so each counts its own.
+#[cfg(test)]
+static ARGON2_RUNS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// How many Argon2 checks ran for `password`, which no other test may use.
+#[cfg(test)]
+pub(crate) fn argon2_runs(password: &str) -> usize {
+    let runs = ARGON2_RUNS.lock().unwrap();
+    runs.iter().filter(|run| *run == password).count()
+}
+
 /// Fixed valid PHC Argon2id hash used for constant-time dummy verification
-/// when a username is not found.
+/// when no account or no password answers to the identifier.
 const DUMMY_HASH: &str =
     "$argon2id$v=19$m=19456,t=2,p=1$eW91cmR1bW15c2FsdA$7B9Wf2ZcT28eQx2W+Xm7O3n0gQx9G5Y2vX7Z1p4B0k0";
 
 /// Check normalized credentials (10–128 NFKC chars) and the raw 10–128 byte hashes written before
 /// NFKC normalization. Legacy inputs can only match an existing hash; new credentials always go
 /// through [`Password::parse`] (10–128 NFKC chars, non-common).
-/// For a given input, run the same candidate checks against a missing username's dummy hash.
+/// For a given input, run the same candidate checks against the dummy hash when there is none.
 pub(crate) async fn verify_sign_in(hash: Option<String>, raw: &str) -> Result<bool, HashError> {
     let raw = if raw.len() <= MAX_PASSWORD_INPUT_BYTES {
         raw.to_owned()
@@ -505,6 +518,30 @@ pub(crate) async fn verify_sign_in(hash: Option<String>, raw: &str) -> Result<bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1357 AC-05: an account without a password costs exactly what a wrong password costs.
+    #[tokio::test]
+    async fn a_missing_hash_costs_the_same_argon2_checks_as_a_wrong_password() {
+        let stored = hash_password(&Password::parse("mat-khau-da-luu-2026").unwrap()).unwrap();
+        for (raw, normalized, checks) in [
+            ("do-chi-phi-thuong-2026", "do-chi-phi-thuong-2026", 1),
+            // A full-width digit also tries the raw bytes a hash from before NFKC may hold.
+            ("do-chi-phi-２０２６", "do-chi-phi-2026", 2),
+        ] {
+            let count = || {
+                argon2_runs(raw)
+                    + if raw == normalized {
+                        0
+                    } else {
+                        argon2_runs(normalized)
+                    }
+            };
+            assert!(!verify_sign_in(Some(stored.clone()), raw).await.unwrap());
+            assert_eq!(count(), checks, "{raw}");
+            assert!(!verify_sign_in(None, raw).await.unwrap());
+            assert_eq!(count(), 2 * checks, "{raw}");
+        }
+    }
 
     #[test]
     fn username_policy_validation() {

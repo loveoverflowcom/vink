@@ -44,6 +44,7 @@ pub const WRITE_TIMEOUT: Duration = Duration::from_millis(4500);
 pub const MAX_CREDENTIAL_BYTES: usize = 4096;
 // Byte limits of the Identity RPC fields, before policy validation.
 const MAX_USERNAME_FIELD_BYTES: usize = 64;
+const MAX_EMAIL_FIELD_BYTES: usize = 254;
 const MAX_PASSWORD_FIELD_BYTES: usize = 4096;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024;
 
@@ -340,14 +341,63 @@ pub enum PasswordLoginOutcome {
 /// handle of the code Identity mailed to the account's verified address; no session exists yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StaffFirstFactor {
+    CredentialRejected,
     SecondFactor(IssuedChallenge),
     InvalidCredentials,
     AccountDisabled,
 }
 
+/// What a password proof names its account by (#1357). One value, so the App can never send both
+/// fields; `Username` goes away with #1360.
+#[derive(Clone, PartialEq, Eq)]
+pub enum LoginIdentifier {
+    Email(String),
+    Username(String),
+}
+
+impl LoginIdentifier {
+    fn email(&self) -> Option<&str> {
+        match self {
+            Self::Email(value) => Some(value),
+            Self::Username(_) => None,
+        }
+    }
+
+    fn username(&self) -> Option<&str> {
+        match self {
+            Self::Username(value) => Some(value),
+            Self::Email(_) => None,
+        }
+    }
+
+    /// Whether Identity's byte bounds accept it; its own policy decides the rest.
+    pub fn fits_wire(&self) -> bool {
+        match self {
+            Self::Email(value) => fits_wire_field(value, MAX_EMAIL_FIELD_BYTES),
+            Self::Username(value) => fits_wire_field(value, MAX_USERNAME_FIELD_BYTES),
+        }
+    }
+
+    /// Adds the one field to a JSON body. The other stays absent rather than null, so an
+    /// Identity from before #1357 still reads a username sign-in.
+    fn name_in(&self, body: &mut serde_json::Value) {
+        let (field, value) = match self {
+            Self::Email(value) => ("email", value),
+            Self::Username(value) => ("username", value),
+        };
+        body[field] = value.as_str().into();
+    }
+}
+
+impl std::fmt::Debug for LoginIdentifier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LoginIdentifier(<redacted>)")
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasswordLoginError {
-    InvalidUsername,
+    InvalidIdentifier,
     InvalidPassword,
     RateLimited,
     Call(CallError),
@@ -668,7 +718,7 @@ impl IdentityClient {
     /// `POST /identity/v1/sign-in/complete` for a Product session. A refusal is an answer, not
     /// an outage.
     pub async fn complete_sign_in(&self, handle: &str, code: &str) -> Result<SignIn, CallError> {
-        self.complete_sign_in_for(handle, code, SessionPurpose::Product)
+        self.complete_sign_in_for(handle, code, SessionPurpose::Product, None)
             .await
     }
 
@@ -680,7 +730,17 @@ impl IdentityClient {
         handle: &str,
         code: &str,
     ) -> Result<SignIn, CallError> {
-        self.complete_sign_in_for(handle, code, SessionPurpose::Staff)
+        self.complete_sign_in_for(handle, code, SessionPurpose::Staff, None)
+            .await
+    }
+
+    pub(crate) async fn complete_staff_challenge(
+        &self,
+        handle: &str,
+        code: &str,
+        credential: Option<&str>,
+    ) -> Result<SignIn, CallError> {
+        self.complete_sign_in_for(handle, code, SessionPurpose::Staff, credential)
             .await
     }
 
@@ -689,11 +749,17 @@ impl IdentityClient {
         handle: &str,
         code: &str,
         purpose: SessionPurpose,
+        credential: Option<&str>,
     ) -> Result<SignIn, CallError> {
         purpose.require_session()?;
+        let mut json = purpose.body(serde_json::json!({ "challenge": handle, "code": code }));
+        if let Some(token) = credential {
+            json["staff_credential"] = token.into();
+        }
         let body = self.encode_body(
-            purpose.body(serde_json::json!({ "challenge": handle, "code": code })),
+            json,
             rpc_pb::SignInCompleteRequest {
+                staff_credential: credential.map(str::to_owned),
                 challenge: Some(handle.to_owned()),
                 code: Some(code.to_owned()),
                 purpose: purpose.proto_opt(),
@@ -835,10 +901,10 @@ impl IdentityClient {
         &self,
         registration_token: &str,
         expected_email: Option<&str>,
-        username: &str,
+        username: Option<&str>,
         password: &str,
     ) -> Result<PasswordRegisterOutcome, PasswordRegisterError> {
-        if !fits_wire_field(username, MAX_USERNAME_FIELD_BYTES) {
+        if username.is_some_and(|name| !fits_wire_field(name, MAX_USERNAME_FIELD_BYTES)) {
             return Err(PasswordRegisterError::InvalidUsername);
         }
         if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
@@ -856,7 +922,7 @@ impl IdentityClient {
                     email: expected_email.map(str::to_owned),
                     challenge: None,
                     code: None,
-                    username: Some(username.to_owned()),
+                    username: username.map(str::to_owned),
                     password: Some(password.to_owned()),
                     registration_token: Some(registration_token.to_owned()),
                 },
@@ -902,10 +968,10 @@ impl IdentityClient {
         email: &str,
         challenge: &str,
         code: &str,
-        username: &str,
+        username: Option<&str>,
         password: &str,
     ) -> Result<PasswordRegisterOutcome, PasswordRegisterError> {
-        if !fits_wire_field(username, MAX_USERNAME_FIELD_BYTES) {
+        if username.is_some_and(|name| !fits_wire_field(name, MAX_USERNAME_FIELD_BYTES)) {
             return Err(PasswordRegisterError::InvalidUsername);
         }
         if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
@@ -922,7 +988,7 @@ impl IdentityClient {
                     email: Some(email.to_owned()),
                     challenge: Some(challenge.to_owned()),
                     code: Some(code.to_owned()),
-                    username: Some(username.to_owned()),
+                    username: username.map(str::to_owned),
                     password: Some(password.to_owned()),
                     registration_token: None,
                 },
@@ -992,11 +1058,11 @@ impl IdentityClient {
     /// `POST /identity/v1/password/sign-in` for a Product session.
     pub async fn login_password(
         &self,
-        username: &str,
+        identifier: &LoginIdentifier,
         password: &str,
     ) -> Result<PasswordLoginOutcome, PasswordLoginError> {
         let (media, bytes) = self
-            .password_sign_in(username, password, SessionPurpose::Product)
+            .password_sign_in(identifier, password, SessionPurpose::Product)
             .await?;
         let malformed =
             PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
@@ -1022,12 +1088,68 @@ impl IdentityClient {
     /// Identity that predates Staff MFA: it is revoked at once and nothing is granted.
     pub async fn start_staff_sign_in(
         &self,
-        username: &str,
+        identifier: &LoginIdentifier,
         password: &str,
     ) -> Result<StaffFirstFactor, PasswordLoginError> {
         let (media, bytes) = self
-            .password_sign_in(username, password, SessionPurpose::Staff)
+            .password_sign_in(identifier, password, SessionPurpose::Staff)
             .await?;
+        self.staff_factor(media, bytes).await
+    }
+
+    pub(crate) async fn start_staff_reauthentication(
+        &self,
+        credential: &str,
+        identifier: Option<&LoginIdentifier>,
+        password: &str,
+    ) -> Result<StaffFirstFactor, PasswordLoginError> {
+        if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
+            return Err(PasswordLoginError::InvalidPassword);
+        }
+        let mut json = serde_json::json!({"credential":credential,"password":password});
+        if let Some(name) = identifier {
+            if !name.fits_wire() {
+                return Err(PasswordLoginError::InvalidIdentifier);
+            }
+            name.name_in(&mut json);
+        }
+        let body = self
+            .encode_body(
+                json,
+                rpc_pb::StaffReauthenticationRequest {
+                    credential: Some(credential.to_owned()),
+                    password: Some(password.to_owned()),
+                    email: identifier
+                        .and_then(LoginIdentifier::email)
+                        .map(str::to_owned),
+                    username: identifier
+                        .and_then(LoginIdentifier::username)
+                        .map(str::to_owned),
+                },
+            )
+            .map_err(PasswordLoginError::Call)?;
+        let (status, media, bytes) = self
+            .call_within(
+                self.write_timeout,
+                Method::POST,
+                "/identity/v1/password/staff-reauthentication",
+                body,
+            )
+            .await
+            .map_err(PasswordLoginError::Call)?;
+        match (status.as_u16(), error_code(media, &bytes).as_str()) {
+            (200, _) => self.staff_factor(media, bytes).await,
+            (403, "credential_rejected") => Ok(StaffFirstFactor::CredentialRejected),
+            (429, "rate_limited") => Err(PasswordLoginError::RateLimited),
+            _ => Err(PasswordLoginError::Call(error_for(status, media, &bytes))),
+        }
+    }
+
+    async fn staff_factor(
+        &self,
+        media: Option<RpcCodec>,
+        bytes: Bytes,
+    ) -> Result<StaffFirstFactor, PasswordLoginError> {
         let malformed =
             PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
         match decode_password_sign_in(media, bytes).ok_or(malformed)? {
@@ -1055,29 +1177,29 @@ impl IdentityClient {
     /// One `password/sign-in` call; the `200` body is decoded by the caller for its purpose.
     async fn password_sign_in(
         &self,
-        username: &str,
+        identifier: &LoginIdentifier,
         password: &str,
         purpose: SessionPurpose,
     ) -> Result<(Option<RpcCodec>, Bytes), PasswordLoginError> {
         purpose
             .require_session()
             .map_err(PasswordLoginError::Call)?;
-        if !fits_wire_field(username, MAX_USERNAME_FIELD_BYTES) {
-            return Err(PasswordLoginError::InvalidUsername);
+        if !identifier.fits_wire() {
+            return Err(PasswordLoginError::InvalidIdentifier);
         }
         if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
             return Err(PasswordLoginError::InvalidPassword);
         }
+        let mut json = serde_json::json!({ "password": password });
+        identifier.name_in(&mut json);
         let body = self
             .encode_body(
-                purpose.body(serde_json::json!({
-                    "username": username,
-                    "password": password,
-                })),
+                purpose.body(json),
                 rpc_pb::SignInPasswordRequest {
-                    username: Some(username.to_owned()),
+                    username: identifier.username().map(str::to_owned),
                     password: Some(password.to_owned()),
                     purpose: purpose.proto_opt(),
+                    email: identifier.email().map(str::to_owned),
                 },
             )
             .map_err(PasswordLoginError::Call)?;
@@ -1092,7 +1214,7 @@ impl IdentityClient {
             .map_err(PasswordLoginError::Call)?;
         match (status.as_u16(), error_code(media, &bytes).as_str()) {
             (200, _) => Ok((media, bytes)),
-            (422, "invalid_username") => Err(PasswordLoginError::InvalidUsername),
+            (422, "invalid_username") => Err(PasswordLoginError::InvalidIdentifier),
             (422, "invalid_password") => Err(PasswordLoginError::InvalidPassword),
             (429, "rate_limited") => Err(PasswordLoginError::RateLimited),
             _ => Err(PasswordLoginError::Call(error_for(status, media, &bytes))),
@@ -2075,6 +2197,35 @@ mod tests {
 
     /// #1279: an automation answer is used only when it confirms the purpose and carries the
     /// token's own facts, the same on both codecs.
+    /// #1357: an Identity from before this change refuses unknown fields, null included, so a
+    /// username sign-in must keep its old JSON body.
+    #[test]
+    fn a_json_proof_carries_only_the_identifier_it_has() {
+        for (identifier, expected) in [
+            (
+                LoginIdentifier::Username("tac_gia".into()),
+                serde_json::json!({"password": "p", "username": "tac_gia"}),
+            ),
+            (
+                LoginIdentifier::Email("a@vi-du.vn".into()),
+                serde_json::json!({"password": "p", "email": "a@vi-du.vn"}),
+            ),
+        ] {
+            let mut body = serde_json::json!({"password": "p"});
+            identifier.name_in(&mut body);
+            assert_eq!(body, expected);
+            assert!(identifier.fits_wire());
+        }
+        for (identifier, bound) in [
+            (LoginIdentifier::Email as fn(String) -> LoginIdentifier, 254),
+            (LoginIdentifier::Username, 64),
+        ] {
+            assert!(identifier("x".repeat(bound)).fits_wire());
+            assert!(!identifier("x".repeat(bound + 1)).fits_wire());
+            assert!(!identifier(String::new()).fits_wire());
+        }
+    }
+
     #[test]
     fn automation_verification_needs_a_confirmed_and_complete_answer() {
         use SessionPurpose::{Automation, Product, Staff};
@@ -2229,14 +2380,18 @@ mod tests {
             assert_eq!(client.revoke_for("opaque", Automation).await, Err(refused));
             assert_eq!(
                 client
-                    .complete_sign_in_for("handle", "000000", Automation)
+                    .complete_sign_in_for("handle", "000000", Automation, None)
                     .await
                     .unwrap_err(),
                 refused
             );
             assert_eq!(
                 client
-                    .password_sign_in("user", "password", Automation)
+                    .password_sign_in(
+                        &LoginIdentifier::Username("user".into()),
+                        "password",
+                        Automation
+                    )
                     .await
                     .unwrap_err(),
                 PasswordLoginError::Call(refused)

@@ -1,3 +1,5 @@
+import { confirmTwice, checkPending } from './confirm-dialog.mjs';
+import { appearanceValue, chooseAppearance } from './appearance-menu.mjs';
 import { openSettings } from './auth-smoke.mjs';
 // #292/#293. Real Chrome, password sessions, App and scratch PostgreSQL.
 // The works/comments and retirement are controlled fixtures, not account deletion.
@@ -184,12 +186,8 @@ async function accountR5Layouts(page, check) {
     await page.waitFor(q('#edit-profile-link'), 'return to account');
   };
   await openSettings(page);
-  const choose = async (group, value) => {
-    const selected = `${q('#page-' + group + ' input:checked')}?.value === ${JSON.stringify(value)}`;
-    if (!await page.eval(selected)) await page.click(`#page-${group} label:has(input[value="${value}"])`);
-    await page.waitFor(selected, 'account appearance choice applied');
-  };
-  const previous = await page.eval("['theme','text'].map(group => document.querySelector('#page-' + group + ' input:checked').value)");
+  const choose = (group, value) => chooseAppearance(page, group, value);
+  const previous = await page.eval(`[${appearanceValue('theme')}, ${appearanceValue('text')}]`);
   for (const width of [390, 1440]) {
     await page.viewport(width);
     for (const theme of ['light', 'dark']) {
@@ -766,7 +764,16 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
         parseFloat(style.borderRadius) > 0 && style.backgroundColor !== 'rgba(0, 0, 0, 0)';
     })()`) && (await own(page)).profile_version === hidden.profile_version,
       'a rounded tonal Cancel appears before any public write');
-    await page.click(id+'-confirm');
+    const writes = captureRequest(page, 'PUT', API);
+    const ack = await holdAnswer(page, 'PUT', API);
+    await confirmTwice(page, id.slice(1) + '-dialog', check);
+    check(await ack.held() === 200, 'the App commits the privacy change');
+    await checkPending(page, id.slice(1) + '-dialog', check);
+    await ack.finish();
+    await page.waitFor(`!${q(id+'-dialog[open]')} && document.activeElement === ${q(id+'-row')}`,
+      'focus returns to the privacy row after the write');
+    check(writes.count() === 1, 'one privacy change for two confirmations');
+    writes.close();
     await page.waitFor(q(id+'-everyone:checked:enabled'), 'confirmation restores ' + part);
     const shown = await own(page);
     check(shown.policies[key] === 'everyone' && shown.policies[otherKey] === 'everyone',
@@ -887,9 +894,15 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await fill(page, BIO, 'Nháp trước khi về Tôi');
   await page.click(BACK);
   await page.waitFor(q('#profile-leave[open]'), 'leaving with an unfinished bio asks first');
-  await page.click('#profile-leave-keep');
+  const leaveWrites = captureRequest(page, 'PUT', API);
+  await page.eval(`window.profileDepartures = 0;
+    ${q(BACK)}.addEventListener('click', () => window.profileDepartures++)`);
+  await confirmTwice(page, 'profile-leave', check);
   check((await own(page)).bio===bio,'pointer navigation did not publish an unfinished bio');
   await page.waitFor("document.activeElement?.id==='edit-profile-link'", 'cancel returns focus to Me entry');
+  check(leaveWrites.count() === 0 && await page.eval('window.profileDepartures === 1'),
+    'leaving follows the return link once and keeps the draft local');
+  leaveWrites.close();
   await page.key('Enter');
   await page.waitFor(`${q(BIO)}?.value==='Nháp trước khi về Tôi'`, 'cancel preserves draft in the same session');
   await page.eval(`${q(BIO)}.focus()`);

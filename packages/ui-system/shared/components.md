@@ -102,7 +102,9 @@ control giữ chiều cao tối thiểu nhưng được cao thêm. Sáng/Tối: 
 Trong CMP, `FieldVariant.Writing` đặt tiêu đề và nội dung lên cùng mặt giấy,
 giữ nhãn, focus và lỗi. Nhan đề dài tự xuống dòng để đọc. Mẫu chuẩn hóa dấu
 xuống dòng được dán sau khi bộ gõ kết thúc tổ hợp. `VinkThemePicker` dùng
-nhóm chọn một với dấu kiểm, chuyển thành cột khi không đủ chỗ cho ba nhãn.
+nhóm chọn một, chuyển thành cột khi không đủ chỗ cho ba nhãn. Mặt trời, mặt trăng
+và thiết bị lần lượt đứng trước “Sáng”, “Tối” và “Hệ thống”. Dấu kiểm thay
+biểu tượng của mục đang chọn. Trình đọc màn hình đọc nhãn và trạng thái chọn.
 
 `TextField` / `VinkTextField` thêm `variant: FieldVariant`:
 `ExternalLabel` (mặc định) và `FloatingTonal`. `FloatingTonal` là short field một dòng;
@@ -169,6 +171,12 @@ Web `LinkButton { href, variant, target, leading?, leading_size, trailing? }` (#
 là một lần chuyển trang. Nó giữ quy tắc địa chỉ và báo mở tab mới của `Link`, không có disabled hay
 pending. Nơi gọi đặt `id`, `aria-*` và `data-*` bằng `attr:`. App và patterns không mượn class
 `vk-ui-button` cho thẻ khác: guard trong `verify static repo` chặn.
+
+Web `ConfirmDialog` (#1369) ghép `Dialog` và hai `Button` thành một `alertdialog`. Nút hủy nhận focus
+trước. Với thao tác cục bộ, nơi gọi đóng hộp ngay trong callback. Với lệnh gửi đi, nơi gọi chuyển
+`state` sang pending, giữ hộp mở và khóa cả hai nút, Escape và bấm ngoài đến khi có kết quả.
+Xem [props, focus và chính sách đóng](states.md#confirmdialog) và mẫu `state.confirm-dialog`.
+CMP ghép `VinkDialog` và hai nút của host.
 
 Cây floating Web: `Field → Control [Input + Label] → Help/Error`. `TextField` và
 `VinkTextField` nhận `leading` tùy chọn từ icon catalog. Icon trang trí nằm trong control,

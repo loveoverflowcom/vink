@@ -65,7 +65,7 @@ pub(super) async fn sign_in_with(
     match purpose {
         SessionPurpose::Product => rig
             .store
-            .sign_in_password(&user(name), password)
+            .sign_in_password(&user(name).into(), password)
             .await
             .unwrap()
             .unwrap(),
@@ -73,7 +73,7 @@ pub(super) async fn sign_in_with(
             forget_recent_codes(rig).await;
             let StaffSignInStart::SecondFactor { handle, .. } = rig
                 .store
-                .start_staff_sign_in(&user(name), password)
+                .start_staff_sign_in(&user(name).into(), password)
                 .await
                 .unwrap()
             else {
@@ -353,7 +353,7 @@ async fn staff_sessions_need_both_factors_and_never_provision_an_account(pool: P
     };
     assert!(matches!(
         rig.store
-            .start_staff_sign_in(&user("hai_buoc"), "sai-mat-khau-2026")
+            .start_staff_sign_in(&user("hai_buoc").into(), "sai-mat-khau-2026")
             .await
             .unwrap(),
         StaffSignInStart::Rejected(StaffSignInRejection::InvalidCredentials)
@@ -364,7 +364,7 @@ async fn staff_sessions_need_both_factors_and_never_provision_an_account(pool: P
     // challenge open until the attempt bound.
     let StaffSignInStart::SecondFactor { handle, expires_at } = rig
         .store
-        .start_staff_sign_in(&user("hai_buoc"), PASSWORD)
+        .start_staff_sign_in(&user("hai_buoc").into(), PASSWORD)
         .await
         .unwrap()
     else {
@@ -437,7 +437,7 @@ async fn a_credential_change_between_the_factors_closes_the_staff_sign_in(pool: 
         forget_recent_codes(&rig).await;
         let StaffSignInStart::SecondFactor { handle, .. } = rig
             .store
-            .start_staff_sign_in(&user("giua_hai_buoc"), PASSWORD)
+            .start_staff_sign_in(&user("giua_hai_buoc").into(), PASSWORD)
             .await
             .unwrap()
         else {
@@ -578,14 +578,14 @@ async fn account_wide_revocations_close_product_and_staff_sessions(pool: PgPool)
     );
     assert!(matches!(
         rig.store
-            .start_staff_sign_in(&user("dat_lai"), "mat-khau-moi-sau-reset")
+            .start_staff_sign_in(&user("dat_lai").into(), "mat-khau-moi-sau-reset")
             .await
             .unwrap(),
         StaffSignInStart::Rejected(StaffSignInRejection::AccountDisabled)
     ));
     assert_eq!(
         rig.store
-            .sign_in_password(&user("dat_lai"), "mat-khau-moi-sau-reset")
+            .sign_in_password(&user("dat_lai").into(), "mat-khau-moi-sau-reset")
             .await
             .unwrap()
             .unwrap_err(),
@@ -623,25 +623,11 @@ async fn staff_sign_in_waits_for_a_concurrent_disable(pool: PgPool) {
     let store = rig.store.clone();
     let racing = tokio::spawn(async move {
         store
-            .start_staff_sign_in(&user("dua_lenh"), PASSWORD)
+            .start_staff_sign_in(&user("dua_lenh").into(), PASSWORD)
             .await
             .unwrap()
     });
-    let mut blocked = false;
-    for _ in 0..400 {
-        let count: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity
-              WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        if count > 0 {
-            blocked = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    let blocked = wait_for_blocked_transaction(&pool).await;
     disable.commit().await.unwrap();
     let outcome = racing.await.unwrap();
     assert!(
@@ -687,7 +673,9 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
             20261211000000,
             20261214000000,
             20261222000000,
-            20261223000000
+            20261223000000,
+            20261228000000,
+            20261228010000
         ],
         "only the purpose, second-factor, registration-session, google-sign-in and automation migrations were pending"
     );
@@ -807,7 +795,9 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
             20261211000000,
             20261214000000,
             20261222000000,
-            20261223000000
+            20261223000000,
+            20261228000000,
+            20261228010000
         ]
     );
     assert_eq!(
@@ -829,7 +819,7 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
     let staff = sign_in(&rig, "truoc_mfa", Staff).await;
     let StaffSignInStart::SecondFactor { handle, .. } = rig
         .store
-        .start_staff_sign_in(&user("truoc_mfa"), PASSWORD)
+        .start_staff_sign_in(&user("truoc_mfa").into(), PASSWORD)
         .await
         .unwrap()
     else {
@@ -870,7 +860,7 @@ async fn staff_codes_have_their_own_per_account_ceiling(pool: PgPool) {
     for _ in 0..10 {
         assert!(matches!(
             rig.store
-                .start_staff_sign_in(&user("tran_ma"), PASSWORD)
+                .start_staff_sign_in(&user("tran_ma").into(), PASSWORD)
                 .await
                 .unwrap(),
             StaffSignInStart::SecondFactor { .. }
@@ -888,7 +878,7 @@ async fn staff_codes_have_their_own_per_account_ceiling(pool: PgPool) {
     assert_eq!(mailed().await, 10);
     assert!(matches!(
         rig.store
-            .start_staff_sign_in(&user("tran_ma"), PASSWORD)
+            .start_staff_sign_in(&user("tran_ma").into(), PASSWORD)
             .await
             .unwrap(),
         StaffSignInStart::Rejected(StaffSignInRejection::CodeRateLimited(_))
@@ -973,6 +963,7 @@ async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool:
             username: Some("pb_socket_user".into()),
             password: Some(PASSWORD.into()),
             purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+            email: None,
         }
         .encode_to_vec(),
     )
@@ -990,6 +981,7 @@ async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool:
     let (status, issued_bytes) = post_pb(
         "/identity/v1/sign-in/complete".into(),
         rpc_pb::SignInCompleteRequest {
+            staff_credential: None,
             challenge: Some(challenge),
             code: Some(code.expose().into()),
             purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
@@ -1054,10 +1046,12 @@ async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool:
         rpc_pb::AccountDeletionConfirmRequest {
             method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
                 rpc_pb::AccountDeletionPasswordProof {
-                    username: Some("pb_socket_user".into()),
+                    // A signed-in browser names nobody: the account is the session's (#1357).
+                    username: None,
                     password: Some(PASSWORD.into()),
                     expected: Some(acct.account_id.to_string()),
                     operation_id: Some(op_id.to_string()),
+                    email: None,
                 },
             )),
         }
@@ -1087,4 +1081,209 @@ async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool:
             .unwrap();
     assert_eq!(json_receipt["account_id"], receipt_pb.account_id);
     assert_eq!(json_receipt["operation_id"], receipt_pb.operation_id);
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn staff_reauthentication_binds_the_live_session_and_replaces_the_previous_code(
+    pool: PgPool,
+) {
+    use SessionPurpose::Staff;
+    let rig = Rig::new(&pool);
+    let product = account_with_password(&pool, &rig, "reauth_test").await;
+    let first = sign_in(&rig, "reauth_test", Staff).await;
+    let other = sign_in(&rig, "reauth_test", Staff).await;
+    let token = first.credential.encode();
+    let other_token = other.credential.encode();
+    let mailed = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM mail_deliveries WHERE purpose = 'staff_sign_in'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before = mailed().await;
+    assert!(matches!(
+        rig.store
+            .start_staff_reauthentication(&product.credential.encode(), None, PASSWORD)
+            .await
+            .unwrap(),
+        StaffSignInStart::Rejected(StaffSignInRejection::CredentialRejected)
+    ));
+    account_with_password(&pool, &rig, "different").await;
+    assert!(matches!(
+        rig.store
+            .start_staff_reauthentication(&token, Some(user("different").into()), PASSWORD)
+            .await
+            .unwrap(),
+        StaffSignInStart::Rejected(StaffSignInRejection::InvalidCredentials)
+    ));
+    assert_eq!(mailed().await, before);
+
+    let start = || async {
+        forget_recent_codes(&rig).await;
+        let StaffSignInStart::SecondFactor { handle, .. } = rig
+            .store
+            .start_staff_reauthentication(&token, None, PASSWORD)
+            .await
+            .unwrap()
+        else {
+            panic!("no code")
+        };
+        let code = rig.code(&handle, "staff_sign_in").await;
+        (handle, code)
+    };
+    let (old, old_code) = start().await;
+    let (current, code) = start().await;
+    for (handle, value, session) in [
+        (&old, &old_code, Some(token.as_str())),
+        (&current, &code, None),
+        (&current, &code, Some(other_token.as_str())),
+    ] {
+        assert!(matches!(
+            rig.store
+                .complete_staff_challenge(handle, value, session)
+                .await
+                .unwrap(),
+            SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed)
+        ));
+    }
+    assert!(matches!(
+        rig.store
+            .complete_staff_challenge(&current, &code, Some(&token))
+            .await
+            .unwrap(),
+        SignInOutcome::Authenticated(_)
+    ));
+    let (handle, code) = start().await;
+    rig.store.revoke_for(&token, Staff).await.unwrap();
+    assert!(matches!(
+        rig.store
+            .complete_staff_challenge(&handle, &code, Some(&token))
+            .await
+            .unwrap(),
+        SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed)
+    ));
+    sqlx::query("UPDATE sessions SET created_at=now()-interval '9 hours', expires_at=now()-interval '1 hour' WHERE id=$1")
+        .bind(other.session_id).execute(&pool).await.unwrap();
+    let before = mailed().await;
+    for credential in [&token, &other_token] {
+        assert!(matches!(
+            rig.store
+                .start_staff_reauthentication(credential, None, PASSWORD)
+                .await
+                .unwrap(),
+            StaffSignInStart::Rejected(StaffSignInRejection::CredentialRejected)
+        ));
+    }
+    assert_eq!(mailed().await, before);
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn staff_reauthentication_and_login_share_ten_attempts_in_fifteen_minutes(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    account_with_password(&pool, &rig, "reauth_rate").await;
+    let staff = sign_in(&rig, "reauth_rate", SessionPurpose::Staff).await;
+    let token = staff.credential.encode();
+    let name = user("reauth_rate").into();
+    let wrong = "wrong-password-test";
+    for n in 0..10 {
+        let answer = if n % 2 == 0 {
+            rig.store
+                .start_staff_reauthentication(&token, None, wrong)
+                .await
+        } else {
+            rig.store.start_staff_sign_in(&name, wrong).await
+        };
+        assert!(matches!(
+            answer.unwrap(),
+            StaffSignInStart::Rejected(StaffSignInRejection::InvalidCredentials)
+        ));
+    }
+    for answer in [
+        rig.store
+            .start_staff_reauthentication(&token, None, PASSWORD)
+            .await,
+        rig.store.start_staff_sign_in(&name, PASSWORD).await,
+    ] {
+        assert!(matches!(
+            answer.unwrap(),
+            StaffSignInStart::Rejected(StaffSignInRejection::RateLimited)
+        ));
+    }
+    assert_eq!(
+        verify(&rig, &staff, SessionPurpose::Staff).await,
+        Ok(staff.account_id)
+    );
+    assert_eq!(sqlx::query("UPDATE password_login_attempts SET created_at=clock_timestamp()-interval '901 seconds' WHERE account_id=$1")
+        .bind(staff.account_id).execute(&pool).await.unwrap().rows_affected(),10);
+    assert!(matches!(
+        rig.store
+            .start_staff_reauthentication(&token, Some(name), PASSWORD)
+            .await
+            .unwrap(),
+        StaffSignInStart::SecondFactor { .. }
+    ));
+}
+
+async fn wait_for_blocked_transaction(pool: &PgPool) -> bool {
+    let mut blocked = false;
+    for _ in 0..400 {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity
+              WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if count > 0 {
+            blocked = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    blocked
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn staff_reauthentication_racing_logout_rolls_back_the_outbox(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    account_with_password(&pool, &rig, "race_signout").await;
+    let first = sign_in(&rig, "race_signout", SessionPurpose::Staff).await;
+    let mailed = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM mail_deliveries WHERE purpose='staff_sign_in'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before = mailed().await;
+    let mut logout = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE sessions SET revoked_at=clock_timestamp(), revoked_reason='logout' WHERE id=$1",
+    )
+    .bind(first.session_id)
+    .execute(&mut *logout)
+    .await
+    .unwrap();
+    let store = rig.store.clone();
+    let token = first.credential.encode();
+    let racing = tokio::spawn(async move {
+        store
+            .start_staff_reauthentication(&token, None, PASSWORD)
+            .await
+            .unwrap()
+    });
+    let blocked = wait_for_blocked_transaction(&pool).await;
+    logout.commit().await.unwrap();
+    assert!(
+        blocked,
+        "issuer must lock the session before committing the mail"
+    );
+    assert!(matches!(
+        racing.await.unwrap(),
+        StaffSignInStart::Rejected(StaffSignInRejection::CredentialRejected)
+    ));
+    assert_eq!(mailed().await, before);
 }

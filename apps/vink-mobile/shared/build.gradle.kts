@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import java.util.zip.ZipFile
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -18,14 +19,11 @@ plugins {
 
 // Same opt-in as `:ui`: a JVM-only machine builds and tests without an Android SDK or Xcode.
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
-if (nativeTargets) apply(plugin = "com.android.library")
-
-val ktorVersion = "3.6.2"
+if (nativeTargets) apply(plugin = "com.android.kotlin.multiplatform.library")
 
 // Use the compiler only at build time. Limit generation to Reader and its transitive types.
-val wireVersion = "7.2.2"
 val wireCompiler by configurations.creating { isCanBeConsumed = false }
-dependencies { wireCompiler("com.squareup.wire:wire-compiler:$wireVersion") }
+dependencies { wireCompiler(libs.wire.compiler) }
 
 val contract = layout.projectDirectory.dir("../../../services/vink-app/contracts/http/v1")
 val generateReaderProtos by tasks.registering(JavaExec::class) {
@@ -58,28 +56,38 @@ kotlin {
         }
     }
     if (nativeTargets) {
-        androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+        targets.named<KotlinMultiplatformAndroidLibraryTarget>("android") {
+            namespace = "vink.mobile.shared"
+            compileSdk {
+                version = release(libs.versions.android.compile.get().toInt()) {
+                    minorApiLevel = libs.versions.android.minor.get().toInt()
+                }
+            }
+            minSdk = libs.versions.android.min.get().toInt()
+            withHostTest {}
+            compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        }
         iosArm64()
         iosSimulatorArm64()
     }
     sourceSets {
         commonMain { kotlin.srcDir(generateReaderProtos) }
         commonMain.dependencies {
-            implementation("com.squareup.wire:wire-runtime:$wireVersion")
-            implementation("io.ktor:ktor-client-core:$ktorVersion")
-            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation(libs.wire.runtime)
+            implementation(libs.ktor.client.core)
+            api(libs.coroutines.core)
             api(project(":core"))
             implementation(project(":ui"))
             implementation(libs.jetbrains.markdown)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+            implementation(libs.coroutines.test)
         }
         for (target in listOfNotNull("desktopMain", if (nativeTargets) "androidMain" else null)) {
             getByName(target).apply {
                 kotlin.srcDir("src/okHttpMain/kotlin")
-                dependencies { implementation("io.ktor:ktor-client-okhttp:$ktorVersion") }
+                dependencies { implementation(libs.ktor.client.okhttp) }
             }
         }
         // Desktop and iOS decode pictures with the Skia codec Compose already ships there.
@@ -88,7 +96,7 @@ kotlin {
         if (nativeTargets) {
             iosMain {
                 kotlin.srcDir("src/skiaMain/kotlin")
-                dependencies { implementation("io.ktor:ktor-client-darwin:$ktorVersion") }
+                dependencies { implementation(libs.ktor.client.darwin) }
             }
             iosTest { kotlin.srcDir("src/skiaTest/kotlin") }
         }
@@ -97,18 +105,6 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(compose.desktop.uiTestJUnit4)
             }
-        }
-    }
-}
-
-if (nativeTargets) {
-    extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-        namespace = "vink.mobile.shared"
-        compileSdk = 36
-        defaultConfig { minSdk = 24 }
-        compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
         }
     }
 }

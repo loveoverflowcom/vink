@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -146,7 +147,11 @@ fun VinkAvatar(
         contentAlignment = Alignment.Center,
     ) {
         if (letters != null) {
-            Text(letters, color = c[fg], fontSize = letterSize, fontWeight = FontWeight(VinkTextRoles.Label.weight), maxLines = 1, softWrap = false)
+            // The inherited line height does grow with the font scale; unbounded, it stays centred on the circle.
+            Text(
+                letters, Modifier.wrapContentHeight(unbounded = true),
+                color = c[fg], fontSize = letterSize, fontWeight = FontWeight(VinkTextRoles.Label.weight), maxLines = 1, softWrap = false,
+            )
         } else {
             Icon((if (collection) IconName.Bookmark else IconName.Person).vector(), null, Modifier.size(diameter * 0.6f), tint = c[fg])
         }

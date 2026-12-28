@@ -1,0 +1,1 @@
+*valid_password_1232fixture-registration-token

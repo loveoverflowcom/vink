@@ -1,11 +1,14 @@
 package vink.ui.preview
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.captureToImage
 import java.io.File
 import javax.imageio.ImageIO
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,14 +24,19 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import vink.ui.ActionState
+import vink.ui.AvatarSize
 import vink.ui.ButtonVariant
 import vink.ui.FieldMode
 import vink.ui.FieldVariant
 import vink.ui.IconName
+import vink.ui.VinkAvatar
 import vink.ui.VinkButton
 import vink.ui.VinkFilterChip
 import vink.ui.VinkPreferences
@@ -102,5 +110,22 @@ class SharedControlsTest {
         assertEquals(button.width, onNodeWithTag("action").fetchSemanticsNode().boundsInRoot.width)
         assertEquals(chip.width, onNodeWithTag("chip").fetchSemanticsNode().boundsInRoot.width)
         assertTrue(button.height >= 48f && chip.height >= 48f)
+    }
+
+    /** The circle and its letters are pictorial: a larger font scale must not move or clip them. */
+    @Test
+    fun avatarLettersStayCentredAtLargeText() = runComposeUiTest {
+        val scale = mutableStateOf(1f)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, scale.value)) {
+                VinkTheme(VinkPreferences(), fonts = PreviewFonts.load().fonts) {
+                    VinkAvatar("Lê Mai", "lemai", Modifier.testTag("avatar").size(28.dp), size = AvatarSize.Small)
+                }
+            }
+        }
+        fun pixels() = onNodeWithTag("avatar").captureToImage().toAwtImage().let { it.getRGB(0, 0, it.width, it.height, null, 0, it.width) }
+        val normal = pixels()
+        runOnIdle { scale.value = 2f }
+        assertContentEquals(normal, pixels())
     }
 }

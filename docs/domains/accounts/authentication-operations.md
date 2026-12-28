@@ -93,7 +93,8 @@ cùng tập manifest và release env. Giữ Identity để phiên hiện hữu x
 
 #### Chuyển từ tên đăng nhập sang email ([#1355](https://github.com/loveoverflowcom/vink/issues/1355))
 
-Quy tắc tại [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml). Chưa có code và chưa chạy bước nào.
+Quy tắc tại [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml). Identity và App đã có code ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)); Web và Admin
+chưa đổi. Chưa chạy bước nào trên production.
 
 - **Ngày bắt đầu:** ngày Vink Web và Vink Admin bản đăng nhập bằng email **cùng** chạy trên production. Ghi ngày này
   trong [#1358](https://github.com/loveoverflowcom/vink/issues/1358) và [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Vink Admin [chưa kích hoạt trên production](../../../infra/production/admin-edge.md),
@@ -103,6 +104,27 @@ Quy tắc tại [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml).
   đã mở đăng nhập từ 22/11/2026 theo mốc ở trên, nên người vận hành phải xác nhận số liệu trước khi dùng ngoại lệ này.
 - **Điều kiện bắt đầu [#1360](https://github.com/loveoverflowcom/vink/issues/1360):** hết thời gian chuyển, không còn phục vụ Web hoặc Admin bản cũ. Sau đó mới ngừng nhận và
   xóa tên đăng nhập đã lưu.
+- **Đếm người còn dùng tên cũ:** log `password sign-in authenticated and session issued` của Identity có trường `identifier` là `email`
+  hoặc `username`. Log chỉ ghi loại, không ghi giá trị.
+
+##### Phát hành migration `20261228000000`
+
+Migration bỏ `NOT NULL` ở `account_passwords.username` và chuyển bộ đếm lần sai sang khóa theo tài khoản. Nó giữ
+nguyên mọi dòng và lấy khóa `ACCESS EXCLUSIVE` trên `account_passwords` và `password_login_attempts` trong lúc chạy.
+
+1. Sao lưu, chạy `vink-identity migrate`, rồi thay Identity, rồi thay App. App mới cần Identity mới để đăng nhập
+   bằng email. App cũ chạy được với Identity mới, và Web cũ chạy được với App mới.
+2. Nếu Identity cũ còn chạy trên schema mới, hai bản dùng chung một bộ đếm: trigger `password_login_attempt_key` gắn
+   tài khoản cho dòng do bản cũ ghi, và gắn tên cho dòng do bản mới ghi. Bản cũ đếm rồi mới ghi, nên có thể vượt 10
+   bằng số request nó đang xử lý cùng lúc. `/health/ready` của bản cũ báo schema `diverged` và trả `503`, nên không giữ
+   hai bản lâu và không rolling qua cổng readiness.
+3. **Lùi binary:** ưu tiên giữ schema mới và chạy lại Identity cũ. Tài khoản không có tên khi đó chỉ vào được bằng mã
+   email hoặc Google cho tới khi Identity mới chạy lại.
+4. **Lùi schema:** chỉ chạy được khi mọi tài khoản còn tên đăng nhập. **Từ lúc có một dòng `username` là `NULL`, cột này
+   không thể trở lại `NOT NULL`**, và
+   [script rollback](../../../services/vink-identity/migrations-rollback/20261228000000_email_password_sign_in.down.sql)
+   dừng với lỗi, không đổi gì. Không tự đặt tên giả để vượt qua bước này. Khôi phục bản sao lưu trước migration sẽ mất
+   các tài khoản tạo sau đó.
 
 ### 3.2 Google cho Product Web
 

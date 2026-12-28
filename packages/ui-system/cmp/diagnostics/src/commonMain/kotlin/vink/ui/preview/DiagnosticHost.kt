@@ -85,10 +85,11 @@ fun DiagnosticHost(model: PreviewModel) {
                 }
             }
             var rail by remember { mutableStateOf<RailPreference?>(null) }
+            var childScreen by remember { mutableStateOf(false) }
             BoxWithConstraints(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.BgPage])
                 .safeDrawingPadding().imePadding()) {
                 val window = WindowClass.fromDp(maxWidth.value.toDouble())
-                val layout = if (current == null) NavLayout.BarHidden else NavLayout.resolve(window, NavContext(), rail)
+                val layout = if (current == null) NavLayout.BarHidden else NavLayout.resolve(window, NavContext(hideBar = childScreen), rail)
                 VinkAdaptiveScaffold(
                     layout = layout,
                     rail = {
@@ -99,15 +100,26 @@ fun DiagnosticHost(model: PreviewModel) {
                     },
                     bar = { VinkBottomNavigation(sampleDestinations, current?.key, navigate) },
                 ) {
-                    // The paper and list own their scroll, so the toolbar and FAB stay in reach.
-                    val bounded = !controls && maxHeight >= 480.dp && (
-                        entry.id == "screen.editor" ||
-                            (entry.id == "screen.desk" && config.scenario in listOf("default", "long"))
-                    )
-                    val scroll = rememberScrollState()
+                    // Give the paper, work lists and account form the remaining viewport above the bar.
+                    // The editor keeps its actions and format bar in view over a touch keyboard on a short
+                    // phone too, as long as two lines of the paper still fit between them.
+                    val bounded = !controls && when (entry.id) {
+                        "screen.editor" -> maxHeight >= (240 + 80 * LocalDensity.current.fontScale).dp
+                        "screen.me" -> maxHeight >= 480.dp
+                        "screen.explore", "screen.desk" -> maxHeight >= 480.dp && config.scenario in listOf("default", "long")
+                        else -> false
+                    }
+                    // A child screen scrolls on its own, so leaving it finds the page where it was.
+                    val page = rememberScrollState()
+                    val child = key(childScreen) { rememberScrollState() }
+                    val scroll = if (childScreen) child else page
                     Column(
                         Modifier.fillMaxSize().then(if (bounded) Modifier else Modifier.verticalScroll(scroll))
-                            .padding(VinkDimens.Space4).testTag("diagnostic-root"),
+                            .padding(
+                                start = VinkDimens.Space4, top = VinkDimens.Space4, end = VinkDimens.Space4,
+                                bottom = if (bounded && entry.id == "screen.me") 0.dp else VinkDimens.Space4,
+                            )
+                            .testTag("diagnostic-root"),
                         verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -133,7 +145,9 @@ fun DiagnosticHost(model: PreviewModel) {
                             })
                         }
                         // One call site across size, appearance and inspector changes.
-                        Specimen(entry.id, config.scenario, accountChoice)
+                        CompositionLocalProvider(LocalChildScreen provides { childScreen = it }) {
+                            Specimen(entry.id, config.scenario, accountChoice)
+                        }
                         if (controls) {
                             VinkText("Hoạt động: ${config.hostActive} · Giảm chuyển động hệ thống: ${config.systemReducedMotion}", role = TypeRole.Caption, modifier = Modifier.testTag("host-activity"))
                             VinkText("Đồng hồ ${VinkFixture.CLOCK} · seed ${VinkFixture.SEED}", role = TypeRole.Caption)

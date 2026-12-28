@@ -246,6 +246,10 @@ mod tests {
         let first = with(&|p| p.current_public = None);
         let summary = author_work_summary(&first);
         assert!(first.shows_review_action() && summary.note.is_none());
+        assert_eq!(
+            summary.status[0].kind,
+            vink_patterns::AuthorWorkLabelKind::Unpublished
+        );
         assert!(labels(&summary).contains(&"Bản mới chờ duyệt"));
     }
 

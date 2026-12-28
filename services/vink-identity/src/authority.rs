@@ -31,6 +31,7 @@ use crate::contract::{
 use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress, RegistrationToken};
 use crate::external::{ExternalProvider, ExternalSignInHandle};
 use crate::google::{GoogleError, GoogleOidc};
+use crate::identifier::{PasswordSubject, RawIdentifier, SignInIdentifier};
 use crate::outcome::{
     ChallengeOutcome, DeletionReceipt, DeletionRejection, EmailChangeOutcome, EmailChangeStart,
     ExternalLinkOutcome, ExternalSignInCancel, ExternalSignInConsume, ExternalSignInOutcome,
@@ -297,6 +298,7 @@ impl Authority {
         handle: &ChallengeHandle,
         code: &Code,
         purpose: SessionPurpose,
+        staff_credential: Option<&str>,
     ) -> Result<SignInOutcome, AuthorityError> {
         let method = match purpose {
             SessionPurpose::Product => Method::EmailCode,
@@ -310,6 +312,11 @@ impl Authority {
             } if serves(*methods, method, google.is_some()) => (store, !methods.password),
             _ => return Err(AuthorityError::NotConfigured),
         };
+        if purpose == SessionPurpose::Staff {
+            return Ok(store
+                .complete_staff_challenge(handle, code, staff_credential)
+                .await?);
+        }
         Ok(store
             .complete_sign_in_for_policy(handle, code, purpose, allow_passwordless_provision)
             .await?)
@@ -340,52 +347,58 @@ impl Authority {
 
     // --- Password ---
 
-    /// Signs in with a username/password for a Product session. A username outside the policy
-    /// is checked against the dummy hash first, so its answer takes as long as a wrong password
-    /// for a real account.
+    /// Signs in with an email or username and a password for a Product session. An identifier
+    /// outside its policy is checked against the dummy hash first, so its answer takes as long as
+    /// a wrong password for a real account.
     pub(crate) async fn sign_in_password(
         &self,
-        username: &str,
+        identifier: RawIdentifier<'_>,
         password: &str,
     ) -> Result<Result<NewSession, PasswordSignInRejection>, AuthorityError> {
         let store = self.native(Method::Password)?;
-        let Some(username) = self.parse_username(username, password).await? else {
+        let Some(identifier) = parse_identifier(identifier, password).await? else {
             return Ok(Err(PasswordSignInRejection::InvalidCredentials));
         };
-        Ok(store.sign_in_password(&username, password).await?)
+        Ok(store.sign_in_password(&identifier, password).await?)
     }
 
     /// First factor of a Staff sign-in (#747 Q14). Needs both native methods: the password
     /// here, the mailed code at [`Self::complete_sign_in`].
     pub(crate) async fn start_staff_sign_in(
         &self,
-        username: &str,
+        identifier: RawIdentifier<'_>,
         password: &str,
     ) -> Result<StaffSignInStart, AuthorityError> {
         let store = self.native(Method::EmailCodeAndPassword)?;
-        let Some(username) = self.parse_username(username, password).await? else {
+        let Some(identifier) = parse_identifier(identifier, password).await? else {
             return Ok(StaffSignInStart::Rejected(
                 StaffSignInRejection::InvalidCredentials,
             ));
         };
-        Ok(store.start_staff_sign_in(&username, password).await?)
+        Ok(store.start_staff_sign_in(&identifier, password).await?)
     }
 
-    /// `None` for a username outside the policy, after the same work as a wrong password.
-    async fn parse_username(
+    pub(crate) async fn start_staff_reauthentication(
         &self,
-        username: &str,
+        credential: &str,
+        identifier: Option<RawIdentifier<'_>>,
         password: &str,
-    ) -> Result<Option<Username>, AuthorityError> {
-        match Username::parse(username) {
-            Ok(username) => Ok(Some(username)),
-            Err(_) => {
-                crate::password::verify_sign_in(None, password)
-                    .await
-                    .map_err(|_| AuthorityError::Unavailable)?;
-                Ok(None)
-            }
-        }
+    ) -> Result<StaffSignInStart, AuthorityError> {
+        let store = self.native(Method::EmailCodeAndPassword)?;
+        let identifier = match identifier {
+            Some(raw) => match parse_identifier(raw, password).await? {
+                Some(parsed) => Some(parsed),
+                None => {
+                    return Ok(StaffSignInStart::Rejected(
+                        StaffSignInRejection::InvalidCredentials,
+                    ));
+                }
+            },
+            None => None,
+        };
+        Ok(store
+            .start_staff_reauthentication(credential, identifier, password)
+            .await?)
     }
 
     // --- Registration (both native methods) ---
@@ -415,7 +428,7 @@ impl Authority {
         &self,
         token: &RegistrationToken,
         expected_email: Option<&EmailAddress>,
-        username: &Username,
+        username: Option<&Username>,
         password: &Password,
     ) -> Result<Result<NewSession, PasswordRegistrationError>, AuthorityError> {
         Ok(self
@@ -439,7 +452,7 @@ impl Authority {
         address: &EmailAddress,
         handle: &ChallengeHandle,
         code: &Code,
-        username: &Username,
+        username: Option<&Username>,
         password: &Password,
     ) -> Result<Result<NewSession, PasswordRegistrationError>, AuthorityError> {
         Ok(self
@@ -509,16 +522,34 @@ impl Authority {
             .await?)
     }
 
+    /// `expected` is the account of the caller's session; without one the identifier names the
+    /// account. A malformed identifier costs the same work as a wrong password.
     pub(crate) async fn confirm_deletion_password(
         &self,
-        username: &Username,
+        identifier: Option<RawIdentifier<'_>>,
         password: &str,
         expected: Option<Uuid>,
         operation_id: Uuid,
     ) -> Result<Result<DeletionReceipt, DeletionRejection>, AuthorityError> {
-        Ok(self
-            .native(Method::Password)?
-            .complete_deletion_password(username, password, expected, operation_id)
+        let store = self.native(Method::Password)?;
+        let identifier = match identifier {
+            None => None,
+            Some(raw) => match parse_identifier(raw, password).await? {
+                Some(identifier) => Some(identifier),
+                None => return Ok(Err(DeletionRejection::InvalidCredentials)),
+            },
+        };
+        let subject = match (expected, identifier) {
+            (Some(account), identifier) => PasswordSubject::Session {
+                account,
+                identifier,
+            },
+            (None, Some(identifier)) => PasswordSubject::Named(identifier),
+            // Nobody to delete. The transport refuses this shape before it gets here.
+            (None, None) => return Ok(Err(DeletionRejection::InvalidCredentials)),
+        };
+        Ok(store
+            .complete_deletion_password(&subject, password, operation_id)
             .await?)
     }
 
@@ -639,6 +670,20 @@ impl Authority {
             .cancel_external_sign_in(handle)
             .await?)
     }
+}
+
+/// `None` for an identifier outside its policy, after the same work as a wrong password.
+async fn parse_identifier(
+    raw: RawIdentifier<'_>,
+    password: &str,
+) -> Result<Option<SignInIdentifier>, AuthorityError> {
+    let identifier = SignInIdentifier::parse(raw);
+    if identifier.is_none() {
+        crate::password::verify_sign_in(None, password)
+            .await
+            .map_err(|_| AuthorityError::Unavailable)?;
+    }
+    Ok(identifier)
 }
 
 fn serves(methods: MethodCapabilities, method: Method, google: bool) -> bool {

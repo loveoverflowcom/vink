@@ -13,14 +13,42 @@ use vink_ui::{
 
 use crate::api::proto::{self, auth, operations};
 use crate::api::{self, Failure};
-use crate::identity::OwnIdentity;
+use crate::identity::{OwnIdentity, PasswordHint};
 use crate::session::{AdminSession, Answer};
 use prost::Message;
 
 #[derive(Serialize)]
 struct Password<'a> {
-    username: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    email: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    username: Option<&'a str>,
     password: &'a str,
+}
+
+impl<'a> Password<'a> {
+    fn login(name: &'a str, password: &'a str) -> Self {
+        let email = name.contains('@');
+        Self {
+            email: email.then_some(name),
+            username: (!email).then_some(name),
+            password,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Reauthentication<'a> {
+    password: &'a str,
+}
+
+impl proto::Encode for Reauthentication<'_> {
+    fn encode(&self) -> Vec<u8> {
+        auth::ReauthenticationRequest {
+            password: Some(self.password.into()),
+        }
+        .encode_to_vec()
+    }
 }
 
 #[derive(Serialize)]
@@ -37,7 +65,8 @@ struct CodeSent {
 impl proto::Encode for Password<'_> {
     fn encode(&self) -> Vec<u8> {
         auth::LoginRequest {
-            username: Some(self.username.into()),
+            email: self.email.map(str::to_owned),
+            username: self.username.map(str::to_owned),
             password: Some(self.password.into()),
         }
         .encode_to_vec()
@@ -183,7 +212,22 @@ pub fn TwoStepSignIn(
             handle.clear();
         }
     });
+    let shell = dialog;
+    let dialog = shell.is_some();
+    let wrong_password = RwSignal::new(false);
     let report_failure = move |failure: Failure| {
+        if dialog && failure.ends_session() {
+            session.refused(&failure);
+            return;
+        }
+        if failure == Failure::InvalidCredentials {
+            password.clear();
+            password.focus();
+            if dialog {
+                wrong_password.set(true);
+                return;
+            }
+        }
         error.set(Some(failure.sign_in_message()));
         #[cfg(target_arch = "wasm32")]
         if let Failure::RateLimited {
@@ -202,9 +246,7 @@ pub fn TwoStepSignIn(
             retry_timeout.set_value(Some(handle));
         }
     };
-    let shell = dialog;
-    let dialog = shell.is_some();
-    // The dialog of the approved R3 set fills its fields; the page keeps the Auth recipe.
+    // The dialog uses filled controls. The sign-in page keeps the Auth underline.
     let field_variant = if dialog {
         FieldVariant::ExternalLabel
     } else {
@@ -217,6 +259,7 @@ pub fn TwoStepSignIn(
         // Page entry is passive. The dialog and explicit step transitions own focus.
         if dialog || previous.is_some() {
             match current {
+                Step::Password if dialog => password.focus(),
                 Step::Password => username.focus(),
                 Step::Code => code.focus(),
                 Step::Expired => crate::focus_target("reauth-new-code"),
@@ -230,33 +273,43 @@ pub fn TwoStepSignIn(
 
     let can_submit = move || !pending.get_untracked() && !retry_wait.get_untracked();
     let send_password = move || {
-        if !can_submit() || !username.ready() || !password.ready() {
+        if !can_submit() || (!dialog && !username.ready()) || !password.ready() {
             return;
         }
-        let (Some(name), Some(secret)) = (username.value(), password.value()) else {
+        let Some(secret) = password.value() else {
             return;
         };
-        let name = name.trim().to_owned();
-        missing_name.set(name.is_empty());
+        let name = username.value().unwrap_or_default().trim().to_owned();
+        let needs_name = !dialog && name.is_empty();
+        missing_name.set(needs_name);
         missing_password.set(secret.is_empty());
+        wrong_password.set(false);
         error.set(None);
-        if name.is_empty() || secret.is_empty() {
-            let field = if name.is_empty() { username } else { password };
-            field.focus();
+        if needs_name || secret.is_empty() {
+            if needs_name {
+                username.focus()
+            } else {
+                password.focus()
+            }
             return;
         }
         pending.set(true);
         last_name.set(name.clone());
         let generation = session.generation();
         leptos::task::spawn_local(async move {
-            let reply = api::request_typed::<_, CodeSent>(
-                &operations::STAFF_AUTH_LOGIN,
-                Some(&Password {
-                    username: &name,
-                    password: &secret,
-                }),
-            )
-            .await;
+            let reply = if dialog {
+                api::request_typed::<_, CodeSent>(
+                    &operations::STAFF_AUTH_REAUTHENTICATION,
+                    Some(&Reauthentication { password: &secret }),
+                )
+                .await
+            } else {
+                api::request_typed::<_, CodeSent>(
+                    &operations::STAFF_AUTH_LOGIN,
+                    Some(&Password::login(&name, &secret)),
+                )
+                .await
+            };
             if step.is_disposed() {
                 return;
             }
@@ -318,9 +371,11 @@ pub fn TwoStepSignIn(
                     reset_step();
                     error.set(Some(Failure::Ineligible.message()));
                 }
+                Err(Failure::Ineligible) if dialog => session.refused(&Failure::Ineligible),
                 Err(Failure::ChallengeClosed) if dialog => {
                     reset_step();
                     step.set(Step::Expired);
+                    session.refresh();
                 }
                 Err(failure @ (Failure::ChallengeClosed | Failure::Ineligible)) => {
                     reset_step();
@@ -422,26 +477,30 @@ pub fn TwoStepSignIn(
                         send_password();
                     }>
                         <Stack gap=Space::S4>
-                            <TextField id=format!("{id}-username") label="Tên đăng nhập"
-                                variant=field_variant input_ref=username.node value=last_name
-                                name="username" autocomplete="username" required=true mode leading=IconName::PersonOutline
-                                error=Signal::derive(move || username.ime_error().or_else(|| missing_name.get().then_some("Nhập tên đăng nhập.")))
-                                on_input=move |input: TextInput| {
-                                    username.record_edit(input.composing);
-                                    if !input.composing {
-                                        missing_name.set(false);
-                                        if !retry_wait.get_untracked() { error.set(None); }
-                                    }
-                                } />
+                            {dialog.then(|| view! { <PasswordHint /> })}
+                            {(!dialog).then(|| view! {
+                                <TextField id=format!("{id}-email") label="Email" inputmode="email"
+                                    variant=field_variant input_ref=username.node value=last_name
+                                    name="email" autocomplete="username" required=true mode leading=IconName::Mail
+                                    error=Signal::derive(move || username.ime_error().or_else(|| missing_name.get().then_some("Nhập email.")))
+                                    on_input=move |input: TextInput| {
+                                        username.record_edit(input.composing);
+                                        if !input.composing {
+                                            missing_name.set(false);
+                                            if !retry_wait.get_untracked() { error.set(None); }
+                                        }
+                                    } />
+                            })}
                             <TextField id=format!("{id}-password") label="Mật khẩu"
                                 variant=field_variant input_ref=password.node
                                 kind=TextKind::Password reveal_password=true value=Signal::stored(String::new())
                                 name="password" autocomplete="current-password" required=true mode leading=IconName::LockOutline
-                                error=Signal::derive(move || password.ime_error().or_else(|| missing_password.get().then_some("Nhập mật khẩu.")))
+                                error=Signal::derive(move || password.ime_error().or_else(|| missing_password.get().then_some("Nhập mật khẩu.")).map(String::from).or_else(|| wrong_password.get().then(|| Failure::InvalidCredentials.message())))
                                 on_input=move |input: TextInput| {
                                     password.record_edit(input.composing);
                                     if !input.composing {
                                         missing_password.set(false);
+                                        wrong_password.set(false);
                                         if !retry_wait.get_untracked() { error.set(None); }
                                     }
                                 } />
@@ -479,6 +538,10 @@ pub fn TwoStepSignIn(
                                 }
                             } />
                         {dialog.then_some(expires_label)}
+                        {move || (dialog && code_error.get().is_some()).then(|| view! {
+                            <Button id="reauth-restart" variant=ButtonVariant::Text state=secondary
+                                on_press=move |_| reset_step()>"Lấy mã mới"</Button>
+                        })}
                         <div class="vk-admin-auth-actions vk-admin-auth-actions--code">
                             {(!dialog).then(|| view! { <Button id=format!("{id}-back") variant=ButtonVariant::Text
                                 leading=IconName::ArrowBack state=secondary
@@ -506,6 +569,38 @@ pub fn TwoStepSignIn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_login_serializes_an_identifier_in_either_codec() {
+        use crate::api::proto::Encode;
+        for (name, field) in [
+            ("writer@example.test", "email"),
+            ("legacy", "username"),
+            ("@handle", "email"),
+        ] {
+            let body = Password::login(name, "sample");
+            assert_eq!(
+                serde_json::to_value(&body).unwrap(),
+                serde_json::json!({(field): name,"password":"sample"})
+            );
+            let pb = auth::LoginRequest::decode(body.encode().as_slice()).unwrap();
+            assert_eq!(pb.email.as_deref(), body.email);
+            assert_eq!(pb.username.as_deref(), body.username);
+        }
+        let proof = Reauthentication {
+            password: "valid_password_123",
+        };
+        assert_eq!(
+            serde_json::to_value(&proof).unwrap(),
+            serde_json::json!({"password":"valid_password_123"})
+        );
+        assert_eq!(
+            proof.encode(),
+            include_bytes!(
+                "../../../services/vink-app/contracts/http/v1/fixtures/staff.auth.reauthentication.pb"
+            )
+        );
+    }
 
     #[test]
     fn committed_password_does_not_release_an_unfinished_username() {

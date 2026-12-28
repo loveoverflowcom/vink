@@ -37,11 +37,12 @@ class DiagnosticTest {
             ui.runOnIdle { assertTrue(ui.activity.findViewById<ViewGroup>(android.R.id.content).isFocused) }
         }
         input.performClick().assertIsFocused().performTextReplacement("Đường về – một buổi chiều")
+        // The device may start in either theme; the system bar icons have to follow the switch.
+        fun lightBars() = ui.runOnIdle { WindowCompat.getInsetsController(ui.activity.window, ui.activity.window.decorView).isAppearanceLightStatusBars }
+        val before = lightBars()
         ui.onNodeWithText("Đổi sáng/tối").performClick()
         input.assertTextContains("Đường về – một buổi chiều", substring = true)
-        ui.runOnIdle {
-            assertFalse(WindowCompat.getInsetsController(ui.activity.window, ui.activity.window.decorView).isAppearanceLightStatusBars)
-        }
+        assertNotEquals(before, lightBars())
         ui.activityRule.scenario.recreate()
         input.assertTextContains("Đường về – một buổi chiều", substring = true)
     }
@@ -57,7 +58,8 @@ class DiagnosticTest {
         ui.runOnIdle { ui.activity.model.update("scale") { it.copy(textScale = 2f) } }
         ui.activityRule.scenario.recreate()
         editor.assertTextContains(text)
-        ui.onNodeWithContentDescription("Lưu").assertIsEnabled()
+        // A phone at 200% text shows the icon alone, a tablet the label.
+        ui.onNode(hasContentDescription("Lưu") or (hasText("Lưu") and hasClickAction())).assertIsEnabled()
     }
 
     @Test fun hostStopsActivityInBackgroundAndResumes() {
@@ -102,12 +104,17 @@ class DiagnosticTest {
         ui.onNodeWithTag("interaction-trigger").performScrollTo().performSemanticsAction(
             androidx.compose.ui.semantics.SemanticsActions.OnClick,
         ) { it() }
+        // Opening the dialog can show the IME again before focus reaches the close button.
+        // Back must reach the dialog window for both dismissal policies.
         ui.onNodeWithTag("interaction-close").assertExists().assertIsFocused()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         androidx.test.espresso.Espresso.pressBack()
         ui.onNodeWithTag("interaction-close").assertDoesNotExist()
         ui.onNodeWithTag("interaction-trigger").assertIsFocused()
         ui.runOnIdle { ui.activity.model.update("explicit") { it.copy(scenario = "explicit") } }
         ui.onNodeWithTag("interaction-trigger").performScrollTo().performClick()
+        ui.onNodeWithTag("interaction-close").assertExists()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         androidx.test.espresso.Espresso.pressBack()
         ui.onNodeWithTag("interaction-close").assertExists().performScrollTo().performClick()
         ui.onNodeWithTag("interaction-close").assertDoesNotExist()

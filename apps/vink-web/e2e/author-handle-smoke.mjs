@@ -172,7 +172,12 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     return row.querySelector('h2').textContent === 'Liên kết' && !row.textContent.includes('Chưa thiết lập')
       && link.getAttribute('href') === ${JSON.stringify('/@' + suggested)} && link.target === '_blank'
       && pencil.getAttribute('aria-label') === 'Đổi liên kết' && pencil.textContent.trim() === ''
-      && row.querySelector('h2').getBoundingClientRect().bottom <= link.getBoundingClientRect().top + 1;
+      && row.querySelector('h2').getBoundingClientRect().bottom <= link.getBoundingClientRect().top + 1
+      && (() => {
+        const mid = node => { const r = node.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+        return Math.abs(mid(link.querySelector('svg')) - mid(link.querySelector('#handle-saved'))) <= 1
+          && Math.abs(mid(pencil) - mid(link)) <= 1;
+      })();
   })()`), 'before setup the row shows its title above a working public link and a named pencil');
   await page.capture('handle-suggested', {
     scenario: 'handle-suggested', textScale: 100, requiredTargets: [link, edit, '#profile-pen-name-save', '#profile-bio-save'],

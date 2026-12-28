@@ -844,7 +844,13 @@ async fn private_unpublished_and_withdrawn_works_never_reach_results_or_validato
         for id in hidden {
             assert!(!body.contains(&id.to_string()), "{body}");
         }
-        for private in ["riêng tư", "Chưa ai đọc", "Mưa đã rút", "working_drafts"] {
+        // Whole titles from `library`: the page itself links to "Quyền riêng tư".
+        for private in [
+            "Ký ức riêng tư",
+            "Chưa ai đọc",
+            "Mưa đã rút",
+            "working_drafts",
+        ] {
             assert!(!body.contains(private), "{private}: {body}");
         }
     }

@@ -1,3 +1,5 @@
+import { chooseAppearance } from './appearance-menu.mjs';
+import { confirmTwice, checkPending } from './confirm-dialog.mjs';
 import { ledger, burst } from './profile-wake.mjs';
 import { publicHeadMatrix } from './public-head.mjs';
 import { splitJourney } from './web-split-performance.mjs';
@@ -6,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
-import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
+import { APPEARANCE_SETTLED, checkTabs } from './visual-evidence.mjs';
 import { requestBytes } from './protobuf-request.mjs';
 import { EDITOR_READY, fill, HYDRATED, openSettings } from './auth-smoke.mjs';
 import { replaceHeading } from './document.mjs';
@@ -881,15 +883,13 @@ async function verifyDelete(page, { id, check }) {
   try {
     await openDelete();
     const lost = await holdAnswer(page, 'POST', path);
-    await page.click('#collection-confirm-delete');
+    await confirmTwice(page, 'collection-delete-dialog', check);
     check(await lost.held() === 200, '#990 the App commits the delete before CDP drops its answer');
     check(await page.eval(`document.querySelector('${DELETE}').open
       && ['#collection-cancel-delete', '#collection-confirm-delete'].every(id => document.querySelector(id).getAttribute('aria-disabled') === 'true')
       && document.querySelector('[data-testid=collection-delete-status]')?.innerText.includes('Đang xóa')`),
       '#990 while the App answers, Hủy and Xóa tuyển tập are locked and the Dialog says Đang xóa…');
-    await page.key('Escape');
-    await page.eval('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
-    check(await page.eval(`document.querySelector('${DELETE}').open`), '#990 Escape does not dismiss the Dialog while the delete is in flight');
+    await checkPending(page, 'collection-delete-dialog', check);
     await lost.finish(true);
     await page.waitFor(`document.querySelector('${DELETE}').open
       && document.querySelector('[data-testid=collection-delete-status] [role=alert]')?.innerText.startsWith('Chưa xác nhận')
@@ -952,6 +952,13 @@ export async function collections(author, { args, check, openPage }) {
 
   await author.goto(base + '/desk');
   await author.waitFor(`${HYDRATED} && document.querySelector('a[href="${DESK}"]')`, 'real Bàn viết collection entry');
+  check(await author.eval(`!!document.querySelector('a#desk-collections[href="${DESK}"]:not([target]):not([rel])')`),
+    'the collection LinkButton keeps the caller ID and a native same-tab address');
+  await author.checkNewTabs('#desk-collections', base + DESK);
+  await author.click('#desk-collections');
+  await author.waitFor("document.querySelector('#new-collection')", 'regular click enters collections');
+  await author.eval('history.back()');
+  await author.waitFor("location.pathname === '/desk' && document.querySelector('#desk-collections')", 'native Back returns to Desk');
   const initialRead = await holdAnswer(author, 'GET', OWN);
   await author.click(`a[href="${DESK}"]`);
   check(await initialRead.held() === 200, 'the authorized owner list responds before the test drops its first answer');
@@ -990,9 +997,15 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.activeElement?.id === 'new-collection-name' && document.activeElement.value === 'Tên đang nhập'", 'discard cancellation restores the name and focus');
   await verifyCreateDismissal(author, check);
   await choose(author, 'Hủy');
-  await choose(author, 'Bỏ nội dung');
+  const discardWrites = captureRequest(author, 'POST', OWN);
+  await author.eval(`window.discardCount = 0;
+    document.getElementById('collection-create').addEventListener('close', () => window.discardCount++)`);
+  await confirmTwice(author, 'collection-discard', check);
   await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có tuyển tập.') && document.activeElement?.id === 'new-collection'",
     '#985 cancel restores the empty state and returns focus to the header create button');
+  await author.waitFor('window.discardCount === 1', 'the create dialog closes once');
+  check(discardWrites.count() === 0, 'discard is local and never creates a collection');
+  discardWrites.close();
   check(await author.eval("!!document.querySelector('svg[data-illustration=collections][aria-hidden=true]')"),
     'the empty collection index reuses the decorative stack of books');
   await captureCollectionRegion(author, 'empty', '#desk-collections-title');
@@ -1402,8 +1415,8 @@ export async function collections(author, { args, check, openPage }) {
 
   await author.goto(base + '/me');
   await openSettings(author);
-  await author.click('#page-theme label:has([value="dark"])');
-  await author.click('#page-text label:has([value="125"])');
+  await chooseAppearance(author, 'theme', 'dark');
+  await chooseAppearance(author, 'text', 125);
   await author.waitFor("document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.text === '125'", 'dark theme and large text set through Tài khoản');
   await author.viewport(320, 850);
   await author.goto(base + DESK);
@@ -1725,11 +1738,24 @@ export async function collections(author, { args, check, openPage }) {
   const tail = await accepted(guest, profilePath + '?cursor=' + encodeURIComponent(head.next_cursor));
   check(head.items.length === 20 && tail.items.length === 1 &&
     new Set([...head.items,...tail.items].map(item => item.collection_id)).size === 21, 'profile cursor is bounded to 20 and has no duplicate results');
+  const profileSsr = await documentAt(base, '/@' + handle);
+  check(profileSsr.status === 200 && await guest.eval(`(() => {
+    const doc = new DOMParser().parseFromString(${JSON.stringify(profileSsr.html)}, 'text/html');
+    return ['works', 'collections'].every(key => {
+      const tab = doc.getElementById('author-' + key + '-tab');
+      const panel = doc.getElementById('author-' + key + '-panel');
+      return tab?.role === 'tab' && panel?.role === 'tabpanel' && tab.getAttribute('aria-controls') === panel.id
+        && panel.getAttribute('aria-labelledby') === tab.id;
+    }) && !!doc.querySelector('#author-collections-panel a[href]');
+  })()`), 'SSR exposes author tabs, panels and collection links without WASM');
   await guest.goto(base + '/@' + handle);
   await guest.waitFor(`${HYDRATED} && document.querySelectorAll('#collections-title + ul > li').length === 20`, 'profile first page SSR and hydration');
   await guest.waitFor("document.querySelector('#author-collections-tab').textContent.includes('(20+)')", 'bounded count on the first page');
   check(await guest.eval(`document.querySelector('#author-works-tab').ariaSelected === 'true' &&
     document.querySelector('#author-collections-panel').hidden`), 'works are selected initially');
+  await checkTabs(guest, check, '.vk-profile-tabs', [
+    ['author-works-tab', 'author-works-panel'], ['author-collections-tab', 'author-collections-panel'],
+  ]);
   await guest.click('#author-works-tab');
   await guest.eval(`window.firstCollection = document.querySelector('#collections-title + ul');
     document.querySelector('#author-works-tab').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}))`);

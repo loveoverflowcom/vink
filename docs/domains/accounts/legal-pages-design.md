@@ -9,9 +9,9 @@
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Giao diện | R3.3 đã duyệt. Ngày 28/12/2026 chủ sản phẩm duyệt [lối vào gọn](#lối-vào-gọn) thay khối Về Vink ở Khám phá và thêm lối vào trên CMP. |
+| Giao diện | R3.3 đã duyệt. Ngày 28/12/2026 chủ sản phẩm duyệt [lối vào gọn](#lối-vào-gọn) thay khối Về Vink ở Khám phá và thêm lối vào trên CMP, rồi duyệt [hai lối vào của Tài khoản](#lối-vào-trong-tài-khoản) theo [R5](personal-library.md). |
 | Nội dung pháp lý | **Chưa duyệt.** Ngay dưới H1 ghi “Bản nháp · Chưa có hiệu lực”. Nền vàng đánh dấu thông tin chưa xác nhận bằng lời dành cho người đọc |
-| Triển khai | Có trong [`pages/legal.rs`](../../../apps/vink-web/src/pages/legal.rs), mặc định mở bản nháp trên cả App và CSR. [Lối vào gọn](#lối-vào-gọn) chưa có mã, theo dõi ở [#1406](https://github.com/loveoverflowcom/vink/issues/1406): Khám phá vẫn dùng thẻ và hai nút, CMP chưa có lối vào |
+| Triển khai | Có trong [`pages/legal.rs`](../../../apps/vink-web/src/pages/legal.rs), mặc định mở bản nháp trên cả App và CSR. [Lối vào gọn](#lối-vào-gọn) có ở cuối Khám phá, trang thẻ và [mẫu Tài khoản CMP](../../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview/AccountSample.kt) ([#1406](https://github.com/loveoverflowcom/vink/issues/1406)). |
 
 ## Cờ bản nháp
 
@@ -34,14 +34,14 @@ Screen #legal (/privacy, /terms)
   Nav "Đi tiếp"     trang còn lại · Khám phá
 
 Screen #explore (/, /tags/:tagId/:slug)
-  Region #about-vink        cuối trang, cách danh sách 40px
-    Heading h2 "Về Vink" · một câu giới thiệu · hai liên kết
+  Region #about-vink        sau danh sách, ngăn bằng nét mảnh
+    Heading h2 "Về Vink" chỉ ở ngữ nghĩa · logo và câu giới thiệu · hai liên kết khi mở bản nháp
 
 Screen #settings (/settings)
-  Region #settings-about    sau Thông báo, trước Đăng xuất · cùng trục icon và chữ với Giao diện, hai hàng có mũi tên
+  Region #settings-about    sau Thông báo, trước Đăng xuất · hai hàng có mũi tên, h2 "Về Vink" chỉ ở ngữ nghĩa
 
 Screen #page-account (/me), khách và người chưa đặt bút danh
-  Nav #auth-legal "Thông tin pháp lý"    Điều khoản · Quyền riêng tư, dưới form
+  Nav #auth-legal "Thông tin pháp lý"    Điều khoản sử dụng, Chính sách quyền riêng tư, dưới form
 ```
 
 | Phần | Màn rộng | Dưới 760px |
@@ -49,22 +49,34 @@ Screen #page-account (/me), khách và người chưa đặt bút danh
 | Trang chính sách | Cột `size.page-column` căn giữa như Khám phá (768px ở cỡ chữ mặc định), đoạn văn tối đa 640px, dòng 1,7, mục cách nhau 48px | Mục cách nhau 40px |
 | Tóm tắt | Lưới 2 × 2 | Danh sách dọc, hàng cách nhau 2px |
 | Bảng nhãn–giá trị | Cột nhãn 152px | Nhãn nằm trên giá trị |
-| Về Vink ở Khám phá | Thẻ theo cột danh sách, hai nút nền nhạt cao 48px xếp ngang khi đủ chỗ | Hai hàng cao tối thiểu 60px, cách nhau 2px |
-| Liên kết ở `/me` | Lời mời đọc bản nháp và hai link cùng nhóm dưới form, chữ phụ 12px, vùng bấm 48px | Neo xuống đáy, trên thanh dưới |
+| Về Vink ở Khám phá | [Chân trang phẳng](#lối-vào-gọn), liên kết bên phải nếu đủ chỗ | Liên kết xuống dưới theo bề rộng thực của cột |
+| Liên kết ở `/me` | [Hai liên kết gạch chân](#lối-vào-trong-tài-khoản) dưới form | Neo xuống đáy, trên thanh dưới |
 
-Tóm tắt, bảng thông tin và liên kết ở Khám phá chuyển sang cách xếp hẹp khi cột nội dung còn tối đa
+Tóm tắt và bảng thông tin chuyển sang cách xếp hẹp khi cột nội dung còn tối đa
 45,5rem, kể cả khi thanh điều hướng chiếm chỗ trên máy tính bảng hoặc người đọc phóng chữ.
-Khi vùng liên kết ở `/me` chỉ còn 17rem trở xuống, hai liên kết xếp dọc và bỏ dấu chấm phân cách.
+Khi vùng liên kết ở `/me` chỉ còn 17rem trở xuống, hai liên kết xếp dọc.
+
+## Lối vào trong Tài khoản
+
+Đã duyệt ngày 28/12/2026 trên [canvas Cá nhân R5](https://claude.ai/artifact/BCyE3oHwhTNihTxSwXNewH) (riêng tư).
+Bản trước không gạch chân nên hai nhãn dưới form trông như chữ thường. Hai lối vào và chân Khám phá nay dùng
+cùng tên đầy đủ của trang đích.
+
+- **Dưới form `/me`:** chữ 13px, `on-surface-variant`, luôn gạch chân nét 1px cách chữ 3px. Vùng bấm cao từ 48px,
+  hai liên kết cách nhau 20px, căn giữa và xuống dòng khi thiếu chỗ. Không còn câu “Đọc trước bản nháp”
+  và dấu chấm: trạng thái bản nháp nằm ngay dưới H1 của trang đích.
+- **Cài đặt:** hai hàng cùng khuôn với [các hàng khác](personal-library.md#cài-đặt), cả hai dùng `description-outline`
+  để không lẫn với khiên của “Quyền riêng tư”.
 
 ## Lối vào gọn
 
-Đích đã duyệt ngày 28/12/2026, chưa triển khai. Khi có mã, mục này thay vùng `#about-vink` trong cây vùng và dòng
-“Về Vink ở Khám phá” trong bảng trên. Cài đặt và `/me` trên Web giữ nguyên. Hình ở trang Web và trang Tài khoản của
+Đã duyệt ngày 28/12/2026. Hình ở trang Web và trang Tài khoản của
 [canvas Vink Mobile](https://claude.ai/artifact/5ehg8ZUUW4qri5wq1CC5ws) (riêng tư), ảnh và bản xem trên
 [Drive r2](https://drive.google.com/drive/folders/1LaDci6-XaPD411aF-PjSuPuBU6RsP3Xh). Mốc thị giác: `NO_APPROVED_REFERENCE`.
 
-Danh sách Khám phá đã [phẳng](../discovery/work-list-design.md), nên thẻ có nền và hai nút trở thành phần nổi nhất trang.
-Khối này lùi về làm chân trang.
+Chân trang dùng cùng nền với [danh sách Khám phá](../discovery/work-list-design.md). Xem ảnh
+[Web](https://drive.google.com/file/d/1zBrfxyca41dowNaZ4LnOmQndwRafTCps/view) và
+[CMP](https://drive.google.com/file/d/1wtuo6cy4Zzh8ptZCa5LnQ9rfGW3sYLKN/view).
 
 ```text
 Region #about-vink — sau hàng cuối, chữ thẳng trên bg-page, ngăn bằng nét 1px outline-variant
@@ -81,18 +93,19 @@ Region #about-vink — sau hàng cuối, chữ thẳng trên bg-page, ngăn bằ
 | Liên kết | `type.label` 14/500, `on-surface-variant`, vùng bấm cao từ 48, cách nhau 20; gạch chân khi trỏ; không icon, không mũi tên |
 | Xếp chỗ | Một hàng tự xuống dòng: câu giới thiệu giữ ít nhất 20rem, liên kết sang phải. Thiếu chỗ thì liên kết xuống dưới, thẳng mép trái. Không cắt chữ |
 
-Khi tắt cờ bản nháp, khối còn logo và câu giới thiệu. `data-nosnippet`, HTML từ server và tiêu đề H2 giữ nguyên.
+Dưới 44rem chiều rộng cột, giảm đệm và căn logo theo dòng đầu. Khi tắt cờ bản nháp, khối còn logo và câu giới thiệu. `data-nosnippet`, HTML từ server và tiêu đề H2 giữ nguyên.
 
 Trên CMP:
 
 - **Cài đặt:** nhóm hai hàng “Điều khoản sử dụng” và “Chính sách quyền riêng tư”, sau Chế độ màu, trước Đăng xuất. Nhóm có nhãn đọc
   “Về Vink”, không có tiêu đề nhìn thấy. Cả hai dùng icon `description-outline` để không lẫn với khiên của “Quyền riêng tư”;
-  cuối hàng là `open-in-new`, nhãn đọc thêm “mở trang Web”.
+  cuối hàng là `open-in-new`, nhãn đọc thêm “mở trang Web”. Hàng cao ít nhất 56dp, cách nhau 2dp, góc ngoài 20dp, góc trong 4dp.
 - **Đăng nhập:** một dòng “Điều khoản · Quyền riêng tư” 12sp, `on-surface-variant`, vùng chạm 48, sát đáy trên thanh dưới. Chữ lớn thì
   cuộn cùng biểu mẫu, không đè lên nút; khi không đủ một hàng, hai liên kết xếp dọc và bỏ dấu chấm.
 - **Khám phá:** không có khối Về Vink.
-- Cả hai nơi mở `/terms` và `/privacy` bằng trình duyệt. Trang Web tự ghi trạng thái bản nháp. Bảng đăng nhập mở từ Đọc không có hai liên kết này,
-  như dialog của Reader Web.
+- Mỗi lần bấm gửi một yêu cầu `openWeb` cho host với đường dẫn `/terms` hoặc `/privacy`. Preview ghi nhận đích trong nhật ký mẫu,
+  không gửi dữ liệu nhập hay ngữ cảnh đọc. App thật sẽ xử lý việc mở trình duyệt. Trang Web tự ghi trạng thái bản nháp.
+  Bảng đăng nhập mở từ Đọc không có hai liên kết này.
 
 ## Quy tắc
 
@@ -103,7 +116,7 @@ Trên CMP:
   từng trang ([#1210](https://github.com/loveoverflowcom/vink/pull/1210)). Trình thu thập vẫn đọc được khối trong HTML.
 - Dialog đăng nhập trong Reader không có liên kết pháp lý, để người đang viết nhận xét không rời bài.
 - `/settings/privacy` vẫn là cài đặt quyền riêng tư của thành viên, không dẫn tới `/privacy`.
-- Lối vào dưới form chỉ mời đọc bản nháp. Không coi đăng ký là đồng ý với văn bản chưa có hiệu lực.
+- Lối vào dưới form chỉ dẫn tới bản nháp. Không coi đăng ký là đồng ý với văn bản chưa có hiệu lực.
 - [USER-01@r3](../../decisions/proposals/audience-age/USER-01.r3.toml) quy định người tạo tài khoản thành viên tự
   xác nhận đủ 16 tuổi, kể cả qua Google. Đọc công khai không hỏi tuổi. Nội dung bản nháp không triển khai
   bước xác nhận khi đăng ký. Vẫn hoãn thu thập ngày sinh.
@@ -119,12 +132,18 @@ Trên CMP:
 
 ## Kiểm chứng
 
-Lối vào gọn mới ở mức thiết kế: CSS thử đã nạp lên Khám phá của App cục bộ (bản dựng trước #1404, dữ liệu mẫu, Chromium) ở 320, 390, 768
-và 1440px, sáng, tối, chữ tới 200%, không tràn và không đè chữ. Mã Web, CMP, máy thật và trình đọc màn hình là **NOT_RUN**.
-
 `cargo xtask verify web --scenario appearance` chạy bằng trình duyệt khách không cookie trên App thật: hai trang mặc định trả 200,
 tắt cờ trả 404 và ẩn liên kết. Các ca kiểm bao gồm neo `#google`, trang thẻ, điều hướng, 320 CSS px và chữ 200%. Scenario `standalone` kiểm bản CSR cùng hai
 liên kết dưới form thật. Unit Web kiểm nhãn bản nháp và nội dung chờ xác nhận.
 
 Bản CSR qua Pages chỉ có nội dung sau khi JavaScript chạy. Trước khi dùng `/privacy` cho consent của Google, cần kiểm lại
 bằng URL thật ([#1239](https://github.com/loveoverflowcom/vink/issues/1239)).
+
+Đối với [#1406](https://github.com/loveoverflowcom/vink/issues/1406), [kiểm thử Web](../../../apps/vink-web/e2e/legal-smoke.mjs)
+đo chân trang trên Khám phá và trang thẻ cho khách và thành viên ở 320, 390, 768 và 1440px, hai chế độ màu, chữ 100%, 150% và 200%.
+Kiểm thêm cây trợ năng, focus bàn phím và việc bỏ vùng liên kết khi tắt bản nháp.
+
+Trên CMP Desktop, [kiểm thử tương tác](../../../apps/vink-preview/cmp/src/desktopTest/kotlin/vink/ui/preview/LegalLinksTest.kt)
+kiểm đích, số yêu cầu, dữ liệu nhập và chế độ màu. [Kiểm thử bố cục](../../../apps/vink-preview/cmp/src/desktopTest/kotlin/vink/ui/preview/LegalCaptureTest.kt)
+dùng 320 và 390dp, chữ 100% và 200%, sáng và tối, cả khi đăng nhập báo lỗi.
+Thu hẹp chiều cao chỉ mô phỏng vùng còn lại của biểu mẫu. Bàn phím hệ điều hành, TalkBack và VoiceOver chưa được kiểm trên máy thật.

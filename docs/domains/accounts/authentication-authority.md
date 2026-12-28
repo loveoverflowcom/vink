@@ -368,8 +368,8 @@ cùng tài khoản** (Argon2id, chuỗi PHC, rehash khi tham số đổi): đó 
 **Hiện trạng triển khai backend (#152):** backend native username/password credential đã được triển
 khai trên Identity (`vink-identity`) và App (`vink-app`):
 - Hash Argon2id với salt ngẫu nhiên (`argon2` crate, PHC string), pure policy `services/vink-identity/src/password.rs` (O-12: username chuẩn hóa chữ thường `a-z 0-9 _ .` từ 3–30 ký tự; mật khẩu 10–128 byte theo #152, đổi ngày 11/11/2026 theo `O-12@r2` thành 10–128 ký tự sau NFKC; cả hai ẩn trong `Debug`).
-- Bảng `account_passwords` (FK `accounts`, username UNIQUE, password_hash, version) và `password_login_attempts` (throttling 10 lần sai / 15 phút).
-- Đăng nhập kiểm Argon2id với hash giả khi username không tồn tại. Với cùng đầu vào, cả hai nhánh
+- Bảng `account_passwords` (FK `accounts`, username UNIQUE, NULL được từ #1357, password_hash, version) và `password_login_attempts` (throttling 10 lần sai / 15 phút, [khóa đếm ở §13](#13-đổi-hướng-26122026-email--mật-khẩu-bỏ-tên-đăng-nhập)).
+- Đăng nhập kiểm Argon2id với hash giả khi không tìm thấy tài khoản hoặc tài khoản không có mật khẩu. Với cùng đầu vào, cả hai nhánh
   thử cùng các dạng mật khẩu. Nhánh tương thích 10–128 byte cho phép dùng chính mật khẩu của hash
   cũ trước NFKC. Đăng ký và đặt lại mật khẩu áp mức 10–128 ký tự sau NFKC và từ chối mật khẩu phổ biến
   theo `O-12@r5` (§13).
@@ -429,8 +429,21 @@ production, rồi bị ngừng nhận và xóa. Điều kiện vận hành ở
 
 **Không đổi:** authority native, subject, binding, phiên opaque và trạng thái `PROVISIONAL` của D-05.
 
-**Hiện trạng.** Identity đã áp dụng độ dài mật khẩu mới ở §13 nhưng vẫn tìm tài khoản và đếm lần sai theo username.
-Các lát: [#1357](https://github.com/loveoverflowcom/vink/issues/1357) (Identity, App), [#1358](https://github.com/loveoverflowcom/vink/issues/1358) (Web), [#1359](https://github.com/loveoverflowcom/vink/issues/1359) (Admin), [#1360](https://github.com/loveoverflowcom/vink/issues/1360) (xóa tên cũ).
+**Hiện trạng ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)).** Identity và App đã đổi; Web và Admin vẫn gửi `username`.
+
+- **Nhận diện.** Request có đúng một trong `email` hoặc `username`; đủ cả hai hay thiếu cả hai là `422` và không tính
+  lần thử. Ở biên, `SignInIdentifier` ([src/identifier.rs](../../../services/vink-identity/src/identifier.rs)) chuẩn hóa
+  email theo quy tắc của mã email và tên cũ theo luật lúc nó được tạo. Giá trị sai định dạng không báo lỗi riêng: nó đi
+  qua hash giả và nhận cùng câu trả lời như email không tồn tại.
+- **Một bộ đếm.** Lần thử ghi theo `account_id`, dù người dùng gõ email hay tên cũ. Không tìm thấy tài khoản thì ghi theo
+  `SHA-256(domain, giá trị)`, không lưu địa chỉ. Lượt được giữ chỗ dưới khóa advisory **trước** khi chạy Argon2id, nên
+  các request đồng thời không vượt 10 lần trong 15 phút. Đăng nhập đúng xóa lần thử của tài khoản.
+- **Tài khoản mới không có tên.** `POST /identity/v1/password/register` nhận `username` tùy chọn. `username` là `NULL`
+  với tài khoản chỉ đặt mật khẩu.
+- **Xóa tài khoản.** Có phiên thì chỉ cần `password`; tài khoản lấy từ phiên. Email hoặc tên của người khác gửi kèm bị từ
+  chối như sai mật khẩu và chỉ tính vào tài khoản của phiên.
+
+Lát còn lại: [#1358](https://github.com/loveoverflowcom/vink/issues/1358) (Web), [#1359](https://github.com/loveoverflowcom/vink/issues/1359) (Admin; cửa Staff của App hiện chỉ nhận `username`), [#1360](https://github.com/loveoverflowcom/vink/issues/1360) (xóa tên cũ).
 
 ## Nguồn (truy cập 07/11/2026)
 

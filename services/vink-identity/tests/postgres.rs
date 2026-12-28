@@ -22,6 +22,8 @@ mod automation;
 mod delivery;
 #[path = "postgres/email_code.rs"]
 mod email_code;
+#[path = "postgres/email_password.rs"]
+mod email_password;
 #[cfg(feature = "google-fixture")]
 #[path = "support/google_issuer.rs"]
 mod google_issuer;
@@ -88,6 +90,8 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261214000000,
             20261222000000,
             20261223000000,
+            20261228000000,
+            20261228010000,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

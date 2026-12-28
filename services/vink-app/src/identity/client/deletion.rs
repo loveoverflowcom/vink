@@ -7,8 +7,10 @@ pub use crate::application::account::AccountDeletion;
 pub enum AccountDeletionProof {
     Password {
         operation_id: Uuid,
+        /// The account of the browser session, when there is one.
         expected: Option<Uuid>,
-        username: String,
+        /// Optional only with `expected`.
+        identifier: Option<LoginIdentifier>,
         password: String,
     },
     EmailCode {
@@ -30,7 +32,7 @@ impl fmt::Debug for AccountDeletionProof {
                 .debug_struct("AccountDeletionProof::Password")
                 .field("operation_id", operation_id)
                 .field("expected", expected)
-                .field("username", &"<redacted>")
+                .field("identifier", &"<redacted>")
                 .field("password", &"<redacted>")
                 .finish(),
             Self::EmailCode {
@@ -104,27 +106,36 @@ impl IdentityClient {
             AccountDeletionProof::Password {
                 operation_id,
                 expected,
-                username,
+                identifier,
                 password,
-            } => (
-                serde_json::json!({
+            } => {
+                let mut json = serde_json::json!({
                     "method": "password",
                     "operation_id": operation_id,
                     "expected": expected,
-                    "username": username,
                     "password": password,
-                }),
-                rpc_pb::AccountDeletionConfirmRequest {
-                    method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
-                        rpc_pb::AccountDeletionPasswordProof {
-                            username: Some(username),
-                            password: Some(password),
-                            expected: expected.map(|id| id.to_string()),
-                            operation_id: Some(operation_id.to_string()),
-                        },
-                    )),
-                },
-            ),
+                });
+                if let Some(identifier) = &identifier {
+                    identifier.name_in(&mut json);
+                }
+                let named = identifier.as_ref();
+                (
+                    json,
+                    rpc_pb::AccountDeletionConfirmRequest {
+                        method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
+                            rpc_pb::AccountDeletionPasswordProof {
+                                username: named
+                                    .and_then(LoginIdentifier::username)
+                                    .map(str::to_owned),
+                                password: Some(password),
+                                expected: expected.map(|id| id.to_string()),
+                                operation_id: Some(operation_id.to_string()),
+                                email: named.and_then(LoginIdentifier::email).map(str::to_owned),
+                            },
+                        )),
+                    },
+                )
+            }
             AccountDeletionProof::EmailCode {
                 operation_id,
                 expected,

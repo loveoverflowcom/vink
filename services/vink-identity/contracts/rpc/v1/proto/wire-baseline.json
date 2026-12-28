@@ -129,6 +129,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "5": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -1234,6 +1241,13 @@
             "3": {
               "name": "purpose",
               "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "email",
+              "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null

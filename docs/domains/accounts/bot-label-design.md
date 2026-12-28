@@ -164,7 +164,7 @@ Hai dòng ★ là phương án chờ duyệt riêng. Cột cuối nêu nơi dự
 | W13 ★ | Đã lưu và xem trước, bài đã ẩn hoặc tác giả đã xóa bài | `pages/saved_profile/browser.rs` `NeutralSaved` | Đề xuất đặt sau tên trong nút mở giải thích, chỉ khi được duyệt theo điều kiện bên dưới | Chưa giao |
 | W14 ★ | Hộp thoại giải thích ở cả hai màn | `pages/saved_profile/browser/list.rs` `SavedExplanation` | Đề xuất “{tên} (Bot)” trong chuỗi `context` của `Dialog`, cùng điều kiện W13 | Chưa giao |
 | W15 | Đã lưu, xem trước bài đọc được ở Tài khoản | `pages/saved_profile/browser/preview.rs` `work_card` | Sau tên trong liên kết của thẻ, trước ngày đăng nếu có | #1290 |
-| W16 | Đọc gần đây | Cùng `work_card` | Sau tên ở cuối thẻ. Thời gian đọc nằm ở đầu thẻ | #1290 |
+| W16 | Đọc gần đây | Cùng `work_card` | Sau tên ở cuối thẻ, trước thời gian đọc | #1290 |
 
 **W13 và W14.** [Thư viện cá nhân](personal-library.md) cho phép giữ bút danh trong một số dòng riêng tư.
 [AC-02 của #1290](https://github.com/loveoverflowcom/vink/issues/1290) yêu cầu bài không còn đọc được không lộ thêm

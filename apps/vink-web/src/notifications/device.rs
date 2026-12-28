@@ -114,8 +114,8 @@ pub(super) struct View {
     pub guide: Option<&'static str>,
 }
 
-const OFF: &str = "Báo cả khi đã đóng Vink.";
-const ON: &str = "Màn khóa chỉ hiện “Bạn có thông báo mới”.";
+const OFF: &str = "Báo trên thiết bị này, cả khi đã đóng Vink.";
+const ON: &str = "Trên thiết bị này. Màn khóa chỉ hiện “Bạn có thông báo mới”.";
 const ON_BLOCKED: &str = "Trình duyệt đang chặn thông báo nên thiết bị này không hiện được. Tắt tại đây, hoặc cho phép lại trong cài đặt trang web của trình duyệt.";
 const DENIED: &str = "Trình duyệt đang chặn thông báo của Vink. Cho phép trong cài đặt trang web của trình duyệt, rồi bật lại.";
 const UNSUPPORTED: &str = "Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc mở Hộp thư để đọc thông báo.";
@@ -197,10 +197,15 @@ fn DevicePush(owner: Notifications) -> impl IntoView {
     });
     view! {
         <div class="vk-notif-device">
-            <Switch id=SWITCH label="Thông báo đẩy trên thiết bị này"
-                checked=Signal::derive(move || view.with(|view| view.checked))
-                disabled=Signal::derive(move || view.with(|view| !view.enabled))
-                show_state=false on_change />
+            <div class="vk-account-settings__list">
+                <div class="vk-account-setting-row">
+                    <vink_ui::Icon name=vink_ui::IconName::NotificationsNone />
+                    <Switch id=SWITCH label="Thông báo đẩy"
+                        checked=Signal::derive(move || view.with(|view| view.checked))
+                        disabled=Signal::derive(move || view.with(|view| !view.enabled))
+                        show_state=false on_change />
+                </div>
+            </div>
             <p id="device-push-status" class="vk-notif-device__status" role="status"
                 class:sr-only=move || busy.get().is_some()
                 aria-busy=move || busy.get().is_some().to_string()>
@@ -227,13 +232,8 @@ pub(crate) fn NotificationSettings() -> impl IntoView {
     let owner = Notifications::current();
     view! {
         <Show when=move || owner.available() && owner.push_offered()>
-            <section id="notification-settings" class="vk-notif-settings grid min-w-0 gap-vk-2"
-                aria-labelledby="notification-settings-title">
-                <vink_ui::Heading id="notification-settings-title" level=vink_ui::HeadingLevel::H2
-                    role=vink_ui::TypeRole::Title class:vk-account-setting-row=true>
-                    <vink_ui::Icon name=vink_ui::IconName::NotificationsNone />
-                    "Thông báo"
-                </vink_ui::Heading>
+            <section id="notification-settings" class="min-w-0" aria-labelledby="notification-settings-title">
+                <h2 id="notification-settings-title" class="vk-ui-visually-hidden">"Thông báo"</h2>
                 <DevicePush owner />
             </section>
         </Show>

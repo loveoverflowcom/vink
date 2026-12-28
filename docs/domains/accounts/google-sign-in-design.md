@@ -63,7 +63,7 @@ Screen #page-account — khách
       Button phụ      Tiếp tục với Google (chỉ /me, chỉ khi google_available=true)
       Button phụ      Dùng mã email (icon Mail)
     Row               Chưa có tài khoản? Tạo tài khoản (không icon)  TẦNG 3
-  Nav #auth-legal     Điều khoản · Quyền riêng tư (không icon, khi mở bản nháp)  TẦNG 4
+  Nav #auth-legal     Điều khoản sử dụng, Chính sách quyền riêng tư (không icon, khi mở bản nháp)  TẦNG 4
 ```
 
 | Phần | Kích thước |
@@ -122,7 +122,7 @@ Screen #google-confirm — google=confirm
       Field           Mã 6 chữ số (OtpField)
       Button chính    Xác minh
       Button chữ      Dùng cách khác (gọi DELETE /api/v1/auth/google)
-  Nav #auth-legal     Điều khoản · Quyền riêng tư (khi mở bản nháp)
+  Nav #auth-legal     Điều khoản sử dụng, Chính sách quyền riêng tư (khi mở bản nháp)
 ```
 
 | # | Trạng thái | Khi nào | Câu chữ | Màu icon |

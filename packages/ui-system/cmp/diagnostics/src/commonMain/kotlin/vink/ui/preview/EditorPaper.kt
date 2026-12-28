@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -20,6 +22,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import vink.ui.*
 
 /** Only the opening ATX block of the sample, never a derived list label or a later heading. */
@@ -36,7 +39,14 @@ internal fun openingTitle(source: String): OpeningTitle? {
     return OpeningTitle(start, textStart, end, source.substring(textStart, end).replace(closingMarker, "").trim())
 }
 
-/** Source offsets are UTF-16. Only the displayed prefix collapses; composing text is never rewritten. */
+/** A resting marker keeps its two characters but takes no room: invisible, and too small for a pixel. */
+private val RestingMarker = SpanStyle(color = Color.Transparent, fontSize = 0.01.sp, letterSpacing = 0.sp)
+
+/**
+ * Draws the opening heading at title size and hides its marker while the caret is elsewhere. The
+ * characters stay in the text, so drawn and stored offsets are the same: Compose on iOS places a
+ * tapped caret by the drawn text and would land inside a word if the marker were taken out.
+ */
 internal class PaperPresentation(
     private val focused: Boolean,
     private val caret: Int,
@@ -47,31 +57,29 @@ internal class PaperPresentation(
         val title = openingTitle(text.text) ?: return TransformedText(text, OffsetMapping.Identity)
         val inTitle = focused && caret in title.start..title.end
         val composing = composition != null && composition.max >= title.start && composition.min <= title.end
-        val skip = if (inTitle || composing) 0 else title.textStart - title.start
+        val resting = !inTitle && !composing
         val display = buildAnnotatedString {
-            append(text, 0, title.start)
-            append(text, title.start + skip, text.length)
+            append(text)
             if (title.textStart < title.end) {
-                addStyle(style.toSpanStyle(), title.textStart - skip, title.end - skip)
-                addStyle(style.toParagraphStyle(), title.start, title.end - skip)
+                addStyle(style.toSpanStyle(), title.textStart, title.end)
+                // The paragraph ends before the line break. Compose then draws the caret after the title's last
+                // word on the line below, but a tap there still lands in the title; with the break inside,
+                // iOS would put it at the start of the body.
+                addStyle(style.toParagraphStyle(), title.start, title.end)
             }
+            if (resting) addStyle(RestingMarker, title.start, title.textStart)
         }
-        val mapping = if (skip == 0) OffsetMapping.Identity else object : OffsetMapping {
-            override fun originalToTransformed(offset: Int) =
-                if (offset <= title.start) offset else maxOf(title.start, offset - skip)
-            override fun transformedToOriginal(offset: Int) =
-                if (offset < title.start) offset else offset + skip
-        }
-        return TransformedText(display, mapping)
+        return TransformedText(display, OffsetMapping.Identity)
     }
 }
 
+/** Ends a pending composition like Save does: a touch keyboard may hold the last word until a space. */
 internal fun TextFieldValue.insertMarkup(before: String, after: String = ""): TextFieldValue {
-    if (composition != null) return this
     val start = selection.min
     val end = selection.max
     val marked = before + text.substring(start, end) + after
-    return TextFieldValue(text.replaceRange(start, end, marked), TextRange(start + before.length, end + before.length))
+    val shifted = TextRange(selection.start + before.length, selection.end + before.length)
+    return TextFieldValue(text.replaceRange(start, end, marked), shifted)
 }
 
 @Composable
@@ -88,6 +96,9 @@ internal fun EditorPaper(value: TextFieldValue, focus: FocusRequester, modifier:
             .semantics { contentDescription = "Nội dung bài viết" },
         textStyle = vink.text(VinkTextRoles.Reading).copy(color = vink.colors[ColorRole.OnSurface]),
         visualTransformation = presentation,
+        // The words stay as the author typed them, as on Web. iOS would otherwise swap in a pending
+        // suggestion when a button is pressed: its Telex edits plain text and never sets a composition.
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
         cursorBrush = SolidColor(vink.colors[ColorRole.Primary]),
         decorationBox = { field ->
             Box {
@@ -101,13 +112,12 @@ internal fun EditorPaper(value: TextFieldValue, focus: FocusRequester, modifier:
 @Composable
 internal fun FormatBar(value: TextFieldValue, apply: (TextFieldValue) -> Unit) {
     VinkDivider(decorative = true)
-    val enabled = value.composition == null
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         fun wrap(prefix: String, suffix: String = "") = apply(value.insertMarkup(prefix, suffix))
         @Composable fun mark(label: String, glyph: String, onClick: () -> Unit) {
             TextButton(onClick, Modifier.width(48.dp).heightIn(min = 48.dp)
-                .semantics { contentDescription = label }, enabled = enabled,
+                .semantics { contentDescription = label },
                 contentPadding = PaddingValues(4.dp)) {
                 Text(glyph, style = LocalVink.current.text(VinkTextRoles.Section),
                     fontStyle = if (glyph == "I") FontStyle.Italic else FontStyle.Normal,
@@ -118,8 +128,7 @@ internal fun FormatBar(value: TextFieldValue, apply: (TextFieldValue) -> Unit) {
         mark("Đậm", "B") { wrap("**", "**") }
         mark("Nghiêng", "I") { wrap("*", "*") }
         mark("Trích dẫn", "”") { wrap("> ") }
-        val state = if (enabled) ActionState.Enabled else ActionState.Disabled(null)
-        VinkIconButton(IconName.OpenInNew, "Liên kết", { wrap("[", "]()") }, state = state)
-        VinkIconButton(IconName.Image, "Ảnh", { wrap("![", "]()") }, state = state)
+        VinkIconButton(IconName.OpenInNew, "Liên kết", { wrap("[", "]()") })
+        VinkIconButton(IconName.Image, "Ảnh", { wrap("![", "]()") })
     }
 }

@@ -78,7 +78,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let access_error = Memo::new(move |_| list.with(|s| s.access_error.clone()));
     // Typed or composing text keeps the tools (and the focused input) on an empty library.
     let show_tools = Signal::derive(move || {
-        !first_use.get() || composing.get() || query.with(|text| !text.is_empty())
+        tab.get().filters()
+            && (!first_use.get() || composing.get() || query.with(|text| !text.is_empty()))
     });
     let focus_search_or_heading = move || {
         #[cfg(feature = "browser")]
@@ -234,8 +235,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             let requested = if current.filters() {
                 (applied.get(), sort.get(), status.get(), current)
             } else {
-                // Only the sort order applies on the drafts tab.
-                (String::new(), sort.get(), StatusFilter::ALL, current)
+                // Published preferences stay in memory, outside the draft cursor scope.
+                (String::new(), DraftSort::Recent, StatusFilter::ALL, current)
             };
             desk_return.keep_place(super::DeskPlace {
                 scope: scope.get_value(),
@@ -554,16 +555,9 @@ fn recover_desk_search_focus(show_tools: Signal<bool>) {
         } else {
             "desk-title"
         };
-        // On “Bản nháp”, prefer the sort control when the search field is absent.
         if let Some(control) = doc
             .get_element_by_id(id)
             .filter(available)
-            .or_else(|| {
-                (id == "draft-search")
-                    .then(|| doc.get_element_by_id("draft-sort-trigger"))
-                    .flatten()
-                    .filter(available)
-            })
             .or_else(|| doc.get_element_by_id("desk-title"))
             .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
         {
@@ -726,26 +720,23 @@ fn AuthorWorkListView(
             <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
                 aria-labelledby=move || tab_id(tab.get())>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
-                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
-                    // “Đã đăng” keeps search, status and sort; “Bản nháp” keeps only sorting.
-                    <Show when=move || tab.get().filters()>
+                <Show when=move || tab.get().filters()>
+                    <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
                         {search.run()}
-                    </Show>
-                    <div class="vk-draft-tools__pair" data-joined=move || if tab.get().filters() { "true" } else { "false" }>
-                        <Show when=move || tab.get().filters()>
+                        <div class="vk-draft-tools__pair">
                             <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
                                 text=Signal::derive(move || status.get().label.to_string())
                                 selected=Signal::derive(move || status.get().value.to_string())
                                 items=status_items.clone()
                                 on_select=on_status />
-                        </Show>
-                        <Menu id="draft-sort" label="Sắp xếp" icon=IconName::Sort
-                            text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
-                            selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
-                            items=sort_items.clone()
-                            on_select=on_sort />
+                            <Menu id="draft-sort" label="Sắp xếp" icon=IconName::Sort
+                                text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
+                                selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
+                                items=sort_items.clone()
+                                on_select=on_sort />
+                        </div>
                     </div>
-                </div>
+                </Show>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
                     <Show when=move || tab.get().filters()>{name_filter.run()}</Show>
                     <p id="draft-scope" class="vk-muted"

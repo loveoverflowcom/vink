@@ -24,6 +24,7 @@ use crate::email_code::{
     Attempt, ChallengeHandle, ChallengeState, Code, EmailAddress, Policy, RandomUnavailable,
     RegistrationToken, SessionCredential, decide_attempt,
 };
+use crate::identifier::{PasswordSubject, SignInIdentifier};
 use crate::mail::Purpose;
 use crate::outcome::{
     ActiveSession, ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewRegistrationSession,
@@ -43,6 +44,28 @@ pub use automation::{
 };
 pub use deletion::{LegacyReviewError, review_legacy_email_accounts};
 pub use external::unlink_external_identity;
+
+// Lock after the account / challenge. Evaluate expiry after any wait for a revoker.
+async fn lock_live_staff_session(
+    tx: &mut Transaction<'_, Postgres>,
+    account: Uuid,
+    id: Uuid,
+) -> Result<bool, StoreError> {
+    let expires: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT expires_at FROM sessions WHERE id = $1 AND account_id = $2
+           AND purpose = 'staff' AND revoked_at IS NULL FOR UPDATE",
+    )
+    .bind(id)
+    .bind(account)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(
+        sqlx::query_scalar("SELECT COALESCE($1::timestamptz > clock_timestamp(), false)")
+            .bind(expires)
+            .fetch_one(&mut **tx)
+            .await?,
+    )
+}
 
 enum ChallengeScope {
     SignIn,
@@ -89,6 +112,35 @@ pub struct AccountStore {
     policy: Policy,
     /// Woken after a challenge commits, so the delivery worker of this process sends at once.
     wake: Arc<Notify>,
+}
+
+/// Password checks allowed per account within [`PASSWORD_WINDOW_SECONDS`], over every identifier
+/// that names it.
+const PASSWORD_ATTEMPTS: i64 = 10;
+const PASSWORD_WINDOW_SECONDS: f64 = 900.0;
+
+/// What a password check is counted against.
+enum AttemptKey {
+    Account(Uuid),
+    /// No account answers to the identifier: [`SignInIdentifier::unknown_key`].
+    Unknown([u8; 32]),
+}
+
+/// The account a password check is about, read before the check.
+struct Candidate {
+    account_id: Uuid,
+    disabled: bool,
+    /// `None` for an account without a password (Google or email code only).
+    credential: Option<(String, i32)>,
+}
+
+/// A password that verified outside any lock. It authorizes nothing until
+/// [`lock_proven_account`] confirms it under the account lock.
+struct PasswordProof {
+    account_id: Uuid,
+    version: i32,
+    disabled: bool,
+    attempt: Uuid,
 }
 
 impl AccountStore {
@@ -152,12 +204,13 @@ impl AccountStore {
     /// Stage 3 of 3-stage registration: atomically verify the 30-minute registration session
     /// (fixed absolute expiry, no sliding renewal), create the account + verified email + password
     /// credentials, consume the registration session and issue a Product login session.
-    /// A username collision rolls back so the registration session stays valid for a retry.
+    /// `username` is only sent by a Web from before #1357; a collision rolls back so the
+    /// registration session stays valid for a retry.
     pub async fn complete_registration_with_token(
         &self,
         token: &RegistrationToken,
         expected_email: Option<&EmailAddress>,
-        username: &Username,
+        username: Option<&Username>,
         password: &Password,
     ) -> Result<Result<NewSession, PasswordRegistrationError>, StoreError> {
         // Run Argon2id before taking any database lock.
@@ -240,7 +293,7 @@ impl AccountStore {
              VALUES ($1, $2, $3)",
         )
         .bind(account_id)
-        .bind(username.as_str())
+        .bind(username.map(Username::as_str))
         .bind(&password_hash)
         .execute(&mut *tx)
         .await;
@@ -305,7 +358,7 @@ impl AccountStore {
         address: &EmailAddress,
         handle: &ChallengeHandle,
         code: &Code,
-        username: &Username,
+        username: Option<&Username>,
         password: &Password,
     ) -> Result<Result<NewSession, PasswordRegistrationError>, StoreError> {
         let password_hash = crate::password::hash_credential(password.clone())
@@ -358,7 +411,7 @@ impl AccountStore {
              VALUES ($1, $2, $3)",
         )
         .bind(account_id)
-        .bind(username.as_str())
+        .bind(username.map(Username::as_str))
         .bind(&password_hash)
         .execute(&mut *tx)
         .await;
@@ -391,96 +444,214 @@ impl AccountStore {
     }
 
     /// Shared password proof and throttle. Neither a valid hash nor an unlocked version
-    /// authorizes a write without the caller rechecking under the account lock.
+    /// authorizes a write without the caller rechecking with [`lock_proven_account`].
+    ///
+    /// The attempt is counted before the password is checked, so checks running at the same time,
+    /// by email and by username alike, stay within one budget. The row of a wrong password simply
+    /// remains; a caller that succeeds removes it. A request cancelled in between stays counted.
     async fn verify_password(
         &self,
-        username: &Username,
+        subject: &PasswordSubject,
         raw_password: &str,
-    ) -> Result<Result<(Uuid, i32, bool), PasswordSignInRejection>, StoreError> {
-        // Throttling per username: check recent failed attempts
-        let recent_failures: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM password_login_attempts
-              WHERE username = $1 AND created_at > now() - make_interval(secs => 900)",
-        )
-        .bind(username.as_str())
-        .fetch_one(&self.pool)
-        .await?;
-
-        if recent_failures >= 10 {
+    ) -> Result<Result<PasswordProof, PasswordSignInRejection>, StoreError> {
+        let (key, candidate) = self.password_candidate(subject).await?;
+        let Some(attempt) = self.reserve_attempt(&key).await? else {
             return Ok(Err(PasswordSignInRejection::RateLimited));
-        }
-
-        let row = sqlx::query(
-            "SELECT ap.account_id, ap.password_hash, ap.version,
-                    a.disabled_at IS NOT NULL AS disabled
-               FROM account_passwords ap
-               JOIN accounts a ON a.id = ap.account_id
-              WHERE ap.username = $1",
-        )
-        .bind(username.as_str())
-        .fetch_optional(&self.pool)
-        .await?;
-
-        let stored_hash: Option<String> = row
-            .as_ref()
-            .map(|row| row.try_get("password_hash"))
-            .transpose()?;
-        let valid = crate::password::verify_sign_in(stored_hash, raw_password)
-            .await
-            .map_err(|_| StoreError::Unavailable)?;
-        let Some(row) = row.filter(|_| valid) else {
-            let _ =
-                sqlx::query("INSERT INTO password_login_attempts (id, username) VALUES ($1, $2)")
-                    .bind(Uuid::now_v7())
-                    .bind(username.as_str())
-                    .execute(&self.pool)
-                    .await;
-            return Ok(Err(PasswordSignInRejection::InvalidCredentials));
         };
-        Ok(Ok((
-            row.try_get("account_id")?,
-            row.try_get("version")?,
-            row.try_get("disabled")?,
-        )))
+        let (hash, proof) = match candidate {
+            Some(Candidate {
+                account_id,
+                disabled,
+                credential: Some((hash, version)),
+            }) => (
+                Some(hash),
+                Some(PasswordProof {
+                    account_id,
+                    version,
+                    disabled,
+                    attempt,
+                }),
+            ),
+            _ => (None, None),
+        };
+        // Without a hash this does the same work against a dummy one.
+        let Ok(valid) = crate::password::verify_sign_in(hash, raw_password).await else {
+            self.release_attempt(attempt).await;
+            return Err(StoreError::Unavailable);
+        };
+        Ok(proof
+            .filter(|_| valid)
+            .ok_or(PasswordSignInRejection::InvalidCredentials))
+    }
+
+    /// Whom `subject` names and what its attempts count against. A session's attempts always
+    /// count against its own account: naming somebody else is checked against no password, so it
+    /// neither spends that person's budget nor tells whether the password was theirs.
+    async fn password_candidate(
+        &self,
+        subject: &PasswordSubject,
+    ) -> Result<(AttemptKey, Option<Candidate>), StoreError> {
+        match subject {
+            PasswordSubject::Named(identifier) => {
+                let candidate = self.account_named(identifier).await?;
+                let key = candidate.as_ref().map_or_else(
+                    || AttemptKey::Unknown(identifier.unknown_key()),
+                    |candidate| AttemptKey::Account(candidate.account_id),
+                );
+                Ok((key, candidate))
+            }
+            PasswordSubject::Session {
+                account,
+                identifier,
+            } => {
+                let own = match identifier {
+                    Some(identifier) => self
+                        .account_named(identifier)
+                        .await?
+                        .is_some_and(|named| named.account_id == *account),
+                    None => true,
+                };
+                let candidate = if own {
+                    self.candidate(
+                        "SELECT a.id, a.disabled_at IS NOT NULL AS disabled, p.password_hash, p.version
+                           FROM accounts a LEFT JOIN account_passwords p ON p.account_id = a.id
+                          WHERE a.id = $1::uuid",
+                        &account.to_string(),
+                    )
+                    .await?
+                } else {
+                    None
+                };
+                Ok((AttemptKey::Account(*account), candidate))
+            }
+        }
+    }
+
+    async fn account_named(
+        &self,
+        identifier: &SignInIdentifier,
+    ) -> Result<Option<Candidate>, StoreError> {
+        match identifier {
+            SignInIdentifier::Email(address) => {
+                self.candidate(
+                    "SELECT a.id, a.disabled_at IS NOT NULL AS disabled, p.password_hash, p.version
+                       FROM account_emails e JOIN accounts a ON a.id = e.account_id
+                       LEFT JOIN account_passwords p ON p.account_id = a.id
+                      WHERE e.address = $1",
+                    address.as_str(),
+                )
+                .await
+            }
+            SignInIdentifier::Username(username) => {
+                self.candidate(
+                    "SELECT a.id, a.disabled_at IS NOT NULL AS disabled, p.password_hash, p.version
+                       FROM account_passwords p JOIN accounts a ON a.id = p.account_id
+                      WHERE p.username = $1",
+                    username.as_str(),
+                )
+                .await
+            }
+        }
+    }
+
+    async fn candidate(
+        &self,
+        query: &'static str,
+        key: &str,
+    ) -> Result<Option<Candidate>, StoreError> {
+        let row: Option<(Uuid, bool, Option<String>, Option<i32>)> = sqlx::query_as(query)
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(
+            row.map(|(account_id, disabled, password_hash, version)| Candidate {
+                account_id,
+                disabled,
+                credential: password_hash.zip(version),
+            }),
+        )
+    }
+
+    /// Counts one password check against `key`, or `None` when its budget is spent. The advisory
+    /// lock makes counting and inserting one step for concurrent checks of the same key.
+    async fn reserve_attempt(&self, key: &AttemptKey) -> Result<Option<Uuid>, StoreError> {
+        let (account, unknown) = match key {
+            AttemptKey::Account(account) => (Some(*account), None),
+            AttemptKey::Unknown(hash) => (None, Some(hash.as_slice())),
+        };
+        let lock = account.as_ref().map(Uuid::as_bytes).map(|id| &id[..]);
+        let mut tx = self.pool.begin().await?;
+        // Seed 1 keeps these keys apart from the mailbox locks, which use seed 0.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended(encode($1, 'hex'), 1))")
+            .bind(lock.or(unknown))
+            .execute(&mut *tx)
+            .await?;
+        let recent: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM password_login_attempts
+              WHERE (account_id = $1 OR identifier_hash = $2)
+                AND created_at > clock_timestamp() - make_interval(secs => $3)",
+        )
+        .bind(account)
+        .bind(unknown)
+        .bind(PASSWORD_WINDOW_SECONDS)
+        .fetch_one(&mut *tx)
+        .await?;
+        if recent >= PASSWORD_ATTEMPTS {
+            return Ok(None);
+        }
+        let attempt = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO password_login_attempts (id, account_id, identifier_hash, created_at)
+             VALUES ($1, $2, $3, clock_timestamp())",
+        )
+        .bind(attempt)
+        .bind(account)
+        .bind(unknown)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Some(attempt))
+    }
+
+    /// Forgets a check that did not end in a wrong password. Best effort: a row left behind only
+    /// spends budget.
+    async fn release_attempt(&self, attempt: Uuid) {
+        let _ = sqlx::query("DELETE FROM password_login_attempts WHERE id = $1")
+            .bind(attempt)
+            .execute(&self.pool)
+            .await;
     }
 
     /// Password sign-in for a Product session. A Staff session never comes from one factor:
     /// see [`Self::start_staff_sign_in`].
     pub async fn sign_in_password(
         &self,
-        username: &Username,
+        identifier: &SignInIdentifier,
         raw_password: &str,
     ) -> Result<Result<NewSession, PasswordSignInRejection>, StoreError> {
-        let (account_id, expected_version, disabled) =
-            match self.verify_password(username, raw_password).await? {
-                Ok(proof) => proof,
-                Err(rejection) => return Ok(Err(rejection)),
-            };
-        if disabled {
+        let subject = PasswordSubject::Named(identifier.clone());
+        let proof = match self.verify_password(&subject, raw_password).await? {
+            Ok(proof) => proof,
+            Err(rejection) => return Ok(Err(rejection)),
+        };
+        if proof.disabled {
+            self.release_attempt(proof.attempt).await;
             return Ok(Err(PasswordSignInRejection::AccountDisabled));
         }
 
         let mut tx = self.pool.begin().await?;
-        let Some((disabled, version)) = lock_password_account(&mut tx, account_id).await? else {
+        let Some(disabled) = lock_proven_account(&mut tx, &proof, Some(identifier)).await? else {
             tx.rollback().await?;
             return Ok(Err(PasswordSignInRejection::InvalidCredentials));
         };
         if disabled {
             tx.rollback().await?;
+            self.release_attempt(proof.attempt).await;
             return Ok(Err(PasswordSignInRejection::AccountDisabled));
         }
-        if version != expected_version {
-            tx.rollback().await?;
-            return Ok(Err(PasswordSignInRejection::InvalidCredentials));
-        }
-
-        let _ = sqlx::query("DELETE FROM password_login_attempts WHERE username = $1")
-            .bind(username.as_str())
-            .execute(&mut *tx)
-            .await;
-
+        clear_attempts(&mut tx, proof.account_id).await?;
         let session = self
-            .issue_session(&mut tx, account_id, SessionPurpose::Product)
+            .issue_session(&mut tx, proof.account_id, SessionPurpose::Product)
             .await?;
         tx.commit().await?;
         Ok(Ok(session))
@@ -492,38 +663,72 @@ impl AccountStore {
     /// No session is issued here.
     pub async fn start_staff_sign_in(
         &self,
-        username: &Username,
+        identifier: &SignInIdentifier,
         raw_password: &str,
     ) -> Result<StaffSignInStart, StoreError> {
+        self.staff_password(
+            &PasswordSubject::Named(identifier.clone()),
+            raw_password,
+            None,
+        )
+        .await
+    }
+
+    /// Resolve the subject before spending its budget. An old client's identifier is only
+    /// a constraint on that same account, including under the final password lock.
+    pub async fn start_staff_reauthentication(
+        &self,
+        credential: &str,
+        identifier: Option<SignInIdentifier>,
+        password: &str,
+    ) -> Result<StaffSignInStart, StoreError> {
+        let Ok(session) = self.verify_for(credential, SessionPurpose::Staff).await? else {
+            return Ok(StaffSignInStart::Rejected(
+                StaffSignInRejection::CredentialRejected,
+            ));
+        };
+        let subject = PasswordSubject::Session {
+            account: session.account_id,
+            identifier,
+        };
+        self.staff_password(&subject, password, Some(session.session_id))
+            .await
+    }
+
+    async fn staff_password(
+        &self,
+        subject: &PasswordSubject,
+        raw_password: &str,
+        session_id: Option<Uuid>,
+    ) -> Result<StaffSignInStart, StoreError> {
         let reject = |reason| Ok(StaffSignInStart::Rejected(reason));
-        let (account_id, expected_version, disabled) =
-            match self.verify_password(username, raw_password).await? {
-                Ok(proof) => proof,
-                Err(PasswordSignInRejection::InvalidCredentials) => {
-                    return reject(StaffSignInRejection::InvalidCredentials);
-                }
-                Err(PasswordSignInRejection::AccountDisabled) => {
-                    return reject(StaffSignInRejection::AccountDisabled);
-                }
-                Err(PasswordSignInRejection::RateLimited) => {
-                    return reject(StaffSignInRejection::RateLimited);
-                }
-            };
-        if disabled {
+        let proof = match self.verify_password(subject, raw_password).await? {
+            Ok(proof) => proof,
+            Err(PasswordSignInRejection::InvalidCredentials) => {
+                return reject(StaffSignInRejection::InvalidCredentials);
+            }
+            Err(PasswordSignInRejection::AccountDisabled) => {
+                return reject(StaffSignInRejection::AccountDisabled);
+            }
+            Err(PasswordSignInRejection::RateLimited) => {
+                return reject(StaffSignInRejection::RateLimited);
+            }
+        };
+        if proof.disabled {
+            self.release_attempt(proof.attempt).await;
             return reject(StaffSignInRejection::AccountDisabled);
         }
+        let account_id = proof.account_id;
         let mut tx = self.pool.begin().await?;
-        let Some((disabled, version)) = lock_password_account(&mut tx, account_id).await? else {
+        let Some(disabled) = lock_proven_account(&mut tx, &proof, subject.identifier()).await?
+        else {
             tx.rollback().await?;
             return reject(StaffSignInRejection::InvalidCredentials);
         };
         if disabled {
             tx.rollback().await?;
+            self.release_attempt(proof.attempt).await;
             return reject(StaffSignInRejection::AccountDisabled);
-        }
-        if version != expected_version {
-            tx.rollback().await?;
-            return reject(StaffSignInRejection::InvalidCredentials);
         }
         let email: Option<(String, i64)> =
             sqlx::query_as("SELECT address, generation FROM account_emails WHERE account_id = $1")
@@ -539,23 +744,42 @@ impl AccountStore {
         let Some(address) = EmailAddress::parse(&address) else {
             return Err(StoreError::Unavailable);
         };
-        // The password is proven; the failure counter of this username starts again.
-        let _ = sqlx::query("DELETE FROM password_login_attempts WHERE username = $1")
-            .bind(username.as_str())
-            .execute(&mut *tx)
-            .await;
+        // The password is proven; the failure counter of this account starts again.
+        clear_attempts(&mut tx, account_id).await?;
         let outcome = self
             .issue_challenge(
                 &mut tx,
                 &address,
                 ChallengeScope::StaffSignIn {
                     account: account_id,
-                    password_version: version,
+                    password_version: proof.version,
                     email_generation,
                 },
                 true,
             )
             .await?;
+        if let (Some(id), ChallengeOutcome::Issued { handle, .. }) = (session_id, &outcome) {
+            // Account lock serializes two tabs. A throttled send never invalidates a usable
+            // challenge. The outbox entry and both updates roll back if revocation won.
+            sqlx::query(
+                "UPDATE email_challenges SET consumed_at = clock_timestamp()
+                          WHERE account_id = $1 AND staff_session_id = $2 AND consumed_at IS NULL",
+            )
+            .bind(account_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query("UPDATE email_challenges SET staff_session_id = $1 WHERE id = $2")
+                .bind(id)
+                .bind(handle.id)
+                .execute(&mut *tx)
+                .await?;
+            if !lock_live_staff_session(&mut tx, account_id, id).await? {
+                tx.rollback().await?;
+                self.release_attempt(proof.attempt).await;
+                return reject(StaffSignInRejection::CredentialRejected);
+            }
+        }
         tx.commit().await?;
         self.issued(&outcome);
         Ok(match outcome {
@@ -577,6 +801,16 @@ impl AccountStore {
         handle: &ChallengeHandle,
         code: &Code,
     ) -> Result<SignInOutcome, StoreError> {
+        self.complete_staff_challenge(handle, code, None).await
+    }
+
+    /// A session-bound OTP cannot be transferred, even to another session of the same Admin.
+    pub async fn complete_staff_challenge(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+        credential: Option<&str>,
+    ) -> Result<SignInOutcome, StoreError> {
         let closed = Ok(SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed));
         let mut tx = self.pool.begin().await?;
         let account: Option<Uuid> = sqlx::query_scalar(
@@ -595,7 +829,7 @@ impl AccountStore {
         let row = sqlx::query(
             "SELECT c.code_hash, c.failed_attempts, c.consumed_at IS NOT NULL AS consumed,
                     c.expires_at <= clock_timestamp() AS expired,
-                    c.staff_password_version, c.staff_email_generation,
+                    c.staff_password_version, c.staff_email_generation, c.staff_session_id,
                     (e.address = c.address AND e.generation = c.staff_email_generation)
                         IS TRUE AS same_address
                FROM email_challenges c
@@ -610,6 +844,26 @@ impl AccountStore {
         let Some(row) = row else {
             return closed;
         };
+        // Reject a missing or replaced session before consuming any of the code attempts.
+        if let Some(id) = row.try_get::<Option<Uuid>, _>("staff_session_id")? {
+            let Some(credential) = credential
+                .and_then(SessionCredential::parse)
+                .filter(|value| value.purpose() == SessionPurpose::Staff)
+            else {
+                return closed;
+            };
+            let matches: bool = sqlx::query_scalar(
+                "SELECT EXISTS(
+                SELECT 1 FROM sessions WHERE id = $1 AND token_hash = $2)",
+            )
+            .bind(id)
+            .bind(credential.hash().as_slice())
+            .fetch_one(&mut *tx)
+            .await?;
+            if !matches || !lock_live_staff_session(&mut tx, account_id, id).await? {
+                return closed;
+            }
+        }
         if let Some(rejection) = self.attempt(&mut tx, handle, code, &row).await? {
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(rejection));
@@ -1309,6 +1563,55 @@ async fn lock_password_account(
     .await?;
     row.map(|row| Ok((row.try_get("disabled")?, row.try_get("version")?)))
         .transpose()
+}
+
+/// Confirms `proof` under the account lock and answers whether the account is disabled. `None`
+/// when what was proven no longer holds: the account or its password is gone, the password was
+/// reset, or `identifier` moved to another account while the hash was being checked.
+async fn lock_proven_account(
+    tx: &mut Transaction<'_, Postgres>,
+    proof: &PasswordProof,
+    identifier: Option<&SignInIdentifier>,
+) -> Result<Option<bool>, StoreError> {
+    let Some((disabled, version)) = lock_password_account(tx, proof.account_id).await? else {
+        return Ok(None);
+    };
+    // A separate statement, so it reads what was committed during the lock wait above. An email
+    // change takes the same account lock, so the answer holds until this transaction ends.
+    let named: bool = match identifier {
+        None => true,
+        Some(SignInIdentifier::Email(address)) => {
+            sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM account_emails WHERE account_id = $1 AND address = $2)",
+            )
+            .bind(proof.account_id)
+            .bind(address.as_str())
+            .fetch_one(&mut **tx)
+            .await?
+        }
+        Some(SignInIdentifier::Username(username)) => {
+            sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM account_passwords WHERE account_id = $1 AND username = $2)",
+            )
+            .bind(proof.account_id)
+            .bind(username.as_str())
+            .fetch_one(&mut **tx)
+            .await?
+        }
+    };
+    Ok((named && version == proof.version).then_some(disabled))
+}
+
+/// A proven password starts the failure counter of its account again.
+async fn clear_attempts(
+    tx: &mut Transaction<'_, Postgres>,
+    account_id: Uuid,
+) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM password_login_attempts WHERE account_id = $1")
+        .bind(account_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
 }
 
 /// Account before session, as in disable. `NO KEY UPDATE` also allows another transaction to

@@ -552,7 +552,8 @@ fn ActiveAuthorFollow(
                     _ => view! { <Icon name=IconName::Add size=IconSize::Small />"Theo dõi" }.into_any(),
                 })}
             </Button>
-            <ConfirmDialog id=format!("search-unfollow-{}", target.get_value()) open=confirm
+            <ConfirmDialog id=format!("search-unfollow-{}", target.get_value()) state
+                open=Signal::derive(move || confirm.get() || controller.with(FollowController::unfollow_pending))
                 title=format!("Bỏ theo dõi {}?", pen_name.get_value())
                 confirm_label="Bỏ theo dõi" cancel_label="Hủy" dismiss=DismissPolicy::EscapeAndOutside
                 on_cancel=move |()| confirm.set(false)

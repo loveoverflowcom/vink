@@ -305,9 +305,8 @@ pub struct SeatRemoveRequest {
     pub code: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct LastSeatReauthRequest<'a> {
-    pub username: &'a str,
     pub password: &'a str,
 }
 
@@ -476,7 +475,7 @@ impl Failure {
     /// Copy for the two-step Staff entrance and its generic reauthentication dialog.
     pub fn sign_in_message(&self) -> String {
         match self {
-            Self::InvalidCredentials => "Sai tên đăng nhập hoặc mật khẩu.".into(),
+            Self::InvalidCredentials => "Email hoặc mật khẩu không đúng.".into(),
             Self::CodeRejected => "Mã không đúng".into(),
             _ => self.message(),
         }
@@ -486,7 +485,7 @@ impl Failure {
     pub fn message(&self) -> String {
         match self {
             Self::Unauthenticated => "Phiên quản trị đã kết thúc. Hãy đăng nhập lại.".into(),
-            Self::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu không đúng.".into(),
+            Self::InvalidCredentials => "Mật khẩu chưa đúng.".into(),
             Self::Ineligible => "Tài khoản này không có quyền quản trị Vink.".into(),
             Self::Reauthenticate => {
                 "Thao tác này cần xác thực lại. Nhập mật khẩu và mã email để tiếp tục.".into()
@@ -849,7 +848,8 @@ impl proto::Encode for SeatRemoveRequest {
 impl proto::Encode for LastSeatReauthRequest<'_> {
     fn encode(&self) -> Vec<u8> {
         proto::auth::LoginRequest {
-            username: Some(self.username.into()),
+            email: None,
+            username: None,
             password: Some(self.password.into()),
         }
         .encode_to_vec()
@@ -998,14 +998,13 @@ pub async fn remove_admin_seat(
 
 pub async fn start_last_seat_reauth(
     principal_id: &str,
-    username: &str,
     password: &str,
 ) -> Result<ChallengeSent, Failure> {
     let path = format!(
         "{ADMIN_SEATS}/{}/reauth",
         encode_query_component(principal_id)
     );
-    let body = LastSeatReauthRequest { username, password };
+    let body = LastSeatReauthRequest { password };
     request_typed_path(
         &proto::operations::STAFF_MODERATION_SEAT_REAUTH,
         &path,
@@ -2677,6 +2676,13 @@ mod tests {
             Failure::from_response(401, Some("invalid_credentials"), None),
             Failure::InvalidCredentials
         );
+        assert!(!Failure::InvalidCredentials.ends_session());
+        assert_eq!(Failure::InvalidCredentials.message(), "Mật khẩu chưa đúng.");
+        assert_eq!(
+            Failure::InvalidCredentials.sign_in_message(),
+            "Email hoặc mật khẩu không đúng."
+        );
+        assert!(Failure::from_response(401, Some("unauthenticated"), None).ends_session());
         assert_eq!(
             Failure::from_response(401, None, None),
             Failure::Unauthenticated

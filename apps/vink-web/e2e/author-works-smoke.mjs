@@ -1,4 +1,6 @@
+import { checkTabs } from './visual-evidence.mjs';
 import { checkHover } from '../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
+import { holdAnswer } from './auth-browser-network.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 
 // #214 & #514 (Work Views Design r3). Real provider/Reader anchor check, then explicitly fabricated state/race/geometry/explainer cases.
@@ -14,6 +16,18 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
   page.cdp.listeners.push(recordReview);
   await page.goto(args.base+'/desk');
   await page.waitFor(`document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`, 'real author list');
+  const drafts = await holdAnswer(page, 'GET', '/api/v1/author/works', url => url.searchParams.get('tab') === 'drafts');
+  await checkTabs(page, check, '#desk-tabs', [
+    ['desk-tab-published', 'desk-panel'], ['desk-tab-drafts', 'desk-panel'],
+  ]);
+  await page.waitFor("document.querySelector('[data-testid=draft-content]')?.ariaBusy === 'false'", 'published works reload');
+  check(await drafts.held() === 200, 'the App answered the earlier Drafts read');
+  const publishedRows = `[...document.querySelectorAll('[data-testid=draft-row]')].map(row => row.id).join('|')`;
+  const before = await page.eval(publishedRows);
+  await drafts.finish(false, true);
+  check(before && await page.eval(publishedRows) === before &&
+    await page.eval("document.activeElement.id === 'desk-tab-published' && !!document.querySelector('#draft-search')"),
+    'late Drafts data cannot replace the published rows or move focus');
   const real=await page.eval(`fetch('/api/v1/author/works?limit=24').then(async r=>({status:r.status,cache:r.headers.get('cache-control'),body:await r.json()}))`);
   check(real.status===200 && real.cache==='no-store' && !JSON.stringify(real.body).includes('document'), 'real author API is no-store and contains no manuscript');
   const published=real.body.works.find(w=>w.publication?.current_public);

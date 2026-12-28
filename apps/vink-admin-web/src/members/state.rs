@@ -554,16 +554,6 @@ pub enum Step {
     Code,
 }
 
-impl Step {
-    pub const fn number(self) -> usize {
-        match self {
-            Self::Consequence => 1,
-            Self::Credentials => 2,
-            Self::Code => 3,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlowTicket {
     flow: u64,

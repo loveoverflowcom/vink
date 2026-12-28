@@ -19,7 +19,7 @@
 //! | Level | Modules | Role |
 //! | --- | --- | --- |
 //! | 0 | `email_code`, `password`, `persistence` | Pure credential policy (incl. session purpose), migrator and pools |
-//! | 1 | `automation`, `contract`, `mail`, `external`, `google` | Automation token policy; wire types; mail transports; external identity policy; Google OIDC client |
+//! | 1 | `automation`, `contract`, `identifier`, `mail`, `external`, `google` | Automation token policy; wire types; password sign-in identifier; mail transports; external identity policy; Google OIDC client |
 //! | 2 | `outcome`, `delivery`, `config` | Use-case outcomes; outbox and worker; configuration |
 //! | 3 | `accounts` | Transactions over the Identity database |
 //! | 4 | `authority` | Use cases: method gate and orchestration; the store stays inside |
@@ -39,6 +39,7 @@ pub mod email_code;
 pub mod external;
 pub mod google;
 pub mod http;
+pub mod identifier;
 pub mod mail;
 pub mod outcome;
 pub mod password;
@@ -58,6 +59,7 @@ mod levels {
         ("persistence", &[]),
         ("automation", &["email_code"]),
         ("contract", &["email_code", "password"]),
+        ("identifier", &["email_code", "password"]),
         ("proto", &["contract"]),
         ("mail", &["email_code"]),
         ("external", &["email_code"]),
@@ -73,6 +75,7 @@ mod levels {
                 "delivery",
                 "email_code",
                 "external",
+                "identifier",
                 "mail",
                 "outcome",
                 "password",
@@ -87,6 +90,7 @@ mod levels {
                 "email_code",
                 "external",
                 "google",
+                "identifier",
                 "outcome",
                 "password",
             ],
@@ -100,6 +104,7 @@ mod levels {
                 "email_code",
                 "external",
                 "google",
+                "identifier",
                 "outcome",
                 "password",
                 "persistence",

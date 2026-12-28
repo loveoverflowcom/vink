@@ -9,8 +9,8 @@ LayoutSpec r3, 26/12/2026, thêm lối vào pháp lý 28/12/2026 · liên quan [
 | --- | --- |
 | Sản phẩm | Ngày 26/12/2026 chủ sản phẩm chọn hướng A cho Khám phá, chữ đặt thẳng trên nền trang, và yêu cầu bỏ hoặc rút chữ thừa, chuyển phần chỉ trình đọc màn hình cần sang cây ngữ nghĩa. Cùng ngày chốt thêm: nút lệnh có icon đứng trước nhãn; một mặt viết không có ô tiêu đề riêng, theo Web; cỡ chữ theo hệ thống; ô tìm bỏ viền; không có công tắc Công khai khi gửi duyệt; nút nổi “Viết” thay câu gợi mở; lọc thẻ nằm trong màn Tìm. Hàng phẳng của Khám phá và Bàn viết đã được duyệt theo `VDR-DESK-TABS@r2`. Ngày 28/12/2026 duyệt [lối vào Điều khoản và Chính sách](../domains/accounts/legal-pages-design.md#lối-vào-gọn). Phần còn lại là `DESIGN_PROPOSED`. |
 | Mốc thị giác | `NO_APPROVED_REFERENCE`. Chọn hướng chưa phải duyệt ảnh chuẩn. |
-| Triển khai | [#1377](https://github.com/loveoverflowcom/vink/pull/1377) đã thêm mẫu Preview cho bốn màn Đọc, Bàn viết, Viết, Tài khoản ([#1348](https://github.com/loveoverflowcom/vink/issues/1348)); Khám phá và Tìm chờ [#1347](https://github.com/loveoverflowcom/vink/issues/1347). Mẫu chưa có lối vào pháp lý ([#1406](https://github.com/loveoverflowcom/vink/issues/1406)). App mobile chưa có đăng nhập, Bàn viết và gửi nhận xét, nên bốn màn sau mô tả giao diện đích. |
-| Kiểm chứng | Bản bấm thử HTML chạy qua trong Chromium ở 390 px. CMP, máy thật, TalkBack và VoiceOver là **NOT_RUN**. |
+| Triển khai | [#1377](https://github.com/loveoverflowcom/vink/pull/1377) đã thêm mẫu Preview cho bốn màn Đọc, Bàn viết, Viết, Tài khoản ([#1348](https://github.com/loveoverflowcom/vink/issues/1348)); mẫu Khám phá và màn Tìm có hàng phẳng, thẻ lọc và kết quả theo nhóm ([#1347](https://github.com/loveoverflowcom/vink/issues/1347)). Mẫu Tài khoản có lối vào pháp lý trong Cài đặt và Đăng nhập ([#1406](https://github.com/loveoverflowcom/vink/issues/1406)). App mobile chưa có đăng nhập, Bàn viết và gửi nhận xét, nên bốn màn sau mô tả giao diện đích. |
+| Kiểm chứng | Bản bấm thử HTML chạy qua trong Chromium ở 390 px. Xem [kiểm chứng lối vào pháp lý](../domains/accounts/legal-pages-design.md#kiểm-chứng) trên CMP Desktop. Bốn màn Đọc, Bàn viết, Viết, Tài khoản qua [ma trận](../../apps/vink-preview/cmp/src/desktopTest/kotlin/vink/ui/preview/MobileMatrixTest.kt) 320/390/834 dp × chữ 100/200% × sáng/tối trên JVM, và đã xem cùng ma trận trên máy ảo Android 17. Máy thật: Galaxy Tab SM-X133 (Android 16) chạy bốn màn ở 100/200%. Bộ gõ thật ghi tại [bảng bàn phím](vietnamese-ime.md#ac-01--ma-trận-thiết-bị-bàn-phím-chế-độ-gõ). iPhone, iPad thật, TalkBack và VoiceOver là **NOT_RUN**. |
 
 Quyền, nghĩa trạng thái và quy tắc lưu thuộc [các miền](../domains/README.md). Trang này chỉ sở hữu bố cục và chữ
 trên mobile. Bài, tác giả và số liệu trên canvas đều là mẫu.
@@ -51,7 +51,7 @@ kèm nhan đề.
 - Hàng nút của trình viết không đủ chỗ thì Gửi duyệt và Lưu thu về icon, giữ nguyên tên đọc. Không để nút rơi xuống
   hàng khác.
 - Lưu dùng cùng hình đĩa mềm với [nút Lưu của Web](../../apps/vink-web/src/pages/desk.rs), Cài đặt dùng bánh răng Material.
-  Cả hai chưa có trong [icons.json](../../packages/ui-system/shared/icons.json), cần thêm khi viết mã.
+  Dùng `save` và `settings` trong [icons.json](../../packages/ui-system/shared/icons.json).
 
 ### Cỡ chữ
 
@@ -117,13 +117,16 @@ Hàng Thấm và Lưu nằm cuối bài, không ghim trên màn đọc.
 ```text
 Screen #desk
   Row #top — Bàn viết (H1), Tìm (chỉ ở Đã đăng)
-  Row #tabs — Đã đăng, Bản nháp kèm số; Lọc và sắp xếp, ở Bản nháp chỉ còn Sắp xếp
+  Row #tabs — Đã đăng, Bản nháp kèm số; Lọc và sắp xếp chỉ ở Đã đăng
   List #works — hàng phẳng trên bg-page, cách nhau bằng nét mảnh
     Item — dạng bài · ngày / nhan đề / trích đoạn
     Row #review — trạng thái duyệt, cả dải mở chi tiết
     Row foot — Sửa ở trái, số liệu khi đã đăng ở phải
   Fab #write — Viết
 ```
+
+“Bản nháp” luôn hiển thị bài mới cập nhật trước, kể cả khi “Đã đăng” đang xếp theo tên.
+Không lặp nhãn “Chưa có bản công khai” trên hàng nháp. Giữ dải báo kiểm duyệt khi có.
 
 Hai tab, lọc và tìm theo [VDR-DESK-TABS@r1](../decisions/proposals/writing/VDR-DESK-TABS.r1.toml). Hàng tác phẩm theo
 [LayoutSpec hàng bài](../domains/discovery/work-list-design.md#bàn-viết), đã duyệt trong [`VDR-DESK-TABS@r2`](../decisions/signoffs/writing/VDR-DESK-TABS.r2.toml).
@@ -169,14 +172,14 @@ Nút Lưu luôn có mặt: đậm khi có thay đổi, nhạt khi không còn g�
 Screen #account — ảnh, bút danh, @handle; Hồ sơ, Chỉnh sửa, Cài đặt
   Region #recent — Đọc gần đây (H2), dải cuộn ngang
   Region #saved — Đã lưu (H2), Tất cả
-Screen #sign-in — tên đăng nhập, mật khẩu, Đăng nhập; Google, mã email; Tạo tài khoản
+Screen #sign-in — Email, Mật khẩu, Đăng nhập, Google, mã email, Tạo tài khoản
   Nav — Điều khoản · Quyền riêng tư, sát đáy
 Screen #settings — Quyền riêng tư, Quản lý tài khoản; Chế độ màu; Điều khoản sử dụng, Chính sách quyền riêng tư; Đăng xuất
 Screen #author — hồ sơ, Theo dõi, tác phẩm công khai theo hàng của Khám phá
 ```
 
 Màn đăng nhập không ghi “hoặc”, “Chưa có tài khoản?” hay tiêu đề nhìn thấy; tiêu đề “Đăng nhập” và “Tài khoản” nằm ở
-ngữ nghĩa. Hai liên kết pháp lý mở trang Web; số đo và nhãn đọc theo [lối vào gọn](../domains/accounts/legal-pages-design.md#lối-vào-gọn). Mục trống ghi “Chưa có bài nào”. Thẻ đọc gần đây ghi “2 giờ trước”, nhãn đọc thêm “đã đọc”.
+ngữ nghĩa. Mẫu chuyển yêu cầu mở trang Web cho host khi bấm liên kết pháp lý. Số đo và nhãn đọc theo [lối vào gọn](../domains/accounts/legal-pages-design.md#lối-vào-gọn). Mục trống ghi “Chưa có bài nào”. Thẻ đọc gần đây ghi “2 giờ trước”, nhãn đọc thêm “đã đọc”.
 
 ## Khác Web hiện hành
 
@@ -184,7 +187,7 @@ ngữ nghĩa. Hai liên kết pháp lý mở trang Web; số đo và nhãn đọ
 | --- | --- | --- |
 | Nút nổi “Viết” ở Bàn viết | Thanh gợi mở “Hôm nay bạn muốn ghi lại điều gì?” | Một việc, một nút |
 | Không có công tắc Công khai trong bảng gửi duyệt | Có công tắc | Gửi duyệt đã nêu ý định; Chuyển riêng tư nằm trong Tùy chọn |
-| Không có Cỡ chữ trong Cài đặt | Mặc định 100% và Lớn 150% | Theo hệ thống |
+| Không có Cỡ chữ trong Cài đặt | Mặc định 100% và Lớn 125% | Theo hệ thống |
 | Nút Thêm khi gửi mà chưa có tiêu đề (đề xuất) | Chỉ báo lỗi | Gõ `#` trên bàn phím điện thoại phải đổi bảng ký tự |
 | Có bản mới, bài ẩn: một dòng | Câu giải thích và huy hiệu | Theo quy tắc chữ |
 

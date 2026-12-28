@@ -118,7 +118,7 @@ curl -sS -D "$TMP_DIR/member-auth.hdr" -o "$TMP_DIR/member-auth.json" \
   -H "Origin: $VINK_BASE" \
   -H "Content-Type: application/json" \
   -H "Cookie: __Host-vink_register=$REG_COOKIE" \
-  -d "$(json_body email "$MEMBER_EMAIL" code "$REG_OTP" username "$MEMBER_USER" password "$VINK_TEST_PASSWORD")"
+  -d "$(json_body email "$MEMBER_EMAIL" code "$REG_OTP" password "$VINK_TEST_PASSWORD")"
 chmod 600 "$TMP_DIR/member-auth.hdr"
 unset REG_COOKIE REG_OTP
 
@@ -141,12 +141,12 @@ curl -sS -i -X DELETE "$VINK_BASE/api/v1/auth/session" \
   -H "Cookie: __Host-vink_session=$MEMBER_SESSION"
 curl -sS -i -H "Cookie: __Host-vink_session=$MEMBER_SESSION" "$VINK_BASE/api/v1/drafts"
 
-# Đăng nhập lại bằng username + password (200 active)
+# Đăng nhập lại bằng email + mật khẩu (200 active)
 curl -sS -D "$TMP_DIR/member-login.hdr" -o "$TMP_DIR/member-login.json" \
   -X POST "$VINK_BASE/api/v1/auth/login" \
   -H "Origin: $VINK_BASE" \
   -H "Content-Type: application/json" \
-  -d "$(json_body username "$MEMBER_USER" password "$VINK_TEST_PASSWORD")"
+  -d "$(json_body email "$MEMBER_EMAIL" password "$VINK_TEST_PASSWORD")"
 chmod 600 "$TMP_DIR/member-login.hdr"
 MEMBER_SESSION="$(cookie_value __Host-vink_session "$TMP_DIR/member-login.hdr")"
 
@@ -263,7 +263,7 @@ curl -sS -D "$TMP_DIR/staff-step1.hdr" -o "$TMP_DIR/staff-step1.json" \
   -X POST "$VINK_BASE/api/v1/staff/auth/login" \
   -H "Origin: $VINK_STAFF_ORIGIN" \
   -H "Content-Type: application/json" \
-  -d "$(json_body username "$ADMIN_USER" password "$VINK_TEST_PASSWORD")"
+  -d "$(json_body email "quan.tri@vi-du.vn" password "$VINK_TEST_PASSWORD")"
 chmod 600 "$TMP_DIR/staff-step1.hdr"
 
 # Log trạng thái OTP đã redact
@@ -299,8 +299,30 @@ curl -sS -i -H "Cookie: __Host-vink_session=$STAFF_SESSION" "$VINK_BASE/api/v1/d
 curl -sS -i -H "Origin: $VINK_BASE" -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
   "$VINK_BASE/api/v1/staff/moderation/automation"
 
+# Để xác thực lại khi nhận reauthentication_required, gọi hàm này đúng một lần.
+# Giữ nguyên cookie phiên khi sai mật khẩu hoặc mã.
+staff_reauthenticate() {
+  local challenge otp next
+  curl -fsS -D "$TMP_DIR/reauth.hdr" -o /dev/null \
+    -X POST "$VINK_BASE/api/v1/staff/auth/reauthentication" \
+    -H "Origin: $VINK_STAFF_ORIGIN" -H "Content-Type: application/json" \
+    -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+    -d "$(json_body password "$VINK_TEST_PASSWORD")" || return 1
+  challenge="$(cookie_value __Host-vink_staff_sign_in "$TMP_DIR/reauth.hdr")" || return 1
+  otp="$(cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+    --header-file "$TMP_DIR/reauth.hdr" --cookie-name __Host-vink_staff_sign_in --wait 10 --raw)" || return 1
+  curl -fsS -D "$TMP_DIR/renewed.hdr" -o /dev/null \
+    -X POST "$VINK_BASE/api/v1/staff/auth/sign-in/complete" \
+    -H "Origin: $VINK_STAFF_ORIGIN" -H "Content-Type: application/json" \
+    -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION; __Host-vink_staff_sign_in=$challenge" \
+    -d "$(json_body code "$otp")" || return 1
+  next="$(cookie_value __Host-vink_staff_session "$TMP_DIR/renewed.hdr")" || return 1
+  [ -n "$next" ] || return 1
+  STAFF_SESSION="$next"
+}
+
 # Kiểm soát reauth 5 phút (SensitiveOperation):
-# Sau 5 phút kể từ recent_until (hoặc khi mô phỏng quá hạn trên DB scratch Identity),
+# Sau mốc recent_until (hoặc khi mô phỏng quá hạn trên DB scratch Identity),
 # POST /api/v1/staff/moderation/grants trả 403 reauthentication_required,
 # còn dừng khẩn cấp (MOD-14) vẫn trả 200 paused (đồng thời chuyển chế độ duyệt tay cho mục 6):
 AUTO_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/automation.json")"

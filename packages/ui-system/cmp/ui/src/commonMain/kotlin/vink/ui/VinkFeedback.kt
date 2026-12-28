@@ -239,6 +239,22 @@ fun VinkSkeleton(shape: SkeletonShape, modifier: Modifier = Modifier) {
                 Bar(1f)
                 Bar(0.85f)
             }
+            is SkeletonShape.WorkRow -> repeat(shape.rows.coerceAtLeast(1)) { i ->
+                Column(
+                    Modifier.padding(top = if (i == 0) VinkDimens.Space2 else 20.dp, bottom = VinkDimens.Space3),
+                    verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2),
+                ) {
+                    Bar(0.2f, line * 0.8f)
+                    Bar(0.62f, line * 1.35f)
+                    Bar(0.92f)
+                    Bar(0.78f)
+                    Row(horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2), verticalAlignment = Alignment.CenterVertically) {
+                        Dot(28.dp)
+                        Box(Modifier.weight(1f)) { Bar(0.4f, line * 0.9f) }
+                        Box(Modifier.weight(0.3f)) { Bar(1f, line * 0.9f) }
+                    }
+                }
+            }
             SkeletonShape.Byline -> Row(horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space3), verticalAlignment = Alignment.CenterVertically) {
                 Dot(VinkDimens.SizeAvatarMd)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {

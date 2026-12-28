@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
-import { ageStaffSessions } from './staff-session.mjs';
+import { ageStaffSessions, expireStaffSessions, checkStaffLayout } from './staff-session.mjs';
 import { dialogFits, dialogSays, escapeReturnsFocus } from './admin-dialog.mjs';
 
 const ANH_THU_1 = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -104,21 +104,21 @@ async function setCheckbox(page, selector, wanted) {
 
 async function fillCredentials(page, userSel, passSel, account) {
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await fill(page, userSel, account.username);
+  await fill(page, userSel, account.email);
   await fill(page, passSel, account.password);
   const ok = await page.eval(
-    `document.querySelector(${JSON.stringify(userSel)})?.value === ${JSON.stringify(account.username)} && ` +
+    `document.querySelector(${JSON.stringify(userSel)})?.value === ${JSON.stringify(account.email)} && ` +
     `document.querySelector(${JSON.stringify(passSel)})?.value === ${JSON.stringify(account.password)}`
   );
   if (!ok) {
-    await fill(page, userSel, account.username);
+    await fill(page, userSel, account.email);
     await fill(page, passSel, account.password);
   }
 }
 
 async function adminReauthDialog(page, account, ctx) {
-  await page.waitFor(q('#reauth-username'), 'reauth dialog password step');
-  await fillCredentials(page, '#reauth-username', '#reauth-password', account);
+  await page.waitFor(q('#reauth-password'), 'reauth dialog password step');
+  await fill(page, '#reauth-password', account.password);
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth dialog OTP step');
   await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
@@ -180,8 +180,8 @@ export async function overtakenAuthority(staff, { Wire, origin, account, adminNa
 }
 
 async function adminSignInFull(page, account, ctx) {
-  await page.waitFor(q('#staff-sign-in-username'), 'staff sign-in password step');
-  await fillCredentials(page, '#staff-sign-in-username', '#staff-sign-in-password', account);
+  await page.waitFor(q('#staff-sign-in-email'), 'staff sign-in password step');
+  await fillCredentials(page, '#staff-sign-in-email', '#staff-sign-in-password', account);
   await page.click('#staff-sign-in-submit');
   await page.waitFor(q('#staff-sign-in-code'), 'staff sign-in OTP step');
   await fill(page, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
@@ -424,6 +424,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await staff.click('#member-action-confirm');
     await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)",
       '5m step-up reauth dialog opens on PATCH /moderator refusal');
+    await checkStaffLayout(staff, 'reauth', check);
     await staff.key('Escape');
     await staff.waitFor("!document.querySelector('#reauth-dialog')?.open", 'cancelling reauth closes dialog');
     check(
@@ -437,7 +438,19 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await setInput(staff, '#member-action-reason', 'verify #879 renew after step-up');
     await staff.click('#member-action-confirm');
     await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'reauth dialog opens again');
-    await adminReauthDialog(staff, account, ctx);
+    await fill(staff, '#reauth-password', 'wrong-test-password');
+    await staff.click('#reauth-submit');
+    await staff.waitFor(`document.querySelector('#reauth-dialog')?.open &&
+      document.querySelector('#reauth-dialog').innerText.includes('Mật khẩu chưa đúng.') &&
+      document.activeElement.id === 'reauth-password' && document.activeElement.value === ''`,
+      'wrong password leaves the dialog open and focuses the cleared field');
+    check(expireStaffSessions(account.username) > 0, 'expire only this Admin in scratch');
+    await fill(staff, '#reauth-password', account.password);
+    await staff.click('#reauth-submit');
+    await staff.waitFor(`document.querySelector('#staff-sign-in-email') && !document.querySelector('#reauth-dialog')?.open`,
+      'an expired session switches to full login');
+    check(renewWire.count('PATCH', modPath) === 2, 'recovery waits for both factors');
+    await adminSignInFull(staff, account, ctx);
     await staff.waitFor("document.querySelector('#moderator-status')?.innerText.includes('Vô hạn')",
       'reauth completes and PATCH /moderator replays once to indefinite');
     check(renewWire.count('PATCH', modPath) === 3,
@@ -503,8 +516,9 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await setInput(staff, '#last-seat-reason', 'verify #879 last seat self revoke');
   await setCheckbox(staff, '#last-seat-confirm', true);
   await staff.click('#last-seat-step1-next');
-  await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 password step');
+  await staff.waitFor(q('#last-seat-password'), 'last-seat Step 2 password step');
 
+  await checkStaffLayout(staff, 'last-seat', check);
   // Mid-flow cancel keeps the seat intact.
   await staff.click('#last-seat-cancel');
   await staff.waitFor(`location.pathname === '/members/${principalAdmin}' && Boolean(document.querySelector('#action-last-seat'))`,
@@ -516,10 +530,10 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await setInput(staff, '#last-seat-reason', 'verify #879 concurrent seat change');
   await setCheckbox(staff, '#last-seat-confirm', true);
   await staff.click('#last-seat-step1-next');
-  await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 before concurrent seat add');
+  await staff.waitFor(q('#last-seat-password'), 'last-seat Step 2 before concurrent seat add');
 
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalA, 'verify #879 concurrent seat'], { env: process.env, stdio: 'pipe' });
-  await fillCredentials(staff, '#last-seat-username', '#last-seat-password', account);
+  await fill(staff, '#last-seat-password', account.password);
   await staff.click('#last-seat-password-submit');
   await staff.waitFor("Boolean(document.querySelector('#last-seat-stale-back')) && document.querySelector('#last-seat-notice')?.innerText.includes('không còn là ghế Admin cuối')",
     '409 not_last_seat reconciles stale last-seat basis');
@@ -538,8 +552,8 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await setInput(staff, '#last-seat-reason', 'verify #879 complete last seat revoke');
   await setCheckbox(staff, '#last-seat-confirm', true);
   await staff.click('#last-seat-step1-next');
-  await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 final run');
-  await fillCredentials(staff, '#last-seat-username', '#last-seat-password', account);
+  await staff.waitFor(q('#last-seat-password'), 'last-seat Step 2 final run');
+  await fill(staff, '#last-seat-password', account.password);
   await staff.click('#last-seat-password-submit');
   await staff.waitFor(q('#last-seat-code') + " && document.activeElement?.id === 'last-seat-code'",
     'last-seat Step 3 email OTP opens and focuses code input');

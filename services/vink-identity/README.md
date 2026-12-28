@@ -1,7 +1,8 @@
 # Vink Identity
 
 Tiến trình riêng sở hữu **authentication facts** và trạng thái credential/bảo mật. Mặc định chưa
-có authority (`authority_not_configured`). Authority native hỗ trợ mã email và username/mật khẩu
+có authority (`authority_not_configured`). Authority native hỗ trợ mã email và email/mật khẩu
+(tên đăng nhập cũ còn được nhận tới [#1360](https://github.com/loveoverflowcom/vink/issues/1360))
 qua cùng tài khoản và phiên opaque ([ADR D-05, Provisional](../../docs/domains/accounts/authentication-authority.md)).
 Identity lưu địa chỉ đã xác minh, challenge, hash mật khẩu và outbox trong `vink_identity`. Mã được gửi bởi worker của
 `serve` qua Resend HTTPS API hoặc outbox cục bộ khi phát triển. Đường
@@ -31,6 +32,7 @@ session hay cookie với Cantos/VOT.
 | [src/accounts.rs](src/accounts.rs) | Giao dịch PostgreSQL: challenge và outbox nguyên tử, giới hạn gửi, tài khoản, phiên, đổi email, thêm credential, xóa tài khoản, disable/enable và retention |
 | [src/external.rs](src/external.rs), [src/accounts/external.rs](src/accounts/external.rs) | Chính sách thuần và giao dịch của đăng nhập Google: lượt OAuth dùng một lần, liên kết, mã xác nhận, hủy, gỡ liên kết ([đặc tả](../../docs/domains/accounts/google-sign-in.md)) |
 | [src/google.rs](src/google.rs) | Client OIDC của Google: URL authorize, đổi code, cache JWKS và kiểm ID token. Endpoint cố định, mặc định tắt |
+| [src/identifier.rs](src/identifier.rs) | Email hoặc tên cũ trong một lần kiểm mật khẩu: đúng một giá trị, chuẩn hóa, và khóa đếm khi không có tài khoản |
 | [src/password.rs](src/password.rs) | Chuẩn hóa O-12@r5, Argon2id và tương thích hash cũ khi đăng nhập |
 | [src/delivery.rs](src/delivery.rs) | Outbox `mail_deliveries`: chính sách retry thuần, claim `SKIP LOCKED` + lease, worker at-least-once |
 | [src/mail.rs](src/mail.rs) | Transport: Resend HTTPS API (TLS, API key đọc từ file mỗi lần gửi) và outbox cục bộ (file `0600`, chỉ dev) |

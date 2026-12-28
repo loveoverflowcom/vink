@@ -16,6 +16,7 @@ use super::state::{
     Blocked, FlowOwner, MAX_REASON, Step, SubjectReads, begin_subject_read, code_digits,
 };
 use crate::api::{self, Failure};
+use crate::identity::{OwnIdentity, PasswordHint};
 use crate::reauth::Reauth;
 use crate::session::Answer;
 
@@ -34,7 +35,8 @@ pub fn LastSeatPage() -> impl IntoView {
     let notice = RwSignal::new(None::<(Tone, String)>);
     let reason_err = RwSignal::new(None::<String>);
     let confirm_err = RwSignal::new(None::<String>);
-    let username = RwSignal::new(String::new());
+    let password_node = NodeRef::<leptos::html::Input>::new();
+    let composing = StoredValue::new(false);
     let password = RwSignal::new(String::new());
     let credentials_err = RwSignal::new(None::<String>);
     let code = RwSignal::new(String::new());
@@ -54,7 +56,6 @@ pub fn LastSeatPage() -> impl IntoView {
         confirm_err.set(None);
         credentials_err.set(None);
         code_err.set(None);
-        username.set(String::new());
         password.set(String::new());
         code.set(String::new());
         store.flow.update(FlowOwner::close);
@@ -147,6 +148,37 @@ pub fn LastSeatPage() -> impl IntoView {
             .unwrap_or(Step::Consequence)
     });
 
+    // Never transfer an OTP or a pending write ticket to a replacement session.
+    // A fresh password step keeps the reason and the acknowledged consequences.
+    let session = store.session;
+    Effect::new(move |was_expired: Option<bool>| {
+        let expired = session.expired();
+        if current_step.get() != Step::Consequence {
+            if expired {
+                code.set(String::new());
+                password.set(String::new());
+                composing.set_value(false);
+            } else if let Some(scope) = session.scope() {
+                if was_expired == Some(true) {
+                    let id = principal_id.get_untracked();
+                    store.flow.update(|o| {
+                        if let Some(f) = o.for_target(&id) {
+                            f.restart_challenge(scope);
+                        }
+                    });
+                    crate::focus_target("last-seat-password");
+                }
+                session.waiting.set(session.principal());
+            }
+        } else {
+            session.waiting.set(None);
+        }
+        expired
+    });
+    on_cleanup(move || {
+        let _ = session.waiting.try_set(None);
+    });
+
     let busy = Signal::derive(move || {
         let id = principal_id.get();
         store
@@ -195,7 +227,6 @@ pub fn LastSeatPage() -> impl IntoView {
         move |()| {
             let pid = principal_id.get_untracked();
             store.flow.update(FlowOwner::close);
-            username.set(String::new());
             password.set(String::new());
             code.set(String::new());
             if !pid.is_empty() {
@@ -247,12 +278,12 @@ pub fn LastSeatPage() -> impl IntoView {
 
     let send_credentials = move || {
         let id = principal_id.get_untracked();
-        let name = username.get_untracked().trim().to_owned();
-        let secret = password.get_untracked();
-        if name.is_empty() || secret.is_empty() {
-            credentials_err.set(Some(
-                "Nhập tên đăng nhập và mật khẩu để gửi mã xác nhận qua email.".into(),
-            ));
+        let Some(secret) = password_node.get_untracked().map(|input| input.value()) else {
+            return;
+        };
+        if composing.get_value() || secret.is_empty() {
+            credentials_err.set(Some("Nhập mật khẩu.".into()));
+            crate::focus_target("last-seat-password");
             return;
         }
         let Some(scope) = store.session.scope() else {
@@ -270,7 +301,7 @@ pub fn LastSeatPage() -> impl IntoView {
         let Some(ticket) = ticket else { return };
 
         leptos::task::spawn_local(async move {
-            let reply = api::start_last_seat_reauth(&id, &name, &secret).await;
+            let reply = api::start_last_seat_reauth(&id, &secret).await;
             if loading.is_disposed()
                 || store.session.scope().as_ref() != Some(&scope)
                 || principal_id.get_untracked() != id
@@ -339,7 +370,9 @@ pub fn LastSeatPage() -> impl IntoView {
                             f.refused(ticket);
                         }
                     });
+                    password.set(String::new());
                     credentials_err.set(Some(Failure::InvalidCredentials.message()));
+                    crate::focus_target("last-seat-password");
                 }
                 Err(err) => {
                     store.flow.update(|o| {
@@ -586,48 +619,18 @@ pub fn LastSeatPage() -> impl IntoView {
                 >"Hủy, giữ ghế"</Button>
             </div>
 
-            <header class="vk-admin-page__header">
+            <header class="vk-admin-page__header"
+                class:vk-admin-sr-only=move || current_step.get() == Step::Credentials>
                 <div id="last-seat-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">
                         // Only the sole seat holder reaches this page for their own seat (R2 03).
-                        "Thu hồi ghế Admin cuối cùng của bạn"
+                        "Thu hồi ghế Admin cuối cùng"
                     </Heading>
                 </div>
                 <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Quy trình riêng nhiều bước cho ghế Admin duy nhất. Hủy, đổi người, hết phiên hoặc thay đổi danh sách ghế đều làm mất hiệu lực challenge cũ."
+                    "Mã xác nhận chỉ dùng được cho ghế cuối trong phiên hiện tại."
                 </Text>
             </header>
-
-            <ol id="last-seat-steps" class="vk-admin-steps" aria-label="Các bước thu hồi ghế cuối">
-                {[(1usize, "Hậu quả và lý do"), (2, "Mật khẩu"), (3, "Mã email")]
-                    .into_iter()
-                    .map(|(n, label)| {
-                        let is_current = move || current_step.get().number() == n;
-                        let is_done = move || current_step.get().number() > n;
-                        view! {
-                            <li
-                                class="vk-admin-step"
-                                aria-current=move || is_current().then_some("step")
-                                data-state=move || {
-                                    if is_done() {
-                                        "done"
-                                    } else if is_current() {
-                                        "current"
-                                    } else {
-                                        "upcoming"
-                                    }
-                                }
-                            >
-                                <span class="vk-admin-step__number" aria-hidden="true">{n}</span>
-                                <span class="vk-admin-step__label">
-                                    <span class="vk-ui-visually-hidden">{format!("Bước {n}: ")}</span>
-                                    {label}
-                                </span>
-                            </li>
-                        }
-                    })
-                    .collect_view()}
-            </ol>
 
             <div id="last-seat-notice">
                 {move || notice.get().map(|(tone, message)| view! {
@@ -673,7 +676,8 @@ pub fn LastSeatPage() -> impl IntoView {
                     </Show>
                 }
             >
-                <div class="vk-admin-last-seat-layout">
+                <div class="vk-admin-last-seat-layout"
+                    data-proof=move || (current_step.get() == Step::Credentials).then_some("true")>
                 <div id="last-seat-panel">
                     {move || match current_step.get() {
                         Step::Consequence => {
@@ -681,7 +685,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                 <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                     <Stack gap=Space::S4>
                                         <Heading level=HeadingLevel::H2 role=TypeRole::Title>
-                                            "Bước 1 · Xác nhận hậu quả và nhập lý do"
+                                            "Xác nhận hậu quả và nhập lý do"
                                         </Heading>
                                         <InlineNotice
                                             tone=Tone::Error
@@ -698,9 +702,6 @@ pub fn LastSeatPage() -> impl IntoView {
                                                     "Khi còn 0 ghế Admin, không ai có thể tự cấp lại ghế trên web. Người vận hành có quyền cơ sở dữ liệu PostgreSQL phải chạy lệnh: "
                                                     <code class="vk-admin-code">"vink-app admin add"</code>
                                                     "."
-                                                </Text>
-                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                    "Tiếp theo cần xác thực tên đăng nhập, mật khẩu và mã email riêng gắn đúng phiên và đúng ghế cuối này."
                                                 </Text>
                                             </Stack>
                                         </Surface>
@@ -765,7 +766,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                                             reason_err.set(None);
                                                             confirm_err.set(None);
                                                             notice.set(None);
-                                                            crate::focus_target("last-seat-username");
+                                                            crate::focus_target("last-seat-password");
                                                         }
                                                         Err(Blocked::Reason(msg)) => {
                                                             reason_err.set(Some(msg.into()));
@@ -792,18 +793,11 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
 
                         Step::Credentials => view! {
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
-                                <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>
-                                        "Bước 2 · Nhập mật khẩu để cấp challenge riêng"
-                                    </Heading>
-                                    <dl class="vk-admin-facts">
-                                        <dt>"Lý do"</dt>
-                                        <dd>{move || reason_value.get()}</dd>
-                                        <dt>"Hậu quả"</dt>
-                                        <dd>"Còn 0 ghế Admin · mất quyền Staff · phục hồi qua người vận hành (vink-app admin add)"</dd>
-                                    </dl>
-
+                            <div class="vk-admin-sign-in vk-admin-seat-proof">
+                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Xác thực lại"</Heading>
+                                    <p class="vk-admin-seat-task">"Thu hồi ghế Admin cuối cùng"</p>
+                                    <vink_ui::CompactStepper label="Tiến trình xác thực" first="Mật khẩu" second="Mã email" on_second=Signal::stored(false) />
+                                    <OwnIdentity name_id="last-seat-admin-name" />
                                     <form
                                         id="last-seat-password-form"
                                         novalidate
@@ -813,51 +807,31 @@ pub fn LastSeatPage() -> impl IntoView {
                                         }
                                     >
                                         <Stack gap=Space::S4>
-                                            {move || credentials_err.get().map(|msg| view! {
-                                                <InlineNotice tone=Tone::Error message=msg />
-                                            })}
-                                            <TextField
-                                                id="last-seat-username"
-                                                label="Tên đăng nhập"
-                                                variant=FieldVariant::Underline
-                                                autocomplete="username"
-                                                required=true
-                                                leading=IconName::Person
-                                                value=username
-                                                on_input=move |input: TextInput| {
-                                                    username.set(input.value);
-                                                    if credentials_err.get_untracked().is_some() {
-                                                        credentials_err.set(None);
-                                                    }
-                                                }
-                                            />
+                                            <PasswordHint />
                                             <TextField
                                                 id="last-seat-password"
-                                                label="Mật khẩu tài khoản quản trị"
-                                                variant=FieldVariant::Underline
+                                                label="Mật khẩu"
+                                                input_ref=password_node
+                                                name="password"
+                                                error=credentials_err
+                                                variant=FieldVariant::ExternalLabel
                                                 kind=TextKind::Password
                                                 reveal_password=true
                                                 autocomplete="current-password"
                                                 required=true
-                                                leading=IconName::Key
                                                 value=password
                                                 on_input=move |input: TextInput| {
+                                                    composing.set_value(input.composing);
                                                     password.set(input.value);
                                                     if credentials_err.get_untracked().is_some() {
                                                         credentials_err.set(None);
                                                     }
                                                 }
                                             />
-                                            <div class="vk-admin-actions">
-                                                <Button
-                                                    id="last-seat-password-submit"
-                                                    kind=ButtonKind::Submit
-                                                    variant=ButtonVariant::Filled
-                                                    state=action_state
-                                                >"Gửi mã email"</Button>
+                                            <div class="vk-admin-seat-actions">
                                                 <Button
                                                     id="last-seat-back-step1"
-                                                    variant=ButtonVariant::Outlined
+                                                    variant=ButtonVariant::Text
                                                     state=Signal::derive(move || {
                                                         if busy.get() {
                                                             ActionState::disabled("Đang xử lý")
@@ -867,7 +841,6 @@ pub fn LastSeatPage() -> impl IntoView {
                                                     })
                                                     on_press=move |_| {
                                                         let id = principal_id.get_untracked();
-                                                        username.set(String::new());
                                                         password.set(String::new());
                                                         credentials_err.set(None);
                                                         store.flow.update(|o| {
@@ -876,12 +849,13 @@ pub fn LastSeatPage() -> impl IntoView {
                                                             }
                                                         });
                                                     }
-                                                >"Quay lại bước 1"</Button>
+                                                >"Hủy"</Button>
+                                                <Button id="last-seat-password-submit" kind=ButtonKind::Submit
+                                                    variant=ButtonVariant::Filled state=action_state>"Gửi mã email"</Button>
                                             </div>
                                         </Stack>
                                     </form>
-                                </Stack>
-                            </Surface>
+                            </div>
                         }
                         .into_any(),
 
@@ -889,8 +863,9 @@ pub fn LastSeatPage() -> impl IntoView {
                             <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>
-                                        "Bước 3 · Nhập mã email để hoàn tất thu hồi ghế cuối"
+                                        "Nhập mã trong email"
                                     </Heading>
+                                    <vink_ui::CompactStepper label="Tiến trình xác thực" first="Mật khẩu" second="Mã email" on_second=Signal::stored(true) />
                                     <dl class="vk-admin-facts">
                                         <dt>"Lý do"</dt>
                                         <dd>{move || reason_value.get()}</dd>

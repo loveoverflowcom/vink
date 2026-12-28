@@ -21,8 +21,8 @@ tác tạm thời trong tài liệu đang mở. Khách dùng màu hệ thống v
 ```text
 /settings (thành viên có phiên Active đã xác nhận)
   Giao diện (#page-appearance)
-    Chế độ màu (#page-theme) → Cỡ chữ (#page-text: Mặc định 100% | Lớn 125%)
-    → Thanh điều hướng (#page-rail)
+    Chế độ màu (#page-theme-trigger) → Cỡ chữ (#page-text-trigger: Mặc định 100% | Lớn 125%)
+    → Thanh điều hướng (#page-rail-trigger, từ 760 px)
 ```
 
 Khung đầu SSR và CSR dùng mặc định. Sau lần kiểm phiên thành công, ứng dụng đọc tùy chọn
@@ -32,16 +32,15 @@ trong storage và bỏ qua. Giá trị cũ `150` hoặc `200` có scope hợp l�
 Sau lỗi đọc phiên hoặc tín hiệu đổi cookie, tùy chọn mặc định được áp dụng cho tới khi
 có xác nhận mới. Nếu storage bị chặn, lựa chọn vẫn áp dụng trong tài liệu đang mở.
 
-[#602](https://github.com/loveoverflowcom/vink/issues/602) dùng biểu tượng bảng màu trần và cùng kiểu chữ tiêu đề với Cài đặt.
-Ba `RadioGroup` chia đều các ô trong từng hàng, vùng chạm ≥48 CSS px, màu trung tính mặc định
-và Lavender kèm dấu tick khi chọn. Tên nhóm nằm cạnh dãy ô khi cột Cài đặt có ít nhất 35 rem.
-Khi hẹp hơn hoặc chữ lớn, tên nhóm nằm trên dãy ô. Ở cột rất hẹp, các ô xếp dọc
-và dùng hết chiều rộng để giữ nguyên từ trong nhãn tiếng Việt.
-Nhãn/Arrow/Tab theo radio native. Trợ giúp rail nằm trong mô tả truy cập của nhóm.
+Từ 28/12/2026 mỗi tùy chọn là một hàng trong [Cài đặt R5](../domains/accounts/personal-library.md#cài-đặt), thay dãy ô chọn của
+[#602](https://github.com/loveoverflowcom/vink/issues/602). Hàng gồm biểu tượng, tên và giá trị đang dùng kèm mũi tên. Bấm bất kỳ đâu trên hàng
+để mở bảng chọn (`Menu` một lựa chọn), mục đang dùng có dấu tick và nhận focus. Chọn xong áp dụng ngay, đóng bảng và trả focus về hàng.
+Nút đọc “Chế độ màu: Hệ thống”. Enter, Space hoặc phím mũi tên mở bảng, mũi tên di chuyển mà chưa đổi giá trị, Escape đóng.
+Dưới 760 px không có rail nên hàng Thanh điều hướng ẩn, giá trị đã lưu giữ nguyên.
 
 ## Kiểm chứng Web hiện hành
 
-Kiểm radio native tại `/settings` ở 320/390/834/1440 CSS px, sáng/tối, dùng Tab, Arrow và kiểm AX.
+Kiểm các hàng và bảng chọn tại `/settings` ở 320/390/834/1440 CSS px, sáng/tối, dùng Tab, Arrow, Enter, Escape và kiểm AX.
 Kiểm tài liệu trước hydration, sau xác nhận thành viên, khi thoát, khi đọc phiên thất bại và
 khi đổi giữa hai principal. Kiểm rail nhấn tạm thời và điều hướng Bàn viết qua guard hiện có.
 Ca stress cỡ chữ gốc 200% có metadata `dom-override-geometry-only` và tách khỏi browser zoom.

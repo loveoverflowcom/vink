@@ -112,6 +112,9 @@ impl Gate {
 pub struct AdminSession {
     owner: StoredValue<SessionOwner<Staff>>,
     pub gate: RwSignal<Gate>,
+    /// Identity of an interrupted two-factor action, never authority. Only this owner may
+    /// retain the page while its controls are hidden and its private session scope is gone.
+    pub(crate) waiting: RwSignal<Option<String>>,
     pub(crate) checking: RwSignal<bool>,
     /// The latest read failed while an earlier confirmed answer is still shown.
     pub degraded: RwSignal<bool>,
@@ -127,6 +130,7 @@ impl AdminSession {
         let session = Self {
             owner: StoredValue::new(SessionOwner::new(AUTH.app_scope)),
             gate: RwSignal::new(Gate::Checking),
+            waiting: RwSignal::new(None),
             checking: RwSignal::new(false),
             degraded: RwSignal::new(false),
             last_seat_revoked: RwSignal::new(false),
@@ -156,6 +160,10 @@ impl AdminSession {
         } else {
             self.gate.with(Gate::id)
         }
+    }
+
+    pub(crate) fn expired(self) -> bool {
+        self.gate.with(|gate| matches!(gate, Gate::Expired))
     }
 
     pub(crate) fn commands_held(self) -> bool {

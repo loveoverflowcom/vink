@@ -1,5 +1,5 @@
 import { holdEditorDebounce } from './editor-autosave.mjs';
-import { openPanel } from './editor-panel.mjs';
+import { chooseAudience, openPanel } from './editor-panel.mjs';
 import { deepStrictEqual } from 'node:assert';
 
 const CM = "document.querySelector('.cm-content')?.cmTile?.root?.view";
@@ -28,6 +28,27 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.viewport(320, 900);
   await page.goto(args.base + '/desk');
   await page.waitFor("document.querySelector('[data-testid=draft-empty]') && document.querySelector('#create-draft:enabled')", 'real zero-draft account');
+  const captureDesk = async (state, width, height, scale = 100) => {
+    await page.viewport(width, height);
+    await page.eval(`document.documentElement.dataset.theme = '${theme}';
+      document.documentElement.style.fontSize = '${scale}%';
+      if (${scale} > 100) document.querySelector('#desk-tabs').scrollIntoView({ block: 'start', behavior: 'instant' });
+      else scrollTo(0, 0);
+      document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+    check(await page.eval(`document.documentElement.scrollWidth <= innerWidth + 1 &&
+      !document.querySelector('#draft-sort-trigger')?.checkVisibility()`), `${state}: no draft sorting control or overflow at ${width}/${scale}`);
+    if (state !== 'empty' && scale === 100) {
+      const gap = await page.eval(`document.querySelector('[data-testid=draft-row]').getBoundingClientRect().top -
+        document.querySelector('#desk-tabs').getBoundingClientRect().bottom`);
+      check(gap >= 0 && gap <= 20, `${state}: first row follows tabs without a toolbar gap (${gap}px)`);
+    }
+    await page.capture(`desk-${state}-${theme}-${width}-${scale}`, {
+      scenario: 'first-draft-desk', boundary: 'Chrome CDP, real owner row via scratch PostgreSQL',
+    });
+    await page.eval("document.documentElement.style.fontSize = ''");
+  };
+  await captureDesk('empty', 1440, 900);
+  await page.viewport(320, 900);
   const { nodes } = await page.send('Accessibility.getFullAXTree');
   check(nodes.filter(n => n.role?.value === 'button' && n.name?.value?.includes('Viết')).length === 1 &&
     !nodes.some(n => /Định dạng bản thảo|AsciiDoc|Mặc định/.test(n.name?.value ?? '')),
@@ -144,8 +165,8 @@ export async function firstDraftFormat(page, { args, check }) {
   const row = '#draft-row-' + id;
   // #1153: the card reads first; Sửa is the editor's entry.
   const link = row + ' [data-testid=author-work-edit]';
-  const title = 'Bài viết đầu tiên';
-  const body = 'Bài viết của tôi — tiếng Việt.';
+  const title = 'Bên cửa sổ mùa mưa';
+  const body = 'Mưa đi qua mái hiên từ lúc chạng vạng. Bà để sẵn ấm trà trên bàn, bảo tôi ngồi thêm một lát cho phố lên đèn.';
   const expectPrivate = async (label, version, stage) => {
     await page.waitFor(`document.querySelector('${row} .vk-draft-row__title')?.textContent === ${JSON.stringify(label)}`,
       'real private work renders on Desk ' + stage);
@@ -261,6 +282,23 @@ export async function firstDraftFormat(page, { args, check }) {
     return reader.status === 404 && !deskHtml.includes('${id}') &&
       !deskHtml.includes(${JSON.stringify(body)});
   })()`), '#842 public Reader refuses the private work and Desk SSR does not embed private rows or text');
+
+  await captureDesk('drafts', 1440, 900);
+  await captureDesk('drafts', 390, 844);
+  await page.click(link);
+  await page.waitFor(CM, 'edit the draft before first submission');
+  await chooseAudience(page, 'public');
+  await page.waitFor("document.querySelector('#publication-primary:enabled')", 'ready to submit');
+  await page.click('#publication-primary');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('${row} .vk-author-work__status')?.innerText.includes('Bản mới chờ duyệt')`,
+    'a first submission returns to drafts with its pending state');
+  check(await page.eval(`!document.querySelector('#draft-tools') &&
+    !document.querySelector('${row}').textContent.includes('Chưa có bản công khai') &&
+    document.querySelector('#desk-review-trigger-${id}')?.checkVisibility()`),
+    'drafts omit the redundant visibility label and keep the review action');
+  for (const [width, height, scale] of [[1440, 900, 100], [390, 844, 100], [320, 844, 200]]) {
+    await captureDesk('pending', width, height, scale);
+  }
 }
 
 const PLACEHOLDER = '[data-vink-editor=document] > .vk-editor-placeholder';

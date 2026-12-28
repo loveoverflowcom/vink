@@ -127,6 +127,8 @@ impl From<&PasswordCredentials> for auth_pb::LoginRequest {
         Self {
             username: Some(credentials.username.clone()),
             password: Some(credentials.password.clone()),
+            // The form still asks for a username; #1358 switches it to an email.
+            email: None,
         }
     }
 }
@@ -225,6 +227,7 @@ mod browser {
                         operation_id,
                         username: Some(username.clone()),
                         password: Some(password.clone()),
+                        email: None,
                     })
                 }
                 DeletionMethod::EmailCode { challenge_id, code } => {

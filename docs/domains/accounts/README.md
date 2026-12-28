@@ -10,7 +10,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [LayoutSpec · Xóa tài khoản · R5](account-deletion-design.md)
 - [Vòng đời xóa tài khoản](account-deletion.md)
 - [Tài khoản và Chỉnh hồ sơ R5](account-profile-design.md)
-- [LayoutSpec · Vink Admin D0 · Xác thực và truy cập · r4](admin-auth-design.md)
+- [LayoutSpec · Vink Admin · Xác thực và truy cập](admin-auth-design.md)
 - [Kiểm kê hành động Auth trên Product Web · #625, #699](authentication-actions.md)
 - [D-05 / S-03 — Lựa chọn auth authority](authentication-authority.md)
 - [Vận hành xác thực (D-05) — runbook](authentication-operations.md)
@@ -50,7 +50,7 @@ Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision m
 | `VDR-AUTH-VERIFIED-EMAIL` | Tạo tài khoản với đúng một email đã xác minh | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) PENDING |  |
 | `VDR-BOT-ACCOUNT` | Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r1.toml) PENDING |
 | `VDR-BOT-TOKEN` | Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot | Kiến trúc | ∅ | [r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) PENDING |  |
-| `VDR-PERSONAL-LIBRARY` | Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) PENDING |
+| `VDR-PERSONAL-LIBRARY` | Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng | Sản phẩm | ∅ | [r3](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r3.toml) PENDING | [r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) PENDING · [r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) PENDING |
 | `VDR-STAFF-SECURITY` | Tham số bảo mật của phiên Vink Admin (Staff) | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) PENDING |  |
 
 ## 8. Xác thực, dữ liệu và vận hành
@@ -87,7 +87,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
 - **Nghiệm thu** — Đăng nhập bằng email + mật khẩu tạo cùng loại phiên như hiện nay; đăng ký bằng email chỉ đặt mật khẩu; trong thời gian chuyển, tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản; đổi bút danh hoặc `@handle` không đổi cách đăng nhập; lỗi đăng nhập không cho biết email có tài khoản hay không; `@handle` không đăng nhập được và không làm lộ email
 - **Đề xuất UX và dữ liệu** — Mật khẩu theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`, 26/12/2026): chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; không luật ký tự bắt buộc; từ chối mật khẩu phổ biến, gồm cả loại dài 10–14 ký tự; Argon2id. Không còn luật đặt tên đăng nhập; tên cũ được nhận trong thời gian chuyển theo đúng luật lúc nó được tạo. Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`
-- **Phạm vi lát triển khai gốc** — Đăng ký và đặt lại mật khẩu áp dụng mức 10–128 ký tự sau NFKC và từ chối mật khẩu phổ biến. Đăng nhập vẫn nhận mật khẩu đã lưu. Code hiện vẫn dùng username khi đăng nhập, đăng ký và xóa tài khoản. Bỏ tên đăng nhập theo EPIC [#1355](https://github.com/loveoverflowcom/vink/issues/1355): [#1357](https://github.com/loveoverflowcom/vink/issues/1357), [#1358](https://github.com/loveoverflowcom/vink/issues/1358), [#1359](https://github.com/loveoverflowcom/vink/issues/1359), [#1360](https://github.com/loveoverflowcom/vink/issues/1360)
+- **Phạm vi lát triển khai gốc** — Đăng ký và đặt lại mật khẩu áp dụng mức 10–128 ký tự sau NFKC và từ chối mật khẩu phổ biến. Đăng nhập vẫn nhận mật khẩu đã lưu. Identity và App nhận email hoặc tên cũ khi đăng nhập, tạo tài khoản chỉ với mật khẩu, và lấy tài khoản cần xóa từ phiên ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)). Vink Web và Vink Admin vẫn hỏi tên đăng nhập. Phần còn lại của EPIC [#1355](https://github.com/loveoverflowcom/vink/issues/1355): [#1358](https://github.com/loveoverflowcom/vink/issues/1358), [#1359](https://github.com/loveoverflowcom/vink/issues/1359), [#1360](https://github.com/loveoverflowcom/vink/issues/1360)
 
 ## 14.6. Tìm lại bài trong Tài khoản
 
@@ -111,7 +111,7 @@ Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã l
 
 Mỗi tài khoản có danh sách riêng tối đa 16 tác phẩm gần nhất trên các thiết bị. Chưa cung cấp nút xóa lịch sử.
 
-- **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 17 loại bài cũ nhất. Xem trước tối đa 15 bài, mỗi trang 2–4 thẻ. Bấm nút không viền hoặc vuốt để chuyển trang. Chỉ Đã lưu có Xem tất cả. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
+- **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 17 loại bài cũ nhất. Xem trước tối đa 8 bài, mỗi thẻ một bài. Bấm nút không viền hoặc vuốt để sang thẻ kế tiếp. Chỉ Đã lưu có Xem tất cả. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
 - **Đề xuất UX và dữ liệu** — Ghi khi chủ động mở và thân bài công khai đã hiện ở tab hoạt động. Chỉ chiếu bài còn đọc được. Dọn theo DEL-08. Tách khỏi Lượt xem, Lưu bài và xếp hạng.
 - **Mốc truy vết trong nguồn** — [Vòng đời và kiểm chứng](personal-library.md) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md).
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

@@ -201,13 +201,15 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 | `ContentRegion` | `state: RegionState`, `label` (vd. "Danh sách tác phẩm"), `panel: PanelContent?`, `notices: RegionNotices` (copy), `skeleton: SkeletonShape`, `content` slot; Web: `rows?` khi vùng là danh sách; CMP: `pending: PendingRecovery?`, `resultFocus: FocusRequester?` | `on_recover(intent)` | Fetch, cache, scroll restore khi đổi route. Web chưa có `pending`: trang giữ thẻ lỗi/nút thử lại (#860) |
 | `StatePanel` | `content: PanelContent` (`from_problem`, `empty`, `cancelled`), `heading: HeadingLevel`; optional caller action slot (`children` Web / `actions` CMP); CMP `pending: PendingRecovery?` | `on_recover(intent)` ×1; slot giữ callback/link của caller | Phân loại lỗi |
 | `InlineNotice` / `Banner` | `tone: Tone`, `title?`, `message`, `action: RecoveryAction?`, `announce: Announce`; dismiss tùy chọn | `on_recover`, `on_dismiss` | Tự ẩn |
-| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`; Web thêm `WorkRow`, `Ranked` và `LoadingView.rows`) | — | Nhãn (ở `ContentRegion`) |
+| `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `WorkRow`, `Byline`; số hàng do Web `LoadingView.rows` hoặc CMP `WorkRow(rows)` giữ; Web thêm `Ranked`) | — | Nhãn (ở `ContentRegion`) |
 | `LoadingView` (Web) / `VinkLoadingIndicator` (CMP) | `label?` (rỗng = trang trí), `size`; Web: `variant` (Arc, Shimmer, Edge), `tone` | — | Tiến độ giả |
 | `EdgeProgress` | `progress: Progress` (`Indeterminate` / `Determinate(0..=1)`), `label` | — | Ước lượng phần trăm |
 | `StatusBadge` | `phase: ActionPhase`, `label` | — | Tự đổi phase |
 | `ListEnd` | `label` (mặc định "Đã hết danh sách") | — | Tải thêm |
 | `Snackbar` | `message: Option<SnackbarMessage { text, action? }>` (controlled) | `on_action`, `on_dismiss` | Hẹn giờ: adapter `use_snackbar_timeout` / `rememberSnackbarTimeout` |
 | `Dialog` | `open`, `title`, `context?` (Web nhận `Signal<String>`), `role: DialogRole` (Dialog/AlertDialog), `kind: DialogKind` (Dialog/Sheet), `dismiss: DismissPolicy` (Explicit/EscapeOnly/EscapeAndOutside), content + `actions` + optional `secondary_actions` slot; Web `id`, `header_action?`, `icon?` + `icon_tone` (`DialogIconTone` Neutral/Danger: ô icon trang trí `aria-hidden` trên tiêu đề, chưa có ở CMP) | `on_dismiss(DismissReason)` | Mở/đóng (controlled), coordinator (UIS-04). Web: `<dialog>` + `showModal()` (inert ngoài, Escape → `cancel`), tự cuộn với `scroll-padding-block`, lưu/trả focus; `@container vk-overlay (max-width: 24rem)` xếp action 100%; CMP: `Dialog` window + `DialogProperties`, `FocusRequester`, `secondaryActions?` |
+
+### ConfirmDialog
 
 Web `ConfirmDialog { id, open, title, consequence?, confirm_label, cancel_label, tone, cancel_variant, icon?, state,
 dismiss, cancel_id?, confirm_id?, on_confirm, on_cancel, children? }` (#1369) là `Dialog` với một câu hỏi và hai nút.
@@ -290,7 +292,7 @@ closeReason; Web navigation giữ owner cũ. [Contract và giới hạn](../../.
 
 ## Empty artwork CMP diagnostic #261
 
-`screen.explore` và `screen.desk` dùng lại catalog `empty`/`no-results`, có heading,
+`screen.explore` và `screen.desk` dùng lại catalog `empty`/`no-results` (Khám phá mở `no-results` trong màn Tìm), có
 controlled search và composition private của diagnostic host. Artwork chỉ thuộc hai scenario
 fresh-empty đó; loading/error/auth/forbidden/pending/retained không đổi thành empty. CTA chỉ
 clear query hoặc ghi sample editor intent. `state.empty` và state policy chung giữ nguyên.

@@ -51,7 +51,9 @@ class ScreenPreviewTest {
         val events = mutableListOf<String>()
         val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
         fun assertSelection(label: String) {
+            // The icon is decorative. The visible label names each choice, even after a theme change.
             onAllNodes(radio).assertCountEquals(3)
+                .assertAll(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
             onAllNodes(radio and isSelected()).assertCountEquals(1)
             onNode(hasText(label) and radio).assertIsSelected()
         }

@@ -2133,6 +2133,7 @@ mod identity_tests {
         let login = auth_pb::LoginRequest {
             username: None,
             password: Some("correct-horse-battery-staple".into()),
+            email: None,
         }
         .encode_to_vec();
         let (got, headers, body) = call_wire(
@@ -2151,7 +2152,7 @@ mod identity_tests {
             .unwrap();
         assert_eq!(
             (error.code.as_str(), error.field.as_deref()),
-            ("validation_failed", Some("username"))
+            ("validation_failed", Some("email"))
         );
 
         // Unsafe methods keep the Product Origin check ahead of any decoding.
@@ -3223,6 +3224,218 @@ mod identity_tests {
         }
     }
 
+    /// #1357: what an old and a new Web send, and exactly what Identity receives for it. A request
+    /// that names nobody or two people never reaches Identity, so it spends no attempt.
+    #[tokio::test]
+    async fn password_proofs_reach_identity_with_exactly_one_identifier() {
+        const ACCOUNT: &str = "018f3c2e-0000-7000-8000-00000000a001";
+        /// Operation, email, username, expected account.
+        type Seen = (&'static str, Option<String>, Option<String>, Option<String>);
+        let seen: Arc<std::sync::Mutex<Vec<Seen>>> = Arc::default();
+        let (signed_in, registered, deleted) = (seen.clone(), seen.clone(), seen.clone());
+
+        let dir = std::env::temp_dir().join(format!("vink-app-{}-proofs", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let socket = dir.join("id.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        // The client under test speaks Protobuf; every proof is refused after it is recorded.
+        let identity = Router::new()
+            .route(
+                "/identity/v1/verify-credential",
+                post(async |bytes: axum::body::Bytes| {
+                    use rpc_pb::verify_credential_response::Outcome;
+                    let request = rpc_pb::VerifyCredentialRequest::decode(bytes).unwrap();
+                    let outcome = if request.credential.as_deref() == Some("vink_s1_mine") {
+                        Outcome::Authenticated(rpc_pb::VerifyCredentialAuthenticated {
+                            subject: Some(rpc_pb::Subject {
+                                authority: "vink-identity".into(),
+                                id: ACCOUNT.into(),
+                            }),
+                            authenticated_at_rfc3339: "2026-12-28T05:00:00Z".into(),
+                            session: None,
+                        })
+                    } else {
+                        Outcome::Rejected(rpc_pb::VerifyCredentialRejected { reason: None })
+                    };
+                    let answer = rpc_pb::VerifyCredentialResponse {
+                        outcome: Some(outcome),
+                    };
+                    fake_reply(true, StatusCode::OK, Value::Null, answer)
+                }),
+            )
+            .route(
+                "/identity/v1/password/sign-in",
+                post(async move |bytes: axum::body::Bytes| {
+                    let request = rpc_pb::SignInPasswordRequest::decode(bytes).unwrap();
+                    let entry = ("sign-in", request.email, request.username, None);
+                    signed_in.lock().unwrap().push(entry);
+                    let reason = rpc_pb::SignInPasswordRejection::InvalidCredentials as i32;
+                    let answer = rpc_pb::SignInPasswordResponse {
+                        outcome: Some(rpc_pb::sign_in_password_response::Outcome::Rejected(
+                            rpc_pb::SignInPasswordRejected { reason },
+                        )),
+                    };
+                    fake_reply(true, StatusCode::OK, Value::Null, answer)
+                }),
+            )
+            .route(
+                "/identity/v1/password/register",
+                post(async move |bytes: axum::body::Bytes| {
+                    let request = rpc_pb::RegisterPasswordRequest::decode(bytes).unwrap();
+                    let entry = ("register", request.email, request.username, None);
+                    registered.lock().unwrap().push(entry);
+                    fake_err(true, StatusCode::UNPROCESSABLE_ENTITY, "invalid_password")
+                }),
+            )
+            .route(
+                "/identity/v1/account-deletion/confirm",
+                post(async move |bytes: axum::body::Bytes| {
+                    use rpc_pb::account_deletion_confirm_request::Method;
+                    let request = rpc_pb::AccountDeletionConfirmRequest::decode(bytes).unwrap();
+                    let Some(Method::Password(proof)) = request.method else {
+                        panic!("a password proof");
+                    };
+                    let entry = ("delete", proof.email, proof.username, proof.expected);
+                    deleted.lock().unwrap().push(entry);
+                    fake_err(
+                        true,
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "invalid_credentials",
+                    )
+                }),
+            );
+        tokio::spawn(async move { axum::serve(listener, identity).await });
+        let uid = std::fs::metadata(&dir).unwrap().uid();
+        let fake = Fake { dir, socket, uid };
+        let router = with_peer(
+            state(&fake.socket, fake.uid).with_sign_in_enabled(true),
+            SocketAddr::from(PEER),
+        );
+
+        let longest = format!(
+            "{}@{}.{}.{}.vn",
+            "x".repeat(64),
+            "a".repeat(62),
+            "b".repeat(61),
+            "c".repeat(61)
+        );
+        assert_eq!(longest.len(), 254);
+        let too_long = format!("{longest}n");
+        let some = |raw: &str| Some(raw.to_owned());
+        const LOGIN: &str = "/api/v1/auth/login";
+        const REGISTER: &str = "/api/v1/auth/password/register";
+        const DELETE: &str = "/api/v1/auth/account-deletion/confirm";
+        const MINE: &str = "__Host-vink_session=vink_s1_mine";
+        const GONE: &str = "__Host-vink_session=vink_s1_revoked";
+        const STAGE_3: &str = "__Host-vink_reg_session=vink_r1_x";
+        let unauthorized = StatusCode::UNAUTHORIZED;
+        let unprocessable = StatusCode::UNPROCESSABLE_ENTITY;
+        for (path, cookie, fields, status, reached) in [
+            (
+                LOGIN,
+                "",
+                json!({"email": "  Tac.Gia@vi-du.vn "}),
+                unauthorized,
+                Some(("sign-in", some("Tac.Gia@vi-du.vn"), None, None)),
+            ),
+            (
+                LOGIN,
+                "",
+                json!({"email": longest}),
+                unauthorized,
+                Some(("sign-in", some(&longest), None, None)),
+            ),
+            (
+                LOGIN,
+                "",
+                json!({"username": " tac_gia "}),
+                unauthorized,
+                Some(("sign-in", None, some("tac_gia"), None)),
+            ),
+            (LOGIN, "", json!({"email": too_long}), unauthorized, None),
+            (LOGIN, "", json!({"email": ""}), unauthorized, None),
+            (LOGIN, "", json!({}), unprocessable, None),
+            (
+                LOGIN,
+                "",
+                json!({"email": "a@vi-du.vn", "username": "tac_gia"}),
+                unprocessable,
+                None,
+            ),
+            (
+                REGISTER,
+                STAGE_3,
+                json!({}),
+                unprocessable,
+                Some(("register", None, None, None)),
+            ),
+            (
+                REGISTER,
+                STAGE_3,
+                json!({"username": "tac_gia"}),
+                unprocessable,
+                Some(("register", None, some("tac_gia"), None)),
+            ),
+            // A signed-in browser names nobody; an identifier it still sends goes to Identity,
+            // which checks it against the session's account.
+            (
+                DELETE,
+                MINE,
+                json!({}),
+                unauthorized,
+                Some(("delete", None, None, some(ACCOUNT))),
+            ),
+            (
+                DELETE,
+                MINE,
+                json!({"username": "tac_gia"}),
+                unauthorized,
+                Some(("delete", None, some("tac_gia"), some(ACCOUNT))),
+            ),
+            (
+                DELETE,
+                MINE,
+                json!({"email": "a@vi-du.vn", "username": "tac_gia"}),
+                unprocessable,
+                None,
+            ),
+            // A guest, or a browser whose session has ended, names one account.
+            (
+                DELETE,
+                "",
+                json!({"email": "a@vi-du.vn"}),
+                unauthorized,
+                Some(("delete", some("a@vi-du.vn"), None, None)),
+            ),
+            (DELETE, "", json!({}), unprocessable, None),
+            (DELETE, GONE, json!({}), unprocessable, None),
+            (DELETE, "", json!({"email": too_long}), unauthorized, None),
+        ] {
+            let mut body = fields;
+            body["password"] = "correct-horse-battery-staple".into();
+            if path == DELETE {
+                body["method"] = "password".into();
+                body["operation_id"] = "018f3c2e-0000-7000-8000-00000000d001".into();
+            }
+            let body = body.to_string();
+            let headers = [ORIGIN, ("cookie", cookie)];
+            let (got, _, answer) = call(&router, "POST", path, &headers, Some(&body)).await;
+            assert_eq!(got, status, "{path} {body}: {answer}");
+            let error = &serde_json::from_str::<Value>(&answer).unwrap()["error"];
+            if got == unauthorized {
+                assert_eq!(error["code"], "invalid_credentials", "{path} {body}");
+                assert_eq!(error["message"], "invalid email or password");
+            } else if path != REGISTER {
+                assert_eq!(error["code"], "validation_failed", "{path} {body}");
+                assert_eq!(error["field"], "email", "{path} {body}");
+            }
+            let recorded = std::mem::take(&mut *seen.lock().unwrap());
+            assert_eq!(recorded, Vec::from_iter(reached), "{path} {cookie} {body}");
+        }
+    }
+
     #[tokio::test]
     async fn staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver() {
         let fake = fake_identity("staff-sign-in").await;
@@ -3255,6 +3468,18 @@ mod identity_tests {
                 call(&router, "POST", login, &[STAFF], Some(&password(username))).await;
             assert_eq!(got, status, "{username}");
             assert!(set_cookies(&headers).is_empty(), "{username}");
+        }
+        // A named email and a legacy username both start exactly one challenge.
+        let by_email = r#"{"email":"admin@vi-du.vn","password":"long enough password"}"#;
+        let (got, _, _) = call(&router, "POST", login, &[STAFF], Some(by_email)).await;
+        assert_eq!(got, StatusCode::ACCEPTED);
+        for body in [
+            r#"{"password":"long enough password"}"#,
+            r#"{"password":"long enough password","username":"admin","email":"admin@vi-du.vn"}"#,
+        ] {
+            let (status, headers, _) = call(&router, "POST", login, &[STAFF], Some(body)).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(set_cookies(&headers).is_empty());
         }
         // An Identity that predates Staff MFA issues a session for the password alone: the App
         // revokes it, delivers nothing and answers a dependency error.

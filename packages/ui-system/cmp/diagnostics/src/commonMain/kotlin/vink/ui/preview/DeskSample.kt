@@ -6,12 +6,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.autoSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.input.TextFieldValue
@@ -54,6 +56,9 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
     var searching by rememberSaveable { mutableStateOf(scenario == "no-results") }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var term by rememberSaveable { mutableStateOf("") }
+    // Opened by the reader, not by the scenario: only then does the keyboard come up.
+    // The saver copies the value, so the focus lost while the screen is removed cannot change what was saved.
+    var typing by rememberSaveable(stateSaver = autoSaver()) { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     val toolsFocus = remember { FocusRequester() }
     val log = LocalPreviewLog.current
@@ -61,7 +66,7 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
     val works = if (draft) drafts else published.filter {
         (filter == Status.All || it.status == filter) && fold(it.title).contains(fold(activeTerm))
     }
-    val items = if (alphabetical) works.sortedBy { fold(it.title) } else works
+    val items = if (!draft && alphabetical) works.sortedBy { fold(it.title) } else works
     val write = { navigate("#screen.editor/default") }
     val clear = {
         term = ""
@@ -71,19 +76,20 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
         log("screen → clear search (sample)")
     }
     if (searching) {
+        val focusOnEntry = remember { typing }
         Row(verticalAlignment = Alignment.CenterVertically) {
             VinkIconButton(IconName.ArrowBack, "Về Bàn viết", { searching = false })
             UnderlineField("Tìm theo tên", query, {
                 query = it
                 if (it.text.isEmpty()) term = ""
-            }, Modifier.focusRequester(searchFocus), search = { term = query.text.trim() })
+            }, Modifier.focusRequester(searchFocus).onFocusChanged { typing = it.isFocused }, search = { term = query.text.trim() })
         }
-        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+        LaunchedEffect(Unit) { if (focusOnEntry) searchFocus.requestFocus() }
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VinkHeading("Bàn viết", HeadingLevel.H1, Modifier.weight(1f), TypeRole.PageTitle)
             if (!draft && scenario !in listOf("empty", "auth-required", "forbidden")) {
-                VinkIconButton(IconName.Search, "Tìm", { searching = true })
+                VinkIconButton(IconName.Search, "Tìm", { typing = true; searching = true })
             }
         }
     }
@@ -119,7 +125,7 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
                     if (selected) Spacer(Modifier.height(3.dp).fillMaxWidth(.8f).background(LocalVink.current.colors[ColorRole.Primary]))
                 }
             }
-            VinkIconButton(IconName.FilterList, if (draft) "Sắp xếp" else "Lọc và sắp xếp",
+            if (!draft) VinkIconButton(IconName.FilterList, "Lọc và sắp xếp",
                 { sheet = true }, Modifier.focusRequester(toolsFocus))
         }
         VinkDivider(decorative = true)
@@ -144,15 +150,13 @@ internal fun DeskSample(scenario: String, navigate: (String) -> Unit, report: (S
             }
         }
     }
-    VinkDialog(sheet, if (draft) "Sắp xếp" else "Trạng thái", { sheet = false },
+    if (!draft) VinkDialog(sheet, "Trạng thái", { sheet = false },
         kind = DialogKind.Sheet, dismiss = DismissPolicy.EscapeAndOutside, returnFocus = toolsFocus,
         content = {
-            if (!draft) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Status.entries.forEach { s -> VinkFilterChip(s.label, s == filter, { filter = s }) }
-                }
-                VinkHeading("Sắp xếp", HeadingLevel.H2, role = TypeRole.Section)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Status.entries.forEach { s -> VinkFilterChip(s.label, s == filter, { filter = s }) }
             }
+            VinkHeading("Sắp xếp", HeadingLevel.H2, role = TypeRole.Section)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VinkFilterChip("Mới nhất", !alphabetical, { alphabetical = false })
                 VinkFilterChip("Tên A–Z", alphabetical, { alphabetical = true })

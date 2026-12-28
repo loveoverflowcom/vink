@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextRange
@@ -27,6 +28,12 @@ private enum class Prompt(val label: String) {
 val LocalEditorBack = staticCompositionLocalOf<@Composable (() -> Unit) -> Unit> { {} }
 
 internal data class SampleSubmission(val source: String, val form: String, val topics: List<String>, val publishIntent: Boolean)
+
+/** The format bar ends the screen it is given; only a page that scrolls gives the paper a height of its own. */
+private fun Modifier.paperHeight() = layout { measurable, constraints ->
+    val paper = measurable.measure(if (constraints.hasBoundedHeight) constraints else constraints.copy(maxHeight = 760.dp.roundToPx()))
+    layout(paper.width, paper.height) { paper.place(0, 0) }
+}
 
 @Composable
 internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
@@ -93,7 +100,7 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
         if (activeHost && conflict && prompt == null) prompt = Prompt.Conflict
     }
     if (prompt == null) LocalEditorBack.current { back() }
-    Column(Modifier.fillMaxWidth().heightIn(max = 760.dp).onPreviewKeyEvent {
+    Column(Modifier.fillMaxWidth().paperHeight().onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && !composing) { back(); true } else false
     }) {
         EditorActions(
@@ -102,10 +109,16 @@ internal fun EditorSample(scenario: String, navigate: (String) -> Unit) {
             { save() }, { prompt = Prompt.Options },
         )
         when {
-            missing -> EditorAlert("Cần tiêu đề để gửi", "Thêm", IconName.Add, !composing) {
+            missing -> EditorAlert("Cần tiêu đề để gửi", "Thêm", IconName.Add, !blocked) {
+                if (!missing || blocked) return@EditorAlert
                 val title = openingTitle(paper.text)
-                if (title == null) change(TextFieldValue("# \n" + paper.text, TextRange(2)))
-                else change(paper.copy(selection = TextRange(title.textStart)))
+                if (title == null) {
+                    change(TextFieldValue("# \n" + paper.text, TextRange(2)))
+                } else {
+                    // Finish the body word even when the empty heading only needs a caret move.
+                    val atTitle = paper.copy(selection = TextRange(title.textStart), composition = null)
+                    change(if (title.textStart == title.start + 1) atTitle.insertMarkup(" ") else atTitle)
+                }
                 missing = false
                 field.requestFocus()
             }

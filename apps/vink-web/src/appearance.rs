@@ -1,6 +1,7 @@
 //! Device-local appearance preferences and the Web account badge projection.
 
 use leptos::prelude::*;
+use vink_ui::{Icon, IconName, Menu, MenuItem};
 
 use crate::account::Session;
 
@@ -463,59 +464,62 @@ pub(crate) fn AccountAvatar(#[prop(optional)] navigation: bool) -> impl IntoView
     }
 }
 
-#[component]
-pub(crate) fn AppearanceTitle(id: &'static str) -> impl IntoView {
-    view! {
-        <vink_ui::Heading id=id level=vink_ui::HeadingLevel::H2 role=vink_ui::TypeRole::Title
-            class:vk-account-setting-row=true>
-            <span aria-hidden="true"><span data-appearance-icon="palette"></span></span>
-            "Giao diện"
-        </vink_ui::Heading>
-    }
-}
-
+/// The device preferences of Cài đặt: one row each, with the current value at the trailing edge.
 #[component]
 pub(crate) fn AppearanceChoices(prefix: &'static str) -> impl IntoView {
     let appearance = expect_context::<Appearance>();
+    let preferences = appearance.preferences;
+    let theme_icon = Signal::derive(move || match preferences.get().theme {
+        Theme::Dark => IconName::DarkModeOutline,
+        _ => IconName::LightModeOutline,
+    });
     view! {
-        <div class="vk-appearance-region">
-            <AppearanceRow prefix preference="theme" label="Chế độ màu"
-                options=&[("system", "Hệ thống"), ("light", "Sáng"), ("dark", "Tối")]
-                value=Signal::derive(move || Some(appearance.preferences.get().theme.value().to_owned()))
-                on_change=Callback::new(move |value: String| appearance.set_theme(Theme::parse(&value))) />
-            <AppearanceRow prefix preference="text" label="Cỡ chữ"
-                options=&[("100", "Mặc định"), (LARGE_TEXT, "Lớn")]
-                value=Signal::derive(move || Some(if appearance.preferences.get().large_text { LARGE_TEXT } else { "100" }.to_owned()))
-                on_change=Callback::new(move |value: String| appearance.set_large_text(value == LARGE_TEXT)) />
-            <AppearanceRow prefix preference="rail" label="Thanh điều hướng"
-                help="Trên màn hình vừa, thanh bên mở rộng khi bạn bấm nút điều hướng."
-                options=&[("auto", "Tự động"), ("expanded", "Mở rộng"), ("compact", "Thu gọn")]
-                value=Signal::derive(move || Some(appearance.preferences.get().rail.map_or("auto", Rail::value).to_owned()))
-                on_change=Callback::new(move |value: String| appearance.set_rail(Rail::parse(&value))) />
-        </div>
+        <AppearanceRow prefix preference="theme" label="Chế độ màu" icon=theme_icon
+            options=&[("system", "Hệ thống"), ("light", "Sáng"), ("dark", "Tối")]
+            value=Signal::derive(move || preferences.get().theme.value())
+            on_change=Callback::new(move |value: &'static str| appearance.set_theme(Theme::parse(value))) />
+        <AppearanceRow prefix preference="text" label="Cỡ chữ" icon=IconName::FormatSize
+            options=&[("100", "Mặc định"), (LARGE_TEXT, "Lớn")]
+            value=Signal::derive(move || if preferences.get().large_text { LARGE_TEXT } else { "100" })
+            on_change=Callback::new(move |value: &'static str| appearance.set_large_text(value == LARGE_TEXT)) />
+        // Phones have no rail; CSS hides this row there and keeps the stored choice.
+        <AppearanceRow prefix preference="rail" label="Thanh điều hướng" icon=IconName::MenuOpen
+            options=&[("auto", "Tự động"), ("expanded", "Mở rộng"), ("compact", "Thu gọn")]
+            value=Signal::derive(move || preferences.get().rail.map_or("auto", Rail::value))
+            on_change=Callback::new(move |value: &'static str| appearance.set_rail(Rail::parse(value))) />
     }
 }
 
-// RadioGroup owns the group name, description, native inputs and checked state.
+/// `Menu` owns the name (“Chế độ màu: Hệ thống”), keyboard and checked state. Its trigger
+/// stretches over the row, so the visible label is decoration for assistive technology.
 #[component]
 fn AppearanceRow(
     prefix: &'static str,
     preference: &'static str,
     label: &'static str,
-    #[prop(optional, into)] help: Option<String>,
+    #[prop(into)] icon: Signal<IconName>,
     options: &'static [(&'static str, &'static str)],
-    value: Signal<Option<String>>,
-    on_change: Callback<String>,
+    value: Signal<&'static str>,
+    on_change: Callback<&'static str>,
 ) -> impl IntoView {
-    let id = format!("{prefix}-{preference}");
-    let options = options
+    let items = options
         .iter()
-        .map(|&(value, label)| vink_ui::ChoiceOption::new(value, label))
-        .collect();
+        .map(|&(value, label)| MenuItem::new(value, label, value))
+        .collect::<Vec<_>>();
+    let text = Signal::derive(move || {
+        let current = value.get();
+        options
+            .iter()
+            .find(|(value, _)| *value == current)
+            .map_or_else(String::new, |(_, label)| (*label).to_owned())
+    });
     view! {
-        <div class="vk-appearance-row">
-            <h4 id=format!("{id}-title")>{label}</h4>
-            <vink_ui::RadioGroup id legend=label options value on_change nostrip:help=help />
+        <div class="vk-account-setting-row vk-appearance-row" data-preference=preference>
+            {move || view! { <Icon name=icon.get() /> }}
+            <span class="vk-account-setting-label" aria-hidden="true">{label}</span>
+            <Menu id=format!("{prefix}-{preference}") label=label.to_owned() text
+                selected=Signal::derive(move || value.get().to_owned())
+                items=Signal::stored(items) on_select=on_change />
         </div>
     }
 }

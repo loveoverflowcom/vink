@@ -1,24 +1,24 @@
 # UI system — Compose Multiplatform renderer
 
-Gradle project riêng (single root `packages/ui-system/cmp`), không phụ thuộc backend hay app. Ma trận pin đối chiếu tại [gradle/libs.versions.toml](gradle/libs.versions.toml) (kiểm tương thích lại ngày 16/12/2026 theo `#1053`):
+Một Gradle root cho CMP và mobile. [Catalog](gradle/libs.versions.toml) quản lý phiên bản thư viện, plugin và Android SDK. [Wrapper](gradle/wrapper/gradle-wrapper.properties) ghim bản phân phối và SHA-256 của Gradle.
 
-| Thành phần | Pin | Nguồn & ghi chú |
+| Thành phần | Phiên bản | Nguồn và phạm vi |
 | --- | --- | --- |
-| Gradle | 8.14.3 (wrapper + `distributionSha256Sum`) | `org.gradle.java.installations.auto-download=false` |
+| Gradle | 9.5.0 | [Tương thích AGP 9.3](https://developer.android.com/build/releases/agp-9-3-0-release-notes) |
 | JDK | 17+ của máy | Không tự tải toolchain |
-| Kotlin | 2.4.21 | `kotlin("multiplatform")`, compose compiler plugin cùng phiên bản |
-| Compose Multiplatform | 1.13.0 | [Plugin](https://repo.maven.apache.org/maven2/org/jetbrains/compose/compose-gradle-plugin/maven-metadata.xml) giữ 1.13.0, cùng `runtime`, `foundation`, `ui` qua `libs.plugins.compose.multiplatform` |
-| Material 3 Multiplatform | 1.13.0 | [Giữ 1.13.0](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml) (đồng bộ Jetpack M3 1.5.0); dùng qua `libs.compose.material3` |
-| AndroidX Activity Compose | 1.13.0 | [Nâng từ 1.10.1](https://dl.google.com/dl/android/maven2/androidx/activity/activity-compose/maven-metadata.xml), một pin `libs.androidx.activity.compose` dùng chung cho `:ui` (`androidMain`) và `:androidDiagnostic` (`minCompileSdk=36`, `minAndroidGradlePluginVersion=8.9.1`, `minSdk=23`) |
-| AndroidX Compose UI Test JUnit4 | 1.13.1 | [Nâng từ 1.9.0](https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-junit4/maven-metadata.xml) trong `:androidDiagnostic` qua `libs.androidx.compose.ui.test.junit4` |
-| AndroidX Core SplashScreen | 1.2.0 | [Google Maven](https://dl.google.com/dl/android/maven2/androidx/core/core-splashscreen/maven-metadata.xml), chỉ app host Android dùng qua `libs.androidx.core.splashscreen` (`minCompileSdk=35`, `minAndroidGradlePluginVersion=8.6.0`) |
-| [JetBrains Markdown](https://repo.maven.apache.org/maven2/org/jetbrains/markdown/maven-metadata.xml) | 0.7.18 | Mới, chỉ `:shared` dùng AST CommonMark cho Reader qua `libs.jetbrains.markdown` |
-| AGP | 8.11.1 | Chỉ áp dụng khi `-Pvink.ui.nativeTargets=true`; `compileSdk` 36, `minSdk` 24 |
+| Kotlin và Compose compiler | 2.4.21 | [Miền hỗ trợ KMP](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html) |
+| Compose Multiplatform | 1.13.0 | [Plugin](https://repo.maven.apache.org/maven2/org/jetbrains/compose/compose-gradle-plugin/maven-metadata.xml), [runtime](https://repo.maven.apache.org/maven2/org/jetbrains/compose/runtime/runtime/maven-metadata.xml), [UI](https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui/maven-metadata.xml), [foundation](https://repo.maven.apache.org/maven2/org/jetbrains/compose/foundation/foundation/maven-metadata.xml) |
+| Material 3 Multiplatform | 1.13.0 | [Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml), Jetpack M3 1.5.0 trên Android |
+| AndroidX Activity Compose | 1.13.1 | [Google Maven](https://dl.google.com/dl/android/maven2/androidx/activity/activity-compose/maven-metadata.xml), dùng chung cho `:ui` và `:androidDiagnostic` |
+| AndroidX Compose UI Test JUnit4 | 1.13.1 | [Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-junit4/maven-metadata.xml), instrumentation |
+| AndroidX Core SplashScreen | 1.2.0 | [Google Maven](https://dl.google.com/dl/android/maven2/androidx/core/core-splashscreen/maven-metadata.xml), chỉ host Android |
+| AGP | 9.3.1 | [API 37.1](https://developer.android.com/build/releases/about-agp), `minSdk` 24, host giữ `targetSdk` 36 |
+| Ktor / Wire / coroutines | 3.6.2 / 7.2.2 / 1.11.0 | OkHttp và Darwin cùng bản với client core, compiler cùng bản với Wire runtime, test cùng bản với coroutines core |
+| [JetBrains Markdown](https://repo.maven.apache.org/maven2/org/jetbrains/markdown/maven-metadata.xml) | 0.7.18 | Chỉ `:shared` dùng AST CommonMark cho Reader |
 
-**Ghi nhận tương thích Android AAR metadata (`AC-02` #1053, kiểm 16/12/2026):**
-- `androidx.activity:activity-compose:1.13.0` tương thích trực tiếp với AGP 8.11.1 + `compileSdk = 36`.
-- Tuy nhiên, toàn bộ nhóm Jetpack Compose Android mà CMP `1.13.0` kéo vào (`androidx.compose.ui:ui-android:1.13.0`, `foundation-layout-android:1.13.0`, `animation-android:1.13.0`, `material3-android:1.5.0`, `components-resources-android:1.13.0`), `androidx.core:core:1.19.0` và `androidx.compose.ui:ui-test-junit4-android:1.13.1` đều khai báo `minCompileSdk=37`, `minCompileMinorSdk=1` (`android-37.1`) và `minAndroidGradlePluginVersion=9.1.0`.
-- Vì vậy trên toolchain hiện hành (AGP 8.11.1 + Gradle 8.14.3 + `compileSdk = 36`), compile Kotlin Android cho các thư viện KMP (`:ui:compileDebugKotlinAndroid`, `:patterns:compileDebugKotlinAndroid`, `:diagnostics:compileDebugKotlinAndroid`, `:shared:compileDebugKotlinAndroid`, `:shared:compileDebugUnitTestKotlinAndroid`) chạy qua, còn build/test ứng dụng `:androidDiagnostic` (`assembleDebug`, `compileDebugKotlin`, `connectedDebugAndroidTest`) bị chặn ở `checkDebugAarMetadata` / `checkDebugAndroidTestAarMetadata` cho tới khi nâng AGP 9.1+ + Gradle 9.x + `com.android.kotlin.multiplatform.library` + `platforms;android-37.1` (theo dõi ở `#518`).
+Đối chiếu stable của Compose và hai pin AndroidX Compose ngày 28/12/2026 (#1053).
+AAR của UI và UI Test cần compile SDK 37.1 và AGP ≥ 9.1.0. AGP 9.3.1 hỗ trợ API 37.1 và nằm trong miền hỗ trợ của KMP 2.4.21.
+Bốn thư viện dùng [plugin Android cho KMP](https://developer.android.com/kotlin/multiplatform/plugin) với một biến thể Android. Host dùng Kotlin tích hợp của AGP và vẫn có biến thể debug cho instrumentation.
 
 ### Cấu trúc một root, owner và lệnh từ checkout sạch
 
@@ -28,8 +28,18 @@ Gradle project riêng (single root `packages/ui-system/cmp`), không phụ thu�
   - Sản phẩm mobile (`apps/vink-mobile` qua `projectDir` trong `settings.gradle.kts`, [hướng dẫn mobile](../../../apps/vink-mobile/AGENTS.md)): `:core` (pure Kotlin stdlib) và `:shared` (`app → :shared → :core`; `:shared` UI → `:patterns`/`:ui`). `:ui`, `:patterns` và `:diagnostics` không phụ thuộc ngược vào `:core`/`:shared`, và `:shared` không bao giờ kéo `:preview`/`:diagnostics`. Từ `#1183` (PR #1187), chỉ host Desktop `:preview` phụ thuộc một chiều vào `:shared` và variant kiểm chứng `desktopPreviewBridgeElements` để mở `ReaderRoute` sản phẩm bằng fixture Protobuf gốc; `:shared:verifyProductArtifacts` xác nhận `desktopJar` không chứa bridge, Preview, diagnostics hay file `.pb`.
 - **Lệnh từ checkout sạch:**
   - Máy JVM-only (không cần Android SDK/Xcode): `packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :ui:desktopTest :patterns:desktopTest :diagnostics:desktopTest :preview:desktopTest :core:check :shared:check` hoặc `cargo xtask ui-preview cmp build` / `cargo xtask ui-preview cmp verify`.
-  - Máy Android (cần `ANDROID_HOME` + `-Pvink.ui.nativeTargets=true`): `packages/ui-system/cmp/gradlew -p packages/ui-system/cmp -Pvink.ui.nativeTargets=true :ui:compileDebugKotlinAndroid :patterns:compileDebugKotlinAndroid :diagnostics:compileDebugKotlinAndroid :shared:compileDebugKotlinAndroid :shared:testDebugUnitTest`; host APK/instrumentation (`cargo xtask ui-preview android verify`) phụ thuộc nâng AGP 9.1+ / `android-37.1` nêu trên.
+  - Máy Android (JDK 17, `ANDROID_HOME`, cài `sdkmanager "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"`): từ gốc repo chạy các lệnh dưới đây. Bật emulator và đặt `ANDROID_SERIAL` trước khi chạy instrumentation. `compileAndroidMain` thay `compileDebugKotlinAndroid`, `testAndroidHostTest` thay `testDebugUnitTest` và dùng `src/androidHostTest`.
   - Máy macOS (cần Xcode + simulator UDID): `packages/ui-system/cmp/gradlew -p packages/ui-system/cmp -Pvink.ui.nativeTargets=true :core:iosSimulatorArm64Test :core:compileKotlinIosArm64 :shared:iosSimulatorArm64Test :shared:compileKotlinIosArm64` và `VINK_UI_IOS_DEVICE=<UDID> cargo xtask ui-preview ios build`.
+
+```sh
+packages/ui-system/cmp/gradlew -p packages/ui-system/cmp -Pvink.ui.nativeTargets=true \
+  :shared:compileAndroidMain :shared:testAndroidHostTest \
+  :androidDiagnostic:checkDebugAarMetadata :androidDiagnostic:checkDebugAndroidTestAarMetadata \
+  :androidDiagnostic:assembleDebug :androidDiagnostic:assembleDebugAndroidTest
+cargo xtask ui-preview android verify
+```
+
+Trên Android, `ui-preview android verify` chạy `:diagnostics:connectedAndroidDeviceTest` (gồm các ca `commonTest` cần giải mã WebP bằng API Android) và `:androidDiagnostic:connectedDebugAndroidTest` (tương tác với host). Các thư viện `:ui`, `:patterns` và `:shared` chạy `testAndroidHostTest` trên JVM.
 
 | Module | Target | Nội dung |
 | --- | --- | --- |
