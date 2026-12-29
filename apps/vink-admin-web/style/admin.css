@@ -125,7 +125,7 @@ body {
   min-inline-size: 0;
 }
 
-.vk-admin-sign-in > .vk-ui-compact-stepper { flex-wrap: wrap; margin-block-end: var(--vk-space-2); }
+.vk-admin-sign-in > .vk-ui-compact-stepper { margin-block-end: var(--vk-space-2); }
 
 /* The page's two steps share one horizontal axis: the code comes from the right, going back
  * returns to the left. `sign_in.rs` swaps the step once the outgoing one has faded. */

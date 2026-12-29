@@ -2853,6 +2853,7 @@ a.vk-ui-byline__identity:focus-visible {
 /* Compact two-step progress and the one-input code recipe (Admin D0). */
 .vk-ui-compact-stepper {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   inline-size: fit-content;
