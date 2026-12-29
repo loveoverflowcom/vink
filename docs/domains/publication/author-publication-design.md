@@ -34,8 +34,8 @@ viết mà không đổi domain, API, state machine hay quy tắc kiểm duyệt
 lưu vừa gửi duyệt hoặc chuyển riêng tư ([bảng nhãn](../writing/writing-outline-layout.md#nút-duy-nhất-ở-đầu-trang-w1)). Vùng này
 giữ lựa chọn, trạng thái, câu giải thích và phần phục hồi. Chọn được quyền hiển thị cả trước lần lưu đầu. Khi lệnh dừng vì điều
 tác giả phải xử lý, bảng tự mở một lần và focus đến `#publication-recovery`, trừ khi đang ở chế độ Tập trung hoặc sự cố thuộc về
-thanh lưu. Reducer, API và quy tắc kiểm duyệt không đổi. Kiểu một nút chờ ký tại
-[VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) (`PENDING`).
+thanh lưu. Reducer, API và quy tắc kiểm duyệt không đổi. Kiểu một nút đã được ký tại
+[VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) ([ACCEPTED](../../decisions/signoffs/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml)).
 
 **Gửi bản rỗng (#533).** Nháp mới và lựa chọn chưa hiện lỗi. Khi bấm “Lưu và gửi duyệt”, vùng
 `#submission-summary` trong Tùy chọn nêu các trường cần bổ sung. Lỗi hiện sát ô Tiêu đề

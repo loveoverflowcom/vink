@@ -68,7 +68,7 @@ Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao 
   Nút đóng nằm cuối hàng tiêu đề. Nút này và Escape đều trở về vùng viết.
 - Lưu yên lặng (#593 AC-12–14, [#1009](https://github.com/loveoverflowcom/vink/issues/1009),
   [VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml)
-  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”.
+  [ACCEPTED](../../decisions/signoffs/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml)): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”.
   Khi lưu không thành, readout nói rõ loại sự cố bằng chữ ngay trên thanh lưu (CHOICE-03 đề xuất chờ chủ
   sản phẩm chốt): “Mất kết nối” (`Offline`), “Chưa rõ đã lưu” (`Network`, `Unexpected`), “Máy chủ lỗi”
   (`Unavailable`), “Phiên hết hạn” (`Unauthenticated`), “Bị từ chối” (`Forbidden`, `NotFound`, `Invalid`),

@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-EDITOR-SAVE-PROJECTION"
+revision = 6
+sha256 = "a1c2293f71add42ef21c74a872f5e951b2f3cf717b8b7092339f61b60f2ae2d2"
+status = "ACCEPTED"
+decided_on = "2026-12-29"
+source = """
+Trong phiên triển khai #1435 ngày 29/12/2026, sau khi nhận PR #1439 và phần tóm tắt nêu VDR-EDITOR-SAVE-PROJECTION@r6 đang chờ ký, chủ sản phẩm trả lời nguyên văn “Tôi ký r6 / Ghi chữ ký của bạn cho quyết định một nút, đúng bản r6” (dấu / là xuống dòng). Phạm vi: đúng revision 6, SHA-256 a1c2293f71add42ef21c74a872f5e951b2f3cf717b8b7092339f61b60f2ae2d2. Chữ ký không tính cho các revision khác của ID này.
+"""

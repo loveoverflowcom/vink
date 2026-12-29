@@ -12,7 +12,7 @@ thay phần tương ứng của r5. [Ảnh và nguồn 28 khung trên Drive](htt
 | --- | --- |
 | Thiết kế | Đã duyệt r5. Bảng bên và nút đầu trang: chủ sản phẩm chốt kiểu thiết kế bằng lời ngày 29/12/2026 ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)) |
 | Quy tắc tên tác phẩm mà nhóm B, C dùng | [VDR-DOCUMENT-SOURCE-FORMAT@r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) |
-| Một nút lưu và gửi duyệt | [VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) PENDING |
+| Một nút lưu và gửi duyệt | [VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) [ACCEPTED](../../decisions/signoffs/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) |
 | Triển khai | Product Web trong [#1425](https://github.com/loveoverflowcom/vink/issues/1425), cùng [Editor R4](editor-layout.md) và [trang đọc](../public-reading/design.md) |
 | Kiểm chứng | Bằng chứng Product theo SHA trong PR. [Bản thử](#mức-kiểm-chứng-của-bản-mẫu) chỉ minh họa thiết kế |
 
