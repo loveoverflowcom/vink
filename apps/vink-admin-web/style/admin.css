@@ -2114,14 +2114,18 @@ body {
 .vk-admin-bot-case article { background: var(--vk-surface); }
 .vk-admin-bot-case article > .vk-admin-snapshot { margin-block-start: var(--vk-space-3); }
 .vk-admin-bot-case :is(.vk-admin-poem, .vk-markdown) {
-  font-family: var(--vk-font-reading);
-  font-size: 1.125rem;
-  line-height: 1.65;
+  font-family: var(--vk-type-reading-font);
+  font-size: var(--vk-type-reading-size);
+  line-height: var(--vk-type-reading-line-height);
 }
 .vk-admin-bot-case :is(h2, p) { margin: 0; }
 .vk-admin-bot-case .vk-markdown > * + * { margin-block-start: 1em; }
 .vk-admin-bot-case .vk-markdown pre { white-space: pre-wrap; }
-.vk-admin-bot-case h2 { font-size: 1.125rem; font-weight: 650; }
+.vk-admin-bot-case h2 {
+  font-size: var(--vk-type-section-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-section-line-height);
+}
 .vk-admin-bot-case .vk-admin-person { flex-wrap: wrap; gap: var(--vk-space-2); }
 .vk-admin-bot-case .vk-admin-person strong { min-inline-size: 0; }
 .vk-admin-bot-owner,
@@ -2130,7 +2134,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--vk-space-1);
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
 }
 
 .vk-admin-bot-owner { flex-wrap: wrap; }
