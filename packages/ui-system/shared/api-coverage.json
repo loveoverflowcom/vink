@@ -186,7 +186,7 @@
       "source": "packages/ui-system/leptos/src/stepper.rs",
       "symbol": "CompactStepper",
       "entry": "field.verification-code",
-      "consumer": "apps/vink-admin-web/src/sign_in.rs"
+      "consumer": "apps/vink-admin-web/src/members/last_seat_page.rs"
     },
     {
       "renderer": "leptos",
