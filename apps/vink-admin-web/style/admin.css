@@ -567,6 +567,26 @@ body {
   flex: 0 0 auto;
 }
 
+/* Let the short hint size the member search field when enlarged text needs two lines. */
+#members-search .vk-ui-search__query {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#members-search :is(.vk-ui-input, .vk-ui-search__compact-placeholder) {
+  grid-area: 1 / 1;
+}
+
+#members-search .vk-ui-search__compact-placeholder {
+  position: static;
+  padding-inline-end: var(--vk-space-2);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
 /* R3 04-07: fit both panels when there is room after the rail and text enlargement. */
 .vk-admin-system-grid {
   display: grid;

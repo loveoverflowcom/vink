@@ -504,6 +504,15 @@ async function captureMembersR2(page, scene, target) {
             (!dialog || dialog.scrollWidth <= dialog.clientWidth);
         })()`);
         assert.ok(fits, `#1442: ${scene} fits at ${width}px, ${scale}% in ${theme}`);
+        if (scene === 'danh-sach') {
+          const hintFits = await page.eval(`(() => {
+            const field = document.querySelector('#members-q');
+            const hint = document.querySelector('#members-search .vk-ui-search__compact-placeholder');
+            return field.placeholder === 'Tên, email hoặc @địa chỉ…' && hint.textContent === 'Tên, email, @địa chỉ…' &&
+              (!hint.getClientRects().length || (hint.scrollWidth <= hint.clientWidth && hint.scrollHeight <= hint.clientHeight));
+          })()`);
+          assert.ok(hintFits, `#1442: full search hint at ${width}px and ${scale}%`);
+        }
         if (scene === 'empty' || scene === 'error') {
           await page.eval("document.querySelector('#members-results .vk-ui-panel').scrollIntoView({ block: 'center', behavior: 'instant' })");
         }
@@ -589,6 +598,15 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   check(navCount === 4, '#926 AC-01: shell renders all 4 Admin destinations in rail');
   const hasSearchPill = await staff.eval("Boolean(document.querySelector('#members-search .vk-ui-search__shell'))");
   check(hasSearchPill, '#926 AC-02: member search renders filled pill bar');
+
+  const withoutAddress = await staff.eval(`[...document.querySelectorAll('#members-list .vk-admin-row__handle')]
+    .find(el => el.textContent.trim() === 'Chưa có địa chỉ')?.closest('a')?.id`);
+  assert.ok(withoutAddress, 'the first page includes a member without an address');
+  await staff.click('#' + withoutAddress);
+  await staff.waitFor("document.querySelector('#profile-handle')?.textContent.trim() === 'Chưa có địa chỉ'",
+    'the list and profile use the same missing address text');
+  await staff.click('#profile-back-btn');
+  await staff.waitFor("Boolean(document.querySelector('#members-load-more'))", 'back to the directory');
 
   // Load page 2, scroll down, open a lower row, and test Back restores pages + scroll + focus.
   await staff.click('#members-load-more');

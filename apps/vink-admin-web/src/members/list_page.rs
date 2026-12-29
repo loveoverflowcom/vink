@@ -153,8 +153,8 @@ pub fn MembersPage() -> impl IntoView {
                         on_submit=on_submit
                         clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
                         clear_id="members-q-clear"
-                        placeholder="Tên hiển thị, @handle hoặc email…"
-                        compact_placeholder="Tên, @handle, email…"
+                        placeholder="Tên, email hoặc @địa chỉ…"
+                        compact_placeholder="Tên, email, @địa chỉ…"
                     />
                 </div>
                 <div class="vk-admin-search__actions">
@@ -241,7 +241,7 @@ pub fn MembersPage() -> impl IntoView {
                                                         m.handle
                                                             .as_ref()
                                                             .map(|h| format!("@{h}"))
-                                                            .unwrap_or_else(|| "Chưa đặt @handle".into())
+                                                            .unwrap_or_else(|| "Chưa có địa chỉ".into())
                                                     })}
                                                 </span>
                                             </span>

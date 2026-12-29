@@ -54,9 +54,11 @@ Screen #admin — Vink Admin (constraint bố cục r1; vùng fixture Preview `#
       Region #adm-banner — Banner phiên (hết hạn, đọc lại phiên lỗi)
       Column #members-page
         Region #members-heading — H1 “Thành viên”
-        Region #members-search — SearchBar (q), nút “Tìm”; #members-summary (aria-live=polite) chỉ dành cho trình đọc màn hình
+        Region #members-search — SearchBar (q), nút “Tìm”. #members-summary (aria-live=polite) chỉ dành cho trình đọc màn hình
+          Gợi ý “Tên, email hoặc @địa chỉ…”, bản hẹp “Tên, email, @địa chỉ…” được xuống dòng khi cần
         Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại; rỗng và lỗi nằm giữa vùng danh sách
-          List #members-list → ListItem [data-member=principal_id] → liên kết tên + @handle, nhãn Moderator/Ghế Admin/Standing ở cuối hàng; hàng không có nền riêng
+          List #members-list → ListItem [data-member=principal_id] → liên kết có tên nổi bật, nhãn Moderator/Ghế Admin/Standing ở cuối hàng. Hàng không có nền riêng
+            Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”, giống đầu hồ sơ
           Region #members-more — “Tải thêm” (khi có next_cursor) | ListEnd
       Column #profile-page
         (theo LayoutSpec R3 bên dưới)
@@ -347,7 +349,10 @@ Region #main — cuộn chính, trong shell bốn nhóm
   Page #profile-page
     BackLink “Thành viên”
     Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle, #profile-standing.
-      Không hiện mã nội bộ: phân biệt bằng `@địa chỉ`, mã vẫn có trong URL
+      Tên và email là thông tin nhận diện chính. `@địa chỉ` có thể thay đổi nên chỉ là thông tin phụ.
+      API Staff chưa trả email, danh sách và hồ sơ chờ #1445 để hiển thị email. Tên nổi bật nhất.
+      Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”. UUID chỉ có trong URL.
+      Khi hai người trùng tên và cùng chưa có địa chỉ, tạm thời chỉ phân biệt được qua URL.
     Hai thẻ cạnh nhau khi đủ chỗ; trạng thái là nhãn ở cuối dòng tiêu đề, có chữ và biểu tượng
       Card #profile-moderator — #moderator-status, #moderator-notice, các nút
       Card #profile-seat — #seat-status, #seat-notice, nút
