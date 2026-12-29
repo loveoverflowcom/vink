@@ -766,7 +766,7 @@ fn RelationshipResults(
                                 is_moderator: false,
                             };
                             view! {
-                                <li class=r"vk-rel-item flex min-w-0 flex-wrap items-center gap-vk-2 py-vk-2 [&>.vk-ui-byline]:flex-[1_1_12rem] [&_.vk-ui-byline\_\_identity]:w-full"
+                                <li class=r"vk-rel-item flex min-w-0 flex-wrap items-center gap-vk-2 py-vk-2 [&>.vk-ui-byline]:flex-[1_1_12rem] [&>.vk-ui-byline>.vk-ui-byline\_\_identity]:w-full"
                                     data-rel-cursor=row.return_cursor>
                                     <AuthorIdentity author is_bot id=Some(row_id) size=AvatarSize::Medium />
                                     {(is_own && row.mutual).then(|| view! {

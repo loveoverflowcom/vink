@@ -155,10 +155,10 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   await other.goto(base + '/desk');
   await other.waitFor(HYDRATED, 'the desk of another member');
   const person = await submit(other, { title: 'Nắng bên hiên cũ', body: 'Một chiều nắng ghé hiên nhà.' });
-  const review = '/api/v1/moderation/works';
-  const pending = (await call(mod, review + '/queue/page')).body.items.find((c) => c.work_id === person.work);
-  const claimed = await post(mod, `${review}/cases/${pending.id}/claim`, { expected_version: pending.version });
-  const approved = await post(mod, `${review}/cases/${pending.id}/conclude`, { expected_version: claimed.body.version, verdict: 'approved' });
+  const reviews = '/api/v1/moderation/works';
+  const pending = (await call(mod, reviews + '/queue/page')).body.items.find((c) => c.work_id === person.work);
+  const claimed = await post(mod, `${reviews}/cases/${pending.id}/claim`, { expected_version: pending.version });
+  const approved = await post(mod, `${reviews}/cases/${pending.id}/conclude`, { expected_version: claimed.body.version, verdict: 'approved' });
   check(approved.status === 200, 'a member work is public');
   await botLabels({ mod, author, other, base, check, source: sent.approve.revision, member: principalA, memberWork: person.work });
   await author.goto(base + '/desk');

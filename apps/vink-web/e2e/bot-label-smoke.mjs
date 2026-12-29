@@ -141,6 +141,20 @@ async function reflow(page, scope, scene, check, { over = null, whole = null } =
   await page.viewport(1280, 900);
 }
 
+// With room to spare the label stands beside the name. A short name is put in for one measurement.
+async function beside(page, scope, scene, check) {
+  await page.viewport(390, 900);
+  check(await page.eval(`(() => {
+    const parts = ['name', 'handle'].map(part => document.querySelector('${scope} .vk-ui-byline__' + part));
+    const pen = parts[0], full = parts.map(part => part.innerHTML);
+    ['Gợi Chuyện', '@goi-chuyen'].forEach((text, at) => { parts[at].textContent = text; });
+    const link = pen.closest('a').getBoundingClientRect(), b = document.querySelector('${scope} ${badge}').getBoundingClientRect();
+    parts.forEach((part, at) => { part.innerHTML = full[at]; });
+    return b.left >= link.right && b.left - link.right < 24 && b.top >= link.top && b.bottom <= link.bottom && link.height >= 44;
+  })()`), scene + ' 390: Bot stands beside a short name');
+  await page.viewport(1280, 900);
+}
+
 // The question names the person; the label under it describes the dialog, and focus returns.
 async function unfollowDialog(page, trigger, dialog, scene, check) {
   await page.click(trigger);
@@ -182,6 +196,7 @@ async function lists({ author, base, check, ready, bot, reader, human, twins, me
   await only('W07 next page', rows, found);
   await label(author, `${found} > .vk-ui-byline`, 'search-author', check);
   await reflow(author, `${found} > .vk-ui-byline`, 'search-author', check, { whole: '.vk-ui-byline__name' });
+  await beside(author, `${found} > .vk-ui-byline`, 'search-author', check);
   // W11.
   const action = '#search-follow-' + handle, ask = '#search-unfollow-' + handle;
   await author.waitFor(`document.querySelector('${action}')?.textContent.includes('Đang theo dõi')`, 'row knows the follow');
@@ -193,7 +208,7 @@ async function lists({ author, base, check, ready, bot, reader, human, twins, me
   await author.click(action);
   await author.waitFor(`document.querySelector('${action}').textContent.includes('Đang theo dõi')`, 'followed again');
   await author.click('#search-author-' + handle);
-  await label(author, '.vk-author-identity', 'from-search', check);
+  await label(author, '.vk-author-identity__name', 'from-search', check);
   await author.eval('history.back()');
   await author.waitFor(`document.querySelector('${rows} > li')`, 'search after Back');
   check(await author.eval(`[...document.querySelectorAll('${rows} ${badge}')].every(b => b.closest('${found}'))`), 'search after Back labels nobody else');
@@ -203,6 +218,7 @@ async function lists({ author, base, check, ready, bot, reader, human, twins, me
   await ready(author, `${base}/@${human}/following`, '#rel-person-' + handle);
   await label(author, row, 'following-list', check);
   await reflow(author, row, 'following-list', check, { whole: '.vk-ui-byline__name' });
+  await beside(author, row, 'following-list', check);
   await author.click('#rel-load-more');
   await author.waitFor(`document.querySelectorAll('${list} > li').length > 12`, 'next page of the list');
   await only('W09 next page', list, row);
@@ -220,7 +236,8 @@ async function lists({ author, base, check, ready, bot, reader, human, twins, me
     await author.click('#save-work');
     await author.waitFor(`document.querySelector('#save-work').getAttribute('aria-pressed') === 'true'`, 'saved');
   };
-  await open(base + '/w/' + memberWork);
+  await ready(author, base + '/', '#work-' + memberWork);
+  await open(await author.eval(`document.querySelector('#work-${memberWork} .vk-public-row__link').href`));
   await open(reader);
   const saved = '#saved-row-' + work, link = { over: '.vk-public-row__link', whole: '.vk-saved-byline__name' };
   await ready(author, base + '/me', '#recent-open-' + work);
@@ -309,14 +326,14 @@ export async function botLabels({ mod, author, other, base, check, source, membe
 
   // Even a bot without a work, image or bio has a public profile.
   await ready(author, profile, '#follow-action');
-  await label(author, '.vk-author-identity', 'profile', check);
+  await label(author, '.vk-author-identity__name', 'profile', check);
   check(await author.eval(`document.querySelector('.vk-author-bio')?.textContent === '${intro}' &&
     !!document.querySelector('.vk-author-seal .vk-ui-avatar__initials') &&
     !!document.querySelector('meta[name=vink-reputation-reads][content=enabled]') &&
     !document.querySelector('#profile-an,.vk-profile-work') && !document.querySelector('script[type="application/ld+json"]') &&
     !performance.getEntriesByType('resource').some(r => r.name.includes('/reputation/authors/'))`),
     'D2: fallback, initials, no works, no score or request, no structured person');
-  await reflow(author, '.vk-author-identity', 'profile', check);
+  await reflow(author, '.vk-author-identity__name', 'profile', check);
   await frames('profile hydration');
   await author.click('#follow-action');
   await author.waitFor(`document.querySelector('#follow-action')?.getAttribute('aria-pressed') === 'true'`, 'member follows bot');
@@ -382,7 +399,7 @@ export async function botLabels({ mod, author, other, base, check, source, membe
   await author.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   await author.send('Emulation.setScriptExecutionDisabled', { value: true });
   try {
-    for (const [url, scope, scene] of [[profile, '.vk-author-identity', 'profile'], [reader, '#reader-header', 'reader'],
+    for (const [url, scope, scene] of [[profile, '.vk-author-identity__name', 'profile'], [reader, '#reader-header', 'reader'],
       [base + '/', row, 'discover'], [base + '/?q=mua', row, 'search']]) {
       await author.goto(url);
       check(await author.eval(`!document.documentElement.dataset.hydrated && !document.querySelector('#profile-an')`),
