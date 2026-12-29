@@ -92,8 +92,14 @@ Icon #icon                     — SVG/vector từ registry; trang trí (ẩn) |
 Avatar #avatar                 — Image (khi Ready và tải được) trên Initials | Neutral
 AvatarGroup #group             — tối đa N avatar + "+K" chỉ khi biết tổng; một nhãn nhóm
 AuthorByline #byline           — Avatar (ẩn với AT) · Name (đậm, link chỉ khi href đã xác minh) · Meta
+BotBadge #bot-label            — smart_toy (ẩn với AT) · Bot (chữ tĩnh sau tên, ngoài link, không focus)
 ImageFrame #frame              — tỉ lệ cố định; Image | Fallback trung tính (không spinner)
 ```
+
+[BotBadge D1](../../../docs/domains/accounts/bot-label-design.md) dùng nền tertiary-container,
+chữ on-tertiary-container và type.bot-badge. Viên xuống dòng nguyên khối, cỡ dòng tác giả
+hoặc hồ sơ. Chỉ hiện với tên được phép đọc và loại Bot đã xác nhận. Không có hành động, trạng
+thái chờ hay lỗi riêng. Khi xung đột với Moderator chỉ hiện Bot.
 
 Màn hẹp (<760px, cùng ngưỡng shell): Stack Row được `wrap`, Grid về một cột, Avatar dùng kích thước
 `-narrow`, byline xuống dòng nhưng tên vẫn trước metadata. Chữ 200%: rem/sp tăng theo, không cắt;

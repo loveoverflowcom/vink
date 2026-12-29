@@ -181,6 +181,7 @@ pub(super) fn ProfileSocial(
     handle: String,
     pen_name: String,
     #[prop(optional)] is_moderator: bool,
+    is_bot: bool,
     #[prop(optional)] image: vink_ui::ImageState,
     #[prop(optional_no_strip)] bio: Option<String>,
     public: Signal<RelationshipSummary>,
@@ -191,11 +192,29 @@ pub(super) fn ProfileSocial(
     let session = Session::current();
     let display_handle = format!("@{handle}");
     let stored_handle = StoredValue::new(handle);
-    let is_moderator = is_moderator && !pen_name.trim().is_empty();
+    let is_bot = is_bot && !pen_name.trim().is_empty();
+    if is_bot && is_moderator {
+        leptos::logging::warn!("Conflicting profile projection: bot with Moderator role");
+    }
+    // A single erased slot keeps both SVG views out of the enclosing SSR stack frame.
+    let badge = if is_bot {
+        Some(view! { <vink_ui::BotBadge profile=true /> }.into_any())
+    } else if is_moderator && !pen_name.trim().is_empty() {
+        Some(view! { <vink_ui::ModeratorBadge profile=true /> }.into_any())
+    } else {
+        None
+    };
+    let bio = if is_bot && bio.as_deref().is_none_or(|text| text.trim().is_empty()) {
+        Some("Tài khoản tự động. Mỗi bài đều có người duyệt trước khi đăng.".into())
+    } else {
+        bio
+    };
     let pen_name = StoredValue::new(pen_name);
     let mutual_scope = RwSignal::new(None::<String>);
-    let show_mutual =
-        move || mutual_scope.with(|owner| owner.is_some() && *owner == session.profile_scope.get());
+    let show_mutual = move || {
+        !is_bot
+            && mutual_scope.with(|owner| owner.is_some() && *owner == session.profile_scope.get())
+    };
 
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
@@ -256,7 +275,7 @@ pub(super) fn ProfileSocial(
           <div class="vk-author-identity__name">
             <div class="vk-author-identity__name-row">
                 <h1 id="author-profile-heading" class="vk-ui-identity-name" tabindex="-1">{pen_name.get_value()}</h1>
-                {is_moderator.then(|| view! { <vink_ui::ModeratorBadge profile=true /> })}
+                {badge}
             </div>
             <p class="vk-ui-identity-handle"><span data-nosnippet="">{display_handle}</span></p>
           </div>
@@ -271,6 +290,7 @@ pub(super) fn ProfileSocial(
           </Show>
         </header>
     }
+    .into_any()
 }
 
 #[component]

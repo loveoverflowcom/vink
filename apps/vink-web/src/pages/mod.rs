@@ -203,8 +203,8 @@ fn ReaderLoaded(initial: crate::contract::ReaderResponse, return_href: String) -
             ReaderResponse::ReviewWithdrawn {
                 work_id,
                 author_name,
-                ..
-            } => (2, Some((work_id, Some(author_name)))),
+                account_kind,
+            } => (2, Some((work_id, Some((author_name, account_kind))))),
         }
     });
     Effect::new(move |_| {
@@ -237,9 +237,9 @@ fn ReaderLoaded(initial: crate::contract::ReaderResponse, return_href: String) -
                     .into_any()
             }
             1 | 2 | 5 => {
-                let (work_id, author_name) = replacement.unwrap();
+                let (work_id, attribution) = replacement.unwrap();
                 let deleted = kind == 5;
-                view! { <ReplacementView work_id author_name deleted return_href=return_href.clone() /> }
+                view! { <ReplacementView work_id attribution deleted return_href=return_href.clone() /> }
                     .into_any()
             }
             3 => view! { <Meta name="robots" content="noindex" />
@@ -288,7 +288,7 @@ fn PublicationView(
 #[component]
 fn ReplacementView(
     work_id: String,
-    author_name: Option<String>,
+    attribution: Option<(String, Option<crate::contract::AccountKind>)>,
     deleted: bool,
     return_href: String,
 ) -> impl IntoView {
@@ -296,7 +296,7 @@ fn ReplacementView(
     // The replacement keeps eligible comments and their public summaries. Its discussion
     // only renders confirmed counts and never exposes endorsement write controls.
     endorsement::Endorsements::provide(work_id.clone(), Callback::new(|()| {}));
-    let (badge_key, notice_key, detail_key, state, test_id) = match (deleted, author_name.is_some())
+    let (badge_key, notice_key, detail_key, state, test_id) = match (deleted, attribution.is_some())
     {
         (true, _) => (
             CopyKey::ReaderDeletedBadge,
@@ -337,7 +337,15 @@ fn ReplacementView(
                         <Icon name=IconName::VisibilityOff size=vink_ui::IconSize::Small />
                         <span>{move || reading_language::copy(badge_key)}</span>
                     </p>
-                    {author_name.map(|name| view! { <Text attr:lang="vi" role=TypeRole::Caption tone=TextTone::Muted>{name}</Text> })}
+                    {attribution.map(|(name, kind)| {
+                        let bot = kind == Some(crate::contract::AccountKind::Bot) && !name.trim().is_empty();
+                        view! {
+                            <div class="flex min-w-0 flex-wrap items-center gap-vk-2 wrap-anywhere">
+                                <Text attr:lang="vi" role=TypeRole::Caption tone=TextTone::Muted>{name}</Text>
+                                {bot.then(|| view! { <vink_ui::BotBadge /> })}
+                            </div>
+                        }
+                    })}
                     <Heading level=HeadingLevel::H1 role=TypeRole::Title>
                         {move || reading_language::copy(notice_key)}
                     </Heading>
@@ -360,6 +368,8 @@ fn PublicationContent(
     let failed = live.failed;
     let refreshing = live.refreshing;
     let cached = live.cached_unverified;
+    let is_bot =
+        Memo::new(move |_| latest.with(|p| adapters::work_bot(p.author.as_ref(), cached.get())));
     let author = Memo::new(move |_| latest.with(|p| adapters::publication_author(p, cached.get())));
     let context = discovery::reader_context();
     let id = publication.work_id.clone();
@@ -392,11 +402,13 @@ fn PublicationContent(
         }
         let mut work = creative_work.clone();
         let page_title = author.with(|byline| {
-            if byline.neutral || byline.name.trim().is_empty() {
-                return format!("{share_title} — Vink");
-            }
-            work["author"] = serde_json::json!({"@type": "Person", "name": byline.name});
-            format!("{share_title} — {} | Vink", byline.name)
+            metadata::work_title(
+                &mut work,
+                &share_title,
+                &byline.name,
+                byline.neutral,
+                is_bot.get(),
+            )
         });
         view! {
             <Title text=page_title />
@@ -465,7 +477,7 @@ fn PublicationContent(
         </div>
         {outline.rail()}
         <article id="reader-paper" class="vk-reader min-w-0" lang="vi" data-revision=publication.revision_id>
-            <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body byline_action=Some(author_menu) />
+            <ReaderHeader title=publication.title is_bot=is_bot author=Signal::from(author) title_id title_in_body byline_action=Some(author_menu) />
             {outline.drawer()}
             {body}
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the

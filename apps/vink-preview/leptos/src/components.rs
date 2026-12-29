@@ -70,6 +70,23 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "identity.icon" => identity_icon(),
         "identity.avatar" => identity_avatar(scenario),
         "identity.avatar-group" => identity_group(scenario == "absent-identity"),
+        "identity.bot-badge" => {
+            let name = if scenario == "long-label" {
+                "Người Kể Chuyện Đêm Khuya Ở Những Thị Trấn Miền Thượng"
+            } else {
+                "Gợi Chuyện"
+            };
+            view! {
+                <Stack gap=Space::S6>
+                    <AuthorByline name is_bot=true href="#screen.reader/default"
+                        handle=Some("goi-chuyen-7k2m".into()) meta=vec![fixture::CAPTION.into()] />
+                    <div class="flex flex-wrap items-center gap-vk-2 wrap-anywhere">
+                        <strong>{name}</strong><vink_ui::BotBadge profile=true />
+                    </div>
+                </Stack>
+            }
+            .into_any()
+        }
         "identity.author-byline" => identity_byline(scenario == "long-label"),
         "identity.image-frame" => identity_frame(scenario == "image-error"),
         "composition.nested" => composition(scenario == "narrow"),

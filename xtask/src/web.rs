@@ -754,7 +754,9 @@ fn auth_web(
     }
     if matches!(
         phase,
-        IdentityPhase::Reputation | IdentityPhase::EvaluatorMessage
+        IdentityPhase::Reputation
+            | IdentityPhase::EvaluatorMessage
+            | IdentityPhase::ModeratorReview
     ) {
         app.env
             .push(("VINK_REPUTATION_READS".into(), "enabled".into()));

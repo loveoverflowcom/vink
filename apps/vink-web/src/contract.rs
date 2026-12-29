@@ -1616,6 +1616,45 @@ mod tests {
     }
 
     #[test]
+    fn bot_badge_depends_only_on_a_live_attribution_and_confirmed_kind() {
+        use crate::ui::adapters::work_bot;
+        let mut list: WorkList = round_trip("works.search.json");
+        let card = &mut list.works[0];
+        for kind in [
+            None,
+            Some(AccountKind::Member),
+            Some(AccountKind::Unknown),
+            Some(AccountKind::Bot),
+        ] {
+            let Some(AuthorProjection::Linked(author)) = &mut card.author else {
+                panic!()
+            };
+            author.account_kind = kind;
+            author.pen_name = "Robot văn chương".into();
+            assert_eq!(
+                work_bot(card.author.as_ref(), false),
+                kind == Some(AccountKind::Bot)
+            );
+            assert!(!work_bot(card.author.as_ref(), true));
+        }
+        let without_handle = AuthorProjection::Unavailable {
+            label: "Gợi Chuyện".into(),
+            account_kind: Some(AccountKind::Bot),
+        };
+        assert!(work_bot(Some(&without_handle), false));
+        assert!(!work_bot(Some(&without_handle), true));
+        crate::public_reads::clear_card_attribution(card);
+        assert!(!work_bot(card.author.as_ref(), false));
+        assert!(!work_bot(
+            Some(&AuthorProjection::Deleted {
+                label: "Bot".into()
+            }),
+            false
+        ));
+        assert!(!work_bot(None, false));
+    }
+
+    #[test]
     fn moderator_badge_requires_a_live_linked_work_author() {
         use crate::ui::adapters::{card_author, publication_author};
         let list: WorkList = round_trip("works.search.json");

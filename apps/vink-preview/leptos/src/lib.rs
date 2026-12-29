@@ -32,7 +32,7 @@ use vink_ui::{Density, MotionPreference, Preferences, ThemePreference, ThemeScop
 pub use components::EventLog;
 
 /// Catalog IDs this preview renders; a test keeps it equal to the shared catalog.
-pub const REGISTERED: [&str; 61] = [
+pub const REGISTERED: [&str; 62] = [
     "foundation.color-roles",
     "foundation.typography",
     "foundation.shape-spacing",
@@ -65,6 +65,7 @@ pub const REGISTERED: [&str; 61] = [
     "identity.avatar",
     "identity.avatar-group",
     "identity.author-byline",
+    "identity.bot-badge",
     "identity.image-frame",
     "state.loading",
     "state.progress",

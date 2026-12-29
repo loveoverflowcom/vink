@@ -322,6 +322,17 @@ pub fn handle_text(handle: &str) -> Option<String> {
     (!handle.is_empty()).then(|| format!("@{handle}"))
 }
 
+/// Account kind, not a role. The icon is decorative and the text occurs once, outside any link.
+#[component]
+pub fn BotBadge(#[prop(optional)] profile: bool) -> impl IntoView {
+    view! {
+        <span data-nosnippet="" class="vk-ui-bot-badge" data-profile=profile.then_some("true")>
+            <Icon name=IconName::SmartToy />
+            <span>"Bot"</span>
+        </span>
+    }
+}
+
 /// The public author's current role, from a verified public read.
 #[component]
 pub fn ModeratorBadge(#[prop(optional)] profile: bool) -> impl IntoView {
@@ -353,6 +364,7 @@ pub fn AuthorByline(
     #[prop(optional)]
     neutral: bool,
     #[prop(optional)] is_moderator: bool,
+    #[prop(optional)] is_bot: bool,
     #[prop(optional)] meta: Vec<String>,
     #[prop(default = AvatarSize::Feed)] size: AvatarSize,
     /// Optional rendering of `name` (e.g. a search highlight); its text must equal `name`.
@@ -408,11 +420,17 @@ pub fn AuthorByline(
         .into_any(),
         None => view! { <span class="vk-ui-byline__identity">{identity}</span> }.into_any(),
     };
-    let show_badge = is_moderator && !neutral && !blank;
+    let bot = is_bot && !neutral && !blank;
+    let moderator = is_moderator && !neutral && !blank && !bot;
+    if bot && is_moderator {
+        leptos::logging::warn!("Conflicting author projection: bot with Moderator role");
+    }
     view! {
-        <div class=format!("vk-ui-byline vk-ui-byline--{}", size.id()) data-moderator=show_badge.then_some("true")>
-            {if show_badge {
-                view! { <span class="vk-ui-byline__person">{identity}<ModeratorBadge /></span> }.into_any()
+        <div class=format!("vk-ui-byline vk-ui-byline--{}", size.id())
+            data-moderator=moderator.then_some("true") data-bot=bot.then_some("true")>
+            {if bot || moderator {
+                let badge = if bot { view! { <BotBadge /> }.into_any() } else { view! { <ModeratorBadge /> }.into_any() };
+                view! { <span class="vk-ui-byline__person">{identity}{badge}</span> }.into_any()
             } else {
                 identity
             }}
@@ -513,6 +531,40 @@ mod tests {
         for icon in [IconName::Mail, IconName::PersonAdd, IconName::PersonRemove] {
             assert!(icon.upstream().ends_with("/materialiconsoutlined/24px.svg"));
         }
+    }
+
+    #[test]
+    fn bot_kind_is_announced_once_and_wins_over_a_conflicting_role() {
+        let html = render(|| {
+            view! {
+            <AuthorByline name="Gợi Chuyện" href="/@goi-chuyen" is_bot=true is_moderator=true meta=vec!["Hôm qua".into()] />
+        }.into_any()
+        });
+        let badge = html.find("vk-ui-bot-badge").unwrap();
+        assert!(html.find("</a>").unwrap() < badge && badge < html.find("Hôm qua").unwrap());
+        assert_eq!(html.matches(">Bot<").count(), 1);
+        assert!(
+            html.contains("data-icon=\"smart-toy\"")
+                && html[badge..].contains("aria-hidden=\"true\"")
+        );
+        for denied in [
+            "title=",
+            "tabindex=",
+            "aria-label=",
+            "data-moderator",
+            "Moderator",
+        ] {
+            assert!(!html[badge..].contains(denied));
+        }
+        let hidden = render(|| {
+            view! {
+                <AuthorByline name="Tài khoản đã xóa" neutral=true is_bot=true />
+                <AuthorByline name=" " is_bot=true />
+                <AuthorByline name="Bot" />
+            }
+            .into_any()
+        });
+        assert!(!hidden.contains("vk-ui-bot-badge"));
     }
 
     #[test]

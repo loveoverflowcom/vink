@@ -1036,6 +1036,14 @@ async function components(page) {
   await page.open('identity.avatar-group');
   check((await page.eval(`document.querySelector('[data-testid=group-known] .vk-ui-avatar-group__more').textContent`)) === '+9', 'AvatarGroup: a known total shows +9');
 
+  await page.open('identity.bot-badge', 'long-label');
+  check(await page.eval(`(() => {
+    const badges = [...document.querySelectorAll('#specimen-scope .vk-ui-bot-badge')];
+    return badges.length === 2 && badges.every((el, index) =>
+      el.textContent.trim() === 'Bot' && el.tabIndex < 0 && !el.closest('a,button') &&
+      el.querySelector('[data-icon="smart-toy"][aria-hidden="true"]') &&
+      el.hasAttribute('data-profile') === Boolean(index) && el.scrollWidth <= el.clientWidth + 1);
+  })()`), 'BotBadge: whole text, decorative icon and no control in both sizes');
   await page.open('identity.author-byline');
   const byline = await page.eval(`(() => {
     const row = document.querySelector('[data-byline=feed]');

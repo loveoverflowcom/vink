@@ -94,6 +94,7 @@ struct Manuscript {
     document: Option<DocumentDto>,
     images: Vec<DraftImage>,
     author_name: String,
+    is_bot: bool,
     avatar: Option<crate::contract::profile::AvatarRef>,
     created_at: String,
 }
@@ -411,6 +412,7 @@ pub(super) fn Case(viewer: Viewer, id: String, refused: Refused) -> impl IntoVie
                 document: detail.document.clone(),
                 images: detail.images.clone(),
                 author_name: detail.author_name.clone(),
+                is_bot: detail.author_kind.as_deref() == Some("bot"),
                 avatar: detail.avatar.clone(),
                 created_at: detail.created_at.clone(),
             })
@@ -464,7 +466,7 @@ fn manuscript_view(desk: Desk, manuscript: Manuscript) -> impl IntoView {
             {(!title_in_body).then(|| view! {
                 <Heading id="mod-case-title" level=HeadingLevel::H1 role=TypeRole::Display attr:tabindex="-1">{title.clone()}</Heading>
             })}
-            <AuthorIdentity author />
+            <AuthorIdentity author is_bot=manuscript.is_bot />
         </header>
         {body.map(|(_, body)| body)}
         {missing.then(|| view! {
