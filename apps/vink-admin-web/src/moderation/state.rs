@@ -343,6 +343,8 @@ pub fn decision_reason_error(raw: &str) -> Option<&'static str> {
 /// Why the R2 decision card (06/13) cannot send a conclusion yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaseConclusionError {
+    NoKind,
+    Blocked,
     NoChoice,
     Reason(&'static str),
 }
@@ -362,6 +364,78 @@ pub fn case_conclusion(
         },
         _ => Err(CaseConclusionError::NoChoice),
     }
+}
+
+pub fn bot_level(level: Option<&str>) -> Option<(&'static str, &'static str)> {
+    match level {
+        Some("admin") => Some(("Cần Admin duyệt", "Chỉ Admin có phiên Staff được kết luận.")),
+        Some("moderator") => Some((
+            "Moderator duyệt được",
+            "Moderator hoặc Admin được kết luận.",
+        )),
+        _ => None,
+    }
+}
+
+pub const SUSPENDED: &str = "Chưa duyệt được: bot đang bị đình chỉ.";
+
+pub fn bot_blocker(
+    level: Option<&str>,
+    standing: Option<&str>,
+    approve: bool,
+) -> Option<&'static str> {
+    if approve && standing == Some("suspended") {
+        Some(SUSPENDED)
+    } else if bot_level(level).is_none() {
+        Some("Chưa xác định được mức duyệt. Hãy đọc lại ca.")
+    } else if approve && standing != Some("active") {
+        Some("Chưa xác định được trạng thái của bot. Hãy đọc lại ca.")
+    } else {
+        None
+    }
+}
+
+pub fn decision_request(
+    case: &api::CaseDetail,
+    choice: Option<&str>,
+    kind: Option<&str>,
+    message: &str,
+) -> Result<api::ConcludeCaseRequest, CaseConclusionError> {
+    let bot = case.author_kind.as_deref() == Some("bot");
+    if !case.viewer_is_admin
+        || case.state != "claimed"
+        || (bot
+            && bot_blocker(
+                case.review_level.as_deref(),
+                case.author_standing.as_deref(),
+                choice == Some("approve"),
+            )
+            .is_some())
+    {
+        return Err(CaseConclusionError::Blocked);
+    }
+    let reason_kind = if bot && choice == Some("reject") {
+        let selected = match kind {
+            Some("policy") => api::RejectionChoice::Policy,
+            Some("editorial") => api::RejectionChoice::Editorial,
+            _ => return Err(CaseConclusionError::NoKind),
+        };
+        if message.trim().is_empty() {
+            return Err(CaseConclusionError::Reason(
+                "Hãy viết lời nhắn cho tác giả.",
+            ));
+        }
+        Some(selected)
+    } else {
+        None
+    };
+    let (verdict, reason) = case_conclusion(choice, message)?;
+    Ok(api::ConcludeCaseRequest {
+        expected_version: case.version,
+        verdict,
+        reason,
+        reason_kind,
+    })
 }
 
 /// Validates an internal case note (`InternalNote::parse` in `services/vink-app`).
@@ -704,6 +778,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn staff_decisions_follow_the_read_case_and_never_leak_a_hidden_choice() {
+        use api::{CaseVerdict, RejectionChoice};
+        let mut case: api::CaseDetail = serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.work_case.detail.json"
+        )).unwrap();
+        case.state = "claimed".into();
+        case.viewer_is_admin = true;
+        case.author_kind = Some("bot".into());
+        case.author_standing = Some("suspended".into());
+        case.review_level = Some("admin".into());
+        let approve = |case: &api::CaseDetail| {
+            decision_request(case, Some("approve"), Some("editorial"), "Chưa gửi")
+        };
+        let reject = |case: &api::CaseDetail, kind| {
+            decision_request(case, Some("reject"), kind, "  Cần sửa  ")
+        };
+        assert_eq!(approve(&case), Err(CaseConclusionError::Blocked));
+        assert_eq!(reject(&case, None), Err(CaseConclusionError::NoKind));
+        assert_eq!(
+            reject(&case, Some("other")),
+            Err(CaseConclusionError::NoKind)
+        );
+        assert_eq!(
+            reject(&case, Some("editorial")).unwrap().reason_kind,
+            Some(RejectionChoice::Editorial)
+        );
+        case.version += 1;
+        case.author_standing = None;
+        assert_eq!(approve(&case), Err(CaseConclusionError::Blocked));
+        let policy = reject(&case, Some("policy")).unwrap();
+        assert_eq!(policy.expected_version, case.version);
+        assert_eq!(policy.reason_kind, Some(RejectionChoice::Policy));
+        assert_eq!(policy.reason.as_deref(), Some("Cần sửa"));
+        case.author_standing = Some("active".into());
+        let allowed = approve(&case).unwrap();
+        assert_eq!(allowed.verdict, CaseVerdict::Approved);
+        assert_eq!((allowed.reason, allowed.reason_kind), (None, None));
+        case.review_level = Some("future".into());
+        assert_eq!(approve(&case), Err(CaseConclusionError::Blocked));
+        case.author_kind = Some("member".into());
+        assert_eq!(reject(&case, Some("editorial")).unwrap().reason_kind, None);
+        case.viewer_is_admin = false;
+        assert_eq!(reject(&case, None), Err(CaseConclusionError::Blocked));
+    }
+
+    #[test]
     fn case_conclusion_requires_a_choice_and_a_reason_only_for_rejection() {
         assert_eq!(
             case_conclusion(None, "lý do"),
@@ -760,6 +880,8 @@ mod tests {
         outcome: &str,
     ) -> api::ModerationEvent {
         api::ModerationEvent {
+            actor: None,
+            actor_role: None,
             revision_id: revision_id.map(str::to_owned),
             decision_version,
             case_id: None,

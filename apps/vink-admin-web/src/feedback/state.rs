@@ -456,6 +456,8 @@ mod tests {
 
     fn history_event(action: &str) -> ModerationEvent {
         ModerationEvent {
+            actor: None,
+            actor_role: None,
             revision_id: None,
             decision_version: None,
             case_id: None,
