@@ -17,3 +17,18 @@
 @source "../../../../apps/vink-admin-web/src";
 @source "../src";
 @source "../../patterns/leptos/src";
+
+/* StatePanel sets these dimensions with utilities, above the legacy Admin layout.
+ * Match PageState on this host only. */
+@layer utilities {
+  .vk-admin .vk-ui-region > .vk-ui-panel {
+    gap: var(--vk-space-4);
+    padding: var(--vk-space-4) min(var(--vk-space-6), 4vw);
+  }
+
+  .vk-admin .vk-ui-panel__symbol {
+    inline-size: var(--vk-admin-icon-tile);
+    block-size: var(--vk-admin-icon-tile);
+    border-radius: var(--vk-radius-control-56);
+  }
+}
