@@ -1065,3 +1065,199 @@ async fn protobuf_product_reports_submit_queue_resolve_recusal_and_conflict(pool
             .unwrap();
     assert_eq!(events, 1);
 }
+
+/// Real App router, seat, grants, subject bindings, reports and audit. A scripted Unix peer
+/// controls only the second RPC, after successful Staff admission.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_member_emails_are_private_and_fail_soft_only_for_dependency_errors(pool: PgPool) {
+    use axum::{Json, routing::post};
+    use std::os::unix::fs::MetadataExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tracing::instrument::WithSubscriber;
+    use vink_app::identity::client::RpcCodec;
+    const MEMBERS: &str = "/api/v1/staff/members";
+    const EMAIL: &str = "staff-canary@example.test";
+    let initial = app(&pool).await;
+    let admin = member(&pool).await;
+    let moderator = member(&pool).await;
+    seat(&pool, admin).await;
+    appoint(&pool, moderator).await;
+    let subject = Uuid::now_v7();
+    sqlx::query("INSERT INTO principal_bindings (principal_id,authority,subject_id) VALUES ($1,'vink-identity',$2)")
+        .bind(REPORTER).bind(subject.to_string()).execute(&pool).await.unwrap();
+    let note = report(&initial, REPORTER, feedback("email-feedback-1", "privacy")).await;
+    let work = report(
+        &initial,
+        REPORTER,
+        content("email-content-1", "content_work", dev_seed::SAMPLE_WORK),
+    )
+    .await;
+    let socket = PathBuf::from(format!("/tmp/vink-{}.sock", Uuid::new_v4().simple()));
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let owner = std::fs::metadata(&socket).unwrap().uid();
+    let (mode, reply) = tokio::sync::watch::channel("verified");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let peer_pool = pool.clone();
+    let peer = Router::new().route(
+        "/identity/v1/staff/members/emails",
+        post(move |Json(body): Json<Value>| {
+            let mode = *reply.borrow();
+            let pool = peer_pool.clone();
+            seen.fetch_add(1, Ordering::Relaxed);
+            async move {
+                assert_eq!(body["credential"], format!("staff-{admin}"));
+                assert_eq!(body["subject_ids"], json!([subject]));
+                let mut item = json!({"subject_id":subject,"status":mode});
+                match mode {
+                    "verified" => item["verified_email"] = json!(EMAIL),
+                    "credential_rejected" | "account_disabled" => {
+                        return (StatusCode::FORBIDDEN, Json(json!({"error":{"code":mode}})));
+                    }
+                    "outage" => {
+                        return (
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            Json(
+                                json!({"error":{"code":"dependency_unavailable","message":EMAIL}}),
+                            ),
+                        );
+                    }
+                    "timeout" => tokio::time::sleep(Duration::from_secs(5)).await,
+                    "missing" => return (StatusCode::OK, Json(json!({"items":[]}))),
+                    "revoke" => {
+                        moderation::remove_admin_seat(
+                            &mut pool.acquire().await.unwrap(),
+                            "test",
+                            PrincipalId::from_uuid(admin),
+                            None,
+                        )
+                        .await
+                        .unwrap();
+                        item["status"] = json!("verified");
+                        item["verified_email"] = json!(EMAIL);
+                    }
+                    _ => {}
+                }
+                (StatusCode::OK, Json(json!({"items":[item]})))
+            }
+        }),
+    );
+    let server = tokio::spawn(async move { axum::serve(listener, peer).await });
+    let client = IdentityClient::with_timeout(socket.clone(), owner, Duration::from_millis(500))
+        .with_codec(RpcCodec::Json);
+    let store = Vink::new(PgStore::new(pool.clone()));
+    let app = router(
+        AppState::new(
+            Vink::new(PgStore::new(pool.clone())),
+            Arc::new(HeaderIdentity),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_staff(Some(StaffEntrance::new(STAFF_ORIGIN, client, false)))
+        .with_directory(Arc::new(StaffTestDirectory(store))),
+    );
+    let product = format!("{PRODUCT}/{work}");
+    let (status, detail) = report_call(&app, "GET", &product, moderator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(detail.get("staff").is_none());
+    assert!(!detail.to_string().contains("email"));
+    post_action(
+        &app,
+        &format!("{product}/resolve"),
+        moderator,
+        outcome(1, "escalated", None),
+    )
+    .await;
+    let paths = [
+        MEMBERS.to_owned(),
+        format!("{MEMBERS}/{REPORTER}"),
+        format!("{FEEDBACK}/{note}"),
+        format!("{ESCALATED}/{work}"),
+    ];
+    for path in &paths {
+        for actor in [None, Some(moderator), Some(OWNER)] {
+            let (status, _, body) = call(&app, "GET", path, actor, None, None).await;
+            assert_eq!(
+                status,
+                if actor.is_none() {
+                    StatusCode::UNAUTHORIZED
+                } else {
+                    StatusCode::FORBIDDEN
+                }
+            );
+            assert!(!body.contains("email") && !body.contains(EMAIL));
+        }
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    for (condition, expected) in [
+        ("verified", "verified"),
+        ("absent", "absent"),
+        ("deleted", "deleted"),
+        ("missing", "unavailable"),
+        ("outage", "unavailable"),
+        ("timeout", "unavailable"),
+    ] {
+        mode.send_replace(condition);
+        for (index, path) in paths.iter().enumerate() {
+            let before = calls.load(Ordering::Relaxed);
+            let (log, subscriber) = test_trace();
+            let (status, cache, body) = call(&app, "GET", path, Some(admin), None, None)
+                .with_subscriber(subscriber)
+                .await;
+            assert_eq!(status, StatusCode::OK, "{path} {condition}");
+            assert_eq!(cache.as_deref(), Some("no-store"));
+            assert_eq!(calls.load(Ordering::Relaxed), before + 1);
+            let logs = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+            assert!(!logs.contains(EMAIL) && !logs.contains(&format!("staff-{admin}")));
+            if condition == "outage" {
+                assert!(logs.contains("staff member email batch unavailable"));
+            }
+            let payload = json(&body);
+            let row = match index {
+                0 => payload["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|m| m["principal_id"] == REPORTER.to_string())
+                    .unwrap(),
+                1 => &payload,
+                _ => &payload["staff"],
+            };
+            let (state, email) = if index < 2 {
+                ("email_status", "verified_email")
+            } else {
+                ("reporter_email_status", "reporter_email")
+            };
+            assert_eq!(row[state], expected, "{path} {condition}");
+            assert_eq!(
+                row[email].as_str(),
+                (expected == "verified").then_some(EMAIL)
+            );
+            if index >= 2 {
+                assert!(!row["reporter"].to_string().contains("email"));
+            }
+        }
+    }
+    let (_, audit) = report_call(
+        &app,
+        "GET",
+        "/api/v1/staff/system/audit?target_type=report",
+        admin,
+        None,
+    )
+    .await;
+    assert!(!audit["items"].as_array().unwrap().is_empty());
+    assert!(!audit.to_string().contains(EMAIL));
+    for (condition, expected) in [
+        ("credential_rejected", StatusCode::UNAUTHORIZED),
+        ("account_disabled", StatusCode::FORBIDDEN),
+        ("revoke", StatusCode::FORBIDDEN),
+    ] {
+        mode.send_replace(condition);
+        let (status, _, body) = call(&app, "GET", &paths[1], Some(admin), None, None).await;
+        assert_eq!(status, expected, "{condition}");
+        assert!(!body.contains(EMAIL));
+    }
+    server.abort();
+    std::fs::remove_file(socket).unwrap();
+}

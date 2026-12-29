@@ -4,18 +4,18 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **244 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **245 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
 | Phân nhóm | Số lượng |
 | --- | ---: |
-| Surface `identity-rpc` | 31 |
+| Surface `identity-rpc` | 32 |
 | Surface `notifications-rpc` | 13 |
 | Surface `product` | 140 |
 | Surface `staff` | 60 |
 | Nhóm `PR-01` | 2 |
-| Nhóm `PR-02` | 44 |
+| Nhóm `PR-02` | 45 |
 | Nhóm `PR-03` | 47 |
 | Nhóm `PR-04` | 45 |
 | Nhóm `PR-05` | 46 |
@@ -25,7 +25,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 220 |
+| Trạng thái `protobuf_dual` | 221 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -68,6 +68,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `identity-rpc.identity.sign_in_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.sign_in_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.staff_member_by_email` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.staff_member_emails` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.staff_reauthentication` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.verify_credential` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `notifications-rpc.health.live` | `notifications-rpc` | `vink-notifications` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::tests::health_live_probe_stays_minimal_json`) |

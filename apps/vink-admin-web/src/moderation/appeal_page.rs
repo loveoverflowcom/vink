@@ -484,26 +484,41 @@ pub fn AppealPage() -> impl IntoView {
                                     </Surface>
 
                                     <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Chi tiết phản đối">
-                                        <dl class="vk-admin-facts">
-                                            <dt>"Mã phản đối"</dt>
-                                            <dd class="vk-admin-code">{appeal.id.clone()}</dd>
-                                            <dt>"Tác phẩm"</dt>
-                                            <dd>
-                                                <a id="appeal-goto-work" class="vk-admin-code" href=work_href>{appeal.work_id.clone()}</a>
-                                            </dd>
-                                            <dt>"Revision bị phản đối"</dt>
-                                            <dd class="vk-admin-code">{rev_id.clone()}</dd>
-                                            <dt>"Phiên bản quyết định bị phản đối"</dt>
-                                            <dd>{format!("v{dv}")}</dd>
-                                            <dt>"Lý do tác giả gửi"</dt>
-                                            <dd>{appeal.author_reason.clone().unwrap_or_else(|| "Tác giả không ghi thêm lý do.".into())}</dd>
-                                            {appeal.resolution_reason.clone().map(|res| view! {
-                                                <dt>"Kết luận của Admin"</dt>
-                                                <dd>{res}</dd>
-                                            })}
-                                            <dt>"Gửi lúc"</dt>
-                                            <dd><Timestamp instant=appeal.created_at.clone() mode=TimeMode::Absolute /></dd>
-                                        </dl>
+                                        <Stack gap=Space::S3>
+                                            <dl class="vk-admin-facts">
+                                                <dt>"Tác phẩm"</dt>
+                                                <dd>
+                                                    <a id="appeal-goto-work" class="vk-admin-code" href=work_href>{format!("Tác phẩm {}", crate::identity::short_id(&appeal.work_id))}</a>
+                                                </dd>
+                                                <dt>"Phiên bản quyết định bị phản đối"</dt>
+                                                <dd>{format!("v{dv}")}</dd>
+                                                <dt>"Lý do tác giả gửi"</dt>
+                                                <dd>{appeal.author_reason.clone().unwrap_or_else(|| "Tác giả không ghi thêm lý do.".into())}</dd>
+                                                {appeal.resolution_reason.clone().map(|res| view! {
+                                                    <dt>"Kết luận của Admin"</dt>
+                                                    <dd>{res}</dd>
+                                                })}
+                                                <dt>"Gửi lúc"</dt>
+                                                <dd><Timestamp instant=appeal.created_at.clone() mode=TimeMode::Absolute /></dd>
+                                            </dl>
+                                            <crate::identity::ReferenceBlock id="appeal-reference" list_id="appeal-reference-list">
+                                                <crate::identity::ReferenceRow
+                                                    term="Mã phản đối"
+                                                    copy_id="appeal-copy-id"
+                                                    value=appeal.id.clone()
+                                                />
+                                                <crate::identity::ReferenceRow
+                                                    term="Mã tác phẩm"
+                                                    copy_id="appeal-copy-work-id"
+                                                    value=appeal.work_id.clone()
+                                                />
+                                                <crate::identity::ReferenceRow
+                                                    term="Revision bị phản đối"
+                                                    copy_id="appeal-copy-revision-id"
+                                                    value=rev_id.clone()
+                                                />
+                                            </crate::identity::ReferenceBlock>
+                                        </Stack>
                                     </Surface>
                                 </Stack>
                             </div>

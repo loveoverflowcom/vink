@@ -368,18 +368,30 @@ pub fn CommentPage() -> impl IntoView {
                                     </Surface>
 
                                     <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin nhận xét">
-                                        <dl id="comment-facts" class="vk-admin-facts">
-                                            <dt>"Mã nhận xét"</dt>
-                                            <dd class="vk-admin-code">{cid}</dd>
-                                            <dt>"Thuộc tác phẩm"</dt>
-                                            <dd><a class="vk-admin-code" href=format!("/moderation/works/{}", h.work_id)>{h.work_id.clone()}</a></dd>
-                                            <dt>"Phiên bản kiểm duyệt (CAS)"</dt>
-                                            <dd>{format!("v{version_display}")}</dd>
-                                            {entry_for_facts.map(|author| view! {
-                                                <dt>"Tác giả nhận xét"</dt>
-                                                <dd>{author}</dd>
-                                            })}
-                                        </dl>
+                                        <Stack gap=Space::S3>
+                                            <dl id="comment-facts" class="vk-admin-facts">
+                                                <dt>"Thuộc tác phẩm"</dt>
+                                                <dd><a class="vk-admin-code" href=format!("/moderation/works/{}", h.work_id)>{format!("Tác phẩm {}", crate::identity::short_id(&h.work_id))}</a></dd>
+                                                <dt>"Phiên bản kiểm duyệt (CAS)"</dt>
+                                                <dd>{format!("v{version_display}")}</dd>
+                                                {entry_for_facts.map(|author| view! {
+                                                    <dt>"Tác giả nhận xét"</dt>
+                                                    <dd>{author}</dd>
+                                                })}
+                                            </dl>
+                                            <crate::identity::ReferenceBlock id="comment-reference" list_id="comment-reference-list">
+                                                <crate::identity::ReferenceRow
+                                                    term="Mã nhận xét"
+                                                    copy_id="comment-copy-id"
+                                                    value=cid
+                                                />
+                                                <crate::identity::ReferenceRow
+                                                    term="Mã tác phẩm"
+                                                    copy_id="comment-copy-work-id"
+                                                    value=h.work_id.clone()
+                                                />
+                                            </crate::identity::ReferenceBlock>
+                                        </Stack>
                                     </Surface>
                                 </Stack>
                             </div>

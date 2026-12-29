@@ -2,6 +2,7 @@
 // case decisions, post-review unpublish/hide/OP-03 A restore, proactive corrections, appeals
 // & revision/comment history) against live `vink-app`, `vink-identity`, loopback `admin-host`,
 // and dedicated scratch PostgreSQL (`vink_admin_moderation_scratch_web`).
+import { narrowIdentity } from './admin-identity.mjs';
 import { checkTabs } from './visual-evidence.mjs';
 import { chooseAudience, sendToReview } from './editor-panel.mjs';
 import assert from 'node:assert/strict';
@@ -239,6 +240,8 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     '#880 AC-01: Staff moderation case detail negotiates application/protobuf with no-store',
   );
   await staffWire.close();
+  await checkCaseReferences(staff, caseA, 'work-case', check);
+  assert.ok(await staff.eval("document.querySelector('.vk-admin-case-meta').innerText.includes('…" + caseA.id.slice(-8) + "')"));
 
   await staff.eval('history.back()');
   await staff.waitFor(
@@ -299,6 +302,9 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     `document.querySelector('#work-case-version')?.textContent.trim() === 'v4' && document.querySelector('#work-case-notes')?.textContent.includes('đối chiếu thể loại')`,
     'staff2 saved internal note (v4)',
   );
+  assert.ok(await staff2.eval(`document.querySelector('#work-case-claimed-by').textContent === 'Bạn' &&
+    document.querySelector('#work-reference').textContent.includes('${principalAdmin2}') &&
+    !document.body.innerText.includes('${principalAdmin2}')`));
   await staff2.click('#work-case-release');
   await staff2.waitFor(
     `document.querySelector('#work-case-version')?.textContent.trim() === 'v5' && Boolean(document.querySelector('#work-case-claim'))`,
@@ -441,8 +447,13 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   // ---- AC-04: Work post-review unpublish (preserving author work) + Comment queue, A-12 deep
   //      link hide/OP-03 A restore, author-removed refusal, and MOD-12 self-recusal --------
   // Post-review unpublish on public workA:
-  await staff.goto(origin + `/moderation/works/${workA}`);
-  await staff.waitFor("Boolean(document.querySelector('#work-unpublish-btn'))", 'workA offers post-review unpublish');
+  await staff.goto(origin + `/moderation/cases/${caseA.id}`);
+  await staff.waitFor("Boolean(document.querySelector('#work-case-to-work'))", 'link from the closed case to workA');
+  assert.equal(await staff.eval("document.querySelector('#work-reference').open"), false);
+  await staff.click('#work-case-to-work');
+  await staff.waitFor(`location.pathname === '/moderation/works/${workA}' && Boolean(document.querySelector('#work-unpublish-btn'))`,
+    'workA offers post-review unpublish');
+  check(true, '#1445 open the work from its closed case without expanding references');
   await staff.click('#work-unpublish-btn');
   await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.', {
     title: 'Thu hồi bản đang công khai?', consequence: 'Tác giả vẫn giữ bài và bản nháp.', label: 'Lời nhắn gửi tác giả', max: 240,
@@ -685,6 +696,18 @@ function botFixture(source, level) {
   };
 }
 
+async function checkCaseReferences(page, item, scene, check) {
+  const nav = await page.eval(`(() => {
+    const link = document.getElementById('work-case-to-work');
+    return [link.pathname, link.getBoundingClientRect().width > 0, document.querySelector('#work-reference').open];
+  })()`);
+  assert.deepEqual(nav, ['/moderation/works/' + (item.work_id ?? item.work), true, false]);
+  await page.click('#work-reference summary');
+  assert.equal(await page.eval("document.querySelector('#work-case-id').textContent"), item.id);
+  await narrowIdentity(page, scene, '#work-reference', check);
+  await page.click('#work-reference summary');
+}
+
 async function caseLayout(page, state, target, check) {
   const failures = [];
   try {
@@ -762,6 +785,7 @@ async function botCases(staff, staff2, origin, source, check) {
   check(nodes.some(n => n.role?.value === 'button' && n.name?.value === 'Duyệt và công khai' &&
     n.description?.value.includes('bot đang bị đình chỉ') && n.properties.some(p => p.name === 'disabled' && p.value.value)),
     '#1292 AC-03: the disabled approval and its reason reach Chrome accessibility');
+  await checkCaseReferences(staff, first, 'bot-case', check);
   await caseLayout(staff, 'suspended', '#work-approval-block', check);
   await staff.eval("document.querySelector('#work-verdict-approve').focus()");
   await staff.key('ArrowRight');

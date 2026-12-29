@@ -17,6 +17,8 @@
       "handle": "ban-doc-thu",
       "standing": "active"
     },
+    "reporter_email": "ban-doc-thu@example.test",
+    "reporter_email_status": "verified",
     "details": "Thông tin bổ sung",
     "history": [
       {

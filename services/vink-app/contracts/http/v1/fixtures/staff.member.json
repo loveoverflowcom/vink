@@ -18,5 +18,7 @@
   ],
   "group_ids": [
     "33333333-3333-4333-8333-333333333333"
-  ]
+  ],
+  "verified_email": "thanh-vien-thu@example.test",
+  "email_status": "verified"
 }

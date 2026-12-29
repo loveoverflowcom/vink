@@ -80,6 +80,15 @@ message SystemStatus {
   StaffPosture staff = 3;
 }
 
+// State of a member's verified email resolved on demand from Identity (Staff Admin only).
+enum MemberEmailStatus {
+  MEMBER_EMAIL_STATUS_UNSPECIFIED = 0;
+  MEMBER_EMAIL_STATUS_VERIFIED = 1;
+  MEMBER_EMAIL_STATUS_ABSENT = 2;
+  MEMBER_EMAIL_STATUS_DELETED = 3;
+  MEMBER_EMAIL_STATUS_UNAVAILABLE = 4;
+}
+
 message Member {
   string principal_id = 1;
   string display_name = 2;
@@ -95,6 +104,9 @@ message Member {
   optional vink.product.common.v1.AvatarRef avatar = 11;
   // "member" or "bot" (principals.kind). Absent from older App responses.
   optional string account_kind = 12;
+  // Present only when email_status is MEMBER_EMAIL_STATUS_VERIFIED. Staff Admin only.
+  optional string verified_email = 13;
+  optional MemberEmailStatus email_status = 14;
 }
 
 message MemberPage {

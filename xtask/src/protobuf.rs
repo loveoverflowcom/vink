@@ -394,6 +394,15 @@ fn compile_prost_fds(
     let compile_result = (|| -> Result<BTreeMap<String, String>, String> {
         let mut config = prost_build::Config::new();
         config.out_dir(&tmp_dir);
+        // prost's derived Debug would include Staff credentials and verified email addresses,
+        // including through the enclosing page or report. Keep both ends of each wire identical.
+        let sensitive = [
+            ".vink.identity.rpc.v1.StaffMemberEmailsRequest",
+            ".vink.identity.rpc.v1.StaffMemberEmailEntry",
+            ".vink.staff.moderation.v1.Member",
+            ".vink.staff.reports.v1.StaffReportData",
+        ];
+        config.skip_debug(sensitive);
         config
             .compile_fds(fds.clone())
             .map_err(|e| format!("prost_build compile_fds ({provider_name}): {e}"))?;
@@ -409,7 +418,15 @@ fn compile_prost_fds(
                 if name.starts_with("google.") {
                     continue;
                 }
-                let body = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                let mut body = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                for message in sensitive {
+                    let (package, ty) = message[1..].rsplit_once('.').unwrap();
+                    if name == format!("{package}.rs") {
+                        body.push_str(&format!(
+                            "impl ::core::fmt::Debug for {ty} {{\n    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{\n        f.write_str(\"{ty}(<redacted>)\")\n    }}\n}}\n"
+                        ));
+                    }
+                }
                 generated.insert(name, format!("{GENERATED_HEADER}{body}"));
             }
         }

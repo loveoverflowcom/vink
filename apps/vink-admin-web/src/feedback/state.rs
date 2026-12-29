@@ -192,12 +192,9 @@ pub fn disposition_label(disposition: &str) -> String {
     }
 }
 
-pub fn short_id(raw: &str) -> String {
-    raw.chars().take(8).collect()
-}
-
 /// The object a content report points at, as a sentence (no reporter data).
 pub fn target_label(report: &StaffReportSummary) -> String {
+    use crate::identity::short_id;
     match (&report.comment_id, &report.work_id, report.observed_version) {
         (Some(comment), _, Some(v)) => {
             format!("Nhận xét {} · phiên bản đã thấy v{v}", short_id(comment))
@@ -445,6 +442,7 @@ mod tests {
             version,
             disposition: disposition.into(),
             actor_id: actor.into(),
+            actor: None,
             moderator_grant_id: None,
             reason: "lý do".into(),
             related_decision_version: None,
@@ -457,6 +455,9 @@ mod tests {
             report: summary_of("content_work", status, version),
             staff: StaffReportData {
                 reporter_id: "reporter".into(),
+                reporter: None,
+                reporter_email: None,
+                reporter_email_status: None,
                 details: None,
                 history,
             },

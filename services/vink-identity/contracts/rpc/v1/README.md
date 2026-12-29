@@ -259,6 +259,12 @@ App kiểm ghế trước khi gọi và đọc lại ghế cùng snapshot trả 
 Staff và chỉ trả subject của email đã xác minh trùng khớp, hoặc `null`. Cookie Product bị từ chối.
 [Fixture subject](fixtures/staff.member.subject.json).
 
+`POST /identity/v1/staff/members/emails` nhận `{credential,subject_ids}` (1–100 subject, tối đa 16 KiB) trên
+Unix socket của App. Identity xác minh credential Staff và trả `{items: [{subject_id,status,verified_email?}]}`
+theo lô bằng một truy vấn duy nhất, phân biệt `verified` / `absent` / `deleted`. `verified_email`
+chỉ xuất hiện khi `status = "verified"`. Lô rỗng hoặc quá 100 trả 400. Phiên sai mục đích hoặc hết hạn trả 403 `credential_rejected`. Tài khoản Staff bị khóa trả 403 `account_disabled`.
+[Fixture response](fixtures/staff.members.emails.response.json).
+
 ## Tài khoản mới theo ngày Việt Nam (#1034)
 
 `GET /identity/v1/statistics/accounts-created?from=2026-12-01&until=2026-12-04`

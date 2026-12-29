@@ -672,7 +672,6 @@ pub fn WorkCasePage() -> impl IntoView {
                 let is_claimant = viewer_pid().as_deref() == case.claimed_by.as_deref();
                 let is_open = case.state != "concluded";
                 let work_href = format!("/moderation/works/{}", case.work_id);
-                let work_href_card = work_href.clone();
                 let illustrated = !case.images.is_empty();
                 let review = super::snapshot::Review::new();
                 let bot = case.author_kind.as_deref() == Some("bot");
@@ -703,8 +702,8 @@ pub fn WorkCasePage() -> impl IntoView {
                 }
                 let notes = case.notes.clone();
                 let rev_for_facts = case.revision_id.clone().unwrap_or_else(|| "—".into());
-                let rev_short: String = rev_for_facts.chars().take(8).collect();
-                let case_short: String = case.id.chars().take(8).collect();
+                let rev_short = crate::identity::short_id(&rev_for_facts);
+                let case_short = crate::identity::short_id(&case.id);
                 let rev_for_history = case.revision_id.clone().unwrap_or_default();
                 let origin_pill_kind = match case.origin.as_str() {
                     "retries_exhausted" | "evaluator_uncertain" | "invalid_output" => "warn",
@@ -913,7 +912,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                                     {notes.into_iter().map(|n| view! {
                                                                         <li class="vk-admin-event">
                                                                             <div class="vk-admin-event__head">
-                                                                                <span class="vk-admin-code">{n.author_id}</span>
+                                                                                <span class="vk-admin-code">{crate::identity::short_id(&n.author_id)}</span>
                                                                                 <span class="vk-admin-event__time">
                                                                                     <Timestamp instant=n.created_at mode=TimeMode::Absolute />
                                                                                 </span>
@@ -969,7 +968,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                             <p class="vk-admin-summary">
                                                 "Thu hồi bản công khai cần lý do và độc lập với quyết định cho bản gửi; làm trên trang Tác phẩm."
                                             </p>
-                                            <a class="vk-admin-row" href=work_href_card>
+                                            <a id="work-case-to-work" class="vk-admin-row" href=work_href>
                                                 <span class="vk-admin-row__identity">
                                                     <span class="vk-admin-row__name">"Mở trang Tác phẩm"</span>
                                                     <span class="vk-admin-row__handle">"Xem bản đang công khai & sửa sai"</span>
@@ -986,26 +985,54 @@ pub fn WorkCasePage() -> impl IntoView {
                                     <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin ca">
                                         <Stack gap=Space::S3>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Label>"Thông tin ca"</Heading>
-                                            <dl id="work-facts" class="vk-admin-facts">
-                                                <dt>"Mã ca"</dt>
-                                                <dd class="vk-admin-code" id="work-case-id">{case.id.clone()}</dd>
+                                            <dl class="vk-admin-facts">
                                                 <dt>"Phiên bản ca (CAS)"</dt>
                                                 <dd id="work-case-version">{format!("v{}", case.version)}</dd>
                                                 <dt>"Người giữ ca"</dt>
                                                 <dd id="work-case-claimed-by">{
-                                                    case.claimed_by.clone().unwrap_or_else(|| "Chưa có ai nhận".into())
+                                                    match case.claimed_by.as_deref() {
+                                                        Some(_) if is_claimant => "Bạn".to_owned(),
+                                                        Some(id) => crate::identity::short_id(id),
+                                                        None => "Chưa có ai nhận".to_owned(),
+                                                    }
                                                 }</dd>
-                                                <dt>"Tác phẩm"</dt>
-                                                <dd>
-                                                    <a id="work-case-to-work" class="vk-admin-code" href=work_href>{case.work_id.clone()}</a>
-                                                </dd>
-                                                <dt>"Revision đang xét"</dt>
-                                                <dd class="vk-admin-code">{rev_for_facts}</dd>
                                                 <dt>"Phiên bản quyết định"</dt>
                                                 <dd>{format!("v{}", case.decision_version)}</dd>
-                                                <dt>"Digest bản gửi"</dt>
-                                                <dd class="vk-admin-code">{case.content_digest.clone().unwrap_or_else(|| "—".into())}</dd>
                                             </dl>
+                                            <crate::identity::ReferenceBlock id="work-reference" list_id="work-facts">
+                                                <crate::identity::ReferenceRow
+                                                    term="Mã ca"
+                                                    value_id="work-case-id"
+                                                    copy_id="work-copy-case-id"
+                                                    value=case.id.clone()
+                                                />
+                                                <crate::identity::ReferenceRow
+                                                    term="Tác phẩm"
+                                                    value_id="work-case-work-id"
+                                                    copy_id="work-copy-work-id"
+                                                    value=case.work_id.clone()
+                                                />
+                                                {case.claimed_by.clone().map(|id| view! {
+                                                    <crate::identity::ReferenceRow term="Mã người giữ ca" value=id />
+                                                })}
+                                                {case.notes.iter().enumerate().map(|(i, note)| view! {
+                                                    <crate::identity::ReferenceRow term=format!("Mã người ghi chú {}", i + 1) value=note.author_id.clone() />
+                                                }).collect_view()}
+                                                {case.revision_id.clone().map(|rev| view! {
+                                                    <crate::identity::ReferenceRow
+                                                        term="Revision đang xét"
+                                                        copy_id="work-copy-revision-id"
+                                                        value=rev
+                                                    />
+                                                })}
+                                                {case.content_digest.clone().map(|digest| view! {
+                                                    <crate::identity::ReferenceRow
+                                                        term="Digest bản gửi"
+                                                        copy_id="work-copy-digest"
+                                                        value=digest
+                                                    />
+                                                })}
+                                            </crate::identity::ReferenceBlock>
                                         </Stack>
                                     </Surface>
                                 </div>

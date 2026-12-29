@@ -2,6 +2,7 @@
 use super::api::wire_body;
 use super::auth::staff::{self, SensitiveOperation, StaffAdmin};
 use super::proto::{rfc3339, vink::staff::moderation::v1 as pb};
+use super::staff_emails::{self, MemberEmailStatus, ResolvedEmail};
 use super::wire::{
     FromProto, ToProto, WireBody, WireBodyRejection, Wired, required, required_uuid,
 };
@@ -60,9 +61,32 @@ struct Search {
     cursor: Option<String>,
     limit: Option<u8>,
 }
+
+/// Staff Admin projection of a member with on-demand email state from Identity.
+/// Intentionally omits `Debug` so verified email addresses are never printed accidentally.
+#[derive(Serialize)]
+struct MemberDto {
+    #[serde(flatten)]
+    member: store::Member,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified_email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    email_status: Option<MemberEmailStatus>,
+}
+
+impl MemberDto {
+    fn with_email(member: store::Member, email: ResolvedEmail) -> Self {
+        Self {
+            member,
+            verified_email: email.address,
+            email_status: Some(email.status),
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Page {
-    items: Vec<store::Member>,
+    items: Vec<MemberDto>,
     next_cursor: Option<String>,
 }
 
@@ -128,7 +152,7 @@ async fn members(
     } else {
         None
     };
-    let mut items = store::members(
+    let mut rows = store::members(
         state.vink.store().pool(),
         admin.principal,
         (!email_search).then(|| q.strip_prefix('@').filter(|s| !s.is_empty()).unwrap_or(q)),
@@ -137,12 +161,24 @@ async fn members(
         i64::from(limit) + 1,
     )
     .await?;
-    let more = items.len() > usize::from(limit);
-    items.truncate(usize::from(limit));
-    let next_cursor = items
+    let more = rows.len() > usize::from(limit);
+    rows.truncate(usize::from(limit));
+    let next_cursor = rows
         .last()
         .filter(|_| more)
         .map(|item| format!("{prefix}{}", item.principal_id.simple()));
+    let targets: Vec<_> = rows.iter().map(|m| m.principal_id).collect();
+    let mut emails =
+        staff_emails::resolve_for_staff_admin(&state, &parts, admin.principal, &targets).await?;
+    let items = rows
+        .into_iter()
+        .map(|member| {
+            let email = emails
+                .remove(&member.principal_id)
+                .unwrap_or_else(ResolvedEmail::unavailable);
+            MemberDto::with_email(member, email)
+        })
+        .collect();
     Ok(Wired(Page { items, next_cursor }))
 }
 
@@ -150,11 +186,23 @@ async fn member(
     State(state): State<AppState>,
     admin: StaffAdmin,
     Path(raw): Path<String>,
-) -> Result<Wired<store::Member>, ApiError> {
-    store::member(state.vink.store().pool(), admin.principal, principal(&raw)?)
+    request: Request,
+) -> Result<Wired<MemberDto>, ApiError> {
+    let (parts, _) = request.into_parts();
+    let member = store::member(state.vink.store().pool(), admin.principal, principal(&raw)?)
         .await?
-        .map(Wired)
-        .ok_or(ApiError::NotFound)
+        .ok_or(ApiError::NotFound)?;
+    let mut emails = staff_emails::resolve_for_staff_admin(
+        &state,
+        &parts,
+        admin.principal,
+        &[member.principal_id],
+    )
+    .await?;
+    let email = emails
+        .remove(&member.principal_id)
+        .unwrap_or_else(ResolvedEmail::unavailable);
+    Ok(Wired(MemberDto::with_email(member, email)))
 }
 
 pub(super) async fn list_groups(
@@ -372,23 +420,37 @@ async fn remove_seat(
     Ok(StatusCode::NO_CONTENT)
 }
 
-impl ToProto for store::Member {
+impl ToProto for MemberDto {
     type Proto = pb::Member;
 
     fn to_proto(&self) -> Self::Proto {
         pb::Member {
-            principal_id: self.principal_id.to_string(),
-            display_name: self.display_name.clone(),
-            handle: self.handle.clone(),
-            standing: self.standing.clone(),
-            admin_seat: self.admin_seat,
-            is_moderator: self.is_moderator,
-            appointment_id: self.appointment_id.map(|id| id.to_string()),
-            appointment_expires_at: self.appointment_expires_at.map(rfc3339),
-            grant_ids: self.grant_ids.iter().map(ToString::to_string).collect(),
-            group_ids: self.group_ids.iter().map(ToString::to_string).collect(),
-            avatar: self.avatar.as_ref().map(Into::into),
-            account_kind: Some(self.account_kind.as_str().to_owned()),
+            principal_id: self.member.principal_id.to_string(),
+            display_name: self.member.display_name.clone(),
+            handle: self.member.handle.clone(),
+            standing: self.member.standing.clone(),
+            admin_seat: self.member.admin_seat,
+            is_moderator: self.member.is_moderator,
+            appointment_id: self.member.appointment_id.map(|id| id.to_string()),
+            appointment_expires_at: self.member.appointment_expires_at.map(rfc3339),
+            grant_ids: self
+                .member
+                .grant_ids
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            group_ids: self
+                .member
+                .group_ids
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            avatar: self.member.avatar.as_ref().map(Into::into),
+            account_kind: Some(self.member.account_kind.as_str().to_owned()),
+            verified_email: self.verified_email.clone(),
+            email_status: self
+                .email_status
+                .map(|status| pb::MemberEmailStatus::from(status) as i32),
         }
     }
 }
@@ -543,6 +605,12 @@ mod tests {
             grant_ids: vec![grant_id],
             group_ids: vec![group_id],
         };
+        let member_dto = || {
+            MemberDto::with_email(
+                member(),
+                ResolvedEmail::verified("thanh-vien-thu@example.test".into()),
+            )
+        };
         let group = store::Group {
             group_id,
             name: "Nhóm thử".into(),
@@ -552,46 +620,52 @@ mod tests {
             "staff.members.page.json",
             "staff.members.page.pb",
             &Page {
-                items: vec![member()],
+                items: vec![member_dto()],
                 next_cursor: None,
             },
         );
-        assert_pair("staff.member.json", "staff.member.pb", &member());
+        assert_pair("staff.member.json", "staff.member.pb", &member_dto());
         assert_pair(
             "staff.member.deleted.json",
             "staff.member.deleted.pb",
-            &store::Member {
-                principal_id: Uuid::parse_str("22222222-2222-4222-8222-222222222222").unwrap(),
-                account_kind: crate::domain::principal::PrincipalKind::Member,
-                display_name: crate::application::profile::DELETED_AUTHOR_LABEL.into(),
-                handle: None,
-                avatar: None,
-                standing: "deleted".into(),
-                admin_seat: false,
-                is_moderator: false,
-                appointment_id: None,
-                appointment_expires_at: None,
-                grant_ids: vec![],
-                group_ids: vec![],
-            },
+            &MemberDto::with_email(
+                store::Member {
+                    principal_id: Uuid::parse_str("22222222-2222-4222-8222-222222222222").unwrap(),
+                    account_kind: crate::domain::principal::PrincipalKind::Member,
+                    display_name: crate::application::profile::DELETED_AUTHOR_LABEL.into(),
+                    handle: None,
+                    avatar: None,
+                    standing: "deleted".into(),
+                    admin_seat: false,
+                    is_moderator: false,
+                    appointment_id: None,
+                    appointment_expires_at: None,
+                    grant_ids: vec![],
+                    group_ids: vec![],
+                },
+                ResolvedEmail::deleted(),
+            ),
         );
         assert_pair(
             "staff.member.bot.json",
             "staff.member.bot.pb",
-            &store::Member {
-                principal_id: Uuid::parse_str("55555555-5555-4555-8555-555555555555").unwrap(),
-                account_kind: crate::domain::principal::PrincipalKind::Bot,
-                display_name: "Gợi Chuyện".into(),
-                handle: Some("goi-chuyen-bot1".into()),
-                avatar: None,
-                standing: "active".into(),
-                admin_seat: false,
-                is_moderator: false,
-                appointment_id: None,
-                appointment_expires_at: None,
-                grant_ids: vec![],
-                group_ids: vec![],
-            },
+            &MemberDto::with_email(
+                store::Member {
+                    principal_id: Uuid::parse_str("55555555-5555-4555-8555-555555555555").unwrap(),
+                    account_kind: crate::domain::principal::PrincipalKind::Bot,
+                    display_name: "Gợi Chuyện".into(),
+                    handle: Some("goi-chuyen-bot1".into()),
+                    avatar: None,
+                    standing: "active".into(),
+                    admin_seat: false,
+                    is_moderator: false,
+                    appointment_id: None,
+                    appointment_expires_at: None,
+                    grant_ids: vec![],
+                    group_ids: vec![],
+                },
+                ResolvedEmail::absent(),
+            ),
         );
         assert_eq!(
             to_value(&group).unwrap(),

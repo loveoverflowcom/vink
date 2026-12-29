@@ -19,6 +19,7 @@ use super::state::{
     case_queue_pill, comment_matches_filter,
 };
 use crate::api;
+use crate::identity::short_id;
 
 fn lookup_options() -> Vec<ChoiceOption> {
     vec![
@@ -27,10 +28,6 @@ fn lookup_options() -> Vec<ChoiceOption> {
         ChoiceOption::new("comment", "Nhận xét (lịch sử & hậu kiểm OP-03 A)"),
         ChoiceOption::new("appeal", "Phản đối tác phẩm"),
     ]
-}
-
-fn short_id(raw: &str) -> String {
-    raw.chars().take(8).collect()
 }
 
 fn tab_id(tab: QueueTab) -> String {

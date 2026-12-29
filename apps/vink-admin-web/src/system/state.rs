@@ -336,17 +336,6 @@ pub fn result_tone(raw: &str) -> &'static str {
     }
 }
 
-/// `0192f9c4…a7be`: enough of an identifier to recognise it.
-pub fn short_id(raw: &str) -> String {
-    let count = raw.chars().count();
-    if count <= 13 {
-        return raw.to_owned();
-    }
-    let head: String = raw.chars().take(8).collect();
-    let tail: String = raw.chars().skip(count - 4).collect();
-    format!("{head}…{tail}")
-}
-
 /// The role the source row recorded for the actor.
 pub fn actor_role_label(raw: &str) -> &str {
     match raw {

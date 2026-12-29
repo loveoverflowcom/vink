@@ -1117,13 +1117,40 @@ impl Flow<'_> {
             &[("Cookie", &staff.cookie())],
             None,
         )?;
-        members.expect("Staff exact verified email lookup", 200, &moderator)?;
-        if members.json()["items"].as_array().map(Vec::len) != Some(1)
-            || members.body.contains("@vi-du.vn")
-        {
-            return Err("Staff directory returned an incorrect or excessive projection".into());
+        // #1445 allows one verified address on the matching Admin row and profile.
+        // Do not echo either response body on failure.
+        let directory = members.json();
+        if members.status != 200 || directory["items"].as_array().map(Vec::len) != Some(1) {
+            return Err("Staff exact email lookup did not return one member".into());
         }
+        let member_path = format!("/api/v1/staff/members/{moderator}");
+        let profile = self.staff_call("GET", &member_path, &[("Cookie", &staff.cookie())], None)?;
+        let member = profile.json();
+        for (reply, row) in [(&members, &directory["items"][0]), (&profile, &member)] {
+            if reply.status != 200
+                || row["principal_id"] != moderator
+                || row["email_status"] != "verified"
+                || row["verified_email"] != "kiem.duyet@vi-du.vn"
+                || reply.body.matches("@vi-du.vn").count() != 1
+            {
+                return Err(
+                    "Staff email was missing, duplicated or attached to the wrong member".into(),
+                );
+            }
+        }
+        let denied = |flow: &Flow<'_>, cookie: String, status| -> Result<(), String> {
+            let reply = flow.staff_call("GET", &member_path, &[("Cookie", &cookie)], None)?;
+            if reply.status != status
+                || reply.body.contains("@vi-du.vn")
+                || reply.body.contains("verified_email")
+            {
+                return Err("Staff member profile was not private after a refused read".into());
+            }
+            Ok(())
+        };
+        denied(self, moderator_session.cookie(), 401)?;
         self.revoke_last_seat(&staff, &admin)?;
+        denied(self, staff.cookie(), 403)?;
         self.staff_state(&staff)?
             .expect("seat removed", 200, "ineligible")?;
         self.staff_automation(&staff)?.expect(
