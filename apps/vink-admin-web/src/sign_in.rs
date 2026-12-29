@@ -183,6 +183,11 @@ impl NativeField {
     }
 }
 
+/// How long the page's outgoing step fades before the next one takes its place. The matching
+/// animations live in `admin.css`.
+#[cfg(target_arch = "wasm32")]
+const STEP_LEAVE: std::time::Duration = std::time::Duration::from_millis(90);
+
 /// Page and dialog share the same workflow. Secrets stay in the native inputs until submit.
 #[component]
 pub fn TwoStepSignIn(
@@ -214,6 +219,46 @@ pub fn TwoStepSignIn(
     });
     let shell = dialog;
     let dialog = shell.is_some();
+    // The page slides between its two steps; the dialog swaps them in place. `None` until the
+    // first change, so opening the page is still.
+    let motion = RwSignal::new(None::<&'static str>);
+    let leaving = move || motion.get_untracked() == Some("leave");
+    #[cfg(target_arch = "wasm32")]
+    let leave_timeout = StoredValue::new_local(None::<TimeoutHandle>);
+    #[cfg(target_arch = "wasm32")]
+    on_cleanup(move || {
+        if let Some(handle) = leave_timeout.try_update_value(Option::take).flatten() {
+            handle.clear();
+        }
+    });
+    let show_step = move |next: Step, message: Option<String>| {
+        let show = move |message: Option<String>| {
+            if next != Step::Code {
+                expires.set(None);
+            }
+            step.set(next);
+            // A closed challenge belongs to the new step. The outgoing form is inert.
+            if message.is_some() {
+                error.set(message);
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
+        if !dialog {
+            let delayed_message = message.clone();
+            if let Ok(handle) = set_timeout_with_handle(
+                move || {
+                    motion.set(Some("enter"));
+                    show(delayed_message);
+                },
+                STEP_LEAVE,
+            ) {
+                motion.set(Some("leave"));
+                leave_timeout.set_value(Some(handle));
+                return;
+            }
+        }
+        show(message);
+    };
     let wrong_password = RwSignal::new(false);
     let report_failure = move |failure: Failure| {
         if dialog && failure.ends_session() {
@@ -271,7 +316,7 @@ pub fn TwoStepSignIn(
         current
     });
 
-    let can_submit = move || !pending.get_untracked() && !retry_wait.get_untracked();
+    let can_submit = move || !pending.get_untracked() && !retry_wait.get_untracked() && !leaving();
     let send_password = move || {
         if !can_submit() || (!dialog && !username.ready()) || !password.ready() {
             return;
@@ -321,18 +366,17 @@ pub fn TwoStepSignIn(
                 Ok(sent) => {
                     password.clear();
                     expires.set(Some(sent.expires_at));
-                    step.set(Step::Code);
+                    show_step(Step::Code, None);
                 }
                 Err(failure) => report_failure(failure),
             }
         });
     };
 
-    let reset_step = move || {
+    let reset_step = move |message| {
         code.clear();
         code_error.set(None);
-        expires.set(None);
-        step.set(Step::Password);
+        show_step(Step::Password, message);
     };
     let send_code = move || {
         if !can_submit() || !code.ready() {
@@ -368,18 +412,16 @@ pub fn TwoStepSignIn(
                     on_signed_in.run(());
                 }
                 Ok(_) => {
-                    reset_step();
-                    error.set(Some(Failure::Ineligible.message()));
+                    reset_step(Some(Failure::Ineligible.message()));
                 }
                 Err(Failure::Ineligible) if dialog => session.refused(&Failure::Ineligible),
                 Err(Failure::ChallengeClosed) if dialog => {
-                    reset_step();
+                    reset_step(None);
                     step.set(Step::Expired);
                     session.refresh();
                 }
                 Err(failure @ (Failure::ChallengeClosed | Failure::Ineligible)) => {
-                    reset_step();
-                    error.set(Some(failure.sign_in_message()));
+                    reset_step(Some(failure.sign_in_message()));
                 }
                 Err(Failure::CodeRejected) => {
                     code_error.set(Some(Failure::CodeRejected.sign_in_message()));
@@ -448,17 +490,19 @@ pub fn TwoStepSignIn(
 
     view! {
         <div class="vk-admin-sign-in" data-dialog=dialog.then_some("true")
+            data-motion=move || motion.get() inert=move || motion.get() == Some("leave")
             data-step=move || match step.get() {
                 Step::Password => "password",
                 Step::Code => "code",
                 Step::Expired => "expired",
             }>
-            <CompactStepper label="Tiến trình xác thực" first="Mật khẩu"
-                second="Mã email" on_second />
+            {dialog.then(|| view! {
+                <CompactStepper label="Tiến trình xác thực" first="Mật khẩu"
+                    second="Mã email" on_second />
+            })}
             {(!dialog).then(|| view! {
                 <div class="vk-admin-auth-heading">
                     <Heading level=HeadingLevel::H1>{title}</Heading>
-                    {expires_label}
                 </div>
             })}
             {move || error.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
@@ -524,30 +568,33 @@ pub fn TwoStepSignIn(
                     send_code();
                 }>
                     <Stack gap=Space::S4>
-                        <OtpField id=format!("{id}-code") label=if dialog { "Mã 6 chữ số" } else { "Mã email" } input_ref=code.node
-                            error=Signal::derive(move || code.ime_error().map(String::from).or_else(|| code_error.get())) mode
-                            described_by=expiry.with_untracked(|label| label.as_ref().map(|_| expires_id.get_value()))
-                            on_input=move |input: TextInput| {
-                                code.record_edit(input.composing);
-                                if !input.composing {
-                                    code_error.set(None);
-                                    if let Some(node) = code.node.get_untracked() {
-                                        let compact = compact_code(&input.value);
-                                        if compact != input.value { node.set_value(&compact); }
+                        <div class="vk-admin-auth-code">
+                            <OtpField id=format!("{id}-code") label=if dialog { "Mã 6 chữ số" } else { "Mã email" } input_ref=code.node
+                                error=Signal::derive(move || code.ime_error().map(String::from).or_else(|| code_error.get())) mode
+                                described_by=expiry.with_untracked(|label| label.as_ref().map(|_| expires_id.get_value()))
+                                on_input=move |input: TextInput| {
+                                    code.record_edit(input.composing);
+                                    if !input.composing {
+                                        code_error.set(None);
+                                        if let Some(node) = code.node.get_untracked() {
+                                            let compact = compact_code(&input.value);
+                                            if compact != input.value { node.set_value(&compact); }
+                                        }
                                     }
-                                }
-                            } />
-                        {dialog.then_some(expires_label)}
+                                } />
+                            {expires_label}
+                        </div>
                         {move || (dialog && code_error.get().is_some()).then(|| view! {
                             <Button id="reauth-restart" variant=ButtonVariant::Text state=secondary
-                                on_press=move |_| reset_step()>"Lấy mã mới"</Button>
+                                on_press=move |_| reset_step(None)>"Lấy mã mới"</Button>
                         })}
                         <div class="vk-admin-auth-actions vk-admin-auth-actions--code">
                             {(!dialog).then(|| view! { <Button id=format!("{id}-back") variant=ButtonVariant::Text
                                 leading=IconName::ArrowBack state=secondary
                                 on_press=move |_| {
+                                    if leaving() { return; }
                                     if !retry_wait.get_untracked() { error.set(None); }
-                                    reset_step();
+                                    reset_step(None);
                                 }>"Quay lại"</Button> })}
                             {cancel()}
                             <Button id=format!("{id}-code-submit") kind=ButtonKind::Submit state=state

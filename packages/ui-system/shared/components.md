@@ -499,7 +499,7 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
 ### Chỉ báo hai bước và mã dùng một lần (#951)
 
 - `CompactStepper` biểu diễn hai bước có tên do caller cấp. Danh sách có tên truy cập,
-  đúng một `aria-current="step"` và dấu kiểm trang trí cho bước đã qua. Vị trí hai
+  đúng một `aria-current="step"` và dấu kiểm trang trí cho bước đã qua. Số của bước chưa tới dùng nền tonal, không viền. Vị trí hai
   nhãn giữ ổn định khi đổi bước. Form sở hữu chuyển bước và focus.
 - `OtpField` dùng cùng label, lỗi, chế độ nhập và token của Underline. Sáu vạch
   trang trí nằm dưới một native input `inputmode="numeric"`,

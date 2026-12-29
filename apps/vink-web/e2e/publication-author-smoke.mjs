@@ -398,6 +398,8 @@ async function adminSignIn(page, prefix, account, ctx) {
 
 async function adminAuthLayout(page, check, step) {
   await page.send('Page.bringToFront');
+  // The code step slides in from the right; measure it once it rests.
+  await page.eval("Promise.allSettled(document.querySelector('.vk-admin-sign-in').getAnimations().map(animation => animation.finished))");
   const failures = [];
   for (const theme of ['light', 'dark']) {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
@@ -410,7 +412,7 @@ async function adminAuthLayout(page, check, step) {
         const layout = await page.eval(`(() => {
           const form = document.querySelector('.vk-admin-sign-in');
           const panel = document.querySelector('.vk-admin-auth-panel');
-          const current = form.querySelector('[aria-current="step"]');
+          const heading = form.querySelector('h1');
           const controls = [...form.querySelectorAll('input, button')];
           const fits = controls.every(node => {
             const rect = node.inputMode === 'numeric'
@@ -424,7 +426,8 @@ async function adminAuthLayout(page, check, step) {
           return {
             fits: document.documentElement.scrollWidth <= innerWidth && fits,
             formGap: Math.abs(gap - rootSize * 1.25) < 0.5,
-            phase: current?.textContent.trim().endsWith(${JSON.stringify(step === 'password' ? 'Mật khẩu' : 'Mã email')}),
+            phase: form.dataset.step === '${step}' && !form.querySelector('.vk-ui-compact-stepper') &&
+              heading?.textContent.trim() === ${JSON.stringify(step === 'password' ? 'Đăng nhập quản trị' : 'Nhập mã email')},
             borderless: getComputedStyle(panel).borderTopWidth === '0px',
           };
         })()`);
@@ -622,8 +625,9 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     return code.inputMode === 'numeric' && code.autocomplete === 'one-time-code' &&
       code.form.querySelectorAll('input').length === 1 &&
       code.parentElement.querySelectorAll('.vk-ui-otp__indicators > span').length === 6 &&
-      /^Hết hạn lúc [0-2]\\d:[0-5]\\d$/.test(document.querySelector('#staff-sign-in-expires').textContent);
-  })()`), 'OTP has one native input, six visual positions and a projected local expiry');
+      /^Hết hạn lúc [0-2]\\d:[0-5]\\d$/.test(document.querySelector('#staff-sign-in-expires').textContent) &&
+      document.querySelector('#staff-sign-in-expires').getBoundingClientRect().top >= code.parentElement.getBoundingClientRect().bottom;
+  })()`), 'OTP has one native input, six visual positions and a projected local expiry below them');
   await adminAuthLayout(first, check, 'code');
   await first.click('#staff-sign-in-code-submit');
   check(completionRequests() === 0 && await first.eval(`document.querySelector('#staff-sign-in-code')
