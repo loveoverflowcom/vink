@@ -196,7 +196,14 @@ pub(super) fn ProfileSocial(
     if is_bot && is_moderator {
         leptos::logging::warn!("Conflicting profile projection: bot with Moderator role");
     }
-    let is_moderator = is_moderator && !is_bot && !pen_name.trim().is_empty();
+    // A single erased slot keeps both SVG views out of the enclosing SSR stack frame.
+    let badge = if is_bot {
+        Some(view! { <vink_ui::BotBadge profile=true /> }.into_any())
+    } else if is_moderator && !pen_name.trim().is_empty() {
+        Some(view! { <vink_ui::ModeratorBadge profile=true /> }.into_any())
+    } else {
+        None
+    };
     let bio = if is_bot && bio.as_deref().is_none_or(|text| text.trim().is_empty()) {
         Some("Tài khoản tự động. Mỗi bài đều có người duyệt trước khi đăng.".into())
     } else {
@@ -268,8 +275,7 @@ pub(super) fn ProfileSocial(
           <div class="vk-author-identity__name">
             <div class="vk-author-identity__name-row">
                 <h1 id="author-profile-heading" class="vk-ui-identity-name" tabindex="-1">{pen_name.get_value()}</h1>
-                {is_bot.then(|| view! { <vink_ui::BotBadge profile=true /> })}
-                {is_moderator.then(|| view! { <vink_ui::ModeratorBadge profile=true /> })}
+                {badge}
             </div>
             <p class="vk-ui-identity-handle"><span data-nosnippet="">{display_handle}</span></p>
           </div>
@@ -284,6 +290,7 @@ pub(super) fn ProfileSocial(
           </Show>
         </header>
     }
+    .into_any()
 }
 
 #[component]
