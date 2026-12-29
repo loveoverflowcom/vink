@@ -14,6 +14,23 @@
 
 Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) **PENDING** ghi projection và guard thủ công đã triển khai; không chốt autosave, không thay D-04. `@r2` (**PENDING**) thay riêng quy ước hiển thị clean.
 
+## Tự lưu trên Product Web (#1436)
+
+[WR-01 và WR-02](README.md#wr-01) áp dụng cho cả nháp mới và nháp đã có.
+[Đề xuất r5](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r5.toml) vẫn **PENDING**.
+
+- **CHOICE-02** dùng một mốc 3 giây kể từ lần gõ, ghép dấu xong hoặc đổi lựa chọn cuối.
+  Chọn chủ đề rồi gõ tiếp sẽ lùi cả lần ghi thẻ. Mỗi phần chỉ gửi khi đã đổi và có tối đa một
+  yêu cầu đang chờ. Phản hồi chỉ xác nhận dữ liệu đã gửi. Không thay nội dung hay con trỏ của CodeMirror.
+- **CHOICE-01** tiếp tục khi trình duyệt báo có mạng. Khi có mạng nhưng mất phản hồi hoặc máy chủ
+  tạm lỗi, tự thử sau 4 giây rồi 12 giây, sau đó dừng. Luôn cho tác giả thử lại chủ động.
+  Đọc đúng nháp hoặc thẻ trước khi gửi lại. Phiên bản vẫn như cũ thì ghi có điều kiện.
+  Phiên bản kế tiếp khớp dữ liệu đã gửi thì ghi nhận phần đó, giữ phần sửa mới hơn.
+  Khác nữa thì xử lý xung đột. Không tự thử lại lỗi quyền, từ chối hay xung đột.
+- **Bàn viết** bỏ qua mốc 3 giây, chờ cả hai phần được xác nhận rồi chuyển trang.
+  Giữ hộp thoại khi không thể lưu hết và với các lối ra khác. Đóng tab vẫn có cảnh báo.
+  Không có bản khôi phục bền vững trên máy. Không lệnh lưu nháp nào tự tạo bản gửi duyệt.
+
 ## Lần lưu đầu trên Product Web (#1425)
 
 [Lựa chọn trước khi gõ](writing-outline-layout.md#a-tùy-chọn-trước-khi-gõ-w32) được giữ trong `DraftSession`.

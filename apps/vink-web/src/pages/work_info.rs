@@ -37,6 +37,7 @@ pub fn WorkInfo(
     session: RwSignal<DraftSession>,
     labels: RwSignal<TagLabels>,
     #[prop(into)] on_save: Callback<()>,
+    on_edit: Callback<()>,
     tag_load: RwSignal<TagLoad>,
 ) -> impl IntoView {
     let work_id = StoredValue::new(work_id);
@@ -120,7 +121,11 @@ pub fn WorkInfo(
     let edit = move |change: &dyn Fn(&mut TagSession)| {
         session.update(|s| {
             if let Some(tags) = s.tags.as_mut() {
+                let before = tags.edits();
                 change(tags);
+                if before != tags.edits() {
+                    on_edit.run(());
+                }
             }
         });
     };

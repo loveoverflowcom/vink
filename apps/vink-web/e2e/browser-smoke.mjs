@@ -43,6 +43,7 @@ import { markdownReader } from './markdown-reader-smoke.mjs';
 import { publicStorage, storageReopened } from './public-storage-smoke.mjs';
 import { deskReturn, draftPagination } from './draft-pagination-smoke.mjs';
 import { authorWorks } from './author-works-smoke.mjs';
+import { Wire } from './page-wire.mjs';
 import { editorAutosave, holdEditorDebounce } from './editor-autosave.mjs';
 import { editorWriting } from './editor-writing-smoke.mjs';
 import { editorImages, firstDraftImages, imagesClosed } from './editor-images-smoke.mjs';
@@ -3394,8 +3395,8 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
       : `document.documentElement.dataset.theme = ${JSON.stringify(priorTheme)}`);
   }
   await assertBrandPlacement(page);
-  await page.click('.vk-editor-heading__back');
-  await page.waitFor(`location.pathname === '${editorPath}' && document.querySelector('[data-testid=leave-editor]').open`, 'mobile editor’s Bàn viết link uses the same leave guard');
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === '${editorPath}' && document.querySelector('[data-testid=leave-editor]').open`, 'mobile history Back uses the leave guard');
   await page.key('Escape');
   await page.waitFor(selectionAfterEscape, 'selection restored after mobile Escape');
   await page.viewport(1280);
@@ -4213,20 +4214,27 @@ async function draftDashboard(page) {
   await page.eval("document.querySelector('#create-draft').click(); document.querySelector('#create-draft')?.click()");
   await page.waitFor(EDITOR_READY, 'local editor opens');
   check(gate.postCount === postsBefore, 'opening twice creates no server draft');
-  await page.typeInBody('# Mưa đầu mùa');
+  await page.typeInBody('# Mưa đầu');
   const lost = await gate.next('posts');
   gate.dropAck = true;
   await page.send('Fetch.continueRequest', { requestId: lost });
   await page.waitStatus('failed');
   check(gate.droppedStatus === 201 && gate.postCount === postsBefore + 1, 'the real first write committed but lost its response');
-  await page.click('#save');
-  await page.send('Fetch.continueRequest', { requestId: await gate.next('posts') });
-  await page.waitStatus('saved');
+  const resumed = new Wire(page);
+  await page.typeInBody(' mùa');
+  await page.waitStatus('saved', 'the first write recovers without replaying POST');
+  const recovered = await page.eval("location.pathname.split('/').pop()");
+  page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== resumed.listener);
+  const reconciled = await page.draft(recovered);
+  check(resumed.count('GET', '/drafts/' + recovered) === 1 &&
+    resumed.count('PUT', '/drafts/' + recovered) === 1 &&
+    reconciled.version === 2 && reconciled.document.source === '# Mưa đầu mùa',
+    'GET confirms the original POST before one conditional update of the newer text');
   await page.click('.vk-editor-heading__back');
   await page.waitFor("document.querySelector('.vk-draft-row__link')", 'back to the saved draft');
   const after = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const created = after.filter(id => !before.includes(id));
-  check(created.length === 1 && gate.postCount === postsBefore + 2, 'retry reconciles one durable work');
+  check(created.length === 1 && created[0] === recovered && gate.postCount === postsBefore + 1, 'readback reconciles one durable work without replaying POST');
   check(await page.eval(`!!document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}/read"]')`), 'reconciled draft is an ordinary row');
   const editorLink = '.vk-draft-row__link[href="/desk/' + created[0] + '/read"]';
   for (const [width,height] of [[768,1024], [360,800], [390,844]]) {
@@ -4260,7 +4268,7 @@ async function draftDashboard(page) {
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('.vk-draft-row__link')`, 'return to dashboard');
   check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}/read"] .vk-draft-row__title').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
-  check((await (await fetch(args.base+'/api/v1/drafts/'+created[0])).json()).version===2, 'the real saved DTO version/CAS still advances without a visible version');
+  check((await (await fetch(args.base+'/api/v1/drafts/'+created[0])).json()).version === reconciled.version + 1, 'the real saved DTO version/CAS still advances without a visible version');
   // The same real row opens by keyboard and by a browser touch event, without a
   // second nested target or a tooltip/disclosure needed to read its full title.
   await page.viewport(390);
@@ -5301,7 +5309,7 @@ async function editorChrome(page) {
   const deadline = Date.now() + 10000;
   while (!heldRead && Date.now() < deadline) await sleep(50);
   check(heldRead !== null, 'reconciliation GET is pending before navigation');
-  await page.click('.vk-editor-heading__back');
+  await page.click('#navigation-primary a[href="/desk"]');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave while reconciliation is pending');
   await page.click('#leave-save');
   await setEditorScene(page, shortScene);
@@ -5324,7 +5332,7 @@ async function editorChrome(page) {
   await page.waitFor(EDITOR_READY, 'draft for save-and-leave after ACK');
   await page.typeInBody('Chữ đang chờ xác nhận.');
   await gate.enable();
-  await page.click('.vk-editor-heading__back');
+  await page.eval('history.back()');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave while unsaved');
   const openLeave = `document.querySelector('#leave-editor')?.open`;
   await leaveActionScene(page, shortScene, 'unsaved', conflictChoices);
@@ -5349,7 +5357,7 @@ async function editorChrome(page) {
   await page.typeInBody(' ACK sau khi rời bản cũ.');
   await page.eval(`document.querySelector('#save').focus()`); await page.key('Enter');
   const disposedAck = await disposedGate.next();
-  await page.click('.vk-editor-heading__back');
+  await page.eval('history.back()');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave with committed response held');
   await page.click('#leave-discard');
   await page.waitFor(`location.pathname==='/desk' && document.querySelector('#create-draft')`, 'disposed old editor');
@@ -5515,8 +5523,8 @@ async function writingFocusLayout(page) {
       paper: document.querySelector('#editor-paper').getBoundingClientRect().toJSON(), width: innerWidth,
       focus: document.querySelector('#editor-focus-toggle').getAttribute('aria-pressed'),
       chrome: ['#navigation', '#editor-markdown-toolbar', '#work-options'].map(s => document.querySelector(s)?.checkVisibility())})`)));
-  await page.click('#back-to-desk');
-  await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
+  await page.eval('history.back()');
+  await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown on history Back');
   await page.key('Escape');
   await page.waitFor("!document.querySelector('#leave-editor').open", 'stay on the same paper');
   await page.click(toggle);
@@ -6372,6 +6380,7 @@ async function draftTags(page, workId) {
   await page.goto(`${args.base}${editorPath}`);
   page.cdp.listeners = page.cdp.listeners.filter((item) => item !== acceptUnload);
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor with tags');
+  await holdEditorDebounce(page);
   const textVersion = (await page.draft(workId)).version;
   check((await tagStatus(page)) === 'saved' && (await page.status()) === 'saved' && await page.eval(SAVE_SILENT), 'a draft without tags starts saved and silent');
   const html = await (await fetch(`${args.base}${editorPath}`)).text();
@@ -6501,7 +6510,7 @@ async function draftTags(page, workId) {
   await page.eval("document.querySelector('#work-tags-query').select()");
   await chooseTopicByKeyboard(page, 'Đô thị');
   await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 2`, 'Enter chose the focused match');
-  check(puts === 0, 'choosing tags does not save by itself');
+  check(puts === 0, 'choosing tags does not write before the idle deadline');
   check(await page.eval(view) && (await page.body()) === bodyBefore, 'tag edits kept the same EditorView and text');
 
   // A refusal belongs to the submitted chips. Respond after the author removes the
@@ -6546,6 +6555,7 @@ async function draftTags(page, workId) {
   await page.eval(`window.__vinkBeforeReload = true`);
   await page.send('Page.reload');
   await page.waitFor(`window.__vinkBeforeReload === undefined && ${EDITOR_READY} && ${TAGS_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor after reload');
+  await holdEditorDebounce(page);
   await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 2`, 'tags restored');
   check((await chipLabels(page)).join() === 'Ký ức,Đô thị' && await page.eval(`document.querySelector('#work-tags-form-select').selectedOptions[0].textContent.trim() === 'Tản văn'`), 'reload shows the confirmed tags');
 
@@ -6568,6 +6578,7 @@ async function draftTags(page, workId) {
   await page.eval(`window.__vinkBeforeReload = true`);
   await page.send('Page.reload');
   await page.waitFor(`window.__vinkBeforeReload === undefined && ${EDITOR_READY} && ${TAGS_READY} && document.documentElement.dataset.hydrated === 'true'`, '1012: editor after reload');
+  await holdEditorDebounce(page);
   await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
   check(await page.eval(`!document.querySelector('#editor-panel-content').open
     && document.querySelector('#work-options').dataset.viewport === 'desktop'
@@ -6594,7 +6605,13 @@ async function draftTags(page, workId) {
   check(other === 200, 'another tab saved tags version 3');
   await page.click('#work-tags-theme-0-remove');
   await waitTagStatus(page, 'unsaved');
-  check((await page.eval(`document.querySelector('[data-testid=save-status]').textContent`)) === 'Chưa lưu', 'toolbar truthfully distinguishes saved text with unsaved tags');
+  check(await page.status() === 'unsaved' && await page.eval(`
+    document.querySelector('[data-testid=save-status]').textContent === '' &&
+    document.querySelector('#save')?.textContent === 'Lưu' &&
+    document.querySelector('[data-testid=tag-status]')?.textContent === 'Chưa lưu thẻ'`),
+    'the toolbar stays quiet while the panel still distinguishes unsaved tags from saved text');
+  await page.waitFor(`document.querySelector('[data-testid=save-status]').textContent === 'Chưa lưu'`,
+    'blocked tag autosave surfaces Chưa lưu after the quiet grace', 9000);
   // Removing a chip restores focus in the next frame. Finish that interaction before
   // moving to the toolbar, then hold the request to observe focus before the 409.
   await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -6661,11 +6678,12 @@ async function draftTags(page, workId) {
   await page.click('#work-tags-theme-1-remove');
   check((await chipLabels(page)).join() === 'Đô thị', 'the author restored the old selection while saving');
   await page.click('.vk-editor-heading__back');
-  await page.waitFor(`document.querySelector('[data-testid=leave-editor]')?.open`, 'the pending tag save holds navigation even after restoring the old selection');
-  await page.click('#leave-save');
+  check(!await page.dialogOpen('leave-editor') && await page.eval('location.pathname') === editorPath,
+    'the pending tag save holds navigation silently even after restoring the old selection');
   await responses.fail(lost);
   await responses.disable();
   await waitTagStatus(page, 'failed', 'unconfirmed tag save');
+  await page.waitFor(`document.querySelector('#leave-editor').open`, 'lost tag acknowledgement opens the existing dialog');
   check((await page.eval(`document.querySelector('[data-testid=save-status]').textContent`)) === 'Chưa rõ đã lưu', 'the toolbar says the text is saved and tag save is unconfirmed');
   stored = await draftTagsOf(page, workId);
   check(stored.version === 5, 'the dropped answer belonged to a committed save');
@@ -6680,16 +6698,14 @@ async function draftTags(page, workId) {
   await page.click('#tags-retry');
   await waitTagStatus(page, 'unsaved', 'reconciled version with a newer local selection');
   stored = await draftTagsOf(page, workId);
-  check(stored.version === 5 && stored.themes.map((t) => t.label).join() === 'Đô thị,Gia đình', 'the retry reconciled through 409 without writing again');
+  check(stored.version === 5 && stored.themes.map((t) => t.label).join() === 'Đô thị,Gia đình', 'the retry reconciled through GET without writing again');
   check((await chipLabels(page)).join() === 'Đô thị' && (await page.draft(workId)).version === textVersion, 'reconciliation keeps the newer selection and leaves the text untouched');
 
   // Text and tags together: leaving waits for both confirmations.
   await page.typeInBody(' Cùng thẻ.');
   await waitTagStatus(page, 'unsaved');
   await page.click('.vk-editor-heading__back');
-  await page.waitFor(`document.querySelector('[data-testid=leave-editor]').open`, 'leave dialog for text and tags');
-  check((await page.eval(`document.querySelector('#leave-editor-context').textContent`)).includes('Chữ và thẻ'), 'the dialog names both parts');
-  await page.click('#leave-save');
+  check(!await page.dialogOpen('leave-editor'), 'Bàn viết flushes both parts without asking');
   await page.waitFor(`location.pathname === '/desk'`, 'left after both saves');
   stored = await draftTagsOf(page, workId);
   const text = await page.draft(workId);
@@ -8136,7 +8152,7 @@ try {
   else if (args.phase === 'desk') await deskPhase(page);
   else if (args.phase === 'editor') {
     await editorPhase(page);
-    await editorAutosave(page, {base: args.base, check, openPage: () => openPage(cdp), SaveGate, sleep});
+    await editorAutosave(page, {base: args.base, check, openPage: () => openPage(cdp), SaveGate, sleep, openTopicPicker});
   }
   else if (args.phase === 'editor-format') await editorFormatPhase(page);
   else if (args.phase === 'restart-prepare') await prepareRestartPhase(page);

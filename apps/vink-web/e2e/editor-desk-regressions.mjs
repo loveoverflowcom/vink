@@ -109,7 +109,7 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.key('s', page.mod);
   await page.waitFor("document.querySelector('[data-testid=save-status]').textContent.includes('Chưa có nội dung')", 'empty save gives a hint');
   await page.typeInBody('#  ');
-  await new Promise(r => setTimeout(r, 1800));
+  await new Promise(r => setTimeout(r, 3250));
   check(await page.eval("fetch('/api/v1/drafts').then(r=>r.json()).then(d=>d.drafts.length===0)"),
     '#1189 neither the placeholder nor an empty H1 creates a draft');
   check(await page.eval(cleanExit), 'empty heading stays clean after the autosave delay');
@@ -157,6 +157,7 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.key('Enter');
   await page.waitFor("document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'", 'local topic');
   await page.key('Escape');
+  await new Promise(resolve => setTimeout(resolve, 3250));
   await page.key('s', page.mod);
   await page.click('.vk-editor-heading__back');
   await page.waitFor("document.querySelector('#leave-editor[open] #leave-stay')", 'local tags hold leave');
@@ -173,7 +174,7 @@ export async function firstDraftFormat(page, { args, check }) {
     document.querySelector('.vk-local-tags') && !document.querySelector('#publication')`), 'typing changes the hint and offers a private save');
   await page.capture('draft-options-dirty-' + theme, {requiredTargets: ['.vk-options-preview', '#save']});
   await page.eval("window.__restoreEditorClock(); document.documentElement.dataset.text = '200'");
-  await page.click('.vk-editor-heading__back');
+  await page.click('#navigation-primary a[href="/desk"]');
   await page.waitFor("document.querySelector('#leave-editor[open] #leave-save:enabled')", 'real unsaved title offers save and leave');
   await checkLeaveTone(page, check, true, false);
   await page.capture('leave-unsaved-' + theme, {requiredTargets: ['#leave-close', '#leave-discard', '#leave-save']});

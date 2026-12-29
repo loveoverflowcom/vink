@@ -39,8 +39,8 @@ Hai câu OPEN của issue được chọn bằng bằng chứng cục bộ; chi 
 | --- | --- | --- |
 | CHOICE-01 bố cục | **A**: mục “Thông tin tác phẩm” inline sau trang viết, không lớp phủ | Danh mục cần nhóm/mô tả dài/nhiều facet: panel/sheet bằng `OverlayLayer` hiện có |
 | CHOICE-02 ranh giới | **A**: composition `TagSelector`/`TagChip` trong `vink-patterns`, ghép primitive có sẵn; không primitive/token mới | Combobox `aria-activedescendant` hoặc chọn nhiều nơi khác cần cùng ngữ nghĩa bàn phím: admit primitive vào `ui-system` với vectors |
-| Lưu | Một nút **Lưu** (và Ctrl/Cmd+S) gửi phần đã đổi: thẻ nếu thẻ đổi, chữ nếu chữ đổi; không đổi gì thì lưu chữ như trước | Có autosave: autosave chỉ chữ, thẻ vẫn lưu theo ý định rõ |
-| Đối soát mất ACK | Gửi lựa chọn hiện tại với `expected_version` cũ. Nhận version từ `409` nếu thẻ đang lưu bằng lựa chọn vừa gửi, hoặc bằng một lựa chọn chưa rõ kết quả và version chỉ tăng đúng một. Các trường hợp còn lại cần tác giả xử lý xung đột | Owner cần chứng từ lệnh chính xác (receipt) |
+| Lưu | Product Web tự lưu chữ và thẻ theo [WR-01](../writing/README.md#wr-01). Nút **Lưu** và Ctrl/Cmd+S chỉ gửi phần đã đổi | Thay đổi hợp đồng lưu từng phần |
+| Đối soát mất ACK | Đọc lại thẻ trước. Chỉ gửi lại khi phiên bản và lựa chọn đã xác nhận còn nguyên. Nếu phiên bản chỉ tăng đúng một và khớp lựa chọn đã gửi, ghi nhận phần đó. Các trường hợp còn lại cần tác giả xử lý xung đột | Owner cần chứng từ lệnh chính xác (receipt) |
 | Gợi ý | Chỉ hỏi khi giá trị đã commit (không trong composition) và không trống; mỗi request có generation, câu trả lời phải cùng generation **và** `query` echo đúng chuỗi đã gửi | Đo thấy cần debounce/cancel fetch |
 | Nhãn của ID trong `409` | Từ dữ liệu tab đã đọc (thẻ nháp, danh mục, gợi ý); ID chưa đọc hiện “Thẻ chưa tải được tên”, không đoán | Thẻ tạo sau khi mở trang thường gặp: đọc lại `GET …/tags` khi xung đột |
 | Giới hạn ở client | Chặn thêm chủ đề thứ 4 và thẻ trùng như projection; server vẫn là authority (`too_many_themes` vẫn được xử lý) | — |
@@ -78,7 +78,7 @@ lần lưu thẻ treo thành “chưa xác nhận”, không treo mãi.
   nút Lưu tránh tình huống tác giả bấm Lưu, thấy “Đã lưu” của chữ rồi rời trang mất thẻ. Trạng thái
   toolbar gộp nhưng gọi tên phần thẻ (“Thẻ chưa lưu được.”, “Chưa xác nhận lưu thẻ.”); mục Thông tin tác
   phẩm có trạng thái riêng của thẻ.
-- **Đối soát bằng trạng thái đang lưu.** Lưu lại sau lỗi dùng cùng `expected_version`. Khi version
+- **Đối soát bằng trạng thái đang lưu.** Đọc lại trước khi dùng cùng `expected_version`. Khi version
   chỉ tăng một và thẻ đang lưu bằng lựa chọn chưa rõ kết quả, lần lưu đó có thể đã thành công.
   Trả về lựa chọn cũ trong lúc đang lưu hoặc mất ACK vẫn giữ guard cho tới khi đối soát hoặc tác giả
   xác nhận rời trang.
@@ -91,13 +91,13 @@ lần lưu thẻ treo thành “chưa xác nhận”, không treo mãi.
    chữ qua composition, controller hỏi gợi ý cho `hồi` khi composition xong; “Ký ức · qua tên “Hồi ức”” hiện
    ra; bấm thì controller thêm vào `TagSession` và xóa ô tìm. Trạng thái: “Chưa lưu thẻ”. Bấm Lưu: chỉ thẻ
    được gửi với version 1; server ghi version 2 (domain kiểm facet/≤3/retired dưới khóa); ACK trùng ticket →
-   “Đã lưu thẻ”. Bản công khai không đổi.
+   ẩn nhãn trạng thái. Bản công khai không đổi.
 2. **Đang lưu lại chọn thẻ khác.** Request version 1 đang bay; tác giả thêm “Gia đình”. ACK version 2 về
    cho lựa chọn cũ: `saved` = lựa chọn cũ, lựa chọn trên trang khác → vẫn “Chưa lưu thẻ”, lần lưu sau gửi
-   version 2. Nếu ACK mất: “Chưa xác nhận lưu thẻ”, “Thử lại” gửi lựa chọn hiện tại với version 1; server
-   trả `409` version 2 kèm lựa chọn cũ đã gửi → nhận version 2, lựa chọn mới vẫn chưa lưu. Nếu server
+   version 2. Nếu ACK mất: “Chưa xác nhận lưu thẻ”, đọc lại bằng `GET`. Nếu máy chủ trả
+   version 2 kèm lựa chọn cũ đã gửi thì nhận version 2, lựa chọn mới vẫn chưa lưu. Nếu server
    đã lên version 3 và chỉ khớp lựa chọn cũ, editor hiện xung đột để tác giả chọn.
-3. **Chọn thẻ nhưng chưa lưu rồi bấm rời editor.** `NavigationGuard` hỏi `LeaveGuard`; `DraftSession` có
+3. **Chọn thẻ rồi rời editor.** Bấm Bàn viết thì chờ lưu xong rồi đi. Với các lối khác, `NavigationGuard` hỏi `LeaveGuard`; `DraftSession` có
    thẻ chưa xác nhận nên giữ điều hướng: “Thẻ đã chọn chưa được máy chủ xác nhận…”. “Lưu và rời trang”
    bắt đầu đúng phần thiếu (chỉ thẻ, hoặc chữ + thẻ, không gửi trùng phần đang bay) và chờ mọi ACK; một phần
    lỗi thì ở lại với thông báo của phần đó. “Bỏ thay đổi” luôn có trong hộp thoại và rời ngay; nút đóng X giữ tác giả lại.

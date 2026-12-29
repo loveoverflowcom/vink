@@ -150,7 +150,7 @@ Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 th�
 ## Bản mẫu khác sản phẩm, đừng chép
 
 - Bảng bên trong mẫu rộng 320 px. Lưới sản phẩm hiện dùng cột 17rem, nới tới 19rem. Giữ lưới sản phẩm, trừ khi có quyết định riêng.
-- Tự lưu trong mẫu là 1,5 giây để thử cho nhanh. Sản phẩm giữ nhịp và chữ trạng thái hiện hành (#593, #1009).
+- Product Web tự lưu sau 3 giây kể từ lần gõ hoặc đổi Dạng bài, Chủ đề cuối. Bấm Bàn viết thì lưu ngay và đợi xác nhận. Xem [quy tắc khi mất mạng và rời trang](unified-save-design.md).
 - Thanh đầu trong mẫu rút gọn. “Gửi bản mới” (#1256), Chi tiết lưu và menu Quản lý giữ như sản phẩm.
 - Thanh đen trên cùng và nút “Giả lập: duyệt và đăng” chỉ là điều khiển của bản thử.
 - Truyện, tác giả và ngày tháng là dữ liệu mẫu.

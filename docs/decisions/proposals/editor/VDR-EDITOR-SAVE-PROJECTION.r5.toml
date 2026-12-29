@@ -1,0 +1,32 @@
+version = 1
+id = "VDR-EDITOR-SAVE-PROJECTION"
+revision = 5
+
+[base]
+revision = 4
+sha256 = "cf45af96e6ea8f0971051bb13b0a111e139b23d5ff2081c109c603141d355456"
+
+[content]
+kind = "architecture"
+domain = "editor"
+title = "Tự lưu chữ và thẻ sau 3 giây, đối chiếu khi có mạng và lưu trước khi về Bàn viết"
+resolution = """
+Trên Product Web, thay nhịp và phạm vi tự lưu của r2–r4. Sau lần gõ hoặc chọn Dạng bài, Chủ đề cuối cùng 3 giây, lưu những phần đã đổi vào nháp riêng. Chờ bộ gõ ghép xong. Mỗi phần có phiên bản riêng và tối đa một yêu cầu ghi đang chờ. Chỉ có thẻ thì chưa tạo nháp. Khi tạo nháp thành công mới ghi thẻ.
+Giữ trạng thái và hành động lưu chung, các nhãn lỗi, cách xử lý xung đột và nút Lưu của r4. Lưu nhanh và thành công thì yên lặng. Sau 1,2 giây gửi mới báo đang tự lưu. Giữ chữ và lựa chọn trong phiên khi mất mạng. Đọc lại phiên bản và nội dung trước khi thử lại có giới hạn, dừng khi mất quyền, bị từ chối hoặc xung đột.
+Bấm Bàn viết thì lưu ngay và chờ xác nhận rồi đi. Dùng hộp thoại hiện có khi không thể lưu hết. Giữ cảnh báo đóng tab. Tự lưu, phím tắt lưu và về Bàn viết không gửi duyệt dù đang chọn Công khai. Không đổi API hay lưu nội dung chưa gửi vào bộ nhớ bền vững trên máy.
+"""
+rationale = """
+Theo #1436 ngày 29/12/2026, chủ sản phẩm yêu cầu giảm số lần ghi khi gõ, tự lưu cả lựa chọn và tiếp tục khi có mạng, đồng ý lưu nốt trước khi rời qua Bàn viết. Dùng chung mốc chờ để gộp các sửa đổi sát nhau. Đọc lại tránh gửi lặp khi máy chủ đã ghi nhưng mất phản hồi. Hình minh họa TuLuu vẫn là đề xuất. Revision này chờ xác nhận riêng.
+"""
+requires = [
+    "D-04@r1",
+    "TAG-PR-03-CHOICE-01@r1",
+    "TAG-PR-03-CHOICE-03@r1",
+]
+related_ids = [
+    "INV-08",
+    "UX-01",
+    "WR-01",
+    "WR-02",
+    "WR-05",
+]

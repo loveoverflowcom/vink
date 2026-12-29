@@ -9,7 +9,7 @@ For Desk or Discussion CodeMirror 6, autosave/conflict/leave guard and `ReadOwne
   ([WR-01](../../../../docs/domains/writing/README.md#wr-01)). Preserve buffer and selection when extensions
   are reconfigured.
 - **Save & leave:** opening a new piece creates only a local writing surface; text autosaves once the title or
-  body has characters, and an empty pair is refused. Tags have their own version and an explicit save. Route
+  body has characters, and an empty pair is refused. Tags use a separate version and share the 3-second idle timer with text. Route
   exits go through `NavigationGuard` and read text via `BodySource::snapshot`
   ([read-freshness](../../../../docs/domains/public-reading/read-freshness.md#luồng-và-lifetime-hiện-hành)).
 - **Surface:** Desk mounts `Document`; Discussion renders an SSR `<textarea>` and lazy-loads `Comment` on

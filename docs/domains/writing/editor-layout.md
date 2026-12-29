@@ -81,8 +81,8 @@ Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao 
   khoảng đệm nút để cả “Chưa rõ đã lưu” và “Thử lưu lại” vừa ở 320px với chữ 200%.
   Ở màn hẹp, hàng thanh lưu lúc clean chỉ còn icon Chi tiết lưu
   (đánh đổi có chủ đích: tránh xô chữ khi đang gõ). Chi tiết lưu dùng icon thông tin, khác ⋮ của Quản lý
-  và khác “…” của menu. Autosave chữ sau lần gửi đầu: 5 giây sau lần
-  gõ cuối readout yên lặng nhưng nút Lưu vẫn còn; lượt gửi của timer chỉ hiện “Đang lưu” khi quá
+  và khác “…” của menu. Sau lần gõ hoặc chọn Dạng bài, Chủ đề cuối, tự lưu sau 3 giây.
+  Trong 5 giây, thanh lưu yên lặng và giữ nút Lưu. Khi tự lưu, chỉ hiện “Đang lưu” khi quá
   1,2 giây. Hết 5 giây mà timer chưa gửi được (IME đang soạn, hộp thoại rời trang, tài khoản chưa xác
   nhận) thì hiện “Chưa lưu”. Live region `role=status` luôn có mặt, thông báo một lần khi chuyển
   sang lỗi, giữ yên khi gõ tiếp với cùng lỗi và khi lưu thành công.
@@ -93,7 +93,9 @@ Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao 
   Công khai/Chỉ mình tôi chỉ đổi ý định; trạng thái áp dụng và tên bản
   đang chờ duyệt lấy từ máy chủ, chỉ thay đổi qua hành động riêng hiện có. Bảng gập vẫn báo Chờ duyệt.
 - Tác giả thử lưu lại tại thanh lưu. Xử lý xung đột chữ mở dialog có “Ở lại viết” và “Lưu đè bản
-  của tôi”. Guard rời hai bước và các lựa chọn xử lý xung đột thẻ tiếp tục dùng các owner hiện có.
+  của tôi”. Bấm Bàn viết khi còn sửa đổi thì lưu ngay và đợi xác nhận rồi đi. Giữ hộp thoại cho lỗi,
+  xung đột, ảnh chưa lưu, bài đã xóa hết chữ, nháp trắng chỉ có thẻ và các lối ra khác.
+  Khi có mạng, [đối chiếu trước khi tự lưu tiếp](unified-save-design.md).
   Màu và cỡ chữ (100%/125%) chỉnh tại `/settings`; 200% dùng cho kiểm stress.
 
 ## Viết tập trung trên Web ([#1077](https://github.com/loveoverflowcom/vink/issues/1077))
