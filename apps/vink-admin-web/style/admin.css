@@ -253,6 +253,15 @@ body {
   border-radius: var(--vk-radius-control-56);
   background: var(--vk-surface-container-high);
 }
+/* At high text zoom, keep the name readable instead of squeezing it beside the avatar. */
+@container vk-overlay (max-width: 12rem) {
+  .vk-admin-sign-in[data-dialog] > .vk-admin-person {
+    flex-direction: column;
+    align-items: start;
+    padding-inline: var(--vk-space-2);
+  }
+  .vk-admin-sign-in[data-dialog] .vk-admin-person__text { max-inline-size: 100%; }
+}
 .vk-admin-sign-in[data-dialog] > .vk-admin-person > .vk-ui-avatar[data-tone] {
   --vk-ui-avatar-bg: var(--vk-primary);
   --vk-ui-avatar-fg: var(--vk-on-primary);

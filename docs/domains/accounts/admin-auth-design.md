@@ -42,7 +42,8 @@ các khối bên dưới. Bản này thay phần trình bày của 05-03; các h
 - **Phần đầu** — tiêu đề nêu bước, mô tả cách 8px ngay dưới. Mô tả nêu việc đang chờ bằng chữ đậm,
   hoặc lý do hỏi lại khi không có việc nào chờ. Không có thanh tiến trình.
 - **Phần nhập** — cách phần đầu 32px ở cả hai bước. Khối tài khoản trên nền `surface-container-high`,
-  rồi ô mật khẩu Underline cách 20px. Ở bước mã, giờ hết hạn cách sáu vạch 8px.
+  rồi ô mật khẩu Underline cách 20px. Khi hộp thoại rộng tối đa 12rem, ảnh đại diện nằm trên
+  tên để có đủ chỗ đọc khi tăng cỡ chữ. Ở bước mã, giờ hết hạn cách sáu vạch 8px.
 - **Hành động** — căn phải, cách ô nhập 32px. Bước mật khẩu có Hủy và Tiếp tục. Bước mã có Quay lại và
   nút mang tên việc hoặc “Xác nhận” khi mở từ Hệ thống. Escape hủy ở mọi bước.
 - **Chuyển bước** — cả tiêu đề và nội dung trượt ngang: bước mã vào từ phải, quay lại vào từ trái, báo
