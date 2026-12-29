@@ -488,20 +488,29 @@ async function adminSignInFull(page, account, ctx) {
 // dark, for side-by-side review against the design. PNGs are written only with --capture full.
 async function captureMembersR2(page, scene, target) {
   try {
-    for (const [width, themes] of [[390, ['light', 'dark']], [834, ['light']], [1280, ['light', 'dark']], [1440, ['light', 'dark']]]) {
+    for (const width of [320, 390, 834, 1280, 1440]) {
       await page.viewport(width, 900);
-      await page.eval('window.scrollTo(0, 0)');
-      for (const theme of themes) {
+      for (const scale of [100, 200]) for (const theme of ['light', 'dark']) {
+        await page.eval(`document.documentElement.style.fontSize = '${scale}%'; window.scrollTo(0, 0)`);
         await page.send('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-color-scheme', value: theme }],
         });
         // A theme switch runs colour transitions: shoot the settled state, not a blend.
         await page.eval('Promise.all(document.getAnimations().map(a => a.finished.catch(() => null)))');
         await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-        await page.capture(`admin-926-${scene}-${width}x900-${theme}`, {
+        const fits = await page.eval(`(() => {
+          const dialog = document.querySelector('dialog[open]');
+          return document.documentElement.scrollWidth <= innerWidth &&
+            (!dialog || dialog.scrollWidth <= dialog.clientWidth);
+        })()`);
+        assert.ok(fits, `#1442: ${scene} fits at ${width}px, ${scale}% in ${theme}`);
+        if (scene === 'empty' || scene === 'error') {
+          await page.eval("document.querySelector('#members-results .vk-ui-panel').scrollIntoView({ block: 'center', behavior: 'instant' })");
+        }
+        await page.capture(`admin-926-${scene}-${width}x900-${theme}${scale === 100 ? '' : '-200'}`, {
           scenario: '#926-admin-members-r2',
           state: scene,
-          requestedScene: { width, height: 900, scale: 100, theme: 'system' },
+          requestedScene: { width, height: 900, scale, theme: 'system' },
           emulatedColorScheme: theme,
           target,
           boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
@@ -509,6 +518,7 @@ async function captureMembersR2(page, scene, target) {
       }
     }
   } finally {
+    await page.eval("document.documentElement.style.removeProperty('font-size')");
     await page.send('Emulation.setEmulatedMedia', { features: [] });
     await page.viewport(1440, 900);
   }
@@ -528,6 +538,16 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   console.log('  #879 Vink Admin Thành viên, Moderator & Ghế Admin (real API + PostgreSQL):');
   const origin = process.env.VINK_STAFF_ORIGIN;
   seedScratchMembers();
+
+  // Both the router fallback and the asynchronous missing-member result focus the real H1.
+  for (const [scene, path] of [['404', '/khong-co'], ['missing', '/members/' + randomUUID()]]) {
+    await staff.goto(origin + path);
+    await staff.waitFor("document.activeElement?.matches('.vk-admin-page-state h1')", 'missing page focuses its heading');
+    await captureMembersR2(staff, scene, '.vk-admin-page-state h1');
+    await staff.key('Tab');
+    check(await staff.eval("document.activeElement?.matches('.vk-admin-page-state a')"),
+      '#1442: Tab from the missing heading reaches the return link');
+  }
 
   // ---- AC-01: search, cursor pagination, exact principal_id & Back preservation ------------------
   await staff.viewport(1440, 900);
@@ -618,6 +638,32 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
 
   // Similar handles (`anh-thu` vs `anh-thu-2`), deep-link reload via find_member_by_id, Back keeps q.
   const memberSearch = '/api/v1/staff/members';
+  const offline = new Wire(staff);
+  try {
+    await offline.enable(['*' + memberSearch + '*']);
+    offline.failBefore = { method: 'GET', suffix: memberSearch };
+    await setInput(staff, '#members-q', 'khongcothanhvien1442');
+    await staff.click('#members-search-submit');
+    await staff.waitFor("document.querySelector('#members-results .vk-ui-panel button')?.innerText.trim() === 'Thử lại'",
+      'interrupted search offers retry');
+    await captureMembersR2(staff, 'error', '#members-results .vk-ui-panel');
+    await staff.click('#members-results .vk-ui-panel button');
+    await staff.waitFor("document.querySelector('#members-results .vk-ui-panel button')?.innerText.trim() === 'Xóa tìm kiếm'",
+      'retry searches again and offers to clear the empty result');
+    check(offline.count('GET', memberSearch) === 2, '#1442: one failed read and one explicit retry');
+  } finally {
+    await offline.close();
+  }
+  await captureMembersR2(staff, 'empty', '#members-results .vk-ui-panel');
+  await staff.click('#members-results .vk-ui-panel button');
+  await staff.waitFor(q('#members-load-more'), 'clear search returns to the first page');
+  check(await staff.eval(`(() => {
+    const summary = document.querySelector('#members-summary[role="status"][aria-live="polite"]');
+    const count = document.querySelectorAll('#members-list a').length;
+    return count > 0 && summary?.textContent.includes('Đã tải ' + count + ' thành viên') &&
+      summary.getBoundingClientRect().width <= 1 && document.querySelector('#members-q').value === '';
+  })()`), '#1442: clear restores the list and its visually hidden live count');
+
   const searchWire = new Wire(staff);
   try {
     await setInput(staff, '#members-q', 'anh-thu');
@@ -662,7 +708,8 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   const resolvedName = await staff.eval("document.querySelector('#admin-page-title')?.textContent.trim()");
   const resolvedHandle = await staff.eval("document.querySelector('#profile-handle')?.textContent.trim() ?? ''");
   check(
-    resolvedName === 'Ánh Thư' && resolvedHandle === '@anh-thu',
+    resolvedName === 'Ánh Thư' && resolvedHandle === '@anh-thu' &&
+      await staff.eval(`!document.querySelector('#profile-account') && !document.querySelector('#profile-page').innerText.includes('${ANH_THU_1}')`),
     '#879 AC-01 (CHOICE-01): deep-link reload resolves exact principal_id among similar handles',
   );
 
@@ -688,8 +735,36 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     doubleWire.hold = { method: 'POST', suffix: modPath };
     await doubleWire.enable(['*' + modPath]);
     const appointCopy = { title: 'Bổ nhiệm Tác giả [Mẫu] làm Moderator?', label: 'Lý do nội bộ', max: 200 };
+    const buttons = (await staff.send('Accessibility.getFullAXTree')).nodes
+      .filter(node => !node.ignored && node.role?.value === 'button').map(node => node.name?.value);
+    check(buttons.includes('Bổ nhiệm Tác giả [Mẫu] làm Moderator') && buttons.includes('Cấp ghế Admin cho Tác giả [Mẫu]'),
+      '#1442: compact action labels retain the person and role in the accessibility tree');
     await staff.click('#action-appoint');
     await dialogSays(staff, 'member-action-dialog', appointCopy, check);
+    await staff.click('label[for=member-action-term-30d]');
+    await staff.key('ArrowRight');
+    check(await staff.eval(`(() => {
+      const terms = [...document.querySelectorAll('#member-action-term input[type=radio][name=member-action-term]')];
+      const selected = document.activeElement;
+      return terms.length === 4 && terms.every(el => el.getBoundingClientRect().height >= 48) &&
+        selected.id === 'member-action-term-90d' && selected.checked && selected.matches(':focus-visible') &&
+        getComputedStyle(selected.closest('label')).outlineStyle !== 'none';
+    })()`), '#1442: four full-height native radios, ArrowRight moves both focus and selection');
+    await captureMembersR2(staff, 'term', '#member-action-term');
+    try {
+      await staff.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+      await staff.viewport(390, 900);
+      await staff.key('ArrowLeft');
+      check(await staff.eval(`(() => {
+        const selected = document.querySelector('#member-action-term-30d:checked:focus-visible');
+        return matchMedia('(forced-colors: active)').matches && selected?.getBoundingClientRect().height >= 48 &&
+          getComputedStyle(selected.closest('label')).textDecorationLine.includes('underline');
+      })()`), '#1442: forced colors retains a non-color selection cue, distinct from keyboard focus');
+      await staff.capture('admin-1442-term-forced', { scenario: '#1442', state: 'forced-colors', target: '#member-action-term' });
+    } finally {
+      await staff.send('Emulation.setEmulatedMedia', { features: [] });
+      await staff.viewport(1440, 900);
+    }
     await dialogFits(staff, 'member-action-dialog', check);
     await escapeReturnsFocus(staff, 'member-action-dialog', 'action-appoint', check);
     await staff.click('#action-appoint');
@@ -803,13 +878,24 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.goto(origin + `/members/${principalAdmin}`);
   await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.trim() === 'Ghế Admin duy nhất'",
     'viewer sole seat shows Thao tác ghế cuối');
+  const ownHandle = await staff.eval("document.querySelector('#profile-handle').textContent.trim()");
+  const confirmsSelf = async () => staff.eval(`(() => {
+    const text = document.querySelector('#last-seat-panel').innerText;
+    return text.includes(${JSON.stringify(ownHandle)}) && !text.includes('${principalAdmin}') &&
+      text.includes('0 ghế Admin') && text.includes('mất quyền Staff ngay') && text.includes('vink-app admin add');
+  })()`);
   await captureMembersR2(staff, 'ho-so', '#profile-heading');
   await staff.click('#action-last-seat');
   await staff.waitFor(`location.pathname === '/members/${principalAdmin}/last-seat' && Boolean(document.querySelector('#last-seat-step1-next'))`,
     'last-seat Step 1 renders');
   await captureMembersR2(staff, 'ghe-cuoi', '#last-seat-heading');
+  check(ownHandle.startsWith('@') && await confirmsSelf(), '#1442: the warning identifies the sole holder and recovery');
+  await staff.click('#last-seat-step1-next');
+  await staff.waitFor(q('#last-seat-reason-error'), 'empty reason blocks the password step');
 
   await setInput(staff, '#last-seat-reason', 'verify #879 last seat self revoke');
+  await staff.click('#last-seat-step1-next');
+  await staff.waitFor(q('#last-seat-confirm-error'), 'missing acknowledgement blocks the password step');
   await setCheckbox(staff, '#last-seat-confirm', true);
   await staff.click('#last-seat-step1-next');
   await staff.waitFor(q('#last-seat-password'), 'last-seat Step 2 password step');
@@ -854,6 +940,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor(q('#last-seat-code') + " && document.activeElement?.id === 'last-seat-code'",
     'last-seat Step 3 email OTP opens and focuses code input');
 
+  check(await confirmsSelf(), '#1442: the final confirmation repeats the same holder, immediate loss and operator recovery');
   await fill(staff, '#last-seat-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
   await staff.click('#last-seat-code-submit');
   await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'ineligible' && Boolean(document.querySelector('#last-seat-revoked-notice'))",

@@ -409,6 +409,8 @@ body {
 
 /* An empty or failed list looks like a page state, in the middle of the room its rows would take. */
 .vk-admin .vk-ui-region > .vk-ui-panel {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: min(var(--vk-space-6), 4vw);
   justify-items: center;
   align-content: center;
   max-inline-size: none;
@@ -420,15 +422,13 @@ body {
 /* Nothing follows the member list, so its state may use the height of the window. */
 #members-results .vk-ui-region > .vk-ui-panel { min-block-size: min(60dvh, 36rem); }
 
-.vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__message { max-inline-size: 36ch; }
-.vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__actions { justify-content: center; }
-
-/* A page state is announced by its heading: the focus ring goes there, not around the whole page. */
-.vk-admin-focus-anchor:has(> .vk-admin-page-state):focus-visible { outline: none; }
-.vk-admin-focus-anchor:focus-visible > .vk-admin-page-state > .vk-ui-heading {
-  outline: 2px solid var(--vk-primary);
-  outline-offset: 2px;
-  border-radius: var(--vk-radius-sm);
+.vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__message {
+  max-inline-size: min(100%, 36ch);
+  overflow-wrap: anywhere;
+}
+.vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__actions {
+  max-inline-size: 100%;
+  justify-content: center;
 }
 
 /* One person: avatar, name and `@địa chỉ`. */
@@ -544,6 +544,7 @@ body {
   outline: none;
 }
 
+.vk-admin-page-state > .vk-ui-heading:focus-visible,
 .vk-admin-focus-anchor:focus-visible {
   outline: 2px solid var(--vk-primary);
   outline-offset: 2px;
@@ -876,7 +877,7 @@ body {
 /* Only a standing that stops the account stands out. */
 #profile-standing:is([data-standing="suspended"], [data-standing="deleted"]) {
   color: var(--vk-error);
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
 }
 
 /* The name and the Bot label share a line; a long name keeps its lines and the label follows. */
@@ -1539,10 +1540,16 @@ body {
   line-height: var(--vk-type-label-line-height);
   text-align: center;
 }
-.vk-admin-options[data-inline] > .vk-admin-option:has(:checked) { font-weight: 600; }
+.vk-admin-options[data-inline] > .vk-admin-option:has(:checked) {
+  font-weight: var(--vk-type-section-weight);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 .vk-admin-options[data-inline] > .vk-admin-option > .vk-admin-option__label { grid-area: 1 / 1; }
 /* The native radio still takes focus, arrow keys and taps; the filled cell shows its choice. */
 .vk-admin-options[data-inline] > .vk-admin-option > input {
+  /* The two-row placement of a detailed option otherwise excludes the label's top padding. */
+  grid-row: auto;
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -1553,7 +1560,9 @@ body {
 
 @media (forced-colors: active) {
   .vk-admin-option { border: 1px solid CanvasText; }
+  .vk-admin-options[data-inline] > .vk-admin-option { min-block-size: calc(48px + 2px); }
   .vk-admin-option:has(:checked) { border-color: Highlight; }
+  .vk-admin-option:has(:focus-visible) { outline-color: CanvasText; }
 }
 
 .vk-admin-char-count {

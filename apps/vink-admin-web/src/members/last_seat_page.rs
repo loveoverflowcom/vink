@@ -52,6 +52,7 @@ pub fn LastSeatPage() -> impl IntoView {
         stale_basis.set(false);
         uncertain.set(false);
         notice.set(None);
+        target_display.set(None);
         reason_err.set(None);
         confirm_err.set(None);
         credentials_err.set(None);
@@ -106,19 +107,22 @@ pub fn LastSeatPage() -> impl IntoView {
             if !current() {
                 return;
             }
-            if let Ok(Some(member)) = member_res {
-                target_display.set(Some(member.display_name.clone()));
-                store.sync_member(&member);
-            }
-
             let viewer = store.session.principal();
             let valid_last_seat = viewer.as_deref() == Some(pid.as_str())
                 && seats.len() == 1
                 && seats[0].principal_id == pid;
             if valid_last_seat {
-                if target_display.get_untracked().is_none() {
-                    target_display.set(Some(seats[0].display_name.clone()));
-                }
+                let identity = match member_res {
+                    Ok(Some(member)) if member.principal_id == pid => {
+                        store.sync_member(&member);
+                        member.handle.map_or_else(
+                            || member.display_name.clone(),
+                            |handle| format!("{} (@{handle})", member.display_name),
+                        )
+                    }
+                    _ => seats[0].display_name.clone(),
+                };
+                target_display.set(Some(identity));
                 store.flow.update(|owner| {
                     owner.open(&pid, scope.clone(), &seats);
                 });
@@ -682,24 +686,25 @@ pub fn LastSeatPage() -> impl IntoView {
                                         <InlineNotice
                                             tone=Tone::Error
                                             message=format!(
-                                                "{} đang giữ ghế Admin duy nhất. Thu hồi xong, Vink còn 0 ghế Admin và bạn mất quyền Staff ngay.",
+                                                "Bạn đang giữ ghế Admin duy nhất với tài khoản {}. Thu hồi xong, Vink còn 0 ghế Admin và bạn mất quyền Staff ngay.",
                                                 target_name.get()
                                             )
                                         />
                                         <Text role=TypeRole::Body>
-                                            "Không cấp lại được trên web: người vận hành phải chạy "
+                                            "Không thể cấp lại trên web. Người vận hành có quyền truy cập PostgreSQL phải chạy "
                                             <code class="vk-admin-code">"vink-app admin add"</code>
                                             "."
                                         </Text>
 
                                         <TextArea
                                             id="last-seat-reason"
-                                            label="Lý do thu hồi ghế cuối"
+                                            label="Lý do nội bộ"
+                                            described_by=Some("last-seat-reason-count".into())
                                             variant=FieldVariant::Underline
                                             value=reason_value
                                             required=true
                                             rows=3
-                                            help="Ghi vào nhật ký quản trị."
+                                            help="Viết một dòng. Lý do được ghi vào nhật ký quản trị."
                                             error=reason_err
                                             on_input=move |input: TextInput| {
                                                 let id = principal_id.get_untracked();
@@ -713,13 +718,13 @@ pub fn LastSeatPage() -> impl IntoView {
                                                 }
                                             }
                                         />
-                                        <p class="vk-admin-char-count" aria-live="off">
+                                        <p id="last-seat-reason-count" class="vk-admin-char-count" aria-live="off">
                                             {move || format!("{}/{MAX_REASON}", reason_value.get().trim().chars().count())}
                                         </p>
 
                                         <Checkbox
                                             id="last-seat-confirm"
-                                            label="Tôi hiểu Vink sẽ còn 0 ghế Admin và tôi mất quyền Staff ngay."
+                                            label="Tôi hiểu Vink sẽ còn 0 ghế Admin, tôi mất quyền Staff ngay và chỉ người vận hành mới có thể cấp lại ghế."
                                             checked=understood_value
                                             error=confirm_err
                                             on_change=move |checked| {
@@ -853,10 +858,12 @@ pub fn LastSeatPage() -> impl IntoView {
                                     </Heading>
                                     <vink_ui::CompactStepper label="Tiến trình xác thực" first="Mật khẩu" second="Mã email" on_second=Signal::stored(true) />
                                     <dl class="vk-admin-facts">
-                                        <dt>"Lý do"</dt>
+                                        <dt>"Ghế của bạn"</dt>
+                                        <dd id="last-seat-target">{move || target_name.get()}</dd>
+                                        <dt>"Lý do nội bộ"</dt>
                                         <dd>{move || reason_value.get()}</dd>
                                         <dt>"Hậu quả"</dt>
-                                        <dd>"Còn 0 ghế Admin · mất quyền Staff · phục hồi bằng vink-app admin add"</dd>
+                                        <dd>"Vink còn 0 ghế Admin. Bạn mất quyền Staff ngay. Người vận hành phải chạy "<code class="vk-admin-code">"vink-app admin add"</code>" để cấp lại ghế."</dd>
                                         {move || expires_value.get().map(|exp| view! {
                                             <dt>"Mã hết hạn lúc"</dt>
                                             <dd><Timestamp instant=exp mode=TimeMode::Absolute /></dd>

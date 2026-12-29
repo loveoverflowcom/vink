@@ -279,6 +279,8 @@ fn focus_first_target_or_main(ids: &[&str]) {
             let target = ids
                 .iter()
                 .find_map(|id| document().get_element_by_id(id))
+                // An unknown path may still share the prefix of a known route.
+                .or_else(|| document().get_element_by_id("not-found-heading"))
                 .or_else(|| document().get_element_by_id("main"));
             if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
                 let _ = html.focus();
@@ -521,7 +523,7 @@ fn Shell() -> impl IntoView {
                 "/system" if previous.as_deref() == Some("/system/audit-log") => {
                     focus_target_or_main("system-audit-link");
                 }
-                _ => focus_target("main"),
+                _ => focus_first_target_or_main(&[]),
             }
         }
         next

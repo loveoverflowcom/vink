@@ -15,7 +15,7 @@ use crate::identity::{BotLabel, avatar_image};
 fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     let mut pills = Vec::new();
     match moderation_status(member, now_unix_seconds()) {
-        ModerationStatus::Indefinite => pills.push(("mod", "Moderator")),
+        ModerationStatus::Indefinite => pills.push(("mod", "Moderator · vô hạn")),
         ModerationStatus::Until(_) => pills.push(("mod", "Moderator · có hạn")),
         ModerationStatus::Expired(_) => pills.push(("muted", "Moderator · hết hạn")),
         ModerationStatus::Suspended | ModerationStatus::None | ModerationStatus::Deleted => {}

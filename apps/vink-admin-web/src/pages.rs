@@ -132,7 +132,7 @@ pub fn PageState(
             <span class="vk-admin-page-state__icon" data-failed=failed.then_some("true") aria-hidden="true">
                 <vink_ui::Icon name=icon />
             </span>
-            <Heading level id=title_id>{title}</Heading>
+            <Heading level id=title_id attr:tabindex="-1">{title}</Heading>
             {children()}
         </div>
     }
@@ -141,8 +141,8 @@ pub fn PageState(
 #[component]
 pub fn NotFound() -> impl IntoView {
     view! {
-        <section id="not-found-page" class="vk-admin-page" aria-labelledby="admin-page-title">
-            <PageState icon=IconName::ExploreOutline title="Không tìm thấy trang này" title_id="admin-page-title">
+        <section id="not-found-page" class="vk-admin-page" aria-labelledby="not-found-heading">
+            <PageState icon=IconName::ExploreOutline title="Không tìm thấy trang này" title_id="not-found-heading">
                 <LinkButton attr:id="not-found-home" href="/">"Về Tổng quan"</LinkButton>
             </PageState>
         </section>
