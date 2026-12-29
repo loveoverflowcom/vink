@@ -65,8 +65,12 @@ function fixture(source, member) {
       COMMIT;`);
     return twin;
   });
+  // A withdrawn work leaves Đã lưu. Store it as hidden instead, the state with a row of its own.
+  const hide = work => sql(`UPDATE work_publications SET hidden_revision_id=review_withdrawn_revision_id,
+      hidden_intent_generation=review_withdrawn_intent_generation,
+      review_withdrawn_revision_id=NULL, review_withdrawn_intent_generation=NULL WHERE work_id='${work}'`);
   return {
-    bot, twins, handle: handle(bot), human: handle(member), allowed: pending('moderator'), denied: pending('admin'),
+    bot, twins, hide, handle: handle(bot), human: handle(member), allowed: pending('moderator'), denied: pending('admin'),
     avatars: () => {
       cli('avatar', bot, 'robot-but-do');
       sql(`UPDATE author_profiles SET avatar_id='robot-but-do' WHERE principal_id='${member}'`);
@@ -269,6 +273,8 @@ async function lists({ author, base, check, ready, bot, reader, human, twins, me
 
 // W13 and W14: the row keeps what it already showed and never gains the kind of account.
 async function unreadable({ author, base, check, ready, work }) {
+  const row = (await call(author, '/api/v1/me/saved-works')).body?.items?.find(item => item.work_id === work);
+  check(row?.kind === 'hidden' && row.author?.account_kind === 'bot', 'the hidden row still carries the bot kind on the wire');
   for (const [path, list] of [['/me', '#saved-preview'], ['/me/saved', '#saved-list']]) {
     await ready(author, base + path, '#saved-explain-' + work);
     check(await author.eval(`!document.querySelector('${list} ${badge}')`), `W13 ${path}: no label on an unreadable work`);
@@ -282,7 +288,7 @@ async function unreadable({ author, base, check, ready, work }) {
 }
 
 export async function botLabels({ mod, author, other, base, check, source, member, memberWork }) {
-  const { bot, handle, human, allowed, denied, avatars, twins } = fixture(source, member);
+  const { bot, handle, human, allowed, denied, avatars, twins, hide } = fixture(source, member);
   const { work, rev, id } = allowed;
   const profile = base + '/@' + handle;
   // Watch rendered frames, not temporary intermediate DOM mutations during replacement.
@@ -427,5 +433,6 @@ export async function botLabels({ mod, author, other, base, check, source, membe
   await reflow(author, '#reader-header', 'withdrawn', check);
   const html = await (await fetch(reader)).text();
   check(html.includes('vk-ui-bot-badge') && !html.includes('application/ld+json'), 'withdrawn SSR keeps permitted attribution only');
+  hide(work);
   await unreadable({ author, base, check, ready, work });
 }
