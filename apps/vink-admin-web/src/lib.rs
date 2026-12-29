@@ -280,7 +280,12 @@ fn focus_first_target_or_main(ids: &[&str]) {
                 .iter()
                 .find_map(|id| document().get_element_by_id(id))
                 // An unknown path may still share the prefix of a known route.
-                .or_else(|| document().get_element_by_id("not-found-heading"))
+                .or_else(|| {
+                    document()
+                        .query_selector("#not-found-page h1")
+                        .ok()
+                        .flatten()
+                })
                 .or_else(|| document().get_element_by_id("main"));
             if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
                 let _ = html.focus();

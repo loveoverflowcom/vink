@@ -141,8 +141,8 @@ pub fn PageState(
 #[component]
 pub fn NotFound() -> impl IntoView {
     view! {
-        <section id="not-found-page" class="vk-admin-page" aria-labelledby="not-found-heading">
-            <PageState icon=IconName::ExploreOutline title="Không tìm thấy trang này" title_id="not-found-heading">
+        <section id="not-found-page" class="vk-admin-page" aria-labelledby="admin-page-title">
+            <PageState icon=IconName::ExploreOutline title="Không tìm thấy trang này" title_id="admin-page-title">
                 <LinkButton attr:id="not-found-home" href="/">"Về Tổng quan"</LinkButton>
             </PageState>
         </section>
