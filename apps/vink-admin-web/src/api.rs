@@ -272,12 +272,12 @@ pub enum MemberEmailStatus {
 impl MemberEmailStatus {
     pub fn from_proto(raw: Option<i32>) -> Option<Self> {
         use proto::moderation::MemberEmailStatus as Pb;
-        raw.and_then(|v| match Pb::try_from(v).ok() {
-            Some(Pb::Unspecified) | None => Some(Self::Unknown),
-            Some(Pb::Verified) => Some(Self::Verified),
-            Some(Pb::Absent) => Some(Self::Absent),
-            Some(Pb::Deleted) => Some(Self::Deleted),
-            Some(Pb::Unavailable) => Some(Self::Unavailable),
+        raw.map(|v| match Pb::try_from(v).ok() {
+            Some(Pb::Unspecified) | None => Self::Unknown,
+            Some(Pb::Verified) => Self::Verified,
+            Some(Pb::Absent) => Self::Absent,
+            Some(Pb::Deleted) => Self::Deleted,
+            Some(Pb::Unavailable) => Self::Unavailable,
         })
     }
 }
