@@ -127,9 +127,19 @@ Không tự mở từng dịch vụ ra ngoài theo thứ tự Compose.
 **CHOICE-01 B.** Không thay image tay, kể cả qua systemd. Compose khởi động trước khi quan sát health.
 Trên schema mới, App cũ có thể trả `503 diverged`, Worker có thể còn sống mà không nhận việc.
 Identity trước lát bot vẫn có thể nhận RPC khi báo `diverged`. Không nối socket đó vào App, kể cả để
-thử readiness trên dữ liệu đang phục vụ. Dùng [controller có chốt schema](../cloudflare/production/release.py)
-để từ chối `keep` và `expand` qua migration loại tài khoản, token, mức duyệt hoặc suất nộp. Nếu controller
-đích cũ thiếu chốt này thì dừng. Cờ ở App không bảo vệ socket hoặc tác vụ nền của Identity.
+thử readiness trên dữ liệu đang phục vụ. Cờ ở App không bảo vệ socket hoặc tác vụ nền của Identity.
+
+- Đối chiếu [các migration bot](../cloudflare/production/artifacts.py) trên cả hai SHA. Khác một mốc
+  của App hoặc Identity thì [controller](../cloudflare/production/release.py) từ chối `expand`,
+  kể cả dạng bổ sung, và `keep` dù báo cáo ghi đạt. Khi không có báo cáo, [origin.sh](../cloudflare/production/origin.sh)
+  so toàn bộ thư mục migration trước khi đổi image, kể cả `--rollback-predecessor`.
+- Trước khi nâng, cập nhật đồng thời [receiver SSH](../cloudflare/production/receive.py) và `artifacts.py`
+  cùng bản trên máy phát hành hoặc giữ receiver tắt. Receiver chỉ hỗ trợ rolling và phải kiểm hai SHA
+  **trước** khi gọi controller trong tree đích. Không chạy trực tiếp controller cũ thiếu chốt, `origin.sh`,
+  Compose hay binary để lùi bản. Các cách này nằm ngoài quy trình, có thể nhận việc dù health đỏ.
+- Dùng `rollback-origin` từ **controller của lượt bảo trì đang chạy** khi journal cho phép. Khi tiếp tục
+  sau mất kết nối, controller kiểm lại ledger và cặp OID đã ghi trước khi khởi động. Nếu không khớp,
+  giữ chốt systemd, dừng và đối soát. Khi đã mở ghi, sửa tiến.
 
 Trước khi cân nhắc lùi về **trước lát bot**, kiểm trên DB đã nâng, sau drain, bằng hai kết nối
 `psql -X -v ON_ERROR_STOP=1` chỉ đọc riêng của từng owner. Chỉ cần một `true`, lỗi hoặc không rõ

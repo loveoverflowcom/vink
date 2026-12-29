@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from artifacts import (MAX_FILE, PRECOMPRESS, PRECOMPRESS_MIN, PROJECT, content_paths, encode, record,
-                       require, sha, stage, validate)
+                       require, require_rolling_bot_schema, sha, stage, validate)
 from browser_runner import RemoteBrowser, UUID, browser_smoke, matches
 import maintenance
 
@@ -221,14 +221,6 @@ def verify_assets(host, rev, manifest, *, serving_edge=False, content=True):
         verify_variant(host + path, entry)
 
 
-# A pre-bot Identity can accept RPCs even at 503/diverged. Stop before origin.sh
-# starts any service. Maintenance restores the predecessor DBs before its private probes.
-BOT_MIGRATIONS = {
-    "vink-identity": {"20261223000000"},  # automation tokens
-    "vink-app": {"20270110000000", "20270112000000", "20270115000000"},  # kind, review, quota
-}
-
-
 def schema_action(old, new, review, releases=Path("/opt/vink-prod/releases"), *, window=False):
     if not review:
         require(not window, "maintenance requires an explicit schema review")
@@ -259,8 +251,8 @@ def schema_action(old, new, review, releases=Path("/opt/vink-prod/releases"), *,
             require(report["old_on_result"] == "PASS", "both binaries require rehearsal on the resulting schema")
         before = maintenance.ledger_files(releases, old, owner)
         after = maintenance.ledger_files(releases, new, owner)
-        require(window or BOT_MIGRATIONS.get(owner, set()).isdisjoint(before.keys() ^ after.keys()),
-                f"{owner} bot schema requires maintenance and a matching database, never a live image swap")
+        if not window:
+            require_rolling_bot_schema(owner, before, after)
         older, newer = (after, before) if action == "keep" else (before, after)
         require(list(older.items()) == list(newer.items())[:len(older)], "edited or divergent applied migration")
         adds_migrations |= len(newer) > len(older)
