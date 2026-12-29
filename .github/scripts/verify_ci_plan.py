@@ -19,6 +19,18 @@ def commit(tree, *parents):
     )
 
 
+def check_web_groups(plan):
+    """An input every lane depends on selects each Web command; ci.py must know the same ones."""
+    from ci import WEB_GROUPS
+
+    planned = [
+        check["args"] for check in plan["checks"]
+        if check["args"][:2] in (["verify", "web"], ["verify", "admin"])
+    ]
+    if not plan["fallback"] or sorted(planned) != sorted(WEB_GROUPS):
+        raise SystemExit(f"ci.py WEB_GROUPS differs from the planner: {planned}")
+
+
 def verify():
     head = git("rev-parse", "HEAD")
     tree = git("rev-parse", "HEAD^{tree}")
@@ -65,6 +77,17 @@ def verify():
                 selected = {k: v for k, v in result["commands"].items() if v}
                 if result["mode"] != "scoped" or set(selected) != {lane} or command not in selected[lane]:
                     raise SystemExit(f"unexpected plan for {path}: {result['mode']} {selected}")
+            git("read-tree", tree, env=index)
+            git("update-index", "--force-remove", "--", "Cargo.lock", env=index)
+            base = commit(git("write-tree", env=index))
+            wide = commit(tree, base)
+            git("switch", "--quiet", "--detach", wide)
+            print("Testing Web groups of a workspace-wide change", flush=True)
+            check_web_groups(json.loads(subprocess.check_output(
+                ["cargo", "xtask", "verify", "changed", "--base", base,
+                 "--head", wide, "--plan", "--json"],
+                text=True,
+            )))
         finally:
             git("switch", "--quiet", "--detach", head)
 

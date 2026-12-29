@@ -137,6 +137,7 @@ cargo xtask verify changed --plan                      # mặc định: origin/d
 cargo xtask verify changed --expect PLAN_ID            # chạy đúng plan đã xem
 cargo xtask verify changed --base BASE --head HEAD_SHA --plan
 cargo xtask verify changed --base BASE --head HEAD_SHA --plan --json
+cargo xtask verify changed --pr --plan                 # phần Web mà một PR chờ trước khi merge
 cargo xtask verify changed --only "verify unit app"    # chạy một phần, kết quả PARTIAL
 ```
 
@@ -160,6 +161,8 @@ Registry kết hợp các dữ kiện đọc từ checkout ([graph.rs](../../xta
 - `@import`/`@source` của hai entry Tailwind, module Kani và replay filter của `verify discussion`.
 - Import ES giữa các fixture browser. Module được dispatcher gọi map tới scenario trong
   `BROWSER_MODULES`; helper đi theo importer. Phase chỉ chạy tay được ghi là nghĩa vụ thủ công.
+- `WEB_AREAS` nối tiền tố đường dẫn trong `apps/vink-web/src/` với scenario sở hữu hành trình đó theo
+  [feature map](feature-map.md). Bảng chỉ tác động tới `--pr`.
 - Target `proto_baseline` của App được compile cùng các target liên quan. Hai ca đo chạy opt-in
   bằng lệnh release trong [ADR Protobuf](../architecture/protobuf-api-contracts.md), hiển thị ở phần
   kiểm thủ công của plan.
@@ -185,24 +188,41 @@ migrate, chạm database/browser hay network ngoài Cargo bootstrap của xtask.
 `NO_WORK`, không coi là PASS.
 
 `--plan --json` xuất JSON phiên bản 1 gồm `plan_id`, base/merge-base/head, fingerprint,
-đường dẫn, selector/argv, prerequisite có cấu trúc, lý do chọn và lý do fallback. Dùng
-`--expect` để đối chiếu ID. `--only` dành cho chế độ văn bản và thực thi.
+đường dẫn, selector/argv, prerequisite có cấu trúc, lý do chọn, lý do fallback và scenario
+được hoãn (`deferred`). Dùng `--expect` để đối chiếu ID. `--only` dành cho chế độ văn bản và thực thi.
 
-**GitHub Actions.** [CI](../../.github/workflows/ci.yml) lập plan trên merge commit của PR
-so với base của sự kiện, hoặc trên commit push lên `develop` so với `before`. Job `quick`
+**Phạm vi `--pr`.** Cờ này chỉ thu hẹp scenario Web, các lane khác giữ nguyên:
+
+- Thay đổi dùng chung cho mọi route (mã `vink-web`, CSS, package UI, `browser-smoke.mjs`) chạy bộ lõi
+  `reader`, `discussion`, `appearance`, `desk`, `editor`, `storage`, `discovery`, `endorsement`.
+- Phần được sửa thêm scenario của nó: xác thực thêm `auth`, `password`, `google-sign-in`; xuất bản
+  thêm `publication`; Editor thêm `editor-first-draft`, `editor-chrome`, `editor-format`, `restart`.
+- Opt-in, `standalone` và cặp đo `--release` chỉ chạy khi PR sửa trực tiếp chúng.
+- Module trình duyệt chạy scenario của chính nó trước, rồi mới tới nơi import nó.
+
+Plan liệt kê từng scenario bị hoãn cùng lý do. Test `pull_request_plan_defers_web_scenarios_and_loses_nothing`
+kiểm với mọi tệp đang theo dõi rằng phần chạy cộng phần hoãn phủ hết plan đầy đủ. Fallback không thu hẹp.
+
+**GitHub Actions.** [CI](../../.github/workflows/ci.yml) lập plan `--pr` trên merge commit của PR
+so với base của sự kiện. Push lên `develop` lập plan đầy đủ so với commit của lượt push xanh gần nhất,
+nên commit thuộc một lượt đỏ hoặc bị thay trong hàng chờ vẫn được chọn lại. Khi diff chạm toàn bộ Web,
+`develop` chạy đủ năm nhóm: `verify admin`, `verify web`, nhóm opt-in, `standalone` và `--release`,
+trong đó có [ngân sách kích thước bundle](../../xtask/src/web_split_budget.rs). Job `quick`
 chạy selector static, check và unit đã chọn. PostgreSQL và Web nhận phạm vi từ planner.
 Web sản phẩm và Preview Leptos chạy trên hai job độc lập; `web`, `ui-preview` và `ui-cmp`
 chỉ tải artifact bằng chứng lên khi job lỗi.
 
 Diff không rõ, force push, thay đổi bộ máy CI, lockfile hoặc toolchain, và lỗi lập plan
-đều mở rộng sang bộ lane CI đầy đủ. Gắn nhãn `ci:full` vào PR hoặc dùng `workflow_dispatch`
-để yêu cầu bộ lane đầy đủ. Trigger PR chỉ gồm `opened`, `synchronize` và `reopened` để đổi
-nhãn hoặc chuyển ready không hủy lượt đang chạy trên cùng commit; CI hủy run cũ của cùng một
-PR hoặc khi push liên tiếp lên `develop`, và bỏ lịch chạy đêm cố định. `ci-gate` hiển thị
-kết quả từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. Lane được chọn
+đều mở rộng sang bộ lane CI đầy đủ. Khi đó Web trên PR là `verify web`, còn `develop` chạy đủ năm nhóm.
+Gắn nhãn `ci:full` vào PR hoặc dùng `workflow_dispatch` để yêu cầu bộ lane đầy đủ, gồm cả năm nhóm Web.
+Nhãn có tác dụng từ lượt kế tiếp của PR. Trigger PR chỉ gồm `opened`, `synchronize` và `reopened` để đổi
+nhãn hoặc chuyển ready không hủy lượt đang chạy trên cùng commit. CI hủy run cũ của cùng một PR.
+Trên `develop`, lượt đang chạy được chạy hết, một push mới nằm chờ và thay push đang chờ trước nó.
+CI không có lịch chạy đêm cố định. Trên PR, job dừng ở lệnh lỗi đầu tiên. Trên `develop`, job chạy hết
+các lệnh rồi mới báo lỗi. `ci-gate` hiển thị kết quả từng lane và phần Web hoãn lại, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. Lane được chọn
 luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không chứng minh
-phép kiểm đã chạy. Lane bị hủy của một push lên `develop` cũng không được chọn lại ở push sau,
-vì mỗi lượt chỉ so với `before` của nó. Cần bằng chứng cho đầu nhánh thì chạy `workflow_dispatch`.
+phép kiểm đã chạy. `ci-gate` xanh trên PR chưa phủ các scenario hoãn lại. Không đọc được lượt xanh gần nhất
+thì `develop` chạy đầy đủ.
 
 [Planner](../../xtask/src/changed/rules.rs) chọn `ui-preview cmp verify` (job `ui-cmp`)
 cho `apps/vink-mobile/**`, `packages/ui-system/cmp/**`, `apps/vink-preview/cmp/**` và

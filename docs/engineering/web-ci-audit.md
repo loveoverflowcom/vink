@@ -7,6 +7,7 @@
 | --- | --- |
 | Gộp opt-in hydrate, tắt debug info trên CI | Đã làm ([#1082](https://github.com/loveoverflowcom/vink/pull/1082)) |
 | Bỏ Kani và macOS khỏi CI | Đã làm ([#1158](https://github.com/loveoverflowcom/vink/pull/1158)) |
+| PR chạy bộ lõi và phần được sửa, `develop` chạy đủ | Đã làm, xem [CHOICE-04](#choice-04) |
 | Khóa phạm vi, phân rã thời gian | [#497](https://github.com/loveoverflowcom/vink/issues/497), [#726](https://github.com/loveoverflowcom/vink/issues/726) |
 | Giảm chi phí mỗi lượt, giảm phần trình duyệt | [#502](https://github.com/loveoverflowcom/vink/issues/502), [#498](https://github.com/loveoverflowcom/vink/issues/498), [#499](https://github.com/loveoverflowcom/vink/issues/499) |
 
@@ -76,6 +77,25 @@ wall nhưng nhân bản setup, process, RAM và phút runner. Lock hiện dùng 
 cluster, một số DB/role có tên cố định và các pha chia sẻ state. Chỉ thử B sau
 khi đo thấy browser còn chi phối, có hai môi trường thật sự cô lập và đo cả chi
 phí tổng. Không đổi timeout để che assertion lỗi.
+
+<a id="choice-04"></a>
+
+**CHOICE-04 · PR chờ bộ lõi, `develop` chạy đủ.** Chủ sản phẩm chọn ngày 29/12/2026: chấp nhận một số
+lỗi Web chỉ lộ ra sau khi merge để PR có kết quả sớm. Lựa chọn này đổi thời điểm chạy. Mọi E2E vẫn còn
+(CHOICE-01), mỗi job vẫn chạy tuần tự với capture đầy đủ (CHOICE-03).
+
+Số đo trên 200 run CI từ 25 đến 29/12/2026:
+
+- Job `web` xanh có trung vị 60 phút, dài nhất 94 phút, và là job lâu nhất ở cả 43 run xanh được so.
+- 27 trong 32 PR đã merge khi CI của chúng chưa xong.
+- Trong 31 lượt `web` đỏ, 17 lượt đỏ ở pha thuộc bộ lõi. Không lượt nào đỏ ở nhóm opt-in, `standalone`
+  hoặc `--release`. Sau mốc đó, [run của #1438](https://github.com/loveoverflowcom/vink/actions/runs/52459251812)
+  đỏ ở ngân sách bundle trong nhóm `--release`, nên `develop` phải chạy nhóm này.
+
+Phát lại 21 PR gần nhất có chọn Web qua planner và cộng trung vị từng pha, thời gian job `web` ước tính
+giảm từ 65 xuống 28 phút. Đây là ước tính, chưa phải số đo trên runner. Xem lại lựa chọn khi `develop`
+thường xuyên đỏ ở scenario đã hoãn: thêm scenario đó vào `PR_CORE` hoặc `WEB_AREAS` trong
+[rules.rs](../../xtask/src/changed/rules.rs).
 
 ## Điều kiện bác bỏ một tối ưu
 
