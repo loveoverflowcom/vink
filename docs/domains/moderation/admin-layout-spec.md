@@ -463,15 +463,16 @@ Vùng bấm cao ít nhất 48 px. Phím mũi tên đổi lựa chọn, dấu g�
 Với thiết lập tự động, chế độ duyệt chọn bằng thẻ radio có câu giải thích. Chế độ đang dùng được chọn sẵn và nút
 khóa tới khi chọn chế độ khác. Chỉ hộp dừng khẩn cấp có ô cảnh báo. Đang gửi: “Đang gửi…”.
 
-**Xác thực lại.** `#reauth-dialog` nêu việc đang chờ trong một khung (“Bổ nhiệm Bùi Đăng Khoa làm Moderator, 90 ngày”), rồi hai vạch cho hai bước.
+**Xác thực lại.** `#reauth-dialog` có tiêu đề và một dòng mô tả ngay dưới, rồi tới khối tài khoản và ô nhập. Không có chỉ báo bước.
+[Bố cục và chuyển bước](../accounts/admin-auth-design.md#hộp-thoại-xác-thực-lại)
 
-| Bước | Tiêu đề | Nội dung | Nút |
-| --- | --- | --- | --- |
-| Mật khẩu | “Xác thực lại” | Ảnh, tên, `@địa chỉ`; tên đăng nhập, mật khẩu | “Hủy”, “Gửi mã email” |
-| Mã | “Nhập mã trong email” | “Mã 6 chữ số”, “Mã hết hạn lúc 14:32.” | “Hủy”, tên việc (“Bổ nhiệm”); “Xác nhận” khi không có việc chờ |
-| Mã không còn dùng được | “Mã đã hết hạn” | — | “Hủy”, “Lấy mã mới” (về bước mật khẩu) |
+| Bước | Tiêu đề | Mô tả | Nội dung | Nút |
+| --- | --- | --- | --- | --- |
+| Mật khẩu | “Xác thực lại” | “Để tiếp tục: **Bổ nhiệm Bùi Đăng Khoa làm Moderator, 90 ngày**”; “Thao tác nhạy cảm cần bạn xác thực trong 5 phút gần nhất.” khi không có việc chờ | Ảnh, tên, `@địa chỉ`; mật khẩu | “Hủy”, “Tiếp tục” |
+| Mã | “Nhập mã email” | “Mã 6 chữ số đã gửi tới email của bạn.” | “Mã email”, “Hết hạn lúc 14:32”; mã sai thêm “Lấy mã mới” | “Quay lại”, tên việc (“Bổ nhiệm”); “Xác nhận” khi không có việc chờ |
+| Mã không còn dùng được | “Mã đã hết hạn” | Như bước mật khẩu | — | “Hủy”, “Lấy mã mới” (về bước mật khẩu) |
 
-Ô tên đăng nhập không có trong ảnh duyệt; ô này còn tới khi [#1355](https://github.com/loveoverflowcom/vink/issues/1355) xong. Trang đăng nhập giữ bố cục riêng. Xác thực xong, trang đọc lại hồ sơ, ghế hoặc phiên bản
+Escape hủy việc ở mọi bước. Trang đăng nhập giữ bố cục riêng. Xác thực xong, trang đọc lại hồ sơ, ghế hoặc phiên bản
 hiện hành rồi gửi việc đó đúng một lần. Quyền vừa đổi thì không gửi: “Chưa bổ nhiệm được”, “Quyền của {tên} vừa thay đổi.”, “Xem hồ sơ”.
 
 **Khác với ảnh duyệt.** Số việc nền bị lỗi bằng 0 hiện “0” theo AC-03, ảnh ghi “Không có”. Thứ tự nhóm, logo và nhãn “Admin” trên thanh điều hướng, và

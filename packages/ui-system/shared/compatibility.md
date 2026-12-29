@@ -33,6 +33,10 @@ CSP Admin: `Surface`, `Stack`, `Grid` và `Avatar` (Leptos) không còn render `
 thêm `id()` (giá trị thuộc tính), `var()`/`css()` giữ nguyên. CSS app muốn đổi biến `--vk-ui-*` của
 primitive giờ cạnh tranh theo specificity thay vì luôn thua `style=`.
 
+Hộp thoại xác thực lại của Admin thêm prop Web `Dialog { context_subject? }`: chữ in đậm ngay sau
+`context`, trong cùng phần mô tả truy cập. Chỉ thêm API; Dialog không truyền prop này render như cũ.
+CMP `VinkDialog` chưa có. Không đổi token hay catalog.
+
 Bộ sưu tập R4 (#1019) thêm icon `delete-outline` (Material Icons đã pin trong `icons.json`, sinh
 `IconName::DeleteOutline` ở Leptos và CMP) và prop Web `Dialog { icon?, icon_tone }` với
 `DialogIconTone::{Neutral, Danger}`: ô icon trang trí `aria-hidden` trên tiêu đề, không đổi tên

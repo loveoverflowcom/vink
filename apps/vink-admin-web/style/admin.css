@@ -127,19 +127,23 @@ body {
 
 .vk-admin-sign-in > .vk-ui-compact-stepper { margin-block-end: var(--vk-space-2); }
 
-/* The page's two steps share one horizontal axis: the code comes from the right, going back
+/* The page and dialog share one horizontal axis: the code comes from the right, going back
  * returns to the left. `sign_in.rs` swaps the step once the outgoing one has faded. */
 @media (prefers-reduced-motion: no-preference) {
-  .vk-admin-sign-in[data-motion="leave"] { animation: vk-admin-step-leave 90ms linear forwards; }
-  .vk-admin-sign-in[data-motion="enter"] { animation: vk-admin-step-enter 230ms var(--vk-ease-emphasized) backwards; }
-  .vk-admin-sign-in[data-step="password"] { --vk-admin-step-shift: -2rem; }
-  .vk-admin-sign-in[data-step="code"] { --vk-admin-step-shift: 2rem; }
+  .vk-admin-sign-in:not([data-dialog])[data-motion="leave"],
+  #reauth-dialog:has([data-motion="leave"]) .vk-ui-dialog__panel > * { animation: vk-admin-step-leave 90ms linear forwards; }
+  .vk-admin-sign-in:not([data-dialog])[data-motion="enter"],
+  #reauth-dialog:has([data-motion="enter"]) .vk-ui-dialog__panel > * { animation: vk-admin-step-enter 230ms var(--vk-ease-emphasized) backwards; }
+  .vk-admin-sign-in:not([data-dialog])[data-step="password"],
+  #reauth-dialog:has([data-step="password"]) { --vk-admin-step-shift: -2rem; }
+  .vk-admin-sign-in:not([data-dialog])[data-step="code"],
+  #reauth-dialog:has([data-step="code"]) { --vk-admin-step-shift: 2rem; }
 }
 @keyframes vk-admin-step-leave {
-  to { opacity: 0; transform: translateX(var(--vk-admin-step-shift)); }
+  to { opacity: 0; transform: translateX(var(--vk-admin-step-shift, 0)); }
 }
 @keyframes vk-admin-step-enter {
-  from { opacity: 0; transform: translateX(var(--vk-admin-step-shift)); }
+  from { opacity: 0; transform: translateX(var(--vk-admin-step-shift, 0)); }
 }
 .vk-admin-auth-heading { text-align: start; }
 .vk-admin-page .vk-admin-seat-proof h2.vk-ui-heading {
@@ -186,7 +190,6 @@ body {
   display: grid;
   gap: var(--vk-space-2);
 }
-.vk-admin-sign-in[data-dialog] .vk-admin-auth-code { gap: 1.25rem; }
 
 .vk-admin-auth-expiry {
   margin: 0;
@@ -216,46 +219,59 @@ body {
   justify-content: flex-end;
 }
 
-/* R3 05-03: the operation the Admin signs in again for, then two bars for the two steps. The
-   step names stay for assistive technology. */
+/* Re-authentication: the title with its one-line reason, then who signs in and what they type.
+   Only this dialog changes; the shared Dialog keeps its own title, surface and gaps. */
+#reauth-dialog {
+  inline-size: min(27rem, calc(100% - 2 * var(--vk-overlay-margin)));
+  background-color: var(--vk-surface-container-low);
+}
+#reauth-dialog .vk-ui-dialog__panel {
+  gap: var(--vk-space-2);
+  overflow-x: clip;
+}
+#reauth-dialog .vk-ui-dialog__title {
+  font-family: var(--vk-type-page-title-font);
+  font-size: var(--vk-type-page-title-size);
+  font-weight: var(--vk-type-page-title-weight);
+  line-height: var(--vk-type-page-title-line-height);
+}
 #reauth-dialog .vk-ui-dialog__context {
-  padding: var(--vk-space-3) var(--vk-space-4);
-  border-radius: var(--vk-radius-md);
-  background: var(--vk-bg-page);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  text-wrap: pretty;
+}
+#reauth-dialog .vk-ui-dialog__context > strong {
   color: var(--vk-on-surface);
+  font-weight: var(--vk-type-section-weight);
 }
+/* With the panel's gap this leaves 2rem between the heading and the form. */
+#reauth-dialog .vk-ui-dialog__content { margin-block-start: var(--vk-space-6); }
 
-#reauth-dialog .vk-ui-dialog__context:empty { display: none; }
-
-.vk-admin-sign-in[data-dialog] > .vk-ui-compact-stepper {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  inline-size: 100%;
-  margin: 0;
+.vk-admin-sign-in[data-dialog] { gap: 1.25rem; }
+.vk-admin-sign-in[data-dialog] > .vk-admin-person {
+  padding: var(--vk-space-3) var(--vk-space-4);
+  border-radius: var(--vk-radius-control-56);
+  background: var(--vk-surface-container-high);
 }
-
-.vk-admin-sign-in[data-dialog] > .vk-ui-compact-stepper::before { content: none; }
-.vk-admin-sign-in[data-dialog] > .vk-ui-compact-stepper > li {
-  block-size: 4px;
-  overflow: hidden;
-  border-radius: var(--vk-radius-full);
-  background: var(--vk-outline-variant);
-  color: transparent;
-  font-size: 0;
+/* At high text zoom, keep the name readable instead of squeezing it beside the avatar. */
+@container vk-overlay (max-width: 12rem) {
+  .vk-admin-sign-in[data-dialog] > .vk-admin-person {
+    flex-direction: column;
+    align-items: start;
+    padding-inline: var(--vk-space-2);
+  }
+  .vk-admin-sign-in[data-dialog] .vk-admin-person__text { max-inline-size: 100%; }
 }
-.vk-admin-sign-in[data-dialog] > .vk-ui-compact-stepper > li:is([aria-current], [data-complete]) { background: var(--vk-primary); }
-.vk-admin-sign-in[data-dialog] .vk-ui-field__reveal { inset-block: 0; }
-/* The approved dialog has no icon inside its fields; the sign-in page keeps them. */
-.vk-admin-sign-in[data-dialog] .vk-ui-field__control > .vk-ui-icon { display: none; }
-.vk-admin-sign-in[data-dialog] .vk-ui-field:not([data-otp]) > .vk-ui-field__control > .vk-ui-input { padding-inline-start: var(--vk-space-4); }
-.vk-admin-sign-in[data-dialog] .vk-ui-compact-stepper__mark { display: none; }
-.vk-admin-sign-in[data-dialog][data-step="expired"] > .vk-ui-compact-stepper { display: none; }
+.vk-admin-sign-in[data-dialog] > .vk-admin-person > .vk-ui-avatar[data-tone] {
+  --vk-ui-avatar-bg: var(--vk-primary);
+  --vk-ui-avatar-fg: var(--vk-on-primary);
+}
+.vk-admin-sign-in[data-dialog] form > .vk-ui-stack { --vk-ui-gap: var(--vk-space-8); }
+.vk-admin-sign-in[data-dialog] .vk-admin-auth-code { justify-items: start; }
+.vk-admin-sign-in[data-dialog] .vk-admin-auth-code > .vk-ui-field { inline-size: 100%; }
+/* The label of the text button lines up with the code above it. */
+.vk-admin-sign-in[data-dialog] .vk-admin-auth-code > .vk-ui-action { margin-inline-start: calc(-1 * var(--vk-space-3)); }
 .vk-admin-sign-in[data-dialog] .vk-admin-auth-actions button { inline-size: auto; }
-
-@media (forced-colors: active) {
-  .vk-admin-sign-in[data-dialog] > .vk-ui-compact-stepper > li { background: GrayText; }
-  .vk-admin-sign-in[data-dialog] > .vk-ui-compact-stepper > li:is([aria-current], [data-complete]) { background: Highlight; }
-}
 
 @media (max-width: 30rem), (max-height: 36rem) {
   .vk-admin-centered { align-items: start; }
