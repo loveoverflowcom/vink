@@ -437,7 +437,6 @@ fn PublicationContent(
         </vink_ui::Link>
         {outline.toggle()}
         </div>
-        {outline.rail()}
         <div data-nosnippet="" id="reader-freshness" class="vk-reader-freshness" lang=move || ui_lang.get() data-refreshing=move || refreshing.get().to_string()>
             <Show when=move || cached.get() && !failed.get() && !update.get()>
                 <p class=READER_FRESHNESS_NOTICE_CLASS class:vk-muted=true data-testid="reader-cached" role="status">{move || reading_language::copy(CopyKey::ReaderCached)}</p>
@@ -464,6 +463,7 @@ fn PublicationContent(
                 </div>
             </Show>
         </div>
+        {outline.rail()}
         <article id="reader-paper" class="vk-reader min-w-0" lang="vi" data-revision=publication.revision_id>
             <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body byline_action=Some(author_menu) />
             {outline.drawer()}

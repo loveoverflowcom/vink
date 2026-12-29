@@ -139,6 +139,14 @@ async function matrix(page, check, textContrast, mode, selector) {
             `${selector} .vk-markdown a`,
           ]);
         }
+        if (mode === 'reader' && width === 1440 && scale === 100) {
+          check(await page.eval(`(() => {
+            const rail = document.querySelector('.vk-read-rail').getBoundingClientRect();
+            const title = document.querySelector('#reader-header').getBoundingClientRect();
+            return rail.top === title.top && rail.left - title.right === 40 && rail.width === 15 * 16 && title.width === 42 * 16;
+          })()`), `${label}: public contents align with the title on the right`);
+          await textContrast(page, theme, 'reader-contents', ['.vk-read-rail button', '.vk-read-rail a[aria-current]']);
+        }
         if ([320, 1440].includes(width)) {
           await page.capture(`markdown-${label}`, {
             scenario: '#264', state: mode, viewport: { width, height: 1000 },

@@ -33,11 +33,13 @@ Screen #draft-read — Xem bản nháp (#1171, CHOICE-01 = A)
   Article #draft-read-content — chỉ đọc, không Thấm, Nhận xét, lượt xem hay ô nhập
     Khi không còn khối nào sau khi tách tiêu đề, hiện hình minh họa sổ tay, “Bản nháp chưa có nội dung.” và nút chính
     “Viết tiếp” có bút, căn giữa cột đọc, mở đúng nháp (29/12/2026).
-    Các khối còn lại dùng trình đọc hiện có.
+    Khi có nội dung, chỉ hiện bài và giữ đường sửa qua ⋯ → Sửa. Không lặp nút “Viết tiếp”.
 Reader #reader-header (chủ bài, sau hydrate) — hàng tác giả: avatar · tên · @handle · thời gian | [⋯] (#reader-author-menu-trigger, đích ≥48px)
   Menu #reader-author-menu — Sửa bài viết (khi có nháp) · ─ · Tắt nhận xét / Mở nhận xét (khi được phép)
 ```
 
+[Mục D của LayoutSpec](writing-outline-layout.md#d-mục-lục-khi-đọc-r1r3) quy định cột, ngăn mục lục và focus.
+Nút “Viết tiếp” là liên kết tới `/desk/:id` của chính bản nháp theo [#1440](https://github.com/loveoverflowcom/vink/pull/1440).
 Không tự focus vùng viết khi xem. Trên thẻ Bàn viết, Sửa và Xem kiểm duyệt là mục Tab riêng, đích ≥48px.
 Trên Reader công khai, nút `⋯` nằm cuối hàng tác giả sau ngày giờ, mở bằng Enter/Space/↓, đóng bằng Esc và trả focus về nút; không chèn hàng trên tiêu đề.
 Khi xem nháp (`/desk/:id/read`), Tab đi từ Bàn viết qua nút Mục lục (nếu có) đến nút menu. Enter hoặc chạm mở, Escape hoặc chạm ngoài đóng. Khi hủy xóa hay thoát menu bằng Escape, focus về nút mở. Xác nhận kiểm lại tác phẩm, phiên bản và phạm vi, khóa gửi đúp. Thành công về Bản nháp, lỗi giữ thông báo trong hộp thoại.

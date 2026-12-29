@@ -2,8 +2,10 @@
 
 **Thị giác hiện hành:** [LayoutSpec R4.3](../../design-system/application-layout.md).
 Các mục r1/r2 bên dưới giữ lịch sử và hợp đồng đọc/search/return còn hiệu lực.
-Mục lục khi đọc và cỡ chữ đề mục mới theo [LayoutSpec r5](../writing/writing-outline-layout.md#d-mục-lục-khi-đọc-r1r3)
-([#1425](https://github.com/loveoverflowcom/vink/issues/1425)), duyệt ngày 28/12/2026, áp dụng cho Product Web.
+Trên Product Web, [mục D của LayoutSpec](../writing/writing-outline-layout.md#d-mục-lục-khi-đọc-r1r3)
+giữ cỡ chữ và cách điều hướng đã duyệt ở [r5 ngày 28/12/2026](https://github.com/loveoverflowcom/vink/issues/1425#issuecomment-8153742709).
+[#1440 ngày 29/12](https://github.com/loveoverflowcom/vink/pull/1440) chuyển cột và ngăn mục lục sang phải.
+Khi có thông báo về phiên bản, cột bắt đầu ngang tiêu đề bên dưới thông báo.
 Trình đọc lấy nhãn và neo `muc-N` từ chính cây Markdown của bản đang hiển thị. Trang công khai
 chỉ đọc projection công khai, giữ cách đặt tên của bản lịch sử. Trang Xem nháp dùng bản riêng
 đã lưu và quy tắc H1 mở đầu của r4. Khi có ít nhất hai đề mục ngoài tên, cột phải hoặc ngăn
