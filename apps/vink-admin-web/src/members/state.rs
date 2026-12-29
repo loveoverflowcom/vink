@@ -775,6 +775,8 @@ mod tests {
             appointment_expires_at: None,
             grant_ids: Vec::new(),
             group_ids: Vec::new(),
+            verified_email: None,
+            email_status: None,
         }
     }
 

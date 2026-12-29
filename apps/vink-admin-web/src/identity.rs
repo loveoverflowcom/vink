@@ -4,8 +4,199 @@
 use leptos::prelude::*;
 use vink_ui::{Avatar, AvatarKind, AvatarSize, Icon, IconName, ImageState};
 
-use crate::api::{self, AvatarRef};
+use crate::api::{self, AvatarRef, MemberEmailStatus};
 use crate::session::{AdminSession, Gate};
+
+/// Unified short identifier across Vink Admin (#1445): takes the trailing random characters
+/// of a UUID so two UUIDv7 records created in the same millisecond stay distinguishable.
+pub fn short_id(raw: &str) -> String {
+    let count = raw.chars().count();
+    if count <= 8 {
+        return raw.to_owned();
+    }
+    let tail: String = raw.chars().skip(count - 8).collect();
+    format!("…{tail}")
+}
+
+/// Distinct verified-email display states for Staff Admin (#1445). Never substitutes a UUID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmailDisplay<'a> {
+    Verified(&'a str),
+    NoEmail,
+    Deleted,
+    Unavailable,
+}
+
+impl<'a> EmailDisplay<'a> {
+    pub fn state_attr(self) -> &'static str {
+        match self {
+            Self::Verified(_) => "verified",
+            Self::NoEmail => "absent",
+            Self::Deleted => "deleted",
+            Self::Unavailable => "unavailable",
+        }
+    }
+
+    pub fn text(self) -> &'a str {
+        match self {
+            Self::Verified(addr) => addr,
+            Self::NoEmail => "Chưa có email",
+            Self::Deleted => "Đã xóa (không còn email)",
+            Self::Unavailable => "Chưa đọc được email",
+        }
+    }
+
+    pub fn verified(self) -> Option<&'a str> {
+        match self {
+            Self::Verified(addr) => Some(addr),
+            _ => None,
+        }
+    }
+}
+
+pub fn email_display<'a>(
+    standing: &str,
+    status: Option<MemberEmailStatus>,
+    email: Option<&'a str>,
+) -> EmailDisplay<'a> {
+    if standing == "deleted" || status == Some(MemberEmailStatus::Deleted) {
+        return EmailDisplay::Deleted;
+    }
+    match status {
+        Some(MemberEmailStatus::Verified) => match email.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(addr) => EmailDisplay::Verified(addr),
+            None => EmailDisplay::Unavailable,
+        },
+        Some(MemberEmailStatus::Absent) => EmailDisplay::NoEmail,
+        Some(MemberEmailStatus::Unavailable | MemberEmailStatus::Unknown) | None => {
+            EmailDisplay::Unavailable
+        }
+        Some(MemberEmailStatus::Deleted) => EmailDisplay::Deleted,
+    }
+}
+
+/// One-click copy button with polite status feedback that never steals focus.
+#[component]
+pub fn CopyButton(
+    #[prop(optional, into)] id: Option<String>,
+    value: String,
+    #[prop(into)] label: String,
+    #[prop(into)] accessible_label: String,
+) -> impl IntoView {
+    let status = RwSignal::new(None::<&'static str>);
+    let on_press = Callback::new(move |_: ()| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let text = value.clone();
+            let promise = web_sys::window()
+                .map(|window| window.navigator().clipboard())
+                .filter(|clipboard| !clipboard.is_undefined() && !clipboard.is_null())
+                .map(|clipboard| clipboard.write_text(&text));
+            leptos::task::spawn_local(async move {
+                let ok = match promise {
+                    Some(promise) => wasm_bindgen_futures::JsFuture::from(promise).await.is_ok(),
+                    None => false,
+                };
+                if !status.is_disposed() {
+                    let _ = status.try_set(Some(if ok {
+                        "Đã sao chép"
+                    } else {
+                        "Không thể tự động sao chép"
+                    }));
+                }
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = &value;
+            let _ = status.try_set(Some("Đã sao chép"));
+        }
+    });
+    view! {
+        <span class="vk-admin-copy">
+            <span class="vk-admin-copy-btn">
+                {match id {
+                    Some(id) => view! {
+                        <vink_ui::Button
+                            id=id
+                            variant=vink_ui::ButtonVariant::Text
+                            leading=IconName::ContentCopy
+                            accessible_label=Signal::stored(accessible_label)
+                            on_press
+                        >{label}</vink_ui::Button>
+                    }.into_any(),
+                    None => view! {
+                        <vink_ui::Button
+                            variant=vink_ui::ButtonVariant::Text
+                            leading=IconName::ContentCopy
+                            accessible_label=Signal::stored(accessible_label)
+                            on_press
+                        >{label}</vink_ui::Button>
+                    }.into_any(),
+                }}
+            </span>
+            <span class="vk-admin-copy-status" role="status" aria-live="polite">
+                {move || status.get().unwrap_or_default()}
+            </span>
+        </span>
+    }
+}
+
+/// Collapsed reference-identifier block (“Thông tin đối chiếu”) keeping UUIDs off the main surface.
+#[component]
+pub fn ReferenceBlock(
+    #[prop(optional, into)] id: Option<String>,
+    #[prop(optional, into)] list_id: Option<String>,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <details id=id class="vk-admin-ref">
+            <summary class="vk-admin-ref__summary">
+                <span>"Thông tin đối chiếu"</span>
+                <Icon name=IconName::ExpandMore />
+            </summary>
+            <dl id=list_id class="vk-admin-facts vk-admin-ref__list">
+                {children()}
+            </dl>
+        </details>
+    }
+}
+
+/// One labeled identifier row with a full value and one-click copy button inside [`ReferenceBlock`].
+#[component]
+pub fn ReferenceRow(
+    #[prop(into)] term: String,
+    #[prop(optional, into)] value_id: Option<String>,
+    #[prop(optional, into)] copy_id: Option<String>,
+    value: String,
+    #[prop(optional, into)] href: Option<String>,
+) -> impl IntoView {
+    let copy_value = value.clone();
+    let accessible = format!("Sao chép {term}");
+    view! {
+        <dt>{term}</dt>
+        <dd class="vk-admin-ref__value">
+            <span class="vk-admin-copy-row">
+                {match href {
+                    Some(href) => view! {
+                        <a id=value_id class="vk-admin-code" href=href>{value}</a>
+                    }.into_any(),
+                    None => view! {
+                        <span id=value_id class="vk-admin-code">{value}</span>
+                    }.into_any(),
+                }}
+                {match copy_id {
+                    Some(copy_id) => view! {
+                        <CopyButton id=copy_id value=copy_value label="Sao chép" accessible_label=accessible />
+                    }.into_any(),
+                    None => view! {
+                        <CopyButton value=copy_value label="Sao chép" accessible_label=accessible />
+                    }.into_any(),
+                }}
+            </span>
+        </dd>
+    }
+}
 
 pub fn avatar_image(avatar: Option<&AvatarRef>) -> ImageState {
     match avatar.map(AvatarRef::catalogue_path) {
@@ -148,6 +339,69 @@ mod tests {
             "",
         ] {
             assert_eq!(avatar_image(Some(&avatar(foreign))), ImageState::Failed);
+        }
+    }
+
+    #[test]
+    fn short_id_uses_random_tail_so_same_millisecond_uuidv7s_differ() {
+        let a = "0194b1a2-7c00-7abc-8def-11223344a001";
+        let b = "0194b1a2-7c00-7abc-8def-11223344b002";
+        assert_eq!(short_id(a), "…3344a001");
+        assert_eq!(short_id(b), "…3344b002");
+        assert_ne!(short_id(a), short_id(b));
+        assert_eq!(short_id("12345678"), "12345678");
+        assert_eq!(short_id("short"), "short");
+    }
+
+    #[test]
+    fn email_display_keeps_missing_deleted_and_unavailable_distinct_without_uuid() {
+        let uuid = "11111111-1111-4111-8111-111111111111";
+        assert_eq!(
+            email_display(
+                "active",
+                Some(MemberEmailStatus::Verified),
+                Some("member@example.test")
+            ),
+            EmailDisplay::Verified("member@example.test")
+        );
+        assert_eq!(
+            email_display("active", Some(MemberEmailStatus::Absent), None),
+            EmailDisplay::NoEmail
+        );
+        assert_eq!(
+            email_display("active", Some(MemberEmailStatus::Absent), None).text(),
+            "Chưa có email"
+        );
+        assert_eq!(
+            email_display(
+                "deleted",
+                Some(MemberEmailStatus::Verified),
+                Some("old@example.test")
+            ),
+            EmailDisplay::Deleted
+        );
+        assert_eq!(
+            email_display("active", Some(MemberEmailStatus::Deleted), None),
+            EmailDisplay::Deleted
+        );
+        assert_eq!(
+            email_display("active", Some(MemberEmailStatus::Unavailable), None),
+            EmailDisplay::Unavailable
+        );
+        assert_eq!(
+            email_display("active", Some(MemberEmailStatus::Verified), Some("   ")),
+            EmailDisplay::Unavailable
+        );
+        assert_eq!(
+            email_display("active", None, None),
+            EmailDisplay::Unavailable
+        );
+        for state in [
+            EmailDisplay::NoEmail,
+            EmailDisplay::Deleted,
+            EmailDisplay::Unavailable,
+        ] {
+            assert!(!state.text().contains(uuid));
         }
     }
 }

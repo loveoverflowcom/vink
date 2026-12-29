@@ -18,15 +18,16 @@
 //! The positive fixture below compiles only into this crate's unit tests; it proves response
 //! shapes and is never a fallback.
 
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
-use crate::accounts::{AccountStore, StoreError};
+use crate::accounts::{AccountStore, StaffAccountEmail, StoreError};
 use crate::automation;
 use crate::contract::{
-    Availability, Credential, CredentialPurpose, SessionFacts, SessionPurpose, Subject,
-    VerifyCredentialResponse,
+    Availability, Credential, CredentialPurpose, SessionFacts, SessionPurpose,
+    StaffMemberEmailEntry, StaffMemberEmailStatus, Subject, VerifyCredentialResponse,
 };
 use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress, RegistrationToken};
 use crate::external::{ExternalProvider, ExternalSignInHandle};
@@ -266,6 +267,54 @@ impl Authority {
             .account_for_verified_email(&email)
             .await?
             .map(subject)))
+    }
+
+    pub(crate) async fn staff_member_emails(
+        &self,
+        credential: &Credential,
+        subject_ids: &[String],
+    ) -> Result<Result<Vec<StaffMemberEmailEntry>, ()>, AuthorityError> {
+        let store = self.native(Method::Sessions)?;
+        if store
+            .verify_for(credential.expose(), SessionPurpose::Staff)
+            .await?
+            .is_err()
+        {
+            return Ok(Err(()));
+        }
+        let mut seen = HashSet::with_capacity(subject_ids.len());
+        let mut ordered = Vec::with_capacity(subject_ids.len());
+        let mut uuids = Vec::with_capacity(subject_ids.len());
+        for raw in subject_ids {
+            if seen.insert(raw.as_str()) {
+                let parsed = Uuid::parse_str(raw).ok();
+                if let Some(id) = parsed {
+                    uuids.push(id);
+                }
+                ordered.push((raw, parsed));
+            }
+        }
+        let lookup = if uuids.is_empty() {
+            std::collections::HashMap::new()
+        } else {
+            store.verified_emails_for_accounts(&uuids).await?
+        };
+        let mut items = Vec::with_capacity(ordered.len());
+        for (raw, parsed) in ordered {
+            let (status, verified_email) = match parsed.and_then(|id| lookup.get(&id)) {
+                Some(StaffAccountEmail::Verified(email)) => {
+                    (StaffMemberEmailStatus::Verified, Some(email.clone()))
+                }
+                Some(StaffAccountEmail::Deleted) => (StaffMemberEmailStatus::Deleted, None),
+                Some(StaffAccountEmail::Absent) | None => (StaffMemberEmailStatus::Absent, None),
+            };
+            items.push(StaffMemberEmailEntry {
+                subject_id: raw.clone(),
+                status,
+                verified_email,
+            });
+        }
+        Ok(Ok(items))
     }
 
     pub(crate) async fn verified_email(

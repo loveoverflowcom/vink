@@ -16,7 +16,9 @@ use crate::contract::{
     RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
     RevokeSessionResponse, SessionFacts, SessionPurpose, SignInChallengeRequest,
     SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest, SignInPasswordResponse,
-    SignInResponse, StaffMemberByEmailRequest, Subject, VerifiedEmail, VerifyCredentialRequest,
+    SignInResponse, STAFF_MEMBER_EMAILS_MAX_BATCH, StaffMemberByEmailRequest,
+    StaffMemberEmailStatus, StaffMemberEmailsRequest,
+    StaffMemberEmailsResponse, Subject, VerifiedEmail, VerifyCredentialRequest,
     VerifyCredentialResponse, VerifyRegistrationRequest, VerifyRegistrationResponse,
 };
 
@@ -436,6 +438,52 @@ impl From<Option<&Subject>> for rpc_pb::StaffMemberByEmailResponse {
     fn from(subject: Option<&Subject>) -> Self {
         Self {
             subject: subject.map(Into::into),
+        }
+    }
+}
+
+impl From<StaffMemberEmailStatus> for rpc_pb::StaffMemberEmailStatus {
+    fn from(status: StaffMemberEmailStatus) -> Self {
+        match status {
+            StaffMemberEmailStatus::Verified => Self::Verified,
+            StaffMemberEmailStatus::Absent => Self::Absent,
+            StaffMemberEmailStatus::Deleted => Self::Deleted,
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::StaffMemberEmailsRequest> for StaffMemberEmailsRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::StaffMemberEmailsRequest) -> Result<Self, Self::Error> {
+        let credential = req_credential(req.credential)?;
+        if req.subject_ids.len() > STAFF_MEMBER_EMAILS_MAX_BATCH
+            || req
+                .subject_ids
+                .iter()
+                .any(|id| id.is_empty() || id.len() > 64)
+        {
+            return Err(ContractError::MalformedRequest);
+        }
+        Ok(Self {
+            credential,
+            subject_ids: req.subject_ids,
+        })
+    }
+}
+
+impl From<&StaffMemberEmailsResponse> for rpc_pb::StaffMemberEmailsResponse {
+    fn from(res: &StaffMemberEmailsResponse) -> Self {
+        Self {
+            items: res
+                .items
+                .iter()
+                .map(|entry| rpc_pb::StaffMemberEmailEntry {
+                    subject_id: entry.subject_id.clone(),
+                    status: rpc_pb::StaffMemberEmailStatus::from(entry.status) as i32,
+                    verified_email: entry.verified_email.clone(),
+                })
+                .collect(),
         }
     }
 }

@@ -165,6 +165,12 @@ pub struct StaffReportDetail {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportData {
     pub reporter_id: String,
+    #[serde(default)]
+    pub reporter: Option<PersonRef>,
+    #[serde(default)]
+    pub reporter_email: Option<String>,
+    #[serde(default)]
+    pub reporter_email_status: Option<MemberEmailStatus>,
     pub details: Option<String>,
     pub history: Vec<StaffReportEvent>,
 }
@@ -174,6 +180,8 @@ pub struct StaffReportEvent {
     pub version: i64,
     pub disposition: String,
     pub actor_id: String,
+    #[serde(default)]
+    pub actor: Option<PersonRef>,
     pub moderator_grant_id: Option<String>,
     pub reason: String,
     pub related_decision_version: Option<i64>,
@@ -241,6 +249,31 @@ impl AccountKind {
     }
 }
 
+/// Resolution state of a member's verified email fetched on demand from Identity (Staff Admin only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemberEmailStatus {
+    Verified,
+    Absent,
+    Deleted,
+    Unavailable,
+    #[serde(other)]
+    Unknown,
+}
+
+impl MemberEmailStatus {
+    pub fn from_proto(raw: Option<i32>) -> Option<Self> {
+        use proto::moderation::MemberEmailStatus as Pb;
+        raw.and_then(|v| match Pb::try_from(v).ok() {
+            Some(Pb::Unspecified) | None => Some(Self::Unknown),
+            Some(Pb::Verified) => Some(Self::Verified),
+            Some(Pb::Absent) => Some(Self::Absent),
+            Some(Pb::Deleted) => Some(Self::Deleted),
+            Some(Pb::Unavailable) => Some(Self::Unavailable),
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Member {
     pub principal_id: String,
@@ -257,6 +290,10 @@ pub struct Member {
     pub appointment_expires_at: Option<String>,
     pub grant_ids: Vec<String>,
     pub group_ids: Vec<String>,
+    #[serde(default)]
+    pub verified_email: Option<String>,
+    #[serde(default)]
+    pub email_status: Option<MemberEmailStatus>,
 }
 
 impl Member {
@@ -744,6 +781,8 @@ impl From<proto::moderation::Member> for Member {
             appointment_expires_at: value.appointment_expires_at,
             grant_ids: value.grant_ids,
             group_ids: value.group_ids,
+            verified_email: value.verified_email,
+            email_status: MemberEmailStatus::from_proto(value.email_status),
         }
     }
 }
@@ -1954,6 +1993,9 @@ impl proto::Decode for StaffReportDetail {
             report: value.report?.into(),
             staff: StaffReportData {
                 reporter_id: staff.reporter_id,
+                reporter: staff.reporter.map(PersonRef::from),
+                reporter_email: staff.reporter_email,
+                reporter_email_status: MemberEmailStatus::from_proto(staff.reporter_email_status),
                 details: staff.details,
                 history: staff
                     .history
@@ -1962,6 +2004,7 @@ impl proto::Decode for StaffReportDetail {
                         version: event.version,
                         disposition: event.disposition,
                         actor_id: event.actor_id,
+                        actor: event.actor.map(PersonRef::from),
                         moderator_grant_id: event.moderator_grant_id,
                         reason: event.reason,
                         related_decision_version: event.related_decision_version,
@@ -3254,6 +3297,88 @@ mod tests {
             paged_queue_path(MODERATION_WORKS_PAGE, Some("abc+1"), Some(25)),
             "/api/v1/staff/moderation/works/queue/page?cursor=abc%2B1&limit=25"
         );
+    }
+
+    #[test]
+    fn member_email_status_and_report_reporter_email_decode_in_both_codecs() {
+        use proto::Decode;
+        use proto::moderation::MemberEmailStatus as Wire;
+
+        for name in [
+            "staff.member",
+            "staff.members.page",
+            "staff.member.deleted",
+            "staff.member.bot",
+        ] {
+            let bytes = std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+            if name == "staff.members.page" {
+                let json: MemberPage = decode(&format!("{name}.json"));
+                let pb = <MemberPage as Decode>::decode(200, &bytes).unwrap();
+                assert_eq!(pb, json, "{name}");
+            } else {
+                let json: Member = decode(&format!("{name}.json"));
+                let pb = <Member as Decode>::decode(200, &bytes).unwrap();
+                assert_eq!(pb, json, "{name}");
+            }
+        }
+
+        let deleted: Member = decode("staff.member.deleted.json");
+        assert_eq!(deleted.verified_email, None);
+        assert_eq!(deleted.email_status, Some(MemberEmailStatus::Deleted));
+
+        let bot: Member = decode("staff.member.bot.json");
+        assert_eq!(bot.verified_email, None);
+        assert_eq!(bot.email_status, Some(MemberEmailStatus::Absent));
+
+        let member_bytes = std::fs::read(format!("{FIXTURES}/staff.member.pb")).unwrap();
+        let mut pb = proto::moderation::Member::decode(member_bytes.as_slice()).unwrap();
+        let mut json: serde_json::Value = decode("staff.member.json");
+        for (raw_json, raw_pb, expected) in [
+            (None, None, None),
+            (
+                Some("verified"),
+                Some(Wire::Verified as i32),
+                Some(MemberEmailStatus::Verified),
+            ),
+            (
+                Some("absent"),
+                Some(Wire::Absent as i32),
+                Some(MemberEmailStatus::Absent),
+            ),
+            (
+                Some("deleted"),
+                Some(Wire::Deleted as i32),
+                Some(MemberEmailStatus::Deleted),
+            ),
+            (
+                Some("unavailable"),
+                Some(Wire::Unavailable as i32),
+                Some(MemberEmailStatus::Unavailable),
+            ),
+            (Some("future"), Some(99), Some(MemberEmailStatus::Unknown)),
+        ] {
+            if let Some(value) = raw_json {
+                json["email_status"] = value.into();
+            } else {
+                json.as_object_mut().unwrap().remove("email_status");
+            }
+            pb.email_status = raw_pb;
+            let from_json: Member = serde_json::from_value(json.clone()).unwrap();
+            let from_pb = <Member as Decode>::decode(200, &pb.encode_to_vec()).unwrap();
+            assert_eq!(from_json.email_status, expected, "{raw_json:?}");
+            assert_eq!(from_json, from_pb, "{raw_json:?}");
+        }
+
+        for name in [
+            "reports.staff.feedback.detail",
+            "reports.staff.escalated.detail",
+        ] {
+            let json: StaffReportDetail = decode(&format!("{name}.json"));
+            let bytes = std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+            let pb = <StaffReportDetail as Decode>::decode(200, &bytes).unwrap();
+            assert_eq!(pb, json, "{name}");
+            assert!(json.staff.reporter_email_status.is_some(), "{name}");
+        }
     }
 
     #[test]

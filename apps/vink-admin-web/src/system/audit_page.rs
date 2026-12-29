@@ -16,11 +16,11 @@ use super::AuditStore;
 use super::people_picker::PeoplePicker;
 use super::state::{
     ACTIONS, AuditFilter, AuditRow, FilterErrors, FilterField, TARGETS, action_label,
-    actor_role_label, result_label, result_tone, short_id, target_href, target_label,
+    actor_role_label, result_label, result_tone, target_href, target_label,
 };
 
 use crate::api::{PersonRef, encode_query_component};
-use crate::identity::avatar_image;
+use crate::identity::{avatar_image, short_id};
 use crate::pages::PageState;
 
 #[component]

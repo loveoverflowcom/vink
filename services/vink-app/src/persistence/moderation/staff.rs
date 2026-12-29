@@ -429,3 +429,54 @@ pub async fn members(
         .map(Member::try_from)
         .collect::<Result<Vec<_>, _>>()?)
 }
+
+/// Resolve native Identity subjects for a batch of principals in one query (no email stored in App DB).
+pub async fn identity_subjects(
+    pool: &PgPool,
+    principal_ids: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, String>, ModerationActionError> {
+    if principal_ids.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows: Vec<(Uuid, String)> = query_as(
+        "SELECT principal_id, subject_id
+         FROM principal_bindings
+         WHERE authority = 'vink-identity' AND principal_id = ANY($1::uuid[])",
+    )
+    .bind(principal_ids)
+    .fetch_all(pool)
+    .await
+    .map_err(classify)?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Load `(kind, standing, subject_id)` for a batch of principals in one query for Staff email resolution.
+pub async fn principal_email_basis(
+    pool: &PgPool,
+    principal_ids: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, (PrincipalKind, String, Option<String>)>, ModerationActionError>
+{
+    if principal_ids.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows: Vec<(Uuid, String, String, Option<String>)> = query_as(concat!(
+        "SELECT p.id, p.kind, ",
+        standing_sql!(),
+        " AS standing, b.subject_id
+         FROM principals p
+         LEFT JOIN principal_bindings b
+           ON b.principal_id = p.id AND b.authority = 'vink-identity'
+         WHERE p.id = ANY($1::uuid[])"
+    ))
+    .bind(principal_ids)
+    .fetch_all(pool)
+    .await
+    .map_err(classify)?;
+    let mut out = std::collections::HashMap::with_capacity(rows.len());
+    for (id, kind_raw, standing, subject_id) in rows {
+        let kind = PrincipalKind::parse(&kind_raw)
+            .ok_or_else(|| integrity("principal kind", kind_raw))?;
+        out.insert(id, (kind, standing, subject_id));
+    }
+    Ok(out)
+}

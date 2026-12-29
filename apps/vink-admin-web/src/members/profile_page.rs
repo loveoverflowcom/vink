@@ -667,6 +667,34 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                     </Heading>
                     {bot.then(|| view! { " "<BotLabel profile=true /> })}
                 </div>
+                {
+                    let email = crate::identity::email_display(
+                        &member.standing,
+                        member.email_status,
+                        member.verified_email.as_deref(),
+                    );
+                    let email_state = email.state_attr();
+                    let email_text = email.text().to_owned();
+                    let copy_email = email.verified().map(str::to_owned);
+                    view! {
+                        <div id="profile-email-row" class="vk-admin-copy-row">
+                            <span id="profile-email" class="vk-admin-profile-email" data-email-state=email_state>
+                                {email_text}
+                            </span>
+                            {copy_email.map(|addr| {
+                                let label = format!("Sao chép email {addr}");
+                                view! {
+                                    <crate::identity::CopyButton
+                                        id="profile-copy-email"
+                                        value=addr
+                                        label="Sao chép"
+                                        accessible_label=label
+                                    />
+                                }
+                            })}
+                        </div>
+                    }
+                }
                 <p class="vk-admin-person__handle vk-admin-profile-head__facts">
                     <span id="profile-handle">
                         {member.handle.as_ref().map_or_else(|| "Chưa có địa chỉ".to_owned(), |h| format!("@{h}"))}
@@ -777,6 +805,15 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                 </section>
             </Surface>
         })}
+
+        <crate::identity::ReferenceBlock id="profile-reference" list_id="profile-reference-list">
+            <crate::identity::ReferenceRow
+                term="Mã thành viên"
+                value_id="profile-principal-id"
+                copy_id="profile-copy-id"
+                value=member.principal_id.clone()
+            />
+        </crate::identity::ReferenceBlock>
     }
 }
 

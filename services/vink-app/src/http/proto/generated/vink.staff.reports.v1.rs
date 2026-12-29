@@ -61,6 +61,15 @@ pub struct StaffReportData {
     pub history: ::prost::alloc::vec::Vec<ReportEvent>,
     #[prost(message, optional, tag = "4")]
     pub reporter: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
+    /// Verified email of the reporter, resolved on demand from Identity (Staff Admin only).
+    #[prost(string, optional, tag = "5")]
+    pub reporter_email: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(
+        enumeration = "super::super::moderation::v1::MemberEmailStatus",
+        optional,
+        tag = "6"
+    )]
+    pub reporter_email_status: ::core::option::Option<i32>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ReportDetail {

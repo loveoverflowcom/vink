@@ -5115,6 +5115,29 @@ max_request_bytes = 8192
 cacheable = false
 
 [[operation]]
+operation_id = "identity-rpc.identity.staff_member_emails"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/staff/members/emails"
+admission = "Unix peer UID của App và credential Staff hiện hành. Tra theo lô email đã xác minh (tối đa 100 subject), phân biệt verified/absent/deleted."
+fixtures = ["staff.members.emails.response.json"]
+test_selector = "http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary"
+disposition = "NEW"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.StaffMemberEmailsRequest"
+proto_response = "vink.identity.rpc.v1.StaffMemberEmailsResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["staff.members.emails.request.pb", "staff.members.emails.response.pb", "error.credential_rejected.pb", "error.account_disabled.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 16384
+cacheable = false
+
+[[operation]]
 operation_id = "product.reports.submit"
 domain = "reports"
 owner = "services/vink-app/src/http/reports.rs"

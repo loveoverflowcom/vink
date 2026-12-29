@@ -613,6 +613,52 @@ pub struct StaffMemberByEmailRequest {
     pub email: String,
 }
 
+/// Maximum number of subjects resolved in one Staff member email batch RPC.
+pub const STAFF_MEMBER_EMAILS_MAX_BATCH: usize = 100;
+
+/// Status of a member's verified email inside Identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StaffMemberEmailStatus {
+    Verified,
+    Absent,
+    Deleted,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StaffMemberEmailsRequest {
+    pub credential: Credential,
+    pub subject_ids: Vec<String>,
+}
+
+/// One resolved email entry for a Staff Admin batch read. `Debug` redacts the address.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaffMemberEmailEntry {
+    pub subject_id: String,
+    pub status: StaffMemberEmailStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_email: Option<String>,
+}
+
+impl fmt::Debug for StaffMemberEmailEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StaffMemberEmailEntry")
+            .field("subject_id", &self.subject_id)
+            .field("status", &self.status)
+            .field(
+                "verified_email",
+                &self.verified_email.as_ref().map(|_| "<redacted>"),
+            )
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaffMemberEmailsResponse {
+    pub items: Vec<StaffMemberEmailEntry>,
+}
+
 /// A non-empty string of at most `N` bytes whose content is never printed (addresses, handles
 /// and codes are personal data or secrets).
 #[derive(Deserialize)]

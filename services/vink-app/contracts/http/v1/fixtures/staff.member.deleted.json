@@ -9,5 +9,6 @@
   "appointment_id": null,
   "appointment_expires_at": null,
   "grant_ids": [],
-  "group_ids": []
+  "group_ids": [],
+  "email_status": "deleted"
 }

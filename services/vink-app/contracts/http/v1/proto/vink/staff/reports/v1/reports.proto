@@ -40,6 +40,9 @@ message StaffReportData {
   optional string details = 2;
   repeated ReportEvent history = 3;
   optional vink.staff.moderation.v1.StaffPersonRef reporter = 4;
+  // Verified email of the reporter, resolved on demand from Identity (Staff Admin only).
+  optional string reporter_email = 5;
+  optional vink.staff.moderation.v1.MemberEmailStatus reporter_email_status = 6;
 }
 
 message ReportDetail {

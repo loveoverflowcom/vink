@@ -79,7 +79,7 @@ Screen #admin — Vink Admin (constraint bố cục r1; vùng fixture Preview `#
         Region #members-search — SearchBar (q), nút “Tìm”. #members-summary (aria-live=polite) chỉ dành cho trình đọc màn hình
           Gợi ý “Tên, email hoặc @địa chỉ…”, bản hẹp “Tên, email, @địa chỉ…” được xuống dòng khi cần
         Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại; rỗng và lỗi nằm giữa vùng danh sách
-          List #members-list → ListItem [data-member=principal_id] → liên kết có tên nổi bật, nhãn Moderator/Ghế Admin/Standing ở cuối hàng. Hàng không có nền riêng
+          List #members-list → ListItem [data-member=principal_id] → liên kết có tên nổi bật, dòng email đã xác minh (`.vk-admin-row__email`, hoặc một trong ba trạng thái phân biệt `Chưa có email`, `Đã xóa (không còn email)`, `Chưa đọc được email`), nhãn Moderator/Ghế Admin/Standing ở cuối hàng. Hàng không có nền riêng; không hiện UUID trên mặt chính
             Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”, giống đầu hồ sơ
           Region #members-more — “Tải thêm” (khi có next_cursor) | ListEnd
       Column #profile-page
@@ -284,7 +284,9 @@ Screen #admin — trong vùng cuộn #adm-main
     InlineNotice #fb-stale-notice — sau 409: khóa quyết định, nút “Đọc lại”
     InlineNotice #fb-read-error — đọc chi tiết lỗi, nút “Thử lại”
     Region #fb-status — StatusBadge trạng thái + phiên bản CAS
-    DescriptionList #fb-facts — loại, lý do, thời điểm, người gửi (mã rút gọn), đối tượng, phiên bản tác phẩm, phiên bản đã thấy, mã báo cáo
+    Region #fb-reporter — tên người gửi (liên kết hồ sơ), `#fb-reporter-email` (hoặc 3 trạng thái vắng email) kèm nút sao chép `#fb-copy-reporter-email`, dòng phụ `@địa chỉ` và mã hồ sơ rút gọn (`…xxxxxxxx`)
+    DescriptionList #fb-facts — loại, lý do, đối tượng liên kết rút gọn, phiên bản đã thấy
+    Disclosure #fb-reference (“Thông tin đối chiếu”, gập sẵn) — mã đầy đủ của hồ sơ, người gửi, tác phẩm, bản gửi và nhận xét kèm nút sao chép từng mã
     Surface #fb-escalation (chỉ báo cáo nội dung) — H2 “Lý do chuyển lên Admin”: lý do của Moderator, hoặc “Người chuyển lên không ghi lý do”;
       người chuyển + thời điểm
     Surface #fb-details — H2 “Lời người gửi”: chi tiết người gửi viết, hoặc “Người gửi không viết thêm chi tiết”
@@ -370,11 +372,9 @@ Region #main — cuộn chính, trong shell bốn nhóm
     Không tìm thấy thành viên hoặc trang → focus vào chính H1. Phản hồi đến muộn giữ nguyên focus nếu đã chuyển sang nút khác.
   Page #profile-page
     BackLink “Thành viên”
-    Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle, #profile-standing.
-      Tên và email là thông tin nhận diện chính. `@địa chỉ` có thể thay đổi nên chỉ là thông tin phụ.
-      API Staff chưa trả email, danh sách và hồ sơ chờ #1445 để hiển thị email. Tên nổi bật nhất.
-      Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”. UUID chỉ có trong URL.
-      Khi hai người trùng tên và cùng chưa có địa chỉ, tạm thời chỉ phân biệt được qua URL.
+    Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-email-row (`#profile-email` + nút `#profile-copy-email` khi đã xác minh), #profile-handle, #profile-standing.
+      Tên và email đã xác minh là thông tin nhận diện chính (`VDR-ADMIN-MEMBER-IDENTITY@r1` đang `PENDING`). `@địa chỉ` có thể thay đổi nên chỉ là thông tin phụ.
+      Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”. Mã thành viên đầy đủ nằm trong khối gập `#profile-reference` (“Thông tin đối chiếu”) kèm nút `#profile-copy-id`; không lấy UUID thay email.
     Hai thẻ cạnh nhau khi đủ chỗ; trạng thái là nhãn ở cuối dòng tiêu đề, có chữ và biểu tượng
       Card #profile-moderator — #moderator-status, #moderator-notice, các nút
       Card #profile-seat — #seat-status, #seat-notice, nút
@@ -934,6 +934,30 @@ hiện là mẫu riêng của Admin.
   `Uncertain`, không gửi lại tự động. Xung đột `409` buộc đọc lại trước khi quyết định tiếp.
 - **Vòng đời bản nháp Preview (đã gỡ toàn bộ):** bản nháp r1 từng chạy trong Preview (`DRAFTS`, `admin::ENTRY`, `.vkp-adm*`, không chạm `packages/ui-system/shared/preview-catalog.json` hay CMP/Kotlin) đã được gỡ sạch sau khi ghép UI thật vào `apps/vink-admin-web` ở Thành viên (`#879`), Kiểm duyệt & AI (`#880`), Phản hồi (`#881`), Tự động/Hệ thống/Nhật ký và shell còn lại (`#882`). Chi tiết tên file Preview cũ đã gỡ xem tại [snapshot lịch sử](https://github.com/loveoverflowcom/vink/blob/f03e7916759eae53b48c949ad5916e3586a64f15/docs/domains/moderation/admin-layout-spec.md#L489-L496).
 
+
+## Quy tắc nhận diện và hiển thị mã (#1445)
+
+Hướng sản phẩm được đề xuất trong [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions/proposals/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml) (**`PENDING`**, chưa có signoff của chủ sản phẩm).
+
+- **Thứ bậc nhận diện (Thành viên và Phản hồi):**
+  - Danh sách thành viên (`#members-list`), hồ sơ thành viên (`#profile-page`) và đầu trang chi tiết phản hồi (`#fb-reporter`) hiện **tên hiển thị** và **email đã xác minh** làm nhận diện chính; `@địa chỉ` (hoặc “Chưa có địa chỉ”) nằm ở dòng phụ nhỏ/nhạt hơn vì người dùng tự sửa được.
+  - Không tạo hệ mã ngắn riêng kiểu `TV-7K3M`; không hiện UUID trên mặt chính để phân biệt thành viên.
+- **Bốn trạng thái email (`data-email-state`):**
+  - `verified`: hiện địa chỉ email đã xác minh (màu chính `--vk-on-surface`, kèm nút sao chép trên hồ sơ `#profile-copy-email` và chi tiết phản hồi `#fb-copy-reporter-email`).
+  - `absent`: `Chưa có email` (màu phụ `--vk-on-surface-variant`).
+  - `deleted`: `Đã xóa (không còn email)` (màu phụ `--vk-on-surface-variant`).
+  - `unavailable`: `Chưa đọc được email` (màu phụ `--vk-on-surface-variant`) khi Identity lỗi hoặc timeout; trang vẫn dùng được và **không bao giờ lấy UUID thay email**.
+- **Ranh giới riêng tư và dữ liệu:**
+  - Identity sở hữu email; App hỏi theo lô qua RPC riêng và không chép email sang PostgreSQL của App.
+  - Chỉ Staff Admin nhận email; Moderator, Product API, trang công khai, URL, log và audit không nhận (giữ nguyên từ khóa `q` Admin tự gõ ở ô tìm thành viên).
+  - Khóa chính, quyền, lịch sử và URL vẫn neo theo `principal_id` (UUID).
+- **Khối gập “Thông tin đối chiếu” và sao chép một chạm:**
+  - Mã đầy đủ 36 ký tự của thành viên, tác phẩm, bản gửi (revision), nhận xét, báo cáo, ca kiểm duyệt và phản đối đặt trong `<details class="vk-admin-ref">` gập sẵn mang nhãn “Thông tin đối chiếu”.
+  - Mỗi dòng có nút “Sao chép” (`CopyButton`, vùng chạm ≥ 44 px) kèm vùng `role="status" aria-live="polite"` báo kết quả mà không cướp focus.
+- **Một hàm rút gọn `short_id` duy nhất:**
+  - Mọi nơi trong Vink Admin bắt buộc hiện mã rút gọn dùng chung `apps/vink-admin-web/src/identity.rs::short_id`, lấy **8 ký tự cuối ngẫu nhiên** có tiền tố `…` (`…xxxxxxxx`) để hai UUIDv7 tạo cùng mili giây vẫn phân biệt được.
+- **Chống tràn ngang:**
+  - Chuỗi email 254 byte liền mạch dùng `overflow-wrap: anywhere`, `min-inline-size: 0`, `max-inline-size: 100%` và flex-basis `min(100%, …)` để không gây cuộn ngang ở 320 px và cỡ chữ 200%.
 
 ## Giả định và khoảng trống
 

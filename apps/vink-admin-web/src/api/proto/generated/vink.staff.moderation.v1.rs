@@ -132,6 +132,11 @@ pub struct Member {
     /// "member" or "bot" (principals.kind). Absent from older App responses.
     #[prost(string, optional, tag = "12")]
     pub account_kind: ::core::option::Option<::prost::alloc::string::String>,
+    /// Present only when email_status is MEMBER_EMAIL_STATUS_VERIFIED. Staff Admin only.
+    #[prost(string, optional, tag = "13")]
+    pub verified_email: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(enumeration = "MemberEmailStatus", optional, tag = "14")]
+    pub email_status: ::core::option::Option<i32>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct MemberPage {
@@ -581,6 +586,42 @@ impl WorkReviewPolicy {
             "WORK_REVIEW_POLICY_AI" => Some(Self::Ai),
             "WORK_REVIEW_POLICY_HUMAN" => Some(Self::Human),
             "WORK_REVIEW_POLICY_HYBRID" => Some(Self::Hybrid),
+            _ => None,
+        }
+    }
+}
+/// State of a member's verified email resolved on demand from Identity (Staff Admin only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum MemberEmailStatus {
+    Unspecified = 0,
+    Verified = 1,
+    Absent = 2,
+    Deleted = 3,
+    Unavailable = 4,
+}
+impl MemberEmailStatus {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "MEMBER_EMAIL_STATUS_UNSPECIFIED",
+            Self::Verified => "MEMBER_EMAIL_STATUS_VERIFIED",
+            Self::Absent => "MEMBER_EMAIL_STATUS_ABSENT",
+            Self::Deleted => "MEMBER_EMAIL_STATUS_DELETED",
+            Self::Unavailable => "MEMBER_EMAIL_STATUS_UNAVAILABLE",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "MEMBER_EMAIL_STATUS_UNSPECIFIED" => Some(Self::Unspecified),
+            "MEMBER_EMAIL_STATUS_VERIFIED" => Some(Self::Verified),
+            "MEMBER_EMAIL_STATUS_ABSENT" => Some(Self::Absent),
+            "MEMBER_EMAIL_STATUS_DELETED" => Some(Self::Deleted),
+            "MEMBER_EMAIL_STATUS_UNAVAILABLE" => Some(Self::Unavailable),
             _ => None,
         }
     }

@@ -429,7 +429,13 @@ pub fn WorkPage() -> impl IntoView {
                                     "Chi tiết kiểm duyệt tác phẩm"
                                 </h1>
                             </div>
-                            <p class="vk-admin-code" id="work-facts">{h.work_id.clone()}</p>
+                            <crate::identity::ReferenceBlock id="work-reference" list_id="work-facts">
+                                <crate::identity::ReferenceRow
+                                    term="Mã tác phẩm"
+                                    copy_id="work-copy-id"
+                                    value=h.work_id.clone()
+                                />
+                            </crate::identity::ReferenceBlock>
                         </header>
 
                         <StaleBanner

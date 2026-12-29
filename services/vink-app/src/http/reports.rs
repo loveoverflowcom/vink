@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use axum::{
     Extension, Router,
     extract::rejection::QueryRejection,
-    extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, State},
+    extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, Request, State},
     http::{HeaderMap, HeaderValue, header, request::Parts},
     middleware,
     routing::{get, post},
@@ -14,7 +14,8 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
-use super::proto::{rfc3339, vink::staff::reports::v1 as staff_pb};
+use super::proto::{rfc3339, vink::staff::moderation::v1 as staff_mod_pb, vink::staff::reports::v1 as staff_pb};
+use super::staff_emails::{self, MemberEmailStatus};
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
 use crate::application::{
@@ -269,6 +270,10 @@ pub(super) struct StaffDetailDto {
     reporter_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     reporter: Option<StaffPerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reporter_email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reporter_email_status: Option<MemberEmailStatus>,
     details: Option<String>,
     history: Vec<EventDto>,
 }
@@ -288,6 +293,8 @@ impl From<ReportDetail> for DetailDto {
             staff: row.staff.map(|staff| StaffDetailDto {
                 reporter_id: staff.reporter_id,
                 reporter: staff.reporter,
+                reporter_email: None,
+                reporter_email_status: None,
                 details: staff.details,
                 history: staff.history.into_iter().map(EventDto::from).collect(),
             }),
@@ -450,6 +457,10 @@ impl ToProto for StaffWire<DetailDto> {
                 .map(|staff| staff_pb::StaffReportData {
                     reporter_id: staff.reporter_id.to_string(),
                     reporter: staff.reporter.as_ref().map(Into::into),
+                    reporter_email: staff.reporter_email.clone(),
+                    reporter_email_status: staff
+                        .reporter_email_status
+                        .map(|status| staff_mod_pb::MemberEmailStatus::from(status) as i32),
                     details: staff.details.clone(),
                     history: staff
                         .history
@@ -496,10 +507,21 @@ async fn staff_detail<const LANE: u8>(
     State(state): State<AppState>,
     Reviewer(reviewer): Reviewer<LANE>,
     Path(raw): Path<String>,
+    request: Request,
 ) -> Result<Wired<StaffWire<DetailDto>>, ApiError> {
-    read_detail(&state, reviewer, &raw)
-        .await
-        .map(|detail| Wired(StaffWire(detail)))
+    let (parts, _) = request.into_parts();
+    let mut detail = read_detail(&state, reviewer, &raw).await?;
+    if let Some(staff) = detail.staff.as_mut() {
+        let resolved =
+            staff_emails::resolve_by_principal_ids(&state, &parts, &[staff.reporter_id]).await?;
+        let email = resolved
+            .get(&staff.reporter_id)
+            .cloned()
+            .unwrap_or_else(staff_emails::ResolvedEmail::unavailable);
+        staff.reporter_email = email.address;
+        staff.reporter_email_status = Some(email.status);
+    }
+    Ok(Wired(StaffWire(detail)))
 }
 
 async fn staff_resolve<const LANE: u8>(
@@ -613,6 +635,8 @@ mod tests {
             staff: Some(StaffDetailDto {
                 reporter_id: reporter,
                 reporter: Some(named_reporter.clone()),
+                reporter_email: Some("ban-doc-thu@example.test".into()),
+                reporter_email_status: Some(MemberEmailStatus::Verified),
                 details: Some("Xin kiểm tra quyền riêng tư".into()),
                 history: vec![],
             }),
@@ -625,6 +649,8 @@ mod tests {
             staff: Some(StaffDetailDto {
                 reporter_id: reporter,
                 reporter: Some(named_reporter),
+                reporter_email: Some("ban-doc-thu@example.test".into()),
+                reporter_email_status: Some(MemberEmailStatus::Verified),
                 details: Some("Thông tin bổ sung".into()),
                 history: vec![EventDto {
                     version: 2,

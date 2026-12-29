@@ -10,6 +10,7 @@
 //! Issuing a challenge writes its delivery intent in the same transaction
 //! ([`crate::delivery::enqueue`]); no mail is sent while a transaction is open.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -44,6 +45,24 @@ pub use automation::{
 };
 pub use deletion::{LegacyReviewError, review_legacy_email_accounts};
 pub use external::unlink_external_identity;
+
+/// Result of resolving a single account's email for Staff Admin. `Debug` redacts the address.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum StaffAccountEmail {
+    Verified(String),
+    Absent,
+    Deleted,
+}
+
+impl std::fmt::Debug for StaffAccountEmail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Verified(_) => f.debug_tuple("Verified").field(&"<redacted>").finish(),
+            Self::Absent => f.write_str("Absent"),
+            Self::Deleted => f.write_str("Deleted"),
+        }
+    }
+}
 
 // Lock after the account / challenge. Evaluate expiry after any wait for a revoker.
 async fn lock_live_staff_session(
@@ -903,6 +922,39 @@ impl AccountStore {
                 .fetch_optional(&self.pool)
                 .await?,
         )
+    }
+
+    /// Resolve verified emails for a batch of accounts in one query (Staff Admin only).
+    pub(crate) async fn verified_emails_for_accounts(
+        &self,
+        account_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, StaffAccountEmail>, StoreError> {
+        if account_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows: Vec<(Uuid, Option<String>, bool)> = sqlx::query_as(
+            "SELECT a.id,
+                    e.address,
+                    EXISTS (SELECT 1 FROM account_deletions d WHERE d.account_id = a.id) AS deleted
+             FROM accounts a
+             LEFT JOIN account_emails e ON e.account_id = a.id
+             WHERE a.id = ANY($1::uuid[])",
+        )
+        .bind(account_ids)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = HashMap::with_capacity(rows.len());
+        for (id, address, deleted) in rows {
+            let state = if deleted {
+                StaffAccountEmail::Deleted
+            } else if let Some(addr) = address {
+                StaffAccountEmail::Verified(addr)
+            } else {
+                StaffAccountEmail::Absent
+            };
+            out.insert(id, state);
+        }
+        Ok(out)
     }
 
     /// The verified address of the account behind an active session. `None` for any credential
