@@ -285,8 +285,9 @@ export async function firstDraftFormat(page, { args, check }) {
   await expectPrivate('Mưa đầu mùa', 1, 'created');
   await page.click(row + ' .vk-draft-row__link');
   await page.waitFor(`/^[0-9]{2}:[0-9]{2}, [0-9]{2}[/][0-9]{2}[/][0-9]{4}$/.test(document.querySelector('#draft-read-meta time')?.textContent)`, 'full local time and date');
-  check(await page.eval(`document.querySelector('#draft-read-empty') && document.querySelector('#draft-read-content a')?.pathname === '/desk/${id}'`), 'title-only draft offers to continue writing');
-  await page.capture('title-only-' + theme, {requiredTargets: ['#draft-read-meta', '#draft-read-empty']});
+  check(await page.eval(`document.querySelector('#draft-read-empty') && document.querySelector('#draft-read-continue')?.pathname === '/desk/${id}' &&
+    document.querySelector('#draft-read-continue').getBoundingClientRect().height >= 44 && !document.querySelector('.vk-read-rail, #read-toc-open')`), 'title-only draft offers to continue writing');
+  await page.capture('title-only-' + theme, {requiredTargets: ['#draft-read-meta', '#draft-read-empty', '#draft-read-continue']});
   await page.click('#draft-read-back');
   await page.waitFor(`document.querySelector('${link}')`, 'return to drafts after reading');
   await page.click(link);
@@ -960,8 +961,9 @@ async function localStructure(page, { args, check }) {
     const rail = document.querySelector('.vk-read-rail').getBoundingClientRect();
     const article = document.querySelector('#draft-read-content').getBoundingClientRect();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    return rail.width === 15 * rem && article.left - rail.right === 40 && article.width === 42 * rem;
-  })()`), 'desktop rail and gap sit outside the full reading measure');
+    return rail.width === 15 * rem && rail.left - article.right === 40 && article.width === 42 * rem &&
+      !document.querySelector('#read-toc-open').checkVisibility();
+  })()`), 'desktop contents sit to the right, outside the full reading measure');
   await page.click('.vk-read-rail button');
   check(await page.eval(`!document.querySelector('.vk-read-rail a').checkVisibility() &&
     document.querySelector('#draft-read-content').getBoundingClientRect().width === ${width}`), 'folding keeps the reading measure');
@@ -972,15 +974,37 @@ async function localStructure(page, { args, check }) {
   await page.waitFor("location.hash === '#muc-3' && document.activeElement.id === 'muc-3'", 'jump again');
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === '${path}/read' && location.hash === '' && scrollY < 2`,'Back restores the reading position in one step');
+  for (const [viewport, icon] of [[834, false], [390, true]]) {
+    await page.viewport(viewport, 900);
+    await twoFrames(page);
+    check(await page.eval(`(() => {
+      const open = document.querySelector('#read-toc-open'), box = open.getBoundingClientRect();
+      const label = open.querySelector('.vk-ui-button__label').getBoundingClientRect();
+      const more = document.querySelector('#draft-read-actions-trigger').getBoundingClientRect();
+      return !document.querySelector('.vk-read-rail').checkVisibility() && open.textContent === 'Mục lục' &&
+        box.height >= 44 && box.width >= 44 && (label.width <= 1) === ${icon} && box.right <= more.left &&
+        document.documentElement.scrollWidth <= innerWidth;
+    })()`), `contents button stays in the top row at ${viewport}`);
+    await page.capture('draft-read-toggle-' + viewport);
+    await page.click('#read-toc-open');
+    await page.waitFor("document.querySelector('#read-toc-sheet:modal') && !document.querySelector('#read-toc-sheet').getAnimations().length", 'contents drawer');
+    check(await page.eval(`(() => {
+      const box = document.querySelector('#read-toc-sheet').getBoundingClientRect();
+      return box.right === document.documentElement.clientWidth && box.left >= 56 && box.top === 0 && box.height === innerHeight;
+    })()`), `drawer opens from the right at ${viewport}`);
+    await page.capture('draft-read-drawer-' + viewport);
+    await page.eval("document.elementFromPoint(20, 450).click()");
+    await page.waitFor("!document.querySelector('#read-toc-sheet[open]') && document.activeElement.id === 'read-toc-open'", 'the scrim closes the drawer and focus returns');
+  }
   await page.viewport(320,900);
   await page.eval("document.documentElement.dataset.theme = 'dark'; document.documentElement.style.fontSize = '200%'");
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await touchChoice(page, '#read-toc-open');
-  await page.waitFor("document.querySelector('#read-toc-sheet:modal')", 'mobile reading sheet');
+  await page.waitFor("document.querySelector('#read-toc-sheet:modal')", 'mobile reading drawer');
   check(await page.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#read-toc-sheet').scrollWidth <= innerWidth"), 'no scroll across at 320/200%');
   check(await page.eval(`matchMedia('(prefers-reduced-motion: reduce)').matches &&
-    !document.querySelector('#read-toc-sheet').getAnimations().length`), 'no sheet animation in reduced motion');
+    !document.querySelector('#read-toc-sheet').getAnimations().length`), 'no drawer animation in reduced motion');
   await page.capture('draft-read-outline-dark-320-200');
   await touchChoice(page, '#read-toc-sheet a[href="#muc-4"]');
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});

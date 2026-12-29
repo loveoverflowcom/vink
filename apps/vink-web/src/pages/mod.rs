@@ -428,13 +428,16 @@ fn PublicationContent(
     view! {
         {metadata}
         <div id="reader" class=READER_PAGE_CLASS>
-        {outline.rail()}
+        <div class="vk-read-bar">
         <vink_ui::Link attr:id="reader-return" attr:lang=move || ui_lang.get() variant=vink_ui::LinkVariant::Standalone href=return_href>
             <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || {
                 let key = if context.get().query.q.is_empty() { CopyKey::NavExplore } else { CopyKey::NavResults };
                 reading_language::copy(key)
             }}</span>
         </vink_ui::Link>
+        {outline.toggle()}
+        </div>
+        {outline.rail()}
         <div data-nosnippet="" id="reader-freshness" class="vk-reader-freshness" lang=move || ui_lang.get() data-refreshing=move || refreshing.get().to_string()>
             <Show when=move || cached.get() && !failed.get() && !update.get()>
                 <p class=READER_FRESHNESS_NOTICE_CLASS class:vk-muted=true data-testid="reader-cached" role="status">{move || reading_language::copy(CopyKey::ReaderCached)}</p>
@@ -463,7 +466,7 @@ fn PublicationContent(
         </div>
         <article id="reader-paper" class="vk-reader min-w-0" lang="vi" data-revision=publication.revision_id>
             <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body byline_action=Some(author_menu) />
-            {outline.mobile()}
+            {outline.drawer()}
             {body}
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
             // header leads straight into the text and Nhận xét starts as a separate surface.

@@ -1507,16 +1507,25 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
 .vk-reader-page :is(.vk-reader__header,.vk-markdown :is(h1,h2,h3,h4,h5,h6)) { scroll-margin-block-start: 24px; }
 .vk-main:has(> .vk-reader-page .vk-read-rail) { container: reader / inline-size; }
 .vk-read-rail { display: none; }
+/* The way back and the contents share one quiet row above the title. */
+.vk-read-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+  margin-block-end: min(var(--vk-space-6), 24px);
+}
+.vk-read-bar > #reader-return { margin-block-end: 0; }
+.vk-read-toggle { flex: none; margin-inline-start: auto; }
 :is(.vk-read-rail, .vk-read-mobile) {
   font: var(--vk-type-label-weight) var(--vk-type-label-size)/1.45 var(--vk-font-ui);
   color: var(--vk-on-surface);
   overflow-wrap: anywhere;
 }
-:is(.vk-read-rail, .vk-read-mobile) :is(button,a):not([hidden]) {
+:is(.vk-read-rail, .vk-read-mobile) :is(.vk-ui-button,a):not([hidden]) {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-block-size: 44px;
   padding: 6px 12px;
   text-align: start;
@@ -1531,12 +1540,18 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   outline: 2px solid var(--vk-focus-ring);
   outline-offset: -2px;
 }
-:is(.vk-read-rail, .vk-read-mobile) :is(button,a:hover) { background: var(--vk-surface-container-high); }
-:is(.vk-read-rail, .vk-read-mobile) a[aria-current=location]:not([hidden]), .vk-read-mobile .read-floating:not([hidden]) button {
+:is(.vk-read-rail, .vk-read-mobile) a:hover { background: var(--vk-surface-container-high); }
+:is(.vk-read-rail, .vk-read-mobile) a[aria-current=location]:not([hidden]) {
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
 }
-#read-toc-open { width: 100%; margin-block: 12px 24px; }
+/* The name of the list stays behind the title and the chapters it lists. */
+:is(.vk-read-toggle, .vk-read-rail) .vk-ui-button,
+.read-drawer strong {
+  color: var(--vk-on-surface-variant);
+  font-weight: var(--vk-type-body-weight);
+}
+.vk-read-rail .vk-ui-button { margin-block-end: 12px; }
 .read-floating {
   position: fixed;
   z-index: 12;
@@ -1546,51 +1561,76 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   max-width: 85vw;
   max-height: 25dvh;
   overflow: auto;
+  border-radius: 14px;
+  background: var(--vk-surface-container-high);
   box-shadow: var(--vk-shadow);
 }
 #read-toc-sheet {
-  width: min(100%, 42rem);
-  max-width: 100%;
-  max-height: 82dvh;
-  margin: auto auto 0;
-  padding: 0 12px calc(16px + env(safe-area-inset-bottom));
-  border-radius: 24px 24px 0 0;
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  inline-size: min(20rem, calc(100vw - 56px));
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
   border: 0;
+  border-radius: 24px 0 0 24px;
   background: var(--vk-surface-container);
   color: var(--vk-on-surface);
-  overscroll-behavior: contain;
+  box-shadow: var(--vk-shadow);
+  overflow: hidden;
 }
 #read-toc-sheet::backdrop { background: var(--vk-scrim); }
-#read-toc-sheet > div {
+.read-drawer {
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.read-drawer > div {
   display: flex;
   position: sticky;
+  z-index: 1;
   top: 0;
-  padding: 12px 4px;
+  padding: 12px 0 12px 12px;
   justify-content: space-between;
   align-items: center;
-  background: inherit;
+  background: var(--vk-surface-container);
 }
-#read-toc-sheet button { min-inline-size: 44px; font-size: calc(1.25 * var(--vk-type-body-size)); }
+@media (prefers-reduced-motion: no-preference) {
+  #read-toc-sheet[open] { animation: vk-read-drawer-in var(--vk-duration-short) var(--vk-ease-emphasized); }
+  @keyframes vk-read-drawer-in { from { transform: translateX(100%); } }
+}
+/* On phones the icon alone keeps the row to one line; its name stays for assistive technology. */
+@container reader (max-width: 32rem) {
+  #read-toc-open { padding-inline: 0; inline-size: 44px; justify-content: center; }
+  #read-toc-open .vk-ui-button__label {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
 @container reader (min-width: calc(57rem + 40px)) {
   .vk-reader-page:has(.vk-read-rail) {
     box-sizing: border-box;
     /* Expand the outer frame, preserving the normal 42rem measure inside it. */
     --reader-width: calc(15rem + 40px + var(--vk-measure));
-    padding-inline-start: calc(15rem + 40px);
+    padding-inline-end: calc(15rem + 40px);
   }
-  .vk-read-mobile { display: none; }
+  :is(.vk-read-toggle, .vk-read-mobile) { display: none; }
   .vk-read-rail {
     display: block;
     position: sticky;
     inset-block-start: 24px;
     block-size: 0;
     inline-size: 15rem;
-    margin-inline-start: calc(-15rem - 40px);
+    margin-inline-start: calc(100% + 40px);
   }
   .vk-read-rail > div { max-block-size: calc(100dvh - 48px); overflow-y: auto; }
 }
 @media (forced-colors: active) {
   :is(.vk-read-rail,.vk-read-mobile) [aria-current] { outline: 2px solid Highlight; }
+  #read-toc-sheet { border-inline-start: 1px solid CanvasText; }
 }
 
 .vk-markdown :is(ol, ul) {
@@ -2637,10 +2677,8 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   .vk-md-toolbar .vk-md-heading-wrap #md-heading-tool { padding-inline: 2px; }
 }
 /* Shared controls retain keyboard focus and action states in compact rows. */
-.vk-md-heading-menu .vk-ui-action, .outline-actions .vk-ui-action,
-.vk-read-mobile > .vk-ui-action { inline-size: 100%; align-items: stretch; }
-:is(.vk-md-heading-menu,.outline-actions) .vk-ui-button__label,
-#read-toc-open .vk-ui-button__label {
+.vk-md-heading-menu .vk-ui-action, .outline-actions .vk-ui-action { inline-size: 100%; align-items: stretch; }
+:is(.vk-md-heading-menu,.outline-actions) .vk-ui-button__label {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6328,7 +6366,6 @@ a.vk-review-history__row:hover .vk-review-history__label { text-decoration: unde
   font: var(--vk-type-body-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
   font-variant-numeric: tabular-nums;
 }
-#draft-read-empty { color: var(--vk-on-surface-variant); }
 
 /* Bản đã gửi R8 (#1002, PUB-SUBMITTED-READ-01): one calm banner above the Reader's read-only paper.
  * The work title stays the page's largest text; the banner never repeats the content. */

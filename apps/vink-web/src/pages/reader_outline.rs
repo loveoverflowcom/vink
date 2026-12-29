@@ -2,7 +2,7 @@
 //! Only the renderer knows which source headings became anchors.
 use leptos::prelude::*;
 use vink_patterns::markdown::Section;
-use vink_ui::{Button, ButtonVariant};
+use vink_ui::{Button, ButtonVariant, IconButton, IconName};
 
 #[derive(Clone, Copy)]
 pub(super) struct Contents {
@@ -74,12 +74,26 @@ impl Contents {
         self.sections.with_value(|s| s.len().saturating_sub(1))
     }
 
+    /// Opens the drawer from the page's top row while the column has no room.
+    pub fn toggle(self) -> impl IntoView {
+        (self.count() > 0).then(|| {
+            view! {
+                <div data-nosnippet="" class="vk-read-toggle">
+                    <Button id="read-toc-open" variant=ButtonVariant::Text leading=IconName::Menu
+                        has_popup="dialog" controls="read-toc-sheet"
+                        on_press=move |()| self.open()>"Mục lục"</Button>
+                </div>
+            }
+        })
+    }
+
     pub fn rail(self) -> impl IntoView {
         (self.count() > 0).then(|| {
             view! {
                 <aside data-nosnippet="" class="vk-read-rail">
                     <div>
-                        <Button variant=ButtonVariant::Text expanded=Signal::derive(move || !self.folded.get())
+                        <Button variant=ButtonVariant::Text leading=IconName::Menu
+                            expanded=Signal::derive(move || !self.folded.get())
                             on_press=move |_|self.folded.update(|v|*v = !*v)>"Mục lục"</Button>
                         <div hidden=move || self.folded.get()>{self.links()}</div>
                     </div>
@@ -88,32 +102,52 @@ impl Contents {
         })
     }
 
-    pub fn mobile(self) -> impl IntoView {
-        let open = move |_| {
-            if let Some(sheet) = self.sheet.get_untracked() {
-                let _ = sheet.show_modal();
-            }
-        };
+    pub fn drawer(self) -> impl IntoView {
         (self.count()>0).then(||view!{
             <div data-nosnippet="" class="vk-read-mobile">
-                <Button id="read-toc-open" variant=ButtonVariant::Text has_popup="dialog"
-                    on_press=open>"Mục lục"<span>{format!("{} mục",self.count())}</span></Button>
                 <div class="read-floating" hidden=move || !self.floating.get()>
-                    <Button variant=ButtonVariant::Text has_popup="dialog" on_press=open>
+                    <Button variant=ButtonVariant::Text leading=IconName::Menu has_popup="dialog"
+                        on_press=move |()| self.open()>
                     <span class="vk-ui-visually-hidden">"Mục lục, "</span>
                     {move || self.sections.with_value(|s|s[self.active.get()].label.clone())}
                     </Button>
                 </div>
-                <dialog node_ref=self.sheet id="read-toc-sheet" aria-label="Mục lục">
-                    <div><strong>"Mục lục"</strong>
-                        <Button variant=ButtonVariant::Text accessible_label=Signal::stored("Đóng mục lục".to_owned()) on_press=move |_| {
-                            if let Some(sheet)=self.sheet.get_untracked(){sheet.close();}
-                        }>"×"</Button>
+                // The panel fills the dialog, so only the scrim targets the dialog itself.
+                <dialog node_ref=self.sheet id="read-toc-sheet" aria-label="Mục lục"
+                    on:click=move |ev| {
+                        #[cfg(feature = "browser")]
+                        if let Some(sheet) = self.sheet.get_untracked()
+                            && ev.target().as_ref() == Some(sheet.as_ref())
+                        {
+                            sheet.close();
+                        }
+                        #[cfg(not(feature = "browser"))]
+                        let _ = ev;
+                    }>
+                    <div class="read-drawer">
+                        <div><strong>"Mục lục"</strong>
+                            <IconButton icon=IconName::Close label="Đóng mục lục".to_owned()
+                                on_press=move |()| self.close() />
+                        </div>
+                        {self.links()}
                     </div>
-                    {self.links()}
                 </dialog>
             </div>
         })
+    }
+
+    fn open(self) {
+        if let Some(sheet) = self.sheet.get_untracked() {
+            let _ = sheet.show_modal();
+        }
+    }
+
+    fn close(self) {
+        if let Some(sheet) = self.sheet.get_untracked()
+            && sheet.open()
+        {
+            sheet.close();
+        }
     }
 
     fn links(self) -> impl IntoView {
@@ -133,7 +167,7 @@ impl Contents {
                             if ev.button()!=0 || ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key(){return;}
                             ev.prevent_default();
                             ev.stop_propagation();
-                            if let Some(sheet)=self.sheet.get_untracked() && sheet.open(){sheet.close();}
+                            self.close();
                             #[cfg(feature="browser")]
                             self.jump(i);
                         }>{item.label}</a>
@@ -310,6 +344,24 @@ impl Contents {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_heading_offers_no_contents() {
+        let section = |n: usize| Section {
+            id: format!("muc-{n}"),
+            level: 2,
+            label: "Bến".into(),
+        };
+        for (count, shown) in [(0, false), (1, false), (2, true)] {
+            let html = Owner::new().with(|| {
+                let contents = Contents::new((1..=count).map(section).collect(), "reader-header");
+                view! { <div>{contents.toggle()}{contents.rail()}{contents.drawer()}</div> }
+                    .to_html()
+            });
+            assert_eq!(html.contains("Mục lục"), shown, "{count}: {html}");
+            assert_eq!(html.contains("muc-1"), shown, "{count}: {html}");
+        }
+    }
 
     #[test]
     fn skipped_levels_and_duplicate_labels_follow_their_branch() {

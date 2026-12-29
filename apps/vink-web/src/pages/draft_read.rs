@@ -15,6 +15,7 @@ use vink_ui::{
 
 use crate::account::Session;
 use crate::contract::{ApiError, Draft};
+use crate::ui::empty_state::{EmptyArtwork, EmptyState};
 
 pub(crate) fn draft_read_href(work_id: &str) -> String {
     crate::routes::desk_draft_read_href(work_id)
@@ -214,11 +215,12 @@ fn DraftContent(draft: Draft) -> impl IntoView {
     let title_in_body = reading.title_in_body();
     let body = reading.render(&title);
     view! {
-        {outline.rail()}
         <div id="draft-read-bar">
             <DraftBack />
+            {outline.toggle()}
             <Menu id="draft-read-actions" label="Thao tác bản nháp" icon=IconName::MoreHoriz items on_select />
         </div>
+        {outline.rail()}
         <header id="draft-read-header" class="vk-reader__header grid justify-items-start">
             {(!title_in_body).then(|| view! {
                 <Heading level=HeadingLevel::H1 role=TypeRole::Display attr:id=title_id>{title}</Heading>
@@ -230,12 +232,16 @@ fn DraftContent(draft: Draft) -> impl IntoView {
                 </span>
             </p>
         </header>
-        {outline.mobile()}
+        {outline.drawer()}
         <article id="draft-read-content" class="vk-reader min-w-0" data-version=draft.version>
             {if empty {
                 view! {
-                    <p id="draft-read-empty">"Bản nháp chưa có nội dung."</p>
-                    <vink_ui::Link href=continue_href variant=vink_ui::LinkVariant::Standalone>"Viết tiếp"</vink_ui::Link>
+                    <EmptyState region=true id="draft-read-empty" artwork=EmptyArtwork::NoPublicWorks
+                        message="Bản nháp chưa có nội dung.">
+                        <LinkButton attr:id="draft-read-continue" leading=IconName::EditOutline href=continue_href>
+                            "Viết tiếp"
+                        </LinkButton>
+                    </EmptyState>
                 }.into_any()
             } else {
                 body
