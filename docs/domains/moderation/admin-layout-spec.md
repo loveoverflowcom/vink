@@ -940,7 +940,8 @@ hiện là mẫu riêng của Admin.
 Hướng sản phẩm được đề xuất trong [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions/proposals/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml) (**`PENDING`**, chưa có signoff của chủ sản phẩm).
 
 - **Thứ bậc nhận diện (Thành viên và Phản hồi):**
-  - Danh sách thành viên (`#members-list`), hồ sơ thành viên (`#profile-page`) và đầu trang chi tiết phản hồi (`#fb-reporter`) hiện **tên hiển thị** và **email đã xác minh** làm nhận diện chính; `@địa chỉ` (hoặc “Chưa có địa chỉ”) nằm ở dòng phụ nhỏ/nhạt hơn vì người dùng tự sửa được.
+  - Danh sách thành viên (`#members-list`), hồ sơ thành viên (`#profile-page`) và đầu trang chi tiết phản hồi (`#fb-reporter`) hiện **tên hiển thị** và **email đã xác minh** làm nhận diện chính. `@địa chỉ` do người dùng tự sửa nằm ở dòng phụ nhỏ và nhạt hơn. Khi chưa có địa chỉ, danh sách và hồ sơ ghi “Chưa có địa chỉ”. Chi tiết phản hồi bỏ phần này trên dòng thông tin hồ sơ.
+  - Với báo cáo chuyển lên Admin, email chỉ nhận diện người gửi trong phần riêng của Staff. Bản thân báo cáo, tác phẩm, bản gửi và nhận xét được đối chiếu bằng mã.
   - Không tạo hệ mã ngắn riêng kiểu `TV-7K3M`; không hiện UUID trên mặt chính để phân biệt thành viên.
 - **Bốn trạng thái email (`data-email-state`):**
   - `verified`: hiện địa chỉ email đã xác minh (màu chính `--vk-on-surface`, kèm nút sao chép trên hồ sơ `#profile-copy-email` và chi tiết phản hồi `#fb-copy-reporter-email`).
