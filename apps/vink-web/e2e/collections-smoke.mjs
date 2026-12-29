@@ -11,6 +11,7 @@ import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED, checkTabs } from './visual-evidence.mjs';
 import { requestBytes } from './protobuf-request.mjs';
 import { EDITOR_READY, fill, HYDRATED, openSettings } from './auth-smoke.mjs';
+import { saveDraft } from './editor-panel.mjs';
 import { replaceHeading } from './document.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import { enter, enterAdmin } from './publication-author-smoke.mjs';
@@ -735,7 +736,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
     await replaceHeading(author, title);
     const paragraph = '\n\nKhổ thử được giữ nguyên.';
     await author.typeInBody(paragraph);
-    await author.click('#save');
+    await saveDraft(author);
     await author.waitStatus('saved');
     const saved = await accepted(author, '/api/v1/drafts/' + work.id);
     check(saved.version > before.version && saved.title === title.normalize('NFC') &&

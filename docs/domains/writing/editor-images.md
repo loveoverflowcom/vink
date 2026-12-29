@@ -148,8 +148,8 @@ Làm lại đưa tham chiếu về thì vẫn cần xác nhận. Khi chữ đã 
 và cho **Ở lại viết** hoặc **Bỏ ảnh và rời đi**, không mời lưu vì lưu không giữ được ảnh đó. Khi còn cả chữ, **Lưu và rời đi** lưu chữ
 rồi vẫn ở lại nếu còn ảnh. Ảnh chưa gửi không được khôi phục sau khi tải lại trang.
 
-**Gửi duyệt.** Còn ảnh chờ hoặc lỗi thì không gửi, kể cả ảnh dán sau khi bấm gửi mà trước khi bản lưu xong. Phần gửi duyệt nêu
-“Còn ảnh chưa lưu.” và nút **Đến ảnh cần xử lý**. Trang chỉ di chuyển khi tác giả bấm.
+**Gửi duyệt.** Còn ảnh chờ hoặc lỗi thì không gửi, kể cả ảnh dán sau khi bấm gửi mà trước khi bản lưu xong. Bảng Tùy chọn nêu
+“Còn ảnh chưa lưu.” và nút **Đến ảnh cần xử lý**. Bấm “Lưu và gửi duyệt” lúc này thì lưu nháp và đến ảnh cần xử lý.
 
 **Lưu bị từ chối vì ảnh.** `422 image_reference_unusable` không ghi gì. Chữ giữ nguyên, khung tại chỗ tham chiếu nêu tên ảnh theo mô tả
 và cho **Bỏ ảnh**. Khi phản hồi không có ID, chỉ đánh dấu địa chỉ sai cú pháp mới thêm so với bản đã lưu.

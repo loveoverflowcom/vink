@@ -18,17 +18,19 @@ Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao 
 ## Bố cục và nguồn dữ liệu
 
 - Route `/desk/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,
-  tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. Trước lần lưu đầu,
-  nút “Lưu nháp” dùng biểu tượng lưu. Các lần sửa sau dùng “Lưu”. Khi chờ phản hồi, nút hiện
-  “Đang lưu…” nếu tiến trình cần hiển thị. Từ 25/12/2026 (chủ sản phẩm chọn phương án A), nút “Lưu” luôn ở
-  chỗ này khi bài đã có bản lưu: nền đậm khi còn thay đổi, nền nhạt khi không còn gì để gửi. Bấm lúc nền nhạt
-  không gửi request, nút đổi thành “Đã lưu” kèm dấu tích trong 2 giây. Nút lưu chính trong giao diện tối dùng cặp màu
-  `primary-fixed` và `on-primary-fixed`. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
-- Trên Web `/desk/:id`, khi có bản đang đăng, thanh đầu đặt **Gửi bản mới** cạnh
-  **Bàn viết** ([#1256](https://github.com/loveoverflowcom/vink/issues/1256)). Nút này mở phần
-  xác nhận trong Tùy chọn, kể cả từ Mục lục và chế độ Tập trung. Ô Lưu và các nút khôi phục
-  vẫn riêng. Trên màn hẹp, nhóm thao tác có thể xuống hàng. Giữ nguyên đích chạm khi gõ,
-  trong lúc tự lưu và sau khi máy chủ xác nhận. Mở lại nháp vẫn có lối gửi.
+  tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác và menu Chi tiết lưu.
+- Ô thao tác có đúng một nút `#save` ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)). Nhãn theo quyền
+  hiển thị và tình trạng máy chủ xác nhận: “Lưu”, “Lưu và gửi duyệt”, “Lưu và chuyển riêng tư”, “Đang chờ duyệt” hoặc
+  “Đang công khai” ([bảng nhãn](writing-outline-layout.md#nút-duy-nhất-ở-đầu-trang-w1)). Bảng bên không có nút lưu hay gửi.
+  Khi chỉ lưu nháp, nền đậm nếu còn thay đổi và nền nhạt nếu không còn gì để gửi. Bấm lúc nền nhạt không gửi request,
+  nút đổi thành “Đã lưu” kèm dấu tích trong 2 giây. Khi chờ phản hồi, nút hiện “Đang lưu…”, “Đang gửi duyệt…” hoặc
+  “Đang chuyển riêng tư…”. Nút chính trong giao diện tối dùng cặp màu `primary-fixed` và `on-primary-fixed`.
+- Ở khung hẹp, ô thao tác xin cùng một bề rộng với mọi nhãn, nên đổi “Lưu” thành “Đang lưu…” không dời hàng. Nhãn dài
+  nở vào chỗ trống còn lại rồi mới xuống hai dòng. Dưới 23rem, nút bỏ biểu tượng; từ 18rem
+  tới 23rem, ô xin ít hơn để “…” ở cùng hàng.
+- Bài đang đăng có bản sửa vẫn thấy ngay lối gửi ở đầu trang, kể cả từ Mục lục, chế độ Tập trung và khi mở lại nháp
+  ([#1256](https://github.com/loveoverflowcom/vink/issues/1256)). Giữ nguyên đích chạm khi gõ, trong lúc tự lưu và sau
+  khi máy chủ xác nhận.
 - Mặt giấy dùng `bg-content`, cột bên rộng 17rem (nới tới 19rem chỉ bằng phần giấy 48rem không dùng,
   #593) và giấy tối đa 48rem. Dòng chữ trên giấy dài tối đa bằng dòng Reader
   ([#1013](https://github.com/loveoverflowcom/vink/issues/1013), mục
@@ -45,14 +47,15 @@ Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao 
   Đổi bố cục khi gập là việc riêng, cần spec.
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
 - Trước lần lưu đầu, Tùy chọn dùng danh mục thật. Dạng bài và Chủ đề ở trong phiên soạn.
-  Chỉ chọn thẻ thì khi rời có “Ở lại viết” hoặc “Bỏ lựa chọn và rời đi”. Chưa có lệnh gửi duyệt.
+  Chỉ chọn thẻ thì khi rời có “Ở lại viết” hoặc “Bỏ lựa chọn và rời đi”. Quyền hiển thị chọn được ngay, mặc định
+  “Công khai”. Bấm “Lưu và gửi duyệt” tạo nháp rồi gửi đúng bản đó.
   Phản hồi tạo nháp xác nhận chữ trước khi ghi lựa chọn hiện tại theo phiên bản thẻ.
   Hai tab Đã đăng và Bản nháp trên Bàn viết cách số lượng một khoảng `space-1`.
 - Bảng Tùy chọn bài viết (#593, #1425) dùng tiêu đề theo type role `section` và khoảng trống giữa nhóm.
-  Select Dạng bài dùng `SelectVariant::Standard`. Hai ô chọn cao ít nhất 44 px.
+  Select Dạng bài dùng `SelectVariant::Standard`. Ô Dạng bài và ô Chủ đề cao ít nhất 44 px.
   Chip và nút giữ `radius-full`. Chủ đề trống
-  chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
-  từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
+  chỉ còn số lượng 0/3 và ô “Thêm chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
+  từ chối và xung đột vẫn hiện, ở dưới các lựa chọn để ô đang gõ không bị đẩy xuống.
 - Theo WR-01, sau khi kết thúc gõ tổ hợp, nháp mới không có chữ ở cả tiêu đề và
   thân bài không tạo bản ghi. Bấm lưu chỉ hiện “Chưa có nội dung để lưu.”
   Khi hoàn tác về đúng nguồn đã xác nhận, có thể rời ngay nếu thẻ cũng không đổi
@@ -64,7 +67,7 @@ Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao 
   “Bỏ thay đổi” dùng nền cảnh báo nhẹ. Nút chính giữ nền đặc.
   Nút đóng nằm cuối hàng tiêu đề. Nút này và Escape đều trở về vùng viết.
 - Lưu yên lặng (#593 AC-12–14, [#1009](https://github.com/loveoverflowcom/vink/issues/1009),
-  [VDR-EDITOR-SAVE-PROJECTION@r4](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r4.toml)
+  [VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml)
   `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”.
   Khi lưu không thành, readout nói rõ loại sự cố bằng chữ ngay trên thanh lưu (CHOICE-03 đề xuất chờ chủ
   sản phẩm chốt): “Mất kết nối” (`Offline`), “Chưa rõ đã lưu” (`Network`, `Unexpected`), “Máy chủ lỗi”
@@ -87,11 +90,11 @@ Cây đề mục, số từ và trạng thái thu nhánh chỉ phục vụ giao 
   nhận) thì hiện “Chưa lưu”. Live region `role=status` luôn có mặt, thông báo một lần khi chuyển
   sang lỗi, giữ yên khi gõ tiếp với cùng lỗi và khi lưu thành công.
   `#save-slot[data-status]` và `#work-info[data-tag-status]` giữ trạng thái thật cho owner và test.
-  Focus ở nguyên nút Lưu sau ACK. Khi bấm gửi duyệt, thanh lưu không báo tiến trình của lần lưu đó;
-  nút gửi báo thay ([vùng công khai](../publication/author-publication-design.md#states)).
+  Focus ở nguyên nút sau ACK. Khi bấm “Lưu và gửi duyệt”, readout không báo riêng lần lưu đó;
+  cùng nút ấy báo “Đang gửi duyệt…” ([vùng công khai](../publication/author-publication-design.md#states)).
 - Dạng bài dùng select, giữ tối đa ba chủ đề và giữ ô tìm/chip đã chọn khi gập bảng. Lựa chọn
-  Công khai/Chỉ mình tôi chỉ đổi ý định; trạng thái áp dụng và tên bản
-  đang chờ duyệt lấy từ máy chủ, chỉ thay đổi qua hành động riêng hiện có. Bảng gập vẫn báo Chờ duyệt.
+  Công khai/Chỉ mình tôi chỉ đổi ý định, nhãn nút đầu trang và câu giải thích; trạng thái áp dụng và bản
+  đang chờ duyệt lấy từ máy chủ, chỉ thay đổi khi bấm nút đầu trang.
 - Tác giả thử lưu lại tại thanh lưu. Xử lý xung đột chữ mở dialog có “Ở lại viết” và “Lưu đè bản
   của tôi”. Bấm Bàn viết khi còn sửa đổi thì lưu ngay và đợi xác nhận rồi đi. Giữ hộp thoại cho lỗi,
   xung đột, ảnh chưa lưu, bài đã xóa hết chữ, nháp trắng chỉ có thẻ và các lối ra khác.
@@ -172,9 +175,10 @@ Screen /desk/{id} — tác giả viết và quản lý tác phẩm
   Region #editor-toolbar — trạng thái và hành động lưu
   Region #editor-paper — bản thảo
   Region #work-options — Tùy chọn bài viết
-    Region #work-tags — Dạng bài nếu có dữ liệu hoặc cần phục hồi, Chủ đề n/3 và chip
-      Overlay #work-tags-picker — nhãn Tìm chủ đề phía trên SearchVariant::Underline, trạng thái, một danh sách cuộn
-    Region Công khai — công tắc và hành động theo phiên bản
+    Region #work-tags — Dạng bài nếu có dữ liệu hoặc cần phục hồi, Chủ đề n/3
+      Field #work-tags-query — ô “Thêm chủ đề”, gợi ý mở ngay dưới ô khi gõ
+      List — chủ đề đã chọn, mỗi nhãn có nút ×
+    Region #publication — Quyền hiển thị, trạng thái và câu giải thích, không có nút gửi
   Dialog #delete-work-dialog — xác nhận xóa
 ```
 
@@ -187,15 +191,16 @@ Screen /desk/{id} — tác giả viết và quản lý tác phẩm
   Phím tắt bỏ hẳn trên mobile, thu gọn vào `#editor-shortcuts-details` trên desktop. Nút xóa
   nền đỏ nhẹ tách riêng ở cuối khi `can_delete`, không nhận focus mặc định.
 
-- Dùng popover native trên nền tonal. Màn rộng neo bộ chọn vào nút; màn hẹp đặt
-  ở đầu vùng nhìn và giới hạn chiều cao theo vùng còn lại khi bàn phím xuất hiện.
-  Mở bộ chọn giữ nguyên vị trí mặt viết. Gập bảng đóng popover nhưng giữ lựa chọn
-  và câu tìm kiếm. Xem [quy tắc tương tác của bộ chọn](../discovery/tag-selection-design.md#bộ-chọn-compact-trong-editor-869).
+- Chủ đề là một ô gõ kèm gợi ý, không có lớp nổi riêng ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)).
+  Với chuột và từ 1024 px, gợi ý nổi ngay dưới ô. Hẹp hơn hoặc trên màn chạm, gợi ý nằm trong bảng và đẩy phần dưới
+  xuống. Khi bàn phím ảo che màn hình, bảng trượt thu theo vùng còn thấy và cuộn ô đang gõ lên trên bàn phím.
+  Gõ và chọn giữ nguyên vị trí mặt viết. Gập bảng giữ lựa chọn và chữ đang tìm.
+  Xem [quy tắc tương tác](../discovery/tag-selection-design.md#ô-chủ-đề-1435).
 - Nút “Quản lý” có tên truy cập “Quản lý tác phẩm”. Nút nằm cùng nhóm tiêu đề
   màn chi tiết, bên ngoài thanh lưu và Tùy chọn bài viết. Tác giả có bản nháp đã
   tải và phiên xác nhận mới thấy nút.
   Sau khi hủy xác nhận, focus về nút quản lý đang hiện. [Luồng xóa của tác giả](../publication/author-web.md#xóa-tác-phẩm-692-810).
-- Đối chiếu khi bảng đóng, picker mở với catalog, kết quả, đủ ba chủ đề, lỗi và
+- Đối chiếu khi bảng đóng, ô Chủ đề trống, có gợi ý, không có kết quả, đủ ba chủ đề, lỗi và
   khi mở quản lý/xác nhận. Kiểm cả giao diện sáng/tối với chữ 100%/200%.
   Kiểm riêng trạng thái bàn phím, bảo toàn EditorView và nội dung bản thảo.
 

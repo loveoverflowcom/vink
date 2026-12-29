@@ -58,16 +58,16 @@ fn themes() -> Vec<TagFacts> {
 fn hoi() -> TagOptions {
     TagOptions::Ready(vec![
         TagOption {
-            tag: tag("hoi-hoa", "Hội họa", None),
-            via_alias: None,
+            spans: vec![("Hội".into(), true), (" họa".into(), false)],
+            ..TagOption::plain(tag("hoi-hoa", "Hội họa", None))
         },
         TagOption {
-            tag: tag(
+            via_alias: Some("Hồi ức".into()),
+            ..TagOption::plain(tag(
                 "ky-uc",
                 "Ký ức",
                 Some("Những điều đã qua còn ở lại trong người viết."),
-            ),
-            via_alias: Some("Hồi ức".into()),
+            ))
         },
     ])
 }
@@ -88,7 +88,7 @@ fn sample(scenario: &str) -> Sample {
     };
     let base = Sample {
         form: Some(forms()[0].clone()),
-        themes: vec![themes()[0].clone()],
+        themes: vec![themes()[1].clone()],
         catalog: ready.clone(),
         query: "hồi",
         options: hoi(),
@@ -161,12 +161,12 @@ fn sample(scenario: &str) -> Sample {
             ],
             query: "những",
             options: TagOptions::Ready(vec![TagOption {
-                tag: tag(
+                via_alias: Some("Làng quê đổi thay".into()),
+                ..TagOption::plain(tag(
                     "d",
                     "Những đổi thay của làng quê sau mùa nước nổi",
                     Some("Mô tả dài của ban biên tập để kiểm tra chữ xuống dòng ở màn hẹp và chữ 200%."),
-                ),
-                via_alias: Some("Làng quê đổi thay".into()),
+                ))
             }]),
             ..base
         },
@@ -199,44 +199,34 @@ fn selector(scenario: &str) -> AnyView {
     .into_any()
 }
 
-/// An in-memory owner: chooses, removes and replaces, and filters candidates locally by a plain
-/// prefix of the sample labels. It never claims a save.
+/// An in-memory owner: chooses, removes and replaces, and filters candidates locally by the start
+/// of a word in the sample labels, accents aside. It never claims a save.
 #[component]
 fn Interactive() -> impl IntoView {
     let form = RwSignal::new(None::<String>);
     let chosen = RwSignal::new(vec![retired_theme()]);
     let query = RwSignal::new(String::new());
-    let composing = RwSignal::new(false);
     let catalog = CatalogFacts::Ready {
         forms: forms(),
         themes: themes(),
         truncated: false,
     };
     let options = Signal::derive(move || {
-        let q = query.get().trim().to_lowercase();
-        if composing.get() {
-            TagOptions::Composing
-        } else if q.is_empty() {
+        let q = crate::fold(query.get().trim());
+        if q.is_empty() {
             TagOptions::Idle
         } else {
             TagOptions::Ready(
                 themes()
                     .into_iter()
-                    .filter(|t| t.label.to_lowercase().starts_with(&q))
-                    .map(|tag| TagOption {
-                        tag,
-                        via_alias: None,
+                    .filter(|t| {
+                        let label = crate::fold(&t.label);
+                        label.starts_with(&q) || label.contains(&format!(" {q}"))
                     })
+                    .map(TagOption::plain)
                     .collect(),
             )
         }
-    });
-    let exact = Signal::derive(move || {
-        let q = query.get().trim().to_lowercase();
-        themes()
-            .into_iter()
-            .find(|t| t.label.to_lowercase() == q)
-            .map(|t| t.id)
     });
     let find = |id: &str| themes().into_iter().find(|t| t.id == id);
     view! {
@@ -244,7 +234,7 @@ fn Interactive() -> impl IntoView {
             <Text role=TypeRole::Caption tone=TextTone::Muted>"Mẫu · owner trong bộ nhớ, không lưu"</Text>
             <TagSelector id="sample-tags"
                 form=Signal::derive(move || form.get().and_then(|id| forms().into_iter().find(|f| f.id == id)))
-                themes=chosen catalog=Signal::stored(catalog) query options exact
+                themes=chosen catalog=Signal::stored(catalog) query options
                 on_form=Callback::new(move |id: Option<String>| { log(format!("dạng bài → {id:?}")); form.set(id); })
                 on_add_theme=Callback::new(move |id: String| {
                     if let Some(tag) = find(&id) {
@@ -260,7 +250,7 @@ fn Interactive() -> impl IntoView {
                         log(format!("thay {old} → {new}"));
                     }
                 })
-                on_query=Callback::new(move |input: TextInput| { composing.set(input.composing); query.set(input.value); }) />
+                on_query=Callback::new(move |input: TextInput| query.set(input.value)) />
         </div>
     }
 }

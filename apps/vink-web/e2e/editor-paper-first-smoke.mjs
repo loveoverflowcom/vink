@@ -1,4 +1,5 @@
 import { overlayContrast } from './overlay-contrast.mjs';
+import { saveDraft } from './editor-panel.mjs';
 // #218 & #254: real App/PG/Chrome. Scale and theme overrides keep the editor mounted.
 // The /toi tests exercise the actual app preference.
 export async function editorPaperFirst(page, { args, check, editorTarget, fitsEditorAction, holdEditorDebounce, setEditorScene, shift }) {
@@ -53,7 +54,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.eval(`${view}.dispatch({changes:{from:0,to:${view}.state.doc.length}})`);
   await writingFocus(page, { check, setEditorScene, shift, format: 'markdown' });
   await page.typeInBody('# ' + title + '\n\n' + poem);
-  await page.click('#save'); await page.waitStatus('saved');
+  await saveDraft(page); await page.waitStatus('saved');
   check(await page.eval(context), '#894 save acknowledgment keeps the WorkId heading and browser title');
   await page.eval(`window.__paperView=${view}; void 0`);
   await writingFocus(page, { check, setEditorScene, shift, format: 'markdown', filled: true });
@@ -206,7 +207,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
     await page.viewport(1440);
     await page.eval("document.documentElement.style.fontSize=''; delete document.documentElement.dataset.theme");
   }
-  await page.click('#save'); await page.waitStatus('saved');
+  await saveDraft(page); await page.waitStatus('saved');
   check((await page.draft(workId)).title===title,'subsequent explicit save still persists the same draft');
 }
 

@@ -8,10 +8,9 @@ use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 
 use vink_ui::{
-    ActionState, ActionSurface, Announce, Button, ButtonKind, ButtonVariant, Dialog, DialogKind,
-    DismissPolicy, Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice,
-    LinkButton, PanelContent, PanelKind, PlainTooltip, ProblemKind, StatePanel, TabItem, Tabs,
-    Tone, TypeRole,
+    ActionState, ActionSurface, Announce, Button, ButtonVariant, Dialog, DialogKind, DismissPolicy,
+    Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice, LinkButton,
+    PanelContent, PanelKind, PlainTooltip, ProblemKind, StatePanel, TabItem, Tabs, Tone, TypeRole,
 };
 
 use crate::contract::{ApiError, Draft};
@@ -26,7 +25,7 @@ use crate::editor::{
 };
 use crate::navigation::NavigationGuard;
 use crate::pages::desk_review;
-use crate::pages::publication::{MISSING_BODY, MISSING_H1, RevisionTarget};
+use crate::pages::publication::{Action, Host, MISSING_BODY, MISSING_H1, Publication};
 use crate::pages::work_deletion::{DeleteWorkDialog, WorkDeletion};
 use crate::pages::work_info::TagLoad;
 use crate::tag_state::{TagStatus, TagTicket};
@@ -1288,8 +1287,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             saved_hint_timer.set_value(timer.ok());
         }
     };
-    // The publication panel is saving in order to submit: its button is the one progress shown.
-    let submission_saving = RwSignal::new(false);
     let observe_body = move |s: &mut DraftSession| {
         let source = body.snapshot();
         s.observe_pictures(&source);
@@ -1379,18 +1376,12 @@ fn Editor(draft: Draft) -> impl IntoView {
     let layout = RwSignal::new(EditorLayoutState::desktop_default());
     let viewport_tier = RwSignal::new(EditorViewport::Desktop);
     let is_compact_overlay = RwSignal::new(false);
-    let revision_focus = RwSignal::new(None::<RevisionTarget>);
-    #[cfg(feature = "browser")]
-    let from_revision = StoredValue::new(false);
     let drawer = NodeRef::<html::Dialog>::new();
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
         let Some(panel) = drawer.get() else { return };
         let visible = layout.with(|l| l.panel_expanded && !l.writing_focus);
         let modal = viewport_tier.get() != EditorViewport::Desktop;
-        if !visible {
-            from_revision.set_value(false);
-        }
         if panel.open() && (!visible || panel.matches(":modal").unwrap_or(false) != modal) {
             panel.close();
         }
@@ -1410,6 +1401,16 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         }
     });
+    // On a phone the options are a sheet. Keep it, and the field being typed in, above the
+    // on-screen keyboard (#1435).
+    #[cfg(feature = "browser")]
+    keep_sheet_above_keyboard(
+        drawer,
+        Signal::derive(move || {
+            viewport_tier.get() != EditorViewport::Desktop
+                && layout.with(|l| l.panel_expanded && !l.writing_focus)
+        }),
+    );
     let writing_focus = Signal::derive(move || layout.with(|l| l.writing_focus));
     let panel_expanded = Signal::derive(move || layout.with(|l| l.panel_expanded));
     let panel_tab = Signal::derive(move || layout.with(|l| l.panel_tab));
@@ -1520,7 +1521,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                         .flatten()
                         .is_some()
                 });
-                close_editor_popover(super::work_info::PICKER_ID);
                 viewport_tier.set(next);
                 let principal = author_session.appearance_principal.get_untracked();
                 let restored_expanded = match next {
@@ -2066,6 +2066,51 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         });
     }
+    // One owner for the whole visit, also before the first save (#1435): the button at the top
+    // and the options panel read the same audience choice and the same command.
+    let publication = Publication::new(Host {
+        work_id: work_id.get_value(),
+        session,
+        confirmed,
+        persisted,
+        issues,
+        on_save: Callback::new(move |()| save()),
+        is_composing: Callback::new(move |()| body.is_composing()),
+    });
+    // A response refers to the captured revision. New text in the editor may already correct it;
+    // mark the fields only where the report still applies.
+    Effect::new(move |_| {
+        if let Some(reported) = publication.reported_issues() {
+            let current = validate.run(());
+            publication.missing_pressed();
+            show_issues.run(SubmissionIssues {
+                title_missing: reported.title_missing && current.title_missing,
+                body_missing: reported.body_missing && current.body_missing,
+            });
+        }
+    });
+    let panel_shows_options = move || {
+        layout.with(|l| {
+            l.panel_expanded && !l.writing_focus && l.panel_tab == EditorPanelTab::Options
+        })
+    };
+    // The press was made at the top of the page and its problem is explained in the panel. Bring
+    // the panel once, unless the author is already writing on or asked for the paper alone; the
+    // readout beside the button then says it. It is not the author's own panel choice.
+    #[cfg(feature = "browser")]
+    Effect::new(move |_| {
+        if !publication.take_recovery()
+            || untrack(panel_shows_options)
+            || writing_focus.get_untracked()
+        {
+            return;
+        }
+        layout.update(|l| l.open_tab(EditorPanelTab::Options));
+        // The sheet focuses its tab when it opens; the reason comes right after.
+        request_animation_frame(move || {
+            request_animation_frame(move || focus_element_by_id("publication-recovery"));
+        });
+    });
     let focus_last_field = move || match last_field.get_value() {
         Field::Body => body.focus(),
         Field::Tags if writing_focus.get_untracked() => body.focus(),
@@ -2080,13 +2125,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                     } else {
                         "editor-rail-options"
                     }
-                } else if document()
-                    .get_element_by_id("work-tags-query-toggle")
-                    .is_some_and(|button| {
-                        button.get_attribute("aria-expanded").as_deref() == Some("false")
-                    })
-                {
-                    "work-tags-query-toggle"
                 } else {
                     crate::pages::work_info::QUERY_ID
                 };
@@ -2306,10 +2344,15 @@ fn Editor(draft: Draft) -> impl IntoView {
             view.action = SaveSlotAction::None;
         } else if empty_hint.get() && view.status_text.is_empty() {
             view.status_text = "Chưa có nội dung để lưu.".into();
-        } else if submission_saving.get() && view.state == SaveSlotState::Saving {
-            // “Gửi duyệt” started this save and reports it; a failure still shows here.
+        } else if publication.working.get() && view.state == SaveSlotState::Saving {
+            // The button started this save and reports it; a failure still shows here.
             view.status_text.clear();
-            view.action = SaveSlotAction::Idle;
+        }
+        if view.status_text.is_empty()
+            && !panel_shows_options()
+            && let Some(stopped) = publication.stopped_text()
+        {
+            view.status_text = stopped.into();
         }
         view
     });
@@ -2321,34 +2364,81 @@ fn Editor(draft: Draft) -> impl IntoView {
     let slot_state = Memo::new(move |_| slot_view.with(|v| v.state));
     let slot_action = Memo::new(move |_| slot_view.with(|v| v.action));
     let shortcut = RwSignal::new("Lưu nháp (Ctrl/⌘ + S)".to_string());
+    let shortcut_keys = RwSignal::new("Ctrl/⌘ + S");
     let is_mac = RwSignal::new(false);
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
         let apple = crate::editor::uses_command_key();
         is_mac.set(apple);
-        shortcut.set(
-            if apple {
-                "Lưu nháp (⌘ + S)"
-            } else {
-                "Lưu nháp (Ctrl + S)"
-            }
-            .to_string(),
-        );
+        let keys = if apple { "⌘ + S" } else { "Ctrl + S" };
+        shortcut_keys.set(keys);
+        shortcut.set(format!("Lưu nháp ({keys})"));
     });
     let stage = move || leave.with(|g| g.pending().map(|intent| intent.stage));
-    let action_is_save_or_retry = move || {
-        matches!(
-            slot_action.get(),
-            SaveSlotAction::Idle | SaveSlotAction::Save { .. } | SaveSlotAction::Retry { .. }
-        )
-    };
     // Reads as “Đã lưu” only while the server has confirmed everything on the page.
     let shows_saved =
         Memo::new(move |_| saved_hint.get() && slot_state.get() == SaveSlotState::Saved);
-    let save_icon = move || match slot_action.get() {
-        SaveSlotAction::Save { icon, .. } | SaveSlotAction::Retry { icon, .. } => icon,
-        _ if shows_saved.get() => DraftActionIcon::Check,
-        _ => DraftActionIcon::Save,
+    let top_button = Memo::new(move |_| {
+        slot_view.with(|slot| {
+            project_top_button(
+                slot,
+                publication.action.get(),
+                publication.progress(),
+                shows_saved.get(),
+            )
+        })
+    });
+    // Saving the draft never waits for anything about publication. Asking the server to change who
+    // reads the work does: half a syllable, missing words and a waiting picture stop it here.
+    let press_save = move || {
+        if composing.get_untracked() || body.is_composing() {
+            return;
+        }
+        let Some(button) = top_button.get_untracked() else {
+            return;
+        };
+        match button.action {
+            Action::Draft => {
+                save_manual();
+                if session.with_untracked(|s| {
+                    s.in_flight().is_empty()
+                        && !s.text.has_unsaved_text()
+                        && s.pictures.unlinked() > 0
+                }) {
+                    save();
+                }
+            }
+            Action::Submit => {
+                if session.with_untracked(|s| s.text.is_empty()) {
+                    // Nothing to keep and nothing to send: the readout says what to do.
+                    save_manual();
+                    body.focus();
+                    return;
+                }
+                let missing = validate.run(());
+                if !missing.is_empty() {
+                    save_manual();
+                    publication.missing_pressed();
+                    show_issues.run(missing);
+                    return;
+                }
+                issues.set(SubmissionIssues::default());
+                if session.with_untracked(|s| s.pictures.waiting() > 0) {
+                    save_manual();
+                    on_show_pictures.run(());
+                    return;
+                }
+                publication.submit();
+            }
+            Action::Withdraw => {
+                // Readers first: the withdrawal does not wait for the draft, nor for its problems.
+                publication.withdraw();
+                if session.with_untracked(DraftSession::needs_manual_save) {
+                    save_manual();
+                }
+            }
+            Action::Waiting | Action::Live => {}
+        }
     };
     let action_is_recover = move || matches!(slot_action.get(), SaveSlotAction::Recover { .. });
     let md_tools_disabled = move || body.state.get() != BodyState::Ready;
@@ -2358,10 +2448,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         layout.update(|l| l.panel_expanded = false);
         #[cfg(feature = "browser")]
         {
-            close_editor_popover(super::work_info::PICKER_ID);
-            let target = if from_revision.get_value() && revision_focus.get_untracked().is_some() {
-                "editor-submit-revision"
-            } else if viewport_tier.get_untracked() == EditorViewport::Mobile {
+            let target = if viewport_tier.get_untracked() == EditorViewport::Mobile {
                 "editor-mobile-panel-toggle"
             } else {
                 "editor-rail-expand"
@@ -2384,6 +2471,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         remember_panel_choice(false, layout.with_untracked(|l| l.panel_tab));
         close_overlay_panel();
     };
+    let docked = move || viewport_tier.get() == EditorViewport::Desktop;
     let on_outline_jump = Callback::new(move |()| {
         if viewport_tier.get_untracked() != EditorViewport::Desktop {
             #[cfg(feature = "browser")]
@@ -2408,6 +2496,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                 composing.set(false);
                 session.update(observe_body);
             }
+            // Enter in a field saves the draft at most; only the button itself can send.
             on:submit=move |event| {
                 event.prevent_default();
                 save_manual();
@@ -2486,64 +2575,43 @@ fn Editor(draft: Draft) -> impl IntoView {
                         <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                         <span>"Bàn viết"</span>
                     </a>
-                    <Show when=move || revision_focus.get().is_some()>
-                        <Button
-                            id="editor-submit-revision"
-                            variant=ButtonVariant::Tonal
-                            controls="publication"
-                            dialog_popup=Signal::derive(move || viewport_tier.get() != EditorViewport::Desktop)
-                            accessible_label=Signal::stored("Gửi bản mới, mở phần xác nhận gửi duyệt".to_owned())
-                            on_press=move |_| {
-                                heading_menu_open.set(false);
-                                select_panel_tab(EditorPanelTab::Options, true);
-                                #[cfg(feature = "browser")]
-                                {
-                                    from_revision.set_value(true);
-                                    request_animation_frame(move || {
-                                        if let Some(Some(target)) = revision_focus.try_get_untracked() {
-                                            target.focus();
-                                        }
-                                    });
-                                }
-                            }
-                        >
-                            "Gửi bản mới"
-                        </Button>
-                    </Show>
-                    <SaveSlot state=slot_state status=status_label confirms_saved=shows_saved />
+                    <SaveSlot state=slot_state status=status_label
+                        confirms_saved=Signal::derive(move || shows_saved.get() && publication.action.get() == Action::Draft) />
                 </div>
                 <div class="vk-editor-topbar__right">
                     <div class="vk-save-slot__action">
-                        <Show when=action_is_save_or_retry>
-                            <PlainTooltip id="save-tooltip" text=Signal::derive(move || shortcut.get())>
+                        <Show when=move || top_button.with(Option::is_some)>
+                            <PlainTooltip id="save-tooltip" text=Signal::derive(move || {
+                                match top_button.with(|b| b.map(|b| b.action)) {
+                                    Some(action) if action.settled() => "Sửa bài để gửi bản mới".to_owned(),
+                                    Some(action) if action.sends() => format!("Chỉ lưu nháp: {}", shortcut_keys.get()),
+                                    _ => shortcut.get(),
+                                }
+                            })>
                                 <Button
-                                    variant=Signal::derive(move || match slot_action.get() {
-                                        SaveSlotAction::Idle | SaveSlotAction::Retry { .. } => ButtonVariant::Tonal,
-                                        _ if writing_focus.get() => ButtonVariant::Tonal,
-                                        _ => ButtonVariant::Filled,
+                                    variant=Signal::derive(move || match top_button.get() {
+                                        Some(button) if button.filled && !writing_focus.get() => ButtonVariant::Filled,
+                                        _ => ButtonVariant::Tonal,
                                     })
-                                    kind=ButtonKind::Submit
                                     id="save"
                                     described_by="save-tooltip"
-                                    state=Signal::derive(move || match slot_action.get() {
-                                        SaveSlotAction::Save { pending: true, .. }
-                                        | SaveSlotAction::Retry { pending: true, .. } => ActionState::pending(""),
-                                        _ => ActionState::Enabled,
+                                    state=Signal::derive(move || match top_button.get() {
+                                        Some(button) if button.pending => ActionState::pending(""),
+                                        Some(button) => blocked(
+                                            button.action.settled()
+                                                || button.action.sends() && publication.held(),
+                                        ),
+                                        None => ActionState::Enabled,
                                     })
+                                    on_press=move |_| press_save()
                                 >
                                     <span
                                         class="vk-draft-action-content"
-                                        data-draft-icon=move || save_icon().id()
+                                        data-draft-icon=move || top_button.with(|b| b.map(|b| b.icon.id()))
+                                        data-action=move || top_button.with(|b| b.map(|b| b.action.token()))
                                     >
-                                        {move || render_draft_action_icon(save_icon())}
-                                        <span>
-                                            {move || match slot_action.get() {
-                                                SaveSlotAction::Save { label, .. } => label,
-                                                SaveSlotAction::Retry { label, .. } => label,
-                                                _ if shows_saved.get() => "Đã lưu",
-                                                _ => "Lưu",
-                                            }}
-                                        </span>
+                                        {move || top_button.with(|b| b.map(|b| render_draft_action_icon(b.icon)))}
+                                        <span>{move || top_button.with(|b| b.map(|b| b.label))}</span>
                                     </span>
                                 </Button>
                             </PlainTooltip>
@@ -2661,6 +2729,12 @@ fn Editor(draft: Draft) -> impl IntoView {
                     />
                 </div>
             </header>
+            // Spoken also while the panel, and the visible sentence in it, is closed. Outside the toolbar:
+            // the save readout is the one live status there.
+            <p id="publication-live" class="vk-ui-visually-hidden" role="status" aria-atomic="true"
+                data-testid="publication-live">
+                {move || publication.announcement()}
+            </p>
             <div class="vk-editor-workspace">
                 <article id="editor-paper" class="vk-editor-paper">
                     <div class="vk-editor-paper__column">
@@ -2771,6 +2845,10 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 let missing = issues.get();
                                 !missing.body_missing && !missing.title_missing
                             }>
+                                // The panel says this in words when it is open; otherwise it is said here.
+                                <Show when=move || !panel_shows_options()>
+                                    <p id="submission-paper-summary">{move || publication.missing()}</p>
+                                </Show>
                                 <Show when=move || issues.get().title_missing><p>{MISSING_H1}</p></Show>
                                 <Show when=move || issues.get().body_missing><p>{MISSING_BODY}</p></Show>
                             </div>
@@ -2892,17 +2970,26 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 selected=panel_tab
                                 on_select=move |tab| select_panel_tab(tab, false)
                             />
-                            <PlainTooltip id="panel-collapse-tooltip" text=Signal::derive(move || format!("Ẩn bảng bên ({}+\\)", if is_mac.get() { "⌘" } else { "Ctrl" }))>
+                            <PlainTooltip id="panel-collapse-tooltip" text=Signal::derive(move || if docked() {
+                                format!("Ẩn bảng bên ({}+\\)", if is_mac.get() { "⌘" } else { "Ctrl" })
+                            } else {
+                                "Đóng bảng".to_owned()
+                            })>
                                 <Button
                                     id="work-options-toggle"
                                     variant=ButtonVariant::Tonal
                                     expanded=Signal::derive(move || panel_expanded.get())
                                     controls="editor-panel-content".to_owned()
                                     described_by="panel-collapse-tooltip"
-                                    accessible_label=Signal::stored("Thu gọn bảng".to_owned())
+                                    accessible_label=Signal::derive(move || if docked() { "Ẩn bảng bên" } else { "Đóng bảng" }.to_owned())
                                     on_press=move |_| collapse_panel()
                                 >
-                                    {render_editor_icon(EditorIcon::PanelRight)}
+                                    // A docked panel folds; a sheet over the page closes.
+                                    {move || if docked() {
+                                        render_editor_icon(EditorIcon::PanelRight)
+                                    } else {
+                                        view! { <vink_ui::Icon name=IconName::Close /> }.into_any()
+                                    }}
                                 </Button>
                             </PlainTooltip>
                         </div>
@@ -2920,19 +3007,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                                             on_save=Callback::new(move |()| save()) on_edit=Callback::new(move |()| mark_edit()) tag_load=tag_load />
                                     }.into_any()}
                                 </div>
-                                <Show when=move || persisted.get() fallback=move || view! {
-                                    <div class="vk-options-preview">
-                                        <strong>"Chỉ mình bạn thấy"</strong>
-                                        <p class="m-0 vk-muted">"Muốn công khai, hãy lưu bản nháp có tên và nội dung rồi gửi duyệt."</p>
-                                    </div>
-                                }>
                                 {view! {
-                                    <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session revision_focus submission_saving issues validate show_issues
-                                        on_save=Callback::new(move |()| save())
-                                        is_composing=Callback::new(move |()| body.is_composing())
-                                        on_show_pictures />
+                                    <crate::pages::publication::PublicationPanel publication on_show_pictures />
                                 }.into_any()}
-                                </Show>
                             </div>
                             <div
                                 id="editor-panel-outline"
@@ -3125,6 +3202,62 @@ fn focus_element_by_id(id: &str) {
     let _ = id;
 }
 
+/// The keyboard shrinks the visual viewport only, so a sheet fixed to the layout viewport would
+/// stay behind it. Publishes the visible box as `--vk-sheet-height` and `--vk-sheet-bottom`, and
+/// brings the focused field, with room for what opens under it, into that box.
+#[cfg(feature = "browser")]
+fn keep_sheet_above_keyboard(sheet: NodeRef<html::Dialog>, open: Signal<bool>) {
+    use wasm_bindgen::{JsCast, closure::Closure};
+    Effect::new(move |_| {
+        if !open.get() {
+            return;
+        }
+        let (Some(sheet), Some(viewport)) = (sheet.get(), window().visual_viewport()) else {
+            return;
+        };
+        let sync = {
+            let (sheet, viewport) = (sheet.clone(), viewport.clone());
+            move || {
+                let layout = window()
+                    .inner_height()
+                    .ok()
+                    .and_then(|height| height.as_f64())
+                    .unwrap_or_default();
+                let covered = (layout - viewport.offset_top() - viewport.height()).max(0.0);
+                let style = web_sys::HtmlElement::style(&sheet);
+                let _ =
+                    style.set_property("--vk-sheet-height", &format!("{}px", viewport.height()));
+                let _ = style.set_property("--vk-sheet-bottom", &format!("{covered}px"));
+                if covered > 0.0
+                    && let Some(field) = document().active_element().and_then(|active| {
+                        active
+                            .closest(".vk-tag-combobox, .vk-editor-outline__footer")
+                            .ok()
+                            .flatten()
+                    })
+                    && sheet.contains(Some(&field))
+                {
+                    field.scroll_into_view_with_bool(true);
+                }
+            }
+        };
+        sync();
+        let listener = Closure::<dyn FnMut()>::new(sync);
+        for event in ["resize", "scroll"] {
+            let _ =
+                viewport.add_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
+        }
+        let held = send_wrapper::SendWrapper::new((viewport, listener));
+        on_cleanup(move || {
+            let (viewport, listener) = held.take();
+            for event in ["resize", "scroll"] {
+                let _ = viewport
+                    .remove_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
+            }
+        });
+    });
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorIcon {
     FocusExpand,
@@ -3227,6 +3360,7 @@ fn render_editor_icon(icon: EditorIcon) -> AnyView {
 enum DraftActionIcon {
     Save,
     Check,
+    Clock,
     Spin,
 }
 
@@ -3235,6 +3369,7 @@ impl DraftActionIcon {
         match self {
             Self::Save => "save",
             Self::Check => "check",
+            Self::Clock => "clock",
             Self::Spin => "spin",
         }
     }
@@ -3248,6 +3383,7 @@ impl DraftActionIcon {
                 "M7 3v4a1 1 0 0 0 1 1h7",
             ],
             Self::Check => &["M5 12l5 5L20 7"],
+            Self::Clock => &["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 7v5l3.5 2"],
             Self::Spin => &[],
         }
     }
@@ -3432,8 +3568,7 @@ enum SaveSlotAction {
         pending: bool,
         icon: DraftActionIcon,
     },
-    /// Nothing to send. The button stays in place, so the author always finds “Lưu”; a press
-    /// writes nothing and only confirms.
+    /// Nothing to send. A press writes nothing and only confirms.
     Idle,
     Retry {
         label: &'static str,
@@ -3447,13 +3582,90 @@ enum SaveSlotAction {
 }
 
 impl SaveSlotAction {
-    fn save(first: bool) -> Self {
-        Self::Save {
-            label: if first { "Lưu nháp" } else { "Lưu" },
-            pending: false,
-            icon: DraftActionIcon::Save,
-        }
+    const SAVE: Self = Self::Save {
+        label: "Lưu",
+        pending: false,
+        icon: DraftActionIcon::Save,
+    };
+}
+
+/// The one save and send button of the page (#1435).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TopButton {
+    label: &'static str,
+    icon: DraftActionIcon,
+    /// Something is there to send; a tonal button only confirms or waits.
+    filled: bool,
+    pending: bool,
+    /// What a press does. Recovery of the draft itself is always a draft save.
+    action: Action,
+}
+
+/// One label from two owners: what the draft still needs (`slot`) and what the author chose for
+/// its audience (`action`). A running command speaks first, then taking the work back from
+/// readers, then a problem of the draft; only then the ordinary actions. `None`: the slot offers
+/// a jump to the problem in the same place.
+fn project_top_button(
+    slot: &SaveSlotView,
+    action: Action,
+    progress: Option<&'static str>,
+    confirms_saved: bool,
+) -> Option<TopButton> {
+    let send = |label, icon| TopButton {
+        label,
+        icon,
+        filled: true,
+        pending: false,
+        action,
+    };
+    if let Some(label) = progress {
+        return Some(TopButton {
+            pending: true,
+            ..send(label, DraftActionIcon::Spin)
+        });
     }
+    if action != Action::Withdraw && slot.state.problem().is_some() || action == Action::Draft {
+        let draft = |label, icon, filled, pending| TopButton {
+            label,
+            icon,
+            filled,
+            pending,
+            action: Action::Draft,
+        };
+        return match slot.action {
+            SaveSlotAction::Recover { .. } => None,
+            SaveSlotAction::Save {
+                label,
+                pending,
+                icon,
+            } => Some(draft(label, icon, true, pending)),
+            SaveSlotAction::Retry {
+                label,
+                pending,
+                icon,
+            } => Some(draft(label, icon, false, pending)),
+            SaveSlotAction::Idle | SaveSlotAction::None if confirms_saved => {
+                Some(draft("Đã lưu", DraftActionIcon::Check, false, false))
+            }
+            SaveSlotAction::Idle | SaveSlotAction::None => Some(draft(
+                Action::Draft.label(),
+                DraftActionIcon::Save,
+                false,
+                false,
+            )),
+        };
+    }
+    Some(match action {
+        Action::Waiting => TopButton {
+            filled: false,
+            ..send(action.label(), DraftActionIcon::Clock)
+        },
+        Action::Live => TopButton {
+            filled: false,
+            ..send(action.label(), DraftActionIcon::Check)
+        },
+        _ => send(action.label(), DraftActionIcon::Save),
+    })
 }
 
 /// Two delayed retries per outage. An online event wakes the same scheduler
@@ -3600,13 +3812,9 @@ fn sync_save_slot_focus(
         }) else {
             return;
         };
-        let target_selector = match next_action {
-            SaveSlotAction::None => Some("#editor-work-actions-toggle"),
-            SaveSlotAction::Recover { .. } => Some("#save-recovery-jump"),
-            SaveSlotAction::Idle | SaveSlotAction::Save { .. } | SaveSlotAction::Retry { .. } => {
-                None
-            }
-        };
+        // Only a jump to the problem replaces the button; every other state keeps it.
+        let target_selector =
+            matches!(next_action, SaveSlotAction::Recover { .. }).then_some("#save-recovery-jump");
         crate::shell::focus_without_scroll(
             target_selector.and_then(|sel| doc.query_selector(sel).ok().flatten()),
         );
@@ -3634,7 +3842,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
 
     use SaveSlotAction::{Recover, Retry, Save};
     let text_dirty = facts.text == SaveStatus::Unsaved;
-    let save = SaveSlotAction::save(facts.first_send && text_dirty);
+    let save = SaveSlotAction::SAVE;
     let retry = Retry {
         label: "Thử lưu lại",
         pending: false,
@@ -4085,7 +4293,7 @@ mod editor_presentation_tests {
     }
 
     #[test]
-    fn first_save_names_the_private_draft_until_creation_is_acknowledged() {
+    fn first_save_reads_the_same_as_every_later_one() {
         let send_idle = project_save_slot(&SaveSlotFacts {
             first_send: true,
             ..facts(SaveStatus::Unsaved, None)
@@ -4093,7 +4301,7 @@ mod editor_presentation_tests {
         assert_eq!(
             send_idle.action,
             SaveSlotAction::Save {
-                label: "Lưu nháp",
+                label: "Lưu",
                 pending: false,
                 icon: DraftActionIcon::Save,
             }
@@ -4122,6 +4330,144 @@ mod editor_presentation_tests {
                 icon: DraftActionIcon::Save,
             }
         );
+    }
+
+    #[test]
+    fn one_button_names_what_a_press_does_in_every_state() {
+        let saved = TagStatus::Saved { version: 1 };
+        let clean = slot_view(SaveStatus::Saved { version: 4 }, Some(&saved));
+        let dirty = slot_view(SaveStatus::Unsaved, Some(&saved));
+        let saving = slot_view(SaveStatus::Saving, Some(&saved));
+        let blank = project_save_slot(&SaveSlotFacts {
+            first_send: true,
+            ..facts(SaveStatus::Saved { version: 0 }, Some(saved.clone()))
+        });
+        let button = |slot: &SaveSlotView, action| {
+            project_top_button(slot, action, None, false).expect("the button is always there")
+        };
+        for (slot, action, label, icon, filled, pending) in [
+            (
+                &blank,
+                Action::Draft,
+                "Lưu",
+                DraftActionIcon::Save,
+                false,
+                false,
+            ),
+            (
+                &blank,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+                DraftActionIcon::Save,
+                true,
+                false,
+            ),
+            (
+                &dirty,
+                Action::Draft,
+                "Lưu",
+                DraftActionIcon::Save,
+                true,
+                false,
+            ),
+            (
+                &clean,
+                Action::Draft,
+                "Lưu",
+                DraftActionIcon::Save,
+                false,
+                false,
+            ),
+            (
+                &saving,
+                Action::Draft,
+                "Đang lưu…",
+                DraftActionIcon::Spin,
+                true,
+                true,
+            ),
+            // A draft save on its way does not rename the button; the readout reports it.
+            (
+                &saving,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+                DraftActionIcon::Save,
+                true,
+                false,
+            ),
+            (
+                &clean,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+                DraftActionIcon::Save,
+                true,
+                false,
+            ),
+            (
+                &clean,
+                Action::Waiting,
+                "Đang chờ duyệt",
+                DraftActionIcon::Clock,
+                false,
+                false,
+            ),
+            (
+                &clean,
+                Action::Live,
+                "Đang công khai",
+                DraftActionIcon::Check,
+                false,
+                false,
+            ),
+            (
+                &dirty,
+                Action::Withdraw,
+                "Lưu và chuyển riêng tư",
+                DraftActionIcon::Save,
+                true,
+                false,
+            ),
+        ] {
+            let found = button(slot, action);
+            assert_eq!(
+                (
+                    found.label,
+                    found.icon,
+                    found.filled,
+                    found.pending,
+                    found.action
+                ),
+                (label, icon, filled, pending, action),
+            );
+        }
+        // Only the draft's own button answers a press that had nothing to save.
+        let confirmed = |action| project_top_button(&clean, action, None, true).map(|b| b.label);
+        assert_eq!(confirmed(Action::Draft), Some("Đã lưu"));
+        assert_eq!(confirmed(Action::Submit), Some("Lưu và gửi duyệt"));
+        // One press, one progress, whatever the draft is doing behind it.
+        let running = project_top_button(&saving, Action::Submit, Some("Đang gửi duyệt…"), false)
+            .expect("progress keeps the button");
+        assert!(running.pending && running.label == "Đang gửi duyệt…");
+    }
+
+    #[test]
+    fn a_problem_of_the_draft_comes_before_sending_but_never_before_a_withdrawal() {
+        let saved = TagStatus::Saved { version: 1 };
+        let lost = slot_view(SaveStatus::Failed(Failure::Network), Some(&saved));
+        let conflict = slot_view(SaveStatus::Conflict { server_version: 9 }, Some(&saved));
+        let retry = project_top_button(&lost, Action::Submit, None, false).unwrap();
+        assert_eq!((retry.label, retry.action), ("Thử lưu lại", Action::Draft));
+        // The jump to the conflict takes the button's place.
+        assert_eq!(
+            project_top_button(&conflict, Action::Submit, None, false),
+            None
+        );
+        for slot in [&lost, &conflict] {
+            assert_eq!(
+                project_top_button(slot, Action::Withdraw, None, false).map(|b| b.label),
+                Some("Lưu và chuyển riêng tư")
+            );
+        }
     }
 
     #[test]
@@ -4238,7 +4584,7 @@ mod editor_presentation_tests {
         );
         assert_eq!(
             waiting.action,
-            SaveSlotAction::save(false),
+            SaveSlotAction::SAVE,
             "manual Lưu stays available while the timer waits"
         );
         assert!(waiting.detail_text.contains("chưa được lưu"));
@@ -4267,7 +4613,7 @@ mod editor_presentation_tests {
         // The first save keeps its private action while waiting.
         let first = quiet(SaveStatus::Unsaved, saved_tags.clone(), true);
         assert_eq!(first.status_text, "");
-        assert_eq!(first.action, SaveSlotAction::save(true));
+        assert_eq!(first.action, SaveSlotAction::SAVE);
         let first_pending = quiet(SaveStatus::Saving, saved_tags.clone(), true);
         assert_eq!(first_pending.status_text, "");
 

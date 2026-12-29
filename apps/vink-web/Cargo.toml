@@ -51,7 +51,7 @@ web-sys = { version = "0.3.107", optional = true, features = [
     "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit",
     "ResizeObserver", "HtmlDetailsElement", "NodeList", "Crypto", "AbortController", "AbortSignal",
     "MutationObserver", "MutationObserverInit", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "ScrollToOptions", "Performance", "VisibilityState", "RequestCache", "BroadcastChannel", "MessageEvent",
-    "Navigator", "Clipboard", "HtmlTextAreaElement", "Selection", "Node", "FontFaceSet",
+    "Navigator", "VisualViewport", "Clipboard", "HtmlTextAreaElement", "Selection", "Node", "FontFaceSet",
     "Notification", "NotificationPermission", "ServiceWorkerContainer", "ServiceWorkerRegistration",
     "RegistrationOptions", "ServiceWorkerUpdateViaCache", "PushManager", "PushSubscription",
     "PushSubscriptionOptions", "PushSubscriptionOptionsInit", "PushEncryptionKeyName",

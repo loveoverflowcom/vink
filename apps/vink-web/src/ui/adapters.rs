@@ -294,14 +294,15 @@ pub fn tag_catalog(list: &crate::contract::TagList) -> super::patterns::CatalogF
     }
 }
 
+/// `query` marks the part of each label it matched; the rows themselves are the server's answer.
 pub fn tag_options(
     phase: &crate::tag_state::QueryPhase<crate::contract::TagSuggestion>,
+    query: &str,
 ) -> super::patterns::TagOptions {
     use super::patterns::{TagOption, TagOptions};
     use crate::tag_state::QueryPhase;
     match phase {
         QueryPhase::Idle => TagOptions::Idle,
-        QueryPhase::Composing => TagOptions::Composing,
         QueryPhase::Loading => TagOptions::Loading,
         QueryPhase::Invalid => TagOptions::Invalid,
         QueryPhase::Unavailable => TagOptions::Unavailable,
@@ -312,6 +313,7 @@ pub fn tag_options(
                 found
                     .iter()
                     .map(|s| TagOption {
+                        spans: crate::search::highlight_spans(&s.tag.label, query),
                         tag: labels.facts(&s.tag.tag_id, None),
                         via_alias: s.via_alias.clone(),
                     })
@@ -405,14 +407,22 @@ mod tag_tests {
         }
         let answer: TagSuggestions = fixture("tags.suggestions.json");
         let mut query = crate::tag_state::QueryState::default();
-        let request = query.input("hồi", false).unwrap();
+        let request = query.input("hồi").unwrap();
         assert!(query.settle(
             &request,
             Ok((answer.query.clone(), answer.suggestions.clone()))
         ));
-        match tag_options(query.phase()) {
+        match tag_options(query.phase(), "hoi") {
             super::super::patterns::TagOptions::Ready(found) => {
                 assert_eq!(found[1].via_alias.as_deref(), Some("Hồi ức"));
+                // The mark covers whole letters, accents included, and never rewrites the label.
+                assert_eq!(found[0].spans[0], ("Hội".to_string(), true));
+                let label: String = found[0]
+                    .spans
+                    .iter()
+                    .map(|(text, _)| text.as_str())
+                    .collect();
+                assert_eq!(label, found[0].tag.label);
             }
             other => panic!("{other:?}"),
         }

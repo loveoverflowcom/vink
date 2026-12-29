@@ -1,5 +1,6 @@
 import { checkWindowListeners, windowListeners } from '../../../packages/ui-system/leptos/e2e/overlay-listeners.mjs';
 import { focusMarkerRect } from './editor-paper-first-smoke.mjs';
+import { saveDraft } from './editor-panel.mjs';
 
 // #1368: measure the idle editor too. A leak on mount would be invisible to a
 // before/after comparison around a single hover.
@@ -47,7 +48,7 @@ export async function editorWriting(page, { args, check, setEditorScene, capture
   await editorOverlayListeners(page, check);
   const source = '# ' + title + '\n\n' + body;
   await page.typeInBody(source);
-  await page.click('#save'); await page.waitStatus('saved');
+  await saveDraft(page); await page.waitStatus('saved');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
   const saved = await page.draft(workId);
   await page.eval(`window.__writingView=${view}; __writingView.focus(); __writingView.dispatch({selection:{anchor:24,head:10},scrollIntoView:true})`);

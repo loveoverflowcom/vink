@@ -8,7 +8,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 ## Đặc tả chi tiết, thiết kế và triển khai
 
 - [Quyền tác giả và giới hạn kiểm duyệt — PUB-AUTHORITY-01 (#690)](author-authority.md)
-- [Vùng công khai của Bàn viết — LayoutSpec r3](author-publication-design.md)
+- [Vùng công khai của Bàn viết — LayoutSpec r4](author-publication-design.md)
 - [Vùng công khai của Bàn viết — PUB-AUTHOR-WEB-01](author-web.md)
 - [Publication intent core — PUB-CORE-01 (#150)](core.md)
 - [Publication persistence and API runtime — PUB-RUNTIME-01 (#158)](implementation.md)

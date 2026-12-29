@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { cpus, totalmem } from 'node:os';
 import { paragraphs } from './document.mjs';
+import { saveDraft } from './editor-panel.mjs';
 import { requestBody, requestBytes, SCHEMAS } from './protobuf-request.mjs';
 import { distribution, measureBundleArtifacts, measureCompressedBytes } from './web-perf-baseline.mjs';
 
@@ -167,7 +168,7 @@ export async function documentBudget(page, { args, check }) {
       await page.eval('window.__budgetBeforeSave=__budgetView.state.doc.toString()');
       const saveStart = performance.now();
       const priorWrites = writes.length;
-      await page.click('#save');
+      await saveDraft(page);
       await page.waitFor(`['saved','failed','conflict'].includes(document.querySelector('[data-testid=save-status]')?.dataset.status)`, 'budget save result', 120000);
       row.manual_save_wall_ms = performance.now() - saveStart;
       row.save_status = await page.status();
@@ -189,7 +190,7 @@ export async function documentBudget(page, { args, check }) {
         `${fixture.case}: request carries the exact editor source`);
       if (fixture.case === 'tiny_blocks-200000') {
         await page.eval(`(()=>{const v=__budgetView;v.dispatch({changes:{from:v.state.doc.length,insert:'X'}});window.__budgetRejected=v.state.doc.toString();})()`);
-        await page.click('#save'); await page.waitStatus('failed');
+        await saveDraft(page); await page.waitStatus('failed');
         check(await page.eval(`__budgetView.state.doc.toString()===__budgetRejected`), 'domain refusal retains the full 200001-scalar live buffer');
         check(JSON.stringify(await page.draft(fixture.work_id)) === JSON.stringify(after), 'failed manual save keeps exact durable document/version');
         await page.eval(`(()=>{const v=__budgetView;v.dispatch({changes:{from:v.state.doc.length-1,to:v.state.doc.length,insert:''}});})()`);
@@ -204,7 +205,7 @@ export async function documentBudget(page, { args, check }) {
             body:JSON.stringify({expected_version:d.version,document:d.document})});return r.status;})()`);
         check(external === 200, 'a second writer advances the durable version');
         await page.eval(`(()=>{const v=__budgetView;v.dispatch({changes:{from:0,to:1,insert:'Z'}});window.__budgetBeforeSave=v.state.doc.toString();})()`);
-        await page.click('#save');await page.waitStatus('conflict');
+        await saveDraft(page);await page.waitStatus('conflict');
         check(await page.eval(`__budgetView.state.doc.toString()===__budgetBeforeSave`), `${fixture.case}: UI conflict preserves exact unsaved text`);
         row.ui_conflict_preserves_buffer = true;
       }

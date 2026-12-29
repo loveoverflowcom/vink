@@ -1,6 +1,6 @@
 # Bộ chọn thẻ và Thông tin tác phẩm — TAG-PR-05
 
-> [Editor R4](../writing/editor-layout.md) dùng Dạng bài dạng select, nút cộng mở tìm Chủ đề và một bộ trường trong bảng tùy chọn. Quy tắc thẻ và giao thức giữ nguyên. Cây bên dưới ghi thiết kế TAG-PR-05 ban đầu.
+> [Editor R4](../writing/editor-layout.md) dùng Dạng bài dạng select và [một ô Chủ đề vừa gõ vừa gợi ý](#ô-chủ-đề-1435) trong bảng tùy chọn. Quy tắc thẻ và giao thức giữ nguyên. Cây bên dưới ghi thiết kế TAG-PR-05 ban đầu.
 
 Triển khai có phạm vi cho [#99](https://github.com/loveoverflowcom/vink/issues/99) (một phần của epic
 [#94](https://github.com/loveoverflowcom/vink/issues/94)), base `develop@f23df33` (sau #95–#97). Đây là
@@ -40,7 +40,7 @@ mô tả dài hoặc nhiều facet hơn; khi đó dùng `OverlayLayer` hiện c�
 | Hướng | Đánh giá |
 | --- | --- |
 | **A. Ghép primitive hiện có trong `vink-patterns`** (chọn) | `FilterChip` (dạng bài, chọn một), `SearchField` (ô tìm: Enter khi đang gõ dấu đã bị chặn, Enter không gửi form bản nháp), `Button` (gợi ý có nhãn + mô tả), `IconButton` (bỏ từng thẻ, tên riêng), `SupportingDetails` (xem chủ đề có sẵn). Composition `TagSelector` + `TagChip` nhận facts/callback, không DTO, không fetch |
-| B. Thêm primitive chọn có kiểm soát vào `ui-system` | Combobox `aria-activedescendant` cần API keydown/ARIA mới ở `text_control`, cặp CMP, vectors và qualification. Mẫu danh sách nút + phím mũi tên trong composition diễn đạt đủ ngữ nghĩa mà không đổi primitive |
+| B. Thêm primitive chọn có kiểm soát vào `ui-system` | Combobox `aria-activedescendant` cần API keydown/ARIA mới ở `text_control`, cặp CMP, vectors và qualification. Từ #1435, composition tự gắn vai trò combobox lên `TextField` nên vẫn không đổi primitive |
 
 Không thêm token: role màu/khoảng cách/bo góc hiện có đủ. `TagChip` dùng lại hình dạng chip; trạng thái
 ngừng dùng/lỗi có chữ + icon, không chỉ màu.
@@ -102,23 +102,32 @@ Screen #editor-page — viết và lưu một bản nháp
 - **Compare:** cùng vùng/state ở 320/390/834/1024/1440, sáng/tối, chữ 100/200 %: chip không cắt, không
   cuộn ngang, CodeMirror giữ caret/undo khi thẻ đổi; keyboard/IME kiểm riêng với ảnh.
 
-## Bộ chọn compact trong Editor (#869)
+## Ô Chủ đề (#1435)
 
-- “Chọn chủ đề” mở một popover và đưa focus vào ô tìm gạch chân có nhãn cố định “Tìm chủ đề” (#921). Danh sách dùng
-  các chủ đề gốc có sẵn trong catalog khi ô trống và dùng kết quả từ máy chủ khi
-  gõ. Tên thay thế đã khớp xuất hiện ngay trong hàng kết quả. Catalog là danh
-  sách giới hạn và có thể tìm thêm bằng ô tìm.
-- ↑/↓ di chuyển qua hàng còn chọn được, Enter và Space chọn hàng đang focus.
-  Enter trong ô tìm không ghi thay đổi. Sau khi chọn, ô tìm trống và giữ focus
-  để chọn tiếp. Hàng đã chọn có dấu kiểm và tên trạng thái cho trình đọc màn hình.
-  Khi đủ ba chủ đề, việc bỏ một chip mở lại khả năng chọn. Escape, Back hoặc bấm
-  ra ngoài đóng popover. Khi gập Tùy chọn bài viết, focus về nút mở bảng.
-- Dạng bài rỗng hợp lệ được lược đi. Dạng bài đã gắn, kể cả thẻ ngừng dùng,
-  vẫn đọc được và có đường sửa. Catalog hoặc tìm kiếm lỗi có nút thử lại.
-  Lượt tải chậm và ký tự đang ghép dấu đi qua cùng owner truy vấn của Editor.
-- Gallery Leptos và CMP vẫn có mẫu TAG-PR-05 theo hợp đồng lịch sử ở trên.
-  [Bố cục Editor](../writing/editor-layout.md#bộ-chọn-chủ-đề-và-quản-lý-tác-phẩm-869)
-  mô tả vị trí và vùng nhìn cho chế độ compact ở Web.
+`TagSelector` có một ô “Thêm chủ đề” cho mọi nơi dùng: trang viết và mẫu trong Preview. Ô này thay nút “Chọn chủ đề”
+và danh sách trong lớp nổi của #869.
+
+- Ô trống: không có danh sách. Khi gõ, gợi ý mở ngay dưới ô, phần khớp tô đậm, dòng đầu được chọn sẵn. Tên thay thế đã
+  khớp hiện trong dòng, ví dụ “qua tên “Hồi ức””.
+- ↑ ↓ đổi dòng. Enter thêm dòng đang chọn, ô trống lại, con trỏ ở nguyên ô. Escape xóa chữ đang tìm, lần sau mới đóng bảng
+  trượt. Backspace khi ô trống không xóa chủ đề đã chọn. Enter trong ô không bao giờ lưu bài.
+- Đang ghép chữ: vẫn gợi ý theo chữ đang ghép, nhưng Enter và mũi tên thuộc về bộ gõ. Chạm vào một dòng thì kết thúc ghép chữ
+  trước, để bộ gõ không ghi lại chữ vào ô đã trống.
+- Đang chờ máy chủ cho chữ mới: dòng cũ ở nguyên chỗ để không nhảy, nhưng Enter và mũi tên không chọn dòng cũ.
+- Không có kết quả: “Không có “…”. Các chủ đề đang có:” kèm danh mục, không dòng nào được chọn sẵn nên Enter không đoán thay.
+  Danh mục bị cắt thì ghi “Một số chủ đề đang có”.
+- Lỗi tìm: “Chưa tìm được chủ đề.” và “Tìm lại”, danh mục đã tải vẫn chọn được.
+- Đủ ba: ô chỉ đọc, ghi “Đã đủ 3 chủ đề”. Bỏ một chủ đề thì gõ lại được.
+- Ô là `combobox` với `listbox`, focus không rời ô, dòng đang chọn báo qua `aria-activedescendant`. Vùng `role=status` đọc số
+  gợi ý và chủ đề vừa thêm hoặc bỏ.
+- Dạng bài rỗng hợp lệ được lược đi. Dạng bài đã gắn, kể cả thẻ ngừng dùng, vẫn đọc được và có đường sửa.
+
+**Hai lựa chọn kỹ thuật** (của agent trong phạm vi #1435, đảo được):
+
+- CHOICE-01 — mở rộng `TagSelector`, không tách component mới. Mọi nơi dùng chung một đường xử lý phím và ghép chữ.
+- CHOICE-02 — gợi ý lấy từ `GET /api/v1/tags/suggestions`. Máy chủ đã bỏ dấu, khớp đầu mỗi từ và tìm cả tên thay thế, nên
+  “que”, “quê” và “huong” cho cùng một chủ đề kể cả khi danh mục trên trang bị cắt. Danh mục trên trang chỉ dùng cho danh sách
+  khi không có kết quả.
 
 ## Bàn giao cho #100
 

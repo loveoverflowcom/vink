@@ -1,6 +1,6 @@
 import { Wire } from './page-wire.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
-import { chooseAudience, openPanel } from './editor-panel.mjs';
+import { chooseAudience, openPanel, pickTopic, saveDraft, SENDS, sendToReview } from './editor-panel.mjs';
 import { deepStrictEqual } from 'node:assert';
 
 const CM = "document.querySelector('.cm-content')?.cmTile?.root?.view";
@@ -102,7 +102,7 @@ export async function firstDraftFormat(page, { args, check }) {
   };
   page.cdp.listeners.push(watchEmpty);
   await markdownPlaceholderComposition(page, { check });
-  const cleanExit = `!document.querySelector('#leave-editor[open], #save:not(.vk-ui-button--tonal)') &&
+  const cleanExit = `!document.querySelector('#leave-editor[open]') &&
     document.querySelector('[data-testid=save-status]').textContent === '' &&
     window.dispatchEvent(new Event('beforeunload', {cancelable:true}))`;
   check(await page.eval(cleanExit), 'backspace after IME commit immediately clears both leave guards');
@@ -126,11 +126,18 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.eval("delete document.documentElement.dataset.text");
   page.cdp.listeners.push(watchEmpty);
   await openPanel(page);
-  await page.waitFor("document.querySelector('#work-tags-query-toggle')", 'local tag controls');
-  check(await page.eval(`!document.querySelector('#publication, #save:not(.vk-ui-button--tonal)') &&
-    document.querySelector('.vk-options-preview strong').textContent === 'Chỉ mình bạn thấy'`),
-    'classification is available before publication controls');
-  await page.capture('draft-options-empty-' + theme, {requiredTargets: ['.vk-options-preview', '#work-tags-form-select']});
+  await page.waitFor("document.querySelector('#work-tags-query')", 'local tag controls');
+  // #1435 AC-02: the audience is chosen before the first save. The choice changes the button and
+  // its explanation, and sends nothing (emptyWrites, below).
+  const offers = (label, note) => `document.querySelector('#save').textContent === '${label}' &&
+    document.querySelector('#publication-note').textContent === '${note}'`;
+  check(await page.eval(`document.querySelector('#audience-visibility-public').checked && ${offers('Lưu và gửi duyệt', 'Người khác đọc được sau khi bài được duyệt.')}`),
+    'a new draft starts on Công khai beside its classification');
+  await chooseAudience(page, 'private');
+  await page.waitFor(offers('Lưu', 'Chỉ mình bạn đọc được.'), 'only for me: the button only saves');
+  await chooseAudience(page, 'public');
+  await page.waitFor(offers('Lưu và gửi duyệt', 'Người khác đọc được sau khi bài được duyệt.'), 'and back');
+  await page.capture('draft-options-empty-' + theme, {requiredTargets: ['#audience-choice', '#work-tags-form-select']});
   await pickLocalForm(page);
   await pickLocalForm(page, 0);
   check(await page.eval("!document.querySelector('.vk-local-tags') && window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"),
@@ -148,15 +155,9 @@ export async function firstDraftFormat(page, { args, check }) {
   check(emptyWrites === 0 && await page.body() === '' && await page.eval("document.querySelector('#work-tags-form-select').value === ''"),
     'no local tag, text or write survives discard');
   const form = await pickLocalForm(page);
-  await page.click('#work-tags-query-toggle');
-  await page.waitFor("document.activeElement.id === 'work-tags-query'", 'focus in topic picker');
-  await page.send('Input.insertText', {text:'Ký ức'});
-  await page.waitFor(`[...document.querySelectorAll('#work-tags-options button:not([aria-disabled])')]
-    .some(row => row.innerText.trim() === 'Ký ức')`, 'real topic result');
-  await page.key('ArrowDown');
-  await page.key('Enter');
+  await pickTopic(page, 'Ký ức');
   await page.waitFor("document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'", 'local topic');
-  await page.key('Escape');
+  check(await page.eval("document.activeElement.id === 'work-tags-query' && document.activeElement.value === ''"), '#1435 AC-04 the field is empty and keeps the caret');
   await new Promise(resolve => setTimeout(resolve, 3250));
   await page.key('s', page.mod);
   await page.click('.vk-editor-heading__back');
@@ -170,9 +171,11 @@ export async function firstDraftFormat(page, { args, check }) {
   await holdEditorDebounce(page);
   await page.typeInBody('# Mưa đầu mùa');
   await page.waitStatus('unsaved');
-  check(await page.eval(`document.querySelector('#save')?.textContent === 'Lưu nháp' &&
-    document.querySelector('.vk-local-tags') && !document.querySelector('#publication')`), 'typing changes the hint and offers a private save');
-  await page.capture('draft-options-dirty-' + theme, {requiredTargets: ['.vk-options-preview', '#save']});
+  check(await page.eval(`Boolean(${SENDS}) && document.querySelector('.vk-local-tags') && document.querySelector('#publication').dataset.phase === 'local'`),
+    'typing offers one press that saves and sends');
+  await chooseAudience(page, 'private');
+  await page.waitFor("document.querySelector('#save.vk-ui-button--filled [data-action=draft]')?.textContent === 'Lưu'", 'or a private save');
+  await page.capture('draft-options-dirty-' + theme, {requiredTargets: ['#audience-choice', '#save']});
   await page.eval("window.__restoreEditorClock(); document.documentElement.dataset.text = '200'");
   await page.click('#navigation-primary a[href="/desk"]');
   await page.waitFor("document.querySelector('#leave-editor[open] #leave-save:enabled')", 'real unsaved title offers save and leave');
@@ -185,7 +188,7 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.waitFor(`${CM}.hasFocus`, 'Escape returns to the editor');
   await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves');
   const id = await page.eval("location.pathname.split('/').pop()");
-  check(await page.eval("!document.querySelector('.vk-options-preview') && document.querySelector('#work-info')"), 'confirmed draft replaces unavailable options');
+  check(await page.eval("document.querySelector('#audience-visibility-private').checked && document.querySelector('#work-info')"), 'the confirmed draft keeps the options and the audience chosen before it');
   await page.waitFor("document.querySelector('#work-info[data-tag-status=saved]')", 'title and local tags acknowledged');
   const created = await page.draft(id);
   check(created.version === 1 && created.title === 'Mưa đầu mùa' && created.document.source === '# Mưa đầu mùa',
@@ -343,8 +346,7 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.click(link);
   await page.waitFor(CM, 'edit the draft before first submission');
   await chooseAudience(page, 'public');
-  await page.waitFor("document.querySelector('#publication-primary:enabled')", 'ready to submit');
-  await page.click('#publication-primary');
+  await sendToReview(page, 'ready to submit');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('${row} .vk-author-work__status')?.innerText.includes('Bản mới chờ duyệt')`,
     'a first submission returns to drafts with its pending state');
   check(await page.eval(`!document.querySelector('#draft-tools') &&
@@ -476,6 +478,8 @@ async function openDraft(page, base, check, document) {
   check(saved.status === 200 && saved.body.version === 2, 'scratch source persisted before opening the editor');
   await page.goto(`${base}/desk/${id}`);
   await page.waitFor(CM, 'saved source opens on the writing desk');
+  // These cases save drafts. Sending has its own scenario (publication).
+  await chooseAudience(page, 'private');
   await page.eval(`window.regressionEditor = ${CM}; true`);
   return id;
 }
@@ -644,9 +648,15 @@ async function titleValidation(page, { args, check }) {
     bodyOnly.document.source === corrected.document.source + ' Dòng mới.', 'body-only autosave preserves the Markdown H1');
 
 
+  // #1435 AC-03: sending a work without a name keeps the draft, opens no review and says so.
+  await chooseAudience(page, 'public');
   for (const untitled of ['#\n\n# H1 thứ hai\n\n' + notes, notes + '\n\n# Chương sau', notes]) {
     await replaceSource(page, untitled);
-    await save(page);
+    await sendToReview(page, 'a press on an untitled work');
+    await page.waitStatus('saved');
+    await page.waitFor("document.querySelector('#submission-summary').textContent === 'Đã lưu nháp. Thêm tên bài để gửi duyệt.'", 'the press says what was kept and what is missing');
+    const sent = await page.eval(`fetch('/api/v1/works/${id}/publication/state').then(r => r.json())`);
+    check(sent.audience === 'private' && sent.revisions.length === 0 && !sent.intent, '#1435 AC-03 no revision and no review case');
     const saved = await page.draft(id);
     check(saved.title === '' && saved.document.source === untitled,
       '#263 an empty, late or absent H1 saves as an untitled draft with its exact source');
@@ -804,6 +814,7 @@ async function localStructure(page, { args, check }) {
   await page.goto(args.base + '/desk/new');
   await page.waitFor(CM, 'new body-only draft');
   await holdEditorDebounce(page);
+  await chooseAudience(page, 'private');
   const initial = await pickLocalForm(page);
   const wire = new Wire(page);
   wire.holdResponse = {method:'POST', suffix:'/drafts'};
@@ -935,7 +946,7 @@ async function localStructure(page, { args, check }) {
   await page.key('z', page.mod);
   check(await page.body() === moved, 'one Undo restores mixed styles');
   await page.eval('window.__restoreEditorClock()');
-  await page.click(SAVE);
+  await saveDraft(page);
   await page.waitStatus('saved');
   const path = await page.eval('location.pathname');
   await page.goto(args.base + path + '/read');

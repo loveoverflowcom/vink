@@ -3,7 +3,7 @@
 // & revision/comment history) against live `vink-app`, `vink-identity`, loopback `admin-host`,
 // and dedicated scratch PostgreSQL (`vink_admin_moderation_scratch_web`).
 import { checkTabs } from './visual-evidence.mjs';
-import { chooseAudience } from './editor-panel.mjs';
+import { chooseAudience, sendToReview } from './editor-panel.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
@@ -123,11 +123,7 @@ export async function submitPublicWork(authorPage, base, title, body) {
   const work = await newDraft(authorPage, base, title, body);
   await pickFormTag(authorPage);
   await chooseAudience(authorPage, 'public');
-  await authorPage.waitFor(
-    "document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled",
-    'public submission button enabled',
-  );
-  await authorPage.click('#publication-primary');
+  await sendToReview(authorPage, 'public submission button enabled');
   await returnedToDesk(authorPage, work, `work ${title}`);
   const st = (await call(authorPage, `/api/v1/works/${work}/publication/state`)).body;
   const revId = st.intent?.revision_id ?? st.revisions.at(-1)?.revision_id;

@@ -5,10 +5,14 @@ ngày 28/12/2026 sau khi xem bản thử r5. [Lời duyệt, ảnh và SHA-256](
 [thư mục Drive](https://drive.google.com/drive/folders/1oybheIpG8Y5H1uBXck1zVptmgddRk6QJ) ·
 [bản thử HTML](https://drive.google.com/file/d/13YKGqPoSlCckwOCpSa8bQztXhVctyxhd/view) (tải về rồi mở bằng trình duyệt).
 
+**Bảng bên (W3) và nút đầu trang (W1)** theo bản ngày 29/12/2026 của [#1435](https://github.com/loveoverflowcom/vink/issues/1435),
+thay phần tương ứng của r5. [Ảnh và nguồn 28 khung trên Drive](https://drive.google.com/drive/folders/14WqvJ-QpnSqO0hoK4vkP1rDy9XwMRgWA).
+
 | Chiều | Trạng thái |
 | --- | --- |
-| Thiết kế | Đã duyệt r5 |
+| Thiết kế | Đã duyệt r5. Bảng bên và nút đầu trang: chủ sản phẩm chốt kiểu thiết kế bằng lời ngày 29/12/2026 ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)) |
 | Quy tắc tên tác phẩm mà nhóm B, C dùng | [VDR-DOCUMENT-SOURCE-FORMAT@r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) |
+| Một nút lưu và gửi duyệt | [VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) PENDING |
 | Triển khai | Product Web trong [#1425](https://github.com/loveoverflowcom/vink/issues/1425), cùng [Editor R4](editor-layout.md) và [trang đọc](../public-reading/design.md) |
 | Kiểm chứng | Bằng chứng Product theo SHA trong PR. [Bản thử](#mức-kiểm-chứng-của-bản-mẫu) chỉ minh họa thiết kế |
 
@@ -19,20 +23,20 @@ công khai, duyệt bài hay quyền.
 
 - Product Web, máy tính và web trên điện thoại: Bàn viết (`/desk/new`, `/desk/{id}`), Xem nháp và trang đọc công khai.
 - “Chương” là đề mục trong cùng một tài liệu. Nhiều chương phát hành độc lập (WR-04) vẫn hoãn.
-- Không gồm: ứng dụng CMP native, Staff, chèn ảnh, xử lý xung đột, luồng gửi duyệt.
+- Không gồm: ứng dụng CMP native, Staff, chèn ảnh, xử lý xung đột. Các bước gửi duyệt ở [vùng công khai](../publication/author-publication-design.md).
 
 ## Cây vùng
 
 ```text
 Bàn viết
-├─ W1 Thanh đầu: Bàn viết · trạng thái lưu · Lưu nháp / Lưu
+├─ W1 Thanh đầu: Bàn viết · trạng thái lưu · một nút lưu, gửi duyệt hoặc chuyển riêng tư
 ├─ W2 Giấy
 │  ├─ W2.1 Thanh soạn: [Kiểu dòng ▾] | B I Liên kết Ảnh Tìm
 │  └─ W2.2 Vùng viết (nguồn Markdown)
 └─ W3 Bảng bên
-   ├─ W3.1 Tab Tùy chọn / Mục lục, nút thu bảng
-   ├─ W3.2 Tùy chọn: Dạng bài → Chủ đề → ghi chú lựa chọn tạm → Công khai
-   └─ W3.3 Mục lục: ô Tên tác phẩm → cây đề mục → Thêm chương → tổng số từ
+   ├─ W3.1 Hai tab chia đôi: Tùy chọn | Mục lục, nút thu bảng (× khi là bảng trượt)
+   ├─ W3.2 Tùy chọn: Dạng bài → Chủ đề (nhãn, n/3, ô, gợi ý, chủ đề đã chọn) → ghi chú lựa chọn tạm → Quyền hiển thị → câu giải thích
+   └─ W3.3 Mục lục: tên bài → cây đề mục (cuộn) → hàng ghim cuối: Thêm chương, tổng số từ
 
 Trang đọc (Xem nháp / Công khai)
 ├─ R1 Cột mục lục (chỉ khi đủ rộng)
@@ -42,17 +46,38 @@ Trang đọc (Xem nháp / Công khai)
 
 Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 thành bảng trượt mở bằng nút, đóng thì trả focus về nút đã mở.
 
+## Nút duy nhất ở đầu trang (W1)
+
+Bảng bên không có nút lưu hay gửi. Nhãn nói đúng việc sẽ làm:
+
+| Quyền hiển thị và tình trạng bài | Nút | Sau khi bấm |
+| --- | --- | --- |
+| Chỉ mình tôi | **Lưu** | Lưu nháp |
+| Công khai, chưa gửi | **Lưu và gửi duyệt** | Lưu, rồi đưa đúng bản đó vào hàng chờ duyệt |
+| Công khai, đang chờ, chưa sửa thêm | **Đang chờ duyệt**, không bấm được | |
+| Công khai, đang đăng, chưa sửa thêm | **Đang công khai**, không bấm được | |
+| Bài đang công khai, có sửa | **Lưu và gửi duyệt** | Bản sửa chờ duyệt, người đọc vẫn thấy bản cũ |
+| Đang công khai hoặc đang chờ, đổi sang Chỉ mình tôi | **Lưu và chuyển riêng tư** | Người khác không đọc được nữa, hoặc bài rời hàng chờ |
+| Công khai nhưng chưa có tên bài | **Lưu và gửi duyệt** | Vẫn lưu nháp, báo “Đã lưu nháp. Thêm tên bài để gửi duyệt.” |
+
+- Nút giữ chỗ khi gõ, khi tự lưu và sau khi máy chủ xác nhận. Nhãn dài được xuống hai dòng.
+- Ctrl+S hoặc ⌘S chỉ lưu nháp, không bao giờ gửi. Tooltip của nút nhắc phím này.
+- “Đang chờ duyệt” và “Đang công khai” giữ đủ tương phản, vì là thông tin để đọc.
+- Nháp gặp lỗi lưu, xung đột chữ hoặc thẻ: ô nút trở lại các hành động khôi phục của [thanh lưu](editor-layout.md#bố-cục-và-nguồn-dữ-liệu). Riêng chuyển riêng tư không chờ nháp.
+
 ## A. Tùy chọn trước khi gõ (W3.2)
 
 - Dạng bài mặc định “Chưa chọn”. Chủ đề 0/3. Không gợi ý sẵn thẻ.
-- Ô Dạng bài và ô Chủ đề dùng cùng kiểu: cao tối thiểu 44 px, bo 14 px, nền `surface-container-high`, mũi tên bên phải. Danh sách mở ngay dưới ô, rộng bằng ô.
-- Bỏ Dạng bài bằng cách chọn lại “Chưa chọn”. Bỏ Chủ đề bằng dấu đóng trên từng thẻ.
+- Ô Dạng bài và ô Chủ đề dùng cùng kiểu: cao tối thiểu 44 px, bo 14 px, nền `surface-container-high`. Danh sách mở ngay dưới ô, rộng bằng ô.
+- Bỏ Dạng bài bằng cách chọn lại “Chưa chọn”. Bỏ Chủ đề bằng dấu × trên từng nhãn dưới ô.
+- Chủ đề chỉ có một ô “Thêm chủ đề”, không có danh sách cho tới khi gõ. [Quy tắc phím, bộ gõ và gợi ý](../discovery/tag-selection-design.md#ô-chủ-đề-1435).
 - Chỉ chọn thẻ thì không tạo nháp (WR-01). Bảng ghi: “Đang giữ lựa chọn trên trang này. Vink lưu cùng bản nháp khi bài có chữ.”
 - Rời trang khi chỉ có thẻ: hỏi một lần, “Ở lại viết” hoặc “Bỏ lựa chọn và rời đi”.
-- Công khai trước lần lưu đầu: “Chỉ mình bạn thấy” cùng điều kiện gửi duyệt. Không có ổ khóa, không có nút mờ. Hai lựa chọn Chỉ mình tôi / Công khai hiện sau lần lưu đầu.
+- Quyền hiển thị chọn được cả trước lần lưu đầu. Nháp chưa từng gửi chọn sẵn “Công khai”. Chọn chỉ đổi nhãn nút đầu trang và câu giải thích, không gửi request.
+- Lựa chọn đang dùng có nền `primary-container` và dấu tích, để nút đầu trang là nút đậm duy nhất.
 - Lỗi chỉ ở thẻ: chữ vẫn tính là đã lưu. Bảng báo thẻ chưa lưu, giữ lựa chọn, có “Thử lại”.
 
-**Interaction của danh sách:** Enter, Space hoặc ↓ để mở. ↑ ↓ Home End di chuyển. Gõ chữ đầu để tới mục, gõ lặp để sang mục kế. Escape đóng và trả focus về ô.
+**Interaction của danh sách Dạng bài:** Enter, Space hoặc ↓ để mở. ↑ ↓ Home End di chuyển. Gõ chữ đầu để tới mục, gõ lặp để sang mục kế. Escape đóng và trả focus về ô.
 
 ## B. Nút kiểu dòng (W2.1)
 
@@ -79,10 +104,10 @@ Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 th�
 
 | Phần | Chữ | Màu |
 | --- | --- | --- |
-| Tên tác phẩm | `font-reading`, 1.375rem, 600, có nhãn nhỏ “Tên tác phẩm” phía trên và vạch ngăn phía dưới | `on-surface` |
+| Tên tác phẩm | `font-reading`, 1.125rem (18 px), 600, vạch ngăn phía dưới. Nhãn “Tên tác phẩm” chỉ dành cho trình đọc màn hình | `on-surface` |
 | Chương | `font-ui`, cỡ label, 500 | `on-surface` |
 | Mục con | `font-ui`, cỡ label, 400 | `on-surface-variant` |
-| Số từ | 0.75rem, 400, chỉ ở dòng chương, chỉ con số | `on-surface-variant` |
+| Số từ | 0.75rem, 400, chỉ ở dòng chương, chỉ con số, thẳng mép phải | `on-surface-variant` |
 
 **Dòng**
 
@@ -92,18 +117,19 @@ Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 th�
 - Không có tay nắm kéo.
 - Trên máy tính, nút “…” hiện khi rê chuột hoặc focus, tại chỗ của số từ. Trên màn chạm nút luôn hiện, rộng 44 px.
 - Tên dài xuống dòng, không cắt.
+- “Thêm chương” và tổng số từ ghim ở cuối bảng. Cây đề mục cuộn phía trên.
 
 **Thao tác**
 
-- “+ Thêm chương” thêm ở cuối bài. Enter thêm tiếp chương sau. Escape dừng.
+- “Thêm chương” thêm ở cuối bài. Ô nhập tên thay nút ngay tại hàng ghim. Enter thêm tiếp chương sau. Escape dừng.
 - Menu dòng: Đổi tên (F2), Thêm mục con, Thêm ngay sau mục này, Chuyển lên (Alt+↑), Chuyển xuống (Alt+↓). Không có Xóa.
 - Escape hoặc tên trống: bài giữ nguyên từng chữ. Bấm ra ngoài khi đã gõ tên: giữ tên.
 - Kéo cả dòng chỉ bằng chuột, vạch 3 px chỉ chỗ thả. Trên màn chạm dùng menu, chạm để cuộn và mở mục.
 - Di chuyển mang theo đoạn, thơ và mục con, không đổi cấp. Mục được sang chương khác. Chương không chui vào giữa một chương. Tên tác phẩm đứng yên. Không thả vào nhánh con của chính nó.
 - Mỗi lệnh là một bước Hoàn tác. Nguồn đã đổi giữa chừng hoặc khối mã chưa đóng làm ranh giới không chắc: hủy lệnh, bài giữ nguyên.
-- Số từ tính cả mục con, không tính tên đề mục, đếm theo khoảng trắng. Tổng cả bài ở cuối mục lục.
+- Số từ tính cả mục con, không tính tên đề mục, đếm theo khoảng trắng. Tổng cả bài ở hàng ghim cuối bảng.
 
-**Trống:** bài chưa có tên thì ô đầu mời đặt tên. Chưa có đề mục thì hiện “+ Thêm chương”.
+**Trống:** bài chưa có tên thì ô đầu mời đặt tên. Chưa có đề mục thì vẫn có “Thêm chương”.
 
 ## D. Mục lục khi đọc (R1–R3)
 
@@ -127,7 +153,8 @@ Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 th�
 
 | | Từ 1024 px | 768–1023 px | Dưới 768 px |
 | --- | --- | --- | --- |
-| Bảng bên khi viết | Cột bên phải, thu được | Bảng trượt bên phải | Bảng dưới, cao tối đa 82% |
+| Bảng bên khi viết | Cột bên phải, thu được | Bảng trượt bên phải, đóng bằng × | Bảng dưới, cao tối đa 82%, đóng bằng ×, nằm trên bàn phím ảo |
+| Gợi ý chủ đề | Nổi ngay dưới ô | Trong bảng, đẩy phần dưới xuống | Trong bảng, đẩy phần dưới xuống |
 | Thanh soạn | Một hàng | Một hàng | Một hàng tới 320 px, hai hàng khi chữ 200% |
 | Mục lục đọc | Cột trái khi đủ chỗ | Nút và bảng trượt | Nút, bảng dưới, nút nổi |
 
@@ -144,14 +171,15 @@ Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 th�
 1. Nguồn Markdown là nguồn duy nhất của tên bài, đề mục và mục lục.
 2. Tên tác phẩm chỉ là H1 có chữ ở khối đầu ngoài cùng, đúng [quy tắc tên](title-authority.md).
 3. Không mất hoặc đổi chữ khi thêm, đổi tên, di chuyển, hủy hay hoàn tác.
-4. Chọn thẻ, lưu nháp và sửa dàn ý không gửi duyệt, không đăng, không đổi bản công khai.
+4. Chọn thẻ, chọn quyền hiển thị, lưu nháp và sửa dàn ý không gửi duyệt, không đăng, không đổi bản công khai.
 5. Thanh soạn và giấy không nhảy khi trạng thái lưu đổi.
 
 ## Bản mẫu khác sản phẩm, đừng chép
 
 - Bảng bên trong mẫu rộng 320 px. Lưới sản phẩm hiện dùng cột 17rem, nới tới 19rem. Giữ lưới sản phẩm, trừ khi có quyết định riêng.
 - Product Web tự lưu sau 3 giây kể từ lần gõ hoặc đổi Dạng bài, Chủ đề cuối. Bấm Bàn viết thì lưu ngay và đợi xác nhận. Xem [quy tắc khi mất mạng và rời trang](unified-save-design.md).
-- Thanh đầu trong mẫu rút gọn. “Gửi bản mới” (#1256), Chi tiết lưu và menu Quản lý giữ như sản phẩm.
+- Thanh đầu trong mẫu rút gọn. Chi tiết lưu và menu Quản lý giữ như sản phẩm.
+- Mẫu #1435 để nguyên “Đã lưu” sau khi bấm. Sản phẩm trở lại “Lưu” sau 2 giây.
 - Thanh đen trên cùng và nút “Giả lập: duyệt và đăng” chỉ là điều khiển của bản thử.
 - Truyện, tác giả và ngày tháng là dữ liệu mẫu.
 

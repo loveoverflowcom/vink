@@ -6,7 +6,7 @@ import { openSettings } from './auth-smoke.mjs';
 // The equal-expiry fixture covers form state only. Don't log bodies, credentials or cookies.
 
 import { holdEditorDebounce } from './editor-autosave.mjs';
-import { chooseAudience } from './editor-panel.mjs';
+import { chooseAudience, saveDraft, sendToReview } from './editor-panel.mjs';
 import { checkAuthR31, checkModeSwitches, createContrastMeasure, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
 import { accountDeletionFixtureSql, authorFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
 import { randomUUID } from 'node:crypto';
@@ -156,7 +156,7 @@ async function createDraft(page, title) {
   await page.click('#create-draft');
   await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY}`, 'new draft');
   await page.typeInBody('# '+title+'\n\n'+DRAFT_TEXT);
-  await page.click('#save');
+  await saveDraft(page);
   await page.waitStatus('saved');
   const id = await page.eval("location.pathname.split('/').pop()");
   await page.reload();
@@ -2243,7 +2243,7 @@ export async function standalone(page, {args, check, openPage}) {
     await page.waitFor(`document.querySelector('[data-testid=leave-editor]')?.open`, 'unsaved exit guard');
     await page.click('#leave-close');
     check((await page.body()).endsWith(' Chưa lưu.'), 'staying in the editor keeps the unsaved text');
-    await page.click('#save');
+    await saveDraft(page);
     await page.waitStatus('saved');
   } finally {
     await page.eval('window.__restoreEditorClock?.()');
@@ -2252,8 +2252,7 @@ export async function standalone(page, {args, check, openPage}) {
   check(savedDraft.status === 200 && savedDraft.data.document.source === await page.body(),
     'manual save after Stay persists the exact editor text before submission');
   await chooseAudience(page, 'public');
-  await page.waitFor(q('#publication-primary'), 'request review of the saved revision');
-  await page.eval("document.querySelector('#publication-primary').click()");
+  await sendToReview(page, 'request review of the saved revision');
   // #1153: an acknowledged submission returns to Bàn viết. The editor was reloaded, so the
   // return opens the default tab; a never-public work waiting for review lists under “Bản nháp”.
   await page.waitFor(`location.pathname === '/desk' && ${q('#desk-tab-drafts')}`, 'submission returns to Bàn viết');

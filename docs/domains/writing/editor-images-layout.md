@@ -44,7 +44,7 @@ Screen #editor — /desk/new hoặc /desk/:id
         Region #image-alt — dưới ảnh, chỉ khi đang sửa mô tả · Xong
       Text — “Tôi đi qua con ngõ cũ.”
   Region #work-options
-    Action — Gửi duyệt, mờ khi còn ảnh chưa lưu
+    Text — “Còn ảnh chưa lưu.” và lối đến ảnh, khi còn ảnh chưa lưu
     Text — “Còn ảnh chưa lưu.” · Đến ảnh cần xử lý
   Dialog #leave-editor — nói đúng phần sẽ mất
 Screen #draft-read-content — ảnh của bản nháp đã lưu, chỉ chủ bài
@@ -119,7 +119,7 @@ Cỡ do tác giả chọn, như ảnh thụt lề hoặc hình điểm xuyết, 
 | Mở lại nháp, đang đọc ảnh | Khung theo tỷ lệ máy chủ cấp, “Đang mở ảnh…”. Không hiện mã `vink-media`. |
 | Mở lại nháp, chưa xem được ảnh | Giữ khung và mô tả, “Chưa xem được ảnh. Ảnh vẫn còn trong bản nháp.” với **Thử lại** và **Bỏ ảnh**. Không dùng câu của lỗi tải lên, vì ở đây ảnh đã lưu. |
 | Xung đột hoặc mất phiên | Giữ chữ và ảnh chưa xác nhận trong phiên phù hợp. Dùng luồng đăng nhập lại hoặc giải quyết xung đột của nháp. Không tự lưu đè hay chuyển ảnh sang tài khoản mới. |
-| Muốn gửi khi còn ảnh chờ hoặc lỗi | **Gửi duyệt** mờ, bên dưới là “Còn ảnh chưa lưu.” và **Đến ảnh cần xử lý**. Chỉ di chuyển khi người dùng chọn. Không âm thầm gửi thiếu ảnh hoặc bỏ qua lần xác nhận nháp. |
+| Muốn gửi khi còn ảnh chờ hoặc lỗi | Bảng Tùy chọn ghi “Còn ảnh chưa lưu.” kèm **Đến ảnh cần xử lý**. Bấm **Lưu và gửi duyệt** thì lưu nháp, đến ảnh cần xử lý và không gửi. Không âm thầm gửi thiếu ảnh hoặc bỏ qua lần xác nhận nháp. |
 | Đã lưu đúng phiên bản | Bỏ trạng thái chờ, giữ ảnh. Không thêm dấu tích, nhãn đã lưu hoặc toast. |
 
 **Phân biệt Lưu và Gửi duyệt.** Cho lưu phần chữ và tham chiếu đã sẵn sàng dù một ảnh

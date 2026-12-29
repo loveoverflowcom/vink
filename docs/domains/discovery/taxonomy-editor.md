@@ -1,9 +1,7 @@
 # Phân loại tác phẩm — bộ chọn thẻ và Thông tin tác phẩm TAG-PR-05
 
-> [#869](https://github.com/loveoverflowcom/vink/issues/869) cập nhật chế độ compact
-> trong Editor Web. Một popover lấy chủ đề sẵn có từ catalog và thay cùng danh sách
-> bằng kết quả tìm. WorkInfo nhận ý định tải lại catalog và QueryState giữ generation.
-> [Quy tắc tương tác hiện hành](tag-selection-design.md#bộ-chọn-compact-trong-editor-869).
+> Trên trang viết, Chủ đề là [một ô vừa gõ vừa gợi ý](tag-selection-design.md#ô-chủ-đề-1435)
+> ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)). WorkInfo nhận ý định tải lại catalog và QueryState giữ generation.
 > Bằng chứng TAG-PR-05 bên dưới thuộc SHA gốc.
 
 **Ngày:** 09/11/2026. **Nguồn:** [#99](https://github.com/loveoverflowcom/vink/issues/99) (TAG-PR-05, một
@@ -38,10 +36,10 @@ Hai câu OPEN của issue được chọn bằng bằng chứng cục bộ; chi 
 | Lựa chọn | Chọn | Xem lại khi |
 | --- | --- | --- |
 | CHOICE-01 bố cục | **A**: mục “Thông tin tác phẩm” inline sau trang viết, không lớp phủ | Danh mục cần nhóm/mô tả dài/nhiều facet: panel/sheet bằng `OverlayLayer` hiện có |
-| CHOICE-02 ranh giới | **A**: composition `TagSelector`/`TagChip` trong `vink-patterns`, ghép primitive có sẵn; không primitive/token mới | Combobox `aria-activedescendant` hoặc chọn nhiều nơi khác cần cùng ngữ nghĩa bàn phím: admit primitive vào `ui-system` với vectors |
+| CHOICE-02 ranh giới | **A**: composition `TagSelector`/`TagChip` trong `vink-patterns`, ghép primitive có sẵn; không primitive/token mới. Từ #1435 [ô Chủ đề](tag-selection-design.md#ô-chủ-đề-1435) là combobox trong composition này | Combobox `aria-activedescendant` hoặc chọn nhiều nơi khác cần cùng ngữ nghĩa bàn phím: admit primitive vào `ui-system` với vectors |
 | Lưu | Product Web tự lưu chữ và thẻ theo [WR-01](../writing/README.md#wr-01). Nút **Lưu** và Ctrl/Cmd+S chỉ gửi phần đã đổi | Thay đổi hợp đồng lưu từng phần |
 | Đối soát mất ACK | Đọc lại thẻ trước. Chỉ gửi lại khi phiên bản và lựa chọn đã xác nhận còn nguyên. Nếu phiên bản chỉ tăng đúng một và khớp lựa chọn đã gửi, ghi nhận phần đó. Các trường hợp còn lại cần tác giả xử lý xung đột | Owner cần chứng từ lệnh chính xác (receipt) |
-| Gợi ý | Chỉ hỏi khi giá trị đã commit (không trong composition) và không trống; mỗi request có generation, câu trả lời phải cùng generation **và** `query` echo đúng chuỗi đã gửi | Đo thấy cần debounce/cancel fetch |
+| Gợi ý | Hỏi khi ô không trống, cả khi bộ gõ đang ghép chữ (#1435); mỗi request có generation, câu trả lời phải cùng generation **và** `query` echo đúng chuỗi đã gửi | Đo thấy cần debounce/cancel fetch |
 | Nhãn của ID trong `409` | Từ dữ liệu tab đã đọc (thẻ nháp, danh mục, gợi ý); ID chưa đọc hiện “Thẻ chưa tải được tên”, không đoán | Thẻ tạo sau khi mở trang thường gặp: đọc lại `GET …/tags` khi xung đột |
 | Giới hạn ở client | Chặn thêm chủ đề thứ 4 và thẻ trùng như projection; server vẫn là authority (`too_many_themes` vẫn được xử lý) | — |
 | Thứ tự chủ đề | Thứ tự là một phần lựa chọn (server giữ thứ tự xuất hiện); bỏ rồi thêm lại là thay đổi | Product quyết định thứ tự không có nghĩa |

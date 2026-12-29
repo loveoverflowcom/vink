@@ -4717,7 +4717,6 @@ name = "vink-patterns"
 version = "0.1.0"
 dependencies = [
  "leptos",
- "send_wrapper",
  "time",
  "url",
  "vink-intl",

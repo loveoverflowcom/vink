@@ -1,5 +1,5 @@
 // WR-08. Chrome blocks one real image URL until Retry. No generated API answers.
-import { chooseAudience, openPanel } from './editor-panel.mjs';
+import { chooseAudience, openPanel, sendToReview } from './editor-panel.mjs';
 import { readImages } from './reader-images-smoke.mjs';
 
 export async function savePictures() {
@@ -61,7 +61,7 @@ export async function reviewImages(author, base, check, staff, browser) {
   await author.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready' && document.querySelector('.cm-content')", 'editor loads the two stored images');
   await openPanel(author);
   await chooseAudience(author, 'public');
-  await author.click('#publication-primary');
+  await sendToReview(author);
   await author.waitFor("location.pathname === '/desk'", 'the illustrated work returns to the desk after submission', 30000);
   const submitted = await author.eval("fetch('/api/v1/works/" + work + "/publication/state').then(r => r.json())");
   const revision = submitted.intent?.revision_id;
