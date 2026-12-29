@@ -1171,6 +1171,9 @@ body {
 /* R2 03: one step at a time, at a readable width. */
 #last-seat-panel > .vk-ui-surface { max-inline-size: 42rem; }
 
+/* The warning now includes the verified address inside a grid cell. */
+#last-seat-panel .vk-ui-notice__body { grid-template-columns: minmax(0, 1fr); }
+
 .vk-admin-page p,
 .vk-admin-page h1,
 .vk-admin-page h2 {

@@ -2,6 +2,7 @@
 // case decisions, post-review unpublish/hide/OP-03 A restore, proactive corrections, appeals
 // & revision/comment history) against live `vink-app`, `vink-identity`, loopback `admin-host`,
 // and dedicated scratch PostgreSQL (`vink_admin_moderation_scratch_web`).
+import { narrowIdentity } from './admin-identity.mjs';
 import { checkTabs } from './visual-evidence.mjs';
 import { chooseAudience, sendToReview } from './editor-panel.mjs';
 import assert from 'node:assert/strict';
@@ -239,6 +240,8 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     '#880 AC-01: Staff moderation case detail negotiates application/protobuf with no-store',
   );
   await staffWire.close();
+  await checkCaseReferences(staff, caseA, 'work-case', check);
+  assert.ok(await staff.eval("document.querySelector('.vk-admin-case-meta').innerText.includes('…" + caseA.id.slice(-8) + "')"));
 
   await staff.eval('history.back()');
   await staff.waitFor(
@@ -685,6 +688,18 @@ function botFixture(source, level) {
   };
 }
 
+async function checkCaseReferences(page, item, scene, check) {
+  const nav = await page.eval(`(() => {
+    const link = document.getElementById('work-case-to-work');
+    return [link.pathname, link.getBoundingClientRect().width > 0, document.querySelector('#work-reference').open];
+  })()`);
+  assert.deepEqual(nav, ['/moderation/works/' + (item.work_id ?? item.work), true, false]);
+  await page.click('#work-reference summary');
+  assert.equal(await page.eval("document.querySelector('#work-case-id').textContent"), item.id);
+  await narrowIdentity(page, scene, '#work-reference', check);
+  await page.click('#work-reference summary');
+}
+
 async function caseLayout(page, state, target, check) {
   const failures = [];
   try {
@@ -762,6 +777,7 @@ async function botCases(staff, staff2, origin, source, check) {
   check(nodes.some(n => n.role?.value === 'button' && n.name?.value === 'Duyệt và công khai' &&
     n.description?.value.includes('bot đang bị đình chỉ') && n.properties.some(p => p.name === 'disabled' && p.value.value)),
     '#1292 AC-03: the disabled approval and its reason reach Chrome accessibility');
+  await checkCaseReferences(staff, first, 'bot-case', check);
   await caseLayout(staff, 'suspended', '#work-approval-block', check);
   await staff.eval("document.querySelector('#work-verdict-approve').focus()");
   await staff.key('ArrowRight');

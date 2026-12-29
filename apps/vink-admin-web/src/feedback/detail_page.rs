@@ -592,6 +592,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let escalated = escalation(&d).cloned();
                 let closing = closing_event(&d).cloned();
                 let history = d.staff.history.clone();
+                let history_ids = history.iter().map(|event| {
+                    (event.version, event.actor_id.clone(), event.moderator_grant_id.clone())
+                }).collect::<Vec<_>>();
                 let details = d.staff.details.clone();
                 let reporter_id = d.staff.reporter_id.clone();
                 let reporter_ref = d.staff.reporter.clone();
@@ -711,8 +714,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                 {if event.reason.trim().is_empty() { "Người chuyển lên không ghi lý do.".to_string() } else { event.reason.clone() }}
                                                             </Text>
                                                             <p class="vk-admin-summary">
-                                                                <span class="vk-admin-code">{format!("actor={}", event.actor_id)}</span>
-                                                                {event.moderator_grant_id.clone().map(|g| view! { " · " <span class="vk-admin-code">{format!("grant={g}")}</span> })}
+                                                                <span class="vk-admin-code">{format!("actor={}", short_id(&event.actor_id))}</span>
+                                                                {event.moderator_grant_id.clone().map(|g| view! { " · " <span class="vk-admin-code">{format!("grant={}", short_id(&g))}</span> })}
                                                                 " · "
                                                                 <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
                                                             </p>
@@ -799,6 +802,12 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                         value=c
                                                     />
                                                 })}
+                                                {history_ids.into_iter().map(|(version, actor, grant)| view! {
+                                                    <ReferenceRow term=format!("Mã người xử lý v{version}") value=actor />
+                                                    {grant.map(|id| view! {
+                                                        <ReferenceRow term=format!("Mã quyền v{version}") value=id />
+                                                    })}
+                                                }).collect_view()}
                                             </ReferenceBlock>
                                         </Stack>
                                     </Surface>
@@ -943,7 +952,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                         {format!("Kết luận hiện hành: {}", disposition_label(&event.disposition))}
                                                                     </b>
                                                                     <p class="vk-admin-result-card__meta">
-                                                                        <span class="vk-admin-code">{event.actor_id.clone()}</span>
+                                                                        <span class="vk-admin-code">{short_id(&event.actor_id)}</span>
                                                                         " · "
                                                                         <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
                                                                     </p>
@@ -1021,9 +1030,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                             </span>
                                                                         </div>
                                                                         <div class="vk-admin-event__prov">
-                                                                            <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", event.actor_id)}</span>
+                                                                            <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", short_id(&event.actor_id))}</span>
                                                                             {event.moderator_grant_id.clone().map(|g| view! {
-                                                                                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={g}")}</span>
+                                                                                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={}", short_id(&g))}</span>
                                                                             })}
                                                                             {event.related_decision_version.map(|v| view! {
                                                                                 <span class="vk-admin-event__meta">{format!("quyết định liên quan v{v}")}</span>

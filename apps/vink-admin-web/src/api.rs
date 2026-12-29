@@ -162,7 +162,7 @@ pub struct StaffReportDetail {
     pub staff: StaffReportData,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportData {
     pub reporter_id: String,
     #[serde(default)]
@@ -173,6 +173,14 @@ pub struct StaffReportData {
     pub reporter_email_status: Option<MemberEmailStatus>,
     pub details: Option<String>,
     pub history: Vec<StaffReportEvent>,
+}
+
+impl std::fmt::Debug for StaffReportData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StaffReportData")
+            .field("reporter_email_status", &self.reporter_email_status)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -274,7 +282,7 @@ impl MemberEmailStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Member {
     pub principal_id: String,
     #[serde(default)]
@@ -294,6 +302,14 @@ pub struct Member {
     pub verified_email: Option<String>,
     #[serde(default)]
     pub email_status: Option<MemberEmailStatus>,
+}
+
+impl std::fmt::Debug for Member {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Member")
+            .field("email_status", &self.email_status)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Member {
@@ -3322,6 +3338,9 @@ mod tests {
             }
         }
 
+        let verified: Member = decode("staff.member.json");
+        let address = verified.verified_email.as_deref().unwrap();
+        assert!(!format!("{verified:?}").contains(address));
         let deleted: Member = decode("staff.member.deleted.json");
         assert_eq!(deleted.verified_email, None);
         assert_eq!(deleted.email_status, Some(MemberEmailStatus::Deleted));
@@ -3378,6 +3397,8 @@ mod tests {
             let pb = <StaffReportDetail as Decode>::decode(200, &bytes).unwrap();
             assert_eq!(pb, json, "{name}");
             assert!(json.staff.reporter_email_status.is_some(), "{name}");
+            let address = json.staff.reporter_email.as_deref().unwrap();
+            assert!(!format!("{json:?}").contains(address));
         }
     }
 

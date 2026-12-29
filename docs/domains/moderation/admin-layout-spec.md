@@ -286,7 +286,7 @@ Screen #admin — trong vùng cuộn #adm-main
     Region #fb-status — StatusBadge trạng thái + phiên bản CAS
     Region #fb-reporter — tên người gửi (liên kết hồ sơ), `#fb-reporter-email` (hoặc 3 trạng thái vắng email) kèm nút sao chép `#fb-copy-reporter-email`, dòng phụ `@địa chỉ` và mã hồ sơ rút gọn (`…xxxxxxxx`)
     DescriptionList #fb-facts — loại, lý do, đối tượng liên kết rút gọn, phiên bản đã thấy
-    Disclosure #fb-reference (“Thông tin đối chiếu”, gập sẵn) — mã đầy đủ của hồ sơ, người gửi, tác phẩm, bản gửi và nhận xét kèm nút sao chép từng mã
+    Disclosure #fb-reference (“Thông tin đối chiếu”, gập sẵn) — mã đầy đủ của hồ sơ, người gửi, tác phẩm, bản gửi, nhận xét, người xử lý và quyền theo từng phiên bản. Mỗi mã có nút sao chép riêng.
     Surface #fb-escalation (chỉ báo cáo nội dung) — H2 “Lý do chuyển lên Admin”: lý do của Moderator, hoặc “Người chuyển lên không ghi lý do”;
       người chuyển + thời điểm
     Surface #fb-details — H2 “Lời người gửi”: chi tiết người gửi viết, hoặc “Người gửi không viết thêm chi tiết”
@@ -953,7 +953,8 @@ Hướng sản phẩm được đề xuất trong [`VDR-ADMIN-MEMBER-IDENTITY@r1
   - Khóa chính, quyền, lịch sử và URL vẫn neo theo `principal_id` (UUID).
 - **Khối gập “Thông tin đối chiếu” và sao chép một chạm:**
   - Mã đầy đủ 36 ký tự của thành viên, tác phẩm, bản gửi (revision), nhận xét, báo cáo, ca kiểm duyệt và phản đối đặt trong `<details class="vk-admin-ref">` gập sẵn mang nhãn “Thông tin đối chiếu”.
-  - Mỗi dòng có nút “Sao chép” (`CopyButton`, vùng chạm ≥ 44 px) kèm vùng `role="status" aria-live="polite"` báo kết quả mà không cướp focus.
+  - Ở ca thường và ca bot, liên kết “Mở trang Tác phẩm” nằm ngoài khối gập. Người dùng mở được tác phẩm ngay cả khi khối còn đóng.
+  - Mỗi dòng mã có nút “Sao chép” (`CopyButton`, vùng chạm ≥ 44 px) kèm vùng `role="status" aria-live="polite"` báo kết quả mà không cướp focus.
 - **Một hàm rút gọn `short_id` duy nhất:**
   - Mọi nơi trong Vink Admin bắt buộc hiện mã rút gọn dùng chung `apps/vink-admin-web/src/identity.rs::short_id`, lấy **8 ký tự cuối ngẫu nhiên** có tiền tố `…` (`…xxxxxxxx`) để hai UUIDv7 tạo cùng mili giây vẫn phân biệt được.
 - **Chống tràn ngang:**

@@ -1,6 +1,7 @@
 // Real-stack Chromium verification for Issue #881 (Vink Admin Phản hồi: Staff feedback lane and
 // Moderator-escalated content reports) against live `vink-app`, `vink-identity`, the loopback
 // `admin-host` and a dedicated scratch PostgreSQL (`vink_admin_feedback_scratch_web`).
+import { copyIdentity, longEmail } from './admin-identity.mjs';
 import { checkTabs } from './visual-evidence.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -196,7 +197,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const { principal: principalAdmin1, staff: admin1Account } = await enterAdmin(admin1Product, ctx, `quan-tri-mot-881-${stamp}@vi-du.vn`, 'Quản trị Một 881 [Mẫu]');
   const { principal: principalAdmin2, staff: admin2Account } = await enterAdmin(admin2Product, ctx, `quan-tri-hai-881-${stamp}@vi-du.vn`, 'Quản trị Hai 881 [Mẫu]');
   const principalMod = await enter(mod, ctx, `nguoi-duyet-881-${stamp}@vi-du.vn`, 'Người duyệt 881 [Mẫu]');
-  const principalReporter = await enter(reporter, ctx, `nguoi-bao-881-${stamp}@vi-du.vn`, 'Người báo 881 [Mẫu]');
+  const principalReporter = await enter(reporter, ctx, longEmail, 'Người báo 881 [Mẫu]');
   assert.equal(new Set([principalAuthor, principalAdmin1, principalAdmin2, principalMod, principalReporter]).size, 5, 'five isolated principals');
 
   execFileSync(app, ['admin', 'add', principalAdmin1, 'verify web #881 admin 1'], { env: process.env, stdio: 'pipe' });
@@ -239,6 +240,11 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const productQueue = await call(mod, '/api/v1/moderation/reports');
   const productItem = productQueue.body.items.find((r) => r.report_id === workReport);
   assert.ok(productItem, 'moderator sees the content report');
+  const detail = await call(mod, '/api/v1/moderation/reports/' + workReport);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.staff, undefined);
+  assert.ok(!JSON.stringify([productQueue.body, detail.body]).includes(longEmail));
+  assert.ok(!await mod.eval("document.body.innerText.includes(" + JSON.stringify(longEmail) + ")"));
   const escalated = await post(mod, `/api/v1/moderation/reports/${workReport}/resolve`, {
     expected_version: productItem.version, disposition: 'escalated', reason: 'Cần Admin xem thêm #881', related_decision_version: null,
   });
@@ -322,6 +328,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const coldStaff = await openPage(admin1Ctx);
   await coldStaff.goto(origin + '/feedback/escalated/' + workReport);
   await coldStaff.waitFor("Boolean(document.querySelector('#fb-escalation'))", 'cold escalated deep link reads its detail');
+  await copyIdentity(coldStaff, 'report', '#fb-reporter-email', '#fb-copy-reporter-email', '#fb-reference', '#fb-copy-report-id', workReport, check);
   await coldStaff.click('#fb-back');
   await coldStaff.waitFor("location.pathname === '/feedback' && " + summaryReady('escalated'),
     'explicit Back from a cold deep link opens its source lane');
@@ -403,6 +410,10 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     '#881 AC-02: the server records the resolution bound to the exact decision',
   );
 
+  await staff.goto(origin + '/feedback/accounts/' + f1);
+  await staff.waitFor("Boolean(document.querySelector('#fb-copy-reporter-email'))", 'verified email on private feedback');
+  await copyIdentity(staff, 'feedback', '#fb-reporter-email', '#fb-copy-reporter-email', '#fb-reference', '#fb-copy-report-id', f1, check);
+
   // ---- AC-02: self-recusal on own feedback ---------------------------------------------------
   await staff.goto(origin + `/feedback/accounts/${f3}`);
   await staff.waitFor("Boolean(document.querySelector('#fb-recused')) && !document.querySelector('#fb-action-actioned')", 'own feedback is recused');
@@ -436,7 +447,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     'failed readback keeps the lock and explains the failure');
   await staff.click('#fb-stale-reload');
   await staff.waitFor(
-    `document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && document.querySelector('#fb-resolution')?.textContent.includes('${principalAdmin2}') && document.querySelector('#fb-draft-note')?.textContent.includes('Đã sửa lỗi tải trang.')`,
+    `document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && document.querySelector('#fb-resolution')?.textContent.includes('…${principalAdmin2.slice(-8)}') && document.querySelector('#fb-reference')?.textContent.includes('${principalAdmin2}') && document.querySelector('#fb-draft-note')?.textContent.includes('Đã sửa lỗi tải trang.')`,
     'staff1 reads back Admin Hai conclusion and preserves unsent draft separately',
   );
   check(conflictWire.count('GET', conflictPath) === 2 && conflictWire.count('POST', conflictPath + '/resolve') === 1,

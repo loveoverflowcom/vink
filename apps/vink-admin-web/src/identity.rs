@@ -169,7 +169,6 @@ pub fn ReferenceRow(
     #[prop(optional, into)] value_id: Option<String>,
     #[prop(optional, into)] copy_id: Option<String>,
     value: String,
-    #[prop(optional, into)] href: Option<String>,
 ) -> impl IntoView {
     let copy_value = value.clone();
     let accessible = format!("Sao chép {term}");
@@ -177,14 +176,7 @@ pub fn ReferenceRow(
         <dt>{term}</dt>
         <dd class="vk-admin-ref__value">
             <span class="vk-admin-copy-row">
-                {match href {
-                    Some(href) => view! {
-                        <a id=value_id class="vk-admin-code" href=href>{value}</a>
-                    }.into_any(),
-                    None => view! {
-                        <span id=value_id class="vk-admin-code">{value}</span>
-                    }.into_any(),
-                }}
+                <span id=value_id class="vk-admin-code">{value}</span>
                 {match copy_id {
                     Some(copy_id) => view! {
                         <CopyButton id=copy_id value=copy_value label="Sao chép" accessible_label=accessible />
@@ -218,12 +210,18 @@ pub fn BotLabel(#[prop(optional)] profile: bool) -> impl IntoView {
     }
 }
 
+// Keep only the public fields used in the shell, never the directory's private email.
+struct OwnBadge {
+    avatar: Option<AvatarRef>,
+    handle: Option<String>,
+}
+
 /// The signed-in Admin as the member directory knows them. The session names the account; the
 /// avatar and address need this one extra read, shared by every place that shows them.
 #[derive(Clone, Copy)]
 pub struct OwnProfile {
     session: AdminSession,
-    member: RwSignal<Option<api::Member>>,
+    member: RwSignal<Option<OwnBadge>>,
     reading: StoredValue<bool>,
 }
 
@@ -261,7 +259,10 @@ impl OwnProfile {
                 && let Ok(Some(member)) = reply
                 && member.principal_id == principal
             {
-                self.member.set(Some(member));
+                self.member.set(Some(OwnBadge {
+                    avatar: member.avatar,
+                    handle: member.handle,
+                }));
             }
         });
     }
@@ -343,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn short_id_uses_random_tail_so_same_millisecond_uuidv7s_differ() {
+    fn same_millisecond_uuidv7s_have_distinct_short_ids() {
         let a = "0194b1a2-7c00-7abc-8def-11223344a001";
         let b = "0194b1a2-7c00-7abc-8def-11223344b002";
         assert_eq!(short_id(a), "…3344a001");

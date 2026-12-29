@@ -6,11 +6,65 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
-import { ageStaffSessions, expireStaffSessions, checkStaffLayout } from './staff-session.mjs';
+import { copyIdentity, longEmail, narrowIdentity } from './admin-identity.mjs';
+import { seedStaffEmails, whileEmailReadIsBlocked, ageStaffSessions, expireStaffSessions, checkStaffLayout } from './staff-session.mjs';
 import { dialogFits, dialogSays, escapeReturnsFocus } from './admin-dialog.mjs';
 
 const ANH_THU_1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ANH_THU_2 = 'aaaaaaaa-0000-4000-8000-000000000002';
+
+const sameName = [
+  { id: '00000000-0000-7000-8000-000000001451', subject: randomUUID(), email: longEmail },
+  { id: '00000000-0000-7000-8000-000000001452', subject: randomUUID(), email: 'second@example.test' },
+  { id: '00000000-0000-7000-8000-000000001453', subject: randomUUID(), email: 'handle@example.test' },
+];
+const absentId = '00000000-0000-7000-8000-000000001454';
+const deletedId = '00000000-0000-7000-8000-000000001455';
+
+async function checkMemberIdentity(staff, origin, check) {
+  const row = id => '#member-link-' + id;
+  const ready = id => `Boolean(document.querySelector('${row(id)} .vk-admin-row__email'))`;
+  const profile = id => `location.pathname === '/members/${id}' && Boolean(document.querySelector('#profile-email'))`;
+  await staff.goto(origin + '/members');
+  await staff.waitFor(ready(deletedId), 'identity fixtures loaded');
+  await narrowIdentity(staff, 'members', row(sameName[0].id), check);
+  for (const { id, email } of sameName) {
+    const handle = id === sameName[2].id ? '@ban-doc-thu' : 'Chưa có địa chỉ';
+    const info = await staff.eval(`['name','email','handle'].map(part => document.querySelector('${row(id)} .vk-admin-row__' + part).textContent.trim())`);
+    assert.deepEqual(info, ['Minh Thư', email, handle]);
+    await staff.click(row(id));
+    await staff.waitFor(profile(id) + " && Boolean(document.querySelector('#action-appoint'))", 'identity before granting roles');
+    assert.equal(await staff.eval("document.querySelector('#profile-heading').textContent.trim()"), 'Minh Thư');
+    assert.equal(await staff.eval("document.querySelector('#profile-email').textContent.trim()"), email);
+    assert.equal(await staff.eval("document.querySelector('#profile-handle').textContent.trim()"), handle);
+    if (email === longEmail) {
+      await copyIdentity(staff, 'profile', '#profile-email', '#profile-copy-email', '#profile-reference', '#profile-copy-id', id, check);
+    } else {
+      await narrowIdentity(staff, id === sameName[2].id ? 'handle' : 'twin', '#profile-heading', check);
+    }
+    await staff.click('#profile-back-btn');
+    await staff.waitFor(ready(deletedId), 'return to directory');
+  }
+  check(true, '#1445 distinguishes members with the same name before assigning authority, with or without a handle');
+  const missing = async (id, state, label) => {
+    const read = selector => staff.eval(`(() => { const el = document.querySelector('${selector}'); return [el.dataset.emailState, el.textContent.trim()]; })()`);
+    assert.deepEqual(await read(row(id) + ' .vk-admin-row__email'), [state, label]);
+    await staff.click(row(id));
+    await staff.waitFor(profile(id), 'profile ' + state);
+    assert.deepEqual(await read('#profile-email'), [state, label]);
+    assert.equal(await staff.eval("Boolean(document.querySelector('#profile-copy-email'))"), false);
+    await staff.click('#profile-back-btn');
+    await staff.waitFor(ready(deletedId), 'directory still usable after ' + state);
+  };
+  await missing(absentId, 'absent', 'Chưa có email');
+  await missing(deletedId, 'deleted', 'Đã xóa (không còn email)');
+  await whileEmailReadIsBlocked(async () => {
+    await staff.goto(origin + '/members');
+    await staff.waitFor(ready(deletedId), 'list after real Identity timeout');
+    await missing(sameName[1].id, 'unavailable', 'Chưa đọc được email');
+  });
+  check(true, '#1445 absent, deleted and timed out email states stay distinct on the directory and profile');
+}
 
 function seedScratchMembers() {
   const dbUrl = process.env.DATABASE_URL;
@@ -23,6 +77,7 @@ function seedScratchMembers() {
     throw new Error('admin-members-smoke may only seed the loopback vink_verify_web_publication database');
   }
 
+  seedStaffEmails(sameName);
   const rows = [
     [ANH_THU_1, 'Ánh Thư', 'anh-thu'],
     [ANH_THU_2, 'Ánh Thư (bản hai)', 'anh-thu-2'],
@@ -52,6 +107,18 @@ function seedScratchMembers() {
     .join(',\n  ');
 
   const sql = `
+BEGIN;
+INSERT INTO principals (id, display_name) VALUES
+  ${sameName.map(({ id }) => `('${id}', 'Minh Thư')`).join(',')},
+  ('${absentId}', 'Người đọc chưa có email'), ('${deletedId}', 'Người đọc đã xóa');
+INSERT INTO principal_bindings (authority, subject_id, principal_id) VALUES
+  ${sameName.map(({ id, subject }) => `('vink-identity','${subject}','${id}')`).join(',')},
+  ('vink-identity','${randomUUID()}','${deletedId}');
+INSERT INTO account_deletions (account_id, operation_id, accepted_at, principal_id)
+  VALUES ('${randomUUID()}','${randomUUID()}',now(),'${deletedId}');
+INSERT INTO author_handle_names (handle, principal_id) VALUES ('ban-doc-thu','${sameName[2].id}');
+INSERT INTO author_profiles (principal_id, current_handle, setup_complete) VALUES ('${sameName[2].id}','ban-doc-thu',true);
+COMMIT;
 INSERT INTO principals (id, display_name) VALUES
   ${valuesPrincipals}
 ON CONFLICT (id) DO NOTHING;
@@ -314,7 +381,7 @@ async function botMembers(staff, { origin, check }) {
     `#1293 AC-01: only the two bots carry the label, right after the name (${JSON.stringify(list)})`);
   check(list.pills === 'Đang bị đình chỉ', '#1293 AC-01: a suspended bot shows its label and its suspension together');
   const links = await axNames('link');
-  check(links.some((link) => link.startsWith(`${name} Bot @`)) && links.some((link) => link.startsWith(`${longName} Bot @`)) &&
+  check(links.some((link) => link.startsWith(`${name} Bot Chưa có email @`)) && links.some((link) => link.startsWith(`${longName} Bot Chưa có email @`)) &&
     !links.some((link) => link.startsWith('Thành viên mẫu') && link.includes('Bot')),
   '#1293 AC-06: a bot row is announced as its name, then “Bot”; a member row is not');
   await botLayout(staff, 'danh-sach-bot', '#members-list', `#member-link-${bot}`, check);
@@ -503,6 +570,10 @@ async function captureMembersR2(page, scene, target) {
           return document.documentElement.scrollWidth <= innerWidth &&
             (!dialog || dialog.scrollWidth <= dialog.clientWidth);
         })()`);
+        if (!fits) {
+          const overflow = await page.eval(`[...document.querySelectorAll('#main *')].filter(el => el.clientWidth && el.scrollWidth > el.clientWidth).map(el => [el.id || el.className, el.clientWidth, el.scrollWidth, getComputedStyle(el).overflowWrap])`);
+          console.error('Overflow', JSON.stringify(overflow));
+        }
         assert.ok(fits, `#1442: ${scene} fits at ${width}px, ${scale}% in ${theme}`);
         if (scene === 'danh-sach') {
           const hintFits = await page.eval(`(() => {
@@ -547,6 +618,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   console.log('  #879 Vink Admin Thành viên, Moderator & Ghế Admin (real API + PostgreSQL):');
   const origin = process.env.VINK_STAFF_ORIGIN;
   seedScratchMembers();
+  await checkMemberIdentity(staff, origin, check);
 
   // Both the router fallback and the asynchronous missing-member result focus the real H1.
   for (const [scene, path] of [['404', '/khong-co'], ['missing', '/members/' + randomUUID()]]) {

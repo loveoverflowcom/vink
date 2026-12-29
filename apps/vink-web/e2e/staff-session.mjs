@@ -2,7 +2,8 @@
 // verified address, and proves both factors again against the Staff origin (#747 Q14): the
 // password, then the code Identity mails. Neither cookie is injected into the other surface.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mailedCode } from './auth-smoke.mjs';
 
 const identityScratch = process.env.VINK_STAFF_IDENTITY_SCRATCH;
@@ -85,20 +86,52 @@ export function expireStaffSessions(username) {
     `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
 }
 
-function updateStaffSessions(update, owner = '') {
+// Exercise the real Identity RPC without altering a login or pending challenge.
+export function seedStaffEmails(accounts) {
+  const statements = accounts.map(({ subject, email }) => {
+    assert.match(subject, /^[0-9a-f-]{36}$/);
+    assert.match(email, /^[a-z0-9@.\-]+$/);
+    return `INSERT INTO accounts(id) VALUES ('${subject}');
+      INSERT INTO account_emails(account_id,address,verified_at) VALUES ('${subject}','${email}',now());`;
+  });
+  execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], {
+    env: identityEnvironment(), input: 'BEGIN;\n' + statements.join('\n') + '\nCOMMIT;',
+  });
+}
+
+// Block the optional email query only. Staff authentication still uses sessions and accounts.
+export async function whileEmailReadIsBlocked(run) {
+  const lock = spawn('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], { env: identityEnvironment() });
+  const exit = once(lock, 'exit');
+  try {
+    lock.stdin.write("BEGIN; SET LOCAL idle_in_transaction_session_timeout='40s'; LOCK TABLE account_emails IN ACCESS EXCLUSIVE MODE; SELECT 'locked';\n");
+    const [line] = await Promise.race([once(lock.stdout, 'data'), exit]);
+    assert.equal(String(line).trim(), 'locked');
+    await run();
+  } finally {
+    lock.stdin.end('ROLLBACK;\n');
+    assert.equal((await exit)[0], 0);
+  }
+}
+
+function identityEnvironment() {
   const db = identityScratch && new URL(identityScratch);
   if (!db || db.pathname !== '/vink_verify_web_identity' ||
       !['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname))
     throw new Error('missing the Identity scratch database of verify web');
+  return {
+    ...process.env,
+    PGDATABASE: db.pathname.slice(1),
+    PGHOST: db.hostname.replace(/^\[(.*)\]$/, '$1'),
+    PGPORT: db.port,
+    PGUSER: decodeURIComponent(db.username),
+    PGPASSWORD: decodeURIComponent(db.password),
+  };
+}
+
+function updateStaffSessions(update, owner = '') {
   return execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], {
-    env: {
-      ...process.env,
-      PGDATABASE: db.pathname.slice(1),
-      PGHOST: db.hostname.replace(/^\[(.*)\]$/, '$1'),
-      PGPORT: db.port,
-      PGUSER: decodeURIComponent(db.username),
-      PGPASSWORD: decodeURIComponent(db.password),
-    },
+    env: identityEnvironment(),
     input: `UPDATE sessions SET ${update}
              WHERE purpose = 'staff' AND revoked_at IS NULL ${owner} RETURNING 1;`,
     encoding: 'utf8',

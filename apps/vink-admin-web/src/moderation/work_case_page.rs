@@ -672,7 +672,6 @@ pub fn WorkCasePage() -> impl IntoView {
                 let is_claimant = viewer_pid().as_deref() == case.claimed_by.as_deref();
                 let is_open = case.state != "concluded";
                 let work_href = format!("/moderation/works/{}", case.work_id);
-                let work_href_card = work_href.clone();
                 let illustrated = !case.images.is_empty();
                 let review = super::snapshot::Review::new();
                 let bot = case.author_kind.as_deref() == Some("bot");
@@ -703,8 +702,8 @@ pub fn WorkCasePage() -> impl IntoView {
                 }
                 let notes = case.notes.clone();
                 let rev_for_facts = case.revision_id.clone().unwrap_or_else(|| "—".into());
-                let rev_short: String = rev_for_facts.chars().take(8).collect();
-                let case_short: String = case.id.chars().take(8).collect();
+                let rev_short = crate::identity::short_id(&rev_for_facts);
+                let case_short = crate::identity::short_id(&case.id);
                 let rev_for_history = case.revision_id.clone().unwrap_or_default();
                 let origin_pill_kind = match case.origin.as_str() {
                     "retries_exhausted" | "evaluator_uncertain" | "invalid_output" => "warn",
@@ -913,7 +912,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                                     {notes.into_iter().map(|n| view! {
                                                                         <li class="vk-admin-event">
                                                                             <div class="vk-admin-event__head">
-                                                                                <span class="vk-admin-code">{n.author_id}</span>
+                                                                                <span class="vk-admin-code">{crate::identity::short_id(&n.author_id)}</span>
                                                                                 <span class="vk-admin-event__time">
                                                                                     <Timestamp instant=n.created_at mode=TimeMode::Absolute />
                                                                                 </span>
@@ -969,7 +968,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                             <p class="vk-admin-summary">
                                                 "Thu hồi bản công khai cần lý do và độc lập với quyết định cho bản gửi; làm trên trang Tác phẩm."
                                             </p>
-                                            <a class="vk-admin-row" href=work_href_card>
+                                            <a id="work-case-to-work" class="vk-admin-row" href=work_href>
                                                 <span class="vk-admin-row__identity">
                                                     <span class="vk-admin-row__name">"Mở trang Tác phẩm"</span>
                                                     <span class="vk-admin-row__handle">"Xem bản đang công khai & sửa sai"</span>
@@ -1005,9 +1004,8 @@ pub fn WorkCasePage() -> impl IntoView {
                                                 />
                                                 <crate::identity::ReferenceRow
                                                     term="Tác phẩm"
-                                                    value_id="work-case-to-work"
+                                                    value_id="work-case-work-id"
                                                     copy_id="work-copy-work-id"
-                                                    href=work_href
                                                     value=case.work_id.clone()
                                                 />
                                                 {case.revision_id.clone().map(|rev| view! {

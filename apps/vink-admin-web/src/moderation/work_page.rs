@@ -418,6 +418,12 @@ pub fn WorkPage() -> impl IntoView {
 
             {move || history.get().map(|h| {
                 let groups = group_work_history(&h.events);
+                let revision_rows = groups.iter().map(|group| view! {
+                    <crate::identity::ReferenceRow
+                        term=format!("Mã bản {}", group.label)
+                        value=group.revision_id.clone()
+                    />
+                }).collect_view();
                 let recused = matches!(post_review.get(), Some(Err(Failure::Recused)));
                 let pr_state = post_review.get();
 
@@ -435,6 +441,7 @@ pub fn WorkPage() -> impl IntoView {
                                     copy_id="work-copy-id"
                                     value=h.work_id.clone()
                                 />
+                                {revision_rows}
                             </crate::identity::ReferenceBlock>
                         </header>
 
@@ -474,7 +481,7 @@ pub fn WorkPage() -> impl IntoView {
                                                         <li class="vk-admin-event">
                                                             <div class="vk-admin-event__head">
                                                                 <strong>{format!("Bản {} · {} · qđ v{}", group.label, outcome_label(&group.latest_outcome), dv)}</strong>
-                                                                <span class="vk-admin-code">{rev_id.clone()}</span>
+                                                                <span class="vk-admin-code">{crate::identity::short_id(&rev_id)}</span>
                                                             </div>
                                                             {if let Some(aid) = open_appeal {
                                                                 view! {
@@ -559,7 +566,7 @@ pub fn WorkPage() -> impl IntoView {
                                                         <Stack gap=Space::S3>
                                                             <dl class="vk-admin-facts">
                                                                 <dt>"Revision đang công khai"</dt>
-                                                                <dd class="vk-admin-code" id="work-public-revision">{rev.clone()}</dd>
+                                                                <dd class="vk-admin-code" id="work-public-revision">{crate::identity::short_id(&rev)}</dd>
                                                                 <dt>"Phiên bản quyết định kỳ vọng"</dt>
                                                                 <dd>{format!("v{dv}")}</dd>
                                                             </dl>

@@ -314,14 +314,14 @@ pub(super) fn page(
                         view! { <ul id="work-history-list" class="vk-admin-event-list">{rows}</ul> }.into_any()
                     }}
                 </details>
+                <a id="work-case-to-work" href=format!("/moderation/works/{}", case.work_id)>"Mở trang Tác phẩm"</a>
                 <crate::identity::ReferenceBlock id="work-reference" list_id="work-facts">
                     <crate::identity::ReferenceRow term="Mã ca" value_id="work-case-id" copy_id="work-copy-case-id" value=case.id />
                     <dt>"Phiên bản ca"</dt><dd id="work-case-version">{format!("v{}",case.version)}</dd>
                     <crate::identity::ReferenceRow
                         term="Tác phẩm"
-                        value_id="work-case-to-work"
+                        value_id="work-case-work-id"
                         copy_id="work-copy-work-id"
-                        href=format!("/moderation/works/{}", case.work_id)
                         value=case.work_id
                     />
                     {case.revision_id.map(|rev| view! {
