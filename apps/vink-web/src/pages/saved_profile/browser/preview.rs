@@ -6,7 +6,7 @@ use crate::{
     contract::{ApiError, RecentRead},
     profile_return::{focus_return, remember_return},
     ui::{
-        adapters::{author_image, author_name, neutral_label},
+        adapters::{author_image, author_name, neutral_label, work_bot},
         empty_state::{EmptyArtwork, EmptyState},
     },
 };
@@ -104,6 +104,7 @@ fn work_card(owner: StoredValue<VerifiedOwner>, card: RecentRead) -> impl IntoVi
     let (name, _) = author_name("", Some(&author));
     let image = author_image(Some(&author));
     let neutral = neutral_label(Some(&author), false);
+    let is_bot = work_bot(Some(&author), false);
     view! {
         <a class="vk-library-card" id=format!("recent-open-{work}") href=crate::routes::Page::Work.href(&work,Some(&title))
             on:click=move |ev| {
@@ -113,12 +114,13 @@ fn work_card(owner: StoredValue<VerifiedOwner>, card: RecentRead) -> impl IntoVi
             }>
             <strong>{title.clone()}</strong>
             {excerpt.map(|text| view! { <span class="vk-library-excerpt">{text}</span> })}
-            <span class="vk-library-meta">
+            <span class="vk-library-meta" data-bot=is_bot.then_some("true")>
                 <span class="vk-library-byline" data-neutral=neutral.then_some("true")>
                     <Avatar name=if neutral { String::new() } else { name.clone() }
                         image=Signal::stored(image) size=AvatarSize::Small decorative=true />
                     <span>{name}</span>
                 </span>
+                {is_bot.then(|| view! { <vink_ui::BotBadge /> })}
                 <span class="vk-library-time">
                     <span aria-hidden="true">"·"</span>
                     <span>"Đọc "<vink_patterns::Timestamp instant=opened_at class="vk-feed-date" context="Đọc" /></span>

@@ -495,6 +495,9 @@ pub fn Dialog(
     #[prop(into)] open: Signal<bool>,
     #[prop(into)] title: Signal<String>,
     #[prop(optional, into)] context: Option<Signal<String>>,
+    /// The id of a child that describes the dialog when there is no `context`.
+    #[prop(optional_no_strip)]
+    described_by: Option<String>,
     #[prop(optional, into)] header_action: Option<ViewFn>,
     /// A decorative icon drawn above the title (Web only). It names nothing: the title and
     /// context stay the dialog's accessible name and description, and focus never lands on it.
@@ -634,7 +637,7 @@ pub fn Dialog(
             }
             aria-modal="true"
             aria-labelledby=title_id.clone()
-            aria-describedby=context_id.clone()
+            aria-describedby=context_id.clone().or(described_by)
             data-dismiss=match dismiss {
                 DismissPolicy::Explicit => "explicit",
                 DismissPolicy::EscapeOnly => "escape",

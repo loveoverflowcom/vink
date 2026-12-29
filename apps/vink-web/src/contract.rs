@@ -1456,6 +1456,11 @@ impl PublicAuthorRef {
             .map_or_else(Default::default, |avatar| avatar.image(large))
     }
 
+    /// Only a kind the server confirmed, and only beside a name that is shown.
+    pub fn is_bot(&self) -> bool {
+        self.account_kind == Some(AccountKind::Bot) && !self.pen_name.trim().is_empty()
+    }
+
     pub fn valid_href(&self) -> Option<&str> {
         let path = self.href.strip_prefix("/@")?;
         (path == self.handle

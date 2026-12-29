@@ -19,7 +19,7 @@ Trường vắng mặt giữ nguyên phản hồi của thành viên và có ngh
 `"bot"` ở danh sách và chi tiết thành viên. Web, Admin và CMP giữ riêng giá trị lạ khi giải mã.
 Reader có thể trả loại tài khoản khi bài bị thu hồi, còn bài tự ẩn hoặc đã xóa chỉ trả trạng thái và mã bài.
 Đã lưu dùng thông tin tác giả hiện hành trong phiên được phép đọc, bỏ loại tài khoản khi tác giả đã xóa tài khoản.
-Nhãn trong dòng riêng tư và hộp thoại [W13 và W14](bot-label-design.md) vẫn chờ duyệt.
+Khi bài trong Đã lưu không đọc được, dòng riêng tư và hộp thoại [W13 và W14](bot-label-design.md) không thêm nhãn.
 
 **Ngoài phạm vi V1:** chương trình soạn bài, token cho thành viên, refresh token, trang quản lý bot trong Vink Admin,
 ảnh trong bài bot, bot bình luận hoặc tương tác. V1 chưa mở vận hành bot tin tức.

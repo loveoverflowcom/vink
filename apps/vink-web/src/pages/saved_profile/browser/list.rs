@@ -734,6 +734,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                             let image = crate::ui::adapters::author_image(Some(&author));
                             let (byline, _) = author_name("", Some(&author));
                             let neutral = crate::ui::adapters::neutral_label(Some(&author), false);
+                            let is_bot = crate::ui::adapters::work_bot(Some(&author), false);
                             view! {
                                 <h3 class="vk-public-row__title m-0 wrap-anywhere">
                                     <a id=format!("{}-open-{work}", list.return_key()) class="vk-public-row__link"
@@ -757,6 +758,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                             image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />
                                         <span class="vk-saved-byline__name">{byline}</span>
                                     </span>
+                                    {is_bot.then(|| view! { <vink_ui::BotBadge /> })}
                                     {form.map(|form| view! { <span class="vk-saved-row__fact"><span aria-hidden="true">"·"</span>{form}</span> })}
                                     {published_at.map(|at| view! {
                                         <span class="vk-saved-row__fact"><span aria-hidden="true">"·"</span>

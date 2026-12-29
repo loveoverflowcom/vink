@@ -150,6 +150,7 @@ pub(super) fn ActiveFollowRegion(
     scope: String,
     handle: String,
     pen_name: String,
+    is_bot: bool,
     mutual_scope: RwSignal<Option<String>>,
     on_summary: Callback<Option<PublicRelationships>>,
     own_relationships: RwSignal<Option<(String, OwnRelationshipsSummary)>>,
@@ -569,6 +570,7 @@ pub(super) fn ActiveFollowRegion(
           <ConfirmDialog id="follow-confirm" state=action_state
               open=Signal::derive(move || show_action.get() && (confirm_open.get() || unfollow_pending.get()))
               title=format!("Bỏ theo dõi {pen_name}?")
+              described_by=super::bot_note_id(is_bot, &stored_handle.get_value())
               confirm_label="Bỏ theo dõi" cancel_label="Hủy" dismiss=DismissPolicy::EscapeAndOutside
               cancel_id="follow-cancel" confirm_id="follow-confirm-unfollow"
               on_cancel=move |()| confirm_open.set(false)
@@ -577,6 +579,7 @@ pub(super) fn ActiveFollowRegion(
                   submit_follow(false);
               }
           >
+              {super::bot_note(is_bot, &stored_handle.get_value())}
               <Show when=move || unfollow_pending.get() && show_reconcile.get()>
                   {reconcile_button}
               </Show>
