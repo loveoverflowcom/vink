@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.14.0",
+  "version": "0.15.0",
   "statuses": {
     "implemented-unverified": "Source registered in this renderer's preview; no runtime, accessibility or design acceptance is claimed.",
     "verified": "Runtime evidence for the named scenarios is recorded in the evidence document.",
@@ -811,6 +811,29 @@
       "status": {
         "leptos": "implemented-unverified",
         "cmp": "implemented-unverified"
+      }
+    },
+    {
+      "id": "identity.bot-badge",
+      "family": "identity",
+      "label": "BotBadge",
+      "summary": "Loại tài khoản sau bút danh, nằm ngoài liên kết và trước thời gian.",
+      "scenarios": [
+        {
+          "id": "default",
+          "label": "Dòng tác giả và hồ sơ"
+        },
+        {
+          "id": "long-label",
+          "label": "Bút danh dài"
+        }
+      ],
+      "status": {
+        "leptos": "implemented-unverified",
+        "cmp": "unsupported"
+      },
+      "unsupported": {
+        "cmp": "Viên trên CMP Reader và trang thu hồi thuộc #1291. CMP không dùng cỡ hồ sơ."
       }
     },
     {

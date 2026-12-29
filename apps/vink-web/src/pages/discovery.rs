@@ -2749,6 +2749,7 @@ fn WorkCardRow(
                 let navigate = navigate.clone();
                 let query = context.query.q.clone();
                 let author = adapters::card_author(&work, cached_unverified.get());
+                let is_bot = adapters::work_bot(work.author.as_ref(), cached_unverified.get());
                 let form = work.tags.iter()
                     .find(|tag| tag.facet == "form" && !tag.label.trim().is_empty())
                     .map(|tag| tag.label.clone());
@@ -2786,7 +2787,7 @@ fn WorkCardRow(
                             scope.remember(&author_return);
                         }
                     }>
-                        <AuthorIdentity author id=Some(format!("work-{}-author", work.work_id)) name_view=author_text />
+                        <AuthorIdentity author is_bot id=Some(format!("work-{}-author", work.work_id)) name_view=author_text />
                     </div>
                 };
                 view! {

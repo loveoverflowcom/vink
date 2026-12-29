@@ -463,6 +463,8 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     'hidden SSR keeps the comment without title, body or publication metadata');
   await page.goto(`${admin.base}${readerPath}`);
   await page.waitFor(`document.querySelector('[data-testid=reader-hidden]') && document.documentElement.dataset.hydrated === 'true'`, 'hidden hydrated reader');
+  check(await page.eval("!document.querySelector('#reader-header .vk-ui-bot-badge, #reader-author')"),
+    'self-hidden Reader has no author link or Bot label');
   await checkReadOnly('author-hidden');
   await page.capture('reader-hidden-mobile');
   const blocked = await post(author, `/api/v1/works/${work}/discussion/comments`, { body: 'Không ghi mới', command_key: crypto.randomUUID() });

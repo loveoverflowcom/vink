@@ -66,6 +66,22 @@ pub fn neutral_label(author: Option<&AuthorProjection>, unverified: bool) -> boo
     }
 }
 
+/// An unlinked name can still have a confirmed kind. Never infer it from the label or avatar.
+pub fn work_bot(author: Option<&AuthorProjection>, unverified: bool) -> bool {
+    if unverified {
+        return false;
+    }
+    let (name, kind) = match author {
+        Some(AuthorProjection::Linked(person)) => (&person.pen_name, person.account_kind),
+        Some(AuthorProjection::Unavailable {
+            label,
+            account_kind,
+        }) => (label, *account_kind),
+        _ => return false,
+    };
+    kind == Some(crate::contract::AccountKind::Bot) && !name.trim().is_empty()
+}
+
 fn work_moderator(author: Option<&AuthorProjection>) -> bool {
     matches!(author, Some(AuthorProjection::Linked(author)) if author.is_moderator == Some(true))
 }

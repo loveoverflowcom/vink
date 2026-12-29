@@ -298,6 +298,6 @@ fn Card(case: WorkCase, viewer: StoredValue<Viewer>, open: Callback<()>) -> impl
             })}
         </div>
         {case.excerpt.map(|text| view! { <p class="vk-mod-card__excerpt wrap-anywhere">{text}</p> })}
-        <div class="vk-mod-card__author"><AuthorIdentity author /></div>
+        <div class="vk-mod-card__author"><AuthorIdentity author is_bot={case.author_kind.as_deref() == Some("bot")} /></div>
     }
 }

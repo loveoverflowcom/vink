@@ -56,6 +56,7 @@ pub fn AuthorIdentity(
     #[prop(default = AvatarSize::Feed)] size: AvatarSize,
     #[prop(optional_no_strip)] name_view: Option<AnyView>,
     #[prop(optional)] highlight_handle: bool,
+    #[prop(optional)] is_bot: bool,
 ) -> impl IntoView {
     let profile = author.profile.filter(|_| !author.neutral);
     let label = profile
@@ -67,7 +68,7 @@ pub fn AuthorIdentity(
     };
     view! {
         <AuthorByline name=author.name identity_key=author.key.unwrap_or_default() size
-            neutral=author.neutral is_moderator=author.is_moderator image=Signal::stored(author.image) href handle link_id=id link_label=label name_view highlight_handle />
+            neutral=author.neutral is_moderator=author.is_moderator is_bot image=Signal::stored(author.image) href handle link_id=id link_label=label name_view highlight_handle />
     }
 }
 

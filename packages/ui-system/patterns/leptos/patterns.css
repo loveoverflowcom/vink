@@ -8,6 +8,8 @@
 /* At narrow relative measures, the name and date take the width of the avatar track. */
 @container vk-work-byline (max-width: 14rem) {
   .vk-work-byline .vk-ui-byline__identity { flex-direction: column; align-items: flex-start; gap: min(var(--vk-space-1), 4px); }
+  /* A single-line handle must not stretch the stacked column past the author link. */
+  .vk-work-byline .vk-ui-byline__text { max-inline-size: 100%; }
   .vk-work-byline__date { padding-inline-start: 0; }
 }
 /* Reader rhythm: title → byline → text. */
@@ -43,7 +45,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .vk-work-byline[data-size="reader"] .vk-ui-moderator-badge { grid-area: 1 / 4 / 2 / 5; place-self: center start; }
+  .vk-work-byline[data-size="reader"] :is(.vk-ui-moderator-badge, .vk-ui-bot-badge) { grid-area: 1 / 4 / 2 / 5; place-self: center start; }
   .vk-work-byline[data-size="reader"] > .vk-work-byline__date {
     display: flex;
     grid-area: 2 / 3 / 3 / 5;
@@ -58,7 +60,7 @@
 }
 /* Beside a badge a phone-width name loses its line, so the badge takes a row of its own. */
 @container vk-work-byline (14rem < width < 30rem) {
-  .vk-work-byline[data-size="reader"] .vk-ui-moderator-badge { grid-area: 3 / 2 / 4 / 5; justify-self: start; margin-block-start: var(--vk-space-2); }
+  .vk-work-byline[data-size="reader"] :is(.vk-ui-moderator-badge, .vk-ui-bot-badge) { grid-area: 3 / 2 / 4 / 5; justify-self: start; margin-block-start: var(--vk-space-2); }
 }
 .vk-work-card { container: vk-work-card / inline-size; }
 .vk-work-card > .vk-ui-heading { margin: 0 0 var(--vk-space-3); font-family: var(--vk-font-reading); overflow-wrap: anywhere; }

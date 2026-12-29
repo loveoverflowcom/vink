@@ -11,13 +11,14 @@ use crate::timestamp::Timestamp;
 #[component]
 fn WorkByline(
     author: Author,
+    #[prop(optional)] is_bot: bool,
     #[prop(optional_no_strip)] profile_id: Option<String>,
     #[prop(default = AvatarSize::Feed)] size: AvatarSize,
 ) -> impl IntoView {
     let published_at = author.published_at.clone();
     view! {
         <div class="vk-work-byline grid [row-gap:min(var(--vk-space-1),4px)] min-w-0 wrap-anywhere" data-size=size.id()>
-            <AuthorIdentity author id=profile_id size />
+            <AuthorIdentity author is_bot id=profile_id size />
             // Outside the profile link: time is metadata of the work, not of the person.
             <span data-nosnippet="" class="vk-work-byline__date"><Timestamp instant=published_at disclosure=true /></span>
         </div>
@@ -57,6 +58,7 @@ pub fn WorkCard(
 pub fn ReaderHeader(
     title: String,
     #[prop(into)] author: Signal<Author>,
+    #[prop(optional, into)] is_bot: Signal<bool>,
     /// The source heading's anchor when the host moved a leading H1 into this header.
     #[prop(optional_no_strip)]
     title_id: Option<String>,
@@ -69,7 +71,7 @@ pub fn ReaderHeader(
         <header id="reader-header" class="vk-reader__header grid justify-items-start">
             {(!title_in_body).then(|| view! { <Heading level=HeadingLevel::H1 role=TypeRole::Display attr:id=title_id>{title}</Heading> })}
             <div class="vk-reader__byline-row">
-                {move || view! { <WorkByline author=author.get() profile_id=Some("reader-author".into()) size=AvatarSize::Reader /> }}
+                {move || view! { <WorkByline author=author.get() is_bot=is_bot.get() profile_id=Some("reader-author".into()) size=AvatarSize::Reader /> }}
                 {byline_action.map(|action| view! { <div data-nosnippet="" class="vk-reader__byline-action">{action}</div> })}
             </div>
         </header>

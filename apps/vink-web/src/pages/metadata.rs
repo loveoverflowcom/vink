@@ -3,6 +3,23 @@ use leptos::prelude::*;
 use leptos_meta::{Link, Meta, Script};
 use serde_json::Value;
 
+/// Keep the displayed byline in the title. The API identifies no organization behind a bot.
+pub(super) fn work_title(
+    work: &mut Value,
+    title: &str,
+    name: &str,
+    neutral: bool,
+    bot: bool,
+) -> String {
+    if neutral || name.trim().is_empty() {
+        return format!("{title} — Vink");
+    }
+    if !bot {
+        work["author"] = serde_json::json!({"@type": "Person", "name": name});
+    }
+    format!("{title} — {name} | Vink")
+}
+
 /// A public introduction may be longer than the space available on a share card.
 pub(super) fn introduction(text: Option<&str>, fallback: impl FnOnce() -> String) -> String {
     text.map(crate::document::excerpt)
@@ -44,4 +61,30 @@ pub(super) fn StructuredData(value: Value) -> impl IntoView {
     // content as an attribute so a revalidated pen name also updates this node.
     view! { <Script type_="application/ld+json" /> }
         .add_any_attr(leptos::tachys::html::element::inner_html(json))
+}
+
+#[test]
+fn only_a_named_non_bot_gets_a_person_in_reader_metadata() {
+    let base = serde_json::json!({"@type":"CreativeWork","name":"Mưa","description":"Trời mưa."});
+    for (neutral, bot, name, expected_title) in [
+        (false, true, "Gợi Chuyện", "Mưa — Gợi Chuyện | Vink"),
+        (true, false, "Tài khoản đã xóa", "Mưa — Vink"),
+        (false, false, " ", "Mưa — Vink"),
+    ] {
+        let mut work = base.clone();
+        assert_eq!(
+            work_title(&mut work, "Mưa", name, neutral, bot),
+            expected_title
+        );
+        assert_eq!(work, base);
+    }
+    let mut member = base;
+    assert_eq!(
+        work_title(&mut member, "Mưa", "An", false, false),
+        "Mưa — An | Vink"
+    );
+    assert_eq!(
+        member["author"],
+        serde_json::json!({"@type":"Person","name":"An"})
+    );
 }

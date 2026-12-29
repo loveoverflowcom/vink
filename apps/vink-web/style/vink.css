@@ -4337,8 +4337,8 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   display: block;
   overflow: visible;
 }
-/* Keep a moderator byline sized to its content so stats share the same foot row when space allows. */
-.vk-discovery .vk-public-row__byline .vk-ui-byline[data-moderator] {
+/* Keep a badged byline sized to its content so stats share the same foot row when space allows. */
+.vk-discovery .vk-public-row__byline .vk-ui-byline:is([data-moderator], [data-bot]) {
   container-type: normal;
   inline-size: auto;
 }
@@ -4361,6 +4361,12 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 @container discovery-card (width < 20rem) {
   .vk-discovery .vk-public-row__foot > .vk-work-stats { margin-inline-start: 0; }
 }
+@container discovery-card (max-width: 14rem) {
+  .vk-discovery .vk-public-row__byline [data-bot] .vk-ui-byline__person {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
 /* Above the title link's overlay, which covers the flat row. */
 .vk-public-row__byline a.vk-ui-byline__identity {
   position: relative;
@@ -4368,12 +4374,12 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   scroll-margin-block-start: 5.5rem;
 }
 /* The pill and the author link each own their hit area above the title overlay. */
-.vk-public-row__byline .vk-ui-byline[data-moderator] {
+.vk-public-row__byline .vk-ui-byline:is([data-moderator], [data-bot]) {
   position: relative;
   z-index: 1;
   pointer-events: none;
 }
-.vk-public-row__byline [data-moderator] :is(a.vk-ui-byline__identity, .vk-ui-moderator-badge) {
+.vk-public-row__byline :is([data-moderator], [data-bot]) :is(a.vk-ui-byline__identity, .vk-ui-moderator-badge, .vk-ui-bot-badge) {
   pointer-events: auto;
 }
 .vk-public-row__title {
@@ -4760,6 +4766,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-author-identity__top .vk-author-seal > .vk-ui-avatar { --vk-ui-avatar-size: 80px; }
 .vk-author-identity__name { min-inline-size: 0; }
+.vk-author-identity__name-row > .vk-ui-bot-badge { position: relative; inset-block-start: 2px; }
 .vk-author-identity__name-row {
   display: flex;
   flex-wrap: wrap;
@@ -6799,6 +6806,7 @@ a.vk-review-history__row:hover .vk-review-history__label { text-decoration: unde
   background: var(--vk-bg-content);
   scroll-margin-block: 5.5rem;
 }
+.vk-mod-card__author .vk-ui-bot-badge { position: relative; }
 .vk-mod-card__title { margin: 0; font-family: var(--vk-type-card-title-font); font-size: var(--vk-type-card-title-size); font-weight: var(--vk-type-card-title-weight); line-height: var(--vk-type-card-title-line-height); }
 .vk-mod-card__title a { color: inherit; text-decoration: none; }
 .vk-mod-card__title a:hover { text-decoration: underline; text-underline-offset: 0.16em; }

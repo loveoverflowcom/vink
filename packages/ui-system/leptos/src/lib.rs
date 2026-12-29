@@ -87,8 +87,8 @@ pub use loading::{
     Skeleton, document_visibility, provide_motion_activity,
 };
 pub use media::{
-    AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind, AvatarSize, Icon, IconSize,
-    ImageFrame, ImageState, ModeratorBadge, Person,
+    AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind, AvatarSize, BotBadge, Icon,
+    IconSize, ImageFrame, ImageState, ModeratorBadge, Person,
 };
 pub use menu::{Menu, MenuItem, MenuTone};
 pub use navigation::{

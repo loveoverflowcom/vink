@@ -1,3 +1,4 @@
+import { botLabels } from './bot-label-smoke.mjs';
 import { confirmTwice, checkPending } from './confirm-dialog.mjs';
 // #1298: an appointed Moderator reviews works on Product Web, against the real App, Identity and
 // PostgreSQL. LayoutSpec: docs/domains/moderation/product-moderation-layout.md.
@@ -150,6 +151,9 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   for (const [key, title] of Object.entries(TITLES)) {
     sent[key] = await submit(author, { title, body: 'Mưa rơi trên mái đò xưa\nNgọn đèn ai thắp cho vừa nhớ thương' });
   }
+  await botLabels({ mod, author, other, base, check, source: sent.approve.revision, member: principalA });
+  await author.goto(base + '/desk');
+  await author.waitFor(HYDRATED, 'the desk after reading');
   const pictures = await author.eval(`(${savePictures.toString()})()`);
   sent.pictures = await submit(author, { work: { id: pictures.work, version: pictures.version } });
   for (let at = 0; at < FILLERS; at += 1) await submit(author, { title: `Bài thứ ${at + 1}`, body: 'Một dòng ngắn.' });
@@ -196,6 +200,7 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   const first = `#mod-case-${caseId('approve')}`;
   const card = await text(mod, first);
   check([TITLES.approve, 'Hà Vy', 'Mưa rơi trên mái đò xưa'].every((part) => card.includes(part)), `a card shows title, author and opening lines: ${JSON.stringify(card)}`);
+  check(await mod.eval(`!document.querySelector('${first} .vk-ui-bot-badge')`), 'W17 member with robot avatar has no Bot badge');
   check(!card.includes(caseId('approve')) && !/\bca\b|phiên bản/i.test(card), 'a card shows no internal words');
   const count = () => mod.eval(`document.querySelectorAll('#mod-queue-list > li').length`);
   const total = queue.length;
@@ -280,6 +285,13 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   await heading(mod, 'Đã duyệt và công khai');
   check(wire.dropped === 1 && wire.count('POST', '/conclude') === 1, 'a lost answer is settled by reading, not by sending again');
   check((await call(author, `/api/v1/works/${sent.approve.work}/publication`)).status === 200, 'the approved work is public');
+  const memberHtml = await (await fetch(base + '/w/' + sent.approve.work)).text();
+  const schema = await author.eval(`(() => {
+    const doc = new DOMParser().parseFromString(${JSON.stringify(memberHtml)}, 'text/html');
+    return JSON.parse(doc.querySelector('script[type="application/ld+json"]').textContent);
+  })()`);
+  check(schema.author?.['@type'] === 'Person' && schema.author.name === 'Hà Vy' && !memberHtml.includes('vk-ui-bot-badge'),
+    '#1289 the same robot avatar leaves the member’s Reader and Person metadata unchanged');
   const told = await authorSees(sent.approve.work);
   check(told.includes('Cảm ơn bạn đã gửi bài.') && !told.includes('Đã xem nguồn ảnh'), 'the author reads the message and never the internal note');
   // #1372 AC-01/02: the author sees the Moderator's public name and picture, and nothing that identifies the account.

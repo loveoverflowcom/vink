@@ -213,6 +213,7 @@ fn render_profile(
             summary_update.set_value(Some(on_summary));
             let profile_handle = author.handle.clone();
             let score_handle = profile_handle.clone();
+            let is_bot = author.account_kind == Some(crate::contract::AccountKind::Bot);
             let description = super::metadata::introduction(bio.as_deref(), || {
                 format!("Tác phẩm và tuyển tập của {} trên Vink.", author.pen_name)
             });
@@ -229,12 +230,13 @@ fn render_profile(
                         image=author.avatar_image(true)
                         pen_name=author.pen_name
                         is_moderator
+                        is_bot
                         bio
                         public=public_summary.into()
                         on_summary
                         own_relationships
                     >
-                        {crate::api::reputation_reads_enabled().then(|| view! {
+                        {(!is_bot && crate::api::reputation_reads_enabled()).then(|| view! {
                             <super::reputation::ProfileScore handle=score_handle />
                         })}
                     </super::follow::ProfileSocial>
