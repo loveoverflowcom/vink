@@ -10,6 +10,7 @@ body {
 }
 
 .vk-admin {
+  --vk-admin-icon-tile: 3.75rem;
   min-block-size: 100dvh;
   background: var(--vk-bg-page);
 }
@@ -334,8 +335,8 @@ body {
   display: inline-grid;
   flex: none;
   place-items: center;
-  inline-size: 3.75rem;
-  block-size: 3.75rem;
+  inline-size: var(--vk-admin-icon-tile);
+  block-size: var(--vk-admin-icon-tile);
   border-radius: var(--vk-radius-control-56);
 }
 
@@ -389,6 +390,7 @@ body {
   color: var(--vk-on-surface-variant);
 }
 
+.vk-admin .vk-ui-panel[data-panel^="error:"] .vk-ui-panel__symbol,
 .vk-admin-page-state__icon[data-failed] {
   background: var(--vk-error-container);
   color: var(--vk-on-error-container);
@@ -410,17 +412,37 @@ body {
 /* An empty or failed list looks like a page state, in the middle of the room its rows would take. */
 .vk-admin .vk-ui-region > .vk-ui-panel {
   grid-template-columns: minmax(0, 1fr);
-  padding-inline: min(var(--vk-space-6), 4vw);
   justify-items: center;
   align-content: center;
   max-inline-size: none;
-  margin-block: var(--vk-space-6);
+  margin: 0;
   background: none;
   text-align: center;
 }
 
-/* Nothing follows the member list, so its state may use the height of the window. */
-#members-results .vk-ui-region > .vk-ui-panel { min-block-size: min(60dvh, 36rem); }
+/* Only the last list fills the space left by the scaffold, heading and filters.
+ * Moderation has a lookup form after the queue and keeps its natural height. */
+:is(.vk-admin-main, .vk-admin-page, #fb-panel):has(
+  :is(#members-results, #fb-results, #audit-results) :is(.vk-ui-panel, .vk-admin-page-state)
+) {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+:is(#members-results, #fb-results, #audit-results):has(:is(.vk-ui-panel, .vk-admin-page-state)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  flex-grow: 1;
+}
+
+.vk-admin .vk-ui-region:has(> .vk-ui-panel) { padding-block-start: 0; }
+
+.vk-admin .vk-ui-panel__actions .vk-ui-button--filled {
+  background-color: var(--vk-action-tonal-container);
+  color: var(--vk-action-tonal-content);
+}
 
 .vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__message {
   max-inline-size: min(100%, 36ch);
@@ -723,7 +745,7 @@ body {
   min-block-size: 48px;
 }
 
-#audit-results .vk-admin-page-state { padding-block-start: var(--vk-space-8); }
+#audit-results .vk-admin-page-state { padding-block-start: var(--vk-space-4); }
 
 /* One event: time, what and who, on what, result. One column until the four fit. */
 .vk-admin-audit-row {

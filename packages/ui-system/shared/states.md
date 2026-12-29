@@ -33,7 +33,7 @@ kiểu dưới đây.
 | Thông báo | `NoticeSpec { placement, tone, announce, dismiss }` | Chính sách dưới đây | Vị trí theo tác động |
 
 `EmptyKind`: `FirstUse` (chưa có gì, mời bắt đầu) · `NoResults` (bộ lọc/tìm không khớp, có
-`ClearFilter`). End-of-list không phải empty: `ListEnd` hiển thị “Đã hết danh sách” dưới nội dung.
+`ClearFilter`). `FirstUse` mặc định hiện bút. Trên Web, vùng không mời viết đặt `first_use_icon` theo nội dung nó chứa. End-of-list không phải empty: `ListEnd` hiển thị “Đã hết danh sách” dưới nội dung.
 
 ## Tổ hợp hợp lệ của vùng nội dung (`RegionState::layout`)
 

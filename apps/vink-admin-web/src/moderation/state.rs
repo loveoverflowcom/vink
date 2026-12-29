@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RegionState};
+use vink_ui::{Content, EmptyKind, IconName, Phase, ProblemKind, RegionState};
 
 use crate::api::{self, Failure, ModerationSource};
 
@@ -48,6 +48,15 @@ impl QueueTab {
             Self::Works => "ca tác phẩm",
             Self::Comments => "nhận xét",
             Self::Appeals => "phản đối",
+        }
+    }
+
+    /// What the queue holds. Nobody is invited to write here, so never the pen.
+    pub const fn empty_icon(self) -> IconName {
+        match self {
+            Self::Works => IconName::DescriptionOutline,
+            Self::Comments => IconName::ChatBubbleOutline,
+            Self::Appeals => IconName::Balance,
         }
     }
 }

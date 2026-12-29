@@ -492,6 +492,65 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
     auditRows: allEvents.length, auditPageSize: 25, feedbackRows: 1, samples }));
 }
 
+// The two staff accounts and their seats already produced member and audit rows.
+// Keep the real session and serve empty protobuf pages only for those two successful reads.
+async function emptyLists(page, origin, check) {
+  const listener = ({ sessionId, method, params }) => {
+    if (sessionId !== page.sessionId || method !== 'Fetch.requestPaused') return;
+    const { requestId, request, responseStatusCode } = params;
+    if (responseStatusCode !== 200 || request.method !== 'GET') {
+      return page.send('Fetch.continueRequest', { requestId });
+    }
+    return page.send('Fetch.fulfillRequest', {
+      requestId, responseCode: 200, body: '',
+      responseHeaders: [{ name: 'Content-Type', value: PROTOBUF }, { name: 'Cache-Control', value: 'no-store' }],
+    });
+  };
+  page.cdp.listeners.push(listener);
+  try {
+    await page.viewport(1440, 900);
+    await page.send('Fetch.enable', { patterns: ['/api/v1/staff/members', AUDIT].map(path =>
+      ({ urlPattern: origin + path + '*', requestStage: 'Response' })) });
+    for (const [route, group, tabs] of [
+      ['/moderation', 'mod', [['works', 'description-outline'], ['comments', 'chat-bubble-outline'], ['appeals', 'balance']]],
+      ['/feedback', 'fb', [['feedback', 'mail'], ['escalated', 'flag-outline']]],
+      ['/members', 'members', [[null, 'group']]],
+      ['/system/audit-log', 'audit', [[null, 'history']]],
+    ]) {
+      await page.goto(origin + route);
+      if (group === 'mod') await page.waitFor(settled, 'automation before measuring the queue');
+      for (const [index, [tab, icon]] of tabs.entries()) {
+        if (index) await page.click(`#${group}-tab-${tab}`);
+        const root = `#${group}-results`;
+        await page.waitFor(q(`${root} [data-icon="${icon}"]`), `#1444 ${tab ?? group} empty icon`);
+        await page.eval('document.fonts.ready');
+        await frame(page);
+        const layout = await page.eval(`(() => {
+          const results = document.querySelector('${root}');
+          const top = results.querySelector('[data-icon]').parentElement.getBoundingClientRect();
+          const panel = results.querySelector('.vk-ui-panel, .vk-admin-page-state');
+          const end = panel.lastElementChild.getBoundingClientRect().bottom;
+          const box = results.getBoundingClientRect();
+          const lookup = document.querySelector('#mod-lookup-form');
+          const statuses = document.querySelectorAll('#${group}-summary[role=status], ${root} [role=status]');
+          return {
+            one: [...statuses].filter(el => el.textContent.trim()).length === 1,
+            size: top.width === 60 && top.height === 60,
+            fits: lookup ? lookup.getBoundingClientRect().bottom <= innerHeight
+              : Math.abs(top.top + end - box.top - box.bottom) < 2 && box.bottom >= innerHeight - 40,
+          };
+        })()`);
+        check(layout.one && layout.size && layout.fits,
+          `#1444 ${tab ?? group}: one empty status, 60px icon tile and available height (${JSON.stringify(layout)})`);
+      }
+    }
+  } finally {
+    await page.send('Fetch.disable');
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+    await page.send('Page.close');
+  }
+}
+
 export async function adminSystemPhase(page, { args, check, openPage }) {
   if (!args.outbox) throw new Error('phase admin-system needs --outbox');
   if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-system needs VINK_E2E_APP_BIN');
@@ -519,6 +578,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   await staff2.viewport(1440, 900);
   await staff2.goto(origin + '/system');
   await staffSignInFull(staff2, account2, ctx, 'staff2');
+  await emptyLists(await openPage(admin2Ctx), origin, check);
 
   // Admin Hai writes enough audit rows for two Nhật ký pages while its sign-in is recent, and
   // leaves automation enabled with the Hybrid policy.
