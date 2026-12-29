@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && format('push-{0}', github.ref_name) || format('run-{0}', github.run_id)) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  # A push to develop waits for the running one. GitHub keeps only the newest waiting push; its
+  # plan starts at the last green push run, so commits of a replaced or failed run are included.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -29,7 +31,11 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # last green push run on develop
     outputs:
+      deferred: ${{ steps.selection.outputs.deferred }}
       mode: ${{ steps.selection.outputs.mode }}
       reason: ${{ steps.selection.outputs.reason }}
       quick: ${{ steps.selection.outputs.quick }}
@@ -52,6 +58,8 @@ jobs:
       - id: selection
         name: Select verification lanes
         run: python3 -B .github/scripts/ci.py plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Verify scoped planner fixtures on the PR runner
         if: github.event_name == 'pull_request' && steps.selection.outputs.mode == 'full'
         run: python3 -B .github/scripts/verify_ci_plan.py
@@ -161,8 +169,8 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.web != '[]') }}
     runs-on: ubuntu-24.04
-    # A diff in vink-web's sources adds up to three scenario runs after the full one, each with
-    # its own bundle and one of them in release: about 100 minutes, where the full run takes 40.
+    # A pull request runs the core journeys and those of the changed area. develop runs every Web
+    # group, each with its own bundle and one of them in release: about 100 minutes.
     timeout-minutes: 120
     services:
       postgres:
@@ -309,6 +317,8 @@ jobs:
               )
               rows.append(f"| {lane} | {selection} | {result} |")
               passed &= checks is not None and result == ("success" if checks else "skipped")
+          if outputs.get("deferred"):
+              rows += ["", f"Web left to develop: {outputs['deferred']}"]
 
           summary = "\n".join(rows) + "\n"
           print(summary)

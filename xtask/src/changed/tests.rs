@@ -1422,13 +1422,15 @@ fn cli_arguments_are_strict() {
     ])
     .unwrap();
     assert_eq!(args.only, ["verify unit app"]);
-    assert!(args.plan);
+    assert!(args.plan && !args.pr);
+    assert!(parse(&["--pr"]).unwrap().pr);
     for bad in [
         &["--base"][..],
         &["--base", "--all"],
         &["--head", "x", "--worktree"],
         &["--worktree", "--head", "x"],
         &["--plan", "--plan"],
+        &["--pr", "--pr"],
         &["--only", "verify unit app", "--only", "verify unit app"],
         &["--run"],
         &["--expect", ""],
@@ -1505,4 +1507,162 @@ fn taxonomy_playground_sources_select_the_playground_scenario() {
                 .scenarios
                 .contains(&Scenario::TaxonomyPlayground))
     );
+}
+
+fn select_pr(paths: &[&str]) -> (rules::Selection, Vec<String>) {
+    let mut selection = rules::Selection::for_pr(true);
+    for path in paths {
+        rules::classify(&mut selection, graph(), path, &graph().includers(path));
+    }
+    selection.expand_broad(graph());
+    let (checks, _) = checks(&selection).expect("every emitted selector parses");
+    let commands = checks.into_iter().map(|c| c.command).collect();
+    (selection, commands)
+}
+
+/// Splits a plan into its Web scenarios and every other command.
+fn web_scenarios(commands: &[String]) -> (BTreeSet<&'static str>, Vec<&String>) {
+    let (web, other): (Vec<_>, Vec<_>) = commands.iter().partition(|c| c.starts_with("verify web"));
+    let scenarios = web
+        .iter()
+        .flat_map(|c| web_plan(c).scenarios)
+        .map(Scenario::name)
+        .collect();
+    (scenarios, other)
+}
+
+#[test]
+fn pull_request_plan_runs_the_core_and_the_changed_area() {
+    const CORE: [&str; 8] = [
+        "appearance",
+        "desk",
+        "discovery",
+        "discussion",
+        "editor",
+        "endorsement",
+        "reader",
+        "storage",
+    ];
+    for (path, core, area) in [
+        ("apps/vink-web/style/vink.css", true, &[][..]),
+        ("apps/vink-web/src/shell.rs", true, &[]),
+        (BROWSER_DISPATCHER, true, &[]),
+        ("packages/ui-system/patterns/leptos/patterns.css", true, &[]),
+        (
+            "apps/vink-web/src/pages/desk.rs",
+            true,
+            &[
+                "editor-chrome",
+                "editor-first-draft",
+                "editor-format",
+                "restart",
+            ],
+        ),
+        (
+            "apps/vink-web/src/account/forms/email.rs",
+            true,
+            &["auth", "google-sign-in", "password"],
+        ),
+        (
+            "apps/vink-web/src/pages/publication.rs",
+            true,
+            &["publication"],
+        ),
+        (
+            "apps/vink-web/src/pages/reputation/board.rs",
+            true,
+            &["reputation"],
+        ),
+        (
+            "services/vink-identity/src/lib.rs",
+            false,
+            &["auth", "google-sign-in", "password"],
+        ),
+        (
+            "apps/vink-web/e2e/auth-password-smoke.mjs",
+            false,
+            &["auth", "google-sign-in", "password"],
+        ),
+        // Directly edited opt-ins still run before the merge.
+        (
+            "apps/vink-web/e2e/reputation-smoke.mjs",
+            false,
+            &["reputation"],
+        ),
+        (
+            "apps/vink-web/e2e/web-perf-baseline.mjs",
+            false,
+            &["perf-baseline"],
+        ),
+        ("apps/vink-web/dev-server.mjs", false, &["standalone"]),
+        // Many scenarios import this helper; the dispatcher calls it for this one.
+        (
+            "apps/vink-web/e2e/auth-browser-network.mjs",
+            false,
+            &["standalone"],
+        ),
+        ("apps/vink-admin-web/src/lib.rs", false, &["publication"]),
+    ] {
+        let (selection, commands) = select_pr(&[path]);
+        assert!(selection.fallback.is_empty(), "{path}");
+        let mut expected: BTreeSet<_> = area.iter().copied().collect();
+        if core {
+            expected.extend(CORE);
+        }
+        assert_eq!(web_scenarios(&commands).0, expected, "{path}");
+    }
+}
+
+/// `--pr` may only move Web scenarios to `develop`, and it names each one it moves.
+#[test]
+fn pull_request_plan_defers_web_scenarios_and_loses_nothing() {
+    let files = git::git(&crate::root(), &["ls-files", "-z"]).unwrap();
+    let mut deferring = 0;
+    for path in std::str::from_utf8(&files).unwrap().split_terminator('\0') {
+        let (full, full_commands) = select(&[path]);
+        let (pr, pr_commands) = select_pr(&[path]);
+        assert_eq!(full.fallback, pr.fallback, "{path}");
+        assert_eq!(full.manual, pr.manual, "{path}");
+        assert!(full.deferred().is_empty(), "{path}");
+        let (full_web, full_other) = web_scenarios(&full_commands);
+        let (pr_web, pr_other) = web_scenarios(&pr_commands);
+        assert_eq!(full_other, pr_other, "{path}");
+        let deferred: BTreeSet<_> = pr.deferred().into_keys().collect();
+        assert!(pr_web.is_disjoint(&deferred), "{path}: {deferred:?}");
+        assert!(
+            !full_web.is_empty() || pr_web.is_empty(),
+            "{path}: {pr_web:?}"
+        );
+        assert!(full_web.is_empty() || !pr_web.is_empty(), "{path}");
+        let mut together: BTreeSet<_> = pr_web.union(&deferred).copied().collect();
+        if together.contains("password") {
+            together.insert("google-sign-in"); // the CLI adds this phase to every password run
+        }
+        assert!(together.is_superset(&full_web), "{path}: {together:?}");
+        // The release pair is the one addition: develop measures the bundle a Web change makes.
+        let added: Vec<_> = together.difference(&full_web).copied().collect();
+        assert!(
+            added.is_empty() || added == ["perf-baseline", "return-position"],
+            "{path}: {added:?}"
+        );
+        if !full.fallback.is_empty() {
+            assert_eq!(full_commands, pr_commands, "{path}: a fallback stays broad");
+        }
+        deferring += usize::from(!deferred.is_empty());
+    }
+    assert!(deferring > 100, "only {deferring} inputs defer anything");
+}
+
+#[test]
+fn web_areas_match_the_checkout() {
+    let files = git::git(&crate::root(), &["ls-files", "apps/vink-web/src"]).unwrap();
+    let files = String::from_utf8(files).unwrap();
+    for (prefix, scenarios) in rules::WEB_AREAS {
+        let prefix = format!("apps/vink-web/src/{prefix}");
+        assert!(
+            files.lines().any(|file| file.starts_with(&prefix)),
+            "stale WEB_AREAS entry {prefix}"
+        );
+        assert!(!scenarios.is_empty(), "{prefix}");
+    }
 }

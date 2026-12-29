@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 /// The integration branch's remote-tracking ref; resolved locally, never fetched.
 pub const DEFAULT_BASE: &str = "origin/develop";
-const USAGE: &str = "usage: cargo xtask verify changed [--base REV] [--head REV | --worktree] [--only CHECK]... [--expect PLAN_ID] [--plan [--json]]";
+const USAGE: &str = "usage: cargo xtask verify changed [--base REV] [--head REV | --worktree] [--only CHECK]... [--expect PLAN_ID] [--pr] [--plan [--json]]";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Args {
@@ -31,6 +31,8 @@ pub struct Args {
     pub json: bool,
     pub only: Vec<String>,
     pub expect: Option<String>,
+    /// Web scenarios a pull request waits for; the others are listed as deferred to `develop`.
+    pub pr: bool,
 }
 
 /// `cargo xtask verify static docs` and `verify  static docs` name the same check.
@@ -72,6 +74,7 @@ pub fn parse(args: &[&str]) -> Result<Args, String> {
             "--base" if parsed.base.is_none() => parsed.base = Some(value()?),
             "--head" if parsed.head.is_none() && !worktree => parsed.head = Some(value()?),
             "--worktree" if parsed.head.is_none() && !worktree => worktree = true,
+            "--pr" if !parsed.pr => parsed.pr = true,
             "--plan" if !parsed.plan => parsed.plan = true,
             "--json" if !parsed.json => parsed.json = true,
             "--expect" if parsed.expect.is_none() => parsed.expect = Some(value()?),
@@ -281,6 +284,7 @@ pub fn checks(
 pub struct ChangedPlan {
     pub snapshot: git::Snapshot,
     pub base_defaulted: bool,
+    pub pr: bool,
     pub selection: rules::Selection,
     pub checks: Vec<Check>,
     pub subsumed: BTreeMap<String, &'static str>,
@@ -303,7 +307,7 @@ pub fn compute(
 ) -> Result<ChangedPlan, String> {
     let base_ref = args.base.as_deref().unwrap_or(DEFAULT_BASE);
     let snapshot = git::snapshot(root, base_ref, args.head.as_deref())?;
-    let mut selection = rules::Selection::default();
+    let mut selection = rules::Selection::for_pr(args.pr);
     let mut summary = None;
     // The dependency scanner reads real Cargo manifests, source and module imports.
     // A different or dirty checkout cannot supply facts about a committed head.
@@ -352,6 +356,7 @@ pub fn compute(
         .collect();
     Ok(ChangedPlan {
         base_defaulted: args.base.is_none(),
+        pr: args.pr,
         snapshot,
         selection,
         checks,
@@ -393,6 +398,7 @@ fn render_json(plan: &ChangedPlan) -> serde_json::Value {
         "fingerprint": snapshot.fingerprint,
         "paths": snapshot.changes.iter().flat_map(|change| &change.paths).collect::<BTreeSet<_>>(),
         "checks": checks,
+        "deferred": plan.selection.deferred().into_keys().collect::<Vec<_>>(),
         "unknown": plan.selection.unknown,
         "fallback": plan.selection.fallback,
     })
@@ -553,6 +559,15 @@ pub fn render(plan: &ChangedPlan, elapsed: Duration, executing: bool) -> String 
     for (cmd, by) in &plan.subsumed {
         writeln!(out, "  - {cmd}: executed inside `{by}`").unwrap();
     }
+    for (scenario, entry) in plan.selection.deferred() {
+        writeln!(
+            out,
+            "  - verify web --scenario {scenario}: --pr defers it to develop: {} [{}]",
+            list(&entry.reasons, 2),
+            list(&entry.paths, 3)
+        )
+        .unwrap();
+    }
     let selected = |cmd: &str| plan.checks.iter().any(|c| c.command == cmd);
     for (check, entry) in &plan.selection.consumers {
         let covered = selected(check)
@@ -653,6 +668,9 @@ impl ChangedPlan {
         }
         if self.snapshot.mode == git::Mode::Committed {
             write!(args, " --head {}", self.snapshot.head_ref).unwrap();
+        }
+        if self.pr {
+            args.push_str(" --pr");
         }
         args
     }

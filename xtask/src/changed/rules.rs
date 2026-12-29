@@ -34,8 +34,12 @@ pub const BROAD: [&str; 8] = [
 
 #[derive(Debug, Default)]
 pub struct Selection {
+    /// `verify changed --pr`: the Web scenarios a pull request waits for. The rest are deferred
+    /// to the run on `develop`. Every other lane and any fallback stay as in the full plan.
+    pr: bool,
     checks: BTreeMap<String, Entry>,
     scenarios: BTreeMap<&'static str, Entry>,
+    deferred: BTreeMap<&'static str, Entry>,
     pub owners: BTreeMap<String, BTreeSet<String>>,
     pub unknown: BTreeSet<String>,
     pub fallback: BTreeMap<String, BTreeSet<String>>,
@@ -46,6 +50,13 @@ pub struct Selection {
 }
 
 impl Selection {
+    pub fn for_pr(pr: bool) -> Self {
+        Self {
+            pr,
+            ..Self::default()
+        }
+    }
+
     pub fn add(&mut self, cmd: &str, reason: &str, path: &str) {
         self.checks
             .entry(cmd.into())
@@ -80,8 +91,49 @@ impl Selection {
         }
     }
 
-    /// Every functional Web scenario; release performance stays explicit.
+    /// Affected, but not what this change edits: a pull request leaves these to `develop`.
+    fn later(&mut self, list: &[Scenario], reason: &str, path: &str) {
+        if !self.pr {
+            return self.scenarios(list, reason, path);
+        }
+        for scenario in list {
+            self.deferred
+                .entry(scenario.name())
+                .or_default()
+                .note(reason, path);
+        }
+    }
+
+    /// Scenarios this plan left to `develop`, without the ones another path selected.
+    pub fn deferred(&self) -> BTreeMap<&'static str, &Entry> {
+        let runs = |name: &str| {
+            self.scenarios.contains_key(name)
+                // The CLI adds the Google phase to every password run.
+                || (name == Scenario::GoogleSignIn.name()
+                    && self.scenarios.contains_key(Scenario::Password.name()))
+        };
+        self.deferred
+            .iter()
+            .filter(|(name, _)| !runs(name))
+            .map(|(name, entry)| (*name, entry))
+            .collect()
+    }
+
+    /// An input shared by every Web route. A pull request runs the core journeys.
     fn web_all(&mut self, reason: &str, path: &str) {
+        if !self.pr {
+            return self.web_every(reason, path);
+        }
+        self.scenarios(&PR_CORE, reason, path);
+        let rest: Vec<_> = Scenario::selectable()
+            .filter(|s| !matches!(s, Scenario::Main | Scenario::AdminSystem))
+            .filter(|s| !PR_CORE.contains(s))
+            .collect();
+        self.later(&rest, reason, path);
+    }
+
+    /// Every functional Web scenario; release performance stays explicit.
+    fn web_every(&mut self, reason: &str, path: &str) {
         for scenario in Scenario::selectable().filter(|s| {
             !matches!(
                 s,
@@ -92,9 +144,37 @@ impl Selection {
         }
     }
 
+    /// Every scenario with a real Identity process. A pull request runs the sign-in journeys.
     fn identity_web(&mut self, reason: &str, path: &str) {
-        for s in Scenario::selectable().filter(|s| s.identity()) {
-            self.scenario(s, reason, path);
+        self.scenarios(&SIGN_IN, reason, path);
+        let rest: Vec<_> = Scenario::selectable()
+            .filter(|s| s.identity() && *s != Scenario::AdminSystem && !SIGN_IN.contains(s))
+            .collect();
+        self.later(&rest, reason, path);
+    }
+
+    /// The scenarios whose phases call a changed browser module, the module's own entry first.
+    /// A pull request runs the closest ones: the module's own scenarios before those that only
+    /// import it, and the default lane before opt-ins that need another build.
+    fn module(&mut self, own: &[Scenario], calls: &[(Vec<Scenario>, String)], path: &str) {
+        let all: Vec<_> = calls.iter().flat_map(|(s, _)| s).copied().collect();
+        let default = |list: &[Scenario]| -> Vec<Scenario> {
+            let mut list = list.to_vec();
+            list.retain(|s| Scenario::ALL.contains(s));
+            list
+        };
+        let now = [default(own), own.to_vec(), default(&all), all.clone()]
+            .into_iter()
+            .find(|list| !list.is_empty())
+            .unwrap_or_default();
+        for (scenarios, via) in calls {
+            for scenario in scenarios {
+                if now.contains(scenario) {
+                    self.scenario(*scenario, via, path);
+                } else {
+                    self.later(&[*scenario], via, path);
+                }
+            }
         }
     }
 
@@ -149,9 +229,8 @@ impl Selection {
         for cmd in BROAD {
             self.add(cmd, &why, path);
         }
-        self.web_all(&why, path);
-        self.scenario(Scenario::PerfBaseline, &why, path);
-        self.scenario(Scenario::ReturnPosition, &why, path);
+        self.web_every(&why, path);
+        self.scenarios(&RELEASE, &why, path);
         self.manual(
             "review opt-in, native, formal-bound and release obligations in the feature map",
             &why,
@@ -245,6 +324,96 @@ pub fn subsumed(commands: &BTreeMap<String, Entry>) -> BTreeMap<String, &'static
     }
     out
 }
+
+/// Web journeys a pull request always runs for an input shared by the whole product.
+const PR_CORE: [Scenario; 8] = [
+    Scenario::Reader,
+    Scenario::Discussion,
+    Scenario::Appearance,
+    Scenario::Desk,
+    Scenario::Editor,
+    Scenario::Storage,
+    Scenario::Discovery,
+    Scenario::Endorsement,
+];
+const SIGN_IN: [Scenario; 3] = [Scenario::Auth, Scenario::Password, Scenario::GoogleSignIn];
+/// Release performance pair: the only scenarios with the optimized split bundle and its budget.
+const RELEASE: [Scenario; 2] = [Scenario::PerfBaseline, Scenario::ReturnPosition];
+/// Editor journeys beside the core `editor` phase.
+const EDITOR_AREA: &[Scenario] = &[
+    Scenario::EditorFirstDraft,
+    Scenario::EditorChrome,
+    Scenario::EditorFormat,
+    Scenario::Restart,
+];
+
+/// Path prefixes under `apps/vink-web/src/` and the scenarios that own the journey besides
+/// `PR_CORE`, following docs/engineering/feature-map.md. All matching rows apply. A file with
+/// no row runs the core journeys in a pull request and everything on `develop`.
+#[rustfmt::skip]
+pub const WEB_AREAS: &[(&str, &[Scenario])] = {
+    use Scenario as S;
+    &[
+        ("account", &SIGN_IN),
+        ("account/forms/deletion.rs", &[S::AccountDeletion]),
+        ("api/auth.rs", &SIGN_IN),
+        ("session.rs", &SIGN_IN),
+        ("contract/proto/auth.rs", &SIGN_IN),
+        ("contract/proto/generated/vink.product.auth.", &SIGN_IN),
+        ("pages/me.rs", &SIGN_IN),
+        ("pages/profile", &[S::Password]),
+        ("contract/profile.rs", &[S::Password]),
+        ("contract/proto/generated/vink.product.profile.", &[S::Password]),
+        ("desk_state.rs", EDITOR_AREA),
+        ("document", EDITOR_AREA),
+        ("editor.rs", EDITOR_AREA),
+        ("tag_state.rs", EDITOR_AREA),
+        ("image_upload.rs", EDITOR_AREA),
+        ("api/draft_images.rs", EDITOR_AREA),
+        ("pages/desk.rs", EDITOR_AREA),
+        ("pages/desk/images.rs", EDITOR_AREA),
+        ("pages/desk/outline.rs", EDITOR_AREA),
+        ("pages/desk/prompts.rs", EDITOR_AREA),
+        ("pages/work_info.rs", EDITOR_AREA),
+        ("publication_state.rs", &[S::Publication]),
+        ("pages/publication.rs", &[S::Publication]),
+        ("pages/draft_read.rs", &[S::Publication]),
+        ("contract/publication.rs", &[S::Publication]),
+        ("contract/proto/generated/vink.product.publication.", &[S::Publication]),
+        ("pages/desk_review.rs", &[S::Review]),
+        ("pages/submitted_revision.rs", &[S::Review]),
+        ("pages/work_deletion.rs", &[S::Review]),
+        ("pages/moderation", &[S::ModeratorReview]),
+        ("api/work_cases.rs", &[S::ModeratorReview]),
+        ("contract/work_cases.rs", &[S::ModeratorReview]),
+        ("contract/proto/work_cases.rs", &[S::ModeratorReview]),
+        ("contract/proto/generated/vink.product.moderation.", &[S::Review, S::ModeratorReview]),
+        ("discussion_", &[S::Auth]),
+        ("pages/discussion", &[S::Auth]),
+        ("notifications", &[S::Notifications]),
+        ("contract/proto/generated/vink.product.notifications.", &[S::Notifications]),
+        ("follow_state.rs", &[S::AuthorSearch]),
+        ("contract/follow.rs", &[S::AuthorSearch]),
+        ("contract/proto/generated/vink.product.follow.", &[S::AuthorSearch]),
+        ("pages/follow", &[S::AuthorSearch]),
+        ("pages/handle.rs", &[S::AuthorSearch]),
+        ("pages/author_discovery", &[S::AuthorSearch]),
+        ("pages/discovery/feed", &[S::AuthorSearch]),
+        ("pages/discovery/search.rs", &[S::AuthorSearch]),
+        ("api/collections.rs", &[S::Collections]),
+        ("contract/collections.rs", &[S::Collections]),
+        ("contract/proto/generated/vink.product.collections.", &[S::Collections]),
+        ("pages/collections", &[S::Collections]),
+        ("contract/reputation.rs", &[S::Reputation]),
+        ("contract/proto/generated/vink.product.reputation.", &[S::Reputation]),
+        ("pages/reputation", &[S::Reputation]),
+        ("saved_state.rs", &[S::Standalone]),
+        ("pages/saved_", &[S::Standalone]),
+        ("contract/proto/generated/vink.product.saved_works.", &[S::Standalone]),
+        ("reading_language.rs", &[S::Standalone]),
+        ("shell/language.rs", &[S::Standalone]),
+    ]
+};
 
 const WORKSPACE_FILES: [&str; 6] = [
     "Cargo.lock",
@@ -417,14 +586,9 @@ const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 4] = [
         &[Scenario::PerfBaseline, Scenario::ReturnPosition],
     ),
 ];
-/// Editor runtime consumers: draft creation/editing, restart buffers, the #264 Markdown review
-/// editor, publication after autosave and the CSR editor.
-const EDITOR_SCENARIOS: [Scenario; 8] = [
-    Scenario::EditorFirstDraft,
-    Scenario::EditorChrome,
-    Scenario::Editor,
-    Scenario::EditorFormat,
-    Scenario::Restart,
+/// Editor runtime consumers outside the Editor's own journeys: the #264 Markdown review editor,
+/// publication after autosave and the CSR editor.
+const EDITOR_CONSUMERS: [Scenario; 3] = [
     Scenario::Review,
     Scenario::Publication,
     Scenario::Standalone,
@@ -814,7 +978,9 @@ fn web_assets(sel: &mut Selection, path: &str) -> bool {
             "Editor packages are pinned and locked",
             path,
         );
-        sel.scenarios(&EDITOR_SCENARIOS, why, path);
+        sel.scenario(Scenario::Editor, why, path);
+        sel.scenarios(EDITOR_AREA, why, path);
+        sel.later(&EDITOR_CONSUMERS, why, path);
         return true;
     }
     if path.starts_with(&format!("{}/", crate::checks::FONTS_DIR))
@@ -927,8 +1093,7 @@ fn browser(sel: &mut Selection, g: &Graph, path: &str) -> bool {
         manual_phases(sel, &["reader-bundle"], path);
         sel.owner(path, "browser fixture");
         sel.web_all(why, path);
-        sel.scenario(Scenario::PerfBaseline, why, path);
-        sel.scenario(Scenario::ReturnPosition, why, path);
+        sel.later(&RELEASE, why, path);
         return true;
     }
     if let Some((_, selector)) = NODE_TESTS.iter().find(|(t, _)| *t == path) {
@@ -964,6 +1129,8 @@ fn browser(sel: &mut Selection, g: &Graph, path: &str) -> bool {
         );
     }
     let mut mapped = false;
+    let mut own: &[Scenario] = &[];
+    let mut calls = Vec::new();
     for root in &roots {
         let via = if root == path {
             "browser fixture called by this scenario".to_string()
@@ -986,7 +1153,10 @@ fn browser(sel: &mut Selection, g: &Graph, path: &str) -> bool {
         } else if let Some((_, scenarios, phases)) =
             BROWSER_MODULES.iter().find(|(m, _, _)| m == root)
         {
-            sel.scenarios(scenarios, &via, path);
+            if root == path {
+                own = scenarios;
+            }
+            calls.push((scenarios.to_vec(), via));
             manual_phases(sel, phases, path);
             mapped = true;
         } else if let Some((_, selector)) = NODE_TESTS.iter().find(|(t, _)| t == root) {
@@ -994,6 +1164,7 @@ fn browser(sel: &mut Selection, g: &Graph, path: &str) -> bool {
             mapped = true;
         }
     }
+    sel.module(own, &calls, path);
     if !mapped && !preview {
         sel.fallback("browser module with no registered caller", path);
     }
@@ -1466,7 +1637,15 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
             }
         }
         U::App => app_lanes(sel, local, path),
-        U::Web => sel.web_all("Web crate renders every SSR/hydrated/CSR route", path),
+        U::Web => {
+            sel.web_all("Web crate renders every SSR/hydrated/CSR route", path);
+            let module = local.strip_prefix("src/").unwrap_or(local);
+            for (prefix, scenarios) in WEB_AREAS {
+                if module.starts_with(prefix) {
+                    sel.scenarios(scenarios, "Web area of this journey", path);
+                }
+            }
+        }
         U::Identity => {
             sel.add(
                 "verify postgres identity",
@@ -1509,11 +1688,14 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
                 path,
             );
         }
-        U::WebAuth => sel.add(
-            "verify static repo",
-            "headless auth dependency boundary",
-            path,
-        ),
+        U::WebAuth => {
+            sel.add(
+                "verify static repo",
+                "headless auth dependency boundary",
+                path,
+            );
+            sel.scenarios(&SIGN_IN, "headless auth policy of the sign-in forms", path);
+        }
         U::Media => sel.add(
             "verify static repo",
             "media crate dependency and domain boundaries",
@@ -1646,8 +1828,7 @@ fn xtask_lanes(sel: &mut Selection, local: &str, path: &str) {
             Role::Web => sel.web_all(&why, path),
             Role::WebPerf => {
                 sel.web_all(&why, path);
-                sel.scenario(Scenario::PerfBaseline, &why, path);
-                sel.scenario(Scenario::ReturnPosition, &why, path);
+                sel.later(&RELEASE, &why, path);
             }
             Role::Admin => {
                 sel.add("verify admin", &why, path);
@@ -1679,7 +1860,7 @@ fn boundary(sel: &mut Selection, consumer: &Package, path: &str, why: &str) {
         Some(U::Notifications) | Some(U::Store) => sel.add("verify postgres", why, path),
         Some(U::Admin) => {
             sel.add("verify admin", why, path);
-            sel.scenario(Scenario::Publication, why, path);
+            sel.later(&[Scenario::Publication], why, path);
         }
         Some(U::Preview) => sel.add("verify preview", why, path),
         Some(U::Expressions) => sel.add("verify expressions", why, path),

@@ -6,8 +6,20 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
 
 
+# Every Web command of `verify changed`, in run order. A pull request runs the part its
+# diff selects; `develop` runs them all. verify_ci_plan.py compares this list with the planner.
+WEB_GROUPS = [command.split() for command in (
+    "verify admin",
+    "verify web",
+    "verify web --scenario account-deletion --scenario admin-analytics --scenario collections "
+    "--scenario evaluator-message --scenario moderator-review --scenario reputation "
+    "--scenario taxonomy-playground",
+    "verify web --scenario standalone",
+    "verify web --scenario perf-baseline --scenario return-position --release",
+)]
 FULL = {
     "quick": [["verify", "quick"]],
     "discussion": [["verify", "discussion"]],
@@ -17,6 +29,9 @@ FULL = {
     "ui_preview": [["ui-preview", "leptos", "verify"]],
     "ui_cmp": [["ui-preview", "cmp", "verify"]],
 }
+
+
+COMPLETE = {**FULL, "web": WEB_GROUPS}
 
 
 class FullVerification(Exception):
@@ -33,11 +48,32 @@ def ancestor(base, head):
     )
 
 
+def last_green_push(branch):
+    """Head of the newest push run of this workflow that passed on the branch.
+
+    A run that failed or was replaced in the queue proves nothing about its own commits, so the
+    next run starts from the last commit whose selected lanes all passed.
+    """
+    url = (
+        f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}"
+        f"/actions/workflows/ci.yml/runs?branch={branch}&event=push&status=success&per_page=1"
+    )
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)["workflow_runs"][0]["head_sha"]
+    except (OSError, ValueError, LookupError, TypeError) as error:
+        raise FullVerification("last green push run is unavailable") from error
+
+
 def diff_base(event_name, event, head):
     if event_name in ("schedule", "workflow_dispatch"):
         raise FullVerification(event_name)
     if event_name == "push":
-        base = event["before"]
+        base = last_green_push(event["ref"].removeprefix("refs/heads/"))
     elif event_name == "pull_request":
         pr = event["pull_request"]
         base = pr["base"]["sha"]
@@ -118,49 +154,71 @@ def lane_commands(plan, base, head):
     return lanes
 
 
-def with_full_baseline(scoped):
+def with_full_baseline(scoped, full=COMPLETE):
     return {
         lane: baseline + [args for args in scoped[lane] if args not in baseline]
-        for lane, baseline in FULL.items()
+        for lane, baseline in full.items()
     }
+
+
+def complete_web(scoped):
+    """On develop a diff that reaches every Web route also runs the opt-in and release groups."""
+    if ["verify", "web"] not in scoped["web"]:
+        return scoped
+    return {**scoped, "web": with_full_baseline(scoped)["web"]}
 
 
 def plan_workflow():
     plan = None
+    # A pull request that needs the full baseline still leaves the extra Web groups to develop.
+    full = FULL if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" else COMPLETE
     try:
         head = os.environ["GITHUB_SHA"]
         if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != head:
             raise FullVerification("checkout does not match GITHUB_SHA")
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         event_name = os.environ["GITHUB_EVENT_NAME"]
+        pull_request = event_name == "pull_request"
+        labelled = pull_request and any(
+            label["name"] == "ci:full" for label in event["pull_request"].get("labels", [])
+        )
+        if labelled:
+            full = COMPLETE
         base = diff_base(event_name, event, head)
         validate_planner_range(event_name, event, base, head)
         plan = json.loads(subprocess.check_output(
-            ["cargo", "xtask", "verify", "changed", "--base", base, "--head", head, "--plan", "--json"],
+            ["cargo", "xtask", "verify", "changed", "--base", base, "--head", head, "--plan", "--json"]
+            + (["--pr"] if pull_request else []),
             text=True,
         ))
         commands = lane_commands(plan, base, head)
         mode = "scoped"
         reason = "changed verification"
-        if event_name == "pull_request" and any(
-            label["name"] == "ci:full" for label in event["pull_request"].get("labels", [])
-        ):
+        if labelled:
             commands, mode, reason = with_full_baseline(commands), "full", "ci:full label"
+        elif not pull_request:
+            commands = complete_web(commands)
     except FullVerification as error:
-        commands, mode, reason = FULL, "full", str(error)
+        commands, mode, reason = full, "full", str(error)
     except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError) as error:
         print(f"Could not compute a scoped CI plan: {error}", file=sys.stderr)
-        commands, mode, reason = FULL, "full", "planner or event input error"
+        commands, mode, reason = full, "full", "planner or event input error"
 
+    deferred = []
+    if full is FULL:
+        deferred = plan["deferred"] if mode == "scoped" else [
+            " ".join(args) for args in WEB_GROUPS if args not in FULL["web"]
+        ]
     report = {"mode": mode, "reason": reason, "commands": commands, "changed_plan": plan}
     Path(os.environ["RUNNER_TEMP"], "vink-ci-plan.json").write_text(json.dumps(report, indent=2) + "\n")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as outputs:
         for lane, args in commands.items():
             print(f"{lane}={json.dumps(args, separators=(',', ':'))}", file=outputs)
-        print(f"mode={mode}", f"reason={reason}", sep="\n", file=outputs)
+        print(f"mode={mode}", f"reason={reason}", f"deferred={', '.join(deferred)}", sep="\n", file=outputs)
     print(f"Verification plan: {mode} ({reason})")
     for lane, args in commands.items():
         print(f"  {lane}: {args}")
+    print(f"Web left to develop: {', '.join(deferred) or 'none'}")
 
 
 def _is_maven_rate_limited(output):
@@ -205,13 +263,25 @@ def run_lane(lane):
     commands = json.loads(value) if value else FULL[lane]
     if not commands:
         raise SystemExit(f"CI scheduled lane {lane} without a selector")
+    # A pull request wants the first failure early. On develop one failure must not hide the
+    # result of the other commands.
+    keep_going = os.environ.get("GITHUB_EVENT_NAME") in ("push", "workflow_dispatch")
+    failed = []
     for args in commands:
         cmd = ["cargo", "xtask", *args]
         print(f"+ {' '.join(cmd)}", flush=True)
-        if lane == "ui_cmp":
-            _run_ui_cmp_with_rate_limit_retry(cmd)
-        else:
-            subprocess.run(cmd, check=True)
+        try:
+            if lane == "ui_cmp":
+                _run_ui_cmp_with_rate_limit_retry(cmd)
+            else:
+                subprocess.run(cmd, check=True)
+        except subprocess.CalledProcessError:
+            if not keep_going:
+                raise
+            failed.append(" ".join(cmd))
+            print(f"FAILED {failed[-1]}", flush=True)
+    if failed:
+        raise SystemExit(f"{len(failed)} of {len(commands)} commands failed: {'; '.join(failed)}")
 
 
 if __name__ == "__main__":
