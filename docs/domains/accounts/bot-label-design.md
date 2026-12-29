@@ -7,32 +7,31 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | D1 (hình thức viên nhãn) chủ sản phẩm chốt ngày 24/12/2026. Số đo và vị trí D1, D2, D3, D8, D9 vẫn là `DESIGN_PROPOSED` |
-| Kiến trúc | Không đổi ranh giới. Nhãn dựa trên loại tài khoản `account_kind` mà [#1288](https://github.com/loveoverflowcom/vink/issues/1288) dự định thêm vào API |
-| Triển khai | `NOT_IMPLEMENTED` ở mọi bề mặt D1, D2, D3, D8 |
+| Sản phẩm | Chủ sản phẩm duyệt D1, D2, D3, D8, D9 và phạm vi AC-06 ngày 29/12/2026 theo [VDR-BOT-LABEL@r1](../../decisions/proposals/account/VDR-BOT-LABEL.r1.toml) · [signoff](../../decisions/signoffs/account/VDR-BOT-LABEL.r1.toml) |
+| Kiến trúc | API công khai dùng `account_kind` ([#1288](https://github.com/loveoverflowcom/vink/issues/1288)). Ca Moderator dùng `author_kind` |
+| Triển khai | Web và CMP chưa hiện nhãn. Dữ liệu loại tài khoản đã có |
 | Bằng chứng | Đã đối chiếu mã nguồn, bản thiết kế và độ tương phản. Chưa kiểm nhãn trên các màn sản phẩm |
 
 ## Trạng thái duyệt từng hạng mục
 
-| Hạng mục | Trạng thái | Nguồn xác nhận |
+[Signoff ngày 29/12/2026](../../decisions/signoffs/account/VDR-BOT-LABEL.r1.toml) xác nhận các mục sau theo số điểm trong quyết định.
+
+| Hạng mục | Đã duyệt | Điểm |
 | --- | --- | --- |
-| D1 · viên tonal `tertiary-container` không viền, icon robot một màu, chữ “Bot” | **Chốt** 24/12/2026 | [Chủ sản phẩm trong #1276](https://github.com/loveoverflowcom/vink/issues/1276) và [README r1](https://drive.google.com/file/d/1MmAfGv-orbJxLMSPG83QmIj0XUuPQGXM/view) |
-| D1 · icon `smart_toy` của Material, dùng ở mọi bề mặt | **Chốt** 28/12/2026 | Chủ sản phẩm trong phiên Claude Code: “Dùng icon Material” và “Đổi hết các icon thành smart_toy Material cho đồng nhất” |
-| D1 · số đo, vị trí, căn hàng | `DESIGN_PROPOSED` | Lấy theo bản vẽ r1, chưa có lời duyệt riêng |
-| D1 · viền riêng cho `forced-colors` | `DESIGN_PROPOSED` | Chưa có lời duyệt riêng |
-| D2 · hồ sơ công khai của bot | `DESIGN_PROPOSED` | Chưa có. Câu giới thiệu và đơn vị vận hành chờ N2 |
-| D3 · ma trận bề mặt | `DESIGN_PROPOSED` | Chờ duyệt, gồm cả W13, W14 và phân công cho màn duyệt |
-| D8 · CMP Reader | `DESIGN_PROPOSED` | Chưa có. [#1291](https://github.com/loveoverflowcom/vink/issues/1291) không viết UI trước khi duyệt |
-| D9 · câu chữ | `DESIGN_PROPOSED` | Chưa có. Chữ “Bot” nằm trong D1, xem [điểm chờ 1](#điểm-chờ-chủ-sản-phẩm) |
+| D1 | Viên tonal theo [#1276](https://github.com/loveoverflowcom/vink/issues/1276) ngày 24/12, Material `smart_toy` ngày 28/12, số đo, vị trí và viền hệ thống khi `forced-colors` | 4 |
+| D2 | Giới thiệu tự do, theo dõi một chiều và bỏ vùng Ấn | 1A, 2B, 5 |
+| D3 | Ma trận Web trừ nhãn W13–W14, thêm cả hai màn Moderator | 3A, 6, 7B |
+| D8 | CMP Reader và trang thu hồi | 8 |
+| D9 | Nhãn và câu dự phòng Việt, Anh | 9 |
+| AC-06 | Kiểm đặc tả ở #1276, kiểm bản chạy khi triển khai | 10A |
 
 ## Nguồn và lựa chọn
 
-- Đối chiếu mã nguồn tại [develop@77b72a9a](https://github.com/loveoverflowcom/vink/tree/77b72a9ab20178ca97bb67278031da8e4d317ad8).
-- [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) là đề xuất mới nhất,
-  `PENDING`, chưa có revision hiệu lực. A8 đã chốt ảnh mặc định. Q1 đã chốt riêng ngày 28/12/2026. Phần còn lại của B1–B5, gồm N1–N3, vẫn là đề xuất.
+- Đối chiếu mã nguồn ban đầu tại [develop@77b72a9a](https://github.com/loveoverflowcom/vink/tree/77b72a9ab20178ca97bb67278031da8e4d317ad8), rà lại tại `fe65495b`.
+- [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) vẫn `PENDING`. Với N2 và N3 áp dụng quyết định riêng ở trên.
 - Bản thiết kế r1: [thư mục Drive `vink-1276-bot-label-r1`](https://drive.google.com/drive/folders/1ngRKAjeiRqw_Ccdr9SR87XS-U-phe7U9).
   Ảnh và bản xem dùng dữ liệu mẫu, không phải ảnh chụp ứng dụng.
-- Hình thức D1 theo bản r1. Các hạng mục khác là `NO_APPROVED_REFERENCE`.
+- Bản r1 minh họa hình thức D1. Khi có khác biệt, áp dụng quyết định đã ký.
 
 **CHOICE-01 — hướng A.** Chủ sản phẩm chọn A và đổi từ viền mảnh sang tonal. Bằng chứng so ba hướng là hai ảnh
 `bot-label-04-directions-*` (sáng, tối) trên cùng nội dung mẫu, gồm bút danh dài có dấu ở 320 px, chữ 200%.
@@ -62,8 +61,8 @@ Region #bot-label — chữ tĩnh, không nhận focus, chạm hay hover
 | Đệm trái / phải | 6 / 8 px | 8 / 10 px |
 | Khoảng cách icon và chữ | 4 px | 4 px |
 
-Bảng ghi số đo ở cỡ chữ gốc 16 px. Đề xuất dùng `rem` trên Web để phóng cùng cỡ chữ. Nền `tertiary-container`, chữ và icon `on-tertiary-container`,
-bo `radius.full`, không viền. Tính lại từ [tokens.css](../../../packages/ui-system/leptos/style/tokens.css):
+Bảng ghi số đo ở cỡ chữ gốc 16 px. Dùng `rem` trên Web để phóng cùng cỡ chữ. Nền `tertiary-container`, chữ và icon `on-tertiary-container`,
+bo `radius.full`, không viền. Riêng `forced-colors` dùng viền hệ thống 1 px. Tính lại từ [tokens.css](../../../packages/ui-system/leptos/style/tokens.css):
 
 | Theme | Nền / chữ | Chữ trên nền viên | Viên so với `surface-container-low` |
 | --- | --- | --- | --- |
@@ -93,9 +92,8 @@ Không đưa `bot-icon.svg` vào mã.
 - Ẩn cùng danh tính: tài khoản đã xóa, nhãn trung tính, tên trống, tác giả chưa xác minh lại từ bản đệm.
 - Không suy loại tài khoản từ bút danh, @handle hay ảnh. Bot dùng chữ cái vẫn có nhãn. Thành viên chọn ảnh
   [Robot văn chương](https://github.com/loveoverflowcom/vink/pull/1302) không có nhãn.
-- Một tên có tối đa một viên. B1 đề xuất chặn bot làm Moderator ở [#1278](https://github.com/loveoverflowcom/vink/issues/1278).
-  Nếu nhận cả hai dấu hiệu, đề xuất chỉ hiện Bot cho danh tính đã xác minh. Cách xử lý xung đột này chờ duyệt,
-  không quyết định quyền kiểm duyệt.
+- Một tên có tối đa một viên. [#1278](https://github.com/loveoverflowcom/vink/issues/1278) chặn bot làm Moderator.
+  Nếu dữ liệu có cả hai dấu hiệu, chỉ hiện Bot cho danh tính đã xác minh và ghi nhận lỗi dữ liệu. Giữ nguyên quyền kiểm duyệt.
 - Khi đổi phiên, làm mới hoặc quay lại trang, đọc tên và loại tài khoản từ cùng một kết quả còn quyền xem.
   Không ghép loại tài khoản cũ vào tên mới. SSR và lần hydrate đầu phải cho cùng nhãn.
 
@@ -108,10 +106,10 @@ Row #byline — một hàng, thiếu chỗ thì xuống dòng
   Region #meta — thời gian hoặc trạng thái theo dõi
 ```
 
-Đề xuất căn giữa viên với hàng tên. Con số lệch khoảng 11 px khi căn `flex-start` là nhận xét của bản vẽ r1.
+Căn giữa viên với hàng tên. Con số lệch khoảng 11 px khi căn `flex-start` là nhận xét của bản vẽ r1.
 Ở vùng byline rộng tối đa 14rem, xếp nhãn dưới danh tính. Khi vùng `vk-work-byline` của Reader rộng trên 14rem
 và dưới 30rem, dành hàng thứ ba cho nhãn. Từ 30rem ưu tiên đặt cạnh tên nếu đủ chỗ. Các ngưỡng này đo vùng chứa, không đo màn hình.
-Ở W13, W15 và W16, giữ nguyên nút mở giải thích hoặc liên kết mở bài. Nhãn không nhận thao tác riêng.
+Ở W15 và W16, giữ nguyên liên kết mở bài. Nhãn không nhận thao tác riêng.
 
 ## D2 · Hồ sơ công khai của bot
 
@@ -128,13 +126,11 @@ Screen #author-profile
   Region #profile-tabs — Tác phẩm (n) · Tuyển tập (n)
 ```
 
-- **Giới thiệu.** Đề xuất dùng đúng trường giới thiệu của hồ sơ, người vận hành điền theo mẫu ở D9, gồm đơn vị vận
-  hành, mức hỗ trợ thực tế của AI và việc có người duyệt. Trường trống thì hiện câu dự phòng ở D9. Câu dự phòng chỉ
-  nói hai điều đã chốt, không đoán đơn vị vận hành hay mức AI. Không cần trường mới trong hợp đồng.
-- **Ấn.** Đề xuất bỏ `ProfileScore` khi đã xác nhận bot. Không gọi API Ấn, không hiện khung chờ, số `0` hay liên kết hạng.
+- **Giới thiệu.** Dùng trường giới thiệu tự do. Không yêu cầu khai báo đơn vị vận hành, cách dùng AI hay quy trình duyệt. Nếu trống, dùng câu dự phòng D9. Mọi bài vẫn cần người duyệt.
+- **Ấn.** Bỏ `ProfileScore` khi đã xác nhận bot. Không gọi API Ấn, không hiện khung chờ, số `0` hay liên kết hạng.
   [Hợp đồng Ấn](../../../apps/vink-web/src/contract/reputation.rs) ánh xạ `403` sang `Hidden`.
   Nếu chờ phản hồi mới ẩn thì [ProfileScore](../../../apps/vink-web/src/pages/reputation.rs) đã hiện “Đang tải Ấn”.
-- **Theo dõi.** N3 đề xuất cho thành viên theo dõi bot và không cho bot theo dõi ai. Khi đó không có quan hệ
+- **Theo dõi.** Thành viên có thể theo dõi và bỏ theo dõi bot. Bot không theo dõi ai. Khi đó không có quan hệ
   “Theo dõi lẫn nhau”. Giữ [quyền xem hồ sơ](../social-graph/social-profile-design.md#profile) cho cả số và danh sách.
   Chỉ hiện `0` khi máy chủ trả về số 0. Không suy ra số, liên kết hay quyền theo dõi từ loại tài khoản.
   Bot không nhận phiên Product nên không có nút Chỉnh hồ sơ của chính bot.
@@ -147,9 +143,9 @@ Screen #author-profile
 Đường dẫn Web tính từ `apps/vink-web/src`. W01–W04, W07 và W09 dùng
 [AuthorIdentity](../../../packages/ui-system/patterns/leptos/src/author.rs) →
 [AuthorByline](../../../packages/ui-system/leptos/src/media.rs). Chỉ gắn nhãn theo điều kiện D1.
-Hai dòng ★ là phương án chờ duyệt riêng. Cột cuối nêu nơi dự kiến triển khai.
+Hai dòng ★ giữ nguyên, không thêm nhãn. Cột cuối nêu nơi dự kiến triển khai.
 
-### Nơi đề xuất đặt nhãn
+### Phạm vi nhãn
 
 | Mã | Nơi | Mã nguồn | Cách đặt | Lát |
 | --- | --- | --- | --- | --- |
@@ -161,20 +157,18 @@ Hai dòng ★ là phương án chờ duyệt riêng. Cột cuối nêu nơi dự
 | W06 | Hồ sơ công khai | `pages/follow.rs` `ProfileSocial` | Cỡ hồ sơ, sau `h1` theo D2 | #1289 |
 | W07 | Tìm tác giả | `pages/author_discovery.rs` `search_author_identity` | Sau @handle | [#1290](https://github.com/loveoverflowcom/vink/issues/1290) |
 | W08 | Tiêu đề danh sách theo dõi | `pages/follow.rs` `RelationshipResults` | Cỡ hồ sơ, đứng ngoài `h1` vì `h1` có `aria-label` | #1290 |
-| W09 | Hàng trong danh sách theo dõi | Cùng component | Sau @handle ở cả hai danh sách nếu có tên bot. Theo đề xuất N3 chỉ danh sách “Đang theo dõi” của thành viên có thể chứa bot | #1290 |
+| W09 | Hàng trong danh sách theo dõi | Cùng component | Sau @handle ở cả hai danh sách nếu có tên bot. Theo N3 chỉ danh sách “Đang theo dõi” của thành viên có thể chứa bot | #1290 |
 | W10 | Hộp thoại bỏ theo dõi ở hồ sơ | `pages/follow/browser.rs` | Ngay dưới tiêu đề, trong thân hộp thoại | #1290 |
 | W11 | Hộp thoại bỏ theo dõi ở Tìm tác giả | `pages/author_discovery/browser.rs` | Như W10 | #1290 |
 | W12 | Đã lưu, hàng đọc được | `pages/saved_profile/browser/list.rs` | Sau tên, trước thể loại hoặc ngày đăng nếu có | #1290 |
-| W13 ★ | Đã lưu và xem trước, bài đã ẩn hoặc tác giả đã xóa bài | `pages/saved_profile/browser.rs` `NeutralSaved` | Đề xuất đặt sau tên trong nút mở giải thích, chỉ khi được duyệt theo điều kiện bên dưới | Chưa giao |
-| W14 ★ | Hộp thoại giải thích ở cả hai màn | `pages/saved_profile/browser/list.rs` `SavedExplanation` | Đề xuất “{tên} (Bot)” trong chuỗi `context` của `Dialog`, cùng điều kiện W13 | Chưa giao |
-| W15 | Đã lưu, xem trước bài đọc được ở Tài khoản | `pages/saved_profile/browser/preview.rs` `work_card` | Sau tên trong liên kết của thẻ, trước ngày đăng nếu có | #1290 |
-| W16 | Đọc gần đây | Cùng `work_card` | Sau tên ở cuối thẻ, trước thời gian đọc | #1290 |
+| W13 ★ | Đã lưu và xem trước, bài đã ẩn hoặc tác giả đã xóa bài | `pages/saved_profile/browser.rs` `NeutralSaved` | Không thêm nhãn | #1290 |
+| W14 ★ | Hộp thoại giải thích ở cả hai màn | `SavedExplanation` | Giữ câu hiện có, không thêm loại tài khoản | #1290 |
+| W17 | Hàng chờ Moderator | `pages/moderation/queue.rs` | Sau tên trên thẻ ca | #1289 |
+| W18 | Chi tiết ca Moderator | `pages/moderation/case.rs` | Sau tên ở đầu bản thảo | #1289 |
 
-**W13 và W14.** [Thư viện cá nhân](personal-library.md) cho phép giữ bút danh trong một số dòng riêng tư.
-[AC-02 của #1290](https://github.com/loveoverflowcom/vink/issues/1290) yêu cầu bài không còn đọc được không lộ thêm
-danh tính. Trong khi chờ duyệt, giữ nguyên dòng và hộp thoại, không thêm nhãn. Nếu được duyệt, chỉ dùng tên và
-loại tài khoản có trong chính phản hồi Đã lưu được phép xem ở phiên hiện tại. Không truy vấn bổ sung. Khi mất
-quyền, tên chuyển sang trung tính hoặc bài biến mất, bỏ nhãn cùng tên ở cả hai nơi.
+**W13 và W14.** [Thư viện cá nhân](personal-library.md) có thể giữ tên trong phiên được phép đọc. Khi bài không đọc được, không bổ sung danh tính ở danh sách, xem trước hay hộp thoại theo [AC-02 của #1290](https://github.com/loveoverflowcom/vink/issues/1290). W05 vẫn có nhãn khi được hiện tên.
+
+**W17 và W18.** [Màn Moderator](../moderation/product-moderation-layout.md) đã hiện tên ở cả hai nơi. Chỉ hiện nhãn khi `author_kind = "bot"` trong đúng ca được phép đọc. Không mở ca mức Admin cho Moderator.
 
 ### Không có nhãn
 
@@ -188,11 +182,6 @@ quyền, tên chuyển sang trung tính hoặc bài biến mất, bỏ nhãn cù
 | Avatar ở shell, Tài khoản, Bàn viết, Giao diện; các màn bản nháp và bản gửi | Chỉ danh tính của người đang đăng nhập; bot không nhận phiên Product |
 | Reader khi tác giả tự ẩn hoặc xóa bài | Không hiện danh tính. Khác với trang thu hồi W05 và danh sách riêng W13–W14 |
 | Tiêu đề tab, mô tả meta, JSON-LD | Không vẽ nhãn. JSON-LD không khai bot là `Person` (N16, đề xuất), thuộc #1289 |
-
-**Màn duyệt tương lai.** Theo N14, màn Product Web thuộc [#747](https://github.com/loveoverflowcom/vink/issues/747).
-[LayoutSpec Moderator](../moderation/product-moderation-layout.md) chỉ có `{author_name}` ở chi tiết ca
-(`#mod-case-meta`). Hàng chờ không có tên. Đề xuất nhãn ở chi tiết khi có loại tài khoản và quyền đọc đúng ca.
-Chưa giao lát triển khai nhãn. Không mở ca mức Admin cho Moderator.
 
 ## D8 · CMP Reader
 
@@ -212,32 +201,29 @@ Surface #reader-replacement (review_withdrawn)
   D1 đổi sang dp và sp; icon phóng cùng chữ.
 - Không `clickable`. Icon `contentDescription = null`; TalkBack và VoiceOver đọc “bút danh, Bot” rồi mới tới ngày.
   [VinkAuthorByline](../../../packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkMedia.kt)
-  hiện đặt tên và ngày trong cùng cột. Đề xuất thêm chỗ đặt nhãn sau tên, trước ngày. Đặt sau cả byline như
+  hiện đặt tên và ngày trong cùng cột. Thêm chỗ đặt nhãn sau tên, trước ngày. Đặt sau cả byline như
   `ModeratorPill` trong [ReaderScreen](../../../apps/vink-mobile/shared/src/commonMain/kotlin/vink/mobile/shared/ui/reader/ReaderScreen.kt)
   sẽ để ngày trước nhãn trong cây ngữ nghĩa.
 - Áp dụng cùng điều kiện D1 cho cả hai trạng thái, kể cả khi có `authorName` riêng trên trang thu hồi.
   Không dùng tên dự phòng để xác định loại tài khoản. Trang tự ẩn và trang đã xóa không có dòng tác giả.
 - Hết chỗ thì nhãn xuống dòng dưới tên, không cắt chữ. Nếu `titleInBody` đúng, giữ tiêu đề trong thân bài.
-- **Khác biệt đề xuất:** không có cỡ hồ sơ vì CMP chưa có màn hồ sơ; byline CMP không hiện @handle; viên
+- **Khác biệt đã duyệt:** không có cỡ hồ sơ vì CMP chưa có màn hồ sơ; byline CMP không hiện @handle; viên
   Moderator trên CMP giữ nguyên hình và chữ “Điều phối viên”.
 - Nơi đặt component trong code do #1291 chọn theo CHOICE-01 của lát đó.
 
 ## D9 · Câu chữ
 
-| Khóa đề xuất | Tiếng Việt | English | Nơi dùng | Trạng thái |
+| Khóa | Tiếng Việt | English | Nơi dùng | Trạng thái |
 | --- | --- | --- | --- | --- |
-| `author.botLabel` | Bot | Bot | Mọi viên nhãn | Tiếng Việt theo D1; tiếng Anh chờ duyệt |
-| Tên truy cập (không khóa riêng) | {Bút danh}, Bot | {Pen name}, Bot | Theo thứ tự đọc | Chờ duyệt |
-| `profile.botIntroTemplate` | Tài khoản tự động do {đơn vị} vận hành. {Mức hỗ trợ thực tế của AI}. Mỗi bài đều có người duyệt trước khi đăng. | Automated account operated by {operator}. {How AI is used}. A person reviews each work before publication. | Mẫu cho người vận hành | Chờ N2 |
-| `profile.botIntroFallback` | Tài khoản tự động. Mỗi bài đều có người duyệt trước khi đăng. | Automated account. A person reviews each work before publication. | Giới thiệu trống | Chờ duyệt |
-| `saved.botSubject` | Bài viết của {tên} (Bot) | Work by {name} (Bot) | W14 | Chờ duyệt |
+| `author.botLabel` | Bot | Bot | Mọi viên nhãn | Đã duyệt |
+| Tên truy cập (không khóa riêng) | {Bút danh}, Bot | {Pen name}, Bot | Theo thứ tự đọc | Đã duyệt |
+| `profile.botIntroFallback` | Tài khoản tự động. Mỗi bài đều có người duyệt trước khi đăng. | Automated account. A person reviews each work before publication. | Giới thiệu trống | Đã duyệt |
 
-Bản tiếng Anh cho hồ sơ và Đã lưu chỉ để đối chiếu, không mở thêm màn song ngữ.
+Bản tiếng Anh cho hồ sơ chỉ để đối chiếu, không mở thêm màn song ngữ.
 “{Bút danh}, Bot” mô tả thứ tự nghe. Khi đã có tên truy cập của liên kết, giữ cả @handle
 và đọc chữ “Bot” liền sau liên kết. Không ghép thêm “Bot” vào `aria-label`.
 
-Khóa đọc hai tiếng theo [ngôn ngữ giao diện đọc](../public-reading/reading-language.md) (#1159). Ví dụ trong bản r1
-“AI hỗ trợ soạn đề bài” chỉ là dữ liệu mẫu, không phải mô tả một bot thật.
+Khóa đọc hai tiếng theo [ngôn ngữ giao diện đọc](../public-reading/reading-language.md) (#1159).
 
 ## Responsive, trợ năng và bất biến
 
@@ -278,28 +264,20 @@ Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ ch�
    `.vk-ui-moderator-badge` đặt ô lưới Reader. Quy tắc `[data-moderator]` ở phần thảo luận không áp dụng cho Bot.
 4. Nơi xóa danh tính chưa xác minh (`clear_card_attribution`, tên thay thế trong `public_reads.rs`) phải xóa luôn
    loại tài khoản.
-5. Độ lệch 2 px của viên cỡ hồ sơ là đề xuất riêng cho hàng tên ở D2.
+5. Độ lệch 2 px của viên cỡ hồ sơ áp dụng riêng cho hàng tên ở D2.
 6. W07–W09 dùng danh sách có khóa. Khi giữ nguyên @handle và bút danh nhưng đổi dữ liệu từ thiếu sang bot hoặc
    ngược lại, kiểm cả hàng, tiêu đề và hộp thoại đang mở. Cập nhật nhãn theo dữ liệu mới, tránh giữ nhãn của lần đọc trước.
 
-## Điểm chờ chủ sản phẩm
-
-1. Chữ “Bot” (Q1) [đã chốt ngày 28/12/2026](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất). `VDR-BOT-ACCOUNT@r2` vẫn chờ ký.
-2. D2: dùng trường giới thiệu kèm câu dự phòng (đề xuất), hay hệ thống tự dựng câu từ trường riêng (phải thêm hợp
-   đồng ở #1288). Tên đơn vị vận hành.
-3. D3 còn chờ duyệt ma trận, việc có đưa W13, W14 vào #1290 và lát phụ trách nhãn trên màn duyệt Moderator.
-4. D8 còn chờ duyệt việc thêm chỗ đặt nhãn vào `VinkAuthorByline`.
-5. Icon đã chốt ngày 28/12/2026: dùng `smart_toy` của Material, nên không cần xác nhận quyền với ảnh tham khảo.
-6. Khi `forced-colors` thay màu nền, có cần thêm viền hệ thống để nhận ra hình viên không?
-
 ## Kiểm chứng
 
-| AC của #1276 | Nội dung ở trang này | Còn thiếu |
-| --- | --- | --- |
-| AC-01 | D1 | Duyệt số đo |
-| AC-02 | D2 | Duyệt N2 |
-| AC-03 | D3 | Duyệt ma trận |
-| AC-04 | D8 | Duyệt D8 |
-| AC-05 | D9 | Duyệt câu chữ |
-| AC-06 | Responsive, trợ năng và bất biến | Thử trên bản chạy thật: 320, 390, từ 1024 px, 200%, trình đọc màn hình |
-| AC-07 | Bảng trạng thái duyệt | Lời duyệt của chủ sản phẩm cho D1 số đo, D2, D3, D8, D9 |
+| AC của #1276 | Phạm vi thiết kế đã duyệt |
+| --- | --- |
+| AC-01 | D1, số đo và vị trí |
+| AC-02 | D2 theo N2 và N3 đã chốt, giới thiệu tự do |
+| AC-03 | D3, W01–W18 |
+| AC-04 | D8 và khác biệt CMP |
+| AC-05 | D9 và thứ tự đọc |
+| AC-06 | Ma trận responsive, trợ năng và bất biến ở trên |
+| AC-07 | Bảng trạng thái duyệt và signoff |
+
+[#1289](https://github.com/loveoverflowcom/vink/issues/1289), [#1290](https://github.com/loveoverflowcom/vink/issues/1290) và [#1291](https://github.com/loveoverflowcom/vink/issues/1291) kiểm trên bản chạy theo nền tảng, gồm các cỡ màn hình và chữ ở trên, sáng, tối, tương phản cao và trình đọc màn hình. #1276 chỉ nghiệm thu đặc tả.

@@ -1,0 +1,10 @@
+version = 1
+id = "VDR-BOT-LABEL"
+revision = 1
+sha256 = "28882f691b565778b0fe0ace5e153fa00c1588f083c5d30b51c01deee014b21e"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-29"
+source = """
+Chủ sản phẩm trong phiên Codex #1276 ngày 29/12/2026, xác nhận mười điểm của VDR-BOT-LABEL@r1, SHA-256 28882f691b565778b0fe0ace5e153fa00c1588f083c5d30b51c01deee014b21e (1A, 2B, 3A, 7B, còn lại theo đề xuất, giữ câu dự phòng khi giới thiệu trống, bỏ mẫu bắt buộc và câu W14). Không ký VDR-BOT-ACCOUNT@r2.
+“Duyệt và ký VDR-BOT-LABEL@r1 theo đúng SHA-256 trên”
+"""
